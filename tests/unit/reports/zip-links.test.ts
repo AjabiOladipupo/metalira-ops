@@ -108,7 +108,12 @@ describe("report links", () => {
     expect(pack.href.startsWith("/app/reports/accountant?year=2026&exp=")).toBe(true);
     expect(isLiraDownloadHref(pack.href)).toBe(true);
     expect(
-      liraDownloadIn({ href: pack.href, label: "Accountant pack, 2026", format: "ZIP", expiresAt: pack.expiresAt }),
+      liraDownloadIn({
+        href: pack.href,
+        label: "Accountant pack, 2026",
+        format: "ZIP",
+        expiresAt: pack.expiresAt,
+      }),
     ).not.toBeNull();
   });
 
@@ -138,9 +143,11 @@ describe("report links", () => {
 
   it("the panel shows only the two download routes", () => {
     expect(isLiraDownloadHref("/app/reports/accountant?year=2026")).toBe(false);
-    expect(isLiraDownloadHref("https://evil.test/app/reports/accountant?year=2026&exp=1&sig=x")).toBe(
-      false,
-    );
-    expect(liraDownloadIn({ href: "/app/people", label: "x", format: "PDF", expiresAt: "" })).toBeNull();
+    expect(
+      isLiraDownloadHref("https://evil.test/app/reports/accountant?year=2026&exp=1&sig=x"),
+    ).toBe(false);
+    expect(
+      liraDownloadIn({ href: "/app/people", label: "x", format: "PDF", expiresAt: "" }),
+    ).toBeNull();
   });
 });

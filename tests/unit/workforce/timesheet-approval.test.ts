@@ -118,9 +118,9 @@ describe("Work Units", () => {
 
   it("are never made from an office shift, which is never billed (slice HO.2)", () => {
     // private.timesheet_approve_one joins the post's contract; an office post has none.
-    expect(
-      makesWorkUnit({ hasShift: true, workedMinutes: 720, otMinutes: 30, office: true }),
-    ).toBe(false);
+    expect(makesWorkUnit({ hasShift: true, workedMinutes: 720, otMinutes: 30, office: true })).toBe(
+      false,
+    );
     const day = {
       hasShift: true,
       workedMinutes: 480,

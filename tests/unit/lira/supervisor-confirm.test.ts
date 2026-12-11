@@ -42,7 +42,11 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(NOW);
   confirmWith.mockReset();
-  confirmWith.mockResolvedValue({ ok: true, message: "2 clocked in, by supervisor.", revalidate: [] });
+  confirmWith.mockResolvedValue({
+    ok: true,
+    message: "2 clocked in, by supervisor.",
+    revalidate: [],
+  });
 });
 
 afterEach(() => {

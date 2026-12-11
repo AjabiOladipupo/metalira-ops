@@ -132,7 +132,10 @@ export async function serviceReportLink(
   const thisMonth = today.slice(0, 7);
   const month = asked ?? previousMonth(today);
   if (month > thisMonth) {
-    throw new MutationError("invalid", "That month hasn't started yet. Pick this month or earlier.");
+    throw new MutationError(
+      "invalid",
+      "That month hasn't started yet. Pick this month or earlier.",
+    );
   }
   if (month < "2020-01") throw new MutationError("invalid", "Pick a month from 2020 on.");
 

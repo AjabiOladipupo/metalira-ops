@@ -4,11 +4,7 @@ import { z } from "zod";
 
 import { formatDate } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
-import {
-  MONTH_PATTERN,
-  buildServiceReport,
-  serviceReportView,
-} from "@/lib/reports/service-report";
+import { MONTH_PATTERN, buildServiceReport, serviceReportView } from "@/lib/reports/service-report";
 import { MutationError, accessOf, type MutationSpec } from "@/server/identity/mutate";
 import { loadLogoPng } from "@/server/pdf/logo";
 
@@ -63,7 +59,11 @@ export const serviceReportSpec: MutationSpec<
     const access = accessOf(ctx);
     // Security review L2: 5 builds a minute and 30 an hour per person, before anything is read.
     await takeReportDownload(supabase, organisationId);
-    const loaded = await loadServiceReport({ supabase, organisationId, access }, data.clientId, data.month);
+    const loaded = await loadServiceReport(
+      { supabase, organisationId, access },
+      data.clientId,
+      data.month,
+    );
     if (!loaded) {
       throw new MutationError("invalid", "That client wasn't found.", { clientId: "not found" });
     }
@@ -133,4 +133,3 @@ export const accountantPackSpec: MutationSpec<
     after: { report: "accountant_pack", year: result.year, files: result.files },
   }),
 };
-

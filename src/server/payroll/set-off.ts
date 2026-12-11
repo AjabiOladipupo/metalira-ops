@@ -461,17 +461,15 @@ export const startSetOffUploadSpec: MutationSpec<
     startSetOffUpload({ supabase, organisationId, userId }, data),
 };
 
-export const addSetOffAgreementSpec: MutationSpec<
-  typeof addSetOffAgreementSchema,
-  { id: string }
-> = {
-  area: "payroll",
-  module: "payroll",
-  schema: addSetOffAgreementSchema,
-  roles: SET_OFF_ATTESTERS,
-  run: ({ supabase, organisationId, userId, data }) =>
-    addSetOffAgreement({ supabase, organisationId, userId }, data),
-};
+export const addSetOffAgreementSpec: MutationSpec<typeof addSetOffAgreementSchema, { id: string }> =
+  {
+    area: "payroll",
+    module: "payroll",
+    schema: addSetOffAgreementSchema,
+    roles: SET_OFF_ATTESTERS,
+    run: ({ supabase, organisationId, userId, data }) =>
+      addSetOffAgreement({ supabase, organisationId, userId }, data),
+  };
 
 export const voidSetOffAgreementSchema = z.object({
   agreementId: z.uuid(),
@@ -533,7 +531,11 @@ export const finalSetOffSchema = z
   })
   .superRefine((v, ctx) => {
     if (v.seriesId !== null && v.shownAmountKobo === null) {
-      ctx.addIssue({ code: "custom", message: "Reload the page and try again", path: ["seriesId"] });
+      ctx.addIssue({
+        code: "custom",
+        message: "Reload the page and try again",
+        path: ["seriesId"],
+      });
     }
     if (v.seriesId === null && (v.amount === null || v.label === null)) {
       if (v.amount === null) {

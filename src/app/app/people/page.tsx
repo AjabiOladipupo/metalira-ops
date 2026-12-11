@@ -217,23 +217,25 @@ async function PeopleList({
   }
   const [directory, pendingBankChanges, bulkOptions, bulkTargets, probationsToDecide] =
     await Promise.all([
-    loadPeopleDirectory(
-      ctx.supabase,
-      ctx.organisationId,
-      ctx.today,
-      { ...filters, selectedId: mapId || undefined },
-      ctx.access,
-    ),
-    canViewBankChanges(ctx.access)
-      ? countPendingBankChanges(ctx.supabase, ctx.organisationId)
-      : Promise.resolve(0),
-    ctx.canEdit ? loadWorkerFormOptions(ctx.supabase, ctx.organisationId) : Promise.resolve(null),
-    ctx.canEdit ? loadBulkMappingTargets(ctx.supabase, ctx.organisationId) : Promise.resolve(null),
-    // Slice L2.18: probations ending within 14 days or overdue (owner, admin and HR).
-    canAccessHref(ctx.access, "/app/people/probation")
-      ? countProbationsToDecide(ctx.supabase, ctx.organisationId, ctx.today)
-      : Promise.resolve(0),
-  ]);
+      loadPeopleDirectory(
+        ctx.supabase,
+        ctx.organisationId,
+        ctx.today,
+        { ...filters, selectedId: mapId || undefined },
+        ctx.access,
+      ),
+      canViewBankChanges(ctx.access)
+        ? countPendingBankChanges(ctx.supabase, ctx.organisationId)
+        : Promise.resolve(0),
+      ctx.canEdit ? loadWorkerFormOptions(ctx.supabase, ctx.organisationId) : Promise.resolve(null),
+      ctx.canEdit
+        ? loadBulkMappingTargets(ctx.supabase, ctx.organisationId)
+        : Promise.resolve(null),
+      // Slice L2.18: probations ending within 14 days or overdue (owner, admin and HR).
+      canAccessHref(ctx.access, "/app/people/probation")
+        ? countProbationsToDecide(ctx.supabase, ctx.organisationId, ctx.today)
+        : Promise.resolve(0),
+    ]);
   const actions = (
     <>
       <BankApprovalsLink count={pendingBankChanges} />

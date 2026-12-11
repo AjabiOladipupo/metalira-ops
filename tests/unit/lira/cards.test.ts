@@ -803,6 +803,7 @@ describe("which capabilities can be cards", () => {
         "stock.issue",
         // Slice 8.6: the project plan pick card.
         "projects.plan",
+        "projects.raise_scope_change",
       ].sort(),
     );
   });
@@ -2734,6 +2735,52 @@ const SHOWN: Record<
       kpis: "Snags closed: Target 95% or more",
       metrics: "Snags closed: 40%",
       risks: "Board delivery late",
+    },
+  },
+  // Slice 8.8: Lira drafts a scope change request on a project with a scope in force.
+  "projects.raise_scope_change": {
+    input: {
+      project: "Lekki Fit-out",
+      client: "Greenfield Foods",
+      summary: "Server room comes into scope",
+      reason: "The client asked for it",
+      impact: "About one more week for the fit-out crew",
+      add: [{ part: "in scope", text: "Server room fit-out" }],
+      remove: [{ part: "out of scope", text: "Furniture" }],
+    },
+    tables: {
+      projects: [
+        {
+          id: "00000000-0000-4000-8000-0000000008a1",
+          name: "Lekki Fit-out",
+          project_type: "client",
+          kind: "physical",
+          client_id: "00000000-0000-4000-8000-0000000000c1",
+          status: "active",
+          created_at: "2026-12-01T09:00:00Z",
+        },
+      ],
+      // The rpc answers from the table of its name: project_scope_history's JSON.
+      project_scope_history: {
+        versions: [
+          {
+            id: "00000000-0000-4000-8000-0000000008f1",
+            version: 1,
+            deliverables: "Open-plan office fitted out",
+            in_scope: "Partitions and ceilings",
+            out_of_scope: "Furniture",
+          },
+        ],
+        changes: [],
+      } as never,
+    },
+    texts: {
+      project: "Lekki Fit-out",
+      summary: "Server room comes into scope",
+      reason: "The client asked for it",
+      impact: "About one more week for the fit-out crew",
+      add: "Partitions and ceilings; Server room fit-out",
+      remove: "Furniture",
     },
   },
   // Role parity owner and admin: the company in ./owner-fixture.ts.

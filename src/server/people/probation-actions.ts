@@ -65,7 +65,10 @@ export async function setProbationPolicyAction(
           : `${preset?.label ?? "The preset"} applies to people added from ${formatDate(saved.effectiveFrom)}.`,
     };
   } catch (error) {
-    return refusal(error, { preset: fields.preset ?? "", effectiveFrom: fields.effectiveFrom ?? "" });
+    return refusal(error, {
+      preset: fields.preset ?? "",
+      effectiveFrom: fields.effectiveFrom ?? "",
+    });
   }
 }
 

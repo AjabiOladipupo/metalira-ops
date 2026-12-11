@@ -128,7 +128,11 @@ export function SupervisorLira({ variant = "row" }: { variant?: "row" | "header"
               <span>{copy.ask}</span>
               <span className="text-[13px] font-normal text-fg-muted">{copy.askLine}</span>
             </span>
-            <ChevronRight strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" aria-hidden />
+            <ChevronRight
+              strokeWidth={1.75}
+              className="size-4 shrink-0 text-fg-muted"
+              aria-hidden
+            />
           </button>
         ) : (
           <Button
@@ -195,7 +199,9 @@ export function SupervisorLira({ variant = "row" }: { variant?: "row" | "header"
                         ? "ml-8 self-end rounded-xl bg-surface px-3.5 py-2.5"
                         : "mr-2 flex flex-col gap-2"
                     }
-                    data-testid={m.role === "user" ? "supervisor-lira-question" : "supervisor-lira-answer"}
+                    data-testid={
+                      m.role === "user" ? "supervisor-lira-question" : "supervisor-lira-answer"
+                    }
                   >
                     <span className="sr-only">{m.role === "user" ? "You:" : "Lira:"}</span>
                     {m.role === "assistant" && !m.notice ? (

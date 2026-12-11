@@ -10,13 +10,7 @@ import { setProbationPolicyAction } from "@/server/people/probation-actions";
  * Settings > Probation (slice L2.18): the preset for people added from a date (today at the
  * earliest). Each save is a new dated version; a past version is never edited.
  */
-export function ProbationPolicyForm({
-  current,
-  today,
-}: {
-  current: string;
-  today: string;
-}) {
+export function ProbationPolicyForm({ current, today }: { current: string; today: string }) {
   const [state, action] = useActionState(setProbationPolicyAction, null);
   const errors = state && !state.ok ? state.fieldErrors : undefined;
   const typed = state && !state.ok ? state.values : undefined;

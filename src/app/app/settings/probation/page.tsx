@@ -75,8 +75,8 @@ async function ProbationSettings() {
         <ProbationPolicyForm current={current?.preset ?? "none"} today={ctx.today} />
       ) : null}
       <p className="m-0 text-sm text-fg-muted">
-        A change applies to people added from its date. Probations already started keep their
-        dates. Casual and daily workers have no probation.
+        A change applies to people added from its date. Probations already started keep their dates.
+        Casual and daily workers have no probation.
       </p>
       {versions.length > 0 ? (
         <DataTable

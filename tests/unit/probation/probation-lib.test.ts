@@ -62,7 +62,9 @@ describe("the presets equal docs/RULES_NIGERIA.md", () => {
   const section = docs.slice(docs.indexOf("## Probation presets"));
 
   it("keeps preset A only, as the owner decided", () => {
-    expect(section).toContain("keep preset A (3 months, no extension); presets B and C are dropped");
+    expect(section).toContain(
+      "keep preset A (3 months, no extension); presets B and C are dropped",
+    );
     const row = section.split("\n").find((line) => line.startsWith('| A, "3 months"'));
     expect(row).toBeDefined();
     const cells = row!.split("|").map((c) => c.trim());
@@ -96,7 +98,9 @@ describe("probationState", () => {
 
   it("follows a person's decision, and says when someone left another way", () => {
     expect(probationState({ ...base, decision: "confirmed" }, today)).toBe("confirmed");
-    expect(probationState({ ...base, decision: "ended", workerActive: false }, today)).toBe("ended");
+    expect(probationState({ ...base, decision: "ended", workerActive: false }, today)).toBe(
+      "ended",
+    );
     expect(probationState({ ...base, workerActive: false }, today)).toBe("left");
   });
 

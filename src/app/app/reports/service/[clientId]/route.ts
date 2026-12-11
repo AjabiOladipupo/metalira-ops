@@ -8,10 +8,7 @@ import { serviceReportSpec } from "@/server/reports/specs";
  * for this client and month. `serviceReportSpec` reads under their RLS and audits
  * `report.downloaded`. Built on request and streamed: never stored, never emailed.
  */
-export async function GET(
-  request: Request,
-  { params }: { params: Promise<{ clientId: string }> },
-) {
+export async function GET(request: Request, { params }: { params: Promise<{ clientId: string }> }) {
   const { clientId } = await params;
   const id = clientId.toLowerCase();
   const month = new URL(request.url).searchParams.get("month") ?? "";

@@ -845,7 +845,12 @@ import {
   setProjectMemberSpec,
   setProjectWorkSpec,
 } from "@/server/projects/projects";
-import { removeBudgetLineSpec, saveBudgetLineSpec } from "@/server/projects/budget";
+import { previewScopeChange } from "@/server/projects/lira-scope-change";
+import {
+  decideBudgetLineSpec,
+  removeBudgetLineSpec,
+  saveBudgetLineSpec,
+} from "@/server/projects/budget";
 import { previewProjectPlan, projectPlanSpec } from "@/server/projects/lira-plan";
 import {
   projectInput,
@@ -950,7 +955,7 @@ const PROJECT_LIRA_READERS: readonly ManagerRole[] = (PROJECT_READERS as readonl
   isManagerRole,
 );
 const PROJECTS_LATER =
-  "On the Projects pages: Lira drafts new items only through its projects.plan card (slice 8.6, docs/PHASE_8.md); it never edits, removes or decides.";
+  "On the Projects pages: Lira drafts new items only through its projects.plan card (slice 8.6, docs/PHASE_8.md) and scope change requests through projects.raise_scope_change (slice 8.8); it never edits, removes or decides.";
 /** Slice 8.4: budgets and amounts are entered by a person only; Lira never sets them (Phase 8). */
 const PROJECT_BUDGET_PERSON =
   "Budget lines and their amounts are entered by a person on the project page: the agent never sets costs, budgets or amounts (docs/PHASE_8.md).";
@@ -4117,6 +4122,18 @@ export const CAPABILITIES: readonly Capability[] = [
     agentNote: PROJECT_BUDGET_PERSON,
   },
   {
+    name: "projects.decide_budget_line",
+    description:
+      "Approves or rejects a waiting budget line version someone else entered; only approved versions count in the budget.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(decideBudgetLineSpec),
+    changes: "one",
+    action: at("projects/budget-actions", "decideBudgetLineAction"),
+    agent: false,
+    agentNote: SECOND_APPROVER,
+  },
+  {
     name: "projects.set_scope",
     description:
       "Saves a project's first scope statement (deliverables, in and out of scope, acceptance criteria) as version 1.",
@@ -4135,10 +4152,13 @@ export const CAPABILITIES: readonly Capability[] = [
     kind: "write",
     audience: "manager",
     ...fromSpec(raiseScopeChangeSpec),
+    packs: ["projects"],
     changes: "one",
     action: at("projects/scope-actions", "raiseScopeChangeAction"),
-    agent: false,
-    agentNote: PROJECTS_LATER,
+    // Slice 8.8 (owner, 11 Dec 2026): Lira drafts the request as a card (src/server/lira/
+    // project-cards.ts); a different person decides it on the project page.
+    preview: previewScopeChange,
+    agent: true,
   },
   {
     name: "projects.decide_scope_change",

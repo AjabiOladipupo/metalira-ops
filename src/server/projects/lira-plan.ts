@@ -83,7 +83,7 @@ const SCOPE_PART_TEXT: Record<PlanScopePart, string> = {
 };
 
 /** The words the model may use for a scope part. */
-const SCOPE_PART_WORDS: Record<string, PlanScopePart> = {
+export const SCOPE_PART_WORDS: Record<string, PlanScopePart> = {
   deliverable: "deliverables",
   deliverables: "deliverables",
   "in scope": "inScope",
@@ -101,7 +101,7 @@ export const NO_AMOUNTS =
 const NO_PEOPLE =
   "Lira doesn't choose people on a project plan. Assign tasks, owners and members on the project page.";
 const SCOPE_IN_FORCE =
-  "already has a scope statement. A change to it is raised on the project page, where a different person approves it.";
+  "already has a scope statement. A change to it is a scope change request, which a different person approves on the project page.";
 
 // ---------------------------------------------------------------------------
 // The stored input
@@ -974,6 +974,11 @@ export interface ProjectPlanResult {
   added: number;
   unticked: number;
   rows: PlanRowResult[];
+  /**
+   * Slice 8.8: the readings Confirm recorded, so the card's follow can email the manager and
+   * owners when one turned a KPI red (as the screen). Never shown to the model.
+   */
+  readingIds?: string[];
 }
 
 type Ctx = MutationContext;
@@ -1054,6 +1059,7 @@ export async function runProjectPlan(
   const phaseIds = new Map(basis.phases.map((p) => [fold(p.name), p.id]));
   const newPhases = new Set<string>();
   const kpiIds = new Map(basis.kpis.map((k) => [fold(k.name), k.id]));
+  const readingIds: string[] = [];
 
   const attempt = async (rows: readonly PlanRow[], fn: () => Promise<void>) => {
     if (stopped) {
@@ -1163,11 +1169,14 @@ export async function runProjectPlan(
           }
           break;
         }
-        await attempt([row], () =>
-          write
-            .reading(sctx, recordReadingSchema.parse(readingInput(projectId, kpiId, row)))
-            .then(() => undefined),
-        );
+        await attempt([row], async () => {
+          const saved = await write.reading(
+            sctx,
+            recordReadingSchema.parse(readingInput(projectId, kpiId, row)),
+          );
+          const id = (saved as { id?: unknown } | null | undefined)?.id;
+          if (typeof id === "string" && id) readingIds.push(id);
+        });
         break;
       }
       case "risk":
@@ -1184,6 +1193,7 @@ export async function runProjectPlan(
     added,
     unticked: data.rows.length - ticked.size,
     rows: data.rows.filter((r) => results.has(r.key)).map((r) => results.get(r.key)!),
+    ...(readingIds.length > 0 ? { readingIds } : {}),
   };
 }
 

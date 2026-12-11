@@ -152,7 +152,9 @@ export const releaseRunSpec: MutationSpec<
     );
     if (error) {
       if (error.code === "MLPOA") {
-        throw new MutationError("invalid", OWN_PAY_MESSAGE, { ownPayAcknowledged: OWN_PAY_MESSAGE });
+        throw new MutationError("invalid", OWN_PAY_MESSAGE, {
+          ownPayAcknowledged: OWN_PAY_MESSAGE,
+        });
       }
       if (error.code === "MLBFA") throw new MutationError("invalid", RELEASE_MAKER_MESSAGE);
       if (error.code === "MLDD5") {

@@ -2,15 +2,18 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 
 import { SIGN_IN_PATH } from "@/lib/auth/routes";
 import { KPI_STATUS_LABELS } from "@/lib/project-kpis";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
 import { MutationError, mutate } from "@/server/identity/mutate";
 import { formFields } from "@/server/identity/schemas";
+import { getSession } from "@/server/identity/session";
 import { errorTag } from "@/server/payroll/error-tag";
 
 import { logRiskSpec, recordReadingSpec, retireKpiSpec, saveKpiSpec, updateRiskSpec } from "./kpis";
+import { notifyKpiReading } from "./notices";
 
 /**
  * Server Actions for a project's KPIs and its risks and issues log (slice 8.3): add or change a
@@ -82,12 +85,16 @@ export async function recordReadingAction(
   formData: FormData,
 ): Promise<CompanyFormState> {
   const values = formFields(formData);
+  const organisationId = (await getSession())?.active?.organisationId ?? null;
   let status: string | null;
+  let id: string;
   try {
-    ({ status } = await mutate(recordReadingSpec, values));
+    ({ id, status } = await mutate(recordReadingSpec, values));
   } catch (error) {
     return refusal(error, values);
   }
+  // Slice 8.8: a reading that turns the KPI red emails the manager and owners, after it is saved.
+  if (organisationId && status === "red" && id) after(() => notifyKpiReading(organisationId, id));
   const word = status ? KPI_STATUS_LABELS[status as keyof typeof KPI_STATUS_LABELS] : null;
   return done(
     values,

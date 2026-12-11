@@ -226,7 +226,9 @@ export function dayForModel(day: CrewDay, client: string | null, timeZone: strin
     status: day.status === "disputed" ? "Disputed" : day.running ? "Still running" : "To approve",
     place: placeOf(day.postName, day.siteName, client),
     shift:
-      day.startsAt && day.endsAt ? formatShiftHours(day.startsAt, day.endsAt, timeZone) : "No shift",
+      day.startsAt && day.endsAt
+        ? formatShiftHours(day.startsAt, day.endsAt, timeZone)
+        : "No shift",
     worked: formatMinutes(day.workedMinutes),
     overtime: day.otMinutes > 0 ? formatMinutes(day.otMinutes) : null,
     flags,

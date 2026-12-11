@@ -109,10 +109,7 @@ export async function voidSetOffAgreementAction(
 
 const agreementIdSchema = z.object({ agreementId: z.uuid() });
 
-const scanLinkSpec: MutationSpec<
-  typeof agreementIdSchema,
-  { path: string; fileName: string }
-> = {
+const scanLinkSpec: MutationSpec<typeof agreementIdSchema, { path: string; fileName: string }> = {
   area: "payroll",
   module: "payroll",
   schema: agreementIdSchema,

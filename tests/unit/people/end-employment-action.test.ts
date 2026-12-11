@@ -102,9 +102,7 @@ describe("End employment on the employee page", () => {
       }),
     );
     expect(out).toMatchObject({ ok: true });
-    expect(out && out.ok ? out.message : "").toContain(
-      "3 notice days not worked are paid in lieu",
-    );
+    expect(out && out.ok ? out.message : "").toContain("3 notice days not worked are paid in lieu");
   });
 
   it("refuses a notice day after the last day before reaching the database", async () => {

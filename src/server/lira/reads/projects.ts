@@ -490,7 +490,9 @@ const hours = (minutes: number) =>
  * One project's budget versus actual, as the project page shows it to this role: budget by
  * category, the actual and what is left or over. A part the role doesn't see on screen (costs,
  * materials, labour pay) is "Not shown", and the actual total and what is left are then "Not
- * shown" too, never ₦0 and never a sum of the parts the role sees.
+ * shown" too, never ₦0 and never a sum of the parts the role sees. Slice 8.8: only approved
+ * budget lines count (versions waiting for approval are counted apart), and labour shows to the
+ * operations manager and the Projects pack only as a total of 3 or more people, none above half.
  */
 export async function projectsBudgetRead(
   ctx: ReadContext,
@@ -564,6 +566,27 @@ export async function projectsBudgetRead(
     labourHours: hours(budget.actual.labourMinutes),
     labourHoursNotYetPaid: hours(budget.actual.labourMinutesWaiting),
     ...(hidden.length > 0 ? { notShown: hidden } : {}),
+    // Slice 8.8: labour shown to this role only as a total of 3 or more people, none above half.
+    ...(budget.labourReason === "few_workers" || budget.labourReason === "dominant"
+      ? {
+          labourNote:
+            "Labour is shown to your role only as a total of 3 or more people with pay, none more than half of it, so one person's pay can't be worked out; it is Not shown here.",
+        }
+      : {}),
+    ...(budget.labourPartial
+      ? {
+          labourPartNote:
+            "Some correction pay is left out of labour so one person's pay can't be worked out.",
+        }
+      : {}),
+    // Slice 8.8: versions waiting for a second person's approval count nowhere yet.
+    ...(budget.waiting.length > 0
+      ? {
+          waitingForApproval: budget.waiting.length,
+          waitingNote:
+            "Budget line versions waiting for a second person's approval aren't in the budget yet; the last approved amounts stay in force. Lira never approves them.",
+        }
+      : {}),
     note:
       hidden.length > 0
         ? `Your role doesn't see ${hidden.join(" or ")} on screen, so ${hidden.length === 1 ? "that part is" : "those parts are"} "Not shown" and the actual total isn't added up.`

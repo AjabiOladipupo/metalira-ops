@@ -84,8 +84,7 @@ export const MANAGER_CLOCK_LINK_REFUSALS: Readonly<Record<string, string>> = {
     "An owner, super admin or finance user was removed or given another role in the last 30 days. Link your record after that.",
   MLMCK:
     "A bank account change was cancelled from an emailed link in the last 30 days. Link your record after that.",
-  MLMCL:
-    "You became an owner of this company less than 7 days ago. Link your record after that.",
+  MLMCL: "You became an owner of this company less than 7 days ago. Link your record after that.",
   // Review fix L1: more than one record uses the owner's sign-in email.
   MLMCM:
     "More than one employee record uses the email you sign in with. Change the email on the one that isn't yours.",

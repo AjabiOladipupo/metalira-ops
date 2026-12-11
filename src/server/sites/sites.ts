@@ -73,7 +73,8 @@ export async function assertSiteArea(
   if (error) throw new Error(`Could not read the site (${error.code})`);
   if (!site) return;
   const area = site.kind === "office" ? "settings" : "clients";
-  if (!canSeeArea(toAccess(ctx.who), area)) throw new MutationError("forbidden", areaHiddenMessage(area));
+  if (!canSeeArea(toAccess(ctx.who), area))
+    throw new MutationError("forbidden", areaHiddenMessage(area));
 }
 
 const DUPLICATE_SITE = "This client already has a site with this name.";

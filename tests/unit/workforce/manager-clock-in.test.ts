@@ -123,10 +123,17 @@ describe("manager clock-in links (slice MC.1)", () => {
     for (const role of ["owner", "super_admin", "admin", "hr"] as const) {
       const rpc = vi
         .fn()
-        .mockResolvedValue({ data: { link_id: LINK, expires_at: "2026-12-19T08:00:00Z" }, error: null });
-      const result = await runMutation(context(role, { rpc, membership: null }), startManagerClockLinkSpec, {
-        workerId: WORKER,
-      });
+        .mockResolvedValue({
+          data: { link_id: LINK, expires_at: "2026-12-19T08:00:00Z" },
+          error: null,
+        });
+      const result = await runMutation(
+        context(role, { rpc, membership: null }),
+        startManagerClockLinkSpec,
+        {
+          workerId: WORKER,
+        },
+      );
       expect(result).toEqual({ linkId: LINK, expiresAt: "2026-12-19T08:00:00Z" });
       expect(rpc).toHaveBeenCalledWith("start_manager_clock_link", {
         p_organisation_id: ORG,
@@ -199,10 +206,17 @@ describe("manager clock-in links (slice MC.1)", () => {
   it("lets any manager accept or decline their own link, whatever areas their role shows", async () => {
     const rpc = vi
       .fn()
-      .mockResolvedValue({ data: { link_id: LINK, organisation_id: ORG, worker_id: WORKER }, error: null });
-    const result = await runMutation(context(NARROW, { rpc, membership: null }), acceptManagerClockLinkSpec, {
-      linkId: LINK,
-    });
+      .mockResolvedValue({
+        data: { link_id: LINK, organisation_id: ORG, worker_id: WORKER },
+        error: null,
+      });
+    const result = await runMutation(
+      context(NARROW, { rpc, membership: null }),
+      acceptManagerClockLinkSpec,
+      {
+        linkId: LINK,
+      },
+    );
     expect(result).toEqual({ organisationId: ORG, workerId: WORKER });
     expect(rpc).toHaveBeenCalledWith("accept_manager_clock_link", { p_link_id: LINK });
 
@@ -234,34 +248,32 @@ describe("manager clock-in links (slice MC.1)", () => {
       });
       expect(sentence).not.toMatch(/raw database/);
     }
-    expect(Object.keys(MANAGER_CLOCK_LINK_REFUSALS).sort()).toEqual(
-      [
-        "MLMC1",
-        "MLMC2",
-        "MLMC3",
-        "MLMC4",
-        "MLMC5",
-        "MLMC6",
-        "MLMC7",
-        "MLMC8",
-        // Review fixes (5 Dec 2026).
-        "MLMCA",
-        "MLMCB",
-        "MLMCC",
-        "MLMCD",
-        "MLMCE",
-        // Re-review fixes (5 Dec 2026).
-        "MLMCF",
-        // Slice MC.3: the sole owner's one-step link.
-        "MLMCG",
-        "MLMCH",
-        "MLMCI",
-        "MLMCJ",
-        "MLMCK",
-        "MLMCL",
-        "MLMCM",
-      ],
-    );
+    expect(Object.keys(MANAGER_CLOCK_LINK_REFUSALS).sort()).toEqual([
+      "MLMC1",
+      "MLMC2",
+      "MLMC3",
+      "MLMC4",
+      "MLMC5",
+      "MLMC6",
+      "MLMC7",
+      "MLMC8",
+      // Review fixes (5 Dec 2026).
+      "MLMCA",
+      "MLMCB",
+      "MLMCC",
+      "MLMCD",
+      "MLMCE",
+      // Re-review fixes (5 Dec 2026).
+      "MLMCF",
+      // Slice MC.3: the sole owner's one-step link.
+      "MLMCG",
+      "MLMCH",
+      "MLMCI",
+      "MLMCJ",
+      "MLMCK",
+      "MLMCL",
+      "MLMCM",
+    ]);
   });
 
   it("refuses a bad id before the database", async () => {
@@ -330,7 +342,11 @@ describe("My time clock (slice MC.1)", () => {
   });
 
   it("refuses a login that isn't linked, and a worker's own login", async () => {
-    for (const membership of [{ worker_id: null, role: "admin" }, { worker_id: WORKER, role: "worker" }, null]) {
+    for (const membership of [
+      { worker_id: null, role: "admin" },
+      { worker_id: WORKER, role: "worker" },
+      null,
+    ]) {
       const rpc = vi.fn();
       await expect(
         runMutation(context("admin", { rpc, membership }), recordMyPunchSpec, punch()),
@@ -359,7 +375,9 @@ describe("My time clock (slice MC.1)", () => {
   });
 
   it("records the worker app notice for the linked record, as the worker app does", async () => {
-    const rpc = vi.fn().mockResolvedValue({ data: "d0000000-0000-4000-8000-000000000004", error: null });
+    const rpc = vi
+      .fn()
+      .mockResolvedValue({ data: "d0000000-0000-4000-8000-000000000004", error: null });
     await runMutation(
       context("finance", { rpc, membership: { worker_id: WORKER, role: "finance" } }),
       readMyAppNoticeSpec,
@@ -408,7 +426,9 @@ describe("My time clock (slice MC.1)", () => {
       error: null,
     });
     const fake = { rpc, membership: { worker_id: WORKER, role: "custom" } };
-    await expect(runMutation(context(NARROW, fake), recordMyPunchSpec, punch())).resolves.toMatchObject({
+    await expect(
+      runMutation(context(NARROW, fake), recordMyPunchSpec, punch()),
+    ).resolves.toMatchObject({
       ok: true,
     });
     const consent = vi.fn().mockResolvedValue({ data: null, error: null });

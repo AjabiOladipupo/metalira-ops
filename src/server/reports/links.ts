@@ -31,8 +31,7 @@ const YEAR = /^20\d{2}$/;
 const SIG = /^[A-Za-z0-9_-]{43}$/;
 
 export type ReportFile =
-  | { kind: "service"; clientId: string; month: string }
-  | { kind: "accountant"; year: string };
+  { kind: "service"; clientId: string; month: string } | { kind: "accountant"; year: string };
 
 export interface LinkOwner {
   organisationId: string;
@@ -73,7 +72,9 @@ export function signedReportLink(
   const exp = Math.floor(now.getTime() / 1000) + REPORT_LINK_SECONDS;
   const sig = sign(payload(file, owner, exp));
   const query =
-    file.kind === "service" ? `month=${file.month}&exp=${exp}&sig=${sig}` : `year=${file.year}&exp=${exp}&sig=${sig}`;
+    file.kind === "service"
+      ? `month=${file.month}&exp=${exp}&sig=${sig}`
+      : `year=${file.year}&exp=${exp}&sig=${sig}`;
   return { href: `${reportPath(file)}?${query}`, expiresAt: new Date(exp * 1000).toISOString() };
 }
 

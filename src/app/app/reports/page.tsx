@@ -65,7 +65,11 @@ function Ready({
  * download link for the person, as Lira's own link does; the download checks the role and the
  * areas again and writes the audit row.
  */
-async function ReportsPage({ searchParams }: { searchParams: PageProps<"/app/reports">["searchParams"] }) {
+async function ReportsPage({
+  searchParams,
+}: {
+  searchParams: PageProps<"/app/reports">["searchParams"];
+}) {
   const session = await getPageSession();
   const active = session?.active;
   if (
@@ -88,8 +92,7 @@ async function ReportsPage({ searchParams }: { searchParams: PageProps<"/app/rep
   const owner = { organisationId, userId: session.user.id };
   const params = await searchParams;
 
-  const makesReport =
-    hasAnyPack(access, SERVICE_REPORT_MAKERS) && canSeeArea(access, "clients");
+  const makesReport = hasAnyPack(access, SERVICE_REPORT_MAKERS) && canSeeArea(access, "clients");
   const makesPack = hasAnyPack(access, ACCOUNTANT_PACK_MAKERS) && canSeeArea(access, "invoices");
 
   let clients: { id: string; name: string; status: string }[] = [];
@@ -139,14 +142,18 @@ async function ReportsPage({ searchParams }: { searchParams: PageProps<"/app/rep
                 Client service report
               </h2>
               <p className="m-0 text-sm text-fg-muted">
-                A PDF for one client and month: shift coverage, attendance, patrol rounds, staff
-                on site by name, invoices and payments.
+                A PDF for one client and month: shift coverage, attendance, patrol rounds, staff on
+                site by name, invoices and payments.
               </p>
             </div>
             {clients.length === 0 ? (
               <p className="m-0 text-sm text-fg-muted">Add a client to make a service report.</p>
             ) : (
-              <form method="get" action={PATH} className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto_auto] sm:items-end">
+              <form
+                method="get"
+                action={PATH}
+                className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto_auto] sm:items-end"
+              >
                 <label className="flex min-w-0 flex-col gap-1 text-sm">
                   <span className="text-fg-muted">Client</span>
                   <select
@@ -201,11 +208,15 @@ async function ReportsPage({ searchParams }: { searchParams: PageProps<"/app/rep
                 Accountant pack
               </h2>
               <p className="m-0 text-sm text-fg-muted">
-                A ZIP of spreadsheets for one year: invoices, credit notes, payments, receipts,
-                WHT and VAT by month and client, payroll by month and per worker, and remittances.
+                A ZIP of spreadsheets for one year: invoices, credit notes, payments, receipts, WHT
+                and VAT by month and client, payroll by month and per worker, and remittances.
               </p>
             </div>
-            <form method="get" action={PATH} className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+            <form
+              method="get"
+              action={PATH}
+              className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto] sm:items-end"
+            >
               <label className="flex min-w-0 flex-col gap-1 text-sm">
                 <span className="text-fg-muted">Year</span>
                 <select name="year" defaultValue={packYear ?? thisYear} className={FIELD}>

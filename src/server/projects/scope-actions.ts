@@ -2,13 +2,16 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 
 import { SIGN_IN_PATH } from "@/lib/auth/routes";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
 import { MutationError, mutate } from "@/server/identity/mutate";
 import { formFields } from "@/server/identity/schemas";
+import { getSession } from "@/server/identity/session";
 import { errorTag } from "@/server/payroll/error-tag";
 
+import { notifyScopeChangeDecided, notifyScopeChangeRaised } from "./notices";
 import { decideScopeChangeSpec, raiseScopeChangeSpec, setProjectScopeSpec } from "./scope";
 
 /**
@@ -63,11 +66,15 @@ export async function raiseScopeChangeAction(
   formData: FormData,
 ): Promise<CompanyFormState> {
   const values = formFields(formData);
+  const organisationId = (await getSession())?.active?.organisationId ?? null;
+  let changeId: string;
   try {
-    await mutate(raiseScopeChangeSpec, values);
+    ({ id: changeId } = await mutate(raiseScopeChangeSpec, values));
   } catch (error) {
     return refusal(error, values);
   }
+  // Slice 8.8: the people who can decide it are emailed once it is saved.
+  if (organisationId && changeId) after(() => notifyScopeChangeRaised(organisationId, changeId));
   revalidatePath(`${PROJECTS_PATH}/${values.projectId ?? ""}`);
   return {
     ok: true,
@@ -82,11 +89,17 @@ export async function decideScopeChangeAction(
   formData: FormData,
 ): Promise<CompanyFormState> {
   const values = formFields(formData);
+  const organisationId = (await getSession())?.active?.organisationId ?? null;
   let result: { decision: string; version: number | null };
   try {
     result = await mutate(decideScopeChangeSpec, values);
   } catch (error) {
     return refusal(error, values);
+  }
+  // Slice 8.8: the person who raised it is emailed an approval or a rejection, once saved.
+  const changeId = values.changeId ?? "";
+  if (organisationId && result.decision !== "withdrawn" && changeId) {
+    after(() => notifyScopeChangeDecided(organisationId, changeId));
   }
   revalidatePath(`${PROJECTS_PATH}/${values.projectId ?? ""}`);
   return {

@@ -469,7 +469,9 @@ export function OwnPayTick({ state }: { state: RunFormState | null }) {
       <span>
         {OWN_PAY_LABEL}. I am approving or releasing pay that includes my own.
         {state && !state.ok && state.fieldErrors?.ownPayAcknowledged ? (
-          <span className="mt-1 block text-xs font-medium">{state.fieldErrors.ownPayAcknowledged}</span>
+          <span className="mt-1 block text-xs font-medium">
+            {state.fieldErrors.ownPayAcknowledged}
+          </span>
         ) : null}
       </span>
     </label>

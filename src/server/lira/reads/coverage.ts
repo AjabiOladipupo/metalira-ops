@@ -48,9 +48,7 @@ export async function coverageVsContract(
     throw new MutationError("forbidden", "Your role can't see the roster.");
   }
   const { weekStart } = coverageInput.parse(input ?? {});
-  const today = await (deps.today ?? ((c) => organisationToday(c.supabase, c.organisationId)))(
-    ctx,
-  );
+  const today = await (deps.today ?? ((c) => organisationToday(c.supabase, c.organisationId)))(ctx);
   const weeks = await (deps.weeks ?? loadRosterSiteWeeks)(
     ctx.supabase,
     ctx.organisationId,

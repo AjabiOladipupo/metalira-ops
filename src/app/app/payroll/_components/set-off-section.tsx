@@ -237,7 +237,11 @@ export function SetOffAgreementForm({
               : "Record the agreement"}
         </Button>
         {done ? (
-          <p role="status" className="m-0 text-sm font-medium" data-testid="set-off-agreement-saved">
+          <p
+            role="status"
+            className="m-0 text-sm font-medium"
+            data-testid="set-off-agreement-saved"
+          >
             {done}
           </p>
         ) : null}

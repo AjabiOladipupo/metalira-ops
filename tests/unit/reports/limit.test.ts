@@ -7,11 +7,7 @@
 import { describe, expect, it } from "vitest";
 
 import { MutationError } from "@/server/identity/mutate";
-import {
-  REPORT_LIMIT_MESSAGE,
-  ReportLimitError,
-  takeReportDownload,
-} from "@/server/reports/limit";
+import { REPORT_LIMIT_MESSAGE, ReportLimitError, takeReportDownload } from "@/server/reports/limit";
 
 const ORG = "00000000-0000-4000-8000-0000000000aa";
 
@@ -32,9 +28,7 @@ describe("takeReportDownload", () => {
   it("asks the database for this person and company, and goes on when allowed", async () => {
     const c = client({ data: true, error: null });
     await expect(takeReportDownload(c.supabase, ORG)).resolves.toBeUndefined();
-    expect(c.calls).toEqual([
-      { fn: "report_download_allowed", args: { p_organisation_id: ORG } },
-    ]);
+    expect(c.calls).toEqual([{ fn: "report_download_allowed", args: { p_organisation_id: ORG } }]);
   });
 
   it("refuses over the limit with a clear message", async () => {
@@ -50,7 +44,10 @@ describe("takeReportDownload", () => {
     await expect(
       takeReportDownload(client({ data: null, error: { code: "42501" } }).supabase, ORG),
     ).rejects.toMatchObject({ code: "forbidden" });
-    const other = takeReportDownload(client({ data: null, error: { code: "XX000" } }).supabase, ORG);
+    const other = takeReportDownload(
+      client({ data: null, error: { code: "XX000" } }).supabase,
+      ORG,
+    );
     await expect(other).rejects.toThrow(/download limit/);
     await expect(
       takeReportDownload(client({ data: null, error: { code: "XX000" } }).supabase, ORG),

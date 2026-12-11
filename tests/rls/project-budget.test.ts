@@ -7,9 +7,11 @@
  * - Who: the runners (owner, super admin, admin, ops manager, the Projects pack) add, change and
  *   remove lines; Finance reads and is refused writes; HR, line managers and another company read
  *   nothing (42501); a custom role hiding Projects is refused (MLAR1) and reads nothing.
- * - Each actual part only for the roles that see it on screen, else null: labour for pay readers
- *   with Payroll shown (owner, Finance), not for ops managers, admins, the Projects pack or
- *   Finance with Payroll hidden; costs and materials for cost readers.
+ * - Each actual part only for the roles that see it on screen, else null: labour for owner,
+ *   super admin and Finance with Payroll shown; ops managers, the Projects pack and Finance with
+ *   Payroll hidden see it only as a total of 3 or more workers (none here: 2 workers), admins
+ *   never (slice 8.8, tests/rls/phase-8-followups.test.ts); costs and materials for cost readers.
+ * - Slice 8.8: every version here is approved by Finance (a second person) so it counts.
  * - Rules: MLBG2 to MLBG9; insert-only whoever writes (MLBG1, the table owner included); a phase
  *   with budget lines stays (MLPT1); every row audited.
  */
@@ -448,27 +450,40 @@ beforeAll(async () => {
   labourMinutes = 480 + 300 + 240 + 480;
   waitingMinutes = 480;
 
-  // The fixture's lines, version by version, through the functions.
+  // The fixture's lines, version by version, through the functions. Slice 8.8: each version
+  // counts once a second person approves it, so Finance approves each one the ops manager enters.
+  const approve = async (data: unknown) => {
+    const { error } = await finance.client.rpc("decide_project_budget_line", {
+      p_organisation_id: owner.orgId,
+      p_project_id: project,
+      p_version_id: (data as { id: string }).id,
+      p_decision: "approved",
+    });
+    expect(error).toBeNull();
+  };
   for (const v of fixture.versions) {
     if (v.version === 1) {
       const { data, error } = await save(ops, argsOf(v));
       expect(error).toBeNull();
       lineIds.set(v.lineId, (data as { line_id: string }).line_id);
+      await approve(data);
     } else if (v.removed) {
-      const { error } = await remove(ops, {
+      const { data, error } = await remove(ops, {
         p_line_id: lineIds.get(v.lineId),
         p_base_version: v.version - 1,
         p_reason: "No longer needed",
       });
       expect(error).toBeNull();
+      await approve(data);
     } else {
-      const { error } = await save(ops, {
+      const { data, error } = await save(ops, {
         ...argsOf(v),
         p_line_id: lineIds.get(v.lineId),
         p_base_version: v.version - 1,
         p_reason: "Quote came in",
       });
       expect(error).toBeNull();
+      await approve(data);
     }
   }
 }, 300_000);

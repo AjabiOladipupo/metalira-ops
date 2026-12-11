@@ -65,7 +65,9 @@ export async function previewAnnualWorkingDays(
   const before = await annualWorkingDaysOn(ctx.supabase, ctx.organisationId, data.effectiveFrom);
   return {
     summary: `Sets ${data.days} annual working days from ${formatDate(data.effectiveFrom)}. Pay in lieu of untaken leave for anyone whose last day is from then is unused days ÷ ${data.days} × annual basic. Final-pay items already added keep the days they were worked out on.`,
-    changes: [{ label: "Annual working days", before: String(before.days), after: String(data.days) }],
+    changes: [
+      { label: "Annual working days", before: String(before.days), after: String(data.days) },
+    ],
   };
 }
 

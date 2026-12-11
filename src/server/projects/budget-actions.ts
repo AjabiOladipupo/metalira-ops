@@ -9,11 +9,11 @@ import { MutationError, mutate } from "@/server/identity/mutate";
 import { formFields } from "@/server/identity/schemas";
 import { errorTag } from "@/server/payroll/error-tag";
 
-import { removeBudgetLineSpec, saveBudgetLineSpec } from "./budget";
+import { decideBudgetLineSpec, removeBudgetLineSpec, saveBudgetLineSpec } from "./budget";
 
 /**
  * Server Actions for a project's Budget section (slice 8.4): add a line, change one (its next
- * version) and remove one. Each goes through `mutate()`; registered in
+ * version) and remove one; slice 8.8: approve or reject a waiting version (a second person). Each goes through `mutate()`; registered in
  * src/server/capabilities/registry.ts (`agent: false`: Lira never sets budgets). Logs carry error
  * tags only, never amounts or text.
  */
@@ -58,7 +58,10 @@ export async function saveBudgetLineAction(
   return {
     ok: true,
     status: 200,
-    message: result.version > 1 ? `Line changed (version ${result.version})` : "Line added",
+    message:
+      result.version > 1
+        ? `Line changed (version ${result.version}). It counts once someone else approves it.`
+        : "Line added. It counts once someone else approves it.",
   };
 }
 
@@ -74,5 +77,29 @@ export async function removeBudgetLineAction(
     return refusal(error, values);
   }
   revalidatePath(`${PROJECTS_PATH}/${values.projectId ?? ""}`);
-  return { ok: true, status: 200, message: "Line removed" };
+  return {
+    ok: true,
+    status: 200,
+    message: "Removal saved. The line stays until someone else approves the removal.",
+  };
+}
+
+/** "Approve" or "Reject" a waiting budget line version (slice 8.8): never one's own. */
+export async function decideBudgetLineAction(
+  _prev: CompanyFormState,
+  formData: FormData,
+): Promise<CompanyFormState> {
+  const values = formFields(formData);
+  let result: { decision: "approved" | "rejected" };
+  try {
+    result = await mutate(decideBudgetLineSpec, values);
+  } catch (error) {
+    return refusal(error, values);
+  }
+  revalidatePath(`${PROJECTS_PATH}/${values.projectId ?? ""}`);
+  return {
+    ok: true,
+    status: 200,
+    message: result.decision === "approved" ? "Approved. It now counts in the budget." : "Rejected",
+  };
 }
