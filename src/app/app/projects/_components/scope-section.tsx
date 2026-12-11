@@ -166,11 +166,12 @@ export function ProjectScopeSection({
                         </p>
                         <WithdrawScopeChangeButton projectId={projectId} changeId={c.id} />
                       </div>
-                    ) : scope.youDecide ? (
+                    ) : c.youDecide ? (
                       <ScopeDecisionForm projectId={projectId} changeId={c.id} />
                     ) : (
                       <p className="m-0 text-sm text-fg-muted">
-                        The project&apos;s manager or an owner decides it.
+                        The project&apos;s manager when it was raised, an owner or a super admin
+                        decides it.
                       </p>
                     )
                   ) : null}

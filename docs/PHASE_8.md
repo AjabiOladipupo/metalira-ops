@@ -163,7 +163,7 @@ Branch `slice/8-2-scope`. Migration `20261211120000_project_scope.sql`. No amoun
 
 1. Any runner writes the first statement directly as version 1; after that the scope changes only through an
    approved request, also while the project is still in planning.
-2. Deciders are the project's manager, an owner or a super admin (super admins as elsewhere in CR.2). Admins, ops
+2. Deciders are the project's manager (as recorded when the request was raised, review M1), an owner or a super admin (super admins as elsewhere in CR.2). Admins, ops
    managers and Projects holders who aren't the project's manager raise but don't decide. A project with no
    manager is decided by an owner or a super admin.
 3. Nobody decides their own request: the manager's own request goes to an owner or a super admin. A manager who
@@ -182,6 +182,27 @@ Branch `slice/8-2-scope`. Migration `20261211120000_project_scope.sql`. No amoun
     breaks kept; what changes up to 500 characters; reason and impact 3 to 1,000.
 11. No email or inbox notice when a request is raised or decided yet (the page shows what waits); a notice could
     follow with 8.1's reminders.
+
+**Review fixes (11 Dec 2026)** (same migration, not yet in production):
+
+- M1: a request records the project's manager when it is raised (`project_scope_changes.manager_at_raise`). A
+  manager-based decision is accepted only from that member, so a runner who makes themselves the manager afterwards
+  can't decide it (MLSC5, RLS test). Owners and super admins decide either way; a recorded manager who has since lost
+  the runner packs or the Projects area no longer decides. The read gives each request its own `you_decide`.
+- L1: scope text is read after NFKC. Amounts (MLSC9), the same three rules in `private.project_scope_text` and
+  `src/lib/project-scope.ts`: a currency sign or word (₦, $, £, €, NGN, USD, naira, kobo, dollar, dollars); a capital
+  N right before digits (N2,500,000, N 2.5m); money shorthand on a number (k written on it, as 50k; million, billion
+  or bn on it or after a space). A bare m is a length (3 m of cable), never money; quantities and dates are fine.
+  Claude default under the owner's delegation, 11 Dec 2026: "5 million people" is refused too.
+- L2: personal numbers also count 10 or more digits joined by spaces, line breaks, dots, slashes, brackets, commas,
+  low lines or dashes, after NFKC (incident text's `private.incident_long_number_pattern` and `hasLongNumber`).
+  `private.has_personal_number` is not restated here.
+- L3: composite keys: a change's base version, a version's change and a decision's change are of the same project,
+  and an approval's version is the one made from its change.
+- L4: MLSC4, MLSC5 and MLSCA are permission refusals (`forbidden`) in `src/server/projects/scope.ts`.
+- L5: two-connection race tests: two approvals of one request (one wins, the other MLSC6) and two requests on one
+  base approved at once (one wins, the other MLSC7).
+- The app and the database are checked on the same cases (`tests/unit/projects/scope-text-cases.ts`).
 
 ## Not in Phase 8
 

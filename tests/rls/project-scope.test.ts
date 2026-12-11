@@ -38,6 +38,7 @@ import {
   type TenantUser,
   type TestUser,
 } from "./helpers/supabase";
+import { ALLOWED_CASES, AMOUNT_CASES, NUMBER_CASES } from "../unit/projects/scope-text-cases";
 
 type Role = Database["public"]["Enums"]["membership_role"];
 
@@ -244,6 +245,19 @@ describe("the first statement", () => {
     ).toBe("invalid");
   });
 
+  it("review L1 and L2: reads text after NFKC, as src/lib/project-scope.ts does, case by case", async () => {
+    const check = async (text: string) =>
+      dbCode(`select private.project_scope_text($1, 1, 4000, 'Refused', true)`, [text]);
+    for (const text of AMOUNT_CASES) expect(await check(text), text).toBe("MLSC9");
+    for (const text of NUMBER_CASES) expect(await check(text), text).toBe("22023");
+    for (const text of ALLOWED_CASES) expect(await check(text), text).toBeUndefined();
+    const { rows } = await db.query<{ t: string }>(
+      `select private.project_scope_text($1, 1, 4000, 'Refused', true) as t`,
+      ["Ｆｅｎｃｅ\u00a0and gate"],
+    );
+    expect(rows[0]!.t).toBe("Fence and gate");
+  });
+
   it("is saved once as version 1 by a runner, then changes only through a request (MLSC2)", async () => {
     const saved = await runMutation(ctxOf(ops, "ops_manager"), setProjectScopeSpec, {
       projectId: project,
@@ -437,6 +451,89 @@ describe("change requests", () => {
     ).toBeNull();
   });
 
+  it("review M1: a runner who makes themselves the manager can't decide a request raised before", async () => {
+    const latest = await db.query<{ id: string }>(
+      `select id::text from public.project_scope_versions where project_id = $1
+       order by version desc limit 1`,
+      [project],
+    );
+    const raised = await raise(companyAdmin, {
+      p_base_version_id: latest.rows[0]!.id,
+      p_summary: "Add a news page",
+      p_deliverables: "New company website\n\nStaff handbook pages\nCareers page\nNews page",
+      p_acceptance_criteria: "The owner and the client sign off every page",
+    });
+    expect(raised.error).toBeNull();
+    const changeId = (raised.data as { id: string }).id;
+    const recorded = await db.query<{ manager: string; ops: string; ops2: string }>(
+      `select c.manager_at_raise::text as manager,
+              (select id::text from public.memberships where organisation_id = $2 and user_id = $3) as ops,
+              (select id::text from public.memberships where organisation_id = $2 and user_id = $4) as ops2
+       from public.project_scope_changes c where c.id = $1`,
+      [changeId, owner.orgId, ops.id, ops2.id],
+    );
+    const { manager, ops: opsMembership, ops2: ops2Membership } = recorded.rows[0]!;
+    expect(manager).toBe(opsMembership);
+
+    // ops2 runs projects, so may reassign the manager; the request still names ops.
+    const reassign = (to: string) =>
+      runMutation(ctxOf(ops2, "ops_manager"), saveProjectSpec, {
+        projectId: project,
+        name: "Website rebuild",
+        kind: "digital",
+        status: "active",
+        managerMembershipId: to,
+      });
+    await reassign(ops2Membership);
+    expect((await decide(ops2, changeId, "approved")).error?.code).toBe("MLSC5");
+    // Review L4: the spec maps it (and MLSC4) to forbidden.
+    expect(
+      await refusedCode(() =>
+        runMutation(ctxOf(ops2, "ops_manager"), decideScopeChangeSpec, {
+          projectId: project,
+          changeId,
+          decision: "approved",
+        }),
+      ),
+    ).toBe("forbidden");
+    expect(
+      await refusedCode(() =>
+        runMutation(ctxOf(companyAdmin, "admin"), decideScopeChangeSpec, {
+          projectId: project,
+          changeId,
+          decision: "approved",
+        }),
+      ),
+    ).toBe("forbidden");
+    const forOps2 = await loadProjectScope(ops2.client, owner.orgId, project);
+    expect(forOps2?.changes.find((c) => c.id === changeId)?.youDecide).toBe(false);
+    const forOps = await loadProjectScope(ops.client, owner.orgId, project);
+    expect(forOps?.changes.find((c) => c.id === changeId)?.youDecide).toBe(true);
+
+    // Review L3: a decision is of its change's project, and an approval's version is the one
+    // made from its change, whoever writes.
+    expect(
+      await dbCode(
+        `insert into public.project_scope_decisions
+           (organisation_id, project_id, change_id, decision, reason, decided_by)
+         values ($1, $2, $3, 'rejected', 'Wrong project', $4)`,
+        [owner.orgId, emptyProject, changeId, owner.id],
+      ),
+    ).toBe("23503");
+    expect(
+      await dbCode(
+        `insert into public.project_scope_decisions
+           (organisation_id, project_id, change_id, decision, version_id, decided_by)
+         values ($1, $2, $3, 'approved', $4, $5)`,
+        [owner.orgId, project, changeId, v1, owner.id],
+      ),
+    ).toBe("23503");
+
+    // The recorded manager still decides it; the manager goes back to ops.
+    expect((await decide(ops, changeId, "rejected", "Not this phase")).error).toBeNull();
+    await reassign(opsMembership);
+  });
+
   it("refuses scope on a cancelled project (MLSC3)", async () => {
     await runMutation(ctxOf(ops, "ops_manager"), saveProjectSpec, {
       projectId: emptyProject,
@@ -454,6 +551,7 @@ describe("reading the history", () => {
     expect(forOps?.versions.map((v) => v.version)).toEqual([4, 3, 2, 1]);
     expect(forOps?.youDecide).toBe(true);
     expect(forOps?.changes.map((c) => c.decision)).toEqual([
+      "rejected",
       "withdrawn",
       "approved",
       "approved",
@@ -556,9 +654,98 @@ describe("insert-only and audited", () => {
       [owner.orgId],
     );
     expect(rows).toEqual([
-      { entity: "project_scope_changes", n: "5" },
-      { entity: "project_scope_decisions", n: "5" },
+      { entity: "project_scope_changes", n: "6" },
+      { entity: "project_scope_decisions", n: "6" },
       { entity: "project_scope_versions", n: "4" },
     ]);
+  });
+});
+
+describe("races (review L5)", () => {
+  /** Runs `sql` as `user` in an open transaction on its own connection. */
+  async function asUser(user: TestUser, sql: string, params: unknown[]) {
+    const conn = await pgClient();
+    await conn.query("begin");
+    await conn.query("set local role authenticated");
+    await conn.query("select set_config('request.jwt.claims', $1, true)", [
+      JSON.stringify({ sub: user.id, role: "authenticated" }),
+    ]);
+    const result = conn.query(sql, params);
+    return { conn, result };
+  }
+
+  const DECIDE = `select public.decide_project_scope_change($1, $2, $3, $4) as r`;
+
+  async function latestVersion(): Promise<string> {
+    const { rows } = await db.query<{ id: string }>(
+      `select id::text from public.project_scope_versions where project_id = $1
+       order by version desc limit 1`,
+      [project],
+    );
+    return rows[0]!.id;
+  }
+
+  async function raiseOne(summary: string, extra: string): Promise<string> {
+    const raised = await raise(companyAdmin, {
+      p_base_version_id: await latestVersion(),
+      p_summary: summary,
+      p_deliverables: `New company website\n${extra}`,
+    });
+    expect(raised.error).toBeNull();
+    return (raised.data as { id: string }).id;
+  }
+
+  async function codeOf(p: Promise<unknown>): Promise<string | undefined> {
+    try {
+      await p;
+      return undefined;
+    } catch (error) {
+      return (error as { code?: string }).code;
+    }
+  }
+
+  it("two approvals of one request: one wins, the other is MLSC6", async () => {
+    const changeId = await raiseOne("Race one", "Race page one");
+    const first = await asUser(owner, DECIDE, [owner.orgId, changeId, "approved", null]);
+    await first.result;
+    const second = await asUser(superAdmin, DECIDE, [owner.orgId, changeId, "approved", null]);
+    try {
+      // The second waits on the project's lock until the first commits.
+      await new Promise((r) => setTimeout(r, 300));
+      await first.conn.query("commit");
+      expect(await codeOf(second.result)).toBe("MLSC6");
+    } finally {
+      await second.conn.query("rollback").catch(() => undefined);
+      await first.conn.end();
+      await second.conn.end();
+    }
+    const { rows } = await db.query<{ n: string }>(
+      `select count(*)::text as n from public.project_scope_decisions where change_id = $1`,
+      [changeId],
+    );
+    expect(rows[0]!.n).toBe("1");
+  });
+
+  it("two requests on one base approved at once: one wins, the other is MLSC7", async () => {
+    const a = await raiseOne("Race two a", "Race page two a");
+    const b = await raiseOne("Race two b", "Race page two b");
+    const first = await asUser(owner, DECIDE, [owner.orgId, a, "approved", null]);
+    await first.result;
+    const second = await asUser(ops, DECIDE, [owner.orgId, b, "approved", null]);
+    try {
+      await new Promise((r) => setTimeout(r, 300));
+      await first.conn.query("commit");
+      expect(await codeOf(second.result)).toBe("MLSC7");
+    } finally {
+      await second.conn.query("rollback").catch(() => undefined);
+      await first.conn.end();
+      await second.conn.end();
+    }
+    const { rows } = await db.query<{ change: string | null }>(
+      `select change_id::text as change from public.project_scope_versions where project_id = $1
+       order by version desc limit 1`,
+      [project],
+    );
+    expect(rows[0]!.change).toBe(a);
   });
 });

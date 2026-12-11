@@ -1,3 +1,4 @@
+import { hasLongNumber } from "@/lib/incidents";
 import { hasPersonalNumber } from "@/lib/personal-number";
 
 /**
@@ -47,11 +48,13 @@ export function isScopeDecision(value: unknown): value is ScopeDecision {
 }
 
 /**
- * Multi-line text as the database's private.project_scope_text keeps it: line breaks kept (at
- * most one blank line in a row), tabs and runs of spaces made one space, trimmed. Pure.
+ * Multi-line text as the database's private.project_scope_text keeps it: NFKC first (review L1,
+ * L2: fullwidth digits, signs and letters become plain ones), line breaks kept (at most one blank
+ * line in a row), tabs and runs of spaces made one space, trimmed. Pure.
  */
 export function normaliseScopeText(text: string): string {
   return text
+    .normalize("NFKC")
     .replace(/\r\n?/g, "\n")
     .replace(/[\t ]+/g, " ")
     .replace(/ ?\n ?/g, "\n")
@@ -61,18 +64,34 @@ export function normaliseScopeText(text: string): string {
 
 const CONTROL = /[\p{Cc}<>]/u;
 const WEB = /(:\/\/|www\.)/i;
-const AMOUNT = /(₦|[$£€]|\bngn\b|\bnaira\b|\bkobo\b)/i;
+/**
+ * Amounts (review L1), the same three rules as the database's private.project_scope_text:
+ * 1. a currency sign or word: ₦, $, £, €, NGN, USD, naira, kobo, dollar or dollars;
+ * 2. a capital N right before digits, with at most one space (N2,500,000, N 2.5m);
+ * 3. money shorthand on a number: k written on it (50k), or million, billion or bn on it or after
+ *    one space (2.5 million, 3bn).
+ * A bare m is a length (3 m of cable, 40m fence), never money; quantities and dates (40 doors,
+ * 15/01/2027, 5kg) are fine.
+ */
+const AMOUNT_RULES: readonly RegExp[] = [
+  /(₦|[$£€]|\b(ngn|usd|naira|kobo|dollars?)\b)/i,
+  /(^|[^\p{L}\p{N}])N ?[0-9]/u,
+  /[0-9]( ?(million|billion|bn)|k)\b/i,
+];
 
 export const SCOPE_AMOUNT_MESSAGE =
   "Leave amounts out of the scope. Costing goes on the project's budget.";
 
 /** Why a piece of scope text is refused, or null when it is fine (after normalising). Pure. */
-export function scopeTextProblem(text: string): string | null {
+export function scopeTextProblem(raw: string): string | null {
+  const text = raw.normalize("NFKC");
   if (CONTROL.test(text.replace(/\n/g, " "))) return "Remove the special characters";
   if (WEB.test(text)) return "Leave out web addresses";
-  if (hasPersonalNumber(text))
+  // Review L2: also 10 or more digits joined by spaces, dots, slashes, brackets, commas, low
+  // lines or dashes, as incident text (the database's private.incident_long_number_pattern).
+  if (hasPersonalNumber(text) || hasLongNumber(text))
     return "Leave personal numbers out (10 or more digits, or an RSA PIN)";
-  if (AMOUNT.test(text)) return SCOPE_AMOUNT_MESSAGE;
+  if (AMOUNT_RULES.some((rule) => rule.test(text))) return SCOPE_AMOUNT_MESSAGE;
   return null;
 }
 

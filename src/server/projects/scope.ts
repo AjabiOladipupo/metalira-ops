@@ -24,8 +24,8 @@ import type { Database } from "@/types/db";
  * - A project's scope statement is insert-only numbered versions. The first is written directly
  *   by someone who runs projects (`set_project_scope`); every later one comes from an approved
  *   change request (`raise_project_scope_change`, `decide_project_scope_change`).
- * - The project's manager, an owner or a super admin approves or rejects; never the person who
- *   raised it. The person who raised it may withdraw it. The database checks all of it again.
+ * - The project's manager recorded when the request was raised (review M1), an owner or a super
+ *   admin approves or rejects; never the person who raised it. The person who raised it may withdraw it. The database checks all of it again.
  * - Every write goes through `mutate()` (PROJECT_RUNNERS, the Projects area, Zod); rows are
  *   audited by the database's row triggers. Registered with `agent: false` until 8.6.
  * - One definer read, `project_scope_history`, for project readers (runners and Finance): names
@@ -73,6 +73,11 @@ const FIELD_OF: Readonly<Record<string, string>> = {
 
 /** Database refusals in plain English. */
 export function fromScopeDbError(error: { code: string; message: string }): never {
+  // Review L4: deciding one's own request, not being a decider, or withdrawing someone else's
+  // request is a permission refusal.
+  if (error.code === "MLSC4" || error.code === "MLSC5" || error.code === "MLSCA") {
+    throw new MutationError("forbidden", error.message);
+  }
   if (/^MLSC[1-9AB]$/.test(error.code) || error.code === "22023" || error.code === "P0002") {
     const field = FIELD_OF[error.code];
     throw new MutationError("invalid", error.message, field ? { [field]: error.message } : {});
@@ -220,6 +225,11 @@ export interface ScopeChangeView extends ScopeStatement {
   raisedAt: string;
   raisedByName: string;
   raisedByYou: boolean;
+  /**
+   * Whether the reader decides this request: an owner, a super admin or the manager recorded when
+   * it was raised (review M1), never the person who raised it.
+   */
+  youDecide: boolean;
   /** Null while waiting. */
   decision: ScopeDecision | null;
   decisionReason: string | null;
@@ -234,7 +244,7 @@ export interface ScopeHistory {
   versions: ScopeVersionView[];
   /** Newest first. */
   changes: ScopeChangeView[];
-  /** Whether the reader decides this project's requests (its manager, an owner or a super admin). */
+  /** Whether the reader would decide a request raised now (the manager now, an owner or a super admin). */
   youDecide: boolean;
 }
 
@@ -278,6 +288,7 @@ export function toScopeHistory(data: unknown): ScopeHistory {
       raisedAt: str(r.raised_at),
       raisedByName: str(r.raised_by_name) || "A team member",
       raisedByYou: r.raised_by_you === true,
+      youDecide: r.you_decide === true,
       decision: isScopeDecision(r.decision) ? r.decision : null,
       decisionReason: strOrNull(r.decision_reason),
       decidedAt: strOrNull(r.decided_at),

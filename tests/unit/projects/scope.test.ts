@@ -14,6 +14,8 @@ import {
   toScopeHistory,
 } from "@/server/projects/scope";
 
+import { ALLOWED_CASES, AMOUNT_CASES, NUMBER_CASES } from "./scope-text-cases";
+
 /** Slice 8.2: scope text, the specs' schemas and the history parser (docs/PHASE_8.md). */
 
 const PROJECT = "7b0f1f8e-6a43-4a4e-9e83-2a7a3c0f1d11";
@@ -39,6 +41,18 @@ describe("scopeTextProblem", () => {
     expect(scopeTextProblem("3 gates\n2 fences by 15 January")).toBeNull();
     // Words that only contain the letters stay fine.
     expect(scopeTextProblem("Kobokobo street sign, Nairaland forum link text")).toBeNull();
+  });
+
+  it("review L1 and L2: the shared cases, as the database decides them", () => {
+    for (const text of AMOUNT_CASES)
+      expect(scopeTextProblem(text), text).toBe(SCOPE_AMOUNT_MESSAGE);
+    for (const text of NUMBER_CASES)
+      expect(scopeTextProblem(text), text).toMatch(/personal numbers/);
+    for (const text of ALLOWED_CASES) expect(scopeTextProblem(text), text).toBeNull();
+  });
+
+  it("normalises with NFKC before checking and saving", () => {
+    expect(normaliseScopeText("Ｆｅｎｃｅ\u00a0and gate")).toBe("Fence and gate");
   });
 });
 
@@ -138,6 +152,7 @@ describe("toScopeHistory", () => {
           raised_at: "2026-12-11T10:00:00Z",
           raised_by_name: "Bola",
           raised_by_you: true,
+          you_decide: false,
           decision: null,
           decision_reason: null,
           decided_at: null,

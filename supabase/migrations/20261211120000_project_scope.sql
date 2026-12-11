@@ -11,8 +11,8 @@
 --    the scope version in force: what changes (a summary), the reason, an impact note (no
 --    amounts, MLSC9) and the whole proposed statement. Insert-only.
 -- 3. public.project_scope_decisions: one decision per request, insert-only: approved or
---    rejected by the project's manager, an owner or a super admin, never by the person who raised
---    it (MLSC4); or withdrawn by the person who raised it. Approval inserts the next scope version
+--    rejected by the project's manager recorded when it was raised (review M1), an owner or a
+--    super admin, never by the person who raised it (MLSC4); or withdrawn by the person who raised it. Approval inserts the next scope version
 --    in the same transaction, only while the request's base is still the scope in force (MLSC7).
 --
 -- Who: the runners (private.assert_project_runner: owner, super admin, admin, ops manager and the
@@ -24,8 +24,8 @@
 -- Refusals (SQLSTATE), mapped in src/server/projects/scope.ts:
 --   MLSC1 scope rows are never edited or deleted   MLSC2 the first statement is set once; later
 --   changes are requests (or: set the first statement before raising one)   MLSC3 a cancelled
---   project   MLSC4 nobody decides their own request   MLSC5 only the project's manager, an
---   owner or a super admin decides   MLSC6 the request isn't waiting (decided or not found)
+--   project   MLSC4 nobody decides their own request   MLSC5 only the project's manager when
+--   the request was raised (manager_at_raise), an owner or a super admin decides   MLSC6 the request isn't waiting (decided or not found)
 --   MLSC7 the scope changed since the request was raised   MLSC8 nothing in the scope changes
 --   MLSC9 amounts left in the text   MLSCA only the person who raised it withdraws it
 --   MLSCB too many requests waiting   42501 the wrong role; MLAR1 Projects hidden;
@@ -52,7 +52,8 @@ immutable
 set search_path = ''
 as $$
 declare
-  v_text text := coalesce(p_text, '');
+  -- Review L1 and L2: read after NFKC (fullwidth digits, signs and letters become plain ones).
+  v_text text := normalize(coalesce(p_text, ''), NFKC);
 begin
   v_text := regexp_replace(v_text, '\r\n?', E'\n', 'g');
   v_text := regexp_replace(v_text, '[\t ]+', ' ', 'g');
@@ -67,10 +68,20 @@ begin
   end if;
   if char_length(v_text) < p_min or char_length(v_text) > p_max
     or v_text ~ '[\x01-\x09\x0b-\x1f\x7f-\x9f<>]' or v_text ~* '(://|www\.)'
-    or private.has_personal_number(v_text) then
+    or private.has_personal_number(v_text)
+    -- Review L2: 10 or more digits joined by spaces, line breaks, dots, slashes, brackets,
+    -- commas, low lines or dashes (the incident text rule, FU.1 L-C).
+    or v_text ~ private.incident_long_number_pattern() then
     raise exception '%', p_message using errcode = '22023';
   end if;
-  if v_text ~* '(₦|[$£€]|\mngn\M|\mnaira\M|\mkobo\M)' then
+  -- Review L1, the same three rules as src/lib/project-scope.ts: (1) a currency sign or word:
+  -- naira sign, $, pound, euro, NGN, USD, naira, kobo, dollar(s); (2) a capital N right before
+  -- digits (N2,500,000, N 2.5m); (3) money shorthand on a number: k written on it (50k), or
+  -- million, billion or bn on it or after a space. A bare m is a length (3 m of cable), never
+  -- money; quantities and dates (40 doors, 15/01/2027) are fine.
+  if v_text ~* '(₦|[$£€]|\m(ngn|usd|naira|kobo|dollars?)\M)'
+    or v_text ~ '(^|[^[:alnum:]])N ?[0-9]'
+    or v_text ~* '[0-9]( ?(million|billion|bn)|k)\M' then
     raise exception 'Leave amounts out of the scope. Costing goes on the project''s budget.'
       using errcode = 'MLSC9';
   end if;
@@ -108,6 +119,10 @@ create table public.project_scope_versions (
   constraint project_scope_versions_organisation_id_id_key unique (organisation_id, id),
   constraint project_scope_versions_project_version_key unique (project_id, version),
   constraint project_scope_versions_change_key unique (change_id),
+  -- Review L3: targets for the composite keys below (a change's base is of its project; a
+  -- decision's version is the one made from its change).
+  constraint project_scope_versions_org_id_project_key unique (organisation_id, id, project_id),
+  constraint project_scope_versions_org_id_change_key unique (organisation_id, id, change_id),
   constraint project_scope_versions_project_fkey foreign key (organisation_id, project_id)
     references public.projects (organisation_id, id),
   constraint project_scope_versions_first_direct check ((version = 1) = (change_id is null))
@@ -142,14 +157,19 @@ create table public.project_scope_changes (
     constraint project_scope_changes_acceptance check (
       acceptance_criteria is null or char_length(acceptance_criteria) between 1 and 4000
     ),
+  -- Review M1: the project's manager when it was raised. A manager-based decision is accepted
+  -- only from this member, so reassigning the manager afterwards never lets someone decide it.
+  manager_at_raise uuid,
   raised_by uuid not null,
   raised_by_membership_id uuid,
   raised_at timestamptz not null default now(),
   constraint project_scope_changes_organisation_id_id_key unique (organisation_id, id),
+  constraint project_scope_changes_org_id_project_key unique (organisation_id, id, project_id),
   constraint project_scope_changes_project_fkey foreign key (organisation_id, project_id)
     references public.projects (organisation_id, id),
-  constraint project_scope_changes_base_fkey foreign key (organisation_id, base_version_id)
-    references public.project_scope_versions (organisation_id, id)
+  -- Review L3: the base version is one of this project's.
+  constraint project_scope_changes_base_fkey foreign key (organisation_id, base_version_id, project_id)
+    references public.project_scope_versions (organisation_id, id, project_id)
 );
 
 create index project_scope_changes_org_project_idx
@@ -159,8 +179,9 @@ comment on table public.project_scope_changes is
   'Scope change requests (slice 8.2): what changes, the reason, an impact note (no amounts) and the proposed statement, raised against the version in force. Insert-only; decided once in project_scope_decisions. Written only through raise_project_scope_change.';
 
 alter table public.project_scope_versions
-  add constraint project_scope_versions_change_fkey foreign key (organisation_id, change_id)
-    references public.project_scope_changes (organisation_id, id);
+  -- Review L3: a version made from a change is of that change's project.
+  add constraint project_scope_versions_change_fkey foreign key (organisation_id, change_id, project_id)
+    references public.project_scope_changes (organisation_id, id, project_id);
 
 create table public.project_scope_decisions (
   id uuid primary key default gen_random_uuid(),
@@ -180,10 +201,12 @@ create table public.project_scope_decisions (
   constraint project_scope_decisions_change_key unique (change_id),
   constraint project_scope_decisions_project_fkey foreign key (organisation_id, project_id)
     references public.projects (organisation_id, id),
-  constraint project_scope_decisions_change_fkey foreign key (organisation_id, change_id)
-    references public.project_scope_changes (organisation_id, id),
-  constraint project_scope_decisions_version_fkey foreign key (organisation_id, version_id)
-    references public.project_scope_versions (organisation_id, id),
+  -- Review L3: a decision is of its change's project, and an approval's version is the one made
+  -- from that change.
+  constraint project_scope_decisions_change_fkey foreign key (organisation_id, change_id, project_id)
+    references public.project_scope_changes (organisation_id, id, project_id),
+  constraint project_scope_decisions_version_fkey foreign key (organisation_id, version_id, change_id)
+    references public.project_scope_versions (organisation_id, id, change_id),
   constraint project_scope_decisions_version_shape check ((decision = 'approved') = (version_id is not null)),
   constraint project_scope_decisions_reject_reason check (decision <> 'rejected' or reason is not null)
 );
@@ -305,9 +328,16 @@ $$;
 
 revoke all on function private.project_scope_membership(uuid, uuid) from public, anon, authenticated;
 
--- Whether the actor decides a project's scope change requests: they run projects (role and the
--- Projects area, checked by the caller) and are the project's manager, an owner or a super admin.
-create function private.project_scope_decider(p_organisation_id uuid, p_project_id uuid, p_actor uuid)
+-- Whether the actor decides a scope change request: they run projects and show the Projects
+-- area, and are an owner, a super admin or the manager recorded on the request when it was raised
+-- (p_manager_membership_id, review M1: never whoever manages the project now). A recorded manager
+-- who has since lost the runner packs or the Projects area no longer decides; owners and super
+-- admins still do. The caller refuses the person who raised it.
+create function private.project_scope_decider(
+  p_organisation_id uuid,
+  p_manager_membership_id uuid,
+  p_actor uuid
+)
 returns boolean
 language sql
 stable
@@ -317,13 +347,12 @@ as $$
   select exists (
     select 1
     from public.memberships m
-    join public.projects p on p.organisation_id = m.organisation_id and p.id = p_project_id
     where m.organisation_id = p_organisation_id and m.user_id = p_actor
       and m.packs::text[] && private.project_runner_packs()
       and not private.member_area_hidden(p_organisation_id, p_actor, 'projects')
       and (
         m.packs::text[] && array['owner', 'super_admin']
-        or m.id = p.manager_membership_id
+        or (p_manager_membership_id is not null and m.id = p_manager_membership_id)
       )
   )
 $$;
@@ -510,7 +539,8 @@ begin
 
   insert into public.project_scope_changes (
     organisation_id, project_id, base_version_id, summary, reason, impact, deliverables,
-    in_scope, out_of_scope, acceptance_criteria, raised_by, raised_by_membership_id
+    in_scope, out_of_scope, acceptance_criteria, manager_at_raise, raised_by,
+    raised_by_membership_id
   ) values (
     p_organisation_id, p_project_id, v_base.id,
     private.project_scope_text(p_summary, 3, 500,
@@ -520,6 +550,9 @@ begin
     private.project_scope_text(p_impact, 3, 1000,
       'Describe the impact in 3 to 1,000 characters of plain text, without web addresses or personal numbers.', true),
     v_deliverables, v_in, v_out, v_acceptance,
+    -- Review M1: read under the project lock taken above.
+    (select p.manager_membership_id from public.projects p
+     where p.organisation_id = p_organisation_id and p.id = p_project_id),
     v_uid, private.project_scope_membership(p_organisation_id, v_uid)
   )
   returning id into v_id;
@@ -615,8 +648,8 @@ begin
       raise exception 'Nobody decides their own change request. Ask the project''s manager or an owner.'
         using errcode = 'MLSC4';
     end if;
-    if not private.project_scope_decider(p_organisation_id, v_change.project_id, v_uid) then
-      raise exception 'Only the project''s manager, an owner or a super admin decides a scope change.'
+    if not private.project_scope_decider(p_organisation_id, v_change.manager_at_raise, v_uid) then
+      raise exception 'Only the project''s manager when it was raised, an owner or a super admin decides a scope change.'
         using errcode = 'MLSC5';
     end if;
   end if;
@@ -689,7 +722,7 @@ grant execute on function public.decide_project_scope_change(uuid, uuid, text, t
 
 -- A project's scope versions (newest first) and change requests (newest first, with their
 -- decision), each with the name of who wrote it (names only, no contact details), whether the
--- reader raised it, and whether the reader decides this project's requests. At most 200 of each.
+-- reader raised it and decides it, and whether the reader would decide a request raised now. At most 200 of each.
 -- For project readers (42501, MLAR1).
 create function private.project_scope_history(p_organisation_id uuid, p_project_id uuid)
 returns jsonb
@@ -746,6 +779,9 @@ begin
       'raised_at', c.raised_at,
       'raised_by_name', coalesce(nullif(btrim(pr.full_name), ''), 'A team member'),
       'raised_by_you', c.raised_by = v_uid,
+      -- Review M1: whether the reader decides this request (never one they raised).
+      'you_decide', c.raised_by <> v_uid
+        and private.project_scope_decider(p_organisation_id, c.manager_at_raise, v_uid),
       'decision', d.decision,
       'decision_reason', d.reason,
       'decided_at', d.decided_at,
@@ -769,7 +805,11 @@ begin
   return jsonb_build_object(
     'versions', v_versions,
     'changes', v_changes,
-    'you_decide', private.project_scope_decider(p_organisation_id, p_project_id, v_uid)
+    -- Whether the reader would decide a request raised now (the project's manager now, an owner
+    -- or a super admin); each request carries its own you_decide.
+    'you_decide', private.project_scope_decider(p_organisation_id,
+      (select p.manager_membership_id from public.projects p
+       where p.organisation_id = p_organisation_id and p.id = p_project_id), v_uid)
   );
 end;
 $$;
