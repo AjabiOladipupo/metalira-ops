@@ -2955,6 +2955,50 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"project_budget_lines": {
+                  Row: {
+                    "amount_kobo": number,"category": string,"cost_category_id": string | null,"created_at": string,"created_by": string,"created_by_membership_id": string | null,"currency": string,"description": string,"id": string,"line_id": string,"organisation_id": string,"phase_id": string | null,"project_id": string,"reason": string | null,"removed": boolean,"version": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount_kobo": number,"category": string,"cost_category_id"?: string | null,"created_at"?: string,"created_by": string,"created_by_membership_id"?: string | null,"currency"?: string,"description": string,"id"?: string,"line_id": string,"organisation_id": string,"phase_id"?: string | null,"project_id": string,"reason"?: string | null,"removed"?: boolean,"version": number
+                  }
+                  Update: {
+                    "amount_kobo"?: number,"category"?: string,"cost_category_id"?: string | null,"created_at"?: string,"created_by"?: string,"created_by_membership_id"?: string | null,"currency"?: string,"description"?: string,"id"?: string,"line_id"?: string,"organisation_id"?: string,"phase_id"?: string | null,"project_id"?: string,"reason"?: string | null,"removed"?: boolean,"version"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "project_budget_lines_cost_category_fkey"
+      columns: ["organisation_id","cost_category_id"]
+isOneToOne: false
+      referencedRelation: "cost_categories"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "project_budget_lines_line_fkey"
+      columns: ["organisation_id","project_id","line_id"]
+isOneToOne: false
+      referencedRelation: "project_budget_lines"
+      referencedColumns: ["organisation_id","project_id","id"]
+    },{
+      foreignKeyName: "project_budget_lines_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "project_budget_lines_phase_fkey"
+      columns: ["project_id","phase_id"]
+isOneToOne: false
+      referencedRelation: "project_phases"
+      referencedColumns: ["project_id","id"]
+    },{
+      foreignKeyName: "project_budget_lines_project_fkey"
+      columns: ["organisation_id","project_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
                 },"project_members": {
                   Row: {
                     "added_at": string,"added_by": string | null,"id": string,"membership_id": string,"organisation_id": string,"project_id": string,"removed_at": string | null,"removed_by": string | null
@@ -6063,6 +6107,9 @@ isOneToOne: false
               "ends_on": string,"first_name": string,"last_name": string,"organisation_id": string,"probation_id": string,"staff_id": string,"starts_on": string,"worker_id": string
             }[]
                            },
+"project_budget":
+{ Args: { "p_as_of"?: string,"p_organisation_id": string,"p_project_id": string }; Returns: Json
+                           },
 "project_people":
 { Args: { "p_organisation_id": string }; Returns: {
               "full_name": string,"membership_id": string,"runs_projects": boolean
@@ -6240,6 +6287,9 @@ isOneToOne: false
 "remove_payroll_adjustment":
 { Args: { "p_adjustment_id": string,"p_organisation_id": string,"p_reason": string }; Returns: undefined
                            },
+"remove_project_budget_line":
+{ Args: { "p_base_version": number,"p_line_id": string,"p_organisation_id": string,"p_project_id": string,"p_reason": string }; Returns: Json
+                           },
 "remove_project_phase":
 { Args: { "p_organisation_id": string,"p_phase_id": string }; Returns: Json
                            },
@@ -6369,6 +6419,9 @@ isOneToOne: false
                            },
 "save_project":
 { Args: { "p_client_id"?: string,"p_contract_id"?: string,"p_description"?: string,"p_kind"?: string,"p_manager_membership_id"?: string,"p_name"?: string,"p_organisation_id": string,"p_project_id"?: string,"p_project_type"?: string,"p_site_id"?: string,"p_start_date"?: string,"p_status"?: string,"p_target_date"?: string }; Returns: Json
+                           },
+"save_project_budget_line":
+{ Args: { "p_amount_kobo": string,"p_base_version"?: number,"p_category": string,"p_cost_category_id"?: string,"p_description": string,"p_line_id"?: string,"p_organisation_id": string,"p_phase_id"?: string,"p_project_id": string,"p_reason"?: string }; Returns: Json
                            },
 "save_project_checklist_item":
 { Args: { "p_item_id"?: string,"p_label"?: string,"p_organisation_id": string,"p_remove"?: boolean,"p_task_id": string }; Returns: Json

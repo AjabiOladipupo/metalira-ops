@@ -1,0 +1,64 @@
+{
+  "_note": "Slice 8.4 done-when 3 (docs/PHASE_8.md 'What 8.4 built'). A project's budget versus actual adds up, to the kobo, to its budget lines and to the costs, materials and labour tagged to it. Versions as stored (line L1 replaced, L3 removed, L6 changed twice); cost entries as 7.1 stores them (start month is the entry date's month; a reversal negates its original; c3 and c8 are equipment issues that went to costs, c8 reversed); movements signed as the 7.2 ledger (issue negative); labour as released payslips' employer cost with the project's and the worker's other approved minutes in the run's period. Amounts in kobo as digit strings. src/lib/project-budget.ts (tests/unit/projects/budget.test.ts) and the database's project_budget (tests/rls/project-budget.test.ts) both give the expected figures.",
+  "asOf": "2026-11-01",
+  "phases": ["p1", "p2"],
+  "versions": [
+    { "id": "L1", "lineId": "L1", "version": 1, "category": "labour", "costCategoryId": null, "phaseId": "p2", "description": "Cleaners on site", "amountKobo": "50000000", "removed": false },
+    { "id": "L1v2", "lineId": "L1", "version": 2, "category": "labour", "costCategoryId": null, "phaseId": "p2", "description": "Cleaners on site", "amountKobo": "60000001", "removed": false },
+    { "id": "L2", "lineId": "L2", "version": 1, "category": "materials", "costCategoryId": null, "phaseId": "p1", "description": "Cleaning chemicals", "amountKobo": "15000050", "removed": false },
+    { "id": "L3", "lineId": "L3", "version": 1, "category": "cost", "costCategoryId": "cat-transport", "phaseId": null, "description": "Bus hire", "amountKobo": "2500000", "removed": false },
+    { "id": "L3v2", "lineId": "L3", "version": 2, "category": "cost", "costCategoryId": "cat-transport", "phaseId": null, "description": "Bus hire", "amountKobo": "2500000", "removed": true },
+    { "id": "L4", "lineId": "L4", "version": 1, "category": "cost", "costCategoryId": "cat-equipment", "phaseId": "p1", "description": "Floor scrubber", "amountKobo": "12000000", "removed": false },
+    { "id": "L5", "lineId": "L5", "version": 1, "category": "cost", "costCategoryId": "cat-transport", "phaseId": "p2", "description": "Staff transport", "amountKobo": "3333333", "removed": false },
+    { "id": "L6", "lineId": "L6", "version": 1, "category": "cost", "costCategoryId": "cat-hire", "phaseId": "p2", "description": "Scaffold hire", "amountKobo": "1000000", "removed": false },
+    { "id": "L6v2", "lineId": "L6", "version": 2, "category": "cost", "costCategoryId": "cat-hire", "phaseId": "p2", "description": "Scaffold hire", "amountKobo": "1200001", "removed": false },
+    { "id": "L6v3", "lineId": "L6", "version": 3, "category": "cost", "costCategoryId": "cat-hire", "phaseId": "p1", "description": "Scaffold hire", "amountKobo": "1200001", "removed": false }
+  ],
+  "costEntries": [
+    { "id": "c1", "categoryId": "cat-transport", "amountKobo": "450000", "schedule": "one_off", "startMonth": "2026-09-01", "endMonth": null, "spreadMonths": null, "reversesId": null },
+    { "id": "c2", "categoryId": "cat-transport", "amountKobo": "100001", "schedule": "recurring_monthly", "startMonth": "2026-09-01", "endMonth": null, "spreadMonths": null, "reversesId": null },
+    { "id": "c3", "categoryId": "cat-equipment", "amountKobo": "15000007", "schedule": "spread", "startMonth": "2026-10-01", "endMonth": null, "spreadMonths": 12, "reversesId": null },
+    { "id": "c4", "categoryId": "cat-hire", "amountKobo": "900000", "schedule": "one_off", "startMonth": "2026-12-01", "endMonth": null, "spreadMonths": null, "reversesId": null },
+    { "id": "c5", "categoryId": "cat-hire", "amountKobo": "700000", "schedule": "one_off", "startMonth": "2026-10-01", "endMonth": null, "spreadMonths": null, "reversesId": null },
+    { "id": "c6", "categoryId": "cat-hire", "amountKobo": "-700000", "schedule": "one_off", "startMonth": "2026-10-01", "endMonth": null, "spreadMonths": null, "reversesId": "c5" },
+    { "id": "c7", "categoryId": "cat-fuel", "amountKobo": "250000", "schedule": "recurring_monthly", "startMonth": "2026-08-01", "endMonth": "2026-09-01", "spreadMonths": null, "reversesId": null },
+    { "id": "c8", "categoryId": "cat-equipment", "amountKobo": "1000001", "schedule": "spread", "startMonth": "2026-11-01", "endMonth": null, "spreadMonths": 2, "reversesId": null },
+    { "id": "c9", "categoryId": "cat-equipment", "amountKobo": "-1000001", "schedule": "spread", "startMonth": "2026-11-01", "endMonth": null, "spreadMonths": 2, "reversesId": "c8" }
+  ],
+  "movements": [
+    { "id": "m1", "kind": "issue", "valueKobo": "-5000033", "costEntryId": null, "date": "2026-10-02" },
+    { "id": "m2", "kind": "return", "valueKobo": "1000010", "costEntryId": null, "date": "2026-10-20" },
+    { "id": "m3", "kind": "issue", "valueKobo": "-15000007", "costEntryId": "c3", "date": "2026-10-05" },
+    { "id": "m4", "kind": "issue", "valueKobo": "-1000001", "costEntryId": "c8", "date": "2026-11-03" }
+  ],
+  "labourSlips": [
+    { "costKobo": "31234567", "projectMinutes": 4800, "otherMinutes": 0 },
+    { "costKobo": "25000001", "projectMinutes": 1000, "otherMinutes": 2000 },
+    { "costKobo": "10000001", "projectMinutes": 1, "otherMinutes": 1 }
+  ],
+  "expected": {
+    "costsByCategory": {
+      "cat-equipment": "2500002",
+      "cat-fuel": "500000",
+      "cat-hire": "0",
+      "cat-transport": "750003"
+    },
+    "costsKobo": "3750005",
+    "materialsKobo": "5000024",
+    "labourShares": ["31234567", "8333334", "5000001"],
+    "labourKobo": "44567902",
+    "rows": [
+      { "key": "labour", "budgetKobo": "60000001", "actualKobo": "44567902", "varianceKobo": "15432099" },
+      { "key": "materials", "budgetKobo": "15000050", "actualKobo": "5000024", "varianceKobo": "10000026" },
+      { "key": "cost:cat-equipment", "budgetKobo": "12000000", "actualKobo": "2500002", "varianceKobo": "9499998" },
+      { "key": "cost:cat-fuel", "budgetKobo": "0", "actualKobo": "500000", "varianceKobo": "-500000" },
+      { "key": "cost:cat-hire", "budgetKobo": "1200001", "actualKobo": "0", "varianceKobo": "1200001" },
+      { "key": "cost:cat-transport", "budgetKobo": "3333333", "actualKobo": "750003", "varianceKobo": "2583330" }
+    ],
+    "phases": [
+      { "phaseId": "p1", "budgetKobo": "28200051", "lines": 3 },
+      { "phaseId": "p2", "budgetKobo": "63333334", "lines": 2 }
+    ],
+    "totals": { "budgetKobo": "91533385", "actualKobo": "53317931", "varianceKobo": "38215454" }
+  }
+}

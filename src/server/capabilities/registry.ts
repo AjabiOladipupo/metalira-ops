@@ -838,6 +838,7 @@ import {
   setProjectMemberSpec,
   setProjectWorkSpec,
 } from "@/server/projects/projects";
+import { removeBudgetLineSpec, saveBudgetLineSpec } from "@/server/projects/budget";
 import {
   decideScopeChangeSpec,
   raiseScopeChangeSpec,
@@ -918,6 +919,9 @@ const STOCK_LATER =
 /** Slice 8.0: Lira's project assistant is slice 8.6; until then projects are run on screen. */
 const PROJECTS_LATER =
   "On the Projects pages only until Lira's project assistant (slice 8.6, docs/PHASE_8.md).";
+/** Slice 8.4: budgets and amounts are entered by a person only; Lira never sets them (Phase 8). */
+const PROJECT_BUDGET_PERSON =
+  "Budget lines and their amounts are entered by a person on the project page: the agent never sets costs, budgets or amounts (docs/PHASE_8.md).";
 /** Slice L2.16: certificate numbers and files never reach the model. */
 const CERTIFICATE_FILE =
   "Certificate numbers and files never reach the agent: they are added and opened on screen only.";
@@ -3968,6 +3972,29 @@ export const CAPABILITIES: readonly Capability[] = [
   // -------------------------------------------------------------------------
   // Project scope (projects/scope-actions.ts, slice 8.2; docs/PHASE_8.md "What 8.2 built")
   // -------------------------------------------------------------------------
+  {
+    name: "projects.save_budget_line",
+    description:
+      "Adds a budget line to a project (labour, materials or a cost category, an optional phase, an amount), or changes one as its next version with a reason.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(saveBudgetLineSpec),
+    changes: "one",
+    action: at("projects/budget-actions", "saveBudgetLineAction"),
+    agent: false,
+    agentNote: PROJECT_BUDGET_PERSON,
+  },
+  {
+    name: "projects.remove_budget_line",
+    description: "Removes a budget line from a project, with a reason; its versions stay.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(removeBudgetLineSpec),
+    changes: "one",
+    action: at("projects/budget-actions", "removeBudgetLineAction"),
+    agent: false,
+    agentNote: PROJECT_BUDGET_PERSON,
+  },
   {
     name: "projects.set_scope",
     description:
