@@ -67,7 +67,11 @@ async function addWorker(orgId: string, extra: Record<string, unknown> = {}): Pr
 
 async function member(label: string, role: string, orgId: string): Promise<TestUser> {
   const user = await createTestUser(label);
-  const { error } = await insertMembership(admin, { organisation_id: orgId, user_id: user.id, role });
+  const { error } = await insertMembership(admin, {
+    organisation_id: orgId,
+    user_id: user.id,
+    role,
+  });
   expect(error).toBeNull();
   return user;
 }
@@ -261,7 +265,9 @@ describe("a person's data request", () => {
   });
 
   it("is built by HR, owners and super admins, never Finance or another company", async () => {
-    expect((await begin(finance.client, owner.orgId, "worker", workerId)).error?.code).toBe("42501");
+    expect((await begin(finance.client, owner.orgId, "worker", workerId)).error?.code).toBe(
+      "42501",
+    );
     expect((await begin(other.client, owner.orgId, "worker", workerId)).error?.code).toBe("42501");
     expect((await begin(other.client, other.orgId, "worker", workerId)).error?.code).toBe("MLDX2");
     const built = await begin(hr.client, owner.orgId, "worker", workerId);
@@ -379,9 +385,9 @@ describe("closing the account", () => {
       [row.closed_on],
     );
     expect(row.deletion_due_on).toBe(rows[0]!.due);
-    expect((await owner.client.rpc("close_company", { p_organisation_id: owner.orgId })).error?.code).toBe(
-      "MLCL3",
-    );
+    expect(
+      (await owner.client.rpc("close_company", { p_organisation_id: owner.orgId })).error?.code,
+    ).toBe("MLCL3");
     const seen = await finance.client.from("company_closures").select("deletion_due_on");
     expect(seen.data).toEqual([{ deletion_due_on: row.deletion_due_on }]);
     expect((await worker.client.from("company_closures").select("id")).data).toEqual([]);
@@ -415,7 +421,9 @@ describe("deleting a closed company", () => {
     });
     expect(refused.error).not.toBeNull();
     expect(refused.error?.code).not.toBe("MLCL7");
-    const plan = await owner.client.rpc("company_deletion_plan", { p_organisation_id: owner.orgId });
+    const plan = await owner.client.rpc("company_deletion_plan", {
+      p_organisation_id: owner.orgId,
+    });
     expect(plan.error).not.toBeNull();
     // Reopened above: not due.
     const notDue = await admin.rpc("delete_company_data", {
@@ -467,7 +475,13 @@ describe("deleting a closed company", () => {
       ]);
       expect(rowCount).toBe(0);
     }
-    for (const table of ["workers", "memberships", "audit_log", "data_exports", "company_closures"]) {
+    for (const table of [
+      "workers",
+      "memberships",
+      "audit_log",
+      "data_exports",
+      "company_closures",
+    ]) {
       const { rowCount } = await db.query(
         `select 1 from public.${table} where organisation_id = $1`,
         [leaving.orgId],

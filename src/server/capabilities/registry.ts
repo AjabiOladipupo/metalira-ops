@@ -7996,7 +7996,8 @@ export const CAPABILITIES: readonly Capability[] = [
   },
   {
     name: "company.reopen_account",
-    description: "An owner reopens a closed account before its deletion date, after typing their password.",
+    description:
+      "An owner reopens a closed account before its deletion date, after typing their password.",
     kind: "write",
     audience: "manager",
     ...fromSpec(reopenCompanySpec),
