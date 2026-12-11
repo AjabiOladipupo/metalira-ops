@@ -761,17 +761,33 @@ describe("review fixes H1 and M1: what a builder's role may carry", () => {
 
 describe("review fix M2: the deletion bypass", () => {
   it("is on every trigger that fires on DELETE, in public and private", async () => {
-    const { rows } = await db.query<{ name: string; def: string }>(
+    const { rows } = await db.query<{ name: string; def: string; row_form: boolean }>(
       `select format('%I.%I.%I', n.nspname, c.relname, t.tgname) as name,
-              pg_get_triggerdef(t.oid) as def
+              pg_get_triggerdef(t.oid) as def,
+              (t.tgtype & 1) = 1
+                and (t.tgtype & 4) = 0
+                and exists (
+                  select 1 from pg_attribute a
+                  where a.attrelid = c.oid and a.attname = 'organisation_id' and not a.attisdropped
+                ) as row_form
        from pg_trigger t
        join pg_class c on c.oid = t.tgrelid
        join pg_namespace n on n.oid = c.relnamespace
        where n.nspname in ('public', 'private') and not t.tgisinternal and (t.tgtype & 8) = 8`,
     );
     expect(rows.length).toBeGreaterThan(300);
+    // Review fix L-B: the exact top-level NOT, in the row form wherever the trigger can name the
+    // row's company (FOR EACH ROW, a table with organisation_id, not also on INSERT).
     const missing = rows
-      .filter((r) => !r.def.includes("private.deleting_company"))
+      .filter((r) => {
+        const cond = r.row_form
+          ? "NOT private.deleting_company_row(old.organisation_id)"
+          : "NOT private.deleting_company()";
+        return !(
+          r.def.includes(` WHEN ((${cond})) EXECUTE FUNCTION `) ||
+          r.def.includes(` WHEN (((${cond}) AND (`)
+        );
+      })
       .map((r) => r.name);
     expect(missing).toEqual([]);
   });

@@ -743,6 +743,123 @@ describe("the worker export, end to end", () => {
   });
 });
 
+describe("the worker export, when something couldn't be read (re-review L-D)", () => {
+  it("is marked not complete and doesn't answer the request", async () => {
+    const catalog = [
+      {
+        table_name: "workers",
+        area: "people",
+        columns: [
+          { name: "id", type: "uuid" },
+          { name: "organisation_id", type: "uuid" },
+        ],
+        key_columns: ["id"],
+        worker_columns: [],
+      },
+      {
+        table_name: "leave_requests",
+        area: "leave",
+        columns: [{ name: "id", type: "uuid" }],
+        key_columns: ["id"],
+        worker_columns: ["worker_id"],
+      },
+    ];
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const fake = fakeSupabase({
+      tables: { workers: [{ id: WORKER, organisation_id: ORG }] },
+      failing: { leave_requests: "XX000" },
+      rpc: {
+        data_export_catalog: () => ({ data: catalog, error: null }),
+        data_export_worker_locations: () => ({ data: [], error: null }),
+        data_export_worker_audit: () => ({ data: [], error: null }),
+        finish_data_export: () => ({ data: null, error: { code: "MLDX6" } }),
+      },
+    });
+    const out = collector();
+    const result = await writeWorkerExport(
+      {
+        supabase: asClient(fake.client),
+        admin: asClient(fake.client),
+        organisationId: ORG,
+        madeBy: "Ngozi HR",
+        plan: {
+          exportId: "e2",
+          workerId: WORKER,
+          person: "Bisi Ade (EMP-7)",
+          staffId: "EMP-7",
+          companyName: "Acme",
+          answersRequest: true,
+          withheld: [],
+          files: [
+            {
+              bucket: "certificates",
+              name: `${ORG}/w/missing.pdf`,
+              sizeBytes: 1,
+              source: "certificate",
+            },
+          ],
+          leftOut: [],
+        },
+      },
+      out.sink,
+    );
+    expect(result.incomplete).toBe(true);
+    const readme = unzip(out.bytes()).get("README.txt")!.toString("utf8");
+    expect(readme).toContain("NOT COMPLETE");
+    expect(readme).toContain("Couldn't be read");
+    expect(fake.calls.map((c) => c.name)).not.toContain("finish_data_export");
+    errors.mockRestore();
+  });
+
+  it("logs a refused finish instead of failing the download", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const fake = fakeSupabase({
+      tables: { workers: [{ id: WORKER, organisation_id: ORG }] },
+      rpc: {
+        data_export_catalog: () => ({
+          data: [
+            {
+              table_name: "workers",
+              area: "people",
+              columns: [{ name: "id", type: "uuid" }],
+              key_columns: ["id"],
+              worker_columns: [],
+            },
+          ],
+          error: null,
+        }),
+        data_export_worker_locations: () => ({ data: [], error: null }),
+        data_export_worker_audit: () => ({ data: [], error: null }),
+        finish_data_export: () => ({ data: null, error: { code: "MLDX6" } }),
+      },
+    });
+    const result = await writeWorkerExport(
+      {
+        supabase: asClient(fake.client),
+        admin: asClient(fake.client),
+        organisationId: ORG,
+        madeBy: "Ngozi HR",
+        plan: {
+          exportId: "e3",
+          workerId: WORKER,
+          person: "Bisi Ade (EMP-7)",
+          staffId: "EMP-7",
+          companyName: "Acme",
+          answersRequest: true,
+          withheld: [],
+          files: [],
+          leftOut: [],
+        },
+      },
+      collector().sink,
+    );
+    expect(result.incomplete).toBe(false);
+    expect(fake.calls.map((c) => c.name)).toContain("finish_data_export");
+    expect(errors).toHaveBeenCalledWith("data_export.finish_failed:", "MLDX6");
+    errors.mockRestore();
+  });
+});
+
 describe("the closure job", () => {
   it("is off unless the flag is exactly true", () => {
     expect(companyDeletionEnabled({} as unknown as NodeJS.ProcessEnv)).toBe(false);

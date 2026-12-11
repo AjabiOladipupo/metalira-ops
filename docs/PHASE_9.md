@@ -324,6 +324,21 @@ refused, HR's view, 390 and 1440).
   `tests/rls/work-records-hook.test.ts` (**Claude default under the owner's delegation, 11 Dec 2026**: a copy of
   someone's data and a request for one record nothing worked or paid).
 
+**Re-review fixes (6657feb, 11 Dec 2026; no High; same migration):**
+- **L-A** The trigger recreation runs under `lock_timeout = '3s'`: a deploy that can't take a table fails at once
+  instead of queueing behind the app. **Deploy this migration at a quiet time** (it recreates 355 triggers).
+- **L-B** The guard test now requires the exact top-level `(NOT private.deleting_company_row(old.organisation_id))`
+  for a FOR EACH ROW trigger on a table with `organisation_id` that doesn't fire on INSERT, else `(NOT
+  private.deleting_company())`, alone or joined with AND to the trigger's own WHEN.
+- **L-D** In a person's copy, any value, table or file that couldn't be read (or a read cut short) makes the copy
+  NOT COMPLETE, so it never answers the request; a refused `finish_data_export` (returned, not thrown) is logged by
+  its code. Unit tests.
+- **Rule for later migrations:** a migration that adds a trigger firing on DELETE in public or private must write the
+  bypass in its own WHEN clause (the row form where it applies); the guard test fails otherwise. 8.8's migration
+  (unmerged) is renumbered after `20261212110000` and given the bypass by hand.
+- **Known follow-up (L-C, left as is):** the bypass check in a WHEN clause also runs on UPDATE for triggers that fire
+  on UPDATE OR DELETE; it reads a setting first and is cheap, but a measured check on a busy table is a follow-up.
+
 **Waiting for the owner, lawyer and accountant:** the retention periods and legal hold (docs/RULES_NIGERIA.md), then
 whether to set `COMPANY_DELETION_ENABLED=true` in production; the deadline for answering a data request. Not run
 here: the e2e spec and a production build (this worktree's shared `node_modules` sits outside Turbopack's root and

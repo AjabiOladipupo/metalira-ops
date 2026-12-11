@@ -253,6 +253,8 @@ export async function writeWorkerExport(
     return incomplete !== null;
   };
   const withheld = new Set(plan.withheld);
+  // Re-review L-D: a value, table or file that couldn't be read makes the copy incomplete.
+  let unreadable = false;
 
   const cellFor =
     (table: string) =>
@@ -266,6 +268,7 @@ export async function writeWorkerExport(
       try {
         return decryptPii(value, context);
       } catch {
+        unreadable = true;
         return "Couldn't be read";
       }
     };
@@ -366,6 +369,13 @@ export async function writeWorkerExport(
       last: null,
     });
   }
+  if (
+    incomplete === null &&
+    (unreadable || files.some((f) => f.note && /^(Couldn't be read|Cut short)/.test(f.note)))
+  ) {
+    incomplete =
+      "Some records or files couldn't be read (marked below). Make the copy again; their request stays open until a complete copy is made.";
+  }
   const readme = buildReadme({
     kind: "worker",
     companyName: plan.companyName,
@@ -385,10 +395,15 @@ export async function writeWorkerExport(
 
   // Review fix L7: the person's request is answered only by a finished, complete copy.
   if (incomplete === null && plan.answersRequest) {
+    // The rpc returns its error rather than throwing; either way the request stays open for the
+    // next copy and the copy is still theirs.
     try {
-      await ctx.supabase.rpc("finish_data_export", { p_export_id: plan.exportId });
-    } catch {
-      // The copy is still theirs; the request stays open for the next copy.
+      const finished = await ctx.supabase.rpc("finish_data_export", { p_export_id: plan.exportId });
+      if (finished.error) {
+        console.error("data_export.finish_failed:", finished.error.code ?? "unknown");
+      }
+    } catch (error) {
+      console.error("data_export.finish_failed:", error instanceof Error ? error.name : "unknown");
     }
   }
 

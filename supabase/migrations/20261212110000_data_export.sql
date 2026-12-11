@@ -1728,7 +1728,13 @@ grant execute on function public.company_storage_objects(uuid, integer) to servi
 -- organisation_id that doesn't also fire on INSERT stands aside only for the deleting company's
 -- rows; the rest (statement-level, INSERT-or-DELETE, tables without the column) stand aside for
 -- the deletion's transaction only. tests/rls/data-export.test.ts pins that none is missed, so a
--- trigger added later without the bypass fails the test.
+-- trigger added later without the bypass fails the test. A migration that adds a DELETE trigger
+-- later must write the bypass itself.
+--
+-- Re-review L-A: the recreation takes each table briefly; a lock it can't get within 3 seconds
+-- fails the deploy at once instead of queueing behind the app. Deploy at a quiet time.
+set local lock_timeout = '3s';
+
 do $$
 declare
   v record;
