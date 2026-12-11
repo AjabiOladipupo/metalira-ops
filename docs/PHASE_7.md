@@ -236,6 +236,65 @@ Branch `slice/7-2-materials`. Migration `20261210120000_materials_store.sql`.
 12. Suggested items: 5 common ones plus a set for the company's industry (cleaning: floor scrubbers and
     pressure washers are equipment).
 
+## What 7.4 built
+
+Branch `slice/7-4-rebill`. Migration `20261210140000_rebillable_costs.sql`.
+
+- **Table** `contract_rebill_terms` (RLS, isolation registry row, CR.4 read areas Clients, Unbilled,
+  Invoices and Revenue): insert-only dated versions of a contract's markup on rebillable costs
+  (`markup_bps`, 0 to 10,000) and whether materials issued to its sites are rebilled, each with a reason
+  and who set it. Written only by `set_contract_rebill_terms` (owner, super admin, Finance; Clients and
+  Invoices shown), which writes the row's audit row and a named `billing.contract_rebill_terms_set` event
+  on the contract; the ENABLE ALWAYS guard refuses any other insert, any update or delete (MLRB1).
+- **What waits** is one function, `private.rebillable_cost_items` (read by `public.rebillable_cost_inputs`
+  for owner, admin, Finance and the operations manager with Unbilled or Invoices shown): rebillable cost
+  entries (7.1) not reversed, and issues of materials (7.2) to a site whose contract rebills materials.
+  Each is one invoice line priced by `src/lib/billing/rebill.ts`: cost plus cost × markup ÷ 10,000, half up
+  once per line, VAT-able, WHT on the amount before VAT (materials as goods 2%, other costs as reimbursed
+  cost 0%), quantity 1, unit `cost`, line kind `cost`, source kind `cost_entry` (with its month) or
+  `stock_movement`. Description: the cost's own, or "Materials: Bleach 10 L".
+- **Billed once**: `invoice_line_sources` gains `cost_entry_id`, `cost_month`, `stock_movement_id`,
+  `cost_kobo` and `markup_bps`, with unique indexes on standing sources (one per cost entry month, one per
+  movement). Discarding a draft frees them as before.
+- **Drafts and posting**: the queue, `create_invoice_drafts` and `refresh_invoice_draft` take cost lines
+  from the same read; `write_invoice_draft_lines` (restated from 20261206030000 with every FP.3, AC.1, AC.2
+  and FP.5 line) checks each cost line against the cost waiting on the contract in the period and the
+  markup in force on the issue date (MLIN7, MLIN8). `post_invoice` (restated likewise) locks the costs,
+  and refuses a cost that was reversed, changed or repriced since the draft (MLIN9: refresh it). The hash
+  carries the costs only when a draft has any, so every other draft keeps its hash.
+- **Credit notes**: a rebilled cost line credited in full goes back to the queue (its source stops
+  standing, as "bill again"); a part credit keeps it billed. `post_credit_note` restated for this one line.
+- **Screens**: "Rebilled costs" on the contract's Details tab (markup now, materials, history, the form for
+  owner, super admin and Finance); cost lines on Unbilled work with "Cost of 14 Oct 2026, ₦30,000.00 +
+  10%"; a list of rebillable costs not billed yet, with why; invoice and credit note screens show cost
+  lines (no Work Unit count; the credit form says a full credit returns the cost).
+- **Registry**: `contracts.set_rebill_terms` (money) and `contracts.rebill_terms` (read), both
+  `agent: false`. Lira: none.
+- **Refusals**: MLRB1 terms kept as written; MLRB2 terms date (today to a year ahead), markup or an ended
+  contract. Hidden area: MLAR1.
+
+**Claude defaults under the owner's delegation, 11 Dec 2026** (the owner may change any):
+
+1. Markup 0% until a contract has terms (owner question 4); one markup a contract for costs and
+   materials, set by owner, super admin or Finance, from today up to a year ahead; the latest written wins
+   on the same day; never backdated.
+2. The markup is the one in force on the invoice's issue date (posting re-checks it); materials are
+   rebilled only when the terms in force on the issue's date say so (default off).
+3. Which contract: a cost tagged to a contract bills on it once it is live; tagged to a site or a client,
+   on the one live contract covering it on the cost's date; none or several is listed as waiting with the
+   reason, never guessed. A cost tagged to a person waits (tag it to a site, contract or client).
+   Overhead is never rebillable (7.1's MLCS8).
+4. A one-off or spread cost bills its whole amount once, on its date; a monthly cost bills each month up
+   to the day billed to, dated the 1st after the first month ("(Nov 2026)" added to its description).
+5. The period: the one holding the cost's date, kept inside the contract's go-live and end dates.
+6. One line per cost, VAT-able at the invoice's VAT. **Confirm with the accountant**: materials as goods
+   with 2% WHT; other rebilled costs as reimbursed cost with 0% WHT (also when marked up).
+7. Returns of materials from a site are not netted off issues already billed (credit the line instead).
+8. A cost reversed after its invoice posted leaves the invoice as it is (credit it).
+9. A full credit of a cost line returns the cost to the queue; a part credit keeps it billed.
+10. The operations manager and admins see cost descriptions and amounts on Unbilled work, as they see
+    the rest of the queue.
+
 ## Owner questions (defaults used unless the owner changes them)
 
 1. **Who logs costs?** Default: owner, super admin, Finance and ops manager; no approval step, every entry
