@@ -19,9 +19,11 @@ import { loadMyProfile, type MyBankChange, type MyChangeRequest } from "@/server
 import { isQueryOpen } from "@/lib/queries";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { loadMyQueries } from "@/server/people/queries";
+import { loadMyDataRequest } from "@/server/data-export/requests";
 
 import { WorkerSignOutForm } from "../../_components/offline/sign-out-form";
 import { WorkerTopBar } from "../../_components/worker-top-bar";
+import { DataRequestForm } from "./data-request-form";
 import { MeTabs } from "./me-tabs";
 
 export const metadata: Metadata = { title: "Me" };
@@ -269,6 +271,7 @@ async function ProfilePanel() {
         </span>
         <ChevronRight strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" aria-hidden />
       </Link>
+      <MyDataRequest />
       <Button asChild variant="outline" className="h-[52px] rounded-xl text-base">
         <Link href="/m/me/change">{copy.requestChange}</Link>
       </Button>
@@ -281,6 +284,18 @@ async function ProfilePanel() {
       />
     </>
   );
+}
+
+/** "Your data" (slice 9.2): the latest request's status and the button to ask for a copy. */
+async function MyDataRequest() {
+  const session = await requireWorkerPageSession();
+  const request = await loadMyDataRequest(await createServerSupabase(), session.workerId);
+  const status = !request
+    ? null
+    : request.status === "open"
+      ? `You asked on ${sentDate(request.requestedAt)}. HR is preparing your copy.`
+      : `Your copy was made on ${sentDate(request.fulfilledAt ?? request.requestedAt)}. Ask HR for it.`;
+  return <DataRequestForm status={status} />;
 }
 
 /** The Queries tab: the empty state, or the open count with a link to /m/queries (slice 4.6). */

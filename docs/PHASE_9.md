@@ -172,6 +172,262 @@ an owner decision.
   expiry still bounds pages that only check the JWT. Claude does not change production.
 - The dev-only dependency findings above.
 
+## What 9.1 built
+
+Slice 9.1 (branch `slice/9-1-restore-drill`, no migration). The owner chose the free method (11 Dec 2026): the
+Supabase organisation is on the Free plan, which has no downloadable or restorable daily backups, so the drill is a
+read-only logical dump of production taken on the owner's Windows PC, restored into a second, free Supabase project
+(created by the owner; any EU region), then checked. The runbook is `docs/OPERATIONS.md` ("Backup and restore drill"),
+with the owner's steps at the top and the Supabase Pro variant at the end. The owner runs every command; Claude never
+connects to production or sees a password or key.
+
+Scripts in `scripts/restore-drill/` (PowerShell for Windows, each calling a small TypeScript tool through the repo's
+`tsx`):
+
+| File | What it does |
+|---|---|
+| `0-set-variables.ps1` | Sets `PROD_DB_URL`, `RESTORE_DB_URL`, `PROD_API_URL`, `PROD_SECRET_KEY`, `RESTORE_API_URL`, `RESTORE_SECRET_KEY` and `DRILL_DIR` for the window only. Passwords and keys are typed hidden (`Read-Host -AsSecureString`), so they never reach the screen or PowerShell's history; the password is put into the copied Session pooler string, URL-encoded. |
+| `1-dump.ps1` | Read-only dump with PostgreSQL 17's `pg_dump` and `pg_dumpall`, filtered exactly as `supabase db dump` (Supabase CLI 3.1.0) does, so Docker isn't needed: roles without passwords, the app's schemas, the migration history, the data (auth users and identities, Storage buckets and file metadata, every app table), plus the app's own triggers on `auth.users` and policies on `storage.objects` (`sql/extras.sql`, which the CLI's schema dump leaves out) and the pg_cron jobs (`sql/cron-jobs.sql`, `sql/cron-restore.sql`). Counts production just before and just after the dump. Writes a manifest with SHA-256s. The dump folder must be outside the repo. |
+| `2-restore.ps1` | Refuses unless `RESTORE_DB_URL` is another database than `PROD_DB_URL` (same host refused; one exception, Supabase's shared Session pooler host of one region with two different project refs), the target holds no app tables, and the owner types the restore project's ref. Then one `psql --single-transaction`: roles, schema, extras, history, the app's ENABLE ALWAYS triggers paused (`sql/always-triggers-off.sql`), data with `session_replication_role = replica`, triggers back on, the cron jobs scheduled again and turned off in the same statement, then `sql/disable-side-effects.sql` (any active job off, any trigger that sends HTTP disabled, outbound-HTTP functions counted). Afterwards it checks no cron job is active. Timed. |
+| `3-storage-copy.ps1` (`storage-copy.ts`) | Copies every Storage file through the Storage API (Supabase's migration method) to the same bucket and path, upsert, 5 at a time; production through a read-only wrapper (list and download only). Counts per bucket, then both sides again with a SHA-256 comparison of up to 3 files a bucket. Failed paths go to a private file, never the screen. |
+| `4-check.ps1` (`counts.sql`, `sql/isolation-probe.sql`) | Counts only, side by side: production before and after the dump and the copy (rows in every `public` and `private` table, auth users and identities, migrations and the latest one, RLS tables, policies, functions, triggers, buckets and files per bucket, cron jobs and active ones), the tenancy isolation probe on the copy (rolled back), Storage files through the API, and the timings. Saved as `check-report.txt` for the owner to paste back. |
+| `5-verify-key.ps1` (`verify-key.ts`) | Asks for the saved personal data key (hidden), reads one encrypted value (bank account, NIN or RSA PIN on `workers`) from the copy only, read-only, and decrypts it with the app's own code. Prints only `Key works: yes` or `Key works: no (<reason>)`. The key goes to Node on standard input, never a command line, variable on disk or log. Runs after the restore. |
+
+The decryption steps moved, unchanged in behaviour, from `src/server/crypto/pii.ts` into
+`src/server/crypto/pii-core.ts` (format, AAD, AES-256-GCM given a key; no environment read), which `pii.ts` and the
+new `src/server/ops/pii-key-check.ts` both use, so the key check runs the app's real code.
+
+Tests: `tests/unit/restore-drill/restore-drill.test.ts` (the dump filters against the CLI's edits, the host and
+Storage guards, the dump folder outside the repo, the counts comparison, the guard before any connection, the cron and
+HTTP switch-offs inside the restore transaction, read-only SQL on production, no secret printed, no project ref) and
+`tests/unit/restore-drill/pii-key-check.test.ts` (a generated key gives yes, a wrong key, a moved value or an unknown
+version gives no, and the output never holds the plaintext, key or ciphertext). The whole drill was rehearsed in a
+cloud session with PowerShell 7.4 and PostgreSQL 17.11 between two throwaway local Supabase stacks (migrations applied
+and test data plus 61 Storage files on the source): 228 counts agreed, the isolation probe passed (865 table checks,
+0 rows of other companies seen; a planted `using (true)` policy made it fail as it should), all files copied with equal
+SHA-256, and the key check said yes for the right key and no for a wrong one. Not rehearsed: a hosted project
+(permissions on `auth` and `storage`, the Session pooler) and Windows PowerShell 5.1; the first real drill is the test.
+
+**Claude defaults under the owner's delegation, 11 Dec 2026** (confirm or change):
+
+1. `pg_dump` 17 with the Supabase CLI's own filters, written out in `scripts/restore-drill/lib.ts`, instead of
+   `supabase db dump` (which needs Docker on Windows).
+2. Left out of the data: auth sessions, refresh tokens, MFA challenges and AMR claims, one-time tokens, flow state and
+   Supabase's sign-in log (no production token, link or address on the copy; people sign in again), `net` and
+   `supabase_functions` (never replay HTTP calls or webhooks), pg_cron run history.
+3. pg_cron jobs are restored by name, schedule and SQL through `cron.schedule` and turned off in the same statement
+   (Supabase gives `postgres` only SELECT on `cron.job`, so its rows can't be loaded). They stay off on the copy.
+4. The app's ENABLE ALWAYS triggers (insert-only guards, truncate guards, the audit-log note hiding) are paused for
+   the data load only and turned back on in the same transaction, so rows go in exactly as production holds them.
+5. The restore goes only into an empty project; a second drill uses a fresh project.
+6. The isolation check on the copy is a SQL probe (up to 5 members of different companies, every public table with
+   `organisation_id`, plus the signed-out role), because `tests/rls/isolation.test.ts` refuses hosted projects by
+   design; that suite keeps running in CI on every pull request.
+7. Production's counts are taken just before and just after the dump; a copy count between the two passes as
+   `within`.
+8. Storage: a byte check (SHA-256) of up to 3 files a bucket; failed paths only in a private file.
+9. A drill-only secret key on each project, deleted afterwards; restore project with sign-ups off and no SMTP.
+10. The key check reads the first stored value on `workers` (bank account, then NIN, then RSA PIN), whose context is
+    its own row; values held elsewhere for another place (bank-detail changes) are not used.
+11. Run the drill after the PII key change (slice 9.0b), with the current key saved in the password manager: Vercel
+    can't reveal a key marked Sensitive.
+
+**Review fixes (security review of PR #204, 11 Dec 2026: no High, 3 Medium, 9 Low, all fixed):**
+
+| Finding | Fix |
+|---|---|
+| M1 Storage copy could write to production with swapped variables | `storageTargetProblem` now takes all four strings: each project URL must name the same project as its own database string (`PROD_API_URL` to `PROD_DB_URL`, `RESTORE_API_URL` to `RESTORE_DB_URL`), the databases must pass `restoreTargetProblem`, and the URLs must differ. A structural marker backs it: step 2 creates, inside the restore transaction, a `restore_drill` schema with one row and a private `restore-drill-marker` bucket (`sql/marker.sql`); step 3 refuses unless the destination's Storage API shows the bucket and the source's doesn't (`markerProblem`). counts.sql leaves the marker out. Step 1 refuses a "production" that carries it. |
+| M2 4-check skipped the guard without PROD_DB_URL before the write-and-rollback probe | `4-check.ps1` always requires `PROD_DB_URL`, always runs `guard-db`, then checks the copy's marker before anything else; the probe itself raises an error on a database without the marker. `5-verify-key.ps1` and `verify-key.ts` check the marker too. |
+| M3 Database passwords on process command lines | `0-set-variables.ps1` keeps `PROD_DB_URL` and `RESTORE_DB_URL` without the password and stores `PROD_DB_PASSWORD` and `RESTORE_DB_PASSWORD` apart. Every `pg_dump`, `pg_dumpall` and `psql` call goes through `Invoke-Pg`, which sets `PGPASSWORD` for that one call and removes it in a `finally`; `verify-key.ts` gets it the same way. A connection string that still holds a password is refused. The runbook's Pro snippet does the same. |
+| L1 Verbose psql errors | Restore, probe and every SQL file run with `-v VERBOSITY=terse -v SHOW_CONTEXT=never`; the runbook tells the owner to send only the `ERROR:` line. |
+| L2 Auth tokens on the copy | `disable-side-effects.sql` blanks `auth.users`' confirmation, recovery, email-change (new and current), reauthentication and phone-change tokens. The runbook lists password hashes and MFA secrets among the dump's contents. |
+| L3 TLS not verified | `PGSSLMODE=verify-full` with Supabase's CA (`PGSSLROOTCERT`, a bundle of the certificates downloaded from each project's Database settings > SSL Configuration); `verify-key.ts` uses `ssl: { ca, rejectUnauthorized: true }`. No CA file means the scripts stop, never a weaker connection. `PGSSLMODE=disable` is accepted only for loopback rehearsal stacks. |
+| L4 One ref per side | `parseDbUrl` keeps the user ref and the host ref apart. Refused: refs that disagree on either side, any restore ref equal to any production ref, a restore side with no ref. |
+| L5 Key check outside the fence | `@/server/ops/pii-key-check` joins the ESLint personal-data fence; `tests/unit/pii-key-boundary.test.ts` allows it only in `src/server/` and `scripts/restore-drill/verify-key.ts`, and never in a client module. |
+| L6 Project ref in the report | `describe-db` prints the region only ("restore project, region eu-central-1"); the ref is shown only on screen for step 2's typed confirmation (`ref-of`). |
+| L7 Dump in OneDrive | `drillDirProblem` refuses a drill folder under `$env:OneDrive` or `$env:OneDriveCommercial`. |
+| L8 Pro variant order | The runbook checks SMTP and sign-ups first, then at once runs `marker.sql` and `disable-side-effects.sql` in the new project's SQL editor (a physical backup brings the cron jobs active). |
+| L9 Replica triggers, indirect HTTP, per-table control | `always-triggers-off.sql` pauses ENABLE REPLICA triggers as well and restores each in its own mode; HTTP-reaching functions are followed through up to 5 levels of calls by name, triggers on any of them disabled and each named in `restore_drill.side_effects`, which step 2 prints; the isolation probe prints a per-table positive control line (own rows, seen, other companies seen). |
+
+Rehearsed again after the fixes (11 Dec 2026), between two throwaway local stacks under the shared lock: the drill ran
+end to end (228 counts agreed, isolation probe passed with per-table controls, 61 files copied with equal SHA-256, the
+marker present, six auth token columns blanked, the key check yes and no). Refused as they should be: swapped Storage
+URLs and keys (the source carried the marker), 4-check without `PROD_DB_URL`, 4-check and the key check with the
+database strings swapped (no marker on the "copy"), step 1 pointed at the copy, a second restore into the copy,
+`verify-full` with no CA file (scripts and `verify-key.ts`), and a connection string still holding a password. A trigger
+reaching `net.http_post` through two other functions was disabled and all three functions named.
+## What 9.2 built
+
+Slice 9.2 (branch `slice/9-2-data-export`, migration `20261212110000_data_export.sql`): the company's full data
+export, a person's data request (NDPA), and closing the account with deletion after 3 months (owner decision 13),
+the deletion itself switched off until the lawyer and accountant answer (docs/RULES_NIGERIA.md "Data retention after
+a company leaves").
+
+**Database.**
+- `data_exports`: one insert-only row per export built (kind `company` or `worker`, the worker, with or without
+  files, who built it, when; MLDE1, truncate guard, audited). Written only by `private.data_export_begin`
+  (`begin_data_export`), which refuses Lira (MLDX0), a caller with no trusted session (MLDX1), the wrong role (42501:
+  company export owner and super admin; a person's export also HR), a role hiding Settings or People (MLAR1), an
+  unknown worker (MLDX2), one's own record unless an owner (MLDX3), and the limits: company exports 2 an hour and 5 a
+  day per company (MLDX4), a person's exports 10 an hour per builder and 30 a day per company (MLDX5). The row is the
+  limit's count and the record of who built a person's copy and when.
+- `worker_data_requests`: a worker asks from their own login (`request_my_data_copy`: one open at a time, MLDR1; 3 in
+  30 days, MLDR2; MC.2's linked managers too). The next export built for them answers it (open to fulfilled, forward
+  only, never deleted, MLDR3). Read by owner, super admin, HR and the worker (their own).
+- `company_closures`: an owner closes the account (`close_company`: owners only MLCL1, a password sign-in from the
+  last 5 minutes as FP.3 MLCL2, once MLCL3); deletion is due 3 calendar months after the closing day in the
+  company's time zone (checked in the table). `reopen_company` before the date (MLCL4, MLCL5); forward only (MLCL6).
+  Every manager of the company reads it.
+- The export's reads all take an export id the caller began in the last 20 minutes (MLDX6): the catalog
+  (`data_export_catalog`: every public table with `organisation_id`, the columns `authenticated` may be granted, never
+  a hash, token, secret, password or raw PostGIS value, its key, its CR.4 area and the columns pointing at a worker),
+  the company's Storage objects (`data_export_storage_objects`, `data_export_storage_summary`), and for a person their
+  files, audit rows, punch locations and the incident reports withheld from them (`data_export_worker_files`,
+  `_audit`, `_locations`, `_withheld`).
+- The daily job's functions, service role only, definers in `private` with public wrappers:
+  `company_closure_notices_due`, `claim_company_closure_notice`, `company_deletions_due`, `company_deletion_plan`,
+  `delete_company_data`, `company_storage_to_clear`, `company_storage_objects`, `company_storage_cleared`.
+  `delete_company_data` needs the closure due (MLCL7) and the company's id typed again (MLCL8); it removes every
+  row of the company in public and private in one transaction, each table's own triggers switched off by name and
+  back on exactly as they were (ALWAYS stays ALWAYS), retrying tables in passes until references are gone (MLCL9 if
+  it can't finish), then the company row; `private.company_deletions` remembers it until its Storage files are
+  removed. CR.4 `area_tables` rows and restrictive policies for the three tables; isolation registry
+  `tests/rls/tables/zzzzzzzzzzzzzzzzzzzz_data_export.ts`.
+
+**App.**
+- Settings > Data and export (`/app/settings/data`, owner, super admin and HR; linked from Settings and Settings >
+  Company): the company export with the files' count and size and two signed links (with files, without), the data
+  requests waiting (with a link to each person's page), and closing or reopening the account (owners; password and
+  CLOSE typed; the warning gives the deletion date). A banner shows the deletion date while closed.
+- The company export (`/app/settings/data/export`, `src/server/data-export/company-export.ts`): a ZIP streamed while it
+  is written (`zip-stream.ts`: data descriptors, CSV deflated in pieces, files stored, no ZIP64), one CSV per table in
+  `data/<area>/`, `data/company/organisations.csv` and `team-members.csv` (names, no email or phone), Storage files in
+  `files/<bucket>/`, and a README.txt (what each file is, rows, first and last dates, how values are written, what was
+  left out). Tables are read as the person under their own RLS, by key past 1,000 rows (`tables.ts`); Storage files
+  are read with the secret key on the server, only the objects the database listed for this export. Caps: 2 GB and
+  50,000 files of Storage (else "export without files"), 4 minutes and 3.5 GB of ZIP (the rest is marked "Not reached"
+  and the README says NOT COMPLETE).
+- A person's export (`/app/people/[id]/data-export`, `worker-export.ts`): every table with a column pointing at them,
+  their employee row, punch locations, audit rows about them, and their files (payslip PDFs, certificates, set-off
+  agreements, relief proofs, clock-in selfies, photos they added to their own reports). Their personal numbers are
+  decrypted here only, each under its own sealing context. "Their data" section on the employee page with the signed
+  link, the open request and who made earlier copies.
+- The worker app's Me page: "Your data", "Ask for a copy of my data", and the request's status. HR (else owners and
+  super admins, never the person) is emailed once per request (`data-request` template, shared caps).
+- Links: `src/server/data-export/links.ts`, HMAC-SHA256 with the `data-export-link` subkey, signed for the person,
+  company and file, 15 minutes; the route checks the link, then `runMutation()` the packs and area, then the database
+  everything else. Start and finish are audited (`data_export.company_started`/`_finished`,
+  `data_export.worker_started`/`_finished`, counts only). Nothing is stored, emailed or logged; logs carry error names.
+- Closure emails (`company-closure` template) to every owner: at once on closing, 14 days and 1 day before the date
+  and on reopening, from the new daily cron `/api/cron/company-closures` (05:00), each once per closure. The same job
+  lists the companies due and what each holds, and deletes only when `COMPANY_DELETION_ENABLED` is exactly `true`.
+- Capabilities `company.close_account`, `company.reopen_account`, `me.request_data_copy`, all `agent: false`; the
+  exports are route handlers, never Lira.
+
+**Tests.** `tests/unit/data-export/export.test.ts` (CSV escaping and the formula guard, the streaming ZIP read back
+through its central directory and data descriptors, safe names, paging past 1,000 rows, a refused table noted, the
+README, the links, the response stream, both exports end to end on a fake client, the closure job with and without
+the flag), `tests/rls/data-export.test.ts` (roles, limits, Lira, export ids, requests, own record, closure with and
+without a fresh password, deletion refused to members and before the date, and a due company deleted whole with the
+guards restored and another company untouched), `tests/e2e/data-export.spec.ts` (owner download, edited link
+refused, HR's view, 390 and 1440).
+
+**Claude defaults under the owner's delegation, 11 Dec 2026:**
+1. Personal numbers stay encrypted in the company export: an `_enc` column says "Encrypted" where a value is held (no
+   ciphertext, no last four beyond the `_last4` columns already stored). A bulk file of every NIN and account number is
+   the riskiest thing the app could hand out; owners see them on screen and a person's own copy has theirs.
+2. The company export is read as the person under their own RLS: a super admin whose role hides an area, or rows the
+   database hides from everyone (FU.1 notes), are not in it; the README lists tables that couldn't be read.
+3. Storage left out of the company export: payroll bank files (account numbers, rule 6), people import uploads,
+   bank statements (the company has them from its bank) and clock-in selfies (each person's own copy has theirs).
+4. Limits: company export 2 an hour and 5 a day per company; a person's export 10 an hour per builder and 30 a day per
+   company; requests one open and 3 in 30 days.
+5. Caps: Storage 2 GB and 50,000 files per export; 4 minutes and 3.5 GB of ZIP. Beyond the Storage cap the owner
+   exports without files and asks support (a split export is a follow-up).
+6. Empty tables are not written; the README lists them as checked and empty.
+7. A person's copy includes exact punch locations (their own data) and the audit rows about them (who changed what,
+   by user id), and leaves out rows that only name them as someone else's line manager or crew supervisor.
+8. Incident reports that name the person are left out of their copy and counted in its README (FU.1); managers'
+   notes on their own reports are left out too; photos are only those they added.
+9. One's own record: only an owner may build their own copy (owners read every row anyway); HR and super admins ask
+   another person (MLDX3).
+10. A worker's request is in scope, kept small: in-app button, an email to HR, answered by the next copy built.
+    Handing the file to the person is outside the app.
+11. Closing takes effect the same day; the app keeps working while closed (read-only mode belongs to 9.4); any owner
+    reopens until the deletion has run (review fix L9); deletion after 3 calendar months (end of month clamped, as
+    Postgres).
+12. Closure emails go to every owner (at most 10), outside the shared manager email caps, once per kind per closure.
+13. Deletion removes everything, posted documents included, without editing them first (rule 5), through the
+    transaction-local bypass (review fix M2), with a 5-second lock timeout. Auth logins are left (they may belong to
+    other companies); worker-only logins of a deleted company are a follow-up.
+
+**Review fixes (PR #203, 11 Dec 2026; one High, two Medium, nine Low; same migration):**
+- **H1 Incident photos reached the person a report names.** The definer reads listed photos by bucket. Now a company
+  export's photos (`private.data_export_object_shown`) and a person's copy (`data_export_worker_files`) carry a photo
+  only from a report the builder reads: owners every one; others (admin, HR or ops manager packs; a super admin holds
+  admin) never one in `private.incidents_about_me()` (FU.1). RLS tests: a super admin named in a report gets none of
+  its photos in the company export (owner does); HR named in a worker's report gets none in that worker's copy
+  (another HR does).
+- **M1 The definer reads skipped CR.4 areas.** Each bucket has its area (`private.data_export_bucket_area`: payslips,
+  payroll-evidence, payroll-relief-proofs and set-off-agreements Payroll; incident-photos Attendance; cost-evidence
+  Costs; invoices and billing-evidence Invoices; certificates People; contract-docs Clients; org-assets Settings) and
+  is carried only when the role shows it, in the listing and the size summary. A person's copy: payroll files only
+  with Payroll, selfies and punch places only with Timesheets or Attendance, audit rows of a table whose every area
+  (`private.area_tables`) the role hides left out. The README's "Left out for your role" names each hidden part
+  (and, for anyone but an owner, reports that name them). RLS test with a custom HR role showing People only.
+- **M2 The deletion locked the whole app.** No DDL now. `private.delete_company_data` records its transaction in
+  `private.company_deletion_runs` and sets `metalira.deleting_org`; every one of the 355 triggers that fire on DELETE
+  in public and private was recreated with `WHEN (NOT private.deleting_company_row(old.organisation_id))` (row-level,
+  table with `organisation_id`, not also on INSERT: only the deleting company's rows) or `WHEN (NOT
+  private.deleting_company())` (the rest: the deletion's transaction only), joined to any WHEN it had, and switched
+  back on exactly as before. Found by a query over `pg_trigger`; the RLS test repeats it, so a later trigger without
+  the bypass fails, and checks the setting alone opens nothing. Tables are deleted in foreign-key order from
+  `pg_constraint`; tables that point at each other (workers and memberships or departments, timesheet lines and work
+  units, scope versions and changes, exports and requests) go together in one statement whose references are
+  checked at its end. `lock_timeout` 5 s; the organisation row is locked as closing and reopening lock it. The flag,
+  due date, id typed twice and service-role-only rules stay. The real-deletion test still deletes a due company whole
+  and leaves another untouched.
+- **L1** Closing also waits 14 days after a password reset or an emailed sign-in link (FP.3's
+  `solo_recent_recovery`, MLCLA). Reopening doesn't.
+- **L2** A closure notice whose every email failed is released (`release_company_closure_notice`) and tried the next
+  day.
+- **L3** A value is decrypted only on the subject's own row (`workers.id`, else `worker_id`); anything else says
+  "Encrypted".
+- **L4** Storage names are checked in SQL (`private.data_export_name_ok`: the company's folder, plain characters, no
+  `.`, `..` or empty segment, at most 400 characters) and again in `readObject` before the secret key reads.
+- **L5** `safeZipPath` trims after cutting and keeps the whole path within 240 characters; a file whose download fails
+  or throws is "Couldn't be read".
+- **L6** A person's copy has the company export's 3.5 GB cap and at most 5,000 stored files.
+- **L7** The request is answered only when the copy is finished and complete (`finish_data_export`, the builder's own
+  export), never when it begins.
+- **L8** Every export read checks the role again for its kind (`data_export_mine`).
+- **L9** An incident's `client_summary` is left out of the person's copy. Reopening: **Claude default under the
+  owner's delegation, 11 Dec 2026**: an owner may reopen until the deletion has actually run, even past the date
+  (default 11 above changes accordingly; MLCL5 is no longer raised).
+- CI: `data_exports` and `worker_data_requests` are declared not work records in
+  `tests/rls/work-records-hook.test.ts` (**Claude default under the owner's delegation, 11 Dec 2026**: a copy of
+  someone's data and a request for one record nothing worked or paid).
+
+**Re-review fixes (6657feb, 11 Dec 2026; no High; same migration):**
+- **L-A** The trigger recreation runs under `lock_timeout = '3s'`: a deploy that can't take a table fails at once
+  instead of queueing behind the app. **Deploy this migration at a quiet time** (it recreates 355 triggers).
+- **L-B** The guard test now requires the exact top-level `(NOT private.deleting_company_row(old.organisation_id))`
+  for a FOR EACH ROW trigger on a table with `organisation_id` that doesn't fire on INSERT, else `(NOT
+  private.deleting_company())`, alone or joined with AND to the trigger's own WHEN.
+- **L-D** In a person's copy, any value, table or file that couldn't be read (or a read cut short) makes the copy
+  NOT COMPLETE, so it never answers the request; a refused `finish_data_export` (returned, not thrown) is logged by
+  its code. Unit tests.
+- **Rule for later migrations:** a migration that adds a trigger firing on DELETE in public or private must write the
+  bypass in its own WHEN clause (the row form where it applies); the guard test fails otherwise. 8.8's migration
+  (unmerged) is renumbered after `20261212110000` and given the bypass by hand.
+- **Known follow-up (L-C, left as is):** the bypass check in a WHEN clause also runs on UPDATE for triggers that fire
+  on UPDATE OR DELETE; it reads a setting first and is cheap, but a measured check on a busy table is a follow-up.
+
+**Waiting for the owner, lawyer and accountant:** the retention periods and legal hold (docs/RULES_NIGERIA.md), then
+whether to set `COMPANY_DELETION_ENABLED=true` in production; the deadline for answering a data request. Not run
+here: the e2e spec and a production build (this worktree's shared `node_modules` sits outside Turbopack's root and
+Playwright's browsers couldn't be downloaded); CI runs both.
+
 ## Not in Phase 9
 
 POS integration, native apps (shelved), and the special-project overtime multiplier (docs/PHASE_8.md "Not in Phase 8").

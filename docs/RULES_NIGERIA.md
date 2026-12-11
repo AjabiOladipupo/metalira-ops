@@ -442,6 +442,32 @@ Answer the owner received from the company's accountant on 11 Dec 2026 to the Ph
 
 1. **VAT on stage payments (project milestones).** VAT is due per stage billed: each stage (milestone) invoice charges VAT on that stage's amount, and the tax point is as for any other supply (see "Rate and tax point" above). **Matches** slice 8.5 (checked in slice 8.8, no change): an approved milestone is one VAT-able line on the invoice that bills it (the `invoice_lines` check makes every `milestone` line `vatable`), at the invoice's VAT treatment (the company's registration and the contract's VAT setting, as every other line), with the rate in force on the invoice's issue date. Sign-off alone charges nothing: a stage's VAT is on the invoice that bills it.
 
+## Data retention after a company leaves (slice 9.2, gap note 11 Dec 2026; confirm with an adviser)
+
+Owner decision 13 (docs/PHASE_9.md, 11 Dec 2026): when a customer company closes its account, Metalira keeps
+its data for **3 months**, then deletes it. Slice 9.2 builds the closure, the warnings and the full export, but
+the deletion itself stays switched off (server-only `COMPANY_DELETION_ENABLED`, not set) until the questions
+below are answered. Nothing here is a rule yet; no retention periods are invented.
+
+- **The company's own duty may be longer than 3 months.** The accountant's answer of 1 Dec 2026 ("Records" above)
+  is that invoices, credit notes, receipts and bank statements are kept at least 6 years after the end of the
+  year of assessment (NTAA s.31(5)). That duty is the company's; the app's answer is the full export before the
+  deletion date. Confirm with the accountant that an export (CSV and PDF files in a ZIP) meets "exportable on
+  demand" and "tamper-evident" for the company's own records once Metalira deletes its copy.
+- **Payroll and tax records** (PAYE under the NTA 2025 and NTAA, pension under the PRA 2014, NHF, NSITF and ITF
+  returns): the periods the employer must keep them are **not recorded here**. Ask the accountant.
+- **Employment records** (Labour Act records of wages and hours, leave, punches, timesheets, incident reports):
+  the periods are **not recorded here**. Ask the employment lawyer, and whether a dispute or claim opened before
+  the deletion date (a legal hold) must stop the deletion.
+- **Metalira as a processor under the NDPA 2023:** whether deleting 3 months after the contract ends (or returning
+  the data through the export) meets the processor's duties, and whether anything must be kept longer by Metalira
+  itself (for example its own subscription invoices, which are Metalira's records, not the customer's). Ask the
+  lawyer; the customer DPA in slice 9.3 should state the period.
+- **A worker's data request (NDPA):** the period within which a company must answer is **not recorded here**. The
+  app records when the request was made and when the copy was built. Ask the lawyer.
+- **Incident reports that name the person asking:** the app never shows a report to the person it names (FU.1), so
+  their copy leaves them out and says how many. Whether, and in what form, to give them is for HR with an adviser.
+
 ## Rounding
 - Compute in kobo integers. Round once, at the final value of each line, half-up. Use `allocateKobo` when splitting so parts sum to the whole.
 
