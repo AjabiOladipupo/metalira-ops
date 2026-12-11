@@ -172,6 +172,66 @@ an owner decision.
   expiry still bounds pages that only check the JWT. Claude does not change production.
 - The dev-only dependency findings above.
 
+## What 9.1 built
+
+Slice 9.1 (branch `slice/9-1-restore-drill`, no migration). The owner chose the free method (11 Dec 2026): the
+Supabase organisation is on the Free plan, which has no downloadable or restorable daily backups, so the drill is a
+read-only logical dump of production taken on the owner's Windows PC, restored into a second, free Supabase project
+(created by the owner; any EU region), then checked. The runbook is `docs/OPERATIONS.md` ("Backup and restore drill"),
+with the owner's steps at the top and the Supabase Pro variant at the end. The owner runs every command; Claude never
+connects to production or sees a password or key.
+
+Scripts in `scripts/restore-drill/` (PowerShell for Windows, each calling a small TypeScript tool through the repo's
+`tsx`):
+
+| File | What it does |
+|---|---|
+| `0-set-variables.ps1` | Sets `PROD_DB_URL`, `RESTORE_DB_URL`, `PROD_API_URL`, `PROD_SECRET_KEY`, `RESTORE_API_URL`, `RESTORE_SECRET_KEY` and `DRILL_DIR` for the window only. Passwords and keys are typed hidden (`Read-Host -AsSecureString`), so they never reach the screen or PowerShell's history; the password is put into the copied Session pooler string, URL-encoded. |
+| `1-dump.ps1` | Read-only dump with PostgreSQL 17's `pg_dump` and `pg_dumpall`, filtered exactly as `supabase db dump` (Supabase CLI 3.1.0) does, so Docker isn't needed: roles without passwords, the app's schemas, the migration history, the data (auth users and identities, Storage buckets and file metadata, every app table), plus the app's own triggers on `auth.users` and policies on `storage.objects` (`sql/extras.sql`, which the CLI's schema dump leaves out) and the pg_cron jobs (`sql/cron-jobs.sql`, `sql/cron-restore.sql`). Counts production just before and just after the dump. Writes a manifest with SHA-256s. The dump folder must be outside the repo. |
+| `2-restore.ps1` | Refuses unless `RESTORE_DB_URL` is another database than `PROD_DB_URL` (same host refused; one exception, Supabase's shared Session pooler host of one region with two different project refs), the target holds no app tables, and the owner types the restore project's ref. Then one `psql --single-transaction`: roles, schema, extras, history, the app's ENABLE ALWAYS triggers paused (`sql/always-triggers-off.sql`), data with `session_replication_role = replica`, triggers back on, the cron jobs scheduled again and turned off in the same statement, then `sql/disable-side-effects.sql` (any active job off, any trigger that sends HTTP disabled, outbound-HTTP functions counted). Afterwards it checks no cron job is active. Timed. |
+| `3-storage-copy.ps1` (`storage-copy.ts`) | Copies every Storage file through the Storage API (Supabase's migration method) to the same bucket and path, upsert, 5 at a time; production through a read-only wrapper (list and download only). Counts per bucket, then both sides again with a SHA-256 comparison of up to 3 files a bucket. Failed paths go to a private file, never the screen. |
+| `4-check.ps1` (`counts.sql`, `sql/isolation-probe.sql`) | Counts only, side by side: production before and after the dump and the copy (rows in every `public` and `private` table, auth users and identities, migrations and the latest one, RLS tables, policies, functions, triggers, buckets and files per bucket, cron jobs and active ones), the tenancy isolation probe on the copy (rolled back), Storage files through the API, and the timings. Saved as `check-report.txt` for the owner to paste back. |
+| `5-verify-key.ps1` (`verify-key.ts`) | Asks for the saved personal data key (hidden), reads one encrypted value (bank account, NIN or RSA PIN on `workers`) from the copy only, read-only, and decrypts it with the app's own code. Prints only `Key works: yes` or `Key works: no (<reason>)`. The key goes to Node on standard input, never a command line, variable on disk or log. Runs after the restore. |
+
+The decryption steps moved, unchanged in behaviour, from `src/server/crypto/pii.ts` into
+`src/server/crypto/pii-core.ts` (format, AAD, AES-256-GCM given a key; no environment read), which `pii.ts` and the
+new `src/server/ops/pii-key-check.ts` both use, so the key check runs the app's real code.
+
+Tests: `tests/unit/restore-drill/restore-drill.test.ts` (the dump filters against the CLI's edits, the host and
+Storage guards, the dump folder outside the repo, the counts comparison, the guard before any connection, the cron and
+HTTP switch-offs inside the restore transaction, read-only SQL on production, no secret printed, no project ref) and
+`tests/unit/restore-drill/pii-key-check.test.ts` (a generated key gives yes, a wrong key, a moved value or an unknown
+version gives no, and the output never holds the plaintext, key or ciphertext). The whole drill was rehearsed in a
+cloud session with PowerShell 7.4 and PostgreSQL 17.11 between two throwaway local Supabase stacks (migrations applied
+and test data plus 61 Storage files on the source): 228 counts agreed, the isolation probe passed (865 table checks,
+0 rows of other companies seen; a planted `using (true)` policy made it fail as it should), all files copied with equal
+SHA-256, and the key check said yes for the right key and no for a wrong one. Not rehearsed: a hosted project
+(permissions on `auth` and `storage`, the Session pooler) and Windows PowerShell 5.1; the first real drill is the test.
+
+**Claude defaults under the owner's delegation, 11 Dec 2026** (confirm or change):
+
+1. `pg_dump` 17 with the Supabase CLI's own filters, written out in `scripts/restore-drill/lib.ts`, instead of
+   `supabase db dump` (which needs Docker on Windows).
+2. Left out of the data: auth sessions, refresh tokens, MFA challenges and AMR claims, one-time tokens, flow state and
+   Supabase's sign-in log (no production token, link or address on the copy; people sign in again), `net` and
+   `supabase_functions` (never replay HTTP calls or webhooks), pg_cron run history.
+3. pg_cron jobs are restored by name, schedule and SQL through `cron.schedule` and turned off in the same statement
+   (Supabase gives `postgres` only SELECT on `cron.job`, so its rows can't be loaded). They stay off on the copy.
+4. The app's ENABLE ALWAYS triggers (insert-only guards, truncate guards, the audit-log note hiding) are paused for
+   the data load only and turned back on in the same transaction, so rows go in exactly as production holds them.
+5. The restore goes only into an empty project; a second drill uses a fresh project.
+6. The isolation check on the copy is a SQL probe (up to 5 members of different companies, every public table with
+   `organisation_id`, plus the signed-out role), because `tests/rls/isolation.test.ts` refuses hosted projects by
+   design; that suite keeps running in CI on every pull request.
+7. Production's counts are taken just before and just after the dump; a copy count between the two passes as
+   `within`.
+8. Storage: a byte check (SHA-256) of up to 3 files a bucket; failed paths only in a private file.
+9. A drill-only secret key on each project, deleted afterwards; restore project with sign-ups off and no SMTP.
+10. The key check reads the first stored value on `workers` (bank account, then NIN, then RSA PIN), whose context is
+    its own row; values held elsewhere for another place (bank-detail changes) are not used.
+11. Run the drill after the PII key change (slice 9.0b), with the current key saved in the password manager: Vercel
+    can't reveal a key marked Sensitive.
+
 ## Not in Phase 9
 
 POS integration, native apps (shelved), and the special-project overtime multiplier (docs/PHASE_8.md "Not in Phase 8").
