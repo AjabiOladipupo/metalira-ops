@@ -35,7 +35,7 @@ import {
  * Slice 8.8 (owner, 11 Dec 2026): a version counts only once someone other than the person who
  * entered it approves it; until then it is listed under "Waiting for approval" and the line's
  * last approved version stays in force. Labour shows to the operations manager and the Projects
- * pack only as a total of 3 or more people, none above half of it.
+ * pack, Finance, the owner and super admins as the actual cost (the owner's decision, 11 Dec 2026).
  */
 
 const NOT_SHOWN = "Not shown";
@@ -55,20 +55,6 @@ function rowLabel(row: BudgetRow<BudgetLineView>, names: ReadonlyMap<string, str
   if (row.category !== "cost") return BUDGET_CATEGORY_LABELS[row.category];
   return row.lines[0]?.costCategoryName ?? names.get(row.costCategoryId ?? "") ?? "Cost category";
 }
-
-/** Why labour naira isn't shown, when the role sees labour only as a total (slice 8.8). */
-const LABOUR_TOTAL_ONLY =
-  "Your role sees project labour only as a total of 3 or more people with pay, none more than half of it, so one person's pay can't be worked out.";
-
-/** Re-review L-3: every pay run with labour on the project was left out. */
-const LABOUR_RUNS_LEFT_OUT =
-  "Each pay run with labour on this project paid fewer than 3 people, or one person more than half of it, so it's left out and one person's pay can't be worked out.";
-
-/** Re-review H-2: the total view's figure is an estimate at the company's average rate. */
-const LABOUR_ESTIMATED = "estimated at the company's average labour rate";
-
-const LABOUR_THIS_MONTH =
-  "Your role sees project labour only as this month's total, so an earlier month's isn't shown.";
 
 function waitingText(w: BudgetWaitingView): string {
   if (w.youApprove) return "Check it, then approve or reject it.";
@@ -132,17 +118,11 @@ export function ProjectBudgetSection({
   ];
   const phaseOptions: Option[] = phases.map((p) => ({ value: p.id, label: p.name }));
   const asOf = budget.asOf ? monthLabel(budget.asOf) : "this month";
-  const labourTotalOnly =
-    budget.labourReason === "few_workers" ||
-    budget.labourReason === "dominant" ||
-    budget.labourReason === "past_month" ||
-    budget.labourReason === "runs_left_out";
   const hidden = [
     seen.costs ? null : "costs",
     seen.materials ? null : "materials",
-    seen.labour || labourTotalOnly ? null : "labour",
+    seen.labour ? null : "labour",
   ].filter((x): x is string => x !== null);
-  const notShown = labourTotalOnly ? [...hidden, "labour"] : hidden;
   // The version each line's next change names: its waiting version when it has one.
   const latestVersion = new Map<string, number>(budget.lines.map((l) => [l.lineId, l.version]));
   for (const w of budget.waiting) latestVersion.set(w.lineId, w.version);
@@ -164,7 +144,7 @@ export function ProjectBudgetSection({
         <KpiTile
           label="Actual"
           value={money(result.totals.actualKobo)}
-          note={notShown.length > 0 ? `Needs ${notShown.join(", ")}` : undefined}
+          note={hidden.length > 0 ? `Needs ${hidden.join(", ")}` : undefined}
           variant="filled"
         />
         <KpiTile
@@ -186,27 +166,6 @@ export function ProjectBudgetSection({
           Your role doesn&apos;t see {hidden.join(" or ")} on screen, so{" "}
           {hidden.length === 1 ? "that part shows" : "those parts show"} as &ldquo;{NOT_SHOWN}
           &rdquo; and the actual total isn&apos;t added up.
-        </p>
-      ) : null}
-      {labourTotalOnly ? (
-        <p className="m-0 text-sm text-fg-muted" data-testid="budget-labour-total-only">
-          Labour: {NOT_SHOWN}.{" "}
-          {budget.labourReason === "past_month"
-            ? LABOUR_THIS_MONTH
-            : budget.labourReason === "runs_left_out"
-              ? LABOUR_RUNS_LEFT_OUT
-              : LABOUR_TOTAL_ONLY}
-        </p>
-      ) : null}
-      {budget.labourBasis === "run_average" ? (
-        <p className="m-0 text-sm text-fg-muted" data-testid="budget-labour-estimated">
-          Labour {LABOUR_ESTIMATED}: each pay run&apos;s labour cost over all the minutes it paid,
-          times this project&apos;s minutes. Never one person&apos;s pay.
-        </p>
-      ) : null}
-      {budget.labourPartial ? (
-        <p className="m-0 text-sm text-fg-muted" data-testid="budget-labour-partial">
-          Some pay runs are left out of labour so one person&apos;s pay can&apos;t be worked out.
         </p>
       ) : null}
 

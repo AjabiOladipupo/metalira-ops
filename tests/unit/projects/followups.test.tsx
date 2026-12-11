@@ -98,9 +98,8 @@ describe("budget approval", () => {
         },
       ],
       history: [{ id: uuid(3), version: 1, decision: "rejected", decision_reason: "Too much" }],
-      labour_view: "total",
-      labour_reason: "dominant",
-      labour_partial: false,
+      labour_view: "none",
+      labour_reason: "not_shown",
       actual: { labour_kobo: null },
       totals: { budget_kobo: "100" },
       you_approve: true,
@@ -113,12 +112,12 @@ describe("budget approval", () => {
       someoneElseApproves: false,
     });
     expect(view.history[0]).toMatchObject({ decision: "rejected", decisionReason: "Too much" });
-    expect(view.labourView).toBe("total");
-    expect(view.labourReason).toBe("dominant");
+    expect(view.labourView).toBe("none");
+    expect(view.labourReason).toBe("not_shown");
     expect(view.actual.labourKobo).toBeNull();
     expect(view.youApprove).toBe(true);
     // Anything unknown fails closed.
-    const odd = toProjectBudget({ labour_view: "everything", labour_reason: "because" });
+    const odd = toProjectBudget({ labour_view: "total", labour_reason: "dominant" });
     expect(odd.labourView).toBe("none");
     expect(odd.labourReason).toBeNull();
     expect(odd.waiting).toEqual([]);

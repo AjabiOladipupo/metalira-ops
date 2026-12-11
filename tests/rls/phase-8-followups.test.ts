@@ -1,6 +1,6 @@
 /**
  * Slice 8.8, the Phase 8 owner follow-ups (owner, 11 Dec 2026), against the real database
- * (migration 20261211170000_phase_8_followups.sql):
+ * (migration 20261212120000_phase_8_followups.sql):
  * - Budget approval: a version counts only once a different person approves it (owner, super
  *   admin, Finance, ops manager, the Projects pack); never the person who entered it (MLBGB), only
  *   the line's latest version (MLBGC), once (MLBGD), a rejection with a reason (MLBG9); the last
@@ -31,7 +31,7 @@ import {
 import { toNoticeFacts } from "@/server/projects/notices";
 import type { Database } from "@/types/db";
 
-import { approveDayAt, namePaidDay, withPayrollTriggersOff } from "./helpers/paid-days";
+import { namePaidDay, withPayrollTriggersOff } from "./helpers/paid-days";
 import { releasedRun } from "./helpers/payout-matches";
 import {
   adminClient,
@@ -50,7 +50,6 @@ type Role = Database["public"]["Enums"]["membership_role"];
 const DENIED = "42501";
 const OCT = { start: "2026-09-20", end: "2026-10-19" };
 const AS_OF = "2026-10-01";
-const APPROVED_BEFORE_THE_RUN = "2026-10-20T12:00:00Z";
 void AS_OF;
 
 let admin: Client;
@@ -183,14 +182,13 @@ const decide = (
 
 /** Approved days for one worker in the released October period, each with a tagged Work Unit. */
 /**
- * Approved, tagged days, each approved at `approvedAt` (a timesheet decision): by default before
- * the released run was approved, so a whole-period run paid it (re-review H-1); after the run's
- * approval it waits for the run that pays it as arrears (review M1).
+ * Approved, tagged days. A whole-period run paid every approved day of its worker in its period
+ * that no other released payslip sources (third review H-A: no timing), so these join the
+ * released October payslips whenever they are approved.
  */
 async function addDays(
   workerId: string,
   days: { date: string; minutes: number; project: string }[],
-  approvedAt = APPROVED_BEFORE_THE_RUN,
 ): Promise<string[]> {
   const ids: string[] = [];
   await asReplica(async () => {
@@ -240,13 +238,6 @@ async function addDays(
           d.project,
         ],
       );
-      await approveDayAt(db, {
-        organisationId: owner.orgId,
-        lineId,
-        workerId,
-        minutes: d.minutes,
-        at: approvedAt,
-      });
     }
   });
   return ids;
@@ -665,83 +656,65 @@ describe("budget approval: a second person", () => {
   });
 });
 
-/** Half up once, as the database's round() on the run's average (re-review H-2). */
-const priced = (cost: bigint, minutes: bigint, runMinutes: bigint) =>
-  (2n * cost * minutes + runMinutes) / (2n * runMinutes);
-
-/** The first run's employer cost over its 6,000 paid minutes, times a project's minutes. */
-const RUN_MINUTES = 6000n;
-function runAverage(projectMinutes: number): bigint {
-  const runCost = [...slipOf.values()].reduce((x, y) => x + y, 0n);
-  return priced(runCost, BigInt(projectMinutes), RUN_MINUTES);
+/**
+ * Third review L-B and M-C: the released employer cost equals what the paid days share out to
+ * projects and to untagged days, plus the payslips not linked to any day, to the kobo.
+ */
+async function invariant() {
+  const { rows } = await db.query<{
+    total: string;
+    tagged: string;
+    untagged: string;
+    unlinked: string;
+  }>(
+    `with pd as (select * from private.payslip_paid_days($1, date '2999-12-31')),
+     slips as (select distinct payslip_id, cost_kobo from pd where basis <> 'none'),
+     alloc as (
+       select u.pid, u.part
+       from slips s
+       cross join lateral (
+         select array_agg(k.pid order by k.pid is null, k.pid::text collate "C") as pids,
+           array_agg(k.m order by k.pid is null, k.pid::text collate "C") as ms
+         from (
+           select pd.project_id as pid, sum(pd.minutes)::bigint as m
+           from pd where pd.payslip_id = s.payslip_id and pd.basis <> 'none'
+           group by pd.project_id
+         ) k
+       ) a
+       cross join lateral unnest(a.pids, private.allocate_kobo(s.cost_kobo, a.ms)) as u(pid, part)
+     )
+     select
+       (select coalesce(sum(p.employer_cost_kobo), 0) from public.payslips p
+         join public.payroll_runs r on r.id = p.run_id
+         where p.organisation_id = $1 and r.status = 'released'
+           and r.kind in ('regular', 'off_cycle'))::text as total,
+       (select coalesce(sum(part), 0) from alloc where pid is not null)::text as tagged,
+       (select coalesce(sum(part), 0) from alloc where pid is null)::text as untagged,
+       (select coalesce(sum(cost_kobo), 0) from pd where basis = 'none')::text as unlinked`,
+    [owner.orgId],
+  );
+  const r = rows[0]!;
+  return {
+    total: BigInt(r.total),
+    tagged: BigInt(r.tagged),
+    untagged: BigInt(r.untagged),
+    unlinked: BigInt(r.unlinked),
+  };
 }
 
-describe("who sees project labour (owner answer 3)", () => {
-  it("shows owner, super admin and Finance the actual figure", async () => {
-    for (const user of [owner, superAdmin, finance]) {
+describe("who sees project labour (owner's decision, 11 Dec 2026: actual cost)", () => {
+  it("shows the owner, super admin, Finance, the ops manager and the Projects pack the actual cost", async () => {
+    for (const user of [owner, superAdmin, finance, ops, projectsUser]) {
       for (const project of [spread, dominated, pair]) {
         const view = toProjectBudget((await read(user, project)).data);
         expect(view.labourView).toBe("full");
-        expect(view.labourBasis).toBe("actual");
+        expect(view.labourReason).toBeNull();
         expect(view.actual.labourKobo, project).toBe(sharesOf(project).reduce((x, y) => x + y, 0n));
         expect(view.seen.labour).toBe(true);
       }
-    }
-  });
-
-  it("prices the ops manager's and the Projects pack's labour at the run's average (H-2)", async () => {
-    for (const user of [ops, projectsUser]) {
-      for (const [project, minutes] of [
-        [spread, 300],
-        [dominated, 890],
-        [pair, 50],
-      ] as const) {
-        const view = toProjectBudget((await read(user, project)).data);
-        expect(view.labourView).toBe("total");
-        expect(view.labourBasis).toBe("run_average");
-        expect(view.labourReason).toBeNull();
-        expect(view.actual.labourKobo, project).toBe(runAverage(minutes));
-      }
-      // No released labour at all names nobody's pay.
-      const none = toProjectBudget((await read(user, budgetProject)).data);
-      expect(none.actual.labourKobo).toBe(0n);
-    }
-  });
-
-  it("gives the three-project attack only the run's average, never one worker's cost (H-2)", async () => {
-    // Three projects at one site with chosen fractions: in the full view their figures solve for
-    // each worker's cost; in the total view each is the same rate times the project's minutes.
-    for (const [project, minutes] of [
-      [spread, 300],
-      [dominated, 890],
-      [pair, 50],
-    ] as const) {
-      const view = toProjectBudget((await read(ops, project)).data);
-      const estimate = view.actual.labourKobo!;
-      expect(estimate).toBe(runAverage(minutes));
-      // The rate it implies is the run's, to the kobo of rounding.
-      const runCost = [...slipOf.values()].reduce((x, y) => x + y, 0n);
-      expect(estimate * RUN_MINUTES - runCost * BigInt(minutes) <= RUN_MINUTES / 2n).toBe(true);
-      expect(runCost * BigInt(minutes) - estimate * RUN_MINUTES <= RUN_MINUTES / 2n).toBe(true);
-    }
-    // The dominated project's actual figure is mostly one worker's pay; the estimate isn't it.
-    const actual = sharesOf(dominated).reduce((x, y) => x + y, 0n);
-    expect(runAverage(890)).not.toBe(actual);
-    // Nor is any project's estimate one worker's own share of it.
-    for (const project of [spread, dominated, pair]) {
-      const view = toProjectBudget((await read(ops, project)).data);
-      const own = slips.map((slip) =>
-        labourSplit(slip)
-          .filter((p) => p.projectId === project)
-          .reduce((sum, p) => sum + p.shareKobo, 0n),
-      );
-      for (const share of own) expect(view.actual.labourKobo).not.toBe(share);
-    }
-    for (const w of workerIds) {
-      for (const project of [spread, dominated, pair]) {
-        const view = toProjectBudget((await read(ops, project)).data);
-        expect(view.actual.labourKobo).not.toBe(slipOf.get(w));
-      }
+      // Any month, not only this one.
+      const past = toProjectBudget((await read(user, spread, owner.orgId, "2026-10-01")).data);
+      expect(past.actual.labourKobo).toBe(sharesOf(spread).reduce((x, y) => x + y, 0n));
     }
   });
 
@@ -754,35 +727,49 @@ describe("who sees project labour (owner answer 3)", () => {
     expect(view.actual.labourMinutes).toBe(300);
     expect((await read(hr, spread)).error?.code).toBe(DENIED);
   });
+
+  it("shares the released cost out to the kobo (L-B)", async () => {
+    const r = await invariant();
+    expect(r.unlinked).toBe(0n);
+    expect(r.tagged + r.untagged + r.unlinked).toBe(r.total);
+  });
 });
 
-describe("review fixes to project labour (M1, M-1, H1)", () => {
+describe("review fixes to project labour (H-A, M-1, L-B, arrears)", () => {
   let lateDay = "";
 
-  it("never re-divides a released payslip when a late day is approved after it (M1)", async () => {
+  it("lets a monthly worker's late day join its period's payslip, never waiting (H-A)", async () => {
     const before = toProjectBudget((await read(owner, spread)).data);
     const [a] = workerIds as [string];
-    // A late day in the released period, approved after the run was approved: no payslip paid it.
-    [lateDay] = (await addDays(
-      a,
-      [{ date: "2026-10-05", minutes: 600, project: spread }],
-      new Date().toISOString(),
-    )) as [string];
+    // A late day in the released period, approved after the run: the engine pays a monthly
+    // worker's late day with no source (the salary covered it), so it joins October's payslip.
+    [lateDay] = (await addDays(a, [{ date: "2026-10-05", minutes: 600, project: spread }])) as [
+      string,
+    ];
+    const withLate = slips.map((slip, i) =>
+      i === 0
+        ? {
+            ...slip,
+            minutes: slip.minutes.map((m) =>
+              m.projectId === spread ? { ...m, minutes: m.minutes + 600n } : m,
+            ),
+          }
+        : slip,
+    );
     const after = toProjectBudget((await read(owner, spread)).data);
-    expect(after.actual.labourKobo).toBe(before.actual.labourKobo);
-    expect(after.actual.labourKobo).toBe(sharesOf(spread).reduce((x, y) => x + y, 0n));
-    // It waits for the run that pays it as arrears.
-    expect(after.actual.labourMinutesWaiting).toBe(before.actual.labourMinutesWaiting + 600);
+    expect(after.actual.labourKobo).toBe(labourActual(withLate, spread));
+    expect(after.actual.labourKobo).not.toBe(before.actual.labourKobo);
+    expect(after.actual.labourMinutesWaiting).toBe(0);
     for (const project of [dominated, pair]) {
       expect(toProjectBudget((await read(owner, project)).data).actual.labourKobo).toBe(
-        sharesOf(project).reduce((x, y) => x + y, 0n),
+        labourActual(withLate, project),
       );
     }
-    // The run's average for the total view doesn't move either.
-    expect(toProjectBudget((await read(ops, spread)).data).actual.labourKobo).toBe(runAverage(300));
+    const r = await invariant();
+    expect(r.tagged + r.untagged + r.unlinked).toBe(r.total);
   });
 
-  it("shares an adjustment-only payslip over the worker's paid days in its period (M-1)", async () => {
+  it("shares an adjustment-only payslip over the worker's paid days in its run's period (M-1)", async () => {
     const [, b] = workerIds as [string, string];
     const before = toProjectBudget((await read(owner, spread)).data);
     // A released correction run paying worker B again, with no day of its own.
@@ -806,7 +793,7 @@ describe("review fixes to project labour (M1, M-1, H1)", () => {
         );
       }),
     );
-    // Shared over B's paid days in the period, as 7.0 and 7.5 share a payslip.
+    // Shared over B's paid days in the run's period, each day once (L-A).
     const bShare = labourActual(
       [
         {
@@ -823,20 +810,48 @@ describe("review fixes to project labour (M1, M-1, H1)", () => {
     );
     const after = toProjectBudget((await read(owner, spread)).data);
     expect(after.actual.labourKobo).toBe(before.actual.labourKobo! + bShare);
-    // The total view: one payslip in the run breaks the rule, so it is left out, and says so.
-    const total = toProjectBudget((await read(ops, spread)).data);
-    expect(total.actual.labourKobo).toBe(runAverage(300));
-    expect(total.labourPartial).toBe(true);
+    expect(toProjectBudget((await read(ops, spread)).data).actual.labourKobo).toBe(
+      after.actual.labourKobo,
+    );
+    const r = await invariant();
+    expect(r.tagged + r.untagged + r.unlinked).toBe(r.total);
   });
 
-  it("checks the rule on every run, so a one-worker run can't be read by difference (H1)", async () => {
-    const [a] = workerIds as [string];
-    const fullBefore = toProjectBudget((await read(owner, spread)).data).actual.labourKobo!;
-    const totalBefore = toProjectBudget((await read(ops, spread)).data).actual.labourKobo!;
-    const soloMonth = await newProject("Month two only");
+  it("keeps a payslip with no paid day as not linked to any day (L-B)", async () => {
+    const [, b] = workerIds as [string, string];
+    // A released one-off run for B in a period where B has no day.
+    const oneOff = randomUUID();
+    await asReplica(() =>
+      withPayrollTriggersOff(db, async () => {
+        await db.query(
+          `insert into public.payroll_runs
+           select (jsonb_populate_record(null::public.payroll_runs, to_jsonb(r) || jsonb_build_object(
+             'id', $2::uuid, 'kind', 'off_cycle', 'off_cycle_reason', 'one_off',
+             'off_cycle_note', 'Project labour test bonus', 'period_start', '2026-11-20',
+             'period_end', '2026-12-19', 'pay_date', '2026-12-19'))).*
+           from public.payroll_runs r where r.id = $1`,
+          [runId, oneOff],
+        );
+        await db.query(
+          `insert into public.payslips
+           select (jsonb_populate_record(null::public.payslips, to_jsonb(p) || jsonb_build_object(
+             'id', gen_random_uuid(), 'run_id', $2::uuid))).*
+           from public.payslips p where p.run_id = $1 and p.worker_id = $3`,
+          [runId, oneOff, b],
+        );
+      }),
+    );
+    const r = await invariant();
+    expect(r.unlinked).toBe(slipOf.get(b));
+    expect(r.tagged + r.untagged + r.unlinked).toBe(r.total);
+  });
 
-    // Month 2: a released regular run paying worker A alone. Its days were approved before the
-    // run, and it also pays A's late October day as arrears (a source the engine records).
+  it("moves a daily day paid as arrears to the run that sources it, and nothing waits", async () => {
+    const [a] = workerIds as [string];
+    const soloMonth = await newProject("Month two only");
+    // Month 2: a released regular run for worker A; it also sources A's late October day as
+    // arrears (a source the engine records for a day it pays as arrears), so that day no longer
+    // counts in October's payslip.
     const nextRun = randomUUID();
     const nextSlip = randomUUID();
     await asReplica(() =>
@@ -877,8 +892,23 @@ describe("review fixes to project labour (M1, M-1, H1)", () => {
       throw e;
     }
 
-    // The full view: A's month-2 payslip over its paid days (1,080 spread minutes, 120 on the
-    // other project); the arrears day no longer waits.
+    const [, b] = workerIds as [string, string];
+    const bShare = labourActual(
+      [
+        {
+          costKobo: slipOf.get(b)!,
+          minutes: [
+            { projectId: spread, minutes: 100n },
+            { projectId: dominated, minutes: 5n },
+            { projectId: pair, minutes: 30n },
+            { projectId: elsewhere, minutes: 1865n },
+          ],
+        },
+      ],
+      spread,
+    );
+    // October as first released (the late day out of it again), B's correction, and A's
+    // month-2 payslip over its paid days (1,080 spread minutes, 120 on the other project).
     const shareTwo = labourActual(
       [
         {
@@ -891,23 +921,15 @@ describe("review fixes to project labour (M1, M-1, H1)", () => {
       ],
       spread,
     );
-    const full = toProjectBudget((await read(owner, spread)).data);
-    expect(full.actual.labourKobo).toBe(fullBefore + shareTwo);
-    for (const user of [ops, projectsUser]) {
-      const total = toProjectBudget((await read(user, spread)).data);
-      // Month 2's run alone breaks the rule, so it is left out and the total says so.
-      expect(total.actual.labourKobo).toBe(totalBefore);
-      expect(total.actual.labourKobo).not.toBe(totalBefore + shareTwo);
-      expect(total.labourPartial).toBe(true);
-      // A project whose only labour is in that run: every run left out, a neutral reason (L-3).
-      const solo = toProjectBudget((await read(user, soloMonth)).data);
-      expect(solo.actual.labourKobo).toBeNull();
-      expect(solo.labourReason).toBe("runs_left_out");
-      // A past month isn't shown to the total view at all.
-      const past = toProjectBudget((await read(user, spread, owner.orgId, "2026-10-01")).data);
-      expect(past.actual.labourKobo).toBeNull();
-      expect(past.labourReason).toBe("past_month");
+    for (const user of [owner, ops, projectsUser]) {
+      const view = toProjectBudget((await read(user, spread)).data);
+      expect(view.actual.labourKobo).toBe(
+        sharesOf(spread).reduce((x, y) => x + y, 0n) + bShare + shareTwo,
+      );
+      expect(view.actual.labourMinutesWaiting).toBe(0);
     }
+    const r = await invariant();
+    expect(r.tagged + r.untagged + r.unlinked).toBe(r.total);
   });
 });
 

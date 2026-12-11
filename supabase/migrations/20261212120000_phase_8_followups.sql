@@ -15,14 +15,11 @@
 --    owner's delegation, 11 Dec 2026). Versions written before this migration count as approved
 --    ("before approvals were needed", basis before_approvals, audited by the row trigger). Lira
 --    never approves (registry agent: false).
--- 2. Who sees project labour (owner answer 3): owner, super admin, Finance, ops manager and the
---    Projects pack; HR is no longer listed. Owner, super admin and Finance with Payroll shown see
---    the labour figure as before (7.0's released employer cost, split as 8.4). Operations
---    managers and the Projects pack (and Finance with Payroll hidden) see it only as a total of 3
---    or more workers with pay above ₦0 and none above half of it, 7.5's `dominant` rule; a
---    correction or one-off run's part counts only on the same rule within the run, else it is
---    left out and the total marked partial (7.5's review M2). Otherwise "Not shown" with the
---    reason. Admins and HR see no labour naira. Restated in private.project_budget.
+-- 2. Who sees project labour (owner answer 3 and the owner's decision of 11 Dec 2026, "Actual
+--    cost, accept risk"): the owner, super admins, Finance (with or without Payroll shown),
+--    operations managers and the Projects pack see the actual project labour cost for any month;
+--    the owner accepts that on a small project they can work out one person's pay. HR doesn't
+--    read projects; admins see no labour naira. Restated in private.project_budget.
 -- 3. Notices (owner answer 1): three secret-key reads give the server what an email needs, names
 --    and project and KPI names only (no amounts, no personal data), and whom to tell:
 --    * project_scope_change_notice(org, change, 'raised'): the people who can decide the request
@@ -37,8 +34,7 @@
 --    manager_emails rows are audited) and sends it after the change has committed.
 --
 -- Review fixes (PR #201, 11 Dec 2026), in this migration:
--- H1  the total labour view applies 7.5's rule to every run (a run breaking it alone is left out
---     and the total marked partial) and is shown for this month only (`past_month` otherwise).
+-- H1  (superseded by the owner's decision below: there is no total view any more.)
 -- M1  each released payslip is split over the days it paid (its standing timesheet_line sources),
 --     so a day approved after a release never re-divides it (also the 8.7 follow-up).
 -- M2  project notices have their own claim, `claim_project_notice_email`: 10 emails a company a
@@ -52,12 +48,20 @@
 -- H-1 a payslip's paid days are its standing timesheet_line sources plus, for a whole-period run,
 --     the worker's days that stood approved when the run was approved (the engine names only some
 --     days), unless another released payslip pays them (private.payslip_paid_days).
--- H-2 the total view prices project minutes at each run's company-wide average employer cost per
---     paid minute, with 7.5's rule on the whole run (`labour_basis` run_average).
+-- H-2 (superseded by the owner's decision below: no estimate, actual cost for the allowed roles.)
 -- M-1 a payslip with no paid day of its own (correction, one-off, bonus) is shared over the
 --     worker's paid days in its run's period.
 -- L-1 a removal copies the version in force; L-2 "nothing changes" after a removal is checked
---     against the version in force; L-3 `runs_left_out` when every run is left out.
+--     against the version in force; L-3 (superseded: no total view).
+--
+-- Third review fixes and the owner's decision (11 Dec 2026), in this migration:
+-- Owner: "Actual cost, accept risk". The allowed roles see actual labour for any month; the total
+--     view, run-average pricing, its rules and reasons are gone.
+-- H-A no timing rule: a whole-period run paid every approved day of the worker in its period that
+--     no other released payslip sources (a monthly worker's late day joins its period's payslip).
+-- L-A shared days counted once per worker; L-B a payslip with no paid day is one "not linked to any
+--     day" row, so released cost = tagged + untagged + not linked, to the kobo; L-F the paid days
+--     are worked out once per read, for runs starting by the end of the month read.
 --
 -- Refusals: MLBG1 never edited or deleted; MLBG2 a cancelled project; MLBG5 the version wasn't
 -- found; MLBG9 a rejection needs a reason; MLBGB nobody approves a version they entered; MLBGC a
@@ -603,22 +607,25 @@ $$;
 -- 2. project_budget, restated: approved lines only, waiting versions, and labour by owner answer 3
 -- ---------------------------------------------------------------------------------------------
 
--- Re-review H-1 and M-1: the days each released payslip paid, with their minutes and project.
--- The payroll engine names some days as `timesheet_line` sources (overtime, off days, holidays,
--- days with no shift) but not a monthly worker's ordinary rostered day, so a payslip's paid days
--- are:
+-- The days each released payslip paid, with their minutes and project (re-review H-1, M-1;
+-- third review H-A, L-A, L-B, L-F). The payroll engine names some days as `timesheet_line`
+-- sources (overtime, off days, holidays, days with no shift, arrears) but not a monthly worker's
+-- ordinary rostered day, and it pays a monthly worker's rostered day approved after posting at
+-- ₦0 with no source. So, with no engine change, a payslip's paid days are:
 --   * its standing `timesheet_line` sources; and
 --   * for a run that pays the whole period (a regular run, or a final-pay or missed-worker
---     off-cycle run), the worker's days in the run's period that stood approved when the run
---     was approved (the day's latest timesheet decision at or before the run's `approved_at`, or
---     its `released_at` when it has none, is an approval), unless a standing source of another
---     released payslip pays that day (arrears).
--- A day approved after the run was approved never counts for it: it waits for the run that pays
--- it. Minutes are those the day had when it was decided (the decision's snapshot), so a later
--- change never moves an old split. A payslip with no paid day of its own (a correction, a
--- one-off or a bonus) is shared over the worker's paid days in its run's period, as 7.0 and 7.5
--- share every payslip over the period's days (`basis` 'period').
-create function private.payslip_paid_days(p_organisation_id uuid)
+--     off-cycle run), every approved day of the worker in the run's period that no OTHER released
+--     payslip sources. No timing: a monthly worker's day approved late joins that period's payslip
+--     (the salary covered it); a daily or hourly worker's day approved late is sourced by the
+--     arrears run once it is released, and from then counts there, not in the old payslip.
+-- Minutes are the day's approved minutes (worked plus overtime). A payslip with no paid day of its
+-- own (a correction, a one-off or a bonus) is shared over the worker's paid days in its own run's
+-- period, each day once (`basis` 'period', as 7.0 and 7.5 share a payslip over its run's
+-- period). A payslip with no paid day at all, even then, is one row with no day (`basis` 'none',
+-- `line_id` null, 0 minutes): "Not linked to any day", so no payslip ever drops out and the
+-- released employer cost always equals tagged plus untagged plus not linked, to the kobo.
+-- Only runs whose period starts by p_until (L-F: the budget read's month).
+create function private.payslip_paid_days(p_organisation_id uuid, p_until date)
 returns table (
   payslip_id uuid,
   run_id uuid,
@@ -638,78 +645,71 @@ as $$
   with slips as (
     select p.id as sid, p.worker_id as w, p.employer_cost_kobo as cost, r.id as rid,
       r.period_start as ps, r.period_end as pe,
-      coalesce(r.approved_at, r.released_at) as at,
       coalesce(r.kind = 'regular' or r.off_cycle_reason in ('final_pay', 'missed_worker'), false)
         as whole
     from public.payroll_runs r
     join public.payslips p on p.organisation_id = r.organisation_id and p.run_id = r.id
     where r.organisation_id = p_organisation_id and r.status = 'released'
       and r.kind in ('regular', 'off_cycle')
+      and r.period_start <= p_until
   ),
-  sources as (
+  -- Every standing day source of any released payslip (for "no other payslip sources it").
+  released_sources as (
     select ps.payslip_id as sid, ps.source_id as lid
     from public.payslip_sources ps
-    join slips s on s.sid = ps.payslip_id
+    join public.payroll_runs r on r.organisation_id = ps.organisation_id and r.id = ps.run_id
     where ps.organisation_id = p_organisation_id
       and ps.source_kind = 'timesheet_line'
       and ps.stands
+      and r.status = 'released'
   ),
-  by_period as (
-    select s.sid, l.id as lid
+  paid as (
+    select rs.sid, rs.lid from released_sources rs join slips s on s.sid = rs.sid
+    union
+    select s.sid, l.id
     from slips s
     join public.timesheet_lines l
       on l.organisation_id = p_organisation_id and l.worker_id = s.w
         and l.work_date between s.ps and s.pe
     where s.whole
-      and (
-        select d.decision
-        from public.timesheet_decisions d
-        where d.organisation_id = p_organisation_id and d.line_id = l.id and d.created_at <= s.at
-        order by d.seq desc
-        limit 1
-      ) = 'approved'
-      and not exists (
-        select 1 from sources o where o.lid = l.id and o.sid <> s.sid
-      )
-  ),
-  paid as (
-    select x.sid, x.lid from sources x
-    union
-    select y.sid, y.lid from by_period y
+      and l.status = 'approved'
+      and not exists (select 1 from released_sources o where o.lid = l.id and o.sid <> s.sid)
   ),
   own as (
     select s.sid, s.rid, s.w, s.cost, l.id as lid, l.work_date,
-      coalesce((
-        select (d.worked_minutes + d.ot_minutes)::bigint
-        from public.timesheet_decisions d
-        where d.organisation_id = p_organisation_id and d.line_id = l.id and d.created_at <= s.at
-          and d.decision = 'approved'
-        order by d.seq desc
-        limit 1
-      ), (l.worked_minutes + l.ot_minutes)::bigint) as m,
-      wu.project_id as pid
+      (l.worked_minutes + l.ot_minutes)::bigint as m, wu.project_id as pid
     from paid
     join slips s on s.sid = paid.sid
     join public.timesheet_lines l on l.organisation_id = p_organisation_id and l.id = paid.lid
     left join public.work_units wu
       on wu.organisation_id = l.organisation_id and wu.timesheet_line_id = l.id
         and wu.status = 'approved'
+    where l.worked_minutes + l.ot_minutes > 0
   ),
+  -- L-A: each of a worker's paid days once, however many payslips paid it.
   days as (
-    select distinct o.w, o.lid, o.work_date, o.m, o.pid from own o where o.m > 0
+    select distinct on (o.w, o.lid) o.w, o.lid, o.work_date, o.m, o.pid
+    from own o
+    order by o.w, o.lid
+  ),
+  shared as (
+    select s.sid, s.rid, s.w, s.cost, d.lid, d.work_date, d.m, d.pid
+    from slips s
+    join days d on d.w = s.w and d.work_date between s.ps and s.pe
+    where not exists (select 1 from own o where o.sid = s.sid)
   )
-  select o.sid, o.rid, o.w, o.cost, o.lid, o.work_date, o.m, o.pid, 'own'::text
-  from own o
-  where o.m > 0
+  select o.sid, o.rid, o.w, o.cost, o.lid, o.work_date, o.m, o.pid, 'own'::text from own o
   union all
-  -- M-1: a payslip with no paid day of its own, over the worker's paid days in its period.
-  select s.sid, s.rid, s.w, s.cost, d.lid, d.work_date, d.m, d.pid, 'period'::text
+  select x.sid, x.rid, x.w, x.cost, x.lid, x.work_date, x.m, x.pid, 'period'::text from shared x
+  union all
+  -- L-B: not linked to any day.
+  select s.sid, s.rid, s.w, s.cost, null::uuid, null::date, 0::bigint, null::uuid, 'none'::text
   from slips s
-  join days d on d.w = s.w and d.work_date between s.ps and s.pe
-  where not exists (select 1 from own o where o.sid = s.sid and o.m > 0)
+  where not exists (select 1 from own o where o.sid = s.sid)
+    and not exists (select 1 from shared x where x.sid = s.sid)
 $$;
 
-revoke all on function private.payslip_paid_days(uuid) from public, anon, authenticated;
+revoke all on function private.payslip_paid_days(uuid, date) from public, anon, authenticated;
 
 -- As 8.4 (20261211140000), with:
 -- - lines in force are the latest approved version of each line, not a removal; the budget
@@ -717,20 +717,12 @@ revoke all on function private.payslip_paid_days(uuid) from public, anon, authen
 -- - `waiting`: each line's latest version while undecided, with who entered it, whether the
 --   reader approves it, and whether anyone else in the company could;
 -- - history: every other version, with its decision;
--- - labour (owner answer 3): `labour_view` full (owner, super admin, Finance with Payroll shown),
---   total (operations manager, the Projects pack, or one of the three with Payroll hidden: shown
---   only as a total of 3 or more workers with pay above ₦0, none above half, with
---   `labour_reason` few_workers or dominant otherwise and `labour_partial` when a run's part was
---   left out because that run alone breaks the rule (review H1: every run, whatever its kind),
---   and only for this month (`labour_reason` past_month for an earlier one, review H1) or none
---   (admins, HR: `labour_reason` not_shown). With no released labour at all the total is ₦0 for
---   both views (it names nobody's pay). `seen.labour` is whether the labour figure is returned.
--- - review M1 and re-review H-1, M-1: each payslip is split over the days it paid
---   (private.payslip_paid_days), never over days approved after its run was approved; a day is
---   waiting until a released payslip paid it.
--- - re-review H-2: the total view is priced at each run's company-wide average rate, with 7.5's
---   rule on the whole run (`labour_basis` run_average; `labour_reason` runs_left_out when every
---   run is left out).
+-- - labour (the owner's decision of 11 Dec 2026): `labour_view` full for the owner, super admins,
+--   Finance, operations managers and the Projects pack, for any month; none (`labour_reason`
+--   not_shown) for everyone else who reads projects (admins). `seen.labour` is whether the labour
+--   figure is returned.
+-- - each payslip is split over the days it paid (private.payslip_paid_days); a day is waiting
+--   until a released payslip paid it.
 create or replace function private.project_budget(
   p_organisation_id uuid,
   p_project_id uuid,
@@ -751,7 +743,6 @@ declare
   v_materials_seen boolean;
   v_labour_view text := 'none';
   v_labour_reason text;
-  v_labour_partial boolean := false;
   v_lines jsonb;
   v_waiting jsonb;
   v_history jsonb;
@@ -763,10 +754,6 @@ declare
   v_minutes bigint;
   v_waiting_minutes bigint;
   v_budget bigint;
-  v_kept bigint;
-  v_workers integer;
-  v_parts integer;
-  v_left_out boolean;
 begin
   perform private.assert_project_reader(p_organisation_id, v_uid);
   if not exists (
@@ -794,24 +781,17 @@ begin
     where m.organisation_id = p_organisation_id and m.user_id = v_uid
       and m.packs::text[] && array['owner', 'super_admin', 'admin', 'finance', 'ops_manager']
   ) and not private.member_area_hidden(p_organisation_id, v_uid, 'stores');
-  -- Owner answer 3 (11 Dec 2026): owner, super admin and Finance with Payroll shown see the
-  -- figure; operations managers and the Projects pack (and those three with Payroll hidden) see
-  -- it only as a total under 7.5's small-group rule; everyone else (admins, HR) doesn't. Never in
-  -- the worker's own estimate mode (PE.1).
-  if coalesce(current_setting('metalira.own_pay_estimate', true), '') = '' then
-    if exists (
-      select 1 from public.memberships m
-      where m.organisation_id = p_organisation_id and m.user_id = v_uid
-        and m.packs::text[] && array['owner', 'super_admin', 'finance']
-    ) and not private.member_area_hidden(p_organisation_id, v_uid, 'payroll') then
-      v_labour_view := 'full';
-    elsif exists (
-      select 1 from public.memberships m
-      where m.organisation_id = p_organisation_id and m.user_id = v_uid
-        and m.packs::text[] && array['owner', 'super_admin', 'finance', 'ops_manager', 'projects']
-    ) then
-      v_labour_view := 'total';
-    end if;
+  -- Owner decision (11 Dec 2026, "Actual cost, accept risk"): the owner, super admins, Finance
+  -- (with or without Payroll shown), operations managers and the Projects pack see the actual
+  -- project labour cost, for any month; the owner accepts that on a small project these roles
+  -- can work out one person's pay. Admins and everyone else see no labour naira (HR doesn't read
+  -- projects). Never in the worker's own estimate mode (PE.1).
+  if coalesce(current_setting('metalira.own_pay_estimate', true), '') = '' and exists (
+    select 1 from public.memberships m
+    where m.organisation_id = p_organisation_id and m.user_id = v_uid
+      and m.packs::text[] && array['owner', 'super_admin', 'finance', 'ops_manager', 'projects']
+  ) then
+    v_labour_view := 'full';
   end if;
 
   -- The lines in force: each line's latest approved version, not a removal (owner answer 2).
@@ -963,10 +943,15 @@ begin
       );
   end if;
 
-  -- Labour minutes for every reader (hours, never pay). A day is waiting until a released
-  -- payslip paid it (private.payslip_paid_days: review M1, re-review H-1), so a late day
-  -- approved after a run was approved waits for the run that pays it as arrears.
-  with pl as (
+  -- Labour, in one statement over the paid days of runs starting by the end of the month read
+  -- (computed once, L-F): minutes for every reader (hours, never pay), the minutes no released
+  -- payslip paid yet, and, for the roles that see it, the actual cost: each released payslip
+  -- split ONCE over its paid days by project (project id in "C" order, untagged last), largest
+  -- remainder with ties to the earlier part (8.4 review M1); this project's part counts.
+  with pd as materialized (
+    select * from private.payslip_paid_days(p_organisation_id, v_end)
+  ),
+  pl as (
     select l.id, (l.worked_minutes + l.ot_minutes)::bigint as m
     from public.timesheet_lines l
     where l.organisation_id = p_organisation_id
@@ -979,39 +964,16 @@ begin
           and wu.status = 'approved' and wu.project_id = p_project_id
       )
   ),
-  paid_lines as (
-    select distinct pd.line_id
-    from private.payslip_paid_days(p_organisation_id) pd
-    where pd.basis = 'own'
-  )
-  select coalesce(sum(pl.m), 0)::bigint,
-    coalesce(sum(pl.m) filter (where pl.id not in (select pp.line_id from paid_lines pp)), 0)::bigint
-  into v_minutes, v_waiting_minutes
-  from pl;
-
-  -- Review H1: the total view is worked out for this month only (all released runs to date); a
-  -- past month is "Not shown" to it.
-  if v_labour_view = 'total' and v_as_of < date_trunc('month', v_today)::date then
-    v_labour_reason := 'past_month';
-  elsif v_labour_view = 'full' then
-    -- Actual cost: each released payslip split ONCE over the days it paid (or, with none of its
-    -- own, the worker's paid days in its period) by project (project id in "C" order, untagged
-    -- last), largest remainder with ties to the earlier part (8.4 review M1); this project's
-    -- part counts.
-    with pd as (
-      select x.*
-      from private.payslip_paid_days(p_organisation_id) x
-      join public.payroll_runs r on r.organisation_id = p_organisation_id and r.id = x.run_id
-      where r.period_start <= v_end
-    ),
-    slips as (
-      select distinct pd.payslip_id as sid, pd.cost_kobo as cost
-      from pd
-      where exists (
+  slips as (
+    select distinct pd.payslip_id as sid, pd.cost_kobo as cost
+    from pd
+    where v_labour_view = 'full'
+      and exists (
         select 1 from pd q where q.payslip_id = pd.payslip_id and q.project_id = p_project_id
       )
-    )
-    select coalesce(sum(x.part), 0)::bigint into v_labour
+  ),
+  parts as (
+    select x.part
     from slips s
     cross join lateral (
       select u.part
@@ -1027,63 +989,17 @@ begin
       ) a
       cross join lateral unnest(a.pids, private.allocate_kobo(s.cost, a.ms)) as u(pid, part)
       where u.pid = p_project_id
-    ) x;
-  elsif v_labour_view = 'total' then
-    -- Re-review H-2: the operations manager and the Projects pack never get one worker's cost.
-    -- Each released run that paid minutes on this project prices them at the run's company-wide
-    -- average: the run's employer cost over all its payslips, divided by all the minutes they
-    -- paid, times this project's minutes in the run, half up once a run. A run counts only when it
-    -- meets 7.5's rule as a whole (3 or more payslips with a cost above ₦0, none above half of the
-    -- run's cost; review H1 for every run); a run that doesn't is left out and the total marked
-    -- partial. Tagging fractions then reveal only the run's average rate, never a worker's pay.
-    with pd as (
-      select x.*
-      from private.payslip_paid_days(p_organisation_id) x
-      join public.payroll_runs r on r.organisation_id = p_organisation_id and r.id = x.run_id
-      where r.period_start <= v_end
-    ),
-    runs as (
-      select pd.run_id as rid,
-        sum(pd.minutes) filter (where pd.project_id = p_project_id) as pm,
-        sum(pd.minutes) as tm
-      from pd
-      group by pd.run_id
-      having coalesce(sum(pd.minutes) filter (where pd.project_id = p_project_id), 0) > 0
-    ),
-    costs as (
-      select r.rid, r.pm, r.tm,
-        (select coalesce(sum(p.employer_cost_kobo), 0) from public.payslips p
-          where p.organisation_id = p_organisation_id and p.run_id = r.rid) as cost,
-        (select count(*) from public.payslips p
-          where p.organisation_id = p_organisation_id and p.run_id = r.rid
-            and p.employer_cost_kobo > 0) as payslips,
-        (select coalesce(max(p.employer_cost_kobo), 0) from public.payslips p
-          where p.organisation_id = p_organisation_id and p.run_id = r.rid) as top
-      from runs r
-    ),
-    judged as (
-      select c.*, (c.payslips >= 3 and c.top * 2 <= c.cost and c.tm > 0) as kept
-      from costs c
-    )
-    select
-      (select count(*)::integer from judged),
-      (select count(*)::integer from judged where kept),
-      (select coalesce(sum(round(j.cost::numeric * j.pm / j.tm)), 0)::bigint from judged j
-        where j.kept),
-      exists (select 1 from judged where not kept)
-    into v_parts, v_workers, v_kept, v_left_out;
+    ) x
+  )
+  select
+    (select coalesce(sum(pl.m), 0)::bigint from pl),
+    (select coalesce(sum(pl.m), 0)::bigint from pl
+      where pl.id not in (select pd.line_id from pd where pd.basis = 'own')),
+    (select coalesce(sum(p.part), 0)::bigint from parts p)
+  into v_minutes, v_waiting_minutes, v_labour;
 
-    if v_parts = 0 then
-      -- Nothing released for this project: ₦0 names nobody's pay.
-      v_labour := 0;
-    elsif v_workers = 0 then
-      -- Re-review L-3: every run was left out; a neutral reason.
-      v_labour_reason := 'runs_left_out';
-    else
-      v_labour := v_kept;
-      v_labour_partial := v_left_out;
-    end if;
-  else
+  if v_labour_view <> 'full' then
+    v_labour := null;
     v_labour_reason := 'not_shown';
   end if;
 
@@ -1098,10 +1014,6 @@ begin
       'labour', v_labour is not null),
     'labour_view', v_labour_view,
     'labour_reason', v_labour_reason,
-    'labour_partial', v_labour_partial,
-    -- Re-review H-2: the total view is estimated at the run's company-wide average labour rate.
-    'labour_basis', case when v_labour is null then null
-      when v_labour_view = 'total' then 'run_average' else 'actual' end,
     'actual', jsonb_build_object(
       'costs', case when v_costs_seen then v_costs end,
       'costs_kobo', case when v_costs_seen then v_cost_total::text end,

@@ -1,12 +1,10 @@
 /**
- * Slice 8.8 review M1 and re-review H-1: a payslip is split over the days it paid, which are its
- * standing `timesheet_line` sources (the engine names overtime, off days, holidays, days with no
- * shift and arrears) plus, for a whole-period run, the worker's days that stood approved when the
- * run was approved. Tests that insert days by hand record their approval here (`approveDayAt`,
- * a real approval decision at a chosen time). `namePaidDay` is only for a source the engine does
- * record, such as an arrears day paid by a later run; it is written with the user triggers off
- * and put back exactly as they were, inside the caller's transaction (as
- * tests/rls/labour-cost.test.ts does for released runs).
+ * Slice 8.8: a payslip is split over the days it paid, which are its standing `timesheet_line`
+ * sources plus, for a whole-period run, every approved day of the worker in its period that no
+ * other released payslip sources. `namePaidDay` is only for a source the engine does record, such
+ * as an arrears day paid by a later run (tests/rls/project-labour-engine.test.ts uses the real
+ * engine's own sources); it is written with the user triggers off and put back exactly as they
+ * were, inside the caller's transaction (as tests/rls/labour-cost.test.ts does for released runs).
  */
 import type pg from "pg";
 
@@ -58,27 +56,4 @@ export async function namePaidDay(
       [row.organisationId, row.payslipId, row.runId, row.workerId, row.lineId, row.date],
     );
   });
-}
-
-/**
- * Records a day's approval as a timesheet decision at `at` (with the minutes it was approved on),
- * as approving it on screen does. Call inside the caller's transaction (replica role is fine).
- */
-export async function approveDayAt(
-  db: pg.Client,
-  row: {
-    organisationId: string;
-    lineId: string;
-    workerId: string;
-    minutes: number;
-    at: string;
-  },
-) {
-  await db.query(
-    `insert into public.timesheet_decisions (organisation_id, line_id, worker_id, decision,
-       actor_id, scheduled_minutes, worked_minutes, late_minutes, early_minutes, ot_minutes,
-       created_at)
-     values ($1, $2, $3, 'approved', gen_random_uuid(), 0, $4, 0, 0, 0, $5)`,
-    [row.organisationId, row.lineId, row.workerId, row.minutes, row.at],
-  );
 }

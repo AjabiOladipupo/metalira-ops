@@ -31,13 +31,13 @@ type Role = Database["public"]["Enums"]["membership_role"];
  *   force, their history and the actuals tagged to the project, each part only for the roles
  *   that see it on screen (costs: cost readers with Costs shown; materials: also Stores), else
  *   null, shown as "Not shown", never ₦0.
- * - Slice 8.8 (owner, 11 Dec 2026; migration 20261211170000_phase_8_followups.sql): a version
+ * - Slice 8.8 (owner, 11 Dec 2026; migration 20261212120000_phase_8_followups.sql): a version
  *   counts only once a second person approves it (`decide_project_budget_line`: an owner, a
  *   super admin, Finance, an operations manager or the Projects pack, never the person who
  *   entered it); until then it is "Waiting for approval" and the last approved version stays in
- *   force. Labour: owner, super admin and Finance with Payroll shown see the figure; operations
- *   managers and the Projects pack see it only as a total of 3 or more workers, none above half
- *   (7.5's rule), else "Not shown" with the reason; admins and HR don't see it.
+ *   force. Labour (owner's decision, 11 Dec 2026, "Actual cost, accept risk"): the owner, super
+ *   admins, Finance, operations managers and the Projects pack see the actual cost; admins and HR
+ *   don't see it.
  */
 
 type Client = SupabaseClient<Database>;
@@ -317,9 +317,8 @@ export interface BudgetWaitingView extends BudgetLineVersion {
   someoneElseApproves: boolean;
 }
 
-/** Why labour naira isn't shown (slice 8.8). */
-export type LabourReason =
-  "not_shown" | "few_workers" | "dominant" | "past_month" | "runs_left_out";
+/** Why labour naira isn't shown: the role doesn't see it (slice 8.8, owner 11 Dec 2026). */
+export type LabourReason = "not_shown";
 
 export interface BudgetHistoryView {
   id: string;
@@ -353,19 +352,13 @@ export interface ProjectBudgetView {
   historyTotal: number;
   seen: { costs: boolean; materials: boolean; labour: boolean };
   /**
-   * Slice 8.8: `full` (owner, super admin, Finance with Payroll shown), `total` (operations
-   * manager, Projects pack: a total of 3 or more workers, none above half) or `none`.
+   * Slice 8.8 (owner's decision, 11 Dec 2026, "Actual cost, accept risk"): `full`, the actual
+   * cost, for the owner, super admins, Finance, operations managers and the Projects pack, any
+   * month; `none` for everyone else (admins).
    */
-  labourView: "full" | "total" | "none";
+  labourView: "full" | "none";
   /** Why the labour figure is null; null when it is shown. */
   labourReason: LabourReason | null;
-  /** The total left out a run that alone breaks the small-group rule (total view only). */
-  labourPartial: boolean;
-  /**
-   * Re-review H-2: `actual` (the payslips' own cost) or `run_average` (the total view: priced at
-   * each run's company-wide average labour rate); null when not shown.
-   */
-  labourBasis: "actual" | "run_average" | null;
   actual: {
     /** By cost category id, with its name; null when costs are hidden. */
     costs: { costCategoryId: string; name: string; amountKobo: Kobo }[] | null;
@@ -395,16 +388,8 @@ const list = (v: unknown) =>
     (x): x is Record<string, unknown> => typeof x === "object" && x !== null,
   );
 const category = (v: unknown): BudgetCategory => (isBudgetCategory(v) ? v : "cost");
-const labourView = (v: unknown): ProjectBudgetView["labourView"] =>
-  v === "full" || v === "total" ? v : "none";
-const labourReason = (v: unknown): LabourReason | null =>
-  v === "not_shown" ||
-  v === "few_workers" ||
-  v === "dominant" ||
-  v === "past_month" ||
-  v === "runs_left_out"
-    ? v
-    : null;
+const labourView = (v: unknown): ProjectBudgetView["labourView"] => (v === "full" ? v : "none");
+const labourReason = (v: unknown): LabourReason | null => (v === "not_shown" ? v : null);
 const decisionOf = (v: unknown): "approved" | "rejected" | null =>
   v === "approved" || v === "rejected" ? v : null;
 
@@ -479,11 +464,6 @@ export function toProjectBudget(data: unknown): ProjectBudgetView {
     },
     labourView: labourView(root.labour_view),
     labourReason: labourReason(root.labour_reason),
-    labourPartial: root.labour_partial === true,
-    labourBasis:
-      root.labour_basis === "actual" || root.labour_basis === "run_average"
-        ? root.labour_basis
-        : null,
     actual: {
       costs: Array.isArray(actual.costs)
         ? list(actual.costs).map((c) => ({

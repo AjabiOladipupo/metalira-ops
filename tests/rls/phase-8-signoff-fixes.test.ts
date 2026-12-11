@@ -283,9 +283,9 @@ describe("M1: a tagged day keeps its project when it is approved again", () => {
       expect(error).toBeNull();
       return toProjectBudget(data);
     };
-    // Slice 8.8 (review M1, re-review H-1): a payslip is split over the days it paid. The day
-    // stood approved when the run was approved, so the regular run paid it, though the engine
-    // names no source for an ordinary rostered day; nothing waits.
+    // Slice 8.8: a payslip is split over the days it paid. A regular run paid every approved day
+    // of its worker in its period that no other released payslip sources, though the engine names
+    // no source for an ordinary rostered day; nothing waits.
     const view = await read();
     expect(view.actual.labourKobo).toBe(cost);
     expect(view.actual.labourMinutes).toBe(720);

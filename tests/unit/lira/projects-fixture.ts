@@ -343,8 +343,6 @@ function lekkiBudget(seesPay: boolean): ProjectBudgetView {
     seen: { costs: true, materials: true, labour: seesPay },
     labourView: seesPay ? "full" : "none",
     labourReason: seesPay ? null : "not_shown",
-    labourPartial: false,
-    labourBasis: seesPay ? "actual" : null,
     actual: {
       costs: [{ costCategoryId: HIRE, name: "Equipment hire", amountKobo: 35_000_000n }],
       costsKobo: 35_000_000n,
@@ -364,8 +362,12 @@ function lekkiBudget(seesPay: boolean): ProjectBudgetView {
   };
 }
 
-/** Who sees pay on the project page (owner, super admin, Finance; HR doesn't read projects). */
-const SEES_PAY: readonly ManagerRole[] = ["owner", "super_admin", "finance"];
+/**
+ * Who sees project labour on the project page (owner's decision, 11 Dec 2026: owner, super admin,
+ * Finance and the operations manager, and the Projects pack; HR doesn't read projects, admins
+ * don't see labour).
+ */
+const SEES_PAY: readonly ManagerRole[] = ["owner", "super_admin", "finance", "ops_manager"];
 
 /** The reads' loaders for a role. */
 export function projectDeps(role: ManagerRole): ProjectReadDeps {

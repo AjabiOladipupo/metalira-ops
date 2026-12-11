@@ -840,7 +840,7 @@ answered most of them on 11 Dec 2026; slice 8.8 builds the answers (below, "What
 
 ## What 8.8 built
 
-Branch `slice/8-8-followups` (from `main` after PR #199). Migration `20261211170000_phase_8_followups.sql` (the merged
+Branch `slice/8-8-followups` (from `main` after PR #199). Migration `20261212120000_phase_8_followups.sql` (the merged
 Phase 8 migrations are in production and are never edited; `project_budget` is restated there keeping every earlier
 line). Merge approved under the standing Phase 8 approval.
 
@@ -974,7 +974,7 @@ updated; `tests/e2e/project-budget.spec.ts` adds the waiting line, the solo mess
 ### Review fixes (11 Dec 2026)
 
 Combined money and security review of PR #201: 1 High, 3 Medium, 3 Low. All fixed in the same migration,
-`20261211170000_phase_8_followups.sql` (not yet merged or in production).
+`20261212120000_phase_8_followups.sql` (not yet merged or in production).
 
 - **H1, the total labour view could be read by difference.** Only the running total was checked, and the month read was
   free, so two readings (around a month or a release) could give one worker's pay. Now every run, whatever its kind,
@@ -982,7 +982,7 @@ Combined money and security review of PR #201: 1 High, 3 Medium, 3 Low. All fixe
   run that doesn't is left out and the total is marked partial ("Some pay runs are left out…"). The total view is
   worked out for this month only: an earlier month is "Not shown" to it (`labour_reason` `past_month`). The full view
   (owner, super admin, Finance with Payroll shown) is unchanged. RLS test: a month-two run paying one worker is left
-  out, so the total doesn't move by that worker's share, and a past month shows nothing.
+  out, so the total doesn't move by that worker's share, and a past month shows nothing. **Superseded by the owner's decision of 11 Dec 2026 (actual cost; see "Third review fixes and owner decision").**
 - **M1, a late day re-divided a released payslip.** Each released payslip is now split only over the days it paid (its
   standing `timesheet_line` sources, as the payroll engine records them), never over days approved after the release;
   a day waits until a released payslip names it. This also fixes the 8.7 follow-up. RLS test: approving a late day in a
@@ -1012,8 +1012,10 @@ Combined money and security review of PR #201: 1 High, 3 Medium, 3 Low. All fixe
 
 **Claude defaults under the owner's delegation, 11 Dec 2026** (review fixes):
 
-12. The total labour view is shown for this month only; earlier months are "Not shown" to it (H1).
-13. A run left out of the total view is left out whole, whatever its kind; the total says some runs are left out (H1).
+12. ~~The total labour view is shown for this month only; earlier months are "Not shown" to it (H1).~~ Superseded by
+    the owner's decision of 11 Dec 2026 (actual cost, any month).
+13. ~~A run left out of the total view is left out whole, whatever its kind; the total says some runs are left out
+    (H1).~~ Superseded by the owner's decision of 11 Dec 2026 (no total view).
 14. Project notices' own cap is 10 emails a company a day, counted as recipients, plus one off-track notice a KPI a
     day; nothing is queued past it (M2).
 15. A removal can't be raised while another removal of the line waits; a change can (M3).
@@ -1042,7 +1044,7 @@ Re-review of commit `3123c4e`: 2 High, 1 Medium, 3 Low. All fixed in the same mi
   none above half of the run's cost); a run breaking it is left out and the total marked partial. The page and Lira's
   `projects.budget` say "estimated at the company's average labour rate" (`labour_basis` `run_average`). The full view
   (owner, super admin, Finance with Payroll shown) keeps actual cost. RLS test: with workers paid at different rates per
-  minute, three projects give only the run's average times their minutes, never a worker's own share.
+  minute, three projects give only the run's average times their minutes, never a worker's own share. **Superseded by the owner's decision of 11 Dec 2026 (actual cost; see "Third review fixes and owner decision").**
 - **M-1, adjustment-only payslips dropped.** A payslip with no paid day of its own (a correction, a one-off or a bonus)
   is shared over the worker's paid days in its run's period, as 7.0 and 7.5 share payslips; in the total view it falls
   under the run rule. RLS test: a correction run for one worker adds that worker's split in the full view and is left
@@ -1051,16 +1053,73 @@ Re-review of commit `3123c4e`: 2 High, 1 Medium, 3 Low. All fixed in the same mi
   approved its latest version that isn't a removal, within the company.
 - **L-2:** after a removal (waiting or rejected), "nothing changes" (MLBG7) is checked against the version in force.
 - **L-3:** when every run with labour on the project is left out, the reason is the neutral `runs_left_out`, on the page
-  and in Lira. `project-budget.test.ts` "hides labour" now asserts each role's reason (`past_month`, `not_shown`).
+  and in Lira. `project-budget.test.ts` "hides labour" now asserts each role's reason (`past_month`, `not_shown`). **Superseded by the owner's decision of 11 Dec 2026 (actual cost; see "Third review fixes and owner decision").**
 
 **Claude defaults under the owner's delegation, 11 Dec 2026** (re-review fixes; to be confirmed by the owner):
 
-18. The total view is an estimate at each run's company-wide average employer cost per paid minute, never actual
-    project labour (H-2). The full view stays actual.
-19. A whole-period run paid the days that stood approved when it was approved (`approved_at`, else `released_at`); the
-    minutes are those approved (H-1).
+18. ~~The total view is an estimate at each run's company-wide average employer cost per paid minute, never actual
+    project labour (H-2). The full view stays actual.~~ Superseded by the owner's decision of 11 Dec 2026 (actual cost).
+19. ~~A whole-period run paid the days that stood approved when it was approved (`approved_at`, else `released_at`); the
+    minutes are those approved (H-1).~~ Superseded by third review H-A (no timing).
 20. A payslip with no paid day of its own is shared over the worker's paid days in its run's period (M-1).
-21. A run's average counts every payslip's cost in the run, including payslips with no paid minutes (as asked).
+21. ~~A run's average counts every payslip's cost in the run, including payslips with no paid minutes (as asked).~~ Superseded by the owner's decision of 11 Dec 2026 (no run average).
+
+### Third review fixes and owner decision (11 Dec 2026)
+
+**Owner's decision (11 Dec 2026, in their own words: "Actual cost, accept risk").** The operations manager, the
+Projects pack, Finance (whether or not its role shows Payroll), the owner and super admins all see the **actual** project
+labour cost, for any month, on the project page and in Lira's `projects.budget`. **The owner accepts the risk** that on a
+small project (one or two people, or several projects tagged in chosen fractions) these roles can work out one person's
+pay. HR is still refused (it doesn't read projects) and admins still see no labour naira ("Not shown"). This replaces the
+total view and its run-average estimate: the 3-worker and "none above half" rules, `past_month`, `runs_left_out`,
+`few_workers`, `dominant` and the "estimated at the company's average labour rate" label are removed from the database
+read, `src/server/projects/budget.ts`, the page and Lira. Review H1, re-review H-2 and L-3, and Claude defaults 12, 13,
+18 and 21 are superseded.
+
+Fixes from the money review of `ae1d9b9` (same migration, now renamed `20261212120000_phase_8_followups.sql` so it sorts
+after 9.0's `20261212090000`, which is in production, and after 9.2's `20261212110000_data_export.sql`):
+
+- **H-A (High), a monthly worker's late day was never paid.** The engine pays a monthly worker's rostered day approved
+  after posting as arrears at ₦0 with no source, so the timing rule left it waiting for ever. The rule is now
+  timing-free (`private.payslip_paid_days`): a payslip's paid days are its standing `timesheet_line` sources plus, for a
+  run that pays the whole period (regular, final pay, missed worker), every approved day of the worker in the run's
+  period that no **other released** payslip sources. A monthly worker's late day joins that period's payslip (the salary
+  covered it). A daily or hourly worker's late day counts in the old payslip until the arrears run that sources it is
+  released, and from then in the arrears run (the payroll engine is unchanged). Minutes are the day's approved minutes.
+  `approveDayAt` and its timing logic are removed from the tests.
+- **L-A:** in the sharing of an adjustment-only payslip, each of a worker's days counts once (distinct on worker and
+  day), however many payslips paid it.
+- **L-B:** a payslip with no paid day at all, even in its run's period, is one row with no day (`basis` `none`): it is
+  **not linked to any day** (Claude default under the owner's delegation, 11 Dec 2026: its own bucket, not counted as
+  untagged, since nothing ties it to a day). So the released employer cost always equals tagged plus untagged plus not
+  linked, to the kobo; no payslip drops out.
+- **L-F:** the paid days are worked out once per budget read (one `materialized` statement for minutes, minutes not yet
+  paid and labour), only for runs whose period starts by the end of the month read.
+- **Correction and one-off payslips** (M-1, kept) are spread over the worker's paid days in the **paying run's own
+  period**, as 7.0 and 7.5 spread a payslip over its run's period.
+- **M-C, a test on the real engine.** `tests/rls/project-labour-engine.test.ts` calculates October with the real
+  server engine (`createRunSpec` as HR), approves it as Finance (`approveRunSpec`) and releases it through the bank file,
+  for a monthly worker (a rostered day the engine names no source for, and a day with no shift), a daily and an hourly
+  worker; no source is made by hand. It checks the released employer cost equals tagged + untagged + not linked to the
+  kobo and that the page's figure is the project's share; then approves a monthly rostered day and a daily day late,
+  checks the invariant, calculates and releases November, and finds the daily day now paid by November's arrears
+  source, the monthly day still with October, the invariant holding and nothing waiting. `namePaidDay` stays only for a
+  genuine arrears source in `tests/rls/phase-8-followups.test.ts`; `project-budget.test.ts` and the 8.7 test use plain
+  approved days.
+- `project-budget.test.ts`: the ops manager and Finance with Payroll hidden now see the actual labour; admins
+  `not_shown`; the Projects pack sees labour but not costs or stock.
+
+**Claude defaults under the owner's delegation, 11 Dec 2026** (third review):
+
+22. A payslip with no paid day is "not linked to any day", its own bucket, never counted as untagged (L-B).
+23. A daily or hourly worker's late day counts in the old payslip until the arrears run that sources it is released
+    (H-A, as the coordinator specified).
+
+**9.0 overlap check (11 Dec 2026):** 9.0's migration restates `private.session_trusted`, adds the password sign-in
+tables and functions, the `organisations` area guard and column helper, `solo_cancel_link_attempt_allowed`, truncate
+guards on 29 tables (none of 8.8's) and two grants. 8.8's migration restates `emails_sent_24h`, `claim_manager_email`,
+`save_project_budget_line`, `remove_project_budget_line` and `project_budget`, none of which 9.0 touches, and calls no
+`session_*` helper other than `private.session_uid()` (not restated by either). No overlap; nothing of 9.0 is reverted.
 
 **Open for the owner:** a phase tag on costs, stock and work; the 8.0 and 8.5 defaults; a notice when a risk is logged.
 

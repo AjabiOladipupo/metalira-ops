@@ -7,10 +7,9 @@
  * - Who: the runners (owner, super admin, admin, ops manager, the Projects pack) add, change and
  *   remove lines; Finance reads and is refused writes; HR, line managers and another company read
  *   nothing (42501); a custom role hiding Projects is refused (MLAR1) and reads nothing.
- * - Each actual part only for the roles that see it on screen, else null: labour for owner,
- *   super admin and Finance with Payroll shown; ops managers, the Projects pack and Finance with
- *   Payroll hidden see it only as a total of 3 or more workers (none here: 2 workers), admins
- *   never (slice 8.8, tests/rls/phase-8-followups.test.ts); costs and materials for cost readers.
+ * - Each actual part only for the roles that see it on screen, else null: labour for the owner,
+ *   super admins, Finance (with or without Payroll), ops managers and the Projects pack (the
+ *   owner's decision, 11 Dec 2026), never admins; costs and materials for cost readers.
  * - Slice 8.8: every version here is approved by Finance (a second person) so it counts.
  * - Rules: MLBG2 to MLBG9; insert-only whoever writes (MLBG1, the table owner included); a phase
  *   with budget lines stays (MLPT1); every row audited.
@@ -39,7 +38,6 @@ import {
 import { saveProjectSpec } from "@/server/projects/projects";
 import type { Database } from "@/types/db";
 
-import { approveDayAt } from "./helpers/paid-days";
 import { releasedRun } from "./helpers/payout-matches";
 import {
   adminClient,
@@ -200,11 +198,10 @@ interface Day {
 }
 
 /**
- * Approved days for one worker in one timesheet period, each with an approved Work Unit. Each is
- * approved (a timesheet decision) before the run was approved, so the released regular run paid
- * the days in its period (slice 8.8 re-review H-1: a payslip is split over the days it paid).
+ * Approved days for one worker in one timesheet period, each with an approved Work Unit. The
+ * released regular run paid every approved day in its period that no other released payslip
+ * sources (slice 8.8 third review H-A: a payslip is split over the days it paid).
  */
-const APPROVED_BEFORE_THE_RUN = "2026-10-20T12:00:00Z";
 async function addDays(workerId: string, period: { start: string; end: string }, days: Day[]) {
   await asReplica(async () => {
     const timesheetId = randomUUID();
@@ -247,13 +244,6 @@ async function addDays(workerId: string, period: { start: string; end: string },
           d.project === true ? project : d.project === false ? null : d.project,
         ],
       );
-      await approveDayAt(db, {
-        organisationId: owner.orgId,
-        lineId,
-        workerId,
-        minutes: d.minutes,
-        at: APPROVED_BEFORE_THE_RUN,
-      });
     }
   });
 }
@@ -298,8 +288,7 @@ beforeAll(async () => {
     ["projects", "costs", "stores", "invoices", "collections", "revenue"],
   );
 
-  // The run is released first; the project days below carry approvals dated before it, so the
-  // run paid them, as payroll does (slice 8.8 re-review H-1).
+  // The run is released first; it paid the approved days below in its period (slice 8.8).
   const run = await releasedRun(admin, owner, finance, { count: 2 });
   const [workerA, workerB] = run.workers.map((w) => w.workerId) as [string, string];
   const slips = await db.query<{ w: string; cost: string }>(
@@ -687,38 +676,44 @@ describe("who reads what", () => {
     }
   });
 
-  it("hides labour (null, never 0) from ops managers, admins and Finance with Payroll hidden", async () => {
-    // Slice 8.8: the ops manager and Finance with Payroll hidden see labour only as this month's
-    // estimate, so an earlier month reads "past_month"; admins never see it ("not_shown").
-    const reasons = new Map<TestUser, string>([
-      [ops, "past_month"],
-      [financeNoPay, "past_month"],
-      [companyAdmin, "not_shown"],
-    ]);
-    for (const user of [ops, companyAdmin, financeNoPay]) {
-      const { data, error } = await read(user);
-      expect(error).toBeNull();
-      const view = toProjectBudget(data);
-      expect(view.seen.labour).toBe(false);
-      expect(view.actual.labourKobo).toBeNull();
-      expect(view.labourReason).toBe(reasons.get(user));
-      expect(view.actual.costsKobo).toBe(BigInt(fixture.expected.costsKobo));
-      expect(view.actual.materialsKobo).toBe(BigInt(fixture.expected.materialsKobo));
-      expect(view.totals.actualKobo).toBeNull();
-      expect(view.totals.varianceKobo).toBeNull();
-      expect(view.totals.budgetKobo).toBe(BigInt(fixture.expected.totals.budgetKobo));
-      // Hours are not pay: every reader sees them.
-      expect(view.actual.labourMinutes).toBe(labourMinutes);
+  it("shows the ops manager and Finance with Payroll hidden the actual labour (owner, 11 Dec 2026)", async () => {
+    // The owner's decision ("Actual cost, accept risk"): any month, the actual cost.
+    for (const user of [ops, financeNoPay]) {
+      const view = toProjectBudget((await read(user)).data);
+      expect(view.seen).toEqual({ costs: true, materials: true, labour: true });
+      expect(view.labourReason).toBeNull();
+      expect(view.actual.labourKobo).toBe(expectedLabour);
+      expect(view.totals.actualKobo).toBe(
+        BigInt(fixture.expected.costsKobo) +
+          BigInt(fixture.expected.materialsKobo) +
+          expectedLabour,
+      );
     }
   });
 
-  it("shows the Projects pack the budget and no actual naira", async () => {
+  it("hides labour (null, never 0) from admins", async () => {
+    const { data, error } = await read(companyAdmin);
+    expect(error).toBeNull();
+    const view = toProjectBudget(data);
+    expect(view.seen.labour).toBe(false);
+    expect(view.actual.labourKobo).toBeNull();
+    expect(view.labourReason).toBe("not_shown");
+    expect(view.actual.costsKobo).toBe(BigInt(fixture.expected.costsKobo));
+    expect(view.actual.materialsKobo).toBe(BigInt(fixture.expected.materialsKobo));
+    expect(view.totals.actualKobo).toBeNull();
+    expect(view.totals.varianceKobo).toBeNull();
+    expect(view.totals.budgetKobo).toBe(BigInt(fixture.expected.totals.budgetKobo));
+    // Hours are not pay: every reader sees them.
+    expect(view.actual.labourMinutes).toBe(labourMinutes);
+  });
+
+  it("shows the Projects pack the budget and the actual labour, no costs or stock", async () => {
     const view = toProjectBudget((await read(projectsUser)).data);
-    expect(view.seen).toEqual({ costs: false, materials: false, labour: false });
+    expect(view.seen).toEqual({ costs: false, materials: false, labour: true });
     expect(view.actual.costs).toBeNull();
     expect(view.actual.costsKobo).toBeNull();
     expect(view.actual.materialsKobo).toBeNull();
-    expect(view.actual.labourKobo).toBeNull();
+    expect(view.actual.labourKobo).toBe(expectedLabour);
     expect(view.totals.budgetKobo).toBe(BigInt(fixture.expected.totals.budgetKobo));
     expect(view.youRun).toBe(true);
     expect(toProjectBudget((await read(finance)).data).youRun).toBe(false);
