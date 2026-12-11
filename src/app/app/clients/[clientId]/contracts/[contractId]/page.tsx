@@ -36,6 +36,13 @@ import { loadContract, type ContractDetail } from "@/server/business/contracts-d
 import { loadHeadcount } from "@/server/business/headcount-data";
 import { loadPosts, type PostRow } from "@/server/business/activation-data";
 import { JOB_RECORDERS } from "@/server/business/invoicing/jobs";
+import {
+  canReadRebillTerms,
+  canSetRebillTerms,
+  loadRebillTerms,
+  type RebillTermsRow,
+} from "@/server/business/invoicing/rebill-terms";
+import { markupInForce } from "@/lib/billing/rebill";
 import { loadContractJobs, type RecordedJob } from "@/server/business/invoicing/jobs-data";
 import { getActiveCompany } from "@/server/identity/company-data";
 
@@ -49,6 +56,7 @@ import { CancelJobForm } from "../../../_components/job-forms";
 import { HeadcountTab } from "../../../_components/headcount-tab";
 import { ContractVatForm } from "../../../_components/contract-vat-form";
 import { ContractVatOffForm } from "../../../_components/contract-vat-off-form";
+import { ContractRebillForm } from "../../../_components/contract-rebill-form";
 import { CancelVersionButton } from "../../../_components/rate-forms";
 
 export const metadata: Metadata = { title: "Contract" };
@@ -270,6 +278,78 @@ function RatesTab({
   );
 }
 
+/**
+ * Slice 7.4: rebillable costs and materials. Costs marked rebillable and tagged to this contract
+ * (or to its client or one of its sites) wait in the unbilled queue as their own invoice lines,
+ * at cost plus the markup in force on the invoice's issue date.
+ */
+function RebillSection({
+  contract,
+  rebill,
+  today,
+}: {
+  contract: ContractDetail;
+  rebill: { terms: RebillTermsRow[]; canSet: boolean };
+  today: string;
+}) {
+  const nowBps = markupInForce(rebill.terms, contract.id, today);
+  const now = [...rebill.terms]
+    .filter((t) => t.effectiveFrom <= today)
+    .sort((a, b) =>
+      a.effectiveFrom === b.effectiveFrom
+        ? a.seq - b.seq
+        : a.effectiveFrom.localeCompare(b.effectiveFrom),
+    )
+    .at(-1);
+  const materialsNow = now?.rebillMaterials ?? false;
+  const history = [...rebill.terms].reverse();
+  return (
+    <Section
+      id="rebill"
+      title="Rebilled costs"
+      description="Costs marked rebillable on this contract, its client or its sites go on its invoices as their own lines, at cost plus the markup in force on the issue date, with VAT. Materials issued to its sites are billed only when turned on here."
+    >
+      <DetailList
+        items={[
+          {
+            label: "Markup now",
+            value: nowBps === 0 ? "None (at cost)" : formatPercentBps(nowBps),
+            testId: "rebill-markup",
+          },
+          {
+            label: "Materials issued",
+            value: materialsNow ? "Billed to the client" : "Not billed",
+            testId: "rebill-materials",
+          },
+        ]}
+      />
+      {history.length > 0 ? (
+        <ul
+          className="m-0 flex list-none flex-col gap-1.5 p-0 text-[13px]"
+          aria-label="Rebill terms history"
+        >
+          {history.map((t) => (
+            <li key={t.id} className="min-w-0 break-words">
+              <span className="font-medium">From {formatDate(t.effectiveFrom)}:</span>{" "}
+              {t.markupBps === 0 ? "at cost" : `${formatPercentBps(t.markupBps)} markup`},{" "}
+              {t.rebillMaterials ? "materials billed" : "materials not billed"}
+              <span className="text-fg-muted"> · {t.reason}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {rebill.canSet && contract.status !== "ended" ? (
+        <ContractRebillForm
+          contractId={contract.id}
+          today={today}
+          markup={(nowBps / 100).toString()}
+          materials={materialsNow}
+        />
+      ) : null}
+    </Section>
+  );
+}
+
 /** The contract's VAT as invoices will treat it (slice 6.0). */
 function vatLabel(contract: ContractDetail): string {
   if (contract.vatTreatment !== "standard") {
@@ -283,10 +363,15 @@ function DetailsTab({
   termsLabel,
   canSetVat,
   canSetVatOff,
+  rebill,
+  today,
 }: {
   contract: ContractDetail;
   termsLabel: string;
   canSetVat: boolean;
+  /** Slice 7.4: the contract's rebill terms (null: not read by this role), and who sets them. */
+  rebill: { terms: RebillTermsRow[]; canSet: boolean } | null;
+  today: string;
   /** AC.1 security review M1(c): owner, super admin and Finance, with Settings and Clients shown. */
   canSetVatOff: boolean;
 }) {
@@ -363,6 +448,7 @@ function DetailsTab({
           the amount before VAT.
         </p>
       </Section>
+      {rebill ? <RebillSection contract={contract} rebill={rebill} today={today} /> : null}
       <Section id="sla" title="Service level">
         <DetailList
           items={[
@@ -725,19 +811,26 @@ async function ContractPage({
   const [{ clientId, contractId }, query] = await Promise.all([params, searchParams]);
   const tab = parseTab(query.tab);
   const ctx = await clientsPageContext();
-  const [contract, client, company, headcount, posts, documents, jobs] = await Promise.all([
-    loadContract(ctx.supabase, ctx.organisationId, clientId, contractId),
-    loadClient(ctx.supabase, ctx.organisationId, clientId),
-    getActiveCompany(),
-    tab === "headcount" ? loadHeadcount(ctx.supabase, ctx.organisationId, contractId) : null,
-    tab === "posts" ? loadPosts(ctx.supabase, ctx.organisationId, contractId, ctx.today) : null,
-    tab === "documents" && /^[0-9a-f-]{36}$/i.test(contractId)
-      ? listContractDocuments(ctx.supabase, ctx.organisationId, contractId)
-      : Promise.resolve([]),
-    tab === "jobs" && /^[0-9a-f-]{36}$/i.test(contractId)
-      ? loadContractJobs(ctx.supabase, ctx.organisationId, contractId)
-      : Promise.resolve([]),
-  ]);
+  const readsRebill =
+    tab === "details" &&
+    /^[0-9a-f-]{36}$/i.test(contractId) &&
+    canReadRebillTerms(ctx.access) &&
+    canSeeAreas(ctx.access, ["clients"]);
+  const [contract, client, company, headcount, posts, documents, jobs, rebillTerms] =
+    await Promise.all([
+      loadContract(ctx.supabase, ctx.organisationId, clientId, contractId),
+      loadClient(ctx.supabase, ctx.organisationId, clientId),
+      getActiveCompany(),
+      tab === "headcount" ? loadHeadcount(ctx.supabase, ctx.organisationId, contractId) : null,
+      tab === "posts" ? loadPosts(ctx.supabase, ctx.organisationId, contractId, ctx.today) : null,
+      tab === "documents" && /^[0-9a-f-]{36}$/i.test(contractId)
+        ? listContractDocuments(ctx.supabase, ctx.organisationId, contractId)
+        : Promise.resolve([]),
+      tab === "jobs" && /^[0-9a-f-]{36}$/i.test(contractId)
+        ? loadContractJobs(ctx.supabase, ctx.organisationId, contractId)
+        : Promise.resolve([]),
+      readsRebill ? loadRebillTerms(ctx.supabase, ctx.organisationId, contractId) : null,
+    ]);
   if (!contract || !client) notFound();
   const today = ctx.today;
   const base = `/app/clients/${clientId}/contracts/${contract.id}`;
@@ -784,6 +877,17 @@ async function ContractPage({
           canSetVatOff={
             canSetContractVatOff(ctx.access) && canSeeAreas(ctx.access, ["settings", "clients"])
           }
+          rebill={
+            rebillTerms
+              ? {
+                  terms: rebillTerms,
+                  canSet:
+                    canSetRebillTerms(ctx.access) &&
+                    canSeeAreas(ctx.access, ["clients", "invoices"]),
+                }
+              : null
+          }
+          today={today}
         />
       ) : null}
       {tab === "rates" ? (

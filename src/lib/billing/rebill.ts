@@ -178,3 +178,11 @@ export function costLinesFor(
   const markup = markupInForce(versions, contractId, on);
   return costsInPeriod(costs, contractId, period).map((c) => costLine(c, markup));
 }
+
+/** "15", "12.5" or "12.5%" as basis points (1500, 1250); null outside 0% to 100% or unreadable. */
+export function parseMarkupPercent(text: string): number | null {
+  const match = /^(\d{1,3})(?:\.(\d{1,2}))?\s*%?$/.exec(text.trim());
+  if (!match) return null;
+  const bps = Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0"));
+  return bps <= MAX_MARKUP_BPS ? bps : null;
+}
