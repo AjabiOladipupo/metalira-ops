@@ -32,6 +32,7 @@ const AREA_FREE: Record<string, string> = {
   "src/server/identity/team-actions.ts requestOwnerChangeAction": "owners only",
   // Signed out: the emailed cancel link and the public self-onboarding pages.
   "src/server/billing/solo-bank-cancel-actions.ts cancelSoloBankChangeAction": "signed out",
+  "src/server/projects/review-accept-actions.ts acceptReviewAction": "signed out",
   "src/server/people/self-onboarding-public-actions.ts submitWorkerOnboardingAction": "signed out",
   "src/server/people/self-onboarding-public-actions.ts emailOnboardingLinkAction": "signed out",
   "src/server/people/self-onboarding-public-actions.ts submitManagerOnboardingAction": "signed out",

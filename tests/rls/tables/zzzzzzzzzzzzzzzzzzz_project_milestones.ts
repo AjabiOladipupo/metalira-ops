@@ -32,10 +32,11 @@ function seedMilestone(orgId: string, actor: string): Promise<Seeded> {
     try {
       const client = randomUUID();
       const contract = randomUUID();
-      await db.query(
-        `insert into public.clients (id, organisation_id, name) values ($1, $2, $3)`,
-        [client, orgId, `Isolation milestone client ${client.slice(0, 8)}`],
-      );
+      await db.query(`insert into public.clients (id, organisation_id, name) values ($1, $2, $3)`, [
+        client,
+        orgId,
+        `Isolation milestone client ${client.slice(0, 8)}`,
+      ]);
       await db.query(
         `insert into public.contracts (id, organisation_id, client_id, reference, name, type,
            start_date, go_live_date, billing_frequency, vat_applies, status)

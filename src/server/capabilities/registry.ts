@@ -3993,7 +3993,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "projects.set_milestone",
     description:
-      "Sets a project phase's milestone (an amount before VAT, what it pays for and its WHT rate), or changes it as its next version.",
+      "Sets a project phase's milestone (amount before VAT, what it pays for, WHT), or its next version.",
     kind: "money",
     audience: "manager",
     ...fromSpec(setMilestoneSpec),
@@ -4027,7 +4027,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "projects.decide_review",
     description:
-      "Signs a project phase off or returns its review with a reason (never one's own), or withdraws one's own; a signed-off phase's milestone goes to Unbilled.",
+      "Signs off or returns another person's phase review, or withdraws one's own; the milestone goes to Unbilled.",
     kind: "money",
     audience: "manager",
     ...fromSpec(decideReviewSpec),
@@ -4039,12 +4039,24 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "projects.issue_review_link",
     description:
-      "Makes the client's accept link for a waiting phase review (14 days, single use; a newer link ends the older one).",
+      "Makes the client's accept link for a waiting phase review (14 days, single use, replaces the last).",
     kind: "write",
     audience: "manager",
     ...fromSpec(issueReviewLinkSpec),
     changes: "one",
     action: at("projects/review-actions", "issueReviewLinkAction"),
+    agent: false,
+    agentNote: PROJECT_MILESTONE_PERSON,
+  },
+  {
+    name: "projects.accept_review_link",
+    description: "Accepts a phase review from the client's link, without signing in.",
+    kind: "write",
+    audience: "public",
+    roles: [],
+    input: null,
+    changes: "one",
+    action: at("projects/review-accept-actions", "acceptReviewAction"),
     agent: false,
     agentNote: PROJECT_MILESTONE_PERSON,
   },
