@@ -45,6 +45,6 @@ Ten phases, about 24 weeks for one person building with Claude Code. Do not star
 ## Open decisions
 
 - Monnify: sandbox keys before Phase 9 starts, live keys before subscription billing goes live.
-- Lawyer: whether hosting in Supabase West EU (Ireland, eu-west-1; per DNS, confirm in the dashboard) is acceptable under NDPA. The plan first named London (eu-west-2). Vercel functions run in Dublin (`dub1`). Related (4 Dec 2026): the employment lawyer's answer on sending employee data to the AI service outside Nigeria (NDPA 2023 s.41: an NDPC adequacy decision, or SCCs or binding corporate rules with zero retention and no training, disclosed in the worker privacy notice) is in docs/RULES_NIGERIA.md "Employment lawyer's answers (4 Dec 2026)"; the hosting question itself wasn't asked and stays open.
+- Hosting: Supabase West EU (Ireland) is acceptable under the NDPA (owner, 11 Dec 2026); closed. The cross-border answer for the AI service stays in docs/RULES_NIGERIA.md.
 - Tax adviser: confirm 2026 PAYE, pension and NHF settings before Phase 5 ends; WHT base (VAT-exclusive subtotal or total) and rate per service type before Phase 6; whether VAT applies to Metalira's own subscription before Phase 9.
 - Collect each pilot customer's bank bulk-payment template and a sample bank statement export before Phase 5 ends.

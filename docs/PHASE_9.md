@@ -1,7 +1,7 @@
 # Phase 9: Hardening, worker Lira and pilot
 
-Status: **plan proposed (11 Dec 2026), waiting for the owner's approval.** Starts after Phase 8 is signed off (8.7).
-Merge approval for Phase 9 is not yet given.
+Status: **plan approved by the owner (11 Dec 2026), with merge approval for all Phase 9 work** ("Approve and merge").
+Starts after Phase 8 is signed off (8.7).
 
 Owner brief (11 Dec 2026): "Merge the worker app and the original phase 9 into one full phase 9 build." The original
 Phase 9 (docs/BUILD_PLAN.md: security review, backup restore drill, data export, privacy notice and DPA, Metalira
@@ -38,6 +38,36 @@ one phase. Stage W's own slices W.1 to W.3 are re-planned here around the employ
 Order: 9.0 first and alone. Then 9.1, 9.2 and 9.4 side by side (9.4 waits for sandbox keys). 9.3 when the lawyer's
 texts arrive. 9.5 after 9.4. 9.6 after 9.3's notice text; 9.7 after the DPIA and the OpenRouter agreement. 9.8 when
 the pilots are named. 9.9 last.
+
+## Owner decisions (11 Dec 2026)
+
+1. **Plan and merges:** approved; merge approval covers every Phase 9 slice (CI and review rules unchanged).
+2. **Subscription model:** Claude researches and proposes plans, prices, trial and grace period that give Metalira an edge
+   while staying profitable against running costs (`docs/SUBSCRIPTION_MODEL.md`); the owner decides before 9.4 builds.
+3. **Bank-details verification (9.5):** both Monnify's account-name lookup and a document check. Approvers: owner,
+   super admin, ops manager and Finance. A registered business shows its CAC documents; an unregistered business shows
+   another identity document and may use a personal account, but the name on the identity document must equal the name
+   on the account. The approver checks the documents, then approves. (Claude default until confirmed: the approver is
+   never the person who submitted the documents.)
+4. **Worker Lira (9.6, 9.7):** caps confirmed (5 questions a worker a day, 30 a month); worker names are replaced by IDs
+   before anything goes to the AI service, and put back on screen.
+5. **Live check for 9.7:** one capped live model run, at most $2, with a dry run first. No other live runs.
+6. **Backups (9.1):** the drill runs on daily backups, read-only against production; Supabase Pro waits until launch to
+   live customers. Claude tells the owner when to create the second (restore) project and how to connect it.
+7. **Paid plans:** Vercel Pro is on. Resend Pro and Supabase Pro wait until launch to live customers.
+8. **Monnify:** Claude tells the owner when to add the sandbox keys (Vercel, server-only), the webhook URL, the webhook
+   IPs and fees.
+9. **FP.3 Supabase Auth settings:** done by the owner ("Secure password change", "Require current password", Resend
+   click tracking off).
+10. **VAT:** VAT applies to Metalira's subscription (owner's tax adviser). Metalira's TIN and VAT status come from the
+    owner when 9.4 needs them.
+11. **Legal texts (9.3):** Claude drafts the Worker Privacy Notice and the customer DPA; the owner's lawyer approves them
+    before they ship. The DPIA is drafted for the lawyer to complete and sign.
+12. **Hosting:** hosting in Ireland (EU) is acceptable under the NDPA (owner, 11 Dec 2026); the open decision in
+    `docs/BUILD_PLAN.md` is closed.
+13. **Retention after a company leaves:** 3 months, then deletion. Claude flags for the lawyer and accountant that a
+    company's own legal duty to keep payroll, tax and invoice records may be longer; 9.2 offers the full export before
+    deletion and warns the owner of the date (confirm with an adviser).
 
 ## Not in Phase 9
 
