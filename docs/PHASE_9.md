@@ -1,6 +1,6 @@
 # Phase 9: Hardening, worker Lira and pilot
 
-Status: **plan approved by the owner (11 Dec 2026), with merge approval for all Phase 9 work** ("Approve and merge").
+Status: **plan approved by the owner (11 Dec 2026), with merge approval for all Phase 9 work** ("Approve and merge"). **Started 11 Dec 2026** after Phase 8 signed off (owner: "Start Phase 9, merge approved"); 9.0 first and alone.
 Starts after Phase 8 is signed off (8.7).
 
 Owner brief (11 Dec 2026): "Merge the worker app and the original phase 9 into one full phase 9 build." The original
