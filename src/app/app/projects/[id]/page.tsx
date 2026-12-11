@@ -34,6 +34,7 @@ import {
   loadProjectWorkSummary,
 } from "@/server/projects/projects";
 import { organisationToday } from "@/server/business/contracts-data";
+import { loadProjectBudget } from "@/server/projects/budget";
 import { loadProjectKpis, loadProjectRisks, loadRiskOwnerIds } from "@/server/projects/kpis";
 import { loadProjectScope } from "@/server/projects/scope";
 import { loadProjectPlan, loadTaskWorkers, type TaskView } from "@/server/projects/tasks";
@@ -41,6 +42,7 @@ import { loadCostCategories } from "@/server/revenue/costs";
 
 import { RouteGate } from "../../_shell/slots";
 import { DetailList, Section, plural } from "../../people/_components/display";
+import { ProjectBudgetSection } from "../_components/budget-section";
 import { ProjectPlanSection, isPlanView } from "../_components/plan";
 import {
   AddMemberForm,
@@ -59,7 +61,8 @@ export const metadata: Metadata = { title: "Project" };
  * risks and issues log (8.3), the work
  * tagged to it (days and hours, never pay) and the costs and materials logged against it on
  * Costs and Stores. Runners edit; Finance reads. Amounts here are only what Costs and Stores
- * already show their readers; budgets arrive in 8.4.
+ * already show their readers, plus the budget (slice 8.4: lines entered by a person, actuals
+ * only for the roles that see them on screen).
  */
 async function ProjectPage({
   params,
@@ -112,12 +115,14 @@ async function ProjectPage({
   // Slice 8.3: KPIs with their readings, and the risks and issues log.
   // Review L5: owners by the database's own rule, and readings dated by the company's own today
   // (as private.org_today), not Lagos's.
-  const [scope, kpis, risks, ownerIds, companyToday] = await Promise.all([
+  // Slice 8.4: the budget, with the actuals the reader sees on screen.
+  const [scope, kpis, risks, ownerIds, companyToday, budget] = await Promise.all([
     loadProjectScope(supabase, organisationId, project.id),
     loadProjectKpis(supabase, organisationId, project.id),
     loadProjectRisks(supabase, organisationId, project.id),
     loadRiskOwnerIds(supabase, organisationId, project.id),
     organisationToday(supabase, organisationId),
+    loadProjectBudget(supabase, organisationId, project.id),
   ]);
   const personName = new Map(people.map((p) => [p.membershipId, p.name]));
   const nameOf = (membershipId: string | null) =>
@@ -351,6 +356,14 @@ async function ProjectPage({
           )
         ) : null}
       </Section>
+
+      <ProjectBudgetSection
+        projectId={project.id}
+        budget={budget}
+        canRun={canRun}
+        cancelled={project.status === "cancelled"}
+        phases={plan.phases.map((p) => ({ id: p.id, name: p.name }))}
+      />
 
       <Section
         id="costs"
