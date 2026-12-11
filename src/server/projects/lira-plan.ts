@@ -581,6 +581,19 @@ function riskInput(projectId: string, row: Unpinned<RowOf<"risk">>) {
   };
 }
 
+/**
+ * A KPI measured in money, or about money, would carry an amount through its target and readings
+ * (review L2, 11 Dec 2026). Lira's card only: a person may still set such a KPI on screen.
+ */
+const MONEY_UNIT = /^(n|n['’]?0{3}|ngn|naira|kobo|k|m|bn|million|thousand)$/i;
+const MONEY_KPI_NAME = /(spend|budget|cost|revenue|price|fee|margin)/i;
+
+function isMoneyKpi(name: string, unit: string): boolean {
+  return (
+    MONEY_UNIT.test(unit.normalize("NFKC").trim()) || MONEY_KPI_NAME.test(name.normalize("NFKC"))
+  );
+}
+
 /** The model's plan as draft rows, in the order Confirm writes them, or the refusal. */
 export function draftRows(plan: ModelPlan, basis: PlanBasis): DraftRow[] | string {
   const rows: DraftRow[] = [];
@@ -635,6 +648,7 @@ export function draftRows(plan: ModelPlan, basis: PlanBasis): DraftRow[] | strin
   const kpiNames = new Set(basis.kpis.map((k) => fold(k.name)));
   const newKpis = new Map<string, string>();
   for (const k of plan.kpis ?? []) {
+    if (isMoneyKpi(k.name, k.unit)) return NO_AMOUNTS;
     const n = fold(k.name);
     if (kpiNames.has(n))
       return `${k.name} is already a KPI of ${name}. Leave it out or give it another name.`;
@@ -655,6 +669,8 @@ export function draftRows(plan: ModelPlan, basis: PlanBasis): DraftRow[] | strin
     if (!kpiNames.has(fold(m.kpi)) && !newKpis.has(fold(m.kpi))) {
       return `${name} has no KPI called ${m.kpi}, and it isn't on the card. Name a KPI that exists or add it.`;
     }
+    const known = basis.kpis.find((k) => fold(k.name) === fold(m.kpi));
+    if (known && isMoneyKpi(known.name, known.unit)) return NO_AMOUNTS;
     const measuredOn = m.date ?? basis.today;
     if (measuredOn > basis.today) return "A reading is for today or a day that has passed.";
     rows.push({ key: "", kind: "reading", kpi: m.kpi, measuredOn, value: numberText(m.value) });

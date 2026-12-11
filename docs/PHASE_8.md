@@ -502,10 +502,10 @@ it counts.
 ## What 8.6 built
 
 Branch `slice/8-6-lira-projects`. No migration. Done-when 2 is met on recorded replays: `fixtures/lira/projects.md`
-(19 questions with answer and refusal rows) and `fixtures/lira/recordings/projects.json` are graded by
+(21 questions with answer and refusal rows) and `fixtures/lira/recordings/projects.json` are graded by
 `tests/unit/lira/eval.test.ts`; `tests/rls/lira-project-plan.test.ts` shows on the real database that Confirm creates
 exactly the ticked items. No live model run was made while building; the main session runs the one live check the
-owner approved (`LIRA_EVAL_FILES=projects.md`, `LIRA_EVAL_DRY=1` selects the 19 questions and calls nothing).
+owner approved (`LIRA_EVAL_FILES=projects.md`, `LIRA_EVAL_DRY=1` selects the 21 questions and calls nothing).
 
 - **Card `projects.plan`** (`src/server/projects/lira-plan.ts`, `src/server/lira/project-cards.ts`): a pick card.
   The person names a project (by name; the client only when two share a name) and Lira drafts scope lines, phases,
@@ -565,6 +565,19 @@ owner approved (`LIRA_EVAL_FILES=projects.md`, `LIRA_EVAL_DRY=1` selects the 19 
 10. When one row is refused at Confirm the others still go ahead and the refusal is shown on its row; a failure
     before anything is added stops the card.
 11. Reads cover at most 20 projects and 40 rows; budget "Left" reads "None: over budget" when over.
+
+**Review fixes (11 Dec 2026, combined review of PR #197, no High or Medium; no migration):**
+
+- L1: the Projects line is in the manager prompt only, not the crew supervisor's; `projects#20` records a supervisor
+  asking for a project task and Lira saying it can't, with no project tool offered.
+- L2: an amount could ride in a KPI's target or reading through a money unit. The card now refuses (Lira only; a
+  person may still set such a KPI on screen) a KPI whose unit is N, N'000, NGN, naira, kobo, k, m, bn, million or
+  thousand, or whose name holds spend, budget, cost, revenue, price, fee or margin, and a reading on an existing KPI
+  like that. Unit tests and replay `projects#21`.
+- L3: `tests/rls/lira-project-plan.test.ts` adds, through the real card store: a custom role with the Projects pack
+  (beside line manager, as 8.0 requires) is offered the card and its Confirm writes; with Projects hidden or its
+  Lira switch off it gets nothing; a Confirm with a key the card doesn't have (`p99`) is refused; a card naming
+  another company's project writes nothing.
 
 **Open for the owner:** whether Lira may draft a scope change request (for a second person to approve) once a scope
 statement exists.

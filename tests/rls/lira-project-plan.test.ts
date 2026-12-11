@@ -9,14 +9,24 @@
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { canUseLira, type Access } from "@/lib/access";
 import { ALL_MODULES_ON } from "@/lib/modules";
 import type { ManagerRole } from "@/lib/roles";
 import { findCapability } from "@/server/capabilities/registry";
-import { runMutation } from "@/server/identity/mutate";
-import { canonicalJson, confirmCard, proposeCard, sha256Hex } from "@/server/lira/cards";
+import { MutationError, runMutation } from "@/server/identity/mutate";
+import { loadMemberships } from "@/server/identity/session";
+import {
+  canonicalJson,
+  confirmCard,
+  createProposeTools,
+  proposeCard,
+  sha256Hex,
+} from "@/server/lira/cards";
 import type { LiraToolContext } from "@/server/lira/tools";
+import { projectPlanSpec } from "@/server/projects/lira-plan";
 import { saveProjectSpec } from "@/server/projects/projects";
-import type { CardStore } from "@/server/supabase/lira-cards";
+import { liraCardStore, type CardStore } from "@/server/supabase/lira-cards";
+import type { Database } from "@/types/db";
 
 import {
   adminClient,
@@ -286,5 +296,222 @@ describe("Lira's project plan card on the real database", () => {
       ],
     });
     expect(await counts(project)).toEqual(before);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Review L3 (11 Dec 2026): a custom role through the real card store, a tampered Confirm, and a
+// card naming another company's project.
+// ---------------------------------------------------------------------------
+
+type Kind = Database["public"]["Enums"]["membership_role"];
+
+describe("a custom role with the Projects pack, through the real card store", () => {
+  let lead: TestUser;
+  let hidden: TestUser;
+  let liraOff: TestUser;
+  let site = "";
+
+  async function customRole(
+    label: string,
+    packs: Kind[],
+    areas: string[],
+    lira: boolean,
+  ): Promise<TestUser> {
+    const made = await owner.client.rpc("create_custom_role", {
+      p_organisation_id: owner.orgId,
+      p_name: `Plan ${label}`,
+      p_packs: packs,
+      p_areas: areas,
+      p_lira_enabled: lira,
+    });
+    expect(made.error).toBeNull();
+    const user = await createTestUser(`p86-${label}`);
+    const { data: token, error } = await owner.client.rpc("create_membership_invite", {
+      p_organisation_id: owner.orgId,
+      p_email: user.email,
+      p_role: "custom",
+      p_custom_role_id: made.data!,
+    });
+    expect(error).toBeNull();
+    expect(
+      (await user.client.rpc("accept_membership_invite", { p_token: token! })).error,
+    ).toBeNull();
+    return user;
+  }
+
+  /** The person's access as the app's session reads it from the database. */
+  async function accessOf(user: TestUser): Promise<Access> {
+    const ms = await loadMemberships(user.client, user.id);
+    const m = ms.find((x) => x.organisationId === owner.orgId);
+    expect(m).toBeDefined();
+    expect(m!.access).toBeDefined();
+    return m!.access!;
+  }
+
+  function customCtx(user: TestUser, access: Access): LiraToolContext {
+    return { ...ctx(user, owner.orgId, "custom"), access };
+  }
+
+  const offered = (user: TestUser, access: Access) =>
+    Object.keys(createProposeTools(customCtx(user, access), liraCardStore).tools);
+
+  async function realConfirm(user: TestUser, access: Access, token: string, selected: unknown) {
+    return confirmCard(
+      { userId: user.id, organisationId: owner.orgId, role: "custom", access },
+      token,
+      {
+        store: liraCardStore,
+        run: (spec, input) =>
+          runMutation(
+            {
+              supabase: user.client,
+              userId: user.id,
+              organisationId: owner.orgId,
+              role: "custom",
+              access,
+            },
+            spec,
+            input,
+          ),
+      },
+      selected,
+    );
+  }
+
+  const SITE_PLAN = {
+    project: "Ikoyi gatehouse",
+    phases: [{ name: "Survey" }],
+    tasks: [{ title: "Measure the gate posts", phase: "Survey" }],
+  };
+
+  beforeAll(async () => {
+    const on = await owner.client.rpc("set_company_lira", {
+      p_organisation_id: owner.orgId,
+      p_enabled: true,
+    });
+    expect(on.error).toBeNull();
+    // The Projects pack is added beside another pack (8.0); a line manager alone gets no card.
+    lead = await customRole("lead", ["line_manager", "projects"], ["timesheets", "projects"], true);
+    hidden = await customRole("hidden", ["line_manager", "projects"], ["timesheets"], true);
+    liraOff = await customRole(
+      "off",
+      ["line_manager", "projects"],
+      ["timesheets", "projects"],
+      false,
+    );
+    ({ id: site } = await runMutation(
+      { supabase: owner.client, userId: owner.id, organisationId: owner.orgId, role: "owner" },
+      saveProjectSpec,
+      {
+        name: "Ikoyi gatehouse",
+        projectType: "internal",
+        kind: "physical",
+        status: "planning",
+      },
+    ));
+  });
+
+  afterAll(async () => {
+    await db?.query("delete from private.lira_cards where organisation_id = $1", [owner.orgId]);
+  });
+
+  it("is offered the card, refused a Confirm with a key the card doesn't have, and writes the ticked rows", async () => {
+    const access = await accessOf(lead);
+    expect(canUseLira(access)).toBe(true);
+    expect(offered(lead, access)).toContain("propose__projects__plan");
+
+    const first = await proposeCard(
+      customCtx(lead, access),
+      findCapability(NAME)!,
+      SITE_PLAN,
+      liraCardStore,
+    );
+    expect(first.ok).toBe(true);
+    if (!first.ok) return;
+    const tampered = await realConfirm(lead, access, first.card.token, ["p1", "p99"]);
+    expect(tampered).toMatchObject({ ok: false });
+    expect(await counts(site)).toMatchObject({ phases: 0, tasks: 0 });
+
+    const second = await proposeCard(
+      customCtx(lead, access),
+      findCapability(NAME)!,
+      SITE_PLAN,
+      liraCardStore,
+    );
+    expect(second.ok).toBe(true);
+    if (!second.ok) return;
+    const done = await realConfirm(lead, access, second.card.token, ["p1", "p2"]);
+    expect(done).toMatchObject({ ok: true, message: expect.stringContaining("2 items added") });
+    expect(await counts(site)).toMatchObject({ phases: 1, tasks: 1 });
+    const audit = await db.query<{ n: string }>(
+      `select count(*)::text as n from public.audit_log
+        where organisation_id = $1 and action = 'projects.lira_plan_run' and actor_id = $2`,
+      [owner.orgId, lead.id],
+    );
+    expect(Number(audit.rows[0]!.n)).toBe(1);
+  });
+
+  it("gets nothing with Projects hidden, and the database refuses the plan's writes", async () => {
+    const access = await accessOf(hidden);
+    expect(offered(hidden, access)).not.toContain("propose__projects__plan");
+    const out = await proposeCard(
+      customCtx(hidden, access),
+      findCapability(NAME)!,
+      { project: "Ikoyi gatehouse", tasks: [{ title: "Order the gate" }] },
+      liraCardStore,
+    );
+    expect(out.ok).toBe(false);
+    // Even a well-formed card, made for someone else, runs nothing for this role.
+    const { stored } = await propose(owner, owner.orgId, "owner", {
+      project: "Ikoyi gatehouse",
+      tasks: [{ title: "Order the gate" }],
+    });
+    const before = await counts(site);
+    const code = await runMutation(
+      {
+        supabase: hidden.client,
+        userId: hidden.id,
+        organisationId: owner.orgId,
+        role: "custom",
+        access,
+      },
+      projectPlanSpec,
+      { ...stored!, selected: ["p1"] },
+    ).then(
+      () => undefined,
+      (e: unknown) => (e instanceof MutationError ? e.code : "thrown"),
+    );
+    expect(code).toBeDefined();
+    expect(await counts(site)).toEqual(before);
+  });
+
+  it("gets nothing with the role's Lira switch off: no card is issued", async () => {
+    const access = await accessOf(liraOff);
+    expect(canUseLira(access)).toBe(false);
+    const out = await proposeCard(
+      customCtx(liraOff, access),
+      findCapability(NAME)!,
+      { project: "Ikoyi gatehouse", tasks: [{ title: "Order the gate" }] },
+      liraCardStore,
+    );
+    expect(out.ok).toBe(false);
+    const { rows } = await db.query<{ n: string }>(
+      "select count(*)::text as n from private.lira_cards where organisation_id = $1 and user_id = $2",
+      [owner.orgId, liraOff.id],
+    );
+    expect(Number(rows[0]!.n)).toBe(0);
+  });
+
+  it("writes nothing when a stored card names another company's project", async () => {
+    const { stored } = await propose(owner, owner.orgId, "owner", {
+      project: "Ikoyi gatehouse",
+      tasks: [{ title: "Paint the gate" }],
+    });
+    expect(stored).toBeDefined();
+    const before = await counts(site);
+    const done = await confirm(other, other.orgId, "owner", stored!, ["p1"]);
+    expect(done).not.toMatchObject({ message: expect.stringContaining("1 item added") });
+    expect(await counts(site)).toEqual(before);
   });
 });

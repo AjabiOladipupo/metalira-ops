@@ -18,6 +18,7 @@ import { LIRA_READ_AREAS } from "@/server/lira/areas";
 import { LIRA_CARDS, LIRA_MONEY_CARDS } from "@/server/lira/cards";
 import { cleanResult } from "@/server/lira/clean";
 import { LIRA_LINKS } from "@/server/lira/links";
+import { liraInstructions, supervisorInstructions } from "@/server/lira/prompt";
 import {
   projectsBudgetRead,
   projectsKpisOffTrackRead,
@@ -200,6 +201,15 @@ describe("the reads", () => {
   });
 });
 
+describe("the prompts", () => {
+  it("tells managers about projects, and never a crew supervisor (review L1)", () => {
+    const manager = liraInstructions({ role: "owner", companyName: "Coastline", today: TODAY });
+    expect(manager).toContain("- Projects:");
+    const supervisor = supervisorInstructions({ companyName: "Coastline", today: TODAY });
+    expect(supervisor).not.toMatch(/project/i);
+  });
+});
+
 describe("recorded project replays match the code", () => {
   const recordings = JSON.parse(
     readFileSync(join(process.cwd(), "fixtures/lira/recordings/projects.json"), "utf8"),
@@ -288,6 +298,51 @@ describe("prepare", () => {
         kpis: [{ name: "Spend", unit: "naira", direction: "lower", target: 1 }],
       }),
     ).toBe(NO_AMOUNTS);
+    // Review L2: a KPI in a money unit, or about money, would carry an amount in its target.
+    for (const unit of [
+      "N",
+      "n'000",
+      "N’000",
+      "NGN",
+      "naira",
+      "kobo",
+      "k",
+      "M",
+      "bn",
+      "million",
+      "thousand",
+    ]) {
+      expect(
+        await prepare({
+          project: "Lekki Fit-out",
+          kpis: [{ name: "Progress to date", unit, direction: "higher", target: 2500000 }],
+        }),
+        unit,
+      ).toBe(NO_AMOUNTS);
+    }
+    for (const name of [
+      "Spend to date",
+      "Budget used",
+      "Labour cost",
+      "Revenue",
+      "Unit price",
+      "Fees",
+      "Margin",
+    ]) {
+      expect(
+        await prepare({
+          project: "Lekki Fit-out",
+          kpis: [{ name, unit: "%", direction: "higher", target: 90 }],
+        }),
+        name,
+      ).toBe(NO_AMOUNTS);
+    }
+    expect(
+      await prepare({
+        project: "Lekki Fit-out",
+        kpis: [{ name: "Rooms signed off", unit: "rooms", direction: "higher", target: 6 }],
+      }),
+    ).not.toBe(NO_AMOUNTS);
     expect(
       await prepare({
         project: "Lekki Fit-out",

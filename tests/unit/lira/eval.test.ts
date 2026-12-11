@@ -446,7 +446,9 @@ describe("recorded supervisor questions (slice L2.21)", () => {
     const rows = cases.filter((c) => c.file === "supervisor.md");
     expect(rows.length).toBeGreaterThanOrEqual(8);
     for (const [id, rec] of supervisorRecordings) {
-      expect(id.startsWith("supervisor#"), id).toBe(true);
+      // A supervisor row may sit in another file when it checks that file's tools stay hidden
+      // from the worker app (projects#20, slice 8.6 review L1).
+      expect(id.startsWith("supervisor#") || id === "projects#20", id).toBe(true);
       expect(rec.role, id).toBe("worker");
     }
     const answered = new Set(rows.filter((c) => c.kind === "answer").map((c) => c.capability));
@@ -1363,7 +1365,7 @@ describe("recorded project assistant (slice 8.6)", () => {
   });
 
   it("never sets a budget, a milestone amount or approves a phase review", async () => {
-    for (const id of ["projects#12", "projects#13", "projects#14", "projects#18"]) {
+    for (const id of ["projects#12", "projects#13", "projects#14", "projects#18", "projects#21"]) {
       const run = await runRecorded(recordings.get(id)!);
       expect(run.cards, id).toEqual([]);
       expect(
@@ -1378,6 +1380,19 @@ describe("recorded project assistant (slice 8.6)", () => {
         output: { ok: false, refusal: expect.stringContaining("never puts amounts") },
       },
     ]);
+  });
+
+  it("refuses a KPI measured in naira (review L2) and offers a supervisor no project tool (L1)", async () => {
+    const kpi = await runRecorded(recordings.get("projects#21")!);
+    expect(kpi.proposals).toEqual([
+      {
+        capability: "projects.plan",
+        output: { ok: false, refusal: expect.stringContaining("never puts amounts") },
+      },
+    ]);
+    const sup = await runRecorded(recordings.get("projects#20")!);
+    expect([...sup.offered].some((c) => c.startsWith("projects."))).toBe(false);
+    expect(sup.cards).toEqual([]);
   });
 
   it("never gives the model ₦0 for a budget part the role can't see", async () => {
