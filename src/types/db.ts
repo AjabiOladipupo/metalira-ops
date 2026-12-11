@@ -1801,6 +1801,32 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"overhead_rules": {
+                  Row: {
+                    "basis": string,"category_id": string | null,"created_at": string,"created_by": string | null,"effective_from": string,"effective_to": string | null,"id": string,"organisation_id": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "basis": string,"category_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"effective_from": string,"effective_to"?: string | null,"id"?: string,"organisation_id": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "basis"?: string,"category_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"effective_from"?: string,"effective_to"?: string | null,"id"?: string,"organisation_id"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "overhead_rules_category_fkey"
+      columns: ["organisation_id","category_id"]
+isOneToOne: false
+      referencedRelation: "cost_categories"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "overhead_rules_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"owner_changes": {
                   Row: {
                     "approved_by": string | null,"cancel_reason": string | null,"cancelled_by": string | null,"created_at": string,"decided_at": string | null,"id": string,"invite_email": string | null,"kind": Database["public"]['Enums']["owner_change_kind"],"new_role": Database["public"]['Enums']["membership_role"] | null,"organisation_id": string,"owners_at_request": number,"reason": string | null,"rejected_by": string | null,"requested_by": string,"single_owner": boolean,"status": Database["public"]['Enums']["owner_change_status"],"target_membership_id": string | null,"target_user_id": string | null,"updated_at": string
@@ -5548,6 +5574,9 @@ isOneToOne: false
 "orphan_statutory_receipt_objects":
 { Args: { "p_limit"?: number,"p_older_than_minutes"?: number }; Returns: string[]
                            },
+"overhead_basis":
+{ Args: { "p_from": string,"p_organisation_id": string,"p_to": string }; Returns: Json
+                           },
 "pay_rate_earliest_start":
 { Args: { "p_organisation_id": string }; Returns: string
                            },
@@ -5991,6 +6020,9 @@ isOneToOne: false
                            },
 "set_offboarding_policy":
 { Args: { "p_effective_from": string,"p_organisation_id": string,"p_probation_notice_days": number }; Returns: string
+                           },
+"set_overhead_rule":
+{ Args: { "p_basis": string,"p_category_id"?: string,"p_effective_from": string,"p_organisation_id": string }; Returns: Json
                            },
 "set_patrol_schedule":
 { Args: { "p_checkpoint_ids": (string)[],"p_days_of_week": (number)[],"p_effective_from": string,"p_end_time": string,"p_every_minutes": number,"p_grace_minutes": number,"p_organisation_id": string,"p_site_id": string,"p_start_time": string }; Returns: string

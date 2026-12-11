@@ -424,6 +424,18 @@ export const EXTRA_PAGES: readonly {
     href: "/app/settings/offices/[id]/checkpoints/print",
     roles: ["owner", "super_admin", "admin", "ops_manager"],
   },
+  // Slice 7.3: overhead rules (Settings > Overhead) and the shares by site and month. Owner,
+  // super admin and Finance change the rules; admins and ops managers read. Both are Revenue.
+  {
+    href: "/app/settings/overhead",
+    roles: ["owner", "super_admin", "admin", "finance", "ops_manager"],
+    areas: ["settings", "revenue"],
+  },
+  {
+    href: "/app/revenue/overhead",
+    roles: ["owner", "super_admin", "admin", "finance", "ops_manager"],
+    areas: ["revenue"],
+  },
   // Slice 2.3: the company's collection bank account. Finance approves changes to it.
   { href: "/app/settings/bank-account", roles: ["owner", "super_admin", "admin", "finance"] },
   // Slice 6.0: VAT rates, numbering, reminders and the accountant line. Owner, admin and finance

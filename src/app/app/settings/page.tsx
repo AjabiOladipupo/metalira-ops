@@ -69,6 +69,11 @@ const SECTIONS = [
     body: "Public holidays and the working week that leave counts.",
   },
   {
+    href: "/app/settings/overhead",
+    title: "Overhead",
+    body: "How overhead is shared across sites: approved hours, headcount or revenue.",
+  },
+  {
     href: "/app/settings/payroll",
     title: "Payroll rules",
     body: "PAYE bands, reliefs, pension, NHF and levies, as dated versions.",
