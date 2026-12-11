@@ -212,9 +212,7 @@ describe("budgetVersusActual", () => {
     );
     expect(result.rows.map((r) => r.key)).toEqual(["cost:c"]);
     expect(result.rows[0]?.varianceKobo).toBe(60n);
-    expect(result.phases).toEqual([
-      expect.objectContaining({ phaseId: null, budgetKobo: 100n }),
-    ]);
+    expect(result.phases).toEqual([expect.objectContaining({ phaseId: null, budgetKobo: 100n })]);
   });
 
   it("puts phases in the plan's order and lines with no phase last", () => {

@@ -3975,7 +3975,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "projects.save_budget_line",
     description:
-      "Adds a budget line to a project (labour, materials or a cost category, an optional phase, an amount), or changes one as its next version with a reason.",
+      "Adds a project budget line (labour, materials or a cost category), or changes one as its next version.",
     kind: "write",
     audience: "manager",
     ...fromSpec(saveBudgetLineSpec),

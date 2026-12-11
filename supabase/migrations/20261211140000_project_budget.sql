@@ -808,6 +808,13 @@ begin
       'variance_kobo', case when v_costs_seen and v_materials_seen and v_labour_seen
         then (v_budget - v_cost_total - v_materials - v_labour)::text end
     ),
+    -- The company's active cost categories a line may name (names only), for the form.
+    'categories', (
+      select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name, 'kind', c.kind)
+        order by c.name, c.id), '[]'::jsonb)
+      from public.cost_categories c
+      where c.organisation_id = p_organisation_id and c.status = 'active'
+    ),
     'you_run', exists (
       select 1 from public.memberships m
       where m.organisation_id = p_organisation_id and m.user_id = v_uid

@@ -137,7 +137,11 @@ export const saveBudgetLineSchema = z
   })
   .superRefine((v, ctx) => {
     if (v.lineId !== null && v.baseVersion === null) {
-      ctx.addIssue({ code: "custom", path: ["lineId"], message: "Refresh the page and try again." });
+      ctx.addIssue({
+        code: "custom",
+        path: ["lineId"],
+        message: "Refresh the page and try again.",
+      });
     }
     if (v.lineId !== null && v.reason === null) {
       ctx.addIssue({ code: "custom", path: ["reason"], message: "Say why the line changes." });
@@ -251,6 +255,8 @@ export interface ProjectBudgetView {
     labourMinutesWaiting: number;
   };
   totals: { budgetKobo: Kobo; actualKobo: Kobo | null; varianceKobo: Kobo | null };
+  /** The company's active cost categories a line may name (names only). */
+  categories: { id: string; name: string }[];
   youRun: boolean;
 }
 
@@ -327,6 +333,7 @@ export function toProjectBudget(data: unknown): ProjectBudgetView {
       actualKobo: koboOrNull(totals.actual_kobo),
       varianceKobo: koboOrNull(totals.variance_kobo),
     },
+    categories: list(root.categories).map((c) => ({ id: str(c.id), name: str(c.name) })),
     youRun: root.you_run === true,
   };
 }
@@ -347,4 +354,3 @@ export async function loadProjectBudget(
   }
   return toProjectBudget(data);
 }
-
