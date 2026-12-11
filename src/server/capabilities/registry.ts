@@ -6,6 +6,7 @@ import { canSeeArea, hasAnyPack } from "@/lib/access";
 import { lagosToday } from "@/lib/dates";
 import { STOCK_MOVERS } from "@/lib/materials/stock";
 import { COST_READERS } from "@/lib/revenue/costs";
+import { MARGIN_READERS } from "@/lib/revenue/margins";
 import { OVERHEAD_READERS } from "@/lib/revenue/overhead";
 import { PEOPLE_IMPORTERS } from "@/lib/pay-access";
 import { SIGN_IN_NAME_READERS } from "@/lib/payroll/checks";
@@ -73,6 +74,7 @@ import {
   seedCostCategoriesSpec,
   startCostEvidenceSpec,
 } from "@/server/revenue/costs";
+import { loadMargins, marginsForRead, marginsInput, marginsSeen } from "@/server/revenue/margins";
 import {
   loadOverhead,
   overheadForRead,
@@ -3749,6 +3751,33 @@ export const CAPABILITIES: readonly Capability[] = [
     agent: false,
     agentNote:
       "Lira reads margins with the overhead share in slice 7.6 (revenue.margins). Until then no tool.",
+  },
+  // Margins (revenue/margins.ts, slice 7.5; docs/PHASE_7.md "What 7.5 built")
+  {
+    name: "revenue.margins",
+    description:
+      "Revenue, loaded labour, direct costs, materials, overhead share and the three margins by site, client, contract and month, each part only as the role sees it.",
+    kind: "read",
+    audience: "manager",
+    roles: MARGIN_READERS,
+    input: marginsInput,
+    changes: "none",
+    action: null,
+    // No viewer: nothing is seen (fail closed), so every figure is "Not shown".
+    read: async (ctx, input) =>
+      marginsForRead(
+        await loadMargins(
+          ctx.supabase,
+          ctx.organisationId,
+          marginsInput.parse(input),
+          ctx.viewer
+            ? marginsSeen(viewerAccess(ctx.viewer))
+            : { revenue: false, labour: "none", costs: false, materials: false },
+        ),
+      ),
+    agent: false,
+    agentNote:
+      "Lira reads margins, trends and losers in slice 7.6 with the screens' pay rules. Until then the Revenue page only.",
   },
   {
     name: "overhead.set_rule",

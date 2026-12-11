@@ -1,0 +1,574 @@
+import { sumKobo, type Kobo } from "@/lib/money";
+import type { Role } from "@/lib/roles";
+
+import { addMonths, type CostLine, type CostTagKind, type Month } from "./costs";
+import type { LabourBasis, LabourBucketKind } from "./labour";
+import type { OverheadMonth } from "./overhead";
+
+/**
+ * Slice 7.5: margin dashboards (docs/PHASE_7.md "Definitions" and "What 7.5 built"). Pure maths in
+ * kobo: the server reads each source as the signed-in person and turns its rows into parts here;
+ * parts are then summed by site, client, contract or month.
+ *
+ * - **Revenue**: posted regular invoice lines plus the credit note lines on them (stored negative,
+ *   so added), VAT-exclusive, in the month the invoice's period ends (`revenue_lines`).
+ * - **Labour**: 7.0's loaded labour cost lines (Actual or Estimate), or for the operations manager
+ *   only a site's total of 3 or more workers' released pay (`site_labour_totals`).
+ * - **Costs**: 7.1's logged cost lines tagged to a site, contract, client or worker (overhead
+ *   costs are in the overhead pool, never here).
+ * - **Materials**: 7.2's issues to a site less returns from it, at the movement's value. An
+ *   equipment issue that went to costs (`cost_entry_id`) counts once, as that cost; only when the
+ *   cost entry is reversed does the issue count as materials (so a later return nets it).
+ * - **Overhead**: 7.3's share of the month's pool per client site; the part no site took is "not
+ *   by site".
+ *
+ * A part whose amount is null is "Not shown" to the reader: every total and margin it feeds is
+ * then not shown either, never a guess. Labour margin = revenue − labour; contribution margin =
+ * labour margin − costs − materials; true margin = contribution margin − overhead.
+ */
+
+export const MARGIN_MEASURES = ["revenue", "labour", "costs", "materials", "overhead"] as const;
+export type Measure = (typeof MARGIN_MEASURES)[number];
+
+export const MEASURE_LABELS: Record<Measure, string> = {
+  revenue: "Revenue",
+  labour: "Loaded labour",
+  costs: "Direct costs",
+  materials: "Materials issued",
+  overhead: "Overhead share",
+};
+
+export const MARGIN_VIEWS = ["site", "client", "contract", "month"] as const;
+export type MarginView = (typeof MARGIN_VIEWS)[number];
+
+export const MARGIN_VIEW_LABELS: Record<MarginView, string> = {
+  site: "By site",
+  client: "By client",
+  contract: "By contract",
+  month: "By month",
+};
+
+/** The row key for parts that have no site, client or contract ("Not by site" and so on). */
+export const NONE = "none";
+
+/** Who opens /app/revenue (the database's `overhead_reader_packs`). */
+export const MARGIN_READERS = [
+  "owner",
+  "super_admin",
+  "admin",
+  "finance",
+  "ops_manager",
+] as const satisfies readonly Role[];
+
+/** Owner question 6 (default): the fewest workers whose pay an ops manager sees as one total. */
+export const MIN_WORKERS_IN_TOTAL = 3;
+
+/** What a part is, for the lines behind a figure. */
+export type PartRef =
+  | {
+      kind: "revenue";
+      key: string;
+      source: "invoice" | "credit_note";
+      invoiceId: string;
+      invoiceNumber: string | null;
+      creditNoteNumber: string | null;
+      description: string;
+    }
+  | {
+      kind: "labour";
+      key: string;
+      workerId: string;
+      bucket: LabourBucketKind;
+      minutes: number;
+      periodStart: string;
+    }
+  | {
+      kind: "labour_total";
+      key: string;
+      bucket: LabourBucketKind;
+      /** Why the total is not shown: fewer than 3 workers, or a day still an estimate. */
+      reason: "few_workers" | "estimate" | null;
+    }
+  | { kind: "labour_hidden"; key: string }
+  | {
+      kind: "cost";
+      key: string;
+      entryId: string;
+      originalId: string;
+      categoryId: string;
+      tagKind: CostTagKind;
+      tagId: string | null;
+    }
+  | {
+      kind: "materials";
+      key: string;
+      movementId: string;
+      movementKind: "issue" | "return";
+      itemId: string;
+      storeId: string;
+      qtyMilli: bigint;
+      date: string;
+    }
+  | {
+      kind: "overhead";
+      key: string;
+      /** False for the part of the pool no site took that month. */
+      shared: boolean;
+      reason: "basis_hidden" | "office_pay_hidden" | null;
+    };
+
+export interface MarginPart {
+  month: Month;
+  measure: Measure;
+  siteId: string | null;
+  contractId: string | null;
+  clientId: string | null;
+  /** Null: not shown to the reader. */
+  amountKobo: Kobo | null;
+  /** True when the amount is an estimate (labour not yet paid by a released run). */
+  estimate: boolean;
+  ref: PartRef;
+}
+
+// ---------------------------------------------------------------------------
+// Sources to parts
+// ---------------------------------------------------------------------------
+
+export interface RevenueLineInput {
+  lineKey: string;
+  month: Month;
+  source: "invoice" | "credit_note";
+  invoiceId: string;
+  invoiceNumber: string | null;
+  creditNoteNumber: string | null;
+  clientId: string;
+  contractId: string;
+  siteId: string | null;
+  description: string;
+  /** Before VAT; negative for a credit note line. */
+  amountKobo: Kobo;
+}
+
+export function revenueParts(lines: readonly RevenueLineInput[]): MarginPart[] {
+  return lines.map((l) => ({
+    month: l.month,
+    measure: "revenue",
+    siteId: l.siteId,
+    contractId: l.contractId,
+    clientId: l.clientId,
+    amountKobo: l.amountKobo,
+    estimate: false,
+    ref: {
+      kind: "revenue",
+      key: l.lineKey,
+      source: l.source,
+      invoiceId: l.invoiceId,
+      invoiceNumber: l.invoiceNumber,
+      creditNoteNumber: l.creditNoteNumber,
+      description: l.description,
+    },
+  }));
+}
+
+export interface LabourLineInput {
+  workerId: string;
+  month: Month;
+  bucket: LabourBucketKind;
+  siteId: string | null;
+  contractId: string | null;
+  periodStart: string;
+  approvedMinutes: number;
+  costKobo: Kobo;
+  basis: LabourBasis;
+  /** The released run, for actual lines. */
+  runId: string | null;
+}
+
+/**
+ * Loaded labour by worker (owner, super admin, Finance). Office labour is overhead (owner
+ * question 7): it feeds the overhead pool, never a site's labour, so it is left out here.
+ */
+export function labourParts(lines: readonly LabourLineInput[]): MarginPart[] {
+  return lines
+    .filter((l) => l.bucket !== "office")
+    .map((l) => ({
+      month: l.month,
+      measure: "labour" as const,
+      siteId: l.bucket === "site" ? l.siteId : null,
+      contractId: l.bucket === "site" ? l.contractId : null,
+      clientId: null,
+      amountKobo: l.costKobo,
+      estimate: l.basis === "estimate",
+      ref: {
+        kind: "labour" as const,
+        key: `l|${l.basis}|${l.runId ?? ""}|${l.periodStart}|${l.workerId}|${l.month}|${l.bucket}|${l.siteId ?? ""}|${l.contractId ?? ""}`,
+        workerId: l.workerId,
+        bucket: l.bucket,
+        minutes: l.approvedMinutes,
+        periodStart: l.periodStart,
+      },
+    }));
+}
+
+export interface LabourTotalInput {
+  month: Month;
+  bucket: LabourBucketKind;
+  siteId: string | null;
+  /** Null when not shown (fewer than 3 workers, or an estimate). */
+  costKobo: Kobo | null;
+  reason: "few_workers" | "estimate" | null;
+}
+
+/** The operations manager's labour: totals per site of 3 or more workers, office left out. */
+export function labourTotalParts(rows: readonly LabourTotalInput[]): MarginPart[] {
+  return rows
+    .filter((r) => r.bucket !== "office")
+    .map((r) => ({
+      month: r.month,
+      measure: "labour" as const,
+      siteId: r.bucket === "site" ? r.siteId : null,
+      contractId: null,
+      clientId: null,
+      amountKobo: r.costKobo,
+      estimate: false,
+      ref: {
+        kind: "labour_total" as const,
+        key: `t|${r.month}|${r.bucket}|${r.siteId ?? ""}`,
+        bucket: r.bucket,
+        reason: r.reason,
+      },
+    }));
+}
+
+/** One hidden labour part a month, for a reader who sees no labour at all (admin). */
+export function hiddenLabourParts(months: readonly Month[]): MarginPart[] {
+  return months.map((month) => ({
+    month,
+    measure: "labour",
+    siteId: null,
+    contractId: null,
+    clientId: null,
+    amountKobo: null,
+    estimate: false,
+    ref: { kind: "labour_hidden", key: `h|${month}` },
+  }));
+}
+
+/** Logged costs that aren't overhead, by what they are tagged to. */
+export function costParts(lines: readonly CostLine[]): MarginPart[] {
+  return lines
+    .filter((l) => l.tagKind !== "overhead")
+    .map((l) => ({
+      month: l.month,
+      measure: "costs" as const,
+      siteId: l.tagKind === "site" ? l.tagId : null,
+      contractId: l.tagKind === "contract" ? l.tagId : null,
+      clientId: l.tagKind === "client" ? l.tagId : null,
+      amountKobo: l.amountKobo,
+      estimate: false,
+      ref: {
+        kind: "cost" as const,
+        key: `c|${l.entryId}|${l.month}`,
+        entryId: l.entryId,
+        originalId: l.originalId,
+        categoryId: l.categoryId,
+        tagKind: l.tagKind,
+        tagId: l.tagId,
+      },
+    }));
+}
+
+export interface MaterialMovementInput {
+  id: string;
+  kind: "issue" | "return";
+  storeId: string;
+  itemId: string;
+  siteId: string;
+  /** YYYY-MM-DD. */
+  date: string;
+  /** Signed as the ledger: an issue negative, a return positive. */
+  qtyMilli: bigint;
+  /** Signed as the ledger: an issue negative, a return positive. */
+  valueKobo: Kobo;
+  /** The spread cost an equipment issue went to (7.2), if any. */
+  costEntryId: string | null;
+}
+
+/**
+ * Materials issued to a site less returned from it: the ledger's value with its sign turned (an
+ * issue of ₦500 is ₦500 of materials; a return of ₦100 takes ₦100 off). An issue that went to
+ * costs counts there, once; it counts here only when its cost entry is reversed.
+ */
+export function materialParts(
+  movements: readonly MaterialMovementInput[],
+  reversedCostEntryIds: ReadonlySet<string>,
+): MarginPart[] {
+  return movements
+    .filter((m) => m.costEntryId === null || reversedCostEntryIds.has(m.costEntryId))
+    .map((m) => ({
+      month: `${m.date.slice(0, 7)}-01`,
+      measure: "materials" as const,
+      siteId: m.siteId,
+      contractId: null,
+      clientId: null,
+      amountKobo: -m.valueKobo,
+      estimate: false,
+      ref: {
+        kind: "materials" as const,
+        key: `m|${m.id}`,
+        movementId: m.id,
+        movementKind: m.kind,
+        itemId: m.itemId,
+        storeId: m.storeId,
+        qtyMilli: m.qtyMilli,
+        date: m.date,
+      },
+    }));
+}
+
+/**
+ * Overhead shares per client site, and the part no site took ("not by site"). `estimateMonths`:
+ * months whose pool holds estimated office pay. `officeHiddenMonths`: months whose office pay the
+ * reader can't see, so every share that month is not shown (never a share of part of the pool).
+ */
+export function overheadParts(
+  months: readonly OverheadMonth[],
+  estimateMonths: ReadonlySet<Month>,
+  officeHiddenMonths: ReadonlySet<Month>,
+): MarginPart[] {
+  const parts: MarginPart[] = [];
+  for (const m of months) {
+    const officeHidden = officeHiddenMonths.has(m.month);
+    const estimate = estimateMonths.has(m.month);
+    for (const s of m.sites) {
+      const hidden = officeHidden || s.amountKobo === null;
+      parts.push({
+        month: m.month,
+        measure: "overhead",
+        siteId: s.siteId,
+        contractId: null,
+        clientId: null,
+        amountKobo: hidden ? null : s.amountKobo,
+        estimate,
+        ref: {
+          kind: "overhead",
+          key: `o|${m.month}|${s.siteId}`,
+          shared: true,
+          reason: officeHidden ? "office_pay_hidden" : hidden ? "basis_hidden" : null,
+        },
+      });
+    }
+    // What no site took, plus what is shared on a basis the reader can't see when no site row
+    // came back for it: kept apart so the company's totals still add up.
+    const notByKobo = m.unallocatedKobo + (m.sites.length === 0 ? m.notShownKobo : 0n);
+    const notByHidden = officeHidden || (m.sites.length === 0 && m.notShownKobo !== 0n);
+    if (notByKobo !== 0n || notByHidden) {
+      parts.push({
+        month: m.month,
+        measure: "overhead",
+        siteId: null,
+        contractId: null,
+        clientId: null,
+        amountKobo: notByHidden ? null : notByKobo,
+        estimate,
+        ref: {
+          kind: "overhead",
+          key: `o|${m.month}|`,
+          shared: false,
+          reason: officeHidden ? "office_pay_hidden" : notByHidden ? "basis_hidden" : null,
+        },
+      });
+    }
+  }
+  return parts;
+}
+
+// ---------------------------------------------------------------------------
+// Contract and client of each part
+// ---------------------------------------------------------------------------
+
+export interface DimensionMaps {
+  siteClient: ReadonlyMap<string, string | null>;
+  contractClient: ReadonlyMap<string, string>;
+}
+
+/**
+ * Fills each part's contract and client:
+ * - a part at a site with no contract of its own (site costs, materials, overhead share, labour
+ *   with no approved Work Unit, an ops manager's site total) takes the site's contract when the
+ *   site served exactly one contract that month (by the revenue and labour lines the reader
+ *   sees); otherwise it stays "not by contract";
+ * - the client is the part's own, else its contract's, else its site's.
+ */
+export function assignDimensions(parts: readonly MarginPart[], maps: DimensionMaps): MarginPart[] {
+  const contractsAt = new Map<string, Set<string>>();
+  for (const p of parts) {
+    if ((p.measure !== "revenue" && p.measure !== "labour") || !p.siteId || !p.contractId) continue;
+    const key = `${p.month}|${p.siteId}`;
+    const set = contractsAt.get(key) ?? new Set<string>();
+    set.add(p.contractId);
+    contractsAt.set(key, set);
+  }
+  return parts.map((p) => {
+    let contractId = p.contractId;
+    if (contractId === null && p.siteId !== null) {
+      const set = contractsAt.get(`${p.month}|${p.siteId}`);
+      if (set && set.size === 1) contractId = [...set][0] ?? null;
+    }
+    const clientId =
+      p.clientId ??
+      (contractId !== null ? (maps.contractClient.get(contractId) ?? null) : null) ??
+      (p.siteId !== null ? (maps.siteClient.get(p.siteId) ?? null) : null);
+    return { ...p, contractId, clientId };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Sums and margins
+// ---------------------------------------------------------------------------
+
+export interface Figure {
+  /** Null: not shown (some part of it, or the whole source, is hidden from the reader). */
+  kobo: Kobo | null;
+  /** True when any part is an estimate. */
+  estimate: boolean;
+  /** How many lines are behind it. */
+  lines: number;
+}
+
+export interface MarginRow {
+  key: string;
+  figures: Record<Measure, Figure>;
+  labourMargin: Figure;
+  contributionMargin: Figure;
+  trueMargin: Figure;
+}
+
+export function keyOf(part: MarginPart, view: MarginView): string {
+  switch (view) {
+    case "site":
+      return part.siteId ?? NONE;
+    case "client":
+      return part.clientId ?? NONE;
+    case "contract":
+      return part.contractId ?? NONE;
+    case "month":
+      return part.month;
+  }
+}
+
+function figureOf(parts: readonly MarginPart[], hidden: boolean): Figure {
+  const estimate = parts.some((p) => p.estimate);
+  if (hidden || parts.some((p) => p.amountKobo === null)) {
+    return { kobo: null, estimate, lines: parts.length };
+  }
+  return {
+    kobo: sumKobo(parts.map((p) => p.amountKobo ?? 0n)),
+    estimate,
+    lines: parts.length,
+  };
+}
+
+function minus(a: Figure, ...bs: Figure[]): Figure {
+  const estimate = a.estimate || bs.some((b) => b.estimate);
+  if (a.kobo === null || bs.some((b) => b.kobo === null)) return { kobo: null, estimate, lines: 0 };
+  return {
+    kobo: bs.reduce((acc, b) => acc - (b.kobo ?? 0n), a.kobo),
+    estimate,
+    lines: 0,
+  };
+}
+
+/** The figures and the three margins of a set of parts. */
+export function marginRow(
+  key: string,
+  parts: readonly MarginPart[],
+  hidden: ReadonlySet<Measure> = new Set(),
+): MarginRow {
+  const figures = Object.fromEntries(
+    MARGIN_MEASURES.map((m) => [
+      m,
+      figureOf(
+        parts.filter((p) => p.measure === m),
+        hidden.has(m),
+      ),
+    ]),
+  ) as Record<Measure, Figure>;
+  const labourMargin = minus(figures.revenue, figures.labour);
+  const contributionMargin = minus(labourMargin, figures.costs, figures.materials);
+  const trueMargin = minus(contributionMargin, figures.overhead);
+  return { key, figures, labourMargin, contributionMargin, trueMargin };
+}
+
+/**
+ * One row per key of `view` (sites, clients, contracts or months) with its figures and margins,
+ * ordered by key ("none" last); `hidden` lists measures the reader can't see at all.
+ */
+export function summarise(
+  parts: readonly MarginPart[],
+  view: MarginView,
+  hidden: ReadonlySet<Measure> = new Set(),
+): MarginRow[] {
+  const groups = new Map<string, MarginPart[]>();
+  for (const p of parts) {
+    const key = keyOf(p, view);
+    const list = groups.get(key);
+    if (list) list.push(p);
+    else groups.set(key, [p]);
+  }
+  return [...groups.entries()]
+    .sort(([a], [b]) => (a === NONE ? 1 : b === NONE ? -1 : a < b ? -1 : a > b ? 1 : 0))
+    .map(([key, list]) => marginRow(key, list, hidden));
+}
+
+/** The parts behind one row of a view in one month (or every month for the month view). */
+export function partsFor(
+  parts: readonly MarginPart[],
+  view: MarginView,
+  key: string,
+  month: Month | null,
+): MarginPart[] {
+  return parts.filter((p) => keyOf(p, view) === key && (month === null || p.month === month));
+}
+
+/** A site's P&L for a month: posted invoices − labour − logged costs − materials − overhead. */
+export interface SitePnl {
+  siteId: string;
+  month: Month;
+  revenueKobo: Kobo | null;
+  labourKobo: Kobo | null;
+  costsKobo: Kobo | null;
+  materialsKobo: Kobo | null;
+  overheadKobo: Kobo | null;
+  labourMarginKobo: Kobo | null;
+  contributionMarginKobo: Kobo | null;
+  trueMarginKobo: Kobo | null;
+  estimate: boolean;
+}
+
+export function sitePnl(
+  parts: readonly MarginPart[],
+  siteId: string,
+  month: Month,
+  hidden: ReadonlySet<Measure> = new Set(),
+): SitePnl {
+  const row = marginRow(siteId, partsFor(parts, "site", siteId, month), hidden);
+  return {
+    siteId,
+    month,
+    revenueKobo: row.figures.revenue.kobo,
+    labourKobo: row.figures.labour.kobo,
+    costsKobo: row.figures.costs.kobo,
+    materialsKobo: row.figures.materials.kobo,
+    overheadKobo: row.figures.overhead.kobo,
+    labourMarginKobo: row.labourMargin.kobo,
+    contributionMarginKobo: row.contributionMargin.kobo,
+    trueMarginKobo: row.trueMargin.kobo,
+    estimate: row.trueMargin.estimate,
+  };
+}
+
+/** The months of the 6-month trend ending with `month`, oldest first. */
+export function trendMonths(month: Month): Month[] {
+  return Array.from({ length: 6 }, (_, i) => addMonths(month, i - 5));
+}

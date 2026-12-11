@@ -130,6 +130,8 @@ describe("nav by role", () => {
       "Projects",
       "Unbilled work",
       "Invoices",
+      // Slice 7.5: margins, labour only as a site's total of 3 or more workers.
+      "Revenue",
       // Slice 7.1: the operations manager logs costs (owner question 1, default).
       "Costs",
       // Slice 7.2: the operations manager runs the stores (owner question 5, default).
