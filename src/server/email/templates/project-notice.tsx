@@ -24,6 +24,7 @@ export type ProjectNoticeEmailProps = {
   appUrl: string;
 };
 
+/** The subject names the project only, never the KPI (review L2). */
 export function projectNoticeSubject(kind: ProjectNoticeKind, project: string): string {
   switch (kind) {
     case "scope_raised":

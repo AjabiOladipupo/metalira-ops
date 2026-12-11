@@ -31,6 +31,7 @@ import {
 import { toNoticeFacts } from "@/server/projects/notices";
 import type { Database } from "@/types/db";
 
+import { namePaidDay, withPayrollTriggersOff } from "./helpers/paid-days";
 import { releasedRun } from "./helpers/payout-matches";
 import {
   adminClient,
@@ -49,6 +50,7 @@ type Role = Database["public"]["Enums"]["membership_role"];
 const DENIED = "42501";
 const OCT = { start: "2026-09-20", end: "2026-10-19" };
 const AS_OF = "2026-10-01";
+void AS_OF;
 
 let admin: Client;
 let db: pg.Client;
@@ -70,6 +72,9 @@ let elsewhere = "";
 let site = "";
 let slips: LabourSlip[] = [];
 const slipOf = new Map<string, bigint>();
+const payslipOf = new Map<string, string>();
+let runId = "";
+let workerIds: string[] = [];
 
 async function addMember(user: TestUser, role: Role, orgId = owner.orgId) {
   const { error } = await insertMembership(admin, {
@@ -139,11 +144,12 @@ const newProject = async (name: string, status: "active" | "cancelled" = "active
     })
   ).id;
 
-const read = (user: TestUser, projectId: string, orgId = owner.orgId) =>
+/** This month by default (review H1: the total labour view is this month only). */
+const read = (user: TestUser, projectId: string, orgId = owner.orgId, asOf?: string) =>
   user.client.rpc("project_budget", {
     p_organisation_id: orgId,
     p_project_id: projectId,
-    p_as_of: AS_OF,
+    ...(asOf ? { p_as_of: asOf } : {}),
   });
 
 const save = (
@@ -175,17 +181,28 @@ const decide = (
   });
 
 /** Approved days for one worker in the released October period, each with a tagged Work Unit. */
+/**
+ * Approved, tagged days; with `paidBy`, each is named by a standing source of that payslip (the
+ * days a payslip paid, review M1), as the payroll engine records them.
+ */
 async function addDays(
   workerId: string,
   days: { date: string; minutes: number; project: string }[],
+  paidBy?: { payslipId: string; runId: string },
 ) {
   await asReplica(async () => {
-    const timesheetId = randomUUID();
+    // One timesheet a worker and period: reused when days are added later.
     await db.query(
       `insert into public.timesheets (id, organisation_id, worker_id, period_start, period_end)
-       values ($1, $2, $3, $4, $5)`,
-      [timesheetId, owner.orgId, workerId, OCT.start, OCT.end],
+       values ($1, $2, $3, $4, $5) on conflict do nothing`,
+      [randomUUID(), owner.orgId, workerId, OCT.start, OCT.end],
     );
+    const { rows: sheet } = await db.query<{ id: string }>(
+      `select id::text from public.timesheets
+       where organisation_id = $1 and worker_id = $2 and period_start = $3`,
+      [owner.orgId, workerId, OCT.start],
+    );
+    const timesheetId = sheet[0]!.id;
     for (const d of days) {
       const lineId = randomUUID();
       await db.query(
@@ -219,6 +236,16 @@ async function addDays(
           d.project,
         ],
       );
+      if (paidBy) {
+        await namePaidDay(db, {
+          organisationId: owner.orgId,
+          payslipId: paidBy.payslipId,
+          runId: paidBy.runId,
+          workerId,
+          lineId,
+          date: d.date,
+        });
+      }
     }
   });
 }
@@ -266,11 +293,16 @@ beforeAll(async () => {
   // worker's, one by two workers only.
   const run = await releasedRun(admin, owner, finance, { count: 3 });
   const [a, b, c] = run.workers.map((w) => w.workerId) as [string, string, string];
-  const paid = await db.query<{ w: string; cost: string }>(
-    "select worker_id::text as w, employer_cost_kobo::text as cost from public.payslips where run_id = $1",
+  runId = run.runId;
+  const paid = await db.query<{ w: string; cost: string; id: string }>(
+    "select worker_id::text as w, employer_cost_kobo::text as cost, id::text from public.payslips where run_id = $1",
     [run.runId],
   );
-  for (const r of paid.rows) slipOf.set(r.w, BigInt(r.cost));
+  for (const r of paid.rows) {
+    slipOf.set(r.w, BigInt(r.cost));
+    payslipOf.set(r.w, r.id);
+  }
+  workerIds = [a, b, c];
   site = randomUUID();
   await asReplica(async () => {
     await db.query(
@@ -298,7 +330,9 @@ beforeAll(async () => {
       { date: "2026-10-04", minutes: 895, project: elsewhere },
     ],
   };
-  for (const [w, days] of Object.entries(plan)) await addDays(w, days);
+  for (const [w, days] of Object.entries(plan)) {
+    await addDays(w, days, { payslipId: payslipOf.get(w)!, runId: run.runId });
+  }
   slips = Object.entries(plan).map(([w, days]) => {
     const byProject = new Map<string, bigint>();
     for (const d of days)
@@ -441,6 +475,74 @@ describe("budget approval: a second person", () => {
     view = toProjectBudget((await read(owner, budgetProject)).data);
     expect(view.lines).toEqual([]);
     expect(view.totals.budgetKobo).toBe(0n);
+  });
+
+  it("leaves a line open after a rejected removal, and removes it only once approved (M3)", async () => {
+    const project = await newProject("Removal check");
+    const added = await save(ops, project, {
+      p_category: "materials",
+      p_description: "Tiles",
+      p_amount_kobo: "300000",
+    });
+    const line = (added.data as { line_id: string; id: string }).line_id;
+    expect(
+      (await decide(finance, project, (added.data as { id: string }).id, "approved")).error,
+    ).toBeNull();
+    const removeLine = (base: number, reason = "Client buys the tiles") =>
+      ops.client.rpc("remove_project_budget_line", {
+        p_organisation_id: owner.orgId,
+        p_project_id: project,
+        p_line_id: line,
+        p_base_version: base,
+        p_reason: reason,
+      });
+    const removal = await removeLine(1);
+    expect(removal.error).toBeNull();
+    // A removal waiting: a second one is refused, and the line still counts.
+    expect((await removeLine(2)).error?.code).toBe("MLBG5");
+    expect(
+      (await decide(owner, project, (removal.data as { id: string }).id, "rejected", "We buy them"))
+        .error,
+    ).toBeNull();
+
+    // Rejected: the line can still be changed (from the latest version) and removed again.
+    const changed = await save(ops, project, {
+      p_category: "materials",
+      p_description: "Tiles",
+      p_amount_kobo: "350000",
+      p_line_id: line,
+      p_base_version: 2,
+      p_reason: "Dearer tiles",
+    });
+    expect(changed.error).toBeNull();
+    expect((changed.data as { version: number }).version).toBe(3);
+    let view = toProjectBudget((await read(owner, project)).data);
+    expect(view.lines.map((l) => [l.version, l.amountKobo])).toEqual([[1, 300000n]]);
+    expect(view.waiting.map((w) => [w.version, w.removed])).toEqual([[3, false]]);
+
+    const again = await removeLine(3, "Client buys them after all");
+    expect(again.error).toBeNull();
+    const removalTwo = again.data as { id: string };
+    view = toProjectBudget((await read(owner, project)).data);
+    expect(view.waiting[0]).toMatchObject({ version: 4, removed: true, amountKobo: 350000n });
+    expect(view.totals.budgetKobo).toBe(300000n);
+    expect((await decide(finance, project, removalTwo.id, "approved")).error).toBeNull();
+    view = toProjectBudget((await read(owner, project)).data);
+    expect(view.lines).toEqual([]);
+    // Removed once approved: no change or removal after that.
+    expect(
+      (
+        await save(ops, project, {
+          p_category: "materials",
+          p_description: "Tiles",
+          p_amount_kobo: "1",
+          p_line_id: line,
+          p_base_version: 4,
+          p_reason: "Back again",
+        })
+      ).error?.code,
+    ).toBe("MLBG5");
+    expect((await removeLine(4)).error?.code).toBe("MLBG5");
   });
 
   it("has no solo path: a company with one approver sees that a second person is needed", async () => {
@@ -596,6 +698,77 @@ describe("who sees project labour (owner answer 3)", () => {
   });
 });
 
+describe("review fixes to project labour (M1, H1)", () => {
+  it("never re-divides a released payslip when a late day is approved after it (M1)", async () => {
+    const before = toProjectBudget((await read(owner, spread)).data);
+    const [, b] = workerIds as [string, string, string];
+    // A late day in the released period, approved after the release: no payslip paid it.
+    await addDays(b!, [{ date: "2026-10-05", minutes: 600, project: spread }]);
+    const after = toProjectBudget((await read(owner, spread)).data);
+    expect(after.actual.labourKobo).toBe(before.actual.labourKobo);
+    expect(after.actual.labourKobo).toBe(sharesOf(spread).reduce((x, y) => x + y, 0n));
+    // It waits for the run that pays it as arrears.
+    expect(after.actual.labourMinutesWaiting).toBe(before.actual.labourMinutesWaiting + 600);
+    // Every other project's split is unchanged too.
+    for (const project of [dominated, pair]) {
+      expect(toProjectBudget((await read(owner, project)).data).actual.labourKobo).toBe(
+        sharesOf(project).reduce((x, y) => x + y, 0n),
+      );
+    }
+  });
+
+  it("checks the rule on every run, so a one-worker run can't be read by difference (H1)", async () => {
+    const [a] = workerIds as [string];
+    const monthOne = toProjectBudget((await read(ops, spread)).data);
+    const evenTotal = sharesOf(spread).reduce((x, y) => x + y, 0n);
+    expect(monthOne.actual.labourKobo).toBe(evenTotal);
+
+    // Month 2: a released regular run paying worker A alone, with one day on the project.
+    const nextRun = randomUUID();
+    const nextSlip = randomUUID();
+    await asReplica(() =>
+      withPayrollTriggersOff(db, async () => {
+        await db.query(
+          `insert into public.payroll_runs
+         select (jsonb_populate_record(null::public.payroll_runs, to_jsonb(r) || jsonb_build_object(
+           'id', $2::uuid, 'period_start', '2026-10-20', 'period_end', '2026-11-19'))).*
+         from public.payroll_runs r where r.id = $1`,
+          [runId, nextRun],
+        );
+        await db.query(
+          `insert into public.payslips
+         select (jsonb_populate_record(null::public.payslips, to_jsonb(p) || jsonb_build_object(
+           'id', $2::uuid, 'run_id', $3::uuid))).*
+         from public.payslips p where p.run_id = $1 and p.worker_id = $4`,
+          [runId, nextSlip, nextRun, a],
+        );
+      }),
+    );
+    await addDays(a, [{ date: "2026-10-25", minutes: 480, project: spread }], {
+      payslipId: nextSlip,
+      runId: nextRun,
+    });
+    const shareTwo = slipOf.get(a)!; // the whole slip: its only paid day is on the project
+
+    const full = toProjectBudget((await read(owner, spread)).data);
+    expect(full.actual.labourKobo).toBe(evenTotal + shareTwo);
+    for (const user of [ops, projectsUser]) {
+      const total = toProjectBudget((await read(user, spread)).data);
+      // Month 2's run alone breaks the rule, so it is left out and the total says so.
+      expect(total.actual.labourKobo).toBe(evenTotal);
+      expect(total.actual.labourKobo).not.toBe(evenTotal + shareTwo);
+      expect(total.labourPartial).toBe(true);
+      // A past month isn't shown to the total view at all.
+      const past = toProjectBudget((await read(user, spread, owner.orgId, "2026-10-01")).data);
+      expect(past.actual.labourKobo).toBeNull();
+      expect(past.labourReason).toBe("past_month");
+      expect(past.actual.costsKobo === null || typeof past.actual.costsKobo === "bigint").toBe(
+        true,
+      );
+    }
+  });
+});
+
 describe("notices", () => {
   let project = "";
   let changeId = "";
@@ -718,17 +891,67 @@ describe("notices", () => {
     });
     expect(await notice(fixed)).toBeNull();
 
-    // The email claim is once a record, inside the shared caps.
-    const claim = () =>
-      admin.rpc("claim_manager_email", {
+    // Review M2: project notices have their own claim and cap; the shared claim refuses them.
+    const shared = await admin.rpc("claim_manager_email", {
+      p_organisation_id: owner.orgId,
+      p_kind: "project_kpi_red",
+      p_ref_id: red,
+      p_recipients: 2,
+      p_org_cap: 30,
+      p_global_cap: 80,
+    });
+    expect(shared.error?.code).toBe("22023");
+    const claim = (kind: string, ref: string, recipients = 2) =>
+      admin.rpc("claim_project_notice_email", {
         p_organisation_id: owner.orgId,
-        p_kind: "project_kpi_red",
-        p_ref_id: red,
-        p_recipients: 2,
-        p_org_cap: 30,
-        p_global_cap: 80,
+        p_kind: kind,
+        p_ref_id: ref,
+        p_recipients: recipients,
       });
-    expect((await claim()).data).toBe(true);
-    expect((await claim()).data).toBe(false);
+    expect((await claim("project_kpi_red", red)).data).toBe(true);
+    expect((await claim("project_kpi_red", red)).data).toBe(false);
+    // One off-track notice a KPI a day: the next red reading of the same KPI isn't emailed.
+    expect((await claim("project_kpi_red", again)).data).toBe(false);
+    // Another company's record is never claimed.
+    expect(
+      (
+        await admin.rpc("claim_project_notice_email", {
+          p_organisation_id: solo.orgId,
+          p_kind: "project_scope_raised",
+          p_ref_id: changeId,
+          p_recipients: 1,
+        })
+      ).data,
+    ).toBe(false);
+    // 10 emails a company a day: 2 so far, then 5 and 3 fit, and one more doesn't.
+    expect((await claim("project_scope_raised", changeId, 5)).data).toBe(true);
+    const { rows: decision } = await db.query<{ id: string }>(
+      "select id::text from public.project_scope_decisions where change_id = $1",
+      [changeId],
+    );
+    expect((await claim("project_scope_decided", decision[0]!.id, 3)).data).toBe(true);
+    const { rows: kpi2 } = await db.query<{ id: string }>(
+      `insert into public.project_kpis (organisation_id, project_id, name, unit, direction,
+         target_milli, created_by)
+       values ($1, $2, 'Doors hung', 'doors', 'higher', 10000, $3) returning id::text`,
+      [owner.orgId, project, ops.id],
+    );
+    const { rows: m2 } = await db.query<{ id: string }>(
+      `insert into public.project_kpi_measurements (organisation_id, project_id, kpi_id,
+         measured_on, value_milli, direction, target_milli, status, recorded_by)
+       values ($1, $2, $3, '2026-12-01', 1000, 'higher', 10000, 'red', $4) returning id::text`,
+      [owner.orgId, project, kpi2[0]!.id, ops.id],
+    );
+    expect((await claim("project_kpi_red", m2[0]!.id, 1)).data).toBe(false);
+    // The shared caps don't count them: a shared claim with a company cap of 1 still goes.
+    const sharedStill = await admin.rpc("claim_manager_email", {
+      p_organisation_id: owner.orgId,
+      p_kind: "project_task_overdue",
+      p_ref_id: randomUUID(),
+      p_recipients: 1,
+      p_org_cap: 1,
+      p_global_cap: 1000,
+    });
+    expect(sharedStill.data).toBe(true);
   });
 });

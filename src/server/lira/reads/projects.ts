@@ -567,6 +567,12 @@ export async function projectsBudgetRead(
     labourHoursNotYetPaid: hours(budget.actual.labourMinutesWaiting),
     ...(hidden.length > 0 ? { notShown: hidden } : {}),
     // Slice 8.8: labour shown to this role only as a total of 3 or more people, none above half.
+    ...(budget.labourReason === "past_month"
+      ? {
+          labourNote:
+            "Labour is shown to your role only as this month's total; an earlier month's is Not shown.",
+        }
+      : {}),
     ...(budget.labourReason === "few_workers" || budget.labourReason === "dominant"
       ? {
           labourNote:
@@ -576,7 +582,7 @@ export async function projectsBudgetRead(
     ...(budget.labourPartial
       ? {
           labourPartNote:
-            "Some correction pay is left out of labour so one person's pay can't be worked out.",
+            "Some pay runs are left out of labour so one person's pay can't be worked out.",
         }
       : {}),
     // Slice 8.8: versions waiting for a second person's approval count nowhere yet.

@@ -798,7 +798,8 @@ yet merged or in production):
 
 - Approving a late pending day in a released period (decision 10 arrears) gives it a Work Unit inside a released
   payslip's period, and 8.4's split then re-divides that payslip over the new minutes, so released labour can still
-  shift between projects. Later fix: the split counts only days decided before the run's release.
+  shift between projects. **Fixed in 8.8 (review M1):** each payslip is split only over the days it paid (its standing
+  `timesheet_line` sources), so a late day waits for the run that pays it as arrears and an old split never moves.
 - A "don't bill again" stop can't be undone (insert-only); a reversal row can come later if the owner wants one.
 
 **Claude defaults under the owner's delegation, 11 Dec 2026** (for the owner to confirm or change):
@@ -969,6 +970,55 @@ updated; `tests/e2e/project-budget.spec.ts` adds the waiting line, the solo mess
 10. At most 5 people a notice; past the shared caps nothing is sent and the project page still shows it.
 11. Lira's scope change card takes lines to add or take out (not whole parts) and refuses a done or cancelled project
     as the plan card does; the person who confirms it isn't emailed about their own request.
+
+### Review fixes (11 Dec 2026)
+
+Combined money and security review of PR #201: 1 High, 3 Medium, 3 Low. All fixed in the same migration,
+`20261211170000_phase_8_followups.sql` (not yet merged or in production).
+
+- **H1, the total labour view could be read by difference.** Only the running total was checked, and the month read was
+  free, so two readings (around a month or a release) could give one worker's pay. Now every run, whatever its kind,
+  counts only when that run alone meets 7.5's rule (3 or more of its workers with a part above ₦0, none above half); a
+  run that doesn't is left out and the total is marked partial ("Some pay runs are left out…"). The total view is
+  worked out for this month only: an earlier month is "Not shown" to it (`labour_reason` `past_month`). The full view
+  (owner, super admin, Finance with Payroll shown) is unchanged. RLS test: a month-two run paying one worker is left
+  out, so the total doesn't move by that worker's share, and a past month shows nothing.
+- **M1, a late day re-divided a released payslip.** Each released payslip is now split only over the days it paid (its
+  standing `timesheet_line` sources, as the payroll engine records them), never over days approved after the release;
+  a day waits until a released payslip names it. This also fixes the 8.7 follow-up. RLS test: approving a late day in a
+  released period leaves every project's split as it was and adds its minutes to "not yet paid". Tests that add days
+  after a release name them as the payslip's sources (`tests/rls/helpers/paid-days.ts`); the 8.7 sign-off test now
+  shows the day waiting until the payslip pays it.
+- **M2, project notices shared the company's manager email cap.** They now have their own claim,
+  `claim_project_notice_email` (secret key only): at most 10 emails a company in any 24 hours across the three kinds,
+  at most one off-track notice a KPI a day, and only for the company's own record. `emails_sent_24h` leaves them out
+  and the shared `claim_manager_email` refuses their kinds (both restated keeping every line), so payslip, leave and
+  owner security emails are never crowded out. RLS test.
+- **M3, a rejected removal froze a budget line.** `save_project_budget_line` and `remove_project_budget_line` are
+  restated keeping every line, except that a line counts as removed only when its removal is approved
+  (`private.project_budget_line_removed`); a waiting or rejected removal leaves it open to a change, which is based on
+  the latest version; a second removal while one waits is refused (MLBG5); a removal copies the latest version that
+  isn't a removal. RLS test: reject a removal, change the line, remove it again, approve, and nothing more is accepted.
+- **L1, a second login of one person.** Someone with two logins in a company (an owner who invites their own second
+  email as Finance) could approve their own budget lines. Accepted as a residual risk, no code change (Claude default
+  under the owner's delegation, 11 Dec 2026): the app knows logins, not people, and CLAUDE.md rule 10 (two-person rule
+  for payroll and bank details) doesn't cover budgets; every approval is audited with who decided.
+- **L2, free-text names in emails.** The subject names the project only, never the KPI. A project or KPI name holding an
+  amount, a long number or a personal number is left out of the email (`safeName`: "a project", "A KPI on <project>").
+- **L3, a raised notice on a cancelled project.** `project_scope_change_notice('raised')` now sends nothing for a
+  cancelled project, as the KPI notice already did.
+- **CI (e2e):** `tests/e2e/project-budget.spec.ts` now checks the approval's outcome (the line in the budget rows and
+  the total, nothing waiting) after the form unmounts, instead of the form's own message.
+
+**Claude defaults under the owner's delegation, 11 Dec 2026** (review fixes):
+
+12. The total labour view is shown for this month only; earlier months are "Not shown" to it (H1).
+13. A run left out of the total view is left out whole, whatever its kind; the total says some runs are left out (H1).
+14. Project notices' own cap is 10 emails a company a day, counted as recipients, plus one off-track notice a KPI a
+    day; nothing is queued past it (M2).
+15. A removal can't be raised while another removal of the line waits; a change can (M3).
+16. Two logins of one person are an accepted residual risk for budget approval (L1).
+17. A name that fails the amount or number check is dropped from the email, not masked (L2).
 
 **Open for the owner:** a phase tag on costs, stock and work; the 8.0 and 8.5 defaults; a notice when a risk is logged.
 

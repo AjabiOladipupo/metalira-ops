@@ -5771,6 +5771,9 @@ isOneToOne: false
 "claim_manager_email":
 { Args: { "p_global_cap": number,"p_kind": string,"p_org_cap": number,"p_organisation_id": string,"p_recipients": number,"p_ref_id": string }; Returns: boolean
                            },
+"claim_project_notice_email":
+{ Args: { "p_kind": string,"p_organisation_id": string,"p_recipients": number,"p_ref_id": string }; Returns: boolean
+                           },
 "claim_project_task_reminders":
 { Args: { "p_assignees": number }; Returns: {
               "assignee_membership_id": string,"assignee_user_id": string,"assignee_worker_id": string,"due_date": string,"organisation_id": string,"project_name": string,"reminder_id": string,"task_id": string,"title": string

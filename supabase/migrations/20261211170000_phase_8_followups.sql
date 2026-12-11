@@ -36,6 +36,18 @@
 --    project_scope_decided, project_kpi_red; once a record, inside the shared manager caps;
 --    manager_emails rows are audited) and sends it after the change has committed.
 --
+-- Review fixes (PR #201, 11 Dec 2026), in this migration:
+-- H1  the total labour view applies 7.5's rule to every run (a run breaking it alone is left out
+--     and the total marked partial) and is shown for this month only (`past_month` otherwise).
+-- M1  each released payslip is split over the days it paid (its standing timesheet_line sources),
+--     so a day approved after a release never re-divides it (also the 8.7 follow-up).
+-- M2  project notices have their own claim, `claim_project_notice_email`: 10 emails a company a
+--     day and one off-track notice a KPI a day, outside the shared caps (emails_sent_24h and
+--     claim_manager_email restated, keeping every line).
+-- M3  save_ and remove_project_budget_line restated: a line is removed only once its removal is
+--     approved; a waiting or rejected removal leaves it open; a second waiting removal is refused.
+-- L3  no "raised" notice on a cancelled project.
+--
 -- Refusals: MLBG1 never edited or deleted; MLBG2 a cancelled project; MLBG5 the version wasn't
 -- found; MLBG9 a rejection needs a reason; MLBGB nobody approves a version they entered; MLBGC a
 -- newer version was entered since; MLBGD already decided; 42501 the wrong role; MLAR1 Projects
@@ -332,6 +344,223 @@ $$;
 revoke all on function public.decide_project_budget_line(uuid, uuid, uuid, text, text) from public, anon;
 grant execute on function public.decide_project_budget_line(uuid, uuid, uuid, text, text) to authenticated;
 
+-- Review M3: whether a budget line is removed: its latest approved version is a removal. A
+-- removal waiting for approval, or rejected, leaves the line as it was.
+create function private.project_budget_line_removed(p_line_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce((
+    select l.removed
+    from public.project_budget_lines l
+    join public.project_budget_line_decisions d
+      on d.budget_line_id = l.id and d.decision = 'approved'
+    where l.line_id = p_line_id
+    order by l.version desc
+    limit 1
+  ), false)
+$$;
+
+revoke all on function private.project_budget_line_removed(uuid) from public, anon, authenticated;
+
+-- Review M3: save_project_budget_line restated from 8.4 (20261211140000), keeping every line,
+-- except that a line counts as removed only when its removal is approved (a waiting or rejected
+-- removal leaves the line open to a change), "nothing changes" is checked only against a version
+-- that isn't a removal (a change after a removal undoes it), and the 200-line count leaves out
+-- only lines whose removal is approved. A new version is still based on the latest version.
+create or replace function private.save_project_budget_line(
+  p_organisation_id uuid,
+  p_project_id uuid,
+  p_category text,
+  p_description text,
+  p_amount_kobo text,
+  p_cost_category_id uuid default null,
+  p_phase_id uuid default null,
+  p_line_id uuid default null,
+  p_base_version integer default null,
+  p_reason text default null
+)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.session_uid();
+  v_latest public.project_budget_lines%rowtype;
+  v_description text;
+  v_reason text;
+  v_id uuid := gen_random_uuid();
+  v_version integer := 1;
+  v_line uuid;
+  v_amount bigint;
+begin
+  perform private.assert_project_runner(p_organisation_id, v_uid);
+  perform private.project_budget_lock(p_organisation_id, p_project_id);
+
+  if p_category is null or p_category not in ('labour', 'materials', 'cost') then
+    raise exception 'Choose labour, materials or a cost category.' using errcode = 'MLBG3';
+  end if;
+  if (p_category = 'cost') <> (p_cost_category_id is not null) then
+    raise exception 'Choose the cost category for a cost line, and none for labour or materials.'
+      using errcode = 'MLBG3';
+  end if;
+  -- Whole kobo as text (no number ever holds kobo in the app).
+  if p_amount_kobo is null or btrim(p_amount_kobo) !~ '^[0-9]{1,13}$' then
+    raise exception 'Enter an amount above ₦0 and at most ₦10,000,000,000.' using errcode = 'MLBG6';
+  end if;
+  v_amount := btrim(p_amount_kobo)::bigint;
+  if v_amount < 1 or v_amount > 1000000000000 then
+    raise exception 'Enter an amount above ₦0 and at most ₦10,000,000,000.' using errcode = 'MLBG6';
+  end if;
+  if p_phase_id is not null and not exists (
+    select 1 from public.project_phases ph
+    where ph.organisation_id = p_organisation_id and ph.project_id = p_project_id
+      and ph.id = p_phase_id
+  ) then
+    raise exception 'Choose one of this project''s phases, or none.' using errcode = 'MLBG4';
+  end if;
+  v_description := private.cost_plain_text(p_description, 2, 200,
+    'Describe the line in 2 to 200 characters of plain text, without web addresses or personal numbers.');
+
+  if p_line_id is not null then
+    select b.* into v_latest
+    from public.project_budget_lines b
+    where b.organisation_id = p_organisation_id and b.project_id = p_project_id
+      and b.line_id = p_line_id
+    order by b.version desc
+    limit 1;
+    if v_latest.id is null then
+      raise exception 'That budget line wasn''t found.' using errcode = 'MLBG5';
+    end if;
+    -- Review M3: removed only once the removal is approved.
+    if private.project_budget_line_removed(v_latest.line_id) then
+      raise exception 'That budget line was removed. Add a new line instead.' using errcode = 'MLBG5';
+    end if;
+    if p_base_version is distinct from v_latest.version then
+      raise exception 'This line changed since you opened it. Refresh the page and try again.'
+        using errcode = 'MLBG5';
+    end if;
+    if nullif(btrim(coalesce(p_reason, '')), '') is null then
+      raise exception 'Say why the line changes.' using errcode = 'MLBG9';
+    end if;
+    v_reason := private.cost_plain_text(p_reason, 3, 500,
+      'Give the reason in 3 to 500 characters of plain text, without web addresses or personal numbers.');
+    if not v_latest.removed
+      and v_latest.category = p_category
+      and v_latest.cost_category_id is not distinct from p_cost_category_id
+      and v_latest.phase_id is not distinct from p_phase_id
+      and v_latest.description = v_description
+      and v_latest.amount_kobo = v_amount then
+      raise exception 'Change the amount, the category, the phase or the description.'
+        using errcode = 'MLBG7';
+    end if;
+    v_line := v_latest.line_id;
+    v_version := v_latest.version + 1;
+  else
+    if (
+      select count(*) from (
+        select distinct b.line_id
+        from public.project_budget_lines b
+        where b.organisation_id = p_organisation_id and b.project_id = p_project_id
+      ) x
+      where not private.project_budget_line_removed(x.line_id)
+    ) >= 200 then
+      raise exception 'A project has at most 200 budget lines. Remove one first.' using errcode = 'MLBG8';
+    end if;
+    v_line := v_id;
+  end if;
+
+  if p_category = 'cost' and not exists (
+    select 1 from public.cost_categories c
+    where c.organisation_id = p_organisation_id and c.id = p_cost_category_id
+      and (c.status = 'active' or c.id is not distinct from v_latest.cost_category_id)
+  ) then
+    raise exception 'Choose an active cost category of the company.' using errcode = 'MLBG3';
+  end if;
+
+  insert into public.project_budget_lines (
+    id, organisation_id, project_id, line_id, version, category, cost_category_id, phase_id,
+    description, amount_kobo, removed, reason, created_by, created_by_membership_id
+  ) values (
+    v_id, p_organisation_id, p_project_id, v_line, v_version, p_category, p_cost_category_id,
+    p_phase_id, v_description, v_amount, false, v_reason, v_uid,
+    private.project_scope_membership(p_organisation_id, v_uid)
+  );
+  return jsonb_build_object('id', v_id, 'line_id', v_line, 'version', v_version);
+end;
+$$;
+
+-- Review M3: remove_project_budget_line restated from 8.4, keeping every line, except that a
+-- line counts as removed only when its removal is approved, a removal already waiting is refused
+-- (MLBG5), and the removal copies the line's latest version that isn't a removal (its values).
+create or replace function private.remove_project_budget_line(
+  p_organisation_id uuid,
+  p_project_id uuid,
+  p_line_id uuid,
+  p_base_version integer,
+  p_reason text
+)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.session_uid();
+  v_latest public.project_budget_lines%rowtype;
+  v_values public.project_budget_lines%rowtype;
+  v_reason text;
+  v_id uuid;
+begin
+  perform private.assert_project_runner(p_organisation_id, v_uid);
+  perform private.project_budget_lock(p_organisation_id, p_project_id);
+  select b.* into v_latest
+  from public.project_budget_lines b
+  where b.organisation_id = p_organisation_id and b.project_id = p_project_id
+    and b.line_id = p_line_id
+  order by b.version desc
+  limit 1;
+  if v_latest.id is null or private.project_budget_line_removed(v_latest.line_id) then
+    raise exception 'That budget line wasn''t found or was removed already.' using errcode = 'MLBG5';
+  end if;
+  if v_latest.removed and not exists (
+    select 1 from public.project_budget_line_decisions d where d.budget_line_id = v_latest.id
+  ) then
+    raise exception 'A removal of this line already waits for approval.' using errcode = 'MLBG5';
+  end if;
+  if p_base_version is distinct from v_latest.version then
+    raise exception 'This line changed since you opened it. Refresh the page and try again.'
+      using errcode = 'MLBG5';
+  end if;
+  if nullif(btrim(coalesce(p_reason, '')), '') is null then
+    raise exception 'Say why the line is removed.' using errcode = 'MLBG9';
+  end if;
+  v_reason := private.cost_plain_text(p_reason, 3, 500,
+    'Give the reason in 3 to 500 characters of plain text, without web addresses or personal numbers.');
+  select b.* into v_values
+  from public.project_budget_lines b
+  where b.line_id = v_latest.line_id and not b.removed
+  order by b.version desc
+  limit 1;
+  insert into public.project_budget_lines (
+    organisation_id, project_id, line_id, version, category, cost_category_id, phase_id,
+    description, amount_kobo, removed, reason, created_by, created_by_membership_id
+  ) values (
+    p_organisation_id, p_project_id, v_latest.line_id, v_latest.version + 1, v_values.category,
+    v_values.cost_category_id, v_values.phase_id, v_values.description, v_values.amount_kobo,
+    true, v_reason, v_uid, private.project_scope_membership(p_organisation_id, v_uid)
+  )
+  returning id into v_id;
+  return jsonb_build_object('id', v_id, 'line_id', v_latest.line_id, 'version', v_latest.version + 1);
+end;
+$$;
+
 -- ---------------------------------------------------------------------------------------------
 -- 2. project_budget, restated: approved lines only, waiting versions, and labour by owner answer 3
 -- ---------------------------------------------------------------------------------------------
@@ -345,10 +574,14 @@ grant execute on function public.decide_project_budget_line(uuid, uuid, uuid, te
 -- - labour (owner answer 3): `labour_view` full (owner, super admin, Finance with Payroll shown),
 --   total (operations manager, the Projects pack, or one of the three with Payroll hidden: shown
 --   only as a total of 3 or more workers with pay above ₦0, none above half, with
---   `labour_reason` few_workers or dominant otherwise and `labour_partial` when a correction or
---   one-off run's part was left out) or none (admins, HR: `labour_reason` not_shown). With no
---   released labour at all the total is ₦0 for both views (it names nobody's pay).
---   `seen.labour` is whether the labour figure is returned.
+--   `labour_reason` few_workers or dominant otherwise and `labour_partial` when a run's part was
+--   left out because that run alone breaks the rule (review H1: every run, whatever its kind),
+--   and only for this month (`labour_reason` past_month for an earlier one, review H1) or none
+--   (admins, HR: `labour_reason` not_shown). With no released labour at all the total is ₦0 for
+--   both views (it names nobody's pay). `seen.labour` is whether the labour figure is returned.
+-- - review M1: each payslip is split over the days it paid (its standing timesheet_line
+--   sources), never over days approved after its release; a day is waiting until a released
+--   payslip's standing source names it.
 create or replace function private.project_budget(
   p_organisation_id uuid,
   p_project_id uuid,
@@ -387,6 +620,8 @@ declare
   v_top bigint;
   v_parts integer;
   v_left_out boolean;
+  v_all_workers integer;
+  v_all_top bigint;
 begin
   perform private.assert_project_reader(p_organisation_id, v_uid);
   if not exists (
@@ -583,7 +818,9 @@ begin
       );
   end if;
 
-  -- Labour minutes for every reader (hours, never pay), as 8.4.
+  -- Labour minutes for every reader (hours, never pay). Review M1: a day is waiting until a
+  -- standing source of a released payslip names it (the days a payslip paid), so a late day
+  -- approved in a released period waits for the run that pays it as arrears.
   with pl as (
     select l.id, l.worker_id, l.work_date, (l.worked_minutes + l.ot_minutes)::bigint as m
     from public.timesheet_lines l
@@ -596,15 +833,6 @@ begin
         where wu.organisation_id = l.organisation_id and wu.timesheet_line_id = l.id
           and wu.status = 'approved' and wu.project_id = p_project_id
       )
-  ),
-  full_slips as (
-    select p.worker_id as w, r.period_start as ps, r.period_end as pe
-    from public.payroll_runs r
-    join public.payslips p on p.organisation_id = r.organisation_id and p.run_id = r.id
-    where r.organisation_id = p_organisation_id and r.status = 'released'
-      and r.kind in ('regular', 'off_cycle')
-      and (r.kind = 'regular' or r.off_cycle_reason in ('final_pay', 'missed_worker'))
-      and p.worker_id in (select pl.worker_id from pl)
   )
   select coalesce(sum(pl.m), 0)::bigint,
     coalesce(sum(pl.m) filter (
@@ -618,48 +846,44 @@ begin
           and ps.stands
           and r.status = 'released'
       )
-      and not exists (
-        select 1 from full_slips f
-        where f.w = pl.worker_id and pl.work_date between f.ps and f.pe
-      )
     ), 0)::bigint
   into v_minutes, v_waiting_minutes
   from pl;
 
-  -- Labour naira: each payslip split ONCE over all the worker's approved minutes in its period by
-  -- project, as 8.4 (review M1); this project's part counts. For the total view, 7.5's rule.
-  if v_labour_view <> 'none' then
-    with tl as (
-      select l.worker_id, l.work_date, (l.worked_minutes + l.ot_minutes)::bigint as m,
-        wu.project_id as pid
-      from public.timesheet_lines l
+  -- Review H1: the total view is worked out for this month only (all released runs to date); a
+  -- past month is "Not shown" to it, so two readings can't be differenced month by month.
+  if v_labour_view = 'total' and v_as_of < date_trunc('month', v_today)::date then
+    v_labour_reason := 'past_month';
+  elsif v_labour_view <> 'none' then
+    -- Labour naira. Review M1: each released payslip is split ONCE over the days it actually
+    -- paid (its standing `timesheet_line` sources) by project (project id in "C" order, untagged
+    -- last), largest remainder with ties to the earlier part, so approving a late day after a
+    -- release never re-divides an old payslip. This project's part counts.
+    with paid as (
+      select distinct ps.payslip_id as sid, l.id as lid,
+        (l.worked_minutes + l.ot_minutes)::bigint as m, wu.project_id as pid
+      from public.payslip_sources ps
+      join public.timesheet_lines l
+        on l.organisation_id = ps.organisation_id and l.id = ps.source_id
       left join public.work_units wu
         on wu.organisation_id = l.organisation_id and wu.timesheet_line_id = l.id
           and wu.status = 'approved'
-      where l.organisation_id = p_organisation_id
-        and l.status = 'approved'
+      where ps.organisation_id = p_organisation_id
+        and ps.source_kind = 'timesheet_line'
+        and ps.stands
         and l.worked_minutes + l.ot_minutes > 0
     ),
     slips as (
-      select p.employer_cost_kobo as cost, p.worker_id as w, r.id as rid,
-        r.period_start as ps, r.period_end as pe,
-        -- 7.0's whole-period runs: a regular run, or a final-pay or missed-worker run. Anything
-        -- else (correction, one-off) is a part run (7.5's review M2).
-        coalesce(r.kind = 'regular' or r.off_cycle_reason in ('final_pay', 'missed_worker'), false)
-          as whole
+      select p.id as sid, p.employer_cost_kobo as cost, p.worker_id as w, r.id as rid
       from public.payroll_runs r
       join public.payslips p on p.organisation_id = r.organisation_id and p.run_id = r.id
       where r.organisation_id = p_organisation_id and r.status = 'released'
         and r.kind in ('regular', 'off_cycle')
         and r.period_start <= v_end
-        and exists (
-          select 1 from tl
-          where tl.worker_id = p.worker_id and tl.pid = p_project_id
-            and tl.work_date between r.period_start and r.period_end
-        )
+        and exists (select 1 from paid where paid.sid = p.id and paid.pid = p_project_id)
     ),
     parts as (
-      select s.w, s.rid, s.whole, x.part
+      select s.w, s.rid, x.part
       from slips s
       cross join lateral (
         select u.part
@@ -667,29 +891,32 @@ begin
           select array_agg(k.pid order by k.pid is null, k.pid::text collate "C") as pids,
             array_agg(k.m order by k.pid is null, k.pid::text collate "C") as ms
           from (
-            select tl.pid, sum(tl.m)::bigint as m
-            from tl
-            where tl.worker_id = s.w and tl.work_date between s.ps and s.pe
-            group by tl.pid
+            select paid.pid, sum(paid.m)::bigint as m
+            from paid
+            where paid.sid = s.sid
+            group by paid.pid
           ) k
         ) a
         cross join lateral unnest(a.pids, private.allocate_kobo(s.cost, a.ms)) as u(pid, part)
         where u.pid = p_project_id
       ) x
     ),
-    -- A part run's share counts for the total view only on the same rule within the run.
+    -- Review H1: for the total view every run's part counts only on 7.5's rule within that run
+    -- (3 or more of its workers with a part above ₦0, none above half of it), whatever its kind,
+    -- so the difference before and after any one release is itself such a total.
     run_kept as (
       select rw.rid, (count(*) filter (where rw.k > 0) >= 3 and max(rw.k) * 2 <= sum(rw.k)) as kept
-      from (
-        select p.rid, p.w, sum(p.part) as k from parts p where not p.whole group by p.rid, p.w
-      ) rw
+      from (select p.rid, p.w, sum(p.part) as k from parts p group by p.rid, p.w) rw
       group by rw.rid
     ),
     per_worker as (
       select p.w, sum(p.part) as k
       from parts p
-      where p.whole or exists (select 1 from run_kept rk where rk.rid = p.rid and rk.kept)
+      where exists (select 1 from run_kept rk where rk.rid = p.rid and rk.kept)
       group by p.w
+    ),
+    all_worker as (
+      select p.w, sum(p.part) as k from parts p group by p.w
     )
     select
       (select coalesce(sum(p.part), 0)::bigint from parts p),
@@ -697,21 +924,25 @@ begin
       (select coalesce(sum(pw.k), 0)::bigint from per_worker pw),
       (select count(*)::integer from per_worker pw where pw.k > 0),
       (select coalesce(max(pw.k), 0)::bigint from per_worker pw),
-      exists (select 1 from run_kept rk where not rk.kept)
-    into v_all, v_parts, v_kept, v_workers, v_top, v_left_out;
+      exists (select 1 from run_kept rk where not rk.kept),
+      (select count(*)::integer from all_worker aw where aw.k > 0),
+      (select coalesce(max(aw.k), 0)::bigint from all_worker aw)
+    into v_all, v_parts, v_kept, v_workers, v_top, v_left_out, v_all_workers, v_all_top;
 
     if v_labour_view = 'full' then
       v_labour := v_all;
     elsif v_parts = 0 then
       -- Nothing released for this project: ₦0 names nobody's pay.
       v_labour := 0;
-    elsif v_workers < 3 then
-      v_labour_reason := 'few_workers';
-    elsif v_top * 2 > v_kept then
-      v_labour_reason := 'dominant';
-    else
+    elsif v_workers >= 3 and v_top * 2 <= v_kept then
       v_labour := v_kept;
       v_labour_partial := v_left_out;
+    elsif v_workers > 0 then
+      v_labour_reason := case when v_workers < 3 then 'few_workers' else 'dominant' end;
+    else
+      -- Every run was left out: the reason the parts as a whole give.
+      v_labour_reason := case when v_all_workers < 3 or v_all_top * 2 <= v_all
+        then 'few_workers' else 'dominant' end;
     end if;
   else
     v_labour_reason := 'not_shown';
@@ -820,8 +1051,13 @@ begin
   where d.organisation_id = p_organisation_id and d.change_id = v_change.id;
 
   if p_event = 'raised' then
-    -- Decided already (or withdrawn): nobody needs telling.
-    if v_decision.id is not null then
+    -- Decided already (or withdrawn), or the project is cancelled (review L3): nobody needs
+    -- telling.
+    if v_decision.id is not null or exists (
+      select 1 from public.projects p
+      where p.organisation_id = p_organisation_id and p.id = v_change.project_id
+        and p.status = 'cancelled'
+    ) then
       return null;
     end if;
     select coalesce(array_agg(x.user_id order by x.ord, x.created_at, x.user_id), '{}')
@@ -985,3 +1221,183 @@ $$;
 
 revoke all on function public.project_kpi_red_notice(uuid, uuid) from public, anon, authenticated;
 grant execute on function public.project_kpi_red_notice(uuid, uuid) to service_role;
+
+-- ---------------------------------------------------------------------------------------------
+-- 4. Review M2: the project notices' own cap
+-- ---------------------------------------------------------------------------------------------
+
+-- Project notice emails (kinds project_scope_raised, project_scope_decided, project_kpi_red)
+-- never count against the shared caps that payroll, leave, worker and owner security emails
+-- depend on (30 a company and 80 overall a day): restated from the incidents slice
+-- (20261205211700), which already leaves out incident_high, keeping every line.
+create or replace function private.emails_sent_24h(p_organisation_id uuid)
+returns table (company integer, overall integer)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with sent as (
+    select i.organisation_id, 1 as n
+    from public.inbox_items i
+    where i.emailed_at > now() - interval '24 hours'
+    union all
+    select e.organisation_id, e.recipients
+    from public.manager_emails e
+    where e.created_at > now() - interval '24 hours'
+      and e.kind <> 'incident_high'
+      and e.kind not in ('project_scope_raised', 'project_scope_decided', 'project_kpi_red')
+  )
+  select
+    coalesce(sum(n) filter (where organisation_id = p_organisation_id), 0)::integer,
+    coalesce(sum(n), 0)::integer
+  from sent
+$$;
+
+revoke all on function private.emails_sent_24h(uuid) from public, anon, authenticated;
+grant execute on function private.emails_sent_24h(uuid) to service_role;
+
+-- The shared claim, restated from the incidents slice keeping every line, except that it also
+-- refuses the project notice kinds, which have their own claim below.
+create or replace function private.claim_manager_email(
+  p_organisation_id uuid,
+  p_kind text,
+  p_ref_id uuid,
+  p_recipients integer,
+  p_org_cap integer,
+  p_global_cap integer
+)
+returns boolean
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_sent record;
+begin
+  if p_org_cap is null or p_org_cap < 0 or p_global_cap is null or p_global_cap < 0 then
+    raise exception 'Caps must be zero or more.' using errcode = '22023';
+  end if;
+  if p_recipients is null or p_recipients not between 1 and 10 then
+    raise exception 'Send to 1 to 10 managers.' using errcode = '22023';
+  end if;
+  if p_kind = 'incident_high' then
+    raise exception 'High-severity incident emails have their own claim.' using errcode = '22023';
+  end if;
+  if p_kind in ('project_scope_raised', 'project_scope_decided', 'project_kpi_red') then
+    raise exception 'Project notice emails have their own claim.' using errcode = '22023';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('inbox_email_cap', 0));
+  if exists (select 1 from public.manager_emails e where e.kind = p_kind and e.ref_id = p_ref_id) then
+    return false;
+  end if;
+  select * into v_sent from private.emails_sent_24h(p_organisation_id);
+  if v_sent.company + p_recipients > p_org_cap or v_sent.overall + p_recipients > p_global_cap then
+    return false;
+  end if;
+  insert into public.manager_emails (organisation_id, kind, ref_id, recipients)
+  values (p_organisation_id, p_kind, p_ref_id, p_recipients);
+  return true;
+end;
+$$;
+
+-- One claim per record and kind, under the caps' own lock; false when it was claimed already,
+-- when the company's project notices in the last 24 hours plus these would pass 10 emails, or
+-- (project_kpi_red) when a red notice for the same KPI went in the last 24 hours. The record must
+-- be the company's: a scope change request, a scope decision or a KPI reading.
+create function private.claim_project_notice_email(
+  p_organisation_id uuid,
+  p_kind text,
+  p_ref_id uuid,
+  p_recipients integer
+)
+returns boolean
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_kpi uuid;
+begin
+  if p_organisation_id is null or p_ref_id is null then
+    raise exception 'Name the record.' using errcode = '22023';
+  end if;
+  if p_kind is null or p_kind not in ('project_scope_raised', 'project_scope_decided', 'project_kpi_red') then
+    raise exception 'Choose a project notice kind.' using errcode = '22023';
+  end if;
+  if p_recipients is null or p_recipients not between 1 and 5 then
+    raise exception 'Send to 1 to 5 managers.' using errcode = '22023';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('inbox_email_cap', 0));
+  if p_kind = 'project_scope_raised' and not exists (
+    select 1 from public.project_scope_changes c
+    where c.organisation_id = p_organisation_id and c.id = p_ref_id
+  ) then
+    return false;
+  end if;
+  if p_kind = 'project_scope_decided' and not exists (
+    select 1 from public.project_scope_decisions d
+    where d.organisation_id = p_organisation_id and d.id = p_ref_id
+  ) then
+    return false;
+  end if;
+  if p_kind = 'project_kpi_red' then
+    select m.kpi_id into v_kpi
+    from public.project_kpi_measurements m
+    where m.organisation_id = p_organisation_id and m.id = p_ref_id;
+    if v_kpi is null then
+      return false;
+    end if;
+    -- At most one off-track notice a KPI a day.
+    if exists (
+      select 1
+      from public.manager_emails e
+      join public.project_kpi_measurements m on m.id = e.ref_id
+      where e.kind = 'project_kpi_red' and e.organisation_id = p_organisation_id
+        and e.created_at > now() - interval '24 hours'
+        and m.kpi_id = v_kpi
+    ) then
+      return false;
+    end if;
+  end if;
+  if exists (select 1 from public.manager_emails e where e.kind = p_kind and e.ref_id = p_ref_id) then
+    return false;
+  end if;
+  if coalesce((
+    select sum(e.recipients) from public.manager_emails e
+    where e.organisation_id = p_organisation_id
+      and e.kind in ('project_scope_raised', 'project_scope_decided', 'project_kpi_red')
+      and e.created_at > now() - interval '24 hours'
+  ), 0) + p_recipients > 10 then
+    return false;
+  end if;
+  insert into public.manager_emails (organisation_id, kind, ref_id, recipients)
+  values (p_organisation_id, p_kind, p_ref_id, p_recipients);
+  return true;
+end;
+$$;
+
+revoke all on function private.claim_project_notice_email(uuid, text, uuid, integer)
+  from public, anon, authenticated;
+grant execute on function private.claim_project_notice_email(uuid, text, uuid, integer) to service_role;
+
+create function public.claim_project_notice_email(
+  p_organisation_id uuid,
+  p_kind text,
+  p_ref_id uuid,
+  p_recipients integer
+)
+returns boolean
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  select private.claim_project_notice_email(p_organisation_id, p_kind, p_ref_id, p_recipients)
+$$;
+
+revoke all on function public.claim_project_notice_email(uuid, text, uuid, integer)
+  from public, anon, authenticated;
+grant execute on function public.claim_project_notice_email(uuid, text, uuid, integer) to service_role;

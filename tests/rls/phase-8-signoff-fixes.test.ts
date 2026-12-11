@@ -20,6 +20,7 @@ import { toProjectBudget } from "@/server/projects/budget";
 import { saveProjectSpec, setProjectWorkSpec } from "@/server/projects/projects";
 import type { Database } from "@/types/db";
 
+import { namePaidDay } from "./helpers/paid-days";
 import { approveRun, releaseThroughBankFile, seedSubmittedRun } from "./helpers/payout";
 import {
   adminClient,
@@ -275,14 +276,43 @@ describe("M1: a tagged day keeps its project when it is approved again", () => {
     );
     const cost = BigInt(slip.rows[0]!.cost);
     expect(cost).toBeGreaterThan(0n);
-    const { data, error } = await owner.client.rpc("project_budget", {
-      p_organisation_id: owner.orgId,
-      p_project_id: project,
-    });
-    expect(error).toBeNull();
-    const view = toProjectBudget(data);
+    const read = async () => {
+      const { data, error } = await owner.client.rpc("project_budget", {
+        p_organisation_id: owner.orgId,
+        p_project_id: project,
+      });
+      expect(error).toBeNull();
+      return toProjectBudget(data);
+    };
+    // Slice 8.8 review M1: a payslip is split over the days it paid. This run was prepared
+    // before the day existed, so it didn't pay it: no labour yet, and the day waits.
+    const unpaid = await read();
+    expect(unpaid.actual.labourKobo).toBe(0n);
+    expect(unpaid.actual.labourMinutesWaiting).toBe(720);
+    // Once the payslip pays it (named as its source, as a recalculated run does), it counts.
+    const payslip = await db.query<{ id: string }>(
+      "select id::text from public.payslips where run_id = $1 and worker_id = $2",
+      [runId, workerId],
+    );
+    await db.query("begin");
+    try {
+      await namePaidDay(db, {
+        organisationId: owner.orgId,
+        payslipId: payslip.rows[0]!.id,
+        runId,
+        workerId,
+        lineId,
+        date: DAY,
+      });
+      await db.query("commit");
+    } catch (e) {
+      await db.query("rollback");
+      throw e;
+    }
+    const view = await read();
     expect(view.actual.labourKobo).toBe(cost);
     expect(view.actual.labourMinutes).toBe(720);
+    expect(view.actual.labourMinutesWaiting).toBe(0);
   });
 
   it("L4: leaves a released day's tag as it is, and the table refuses a change (MLPJB)", async () => {

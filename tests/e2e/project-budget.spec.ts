@@ -64,9 +64,15 @@ test("an owner adds a budget line, Finance approves it, and a change waits too",
   await financePage.goto(projectPath);
   const decide = financePage.getByRole("form", { name: "Approve or reject budget line" });
   await decide.getByRole("button", { name: "Approve" }).click();
-  await expect(financePage.getByTestId("budget-line-decided")).toContainText("Approved", {
-    timeout: 15_000,
-  });
+  await expect(decide).toHaveCount(0, { timeout: 15_000 });
+  // The approval revalidates the page and the line leaves "Waiting for approval", so the form
+  // unmounts: check the outcome itself, the line in force and counted in the budget.
+  await expect(async () => {
+    await financePage.reload();
+    await expect(financePage.getByTestId("budget-rows")).toContainText("₦250,000.50");
+    await expect(financePage.getByTestId("budget-totals")).toContainText("₦250,000.50");
+    await expect(financePage.getByTestId("budget-waiting")).toHaveCount(0);
+  }).toPass({ timeout: 30_000 });
 
   await page.reload();
   await expect(page.getByTestId("budget-rows")).toContainText("₦250,000.50", { timeout: 15_000 });
@@ -88,13 +94,15 @@ test("an owner adds a budget line, Finance approves it, and a change waits too",
   await expect(page.getByTestId("budget-totals")).toContainText("₦250,000.50");
 
   await financePage.reload();
-  await financePage
-    .getByRole("form", { name: "Approve or reject budget line" })
-    .getByRole("button", { name: "Approve" })
-    .click();
-  await expect(financePage.getByTestId("budget-line-decided")).toContainText("Approved", {
-    timeout: 15_000,
-  });
+  const decideAgain = financePage.getByRole("form", { name: "Approve or reject budget line" });
+  await decideAgain.getByRole("button", { name: "Approve" }).click();
+  await expect(decideAgain).toHaveCount(0, { timeout: 15_000 });
+  await expect(async () => {
+    await financePage.reload();
+    await expect(financePage.getByTestId("budget-rows")).toContainText("₦300,000.00");
+    await expect(financePage.getByTestId("budget-totals")).toContainText("₦300,000.00");
+    await expect(financePage.getByTestId("budget-waiting")).toHaveCount(0);
+  }).toPass({ timeout: 30_000 });
   await financeContext.close();
 
   await page.reload();

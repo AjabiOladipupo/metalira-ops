@@ -60,6 +60,9 @@ function rowLabel(row: BudgetRow<BudgetLineView>, names: ReadonlyMap<string, str
 const LABOUR_TOTAL_ONLY =
   "Your role sees project labour only as a total of 3 or more people with pay, none more than half of it, so one person's pay can't be worked out.";
 
+const LABOUR_THIS_MONTH =
+  "Your role sees project labour only as this month's total, so an earlier month's isn't shown.";
+
 function waitingText(w: BudgetWaitingView): string {
   if (w.youApprove) return "Check it, then approve or reject it.";
   if (w.enteredByYou && !w.someoneElseApproves) {
@@ -123,7 +126,9 @@ export function ProjectBudgetSection({
   const phaseOptions: Option[] = phases.map((p) => ({ value: p.id, label: p.name }));
   const asOf = budget.asOf ? monthLabel(budget.asOf) : "this month";
   const labourTotalOnly =
-    budget.labourReason === "few_workers" || budget.labourReason === "dominant";
+    budget.labourReason === "few_workers" ||
+    budget.labourReason === "dominant" ||
+    budget.labourReason === "past_month";
   const hidden = [
     seen.costs ? null : "costs",
     seen.materials ? null : "materials",
@@ -177,13 +182,13 @@ export function ProjectBudgetSection({
       ) : null}
       {labourTotalOnly ? (
         <p className="m-0 text-sm text-fg-muted" data-testid="budget-labour-total-only">
-          Labour: {NOT_SHOWN}. {LABOUR_TOTAL_ONLY}
+          Labour: {NOT_SHOWN}.{" "}
+          {budget.labourReason === "past_month" ? LABOUR_THIS_MONTH : LABOUR_TOTAL_ONLY}
         </p>
       ) : null}
       {budget.labourPartial ? (
         <p className="m-0 text-sm text-fg-muted" data-testid="budget-labour-partial">
-          Some correction pay is left out of labour so one person&apos;s pay can&apos;t be worked
-          out.
+          Some pay runs are left out of labour so one person&apos;s pay can&apos;t be worked out.
         </p>
       ) : null}
 

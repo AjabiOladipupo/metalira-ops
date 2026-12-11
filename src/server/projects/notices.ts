@@ -3,7 +3,9 @@ import "server-only";
 import { createElement } from "react";
 import { z } from "zod";
 
-import { INBOX_EMAIL_CAPS } from "@/lib/inbox";
+import { hasLongNumber } from "@/lib/incidents";
+import { hasPersonalNumber } from "@/lib/personal-number";
+import { hasAmount } from "@/lib/project-scope";
 import { emailAppUrl } from "@/server/email/config";
 import { sendEmail } from "@/server/email/send";
 import { emailDisplayName } from "@/server/email/team";
@@ -31,8 +33,9 @@ import { createAdminSupabase } from "@/server/supabase/admin";
  * `follow`). The database decides what to send and to whom (`project_scope_change_notice`,
  * `project_kpi_red_notice`, secret key only), read back by id, never from request input. One
  * claim per record and kind in `manager_emails` (audited; kinds `project_scope_raised`,
- * `project_scope_decided`, `project_kpi_red`) inside the shared manager caps; past a cap nothing is
- * sent and the project page still shows it. Names and the project's and KPI's names only: no
+ * `project_scope_decided`, `project_kpi_red`) through `claim_project_notice_email`: their own cap
+ * of 10 emails a company a day and one off-track notice a KPI a day, outside the shared manager
+ * caps (review M2); past a cap nothing is sent and the project page still shows it. Names and the project's and KPI's names only: no
  * amounts, no scope text, no readings. Never undoes anything; logs error names only.
  */
 
@@ -74,6 +77,18 @@ export function toNoticeFacts(data: unknown): ProjectNoticeFacts | null {
   };
 }
 
+/**
+ * Review L2: project and KPI names are free text. A name holding an amount or a long number is
+ * left out of the email (the wording becomes "a project" or "a KPI on <project>"). Pure; exported
+ * for tests.
+ */
+export function safeName(name: string | null): string | null {
+  const shown = emailDisplayName(name);
+  if (!shown) return null;
+  if (hasAmount(shown) || hasLongNumber(shown) || hasPersonalNumber(shown)) return null;
+  return shown;
+}
+
 function logFailure(what: string, error: unknown): void {
   console.error(`projects.${what}:`, error instanceof Error ? error.name : "unknown");
 }
@@ -98,13 +113,13 @@ async function send(
   if (facts.recipients.length === 0) return 0;
   const addresses = await addressesOf(admin, facts.recipients);
   if (addresses.length === 0) return 0;
-  const claim = await admin.rpc("claim_manager_email", {
+  // Review M2: their own cap (10 emails a company a day, one off-track notice a KPI a day),
+  // outside the shared manager caps that payslip and owner security emails depend on.
+  const claim = await admin.rpc("claim_project_notice_email", {
     p_organisation_id: organisationId,
     p_kind: notice.claimKind,
     p_ref_id: notice.refId,
     p_recipients: addresses.length,
-    p_org_cap: INBOX_EMAIL_CAPS.perCompany,
-    p_global_cap: INBOX_EMAIL_CAPS.overall,
   });
   if (claim.error) throw new Error(`Could not check the email caps (${claim.error.code})`);
   if (!claim.data) return 0;
@@ -114,7 +129,7 @@ async function send(
     .eq("id", organisationId)
     .maybeSingle();
   const appUrl = emailAppUrl();
-  const project = emailDisplayName(facts.projectName) ?? "a project";
+  const project = safeName(facts.projectName) ?? "a project";
   let sent = 0;
   for (const [i, to] of addresses.entries()) {
     try {
@@ -125,7 +140,7 @@ async function send(
           kind: notice.kind,
           organisationName: emailDisplayName(org?.name ?? null),
           project,
-          kpi: emailDisplayName(facts.kpiName),
+          kpi: safeName(facts.kpiName),
           actorName: emailDisplayName(facts.actorName),
           projectUrl: `${appUrl}/app/projects/${facts.projectId}`,
           appUrl,

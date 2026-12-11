@@ -318,7 +318,7 @@ export interface BudgetWaitingView extends BudgetLineVersion {
 }
 
 /** Why labour naira isn't shown (slice 8.8). */
-export type LabourReason = "not_shown" | "few_workers" | "dominant";
+export type LabourReason = "not_shown" | "few_workers" | "dominant" | "past_month";
 
 export interface BudgetHistoryView {
   id: string;
@@ -392,7 +392,7 @@ const category = (v: unknown): BudgetCategory => (isBudgetCategory(v) ? v : "cos
 const labourView = (v: unknown): ProjectBudgetView["labourView"] =>
   v === "full" || v === "total" ? v : "none";
 const labourReason = (v: unknown): LabourReason | null =>
-  v === "not_shown" || v === "few_workers" || v === "dominant" ? v : null;
+  v === "not_shown" || v === "few_workers" || v === "dominant" || v === "past_month" ? v : null;
 const decisionOf = (v: unknown): "approved" | "rejected" | null =>
   v === "approved" || v === "rejected" ? v : null;
 

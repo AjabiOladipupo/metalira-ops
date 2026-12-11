@@ -25,7 +25,7 @@ import {
   scopeChangePin,
   scopeChangePreviewOf,
 } from "@/server/projects/lira-scope-change";
-import { toNoticeFacts } from "@/server/projects/notices";
+import { safeName, toNoticeFacts } from "@/server/projects/notices";
 import { raiseScopeChangeSchema } from "@/server/projects/scope";
 
 import { AJAH, IKOYI, LEKKI, SCOPE_DEPS, scopeHistory } from "../lira/projects-fixture";
@@ -166,6 +166,16 @@ describe("notices", () => {
     expect(facts.kpiName).toBe("Snags closed");
     expect(toNoticeFacts(null)).toBeNull();
     expect(toNoticeFacts({ project_id: "x" })).toBeNull();
+  });
+
+  it("leaves out a project or KPI name holding an amount or a long number (review L2)", () => {
+    expect(safeName("Lekki Fit-out")).toBe("Lekki Fit-out");
+    expect(safeName("Spend under ₦2,000,000")).toBeNull();
+    expect(safeName("Budget 2.5 million")).toBeNull();
+    expect(safeName("Call 0803 123 4567")).toBeNull();
+    expect(safeName(null)).toBeNull();
+    // The subject never names the KPI.
+    expect(projectNoticeSubject("kpi_red", "Lekki")).not.toMatch(/Snags/);
   });
 
   it("names the project, the KPI and the person only, with no amounts", async () => {
