@@ -19,13 +19,15 @@
  *   deduction back.
  * - `loadMargins` as the owner: each site's true margin is revenue − labour − costs − materials −
  *   overhead share.
+ * - 7.7 review L1: the October fixture's kinds of rows written through the database, each site's
+ *   P&L to the kobo; review M1: stock and equipment issued to the office are overhead.
  */
 import { randomUUID } from "node:crypto";
 
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { marginRow, partsFor } from "@/lib/revenue/margins";
+import { marginRow, partsFor, sitePnl, summarise } from "@/lib/revenue/margins";
 import { runMutation } from "@/server/identity/mutate";
 import {
   postCreditNoteSchema,
@@ -33,6 +35,7 @@ import {
   previewPostCreditNote,
 } from "@/server/business/collections/credit-notes";
 import { createDraftsSpec, postInvoiceSpec } from "@/server/business/invoicing/invoices";
+import { saveItemSpec, saveStoreSpec, seedItemsSpec } from "@/server/materials/stock";
 import { loadMargins, marginsSeen } from "@/server/revenue/margins";
 import { accessFromRole } from "@/lib/access";
 import type { Database } from "@/types/db";
@@ -649,5 +652,337 @@ describe("one person's pay never shows through a total (review M1, M2)", () => {
       .reduce((a, l) => a + BigInt(l.cost_kobo), 0n);
     const row = (await totals()).find((r) => r.siteId === balanced);
     expect(row).toMatchObject({ costKobo: want.toString(), reason: null, partial: true });
+  });
+});
+
+/**
+ * 7.7 review L1: the October fixture's kinds of rows (fixtures/revenue/site-pnl-2026-10.json),
+ * written through the database's own functions, read back by `loadMargins` as the owner, and each
+ * site's P&L checked to the kobo against figures worked out here from what was written: a posted
+ * invoice and a credit note on it, released payslips with approved days at a client site and at
+ * the office, a site cost and its reversal, stock issued to the site and returned, equipment issued
+ * to another site (a 12-month spread), an overhead cost, and (7.7 review M1) stock and equipment
+ * issued to the office, which are overhead, never a site's.
+ */
+describe("the October fixture against the database (7.7 review L1)", () => {
+  const MONTH = "2026-10-01";
+  let owner: TenantUser;
+  let finance: TestUser;
+  let siteA = "";
+  let siteB = "";
+  let office = "";
+  let revenueAtA = 0n;
+  let revenueAll = 0n;
+  let labourAtA = 0n;
+  let officePay = 0n;
+  // ₦25,000.00 a scrubber spread evenly over 12 months from October: 2,083,333 a month, and the
+  // 4 kobo left to the first 4 months, so October's line is 2,083,334.
+  const SCRUBBER_OCTOBER = 2_083_334n;
+  const SITE_COST = 4_500_000n;
+  const OVERHEAD_COST = 6_000_001n;
+  // Bleach bought at ₦1,500.00 a unit: 10 issued to site A, 2 returned, 1 issued to the office.
+  const MATERIALS_AT_A = 1_500_000n - 300_000n;
+  const BLEACH_AT_OFFICE = 150_000n;
+
+  const ctxOf = (user: TestUser, role: Role) => ({
+    supabase: user.client,
+    userId: user.id,
+    organisationId: owner.orgId,
+    role,
+  });
+
+  async function move(
+    args: Partial<Database["public"]["Functions"]["record_stock_movement"]["Args"]>,
+  ) {
+    const { data, error } = await owner.client.rpc("record_stock_movement", {
+      p_organisation_id: owner.orgId,
+      p_store_id: "",
+      p_item_id: "",
+      p_kind: "issue",
+      p_qty_milli: "1000",
+      p_movement_date: MONTH,
+      ...args,
+    });
+    expect(error).toBeNull();
+    return data as { id: string; value_kobo?: string; cost_entry_id?: string };
+  }
+
+  async function logCost(categoryId: string, amount: bigint, tag: "site" | "overhead") {
+    const { data, error } = await owner.client.rpc("log_cost_entry", {
+      p_organisation_id: owner.orgId,
+      p_category_id: categoryId,
+      p_amount_kobo: amount.toString(),
+      p_entry_date: "2026-10-10",
+      p_schedule: "one_off",
+      p_tag_kind: tag,
+      p_description: tag === "site" ? "Margins fixture supplies" : "Margins fixture rent",
+      ...(tag === "site" ? { p_tag_id: siteA } : {}),
+    });
+    expect(error).toBeNull();
+    return (data as { id: string }).id;
+  }
+
+  beforeAll(async () => {
+    owner = await createTenantUser("margins-fixture", "Margins Fixture Org");
+    finance = await createTestUser("margins-fixture-fin");
+    await addMember(finance, "finance", owner.orgId);
+    await db.query(`update public.organisations set industry = 'cleaning' where id = $1`, [
+      owner.orgId,
+    ]);
+    const { rows: offices } = await db.query<{ id: string }>(
+      `select id::text from public.sites where organisation_id = $1 and kind = 'office' limit 1`,
+      [owner.orgId],
+    );
+    office = offices[0]!.id;
+
+    // Revenue: Greenfield's October invoice posted, then ₦100,000.00 credited on its first line.
+    const ctx = ctxOf(finance, "finance");
+    const seed = await seedGoldenUnbilled(owner.orgId, { forPosting: { ownerId: owner.id } });
+    siteB = seed.marina.siteId;
+    const { rows: today } = await db.query<{ d: string }>(
+      "select private.org_today($1)::text as d",
+      [owner.orgId],
+    );
+    await runMutation(ctx, createDraftsSpec, {
+      upTo: "2026-10-31",
+      clientIds: seed.greenfield.clientId,
+    });
+    const { rows: draft } = await db.query<{ id: string; sha: string }>(
+      `select id::text, inputs_sha256 as sha from public.invoices
+       where organisation_id = $1 and contract_id = $2 and lifecycle = 'draft'`,
+      [owner.orgId, seed.greenfield.contractId],
+    );
+    await runMutation(ctx, postInvoiceSpec, {
+      invoiceId: draft[0]!.id,
+      expectedSha: draft[0]!.sha,
+      issueDate: today[0]!.d,
+    });
+    const { rows: lines } = await db.query<{ id: string; site: string | null; amount: string }>(
+      `select id::text, site_id::text as site, amount_kobo::text as amount
+       from public.invoice_lines where organisation_id = $1 and invoice_id = $2
+       order by position`,
+      [owner.orgId, draft[0]!.id],
+    );
+    const first = lines[0]!;
+    siteA = first.site!;
+    revenueAtA =
+      lines.filter((l) => l.site === siteA).reduce((s, l) => s + BigInt(l.amount), 0n) -
+      10_000_000n;
+    revenueAll = lines.reduce((s, l) => s + BigInt(l.amount), 0n) - 10_000_000n;
+    const note = {
+      invoiceId: draft[0]!.id,
+      reason: "Two days not worked at the estate",
+      [`line_${first.id}`]: "on",
+      [`amount_${first.id}`]: "100,000",
+    };
+    const preview = await previewPostCreditNote(ctx, postCreditNoteSchema.parse(note));
+    await runMutation(ctx, postCreditNoteSpec, {
+      ...note,
+      expectedTotal: preview.expectedTotal,
+      expectedOutstanding: preview.expectedOutstanding,
+    });
+
+    // Labour: October's released run; workers 1 and 2 worked only at site A, worker 3 only at the
+    // office (overhead), all inside the run's period, so each payslip goes whole to one place.
+    const run = await releasedRun(admin, owner, finance, { count: 3 });
+    const [w1, w2, w3] = run.workers.map((w) => w.workerId) as [string, string, string];
+    await addDay(owner.orgId, w1, OCT, "2026-10-05", siteA, 480);
+    await addDay(owner.orgId, w2, OCT, "2026-10-06", siteA, 600);
+    await addDay(owner.orgId, w3, OCT, "2026-10-07", office, 480);
+    const { rows: slips } = await db.query<{ w: string; cost: string }>(
+      `select worker_id::text as w, employer_cost_kobo::text as cost from public.payslips
+       where run_id = $1`,
+      [run.runId],
+    );
+    const cost = (w: string) => BigInt(slips.find((s) => s.w === w)!.cost);
+    labourAtA = cost(w1) + cost(w2);
+    officePay = cost(w3);
+    expect(labourAtA > 0n && officePay > 0n).toBe(true);
+
+    // Costs: a site cost, a second one and its reversal (net ₦0), and an overhead cost.
+    const made = async (name: string, kind: "direct" | "overhead") => {
+      const { data, error } = await owner.client.rpc("save_cost_category", {
+        p_organisation_id: owner.orgId,
+        p_name: name,
+        p_kind: kind,
+      });
+      expect(error).toBeNull();
+      return String((data as { id: string }).id);
+    };
+    const supplies = await made("Margins fixture supplies", "direct");
+    const rent = await made("Margins fixture rent", "overhead");
+    await logCost(supplies, SITE_COST, "site");
+    const wrong = await logCost(supplies, 1_000_000n, "site");
+    const reversed = await owner.client.rpc("reverse_cost_entry", {
+      p_organisation_id: owner.orgId,
+      p_entry_id: wrong,
+      p_reason: "Logged twice",
+    });
+    expect(reversed.error).toBeNull();
+    await logCost(rent, OVERHEAD_COST, "overhead");
+
+    // Stores: a store at the office; bleach issued to site A, some returned, one to the office;
+    // a scrubber (equipment, to costs as a spread) to site B and one to the office.
+    expect(
+      (await owner.client.rpc("seed_cost_categories", { p_organisation_id: owner.orgId })).error,
+    ).toBeNull();
+    await runMutation(ctxOf(owner, "owner"), seedItemsSpec, {});
+    const { data: items } = await owner.client
+      .from("items")
+      .select("id, name")
+      .eq("organisation_id", owner.orgId);
+    const bleach = items!.find((i) => i.name === "Bleach")!.id;
+    const scrubber = items!.find((i) => i.name === "Floor scrubbers")!.id;
+    const { data: cats } = await owner.client
+      .from("cost_categories")
+      .select("id, name")
+      .eq("organisation_id", owner.orgId);
+    await runMutation(ctxOf(owner, "owner"), saveItemSpec, {
+      itemId: scrubber,
+      categoryId: cats!.find((c) => c.name === "Cleaning equipment")!.id,
+    });
+    const store = (
+      await runMutation(ctxOf(owner, "owner"), saveStoreSpec, {
+        name: "Margins fixture store",
+        siteId: office,
+      })
+    ).id;
+    const at = { p_store_id: store };
+    await move({
+      ...at,
+      p_item_id: bleach,
+      p_kind: "purchase",
+      p_qty_milli: "30000",
+      p_total_kobo: "4500000",
+    });
+    expect(
+      (
+        await move({
+          ...at,
+          p_item_id: bleach,
+          p_qty_milli: "10000",
+          p_site_id: siteA,
+          p_movement_date: "2026-10-03",
+        })
+      ).value_kobo,
+    ).toBe("1500000");
+    expect(
+      (
+        await move({
+          ...at,
+          p_item_id: bleach,
+          p_qty_milli: "1000",
+          p_site_id: office,
+          p_movement_date: "2026-10-12",
+        })
+      ).value_kobo,
+    ).toBe("150000");
+    expect(
+      (
+        await move({
+          ...at,
+          p_item_id: bleach,
+          p_kind: "return",
+          p_qty_milli: "2000",
+          p_site_id: siteA,
+          p_movement_date: "2026-10-20",
+        })
+      ).value_kobo,
+    ).toBe("300000");
+    await move({
+      ...at,
+      p_item_id: scrubber,
+      p_kind: "purchase",
+      p_qty_milli: "2000",
+      p_total_kobo: "50000000",
+    });
+    for (const site of [siteB, office]) {
+      const issued = await move({
+        ...at,
+        p_item_id: scrubber,
+        p_site_id: site,
+        p_movement_date: "2026-10-07",
+      });
+      expect(issued.cost_entry_id).toBeTruthy();
+    }
+  }, 480_000);
+
+  it("gives each site the P&L worked out from what was written, to the kobo", async () => {
+    const seen = marginsSeen(accessFromRole("owner"));
+    const result = await loadMargins(owner.client, owner.orgId, { from: MONTH, to: MONTH }, seen);
+    expect(result.hidden.size).toBe(0);
+    expect(result.unpricedWorkers).toBe(0);
+
+    // The pool: the overhead cost, the office's pay, and the bleach and scrubber at the office.
+    const pool = OVERHEAD_COST + officePay + BLEACH_AT_OFFICE + SCRUBBER_OCTOBER;
+    // Shared by approved minutes over the client sites (owner question 2), by largest remainder
+    // in site id order, worked out here from the basis read.
+    const basis = await owner.client.rpc("overhead_basis", {
+      p_organisation_id: owner.orgId,
+      p_from: MONTH,
+      p_to: MONTH,
+    });
+    expect(basis.error).toBeNull();
+    const bases = (basis.data as { rows: { siteId: string; approvedMinutes: number }[] }).rows
+      .map((r) => ({ siteId: r.siteId, m: BigInt(r.approvedMinutes) }))
+      .sort((a, b) => (a.siteId < b.siteId ? -1 : a.siteId > b.siteId ? 1 : 0));
+    const minutes = bases.reduce((a, b) => a + b.m, 0n);
+    expect(minutes > 0n).toBe(true);
+    const floors = bases.map((b) => (pool * b.m) / minutes);
+    const order = bases
+      .map((b, i) => ({ r: (pool * b.m) % minutes, i }))
+      .sort((x, y) => (x.r === y.r ? x.i - y.i : x.r > y.r ? -1 : 1));
+    let left = pool - floors.reduce((a, x) => a + x, 0n);
+    for (const { r, i } of order) {
+      if (left === 0n || r === 0n) break;
+      floors[i] = floors[i]! + 1n;
+      left -= 1n;
+    }
+    const share = (site: string) => {
+      const i = bases.findIndex((b) => b.siteId === site);
+      return i < 0 ? 0n : floors[i]!;
+    };
+
+    const a = sitePnl(result.parts, siteA, MONTH, result.hidden);
+    expect(a).toEqual({
+      siteId: siteA,
+      month: MONTH,
+      revenueKobo: revenueAtA,
+      labourKobo: labourAtA,
+      costsKobo: SITE_COST,
+      materialsKobo: MATERIALS_AT_A,
+      overheadKobo: share(siteA),
+      labourMarginKobo: revenueAtA - labourAtA,
+      contributionMarginKobo: revenueAtA - labourAtA - SITE_COST - MATERIALS_AT_A,
+      trueMarginKobo: revenueAtA - labourAtA - SITE_COST - MATERIALS_AT_A - share(siteA),
+      estimate: false,
+    });
+    const b = sitePnl(result.parts, siteB, MONTH, result.hidden);
+    expect(b.costsKobo).toBe(SCRUBBER_OCTOBER);
+    expect(b.materialsKobo).toBe(0n);
+    expect(b.labourKobo).toBe(0n);
+    expect(b.overheadKobo).toBe(share(siteB));
+
+    // The office has no row: its pay, stock and equipment are overhead (7.7 review M1).
+    expect(result.parts.some((p) => p.siteId === office)).toBe(false);
+
+    // The company's month adds up: everything written counts once.
+    const company = marginRow(
+      MONTH,
+      result.parts.filter((p) => p.month === MONTH),
+      result.hidden,
+    );
+    expect(company.figures.revenue.kobo).toBe(revenueAll);
+    expect(company.figures.labour.kobo).toBe(labourAtA);
+    expect(company.figures.costs.kobo).toBe(SITE_COST + SCRUBBER_OCTOBER);
+    expect(company.figures.materials.kobo).toBe(MATERIALS_AT_A);
+    expect(company.figures.overhead.kobo).toBe(pool);
+    expect(company.trueMargin.kobo).toBe(
+      revenueAll - labourAtA - SITE_COST - SCRUBBER_OCTOBER - MATERIALS_AT_A - pool,
+    );
+    const bySite = summarise(result.parts, "site", result.hidden);
+    expect(bySite.reduce((s, r) => s + (r.trueMargin.kobo ?? 0n), 0n)).toBe(
+      company.trueMargin.kobo,
+    );
   });
 });

@@ -138,6 +138,11 @@ export function LogCostForm({
         void submit(event.currentTarget);
       }}
     >
+      {/* 7.7 review L5: stock issued from Stores is counted already; a cost at an office is overhead. */}
+      <p className="m-0 text-sm text-fg-muted" data-testid="log-cost-stores-note">
+        Stock issued from Stores is already counted as materials, so don&apos;t log the same
+        materials here. A cost tagged to an office counts as overhead.
+      </p>
       <div className={GRID}>
         <SelectField
           label="Category"

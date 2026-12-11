@@ -24,6 +24,7 @@ import {
   loadMargins,
   marginNotes,
   marginsSeen,
+  OVERHEAD_PARTIAL_TEXT,
   type MarginNames,
   type MarginsResult,
   type MarginsSeen,
@@ -186,18 +187,22 @@ export function figuresOf(row: MarginRow): FiguresForModel {
 
 /**
  * Why an operations manager's labour for these parts is not shown (or is partial): the page's
- * own words for each site total. Empty for every other role.
+ * own words for each site total, and (7.7 review L2) the partial note when the overhead share
+ * holds office pay that leaves correction pay out. Empty for every other role.
  */
 export function labourWhy(parts: readonly MarginPart[]): string[] {
   const reasons = new Set<LabourTotalReason>();
   let partial = false;
+  let overheadPartial = false;
   for (const p of parts) {
+    if (p.ref.kind === "overhead" && p.ref.partial) overheadPartial = true;
     if (p.ref.kind !== "labour_total") continue;
     if (p.ref.reason) reasons.add(p.ref.reason);
     if (p.ref.partial) partial = true;
   }
   const out = [...reasons].sort().map((r) => LABOUR_TOTAL_REASON_TEXT[r]);
   if (partial) out.push(LABOUR_TOTAL_PARTIAL_TEXT);
+  if (overheadPartial) out.push(OVERHEAD_PARTIAL_TEXT);
   return out;
 }
 

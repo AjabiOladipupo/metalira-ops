@@ -235,6 +235,7 @@ export function sampleMargins(seen: MarginsSeen, from: Month, to: Month): Margin
             key: `o|${k}`,
             shared: true,
             reason: officeHidden ? "office_pay_hidden" : null,
+            partial: false,
           }),
         );
       }

@@ -150,14 +150,26 @@ function LinesTable({
           </span>
         );
       }
-      case "overhead":
-        return ref.shared
+      case "overhead": {
+        const text = ref.shared
           ? ref.reason === "office_pay_hidden"
             ? "Share not shown: office pay is hidden from your role"
             : ref.reason === "basis_hidden"
               ? "Share not shown: shared on a basis your role can't see"
               : "Share of the month's overhead"
           : "Overhead no site took this month";
+        // 7.7 review L2: office pay in the pool that leaves correction pay out, as a site total.
+        return ref.partial ? (
+          <span className="inline-flex flex-col">
+            <span>{text}</span>
+            <span className="type-caption text-fg-muted" data-testid="overhead-partial">
+              Office staff pay: {LABOUR_TOTAL_PARTIAL_TEXT.toLowerCase()}
+            </span>
+          </span>
+        ) : (
+          text
+        );
+      }
     }
   };
   const columns: Column<MarginPart>[] = [

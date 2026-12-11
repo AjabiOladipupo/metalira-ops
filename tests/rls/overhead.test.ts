@@ -324,7 +324,7 @@ describe("overhead shares", () => {
         user.client,
         owner.orgId,
         { from: "2026-10-01", to: "2026-11-01" },
-        { costs: true, pay: false },
+        { costs: true, pay: false, materials: true },
       );
       expect(result.labourShown, role).toBe(false);
       expect(result.costsShown).toBe(true);
@@ -402,7 +402,7 @@ describe("a basis the reader can't see (review M1)", () => {
       finance.client,
       owner.orgId,
       { from: "2026-10-01", to: "2026-10-01" },
-      { costs: true, pay: false },
+      { costs: true, pay: false, materials: true },
     );
     const [october] = result.months;
     expect(october!.poolKobo).toBe(100001n);

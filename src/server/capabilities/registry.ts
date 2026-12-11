@@ -74,6 +74,7 @@ import {
   seedCostCategoriesSpec,
   startCostEvidenceSpec,
 } from "@/server/revenue/costs";
+import { marginsSeen } from "@/server/revenue/margins";
 import {
   loadOverhead,
   overheadForRead,
@@ -3761,6 +3762,7 @@ export const CAPABILITIES: readonly Capability[] = [
         await loadOverhead(ctx.supabase, ctx.organisationId, overheadInput.parse(input), {
           costs: access !== null && hasAnyPack(access, COST_READERS) && canSeeArea(access, "costs"),
           pay: viewerSeesPay(ctx.viewer),
+          materials: access !== null && marginsSeen(access).materials,
         }),
       );
     },
