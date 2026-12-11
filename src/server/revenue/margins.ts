@@ -43,7 +43,8 @@ import { loadOverheadBasis, loadOverheadRules, monthList } from "./overhead";
  * - revenue: `revenue_lines` (invoice readers with Invoices shown);
  * - labour: 7.0's `labour_cost_lines` priced by the engine (pay readers with Payroll shown), or
  *   for the operations manager `site_labour_totals` (a site's total of 3 or more workers'
- *   released pay); nobody else sees labour (admin sees no pay);
+ *   released pay, none above half of it, correction pay that would show one person's left out
+ *   and the total marked partial); nobody else sees labour (admin sees no pay);
  * - costs: 7.1's cost lines (cost readers with Costs shown);
  * - materials: 7.2's issues and returns under RLS (store readers with Stores shown);
  * - overhead: 7.3's rules and basis, the pool built here from the costs and office labour read
@@ -170,12 +171,16 @@ const totalsResult = z.object({
         .string()
         .regex(/^-?\d+$/)
         .nullable(),
-      reason: z.enum(["few_workers", "estimate"]).nullable(),
+      reason: z.enum(["few_workers", "estimate", "dominant"]).nullable(),
+      partial: z.boolean(),
     }),
   ),
 });
 
-/** The operations manager's labour: totals per site of 3 or more workers' released pay. */
+/**
+ * The operations manager's labour: totals per site of 3 or more workers' released pay, none above
+ * half of it; correction pay that would show one person's is left out and the total marked partial.
+ */
 export async function loadSiteLabourTotals(
   supabase: Client,
   organisationId: string,
@@ -199,6 +204,7 @@ export async function loadSiteLabourTotals(
     siteId: r.siteId,
     costKobo: r.costKobo === null ? null : toKobo(r.costKobo),
     reason: r.reason,
+    partial: r.partial,
   }));
 }
 

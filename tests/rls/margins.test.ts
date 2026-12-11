@@ -9,7 +9,14 @@
  *   7.0's `labour_cost_lines` there when 3 or more workers' released pay makes it up; a site with
  *   2 workers is null (`few_workers`); a month with an open day is null (`estimate`); never per
  *   worker. Owner and Finance (no ops_manager pack) refused; the ungated copy of the labour rows
- *   can't be executed by a signed-in role.
+ *   can't be executed by a signed-in role, and its body is 7.0's with only the gate replaced
+ *   (review L3).
+ * - Review M1: a site where 3 workers have pay but one is more than half of it is null
+ *   (`dominant`); a balanced one shows. Review M2: a correction run for one worker is left out
+ *   and the total marked `partial`; a one-off run of 3 balanced workers there counts.
+ * - Review L2 (deposits) is in tests/rls/deposits.test.ts: a deposit counts once in
+ *   `revenue_lines`, inside the final invoice's gross, also after a credit note gives the
+ *   deduction back.
  * - `loadMargins` as the owner: each site's true margin is revenue − labour − costs − materials −
  *   overhead share.
  */
@@ -92,12 +99,19 @@ async function addDay(
   minutes: number,
 ) {
   await asReplica(async () => {
-    const timesheetId = randomUUID();
+    // One timesheet a worker and period (timesheets_worker_period_key): reused for more days.
     await db.query(
       `insert into public.timesheets (id, organisation_id, worker_id, period_start, period_end)
-       values ($1, $2, $3, $4, $5)`,
-      [timesheetId, orgId, workerId, period.start, period.end],
+       values ($1, $2, $3, $4, $5)
+       on conflict (organisation_id, worker_id, period_start) do nothing`,
+      [randomUUID(), orgId, workerId, period.start, period.end],
     );
+    const { rows: sheet } = await db.query<{ id: string }>(
+      `select id::text from public.timesheets
+       where organisation_id = $1 and worker_id = $2 and period_start = $3`,
+      [orgId, workerId, period.start],
+    );
+    const timesheetId = sheet[0]!.id;
     const lineId = randomUUID();
     await db.query(
       `insert into public.timesheet_lines (
@@ -131,6 +145,46 @@ async function makeCustomRole(owner: TenantUser, packs: Role[], areas: string[],
 }
 
 const OCT = { start: "2026-09-20", end: "2026-10-19" };
+
+/**
+ * A copy of a released run as a released off-cycle run of `reason`, holding only `workerIds`'
+ * payslips (same pay): a correction or one-off run as 7.0 reads it, written with the triggers off.
+ */
+async function offCycleCopy(
+  runId: string,
+  workerIds: string[],
+  reason: "correction" | "one_off",
+): Promise<string> {
+  const id = randomUUID();
+  await asReplica(async () => {
+    await db.query(
+      `insert into public.payroll_runs
+       select (jsonb_populate_record(null::public.payroll_runs, to_jsonb(r) || jsonb_build_object(
+         'id', $2::uuid, 'kind', 'off_cycle', 'off_cycle_reason', $3::text,
+         'off_cycle_note', 'Margins test correction'))).*
+       from public.payroll_runs r where r.id = $1`,
+      [runId, id, reason],
+    );
+    const { rowCount } = await db.query(
+      `insert into public.payslips
+       select (jsonb_populate_record(null::public.payslips, to_jsonb(p) || jsonb_build_object(
+         'id', gen_random_uuid(), 'run_id', $2::uuid))).*
+       from public.payslips p where p.run_id = $1 and p.worker_id = any($3::uuid[])`,
+      [runId, id, workerIds],
+    );
+    expect(rowCount).toBe(workerIds.length);
+  });
+  return id;
+}
+
+type TotalRow = {
+  month: string;
+  bucket: string;
+  siteId: string | null;
+  costKobo: string | null;
+  reason: string | null;
+  partial: boolean;
+};
 const NOV = { start: "2026-10-20", end: "2026-11-19" };
 
 beforeAll(async () => {
@@ -343,12 +397,20 @@ describe("site_labour_totals", () => {
       siteId: siteOne,
       costKobo: want.toString(),
       reason: null,
+      partial: false,
     });
     const two = rows.find((r) => r.siteId === siteTwo);
     expect(two).toMatchObject({ costKobo: null, reason: "few_workers" });
     // Never a worker id or minutes.
     for (const r of rows) {
-      expect(Object.keys(r).sort()).toEqual(["bucket", "costKobo", "month", "reason", "siteId"]);
+      expect(Object.keys(r).sort()).toEqual([
+        "bucket",
+        "costKobo",
+        "month",
+        "partial",
+        "reason",
+        "siteId",
+      ]);
     }
   });
 
@@ -381,6 +443,23 @@ describe("site_labour_totals", () => {
     } finally {
       await db.query("rollback");
     }
+  });
+
+  it("keeps the ungated copy equal to 7.0's labour rows with only the gate replaced (review L3)", async () => {
+    // As the migration makes it: a later redefinition of private.labour_cost_lines without
+    // remaking the copy fails here.
+    const { rows } = await db.query<{ copy: string; want: string; gated: boolean }>(
+      `select md5(c.prosrc) as copy,
+         md5(replace(o.prosrc, 'perform private.require_payroll_reader(p_organisation_id);',
+           '-- No gate: only private.site_labour_totals (slice 7.5) calls this, after its own.')) as want,
+         position('require_payroll_reader' in c.prosrc) > 0 as gated
+       from pg_proc c, pg_proc o
+       where c.oid = 'private.labour_cost_rows_all(uuid, date, date, text, integer)'::regprocedure
+         and o.oid = 'private.labour_cost_lines(uuid, date, date, text, integer)'::regprocedure`,
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.gated).toBe(false);
+    expect(rows[0]!.copy).toBe(rows[0]!.want);
   });
 
   it("keeps each site's true margin equal to its parts for the owner", async () => {
@@ -419,5 +498,127 @@ describe("site_labour_totals", () => {
         .labour;
     expect(labourAt(siteOne).kobo).not.toBeNull();
     expect(labourAt(siteTwo).kobo).toBeNull();
+  });
+});
+
+describe("one person's pay never shows through a total (review M1, M2)", () => {
+  let owner: TenantUser;
+  let finance: TestUser;
+  let ops: TestUser;
+  let runId = "";
+  let workers: string[] = [];
+  let balanced = "";
+  let dominant = "";
+  let other = "";
+
+  const totals = async () => {
+    const { data, error } = await ops.client.rpc("site_labour_totals", {
+      p_organisation_id: owner.orgId,
+      p_from: "2026-10-01",
+      p_to: "2026-10-31",
+    });
+    expect(error).toBeNull();
+    return (data as { rows: TotalRow[] }).rows;
+  };
+  const lines = async () => {
+    const { data, error } = await finance.client.rpc("labour_cost_lines", {
+      p_organisation_id: owner.orgId,
+      p_from: "2026-10-01",
+      p_to: "2026-10-31",
+    });
+    expect(error).toBeNull();
+    return ((data ?? []) as LabourLine[]).filter((l) => l.basis === "actual");
+  };
+
+  beforeAll(async () => {
+    owner = await createTenantUser("margins-share", "Margins Share Org");
+    finance = await createTestUser("margins-share-fin");
+    ops = await createTestUser("margins-share-ops");
+    await addMember(finance, "finance", owner.orgId);
+    await addMember(ops, "ops_manager", owner.orgId);
+    const run = await releasedRun(admin, owner, finance, { count: 6 });
+    runId = run.runId;
+    workers = run.workers.map((w) => w.workerId);
+    const [w1, w2, w3, w4, w5, w6] = workers as [string, string, string, string, string, string];
+    balanced = await addSite(owner.orgId, "Margins Balanced Site");
+    dominant = await addSite(owner.orgId, "Margins Dominant Site");
+    other = await addSite(owner.orgId, "Margins Other Site");
+    // Balanced: three workers, a full day each, nowhere else.
+    for (const w of [w1, w2, w3]) await addDay(owner.orgId, w, OCT, "2026-10-05", balanced, 480);
+    // Dominant: worker 4 a full day there only; workers 5 and 6 a full day elsewhere and 30
+    // minutes there, so 3 workers have pay there but one carries almost all of it.
+    await addDay(owner.orgId, w4, OCT, "2026-10-07", dominant, 480);
+    for (const w of [w5, w6]) {
+      await addDay(owner.orgId, w, OCT, "2026-10-07", other, 480);
+      await addDay(owner.orgId, w, OCT, "2026-10-08", dominant, 30);
+    }
+  }, 240_000);
+
+  it("hides a total one worker is more than half of, though 3 workers have pay there", async () => {
+    const at = (await lines()).filter((l) => l.site_id === dominant);
+    const byWorker = new Map<string, bigint>();
+    for (const l of at) {
+      byWorker.set(l.worker_id, (byWorker.get(l.worker_id) ?? 0n) + BigInt(l.cost_kobo));
+    }
+    const costs = [...byWorker.values()];
+    expect(costs.filter((k) => k > 0n)).toHaveLength(3);
+    const total = costs.reduce((a, k) => a + k, 0n);
+    expect(costs.some((k) => k * 2n > total)).toBe(true);
+    const row = (await totals()).find((r) => r.siteId === dominant);
+    expect(row).toMatchObject({ costKobo: null, reason: "dominant", partial: false });
+  });
+
+  it("shows a balanced total, equal to the labour lines there", async () => {
+    const want = (await lines())
+      .filter((l) => l.site_id === balanced)
+      .reduce((a, l) => a + BigInt(l.cost_kobo), 0n);
+    const row = (await totals()).find((r) => r.siteId === balanced);
+    expect(row).toEqual({
+      month: "2026-10-01",
+      bucket: "site",
+      siteId: balanced,
+      costKobo: want.toString(),
+      reason: null,
+      partial: false,
+    });
+  });
+
+  it("leaves out a correction run for one worker and marks the total partial", async () => {
+    const before = (await totals()).find((r) => r.siteId === balanced)!;
+    const correction = await offCycleCopy(runId, [workers[0]!], "correction");
+    // 7.0 counts the correction's pay at the site (Finance sees it)...
+    const atSite = (await lines()).filter((l) => l.site_id === balanced);
+    expect(atSite.some((l) => l.run_id === correction && BigInt(l.cost_kobo) > 0n)).toBe(true);
+    // ...but the ops manager's total leaves it out, so no before-and-after difference shows it.
+    const after = (await totals()).find((r) => r.siteId === balanced);
+    expect(after).toMatchObject({ costKobo: before.costKobo, reason: null, partial: true });
+
+    // The ops manager's margins carry the note, never ₦0 for the part left out.
+    const result = await loadMargins(
+      ops.client,
+      owner.orgId,
+      { from: "2026-10-01", to: "2026-10-01" },
+      marginsSeen(accessFromRole("ops_manager")),
+    );
+    const part = result.parts.find((p) => p.ref.kind === "labour_total" && p.siteId === balanced);
+    expect(part?.amountKobo).toBe(BigInt(before.costKobo!));
+    expect(part?.ref).toMatchObject({ kind: "labour_total", partial: true });
+  });
+
+  it("counts a one-off run of 3 balanced workers there, still marked partial", async () => {
+    const oneOff = await offCycleCopy(runId, workers.slice(0, 3), "one_off");
+    const atSite = (await lines()).filter((l) => l.site_id === balanced);
+    const { rows: corrections } = await db.query<{ id: string }>(
+      `select id::text from public.payroll_runs
+       where organisation_id = $1 and off_cycle_reason = 'correction'`,
+      [owner.orgId],
+    );
+    const leftOut = new Set(corrections.map((r) => r.id));
+    expect(atSite.some((l) => l.run_id === oneOff)).toBe(true);
+    const want = atSite
+      .filter((l) => !leftOut.has(l.run_id ?? ""))
+      .reduce((a, l) => a + BigInt(l.cost_kobo), 0n);
+    const row = (await totals()).find((r) => r.siteId === balanced);
+    expect(row).toMatchObject({ costKobo: want.toString(), reason: null, partial: true });
   });
 });

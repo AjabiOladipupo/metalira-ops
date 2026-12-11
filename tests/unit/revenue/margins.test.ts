@@ -15,6 +15,8 @@ import { toKobo } from "@/lib/money";
 import type { CostLine, CostTagKind } from "@/lib/revenue/costs";
 import type { LabourBasis, LabourBucketKind } from "@/lib/revenue/labour";
 import {
+  MAX_WORKER_SHARE_PERCENT,
+  MIN_WORKERS_IN_TOTAL,
   NONE,
   assignDimensions,
   costParts,
@@ -24,6 +26,7 @@ import {
   materialParts,
   overheadParts,
   revenueParts,
+  siteTotalRule,
   sitePnl,
   summarise,
   trendMonths,
@@ -113,6 +116,56 @@ function asStrings(p: SitePnl) {
   };
 }
 
+/**
+ * Review L1: each measure of a site's P&L summed straight from the fixture's raw arrays, without
+ * the module's parts, so the done-when isn't checked against sitePnl's own outputs. `none` is what
+ * has no client site. Overhead is the pool (overhead costs + office pay) shared by approved
+ * minutes, rounded down with the odd kobo to the largest remainder (ties to the earlier site).
+ */
+function independent(siteId: string) {
+  const at = (s: string | null) => (siteId === NONE ? s === null : s === siteId);
+  const sum = (xs: readonly string[]) => xs.reduce((a, x) => a + BigInt(x), 0n);
+  const revenue = sum(fixture.revenue.filter((r) => at(r.siteId)).map((r) => r.amountKobo));
+  const labour = sum(
+    fixture.labour
+      .filter((l) => l.bucket !== "office" && at(l.bucket === "site" ? l.siteId : null))
+      .map((l) => l.costKobo),
+  );
+  const costs = sum(
+    fixture.costs
+      .filter((c) => c.tagKind !== "overhead" && at(c.tagKind === "site" ? c.tagId : null))
+      .map((c) => c.amountKobo),
+  );
+  const reversed = new Set<string>(fixture.reversedCostEntryIds);
+  const materials = -sum(
+    fixture.materials
+      .filter((m) => m.costEntryId === null || reversed.has(m.costEntryId))
+      .filter((m) => at(m.siteId))
+      .map((m) => m.valueKobo),
+  );
+  const pool =
+    sum(fixture.costs.filter((c) => c.tagKind === "overhead").map((c) => c.amountKobo)) +
+    sum(fixture.labour.filter((l) => l.bucket === "office").map((l) => l.costKobo));
+  const bases = [...fixture.overhead.bases].sort((a, b) =>
+    a.siteId < b.siteId ? -1 : a.siteId > b.siteId ? 1 : 0,
+  );
+  const minutes = bases.reduce((a, b) => a + BigInt(b.approvedMinutes), 0n);
+  const floors = bases.map((b) => (pool * BigInt(b.approvedMinutes)) / minutes);
+  const rems = bases.map((b) => (pool * BigInt(b.approvedMinutes)) % minutes);
+  let left = pool - floors.reduce((a, x) => a + x, 0n);
+  const order = rems
+    .map((r, i) => ({ r, i }))
+    .sort((a, b) => (a.r === b.r ? a.i - b.i : a.r > b.r ? -1 : 1));
+  for (const { i } of order) {
+    if (left === 0n) break;
+    floors[i] = floors[i]! + 1n;
+    left -= 1n;
+  }
+  const idx = bases.findIndex((b) => b.siteId === siteId);
+  const overhead = idx < 0 ? 0n : floors[idx]!;
+  return { revenue, labour, costs, materials, overhead };
+}
+
 describe("done-when 1: a site's P&L for October 2026", () => {
   const parts = fixtureParts();
 
@@ -122,13 +175,17 @@ describe("done-when 1: a site's P&L for October 2026", () => {
   });
 
   it.each(Object.keys(expected.sites))(
-    "is posted invoices − payroll cost − logged costs − materials − overhead for %s",
+    "is posted invoices − payroll cost − logged costs − materials − overhead for %s, each worked out from the fixture's own rows",
     (siteId) => {
+      const want = independent(siteId);
       const p = sitePnl(parts, siteId, expected.month);
-      const posted = toKobo(expected.sites[siteId as keyof typeof expected.sites].revenueKobo);
-      expect(p.revenueKobo).toBe(posted);
+      expect(p.revenueKobo).toBe(want.revenue);
+      expect(p.labourKobo).toBe(want.labour);
+      expect(p.costsKobo).toBe(want.costs);
+      expect(p.materialsKobo).toBe(want.materials);
+      expect(p.overheadKobo).toBe(want.overhead);
       expect(p.trueMarginKobo).toBe(
-        posted - p.labourKobo! - p.costsKobo! - p.materialsKobo! - p.overheadKobo!,
+        want.revenue - want.labour - want.costs - want.materials - want.overhead,
       );
     },
   );
@@ -237,6 +294,7 @@ describe("what the reader can't see", () => {
           siteId: "s1",
           costKobo: null,
           reason: "few_workers",
+          partial: false,
         },
       ]),
     ];
@@ -257,17 +315,34 @@ describe("what the reader can't see", () => {
 
   it("gives the ops manager a site's total, never the office's", () => {
     const parts = labourTotalParts([
-      { month: "2026-10-01", bucket: "site", siteId: "s1", costKobo: 9_000_000n, reason: null },
-      { month: "2026-10-01", bucket: "office", siteId: null, costKobo: 1_000n, reason: null },
+      {
+        month: "2026-10-01",
+        bucket: "site",
+        siteId: "s1",
+        costKobo: 9_000_000n,
+        reason: null,
+        partial: true,
+      },
+      {
+        month: "2026-10-01",
+        bucket: "office",
+        siteId: null,
+        costKobo: 1_000n,
+        reason: null,
+        partial: false,
+      },
       {
         month: "2026-10-01",
         bucket: "unallocated",
         siteId: null,
         costKobo: null,
         reason: "few_workers",
+        partial: false,
       },
     ]);
     expect(parts).toHaveLength(2);
+    // A partial total is shown as it is, with its note; never ₦0 for what is left out.
+    expect(parts[0]!.ref).toMatchObject({ kind: "labour_total", partial: true });
     expect(marginRow("s1", partsAt(parts, "s1")).figures.labour.kobo).toBe(9_000_000n);
     expect(marginRow(NONE, partsAt(parts, null)).figures.labour.kobo).toBeNull();
   });
@@ -288,6 +363,29 @@ describe("what the reader can't see", () => {
       },
     ]);
     expect(parts).toEqual([]);
+  });
+});
+
+describe("the ops manager's site total rule (review M1)", () => {
+  it("needs 3 workers with pay above ₦0: a worker with nothing there doesn't count", () => {
+    expect(siteTotalRule([100n, 100n, 0n])).toEqual({ costKobo: null, reason: "few_workers" });
+    expect(siteTotalRule([100n, 100n])).toEqual({ costKobo: null, reason: "few_workers" });
+    expect(MIN_WORKERS_IN_TOTAL).toBe(3);
+  });
+
+  it("hides a total one worker is more than half of, even with two small others", () => {
+    // One worker carries almost all the minutes; two did 30 minutes each.
+    expect(siteTotalRule([9_400_000n, 300_000n, 300_000n])).toEqual({
+      costKobo: null,
+      reason: "dominant",
+    });
+    expect(siteTotalRule([501n, 250n, 249n])).toEqual({ costKobo: null, reason: "dominant" });
+    expect(MAX_WORKER_SHARE_PERCENT).toBe(50);
+  });
+
+  it("shows a balanced total, and exactly half is still balanced", () => {
+    expect(siteTotalRule([100n, 100n, 100n])).toEqual({ costKobo: 300n, reason: null });
+    expect(siteTotalRule([500n, 250n, 250n])).toEqual({ costKobo: 1_000n, reason: null });
   });
 });
 

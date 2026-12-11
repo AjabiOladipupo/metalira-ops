@@ -13,7 +13,8 @@ import type { OverheadMonth } from "./overhead";
  * - **Revenue**: posted regular invoice lines plus the credit note lines on them (stored negative,
  *   so added), VAT-exclusive, in the month the invoice's period ends (`revenue_lines`).
  * - **Labour**: 7.0's loaded labour cost lines (Actual or Estimate), or for the operations manager
- *   only a site's total of 3 or more workers' released pay (`site_labour_totals`).
+ *   only a site's total of 3 or more workers' released pay, none above half of it
+ *   (`site_labour_totals`, `siteTotalRule`).
  * - **Costs**: 7.1's logged cost lines tagged to a site, contract, client or worker (overhead
  *   costs are in the overhead pool, never here).
  * - **Materials**: 7.2's issues to a site less returns from it, at the movement's value. An
@@ -60,8 +61,49 @@ export const MARGIN_READERS = [
   "ops_manager",
 ] as const satisfies readonly Role[];
 
-/** Owner question 6 (default): the fewest workers whose pay an ops manager sees as one total. */
+/**
+ * Owner question 6 (default): the fewest workers with pay above ₦0 whose pay an ops manager sees
+ * as one total (review M1: a worker with nothing there doesn't count).
+ */
 export const MIN_WORKERS_IN_TOTAL = 3;
+
+/**
+ * Review M1: the largest share of a total, in percent, that one worker's pay may be. Above it the
+ * total is not shown (`dominant`), so the others' small amounts can't hide one person's pay.
+ */
+export const MAX_WORKER_SHARE_PERCENT = 50;
+
+/** Why an ops manager's labour total is not shown. */
+export type LabourTotalReason = "few_workers" | "estimate" | "dominant";
+
+/** The words on screen for each reason, and for a total that leaves correction pay out. */
+export const LABOUR_TOTAL_REASON_TEXT: Record<LabourTotalReason, string> = {
+  few_workers: "Fewer than 3 people: not shown",
+  estimate: "Pay not yet released: not shown",
+  dominant: "One person is more than half of it: not shown",
+};
+export const LABOUR_TOTAL_PARTIAL_TEXT =
+  "Some correction pay is left out so one person's pay can't be worked out";
+
+/**
+ * The rule `site_labour_totals` applies in the database, for a set of workers' pay (each the
+ * worker's sum at one site in one month): shown only when 3 or more have pay above ₦0 and none
+ * has more than half of the total. The database applies it to each total, and to each correction
+ * or one-off run's part of it (review M2); this mirror is what the unit tests pin.
+ */
+export function siteTotalRule(workerCosts: readonly Kobo[]): {
+  costKobo: Kobo | null;
+  reason: "few_workers" | "dominant" | null;
+} {
+  const total = sumKobo(workerCosts);
+  const paid = workerCosts.filter((k) => k > 0n).length;
+  if (paid < MIN_WORKERS_IN_TOTAL) return { costKobo: null, reason: "few_workers" };
+  const top = workerCosts.reduce((m, k) => (k > m ? k : m), 0n);
+  if (top * 100n > total * BigInt(MAX_WORKER_SHARE_PERCENT)) {
+    return { costKobo: null, reason: "dominant" };
+  }
+  return { costKobo: total, reason: null };
+}
 
 /** What a part is, for the lines behind a figure. */
 export type PartRef =
@@ -86,8 +128,13 @@ export type PartRef =
       kind: "labour_total";
       key: string;
       bucket: LabourBucketKind;
-      /** Why the total is not shown: fewer than 3 workers, or a day still an estimate. */
-      reason: "few_workers" | "estimate" | null;
+      /**
+       * Why the total is not shown: fewer than 3 workers with pay, one worker above half of it,
+       * or a day still an estimate.
+       */
+      reason: LabourTotalReason | null;
+      /** Shown, but some correction or one-off pay is left out (review M2). */
+      partial: boolean;
     }
   | { kind: "labour_hidden"; key: string }
   | {
@@ -214,12 +261,17 @@ export interface LabourTotalInput {
   month: Month;
   bucket: LabourBucketKind;
   siteId: string | null;
-  /** Null when not shown (fewer than 3 workers, or an estimate). */
+  /** Null when not shown (fewer than 3 workers, one above half, or an estimate). */
   costKobo: Kobo | null;
-  reason: "few_workers" | "estimate" | null;
+  reason: LabourTotalReason | null;
+  /** True when some correction or one-off pay is left out of a shown total (review M2). */
+  partial: boolean;
 }
 
-/** The operations manager's labour: totals per site of 3 or more workers, office left out. */
+/**
+ * The operations manager's labour: totals per site of 3 or more workers, none above half, office
+ * left out. A partial total is shown as it is, with its note (never ₦0 for what is left out).
+ */
 export function labourTotalParts(rows: readonly LabourTotalInput[]): MarginPart[] {
   return rows
     .filter((r) => r.bucket !== "office")
@@ -236,6 +288,7 @@ export function labourTotalParts(rows: readonly LabourTotalInput[]): MarginPart[
         key: `t|${r.month}|${r.bucket}|${r.siteId ?? ""}`,
         bucket: r.bucket,
         reason: r.reason,
+        partial: r.partial,
       },
     }));
 }

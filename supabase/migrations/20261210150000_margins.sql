@@ -16,11 +16,18 @@
 --    Finance; a super admin holds admin). Paged by `line_key` ("C" order) as `labour_cost_lines`.
 -- 2. `site_labour_totals(organisation, from, to)`: for the operations manager, who sees no pay
 --    (PHASE_5 decision 8), loaded labour cost only as a total per month and site (and one office
---    and one "no site" total a month), and only when 3 or more workers' released payslips make it
---    up and no day there is still an estimate (owner question 6, default). Otherwise the total is
---    null with the reason (`few_workers` or `estimate`). No worker ids, no minutes. Estimates are
---    priced by the payroll engine in the server as the signed-in person, which an ops manager
---    can't do, so an estimate is never shown to them.
+--    and one "no site" total a month), and only when 3 or more workers with pay above ₦0 make it
+--    up, no one worker's pay is more than half of it, and no day there is still an estimate
+--    (owner question 6, default; review M1). Otherwise the total is null with the reason
+--    (`estimate`, `few_workers` or `dominant`). No worker ids, no minutes. Estimates are priced by
+--    the payroll engine in the server as the signed-in person, which an ops manager can't do, so
+--    an estimate is never shown to them.
+--    Off-cycle runs that don't pay whole periods (7.0's `slips`: anything but a regular run or a
+--    final-pay or missed-worker off-cycle run, so correction and one-off runs) are where one
+--    person's pay could be read as a before-and-after difference (review M2). Such a run's pay at a
+--    site and month counts only when 3 or more of that run's workers have pay above ₦0 there and
+--    none has more than half of the run's part; otherwise it is left out and the total is marked
+--    `partial` ("Some correction pay is left out so one person's pay can't be worked out").
 --    The rows come from `private.labour_cost_rows_all`, a copy of 7.0's
 --    `private.labour_cost_lines` made here from its own definition (pg_get_functiondef) with the
 --    payroll-reader gate taken out, so no labour rule is restated; nobody but the definers here
@@ -231,7 +238,7 @@ revoke all on function private.labour_cost_rows_all(uuid, date, date, text, inte
   from public, anon, authenticated, service_role;
 
 comment on function private.labour_cost_rows_all(uuid, date, date, text, integer) is
-  'Slice 7.5: private.labour_cost_lines without its payroll-reader gate, copied from its definition by migration 20261210150000. Executed only by private.site_labour_totals, which checks the reader and returns totals of 3 or more workers only.';
+  'Slice 7.5: private.labour_cost_lines without its payroll-reader gate, copied from its definition by migration 20261210150000. Executed only by private.site_labour_totals, which checks the reader and returns totals of 3 or more workers, none above half, only. tests/rls/margins.test.ts checks its body equals the original''s with the gate replaced.';
 
 -- ---------------------------------------------------------------------------------------------
 -- 3. site_labour_totals
@@ -263,31 +270,97 @@ begin
   end if;
 
   with r as (
-    select x.month as mo, x.bucket as b, x.site_id as s, x.worker_id as w, x.cost_kobo as k,
-      x.basis as basis
+    select x.month as mo, x.bucket as b,
+      -- One office total and one "no site" total a month: never by office.
+      case when x.bucket = 'site' then x.site_id end as s,
+      x.worker_id as w, x.cost_kobo as k, x.basis as basis, x.run_id as rid,
+      -- 7.0's `slips`: a regular run, or a final-pay or missed-worker run, pays whole periods.
+      -- Anything else (correction, one-off) is a part run (review M2).
+      (x.basis = 'actual' and not coalesce(
+        pr.kind = 'regular' or pr.off_cycle_reason in ('final_pay', 'missed_worker'), false
+      )) as part_run
     from private.labour_cost_rows_all(p_organisation_id, v_from, v_to, null, null) x
+    left join public.payroll_runs pr
+      on pr.organisation_id = p_organisation_id and pr.id = x.run_id
     -- Estimate rows come with their whole pay period: only the range's months.
     where x.month between v_from and v_to
   ),
-  g as (
-    select r.mo, r.b,
-      -- One office total and one "no site" total a month: never by office.
-      case when r.b = 'site' then r.s end as s,
-      count(distinct r.w) filter (where r.basis = 'actual') as workers,
-      sum(r.k) filter (where r.basis = 'actual') as k,
-      bool_or(r.basis = 'estimate') as est
+  -- Each part run's pay per worker at a site (or the office, or no site) in a month.
+  run_workers as (
+    select r.mo, r.b, r.s, r.rid, r.w, sum(r.k) as k
+    from r
+    where r.part_run
+    group by 1, 2, 3, 4, 5
+  ),
+  -- A part run's share counts only on the same rule as a total: 3 or more of its workers with
+  -- pay above ₦0 there, none with more than half of it.
+  run_parts as (
+    select rw.mo, rw.b, rw.s, rw.rid,
+      (count(*) filter (where rw.k > 0) >= 3 and max(rw.k) * 2 <= sum(rw.k)) as kept
+    from run_workers rw
+    group by 1, 2, 3, 4
+  ),
+  per_worker as (
+    select r.mo, r.b, r.s, r.w, sum(r.k) as k
+    from r
+    where r.basis = 'actual'
+      and (
+        not r.part_run
+        or exists (
+          select 1 from run_parts rp
+          where rp.kept and rp.rid = r.rid and rp.mo = r.mo and rp.b = r.b
+            and rp.s is not distinct from r.s
+        )
+      )
+    group by 1, 2, 3, 4
+  ),
+  totals as (
+    select pw.mo, pw.b, pw.s,
+      -- Review M1: only workers with pay above ₦0 count towards the 3.
+      count(*) filter (where pw.k > 0) as workers,
+      sum(pw.k) as k,
+      max(pw.k) as top
+    from per_worker pw
+    group by 1, 2, 3
+  ),
+  keys as (
+    select r.mo, r.b, r.s, bool_or(r.basis = 'estimate') as est
     from r
     group by 1, 2, 3
+  ),
+  partials as (
+    select rp.mo, rp.b, rp.s, bool_or(not rp.kept) as left_out
+    from run_parts rp
+    group by 1, 2, 3
+  ),
+  g as (
+    select ky.mo, ky.b, ky.s, ky.est,
+      coalesce(t.workers, 0) as workers,
+      coalesce(t.k, 0) as k,
+      coalesce(t.top, 0) as top,
+      coalesce(p.left_out, false) as left_out
+    from keys ky
+    left join totals t on t.mo = ky.mo and t.b = ky.b and t.s is not distinct from ky.s
+    left join partials p on p.mo = ky.mo and p.b = ky.b and p.s is not distinct from ky.s
+  ),
+  shown as (
+    select g.*, (not g.est and g.workers >= 3 and g.top * 2 <= g.k) as ok
+    from g
   )
   select coalesce(jsonb_agg(jsonb_build_object(
-      'month', to_char(g.mo, 'YYYY-MM-DD'),
-      'bucket', g.b,
-      'siteId', g.s,
-      'costKobo', case when not g.est and g.workers >= 3 then coalesce(g.k, 0)::text end,
-      'reason', case when g.est then 'estimate' when g.workers < 3 then 'few_workers' end
-    ) order by g.mo, g.b, g.s::text collate "C"), '[]'::jsonb)
+      'month', to_char(sh.mo, 'YYYY-MM-DD'),
+      'bucket', sh.b,
+      'siteId', sh.s,
+      'costKobo', case when sh.ok then sh.k::text end,
+      'reason', case
+        when sh.est then 'estimate'
+        when sh.workers < 3 then 'few_workers'
+        when sh.top * 2 > sh.k then 'dominant'
+      end,
+      'partial', sh.ok and sh.left_out
+    ) order by sh.mo, sh.b, sh.s::text collate "C"), '[]'::jsonb)
   into v_rows
-  from g;
+  from shown sh;
   return jsonb_build_object('rows', v_rows);
 end;
 $$;
@@ -309,4 +382,4 @@ revoke all on function public.site_labour_totals(uuid, date, date) from public, 
 grant execute on function public.site_labour_totals(uuid, date, date) to authenticated;
 
 comment on function public.site_labour_totals(uuid, date, date) is
-  'Slice 7.5: for the operations manager, loaded labour cost per month and client site (one office and one no-site total a month), only when 3 or more workers'' released payslips make it up and no day is still an estimate; else null with the reason. Operations manager with Revenue shown.';
+  'Slice 7.5: for the operations manager, loaded labour cost per month and client site (one office and one no-site total a month), only when 3 or more workers with pay above zero make it up, none has more than half of it and no day is still an estimate; else null with the reason (estimate, few_workers, dominant). A correction or one-off run counts only on the same rule within the run; otherwise it is left out and the total is marked partial. Operations manager with Revenue shown.';

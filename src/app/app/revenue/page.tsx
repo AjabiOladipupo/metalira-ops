@@ -12,6 +12,7 @@ import { lagosToday } from "@/lib/dates";
 import { findNavItem } from "@/lib/nav";
 import { addMonths, monthLabel, parseMonthParam, type Month } from "@/lib/revenue/costs";
 import {
+  LABOUR_TOTAL_PARTIAL_TEXT,
   MARGIN_VIEW_LABELS,
   marginRow,
   summarise,
@@ -202,8 +203,11 @@ function Notes({ result }: { result: MarginsResult }) {
   } else if (seen.labour === "totals") {
     notes.push({
       id: "labour",
-      text: "Labour shows only as a site's total of 3 or more people's released pay. Other sites, office staff and pay not yet released are not shown.",
+      text: "Labour shows only as a site's total of 3 or more people's released pay, when no one person is more than half of it. Other sites, office staff and pay not yet released are not shown.",
     });
+    if (result.parts.some((p) => p.ref.kind === "labour_total" && p.ref.partial)) {
+      notes.push({ id: "partial", text: `${LABOUR_TOTAL_PARTIAL_TEXT}.` });
+    }
   }
   if (!seen.costs) {
     notes.push({

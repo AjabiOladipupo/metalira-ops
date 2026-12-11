@@ -18,6 +18,8 @@ import {
   type Month,
 } from "@/lib/revenue/costs";
 import {
+  LABOUR_TOTAL_PARTIAL_TEXT,
+  LABOUR_TOTAL_REASON_TEXT,
   MARGIN_VIEWS,
   MEASURE_LABELS,
   NONE,
@@ -109,9 +111,12 @@ function LinesTable({
             <span>{ref.bucket === "site" ? "Site total" : "Days with no site"}</span>
             {ref.reason ? (
               <span className="type-caption text-fg-muted">
-                {ref.reason === "few_workers"
-                  ? "Fewer than 3 people: not shown"
-                  : "Pay not yet released: not shown"}
+                {LABOUR_TOTAL_REASON_TEXT[ref.reason]}
+              </span>
+            ) : null}
+            {ref.partial ? (
+              <span className="type-caption text-fg-muted" data-testid="labour-total-partial">
+                {LABOUR_TOTAL_PARTIAL_TEXT}
               </span>
             ) : null}
           </span>
