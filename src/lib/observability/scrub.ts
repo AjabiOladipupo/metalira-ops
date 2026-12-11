@@ -1,3 +1,5 @@
+import { DIGIT_RUN, digitCount, scanOutsideProtected } from "../text-numbers";
+
 /**
  * Strips personal data and secrets from Sentry events before they leave the process (rule 9).
  * Shared by the browser and server Sentry configs, so it must stay free of Node-only imports.
@@ -51,14 +53,36 @@ const URL_KEY = /^(url|http_url|url_full|http_target|from|to|href)$/;
 /** Keys whose value is a bare query string: dropped entirely. */
 const QUERY_KEY = /^(query|query_string|http_query|url_query)$/;
 
-/** RSA PIN: `PEN` followed by 12 digits. Matched before digit runs so the prefix goes too. */
-const RSA_PIN = /PEN\d{12}(?!\d)/gi;
+/**
+ * RSA PIN: `PEN` followed by 12 digits, with or without separators ("PEN 1234 5678 9012"). Matched
+ * before digit runs so the prefix goes too.
+ */
+const RSA_PIN = /PEN[\s.\-/]{0,2}(?:\d[\s.\-/]{0,2}){11}\d(?!\d)/gi;
+
+/** A run with this many digits or more is a personal number (NUBAN, NIN, BVN, phone) or longer. */
+const LONG_NUMBER_DIGITS = 10;
 
 /**
- * Runs of 10 or more digits: NUBAN account numbers, NIN, BVN, Nigerian phone numbers and anything
- * longer. Redacted from free text such as error messages and breadcrumbs.
+ * Personal numbers in free text such as error messages and breadcrumbs (slice 9.0, security
+ * review L3): RSA PINs and runs of 10 or more digits, written together or with spaces, dots,
+ * dashes, brackets or slashes between them ("0123 456 789", "+234 803 123 4567"), as Lira's result
+ * cleaner reads them (src/lib/text-numbers.ts). Fullwidth digits count (NFKC). Ids, ISO dates and
+ * naira amounts are set aside first, so a UUID, "2026-12-11" or "₦1,234,567.00" stays. Text with
+ * nothing to hide comes back exactly as it was.
  */
-const LONG_DIGITS = /(?<!\d)(?:\+?234\d{10}|\d{10,})(?!\d)/g;
+function scrubNumbers(text: string): string {
+  let changed = false;
+  const hide = () => {
+    changed = true;
+    return FILTERED;
+  };
+  const scanned = scanOutsideProtected(text.normalize("NFKC"), (marked) =>
+    marked
+      .replace(RSA_PIN, hide)
+      .replace(DIGIT_RUN, (run) => (digitCount(run) >= LONG_NUMBER_DIGITS ? hide() : run)),
+  );
+  return changed ? scanned : text;
+}
 
 /**
  * Runs of 64 or more hex characters: raw invite tokens (`/m/invite/<64 hex>`, slice 1.9), token
@@ -126,12 +150,25 @@ export function isSensitiveKey(key: string): boolean {
 }
 
 export function scrubText(text: string): string {
-  return scrubPathTokens(text)
-    .replace(HEX_SECRET, FILTERED)
-    .replace(URL_QUERY, `$1?${FILTERED}`)
-    .replace(RSA_PIN, FILTERED)
-    .replace(LONG_DIGITS, FILTERED)
-    .replace(EMAIL, FILTERED);
+  return scrubNumbers(
+    scrubPathTokens(text)
+      .replace(HEX_SECRET, FILTERED)
+      .replace(URL_QUERY, `$1?${FILTERED}`)
+      .replace(EMAIL, FILTERED),
+  );
+}
+
+/**
+ * An error for a server log line (slice 9.0, security review L2): its name, its code when it has
+ * one, and its message through scrubText, so a database message that echoes an account number,
+ * a phone or an email address never reaches the logs. Logs never carry the error object itself.
+ */
+export function errorSummary(error: unknown): string {
+  if (!(error instanceof Error)) return "unknown error";
+  const code = (error as { code?: unknown }).code;
+  const codePart =
+    typeof code === "string" && /^[A-Za-z0-9_.-]{1,40}$/.test(code) ? ` [${code}]` : "";
+  return `${error.name}${codePart}: ${scrubText(error.message).slice(0, 300)}`;
 }
 
 /**

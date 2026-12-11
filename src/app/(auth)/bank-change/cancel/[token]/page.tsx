@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { Suspense } from "react";
 
@@ -8,6 +9,7 @@ import { SIGN_IN_PATH } from "@/lib/auth/routes";
 import { formatDateTime } from "@/lib/dates";
 import { maskAccount } from "@/lib/mask";
 import { lookupSoloCancel } from "@/server/billing/solo-bank-change";
+import { clientIp } from "@/server/identity/worker-sign-in";
 
 import { SoloCancelForm } from "./cancel-form";
 
@@ -21,6 +23,7 @@ export const metadata: Metadata = {
 const STATE_MESSAGES = {
   invalid: "This link is not valid. Check you copied the whole link from the email.",
   unavailable: "We couldn't check this link just now. Try again in a minute.",
+  limited: "We couldn't check this link just now. Try again in a minute.",
   used: "This link has already been used, so the change was cancelled.",
   expired: "This link has expired: the change has taken effect. Sign in to change the account again.",
   not_on_hold:
@@ -42,7 +45,7 @@ function Heading({ title, body }: { title: string; body?: string }) {
  * Opening it changes nothing (mail scanners follow links); the button does.
  */
 async function Cancel({ token }: { token: string }) {
-  const found = await lookupSoloCancel(token);
+  const found = await lookupSoloCancel(token, clientIp(await headers()));
   if (found.state !== "ready") {
     return (
       <>

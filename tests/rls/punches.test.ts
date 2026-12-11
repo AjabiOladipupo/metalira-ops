@@ -33,6 +33,7 @@ import {
   type Client,
   type TenantUser,
   type TestUser,
+  freshSession,
 } from "./helpers/supabase";
 
 type Role = Database["public"]["Enums"]["membership_role"];
@@ -473,7 +474,11 @@ describe("record_punch: outside, consent, switches and limits", () => {
       "update public.workers set status = 'ended', end_date = current_date - 1 where id = $1",
       [w.id],
     );
-    expect((await punch(w)).error?.code).toBe("MLPU3");
+    // Slice 9.0 (M3): ending the employment signs the worker out everywhere, so their old session
+    // is refused before anything else; a session made afterwards gets the leaver's own refusal.
+    expect((await punch(w)).error?.code).toBe("42501");
+    const again = { ...w, client: await freshSession(`w-${w.id}@workers.metalira.invalid`) };
+    expect((await punch(again)).error?.code).toBe("MLPU3");
   });
 
   it("allows 20 punches an hour per worker", async () => {

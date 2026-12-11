@@ -22,6 +22,7 @@ import type { RevealResult } from "./actions";
 import { checkWorkerBankDetails, lookupWorkerBankAccount } from "./bank-lookups";
 import { echoableValues } from "./form-input";
 import { PiiAccessError, PiiRecordNotFoundError, revealPii } from "./pii-access";
+import { errorSummary } from "@/lib/observability/scrub";
 
 /**
  * Server Actions for bank-detail changes (slice 1.7). Each runs through `mutate()`, which checks
@@ -53,10 +54,7 @@ function refusal(
   }
   // Names and messages only: never the input, which holds a bank account number.
   const cause = error instanceof MutationError ? error.cause : error;
-  console.error(
-    "people.bank_change_failed:",
-    cause instanceof Error ? `${cause.name}: ${cause.message}` : "unknown error",
-  );
+  console.error("people.bank_change_failed:", errorSummary(cause));
   return { ok: false, status: 500, formError: FAILED, values };
 }
 

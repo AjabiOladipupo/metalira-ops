@@ -21,6 +21,7 @@ import {
   loadRecipients,
   sheetEntries,
 } from "./worker-invites";
+import { errorSummary } from "@/lib/observability/scrub";
 
 /**
  * Server Actions for /app/people/invites. Each one authorises (owner, admin or hr of the active
@@ -48,10 +49,7 @@ function refusal(error: unknown): InviteActionState {
       };
     }
   }
-  console.error(
-    "worker_invite.failed:",
-    error instanceof Error ? `${error.name}: ${error.message}` : "unknown error",
-  );
+  console.error("worker_invite.failed:", errorSummary(error));
   return {
     ok: false,
     status: 500,

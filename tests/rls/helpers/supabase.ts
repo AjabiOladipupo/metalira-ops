@@ -169,6 +169,44 @@ export async function markPasswordTrusted(userId: string): Promise<void> {
   if (error) throw new Error(`Could not mark the password: ${error.message}`);
 }
 
+/**
+ * Slice 9.0 (security review M3): a signed-in request is trusted only while its access token's
+ * session is still a row of auth.sessions (private.session_trusted calls private.session_live).
+ * Claims a test sets by hand with a `sub` get a real session row for that user, inserted on `db`
+ * (inside the caller's transaction it goes with the rollback), and its `session_id`. Claims with
+ * no `sub`, or that already name a session, come back unchanged. Call it before `set local role`.
+ */
+export async function liveClaims(
+  db: pg.ClientBase,
+  claims: Record<string, unknown>,
+): Promise<string> {
+  if (typeof claims.sub !== "string" || "session_id" in claims) return JSON.stringify(claims);
+  const sessionId = randomUUID();
+  await db.query(
+    "insert into auth.sessions (id, user_id, created_at, updated_at) values ($1, $2, now(), now())",
+    [sessionId, claims.sub],
+  );
+  return JSON.stringify({ ...claims, session_id: sessionId });
+}
+
+/**
+ * Slice 9.0 (security review M3): a new email-link session for an existing login, as the app's
+ * own sign-in makes one (the worker app's PIN sign-in and an emailed link both end in verifyOtp).
+ * Used where a test needs a session made after something signed the user out everywhere (ending
+ * a worker's employment deletes their sessions, and their old token is no longer trusted).
+ */
+export async function freshSession(email: string): Promise<Client> {
+  const link = await adminClient().auth.admin.generateLink({ type: "magiclink", email });
+  if (link.error) throw new Error(`Could not make a sign-in link: ${link.error.message}`);
+  const client = anonClient();
+  const verified = await client.auth.verifyOtp({
+    type: "email",
+    token_hash: link.data.properties!.hashed_token,
+  });
+  if (verified.error) throw new Error(`Could not sign in again: ${verified.error.message}`);
+  return client;
+}
+
 /** A membership row for test setup. */
 export interface MembershipSeed {
   organisation_id: string;

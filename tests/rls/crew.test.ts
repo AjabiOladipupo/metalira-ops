@@ -28,6 +28,7 @@ import {
   type Client,
   type TenantUser,
   type TestUser,
+  freshSession,
 } from "./helpers/supabase";
 
 type Role = Database["public"]["Enums"]["membership_role"];
@@ -647,7 +648,13 @@ describe("record_crew_punch: switches and leavers", () => {
       "update public.workers set status = 'ended', end_date = current_date - 1 where id = $1",
       [supervisor.id],
     );
-    const ctx = await supervisor.client.rpc("my_crew_context", { p_organisation_id: owner.orgId });
+    // Slice 9.0 (M3): ending the employment signs the supervisor out everywhere, so their old session
+    // is refused before anything else; a session made afterwards gets the leaver's own refusal.
+    const old = await supervisor.client.rpc("my_crew_context", { p_organisation_id: owner.orgId });
+    expect(old.error?.code).toBe("MLCR1");
+    expect(old.data).toBeNull();
+    const again = await freshSession(`w-${supervisor.id}@workers.metalira.invalid`);
+    const ctx = await again.rpc("my_crew_context", { p_organisation_id: owner.orgId });
     expect(ctx.error?.code).toBe("MLPU3");
     expect(ctx.data).toBeNull();
   });
@@ -667,9 +674,15 @@ describe("record_crew_punch: switches and leavers", () => {
       "update public.workers set status = 'ended', end_date = current_date - 1 where id = $1",
       [supervisor.id],
     );
+    // Slice 9.0 (M3): ending the employment signs the supervisor out everywhere, so their old session
+    // is refused before anything else; a session made afterwards gets the leaver's own refusal.
     expect(
       (await crewPunch(supervisor.client, { actor: supervisor.id, workers: [crew[0]!.id] })).error
         ?.code,
+    ).toBe("42501");
+    const again = await freshSession(`w-${supervisor.id}@workers.metalira.invalid`);
+    expect(
+      (await crewPunch(again, { actor: supervisor.id, workers: [crew[0]!.id] })).error?.code,
     ).toBe("MLPU3");
   });
 });

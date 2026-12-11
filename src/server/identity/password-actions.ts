@@ -15,6 +15,7 @@ import { companyNameSchema, fullNameSchema } from "./names";
 import { formFields, newPasswordSchema } from "./schemas";
 import { createOwnerCompany } from "./sign-up";
 import { sendOwnerWelcome } from "./welcome";
+import { errorSummary } from "@/lib/observability/scrub";
 
 /**
  * Set-password (slice 1.13): a manager chooses their password from an email-link session, after
@@ -86,10 +87,7 @@ export async function setPasswordAction(
       after(() => sendOwnerWelcome(user, created, name));
     }
   } catch (error) {
-    console.error(
-      "identity.set_password_failed:",
-      error instanceof Error ? error.message : "unknown",
-    );
+    console.error("identity.set_password_failed:", errorSummary(error));
     return { formError: FAILED };
   }
   redirect(next);

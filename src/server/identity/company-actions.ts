@@ -20,6 +20,7 @@ import {
 } from "./company-mutations";
 import { MutationError, mutate, type MutationSpec } from "./mutate";
 import { formFields } from "./schemas";
+import { errorSummary } from "@/lib/observability/scrub";
 
 /**
  * Server Actions for the setup wizard (/app/setup) and company settings
@@ -45,10 +46,7 @@ function refusal(error: unknown, values?: Record<string, string>): CompanyFormSt
       };
     }
   }
-  console.error(
-    "company.save_failed:",
-    error instanceof Error ? `${error.name}: ${error.message}` : "unknown error",
-  );
+  console.error("company.save_failed:", errorSummary(error));
   return { ok: false, status: 500, formError: FAILED, values };
 }
 

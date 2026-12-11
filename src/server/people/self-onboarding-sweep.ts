@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createAdminSupabase } from "@/server/supabase/admin";
+import { errorSummary } from "@/lib/observability/scrub";
 
 /**
  * Daily (the bank-detail-changes cron route): self-onboarding submissions nobody decided within
@@ -13,7 +14,7 @@ export async function expireOnboardingSubmissions(): Promise<number> {
     if (error) throw new Error(error.code);
     return data ?? 0;
   } catch (error) {
-    console.error("onboarding.expire_failed:", error instanceof Error ? error.message : "unknown");
+    console.error("onboarding.expire_failed:", errorSummary(error));
     return 0;
   }
 }

@@ -1,6 +1,9 @@
 "use server";
 
+import { headers } from "next/headers";
+
 import type { SoloCancelState } from "@/lib/company-bank";
+import { clientIp } from "@/server/identity/worker-sign-in";
 
 import { cancelSoloByToken } from "./solo-bank-change";
 
@@ -14,7 +17,7 @@ export async function cancelSoloBankChangeAction(
   _prev: SoloCancelState,
   formData: FormData,
 ): Promise<SoloCancelState> {
-  const result = await cancelSoloByToken(formData.get("token"));
+  const result = await cancelSoloByToken(formData.get("token"), clientIp(await headers()));
   if (!result.ok) return { ok: false, message: result.message };
   return {
     ok: true,

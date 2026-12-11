@@ -28,6 +28,7 @@ import { PiiAccessError, PiiRecordNotFoundError, revealPii } from "./pii-access"
 import { BulkRefusal } from "./bulk";
 import { endEmploymentWithNoticeSpec } from "./offboarding";
 import { addPayRate, cancelPayRate, createWorker, updateWorker } from "./workers";
+import { errorSummary } from "@/lib/observability/scrub";
 
 /**
  * Server Actions for the People screens (slice 1.5). Each one goes through a helper that runs
@@ -60,10 +61,7 @@ function refusal(
   }
   // Names and messages only: never the input, which can hold personal data.
   const cause = error instanceof MutationError ? error.cause : error;
-  console.error(
-    "people.save_failed:",
-    cause instanceof Error ? `${cause.name}: ${cause.message}` : "unknown error",
-  );
+  console.error("people.save_failed:", errorSummary(cause));
   return { ok: false, status: 500, formError: FAILED, values };
 }
 

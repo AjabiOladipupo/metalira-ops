@@ -3,6 +3,7 @@ import "server-only";
 import { connection } from "next/server";
 
 import { createAdminSupabase } from "@/server/supabase/admin";
+import { errorSummary } from "@/lib/observability/scrub";
 
 /**
  * What the invite page (/m/invite/[token]) shows before the worker sets a PIN. The visitor has
@@ -48,10 +49,7 @@ export async function lookupWorkerInvite(token: string): Promise<InviteView> {
     }
     return { state: STATES.has(data.state) ? (data.state as "used") : "invalid" };
   } catch (error) {
-    console.error(
-      "worker_invite.lookup_failed:",
-      error instanceof Error ? `${error.name}: ${error.message}` : "unknown error",
-    );
+    console.error("worker_invite.lookup_failed:", errorSummary(error));
     return { state: "unavailable" };
   }
 }

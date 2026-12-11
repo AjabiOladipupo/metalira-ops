@@ -294,15 +294,32 @@ describe("org-assets bucket", () => {
     expect(data?.public).toBe(false);
   });
 
-  it("the owner uploads and replaces their own logo", async () => {
-    const first = await storage(a.client).upload(logoA(), PNG, { contentType: "image/png" });
+  // Slice 9.0 (security review L5): the logo is stored by the server after checkLogo, so no
+  // member writes the bucket directly, the owner included (an SVG could skip the check).
+  it("members can't upload or replace a logo directly; the server stores it", async () => {
+    const direct = await storage(a.client).upload(logoA(), PNG, { contentType: "image/png" });
+    expect(direct.error).not.toBeNull();
+    const first = await admin.storage
+      .from(BUCKET)
+      .upload(logoA(), PNG, { contentType: "image/png" });
     expect(first.error).toBeNull();
-    const again = await storage(a.client).upload(logoA(), PNG, {
+    const replace = await storage(a.client).upload(logoA(), PNG, {
+      contentType: "image/png",
+      upsert: true,
+    });
+    expect(replace.error).not.toBeNull();
+    const svg = await storage(a.client).upload(
+      `${a.orgId}/logo.svg`,
+      new TextEncoder().encode('<svg onload="alert(1)"></svg>'),
+      { contentType: "image/svg+xml", upsert: true },
+    );
+    expect(svg.error).not.toBeNull();
+    const again = await admin.storage.from(BUCKET).upload(logoA(), PNG, {
       contentType: "image/png",
       upsert: true,
     });
     expect(again.error).toBeNull();
-    const own = await storage(b.client).upload(logoB(), PNG, { contentType: "image/png" });
+    const own = await admin.storage.from(BUCKET).upload(logoB(), PNG, { contentType: "image/png" });
     expect(own.error).toBeNull();
   });
 
@@ -317,10 +334,10 @@ describe("org-assets bucket", () => {
   });
 
   it("the app's logo URL is served as a download, so opening it never renders a page", async () => {
-    // An SVG written straight to the bucket, skipping the app's checks.
+    // An SVG in the bucket (stored before slice 9.0 closed direct writes, or by the server).
     const svgPath = `${a.orgId}/logo.svg`;
     const svg = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"></svg>');
-    const put = await storage(a.client).upload(svgPath, svg, {
+    const put = await admin.storage.from(BUCKET).upload(svgPath, svg, {
       contentType: "image/svg+xml",
       upsert: true,
     });
@@ -378,6 +395,19 @@ describe("org-assets bucket", () => {
   });
 
   it("only {organisation_id}/logo.png or .svg may be stored, as PNG or SVG under 1 MB", async () => {
+    // The bucket's own type and size limits hold for the server too.
+    const serverType = await admin.storage.from(BUCKET).upload(`${a.orgId}/logo.png`, PNG, {
+      contentType: "text/html",
+      upsert: true,
+    });
+    expect(serverType.error).not.toBeNull();
+    const serverBig = new Uint8Array(1024 * 1024 + 1);
+    serverBig.set(PNG);
+    const serverSize = await admin.storage.from(BUCKET).upload(`${a.orgId}/logo.png`, serverBig, {
+      contentType: "image/png",
+      upsert: true,
+    });
+    expect(serverSize.error).not.toBeNull();
     const otherName = await storage(a.client).upload(`${a.orgId}/payroll.png`, PNG, {
       contentType: "image/png",
     });

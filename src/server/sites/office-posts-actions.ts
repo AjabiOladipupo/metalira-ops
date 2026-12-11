@@ -14,6 +14,7 @@ import {
   changeOfficePost,
   closeOfficePost,
 } from "./office-posts";
+import { errorSummary } from "@/lib/observability/scrub";
 
 /**
  * Server Actions for an office's posts (slice HO.2): "Add post", "Change hours from", "Close post"
@@ -40,10 +41,7 @@ function refusal(error: unknown, values?: Record<string, string>): CompanyFormSt
     }
   }
   const cause = error instanceof MutationError ? error.cause : error;
-  console.error(
-    "office_post.save_failed:",
-    cause instanceof Error ? `${cause.name}: ${cause.message}` : "unknown error",
-  );
+  console.error("office_post.save_failed:", errorSummary(cause));
   return { ok: false, status: 500, formError: FAILED, values };
 }
 

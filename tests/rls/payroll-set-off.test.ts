@@ -242,9 +242,7 @@ describe("set-off agreements", () => {
     expect((await agreement(owner.client, { p_series_id: randomUUID() })).error?.code).toBe(
       "MLSX3",
     );
-    expect((await agreement(owner.client, { p_amount_kobo: "100000" })).error?.code).toBe(
-      "22023",
-    );
+    expect((await agreement(owner.client, { p_amount_kobo: "100000" })).error?.code).toBe("22023");
     expect(
       (await agreement(owner.client, { p_kind: "property", p_series_id: undefined })).error?.code,
     ).toBe("22023");
@@ -400,16 +398,16 @@ describe("a set-off on the leaver's final pay", () => {
 
   it("goes only on a final-pay draft, under the agreement covering that series, for what is left", async () => {
     expect((await setOff(owner.client, { p_run_id: sepRun })).error?.code).toBe("MLSX1");
-    expect(
-      (await setOff(owner.client, { p_agreement_id: propertyAgreement })).error?.code,
-    ).toBe("MLSX3");
+    expect((await setOff(owner.client, { p_agreement_id: propertyAgreement })).error?.code).toBe(
+      "MLSX3",
+    );
     expect(
       (await setOff(owner.client, { p_agreement_id: loanAgreement, p_amount_kobo: "1999999" }))
         .error?.code,
     ).toBe("MLSX4");
-    expect(
-      (await setOff(selfHr.client, { p_agreement_id: loanAgreement })).error?.code,
-    ).toBe("MLSX8");
+    expect((await setOff(selfHr.client, { p_agreement_id: loanAgreement })).error?.code).toBe(
+      "MLSX8",
+    );
     expect((await setOff(finance.client, { p_agreement_id: loanAgreement })).error?.code).toBe(
       DENIED,
     );
