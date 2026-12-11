@@ -499,16 +499,27 @@ create trigger project_tasks_area_ins after insert on public.project_tasks
 create trigger project_tasks_area_upd after update on public.project_tasks
   referencing old table as old_rows new table as new_rows
   for each statement execute function private.area_write_guard();
+-- Deletes are refused anyway (project_tasks_no_delete); the guard is kept so every area table
+-- carries all three (CR.4).
+create trigger project_tasks_area_del after delete on public.project_tasks
+  referencing old table as old_rows
+  for each statement execute function private.area_write_guard();
 alter table public.project_tasks enable always trigger project_tasks_area_ins;
 alter table public.project_tasks enable always trigger project_tasks_area_upd;
+alter table public.project_tasks enable always trigger project_tasks_area_del;
 
 create trigger project_task_dependencies_area_ins after insert on public.project_task_dependencies
   referencing new table as new_rows
+  for each statement execute function private.area_write_guard();
+-- Updates are refused anyway (project_task_dependencies_no_cycle); kept as above.
+create trigger project_task_dependencies_area_upd after update on public.project_task_dependencies
+  referencing old table as old_rows new table as new_rows
   for each statement execute function private.area_write_guard();
 create trigger project_task_dependencies_area_del after delete on public.project_task_dependencies
   referencing old table as old_rows
   for each statement execute function private.area_write_guard();
 alter table public.project_task_dependencies enable always trigger project_task_dependencies_area_ins;
+alter table public.project_task_dependencies enable always trigger project_task_dependencies_area_upd;
 alter table public.project_task_dependencies enable always trigger project_task_dependencies_area_del;
 
 create trigger project_task_checklist_items_area_ins after insert on public.project_task_checklist_items
