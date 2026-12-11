@@ -67,9 +67,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // ---------------------------------------------------------------------------------------------
 
 const NUDGE_INPUT = z.object({
-  worker: z
-    .string()
-    .describe("The worker to nudge, by name or staff ID, as the person said it."),
+  worker: z.string().describe("The worker to nudge, by name or staff ID, as the person said it."),
   site: z
     .string()
     .optional()

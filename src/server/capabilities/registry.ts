@@ -74,7 +74,6 @@ import {
   seedCostCategoriesSpec,
   startCostEvidenceSpec,
 } from "@/server/revenue/costs";
-import { loadMargins, marginsForRead, marginsInput, marginsSeen } from "@/server/revenue/margins";
 import {
   loadOverhead,
   overheadForRead,
@@ -140,6 +139,15 @@ import {
   whtSummaryRead,
 } from "@/server/lira/reads/money-reads";
 import { billingOvertimeLeak, overtimeLeakInput } from "@/server/lira/reads/overtime-leak";
+import {
+  revenueLosersInput,
+  revenueLosersRead,
+  revenueMarginsInput,
+  revenueMarginsRead,
+  revenueTrendInput,
+  revenueTrendRead,
+} from "@/server/lira/reads/revenue";
+import { stockLowRead } from "@/server/lira/reads/stock";
 import { UNLOGGED_READERS, unloggedInput, workUnloggedRead } from "@/server/lira/reads/unlogged";
 import { billingReadiness, invoicesReadiness } from "@/server/lira/reads/readiness";
 import { loadAgeingSummary } from "@/server/business/collections/ageing-data";
@@ -706,6 +714,7 @@ import {
 import { previewActivateContract, previewEndContract } from "./activation-previews";
 import { upliftSummary } from "./billing-card-data";
 import { previewRecordJob } from "./billing-card-previews";
+import { previewIssueStock, previewLogCost } from "./revenue-card-previews";
 import {
   previewApproveOnboarding,
   previewCancelOnboarding,
@@ -875,10 +884,12 @@ const REVEAL = "Shows personal data in full: the agent sees masked values only."
 /** Slice L2.16: certificate types are set up on screen (Claude default under the owner's delegation, 4 Dec 2026). */
 const CERTIFICATE_SETUP =
   "Certificate types and the roles that need them are set up in Settings > Certificates, where the person sees the whole list.";
+/** Slice 7.6: Lira logs one cost (costs.log) and reads margins; the rest stays on the Costs page. */
 const COSTS_LATER =
-  "Lira logs costs in slice 7.6 (costs.log, one row, pinned) and reads margins there. Until then the Costs page only.";
+  "On the Costs page only: Lira logs one cost with its costs.log card and reads costs through the margins (slice 7.6).";
+/** Slice 7.6: Lira reads low stock (stock.low) and issues one item (stock.issue); the rest stays on screen. */
 const STOCK_LATER =
-  "Lira reads low stock and issues stock in slice 7.6 (stock.low, stock.issue, one row, pinned). Until then the Stores page only.";
+  "On the Stores page only: Lira reads low stock (stock.low) and issues one item to a site with its stock.issue card (slice 7.6).";
 /** Slice L2.16: certificate numbers and files never reach the model. */
 const CERTIFICATE_FILE =
   "Certificate numbers and files never reach the agent: they are added and opened on screen only.";
@@ -3694,8 +3705,8 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(logCostSpec),
     changes: "one",
     action: at("revenue/cost-actions", "logCostAction"),
-    agent: false,
-    agentNote: COSTS_LATER,
+    preview: previewLogCost,
+    agent: true,
   },
   {
     name: "costs.reverse",
@@ -3708,7 +3719,7 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("revenue/cost-actions", "reverseCostAction"),
     agent: false,
     agentNote:
-      "Reversing a cost stays on the screen; Lira's costs.log card (slice 7.6) never edits a cost.",
+      "Reversing a cost stays on the screen; Lira's costs.log card (slice 7.6) never edits or reverses a cost.",
   },
   {
     name: "costs.save_category",
@@ -3761,28 +3772,42 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "revenue.margins",
     description:
-      "Revenue, labour, costs, materials, overhead and the three margins by site, client, contract and month.",
+      "One month's revenue, labour, costs, materials, overhead and the three margins by site, client or contract.",
     kind: "read",
     audience: "manager",
     roles: MARGIN_READERS,
-    input: marginsInput,
+    input: revenueMarginsInput,
     changes: "none",
     action: null,
-    // No viewer: nothing is seen (fail closed), so every figure is "Not shown".
-    read: async (ctx, input) =>
-      marginsForRead(
-        await loadMargins(
-          ctx.supabase,
-          ctx.organisationId,
-          marginsInput.parse(input),
-          ctx.viewer
-            ? marginsSeen(viewerAccess(ctx.viewer))
-            : { revenue: false, labour: "none", costs: false, materials: false },
-        ),
-      ),
-    agent: false,
-    agentNote:
-      "Lira reads margins, trends and losers in slice 7.6 with the screens' pay rules. Until then the Revenue page only.",
+    // Told who is asking (PAY_AWARE_READS): no viewer, nothing seen, every figure "Not shown".
+    read: (ctx, input) => revenueMarginsRead(ctx, revenueMarginsInput.parse(input ?? {})),
+    agent: true,
+  },
+  {
+    name: "revenue.trend",
+    description:
+      "Six months of revenue, labour, costs and the three margins for the company, one site or one client.",
+    kind: "read",
+    audience: "manager",
+    roles: MARGIN_READERS,
+    input: revenueTrendInput,
+    changes: "none",
+    action: null,
+    read: (ctx, input) => revenueTrendRead(ctx, revenueTrendInput.parse(input ?? {})),
+    agent: true,
+  },
+  {
+    name: "revenue.losers",
+    description:
+      "Sites and clients losing money in a month and why: labour, direct costs and materials, or overhead.",
+    kind: "read",
+    audience: "manager",
+    roles: MARGIN_READERS,
+    input: revenueLosersInput,
+    changes: "none",
+    action: null,
+    read: (ctx, input) => revenueLosersRead(ctx, revenueLosersInput.parse(input ?? {})),
+    agent: true,
   },
   {
     name: "overhead.set_rule",
@@ -3872,6 +3897,32 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("materials/stock-actions", "recordMovementAction"),
     agent: false,
     agentNote: STOCK_LATER,
+  },
+  {
+    name: "stock.issue",
+    description:
+      "Issues one item from a store to a site at the store's weighted-average cost, never below what is on hand.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(recordMovementSpec),
+    changes: "one",
+    // Lira's card only (src/server/lira/revenue-cards.ts); the screen's form is stores.record_movement.
+    action: at("lira/revenue-actions", "liraIssueStockAction"),
+    preview: previewIssueStock,
+    agent: true,
+  },
+  {
+    name: "stock.low",
+    description:
+      "Items at or below their reorder level in each store, out of stock first, in quantities only.",
+    kind: "read",
+    audience: "manager",
+    roles: STOCK_MOVERS,
+    input: null,
+    changes: "none",
+    action: null,
+    read: (ctx) => stockLowRead(ctx),
+    agent: true,
   },
   {
     name: "stores.post_count",

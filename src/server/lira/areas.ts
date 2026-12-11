@@ -44,6 +44,12 @@ export const LIRA_READ_AREAS: Readonly<Record<string, readonly AppArea[]>> = {
   "payments.short_explain": ["collections"],
   // Timesheet days against recorded jobs: Unbilled work and Timesheets.
   "work.unlogged": ["unbilled", "timesheets"],
+  // Slice 7.6: the Revenue page; each source inside is shown only for the areas the role shows
+  // (marginsSeen: Invoices, Payroll, Costs, Stores), else "Not shown".
+  "revenue.margins": ["revenue"],
+  "revenue.trend": ["revenue"],
+  "revenue.losers": ["revenue"],
+  "stock.low": ["stores"],
 
   "company.attendance_settings": ["settings"],
   "offices.list": ["settings"],

@@ -8,6 +8,7 @@ import { toKobo } from "@/lib/money";
 import { canReadPay } from "@/lib/pay-access";
 import { COST_READERS, addMonths, type Month } from "@/lib/revenue/costs";
 import {
+  LABOUR_TOTAL_PARTIAL_TEXT,
   MARGIN_READERS,
   MARGIN_VIEWS,
   assignDimensions,
@@ -462,6 +463,57 @@ const rowForRead = (r: MarginRow) => ({
   contributionMargin: figureForRead(r.contributionMargin),
   trueMargin: figureForRead(r.trueMargin),
 });
+
+/**
+ * The notes under the margins (the Revenue page and Lira's revenue reads say the same): why a
+ * figure is "Not shown" to this role, and when labour may be short.
+ */
+export function marginNotes(result: Pick<MarginsResult, "seen" | "parts" | "unpricedWorkers">): {
+  id: string;
+  text: string;
+}[] {
+  const notes: { id: string; text: string }[] = [];
+  const { seen } = result;
+  if (!seen.revenue) {
+    notes.push({
+      id: "revenue",
+      text: "Invoices are hidden for your role, so revenue and the margins are not shown.",
+    });
+  }
+  if (seen.labour === "none") {
+    notes.push({
+      id: "labour",
+      text: "Pay is not shown to your role, so labour, overhead and the margins after them are not shown.",
+    });
+  } else if (seen.labour === "totals") {
+    notes.push({
+      id: "labour",
+      text: "Labour shows only as a site's total of 3 or more people's released pay, when no one person is more than half of it. Other sites, office staff and pay not yet released are not shown.",
+    });
+    if (result.parts.some((p) => p.ref.kind === "labour_total" && p.ref.partial)) {
+      notes.push({ id: "partial", text: `${LABOUR_TOTAL_PARTIAL_TEXT}.` });
+    }
+  }
+  if (!seen.costs) {
+    notes.push({
+      id: "costs",
+      text: "Costs are hidden for your role, so direct costs, overhead and the margins after them are not shown.",
+    });
+  }
+  if (!seen.materials) {
+    notes.push({
+      id: "materials",
+      text: "Stores are hidden for your role, so materials and the margins after them are not shown.",
+    });
+  }
+  if (result.unpricedWorkers > 0) {
+    notes.push({
+      id: "unpriced",
+      text: `${result.unpricedWorkers} ${result.unpricedWorkers === 1 ? "person's" : "people's"} open pay couldn't be estimated, so labour may be short.`,
+    });
+  }
+  return notes;
+}
 
 export function marginsForRead(result: MarginsResult) {
   const byMonth = (month: Month) => result.parts.filter((p) => p.month === month);

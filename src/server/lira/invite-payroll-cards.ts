@@ -577,7 +577,9 @@ const SUBMIT_CARD: CardConfig = {
       ),
   }),
   fields: { periodStart: null },
-  refuse: { runId: "Name the run by its period, or leave it out for the latest draft; Lira finds it." },
+  refuse: {
+    runId: "Name the run by its period, or leave it out for the latest draft; Lira finds it.",
+  },
   prepare: draftToSubmit,
   plan: SUBMIT_PLAN,
   pinMessage: "The run changed since the card was made. Ask Lira again.",

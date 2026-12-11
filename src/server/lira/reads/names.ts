@@ -31,6 +31,11 @@ export const PAY_AWARE_READS: ReadonlySet<string> = new Set([
   "payroll.minimum_wage_check",
   "payroll.integrity_checks",
   "payroll.run_variance",
+  // Slice 7.6: the margins as the Revenue page shows them to this role (marginsSeen): pay only
+  // for roles that see it, an ops manager's labour as site totals, every hidden part "Not shown".
+  "revenue.margins",
+  "revenue.trend",
+  "revenue.losers",
 ]);
 
 /**
