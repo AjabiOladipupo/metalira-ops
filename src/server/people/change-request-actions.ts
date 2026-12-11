@@ -9,6 +9,7 @@ import { MutationError } from "@/server/identity/mutate";
 import { formFields } from "@/server/identity/schemas";
 
 import { resolveChangeRequest } from "./change-requests";
+import { errorSummary } from "@/lib/observability/scrub";
 
 /** Marks a worker's change request done or declined (slice 1.10). Owner, admin and hr only. */
 export async function resolveChangeRequestAction(
@@ -39,10 +40,7 @@ export async function resolveChangeRequestAction(
       }
     }
     const cause = error instanceof MutationError ? error.cause : error;
-    console.error(
-      "people.change_request_failed:",
-      cause instanceof Error ? `${cause.name}: ${cause.message}` : "unknown error",
-    );
+    console.error("people.change_request_failed:", errorSummary(cause));
     return { ok: false, status: 500, formError: "That was not saved. Try again in a minute." };
   }
   revalidatePath(`/app/people/${resolved.workerId}`);

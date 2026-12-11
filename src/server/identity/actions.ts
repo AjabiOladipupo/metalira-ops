@@ -22,6 +22,13 @@ import { ACTIVE_ORG_COOKIE, ACTIVE_ORG_COOKIE_OPTIONS } from "./active-org";
 import { emailLinkAllowed } from "./email-link-limit";
 import type { FormState } from "./form-state";
 import { sendSetPasswordLink } from "./invite-password";
+import {
+  beginPasswordSignIn,
+  clearPasswordFailures,
+  notifyPasswordLock,
+  passwordLimitAddress,
+  recordPasswordFailure,
+} from "./password-sign-in-limit";
 import { appOrigin } from "./origin";
 import {
   formFields,
@@ -33,6 +40,7 @@ import {
 import { getSession } from "./session";
 import { ensureOrganisationForNewUser } from "./sign-up";
 import { sendOwnerWelcome } from "./welcome";
+import { errorSummary } from "@/lib/observability/scrub";
 
 const NOT_CONFIGURED = "Sign-in is not set up on this deployment yet.";
 const TOO_MANY = "Too many attempts. Wait a few minutes and try again.";
@@ -74,10 +82,7 @@ async function finishOwnerSignUp(
   } catch (error) {
     // Name and message only: the raw error carries PostgREST details and hints, which can
     // echo the submitted company name into the logs.
-    console.error(
-      "identity.first_organisation_failed:",
-      error instanceof Error ? `${error.name}: ${error.message}` : "unknown error",
-    );
+    console.error("identity.first_organisation_failed:", errorSummary(error));
   }
   if (created) {
     const org = created;
@@ -92,6 +97,18 @@ export async function signInWithPassword(_prev: FormState, formData: FormData): 
   if (!parsed.success) return invalid(parsed.error, values);
   if (!configured()) return { ok: false, formError: NOT_CONFIGURED, values };
 
+  // Slice 9.0 (security review M2, re-review M-1): the app's own attempt count, per typed address
+  // and per visitor address. The attempt is reserved in one atomic step before Supabase Auth sees
+  // the password, so attempts sent in parallel count too. A locked address, a busy visitor address
+  // and a count that can't be read all get the same message, whether or not the address has an
+  // account. Supabase's own 429 leaves the reservation to lapse after 15 minutes.
+  const requestHeaders = await headers();
+  const attemptId = await beginPasswordSignIn(
+    parsed.data.email,
+    passwordLimitAddress(requestHeaders),
+  );
+  if (!attemptId) return { ok: false, formError: TOO_MANY, values };
+
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.auth.signInWithPassword({
     email: parsed.data.email,
@@ -101,15 +118,22 @@ export async function signInWithPassword(_prev: FormState, formData: FormData): 
     if (error && isRateLimited(error)) return { ok: false, formError: TOO_MANY, values };
     // Only reachable with the right password, so it reveals nothing to a guesser.
     if (error?.code === "email_not_confirmed") {
+      await clearPasswordFailures(attemptId);
       return {
         ok: false,
         formError: "Confirm your email address first. Use the link we sent when you signed up.",
         values,
       };
     }
+    const lockId = await recordPasswordFailure(attemptId);
+    if (lockId) {
+      const email = parsed.data.email;
+      after(() => notifyPasswordLock(lockId, email));
+    }
     // Never say which of the two was wrong.
     return { ok: false, formError: "That email and password don't match an account.", values };
   }
+  await clearPasswordFailures(attemptId);
 
   // Slice 1.13: a password counts only once it was chosen after the address was confirmed. A
   // password set before that may be someone else's (they signed the address up first), so it
@@ -119,7 +143,7 @@ export async function signInWithPassword(_prev: FormState, formData: FormData): 
     !passwordTrusted(data.user.app_metadata?.[PASSWORD_SET_AT_KEY], data.user.email_confirmed_at)
   ) {
     await supabase.auth.signOut({ scope: "local" });
-    if (await emailLinkAllowed({ kind: "email", value: parsed.data.email }, await headers())) {
+    if (await emailLinkAllowed({ kind: "email", value: parsed.data.email }, requestHeaders)) {
       await sendSetPasswordLink(parsed.data.email, safeNextPath(parsed.data.next));
     }
     redirect(`${CHECK_EMAIL_PATH}?sent=password`);

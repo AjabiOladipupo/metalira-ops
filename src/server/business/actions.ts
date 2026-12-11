@@ -18,6 +18,7 @@ import {
   updateClient,
   updateContact,
 } from "./clients";
+import { errorSummary } from "@/lib/observability/scrub";
 
 /**
  * Server Actions for the Clients screens and Setup step 4 (slice 2.1). Each goes through a helper
@@ -45,10 +46,7 @@ function refusal(error: unknown, values?: Record<string, string>): ClientFormSta
     }
   }
   const cause = error instanceof MutationError ? error.cause : error;
-  console.error(
-    "clients.save_failed:",
-    cause instanceof Error ? `${cause.name}: ${cause.message}` : "unknown error",
-  );
+  console.error("clients.save_failed:", errorSummary(cause));
   return { ok: false, status: 500, formError: FAILED, values };
 }
 

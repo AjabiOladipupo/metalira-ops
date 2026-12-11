@@ -9,6 +9,7 @@ import { MutationError } from "@/server/identity/mutate";
 import { formFields } from "@/server/identity/schemas";
 
 import { addHeadcount, removeHeadcount, updateHeadcount } from "./headcount";
+import { errorSummary } from "@/lib/observability/scrub";
 
 /**
  * Server Actions for a draft contract's headcount (slice 2.5). Each goes through a helper that
@@ -35,10 +36,7 @@ function refusal(error: unknown, values?: Record<string, string>): HeadcountForm
     }
   }
   const cause = error instanceof MutationError ? error.cause : error;
-  console.error(
-    "headcount.save_failed:",
-    cause instanceof Error ? `${cause.name}: ${cause.message}` : "unknown error",
-  );
+  console.error("headcount.save_failed:", errorSummary(cause));
   return { ok: false, status: 500, formError: FAILED, values };
 }
 

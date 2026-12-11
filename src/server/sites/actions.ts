@@ -20,6 +20,7 @@ import {
   setSiteStatus,
   updateSite,
 } from "./sites";
+import { errorSummary } from "@/lib/observability/scrub";
 
 /**
  * Server Actions for the site screens (slice 2.2). Each goes through a helper that runs
@@ -47,10 +48,7 @@ function refusal(error: unknown, values?: Record<string, string>): SiteFormState
     }
   }
   const cause = error instanceof MutationError ? error.cause : error;
-  console.error(
-    "sites.save_failed:",
-    cause instanceof Error ? `${cause.name}: ${cause.message}` : "unknown error",
-  );
+  console.error("sites.save_failed:", errorSummary(cause));
   return { ok: false, status: 500, formError: FAILED, values };
 }
 

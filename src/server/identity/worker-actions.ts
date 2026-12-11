@@ -24,6 +24,7 @@ import {
   ipKey,
   workerSignInSchema,
 } from "./worker-sign-in";
+import { errorSummary } from "@/lib/observability/scrub";
 
 /**
  * Server Actions for the worker app: PIN sign-in, accepting an invite (setting the PIN) and
@@ -53,10 +54,7 @@ function invalid(error: z.ZodError, values: Record<string, string>): FormState {
 }
 
 function logFailure(event: string, error: unknown): void {
-  console.error(
-    event,
-    error instanceof Error ? `${error.name}: ${error.message}` : "unknown error",
-  );
+  console.error(event, errorSummary(error));
 }
 
 export async function signInWorker(_prev: FormState, formData: FormData): Promise<FormState> {

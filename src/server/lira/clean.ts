@@ -1,6 +1,7 @@
 import "server-only";
 
 import { formatNaira } from "@/lib/money";
+import { DIGIT_RUN, scanOutsideProtected } from "@/lib/text-numbers";
 
 /**
  * Cleans a read's result before the model sees it (docs/LIRA_STAGE_1.md decision 8).
@@ -108,15 +109,6 @@ const AMOUNT_WORDS = new Set([
 const EMAIL_IN_TEXT = /[^\s@<>()[\]"',;:]+@[^\s@<>()[\]"',;:]+\.[A-Za-z]{2,}/g;
 /** A pension PIN (RSA PIN): PEN and 12 digits, inside any text. */
 const RSA_PIN_IN_TEXT = /\bPEN\s*-?\d{12}(?!\d)/gi;
-/**
- * A run of digits inside text with phone-style separators between them (spaces, dots, dashes,
- * brackets, slashes), not right after another digit. Letters before it don't protect it
- * ("NIN12345678901", "a/c0123456789"). Whether it is hidden depends on how many digits it holds.
- */
-const DIGIT_RUN = /(?<!\d)\+?\(?\d(?:[\s.\-()/]{0,2}\d)+\)?/g;
-/** Kept out of the digit scan and put back: ids, ISO dates and times, naira amounts. */
-const PROTECTED_IN_TEXT =
-  /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d{4}-\d{2}-\d{2}(?:T[\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)?|₦\s?[\d,]+(?:\.\d{1,2})?/gi;
 /** A PostGIS value: well-known text, or hex well-known binary. */
 const POSTGIS_VALUE =
   /^\s*(?:SRID=\d+;\s*)?(?:POINT|LINESTRING|POLYGON|MULTI\w+|GEOMETRYCOLLECTION)\s*Z?M?\s*\(|^(?:00|01)[0-9A-Fa-f]{40,}$/i;
@@ -179,20 +171,6 @@ function isPersonalDigitRun(run: string): boolean {
   );
 }
 
-const MARK_OPEN = "";
-const MARK_CLOSE = "";
-
-/** An index as letters (a, b, … z, ba …), so a placeholder holds no digit. */
-function letters(n: number): string {
-  let out = "";
-  let i = n;
-  do {
-    out = String.fromCharCode(97 + (i % 26)) + out;
-    i = Math.floor(i / 26);
-  } while (i > 0);
-  return out;
-}
-
 /**
  * Email addresses, RSA PINs and personal numbers inside a text, hidden; the rest kept. The text
  * is NFKC-normalised first (fullwidth digits read as digits). Ids, ISO dates and naira amounts
@@ -200,30 +178,18 @@ function letters(n: number): string {
  * as it was.
  */
 export function hideContactsInText(text: string): string {
-  const normal = text.normalize("NFKC");
-  const kept: string[] = [];
-  const marked = normal.replace(PROTECTED_IN_TEXT, (m) => {
-    kept.push(m);
-    return `${MARK_OPEN}${letters(kept.length - 1)}${MARK_CLOSE}`;
-  });
   let changed = false;
   const hide = () => {
     changed = true;
     return HIDDEN;
   };
-  const scanned = marked
-    .replace(EMAIL_IN_TEXT, hide)
-    .replace(RSA_PIN_IN_TEXT, hide)
-    .replace(DIGIT_RUN, (run) => (isPersonalDigitRun(run) ? hide() : run));
-  if (!changed) return text;
-  return scanned.replace(
-    new RegExp(`${MARK_OPEN}([a-z]+)${MARK_CLOSE}`, "g"),
-    (_m, code: string) => {
-      let n = 0;
-      for (const ch of code) n = n * 26 + (ch.charCodeAt(0) - 97);
-      return kept[n] ?? "";
-    },
+  const scanned = scanOutsideProtected(text.normalize("NFKC"), (marked) =>
+    marked
+      .replace(EMAIL_IN_TEXT, hide)
+      .replace(RSA_PIN_IN_TEXT, hide)
+      .replace(DIGIT_RUN, (run) => (isPersonalDigitRun(run) ? hide() : run)),
   );
+  return changed ? scanned : text;
 }
 
 function isMaskKey(key: string): boolean {

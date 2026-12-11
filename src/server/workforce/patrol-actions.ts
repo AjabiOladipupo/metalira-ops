@@ -9,6 +9,7 @@ import { MutationError } from "@/server/identity/mutate";
 import { formFields } from "@/server/identity/schemas";
 
 import { setPatrolSchedule, stopPatrolSchedule } from "./patrol-schedules";
+import { errorSummary } from "@/lib/observability/scrub";
 
 /**
  * Server Actions for a site's patrol rounds (slice L2.11): set rounds from a date, and stop them
@@ -37,10 +38,7 @@ function refusal(error: unknown, values?: Record<string, string>): CompanyFormSt
     }
   }
   const cause = error instanceof MutationError ? error.cause : error;
-  console.error(
-    "patrols.save_failed:",
-    cause instanceof Error ? `${cause.name}: ${cause.message}` : "unknown error",
-  );
+  console.error("patrols.save_failed:", errorSummary(cause));
   return { ok: false, status: 500, formError: FAILED, values };
 }
 

@@ -40,6 +40,7 @@ import {
   type Client,
   type TenantUser,
   type TestUser,
+  liveClaims,
 } from "./helpers/supabase";
 
 let admin: Client;
@@ -242,7 +243,7 @@ async function asMember(userId: string, sql: string, params: unknown[], lira = f
   await db.query("begin");
   try {
     await db.query("select set_config('request.jwt.claims', $1, true)", [
-      JSON.stringify({ sub: userId, role: "authenticated", amr: [{ method: "otp" }] }),
+      await liveClaims(db, { sub: userId, role: "authenticated", amr: [{ method: "otp" }] }),
     ]);
     if (lira) await db.query("select set_config('metalira.audit_channel', 'lira', true)");
     return await db.query(sql, params);
@@ -547,7 +548,9 @@ describe("every MC.1 refusal still applies (review fix L4)", () => {
 
     await freshSignIn(owner.client);
     await db.query("delete from auth.sessions where id = $1", [await sessionId(owner.client)]);
-    expect((await link(owner.client, owner.orgId, worker)).error?.code).toBe("MLMCH");
+    // Slice 9.0 (M3): a session that ended is no longer trusted at all, so the owner's role
+    // check refuses it (42501) before the fresh-password check (MLMCH) is reached.
+    expect((await link(owner.client, owner.orgId, worker)).error?.code).toBe("42501");
     expect(await workerIdOf(owner.orgId, owner.id)).toBeNull();
   });
 });

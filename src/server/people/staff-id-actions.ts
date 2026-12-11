@@ -21,6 +21,7 @@ import {
   notifyApproversOfStaffIdCorrection,
   notifyWorkerOfStaffIdChange,
 } from "./staff-id-notices";
+import { errorSummary } from "@/lib/observability/scrub";
 
 /**
  * Server Actions for slice 1.11: staff ID corrections and "Unlock sign-in" on a worker's page.
@@ -49,10 +50,7 @@ function refusal(error: unknown, forbidden: string, values?: Record<string, stri
     }
   }
   const cause = error instanceof MutationError ? error.cause : error;
-  console.error(
-    "people.slice_1_11_action_failed:",
-    cause instanceof Error ? `${cause.name}: ${cause.message}` : "unknown error",
-  );
+  console.error("people.slice_1_11_action_failed:", errorSummary(cause));
   return { ok: false, status: 500, formError: FAILED, values };
 }
 

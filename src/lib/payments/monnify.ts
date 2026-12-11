@@ -183,7 +183,6 @@ function parseEvent(rawBody: string): WebhookEvent {
     deliveryKey: `${eventType}:${transactionId}`,
     type,
     transactionId,
-    ...(eventData.paymentReference ? { txRef: eventData.paymentReference } : {}),
     auditPayload: redactMonnifyPayload(json),
   };
 }

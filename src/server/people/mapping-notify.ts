@@ -10,6 +10,7 @@ import type { Database } from "@/types/db";
 
 import type { SavedMapping } from "./mapping";
 import type { EditedMapping, LineManagerEdit } from "./workers";
+import { errorSummary } from "@/lib/observability/scrub";
 
 /**
  * Tells the worker's line manager about a mapping change by email (docs/PHASE_1.md 1.6; owner
@@ -98,10 +99,7 @@ export async function notifyLineManager(supabase: Client, saved: SavedMapping): 
       ...notice,
     });
   } catch (error) {
-    console.error(
-      `mapping.notify_failed for worker ${saved.workerId}:`,
-      error instanceof Error ? `${error.name}: ${error.message}` : "unknown error",
-    );
+    console.error(`mapping.notify_failed for worker ${saved.workerId}:`, errorSummary(error));
   }
 }
 
@@ -231,10 +229,7 @@ export async function notifyLineManagerOfEdit(
   try {
     saved = savedMappingFromEdit(edit, await loadEditNames(supabase, edit));
   } catch (error) {
-    console.error(
-      `mapping.notify_failed for worker ${edit.workerId}:`,
-      error instanceof Error ? `${error.name}: ${error.message}` : "unknown error",
-    );
+    console.error(`mapping.notify_failed for worker ${edit.workerId}:`, errorSummary(error));
     return;
   }
   await notifyLineManager(supabase, saved);

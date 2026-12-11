@@ -10,6 +10,7 @@ import { formFields } from "@/server/identity/schemas";
 
 import { applyRotationsSpec } from "./rotation-apply";
 import { archivePattern, createPattern, setWorkerRotation, stopWorkerRotation } from "./rotations";
+import { errorSummary } from "@/lib/observability/scrub";
 
 /**
  * Server Actions for rotations (slice L2.19): add and archive a pattern (Settings > Rotation
@@ -39,10 +40,7 @@ function refusal(error: unknown, values?: Record<string, string>): CompanyFormSt
     }
   }
   const cause = error instanceof MutationError ? error.cause : error;
-  console.error(
-    "rotations.save_failed:",
-    cause instanceof Error ? `${cause.name}: ${cause.message}` : "unknown error",
-  );
+  console.error("rotations.save_failed:", errorSummary(cause));
   return { ok: false, status: 500, formError: FAILED, values };
 }
 

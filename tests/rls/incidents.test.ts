@@ -38,6 +38,7 @@ import {
   type Client,
   type TenantUser,
   type TestUser,
+  liveClaims,
 } from "./helpers/supabase";
 
 type Role = Database["public"]["Enums"]["membership_role"];
@@ -1499,10 +1500,10 @@ describe("security review re-review lows (FU.1)", () => {
     const renamer = await pgClient();
     try {
       await filer.query("begin");
-      await filer.query("set local role authenticated");
       await filer.query("select set_config('request.jwt.claims', $1, true)", [
-        JSON.stringify({ sub: owner.id, role: "authenticated" }),
+        await liveClaims(filer, { sub: owner.id, role: "authenticated" }),
       ]);
+      await filer.query("set local role authenticated");
       const logged = await filer.query<{ id: string }>(
         `select public.log_incident($1, $2, now() - interval '5 minutes', $3, 'low',
            'Filed in a race', 'Words.') as id`,

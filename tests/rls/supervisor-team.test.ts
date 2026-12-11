@@ -31,6 +31,7 @@ import {
   type Client,
   type TenantUser,
   type TestUser,
+  freshSession,
 } from "./helpers/supabase";
 
 type Role = Database["public"]["Enums"]["membership_role"];
@@ -315,6 +316,11 @@ beforeAll(async () => {
     "update public.workers set status = 'ended', end_date = current_date - 1 where id = $1",
     [leaver.id],
   );
+  // Slice 9.0 (M3): that signed them out everywhere, so their old session is refused outright.
+  // The tests below use a session made after leaving, so they reach the leaver's own refusals.
+  const stale = await leaver.client.rpc("crew_timesheet_days", { p_organisation_id: owner.orgId });
+  expect(stale.error?.code).toBe("42501");
+  leaver = { ...leaver, client: await freshSession(`w-${leaver.id}@workers.metalira.invalid`) };
 
   otherSup = await addWorker({}, other.orgId);
   otherCrew = await addWorkerRecord({ line_manager_worker_id: otherSup.id }, other.orgId);

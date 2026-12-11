@@ -149,7 +149,8 @@ export interface WebhookEvent {
   type: WebhookEventType;
   /** Provider transaction reference. Pass it to `verifyTransaction()`; trust nothing else. */
   transactionId: string;
-  txRef?: string;
+  // No payment reference from the body (slice 9.0, security review L8; rule 7): the organisation
+  // and invoice come only from our own reference on the re-fetched transaction.
   /** Redacted payload (allow-listed fields only), safe to store. Never log the raw body. */
   auditPayload: ProviderAuditPayload;
 }

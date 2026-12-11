@@ -46,6 +46,7 @@ import {
   pgClient,
   type TenantUser,
   type TestUser,
+  liveClaims,
 } from "./helpers/supabase";
 
 type Role = Database["public"]["Enums"]["membership_role"];
@@ -604,11 +605,7 @@ describe("tagging work", () => {
     ).toEqual({ count: 10, untagged: true, skipped: 0 });
     const a = await pgClient();
     const b = await pgClient();
-    const claims = JSON.stringify({
-      sub: owner.id,
-      role: "authenticated",
-      amr: [{ method: "otp" }],
-    });
+    const claims = { sub: owner.id, role: "authenticated", amr: [{ method: "otp" }] };
     const call = (client: pg.Client, project: string) =>
       client.query<{ r: { count: number } }>(
         "select public.set_project_work($1, $2, '2026-10-01', '2026-10-05') as r",
@@ -617,7 +614,9 @@ describe("tagging work", () => {
     try {
       for (const c of [a, b]) {
         await c.query("begin");
-        await c.query("select set_config('request.jwt.claims', $1, true)", [claims]);
+        await c.query("select set_config('request.jwt.claims', $1, true)", [
+          await liveClaims(c, claims),
+        ]);
       }
       expect((await call(a, clientProject)).rows[0]!.r.count).toBe(10);
       // B saw the units untagged, then waits on A's row locks and re-reads them.

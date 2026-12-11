@@ -34,6 +34,7 @@ import {
   type Client,
   type TenantUser,
   type TestUser,
+  liveClaims,
 } from "./helpers/supabase";
 
 type Role = Database["public"]["Enums"]["membership_role"];
@@ -453,7 +454,9 @@ describe("lira_begin_supervisor_question", () => {
       // That was the 150th supervisor question: the next one is refused.
       const capped = await begin(supervisor.client);
       expect(capped.error?.code).toBe("MLLI4");
-      expect(capped.error?.message).toBe("Your company's supervisors have asked 150 questions today.");
+      expect(capped.error?.message).toBe(
+        "Your company's supervisors have asked 150 questions today.",
+      );
       // The office still has its own room under the 300.
       const office = await owner.client.rpc("lira_begin_question", {
         p_organisation_id: owner.orgId,
@@ -697,7 +700,12 @@ let dayBack = 2;
 async function workedDay(workerId: string, back?: number): Promise<string> {
   if (back === undefined) dayBack += 1;
   const DAY = addDays(lagosToday(), -(back ?? dayBack));
-  const [contract, postId, shift, assignment] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+  const [contract, postId, shift, assignment] = [
+    randomUUID(),
+    randomUUID(),
+    randomUUID(),
+    randomUUID(),
+  ];
   const startsAt = new Date(`${DAY}T07:00:00+01:00`);
   const endsAt = new Date(`${DAY}T19:00:00+01:00`);
   await db.query("begin");
@@ -733,7 +741,17 @@ async function workedDay(workerId: string, back?: number): Promise<string> {
            clock_drift_seconds, geofence_result, flags, payload_hash, created_at)
          values ($1, $2, $3, $4, 'self', $5, $6, $7, $8, $9, $9, $9, 'elapsed', 0, 'inside', '{}',
            md5(gen_random_uuid()::text), $9)`,
-        [randomUUID(), owner.orgId, workerId, kind, randomUUID(), randomUUID(), assignment, site, when],
+        [
+          randomUUID(),
+          owner.orgId,
+          workerId,
+          kind,
+          randomUUID(),
+          randomUUID(),
+          assignment,
+          site,
+          when,
+        ],
       );
     }
     await db.query("commit");
@@ -858,14 +876,24 @@ describe("Lira's crew cards, confirmed (S.2)", () => {
       );
       await db.query("set local session_replication_role = origin");
       await db.query("select set_config('request.jwt.claims', $1, true)", [
-        JSON.stringify({ sub: supervisor.userId, role: "authenticated", amr: [{ method: "otp" }] }),
+        await liveClaims(db, {
+          sub: supervisor.userId,
+          role: "authenticated",
+          amr: [{ method: "otp" }],
+        }),
       ]);
-      const { rows } = await db.query<{ line_id: string; client_name: string | null; posted: boolean }>(
-        "select line_id::text, client_name, posted from public.crew_day_clients($1)",
-        [owner.orgId],
-      );
+      const { rows } = await db.query<{
+        line_id: string;
+        client_name: string | null;
+        posted: boolean;
+      }>("select line_id::text, client_name, posted from public.crew_day_clients($1)", [
+        owner.orgId,
+      ]);
       const byLine = new Map(rows.map((r) => [r.line_id, r]));
-      expect(byLine.get(posted)).toMatchObject({ posted: true, client_name: "Coastline Logistics" });
+      expect(byLine.get(posted)).toMatchObject({
+        posted: true,
+        client_name: "Coastline Logistics",
+      });
       expect(byLine.get(open)).toMatchObject({ posted: false, client_name: "Coastline Logistics" });
     } finally {
       await db.query("rollback");

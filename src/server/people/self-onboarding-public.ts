@@ -14,6 +14,7 @@ import { createAdminSupabase } from "@/server/supabase/admin";
 import type { Json } from "@/types/db";
 
 import type { OnboardingDetails } from "./self-onboarding-schemas";
+import { errorSummary } from "@/lib/observability/scrub";
 
 /**
  * Self-onboarding, the public side (slice U.4): the invite page at /onboard/[token] and what it
@@ -73,10 +74,7 @@ export async function onboardingAttemptAllowed(
     if (error) throw new Error(error.code);
     return data === true;
   } catch (error) {
-    console.error(
-      "onboarding.attempt_limit_failed:",
-      error instanceof Error ? error.message : "unknown",
-    );
+    console.error("onboarding.attempt_limit_failed:", errorSummary(error));
     return false;
   }
 }
@@ -116,10 +114,7 @@ export async function lookupOnboarding(
     }
     return { state: "invalid" };
   } catch (error) {
-    console.error(
-      "onboarding.lookup_failed:",
-      error instanceof Error ? `${error.name}: ${error.message}` : "unknown error",
-    );
+    console.error("onboarding.lookup_failed:", errorSummary(error));
     return { state: "unavailable" };
   }
 }

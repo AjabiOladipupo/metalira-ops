@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { createAdminSupabase } from "@/server/supabase/admin";
 
 import { clientIp } from "./worker-sign-in";
+import { errorSummary } from "@/lib/observability/scrub";
 
 /**
  * A cap on email links the app asks Supabase to send (slice 1.13): the join page's "Email me a
@@ -33,10 +34,7 @@ export async function emailLinkAllowed(
     if (error) throw new Error(error.code);
     return data === true;
   } catch (error) {
-    console.error(
-      "identity.email_link_limit_failed:",
-      error instanceof Error ? error.message : "unknown",
-    );
+    console.error("identity.email_link_limit_failed:", errorSummary(error));
     return false;
   }
 }

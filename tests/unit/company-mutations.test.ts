@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi, type Mock } from "vitest";
 
 import type { ManagerRole } from "@/lib/roles";
 import {
@@ -16,11 +16,24 @@ import type { Database } from "@/types/db";
 
 vi.mock("next/headers", () => ({ cookies: vi.fn(), headers: vi.fn() }));
 
+// Slice 9.0 (security review L5): the logo is stored with the secret key, never the member's client.
+const admin = vi.hoisted(() => ({
+  bucket: {
+    upload: null as unknown as Mock,
+    remove: null as unknown as Mock,
+  },
+}));
+vi.mock("@/server/supabase/admin", () => ({
+  createAdminSupabase: () => ({ storage: { from: () => admin.bucket } }),
+}));
+
 const ORG = "a0000000-0000-4000-8000-000000000001";
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
 
 /** A Supabase client double that records every call and resolves with `rows`. */
 function fakeClient({ rows = [{ id: ORG }] }: { rows?: unknown[] } = {}) {
+  admin.bucket.upload = vi.fn().mockResolvedValue({ data: { path: "x" }, error: null });
+  admin.bucket.remove = vi.fn().mockResolvedValue({ data: [], error: null });
   const calls: { op: string; args: unknown[] }[] = [];
   const builder: Record<string, unknown> = {};
   for (const op of ["update", "eq", "lt", "select"]) {
@@ -99,6 +112,7 @@ describe("company setup actions refuse every role but owner and admin", () => {
       expect(fake.rpc).not.toHaveBeenCalled();
       expect(fake.from).not.toHaveBeenCalled();
       expect(fake.bucket.upload).not.toHaveBeenCalled();
+      expect(admin.bucket.upload).not.toHaveBeenCalled();
     });
   }
 });
@@ -310,15 +324,16 @@ describe("company setup actions for an owner", () => {
     expect(fake.rpc).toHaveBeenCalledWith("complete_company_setup", { p_organisation_id: ORG });
   });
 
-  it("uploads a PNG logo to the organisation's folder and logs an audit event", async () => {
+  it("uploads a PNG logo to the organisation's folder (server only) and logs an audit event", async () => {
     const fake = fakeClient();
     const result = await runMutation(ctx("owner", fake.client), uploadLogoSpec, { file: PNG });
-    expect(fake.bucket.upload).toHaveBeenCalledWith(
+    expect(admin.bucket.upload).toHaveBeenCalledWith(
       `${ORG}/logo.png`,
       PNG,
       expect.objectContaining({ contentType: "image/png", upsert: true }),
     );
-    expect(fake.bucket.remove).toHaveBeenCalledWith([`${ORG}/logo.svg`]);
+    expect(admin.bucket.remove).toHaveBeenCalledWith([`${ORG}/logo.svg`]);
+    expect(fake.bucket.upload).not.toHaveBeenCalled();
     expect(fake.calls).toContainEqual({ op: "update", args: [{ logo_path: `${ORG}/logo.png` }] });
     expect(result).toEqual({
       organisationId: ORG,
@@ -337,6 +352,26 @@ describe("company setup actions for an owner", () => {
     );
   });
 
+  it("writes logo_path with the member's client before the server stores the file (re-review L-3)", async () => {
+    const fake = fakeClient();
+    let updatedFirst = false;
+    admin.bucket.upload.mockImplementation(async () => {
+      updatedFirst = fake.calls.some((c) => c.op === "update");
+      return { data: { path: "x" }, error: null };
+    });
+    await runMutation(ctx("owner", fake.client), uploadLogoSpec, { file: PNG });
+    expect(updatedFirst).toBe(true);
+  });
+
+  it("stores nothing when the database refuses the member's write", async () => {
+    const fake = fakeClient({ rows: [] });
+    await expect(
+      runMutation(ctx("owner", fake.client), uploadLogoSpec, { file: PNG }),
+    ).rejects.toMatchObject({ code: "forbidden" });
+    expect(admin.bucket.upload).not.toHaveBeenCalled();
+    expect(admin.bucket.remove).not.toHaveBeenCalled();
+  });
+
   it("refuses a hostile SVG before anything reaches Storage", async () => {
     const fake = fakeClient();
     const file = new TextEncoder().encode('<svg onload="alert(1)"></svg>');
@@ -344,6 +379,7 @@ describe("company setup actions for an owner", () => {
       runMutation(ctx("owner", fake.client), uploadLogoSpec, { file }),
     ).rejects.toMatchObject({ code: "invalid", fieldErrors: { logo: expect.any(String) } });
     expect(fake.bucket.upload).not.toHaveBeenCalled();
+    expect(admin.bucket.upload).not.toHaveBeenCalled();
     expect(fake.rpc).not.toHaveBeenCalled();
   });
 });

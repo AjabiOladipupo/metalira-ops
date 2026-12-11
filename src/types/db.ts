@@ -6336,6 +6336,20 @@ isOneToOne: false
 "overhead_basis":
 { Args: { "p_from": string,"p_organisation_id": string,"p_to": string }; Returns: Json
                            },
+"password_sign_in_begin":
+{ Args: { "p_email_key": string,"p_ip_key": string }; Returns: string
+                           },
+"password_sign_in_failed":
+{ Args: { "p_attempt_id": string }; Returns: string
+                           },
+"password_sign_in_lock_notice":
+{ Args: { "p_email": string,"p_lock_id": string }; Returns: {
+              "locked_until": string,"organisation_id": string,"organisation_name": string,"owner_user_id": string
+            }[]
+                           },
+"password_sign_in_succeeded":
+{ Args: { "p_attempt_id": string }; Returns: undefined
+                           },
 "pay_rate_earliest_start":
 { Args: { "p_organisation_id": string }; Returns: string
                            },
@@ -6970,6 +6984,9 @@ isOneToOne: false
 { Args: { "p_organisation_id": string }; Returns: {
               "account_id": string,"applies_after": string,"bank_account_last4": string,"bank_name": string,"new_approver_hold": boolean,"organisation_id": string,"organisation_name": string
             }[]
+                           },
+"solo_cancel_link_attempt_allowed":
+{ Args: { "p_keys": (string)[] }; Returns: boolean
                            },
 "solo_reauth_allowed":
 { Args: { "p_key": string }; Returns: boolean

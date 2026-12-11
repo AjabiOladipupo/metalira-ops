@@ -19,6 +19,7 @@ import {
 } from "./roster";
 import { FILL_GAPS_ONLY_THE_CARD } from "./roster-fill-gaps";
 import { notifyPublishedRoster } from "./roster-notify";
+import { errorSummary } from "@/lib/observability/scrub";
 
 /**
  * Server Actions for the roster (slice 3.2): assign a worker to a post-day, take them off, and
@@ -45,10 +46,7 @@ function refusal(error: unknown, values?: Record<string, string>): CompanyFormSt
     }
   }
   const cause = error instanceof MutationError ? error.cause : error;
-  console.error(
-    "roster.save_failed:",
-    cause instanceof Error ? `${cause.name}: ${cause.message}` : "unknown error",
-  );
+  console.error("roster.save_failed:", errorSummary(cause));
   return { ok: false, status: 500, formError: FAILED, values };
 }
 

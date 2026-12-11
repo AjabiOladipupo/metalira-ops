@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs/config";
 
+import { securityHeaders } from "./src/lib/security-headers";
+
 // The offline queue's test sender and hooks (slice 3.4) are for the Playwright build only. A
 // Vercel build with the flag set would ship them, so it fails instead (security review M1).
 if (process.env.VERCEL && process.env.NEXT_PUBLIC_OFFLINE_TEST_SENDER) {
@@ -10,6 +12,8 @@ if (process.env.VERCEL && process.env.NEXT_PUBLIC_OFFLINE_TEST_SENDER) {
 const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
+  // Slice 9.0 (security review M1): no X-Powered-By header.
+  poweredByHeader: false,
   // Never print Server Function arguments in dev logs: Lira questions, PINs and bank details.
   logging: { serverFunctions: false },
   partialPrefetching: true,
@@ -37,6 +41,15 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [
+      {
+        // Slice 9.0 (security review M1): every route, the signed-out token pages included
+        // (src/lib/security-headers.ts). The CSP is report-only until a preview run is checked.
+        source: "/:path*",
+        headers: securityHeaders({
+          supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
+          isDev: process.env.NODE_ENV === "development",
+        }),
+      },
       {
         // The worker app's service worker (slice 3.4, built by scripts/build-sw.mjs). Never
         // cached by the browser or the CDN, so a new version is found on the next visit; its own

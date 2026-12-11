@@ -32,6 +32,7 @@ import {
   confirmSoloCompanyBankSpec,
   soloReauthAllowed,
 } from "./solo-bank-change";
+import { errorSummary } from "@/lib/observability/scrub";
 
 /**
  * Server Actions for the company bank account (slice 2.3). Each runs through `mutate()`, which
@@ -62,10 +63,7 @@ function refusal(
     }
   }
   const cause = error instanceof MutationError ? error.cause : error;
-  console.error(
-    "billing.company_bank_failed:",
-    cause instanceof Error ? `${cause.name}: ${cause.message}` : "unknown error",
-  );
+  console.error("billing.company_bank_failed:", errorSummary(cause));
   return { ok: false, status: 500, formError: FAILED, values };
 }
 
