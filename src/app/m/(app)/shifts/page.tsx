@@ -14,6 +14,7 @@ import {
 } from "@/server/workforce/roster-publish-data";
 
 import { WorkerTopBar } from "../../_components/worker-top-bar";
+import { WorkerLiraEntry } from "../../_components/lira/worker-lira-entry";
 
 export const metadata: Metadata = { title: "My shifts" };
 
@@ -135,6 +136,11 @@ export default function ShiftsPage() {
         <WorkerTopBar back={{ href: "/m", label: workerMessages.back.home }} inbox>
           <h1 className="m-0 font-display text-xl font-bold">{copy.title}</h1>
         </WorkerTopBar>
+      </div>
+      <div className="px-4 pt-2 empty:hidden">
+        <Suspense fallback={null}>
+          <WorkerLiraEntry topic="shifts" />
+        </Suspense>
       </div>
       <div className="px-4 pt-2 pb-4">
         <Suspense fallback={<span aria-hidden className="block h-64 w-full rounded bg-surface" />}>

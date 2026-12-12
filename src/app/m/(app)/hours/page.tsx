@@ -7,6 +7,7 @@ import { requireWorkerPageSession } from "@/server/identity/worker-session";
 import { loadMyHours } from "@/server/workforce/timesheet-review-data";
 
 import { WorkerTopBar } from "../../_components/worker-top-bar";
+import { WorkerLiraEntry } from "../../_components/lira/worker-lira-entry";
 import { MyHoursView } from "./hours-view";
 
 export const metadata: Metadata = { title: "My hours" };
@@ -45,6 +46,11 @@ export default function HoursPage({
         <WorkerTopBar back={{ href: "/m", label: workerMessages.back.home }} inbox>
           <h1 className="m-0 font-display text-xl font-bold">My hours</h1>
         </WorkerTopBar>
+      </div>
+      <div className="px-4 pt-2 empty:hidden">
+        <Suspense fallback={null}>
+          <WorkerLiraEntry topic="hours" />
+        </Suspense>
       </div>
       <div className="px-4 pt-2 pb-4">
         <Suspense fallback={<span aria-hidden className="block h-64 w-full rounded bg-surface" />}>

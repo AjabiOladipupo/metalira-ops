@@ -9,6 +9,7 @@ import { requireWorkerPageSession } from "@/server/identity/worker-session";
 import { loadMyPayslips } from "@/server/payroll/payslip-reads";
 
 import { WorkerTopBar } from "../../_components/worker-top-bar";
+import { WorkerLiraEntry } from "../../_components/lira/worker-lira-entry";
 import { PayEstimateCard, PayEstimateSkeleton } from "./pay-estimate-card";
 import { PayslipDetail } from "./payslip-detail";
 import { AskHrButton, DownloadPdfButton, MonthSwitcher } from "./payslip-controls";
@@ -107,6 +108,11 @@ export default function PayslipsPage({ searchParams }: PageProps<"/m/payslips">)
       <Suspense fallback={<span aria-hidden className="m-4 block h-64 rounded-xl bg-surface" />}>
         <Payslips searchParams={searchParams} />
       </Suspense>
+      <div className="px-4 pt-2 empty:hidden">
+        <Suspense fallback={null}>
+          <WorkerLiraEntry topic="pay" />
+        </Suspense>
+      </div>
     </main>
   );
 }

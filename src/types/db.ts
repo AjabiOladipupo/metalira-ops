@@ -6847,6 +6847,12 @@ isOneToOne: false
 "lira_timesheet_review_days":
 { Args: { "p_from": string,"p_organisation_id": string,"p_to": string }; Returns: string[]
                            },
+"lira_worker_card_issue":
+{ Args: { "p_capability": string,"p_input": Json,"p_input_sha256": string,"p_organisation_id": string,"p_token_sha256": string,"p_user_id": string }; Returns: string
+                           },
+"lira_worker_card_take":
+{ Args: { "p_arm_sha256": string,"p_card_id": string,"p_organisation_id": string,"p_token_sha256": string,"p_user_id": string }; Returns: Json
+                           },
 "list_import_managers":
 { Args: { "p_organisation_id": string }; Returns: {
               "email": string,"full_name": string,"membership_id": string
@@ -6944,6 +6950,9 @@ isOneToOne: false
                            },
 "my_pay_estimate_inputs":
 { Args: { "p_organisation_id": string }; Returns: Json
+                           },
+"my_payslip_explain":
+{ Args: { "p_organisation_id": string,"p_payslip_id": string }; Returns: Json
                            },
 "my_payslips":
 { Args: { "p_organisation_id": string }; Returns: Json

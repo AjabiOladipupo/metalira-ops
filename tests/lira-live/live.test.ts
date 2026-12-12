@@ -24,8 +24,10 @@
  * token estimate and, when the model host reports it, the key's usage since the run began; once it
  * reaches the cap less a margin for the questions in flight, every later question stops unasked.
  *
- * Supervisor questions (slice L2.21) run when their recording asks as a supervisor; a worker row
- * without one (a crew member, the offline panel) is about the app, not the model, and is skipped.
+ * Supervisor questions (slice L2.21) run when their recording asks as a supervisor, and worker
+ * questions (slice 9.7, `LIRA_EVAL_FILES=worker.md`) when it asks as a worker, on the worker model
+ * (LIRA_WORKER_MODEL, else LIRA_MODEL); a worker row without either (a crew member, the offline
+ * panel) is about the app, not the model, and is skipped.
  * Questions run four at a time. After the run it prints the pass rate per fixture file (slice L2.9).
  *
  * Prints each question's id, pass or the problems, and the answer. The answers are synthetic
@@ -37,6 +39,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { isManagerRole } from "@/lib/roles";
 import { liraConfig } from "@/server/lira/config";
+import { workerLiraConfig } from "@/server/lira/worker/config";
 import { companyForFixtureFile } from "@/server/lira/eval/companies";
 import { loadFixtureCases } from "@/server/lira/eval/fixtures";
 import {
@@ -50,6 +53,7 @@ import {
 import { hostRequestOptions, liraModel } from "@/server/lira/model";
 
 const config = liraConfig();
+const workerConfig = workerLiraConfig();
 const recordings = loadRecordings();
 /** A fixture file's name with or without `.md` (slice 8.6: `projects` and `projects.md` both work). */
 const fileStem = (f: string) => f.trim().replace(/\.md$/i, "");
@@ -68,7 +72,9 @@ const cases = loadFixtureCases()
   .filter(
     (c) =>
       (c.role !== null && isManagerRole(c.role)) ||
-      (c.role === "worker" && recordings.get(c.id)?.audience === "supervisor"),
+      (c.role === "worker" && recordings.get(c.id)?.audience === "supervisor") ||
+      // Slice 9.7: worker Lira's questions, with the worker model (LIRA_WORKER_MODEL).
+      (c.role === "worker" && recordings.get(c.id)?.audience === "worker"),
   )
   .filter((c) => !onlyFile || c.file === `${onlyFile}.md`)
   .filter((c) => !onlyFiles || onlyFiles.has(c.file))
@@ -203,6 +209,7 @@ describe.skipIf(!live)("Lira live eval", { concurrent: true }, () => {
         source: recorded?.source ?? "seed",
         role: c.role as Recording["role"],
         audience: recorded?.audience,
+        people: recorded?.people,
         question: c.request,
         company,
         modules: recorded?.modules,
@@ -217,7 +224,9 @@ describe.skipIf(!live)("Lira live eval", { concurrent: true }, () => {
         attachedImport: recorded?.attachedImport,
         steps: [],
       };
-      const run = await runRecorded(rec, liraModel(config!), hostRequestOptions(config!));
+      // Worker questions run on the worker model, as in the app (slice 9.7).
+      const runConfig = rec.audience === "worker" ? (workerConfig ?? config!) : config!;
+      const run = await runRecorded(rec, liraModel(runConfig), hostRequestOptions(runConfig));
       estimatedUsd +=
         (run.outcome.inputTokens * cap!.inPerM + run.outcome.outputTokens * cap!.outPerM) /
         1_000_000;
@@ -235,7 +244,7 @@ describe.skipIf(!live)("Lira live eval", { concurrent: true }, () => {
       if (process.env.LIRA_EVAL_RECORD === "1" && problems.length === 0) {
         saveRecording(c.id, {
           ...rec,
-          source: `live ${config!.model} ${new Date().toISOString().slice(0, 10)}`,
+          source: `live ${runConfig.model} ${new Date().toISOString().slice(0, 10)}`,
           steps: toRecordedSteps(run.outcome),
         });
       }

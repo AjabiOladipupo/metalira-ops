@@ -8,6 +8,7 @@ import { requireWorkerPageSession } from "@/server/identity/worker-session";
 import { loadMyLeave } from "@/server/people/leave-data";
 
 import { WorkerTopBar } from "../../_components/worker-top-bar";
+import { WorkerLiraEntry } from "../../_components/lira/worker-lira-entry";
 import { MyLeaveView } from "./leave-view";
 
 export const metadata: Metadata = { title: "Leave" };
@@ -34,6 +35,11 @@ export default function LeavePage() {
         <WorkerTopBar back={{ href: "/m", label: workerMessages.back.home }} inbox>
           <span className="font-display text-xl font-bold">Leave</span>
         </WorkerTopBar>
+      </div>
+      <div className="px-4 pt-2 empty:hidden">
+        <Suspense fallback={null}>
+          <WorkerLiraEntry topic="leave" />
+        </Suspense>
       </div>
       <div className="px-4 pt-2 pb-4">
         <Suspense fallback={<span aria-hidden className="block h-96 w-full rounded bg-surface" />}>

@@ -1,8 +1,9 @@
 /**
  * Slice 9.6, owner decision 4 (11 Dec 2026): worker names are replaced by codes before anything
  * goes to the AI service, and put back on screen. Review fixes M2 (codes come back only as the
- * worker typed them, so the staff list can't be read out), L3 (the worker's own and their line
- * manager's names always masked) and L4 (a last check for a leaked name).
+ * worker typed them, so the staff list can't be read out) and L4 (a last check for a leaked name).
+ * Review L3's default (own and line manager's common-word names always masked) was reversed by the
+ * owner, 12 Dec 2026: common-word names appear as typed, own and line manager's included.
  */
 import { describe, expect, it } from "vitest";
 
@@ -66,14 +67,25 @@ describe("Pseudonymiser", () => {
     expect(p.mask("Is Bello in today?")).toBe("Is Worker W4 in today?");
   });
 
-  it("always replaces the worker's own and their line manager's single names (review L3)", () => {
+  it("leaves the worker's own and their line manager's common-word single names as typed (owner, 12 Dec 2026)", () => {
     const p = new Pseudonymiser([
       { name: "Blessing Sunday", kind: "self" },
       { name: "Grace Will", kind: "supervisor" },
+      { name: "Musa Ibrahim", kind: "manager" },
     ]);
-    expect(p.mask("Blessing here; ask Grace")).toBe("Worker W1 here; ask Supervisor S1");
-    // The owner's accepted cost: a common word that is also their own name is masked too.
-    expect(p.mask("my shift on Sunday")).toBe("my shift on Worker W1");
+    expect(p.mask("Blessing here; ask Grace")).toBe("Blessing here; ask Grace");
+    expect(p.mask("my shift on Sunday")).toBe("my shift on Sunday");
+    // Full names stay masked, either order, and ordinary single names too.
+    expect(p.mask("I'm Blessing Sunday; is Grace Will in?")).toBe(
+      "I'm Worker W1; is Supervisor S1 in?",
+    );
+    expect(p.mask("Sunday Blessing asked Will Grace")).toBe("Worker W1 asked Supervisor S1");
+    expect(p.mask("Ask Musa")).toBe("Ask Manager M1");
+    // The leak check follows the masking: common-word singles aren't a leak, full names are.
+    expect(p.leaks("Blessing here; ask Grace on Sunday", { singles: true })).toBe(false);
+    expect(p.leaks("Blessing Sunday", { singles: true })).toBe(true);
+    expect(p.leaks("Grace Will", { singles: false })).toBe(true);
+    expect(p.leaks("ask musa", { singles: true })).toBe(true);
   });
 
   it("puts back the worker's own name and their line manager's in full", () => {
