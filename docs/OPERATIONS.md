@@ -401,3 +401,51 @@ When the organisation moves to Supabase Pro (planned at launch to live customers
   change.
 - The encryption key rule is the same: a restore is readable only with the key saved in your
   password manager.
+
+## Subscription payments to review, credit notes and refunds (slice 9.4)
+
+Metalira-side only: this is Metalira's own subscription money, never a customer company's. Run in the Supabase SQL
+editor of the production project (the database owner). Nothing here is on a screen, and Lira never does it.
+
+**1. Money that gave no value (review M1).** A payment the provider confirmed but the app didn't apply: a second
+payment of an invoice already paid (`already_paid`), a part or overpayment (`needs_review`), or a wrong amount,
+currency or environment (`mismatch`). Check weekly, and after any customer says they paid twice:
+
+```sql
+select u.recorded_at, u.outcome, u.invoice_number, u.amount_kobo / 100.0 as naira, u.currency,
+       u.provider_env, u.transaction_reference, o.name as company
+from private.subscription_unapplied_payments u
+left join public.organisations o on o.id = u.buyer_organisation_id
+order by u.recorded_at desc
+limit 100;
+```
+
+The amounts are kobo; the `naira` column is for reading only. For each row: find the transaction in the Monnify
+dashboard by its transaction reference and confirm the money arrived. Then either:
+- **refund it** from the Monnify dashboard (or by bank transfer to the payer), and keep the refund's reference with
+  the row in Metalira's own records; or
+- for a part payment, refund it too and ask the customer to pay the invoice again in full: the app gives value only
+  for an exact payment, and there is no way to apply money by hand.
+
+**2. Cancelling an invoice (review M3).** A void (an invoice issued in error, a Lira pack the owner didn't want) or the
+record of a refund of a paid invoice. One credit note cancels one whole invoice, VAT reversed with it, numbered
+`MLC-000001`; it is never edited and an invoice gets at most one:
+
+```sql
+select number, total_kobo, refund_due
+from private.issue_subscription_credit_note(
+  '<invoice id>',              -- public.subscription_invoices.id
+  'Lira pack bought by mistake', -- the reason, printed on nothing but kept
+  'Metalira support (your name)' -- who issued it
+);
+```
+
+`refund_due = true` means the invoice had been paid: refund the money as in step 1, outside the app. The company's
+status is worked out again at once; the invoice shows "Cancelled" on Settings > Subscription and its PDF says so.
+
+**3. Not handled by the app (review L8, a follow-up):** refunds made in the provider's dashboard and card chargebacks
+send no event the app reads, so they change nothing here. After a refund or chargeback of a paid invoice, issue a
+credit note for it (step 2), so the books and the company's status agree.
+
+**4. The discount (Q5).** `select private.set_subscription_discount('<company id>', 3000, 'Founding customer');`
+applies 30% from the next subscription invoice; `0` removes it.

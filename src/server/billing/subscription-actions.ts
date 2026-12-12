@@ -15,7 +15,13 @@ import { getSession } from "@/server/identity/session";
 import { createAdminSupabase } from "@/server/supabase/admin";
 
 import { runSubscriptionFor } from "./subscription-job";
-import { buyLiraPackSpec, choosePlanSpec, extendTrialSpec, payInvoiceSpec } from "./subscriptions";
+import {
+  buyLiraPackSpec,
+  choosePlanSpec,
+  extendTrialSpec,
+  payInvoiceSpec,
+  startPlanNowSpec,
+} from "./subscriptions";
 
 /**
  * Settings > Subscription (slice 9.4). Each action goes through `mutate()` (roles, the Settings
@@ -100,6 +106,19 @@ export async function extendTrialAction(): Promise<CompanyFormState> {
   return { ok: true, status: 200, message: "Trial extended by 15 days." };
 }
 
+export async function startPlanNowAction(): Promise<CompanyFormState> {
+  const outcome = await run(startPlanNowSpec, {});
+  if (!outcome.ok) return outcome.state;
+  await settleNow();
+  revalidatePath(PATH);
+  revalidatePath("/app", "layout");
+  return {
+    ok: true,
+    status: 200,
+    message: "Your plan starts now. Its first invoice is below once it is made.",
+  };
+}
+
 export async function buyLiraPackAction(): Promise<CompanyFormState> {
   const outcome = await run(buyLiraPackSpec, {});
   if (!outcome.ok) return outcome.state;
@@ -107,7 +126,7 @@ export async function buyLiraPackAction(): Promise<CompanyFormState> {
   return {
     ok: true,
     status: 200,
-    message: `Invoice ${outcome.result.number} made. Pay it below to add 1,000 questions this month.`,
+    message: `Invoice ${outcome.result.number} is ready. Pay it below to add 1,000 questions this month.`,
   };
 }
 

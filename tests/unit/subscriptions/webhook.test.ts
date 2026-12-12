@@ -27,7 +27,9 @@ function providerWith(transactionBody: string) {
   const fetchFn = vi.fn<typeof fetch>(async (input) => {
     const url = String(input);
     if (url.endsWith("/api/v1/auth/login")) return new Response(recorded("login.json"));
-    if (url.includes("/api/v2/transactions/")) return new Response(transactionBody);
+    if (url.includes("/api/v2/transactions/") || url.includes("/merchant/transactions/query")) {
+      return new Response(transactionBody);
+    }
     return new Response("{}", { status: 404 });
   });
   return { provider: getPaymentProvider(creds, { fetch: fetchFn }), fetchFn };
@@ -238,5 +240,92 @@ describe("re-fetching and settling", () => {
     );
     expect(result.status).toBe(502);
     expect(rpc).not.toHaveBeenCalled();
+  });
+});
+
+describe("review fixes", () => {
+  it("asks for a retry (503) while the transaction is still pending (M2)", async () => {
+    const pending = recorded("transaction-paid.json").replace('"PAID"', '"PENDING"');
+    const { provider } = providerWith(pending);
+    const { admin } = adminWith("pending");
+    const result = await handleSubscriptionWebhook(
+      { rawBody: body, headers: headers() },
+      { provider, admin, sourceIp: PUBLISHED_IP, env: "sandbox" },
+    );
+    expect(result).toEqual({ status: 503, outcome: "pending" });
+  });
+
+  it("settles a transaction with no paid time or method, leaving them to the database (M2)", async () => {
+    const bare = recorded("transaction-paid.json")
+      .replace('"paidOn":"2026-12-12 10:12:30.0",', "")
+      .replace('"paymentMethod":"CARD",', "");
+    const { provider } = providerWith(bare);
+    const { admin, rpc } = adminWith("paid");
+    await handleSubscriptionWebhook(
+      { rawBody: body, headers: headers() },
+      { provider, admin, sourceIp: PUBLISHED_IP, env: "sandbox" },
+    );
+    const args = rpc.mock.calls[0]![1];
+    expect(args).not.toHaveProperty("p_paid_at");
+    expect(args).not.toHaveProperty("p_method");
+  });
+});
+
+describe("the daily reconcile (M2)", () => {
+  it("asks the provider about recent open checkouts by our reference and settles them", async () => {
+    const { reconcileCheckouts } = await import("@/server/billing/subscription-job");
+    const { provider, fetchFn } = providerWith(recorded("transaction-paid.json"));
+    const calls: [string, Record<string, unknown>][] = [];
+    const admin = {
+      rpc: vi.fn(async (name: string, args: Record<string, unknown>) => {
+        calls.push([name, args]);
+        if (name === "subscription_checkouts_to_reconcile") {
+          return {
+            data: [
+              {
+                organisation_id: "org-1",
+                invoice_id: "inv-1",
+                payment_reference: "MLSUB-MLS-000001-abcdefghijkl",
+              },
+            ],
+            error: null,
+          };
+        }
+        return {
+          data: [{ outcome: "duplicate", organisation_id: null, invoice_id: null }],
+          error: null,
+        };
+      }),
+    } as never;
+    const settled = await reconcileCheckouts(admin, provider);
+    expect(settled).toBe(0);
+    expect(
+      fetchFn.mock.calls
+        .map((c) => String(c[0]))
+        .some((u) => u.includes("paymentReference=MLSUB-MLS-000001")),
+    ).toBe(true);
+    expect(calls[1]).toEqual([
+      "record_subscription_payment",
+      expect.objectContaining({
+        p_transaction_reference: "MNFY|20|20261212101010|000101",
+        p_payment_reference: "MLSUB-MLS-000001-abcdefghijkl",
+        p_status: "successful",
+        p_amount_kobo: "5267500",
+      }),
+    ]);
+  });
+
+  it("does nothing without payment keys", async () => {
+    const { reconcileCheckouts } = await import("@/server/billing/subscription-job");
+    const admin = { rpc: vi.fn() } as never;
+    expect(await reconcileCheckouts(admin, null)).toBe(0);
+  });
+});
+
+describe("Lira cards paused while read-only (L2)", () => {
+  it("names only real capabilities", async () => {
+    const { SUBSCRIPTION_PAUSED_CARDS } = await import("@/server/lira/cards");
+    const { findCapability } = await import("@/server/capabilities/registry");
+    for (const name of SUBSCRIPTION_PAUSED_CARDS) expect(findCapability(name), name).toBeDefined();
   });
 });

@@ -9,6 +9,7 @@ import {
   choosePlanAction,
   extendTrialAction,
   payInvoiceAction,
+  startPlanNowAction,
 } from "@/server/billing/subscription-actions";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
 
@@ -160,6 +161,18 @@ export function ExtendTrialForm() {
       label="Extend the trial by 15 days"
       pendingLabel="Extending…"
       ariaLabel="Extend the trial"
+    />
+  );
+}
+
+/** Review M4: end the trial now and start the chosen plan (owner only). */
+export function StartPlanNowForm() {
+  return (
+    <OneButtonForm
+      action={startPlanNowAction}
+      label="Start my plan now"
+      pendingLabel="Starting…"
+      ariaLabel="Start the paid plan now"
     />
   );
 }

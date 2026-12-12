@@ -20,6 +20,7 @@ interface Seeded {
   lineId: string;
   countId: string;
   noticeId: string;
+  creditNoteId: string;
 }
 
 const seeded = new Map<string, Promise<Seeded>>();
@@ -53,7 +54,7 @@ async function seed(orgId: string, actor: string): Promise<Seeded> {
   );
   const paid = await asOwner<{ payment_id: string }>(
     `select payment_id::text from public.record_subscription_payment(
-       $1, $2, 'successful', 1000000, 'NGN', now(), 'CARD', 'test', 'sandbox')`,
+       $1, $2, 'successful', 1000000, 'NGN', 'test', 'sandbox', now(), 'CARD')`,
     [`ISO|${randomUUID().slice(0, 18)}`, reference],
   );
   const [pack] = await asOwner<{ id: string }>(
@@ -73,7 +74,12 @@ async function seed(orgId: string, actor: string): Promise<Seeded> {
     "select id::text from public.subscription_notices where organisation_id = $1 and invoice_id = $2",
     [orgId, invoiceId],
   );
+  const [credit] = await asOwner<{ id: string }>(
+    "select id::text from private.issue_subscription_credit_note($1, 'Isolation test refund', 'Test')",
+    [invoiceId],
+  );
   return {
+    creditNoteId: credit!.id,
     invoiceId,
     checkoutId: checkout[0]!.id,
     paymentId: paid[0]!.payment_id,
@@ -230,6 +236,28 @@ export const tables: TableSpec[] = [
     patch: { kind: "read_only" },
   },
 ];
+
+tables.push({
+  table: "subscription_credit_notes",
+  ...byOrg,
+  seed: async ({ side }) => {
+    await seededFor(side);
+  },
+  rowOf: async ({ side }) => (await seededFor(side)).creditNoteId,
+  attackInsert: ({ victim }) => ({
+    organisation_id: victim.orgId,
+    invoice_id: randomUUID(),
+    number: "MLC-999999",
+    reason: "Attack",
+    net_kobo: 0,
+    vat_kobo: 0,
+    total_kobo: 0,
+    refund_due: true,
+    issued_by: "Attacker",
+    issue_date: "2026-12-12",
+  }),
+  patch: { refund_due: false },
+});
 
 export const platformTables: PlatformTableSpec[] = [
   {

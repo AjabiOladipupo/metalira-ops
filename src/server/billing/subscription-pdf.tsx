@@ -104,6 +104,8 @@ export interface SubscriptionInvoiceDoc {
   totalKobo: Kobo;
   providerEnv: string;
   paid: { receiptNumber: string; paidAt: string; method: string | null } | null;
+  /** Review M3: cancelled by a credit note. */
+  credited: { number: string; issueDate: string } | null;
 }
 
 function methodWord(method: string | null): string {
@@ -196,6 +198,14 @@ export function SubscriptionInvoiceDocument({
           </View>
         </View>
 
+        {doc.credited ? (
+          <View style={s.box}>
+            <Text style={s.strong}>Cancelled by credit note {doc.credited.number}</Text>
+            <Text style={s.muted}>
+              {formatDate(doc.credited.issueDate)}. Nothing is due on this invoice.
+            </Text>
+          </View>
+        ) : null}
         {doc.paid ? (
           <View style={s.box}>
             <Text style={s.strong}>Paid · Receipt {doc.paid.receiptNumber}</Text>
@@ -203,7 +213,7 @@ export function SubscriptionInvoiceDocument({
               {formatDateTime(doc.paid.paidAt)} · {methodWord(doc.paid.method)}
             </Text>
           </View>
-        ) : (
+        ) : doc.credited ? null : (
           <View style={s.box}>
             <Text>Pay by card or bank transfer on Settings &gt; Subscription in Metalira Ops.</Text>
           </View>
@@ -237,7 +247,7 @@ export async function subscriptionInvoicePdf(
     .eq("id", invoiceId)
     .maybeSingle();
   if (!inv) return null;
-  const [{ data: lines }, { data: paid }] = await Promise.all([
+  const [{ data: lines }, { data: paid }, { data: credit }] = await Promise.all([
     supabase
       .from("subscription_invoice_lines")
       .select("description, quantity, amount_kobo, line_no")
@@ -247,6 +257,12 @@ export async function subscriptionInvoicePdf(
     supabase
       .from("subscription_payments")
       .select("receipt_number, paid_at, method")
+      .eq("organisation_id", organisationId)
+      .eq("invoice_id", invoiceId)
+      .maybeSingle(),
+    supabase
+      .from("subscription_credit_notes")
+      .select("number, issue_date")
       .eq("organisation_id", organisationId)
       .eq("invoice_id", invoiceId)
       .maybeSingle(),
@@ -281,6 +297,7 @@ export async function subscriptionInvoicePdf(
     paid: paid
       ? { receiptNumber: paid.receipt_number, paidAt: paid.paid_at, method: paid.method }
       : null,
+    credited: credit ? { number: credit.number, issueDate: credit.issue_date } : null,
   };
   const bytes = await renderToBuffer(<SubscriptionInvoiceDocument doc={doc} madeOn={today} />);
   return { bytes: new Uint8Array(bytes), fileName: `${inv.number}.pdf` };

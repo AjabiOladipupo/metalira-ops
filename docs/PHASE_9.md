@@ -695,7 +695,7 @@ are before VAT; every amount is integer kobo (rule 1).
 - Paying: `payInvoiceSpec` (owner, super admin, Finance) begins a checkout row with our reference, asks the provider for
   a one-time checkout (card and transfer only, Q8) through `src/lib/payments/provider.ts`, and redirects to it. The
   return lands on the page with "Payment started"; access comes back when the webhook confirms it.
-- Webhook `POST /api/billing/monnify/webhook` (`src/server/billing/subscription-webhook.ts`), rule 7 step by step:
+- Webhook `POST /api/billing/provider/webhook` (`src/server/billing/subscription-webhook.ts`), rule 7 step by step:
   source address from `x-real-ip` on Vercel only (never `x-forwarded-for`; none off Vercel unless
   `METALIRA_WEBHOOK_LOCAL_IP=1` outside production) and it must be the published address; the signature on the raw body
   in constant time; the transaction fetched again by its own reference (refused if the answer names another); then
@@ -782,7 +782,7 @@ themselves couldn't be opened from the build session's network, so confirm each 
   with sandbox keys it stays unavailable there, as it is today without keys, until the live keys arrive. Previews and
   local runs get sandbox lookups.
 - **Webhook URL to register in the Monnify dashboard** (its webhook URL setting for completed transactions):
-  `https://<production domain>/api/billing/monnify/webhook`.
+  `https://<production domain>/api/billing/provider/webhook`.
 - **Metalira's seller details:** `METALIRA_TIN` (printed on invoices; "To be added" until set) and, once the accountant
   confirms registration, `METALIRA_VAT_REGISTERED=true` (only then is VAT charged). Both server-only.
 - **Before live:** the owner's yes; live keys in place of the sandbox ones and `MONNIFY_ENV=live`; one sandbox payment
@@ -806,6 +806,52 @@ read-only after a trial and back on payment, the Lira allowance and a pack, the 
 
 **Not run here:** the e2e spec (this worktree's shared `node_modules` sits outside Turbopack's root; CI runs it); any
 call to Monnify, sandbox or live (no keys; the owner's paid-service rule).
+
+**Review fixes (PR #208, 12 Dec 2026: no High, 4 Medium, 9 Low; all in the same migration, not yet in production).**
+- **M1 a second payment of one invoice.** `begin_subscription_checkout` refuses a new payment page while another for the
+  same invoice is under 40 minutes old (the provider's checkout lifetime; MLSU9), under a per-invoice lock. Money that
+  gives no value (`already_paid`, `needs_review`, `mismatch`) is kept with its amount, currency and environment in
+  insert-only `private.subscription_unapplied_payments` (no `organisation_id`, so it outlives a company's deletion);
+  docs/OPERATIONS.md "Subscription payments to review, credit notes and refunds" has the review query and the refund
+  step (Metalira-side, by hand).
+- **M2 paid transactions left unsettled.** `record_subscription_payment` takes `p_paid_at` and `p_method` last with
+  `default null` (the server no longer sends a null where a value is missing). A pending transaction answers 503 so the
+  provider retries. The once-only rule lives on `subscription_payments` alone: the event log is now one row per
+  reference and outcome, so a reference first seen as not paid or for review settles when a later fetch says PAID. The
+  daily job first reconciles: for each checkout of the last 48 hours on an invoice still open
+  (`subscription_checkouts_to_reconcile`), it asks the provider by our reference and settles the answer the same way.
+- **M3 Lira pack invoices.** Asking again in the same Lagos month hands back the open pack invoice; at most 3 open pack
+  invoices (MLSU9). Credit notes: insert-only `subscription_credit_notes` (`MLC-000001`, one per invoice, the whole
+  invoice with its VAT reversed, `refund_due` when it had been paid), written only by
+  `private.issue_subscription_credit_note` (service role or the SQL editor; no app screen). A credited invoice is never
+  due, can't be paid, shows "Cancelled" and its PDF says so; Metalira's ledger gets a negative `credit_note` entry.
+- **M4 the trial cap.** The 50-worker cap stops once an owner has chosen a plan, and an owner can "Start my plan now"
+  (`start_subscription_now`, owner only, never Lira): the trial ends today (tomorrow for a trial that began today) and
+  the first invoice is issued at once. Production had 2 companies with at most 19 active workers when checked.
+- **L1** the job starts at a different company each day (a rotation by the day's number); the status is worked out
+  again even when a company's step failed; an invoice whose total would be ₦0 (a 100% discount) isn't issued and the
+  period still starts.
+- **L2** posting a draft invoice is paused while read-only (`invoices_subscription_post`, before update of lifecycle);
+  the contract welcome email is skipped while read-only; Lira cards issued before the account went read-only are refused
+  at Confirm when their change is paused (`SUBSCRIPTION_PAUSED_CARDS`: create a regular run, draft or post invoices,
+  commit an import, publish a roster).
+- **L3 (Claude default under the owner's delegation, 12 Dec 2026; flagged for the owner):** read-only pauses only new
+  *regular* payroll runs. Reversals, final pay, missed-worker runs and the other off-cycle runs go on: workers are never
+  harmed, and a leaver's final pay has a due date (LW.1). The pinned list test checks the trigger's `WHEN`.
+- **L4** the active workers list shows names only to a role that shows People; otherwise staff IDs.
+- **L5** a worker made active again counts against the trial and Services limits like one added
+  (`workers_subscription_reactivate`); the counts are taken under a per-company lock.
+- **L6** the webhook refuses a declared length over 64 KB before reading and stops reading at 64 KB.
+- **L7** the route is now `/api/billing/provider/webhook` (no provider name outside the allowed folders). **The URL to
+  register in the Monnify dashboard is `https://<production domain>/api/billing/provider/webhook`.**
+- **L8** refunds and chargebacks made at the provider aren't read by the app: a follow-up. Until then, issue a credit
+  note after one (docs/OPERATIONS.md).
+- **L9** while read-only, the daily receipt retry records a receipt as not emailed (`off`,
+  `record_receipt_off_read_only`) instead of retrying, so no client gets a late burst after the company pays.
+
+**Claude defaults under the owner's delegation (12 Dec 2026, review fixes):** a second payment page is refused (not
+reused) for 40 minutes; a credit note always cancels a whole invoice (no part credits); refunds are made by hand at the
+provider or by transfer; "Start my plan now" needs a plan chosen first; ₦0 invoices aren't issued.
 
 ## Not in Phase 9
 

@@ -41,7 +41,11 @@ import {
 import { createAdminSupabase } from "@/server/supabase/admin";
 import type { Database } from "@/types/db";
 
+import { ProviderRequestError, type PaymentProvider } from "@/lib/payments";
+
+import { subscriptionPaymentsConfig, subscriptionProvider } from "./subscription-config";
 import { issueInvoice, loadPlanVersions } from "./subscriptions";
+import { emailPaymentReceipt } from "./subscription-webhook";
 
 /**
  * The daily subscription job (slice 9.4, /api/cron/subscriptions). For each company:
@@ -66,6 +70,8 @@ export interface SubscriptionJobResult {
   emailed: number;
   readOnly: number;
   failed: number;
+  /** Payments settled by asking the provider about recent checkouts (review M2). */
+  reconciled: number;
 }
 
 function toStepRow(r: Row, closed: boolean): SubscriptionRow {
@@ -153,7 +159,7 @@ async function issueStepInvoice(
       );
     }
   }
-  await issueInvoice(admin, {
+  const issued = await issueInvoice(admin, {
     organisationId,
     kind: inv.kind,
     planCode,
@@ -166,7 +172,7 @@ async function issueStepInvoice(
     discountBps,
     requestedBy: null,
   });
-  return true;
+  return issued !== null;
 }
 
 /** Every owner's confirmed email address (at most 10). */
@@ -288,10 +294,14 @@ async function sendDueNotices(
     .limit(50);
   if (error) throw new Error(`Could not read invoices (${error.code})`);
   const ids = (invoices ?? []).map((i) => i.id);
-  const { data: paid } = ids.length
-    ? await admin.from("subscription_payments").select("invoice_id").in("invoice_id", ids)
-    : { data: [] as { invoice_id: string }[] };
-  const paidIds = new Set((paid ?? []).map((p) => p.invoice_id));
+  const [{ data: paid }, { data: credited }] = ids.length
+    ? await Promise.all([
+        admin.from("subscription_payments").select("invoice_id").in("invoice_id", ids),
+        admin.from("subscription_credit_notes").select("invoice_id").in("invoice_id", ids),
+      ])
+    : [{ data: [] as { invoice_id: string }[] }, { data: [] as { invoice_id: string }[] }];
+  // Paid or cancelled by a credit note: nothing to remind about.
+  const paidIds = new Set([...(paid ?? []), ...(credited ?? [])].map((p) => p.invoice_id));
   const unpaid = (invoices ?? []).filter((i) => !paidIds.has(i.id));
   for (const inv of unpaid) {
     const facts = {
@@ -330,6 +340,37 @@ export async function runSubscriptionFor(
   organisationId: string,
   today: string,
 ): Promise<{ invoices: number; emailed: number; status: string | null }> {
+  let invoices = 0;
+  let stepError: unknown = null;
+  try {
+    invoices = await runSteps(admin, versions, organisationId, today);
+  } catch (error) {
+    // Review L1: the status is worked out again even when a step failed (then reported).
+    stepError = error;
+  }
+  const refreshed = await admin.rpc("refresh_subscription_status", {
+    p_organisation_id: organisationId,
+    p_today: today,
+  });
+  if (refreshed.error) throw new Error(`Could not refresh the status (${refreshed.error.code})`);
+  if (stepError) throw stepError;
+  const status = refreshed.data ?? null;
+  const { data: sub } = await admin
+    .from("company_subscriptions")
+    .select("*")
+    .eq("organisation_id", organisationId)
+    .maybeSingle();
+  const emailed = sub && status ? await sendDueNotices(admin, sub, status, today) : 0;
+  return { invoices, emailed, status };
+}
+
+/** Starts the periods due and issues their invoices; returns the invoices issued. */
+async function runSteps(
+  admin: Admin,
+  versions: readonly PlanVersion[],
+  organisationId: string,
+  today: string,
+): Promise<number> {
   let invoices = 0;
   for (let guard = 0; guard < 6; guard += 1) {
     const { data: sub, error } = await admin
@@ -377,23 +418,70 @@ export async function runSubscriptionFor(
     if (moved.error) throw new Error(`Could not start the period (${moved.error.code})`);
     if (!moved.data) break;
   }
-  const refreshed = await admin.rpc("refresh_subscription_status", {
-    p_organisation_id: organisationId,
-    p_today: today,
-  });
-  if (refreshed.error) throw new Error(`Could not refresh the status (${refreshed.error.code})`);
-  const status = refreshed.data ?? null;
-  const { data: sub } = await admin
-    .from("company_subscriptions")
-    .select("*")
-    .eq("organisation_id", organisationId)
-    .maybeSingle();
-  const emailed = sub && status ? await sendDueNotices(admin, sub, status, today) : 0;
-  return { invoices, emailed, status };
+  return invoices;
+}
+
+/** Days since 1970 for an ISO date: the day's place in the rotation. */
+function dayNumber(iso: string): number {
+  return Math.floor(Date.parse(`${iso}T00:00:00Z`) / 86_400_000);
+}
+
+/**
+ * Review M2: asks the provider about each checkout of the last 48 hours whose invoice is still
+ * open, by our own reference, and settles what it says exactly as the webhook would
+ * (`record_subscription_payment`). A checkout the provider doesn't know (never paid) is skipped.
+ * Returns the payments that gave value. Nothing without payment keys.
+ */
+export async function reconcileCheckouts(
+  admin: Admin,
+  providerArg?: PaymentProvider | null,
+): Promise<number> {
+  const provider = providerArg === undefined ? subscriptionProvider() : providerArg;
+  if (!provider) return 0;
+  const env = subscriptionPaymentsConfig().env;
+  const { data, error } = await admin.rpc("subscription_checkouts_to_reconcile");
+  if (error) throw new Error(`Could not list checkouts (${error.code})`);
+  let settled = 0;
+  for (const c of data ?? []) {
+    let tx;
+    try {
+      tx = await provider.verifyTransaction({ txRef: c.payment_reference });
+    } catch (e) {
+      if (!(e instanceof ProviderRequestError)) throw e;
+      continue;
+    }
+    if (tx.status === "pending") continue;
+    const { data: rows, error: recordError } = await admin.rpc("record_subscription_payment", {
+      p_transaction_reference: tx.transactionId,
+      p_payment_reference: tx.txRef,
+      p_status: tx.status,
+      p_amount_kobo: tx.paidAmountKobo.toString() as unknown as number,
+      p_currency: tx.currency,
+      p_provider: provider.name,
+      p_provider_env: env,
+      ...(tx.paidAt ? { p_paid_at: tx.paidAt } : {}),
+      ...(tx.method ? { p_method: tx.method } : {}),
+    });
+    if (recordError) throw new Error(`Could not record a payment (${recordError.code})`);
+    const row = rows?.[0];
+    if (row?.outcome === "paid" && row.organisation_id && row.invoice_id) {
+      settled += 1;
+      await emailPaymentReceipt(
+        { organisationId: row.organisation_id, invoiceId: row.invoice_id },
+        admin,
+      );
+    }
+  }
+  return settled;
 }
 
 export async function runSubscriptionJob(
-  opts: { today?: string; deadline?: number; admin?: Admin } = {},
+  opts: {
+    today?: string;
+    deadline?: number;
+    admin?: Admin;
+    provider?: PaymentProvider | null;
+  } = {},
 ): Promise<SubscriptionJobResult> {
   const admin = opts.admin ?? createAdminSupabase({ channel: "system" });
   const today = opts.today ?? lagosToday();
@@ -411,8 +499,20 @@ export async function runSubscriptionJob(
     emailed: 0,
     readOnly: 0,
     failed: 0,
+    reconciled: 0,
   };
-  for (const { organisation_id: org } of data ?? []) {
+  // Review M2: first, settle checkouts of the last 48 hours whose confirmation never arrived.
+  try {
+    result.reconciled = await reconcileCheckouts(admin, opts.provider);
+  } catch (e) {
+    console.error("subscription.reconcile_failed:", errorSummary(e));
+  }
+  // Review L1: start at a different company each day, so a run cut short by the deadline never
+  // leaves the same tail behind every day.
+  const all = data ?? [];
+  const offset = all.length > 0 ? dayNumber(today) % all.length : 0;
+  const ordered = [...all.slice(offset), ...all.slice(0, offset)];
+  for (const { organisation_id: org } of ordered) {
     if (Date.now() > deadline) break;
     try {
       const r = await runSubscriptionFor(admin, versions, org, today);

@@ -29,6 +29,7 @@ import {
   ChoosePlanForm,
   ExtendTrialForm,
   PayInvoiceForm,
+  StartPlanNowForm,
   type PlanOption,
 } from "./_components/subscription-forms";
 
@@ -87,7 +88,9 @@ function InvoiceRow({
             {inv.providerEnv === "sandbox" ? " · test payment" : ""}
           </span>
         </div>
-        {inv.paid ? (
+        {inv.credited ? (
+          <Status tone="done">Cancelled · {inv.credited.number}</Status>
+        ) : inv.paid ? (
           <Status tone="done">Paid · {inv.paid.receiptNumber}</Status>
         ) : (
           <Status tone="action">Due {formatDate(inv.dueDate)}</Status>
@@ -121,7 +124,7 @@ function InvoiceRow({
         >
           Download PDF
         </a>
-        {!inv.paid && canPay && connected ? (
+        {!inv.paid && !inv.credited && canPay && connected ? (
           <PayInvoiceForm invoiceId={inv.id} label={`Pay ${formatNaira(inv.totalKobo)}`} />
         ) : null}
       </div>
@@ -162,7 +165,7 @@ async function SubscriptionPage({
     .map((code) => planInForce(sub.plans, code, today))
     .filter((p): p is PlanVersion => p !== null);
   const current = planInForce(sub.plans, sub.planCode, today);
-  const unpaid = sub.invoices.filter((i) => !i.paid && i.kind !== "lira_pack");
+  const unpaid = sub.invoices.filter((i) => !i.paid && !i.credited && i.kind !== "lira_pack");
   const oldestDue = unpaid.reduce<string | null>(
     (d, i) => (d === null || i.dueDate < d ? i.dueDate : d),
     null,
@@ -260,6 +263,7 @@ async function SubscriptionPage({
           ) : null}
         </div>
         {isOwner && sub.status === "trialing" && !sub.trialExtended ? <ExtendTrialForm /> : null}
+        {isOwner && sub.status === "trialing" && sub.chosen ? <StartPlanNowForm /> : null}
       </section>
 
       <section aria-labelledby="plan" className="flex flex-col gap-3">
@@ -324,7 +328,7 @@ async function SubscriptionPage({
             <ul className="m-0 mt-3 grid list-none grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] gap-1 p-0 text-[13px]">
               {sub.workersSoFar.map((w) => (
                 <li key={w.id} className="min-w-0 break-words">
-                  {w.name} · {w.staffId}
+                  {w.name ? `${w.name} · ${w.staffId}` : w.staffId}
                 </li>
               ))}
             </ul>

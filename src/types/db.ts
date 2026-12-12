@@ -4779,6 +4779,26 @@ isOneToOne: false
       referencedColumns: ["organisation_id","id"]
     }
                   ]
+                },"subscription_credit_notes": {
+                  Row: {
+                    "created_at": string,"id": string,"invoice_id": string,"issue_date": string,"issued_by": string,"net_kobo": number,"number": string,"organisation_id": string,"reason": string,"refund_due": boolean,"total_kobo": number,"vat_kobo": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"invoice_id": string,"issue_date": string,"issued_by": string,"net_kobo": number,"number": string,"organisation_id": string,"reason": string,"refund_due": boolean,"total_kobo": number,"vat_kobo": number
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"invoice_id"?: string,"issue_date"?: string,"issued_by"?: string,"net_kobo"?: number,"number"?: string,"organisation_id"?: string,"reason"?: string,"refund_due"?: boolean,"total_kobo"?: number,"vat_kobo"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "subscription_credit_notes_invoice_fkey"
+      columns: ["organisation_id","invoice_id"]
+isOneToOne: false
+      referencedRelation: "subscription_invoices"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
                 },"subscription_invoice_lines": {
                   Row: {
                     "amount_kobo": number,"description": string,"id": string,"invoice_id": string,"kind": string,"line_no": number,"organisation_id": string,"quantity": number,"unit_kobo": number
@@ -7081,6 +7101,9 @@ isOneToOne: false
 "record_receipt_document":
 { Args: { "p_actor": string,"p_organisation_id": string,"p_receipt_id": string,"p_sha256": string,"p_size_bytes": number }; Returns: string
                            },
+"record_receipt_off_read_only":
+{ Args: { "p_organisation_id": string,"p_receipt_id": string }; Returns: boolean
+                           },
 "record_remittance_offset":
 { Args: { "p_amount_kobo": string,"p_note": string,"p_organisation_id": string,"p_payment_id": string,"p_target_remittance_id": string }; Returns: string
                            },
@@ -7106,7 +7129,7 @@ isOneToOne: false
 { Args: { "p_item_id": string,"p_kind": string,"p_movement_date": string,"p_organisation_id": string,"p_override"?: boolean,"p_project_id"?: string,"p_qty_milli": string,"p_reason"?: string,"p_site_id"?: string,"p_store_id": string,"p_supplier"?: string,"p_to_store_id"?: string,"p_total_kobo"?: string }; Returns: Json
                            },
 "record_subscription_payment":
-{ Args: { "p_amount_kobo": number,"p_currency": string,"p_method": string,"p_paid_at": string,"p_payment_reference": string,"p_provider": string,"p_provider_env": string,"p_status": string,"p_transaction_reference": string }; Returns: {
+{ Args: { "p_amount_kobo": number,"p_currency": string,"p_method"?: string,"p_paid_at"?: string,"p_payment_reference": string,"p_provider": string,"p_provider_env": string,"p_status": string,"p_transaction_reference": string }; Returns: {
               "invoice_id": string,"organisation_id": string,"outcome": string,"payment_id": string
             }[]
                            },
@@ -7506,6 +7529,9 @@ isOneToOne: false
 "start_manager_clock_link":
 { Args: { "p_organisation_id": string,"p_worker_id": string }; Returns: Json
                            },
+"start_subscription_now":
+{ Args: { "p_organisation_id": string }; Returns: string
+                           },
 "start_subscription_period":
 { Args: { "p_anchor": string,"p_annual_end": string,"p_annual_start": string,"p_committed_workers": number,"p_cycle": string,"p_end": string,"p_expected_start": string,"p_organisation_id": string,"p_plan_code": string,"p_start": string }; Returns: boolean
                            },
@@ -7535,6 +7561,11 @@ isOneToOne: false
 "subscription_active_workers_so_far":
 { Args: { "p_organisation_id": string }; Returns: {
               "first_name": string,"last_name": string,"period_end": string,"period_start": string,"staff_id": string,"worker_id": string
+            }[]
+                           },
+"subscription_checkouts_to_reconcile":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "invoice_id": string,"organisation_id": string,"payment_reference": string
             }[]
                            },
 "subscription_count_active_workers":

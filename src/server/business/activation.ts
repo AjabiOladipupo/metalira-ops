@@ -9,6 +9,7 @@ import { sendContractWelcomeEmail } from "@/server/email/contract-welcome";
 import { logAuditEvent } from "@/server/identity/audit";
 import { MutationError, mutate, type MutationSpec } from "@/server/identity/mutate";
 import type { Database } from "@/types/db";
+import { subscriptionReadOnly } from "@/server/billing/subscription-status";
 
 import { CONTRACT_EDITORS } from "./contracts";
 
@@ -292,6 +293,11 @@ export async function sendContractWelcome(
   supabase: SupabaseClient<Database>,
   payload: WelcomePayload,
 ): Promise<void> {
+  // Slice 9.4 (review L2): client emails wait while the subscription is read-only.
+  if (await subscriptionReadOnly(supabase, payload.organisationId)) {
+    console.warn("contract.welcome_paused:", "subscription read-only");
+    return;
+  }
   let sent = 0;
   const sentTo: string[] = [];
   for (const recipient of payload.recipients) {

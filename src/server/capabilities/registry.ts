@@ -896,6 +896,7 @@ import {
   choosePlanSpec,
   extendTrialSpec,
   payInvoiceSpec,
+  startPlanNowSpec,
 } from "@/server/billing/subscriptions";
 import { fromSpec, viewerAccess, viewerSeesPay, type ActionRef, type Capability } from "./types";
 
@@ -4536,7 +4537,8 @@ export const CAPABILITIES: readonly Capability[] = [
   },
   {
     name: "me.incident_photo_consent",
-    description: "The worker acknowledges the incident photo notice before adding their first photo.",
+    description:
+      "The worker acknowledges the incident photo notice before adding their first photo.",
     kind: "write",
     audience: "worker",
     roles: [],
@@ -8111,6 +8113,17 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("billing/subscription-actions", "extendTrialAction"),
     agent: false,
     agentNote: "The subscription is changed on screen by an owner (slice 9.4).",
+  },
+  {
+    name: "subscription.start_now",
+    description: "An owner who has chosen a plan ends the trial early so the paid plan starts now.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(startPlanNowSpec),
+    changes: "one",
+    action: at("billing/subscription-actions", "startPlanNowAction"),
+    agent: false,
+    agentNote: "Starting the paid plan is the owner's own decision, made on screen (slice 9.4).",
   },
   {
     name: "subscription.buy_lira_pack",

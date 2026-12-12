@@ -351,11 +351,12 @@ grant execute on function public.my_subscription_status(uuid) to authenticated;
 -- 3. Read-only, the trial cap and the Services plan's limits (one guard)
 -- ---------------------------------------------------------------------------------------------
 
--- Fires before the inserts that start a paused action. Read-only pauses them all. The trial's 50
+-- Fires before the writes that start a paused action. Read-only pauses them all. The trial's 50
 -- workers and the Services plan's limits are checked only on requests through the Data API (a
 -- signed-in user or the server's key), so migrations, the restore drill and direct test set-up
--- are not counted. Enabled the default way: a data load with session_replication_role = replica
--- (the restore drill) skips it.
+-- are not counted; the count is taken under a per-company lock, so two writes at once can't both
+-- pass it (review L5). Enabled the default way: a data load with session_replication_role =
+-- replica (the restore drill) skips it.
 create function private.subscription_write_guard()
 returns trigger
 language plpgsql
@@ -377,9 +378,10 @@ begin
     raise exception 'Paused until the subscription is paid. An owner can pay on Settings > Subscription; clock-in, approvals, payroll already approved and exports keep working.'
       using errcode = 'MLSU1';
   end if;
-  if not v_api then
+  if not v_api or tg_table_name not in ('workers', 'memberships') then
     return new;
   end if;
+  perform pg_advisory_xact_lock(hashtextextended('subscription_limits:' || new.organisation_id::text, 0));
   v_services := v_sub.status <> 'trialing'
     and v_sub.plan_code = 'services'
     and coalesce(v_sub.chosen_plan_code, 'services') = 'services';
@@ -388,15 +390,16 @@ begin
       raise exception 'The Services plan has no workers. An owner can choose another plan on Settings > Subscription first.'
         using errcode = 'MLSU4';
     end if;
-    -- Local and CI databases only: supabase/seed.sql turns the trial's cap off there, because
-    -- the existing test suites add more than 50 workers to their trial companies. The hosted
-    -- project gets migrations only, so the cap always holds there.
-    if v_sub.status = 'trialing' and not exists (
+    -- The trial's cap stops once an owner has chosen a paid plan (review M4): the extra workers
+    -- are billed from the plan's first invoice. Local and CI databases only: supabase/seed.sql
+    -- turns the cap off there, because the existing test suites add more than 50 workers to
+    -- their trial companies. The hosted project gets migrations only, so the cap holds there.
+    if v_sub.status = 'trialing' and v_sub.chosen_plan_code is null and not exists (
       select 1 from private.settings st where st.key = 'subscription_trial_cap' and st.value = 'off'
     ) then
       select count(*) into v_count
       from public.workers w
-      where w.organisation_id = new.organisation_id and w.status = 'active';
+      where w.organisation_id = new.organisation_id and w.status = 'active' and w.id <> new.id;
       if v_count >= 50 then
         raise exception 'The trial covers up to 50 workers. An owner can choose a plan on Settings > Subscription to add more.'
           using errcode = 'MLSU2';
@@ -407,7 +410,8 @@ begin
       select count(*) into v_count
       from public.memberships m
       where m.organisation_id = new.organisation_id
-        and m.role::text not in ('worker', 'client_approver');
+        and m.role::text not in ('worker', 'client_approver')
+        and m.id <> new.id;
       if v_count >= 3 then
         raise exception 'The Services plan has 3 manager logins. An owner can choose another plan on Settings > Subscription.'
           using errcode = 'MLSU4';
@@ -420,14 +424,29 @@ $$;
 
 revoke all on function private.subscription_write_guard() from public, anon, authenticated;
 
+-- Review L3 (Claude default under the owner's delegation, 12 Dec 2026, flagged for the owner): only
+-- a new regular run is paused. Reversals, final pay and missed-worker runs (and the other
+-- off-cycle runs) go on: workers are never harmed and a leaver's final pay has a due date (LW.1).
 create trigger payroll_runs_subscription before insert on public.payroll_runs
-  for each row execute function private.subscription_write_guard();
+  for each row
+  when (new.kind = 'regular')
+  execute function private.subscription_write_guard();
 create trigger invoices_subscription before insert on public.invoices
   for each row execute function private.subscription_write_guard();
+-- Review L2: posting a draft made before read-only is a new invoice too.
+create trigger invoices_subscription_post before update of lifecycle on public.invoices
+  for each row
+  when (new.lifecycle = 'posted' and old.lifecycle is distinct from 'posted')
+  execute function private.subscription_write_guard();
 create trigger credit_notes_subscription before insert on public.credit_notes
   for each row execute function private.subscription_write_guard();
 create trigger workers_subscription before insert on public.workers
   for each row execute function private.subscription_write_guard();
+-- Review L5: a worker made active again counts as one added.
+create trigger workers_subscription_reactivate before update of status on public.workers
+  for each row
+  when (new.status = 'active' and old.status is distinct from 'active')
+  execute function private.subscription_write_guard();
 create trigger roster_publications_subscription before insert on public.roster_publications
   for each row execute function private.subscription_write_guard();
 create trigger memberships_subscription before insert on public.memberships
@@ -559,8 +578,9 @@ revoke all on function public.subscription_count_active_workers(uuid, date, date
 grant execute on function private.subscription_count_active_workers(uuid, date, date) to service_role;
 grant execute on function public.subscription_count_active_workers(uuid, date, date) to service_role;
 
--- The billing readers see the workers counted so far this period, with their names (work
--- details only, never contact or personal numbers), so the owner can check the bill.
+-- The billing readers see the workers counted so far this period, so the owner can check the
+-- bill: staff IDs always, names only for a role that shows People (review L4); never contact
+-- details or personal numbers.
 create function private.subscription_active_workers_so_far(p_organisation_id uuid)
 returns table (worker_id uuid, staff_id text, first_name text, last_name text, period_start date, period_end date)
 language plpgsql
@@ -572,6 +592,7 @@ declare
   v_sub public.company_subscriptions;
   v_from date;
   v_to date;
+  v_names boolean := p_organisation_id not in (select private.hidden_area_org_ids(array['people']));
 begin
   if not private.has_role(p_organisation_id, array['owner', 'super_admin', 'finance'])
     or p_organisation_id in (select private.hidden_area_org_ids(array['settings']))
@@ -585,10 +606,13 @@ begin
   v_from := coalesce(v_sub.period_start, v_sub.trial_started_on);
   v_to := coalesce(v_sub.period_end, v_sub.trial_ends_on);
   return query
-  select w.id, w.staff_id, w.first_name, w.last_name, v_from, v_to
+  select w.id, w.staff_id,
+    case when v_names then w.first_name end,
+    case when v_names then w.last_name end,
+    v_from, v_to
   from unnest(private.subscription_active_worker_ids(p_organisation_id, v_from, v_to)) as a(id)
   join public.workers w on w.organisation_id = p_organisation_id and w.id = a.id
-  order by w.last_name, w.first_name, w.id
+  order by w.staff_id, w.id
   limit 5000;
 end;
 $$;
@@ -614,11 +638,11 @@ grant execute on function public.subscription_active_workers_so_far(uuid) to aut
 
 -- Metalira's document numbers: one series each, gapless (a row lock, never a sequence).
 create table private.subscription_number_counters (
-  series text primary key constraint subscription_number_counters_series check (series in ('MLS', 'MLR')),
+  series text primary key constraint subscription_number_counters_series check (series in ('MLS', 'MLR', 'MLC')),
   last_value bigint not null default 0
 );
 revoke all on table private.subscription_number_counters from public, anon, authenticated, service_role;
-insert into private.subscription_number_counters (series) values ('MLS'), ('MLR');
+insert into private.subscription_number_counters (series) values ('MLS'), ('MLR'), ('MLC');
 
 create function private.subscription_next_number(p_series text)
 returns text
@@ -907,7 +931,7 @@ $$;
 
 create table private.subscription_webhook_events (
   id uuid primary key default gen_random_uuid(),
-  transaction_reference text not null constraint subscription_webhook_events_reference_key unique
+  transaction_reference text not null
     constraint subscription_webhook_events_reference_format check (transaction_reference ~ '^[A-Za-z0-9|_.-]{1,128}$'),
   outcome text not null
     constraint subscription_webhook_events_outcome check (
@@ -915,11 +939,14 @@ create table private.subscription_webhook_events (
     ),
   organisation_id uuid,
   invoice_id uuid,
-  received_at timestamptz not null default now()
+  received_at timestamptz not null default now(),
+  -- Review M2: one row per reference and outcome. Only subscription_payments is once-only, so a
+  -- reference first seen as not paid or for review can still settle when a later fetch says paid.
+  constraint subscription_webhook_events_outcome_key unique (transaction_reference, outcome)
 );
 
 comment on table private.subscription_webhook_events is
-  'One row per provider transaction reference the subscription webhook settled (slice 9.4), with its outcome. No body, no payer details (rule 7). Insert-only; a repeated reference changes nothing.';
+  'Each outcome a provider transaction reference was settled with (slice 9.4): one row per reference and outcome. No body, no payer details (rule 7). Insert-only. Value is given once per reference by the unique index on subscription_payments.';
 
 create trigger subscription_webhook_events_guard before update or delete on private.subscription_webhook_events
   for each row
@@ -937,7 +964,8 @@ revoke all on table private.subscription_webhook_events from public, anon, authe
 -- accountant, docs/RULES_NIGERIA.md). Company name and amounts only, no personal data.
 create table private.metalira_sales_ledger (
   id uuid primary key default gen_random_uuid(),
-  entry_kind text not null constraint metalira_sales_ledger_kind check (entry_kind in ('invoice', 'payment')),
+  entry_kind text not null
+    constraint metalira_sales_ledger_kind check (entry_kind in ('invoice', 'payment', 'credit_note')),
   document_number text not null constraint metalira_sales_ledger_number_key unique,
   invoice_number text not null,
   buyer_organisation_id uuid not null,
@@ -962,6 +990,107 @@ create trigger metalira_sales_ledger_no_truncate before truncate on private.meta
 alter table private.metalira_sales_ledger enable always trigger metalira_sales_ledger_guard;
 alter table private.metalira_sales_ledger enable always trigger metalira_sales_ledger_no_truncate;
 revoke all on table private.metalira_sales_ledger from public, anon, authenticated, service_role;
+
+-- Review M1: money that reached Metalira but gave no value (a second payment of an invoice already
+-- paid, a part or overpayment, a wrong amount, currency or environment), with its amount, for
+-- Metalira to review and refund by hand (docs/OPERATIONS.md "Subscription payments to review").
+-- No organisation_id column on purpose (buyer_organisation_id): a refund owed outlives 9.2's
+-- deletion of the company's data. Insert-only; one row per reference and outcome.
+create table private.subscription_unapplied_payments (
+  id uuid primary key default gen_random_uuid(),
+  transaction_reference text not null
+    constraint subscription_unapplied_payments_reference_format check (transaction_reference ~ '^[A-Za-z0-9|_.-]{1,128}$'),
+  outcome text not null
+    constraint subscription_unapplied_payments_outcome check (outcome in ('already_paid', 'needs_review', 'mismatch')),
+  buyer_organisation_id uuid,
+  invoice_id uuid,
+  invoice_number text,
+  payment_reference text,
+  amount_kobo bigint,
+  currency text,
+  provider_env text,
+  recorded_at timestamptz not null default now(),
+  constraint subscription_unapplied_payments_key unique (transaction_reference, outcome)
+);
+
+create trigger subscription_unapplied_payments_guard before update or delete on private.subscription_unapplied_payments
+  for each row
+  when (not private.deleting_company())
+  execute function private.subscription_kept_as_written();
+create trigger subscription_unapplied_payments_no_truncate before truncate on private.subscription_unapplied_payments
+  for each statement execute function private.append_only_no_truncate();
+alter table private.subscription_unapplied_payments enable always trigger subscription_unapplied_payments_guard;
+alter table private.subscription_unapplied_payments enable always trigger subscription_unapplied_payments_no_truncate;
+revoke all on table private.subscription_unapplied_payments from public, anon, authenticated, service_role;
+
+-- Review M3: a credit note cancels a whole subscription invoice (a void, or the record of a refund
+-- Metalira makes by hand), its VAT reversed with it. Numbered MLC-000001. Insert-only, one per
+-- invoice, written only by private.issue_subscription_credit_note (service role or the database
+-- owner in the SQL editor; no app screen). A credited invoice is never due again.
+create table public.subscription_credit_notes (
+  id uuid primary key default gen_random_uuid(),
+  organisation_id uuid not null,
+  invoice_id uuid not null constraint subscription_credit_notes_invoice_key unique,
+  number text not null constraint subscription_credit_notes_number_key unique
+    constraint subscription_credit_notes_number_format check (number ~ '^MLC-[0-9]{6,}$'),
+  reason text not null
+    constraint subscription_credit_notes_reason check (
+      char_length(btrim(reason)) between 3 and 300 and reason !~ '[\x01-\x1f\x7f-\x9f<>]'
+    ),
+  net_kobo bigint not null constraint subscription_credit_notes_net check (net_kobo >= 0),
+  vat_kobo bigint not null constraint subscription_credit_notes_vat check (vat_kobo >= 0),
+  total_kobo bigint not null,
+  -- The invoice was paid: Metalira owes the money back (refunded by hand, outside the app).
+  refund_due boolean not null,
+  issued_by text not null constraint subscription_credit_notes_by check (char_length(btrim(issued_by)) between 2 and 120),
+  issue_date date not null,
+  created_at timestamptz not null default now(),
+  constraint subscription_credit_notes_organisation_id_id_key unique (organisation_id, id),
+  constraint subscription_credit_notes_total check (total_kobo = net_kobo + vat_kobo),
+  constraint subscription_credit_notes_invoice_fkey foreign key (organisation_id, invoice_id)
+    references public.subscription_invoices (organisation_id, id)
+);
+
+comment on table public.subscription_credit_notes is
+  'Credit notes on Metalira''s subscription invoices (slice 9.4 review M3): a whole invoice cancelled, VAT reversed, for a void or a refund made by hand. Insert-only, service role or the database owner only.';
+
+create trigger subscription_credit_notes_guard before update or delete on public.subscription_credit_notes
+  for each row
+  when (not private.deleting_company_row(old.organisation_id))
+  execute function private.subscription_kept_as_written();
+create trigger subscription_credit_notes_no_truncate before truncate on public.subscription_credit_notes
+  for each statement execute function private.append_only_no_truncate();
+alter table public.subscription_credit_notes enable always trigger subscription_credit_notes_guard;
+alter table public.subscription_credit_notes enable always trigger subscription_credit_notes_no_truncate;
+create trigger subscription_credit_notes_audit after insert on public.subscription_credit_notes
+  for each row execute function private.audit_row_change();
+
+alter table public.subscription_credit_notes enable row level security;
+create policy subscription_credit_notes_select on public.subscription_credit_notes
+  for select to authenticated
+  using (organisation_id in (select private.role_org_ids(array['owner', 'super_admin', 'finance'])));
+create policy subscription_credit_notes_area on public.subscription_credit_notes
+  as restrictive for select to authenticated
+  using (organisation_id not in (select private.hidden_area_org_ids(array['settings'])));
+revoke all on table public.subscription_credit_notes from public, anon, authenticated, service_role;
+grant select on table public.subscription_credit_notes to authenticated, service_role;
+insert into private.area_tables (table_name, read_areas, write_areas, own_column, own_write, split)
+values ('subscription_credit_notes', '{settings}', null, null, false, null);
+
+-- An invoice still to pay: no payment and no credit note.
+create function private.subscription_invoice_open(p_invoice_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select not exists (select 1 from public.subscription_payments p where p.invoice_id = p_invoice_id)
+    and not exists (select 1 from public.subscription_credit_notes c where c.invoice_id = p_invoice_id)
+$$;
+
+revoke all on function private.subscription_invoice_open(uuid) from public, anon, authenticated;
+grant execute on function private.subscription_invoice_open(uuid) to service_role;
 
 -- ---------------------------------------------------------------------------------------------
 -- 7. Status
@@ -994,7 +1123,7 @@ begin
   from public.subscription_invoices i
   where i.organisation_id = p_organisation_id
     and i.kind <> 'lira_pack'
-    and not exists (select 1 from public.subscription_payments p where p.invoice_id = i.id);
+    and private.subscription_invoice_open(i.id);
 
   if exists (
     select 1 from public.company_closures c
@@ -1203,6 +1332,55 @@ revoke all on function public.extend_subscription_trial(uuid) from public, anon;
 grant execute on function private.extend_subscription_trial(uuid) to authenticated;
 grant execute on function public.extend_subscription_trial(uuid) to authenticated;
 
+-- Review M4: "Start my plan now". An owner who has chosen a plan ends the trial today (or
+-- tomorrow, for a trial that began today), so the paid plan, without the trial's 50-worker cap,
+-- starts at the server's next step for the company (run at once by the action).
+create function private.start_subscription_now(p_organisation_id uuid)
+returns date
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_sub public.company_subscriptions;
+  v_end date;
+begin
+  perform private.subscription_assert_owner(p_organisation_id);
+  select * into v_sub from public.company_subscriptions s
+  where s.organisation_id = p_organisation_id
+  for update;
+  if not found or v_sub.status <> 'trialing' or v_sub.period_start is not null then
+    raise exception 'Only a running trial can end early.' using errcode = 'MLSU6';
+  end if;
+  if v_sub.chosen_plan_code is null then
+    raise exception 'Choose a plan first.' using errcode = 'MLSUA';
+  end if;
+  v_end := greatest(private.subscription_today(), v_sub.trial_started_on + 1);
+  if v_end < v_sub.trial_ends_on then
+    update public.company_subscriptions s
+    set trial_ends_on = v_end, updated_at = now()
+    where s.organisation_id = p_organisation_id;
+  end if;
+  return least(v_end, v_sub.trial_ends_on);
+end;
+$$;
+
+create function public.start_subscription_now(p_organisation_id uuid)
+returns date
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  select private.start_subscription_now(p_organisation_id)
+$$;
+
+revoke all on function private.start_subscription_now(uuid) from public, anon;
+revoke all on function public.start_subscription_now(uuid) from public, anon;
+grant execute on function private.start_subscription_now(uuid) to authenticated;
+grant execute on function public.start_subscription_now(uuid) to authenticated;
+
 -- Q5: Metalira staff only. No app path, no grant: run as the database owner in the SQL editor
 -- (docs/PHASE_9.md "What 9.4 built"). Applies from the next invoice. Audited by the row trigger.
 create function private.set_subscription_discount(p_organisation_id uuid, p_bps integer, p_reason text)
@@ -1355,6 +1533,25 @@ begin
     if found then
       return v_existing;
     end if;
+  else
+    -- Review M3: an unpaid pack invoice of the same Lagos month is handed back, never a second
+    -- one; at most 3 unpaid pack invoices at any time (MLSU9).
+    select * into v_existing from public.subscription_invoices i
+    where i.organisation_id = p_organisation_id and i.kind = 'lira_pack'
+      and date_trunc('month', i.issue_date) = date_trunc('month', p_issue_date)
+      and private.subscription_invoice_open(i.id)
+    order by i.created_at desc
+    limit 1;
+    if found then
+      return v_existing;
+    end if;
+    if (
+      select count(*) from public.subscription_invoices i
+      where i.organisation_id = p_organisation_id and i.kind = 'lira_pack'
+        and private.subscription_invoice_open(i.id)
+    ) >= 3 then
+      raise exception 'Pay or cancel the Lira question invoices already open first.' using errcode = 'MLSU9';
+    end if;
   end if;
   select * into v_org from public.organisations o where o.id = p_organisation_id;
   if not found then
@@ -1484,8 +1681,21 @@ begin
   if not found then
     raise exception 'That invoice wasn''t found.' using errcode = 'MLSU9';
   end if;
+  perform pg_advisory_xact_lock(hashtextextended('subscription_checkout:' || p_invoice_id::text, 0));
   if exists (select 1 from public.subscription_payments p where p.invoice_id = p_invoice_id) then
     raise exception 'That invoice is already paid.' using errcode = 'MLSU9';
+  end if;
+  if exists (select 1 from public.subscription_credit_notes c where c.invoice_id = p_invoice_id) then
+    raise exception 'That invoice was cancelled by a credit note.' using errcode = 'MLSU9';
+  end if;
+  -- Review M1: one payment page at a time per invoice. The provider's checkout lasts 40 minutes,
+  -- so a second one inside that window could take the invoice's money twice.
+  if exists (
+    select 1 from public.subscription_checkouts c
+    where c.invoice_id = p_invoice_id and c.created_at > now() - interval '40 minutes'
+  ) then
+    raise exception 'A payment for this invoice was started in the last 40 minutes. Finish it on its page, or try again once it has expired.'
+      using errcode = 'MLSU9';
   end if;
   if v_invoice.provider_env <> p_provider_env then
     raise exception 'That invoice was made for the other payment environment.' using errcode = 'MLSU9';
@@ -1526,19 +1736,22 @@ grant execute on function public.begin_subscription_checkout(uuid, uuid, text, t
 
 -- Settles one transaction the server fetched again from the provider (rule 7). The company and
 -- invoice come only from our own payment reference (subscription_checkouts). Value is given only
--- when the provider says paid in full and the amount and currency equal the invoice exactly, and
--- each transaction reference is settled once: a second call returns 'duplicate' and changes
--- nothing. A pending transaction writes nothing (the next delivery settles it).
+-- when the provider says paid in full and the amount, currency and environment equal the invoice
+-- exactly. Once-only lives on subscription_payments alone (review M2): a reference that already
+-- gave value returns 'duplicate' and changes nothing; one seen before as not paid or for review is
+-- settled again (each outcome logged once), so a later PAID still gives value. A pending
+-- transaction writes nothing. Money that gave no value (already_paid, needs_review, mismatch) is
+-- kept with its amount in private.subscription_unapplied_payments for review (review M1).
 create function private.record_subscription_payment(
   p_transaction_reference text,
   p_payment_reference text,
   p_status text,
   p_amount_kobo bigint,
   p_currency text,
-  p_paid_at timestamptz,
-  p_method text,
   p_provider text,
-  p_provider_env text
+  p_provider_env text,
+  p_paid_at timestamptz default null,
+  p_method text default null
 )
 returns table (outcome text, organisation_id uuid, invoice_id uuid, payment_id uuid)
 language plpgsql
@@ -1562,9 +1775,6 @@ begin
   perform pg_advisory_xact_lock(hashtextextended('subscription_tx:' || p_transaction_reference, 0));
 
   if exists (
-    select 1 from private.subscription_webhook_events e
-    where e.transaction_reference = p_transaction_reference
-  ) or exists (
     select 1 from public.subscription_payments p
     where p.transaction_reference = p_transaction_reference
   ) then
@@ -1582,7 +1792,8 @@ begin
     v_outcome := 'unknown_reference';
   else
     select * into v_invoice from public.subscription_invoices i
-    where i.organisation_id = v_checkout.organisation_id and i.id = v_checkout.invoice_id;
+    where i.organisation_id = v_checkout.organisation_id and i.id = v_checkout.invoice_id
+    for update;
     if p_status = 'failed' then
       v_outcome := 'not_paid';
     elsif p_status = 'needs_review' then
@@ -1592,7 +1803,7 @@ begin
       or p_provider_env is distinct from v_invoice.provider_env
     then
       v_outcome := 'mismatch';
-    elsif exists (select 1 from public.subscription_payments p where p.invoice_id = v_invoice.id) then
+    elsif not private.subscription_invoice_open(v_invoice.id) then
       v_outcome := 'already_paid';
     else
       v_outcome := 'paid';
@@ -1600,7 +1811,19 @@ begin
   end if;
 
   insert into private.subscription_webhook_events (transaction_reference, outcome, organisation_id, invoice_id)
-  values (p_transaction_reference, v_outcome, v_checkout.organisation_id, v_checkout.invoice_id);
+  values (p_transaction_reference, v_outcome, v_checkout.organisation_id, v_checkout.invoice_id)
+  on conflict on constraint subscription_webhook_events_outcome_key do nothing;
+
+  if v_outcome in ('already_paid', 'needs_review', 'mismatch') then
+    insert into private.subscription_unapplied_payments (
+      transaction_reference, outcome, buyer_organisation_id, invoice_id, invoice_number,
+      payment_reference, amount_kobo, currency, provider_env
+    ) values (
+      p_transaction_reference, v_outcome, v_checkout.organisation_id, v_checkout.invoice_id,
+      v_invoice.number, p_payment_reference, p_amount_kobo, p_currency, p_provider_env
+    )
+    on conflict on constraint subscription_unapplied_payments_key do nothing;
+  end if;
 
   if v_outcome = 'paid' then
     insert into public.subscription_payments (
@@ -1636,7 +1859,8 @@ $$;
 
 create function public.record_subscription_payment(
   p_transaction_reference text, p_payment_reference text, p_status text, p_amount_kobo bigint,
-  p_currency text, p_paid_at timestamptz, p_method text, p_provider text, p_provider_env text
+  p_currency text, p_provider text, p_provider_env text, p_paid_at timestamptz default null,
+  p_method text default null
 )
 returns table (outcome text, organisation_id uuid, invoice_id uuid, payment_id uuid)
 language sql
@@ -1645,13 +1869,98 @@ security invoker
 set search_path = ''
 as $$
   select * from private.record_subscription_payment(p_transaction_reference, p_payment_reference,
-    p_status, p_amount_kobo, p_currency, p_paid_at, p_method, p_provider, p_provider_env)
+    p_status, p_amount_kobo, p_currency, p_provider, p_provider_env, p_paid_at, p_method)
 $$;
 
-revoke all on function private.record_subscription_payment(text, text, text, bigint, text, timestamptz, text, text, text) from public, anon, authenticated;
-revoke all on function public.record_subscription_payment(text, text, text, bigint, text, timestamptz, text, text, text) from public, anon, authenticated;
-grant execute on function private.record_subscription_payment(text, text, text, bigint, text, timestamptz, text, text, text) to service_role;
-grant execute on function public.record_subscription_payment(text, text, text, bigint, text, timestamptz, text, text, text) to service_role;
+revoke all on function private.record_subscription_payment(text, text, text, bigint, text, text, text, timestamptz, text) from public, anon, authenticated;
+revoke all on function public.record_subscription_payment(text, text, text, bigint, text, text, text, timestamptz, text) from public, anon, authenticated;
+grant execute on function private.record_subscription_payment(text, text, text, bigint, text, text, text, timestamptz, text) to service_role;
+grant execute on function public.record_subscription_payment(text, text, text, bigint, text, text, text, timestamptz, text) to service_role;
+
+-- Review M1 (daily job): the checkouts of the last 48 hours on invoices still open, for the
+-- server to ask the provider about (a confirmation whose webhook never arrived or was refused).
+create function private.subscription_checkouts_to_reconcile()
+returns table (organisation_id uuid, invoice_id uuid, payment_reference text)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select c.organisation_id, c.invoice_id, c.payment_reference
+  from public.subscription_checkouts c
+  where c.created_at > now() - interval '48 hours'
+    and private.subscription_invoice_open(c.invoice_id)
+  order by c.created_at
+  limit 500
+$$;
+
+create function public.subscription_checkouts_to_reconcile()
+returns table (organisation_id uuid, invoice_id uuid, payment_reference text)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select * from private.subscription_checkouts_to_reconcile()
+$$;
+
+revoke all on function private.subscription_checkouts_to_reconcile() from public, anon, authenticated;
+revoke all on function public.subscription_checkouts_to_reconcile() from public, anon, authenticated;
+grant execute on function private.subscription_checkouts_to_reconcile() to service_role;
+grant execute on function public.subscription_checkouts_to_reconcile() to service_role;
+
+-- Review M3: cancels one whole invoice with a credit note (VAT reversed with it), for a void or a
+-- refund made by hand. Service role (the server script) or the database owner in the SQL editor
+-- (docs/OPERATIONS.md "Subscription credit notes and refunds"); never a member, never Lira. A paid
+-- invoice's note says a refund is due; the refund itself is made outside the app.
+create function private.issue_subscription_credit_note(p_invoice_id uuid, p_reason text, p_issued_by text)
+returns public.subscription_credit_notes
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_invoice public.subscription_invoices;
+  v_row public.subscription_credit_notes;
+  v_paid boolean;
+begin
+  select * into v_invoice from public.subscription_invoices i where i.id = p_invoice_id for update;
+  if not found then
+    raise exception 'That invoice wasn''t found.' using errcode = 'MLSU9';
+  end if;
+  if exists (select 1 from public.subscription_credit_notes c where c.invoice_id = p_invoice_id) then
+    raise exception 'That invoice already has a credit note.' using errcode = 'MLSU9';
+  end if;
+  if p_reason is null or char_length(btrim(p_reason)) < 3 or p_issued_by is null
+    or char_length(btrim(p_issued_by)) < 2
+  then
+    raise exception 'A credit note needs a reason and who issued it.' using errcode = '22023';
+  end if;
+  v_paid := exists (select 1 from public.subscription_payments p where p.invoice_id = p_invoice_id);
+  insert into public.subscription_credit_notes (
+    organisation_id, invoice_id, number, reason, net_kobo, vat_kobo, total_kobo, refund_due,
+    issued_by, issue_date
+  ) values (
+    v_invoice.organisation_id, v_invoice.id, private.subscription_next_number('MLC'), btrim(p_reason),
+    v_invoice.net_kobo, v_invoice.vat_kobo, v_invoice.total_kobo, v_paid, btrim(p_issued_by),
+    private.subscription_today()
+  )
+  returning * into v_row;
+  insert into private.metalira_sales_ledger (
+    entry_kind, document_number, invoice_number, buyer_organisation_id, buyer_name, on_date,
+    net_kobo, vat_kobo, total_kobo, provider_env
+  ) values (
+    'credit_note', v_row.number, v_invoice.number, v_invoice.organisation_id, v_invoice.buyer_name,
+    v_row.issue_date, -v_row.net_kobo, -v_row.vat_kobo, -v_row.total_kobo, v_invoice.provider_env
+  );
+  perform private.subscription_refresh_status(v_invoice.organisation_id, private.subscription_today());
+  return v_row;
+end;
+$$;
+
+revoke all on function private.issue_subscription_credit_note(uuid, text, text) from public, anon, authenticated;
+grant execute on function private.issue_subscription_credit_note(uuid, text, text) to service_role;
 
 -- Notices: claim once, release when every email failed.
 create function private.claim_subscription_notice(p_organisation_id uuid, p_invoice_id uuid, p_kind text)
@@ -1810,3 +2119,73 @@ revoke all on function private.lira_allowance_guard() from public, anon, authent
 
 create trigger lira_usage_allowance before insert on public.lira_usage
   for each row execute function private.lira_allowance_guard();
+
+-- ---------------------------------------------------------------------------------------------
+-- 11. Review L9: a receipt the daily job would retry while read-only is recorded as off
+-- ---------------------------------------------------------------------------------------------
+
+-- While the company is read-only its client emails are paused (the guard on invoice_sends), so the
+-- daily receipt retry would keep failing and send every receipt late, in a burst, once the company
+-- pays. Instead the server records it as not emailed ('off', as AC.1 does when receipt emails are
+-- switched off), so it is never sent later. Service role only; only while read-only.
+create function private.record_receipt_off_read_only(p_organisation_id uuid, p_receipt_id uuid)
+returns boolean
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_client uuid;
+  v_invoice uuid;
+begin
+  if private.subscription_status_of(p_organisation_id) is distinct from 'read_only' then
+    return false;
+  end if;
+  select r.client_id into v_client
+  from public.receipts r
+  where r.organisation_id = p_organisation_id and r.id = p_receipt_id;
+  if v_client is null or exists (
+    select 1 from public.receipt_cancellations c
+    where c.organisation_id = p_organisation_id and c.receipt_id = p_receipt_id
+  ) then
+    return false;
+  end if;
+  select rl.invoice_id into v_invoice
+  from public.receipt_lines rl
+  where rl.organisation_id = p_organisation_id and rl.receipt_id = p_receipt_id
+  order by rl.position
+  limit 1;
+  if v_invoice is null or exists (
+    select 1 from public.invoice_sends s
+    where s.organisation_id = p_organisation_id and s.receipt_id = p_receipt_id
+      and s.status in ('sent', 'not_configured', 'off', 'pending')
+  ) then
+    return false;
+  end if;
+  perform set_config('metalira.receipt_send', p_receipt_id::text, true);
+  insert into public.invoice_sends (
+    organisation_id, invoice_id, client_id, kind, contact_ids, cc_invoice_email, recipients,
+    status, sent_by
+  ) values (
+    p_organisation_id, v_invoice, v_client, 'receipt', '{}'::uuid[], false, 0, 'off', null
+  );
+  perform set_config('metalira.receipt_send', '', true);
+  return true;
+end;
+$$;
+
+create function public.record_receipt_off_read_only(p_organisation_id uuid, p_receipt_id uuid)
+returns boolean
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  select private.record_receipt_off_read_only(p_organisation_id, p_receipt_id)
+$$;
+
+revoke all on function private.record_receipt_off_read_only(uuid, uuid) from public, anon, authenticated;
+revoke all on function public.record_receipt_off_read_only(uuid, uuid) from public, anon, authenticated;
+grant execute on function private.record_receipt_off_read_only(uuid, uuid) to service_role;
+grant execute on function public.record_receipt_off_read_only(uuid, uuid) to service_role;

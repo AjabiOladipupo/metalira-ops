@@ -34,6 +34,7 @@ import {
   INVOICE_URL_SECONDS,
 } from "@/server/business/invoicing/invoice-documents";
 import { loadLogoPng } from "@/server/pdf/logo";
+import { subscriptionReadOnly } from "@/server/billing/subscription-status";
 import { createAdminSupabase } from "@/server/supabase/admin";
 import type { Database } from "@/types/db";
 
@@ -621,6 +622,7 @@ export async function retryReceipts(
   const MAX_PAGES = 20;
   let checked = 0;
   let delivered = 0;
+  const readOnlyBy = new Map<string, boolean>();
   for (let page = 0; page < MAX_PAGES; page += 1) {
     const { data, error } = await admin
       .from("receipts")
@@ -650,6 +652,23 @@ export async function retryReceipts(
         // Emailing is off and nothing is recorded yet (no send, or only a failed or capped one):
         // record it as off, so switching emails on never sends it later (migration review L1).
         await recordReceiptOff(r.organisation_id, r.id);
+        continue;
+      }
+      // Slice 9.4 (review L9): while the subscription is read-only a receipt is recorded as off,
+      // never retried, so no client gets it late after the company pays.
+      // A receipt without its PDF yet is still made (no email goes while read-only: the claim is
+      // paused), and recorded as off on the next run.
+      let readOnly = hasPdf && paysInvoice ? readOnlyBy.get(r.organisation_id) : false;
+      if (readOnly === undefined) {
+        readOnly = await subscriptionReadOnly(admin, r.organisation_id, "server");
+        readOnlyBy.set(r.organisation_id, readOnly);
+      }
+      if (readOnly) {
+        const off = await admin.rpc("record_receipt_off_read_only", {
+          p_organisation_id: r.organisation_id,
+          p_receipt_id: r.id,
+        });
+        if (off.error) console.error("receipt.off_record_failed:", `code ${off.error.code}`);
         continue;
       }
       if (await deliverReceipt(r.organisation_id, r.id)) delivered += 1;

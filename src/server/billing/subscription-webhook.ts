@@ -19,7 +19,7 @@ import {
 } from "./subscription-config";
 
 /**
- * The subscription payment webhook (slice 9.4, /api/billing/monnify/webhook), exactly as CLAUDE.md
+ * The subscription payment webhook (slice 9.4, /api/billing/provider/webhook), exactly as CLAUDE.md
  * rule 7 and src/lib/payments/provider.ts say:
  * 1. The source address comes only from the platform (`x-real-ip` on Vercel; never
  *    `x-forwarded-for`); off Vercel there is none, so every delivery is refused unless
@@ -35,8 +35,9 @@ import {
  * error names only.
  *
  * Answers: 200 for anything settled or deliberately ignored (so the provider stops retrying); 401,
- * 403 and 400 for a delivery refused outright; 502 when the provider couldn't be asked (the
- * provider retries); 404 when payments aren't connected (the route is not revealed).
+ * 403 and 400 for a delivery refused outright; 502 when the provider couldn't be asked and 503
+ * while the transaction is still pending (the provider retries); 404 when payments aren't
+ * connected (the route is not revealed).
  */
 
 type Admin = SupabaseClient<Database>;
@@ -116,8 +117,9 @@ export async function handleSubscriptionWebhook(
     // Whole kobo as text: no number ever holds kobo (PostgREST casts it to bigint).
     p_amount_kobo: tx.paidAmountKobo.toString() as unknown as number,
     p_currency: tx.currency,
-    p_paid_at: tx.paidAt as string,
-    p_method: tx.method as string,
+    // Review M2: optional in SQL (default null), so a transaction without them still settles.
+    ...(tx.paidAt ? { p_paid_at: tx.paidAt } : {}),
+    ...(tx.method ? { p_method: tx.method } : {}),
     p_provider: provider.name,
     p_provider_env: env,
   });
@@ -134,6 +136,9 @@ export async function handleSubscriptionWebhook(
   if (outcome === "paid" && row?.organisation_id && row.invoice_id) {
     deps.onPaid?.({ organisationId: row.organisation_id, invoiceId: row.invoice_id });
   }
+  // Review M2: still pending at the provider: ask for a retry, so a later delivery settles it
+  // (the daily job also asks the provider about recent checkouts).
+  if (outcome === "pending") return { status: 503, outcome };
   return { status: 200, outcome };
 }
 

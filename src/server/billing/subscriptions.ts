@@ -67,6 +67,8 @@ export interface SubscriptionInvoiceView {
   totalKobo: Kobo;
   providerEnv: "sandbox" | "live";
   paid: { receiptNumber: string; paidAt: string; method: string | null } | null;
+  /** Cancelled by a credit note (review M3): never due again. */
+  credited: { number: string; refundDue: boolean } | null;
   lines: { description: string; quantity: number; unitKobo: Kobo; amountKobo: Kobo }[];
 }
 
@@ -87,7 +89,8 @@ export interface SubscriptionView {
   plans: PlanVersion[];
   invoices: SubscriptionInvoiceView[];
   lira: { allowance: number; used: number; packQuestions: number } | null;
-  workersSoFar: { id: string; staffId: string; name: string }[];
+  /** Names only for a role that shows People (review L4); otherwise null. */
+  workersSoFar: { id: string; staffId: string; name: string | null }[];
   workersPeriod: { start: string; end: string } | null;
   payments: { connected: boolean; env: "sandbox" | "live" };
   seller: { vatRegistered: boolean; tin: string | null };
@@ -139,7 +142,7 @@ export async function loadSubscription(
     .maybeSingle();
   if (error) throw new Error(`Could not read the subscription (${error.code})`);
   if (!sub) return null;
-  const [plans, invoices, lines, payments, lira, workers] = await Promise.all([
+  const [plans, invoices, lines, payments, lira, workers, credits] = await Promise.all([
     loadPlanVersions(supabase),
     supabase
       .from("subscription_invoices")
@@ -161,11 +164,17 @@ export async function loadSubscription(
       .limit(1000),
     supabase.rpc("subscription_lira_usage", { p_organisation_id: organisationId }),
     supabase.rpc("subscription_active_workers_so_far", { p_organisation_id: organisationId }),
+    supabase
+      .from("subscription_credit_notes")
+      .select("invoice_id, number, refund_due")
+      .eq("organisation_id", organisationId)
+      .limit(1000),
   ]);
   if (invoices.error || lines.error || payments.error) {
     throw new Error("Could not read the subscription invoices");
   }
   const paidBy = new Map((payments.data ?? []).map((p) => [p.invoice_id, p]));
+  const creditBy = new Map((credits.data ?? []).map((c) => [c.invoice_id, c]));
   const linesBy = new Map<string, SubscriptionInvoiceView["lines"]>();
   for (const l of lines.data ?? []) {
     const list = linesBy.get(l.invoice_id) ?? [];
@@ -205,6 +214,7 @@ export async function loadSubscription(
     plans,
     invoices: (invoices.data ?? []).map((i) => {
       const paid = paidBy.get(i.id);
+      const credit = creditBy.get(i.id);
       return {
         id: i.id,
         number: i.number,
@@ -225,6 +235,7 @@ export async function loadSubscription(
         paid: paid
           ? { receiptNumber: paid.receipt_number, paidAt: paid.paid_at, method: paid.method }
           : null,
+        credited: credit ? { number: credit.number, refundDue: credit.refund_due } : null,
         lines: linesBy.get(i.id) ?? [],
       };
     }),
@@ -234,7 +245,7 @@ export async function loadSubscription(
     workersSoFar: workerRows.map((w) => ({
       id: w.worker_id,
       staffId: w.staff_id,
-      name: `${w.first_name} ${w.last_name}`,
+      name: w.first_name && w.last_name ? `${w.first_name} ${w.last_name}` : null,
     })),
     workersPeriod: workerRows[0]
       ? { start: workerRows[0].period_start, end: workerRows[0].period_end }
@@ -340,6 +351,27 @@ export const extendTrialSpec: MutationSpec<typeof extendTrialInput, { trialEndsO
   }),
 };
 
+export const startPlanNowInput = z.object({});
+
+/** Review M4: "Start my plan now", an owner ending the trial early once a plan is chosen. */
+export const startPlanNowSpec: MutationSpec<typeof startPlanNowInput, { startsOn: string }> = {
+  schema: startPlanNowInput,
+  roles: SUBSCRIPTION_OWNERS,
+  area: "settings",
+  run: async ({ supabase, organisationId }) => {
+    const { data, error } = await supabase.rpc("start_subscription_now", {
+      p_organisation_id: organisationId,
+    });
+    if (error || !data) throw refusal(error?.code, error?.message);
+    return { startsOn: data };
+  },
+  event: ({ result }) => ({
+    action: "subscription.started_early",
+    entity: "company_subscriptions",
+    after: { starts_on: result.startsOn },
+  }),
+};
+
 // ---------------------------------------------------------------------------------------------
 // Invoices the person asks for: a Lira pack
 // ---------------------------------------------------------------------------------------------
@@ -362,13 +394,15 @@ export async function issueInvoice(
     discountBps: number;
     requestedBy: string | null;
   },
-): Promise<{ id: string; number: string; totalKobo: Kobo }> {
+): Promise<{ id: string; number: string; totalKobo: Kobo } | null> {
   const seller = metaliraSeller();
   const vatRateBps = metaliraVatRateBps(seller, input.issueDate);
   const totals = invoiceTotals(input.lines, {
     discountBps: input.kind === "lira_pack" ? 0 : input.discountBps,
     vatRateBps,
   });
+  // Review L1: nothing to pay (a 100% discount): no invoice is issued; the period still starts.
+  if (totals.totalKobo === 0n) return null;
   const { data, error } = await admin.rpc("issue_subscription_invoice", {
     p_organisation_id: input.organisationId,
     p_kind: input.kind,
@@ -439,6 +473,7 @@ export const buyLiraPackSpec: MutationSpec<
         discountBps: 0,
         requestedBy: userId,
       });
+      if (!invoice) throw new Error("A Lira pack always has a price");
       return { invoiceId: invoice.id, number: invoice.number };
     } catch (cause) {
       throw new MutationError(

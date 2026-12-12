@@ -402,24 +402,35 @@ describe("the trial's workers and the Services plan", () => {
 });
 
 describe("read-only", () => {
-  it("is one guard on exactly the paused inserts", async () => {
-    const { rows } = await db.query<{ tbl: string; tg: string }>(
-      `select c.relname as tbl, t.tgname as tg
+  it("is one guard on exactly the paused writes", async () => {
+    const { rows } = await db.query<{ tbl: string; tg: string; def: string }>(
+      `select c.relname as tbl, t.tgname as tg, pg_get_triggerdef(t.oid) as def
        from pg_trigger t join pg_class c on c.oid = t.tgrelid
        join pg_proc p on p.oid = t.tgfoid
        where p.proname in ('subscription_write_guard', 'lira_allowance_guard') and not t.tgisinternal
-       order by 1`,
+       order by 1, 2`,
     );
-    expect(rows.map((r) => r.tbl)).toEqual([
-      "credit_notes",
-      "invoice_sends",
-      "invoices",
-      "lira_usage",
-      "memberships",
-      "payroll_runs",
-      "roster_publications",
-      "workers",
+    expect(rows.map((r) => r.tg)).toEqual([
+      "credit_notes_subscription",
+      "invoice_sends_subscription",
+      "invoices_subscription",
+      "invoices_subscription_post",
+      "lira_usage_allowance",
+      "memberships_subscription",
+      "payroll_runs_subscription",
+      "roster_publications_subscription",
+      "workers_subscription",
+      "workers_subscription_reactivate",
     ]);
+    const def = (tg: string) => rows.find((r) => r.tg === tg)!.def;
+    // Review L3: only a new regular run is paused; reversals, final pay and missed-worker runs
+    // (every off-cycle run) go on.
+    expect(def("payroll_runs_subscription")).toContain("WHEN ((new.kind = 'regular'::text))");
+    // Review L2: posting a draft is paused; nothing else on invoices updates through the guard.
+    expect(def("invoices_subscription_post")).toContain("BEFORE UPDATE OF lifecycle");
+    expect(def("invoices_subscription_post")).toContain("'posted'::text");
+    // Review L5: a worker made active again counts as one added.
+    expect(def("workers_subscription_reactivate")).toContain("BEFORE UPDATE OF status");
   });
 
   it("pauses new payroll runs, people, client emails and Lira, and nothing else", async () => {
@@ -496,6 +507,18 @@ describe("payments (rule 7)", () => {
     expect((await record(`T|${RUN}-twice`, ref, 1_000_000n)).outcome).toBe("already_paid");
     // The pending one can still settle later (it wrote nothing).
     expect((await record(`T|${RUN}-pending`, ref, 1_000_000n, "pending")).outcome).toBe("pending");
+    // Review M1: money that gave no value is kept with its amount for Metalira to review.
+    const { rows: unapplied } = await db.query(
+      `select outcome, amount_kobo::text from private.subscription_unapplied_payments
+       where transaction_reference like $1 order by 1, 2`,
+      [`T|${RUN}-%`],
+    );
+    expect(unapplied).toEqual([
+      { outcome: "already_paid", amount_kobo: "1000000" },
+      { outcome: "mismatch", amount_kobo: "1000000" },
+      { outcome: "mismatch", amount_kobo: "999999" },
+      { outcome: "needs_review", amount_kobo: "1000000" },
+    ]);
 
     const { rows: payments } = await db.query(
       "select receipt_number from public.subscription_payments where invoice_id = $1",
@@ -735,6 +758,236 @@ async function issuePackFor(org: TenantUser) {
     p_requested_by: org.id,
   });
 }
+
+describe("review fixes", () => {
+  it("settles a reference first seen as not paid once a later fetch says paid (M2)", async () => {
+    const org = await createTenantUser("sub-m2", "Later Paid Ltd");
+    const { data: invoice } = await issuePackFor(org);
+    const reference = `MLSUB-T-${randomUUID().slice(0, 12)}`;
+    await admin.rpc("begin_subscription_checkout", {
+      p_organisation_id: org.orgId,
+      p_invoice_id: invoice!.id,
+      p_payment_reference: reference,
+      p_provider_env: "sandbox",
+      p_created_by: org.id,
+    });
+    const tx = `T|${RUN}-later`;
+    expect((await record(tx, reference, 1_000_000n, "failed")).outcome).toBe("not_paid");
+    expect((await record(tx, reference, 1_000_000n, "failed")).outcome).toBe("not_paid");
+    expect((await record(tx, reference, 1_000_000n)).outcome).toBe("paid");
+    expect((await record(tx, reference, 1_000_000n)).outcome).toBe("duplicate");
+    // No paid time or method: the defaults settle it all the same.
+    const { data: bare } = await admin.rpc("record_subscription_payment", {
+      p_transaction_reference: `T|${RUN}-bare`,
+      p_payment_reference: "MLSUB-NOT-OURS-001",
+      p_status: "successful",
+      p_amount_kobo: "1" as unknown as number,
+      p_currency: "NGN",
+      p_provider: "test",
+      p_provider_env: "sandbox",
+    });
+    expect(bare?.[0]?.outcome).toBe("unknown_reference");
+  });
+
+  it("allows one payment page per invoice at a time (M1)", async () => {
+    const org = await createTenantUser("sub-m1", "One Page Ltd");
+    const { data: invoice } = await issuePackFor(org);
+    const begin = (reference: string) =>
+      admin.rpc("begin_subscription_checkout", {
+        p_organisation_id: org.orgId,
+        p_invoice_id: invoice!.id,
+        p_payment_reference: reference,
+        p_provider_env: "sandbox",
+        p_created_by: org.id,
+      });
+    expect((await begin(`MLSUB-T-${randomUUID().slice(0, 12)}`)).error).toBeNull();
+    expect((await begin(`MLSUB-T-${randomUUID().slice(0, 12)}`)).error?.code).toBe("MLSU9");
+    // The refused attempt wrote nothing.
+    const { rows } = await db.query(
+      "select count(*)::int as n from public.subscription_checkouts where invoice_id = $1",
+      [invoice!.id],
+    );
+    expect(rows[0].n).toBe(1);
+  });
+
+  it("hands back this month's open pack invoice and caps open packs at 3 (M3)", async () => {
+    const org = await createTenantUser("sub-m3", "Pack Cap Ltd");
+    const first = await issuePackFor(org);
+    const again = await issuePackFor(org);
+    expect(again.data!.id).toBe(first.data!.id);
+    const issueOn = (date: string) =>
+      admin.rpc("issue_subscription_invoice", {
+        p_organisation_id: org.orgId,
+        p_kind: "lira_pack",
+        p_plan_code: "complete",
+        p_cycle: "monthly",
+        p_period_start: date,
+        p_period_end: "2099-01-01",
+        p_issue_date: date,
+        p_due_date: date,
+        p_worker_count_id: null as unknown as string,
+        p_lines: [
+          {
+            kind: "lira_pack",
+            description: "Lira questions",
+            quantity: 1,
+            unit_kobo: "1000000",
+            amount_kobo: "1000000",
+          },
+        ],
+        p_vat_registered: false,
+        p_vat_rate_bps: 0,
+        p_seller_tin: null as unknown as string,
+        p_provider_env: "sandbox",
+        p_expected_total_kobo: "1000000" as unknown as number,
+        p_requested_by: org.id,
+      });
+    expect((await issueOn("2030-01-05")).error).toBeNull();
+    expect((await issueOn("2030-02-05")).error).toBeNull();
+    expect((await issueOn("2030-03-05")).error?.code).toBe("MLSU9");
+  });
+
+  it("cancels an invoice with a numbered credit note, VAT reversed, never due again (M3)", async () => {
+    const org = await createTenantUser("sub-cn", "Credited Ltd");
+    const { data: invoice } = await issuePackFor(org);
+    const { rows } = await db.query(
+      "select number, total_kobo::text, refund_due from private.issue_subscription_credit_note($1, 'Bought by mistake', 'Metalira support')",
+      [invoice!.id],
+    );
+    expect(rows[0]).toMatchObject({ total_kobo: "1000000", refund_due: false });
+    expect(rows[0].number).toMatch(/^MLC-\d{6}$/);
+    await expect(
+      db.query("select private.issue_subscription_credit_note($1, 'Again', 'Metalira support')", [
+        invoice!.id,
+      ]),
+    ).rejects.toMatchObject({ code: "MLSU9" });
+    const begun = await admin.rpc("begin_subscription_checkout", {
+      p_organisation_id: org.orgId,
+      p_invoice_id: invoice!.id,
+      p_payment_reference: `MLSUB-T-${randomUUID().slice(0, 12)}`,
+      p_provider_env: "sandbox",
+      p_created_by: org.id,
+    });
+    expect(begun.error?.code).toBe("MLSU9");
+    const { rows: ledger } = await db.query(
+      "select total_kobo::text from private.metalira_sales_ledger where entry_kind = 'credit_note' and invoice_number = $1",
+      [invoice!.number],
+    );
+    expect(ledger).toEqual([{ total_kobo: "-1000000" }]);
+    // Owner reads it; nobody signed in can issue one.
+    const seen = await org.client
+      .from("subscription_credit_notes")
+      .select("number")
+      .eq("invoice_id", invoice!.id);
+    expect(seen.data).toHaveLength(1);
+    const { rows: grants } = await db.query(
+      "select has_function_privilege('authenticated', 'private.issue_subscription_credit_note(uuid, text, text)', 'execute') as can",
+    );
+    expect(grants[0].can).toBe(false);
+  });
+
+  it("lifts the trial cap once a plan is chosen, and counts a worker made active again (M4, L5)", async () => {
+    const org = await createTenantUser("sub-m4", "Big Trial Ltd");
+    await addWorkers(org.orgId, 50, "M4");
+    const [ended] = await addWorkers(org.orgId, 1, "M4E");
+    await db.query(
+      "update public.workers set status = 'ended', end_date = current_date where id = $1",
+      [ended],
+    );
+    const asApi = async (work: () => Promise<unknown>) => {
+      await db.query("begin");
+      try {
+        await db.query("delete from private.settings where key = 'subscription_trial_cap'");
+        await db.query(`select set_config('request.jwt.claims', '{"role":"service_role"}', true)`);
+        return await work();
+      } finally {
+        await db.query("rollback");
+      }
+    };
+    await expect(
+      asApi(() =>
+        db.query("update public.workers set status = 'active', end_date = null where id = $1", [
+          ended,
+        ]),
+      ),
+    ).rejects.toMatchObject({ code: "MLSU2" });
+    await setSub(org.orgId, {
+      chosen_plan_code: "operations",
+      chosen_cycle: "monthly",
+      chosen_at: new Date().toISOString(),
+    });
+    await expect(
+      asApi(() =>
+        db.query(
+          `insert into public.workers (organisation_id, staff_id, first_name, last_name, employment_type, start_date)
+           values ($1, 'M4-51', 'Fifty', 'One', 'permanent', date '2026-12-01')`,
+          [org.orgId],
+        ),
+      ),
+    ).resolves.toBeDefined();
+  });
+
+  it("lets the owner start the chosen plan now (M4)", async () => {
+    const org = await createTenantUser("sub-now", "Start Now Ltd");
+    const noPlan = await org.client.rpc("start_subscription_now", { p_organisation_id: org.orgId });
+    expect(noPlan.error?.code).toBe("MLSUA");
+    await setSub(org.orgId, { trial_started_on: "2026-12-01" });
+    await org.client.rpc("choose_subscription_plan", {
+      p_organisation_id: org.orgId,
+      p_plan_code: "workforce",
+      p_cycle: "monthly",
+      p_committed_workers: null as unknown as number,
+    });
+    const notOwner = await finance.client.rpc("start_subscription_now", {
+      p_organisation_id: owner.orgId,
+    });
+    expect(notOwner.error?.code).toBe("42501");
+    const started = await org.client.rpc("start_subscription_now", {
+      p_organisation_id: org.orgId,
+    });
+    expect(started.error).toBeNull();
+    expect(started.data).toBe(today);
+    const versions = await loadPlanVersions(admin);
+    const r = await runSubscriptionFor(admin, versions, org.orgId, today);
+    expect(r).toMatchObject({ invoices: 1, status: "past_due" });
+  });
+
+  it("issues nothing for a 100% discount and starts the period (L1)", async () => {
+    const org = await createTenantUser("sub-free", "Free Ride Ltd");
+    await db.query("select private.set_subscription_discount($1, 10000, 'Pilot partner')", [
+      org.orgId,
+    ]);
+    await org.client.rpc("choose_subscription_plan", {
+      p_organisation_id: org.orgId,
+      p_plan_code: "operations",
+      p_cycle: "monthly",
+      p_committed_workers: null as unknown as number,
+    });
+    await setSub(org.orgId, {
+      trial_started_on: "2026-11-01",
+      trial_ends_on: "2026-12-01",
+      chosen_at: "2026-11-20T10:00:00Z",
+    });
+    const versions = await loadPlanVersions(admin);
+    const r = await runSubscriptionFor(admin, versions, org.orgId, "2026-12-01");
+    expect(r).toMatchObject({ invoices: 0, status: "active" });
+    expect((await sub(org.orgId)).plan_code).toBe("operations");
+  });
+
+  it("records a receipt as off, never retried, while read-only (L9)", async () => {
+    const org = await createTenantUser("sub-l9", "Quiet Receipts Ltd");
+    // Not read-only: nothing recorded.
+    const no = await admin.rpc("record_receipt_off_read_only", {
+      p_organisation_id: org.orgId,
+      p_receipt_id: randomUUID(),
+    });
+    expect(no.data).toBe(false);
+    const { rows } = await db.query(
+      "select has_function_privilege('authenticated', 'public.record_receipt_off_read_only(uuid, uuid)', 'execute') as can",
+    );
+    expect(rows[0].can).toBe(false);
+  });
+});
 
 describe("the discount only Metalira sets", () => {
   it("is set by the database owner, never by a member or the server's key", async () => {

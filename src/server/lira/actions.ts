@@ -2,6 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 
+import { createServerSupabase } from "@/lib/supabase/server";
+import { subscriptionReadOnly } from "@/server/billing/subscription-status";
+
 import { runWithLiraCard } from "@/lib/lira-card-scope";
 import {
   confirmLiraCardSchema,
@@ -103,6 +106,9 @@ export async function confirmLiraCardAction(input: unknown): Promise<ConfirmLira
         store: liraCardStore,
         run: (spec, cardInput, armToken) =>
           runWithLiraCard(armToken, () => mutate(spec, cardInput)),
+        // Slice 9.4 (review L2): paused cards are refused while read-only.
+        readOnly: async () =>
+          subscriptionReadOnly(await createServerSupabase(), active.organisationId),
       },
       parsed.data.selected,
     );
