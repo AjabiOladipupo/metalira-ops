@@ -42,6 +42,7 @@ let hr: TestUser;
 let companyAdmin: TestUser;
 let counter = 0;
 let knownDef = "";
+let latestDef = "";
 
 interface Worker {
   id: string;
@@ -122,13 +123,21 @@ async function openGate() {
     returns boolean language sql immutable set search_path = '' as $$
       select p_version !~ '^0\\.' and (p_document, p_version) in (values ('worker_privacy', '1.0'))
     $$`);
+  await setLatest("1.0");
   await db.query(
     "insert into private.settings (key, value) values ('lira_transfer_scc', 'confirmed') on conflict (key) do update set value = excluded.value",
   );
 }
 
+/** As the approval migration will (review L5): the latest approved Worker Privacy Notice version. */
+async function setLatest(version: string) {
+  await db.query(`create or replace function private.worker_privacy_latest_version()
+    returns text language sql immutable set search_path = '' as $$ select '${version}'::text $$`);
+}
+
 async function closeGate() {
   if (knownDef) await db.query(knownDef);
+  if (latestDef) await db.query(latestDef);
   await db.query("delete from private.settings where key = 'lira_transfer_scc'");
 }
 
@@ -139,6 +148,10 @@ beforeAll(async () => {
     "select pg_get_functiondef('private.legal_document_known(text, text)'::regprocedure) as def",
   );
   knownDef = rows[0]!.def;
+  const latest = await db.query<{ def: string }>(
+    "select pg_get_functiondef('private.worker_privacy_latest_version()'::regprocedure) as def",
+  );
+  latestDef = latest.rows[0]!.def;
   owner = await createTenantUser("wl-owner", "Worker Lira Co");
   other = await createTenantUser("wl-other", "Other Worker Lira Co");
   hr = await createTestUser("wl-hr");
@@ -199,6 +212,28 @@ describe("the shipping gate", () => {
     expect((await begin(w.client, owner.orgId)).error?.code).toBe("MLWL8");
     await openGate();
     expect((await begin(w.client, owner.orgId)).error).toBeNull();
+    // Review L5: a newer approved version means the switch must be turned on again under it.
+    await setLatest("1.1");
+    expect((await begin(w.client, owner.orgId)).error?.code).toBe("MLWL8");
+    await setLatest("1.0");
+    expect((await begin(w.client, owner.orgId)).error).toBeNull();
+  });
+
+  it("lets a worker read the notice or switch back on only while it is available (review L2)", async () => {
+    await openGate();
+    expect((await setSwitch(owner, owner.orgId, false)).error).toBeNull();
+    const w = await addWorker(owner, hr);
+    expect((await choose(w, owner.orgId, "notice_read", "1.0")).error?.code).toBe("MLWL8");
+    expect((await choose(w, owner.orgId, "off")).error).toBeNull();
+    expect((await choose(w, owner.orgId, "on")).error?.code).toBe("MLWL8");
+    expect((await setSwitch(owner, owner.orgId, true)).error).toBeNull();
+    await closeGate();
+    expect((await choose(w, owner.orgId, "on")).error?.code).toBe("MLWL8");
+    // Switching off is always possible (review L6).
+    expect((await choose(w, owner.orgId, "off")).error).toBeNull();
+    await openGate();
+    expect((await choose(w, owner.orgId, "on")).error).toBeNull();
+    expect((await choose(w, owner.orgId, "notice_read", "1.0")).error).toBeNull();
   });
 });
 
@@ -335,7 +370,20 @@ describe("a worker's questions", () => {
     expect((await setSwitch(owner, owner.orgId, true, 5)).error).toBeNull();
     expect((await begin(mate.client, owner.orgId)).error?.code).toBe("MLWL4");
     expect((await setSwitch(owner, owner.orgId, true, 100)).error).toBeNull();
-    // The pool is also never more than 2 a day for each employed worker: 3 workers, 6 asked.
+    // The pool is also never more than 2 a day for each employed worker: fill it to that bound.
+    const { rows } = await db.query<{ employed: number; used: number }>(
+      `select (select count(*)::int from public.workers w where w.organisation_id = $1
+                 and w.status = 'active' and (w.end_date is null or w.end_date >= current_date)) as employed,
+              (select count(*)::int from public.lira_usage u, private.worker_lira_day_month($1) b
+               where u.organisation_id = $1 and u.audience = 'worker' and u.created_at >= b.day_start) as used`,
+      [owner.orgId],
+    );
+    const { employed, used } = rows[0]!;
+    await db.query(
+      `insert into public.lira_usage (organisation_id, user_id, model, audience, status)
+       select $1, $2, 'test/model', 'worker', 'answered' from generate_series(1, $3::int)`,
+      [owner.orgId, w.userId, Math.max(0, 2 * employed - used)],
+    );
     expect((await begin(mate.client, owner.orgId)).error?.code).toBe("MLWL4");
     await addWorker(owner, hr);
     await addWorker(owner, hr);
@@ -412,6 +460,40 @@ describe("the name lookup", () => {
     const kinds = new Set(data!.map((r) => r.kind));
     expect(kinds).toEqual(new Set(["self", "supervisor", "worker"]));
     expect(data!.every((r) => r.name.startsWith("Tolu Ade"))).toBe(true);
+    // Review L1: the worker asking and their supervisor first.
+    expect(data!.slice(0, 2).map((r) => r.kind)).toEqual(["self", "supervisor"]);
+    expect(data!.every((r) => r.truncated === false)).toBe(true);
+    // Review M1: a possessive, a curly apostrophe and one word of a two-word first name.
+    await admin.from("workers").insert([
+      {
+        organisation_id: owner.orgId,
+        staff_id: "WL-AMAKA",
+        first_name: "Amaka",
+        last_name: "Okafor",
+        employment_type: "permanent",
+        start_date: "2025-01-06",
+      },
+      {
+        organisation_id: owner.orgId,
+        staff_id: "WL-MARY",
+        first_name: "Mary Jane",
+        last_name: "Obi",
+        employment_type: "permanent",
+        start_date: "2025-01-06",
+      },
+    ]);
+    for (const [text, want] of [
+      ["Amaka's shift", "Amaka Okafor"],
+      ["Amaka’s shift", "Amaka Okafor"],
+      ["Is Jane in today?", "Mary Jane Obi"],
+    ] as const) {
+      const found = await admin.rpc("worker_lira_names_in", { ...args, p_texts: [text] });
+      expect(found.error).toBeNull();
+      expect(
+        found.data!.some((r) => r.kind === "worker" && r.name === want),
+        text,
+      ).toBe(true);
+    }
     // Nothing of the company comes back for another company's call.
     const none = await admin.rpc("worker_lira_names_in", {
       ...args,

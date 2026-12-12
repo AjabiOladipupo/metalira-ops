@@ -35,3 +35,19 @@ export async function loadWorkerLiraStatus(): Promise<WorkerLiraStatus | null> {
   if (!state || entry === null) return null;
   return { entry, state, connected: workerLiraConnected() || testModel };
 }
+
+/**
+ * Review L6: the worker's own Lira state for Me > Lira whenever they have a worker login, whether or
+ * not worker Lira is available to the company yet, so they can always switch it off for themselves.
+ * `available` is the gate on the server and the database's own answer together.
+ */
+export async function loadWorkerLiraOwnState(): Promise<
+  (WorkerLiraState & { availableHere: boolean }) | null
+> {
+  const lookup = await lookupWorkerPageSession();
+  if (lookup.type !== "worker") return null;
+  const supabase = await createServerSupabase({ channel: "worker_app" });
+  const state = await loadWorkerLiraState(supabase, lookup.session.organisationId);
+  if (!state) return null;
+  return { ...state, availableHere: state.available && workerLiraGateIsOpen() };
+}

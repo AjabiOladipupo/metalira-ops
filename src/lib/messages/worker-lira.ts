@@ -43,4 +43,6 @@ export const workerLiraMessages = {
   usage: (today: number, month: number) =>
     `Asked today: ${today} of 5 · this month: ${month} of 30`,
   notAvailable: "Lira isn't available for your company.",
+  notYet:
+    "Lira isn't on for your company yet. You can switch it off now, so it stays off for you when it comes.",
 } as const;

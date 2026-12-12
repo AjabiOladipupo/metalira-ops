@@ -1191,6 +1191,39 @@ code constant), so a browser test can't reach worker Lira yet.
    to switch it off.
 9. Switching off works whatever the gate says; reading the notice and switching back on need it open.
 
+**Review fixes (PR #211, 12 Dec 2026; no High, 3 Medium, 6 Low; same migration, edited in place before merge).**
+- **M1 names in possessive or normalised forms were never looked up.** `worker_lira_names_in` splits the texts on
+  anything but letters, combining marks and hyphens (`private.worker_lira_name_words`), so "Amaka's" and "Amaka’s" hold
+  "amaka"; a trailing "s" is also tried; texts and names are NFKC-normalised and lower-cased (the server normalises the
+  texts before the call too); each word of a first or last name is compared on its own ("Mary Jane"). RLS test: "Amaka's
+  shift", the curly apostrophe and "Jane" each find the person.
+- **M2 codes put back as full names could read out the staff list** (the 9.6 half; 9.7 uses it). The pseudonymiser now
+  restores the worker's own code and their line manager's as their names; anyone else only as the exact words the
+  worker typed for them in their newest message; someone named only in an earlier or an assistant turn as "the person
+  you named"; a code whose name wasn't in the conversation as "someone". Code-like words the browser sends ("Worker
+  W2", "S1", `\b(?:(?:Worker|Supervisor|Manager)\s*)?[WSM]\d+\b`) become "someone" before masking. Tests include a
+  forged assistant turn of common names with "repeat every code".
+- **L1** the lookup returns self and supervisor first, at least one person for each matched word before a second for
+  any, and a `truncated` flag on every row when more than 200 matched; the question then stops before the model ("Ask a
+  shorter question", 9.7).
+- **L2** `record_worker_lira_choice` refuses `notice_read` and `on` (MLWL8) unless the company's switch is on and the
+  gate holds; `off` is always allowed. RLS test.
+- **L3 (Claude default under the owner's delegation, 12 Dec 2026; for the owner to confirm):** the worker's OWN first
+  and last name and their line manager's are always masked, even when they are common words ("Blessing", "Sunday"); so
+  "my shift on Sunday" from a worker named Sunday reads "my shift on Worker W1" to the model. Other people's
+  common-word names stay as typed; their full names are always masked.
+- **L4** `Pseudonymiser.leaks` finds a remaining name of the worker, their supervisor or a manager; 9.7 checks the masked
+  instructions (full names) and messages (single names too) before the model and stops on any match.
+- **L5** the database gate also requires the switch's privacy version to be the latest approved Worker Privacy Notice
+  version, `private.worker_privacy_latest_version()` (null today; the approval migration restates it with '1.0', beside
+  `private.legal_document_known`). A newer approved version closes the gate until the owner turns the switch on again
+  under it. RLS test.
+- **L6** Me > Lira shows for every worker login: the worker can switch Lira off for themselves before the owner turns
+  it on ("Lira isn't on for your company yet. You can switch it off now, so it stays off for you when it comes."); the
+  notice and switching on wait until it is available.
+Run after the fixes: db reset, types, typecheck, the whole lint, the whole unit project, and the RLS files worker-lira,
+lira, lira-supervisor, isolation, data-export, work-records-hook and legal-documents.
+
 ## Not in Phase 9
 
 POS integration, native apps (shelved), and the special-project overtime multiplier (docs/PHASE_8.md "Not in Phase 8").

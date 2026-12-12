@@ -21,7 +21,7 @@ import { createServerSupabase } from "@/lib/supabase/server";
 import { loadMyQueries } from "@/server/people/queries";
 import { loadMyDataRequest } from "@/server/data-export/requests";
 import { workerLiraMessages } from "@/lib/messages/worker-lira";
-import { loadWorkerLiraStatus } from "@/server/lira/worker/status";
+import { loadWorkerLiraOwnState } from "@/server/lira/worker/status";
 
 import { WorkerSignOutForm } from "../../_components/offline/sign-out-form";
 import { WorkerTopBar } from "../../_components/worker-top-bar";
@@ -290,12 +290,12 @@ async function ProfilePanel() {
 }
 
 /**
- * Me -> Lira (slice 9.6): shown only while worker Lira is available to the company (the shipping
- * gate, the owner's switch and the plan), so the worker can read the notice or switch it off.
+ * Me -> Lira (slice 9.6): for every worker login (review L6), so the worker can switch Lira off for
+ * themselves at any time, and read the notice once it is available.
  */
 async function MeLiraLink() {
-  const status = await loadWorkerLiraStatus().catch(() => null);
-  if (!status) return null;
+  const own = await loadWorkerLiraOwnState().catch(() => null);
+  if (!own) return null;
   return (
     <Link
       href="/m/me/lira"
