@@ -265,7 +265,7 @@ describe("the submission sent to the database", () => {
         rowId: invite,
       }),
     ).toBe("12345678901");
-    expect(sent.location_consent_version).toBe("1.0");
+    expect(sent.location_consent_version).toBe("1.1");
     expect(sent).not.toHaveProperty("selfie_consent_version");
   });
 });

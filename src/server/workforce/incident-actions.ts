@@ -154,7 +154,7 @@ export async function workerIncidentPhotoLinkAction(
   }
 }
 
-/** "I agree" on the incident photo notice (owner, 4 Dec 2026), with the worker's own session. */
+/** "I acknowledge" on the incident photo notice (owner, 4 Dec 2026), with the worker's own session. */
 export async function acceptIncidentPhotoConsentAction(): Promise<
   { ok: true } | { ok: false; code: "signed_out" | "not_worker" | "left" | "failed" }
 > {

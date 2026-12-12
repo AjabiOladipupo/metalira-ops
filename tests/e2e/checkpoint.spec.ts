@@ -221,7 +221,7 @@ async function signInAndAgree(page: Page, invite: string, workerId: string) {
   await page.goto("/m/clock");
   await expect(page.getByTestId("clock-consent")).toBeVisible();
   const card = page.getByTestId("consent-location");
-  await card.getByRole("button", { name: "I agree" }).click();
+  await card.getByRole("button", { name: "I have read this" }).click();
   // The clock screen replaces the consent cards once location is agreed: check the record.
   await expect
     .poll(

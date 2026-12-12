@@ -6,17 +6,21 @@ import { hasAnyPack, isOwner } from "@/lib/access";
 import { COMPANY_EXPORTERS } from "@/lib/data-export";
 import { PageHeader } from "@/components/page-header";
 import { planName } from "@/lib/company";
+import { CUSTOMER_DPA, WORKER_PRIVACY_NOTICE, showsDraftBadge } from "@/lib/legal/documents";
 import { lagosToday } from "@/lib/dates";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { loadCollectionRails } from "@/server/billing/collection-rails";
 import { loadAttendanceSettings } from "@/server/identity/attendance-settings";
 import { getActiveCompany, getActiveCompanyLogoUrl } from "@/server/identity/company-data";
 import { getPageSession } from "@/server/identity/session";
+import { legalDocsApproved, legalDocumentApproved } from "@/server/legal/approved";
+import { loadDpaView } from "@/server/legal/dpa";
 import { liraConnected } from "@/server/lira/config";
 import { loadMonthUsage } from "@/server/lira/usage";
 import { countPeopleAtSites, listOffices } from "@/server/sites/sites-data";
 
 import { AttendanceForm } from "../../_company/attendance-form";
+import { DataProtection } from "../../_company/data-protection";
 import { BusinessForm } from "../../_company/business-form";
 import { InvoicesForm } from "../../_company/invoices-form";
 import { LiraForm } from "../../_company/lira-form";
@@ -67,12 +71,14 @@ async function CompanySettings() {
   ]);
   if (!company || !session?.active) redirect("/no-access");
   const supabase = await createServerSupabase();
-  const [rails, attendance, offices, ctx, liraUsage] = await Promise.all([
+  const approved = legalDocsApproved();
+  const [rails, attendance, offices, ctx, liraUsage, dpa] = await Promise.all([
     loadCollectionRails(supabase, company.id, session.active.access),
     loadAttendanceSettings(company.id),
     listOffices(supabase, company.id),
     clientsPageContext(),
     loadMonthUsage(supabase, company.id, lagosMonthStart()),
+    loadDpaView(supabase, company.id, session.user.id, legalDocumentApproved(CUSTOMER_DPA)),
   ]);
   const mapped = await countPeopleAtSites(
     supabase,
@@ -170,6 +176,22 @@ async function CompanySettings() {
           canSwitch={isOwner(session.active.access)}
           connected={liraConnected()}
           usage={liraUsage}
+        />
+      </Section>
+
+      <Section
+        id="data-protection"
+        title="Data protection"
+        description="Metalira keeps and processes your company's data for you under a Data Processing Agreement. Your company decides what is recorded and why."
+      >
+        <DataProtection
+          state={dpa.state}
+          version={dpa.version}
+          draft={showsDraftBadge(CUSTOMER_DPA, approved)}
+          canAccept={isOwner(session.active.access)}
+          acceptances={dpa.acceptances}
+          dpaHref={CUSTOMER_DPA.path}
+          noticeHref={WORKER_PRIVACY_NOTICE.path}
         />
       </Section>
 

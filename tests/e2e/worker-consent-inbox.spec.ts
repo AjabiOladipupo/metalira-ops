@@ -77,15 +77,15 @@ test("a worker agrees to location, withdraws it from Me, and reads an inbox mess
   await w.getByTestId("me-consent-link").click();
   await expect(w).toHaveURL(/\/m\/me\/consent$/);
   await expect(w.getByRole("heading", { level: 1 })).toHaveText("Location and selfie");
-  await expect(w.getByTestId("consent-decline")).toContainText("your supervisor clocks you in");
+  await expect(w.getByTestId("consent-decline")).toContainText("they clock you in and out instead");
   const location = w.getByTestId("consent-location");
   await expect(location).toHaveAttribute("data-agreed", "no");
-  await expect(location).toContainText("You have not agreed");
+  await expect(location).toContainText("Not read yet");
   await expectNoHorizontalScroll(w);
 
-  await location.getByRole("button", { name: "I agree" }).click();
+  await location.getByRole("button", { name: "I have read this" }).click();
   await expect(location).toHaveAttribute("data-agreed", "yes", { timeout: 15_000 });
-  await expect(location).toContainText("You agreed on");
+  await expect(location).toContainText("You read this on");
   await expect(w.getByTestId("consent-selfie")).toHaveAttribute("data-agreed", "no");
 
   const admin = adminClient();
@@ -97,18 +97,18 @@ test("a worker agrees to location, withdraws it from Me, and reads an inbox mess
   // The invite recorded the worker app notice's reading too (PE.1, security review M2): a notice
   // read, kept apart from the clock-in consents.
   expect(open.data).toEqual([
-    { kind: "app_notice", notice_version: "2.0", withdrawn_at: null },
-    { kind: "location", notice_version: "1.0", withdrawn_at: null },
+    { kind: "app_notice", notice_version: "2.1", withdrawn_at: null },
+    { kind: "location", notice_version: "1.1", withdrawn_at: null },
   ]);
 
   // Back on Me later, the worker withdraws.
   await w.goto("/m/me");
   await w.getByTestId("me-consent-link").click();
-  await w.getByTestId("consent-location").getByRole("button", { name: "Withdraw" }).click();
+  await w.getByTestId("consent-location").getByRole("button", { name: "Withdraw my reading" }).click();
   await expect(w.getByTestId("consent-location")).toHaveAttribute("data-agreed", "no", {
     timeout: 15_000,
   });
-  await expect(w.getByTestId("consent-location")).toContainText("You withdrew on");
+  await expect(w.getByTestId("consent-location")).toContainText("You withdrew your reading on");
   const after = await admin
     .from("worker_consents")
     .select("withdrawn_at")

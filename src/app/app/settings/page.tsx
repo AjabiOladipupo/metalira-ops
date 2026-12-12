@@ -4,9 +4,14 @@ import Link from "next/link";
 
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
+import { isOwner } from "@/lib/access";
 import { canAccessHref, findNavItem } from "@/lib/nav";
+import { createServerSupabase } from "@/lib/supabase/server";
 import { getActiveCompany } from "@/server/identity/company-data";
 import { getPageSession } from "@/server/identity/session";
+import { CUSTOMER_DPA } from "@/lib/legal/documents";
+import { legalDocumentApproved } from "@/server/legal/approved";
+import { loadDpaView } from "@/server/legal/dpa";
 
 import { RouteGate } from "../_shell/slots";
 
@@ -126,6 +131,34 @@ async function SettingsSections() {
   );
 }
 
+/**
+ * Slice 9.3: once the lawyer has approved the DPA (LEGAL_DOCS_APPROVED on), an owner whose company
+ * hasn't accepted its version is asked here, on their first visit to Settings, until it is
+ * accepted. Nothing blocks; with the switch off nothing shows.
+ */
+async function DpaPrompt() {
+  if (!legalDocumentApproved(CUSTOMER_DPA)) return null;
+  const session = await getPageSession();
+  if (!session?.active || !isOwner(session.active.access)) return null;
+  const supabase = await createServerSupabase();
+  const view = await loadDpaView(supabase, session.active.organisationId, session.user.id, true);
+  if (view.state !== "ask") return null;
+  return (
+    <div
+      className="flex flex-wrap items-center gap-3 rounded-xl border border-signal p-5"
+      data-testid="dpa-prompt"
+    >
+      <p className="m-0 min-w-0 flex-1 text-[15px]">
+        Please read and accept the Data Processing Agreement, version {view.version}, for your
+        company.
+      </p>
+      <Link href="/app/settings/company#data-protection" className="text-signal">
+        Read and accept
+      </Link>
+    </div>
+  );
+}
+
 export default function Page() {
   const item = findNavItem("/app/settings");
   return (
@@ -135,6 +168,7 @@ export default function Page() {
         title={item.label}
         description={item.description}
       />
+      <DpaPrompt />
       <SettingsSections />
       <EmptyState message={item.empty} />
     </RouteGate>

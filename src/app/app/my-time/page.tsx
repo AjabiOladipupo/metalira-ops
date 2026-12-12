@@ -12,6 +12,7 @@ import {
   loadMyManagerClockLinks,
   loadSoleOwnerLinkOption,
 } from "@/server/people/manager-clock-links";
+import { currentAppNotice } from "@/server/workforce/app-notice";
 import { MY_TIME_DAYS_AHEAD, loadMyTime } from "@/server/workforce/my-time";
 
 import { SoleOwnerLinkPanel } from "../people/_components/sole-owner-link-panel";
@@ -151,7 +152,7 @@ async function MyTimePage() {
               <p className="m-0 text-sm">
                 Before your first clock-in, read how your location, selfie and clock-ins are used.
               </p>
-              {view.appNoticeCurrent ? null : <AppNoticeCard />}
+              {view.appNoticeCurrent ? null : <AppNoticeCard notice={currentAppNotice()} />}
               {unread.map((kind) => (
                 <NoticeCard key={kind} kind={kind} />
               ))}

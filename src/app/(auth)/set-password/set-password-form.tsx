@@ -9,10 +9,16 @@ import { setPasswordAction } from "@/server/identity/password-actions";
 export function SetPasswordForm({
   next,
   company,
+  dpa,
 }: {
   next: string;
   /** For a new company's owner: their name and company name, prefilled from sign-up. */
   company: { fullName: string; companyName: string } | null;
+  /**
+   * The customer DPA (slice 9.3), for a new company's owner: accepted here once the lawyer has
+   * approved it (LEGAL_DOCS_APPROVED); until then a line says it is being finalised.
+   */
+  dpa: { approved: boolean; version: string; href: string };
 }) {
   const [state, action] = useActionState(setPasswordAction, null);
   return (
@@ -38,6 +44,39 @@ export function SetPasswordForm({
             defaultValue={state?.values?.companyName ?? company.companyName}
             error={state?.fieldErrors?.companyName}
           />
+          {dpa.approved ? (
+            <div className="flex flex-col gap-1">
+              <input type="hidden" name="dpaVersion" value={dpa.version} />
+              <label className="flex min-h-11 items-start gap-3 text-[15px]">
+                <input
+                  type="checkbox"
+                  name="dpa"
+                  value="yes"
+                  required
+                  aria-invalid={state?.fieldErrors?.dpa ? true : undefined}
+                  className="mt-1 size-5 shrink-0 accent-[var(--fg)]"
+                />
+                <span>
+                  I accept the{" "}
+                  <a href={dpa.href} target="_blank" rel="noopener" className="text-signal">
+                    Data Processing Agreement
+                  </a>{" "}
+                  (version {dpa.version}) on behalf of the company.
+                </span>
+              </label>
+              {state?.fieldErrors?.dpa ? (
+                <p className="m-0 text-xs font-medium">{state.fieldErrors.dpa}</p>
+              ) : null}
+            </div>
+          ) : (
+            <p className="m-0 text-sm text-fg-muted" data-testid="signup-dpa-finalising">
+              Metalira processes your company&apos;s data under a{" "}
+              <a href={dpa.href} target="_blank" rel="noopener" className="text-signal">
+                Data Processing Agreement
+              </a>
+              . The DPA is being finalised; you&apos;ll be asked to accept it.
+            </p>
+          )}
         </>
       ) : null}
       <Field

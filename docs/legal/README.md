@@ -1,0 +1,58 @@
+# Legal documents (slice 9.3)
+
+**DRAFTS, not approved: for the owner's lawyer.** Drafted by Claude on 12 December 2026 under owner decision
+11 (docs/PHASE_9.md): Claude drafts the Worker Privacy Notice and the customer Data Processing Agreement, the
+owner's lawyer approves them before they ship, and the DPIA is drafted for the lawyer to complete and sign.
+Nothing here is legal advice, and no Nigerian legal rule here is Claude's own: every legal statement is
+marked "confirm with the lawyer", and gaps are bracketed placeholders such as `[LAWYER: retention period]`
+or `[OWNER: contact email]`. The repository is public: put no personal contact details here, only the
+company's published ones.
+
+| Document | What it is | Version | Status | Shown in the app |
+|---|---|---|---|---|
+| [worker-privacy-notice.md](worker-privacy-notice.md) | The full privacy notice for workers (guards, cleaners and other staff) of customer companies, in plain English | 0.1 | Draft | `/legal/worker-privacy`, linked from the worker app notice |
+| [customer-dpa.md](customer-dpa.md) | The Data Processing Agreement between each customer company (controller) and Meta Lira Technology LTD (processor) | 0.1 | Draft | `/legal/dpa`, and Settings > Company > Data protection |
+| [dpia.md](dpia.md) | Data protection impact assessment for clock-in location, selfies, incident photos and Lira | 0.1 | Draft, to complete and sign | No |
+| [ropa.md](ropa.md) | Record of Processing Activities, as processor and as controller | 0.1 | Draft | No |
+
+## How the app uses the two served documents
+
+- The texts in `worker-privacy-notice.md` and `customer-dpa.md` are copied into
+  `src/lib/legal/texts.generated.ts` by `node scripts/legal/sync-texts.mjs`; a unit test fails when they
+  differ. Edit the Markdown here, then run the script. (The script writes the payment provider's name as a
+  placeholder that `src/server/billing/` fills in, because provider names stay out of the rest of `src/`.)
+- Each document's version and status are in `src/lib/legal/documents.ts`.
+- A text counts as approved only when the server-only setting `LEGAL_DOCS_APPROVED` is exactly `true` AND its
+  version is not a 0.x draft; the database knows only approved versions and refuses any 0.x. Until then the
+  pages show a "Draft" badge, the worker app notice keeps version 2.1 (not shown again to anyone), and no DPA
+  acceptance can be recorded: owners see "The DPA is being finalised; you'll be asked to accept it"
+  (docs/PHASE_9.md "What 9.3 built", "The switch").
+
+## What the lawyer must do
+
+1. **Worker Privacy Notice:** check every statement and fill each `[LAWYER: ...]`: the controller and
+   processor roles, the lawful basis per purpose, retention periods, the rights and the time to answer a
+   request, the NDPC complaint route, the transfer safeguards. Approve the final text (it becomes version
+   1.0).
+2. **DPA:** the same, plus the breach-notice time (clause 10), sub-processor notice period (clause 8), audit
+   terms (clause 13), liability (clause 15), governing law and forum (clause 16), and the 3-month deletion
+   after closure (clause 12, with the accountant). Approve the final text (version 1.0).
+3. **DPIA:** complete sections 2, 3, 5 and 6 (legitimate interests assessment, residual risk, whether to
+   consult the NDPC) and sign section 7.
+4. **ROPA:** confirm the format and the lawful bases, and fill the retention column.
+5. **Registration:** say whether Metalira, or each customer, must register with or file returns to the NDPC,
+   and whether a data protection officer must be designated.
+6. **Sensitive data:** say whether selfies or incident details count as sensitive personal data.
+
+## What the owner must do
+
+- Fill the `[OWNER: ...]` placeholders: Metalira's registered address and RC number, a privacy contact
+  email, the regions used by Resend, Sentry, OpenRouter and the bank-account lookup provider, the backup
+  retention period.
+- Sign OpenRouter's data processing agreement with standard contractual clauses and set zero data retention
+  in the account; then turn on `LIRA_TRANSFER_SCC_CONFIRMED` (docs/LIRA.md "What PE.1 built").
+- After the lawyer approves, two steps: (a) ask Claude for the "approve" migration and texts: both documents
+  at version 1.0, `private.legal_document_known` restated with `('customer_dpa', '1.0')` and
+  `('worker_privacy', '1.0')`, and `('app_notice', '3.0')` added to `private.consent_notice_known`; (b) once
+  it is merged, set `LEGAL_DOCS_APPROVED=true` in Vercel (production) and redeploy. The setting alone does
+  nothing while the texts are drafts.

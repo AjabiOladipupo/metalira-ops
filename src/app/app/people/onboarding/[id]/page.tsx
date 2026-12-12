@@ -84,8 +84,8 @@ async function Review({ params }: { params: PageProps<"/app/people/onboarding/[i
                 value={review.annualRentKobo ? formatNaira(BigInt(review.annualRentKobo)) : null}
               />
               <Row
-                label="Consent"
-                value={`Location: ${review.locationConsent ? "agreed" : "not given"} · Selfie: ${review.selfieConsent ? "agreed" : "not given"}`}
+                label="Clock-in notices"
+                value={`Location notice: ${review.locationConsent ? "read" : "not read"} · Selfie notice: ${review.selfieConsent ? "read" : "not read"}`}
               />
               <Row label="Department" value={review.departmentName} />
             </>

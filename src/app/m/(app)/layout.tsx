@@ -4,6 +4,7 @@ import { createServerSupabase } from "@/lib/supabase/server";
 import { lookupWorkerPageSession } from "@/server/identity/worker-session";
 import {
   appNoticeReadingIsCurrent,
+  currentAppNotice,
   reportAppNoticeCheckFailure,
 } from "@/server/workforce/app-notice";
 import { lookupCrewPageSession } from "@/server/workforce/crew-page-session";
@@ -66,7 +67,7 @@ async function AppNoticeGate({ children }: { children: React.ReactNode }) {
   } catch (error) {
     reportAppNoticeCheckFailure(error);
   }
-  return current ? children : <AppNoticeScreen />;
+  return current ? children : <AppNoticeScreen notice={currentAppNotice()} />;
 }
 
 /**

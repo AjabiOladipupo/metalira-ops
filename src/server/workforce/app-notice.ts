@@ -3,7 +3,14 @@ import "server-only";
 import * as Sentry from "@sentry/nextjs";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { APP_NOTICE, APP_NOTICE_KIND, appNoticeReadingCurrent } from "@/lib/messages/consent";
+import {
+  APP_NOTICE_KIND,
+  appNoticeFor,
+  appNoticeReadingCurrent,
+  type AppNotice,
+} from "@/lib/messages/consent";
+import { WORKER_PRIVACY_NOTICE } from "@/lib/legal/documents";
+import { legalDocumentApproved } from "@/server/legal/approved";
 import type { Database } from "@/types/db";
 
 /**
@@ -14,6 +21,15 @@ import type { Database } from "@/types/db";
  */
 
 type Client = SupabaseClient<Database>;
+
+/**
+ * The worker app notice in force (slice 9.3): version 3.0, naming the full Worker Privacy Notice,
+ * only once the lawyer's approval is switched on (LEGAL_DOCS_APPROVED) AND the notice is no longer
+ * a 0.x draft (review M1); 2.1 until then.
+ */
+export function currentAppNotice(): AppNotice {
+  return appNoticeFor(legalDocumentApproved(WORKER_PRIVACY_NOTICE));
+}
 
 /** A failed notice check, carrying the database's error code only. */
 export class AppNoticeCheckError extends Error {
@@ -54,7 +70,7 @@ export async function appNoticeReadingIsCurrent(
     .order("accepted_at", { ascending: false })
     .limit(1);
   if (error) throw new AppNoticeCheckError(error.code ?? "unknown");
-  return appNoticeReadingCurrent(data?.[0]?.notice_version ?? null);
+  return appNoticeReadingCurrent(data?.[0]?.notice_version ?? null, currentAppNotice());
 }
 
 /** Records that the signed-in worker read the current app notice. */
@@ -64,7 +80,7 @@ export async function recordAppNoticeReading(
 ): Promise<void> {
   const { error } = await supabase.rpc("record_app_notice_reading", {
     p_organisation_id: organisationId,
-    p_notice_version: APP_NOTICE.version,
+    p_notice_version: currentAppNotice().version,
   });
   if (error) throw new Error(`The notice reading was not recorded (${error.code})`);
 }
