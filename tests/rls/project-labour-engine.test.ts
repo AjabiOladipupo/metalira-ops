@@ -10,11 +10,16 @@
  * - The released employer cost equals what the paid days share out to projects and untagged
  *   days, plus the payslips not linked to any day, to the kobo; the project page's labour is
  *   that share.
- * - Then a monthly worker's rostered day and a daily worker's day, still pending at October's
- *   run, are approved late: the monthly day joins October's payslip (the engine pays it at ₦0
- *   with no source, the salary covered it), and the daily day is paid by November's run as
- *   arrears (the engine sources it there). After November is released the invariant still holds
- *   and no project minute waits.
+ * - October is first reversed (asked by Finance, approved by the owner) and run again: nothing
+ *   released counts while it is reversed, and the re-run is what counts (final review L3).
+ * - Then a monthly worker's rostered day and overtime day, a daily worker's day and an hourly
+ *   worker's day, still pending at October's run, are approved late. The monthly days join
+ *   October's payslip (the salary covered the rostered day); the daily and hourly days wait (no
+ *   payslip paid them, final review M1) until November's run, which sources them as arrears, is
+ *   released, and then count there as tagged cost; the overtime day moves to November's arrears
+ *   source too. The invariant holds at every step, and an earlier month's read (September, which
+ *   holds October's run but not November's) is the same before and after November's release
+ *   (final review L2).
  */
 import { randomUUID } from "node:crypto";
 
@@ -65,7 +70,9 @@ let monthly = "";
 let daily = "";
 let hourly = "";
 let monthlyLate = "";
+let monthlyOtLate = "";
 let dailyLate = "";
+let hourlyLate = "";
 let octRun = "";
 
 const ctxOf = (user: TestUser, role: Role) => ({
@@ -126,7 +133,7 @@ async function addDay(
   workerId: string,
   date: string,
   minutes: number,
-  options: { shift?: boolean; tagged: boolean; status: "pending" | "approved" },
+  options: { shift?: boolean; ot?: number; tagged: boolean; status: "pending" | "approved" },
 ): Promise<string> {
   return asReplica(async () => {
     const line = randomUUID();
@@ -171,13 +178,25 @@ async function addDay(
          work_date, no_shift_punch_id, shift_id, shift_assignment_id, post_id, site_id, scheduled_minutes,
          worked_minutes, ot_minutes, status, exceptions)
        select $1, $2, t.id, $3, $4, case when $5::uuid is null then gen_random_uuid() end, $5,
-         $6, $10, $7, case when $5::uuid is null then 0 else $8 end, $8, 0, 'pending', '{}'
+         $6, $10, $7, case when $5::uuid is null then 0 else $8 end, $8, $11, 'pending', '{}'
        from public.timesheets t where t.organisation_id = $2 and t.worker_id = $3
          and t.period_start = $9`,
-      [line, owner.orgId, workerId, date, shift, assignment, site, minutes, OCT_START, postId],
+      [
+        line,
+        owner.orgId,
+        workerId,
+        date,
+        shift,
+        assignment,
+        site,
+        minutes,
+        OCT_START,
+        postId,
+        options.ot ?? 0,
+      ],
     );
     if (options.status === "approved") await approve(line);
-    if (options.tagged) await tag(line, workerId, date, minutes);
+    if (options.tagged) await tag(line, workerId, date, minutes + (options.ot ?? 0));
     return line;
   });
 }
@@ -223,8 +242,8 @@ async function tag(line: string, workerId: string, date: string, minutes: number
   );
 }
 
-/** Acknowledges the run's warnings, submits it as HR, approves it as Finance and releases it. */
-async function postAndRelease(runId: string) {
+/** Acknowledges the run's warnings, submits it as HR and approves it as Finance. */
+async function submitAndApprove(runId: string) {
   const { data: anomalies } = await admin
     .from("payroll_anomalies")
     .select("id, severity")
@@ -244,6 +263,11 @@ async function postAndRelease(runId: string) {
   });
   expect(sub.error).toBeNull();
   await runMutation(ctxOf(finance, "finance"), approveRunSpec, { runId });
+}
+
+/** submitAndApprove, then the bank file and the release. */
+async function postAndRelease(runId: string) {
+  await submitAndApprove(runId);
   // The bank file pays every payslip with net pay; one with ₦0 (an hourly worker with no day in
   // November) is left out with "nothing to pay", as the server's file does.
   const made = await makeBatch(admin, owner.client, owner.orgId, runId, {
@@ -318,23 +342,32 @@ async function invariant() {
   };
 }
 
-async function budget() {
+async function budget(asOf?: string) {
   const { data, error } = await owner.client.rpc("project_budget", {
     p_organisation_id: owner.orgId,
     p_project_id: project,
+    ...(asOf ? { p_as_of: asOf } : {}),
   });
   expect(error).toBeNull();
   return toProjectBudget(data);
 }
 
-/** Which released payslips' paid days include a line. */
+/** Which released payslips' paid days include a line, and the project each counts it on. */
 async function paidBy(line: string) {
-  const { rows } = await db.query<{ run_id: string; basis: string }>(
-    `select run_id::text, basis from private.payslip_paid_days($1, date '2999-12-31')
+  const { rows } = await db.query<{ run_id: string; basis: string; project_id: string | null }>(
+    `select run_id::text, basis, project_id::text from private.payslip_paid_days($1, date '2999-12-31')
      where line_id = $2 and basis = 'own'`,
     [owner.orgId, line],
   );
   return rows;
+}
+
+/** The invariant to the kobo, and the page's labour equal to this project's part. */
+async function checkInvariant() {
+  const r = await invariant();
+  expect(r.tagged + r.untagged + r.unlinked).toBe(r.total);
+  expect((await budget()).actual.labourKobo).toBe(r.mine);
+  return r;
 }
 
 beforeAll(async () => {
@@ -399,12 +432,20 @@ beforeAll(async () => {
     tagged: true,
     status: "pending",
   });
+  // A rostered day with 2 hours' overtime, still pending (final review L3).
+  monthlyOtLate = await addDay(monthly, "2026-10-12", 480, {
+    shift: true,
+    ot: 120,
+    tagged: true,
+    status: "pending",
+  });
   // The daily worker: two paid days (one on the project) and one still pending.
   await addDay(daily, "2026-10-05", 480, { tagged: true, status: "approved" });
   await addDay(daily, "2026-10-07", 480, { tagged: false, status: "approved" });
   dailyLate = await addDay(daily, "2026-10-09", 480, { tagged: true, status: "pending" });
-  // The hourly worker: one day on the project.
+  // The hourly worker: one day on the project and one still pending (final review L3).
   await addDay(hourly, "2026-10-06", 300, { tagged: true, status: "approved" });
+  hourlyLate = await addDay(hourly, "2026-10-09", 240, { tagged: true, status: "pending" });
 }, 300_000);
 
 afterAll(async () => {
@@ -412,6 +453,31 @@ afterAll(async () => {
 });
 
 describe("project labour on the engine's own sources (third review M-C)", () => {
+  it("counts nothing of a reversed run, then the re-run (final review L3)", async () => {
+    const first = await runMutation(ctxOf(hr, "hr"), createRunSpec, { periodStart: OCT_START });
+    expect(first.calculated).toBe(true);
+    await submitAndApprove(first.runId);
+    const reversed = await finance.client.rpc("reverse_payroll_run", {
+      p_organisation_id: owner.orgId,
+      p_run_id: first.runId,
+      p_reason: "Wrong cycle",
+    });
+    expect(reversed.error).toBeNull();
+    const approved = await owner.client.rpc("approve_payroll_reversal", {
+      p_organisation_id: owner.orgId,
+      p_run_id: reversed.data!,
+    });
+    expect(approved.error).toBeNull();
+
+    // Nothing released: no naira, every tagged approved minute waits.
+    const r = await checkInvariant();
+    expect(r.total).toBe(0n);
+    expect(r.mine).toBe(0n);
+    const view = await budget();
+    expect(view.actual.labourKobo).toBe(0n);
+    expect(view.actual.labourMinutesWaiting).toBe(480 + 480 + 300);
+  });
+
   it("shares October's released cost out to the kobo", async () => {
     const oct = await runMutation(ctxOf(hr, "hr"), createRunSpec, { periodStart: OCT_START });
     expect(oct.calculated).toBe(true);
@@ -437,29 +503,47 @@ describe("project labour on the engine's own sources (third review M-C)", () => 
   });
 
   it("keeps it to the kobo when days are approved late, and nothing waits after November", async () => {
+    const before = await invariant();
     await asReplica(async () => {
       await approve(monthlyLate);
+      await approve(monthlyOtLate);
       await approve(dailyLate);
+      await approve(hourlyLate);
     });
-    // The monthly worker's late rostered day joins October's payslip (salary covered it); the
-    // daily worker's late day counts in October until a later run sources it.
+    // The monthly worker's late days join October's payslip (the salary covered the rostered
+    // day). The daily and hourly workers' late days are paid by no payslip yet (final review
+    // M1): October's payslips don't take them, so they wait and add no naira.
     expect((await paidBy(monthlyLate)).map((x) => x.run_id)).toEqual([octRun]);
-    let r = await invariant();
-    expect(r.tagged + r.untagged + r.unlinked).toBe(r.total);
-    expect((await budget()).actual.labourMinutesWaiting).toBe(0);
+    expect((await paidBy(monthlyOtLate)).map((x) => x.run_id)).toEqual([octRun]);
+    expect(await paidBy(dailyLate)).toEqual([]);
+    expect(await paidBy(hourlyLate)).toEqual([]);
+    let r = await checkInvariant();
+    expect(r.total).toBe(before.total);
+    expect((await budget()).actual.labourMinutesWaiting).toBe(480 + 240);
+    // September's read holds October's run (its period starts 20 September), not November's.
+    const september = await budget("2026-09-01");
 
     const nov = await runMutation(ctxOf(hr, "hr"), createRunSpec, { periodStart: NOV_START });
     expect(nov.calculated).toBe(true);
     await postAndRelease(nov.runId);
 
-    // November's run paid the daily worker's late day as arrears (the engine's own source), so
-    // it now counts there and not in October; the monthly day stays with October.
-    expect((await paidBy(dailyLate)).map((x) => x.run_id)).toEqual([nov.runId]);
+    // November's run paid the daily and hourly workers' late days and the overtime as arrears
+    // (the engine's own sources), so they now count there as tagged cost; the monthly rostered
+    // day stays with October.
+    for (const line of [dailyLate, hourlyLate, monthlyOtLate]) {
+      expect(await paidBy(line)).toEqual([
+        { run_id: nov.runId, basis: "own", project_id: project },
+      ]);
+    }
     expect((await paidBy(monthlyLate)).map((x) => x.run_id)).toEqual([octRun]);
-    r = await invariant();
-    expect(r.tagged + r.untagged + r.unlinked).toBe(r.total);
-    const view = await budget();
-    expect(view.actual.labourKobo).toBe(r.mine);
-    expect(view.actual.labourMinutesWaiting).toBe(0);
+    r = await checkInvariant();
+    expect(r.total).toBeGreaterThan(before.total);
+    expect(r.mine).toBeGreaterThan(before.mine);
+    expect((await budget()).actual.labourMinutesWaiting).toBe(0);
+
+    // Final review L2: a later run never changes an earlier month's read.
+    const septemberAfter = await budget("2026-09-01");
+    expect(septemberAfter.actual.labourKobo).toBe(september.actual.labourKobo);
+    expect(septemberAfter.actual.labourMinutesWaiting).toBe(september.actual.labourMinutesWaiting);
   });
 });

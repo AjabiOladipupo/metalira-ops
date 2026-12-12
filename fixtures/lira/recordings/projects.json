@@ -300,7 +300,7 @@
         ],
         "labourHours": "500 h 00 min",
         "labourHoursNotYetPaid": "40 h 00 min",
-        "note": "Actual is what is tagged to this project to the end of the month shown. Hours not yet paid are in no naira figure."
+        "note": "Actual is what is tagged to this project to the end of the month shown, from pay runs released whose period starts by then. Hours not yet paid are in no naira figure: a daily or hourly worker's day approved after its run was released waits until the run that pays it is released."
       }
     },
     "steps": [
@@ -413,7 +413,7 @@
         ],
         "labourHours": "500 h 00 min",
         "labourHoursNotYetPaid": "40 h 00 min",
-        "note": "Actual is what is tagged to this project to the end of the month shown. Hours not yet paid are in no naira figure."
+        "note": "Actual is what is tagged to this project to the end of the month shown, from pay runs released whose period starts by then. Hours not yet paid are in no naira figure: a daily or hourly worker's day approved after its run was released waits until the run that pays it is released."
       }
     },
     "steps": [

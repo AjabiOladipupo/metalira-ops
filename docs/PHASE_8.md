@@ -1144,6 +1144,43 @@ lira-project-plan and project-labour-engine (10 files, 2,328 tests) all pass loc
 
 **Open for the owner:** a phase tag on costs, stock and work; the 8.0 and 8.5 defaults; a notice when a risk is logged.
 
+### Final review fixes (12 Dec 2026)
+
+Money review of `0c33e9c` (no High, 1 Medium, 4 Low; the kobo invariant, who sees labour and no revert of 9.0 or 9.2
+checked out). Fixed in the same migration (not merged, not in production):
+
+- **M1, a daily or hourly worker's late day counted as paid by the old payslip.** `private.payslip_paid_days`'s
+  whole-period branch now takes only a **monthly** worker's days: the pay-rate version in force on the day
+  (`pay_rates`, `effective_from` to `effective_to`, latest start first) has `pay_type = 'monthly'`. A daily or hourly
+  day is always a `timesheet_line` source of the run that pays it (the engine's `addTo`), so a day approved after
+  its run was released is paid by no payslip and shows in "not in a released pay run yet" until the arrears run
+  that sources it is released; from then it is that run's tagged cost. H-A holds for monthly workers (a late
+  rostered day joins its period's payslip). The read's comments and Lira's `projects.budget` note say so.
+- **L1, performance.** The budget read groups the paid days once by payslip and project, then splits each payslip
+  touching the project in one `GROUP BY` (no lateral re-scan per payslip). Same results to the kobo. The optional
+  filter to workers with a Work Unit on the project was not added: `payslip_paid_days` is shared with the
+  invariant check and a payslip's split needs all its days, so it would not shrink the work much (Claude default
+  under the owner's delegation, 12 Dec 2026).
+- **L2, stable earlier months.** "Another released payslip sources it" counts only runs whose period starts by the
+  end of the month read, so a later run never changes an earlier month's read. **How a pay period meets the month
+  read:** a run is in a month's read when its period starts on or before that month's last day, with all its pay
+  and the days it paid. With a 20th-to-19th cycle, October's read holds the runs for 20 September to 19 October and
+  20 October to 19 November (Claude default under the owner's delegation, 12 Dec 2026, as 8.8's L-F). The Budget
+  section says this under the labour hours line.
+- **L3, tests on the real engine** (`tests/rls/project-labour-engine.test.ts`): October is first approved,
+  reversed (Finance asks, the owner approves) and run again: while reversed nothing counts and every tagged minute
+  waits; the re-run is what counts. A monthly overtime day, a daily day and an hourly day are approved late: the
+  overtime day joins October's payslip until November's arrears source it; the daily and hourly days wait (480 + 240
+  minutes) before November is released and are November's tagged cost after it; September's read is the same
+  before and after November's release. The kobo invariant (released employer cost = tagged + untagged + not linked)
+  is asserted at every step. Run with the M1 or L2 change undone, the test fails.
+- **L4:** the comment on `decide_project_budget_line` now says MLBG2 comes from `project_budget_lock`.
+
+**Checks (12 Dec 2026):** `supabase db reset`, `pnpm db:types` (no change, no signature changed), `pnpm typecheck`,
+`pnpm lint`, `pnpm test` (303 files, 5,648 tests) and the RLS files project-labour-engine, project-budget,
+phase-8-followups, phase-8-signoff-fixes, margins, labour-cost, isolation and data-export (8 files, 2,290 tests) pass
+locally.
+
 ## Not in Phase 8
 
 The special-project overtime multiplier in `docs/DATA_MODEL.md` (`pay_ot_multiplier_bps`) changes worker pay and waits

@@ -256,7 +256,9 @@ export function ProjectBudgetSection({
         Labour: {formatMinutes(actual.labourMinutes)} of approved work tagged to this project
         {actual.labourMinutesWaiting > 0
           ? `, of which ${formatMinutes(actual.labourMinutesWaiting)} is not in a released pay run yet and counts once it is.`
-          : "."}
+          : "."}{" "}
+        A pay run counts in the month its period starts: with a 20th-to-19th cycle, October takes
+        the run for 20 October to 19 November.
       </p>
 
       {result.rows.length === 0 ? (

@@ -578,6 +578,6 @@ export async function projectsBudgetRead(
     note:
       hidden.length > 0
         ? `Your role doesn't see ${hidden.join(" or ")} on screen, so ${hidden.length === 1 ? "that part is" : "those parts are"} "Not shown" and the actual total isn't added up.`
-        : "Actual is what is tagged to this project to the end of the month shown. Hours not yet paid are in no naira figure.",
+        : "Actual is what is tagged to this project to the end of the month shown, from pay runs released whose period starts by then. Hours not yet paid are in no naira figure: a daily or hourly worker's day approved after its run was released waits until the run that pays it is released.",
   };
 }

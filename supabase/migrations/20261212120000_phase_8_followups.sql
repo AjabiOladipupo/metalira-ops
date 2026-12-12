@@ -263,8 +263,8 @@ $$;
 revoke all on function private.project_budget_versions(uuid, uuid) from public, anon, authenticated;
 
 -- Approves or rejects a budget line version (its line's latest, MLBGC; once, MLBGD), never one
--- the decider entered (MLBGB). A rejection needs a reason (MLBG9). Never on a cancelled project
--- (MLBG2).
+-- the decider entered (MLBGB). A rejection needs a reason (MLBG9). A cancelled project is
+-- refused by private.project_budget_lock (MLBG2), taken before the version is read.
 create function private.decide_project_budget_line(
   p_organisation_id uuid,
   p_project_id uuid,
@@ -623,10 +623,13 @@ $$;
 -- ₦0 with no source. So, with no engine change, a payslip's paid days are:
 --   * its standing `timesheet_line` sources; and
 --   * for a run that pays the whole period (a regular run, or a final-pay or missed-worker
---     off-cycle run), every approved day of the worker in the run's period that no OTHER released
---     payslip sources. No timing: a monthly worker's day approved late joins that period's payslip
---     (the salary covered it); a daily or hourly worker's day approved late is sourced by the
---     arrears run once it is released, and from then counts there, not in the old payslip.
+--     off-cycle run), every approved day of a MONTHLY worker (the pay-rate version in force on
+--     the day is monthly) in the run's period that no OTHER released payslip sources. No timing:
+--     a monthly worker's day approved late joins that period's payslip (the salary covered it).
+--     A daily or hourly worker's day is always a source of the run that pays it, so a day
+--     approved late waits (no payslip paid it) until the arrears run that sources it is
+--     released, and from then counts there (final review M1).
+-- "Other released payslip" means one whose run's period starts by p_until (final review L2).
 -- Minutes are the day's approved minutes (worked plus overtime). A payslip with no paid day of its
 -- own (a correction, a one-off or a bonus) is shared over the worker's paid days in its own run's
 -- period, each day once (`basis` 'period', as 7.0 and 7.5 share a payslip over its run's
@@ -662,7 +665,9 @@ as $$
       and r.kind in ('regular', 'off_cycle')
       and r.period_start <= p_until
   ),
-  -- Every standing day source of any released payslip (for "no other payslip sources it").
+  -- Every standing day source of a released payslip whose run's period starts by p_until (for
+  -- "no other payslip sources it"). Final review L2: a run starting after the month read never
+  -- changes that month's read, so an earlier month reads the same after a later release.
   released_sources as (
     select ps.payslip_id as sid, ps.source_id as lid
     from public.payslip_sources ps
@@ -671,6 +676,7 @@ as $$
       and ps.source_kind = 'timesheet_line'
       and ps.stands
       and r.status = 'released'
+      and r.period_start <= p_until
   ),
   paid as (
     select rs.sid, rs.lid from released_sources rs join slips s on s.sid = rs.sid
@@ -682,6 +688,17 @@ as $$
         and l.work_date between s.ps and s.pe
     where s.whole
       and l.status = 'approved'
+      -- Final review M1: only a monthly worker's day (the pay-rate version in force on the day is
+      -- monthly), whose salary covered it. A daily or hourly day is always a source of the run
+      -- that pays it (the engine's addTo), so it waits until that run is released.
+      and (
+        select pr.pay_type from public.pay_rates pr
+        where pr.organisation_id = p_organisation_id and pr.worker_id = s.w
+          and pr.effective_from <= l.work_date
+          and (pr.effective_to is null or pr.effective_to >= l.work_date)
+        order by pr.effective_from desc
+        limit 1
+      ) = 'monthly'
       and not exists (select 1 from released_sources o where o.lid = l.id and o.sid <> s.sid)
   ),
   own as (
@@ -731,7 +748,10 @@ revoke all on function private.payslip_paid_days(uuid, date) from public, anon, 
 --   not_shown) for everyone else who reads projects (admins). `seen.labour` is whether the labour
 --   figure is returned.
 -- - each payslip is split over the days it paid (private.payslip_paid_days); a day is waiting
---   until a released payslip paid it.
+--   until a released payslip of a run starting by the month's end paid it: a monthly worker's
+--   day by its period's payslip (approved late too), a daily or hourly worker's day only by the
+--   run that sources it, so a day approved late waits until the arrears run is released
+--   (final review M1, L2).
 create or replace function private.project_budget(
   p_organisation_id uuid,
   p_project_id uuid,
@@ -973,32 +993,27 @@ begin
           and wu.status = 'approved' and wu.project_id = p_project_id
       )
   ),
-  slips as (
-    select distinct pd.payslip_id as sid, pd.cost_kobo as cost
+  -- Final review L1: the paid days grouped once by payslip and project, then each payslip
+  -- touching this project split in one GROUP BY (no re-scan of pd per payslip).
+  by_project as (
+    select pd.payslip_id as sid, pd.project_id as pid, min(pd.cost_kobo) as cost,
+      sum(pd.minutes)::bigint as m
     from pd
     where v_labour_view = 'full'
-      and exists (
-        select 1 from pd q where q.payslip_id = pd.payslip_id and q.project_id = p_project_id
-      )
+    group by pd.payslip_id, pd.project_id
   ),
   parts as (
-    select x.part
-    from slips s
-    cross join lateral (
-      select u.part
-      from (
-        select array_agg(k.pid order by k.pid is null, k.pid::text collate "C") as pids,
-          array_agg(k.m order by k.pid is null, k.pid::text collate "C") as ms
-        from (
-          select pd.project_id as pid, sum(pd.minutes)::bigint as m
-          from pd
-          where pd.payslip_id = s.sid
-          group by pd.project_id
-        ) k
-      ) a
-      cross join lateral unnest(a.pids, private.allocate_kobo(s.cost, a.ms)) as u(pid, part)
-      where u.pid = p_project_id
-    ) x
+    select u.part
+    from (
+      select b.sid, min(b.cost) as cost,
+        array_agg(b.pid order by b.pid is null, b.pid::text collate "C") as pids,
+        array_agg(b.m order by b.pid is null, b.pid::text collate "C") as ms
+      from by_project b
+      group by b.sid
+      having bool_or(b.pid = p_project_id)
+    ) a
+    cross join lateral unnest(a.pids, private.allocate_kobo(a.cost, a.ms)) as u(pid, part)
+    where u.pid = p_project_id
   )
   select
     (select coalesce(sum(pl.m), 0)::bigint from pl),
