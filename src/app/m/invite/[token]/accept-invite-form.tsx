@@ -3,13 +3,25 @@
 import { useActionState, useId } from "react";
 
 import { Field, FormAlert, SubmitButton } from "@/components/form";
+import type { AppNotice } from "@/lib/messages/consent";
 import { workerMessages } from "@/lib/messages/worker";
 import { acceptWorkerInvite } from "@/server/identity/worker-actions";
 
 const copy = workerMessages.invite;
 
 /** New PIN twice, the notice and its tick box. The PINs are never echoed back on an error. */
-export function AcceptInviteForm({ token }: { token: string }) {
+export function AcceptInviteForm({
+  token,
+  notice,
+}: {
+  token: string;
+  /**
+   * The worker app notice in force (slice 9.3, review L9): its title, body and the link to the
+   * full Worker Privacy Notice, from the server's currentAppNotice().
+   */
+  notice: Pick<AppNotice, "title" | "body" | "fullNotice">;
+}) {
+  const fullNotice = notice.fullNotice;
   const [state, action] = useActionState(acceptWorkerInvite, null);
   const noticeId = useId();
   const noticeError = state?.fieldErrors?.notice;
@@ -48,9 +60,20 @@ export function AcceptInviteForm({ token }: { token: string }) {
         className="flex flex-col gap-2 rounded-xl border border-line p-4"
       >
         <h2 id={`${noticeId}-title`} className="m-0 text-[15px] font-semibold">
-          {copy.noticeTitle}
+          {notice.title}
         </h2>
-        <p className="m-0 text-sm text-fg-muted">{copy.notice}</p>
+        <p className="m-0 text-sm text-fg-muted">{notice.body.join(" ")}</p>
+        <p className="m-0 text-sm">
+          <a
+            href={fullNotice.href}
+            target="_blank"
+            rel="noopener"
+            className="text-signal"
+            data-testid="invite-full-notice"
+          >
+            {fullNotice.label}
+          </a>
+        </p>
         <label className="flex min-h-11 items-start gap-3 pt-1 text-[15px]">
           <input
             type="checkbox"

@@ -218,7 +218,7 @@ function EmployeeFields({ v, e, required }: { v: Values; e: Values; required: bo
           defaultChecked={v.selfieConsent === "true"}
         />
         <p className="m-0 text-xs text-fg-muted">
-          If you don&apos;t agree, your supervisor clocks you in instead.
+          Tick each notice once you have read it. If you would rather not clock in with your phone, your supervisor clocks you in instead.
         </p>
       </Section>
     </>

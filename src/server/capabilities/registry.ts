@@ -890,6 +890,7 @@ import {
 } from "@/server/projects/tasks";
 
 import { closeCompanySpec, reopenCompanySpec } from "@/server/data-export/closure";
+import { acceptDpaSpec } from "@/server/legal/dpa";
 import { fromSpec, viewerAccess, viewerSeesPay, type ActionRef, type Capability } from "./types";
 
 /**
@@ -3205,7 +3206,7 @@ export const CAPABILITIES: readonly Capability[] = [
   // -------------------------------------------------------------------------
   {
     name: "me.accept_consent",
-    description: "A worker agrees to share their location or take a selfie at clock-in.",
+    description: "A worker records reading the location or selfie notice before clocking in.",
     kind: "write",
     audience: "worker",
     roles: [],
@@ -3213,12 +3214,12 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "one",
     action: at("workforce/consent-actions", "acceptConsentAction"),
     agent: false,
-    agentNote: "Consent is the worker's own choice, made in the worker app.",
+    agentNote: "Reading a notice is the worker's own act, in the worker app.",
   },
   {
     name: "me.withdraw_consent",
     description:
-      "A worker withdraws their location or selfie consent; their supervisor clocks them in.",
+      "A worker withdraws their reading of the location or selfie notice; their supervisor clocks them in.",
     kind: "write",
     audience: "worker",
     roles: [],
@@ -3226,7 +3227,7 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "one",
     action: at("workforce/consent-actions", "withdrawConsentAction"),
     agent: false,
-    agentNote: "Consent is the worker's own choice, made in the worker app.",
+    agentNote: "Reading a notice is the worker's own act, in the worker app.",
   },
   {
     name: "me.read_app_notice",
@@ -4529,7 +4530,7 @@ export const CAPABILITIES: readonly Capability[] = [
   },
   {
     name: "me.incident_photo_consent",
-    description: "The worker agrees to the incident photo notice before adding their first photo.",
+    description: "The worker acknowledges the incident photo notice before adding their first photo.",
     kind: "write",
     audience: "worker",
     roles: [],
@@ -4537,7 +4538,7 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "one",
     action: at("workforce/incident-actions", "acceptIncidentPhotoConsentAction"),
     agent: false,
-    agentNote: "Consent is the worker's own choice, never an agent's.",
+    agentNote: "Reading a notice is the worker's own act, never an agent's.",
   },
   {
     name: "me.incident_photo_link",
@@ -5087,7 +5088,7 @@ export const CAPABILITIES: readonly Capability[] = [
   },
   {
     name: "consents.summary",
-    description: "Counts active workers who agreed to location and to selfies at clock-in.",
+    description: "Counts active workers who read the location and selfie notices for clock-in.",
     kind: "read",
     audience: "manager",
     roles: CONSENT_READERS,
@@ -8053,6 +8054,19 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("data-export/closure-actions", "reopenCompanyAction"),
     agent: false,
     agentNote: "Needs the owner's password typed in the last 5 minutes (slice 9.2).",
+  },
+  {
+    name: "company.accept_dpa",
+    description:
+      "An owner accepts the Data Processing Agreement for the company; the version, the owner and the time are recorded.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(acceptDpaSpec),
+    changes: "one",
+    action: at("legal/dpa-actions", "acceptDpaAction"),
+    agent: false,
+    agentNote:
+      "A legal agreement the company's owner accepts on the screen, only once the lawyer has approved it (slice 9.3).",
   },
   {
     name: "me.request_data_copy",

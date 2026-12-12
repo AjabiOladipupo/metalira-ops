@@ -212,7 +212,7 @@ test("a supervisor clocks in the crew from inside the site, and is refused from 
   const { context, page } = await signIn(browser, testInfo, invite.data![0]!.token, OUTSIDE);
   // The supervisor's own location consent (rule 9), on the clock screen.
   await page.goto("/m/clock");
-  await page.getByTestId("consent-location").getByRole("button", { name: "I agree" }).click();
+  await page.getByTestId("consent-location").getByRole("button", { name: "I have read this" }).click();
   await expect
     .poll(
       async () => {

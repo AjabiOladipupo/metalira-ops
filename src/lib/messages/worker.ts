@@ -231,25 +231,28 @@ export const workerMessages = {
     hrNote: (note: string) => `HR: ${note}`,
     sentOn: (date: string) => `Sent ${date}`,
   },
-  /** Location and selfie consent (slice 3.1). The notices themselves are in ./consent.ts. */
+  /**
+   * The location and selfie notices (slice 3.1; notice wording since slice 9.3, CLAUDE.md rule 9:
+   * a reading is recorded, never consent). The notices themselves are in ./consent.ts.
+   */
   consent: {
     title: "Location and selfie",
     meLink: "Location and selfie",
-    meLinkHint: "What the app collects when you clock in, and your choices.",
+    meLinkHint: "What the app records when you clock in, and why.",
     intro:
-      "Clocking in on your phone uses your location and a selfie. You choose whether to agree to each. You can change your mind here at any time.",
+      "Clocking in on your phone records your location and takes a selfie. Read each notice before your first clock-in.",
     declineNote:
-      "If you don't agree, your supervisor clocks you in and out instead. Nothing else changes.",
-    agree: "I agree",
+      "If you would rather not clock in with your phone, tell your supervisor: they clock you in and out instead. Nothing else changes.",
+    agree: "I have read this",
     agreePending: "Saving…",
-    withdraw: "Withdraw",
+    withdraw: "Withdraw my reading",
     withdrawPending: "Withdrawing…",
-    agreedOn: (date: string) => `You agreed on ${date}`,
-    notAgreed: "You have not agreed",
-    withdrawnOn: (date: string) => `You withdrew on ${date}`,
-    agreed: "Saved. You agreed.",
+    agreedOn: (date: string) => `You read this on ${date}`,
+    notAgreed: "Not read yet",
+    withdrawnOn: (date: string) => `You withdrew your reading on ${date}`,
+    agreed: "Saved. You read this notice.",
     withdrawnDone: "Withdrawn. Your supervisor clocks you in from now on.",
-    left: "You have left this company, so you can't agree to this.",
+    left: "You have left this company, so you can't record this.",
     failed: "That was not saved. Try again in a minute.",
   },
   /** The worker inbox (slice 3.1). */
@@ -386,9 +389,9 @@ export const workerMessages = {
     backHome: "Back to home",
     consentTitle: "Before you clock in",
     consentLine:
-      "Clocking in uses your location. Agree below to clock in on your phone. If you don't agree, your supervisor clocks you in and out.",
+      "We record your location when you clock in, to check you are at your site. Read the notice below to clock in on your phone. If you would rather not, your supervisor clocks you in and out.",
     consentDeclined:
-      "You haven't agreed to share your location, so your supervisor clocks you in and out. You can agree at any time.",
+      "You haven't read the location notice, so your supervisor clocks you in and out. You can read it at any time.",
     shiftsOff: "Clock-in is switched off for your company. Ask your supervisor.",
     left: "You have left this company, so you can't clock in.",
     noQueue:
@@ -430,8 +433,8 @@ export const workerMessages = {
     retakePhoto: "Group photo taken",
     photoNoConsent: (count: number) =>
       count === 1
-        ? "No group photo: 1 person here hasn't agreed to photos."
-        : `No group photo: ${count} people here haven't agreed to photos.`,
+        ? "No group photo: 1 person here hasn't read the selfie notice."
+        : `No group photo: ${count} people here haven't read the selfie notice.`,
     photoFailed: "That photo couldn't be used. Try again, or send without one.",
     submitIn: (count: number) => (count === 1 ? "Mark 1 present" : `Mark ${count} present`),
     submitOut: (count: number) =>
@@ -469,9 +472,9 @@ export const workerMessages = {
     failed: "We couldn't check your sign-in. Try scanning again.",
     shiftsOff: "Patrol scans are switched off for your company. Ask your supervisor.",
     left: "You have left this company, so you can't scan checkpoints.",
-    consentTitle: "Agree to share your location first",
+    consentTitle: "Read the location notice first",
     consentLine:
-      "A scan records where you were. Agree on the Clock screen, then scan the checkpoint again.",
+      "A scan records where you were. Read the location notice on the Clock screen, then scan the checkpoint again.",
     openClock: "Open Clock",
     offlineNoOwner:
       "No network, and no one has signed in on this phone yet. Scan again when you have network.",
@@ -494,7 +497,7 @@ export const workerMessages = {
     refused: {
       unknown_checkpoint: "This code isn't a checkpoint you can scan. Tell your supervisor.",
       not_on_shift: "You aren't on a shift at this site now, so the scan wasn't recorded.",
-      no_consent: "Agree to share your location on the Clock screen, then scan again.",
+      no_consent: "Read the location notice on the Clock screen, then scan again.",
       shifts_off: "Patrol scans are switched off for your company.",
       left: "You have left this company, so the scan wasn't recorded.",
       invalid: "This scan is more than 24 hours old or wasn't complete, so it wasn't recorded.",
@@ -545,7 +548,7 @@ export const workerMessages = {
     /** The photo notice's company before the server first answered (offline). */
     photoNoticeCompany: "your company",
     photoNoticeOffline:
-      "To add photos, first agree to the photo notice. Open this page with network to do it. You can send the report without photos now.",
+      "To add photos, first read the photo notice. Open this page with network to do it. You can send the report without photos now.",
     photoNoticeFailed: "That was not saved. Try again in a minute.",
     photoNoticeLeft: "You have left this company, so you can't add photos.",
     send: "Send report",

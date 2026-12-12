@@ -115,7 +115,7 @@ test("a worker sees pay so far this cycle on the Pay page at 390px", async ({
   await expect(card.getByTestId("pay-estimate-net")).toBeVisible();
   await phone.setOffline(false);
 
-  // The worker app notice: acknowledged at the invite, version 2.0.
+  // The worker app notice: acknowledged at the invite, version 2.1 (slice 9.3).
   const db = await pgClient();
   try {
     const readings = async () =>
@@ -126,7 +126,7 @@ test("a worker sees pay so far this cycle on the Pay page at 390px", async ({
           [workerId],
         )
       ).rows;
-    expect(await readings()).toEqual([{ notice_version: "2.0", open: true }]);
+    expect(await readings()).toEqual([{ notice_version: "2.1", open: true }]);
     // As for a worker who joined before 2.0: no open reading of it.
     await db.query(
       `update public.worker_consents set withdrawn_at = now()
@@ -147,8 +147,8 @@ test("a worker sees pay so far this cycle on the Pay page at 390px", async ({
     await expect(w.getByTestId("pay-estimate")).toBeVisible({ timeout: 15_000 });
     await expect(notice).toHaveCount(0);
     expect(await readings()).toEqual([
-      { notice_version: "2.0", open: false },
-      { notice_version: "2.0", open: true },
+      { notice_version: "2.1", open: false },
+      { notice_version: "2.1", open: true },
     ]);
     // Once: the next visit goes straight to the page.
     await w.goto("/m");

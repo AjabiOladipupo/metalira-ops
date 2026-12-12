@@ -8,7 +8,9 @@ import { Button } from "@/components/ui/button";
 import { passwordTrusted, PASSWORD_SET_AT_KEY } from "@/lib/auth/amr";
 import { SIGN_IN_PATH, safeNextPath } from "@/lib/auth/routes";
 import { createServerSupabase } from "@/lib/supabase/server";
+import { CUSTOMER_DPA } from "@/lib/legal/documents";
 import { sessionFromEmailLink } from "@/server/identity/claims";
+import { legalDocumentApproved } from "@/server/legal/approved";
 import { sendSetPasswordLinkAction } from "@/server/identity/password-actions";
 
 import { SetPasswordForm } from "./set-password-form";
@@ -88,7 +90,11 @@ async function SetPassword({ next }: { next: string }) {
       <Heading
         body={`Signed in as ${user.email ?? "you"}. Choose the password you will sign in with.`}
       />
-      <SetPasswordForm next={next} company={company} />
+      <SetPasswordForm
+        next={next}
+        company={company}
+        dpa={{ approved: legalDocumentApproved(CUSTOMER_DPA), version: CUSTOMER_DPA.version, href: CUSTOMER_DPA.path }}
+      />
     </>
   );
 }

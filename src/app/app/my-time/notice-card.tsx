@@ -5,7 +5,7 @@ import { useFormStatus } from "react-dom";
 
 import { FormAlert } from "@/components/form";
 import { Button } from "@/components/ui/button";
-import { APP_NOTICE, CONSENT_NOTICES, type ConsentKind } from "@/lib/messages/consent";
+import { CONSENT_NOTICES, type AppNotice, type ConsentKind } from "@/lib/messages/consent";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
 import { acceptMyNoticeAction, readMyAppNoticeAction } from "@/server/workforce/my-time-actions";
 
@@ -57,7 +57,7 @@ export function NoticeCard({ kind }: { kind: ConsentKind }) {
  * notice and version the worker app shows. "I acknowledge" records the reading as the worker app
  * does (public.record_app_notice_reading).
  */
-export function AppNoticeCard() {
+export function AppNoticeCard({ notice }: { notice: AppNotice }) {
   const [state, action] = useActionState<CompanyFormState, FormData>(readMyAppNoticeAction, null);
   return (
     <section
@@ -66,16 +66,21 @@ export function AppNoticeCard() {
       className="flex flex-col gap-3 rounded-xl border border-line p-4"
     >
       <h3 id="my-notice-app" className="m-0 text-base font-semibold">
-        {APP_NOTICE.title}
+        {notice.title}
       </h3>
-      {APP_NOTICE.body.map((line) => (
+      {notice.body.map((line) => (
         <p key={line} className="m-0 text-sm">
           {line}
         </p>
       ))}
+      <p className="m-0 text-sm">
+        <a href={notice.fullNotice.href} target="_blank" rel="noopener" className="text-signal">
+          {notice.fullNotice.label}
+        </a>
+      </p>
       <form action={action} className="flex flex-col gap-2">
         <div>
-          <AcknowledgeButton />
+          <AcknowledgeButton label={notice.acknowledge} />
         </div>
         {state && !state.ok ? <FormAlert message={state.formError} /> : null}
       </form>
@@ -83,11 +88,11 @@ export function AppNoticeCard() {
   );
 }
 
-function AcknowledgeButton() {
+function AcknowledgeButton({ label }: { label: string }) {
   const { pending } = useFormStatus();
   return (
     <Button type="submit" size="sm" disabled={pending}>
-      {pending ? "Saving…" : APP_NOTICE.acknowledge}
+      {pending ? "Saving…" : label}
     </Button>
   );
 }

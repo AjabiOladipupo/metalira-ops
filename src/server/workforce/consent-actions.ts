@@ -39,7 +39,7 @@ function refresh(): void {
   revalidatePath("/m/clock");
 }
 
-/** "I agree" on a notice. */
+/** "I have read this" on a notice (recorded as a reading, never consent; slice 9.3). */
 export async function acceptConsentAction(
   _prev: WorkerActionState,
   formData: FormData,

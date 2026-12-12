@@ -941,6 +941,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"dpa_acceptances": {
+                  Row: {
+                    "accepted_at": string,"accepted_by": string,"document_version": string,"id": string,"organisation_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "accepted_at"?: string,"accepted_by": string,"document_version": string,"id"?: string,"organisation_id": string
+                  }
+                  Update: {
+                    "accepted_at"?: string,"accepted_by"?: string,"document_version"?: string,"id"?: string,"organisation_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "dpa_acceptances_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"headcount_requirements": {
                   Row: {
                     "band": string,"contract_id": string,"created_at": string,"created_by": string | null,"days_of_week": (number)[],"duration_minutes": number | null,"end_time": string,"id": string,"kind": string | null,"notes": string | null,"organisation_id": string,"post_name": string | null,"required_count": number,"role": string,"site_id": string,"start_time": string,"unit": string,"updated_at": string
@@ -5605,7 +5625,10 @@ isOneToOne: false
                 }
           }
           Functions: {
-            "accept_manager_clock_link":
+            "accept_customer_dpa":
+{ Args: { "p_organisation_id": string,"p_version": string }; Returns: Json
+                           },
+"accept_manager_clock_link":
 { Args: { "p_link_id": string }; Returns: Json
                            },
 "accept_membership_invite":

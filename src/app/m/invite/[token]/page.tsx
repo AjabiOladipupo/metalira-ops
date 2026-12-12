@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { WORKER_SIGN_IN_PATH } from "@/lib/auth/routes";
 import { workerMessages } from "@/lib/messages/worker";
 import { lookupWorkerInvite } from "@/server/identity/worker-invite-lookup";
+import { currentAppNotice } from "@/server/workforce/app-notice";
 
 import { WorkerBrand } from "../../_components/worker-brand";
 import { WorkerTopBar } from "../../_components/worker-top-bar";
@@ -56,7 +57,7 @@ async function Invite({ token }: { token: string }) {
         </p>
         <p className="m-0 text-sm text-fg-muted">{copy.notYou}</p>
       </div>
-      <AcceptInviteForm token={token} />
+      <AcceptInviteForm token={token} notice={currentAppNotice()} />
       <p className="m-0 text-sm text-fg-muted" data-testid="invite-keep">
         {copy.keep(invite.companyCode, invite.staffId)}
       </p>
