@@ -483,3 +483,62 @@ included; a date outside it is moved to the period's edge and a reversed range i
 `src/lib/timesheet-day-filters.ts`. Like the People filters they only narrow the days the person can already
 read; "Select all filtered" and bulk Adjust hours act only on the days shown. Changing the period keeps the
 other filters and drops the dates.
+
+## TS.3 Timesheet approved-hours filter and bulk reopen (owner, 12 Dec 2026: "Yes, build and merge")
+
+Built on `slice/ts-3-bulk-reopen`, migration `20261212130000_timesheet_bulk_reopen.sql`.
+
+- **Approved hours filter.** Two more fields in the Timesheets filters, **Approved hours, from** and
+  **to** (hours, decimals allowed: 4, 10.5; 0 to 24, both included), kept in the URL as `hfrom` and
+  `hto` next to the TS.2 filters. Approved hours are worked plus overtime minutes, the figure each row
+  shows: on an approved day these are the minutes the approval decided (its decision snapshot, and its
+  Work Unit's quantity plus overtime). A reversed range is swapped; anything that isn't 0 to 24 hours
+  with at most 2 decimals is ignored. Like the other filters they only narrow the days the person can
+  already read, so "Select all filtered" ticks exactly the days shown. Rules in
+  `src/lib/timesheet-day-filters.ts`, tests in `tests/unit/timesheets/day-filters.test.ts`.
+- **Reopen selected.** Tick days (or "Select all filtered"), then Reopen selected: one reason for all,
+  "Check the days" previews the days it reopens, counted by worker and by site, how many Work Units
+  are cancelled, a "Recalculate the run after this" line when a payroll run still in draft holds any
+  of them, and the days skipped with a plain reason each. Confirm reopens only the days the preview
+  showed (signed digest, 15 minutes), each still as the preview saw it: the preview pins each day's
+  latest decision, the pins are signed with the reason, and a day whose latest decision moved on is
+  skipped as "Changed since the preview". At most 500 days, within 62 days of each other, sent in
+  chunks of 100 days under one run id; each chunk writes a `timesheet.bulk_reopened` audit row (counts,
+  Work Units cancelled, dates, run id, the reason). A failed chunk stops the run with "Reopened N of M
+  days. Try the rest again."
+- **Same rules as the single Reopen.** The single reopen's body moved line for line to
+  `private.timesheet_reopen_apply(org, line, reason, p_rebuild)`; `private.reopen_timesheet_line` keeps
+  its signature and calls it with `p_rebuild` true, and `public.bulk_reopen_timesheet_lines(org, lines,
+  reason, dry_run, run_id, pins)` calls it for each day in its own subtransaction with `p_rebuild`
+  false, then rebuilds the reopened days once per call. So roles (owner, super admin through the packs,
+  admin, ops_manager; the Timesheets area, MLAR1), refusals and effects can't drift: the `reopened`
+  decision with the reason and actor, the day back to pending with no Work Unit, the Work Unit
+  cancelled naming the decision; approving again makes a new Work Unit, and the 8.7 trigger carries a
+  project tag over. No notice: the single reopen tells nobody either (the worker is told when the day
+  is decided again). Never a Lira card (`timesheets.bulk_reopen` and `timesheets.preview_bulk_reopen`,
+  `agent: false`). The preview is the same function's dry run, rolled back.
+
+What bulk reopen skips, each listed with why: days not in the person's list (another company's
+included, with no name or date), their own days (MLTA1), days they can't decide, days not approved
+(pending, disputed and rejected; the single Reopen also takes rejected days, bulk is for approved days
+only), days in a posted pay period (MLTA5), days in a payroll run in review, approved or released (the
+period's regular run in review, or the day a payslip source of such a run, off-cycle runs included),
+days on a posted invoice (MLINB) and days changed since the preview. Whole-call refusals: the role
+(42501), the Timesheets area (MLAR1), the reason (MLTA4), an empty list, more than 500 days or days more
+than 62 days apart (22023).
+
+Claude defaults under the owner's delegation, 12 Dec 2026 (the owner may change any):
+
+1. Approved hours are worked plus overtime (the hours each row shows), not worked minutes alone.
+2. With either approved-hours bound set, only approved days show: pending, disputed and rejected days
+   have no approved hours, so they are hidden rather than matched on their current hours.
+3. Bulk reopen takes approved days only; a rejected day is skipped as "Not approved" and reopened one
+   at a time on screen.
+4. A day in a run that is in review, approved or released is skipped even when the single Reopen would
+   allow it (a regular run in review), so a run being checked by its approver never changes under
+   them; a draft run only gets the "recalculate" line.
+5. "Changed since the preview" compares each day's latest decision; any new decision on the day
+   (approved again, disputed, reopened) counts as a change.
+6. The days are rebuilt once per call (up to 100 days) after they are reopened, over the dates and
+   workers reopened, as TS.1 does, instead of once per day.
+7. The preview names at most 8 workers and 8 sites in its counts; the rest are counted together.
