@@ -98,7 +98,15 @@ export function viewerSeesPay(viewer: ReadViewer | undefined): boolean {
 }
 
 /** What a read gets: the person's own client and company, and who they are when known. */
-export type ReadContext = Omit<MutationContext, "role" | "userId"> & { viewer?: ReadViewer };
+export type ReadContext = Omit<MutationContext, "role" | "userId"> & {
+  viewer?: ReadViewer;
+  /**
+   * Worker Lira (slice 9.7): the asking worker's own record, set by worker Lira's dispatcher from
+   * the worker's signed-in session, never from input. The `me.*` reads that need it refuse without
+   * it; the database narrows every one of them to the session's own record anyway.
+   */
+  workerId?: string;
+};
 
 export interface Capability<S extends z.ZodType = z.ZodType> {
   name: string;

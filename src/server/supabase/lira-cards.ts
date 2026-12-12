@@ -59,10 +59,11 @@ function reasonFor(code: string | undefined): CardRefusal {
 /**
  * The store for one audience (slice L2.21): a manager's cards through lira_card_issue and
  * lira_card_take, a crew supervisor's through lira_supervisor_card_issue and
- * lira_supervisor_card_take. Each take refuses the other audience's card (MLLC1); finishing is
+ * lira_supervisor_card_take, a worker's own through lira_worker_card_issue and
+ * lira_worker_card_take (slice 9.7). Each take refuses the other audience's card (MLLC1); finishing is
  * the same for both.
  */
-function storeFor(audience: "manager" | "supervisor"): CardStore {
+function storeFor(audience: "manager" | "supervisor" | "worker"): CardStore {
   return {
     async issue(card) {
       const args = {
@@ -74,9 +75,11 @@ function storeFor(audience: "manager" | "supervisor"): CardStore {
         p_token_sha256: card.tokenSha256,
       };
       const { data, error } =
-        audience === "supervisor"
-          ? await createAdminSupabase().rpc("lira_supervisor_card_issue", args)
-          : await createAdminSupabase().rpc("lira_card_issue", args);
+        audience === "worker"
+          ? await createAdminSupabase().rpc("lira_worker_card_issue", args)
+          : audience === "supervisor"
+            ? await createAdminSupabase().rpc("lira_supervisor_card_issue", args)
+            : await createAdminSupabase().rpc("lira_card_issue", args);
       if (error || typeof data !== "string") return { ok: false, reason: reasonFor(error?.code) };
       return { ok: true, id: data };
     },
@@ -86,7 +89,7 @@ function storeFor(audience: "manager" | "supervisor"): CardStore {
 }
 
 async function take(
-  audience: "manager" | "supervisor",
+  audience: "manager" | "supervisor" | "worker",
   claim: Parameters<CardStore["take"]>[0],
 ): ReturnType<CardStore["take"]> {
   const args = {
@@ -97,9 +100,11 @@ async function take(
     p_arm_sha256: claim.armSha256,
   };
   const { data, error } =
-    audience === "supervisor"
-      ? await createAdminSupabase().rpc("lira_supervisor_card_take", args)
-      : await createAdminSupabase().rpc("lira_card_take", args);
+    audience === "worker"
+      ? await createAdminSupabase().rpc("lira_worker_card_take", args)
+      : audience === "supervisor"
+        ? await createAdminSupabase().rpc("lira_supervisor_card_take", args)
+        : await createAdminSupabase().rpc("lira_card_take", args);
   if (error) return { ok: false, reason: reasonFor(error.code) };
   const row = data as { capability?: unknown; input?: unknown; input_sha256?: unknown } | null;
   if (!row || typeof row.capability !== "string" || typeof row.input_sha256 !== "string") {
@@ -127,3 +132,6 @@ export const liraCardStore: CardStore = storeFor("manager");
 
 /** A crew supervisor's cards in the worker app (slice L2.21). */
 export const supervisorCardStore: CardStore = storeFor("supervisor");
+
+/** A worker's own cards in the worker app (slice 9.7): asking for leave, saying a day is wrong. */
+export const workerCardStore: CardStore = storeFor("worker");

@@ -316,6 +316,18 @@ import { workerSignInSchema } from "@/server/identity/worker-sign-in";
 import { makeAskLiraSpec, setLiraSpec } from "@/server/lira/specs";
 import { setWorkerLiraSpec } from "@/server/lira/worker/settings";
 import { workerLiraChoiceSchema } from "@/lib/worker-lira";
+import {
+  myHoursLiraInput,
+  myPayslipLiraInput,
+  myShiftsLiraInput,
+  readMyHours,
+  readMyInboxCount,
+  readMyLeaveBalance,
+  readMyPayEstimate,
+  readMyPayslipExplain,
+  readMyShifts,
+} from "@/server/lira/worker/reads";
+import { previewMyDispute, previewMyLeaveRequest } from "./worker-card-previews";
 import { createInvitesSpec } from "@/server/identity/worker-invites";
 import { inviteBulkSpec, previewInviteBulkSpec } from "@/server/identity/worker-invite-bulk";
 import { bulkApproveLeaveSpec, previewBulkLeaveSpec } from "@/server/people/leave-bulk";
@@ -628,7 +640,6 @@ import {
 import { loadPayslipTrace, loadRunSummary } from "@/server/payroll/run-data";
 import { bankFileIdSchema, downloadBankFileSpec, makeBankFileSpec } from "@/server/payroll/payouts";
 import { loadPayoutSummary } from "@/server/payroll/payouts-data";
-import { loadMyPayEstimate, payEstimateForRead } from "@/server/payroll/pay-estimate";
 import { releaseRunSpec } from "@/server/payroll/release";
 import {
   addCorrectionSpec as addPayrollCorrectionSpec,
@@ -3775,6 +3786,33 @@ export const CAPABILITIES: readonly Capability[] = [
     agentNote:
       "Only the supervisor's click on the card confirms it: Lira never confirms its own card.",
   },
+  // Slice 9.7: worker Lira's Ask box and the Confirm button on a worker's own card.
+  {
+    name: "lira.ask_worker",
+    description:
+      "Asks Lira a question as a worker about their own record in the worker app; it stores no text.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: askSupervisorLiraSchema,
+    changes: "one",
+    action: at("lira/worker/actions", "askWorkerLiraAction"),
+    agent: false,
+    agentNote: "The Ask box itself: Lira never calls itself.",
+  },
+  {
+    name: "lira.confirm_worker_card",
+    description:
+      "Confirms a worker's own Lira card: sends their leave request or day dispute once, as the worker.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: confirmLiraCardSchema,
+    changes: "one",
+    action: at("lira/worker/actions", "confirmWorkerCardAction"),
+    agent: false,
+    agentNote: "Only the worker's click on the card confirms it: Lira never confirms its own card.",
+  },
   {
     name: "crew_team.approve_day",
     description:
@@ -3846,11 +3884,77 @@ export const CAPABILITIES: readonly Capability[] = [
     input: null,
     changes: "none",
     action: null,
-    read: async (ctx) =>
-      payEstimateForRead(await loadMyPayEstimate(ctx.supabase, ctx.organisationId)),
-    agent: false,
-    agentNote:
-      "For worker-facing Lira (stage W, W.2): offered once stage W is built. Until then the Pay page's card only.",
+    // Slice 9.7: worker Lira reads it for the worker asking, from their own session.
+    read: (ctx) => readMyPayEstimate(ctx),
+    agent: true,
+  },
+  // -------------------------------------------------------------------------
+  // Worker Lira's own-record reads (lira/worker/reads.ts, slice 9.7; docs/PHASE_9.md "What 9.7
+  // built"): the worker's own record only, from their session; never another worker's.
+  // -------------------------------------------------------------------------
+  {
+    name: "me.shifts",
+    description:
+      "A worker reads their own published shifts for up to 31 days: date, hours, post and site.",
+    kind: "read",
+    audience: "worker",
+    roles: [],
+    input: myShiftsLiraInput,
+    changes: "none",
+    action: null,
+    read: (ctx, input) => readMyShifts(ctx, myShiftsLiraInput.parse(input)),
+    agent: true,
+  },
+  {
+    name: "me.hours",
+    description:
+      "A worker reads their own days in a pay period: status, clock-in and out, worked time and flags.",
+    kind: "read",
+    audience: "worker",
+    roles: [],
+    input: myHoursLiraInput,
+    changes: "none",
+    action: null,
+    read: (ctx, input) => readMyHours(ctx, myHoursLiraInput.parse(input)),
+    agent: true,
+  },
+  {
+    name: "me.leave_balance",
+    description:
+      "A worker reads their own leave balances, the leave types they can ask for and their requests.",
+    kind: "read",
+    audience: "worker",
+    roles: [],
+    input: null,
+    changes: "none",
+    action: null,
+    read: (ctx) => readMyLeaveBalance(ctx),
+    agent: true,
+  },
+  {
+    name: "me.payslip_explain",
+    description:
+      "A worker reads one of their own released payslips with its lines and stored calculation steps.",
+    kind: "read",
+    audience: "worker",
+    roles: [],
+    input: myPayslipLiraInput,
+    changes: "none",
+    action: null,
+    read: (ctx, input) => readMyPayslipExplain(ctx, myPayslipLiraInput.parse(input)),
+    agent: true,
+  },
+  {
+    name: "me.inbox_count",
+    description: "A worker reads how many messages in their own inbox are unread.",
+    kind: "read",
+    audience: "worker",
+    roles: [],
+    input: null,
+    changes: "none",
+    action: null,
+    read: (ctx) => readMyInboxCount(ctx),
+    agent: true,
   },
   // -------------------------------------------------------------------------
   // Revenue Layer (revenue/labour-cost.ts, slice 7.0; docs/PHASE_7.md "What 7.0 built")
@@ -7050,8 +7154,10 @@ export const CAPABILITIES: readonly Capability[] = [
     input: disputeLineSchema,
     changes: "many",
     action: at("workforce/timesheet-approval-actions", "disputeTimesheetLineAction"),
-    agent: false,
-    agentNote: "A worker's own statement about their day, sent from their phone.",
+    preview: previewMyDispute,
+    // Slice 9.7: worker Lira's card for the worker's own day; the worker presses Confirm and the
+    // approver decides. Still the worker's own statement, never a decision.
+    agent: true,
   },
   // Lira's fill-and-approve card (slice L2.7, owner's answers of 3 Dec 2026): reverses the Phase 4
   // rule for this one card only. Every day is shown with before and after hours; a person confirms.
@@ -8143,8 +8249,10 @@ export const CAPABILITIES: readonly Capability[] = [
     input: requestLeaveSchema,
     changes: "one",
     action: at("people/own-leave-actions", "requestLeaveAction"),
-    agent: false,
-    agentNote: "Asking for leave is the worker's own request, made in the worker app.",
+    preview: previewMyLeaveRequest,
+    // Slice 9.7: worker Lira's card for the worker's own request; the worker presses Confirm and
+    // the line manager, then HR, decide.
+    agent: true,
   },
   {
     name: "me.cancel_leave",

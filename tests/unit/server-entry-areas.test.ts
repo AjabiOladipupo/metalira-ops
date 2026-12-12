@@ -207,6 +207,10 @@ const AREA_NULL_SPECS: Record<
   "src/server/lira/supervisor/specs.ts makeAskSupervisorLiraSpec": "worker app",
   // Slice 9.6: a worker's own Lira choices (the notice, their own switch).
   "src/server/lira/worker/choices.ts recordWorkerLiraChoiceSpec": "worker app",
+  // Slice 9.7: worker Lira's question and its two cards (the worker's own leave and day).
+  "src/server/lira/worker/specs.ts makeAskWorkerLiraSpec": "worker app",
+  "src/server/capabilities/worker-card-previews.ts liraRequestLeaveSpec": "worker app",
+  "src/server/capabilities/worker-card-previews.ts liraDisputeDaySpec": "worker app",
   "src/server/workforce/crew.ts recordCrewPunchSpec": "worker app",
   // Asking Lira writes nothing; its reads and cards check their own areas.
   "src/server/lira/specs.ts makeAskLiraSpec": "lira ask",

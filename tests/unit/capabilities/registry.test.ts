@@ -18,6 +18,7 @@ import {
   LIRA_SUPERVISOR_DECISION_CARDS,
 } from "@/server/lira/supervisor/names";
 import { isSupervisorCardCapability } from "@/server/lira/supervisor/tools";
+import { LIRA_WORKER_CAPABILITIES } from "@/server/lira/worker/names";
 
 import { sourceFiles } from "../helpers/source-files";
 
@@ -139,8 +140,11 @@ describe("capability registry", () => {
       if (c.audience === "public") expect(c.agent, c.name).toBe(false);
       // Slice L2.21: a worker-app capability is the agent's only when a crew supervisor's Lira
       // names it (LIRA_SUPERVISOR_CAPABILITIES, pinned below).
+      // Slice 9.7: or a worker's own Lira names it (LIRA_WORKER_CAPABILITIES, pinned below).
       if (c.audience === "worker") {
-        expect(c.agent, c.name).toBe(LIRA_SUPERVISOR_CAPABILITIES.has(c.name));
+        expect(c.agent, c.name).toBe(
+          LIRA_SUPERVISOR_CAPABILITIES.has(c.name) || LIRA_WORKER_CAPABILITIES.has(c.name),
+        );
       }
       if (/reveal|^auth\.|^account\./.test(c.name)) expect(c.agent, c.name).toBe(false);
       // Slice L2.21 S.2 and role parity HR: the only decisions Lira may ever offer are the named
@@ -166,6 +170,24 @@ describe("capability registry", () => {
     ]);
     for (const name of LIRA_SUPERVISOR_CAPABILITIES) {
       expect(findCapability(name)?.audience, name).toBe("worker");
+    }
+    // Slice 9.7: a worker's own reads and their two requests; never money, never a decision.
+    expect([...LIRA_WORKER_CAPABILITIES].sort()).toEqual([
+      "me.hours",
+      "me.inbox_count",
+      "me.leave_balance",
+      "me.pay_estimate",
+      "me.payslip_explain",
+      "me.request_leave",
+      "me.shifts",
+      "timesheets.dispute",
+    ]);
+    for (const name of LIRA_WORKER_CAPABILITIES) {
+      const c = findCapability(name);
+      expect(c?.audience, name).toBe("worker");
+      expect(c?.kind, name).not.toBe("money");
+      expect(LIRA_SUPERVISOR_CAPABILITIES.has(name), name).toBe(false);
+      expect(LIRA_DECISION_CARDS.has(name), name).toBe(false);
     }
     expect([...LIRA_DECISION_CARDS].sort()).toEqual([
       "crew_team.approve_days",

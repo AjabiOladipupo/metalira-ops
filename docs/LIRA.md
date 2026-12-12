@@ -2189,7 +2189,7 @@ a day for each employed worker.
   - `/m/help` gains the Ask box, with entry points on `/m/payslips` ("Explain this payslip"), `/m/leave` ("How many days do I have?"), `/m/hours` and `/m/shifts`.
   - Text only, short answers, works at 390px on low-end Android.
   - Offline shows "Lira needs a connection"; questions are never queued.
-- **Slices.**
+- **Slices** (as planned; built as Phase 9 slices 9.6 and 9.7, docs/PHASE_9.md "What 9.6 built" and "What 9.7 built").
   - W.1 consent, settings, caps (3 days).
   - W.2 worker tools, cards and screens (4 days).
   - W.3 review with the lawyer's answers (2 days). The answers arrived on 4 Dec 2026; W.1 and W.2 are to be re-planned around them (above) before either is built.
@@ -2224,7 +2224,7 @@ The "Pay so far this cycle" card on the worker app's Pay page (`/m/payslips`), f
 
 **Offline.** Pay pages are never cached on the phone (`src/lib/offline/sw-routes.ts`), so nothing is stored. The card shows when it was worked out; offline it says "No network. This is the figure from 14:05.", and Refresh says "Needs a connection." Opening the page with no network shows the app's offline page, as every signed-in screen does.
 
-**`me.pay_estimate`.** Registered as a worker-audience read (`agent: false`, with the note that stage W turns it on), returning the card's figures as kobo strings beside formatted naira. No Lira toolbox offers it: the supervisor toolbox takes only names in `LIRA_SUPERVISOR_READS`, and the registry test pins worker-audience agent capabilities.
+**`me.pay_estimate`.** (Slice 9.7: now `agent: true`, one of worker Lira's reads.) Registered as a worker-audience read (`agent: false`, with the note that stage W turns it on), returning the card's figures as kobo strings beside formatted naira. No Lira toolbox offers it: the supervisor toolbox takes only names in `LIRA_SUPERVISOR_READS`, and the registry test pins worker-audience agent capabilities.
 
 **Privacy notice: wording from the employment lawyer (4 Dec 2026).** The worker app notice ("Before you start", at the invite and shown again below) and Settings > Company > Lira carry the lawyer's cross-border line, then the list of what is never sent:
 

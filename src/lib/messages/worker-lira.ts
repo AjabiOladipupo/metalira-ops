@@ -43,4 +43,39 @@ export const workerLiraMessages = {
   usage: (today: number, month: number) =>
     `Asked today: ${today} of 5 · this month: ${month} of 30`,
   notAvailable: "Lira isn't available for your company.",
+  // Slice 9.7: the Ask box on Help and its entries on Pay, Leave, Hours and Shifts.
+  ask: "Ask Lira",
+  askTitle: "Ask Lira",
+  askDescription: "About your own shifts, hours, leave and pay. Lira can't see anyone else's.",
+  placeholder: "Ask about your shifts, hours, leave or pay…",
+  send: "Ask",
+  looking: "Lira is looking…",
+  tryThese: "Try one of these:",
+  offline: "Lira needs a connection.",
+  offlineLine: "Your screens still work offline. Ask again when you are back online.",
+  askFailed: "Lira couldn't answer just now. Try again in a minute.",
+  notConnected: "Lira isn't connected yet. Every screen works as usual.",
+  readFirst: "Read the Lira notice first, on Me, then Lira.",
+  readFirstLink: "Open Me, then Lira",
+  switchedOff: "You switched Lira off. Switch it on again on Me, then Lira.",
+  examples: {
+    help: ["When is my next shift?", "How many leave days do I have?", "Explain my last payslip"],
+    pay: ["Explain my last payslip", "How much have I earned so far this cycle?"],
+    leave: ["How many leave days do I have?", "Is my leave request decided?"],
+    hours: ["Are any of my days waiting for approval?", "How much overtime do I have this period?"],
+    shifts: ["When is my next shift?", "Where am I working this week?"],
+  },
+  entryLine: {
+    help: "About your own record",
+    pay: "Explain your payslip or pay so far",
+    leave: "Your leave days and requests",
+    hours: "Your days this pay period",
+    shifts: "Your next shifts",
+  },
 } as const;
+
+export type WorkerLiraTopic = keyof typeof workerLiraMessages.examples;
+
+export function isWorkerLiraTopic(value: unknown): value is WorkerLiraTopic {
+  return typeof value === "string" && Object.hasOwn(workerLiraMessages.examples, value);
+}

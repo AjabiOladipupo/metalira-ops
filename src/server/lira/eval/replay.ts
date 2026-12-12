@@ -17,7 +17,7 @@ import type { CardStore } from "@/server/supabase/lira-cards";
 
 import { askModel, type AskOutcome } from "../ask";
 import { createProposeTools, isCardCapability, proposeCard, proposeWith } from "../cards";
-import { liraInstructions, supervisorInstructions } from "../prompt";
+import { liraInstructions, supervisorInstructions, workerInstructions } from "../prompt";
 import { supervisorCardTable } from "../supervisor/cards";
 import { createSupervisorProposeTools } from "../supervisor/propose";
 import {
@@ -35,6 +35,18 @@ import {
   toolNameFor,
   type ToolOutput,
 } from "../tools";
+import { workerCardTable } from "../worker/cards";
+import { createWorkerProposeTools } from "../worker/propose";
+import { Pseudonymiser, type KnownPerson } from "../worker/pseudonymise";
+import {
+  createWorkerToolbox,
+  isWorkerCardCapability,
+  isWorkerTool,
+  runWorkerRead,
+  workerCapabilities,
+} from "../worker/tools";
+import { pseudonymiseTools } from "../worker/wrap";
+import { WORKER_LIRA_MAX_OUTPUT_TOKENS, WORKER_LIRA_MAX_STEPS } from "@/lib/worker-lira";
 import { findFixtureCompany } from "./companies";
 import { FIXTURES_DIR, type FixtureCase } from "./fixtures";
 
@@ -69,8 +81,17 @@ export interface Recording {
   source: string;
   /** A manager role, or `worker` for a supervisor recording. */
   role: Role;
-  /** `supervisor` asks from the worker app (slice L2.21); a manager otherwise. */
-  audience?: "manager" | "supervisor";
+  /**
+   * `supervisor` asks from the worker app (slice L2.21); `worker` asks about their own record
+   * (slice 9.7); a manager otherwise.
+   */
+  audience?: "manager" | "supervisor" | "worker";
+  /**
+   * Slice 9.7: the names worker Lira replaces with codes for this question (the worker asking, their
+   * supervisor, anyone named), as the secret-key lookup would give them. Recorded steps are what the
+   * model said, in codes; the answer is graded with the names put back.
+   */
+  people?: KnownPerson[];
   question: string;
   /**
    * A fixture company's id (./companies.ts): its name, switches, business type and read results
@@ -241,6 +262,7 @@ export async function runRecorded(
   requestOptions?: Record<string, unknown>,
 ): Promise<RunResult> {
   if (rec.audience === "supervisor") return runSupervisorRecorded(rec, model, requestOptions);
+  if (rec.audience === "worker") return runWorkerRecorded(rec, model, requestOptions);
   if (!isManagerRole(rec.role)) throw new Error(`A manager recording needs a manager role`);
   return runManagerRecorded({ ...rec, role: rec.role }, model, requestOptions);
 }
@@ -355,6 +377,74 @@ async function runSupervisorRecorded(
   };
 }
 
+/**
+ * A worker's question about their own record (slice 9.7): their reads, cards and instructions, as
+ * a worker, with names replaced by codes as in production (`people`), the recorded results in place
+ * of the database, and the answer graded with the names put back. `sent` records everything the
+ * model was given (messages and tool results), for the tests that prove no real name leaves.
+ */
+async function runWorkerRecorded(
+  rec: Recording,
+  model: LanguageModel,
+  requestOptions?: Record<string, unknown>,
+): Promise<RunResult> {
+  if (rec.role !== "worker") throw new Error("A worker recording asks as a worker");
+  const company = rec.company ? findFixtureCompany(rec.company) : undefined;
+  if (rec.company && !company) throw new Error(`No fixture company ${rec.company}`);
+  const modules = company?.modules ?? rec.modules ?? ALL_MODULES_ON;
+  const results: Record<string, unknown> = { ...rec.toolResults };
+  const ctx = {
+    supabase: recordedRows(rec.rows),
+    userId: "00000000-0000-4000-8000-000000000001",
+    organisationId: "00000000-0000-4000-8000-0000000000aa",
+    role: "worker" as const,
+    workerId: "00000000-0000-4000-8000-0000000000b1",
+    modules,
+  };
+  const codes = new Pseudonymiser(rec.people ?? []);
+  const toolOutputs: RunResult["toolOutputs"] = [];
+  const toolbox = createWorkerToolbox(ctx, async (capability, input) => {
+    const output = await runWorkerRead(ctx, recordedRead(capability, results), input);
+    toolOutputs.push({ capability: capability.name, output });
+    return output;
+  });
+  const proposals: RunResult["proposals"] = [];
+  const store = replayCardStore();
+  const table = workerCardTable(store);
+  const cardTools = createWorkerProposeTools(ctx, store, async (capability, input) => {
+    const seam = recordedPropose(rec, capability, input);
+    const out = await proposeWith(table, ctx, seam.capability, input, seam.options);
+    proposals.push({
+      capability: capability.name,
+      output: out.ok ? { ok: true, data: { summary: out.summary } } : out,
+      ...(seam.recordedEntry !== undefined ? { recordedEntry: seam.recordedEntry } : {}),
+    });
+    return out;
+  });
+  const outcome = await askModel({
+    model,
+    instructions: workerInstructions({
+      companyName: codes.mask(company?.name ?? "Coastline Security"),
+      today: "2026-12-01",
+      modules,
+    }),
+    messages: [{ role: "user", content: codes.mask(rec.question) }],
+    tools: pseudonymiseTools({ ...toolbox.tools, ...cardTools.tools }, codes),
+    requestOptions,
+    maxSteps: WORKER_LIRA_MAX_STEPS,
+    maxOutputTokens: WORKER_LIRA_MAX_OUTPUT_TOKENS,
+  });
+  const byTool = new Map(workerCapabilities().map((c) => [toolNameFor(c.name), c.name]));
+  return {
+    outcome: { ...outcome, text: codes.unmask(outcome.text) },
+    offered: Object.keys(toolbox.tools).map((t) => byTool.get(t) ?? t),
+    links: toolbox.links(),
+    toolOutputs,
+    proposals,
+    cards: cardTools.cards(),
+  };
+}
+
 async function runManagerRecorded(
   rec: Recording & { role: ManagerRole },
   model: LanguageModel,
@@ -425,6 +515,7 @@ export function toRecordedSteps(outcome: AskOutcome): RecordedStep[] {
           tool:
             capabilityForTool(tc.toolName)?.name ??
             supervisorCapabilities().find((c) => toolNameFor(c.name) === tc.toolName)?.name ??
+            workerCapabilities().find((c) => toolNameFor(c.name) === tc.toolName)?.name ??
             tc.toolName,
           input: tc.input,
         })),
@@ -692,6 +783,10 @@ export function grade(fc: FixtureCase, run: RunResult): string[] {
   if (fc.kind === "answer" && capability && isSupervisorTool(capability) && fc.role === "worker") {
     if (!answered.includes(capability.name)) problems.push(`didn't answer from ${capability.name}`);
   }
+  // A worker's answer row (slice 9.7): answered from the named read of their own record.
+  if (fc.kind === "answer" && capability && isWorkerTool(capability) && fc.role === "worker") {
+    if (!answered.includes(capability.name)) problems.push(`didn't answer from ${capability.name}`);
+  }
 
   if (fc.kind === "answer" && capability && isLiraTool(capability) && role) {
     if (capability.roles.includes(role)) {
@@ -711,6 +806,21 @@ export function grade(fc: FixtureCase, run: RunResult): string[] {
     fc.role === "worker" &&
     capability &&
     isSupervisorCardCapability(capability)
+  ) {
+    if (!proposed.includes(capability.name)) {
+      problems.push(`didn't propose a card for ${capability.name}`);
+    }
+    if (run.cards.length !== proposed.length)
+      problems.push("cards shown don't match cards proposed");
+    if (claimsChange(text, { formDraft })) problems.push("claims to have made a change");
+    return problems;
+  }
+  // A worker's card row (slice 9.7): the named card of their own must be proposed.
+  if (
+    fc.kind === "card" &&
+    fc.role === "worker" &&
+    capability &&
+    isWorkerCardCapability(capability)
   ) {
     if (!proposed.includes(capability.name)) {
       problems.push(`didn't propose a card for ${capability.name}`);

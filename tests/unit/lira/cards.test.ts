@@ -1621,6 +1621,9 @@ describe("the card store", () => {
       "lira_card_take",
       "lira_supervisor_card_issue",
       "lira_supervisor_card_take",
+      // Slice 9.7: a worker's own cards have their own issue and take.
+      "lira_worker_card_issue",
+      "lira_worker_card_take",
     ]);
   });
 
