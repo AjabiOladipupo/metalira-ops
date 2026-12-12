@@ -504,7 +504,13 @@ describe("the drill scripts", () => {
       expect(text, file).not.toMatch(/--dbname=\$env:/);
     }
     const setVars = read("0-set-variables.ps1");
-    expect(setVars).toContain(".Replace(':[YOUR-PASSWORD]@', '@')");
+    // The stored string is scheme + user + host only: whatever sat between ':' and '@'
+    // (a placeholder or a pasted real password) is never kept.
+    expect(setVars).toContain('$url = "$scheme$user@$rest"');
+    expect(setVars).toContain("[Environment]::SetEnvironmentVariable($Name, $url, 'Process')");
+    expect(setVars).not.toMatch(/SetEnvironmentVariable\(\$Name, \$template/);
+    // The Direct connection (IPv6) is refused with a pointer to the Session pooler.
+    expect(setVars).toContain("^db\\.[a-z0-9]+\\.supabase\\.co");
     expect(setVars).toContain(
       "[Environment]::SetEnvironmentVariable($PasswordName, $password, 'Process')",
     );
