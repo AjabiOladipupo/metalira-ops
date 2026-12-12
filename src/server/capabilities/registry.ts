@@ -2337,7 +2337,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "bank_verification.submit",
     description:
-      "Sends the business's documents to verify the company's bank account; the bank's name for the account is checked and compared.",
+      "Sends the business's documents to verify the company's bank account; the bank's name is checked.",
     kind: "write",
     audience: "manager",
     ...fromSpec(submitVerificationSpec),
@@ -2372,7 +2372,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "bank_verification.confirm_solo",
     description:
-      "The company's only possible approver confirms their own documents alone after signing in again; 7-day hold and a cancel link by email.",
+      "The only possible approver confirms their own documents alone, signed in again; 7-day hold, emailed cancel link.",
     kind: "write",
     audience: "manager",
     ...fromSpec(confirmSoloVerificationSpec),

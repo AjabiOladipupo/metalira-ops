@@ -638,7 +638,7 @@ revoke all on function private.bank_account_verification(uuid, uuid, timestamptz
 
 -- For invoices (the server, secret key only): whether the account was verified at p_at (the
 -- moment the invoice's posting read it, public.invoice_document_bank_at). No row when it wasn't.
-create function public.bank_verification_as_of(
+create function private.bank_verification_as_of(
   p_organisation_id uuid,
   p_account_id uuid,
   p_at timestamptz
@@ -666,6 +666,30 @@ begin
   from private.bank_account_verification(p_organisation_id, p_account_id, p_at) b
   where b.status = 'verified';
 end;
+$$;
+
+revoke all on function private.bank_verification_as_of(uuid, uuid, timestamptz) from public, anon, authenticated;
+grant execute on function private.bank_verification_as_of(uuid, uuid, timestamptz) to service_role;
+
+create function public.bank_verification_as_of(
+  p_organisation_id uuid,
+  p_account_id uuid,
+  p_at timestamptz
+)
+returns table (
+  verification_id uuid,
+  verified_at timestamptz,
+  business_type text,
+  lookup_status text,
+  lookup_source text,
+  document_match text
+)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select * from private.bank_verification_as_of(p_organisation_id, p_account_id, p_at)
 $$;
 
 revoke all on function public.bank_verification_as_of(uuid, uuid, timestamptz) from public, anon, authenticated;
@@ -1313,7 +1337,7 @@ alter table public.memberships enable always trigger memberships_bank_verificati
 
 -- Solo approvals whose email with the cancel link hasn't gone, while at least 24 hours of the hold
 -- are left (FP.3's re-review L-2). The secret key only.
-create function public.bank_verification_solo_notices_due()
+create function private.bank_verification_solo_notices_due()
 returns table (
   decision_id uuid,
   organisation_id uuid,
@@ -1349,12 +1373,34 @@ begin
 end;
 $$;
 
+revoke all on function private.bank_verification_solo_notices_due() from public, anon, authenticated;
+grant execute on function private.bank_verification_solo_notices_due() to service_role;
+
+create function public.bank_verification_solo_notices_due()
+returns table (
+  decision_id uuid,
+  organisation_id uuid,
+  verification_id uuid,
+  hold_ends_at timestamptz,
+  decided_by uuid,
+  bank_name text,
+  account_last4 text,
+  organisation_name text
+)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select * from private.bank_verification_solo_notices_due()
+$$;
+
 revoke all on function public.bank_verification_solo_notices_due() from public, anon, authenticated;
 grant execute on function public.bank_verification_solo_notices_due() to service_role;
 
 -- Records that a solo approval's email went: once, while it is still the latest decision, on
 -- hold, with at least 24 hours left. False otherwise.
-create function public.mark_bank_verification_solo_notified(p_decision_id uuid)
+create function private.mark_bank_verification_solo_notified(p_decision_id uuid)
 returns boolean
 language plpgsql
 volatile
@@ -1379,12 +1425,25 @@ begin
 end;
 $$;
 
+revoke all on function private.mark_bank_verification_solo_notified(uuid) from public, anon, authenticated;
+grant execute on function private.mark_bank_verification_solo_notified(uuid) to service_role;
+
+create function public.mark_bank_verification_solo_notified(p_decision_id uuid)
+returns boolean
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  select private.mark_bank_verification_solo_notified(p_decision_id)
+$$;
+
 revoke all on function public.mark_bank_verification_solo_notified(uuid) from public, anon, authenticated;
 grant execute on function public.mark_bank_verification_solo_notified(uuid) to service_role;
 
 -- Holds ending in the next 36 hours whose reminder hasn't gone (the daily job: one run always
 -- falls between 36 and 12 hours before the end, as FP.3).
-create function public.bank_verification_solo_reminders_due()
+create function private.bank_verification_solo_reminders_due()
 returns table (
   decision_id uuid,
   organisation_id uuid,
@@ -1420,10 +1479,31 @@ begin
 end;
 $$;
 
+revoke all on function private.bank_verification_solo_reminders_due() from public, anon, authenticated;
+grant execute on function private.bank_verification_solo_reminders_due() to service_role;
+
+create function public.bank_verification_solo_reminders_due()
+returns table (
+  decision_id uuid,
+  organisation_id uuid,
+  verification_id uuid,
+  hold_ends_at timestamptz,
+  bank_name text,
+  account_last4 text,
+  organisation_name text
+)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select * from private.bank_verification_solo_reminders_due()
+$$;
+
 revoke all on function public.bank_verification_solo_reminders_due() from public, anon, authenticated;
 grant execute on function public.bank_verification_solo_reminders_due() to service_role;
 
-create function public.mark_bank_verification_solo_reminded(p_decision_id uuid)
+create function private.mark_bank_verification_solo_reminded(p_decision_id uuid)
 returns boolean
 language plpgsql
 volatile
@@ -1447,6 +1527,19 @@ begin
   get diagnostics v_n = row_count;
   return v_n = 1;
 end;
+$$;
+
+revoke all on function private.mark_bank_verification_solo_reminded(uuid) from public, anon, authenticated;
+grant execute on function private.mark_bank_verification_solo_reminded(uuid) to service_role;
+
+create function public.mark_bank_verification_solo_reminded(p_decision_id uuid)
+returns boolean
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  select private.mark_bank_verification_solo_reminded(p_decision_id)
 $$;
 
 revoke all on function public.mark_bank_verification_solo_reminded(uuid) from public, anon, authenticated;
@@ -1493,7 +1586,7 @@ $$;
 -- Records the link for one owner of a solo verification on hold, or returns the one already
 -- recorded (the server derives the secret from the id). FP.3's lookup and cancel functions never
 -- act on these: their account and hold never match a verification's.
-create function public.issue_bank_verification_cancel_token(
+create function private.issue_bank_verification_cancel_token(
   p_decision_id uuid,
   p_user_id uuid,
   p_token_id uuid,
@@ -1541,12 +1634,30 @@ begin
 end;
 $$;
 
+revoke all on function private.issue_bank_verification_cancel_token(uuid, uuid, uuid, bytea) from public, anon, authenticated;
+grant execute on function private.issue_bank_verification_cancel_token(uuid, uuid, uuid, bytea) to service_role;
+
+create function public.issue_bank_verification_cancel_token(
+  p_decision_id uuid,
+  p_user_id uuid,
+  p_token_id uuid,
+  p_token_hash bytea
+)
+returns uuid
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  select private.issue_bank_verification_cancel_token(p_decision_id, p_user_id, p_token_id, p_token_hash)
+$$;
+
 revoke all on function public.issue_bank_verification_cancel_token(uuid, uuid, uuid, bytea) from public, anon, authenticated;
 grant execute on function public.issue_bank_verification_cancel_token(uuid, uuid, uuid, bytea) to service_role;
 
 -- What the cancel page shows, once the server has checked the hash. No row for an unknown id or
 -- an FP.3 link.
-create function public.bank_verification_cancel_token_lookup(p_token_id uuid)
+create function private.bank_verification_cancel_token_lookup(p_token_id uuid)
 returns table (
   token_hash bytea,
   expires_at timestamptz,
@@ -1581,13 +1692,36 @@ begin
 end;
 $$;
 
+revoke all on function private.bank_verification_cancel_token_lookup(uuid) from public, anon, authenticated;
+grant execute on function private.bank_verification_cancel_token_lookup(uuid) to service_role;
+
+create function public.bank_verification_cancel_token_lookup(p_token_id uuid)
+returns table (
+  token_hash bytea,
+  expires_at timestamptz,
+  used_at timestamptz,
+  decision_id uuid,
+  on_hold boolean,
+  hold_ends_at timestamptz,
+  bank_name text,
+  account_last4 text,
+  organisation_name text
+)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select * from private.bank_verification_cancel_token_lookup(p_token_id)
+$$;
+
 revoke all on function public.bank_verification_cancel_token_lookup(uuid) from public, anon, authenticated;
 grant execute on function public.bank_verification_cancel_token_lookup(uuid) to service_role;
 
 -- Uses a cancel link: checks the hash again, marks the link used, cancels the solo approval and
 -- ends every session of the owner it was sent to, and makes them choose a new password, in one
 -- transaction (as FP.3). The used link closes every solo path for 30 days.
-create function public.cancel_bank_verification_by_token(p_token_id uuid, p_token_hash bytea)
+create function private.cancel_bank_verification_by_token(p_token_id uuid, p_token_hash bytea)
 returns uuid
 language plpgsql
 volatile
@@ -1636,6 +1770,19 @@ begin
 end;
 $$;
 
+revoke all on function private.cancel_bank_verification_by_token(uuid, bytea) from public, anon, authenticated;
+grant execute on function private.cancel_bank_verification_by_token(uuid, bytea) to service_role;
+
+create function public.cancel_bank_verification_by_token(p_token_id uuid, p_token_hash bytea)
+returns uuid
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  select private.cancel_bank_verification_by_token(p_token_id, p_token_hash)
+$$;
+
 revoke all on function public.cancel_bank_verification_by_token(uuid, bytea) from public, anon, authenticated;
 grant execute on function public.cancel_bank_verification_by_token(uuid, bytea) to service_role;
 
@@ -1645,7 +1792,7 @@ grant execute on function public.cancel_bank_verification_by_token(uuid, bytea) 
 
 -- Uploads that never became a file: objects in `bank-verification` at least p_older_than_minutes
 -- old that no bank_verification_files row names (the daily /api/cron/contract-documents job).
-create function public.orphan_bank_verification_objects(
+create function private.orphan_bank_verification_objects(
   p_older_than_minutes integer default 1440,
   p_limit integer default 500
 )
@@ -1676,11 +1823,27 @@ begin
 end;
 $$;
 
+revoke all on function private.orphan_bank_verification_objects(integer, integer) from public, anon, authenticated;
+grant execute on function private.orphan_bank_verification_objects(integer, integer) to service_role;
+
+create function public.orphan_bank_verification_objects(
+  p_older_than_minutes integer default 1440,
+  p_limit integer default 500
+)
+returns setof text
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select * from private.orphan_bank_verification_objects(p_older_than_minutes, p_limit)
+$$;
+
 revoke all on function public.orphan_bank_verification_objects(integer, integer) from public, anon, authenticated;
 grant execute on function public.orphan_bank_verification_objects(integer, integer) to service_role;
 
 -- Forgets started uploads more than a day old. Returns how many went.
-create function public.prune_bank_verification_uploads(p_older_than_minutes integer default 1500)
+create function private.prune_bank_verification_uploads(p_older_than_minutes integer default 1500)
 returns integer
 language plpgsql
 volatile
@@ -1703,5 +1866,19 @@ begin
 end;
 $$;
 
+revoke all on function private.prune_bank_verification_uploads(integer) from public, anon, authenticated;
+grant execute on function private.prune_bank_verification_uploads(integer) to service_role;
+
+create function public.prune_bank_verification_uploads(p_older_than_minutes integer default 1500)
+returns integer
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  select private.prune_bank_verification_uploads(p_older_than_minutes)
+$$;
+
 revoke all on function public.prune_bank_verification_uploads(integer) from public, anon, authenticated;
 grant execute on function public.prune_bank_verification_uploads(integer) to service_role;
+
