@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
+import { bankTrustFromStored } from "@/lib/bank-verification";
 import { last4Matches } from "@/lib/company-bank";
 import { invoiceFileName, type InvoiceDocumentInput } from "@/lib/billing/invoice-document";
 import { lagosToday } from "@/lib/dates";
@@ -102,6 +103,11 @@ const postedRow = z.object({
   // FP.5: a deposit invoice and its date of payment.
   kind: z.enum(["regular", "deposit"]),
   deposit_paid_on: z.string().nullable(),
+  // Slice 9.5 (review fix M5): what the invoice prints about the account, stored at posting.
+  bank_trust: z.enum(["verified", "unverified", "withheld"]).nullish(),
+  bank_verified_at: z.string().nullish(),
+  bank_trust_business_type: z.enum(["registered", "unregistered"]).nullish(),
+  bank_name_checked: z.boolean().nullish(),
 });
 
 /** A line's kobo: only a deposit deduction is negative (FP.5). */
@@ -169,7 +175,7 @@ export async function loadPostedInvoice(
     admin
       .from("invoices")
       .select(
-        "id, lifecycle, number, client_id, period_from, period_to, issue_date, due_date, terms_days, organisation_bank_account_id, vat_treatment, vat_rate_bps, vat_reference, vat_off_basis, vat_off_note, small_business_footer, client_deducts_wht, client_withholds_vat, subtotal_kobo::text, vat_kobo::text, total_kobo::text, expected_wht_kobo::text, expected_vat_withheld_kobo::text, supplier_legal_name, supplier_trading_name, supplier_rc_number, supplier_tin, supplier_address, client_legal_name, client_address, client_tin, contract_reference, contract_name, kind, deposit_paid_on",
+        "id, lifecycle, number, client_id, period_from, period_to, issue_date, due_date, terms_days, organisation_bank_account_id, vat_treatment, vat_rate_bps, vat_reference, vat_off_basis, vat_off_note, small_business_footer, client_deducts_wht, client_withholds_vat, subtotal_kobo::text, vat_kobo::text, total_kobo::text, expected_wht_kobo::text, expected_vat_withheld_kobo::text, supplier_legal_name, supplier_trading_name, supplier_rc_number, supplier_tin, supplier_address, client_legal_name, client_address, client_tin, contract_reference, contract_name, kind, deposit_paid_on, bank_trust, bank_verified_at, bank_trust_business_type, bank_name_checked",
       )
       .eq("organisation_id", organisationId)
       .eq("id", invoiceId)
@@ -253,6 +259,13 @@ export async function loadPostedInvoice(
       vatOffBasis: r.vat_off_basis,
       vatOffNote: r.vat_off_note,
       smallBusinessFooter: r.small_business_footer,
+      // Slice 9.5 (review fix M5): only what posting stored, never worked out again (rule 5).
+      bankTrust: bankTrustFromStored({
+        bank_trust: r.bank_trust ?? null,
+        bank_verified_at: r.bank_verified_at ?? null,
+        bank_trust_business_type: r.bank_trust_business_type ?? null,
+        bank_name_checked: r.bank_name_checked ?? null,
+      }),
       subtotalKobo: r.subtotal_kobo,
       vatKobo: r.vat_kobo,
       totalKobo: r.total_kobo,

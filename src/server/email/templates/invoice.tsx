@@ -39,6 +39,13 @@ export interface InvoiceEmailProps {
   accountName: string;
   /** The full account number (the email's purpose; never logged). */
   accountNumber: string;
+  /**
+   * Slice 9.5: the line on what was checked about the account, word for word as the PDF prints
+   * it. Left out: the old "Metalira Ops doesn't check bank details" line.
+   */
+  bankTrustLine?: string;
+  /** Slice 9.5: the account isn't verified and verification is required: no account printed. */
+  bankWithheld?: boolean;
 }
 
 export function invoiceEmailSubject(companyName: string | null, number: string, amount: string) {
@@ -99,13 +106,17 @@ export function InvoiceEmail(props: InvoiceEmailProps) {
         <Text style={label}>When</Text>
         <Text style={value}>{props.dueLine}</Text>
         <Text style={label}>Pay by bank transfer</Text>
-        <Text style={value}>
-          {props.bankName}
-          <br />
-          {props.accountName}
-          <br />
-          <strong>{props.accountNumber}</strong>
-        </Text>
+        {props.bankWithheld ? (
+          <Text style={value}>{props.bankTrustLine}</Text>
+        ) : (
+          <Text style={value}>
+            {props.bankName}
+            <br />
+            {props.accountName}
+            <br />
+            <strong>{props.accountNumber}</strong>
+          </Text>
+        )}
         <Text style={label}>Narration</Text>
         <Text style={{ ...value, margin: 0 }}>
           Please use <strong>{props.number}</strong> as the transfer narration.
@@ -118,10 +129,14 @@ export function InvoiceEmail(props: InvoiceEmailProps) {
         If you have already paid, thank you. Questions about this invoice go to {company}: reply to
         this email.
       </EmailText>
-      <EmailText muted>
-        Metalira Ops doesn&apos;t check bank details. If the account above isn&apos;t the one you
-        usually pay {company} into, confirm it with them by phone before paying.
-      </EmailText>
+      {props.bankWithheld ? null : props.bankTrustLine ? (
+        <EmailText muted>{props.bankTrustLine}</EmailText>
+      ) : (
+        <EmailText muted>
+          Metalira Ops doesn&apos;t check bank details. If the account above isn&apos;t the one you
+          usually pay {company} into, confirm it with them by phone before paying.
+        </EmailText>
+      )}
     </EmailLayout>
   );
 }

@@ -5,6 +5,7 @@ import { runReceiptSweep } from "@/server/payroll/receipt-sweep";
 import { runReliefProofSweep } from "@/server/payroll/relief-proof-sweep";
 import { runSetOffUploadSweep } from "@/server/payroll/set-off-sweep";
 import { runCostEvidenceSweep } from "@/server/revenue/cost-sweep";
+import { runBankVerificationSweep } from "@/server/billing/bank-verification-sweep";
 import { runCertificateUploadSweep } from "@/server/people/certificate-sweep";
 import { isCronRequest } from "@/server/people/imports/sweep";
 
@@ -85,6 +86,16 @@ export async function GET(request: Request) {
       error instanceof Error ? error.name : "unknown error",
     );
   }
+  // Slice 9.5: bank verification uploads that never became a document.
+  let verificationUploadsDeleted: number | null = null;
+  try {
+    verificationUploadsDeleted = (await runBankVerificationSweep()).deleted;
+  } catch (error) {
+    console.error(
+      "billing.verification_sweep_failed:",
+      error instanceof Error ? error.name : "unknown error",
+    );
+  }
   // Client receipts are retried by /api/cron/billing (slice 6.8 moved 6.6's step there).
   return Response.json({
     ...result,
@@ -95,5 +106,6 @@ export async function GET(request: Request) {
     certificateUploadsDeleted,
     setOffUploadsDeleted,
     costUploadsDeleted,
+    verificationUploadsDeleted,
   });
 }

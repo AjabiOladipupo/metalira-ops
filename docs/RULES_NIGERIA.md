@@ -483,6 +483,28 @@ below are answered. Nothing here is a rule yet; no retention periods are invente
 - **Incident reports that name the person asking:** the app never shows a report to the person it names (FU.1), so
   their copy leaves them out and says how many. Whether, and in what form, to give them is for HR with an adviser.
 
+## Bank account verification documents (slice 9.5, gap note 12 Dec 2026; confirm with an adviser)
+
+Owner decision 3 (docs/PHASE_9.md, 11 Dec 2026): a registered business shows its CAC documents; an unregistered
+business shows another identity document, and the name on it must be the same as the account's. The company's own
+staff check them; Metalira doesn't. Nothing below is a rule of law; no document list is invented.
+
+- **Which CAC documents count.** The app offers three kinds, worded generally on purpose: "CAC certificate of
+  registration" (required for a registered business), "CAC status report or other CAC document", and "Other
+  supporting document". Which CAC documents a company should show (for example for a limited company or for a
+  registered business name), and whether a status report must be recent, is **not recorded here**. Ask the
+  lawyer or accountant.
+- **Which identity documents count** for an unregistered business, and whose (the owner's, as the account
+  holder): **not recorded here**. Ask the lawyer.
+- **Document numbers** (RC or BN number, NIN or other ID numbers) are not asked for or stored (rule 9): the files
+  and the name typed from them only. The files are personal data of the person named; they are kept in a private
+  bucket, opened only by the company's owners, super admins, admins, ops managers and Finance, each opening
+  audited, and left out of the company's data export (slice 9.2). How long to keep them after an account is
+  replaced or the company leaves is part of the retention questions above.
+- **Personal accounts for an unregistered business:** allowed only when the identity document's name is exactly
+  the account's (the app refuses anything else). Whether a client may treat payment into such an account as
+  payment to the business is a contract matter for the company.
+
 ## Rounding
 - Compute in kobo integers. Round once, at the final value of each line, half-up. Use `allocateKobo` when splitting so parts sum to the whole.
 

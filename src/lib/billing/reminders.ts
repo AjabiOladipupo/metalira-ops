@@ -200,6 +200,18 @@ export function reminderPayLine(bank: ReminderBank, numbers: readonly string[]):
   return `please pay into ${bank.bankName} ${bank.accountNumber} (${bank.accountName}) with ${narration}.`;
 }
 
+/**
+ * Slice 9.5: the pay line when the account is withheld (not verified once verification is
+ * required): the client asks the company for the account.
+ */
+export function reminderWithheldPayLine(companyName: string, numbers: readonly string[]): string {
+  const narration =
+    numbers.length === 1
+      ? `${numbers[0]} as the narration`
+      : `each invoice's number (${numbers.join(", ")}) as the narration of its transfer`;
+  return `please contact ${companyName} for the account to pay into, and use ${narration}.`;
+}
+
 /** The email's subject: "Adebayo Facility Services: payment reminder for INV-0413". */
 export function reminderSubject(companyName: string | null, numbers: readonly string[]): string {
   const what = numbers.length === 1 ? (numbers[0] ?? "your invoice") : `${numbers.length} invoices`;

@@ -22,6 +22,10 @@ export interface ReminderEmailAccount {
   numbers: string[];
   /** "please pay into GTBank 0123454410 (…) with INV-0413 as the narration." */
   payLine: string;
+  /** Slice 9.5: what was checked about the account, as these invoices' PDFs print it. */
+  trustLine?: string;
+  /** Slice 9.5: not verified once verification is required: no account printed. */
+  withheld?: boolean;
 }
 
 export interface ReminderEmailProps {
@@ -59,6 +63,15 @@ const value: CSSProperties = {
   margin: "0 0 10px",
 };
 
+/** Slice 9.5: each account's line once (the withheld ones print inside their box). */
+function trustLines(accounts: readonly ReminderEmailAccount[]): string[] {
+  return [
+    ...new Set(
+      accounts.flatMap((a) => (a.trustLine !== undefined && !a.withheld ? [a.trustLine] : [])),
+    ),
+  ];
+}
+
 export function ReminderEmail(props: ReminderEmailProps) {
   const company = props.companyName ?? "Your supplier";
   const several = props.lines.length > 1;
@@ -80,7 +93,7 @@ export function ReminderEmail(props: ReminderEmailProps) {
           : "please pay each invoice into the account shown for it below, with its number as the narration."}
       </EmailText>
       {props.accounts.map((a) => (
-        <Section style={box} key={`${a.bankName}-${a.accountNumber}`}>
+        <Section style={box} key={`${a.bankName}-${a.accountNumber}-${a.numbers.join(",")}`}>
           {props.accounts.length > 1 ? (
             <>
               <Text style={label}>For</Text>
@@ -88,13 +101,17 @@ export function ReminderEmail(props: ReminderEmailProps) {
             </>
           ) : null}
           <Text style={label}>Pay by bank transfer</Text>
-          <Text style={value}>
-            {a.bankName}
-            <br />
-            {a.accountName}
-            <br />
-            <strong>{a.accountNumber}</strong>
-          </Text>
+          {a.withheld ? (
+            <Text style={value}>{a.trustLine}</Text>
+          ) : (
+            <Text style={value}>
+              {a.bankName}
+              <br />
+              {a.accountName}
+              <br />
+              <strong>{a.accountNumber}</strong>
+            </Text>
+          )}
           <Text style={label}>Narration</Text>
           <Text style={{ ...value, margin: 0 }}>
             {a.numbers.length === 1 ? (
@@ -113,10 +130,17 @@ export function ReminderEmail(props: ReminderEmailProps) {
           : `Reply to this email for a copy of the ${several ? "invoices" : "invoice"}.`}{" "}
         Questions go to {company}: reply to this email.
       </EmailText>
-      <EmailText muted>
-        Metalira Ops doesn&apos;t check bank details. If the account above isn&apos;t the one you
-        usually pay {company} into, confirm it with them by phone before paying.
-      </EmailText>
+      {trustLines(props.accounts).map((line) => (
+        <EmailText muted key={line}>
+          {line}
+        </EmailText>
+      ))}
+      {props.accounts.some((a) => a.trustLine !== undefined) ? null : (
+        <EmailText muted>
+          Metalira Ops doesn&apos;t check bank details. If the account above isn&apos;t the one you
+          usually pay {company} into, confirm it with them by phone before paying.
+        </EmailText>
+      )}
     </EmailLayout>
   );
 }

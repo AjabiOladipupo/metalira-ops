@@ -21,9 +21,14 @@
  *   to transfer. Any other client that is expected to deduct WHT sees "If you deduct WHT: …".
  * - "Pay by bank transfer": the company's own bank, account name and full account number (the
  *   one place it is printed in full) and "Use INV-0412 as the transfer narration".
+ * - Under it, what was checked (slice 9.5, src/lib/bank-verification.ts): "Account name checked
+ *   against <company>'s registration documents on <date>…" once the account is verified, the old
+ *   "Metalira Ops doesn't check bank details…" before; once verification is required, an
+ *   unverified account isn't printed at all ("Bank details not yet verified. Contact <company>…").
  *
  * Money stays in kobo (bigint) until formatNaira at the edge.
  */
+import { bankTrustLine, type BankTrust } from "@/lib/bank-verification";
 import { formatMinutes, formatPeriod } from "@/lib/billing/pricing";
 import {
   formatVatRate,
@@ -118,6 +123,11 @@ export interface InvoiceDocumentInput {
   clientWithholdsVat: boolean;
   bank: InvoiceBankDetails;
   /**
+   * Slice 9.5: whether the account was verified when the posting read it. Left out: unverified
+   * (the account prints with the old disclaimer), as on every invoice before 9.5.
+   */
+  bankTrust?: BankTrust;
+  /**
    * FP.5: a deposit invoice (answers 7 and 8): the date of payment when the deposit was received
    * by transfer before the invoice (the bank's value date), else null. Left out on others.
    */
@@ -162,9 +172,14 @@ export interface InvoiceDocumentView {
   whtNote: string | null;
   /** For a VAT-withholding client: the proof of VAT withheld it is asked to send (AC.1). */
   vatProofNote: string | null;
+  /** Empty when the account is withheld (slice 9.5). */
   bankName: string;
   accountName: string;
   accountNumber: string;
+  /** Slice 9.5: the account isn't printed until the company verifies it. */
+  bankWithheld: boolean;
+  /** Slice 9.5: what was checked, printed under the account (or in its place when withheld). */
+  bankTrustLine: string;
   narration: string;
   /** The amount the client transfers when it pays as invoiced (after VAT withheld and WHT). */
   amountToPayKobo: Kobo;
@@ -326,6 +341,9 @@ export function invoiceDocumentView(doc: InvoiceDocumentInput): InvoiceDocumentV
       ? "WHT not expected."
       : null;
 
+  const trust: BankTrust = doc.bankTrust ?? { kind: "unverified" };
+  const withheld = trust.kind === "withheld";
+
   const supplierIds = [
     doc.supplier.rcNumber ? `RC ${doc.supplier.rcNumber}` : null,
     doc.supplier.tin ? `TIN ${doc.supplier.tin}` : null,
@@ -361,9 +379,11 @@ export function invoiceDocumentView(doc: InvoiceDocumentInput): InvoiceDocumentV
     paymentBreakdown,
     whtNote,
     vatProofNote: vatWithheld > 0n ? vatProofRequest(doc.number, vatWithheld, money) : null,
-    bankName: doc.bank.bankName,
-    accountName: doc.bank.accountName,
-    accountNumber: formatAccountNumber(doc.bank.accountNumber),
+    bankName: withheld ? "" : doc.bank.bankName,
+    accountName: withheld ? "" : doc.bank.accountName,
+    accountNumber: withheld ? "" : formatAccountNumber(doc.bank.accountNumber),
+    bankWithheld: withheld,
+    bankTrustLine: bankTrustLine(trust, doc.supplier.tradingName ?? doc.supplier.legalName),
     narration: narrationLine(doc.number),
     amountToPayKobo,
   };

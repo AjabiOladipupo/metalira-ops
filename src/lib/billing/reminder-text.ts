@@ -4,6 +4,7 @@ import { PAYMENT_PROVIDER_WORDS } from "@/lib/payments/provider-words";
 import {
   reminderLine,
   reminderPayLine,
+  reminderWithheldPayLine,
   type ReminderBank,
   type ReminderLineInput,
 } from "./reminders";
@@ -137,7 +138,18 @@ export interface ReminderText {
   wording: string;
   invoice: ReminderLineInput;
   today: string;
-  bank: ReminderBank;
+  /**
+   * The account in full, or (slice 9.5, review fix M6) the company's name when the invoice
+   * withheld its account because it wasn't verified: then no account is given, only the line
+   * asking the client to contact the company.
+   */
+  bank: ReminderBank | { withheldFor: string };
+}
+
+/** Slice 9.5: the pay line when the invoice withheld its account. */
+export function withheldPayLine(companyName: string, number: string): string {
+  const line = reminderWithheldPayLine(companyName, [number]);
+  return `${line.charAt(0).toUpperCase()}${line.slice(1)}`;
 }
 
 /** The invoice line, as the reminder email words it. */
@@ -159,7 +171,9 @@ export function composeReminder(text: ReminderText): string {
     text.wording.trim(),
     "",
     reminderInvoiceLine(text.invoice, text.today),
-    payLine(text.bank, text.invoice.number),
+    "withheldFor" in text.bank
+      ? withheldPayLine(text.bank.withheldFor, text.invoice.number)
+      : payLine(text.bank, text.invoice.number),
   ].join("\n");
 }
 

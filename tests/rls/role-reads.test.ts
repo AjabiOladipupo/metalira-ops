@@ -31,6 +31,10 @@ const ALLOWED: Record<string, string> = {
   "private.memberships_owner_not_worker": "an owner is never a worker login",
   "private.issue_solo_bank_cancel_token": "the solo bank path is owner-only",
   "private.solo_bank_change_blocker": "the solo bank path's 'am I the owner' is owner-only",
+  "private.bank_verification_solo_blocker":
+    "9.5's solo verification path reuses FP.3's owner-only 'am I the owner' check",
+  "private.issue_bank_verification_cancel_token":
+    "9.5's cancel links go to the company's owners only, as FP.3's do",
   // The packs machinery reads the kind to set the packs, and records it.
   "private.memberships_packs": "sets packs from the kind",
   "private.memberships_record_approver_departure": "records the kind that left",

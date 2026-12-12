@@ -34,6 +34,11 @@ const SECTIONS = [
     body: "Your business bank account on invoices, with approvals and history.",
   },
   {
+    href: "/app/settings/bank-account/verification",
+    title: "Bank account verification",
+    body: "Show your business documents so invoices can say the account name was checked.",
+  },
+  {
     href: "/app/settings/subscription",
     title: "Subscription",
     body: "Your Metalira plan, active workers, invoices and paying them, and Lira questions.",
