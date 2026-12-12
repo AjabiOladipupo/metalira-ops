@@ -882,6 +882,144 @@ call to Monnify, sandbox or live (no keys; the owner's paid-service rule).
 reused) for 40 minutes; a credit note always cancels a whole invoice (no part credits); refunds are made by hand at the
 provider or by transfer; "Start my plan now" needs a plan chosen first; ₦0 invoices aren't issued.
 
+## What 9.5 built
+
+Slice 9.5 (branch `slice/9-5-bank-verification`, migration `20261212160000_bank_verification.sql`): company
+bank-details verification, owner decision 3 (11 Dec 2026). A person sends the business's documents (a registered
+business: its CAC certificate of registration and any other CAC document; an unregistered business: the account
+holder's identity document), the server asks the bank network for the account's name with the existing lookup
+(src/server/billing/bank-lookup.ts, Metalira's own provider account) and compares the names, and a **different**
+person of the company's own staff (owner, super admin, ops manager or Finance) opens the documents and approves.
+Metalira staff never see them. Invoices then say what was checked.
+
+**Database.**
+- `bank_verification_uploads` (started uploads, as 7.1's cost evidence: 20 a person a day, only the starter records
+  one, swept daily), `bank_verifications` (one submission a version per bank account row, insert-only: business
+  type, the name on the documents as typed, the company's names then, the account as it was, the lookup's answer
+  `checked`, `not_available` or `failed` with its source, and the server's comparisons `match`, `partial`,
+  `mismatch`), `bank_verification_files` (private bucket `bank-verification`, PDF, PNG or JPEG after the server's
+  magic-byte check, 1 to 5 files of 10 MB), `bank_verification_decisions` (insert-only: approved, rejected with a
+  reason, withdrawn by the sender, solo_approved with a 7-day hold, cancelled from the emailed link, reverted when a
+  second approver joins; only the server's marks of a solo hold's email and reminder are set later, once each).
+  **No document number is asked for or stored** (rule 9): the files and the typed name only.
+- A verification's status comes from its latest decision (`private.bank_verification_state`, the same rule as
+  `verificationStatus` in src/lib/bank-verification.ts; the RLS test compares them): pending, on_hold, verified,
+  lapsed, rejected, withdrawn, cancelled. One open or verified verification an account (MLBV2); a new version only
+  after a rejection, withdrawal or cancel. **A changed account starts over**: a new bank account row (FP.3's solo
+  change or the usual two-person change) has no verification, so it shows "Needs verification"; an approved
+  account still on its hold may be verified before it is in use (MLBV8 refuses a pending request).
+- Writes only through definers: `start_bank_verification_upload` (as the person), `record_bank_verification`
+  (secret key only, for the person `mutate()` verified: the lookup's answer comes from the server, never the
+  browser), `decide_bank_verification`, `withdraw_bank_verification`, `confirm_bank_verification_solo` and
+  `bank_verification_solo_status` (as the person). Never through Lira (MLBV5). Refusals MLBV1 to MLBVC (listed in
+  the migration's header), MLCR8, MLAR1, 42501.
+- RLS: owner, super admin, admin, ops manager and Finance read their company's rows (uploads: the starter only);
+  CR.4 `area_tables` rows (Settings) with restrictive read policies; truncate guards on all four tables; every
+  DELETE-firing trigger carries 9.2's bypass `WHEN (NOT private.deleting_company_row(old.organisation_id))`;
+  audit rows for every insert (`bank_verification.submitted`, `.approved`, `.rejected`, …) and the server's marks;
+  isolation registry `tests/rls/tables/zzzzzzzzzzzzzzzzzzzzzzz_bank_verification.ts`. No table has `worker_id`, so
+  no work-records-hook declaration.
+- Invoices: `bank_verification_as_of(org, account, at)` (secret key only) says whether the account was verified at
+  the moment the invoice's posting read it (`invoice_document_bank_at`).
+
+**Two people and the solo path (rule 10).** The approver is never the sender (MLBV4). Finance a super admin gave
+approves only once an owner confirmed it (MLCR8, as rule 10 says for bank changes). The solo path is FP.3's: an
+owner confirms **their own** submission alone after typing their password (a password sign-in in the last 5
+minutes, MLBVB; 5 tries in 15 minutes, FP.3's counter), only when nobody else could approve, under FP.3's other
+closures (MLBVA with the reason). It counts after 7 days, and only once every owner was emailed the cancel link with
+at least 24 hours of the hold left; a reminder goes 12 to 36 hours before. Someone who can approve joining during
+the hold sends it back to waiting for them. The cancel link lives in FP.3's own table
+(`private.solo_bank_cancel_tokens.verification_decision_id`), so using it cancels the verification, signs that owner
+out everywhere, makes them choose a new password and **closes every solo path for 30 days** (FP.3's blocker reads
+used links of that table); FP.3's own cancel never acts on a verification link. Page:
+`/bank-verification/cancel/<token>` (signed out, FP.3's limits).
+
+**Screens.** Settings > Bank account verification (`/app/settings/bank-account/verification`, linked from Settings
+and from Where clients pay, which shows the account's verification): each approved or in-use account with its
+status; "Send documents" (registered or not, the name on the documents, the documents and what each is, a note);
+each verification's names with their comparison, the bank's name or "Name check not available yet", the documents
+(each opening audited, a 60-second link), the history; Approve or Reject for an eligible person other than the
+sender (a close match needs a reason to approve); Withdraw for the sender; "Confirm on my own" with the password
+when the solo path is open, or why it isn't. A draft invoice shows a note while the account isn't verified. 390px
+and 1440px. All capabilities `bank_verification.*` are `agent: false`.
+
+**What invoices print** (src/lib/bank-verification.ts `bankTrustLine`, the PDF, the invoice email and reminders
+alike, decided at the posting moment so a posted invoice never changes, rule 5):
+- verified: "Account name checked against <company>'s registration documents on <date>[, and it matched the bank's
+  own name for the account]. Metalira Ops doesn't check the documents itself, and never holds or moves your money.
+  If this isn't the account you usually pay <company> into, confirm it with them by phone before paying." (an
+  unregistered business: "against the identity document <company> gave"; the bank clause only for a real bank
+  answer that matched);
+- not verified: the account with the old line, "Metalira Ops doesn't check bank details. If the account above
+  isn't the one you usually pay <company> into, confirm it with them by phone before paying.";
+- not verified once verification is required: no bank, name or number; "Bank details not yet verified. Contact
+  <company> for the account to pay into." Reminders list such invoices apart with that line.
+
+**Notices.** Documents sent: an email to each person who can approve (confirmed, Settings shown, never the sender,
+at most 10) inside the shared manager email caps (`claim_manager_email`, kind `bank_verification_submitted`, once a
+verification). A decision: an email to the sender (kind `bank_verification_decided`, once a decision). The solo
+cancel-link and reminder emails go to every owner, outside the caps as FP.3's (security notices), from the action
+and the daily `/api/cron/bank-detail-changes` job. Orphan uploads are swept by `/api/cron/contract-documents`.
+
+**Claude defaults under the owner's delegation, 12 Dec 2026** (the owner can change any of them).
+1. **When verification is required (the reading of "before a client invoice email shows a company's bank
+   account").** Warn first, then enforce from a date the owner sets: server-only env `BANK_VERIFICATION_REQUIRED_FROM`
+   (a date such as `2027-01-15`, Lagos). Unset (as built): every invoice keeps showing the account with the old
+   line, and the app warns (Settings, the draft invoice). From the date: an invoice **posted** for an account that
+   isn't verified shows "Bank details not yet verified. Contact <company> for the account to pay into." instead of
+   the account, in its PDF, email and reminders. **Recommended:** verify the pilot company first, tell the
+   companies, then set the date at least 30 days ahead. A date rather than an on/off flag gives notice and decides
+   each invoice by when it was posted, so nothing already sent changes and nobody is surprised.
+2. What an invoice prints is fixed at the moment its posting read the account: a later verification doesn't change
+   invoices already posted (rule 5); a credit note and a new invoice do.
+3. Senders and readers: owner, super admin, admin, ops manager, Finance (admins may already ask to change the
+   account). Approvers: owner, super admin, ops manager, Finance (owner decision 3). The ops manager needs no owner
+   confirmation (rule 10 names HR and Finance).
+4. The solo path opens only when nobody else could approve (another owner, a super admin, an ops manager or Finance),
+   with FP.3's other closures; it ignores FP.3's "no account in force" and "a solo account change in the last 30
+   days" (verifying the account just changed is the point).
+5. Names (documented in src/lib/bank-verification.ts): a registered business by the company rules already used for
+   the bank's name (case, punctuation, "&"/"and", LTD/LIMITED and the other suffixes, legal-form words set aside); an
+   identity document as two people's full names (any word order, titles set aside; a middle name on one side only or
+   one small misspelling is "close"). An unregistered business needs an exact match (owner decision 3: "must equal");
+   a registered business's close match needs the approver's reason (10 characters or more); a mismatch is refused
+   when sent. The company's own names (Settings > Company) are shown with their comparison and never block.
+6. **Without provider keys (production today, and with sandbox keys in production): "Name check not available
+   yet".** The names are compared with the account's own name (from its bank lookup when it was added) and the
+   approver decides on the documents. A test or sandbox answer never counts as the bank's (the invoice line leaves
+   the bank clause out). **Flagged for the owner.**
+7. A verified account stays verified until it is replaced: no expiry, and a later company name change doesn't undo
+   it.
+8. Limits: 20 uploads a person a day, 5 submissions a company a day, 1 to 5 documents of 10 MB.
+9. The documents are left out of the company's data export (9.2) and listed under "left out"; they open on their
+   page, each opening audited.
+10. Solo emails go outside the manager caps (security notices, as FP.3's); the submitted and decided emails inside.
+11. The CAC document kinds are worded generally; which documents count is a gap in docs/RULES_NIGERIA.md "Bank
+    account verification documents" (confirm with an adviser).
+
+**What the owner must do.**
+- Decide when verification is required and set `BANK_VERIFICATION_REQUIRED_FROM` (Vercel, server-only, Production
+  and Preview) to that date; leave it unset to keep warning only.
+- Verify the pilot company's account (an owner and a second approver, or the solo path) before setting the date.
+- Monnify **live** keys for the name check in production (sandbox keys give "Name check not available yet" there,
+  as the lookup already does).
+- Ask the lawyer or accountant which CAC and identity documents count (docs/RULES_NIGERIA.md).
+- After merge, the usual production check that `20261212160000` is in `schema_migrations` and its function bodies
+  match.
+
+**Tests.** `tests/unit/billing/bank-verification.test.tsx` (name rules, sending and approving rules, status,
+the required date, the trust lines word for word, the invoice view, the PDF text verified and withheld, the invoice
+and reminder emails), `tests/rls/bank-verification.test.ts` (roles, the server-only record, one open verification,
+refused names and documents, two people, MLCR8, reject and resend, withdraw, a changed account starting over, the
+invoice read at a moment, rows kept as written and truncate refused, the private bucket, the solo path end to end with
+the email and the hold, a password sign-in needed, closed with other approvers, an ops manager joining, the cancel
+link once and its 30-day closure, the SQL and TS status rules agreeing), the isolation registry,
+`tests/e2e/bank-verification.spec.ts` (an admin sends, an ops manager approves, 390 and 1440). Existing
+`invoice-bank`, `invoice-pdf`, `reminders`, registry and server-entry tests updated or passing. No test calls a
+provider.
+
+**Not run here:** the e2e spec (CI runs it, as 9.4's).
+
 ## Not in Phase 9
 
 POS integration, native apps (shelved), and the special-project overtime multiplier (docs/PHASE_8.md "Not in Phase 8").

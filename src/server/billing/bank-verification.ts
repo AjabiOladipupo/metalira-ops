@@ -292,7 +292,16 @@ export const submitVerificationSpec: MutationSpec<
           companyBankContext(organisationId, account.data.id),
         );
       } catch (error) {
-        if (!(error instanceof PiiDecryptError)) throw error;
+        // Unreadable (or no key here): the name check can't run; the approver decides on the
+        // documents and the account's own name. Logged by kind only.
+        console.error(
+          "billing.verification_number_unreadable:",
+          error instanceof PiiDecryptError
+            ? "decrypt"
+            : error instanceof Error
+              ? error.name
+              : "unknown",
+        );
       }
       if (number && /^\d{10}$/.test(number)) {
         lookup = await lookupAccountNameForVerification({

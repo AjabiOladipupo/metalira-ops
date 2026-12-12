@@ -99,7 +99,7 @@ test("an admin sends the documents and an ops manager approves them", async ({ b
   const form = page.getByRole("form", { name: "Send documents" });
   await form.getByLabel("Name on the documents").fill("Verify E2E Ltd");
   await form
-    .getByLabel("Documents")
+    .getByLabel("Documents", { exact: true })
     .setInputFiles({ name: "cac.pdf", mimeType: "application/pdf", buffer: PDF });
   await form.getByRole("button", { name: "Send for checking" }).click();
   await expect(page.getByTestId("verification-sent")).toContainText("Sent.", NAV);
