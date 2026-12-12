@@ -734,6 +734,89 @@ describe("the solo path (FP.3's rules)", () => {
     expect(verificationBlocker[0]!.b).toBe("cancelled_by_link");
   });
 
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  async function waitingOnLock(watch: pg.Client, text: string): Promise<boolean> {
+    for (let i = 0; i < 100; i += 1) {
+      await sleep(100);
+      const { rows } = await watch.query<{ n: number }>(
+        `select count(*)::int as n from pg_stat_activity
+         where wait_event_type = 'Lock' and query ilike $1`,
+        [`%${text}%`],
+      );
+      if (rows[0]!.n > 0) return true;
+    }
+    return false;
+  }
+
+  it("a confirm while an approver joins: refused when the joiner is first (re-review M-1)", async () => {
+    const s = await soloCompany("race-a");
+    const sent = await submit({ orgId: s.owner.orgId, accountId: s.accountId, actor: s.owner });
+    expect(sent.error).toBeNull();
+    const ops = await createTestUser("bvs-race-a-ops", "Ops person");
+    const other = await pgClient();
+    try {
+      // The ops manager's insert: the revert trigger takes the company row lock and holds it.
+      await other.query("begin");
+      await other.query(
+        `insert into public.memberships (organisation_id, user_id, role)
+         values ($1, $2, 'ops_manager'::public.membership_role)`,
+        [s.owner.orgId, ops.id],
+      );
+      const pending = confirm(s.owner, sent.data!).then((r) => r);
+      expect(await waitingOnLock(db, "confirm_bank_verification_solo")).toBe(true);
+      await other.query("commit");
+      const result = await pending;
+      expect(result.error?.code).toBe("MLBVA");
+      expect(result.error?.message).toContain("other_approver");
+    } finally {
+      await other.end();
+    }
+    expect(await sqlStatus(sent.data!)).toBe("pending");
+  });
+
+  it("a confirm while an approver joins: reverted when the confirm is first (re-review M-1)", async () => {
+    const s = await soloCompany("race-b");
+    const sent = await submit({ orgId: s.owner.orgId, accountId: s.accountId, actor: s.owner });
+    expect(sent.error).toBeNull();
+    const ops = await createTestUser("bvs-race-b-ops", "Ops person");
+    const other = await pgClient();
+    const joiner = await pgClient();
+    try {
+      // A confirm in flight: it holds the company lock (as confirm_bank_verification_solo does)
+      // and writes its solo approval, not yet committed.
+      await other.query("begin");
+      await other.query("select 1 from public.organisations where id = $1 for no key update", [
+        s.owner.orgId,
+      ]);
+      await other.query(
+        `insert into public.bank_verification_decisions
+           (organisation_id, verification_id, decision, decided_by, hold_ends_at)
+         values ($1, $2, 'solo_approved', $3, clock_timestamp() + interval '7 days')`,
+        [s.owner.orgId, sent.data!, s.owner.id],
+      );
+      // The ops manager joins meanwhile: their revert trigger waits for the company row.
+      const joining = joiner.query(
+        `insert into public.memberships (organisation_id, user_id, role)
+         values ($1, $2, 'ops_manager'::public.membership_role)`,
+        [s.owner.orgId, ops.id],
+      );
+      expect(await waitingOnLock(db, "insert into public.memberships")).toBe(true);
+      await other.query("commit");
+      await joining;
+    } finally {
+      await other.end();
+      await joiner.end();
+    }
+    // The trigger read the states after the confirm committed: the hold went back to waiting.
+    expect(await sqlStatus(sent.data!)).toBe("pending");
+    const { rows } = await db.query<{ decision: string }>(
+      "select decision from public.bank_verification_decisions where verification_id = $1 order by created_at",
+      [sent.data!],
+    );
+    expect(rows.map((r) => r.decision)).toEqual(["solo_approved", "reverted"]);
+  });
+
   async function blocker(orgId: string, userId: string): Promise<string | null> {
     const { rows } = await db.query<{ b: string | null }>(
       "select private.bank_verification_solo_blocker($1, $2) as b",

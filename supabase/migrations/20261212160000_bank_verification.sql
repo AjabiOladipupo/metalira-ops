@@ -1110,7 +1110,8 @@ $$;
 revoke all on function private.memberships_bank_verification_events() from public, anon, authenticated;
 
 create trigger memberships_bank_verification_events
-  after update or delete on public.memberships
+  -- Re-review fix L-3: only the columns that change who holds which pack in which company.
+  after update of role, packs, custom_role_id, user_id, organisation_id or delete on public.memberships
   for each row
   when (not private.deleting_company_row(old.organisation_id))
   execute function private.memberships_bank_verification_events();
@@ -1507,7 +1508,9 @@ begin
     raise exception 'Keep the note to plain words, without numbers from the documents.' using errcode = '22023';
   end if;
   -- Under the company lock FP.3's confirm takes, so a second approver joining can't race it.
-  perform 1 from public.organisations o where o.id = p_organisation_id for update;
+  -- Re-review fix L-2: FOR NO KEY UPDATE, so a membership insert's foreign-key share lock on the
+  -- company row never deadlocks with it; the revert trigger below takes the same lock.
+  perform 1 from public.organisations o where o.id = p_organisation_id for no key update;
   select * into v from private.bank_verification_for_decision(p_organisation_id, p_verification_id);
   if v.submitted_by is distinct from v_actor then
     raise exception 'The solo path confirms only your own documents.' using errcode = 'MLBV4';
@@ -1580,6 +1583,10 @@ begin
   if tg_op = 'UPDATE' and old.packs && private.bank_verification_approver_packs() then
     return null;
   end if;
+  -- Re-review fix M-1: the company lock confirm_bank_verification_solo takes, before the states
+  -- are read, so a confirm and a second approver joining at once end either with the approval
+  -- reverted (the confirm committed first) or with the confirm refused (other_approver).
+  perform 1 from public.organisations o where o.id = new.organisation_id for no key update;
   insert into public.bank_verification_decisions (organisation_id, verification_id, decision, decided_by)
   select v.organisation_id, v.id, 'reverted', null
   from public.bank_verifications v
@@ -2427,7 +2434,7 @@ revoke all on function private.invoice_bank_trust(uuid, uuid, timestamptz) from 
 
 -- post_invoice, restated from its latest definition (slice 8.5, 20261211150000, which kept FP.3's
 -- lock, clock and replaced-account lines, AC.1, AC.2, FP.5 and 7.4), every line kept, with the
--- three places marked "Slice 9.5 (review fix M5)" added.
+-- three places marked "Slice 9.5 (review fix M5)" and the one marked "re-review fix L-1" added.
 CREATE OR REPLACE FUNCTION private.post_invoice(p_organisation_id uuid, p_actor uuid, p_invoice_id uuid, p_issue_date date, p_inputs_sha256 text)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -2723,6 +2730,17 @@ begin
     and a.status in ('approved', 'active')
   order by a.status = 'active', a.id
   for share;
+  -- Slice 9.5 (re-review fix L-1): each such account's verification lock too, in id order,
+  -- before the clock is read, so a cancel by link or a decision in flight commits first and the
+  -- trust stored below is the one in force at posted_at.
+  perform pg_advisory_xact_lock(hashtextextended('bank_verification:' || x.id::text, 0))
+  from (
+    select a.id
+    from public.organisation_bank_accounts a
+    where a.organisation_id = p_organisation_id
+      and a.status in ('approved', 'active')
+    order by a.id
+  ) x;
   -- posted_at is the clock moment read after the lock above (money review L3), not now(): the
   -- PDF reads the account in force at posted_at, so it reads the one this posting checked.
   v_posted_at := clock_timestamp();

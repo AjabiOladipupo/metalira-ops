@@ -1071,6 +1071,20 @@ provider.
   `tests/unit/billing/bank-verification.test.tsx` and `tests/unit/billing/reminder-text-withheld.test.ts`; the e2e
   spec now expects the 7-day hold (everyone in it joined today).
 
+**Re-review fixes (64fc759 re-review, 12 Dec 2026: no High, 1 Medium, 3 Low; same migration).**
+- **M-1** `private.memberships_bank_verification_revert` takes the company row lock
+  (`for no key update`, as `confirm_bank_verification_solo`) right after its pack checks, before it reads the
+  verifications, so a confirm and a second approver joining at once end with the approval reverted (the confirm
+  committed first) or the confirm refused as `other_approver` (the joiner first). Two-connection tests for both
+  orders in `tests/rls/bank-verification.test.ts`.
+- **L-1** the restated `post_invoice` takes each approved or active account's `bank_verification:<account>` lock, in
+  id order, straight after its `for share` row lock and before the clock is read, so a cancel by link or a decision
+  in flight commits before the trust is stored. Every other line kept.
+- **L-2** `confirm_bank_verification_solo` and the revert trigger lock the company row `for no key update` (a
+  membership insert's foreign-key share lock never conflicts with it). FP.3's own trigger is left as it is.
+- **L-3** the membership events trigger fires only `after update of role, packs, custom_role_id, user_id,
+  organisation_id or delete`, with 9.2's bypass WHEN unchanged.
+
 ## Not in Phase 9
 
 POS integration, native apps (shelved), and the special-project overtime multiplier (docs/PHASE_8.md "Not in Phase 8").
