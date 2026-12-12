@@ -1,7 +1,8 @@
 # Subscription model (proposal, 11 Dec 2026)
 
-Status: **proposal for the owner to decide before slice 9.4 builds** (docs/PHASE_9.md, owner decision 2). Nothing here
-is built. Prices are whole naira, so every figure is an exact kobo amount. Prices below are **before VAT**; whether
+Status: **approved by the owner on 12 Dec 2026 ("go with the subscription proposal") and built in slice 9.4**
+(docs/PHASE_9.md "What 9.4 built", where the open questions 4 to 10 are settled as Claude defaults under the owner's
+delegation and the accountant's questions 1 to 3 are recorded as gaps in docs/RULES_NIGERIA.md). Prices are whole naira, so every figure is an exact kobo amount. Prices below are **before VAT**; whether
 they are shown with or without VAT is a question for the accountant (open question 1).
 
 ## 1. Recommendation

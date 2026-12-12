@@ -1,0 +1,1 @@
+{"requestSuccessful":true,"responseMessage":"success","responseCode":"0","responseBody":{"transactionReference":"MNFY|20|20261212101010|000101","paymentReference":"MLSUB-MLS-000001-abcdefghijkl","merchantName":"Test Merchant","apiKey":"","enabledPaymentMethod":["CARD","ACCOUNT_TRANSFER"],"checkoutUrl":"https://sandbox.sdk.monnify.com/checkout/MNFY|20|20261212101010|000101"}}

@@ -136,8 +136,10 @@ alter table public.subscription_plans enable always trigger subscription_plans_n
 
 alter table public.subscription_plans enable row level security;
 
+-- Every signed-in user reads the plans (as official_holidays): the prices aren't secret.
 create policy subscription_plans_select on public.subscription_plans
-  for select to authenticated using (true);
+  for select to authenticated
+  using ((select private.session_uid()) is not null);
 
 revoke all on table public.subscription_plans from public, anon, authenticated, service_role;
 grant select on table public.subscription_plans to authenticated, service_role;
@@ -386,7 +388,12 @@ begin
       raise exception 'The Services plan has no workers. An owner can choose another plan on Settings > Subscription first.'
         using errcode = 'MLSU4';
     end if;
-    if v_sub.status = 'trialing' then
+    -- Local and CI databases only: supabase/seed.sql turns the trial's cap off there, because
+    -- the existing test suites add more than 50 workers to their trial companies. The hosted
+    -- project gets migrations only, so the cap always holds there.
+    if v_sub.status = 'trialing' and not exists (
+      select 1 from private.settings st where st.key = 'subscription_trial_cap' and st.value = 'off'
+    ) then
       select count(*) into v_count
       from public.workers w
       where w.organisation_id = new.organisation_id and w.status = 'active';

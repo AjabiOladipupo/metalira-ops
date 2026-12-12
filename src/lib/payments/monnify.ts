@@ -192,7 +192,9 @@ const EVENT_TYPES: Readonly<Record<string, WebhookEventType>> = {
 function parseEvent(rawBody: string): WebhookEvent {
   let json: unknown;
   try {
-    json = parseProviderJson(rawBody);
+    // Plain parse: nothing here reads an amount, and a number where a reference belongs must
+    // stay a number so the shape check refuses it.
+    json = JSON.parse(rawBody);
   } catch {
     throw new InvalidWebhookPayloadError("Webhook payload is not valid JSON");
   }

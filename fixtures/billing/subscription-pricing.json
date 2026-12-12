@@ -1,0 +1,37 @@
+{
+  "source": "docs/SUBSCRIPTION_MODEL.md section 1 (approved by the owner, 12 Dec 2026). Before VAT, whole naira.",
+  "monthly": [
+    { "plan": "services", "workers": 0, "naira": 15000 },
+    { "plan": "workforce", "workers": 20, "naira": 31000 },
+    { "plan": "workforce", "workers": 100, "naira": 95000 },
+    { "plan": "workforce", "workers": 300, "naira": 255000 },
+    { "plan": "workforce", "workers": 1000, "naira": 703000 },
+    { "plan": "operations", "workers": 20, "naira": 49000 },
+    { "plan": "operations", "workers": 100, "naira": 145000 },
+    { "plan": "operations", "workers": 300, "naira": 385000 },
+    { "plan": "operations", "workers": 1000, "naira": 1057000 },
+    { "plan": "complete", "workers": 20, "naira": 77000 },
+    { "plan": "complete", "workers": 100, "naira": 205000 },
+    { "plan": "complete", "workers": 300, "naira": 525000 },
+    { "plan": "complete", "workers": 1000, "naira": 1421000 },
+    { "plan": "operations", "workers": 301, "naira": 385960 },
+    { "plan": "operations", "workers": 1001, "naira": 1057780 }
+  ],
+  "annual": [
+    { "plan": "operations", "committed": 100, "naira": 1450000 },
+    { "plan": "workforce", "committed": 400, "naira": 3190000 },
+    { "plan": "services", "committed": 0, "naira": 150000 }
+  ],
+  "extraWorkers": [
+    { "plan": "operations", "committed": 100, "active": 120, "naira": 24000 },
+    { "plan": "operations", "committed": 290, "active": 310, "naira": 21600 },
+    { "plan": "operations", "committed": 100, "active": 80, "naira": 0 }
+  ],
+  "totals": [
+    { "case": "Operations, 20 workers, VAT 7.5%", "subtotalKobo": "4900000", "discountBps": 0, "vatRateBps": 750, "discountKobo": "0", "vatKobo": "367500", "totalKobo": "5267500" },
+    { "case": "Operations, 20 workers, 30% off, VAT 7.5%", "subtotalKobo": "4900000", "discountBps": 3000, "vatRateBps": 750, "discountKobo": "1470000", "vatKobo": "257250", "totalKobo": "3687250" },
+    { "case": "Workforce, 7 workers, 0.01% off, VAT rounds up from .55", "subtotalKobo": "2060000", "discountBps": 1, "vatRateBps": 750, "discountKobo": "206", "vatKobo": "154485", "totalKobo": "2214279" },
+    { "case": "VAT exactly half a kobo rounds away from zero", "subtotalKobo": "2059780", "discountBps": 0, "vatRateBps": 750, "discountKobo": "0", "vatKobo": "154484", "totalKobo": "2214264" },
+    { "case": "Not VAT registered", "subtotalKobo": "4900000", "discountBps": 0, "vatRateBps": 0, "discountKobo": "0", "vatKobo": "0", "totalKobo": "4900000" }
+  ]
+}

@@ -420,6 +420,9 @@ export const buyLiraPackSpec: MutationSpec<
     if (sub.status === "cancelled") {
       throw new MutationError("invalid", "The account is closed.");
     }
+    if (sub.status === "read_only") {
+      throw new MutationError("invalid", "Pay the open invoice first; Lira is paused until then.");
+    }
     const today = lagosToday();
     const admin = createAdminSupabase({ channel: "system" });
     try {

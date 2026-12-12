@@ -428,6 +428,194 @@ whether to set `COMPANY_DELETION_ENABLED=true` in production; the deadline for a
 here: the e2e spec and a production build (this worktree's shared `node_modules` sits outside Turbopack's root and
 Playwright's browsers couldn't be downloaded); CI runs both.
 
+## What 9.4 built
+
+Slice 9.4 (branch `slice/9-4-subscriptions`, migration `20261212150000_subscriptions.sql`): Metalira's own
+subscription billing, **sandbox first**. Owner, 12 Dec 2026: "go with the subscription proposal"
+(docs/SUBSCRIPTION_MODEL.md, now marked approved). Metalira is the seller; these invoices are a ledger of their own and
+never mix with a company's client invoices.
+
+**The model as built (the proposal, section 1).** Services ₦15,000 flat (no workers, 3 manager logins, 100 Lira
+questions); Workforce ₦15,000 + ₦800 an active worker (300); Operations ₦25,000 + ₦1,200 (1,500); Complete ₦45,000 +
+₦1,600 (4,000). Per-worker prices banded at the margin: 1 to 300 at the rate, 301 to 1,000 at 80%, above 1,000 at 65%.
+Annual: 10 × the monthly company fee plus a committed worker count × the banded monthly price × 10, for 12 months;
+active workers above the commitment billed monthly in arrears at their banded rate; nothing refunded for fewer. Lira
+packs ₦10,000 for 1,000 questions, valid for the Lagos month they are paid in. Trial: 30 days of Complete, up to 50
+workers, extendable once by 15 days by an owner. Missed payment: due on the invoice day, grace days 1 to 14 (reminders on
+days 3, 7 and 12), read-only from day 15 until paid; full access back as soon as the payment is confirmed. All prices
+are before VAT; every amount is integer kobo (rule 1).
+
+**Database.**
+- `subscription_plans`: the four plans as dated versions (rule 3), platform reference data (no `organisation_id`, as
+  `official_holidays`), read by every signed-in user, written only by migrations; a version is never edited except to
+  close it once (MLSU7). Equal to `src/lib/subscriptions/plans.ts` (`PLAN_VERSIONS_V1`), tested.
+- `company_subscriptions`: one row a company, made by a trigger on `organisations` (and backfilled: every existing
+  company's 30-day trial starts on the day the migration runs). Status (`trialing`, `active`, `past_due`, `grace`,
+  `read_only`, `cancelled`), the plan and cycle billed, the plan chosen for the next invoice, the billing period
+  (months counted from the anchor, the day the paid plan started), the annual year and Metalira's discount.
+- `subscription_worker_counts` (insert-only): the active workers of one period, counted by the database
+  (`private.subscription_active_worker_ids`): a clock-in recorded in the period (Lagos days), a timesheet day in it, or a
+  payslip in an approved or released run whose period overlaps it.
+- `subscription_invoices` and `subscription_invoice_lines` (insert-only, posted when written, rule 5): numbered
+  `MLS-000001` in one gapless series, buyer and seller printed as on the day, VAT only while Metalira is registered. The
+  table itself holds the sums (discount and VAT each rounded half up once). `issue_subscription_invoice` checks every
+  line and refuses a total that differs from the server's price (MLSU8); it takes the discount from the company's own
+  row, never from the caller; one invoice per company, kind and period (idempotent).
+- `subscription_checkouts` (our payment reference per attempt, `MLSUB-<number>-<random>`), `subscription_payments` (one
+  per invoice, unique provider transaction reference, receipt number `MLR-000001`), `lira_question_packs`,
+  `subscription_notices` (each email once). All insert-only except notices (claimed, released when every email failed).
+- `private.subscription_webhook_events`: one row per settled transaction reference with its outcome (`paid`,
+  `unknown_reference`, `not_paid`, `needs_review`, `mismatch`, `already_paid`); no body, no payer details.
+- `private.metalira_sales_ledger`: Metalira's own copy of every invoice and payment, with no `organisation_id` column
+  (the buyer's id is `buyer_organisation_id`, no foreign key), so 9.2's deletion of a company's data leaves Metalira's
+  own tax records. How long to keep them is for the accountant (docs/RULES_NIGERIA.md).
+- RLS: owner, super admin and Finance read their company's billing, Settings shown (CR.4 `area_tables` rows,
+  restrictive policies). Members write nothing: the server writes through service-role definers; owners choose the plan
+  (`choose_subscription_plan`) and extend the trial (`extend_subscription_trial`) through owner-only definers, never on
+  the Lira channel (MLSU5). Truncate guards on every table; every trigger that fires on DELETE carries 9.2's bypass
+  (`deleting_company_row(old.organisation_id)` on company tables, `deleting_company()` on the plans and the ledger), so
+  `delete_company_data` still removes a company's billing rows. Isolation registry
+  `tests/rls/tables/zzzzzzzzzzzzzzzzzzzzzz_subscriptions.ts` (with `subscription_plans` as a platform table).
+- **Read-only and the limits, one guard** (`private.subscription_write_guard`), BEFORE INSERT on exactly: `payroll_runs`
+  (new runs), `invoices` and `credit_notes` (new invoices, deposits and credit notes), `workers` (adding and importing
+  people), `roster_publications` (publishing), `invoice_sends` pending rows (every client email is claimed there first:
+  invoices, credit notes, receipts, reminders; a receipt recorded as not emailed goes on), `memberships` (only the
+  Services plan's 3 manager logins; a login is never paused). Read-only raises MLSU1 with the sentence the screens show.
+  `lira_usage` has its own guard: read-only (MLSU1) and the month's allowance used (MLSU3). Nothing else is touched, so
+  clock-in and the offline queue, timesheet and leave approvals, releasing, the bank file, mark-paid and publishing
+  payslips of a run already approved, posted invoices' downloads, statements and matching, every export (9.2),
+  Settings > Subscription and sign-in all keep working. A test pins the list of guarded tables.
+- The trial's 50 workers (MLSU2) and the Services plan's limits (MLSU4: no workers, 3 manager logins) are checked on
+  requests through the Data API only (migrations, the restore drill and direct test set-up aren't counted). **Local and
+  CI databases turn the trial cap off** (`supabase/seed.sql`, `private.settings` `subscription_trial_cap = off`, as
+  `allow_test_bank_lookups`), because the existing suites and the 162-person import add more workers to their trial
+  companies; the hosted project gets migrations only, so the cap holds there. `tests/rls/subscriptions.test.ts` removes
+  the row inside a transaction and checks the cap.
+
+**App.**
+- `src/lib/subscriptions/`: `plans.ts`, `pricing.ts` (bands, monthly, annual, extra workers, packs, totals),
+  `periods.ts` (months from the anchor, clamped as Postgres), `steps.ts` (what the daily job does next).
+- Settings > Subscription (`/app/settings/subscription`; the existing Settings > Billing is the company's own invoicing):
+  status and what it means, the plan chooser with prices before VAT (owner only), the trial extension (owner), active
+  workers so far with the names behind the count, Lira questions used with "Add 1,000 questions" (owner), invoices
+  with lines, Download PDF and Pay (owner, super admin, Finance). Without keys: "Payments not connected yet", nothing
+  breaks. Sandbox keys: "Test payments" and invoices marked as test. The sidebar's plan card shows the trial or plan; a
+  read-only company's managers see "New work is paused"; money words (invoice due) only for owners and super admins.
+- Paying: `payInvoiceSpec` (owner, super admin, Finance) begins a checkout row with our reference, asks the provider for
+  a one-time checkout (card and transfer only, Q8) through `src/lib/payments/provider.ts`, and redirects to it. The
+  return lands on the page with "Payment started"; access comes back when the webhook confirms it.
+- Webhook `POST /api/billing/monnify/webhook` (`src/server/billing/subscription-webhook.ts`), rule 7 step by step:
+  source address from `x-real-ip` on Vercel only (never `x-forwarded-for`; none off Vercel unless
+  `METALIRA_WEBHOOK_LOCAL_IP=1` outside production) and it must be the published address; the signature on the raw body
+  in constant time; the transaction fetched again by its own reference (refused if the answer names another); then
+  `record_subscription_payment` attributes it only by our reference on the fetched transaction, gives value only for
+  PAID with the invoice's exact amount, currency and environment, and settles each transaction reference once
+  (`duplicate` after). Pending writes nothing (the next delivery settles it). Body capped at 64 KB; nothing logged but
+  outcome words and error names. A paid Lira pack invoice grants its 1,000 questions; any payment refreshes the status
+  at once.
+- The adapter (`src/lib/payments/monnify.ts`) now logs in, opens a checkout and verifies a transaction (by its reference
+  or ours). Every response is parsed with `parseProviderJson`, which keeps each JSON number as its exact source text, so
+  amounts are read from the raw text, never a float (the old TODO). Checkout pages are accepted only on https
+  `*.monnify.com`. Dedicated accounts stay unbuilt (not used).
+- Daily cron `/api/cron/subscriptions` (06:30 UTC): starts the paid period at the trial's end (or on the day a late
+  choice was made), rolls each period, issues its invoices (company fee ahead, the ended month's active workers at that
+  month's plan; annual years and extra workers), refreshes the status and emails every owner, once each: trial ending
+  (7 days before), trial ended, invoice, reminders on days 3, 7 and 12, read-only, and after 12 months read-only one
+  "pay, export or close" email. Receipts are emailed when the webhook confirms a payment. React Email template
+  `subscription`.
+- Invoice PDF (`/app/settings/subscription/invoices/[id]/pdf`, @react-pdf/renderer): Meta Lira Technology LTD as seller,
+  its TIN as stored on the invoice, the company as buyer, lines, discount, VAT, total, and the receipt when paid. Made on
+  click, never stored.
+- `mutate()` turns MLSU1 to MLSU4 anywhere in an error's cause chain into the database's own sentence, so every paused
+  screen action says why. Lira's begin maps MLSU1 and MLSU3 to "capped" with the sentence.
+- Capabilities `subscription.choose_plan`, `.extend_trial`, `.buy_lira_pack`, `.pay_invoice`, all `agent: false`. No
+  Lira read was added (Lira never pays or changes the plan; a `billing.status` read is a possible follow-up).
+- The setup wizard's plan step no longer says "pricing is not final": it says every company starts with the trial and
+  the owner chooses the paid plan on Settings > Subscription.
+
+**Monnify facts (checked 12 Dec 2026 by web search of developers.monnify.com and support.monnify.com; the pages
+themselves couldn't be opened from the build session's network, so confirm each in the live docs before going live).**
+- Webhook signature: header `monnify-signature`, HMAC-SHA512 of the request body with the client secret key
+  (developers.monnify.com/docs/webhooks). Monnify's sample hashes `JSON.stringify(parsedBody)`; the app hashes the raw
+  body: **confirm with the first sandbox delivery**.
+- Webhook source: **35.242.133.146** only ("webhook notifications will only originate from 35.242.133.146"), as
+  `MONNIFY_WEBHOOK_IPS` already held. Not confirmed whether the sandbox sends from the same address: a sandbox delivery
+  from elsewhere is refused (403) and would show in the Vercel logs as `untrusted_source`.
+- Re-fetch: `GET /api/v2/transactions/{transactionReference}` (URL-encoded); by our reference
+  `GET /api/v2/merchant/transactions/query?paymentReference=` (developers.monnify.com/docs/collections/manage-payments/verify-transactions).
+  Statuses seen: PAID, PENDING, EXPIRED, FAILED; OVERPAID and PARTIALLY_PAID not confirmed (treated as review, never
+  value).
+- One-time checkout: `POST /api/v1/merchant/transactions/init-transaction` with amount, customerName, customerEmail,
+  paymentReference, paymentDescription, currencyCode, contractCode, redirectUrl and paymentMethods; returns
+  `checkoutUrl`, valid 40 minutes (developers.monnify.com/docs/collections/one-time-payment). An older page names the
+  methods field `enabledPaymentMethod`: confirm in the sandbox.
+- Fees (monnify.com/pricing): local cards 1.5% capped at ₦2,000; bank transfer 1.5% capped at ₦2,000 or ₦500 flat;
+  before VAT. Confirm in the dashboard.
+
+**Settled defaults (Claude defaults under the owner's delegation, 12 Dec 2026; the owner can change any of them).**
+1. Q4 prices as listed. Q10 Services at ₦15,000.
+2. Q5 no founding discount now; a per-company percentage only Metalira sets: `private.set_subscription_discount(org,
+   bps, reason)`, executable by nobody but the database owner (no platform-admin concept exists, so there is no app
+   path). Run in the Supabase SQL editor, e.g. `select private.set_subscription_discount('<company id>', 3000, 'Founding
+   customer');`. Applies from the next subscription invoice (never to Lira packs); audited.
+3. Q6 read-only indefinitely after long non-payment, never closed by itself; one email after 12 months read-only.
+4. Q7 annual as the proposal: prepaid fee and committed workers, extras monthly in arrears, no refund for fewer; a plan
+   or cycle chosen during the year applies when it ends; the year renews with the same commitment unless changed.
+5. Q8 card and transfer through Monnify's checkout only.
+6. Q9 a yearly price review each January with 60 days' notice: documented here and on the page only, nothing built.
+7. A plan or cycle change applies from the next invoice; nothing is prorated or refunded.
+8. Monthly invoices carry the company fee for the month ahead and the active workers of the month just ended; the first
+   invoice after the trial carries no workers. Invoices are issued and due on the day their period starts (or the day
+   the job runs, if later).
+9. A trial that ends without a choice goes read-only; an owner who chooses later starts the first period that day (due
+   that day), so grace counts from it.
+10. Active workers: a payslip counts only in an approved or released run; a clock-in counts by the server's recorded
+    time in Lagos days.
+11. The trial's 50 workers count employee records with status active, checked when one is added (not clock-ins).
+12. A Services company can't add a worker or a fourth manager login until an owner chooses another plan (it then
+    applies from the next invoice); choosing Services is refused while the company has active workers or more than 3
+    manager logins.
+13. Closing the account (9.2) sets the subscription `cancelled`: nothing is billed or paused while it is closed.
+14. VAT on packs as on any invoice; the discount never on packs; Lira packs can't be bought while read-only.
+15. The page is Settings > Subscription, because Settings > Billing is already the company's own invoicing.
+16. Metalira keeps its own copy of invoices and payments after a company's data is deleted (no personal data; the
+    period is for the accountant).
+17. Existing companies (the pilots) start a fresh 30-day trial on the day the migration runs.
+18. A sandbox payment is labelled as a test everywhere (invoice, PDF, page) and recorded with its environment; a payment
+    whose environment differs from its invoice's is a mismatch.
+
+**What the owner must provide.**
+- **Sandbox keys, now (Vercel, server-only, Production and Preview; never `NEXT_PUBLIC_`):** `MONNIFY_API_KEY`,
+  `MONNIFY_SECRET_KEY`, `MONNIFY_CONTRACT_CODE` from the Monnify sandbox dashboard. Leave `MONNIFY_ENV` unset (sandbox).
+  The same three names already feed the account name lookup (slice 2.3b), which in production takes live answers only:
+  with sandbox keys it stays unavailable there, as it is today without keys, until the live keys arrive. Previews and
+  local runs get sandbox lookups.
+- **Webhook URL to register in the Monnify dashboard** (its webhook URL setting for completed transactions):
+  `https://<production domain>/api/billing/monnify/webhook`.
+- **Metalira's seller details:** `METALIRA_TIN` (printed on invoices; "To be added" until set) and, once the accountant
+  confirms registration, `METALIRA_VAT_REGISTERED=true` (only then is VAT charged). Both server-only.
+- **Before live:** the owner's yes; live keys in place of the sandbox ones and `MONNIFY_ENV=live`; one sandbox payment
+  end to end first (pay an invoice on a test company with Monnify's test card, check the webhook arrives from
+  35.242.133.146, the signature passes on the raw body, the invoice shows Paid and a receipt email arrives); the
+  accountant's answers (docs/RULES_NIGERIA.md "Metalira's own subscription"); the fees in the dashboard; and the
+  production check that migration `20261212150000` is in `schema_migrations`.
+
+**Tests.** `tests/unit/subscriptions/pricing.test.ts` (fixture `fixtures/billing/subscription-pricing.json`: the
+proposal's table at 20, 100, 300 and 1,000 workers, band edges, annual, extra workers, discount and VAT rounding in
+kobo), `steps.test.ts` (trial end, late choice, monthly roll, annual, the year's end, clamped months),
+`webhook.test.ts` (wrong address, the `x-forwarded-for` trap, bad and missing signatures, settling from the re-fetched
+transaction and not the webhook's fields, a re-fetch about another transaction, partly paid, duplicate, unknown
+reference, mismatch, provider down; the body never logged), `src/lib/payments/monnify.test.ts` (recorded responses in
+`fixtures/billing/provider/`, written by hand from the docs: login, checkout with the exact amount, re-fetch, a 401
+retry, statuses, exact JSON numbers), `tests/rls/subscriptions.test.ts` (plans equal the code, the trial, readers,
+the owner's choices, never through Lira, the trial cap, Services limits, the guarded table list, read-only pausing and
+not pausing, payments once with mismatches and replays, the daily job end to end with workers counted by the database,
+read-only after a trial and back on payment, the Lira allowance and a pack, the discount), `tests/e2e/subscription.spec.ts`
+(owner and Finance without keys, 390 and 1440). No test or CI run calls the provider.
+
+**Not run here:** the e2e spec (this worktree's shared `node_modules` sits outside Turbopack's root; CI runs it); any
+call to Monnify, sandbox or live (no keys; the owner's paid-service rule).
+
 ## Not in Phase 9
 
 POS integration, native apps (shelved), and the special-project overtime multiplier (docs/PHASE_8.md "Not in Phase 8").
