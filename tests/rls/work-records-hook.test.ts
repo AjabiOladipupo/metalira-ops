@@ -47,6 +47,8 @@ const NOT_WORK_RECORDS: Record<string, string> = {
   memberships: "the worker's login",
   data_exports:
     "a copy of a person's data built for a data request (slice 9.2); a record of the export, nothing worked or paid",
+  worker_lira_choices:
+    "a worker's reading of the Lira notice and their own Lira switch (slice 9.6); nothing worked or paid",
   worker_data_requests:
     "a worker's request for a copy of their data (slice 9.2); nothing worked or paid",
   manager_clock_links:

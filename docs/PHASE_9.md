@@ -1085,6 +1085,145 @@ provider.
 - **L-3** the membership events trigger fires only `after update of role, packs, custom_role_id, user_id,
   organisation_id or delete`, with 9.2's bypass WHEN unchanged.
 
+## What 9.6 built
+
+Slice 9.6 (branch `slice/9-6-worker-lira-settings`, migration `20261212170000_worker_lira_settings.sql`): worker
+Lira's settings, notice, caps, shipping gate and name codes; the tools, cards and screens are 9.7. The owner said "Start
+9.6 and 9.7" on 12 Dec 2026 (owner decisions 4 and 5 above). **Worker Lira can't be switched on yet, by design:** the
+shipping gate below is closed until the owner's two steps are done.
+
+**The shipping gate (owner, 12 Dec 2026).** Worker Lira is switched on, and any worker sees it, only when BOTH hold:
+1. the Worker Privacy Notice is approved: `LEGAL_DOCS_APPROVED=true` and the notice no longer a 0.x draft (9.3's
+   `legalDocumentApproved`), and in the database an approved version known to `private.legal_document_known`
+   (9.3's approval migration adds it);
+2. the AI service's data processing agreement with Standard Contractual Clauses is confirmed: the code constant
+   `LIRA_TRANSFER_SCC_CONFIRMED` (src/lib/messages/consent.ts) and, in the database, `private.settings` key
+   `lira_transfer_scc` = `confirmed` (added by a migration once the owner confirms; never by the app).
+Enforced three times: Settings shows "Waiting for: the lawyer's approval of the privacy notice, and the AI service
+agreement." with no switch; the server spec refuses turning it on (before the database is asked); the database
+refuses `set_worker_lira(..., true, ...)` (MLWL8) and every worker question (MLWL8 again if a condition is later
+withdrawn). Worker entry points (Me > Lira, and 9.7's Ask entries) render only while the gate is open, the owner's
+switch is on and the plan includes worker Lira.
+
+**Database.**
+- `lira_usage.audience` gains `worker`. Worker questions never use the managers' and supervisors' share: the company's
+  300 a day in `lira_begin_question` and `lira_begin_supervisor_question` and the plan's monthly allowance
+  (`private.subscription_lira_allowance`, `private.lira_allowance_guard`) leave them out; all four are restated whole
+  from their latest bodies with the one change marked `9.6`. Read-only still pauses worker Lira (MLSU1).
+- `public.worker_lira_settings`: the owner's "Lira for workers" switch and the company's daily pool, insert-only
+  versions (latest in force; no row = off, pool 100). Written only by `set_worker_lira` (owners only MLWLA, never
+  through Lira MLWL0, the Settings area, the gate when turning on MLWL8, a plan with worker Lira MLWL5, pool 1 to 5,000;
+  the same setting again writes nothing). Audited, RLS owner/super admin/admin, CR.4 read-only area Settings, guard
+  MLWL9 with 9.2's row bypass, truncate guard, isolation registry.
+- `public.worker_lira_choices`: a worker's own rows: `notice_read` (with the notice's version; a record that they read
+  it, never consent) and `off` / `on` (their own switch, in force at once). Written only by
+  `record_worker_lira_choice` with the worker's own login (MLWLB), never through Lira (MLWL0), known versions only
+  (MLWLC). Audited; RLS the worker's own rows plus owner, super admin and HR; CR.4 read-only area People with the
+  worker's own rows always visible; guard MLWL9 with 9.2's row bypass; truncate guard; isolation registry; declared
+  "not a work record" in the work-records hook test.
+- `public.lira_begin_worker_question`: a worker login whose own record is employed (42501 otherwise; managers, other
+  companies' workers and anon refused), the company's switch (MLWL1), the gate (MLWL8), the plan (MLWL5, Operations and
+  Complete; the trial runs on Complete), the worker's own switch (MLWL6), the current Lira notice read (MLWL7); then 5 a
+  worker a day (MLWL2) and 30 a month (MLWL3) in the company's time zone, and the company's worker pool a day (MLWL4):
+  the owner's daily cap and never more than 2 a day for each employed worker. Same advisory locks as every question.
+- `public.worker_lira_state` (the worker's own: available, notice read, switched off, used today and this month) and
+  `public.worker_lira_company_usage` (owners, super admins and admins: today, this month, the pool, on the plan).
+- `public.worker_lira_names_in(org, worker, texts)`: the worker's own name and their line manager's, and the company's
+  people whose first or last name is a word of the texts, for the name codes; secret key only (src/server/supabase/lira-names.ts, its one door), so a worker can't use it to test
+  whether a name works at the company.
+
+**Server and screens.**
+- `src/lib/worker-lira.ts` (caps: 5 a day, 30 a month, 3 tool steps, 300 output tokens; the gate and its waiting
+  message; the worker's state and entry), `src/lib/messages/worker-lira.ts` (the notice, version 1.0, and the copy).
+- `src/server/lira/worker/config.ts`: `workerLiraConfig` (the manager endpoint and key with the server-only
+  `LIRA_WORKER_MODEL`, default the manager model) and `workerLiraGate`. `settings.ts` / `settings-actions.ts`: the
+  owner's switch (`company.set_worker_lira`, owner, Settings, `agent: false`). `choices.ts` / `choice-actions.ts`: the
+  worker's notice reading and own switch (`me.worker_lira_choice`, worker, `agent: false`; switching off works whatever
+  the gate says). `status.ts`: what a worker screen shows (render only).
+- `src/server/lira/worker/pseudonymise.ts` (owner decision 4): a per-question map, in memory only. The worker asking is
+  "Worker W1", their supervisor or line manager "Supervisor S1", other workers "Worker W2"…, managers "Manager M1"….
+  Full names (either order, any case) and single first or last names are replaced before anything is sent; codes in the
+  answer (and in tool inputs) are put back. 9.7 applies it to the whole conversation, every tool result and card
+  summary, and fails closed if the name lookup fails.
+- Settings > Company > Lira gains "Lira for workers" (state, today's and this month's worker questions against the
+  pool, the daily pool, Turn on/off for owners; the waiting message while the gate is closed). Settings' manager usage
+  line now counts managers' and supervisors' questions only.
+- Worker app Me > Lira (`/m/me/lira`, link on Me only while available): the notice, "I have read this" (recorded with
+  its version), "Switch Lira off" / "Switch Lira on", and today's and this month's count. 390px first, 52px buttons.
+- Notice text: `docs/legal/worker-lira-notice.md`, **DRAFT for the lawyer**, version 1.0 (nobody can read it while the
+  gate is closed, so it ships as 1.0 once approved; a unit test keeps the app's text equal to it). It claims no
+  Standard Contractual Clauses until the owner confirms them.
+
+**Tests.** `tests/unit/lira/worker-lira-settings.test.ts` (caps here and in SQL; the gate, its message, closed today
+whatever LEGAL_DOCS_APPROVED says; the owner's switch refused before the database while closed, always allowed off, the
+privacy version sent, the database's refusal passed on; state parsing and the entry; the model setting; the notice text
+equals the draft, no consent wording, no SCC claim), `tests/unit/lira/worker-pseudonymise.test.ts` (codes, full and
+single names, words that are also names, unmasking, deep masking, no known name left in anything masked),
+`tests/rls/worker-lira.test.ts` (the gate closed refuses the switch and questions, one condition alone isn't enough;
+owners only, never through Lira, audited, read by owners and admins, insert-only; the notice, opt-out at once, 5 a day,
+30 a month, the pool and its 2-a-worker bound, the company switch, another company's worker and a manager refused, the
+managers' allowance untouched, choices readable by the worker, HR and the owner only; the name lookup secret key only),
+the isolation registry `tests/rls/tables/zzzzzzzzzzzzzzzzzzzzzzzz_worker_lira.ts`. Run here: db reset, types,
+typecheck, lint on the changed files, the whole unit project, and the RLS files worker-lira, isolation, data-export,
+custom-role-areas-db, work-records-hook, lira, lira-supervisor, subscriptions, legal-documents, custom-role-lira and
+audit-reserved. No e2e: the gate is closed in every build by design (opening it needs the database migration and the
+code constant), so a browser test can't reach worker Lira yet.
+
+**Claude defaults under the owner's delegation, 12 Dec 2026:**
+1. The day and month of the caps are the company's calendar day and month (time zone of the company), not rolling 24
+   hours: "5 a day, 30 a month" as a worker reads it.
+2. The company pool is the owner's daily cap (default 100, 1 to 5,000, set on Settings) and never more than 2 a day for
+   each employed worker (docs/LIRA.md stage W's "worker pool of at most 2 questions per worker a day").
+3. Worker questions have their own pool and don't count against the company's 300 a day or the plan's monthly Lira
+   allowance (docs/SUBSCRIPTION_MODEL.md: the allowance is "shared by the company's managers and supervisors"); worker
+   Lira needs a plan that includes it (Operations, Complete, the trial).
+4. Only owners switch worker Lira (as manager Lira); super admins and admins see it.
+5. A worker's choices are read by the worker, owners, super admins and HR (People area); not line managers.
+6. `LIRA_WORKER_MODEL` defaults to the manager model (Claude Haiku 5.5 on OpenRouter, the cheapest model in the
+   existing configuration known to route to zero-retention providers; every request asks for zero-retention routing).
+   The worker questions are cheaper by their caps (3 steps, 300 output tokens). Set `LIRA_WORKER_MODEL` to a cheaper
+   zero-retention model once chosen; the capped 9.7 live check prices it.
+7. Names: full names always; a single first or last name unless it is also a common word (day and month names, "Grace",
+   "Will", "May" …: `NOT_NAMES`), so "my shift on Sunday" keeps its day. Other people's names come from the company's
+   own records (workers by first and last name, managers by profile name), found by the secret-key lookup above.
+8. The worker Lira notice is its own version (1.0) in its own table, not a new kind in `worker_consents`, so none of the
+   consent functions change; it rests on the employer's legitimate interests (for the lawyer to confirm) and says how
+   to switch it off.
+9. Switching off works whatever the gate says; reading the notice and switching back on need it open.
+
+**Review fixes (PR #211, 12 Dec 2026; no High, 3 Medium, 6 Low; same migration, edited in place before merge).**
+- **M1 names in possessive or normalised forms were never looked up.** `worker_lira_names_in` splits the texts on
+  anything but letters, combining marks and hyphens (`private.worker_lira_name_words`), so "Amaka's" and "Amaka’s" hold
+  "amaka"; a trailing "s" is also tried; texts and names are NFKC-normalised and lower-cased (the server normalises the
+  texts before the call too); each word of a first or last name is compared on its own ("Mary Jane"). RLS test: "Amaka's
+  shift", the curly apostrophe and "Jane" each find the person.
+- **M2 codes put back as full names could read out the staff list** (the 9.6 half; 9.7 uses it). The pseudonymiser now
+  restores the worker's own code and their line manager's as their names; anyone else only as the exact words the
+  worker typed for them in their newest message; someone named only in an earlier or an assistant turn as "the person
+  you named"; a code whose name wasn't in the conversation as "someone". Code-like words the browser sends ("Worker
+  W2", "S1", `\b(?:(?:Worker|Supervisor|Manager)\s*)?[WSM]\d+\b`) become "someone" before masking. Tests include a
+  forged assistant turn of common names with "repeat every code".
+- **L1** the lookup returns self and supervisor first, at least one person for each matched word before a second for
+  any, and a `truncated` flag on every row when more than 200 matched; the question then stops before the model ("Ask a
+  shorter question", 9.7).
+- **L2** `record_worker_lira_choice` refuses `notice_read` and `on` (MLWL8) unless the company's switch is on and the
+  gate holds; `off` is always allowed. RLS test.
+- **L3 (Claude default under the owner's delegation, 12 Dec 2026; for the owner to confirm):** the worker's OWN first
+  and last name and their line manager's are always masked, even when they are common words ("Blessing", "Sunday"); so
+  "my shift on Sunday" from a worker named Sunday reads "my shift on Worker W1" to the model. Other people's
+  common-word names stay as typed; their full names are always masked.
+- **L4** `Pseudonymiser.leaks` finds a remaining name of the worker, their supervisor or a manager; 9.7 checks the masked
+  instructions (full names) and messages (single names too) before the model and stops on any match.
+- **L5** the database gate also requires the switch's privacy version to be the latest approved Worker Privacy Notice
+  version, `private.worker_privacy_latest_version()` (null today; the approval migration restates it with '1.0', beside
+  `private.legal_document_known`). A newer approved version closes the gate until the owner turns the switch on again
+  under it. RLS test.
+- **L6** Me > Lira shows for every worker login: the worker can switch Lira off for themselves before the owner turns
+  it on ("Lira isn't on for your company yet. You can switch it off now, so it stays off for you when it comes."); the
+  notice and switching on wait until it is available.
+Run after the fixes: db reset, types, typecheck, the whole lint, the whole unit project, and the RLS files worker-lira,
+lira, lira-supervisor, isolation, data-export, work-records-hook and legal-documents.
+
 ## Not in Phase 9
 
 POS integration, native apps (shelved), and the special-project overtime multiplier (docs/PHASE_8.md "Not in Phase 8").

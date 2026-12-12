@@ -17,6 +17,9 @@ import { legalDocsApproved, legalDocumentApproved } from "@/server/legal/approve
 import { loadDpaView } from "@/server/legal/dpa";
 import { liraConnected } from "@/server/lira/config";
 import { loadMonthUsage } from "@/server/lira/usage";
+import { workerLiraGate } from "@/server/lira/worker/config";
+import { loadWorkerLiraSettings } from "@/server/lira/worker/settings";
+import { workerLiraWaitingMessage } from "@/lib/worker-lira";
 import { countPeopleAtSites, listOffices } from "@/server/sites/sites-data";
 
 import { AttendanceForm } from "../../_company/attendance-form";
@@ -24,6 +27,7 @@ import { DataProtection } from "../../_company/data-protection";
 import { BusinessForm } from "../../_company/business-form";
 import { InvoicesForm } from "../../_company/invoices-form";
 import { LiraForm } from "../../_company/lira-form";
+import { WorkerLiraForm } from "../../_company/worker-lira-form";
 import { LogoForm } from "../../_company/logo-form";
 import { ModulesForm } from "../../_company/modules-form";
 import { PlanForm } from "../../_company/plan-form";
@@ -72,13 +76,14 @@ async function CompanySettings() {
   if (!company || !session?.active) redirect("/no-access");
   const supabase = await createServerSupabase();
   const approved = legalDocsApproved();
-  const [rails, attendance, offices, ctx, liraUsage, dpa] = await Promise.all([
+  const [rails, attendance, offices, ctx, liraUsage, dpa, workerLira] = await Promise.all([
     loadCollectionRails(supabase, company.id, session.active.access),
     loadAttendanceSettings(company.id),
     listOffices(supabase, company.id),
     clientsPageContext(),
     loadMonthUsage(supabase, company.id, lagosMonthStart()),
     loadDpaView(supabase, company.id, session.user.id, legalDocumentApproved(CUSTOMER_DPA)),
+    loadWorkerLiraSettings(supabase, company.id),
   ]);
   const mapped = await countPeopleAtSites(
     supabase,
@@ -176,6 +181,13 @@ async function CompanySettings() {
           canSwitch={isOwner(session.active.access)}
           connected={liraConnected()}
           usage={liraUsage}
+        />
+        <WorkerLiraForm
+          enabled={workerLira.enabled}
+          dailyCap={workerLira.dailyCap}
+          canSwitch={isOwner(session.active.access)}
+          waiting={workerLiraWaitingMessage(workerLiraGate())}
+          usage={workerLira.usage}
         />
       </Section>
 

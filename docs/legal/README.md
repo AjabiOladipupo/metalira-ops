@@ -14,6 +14,7 @@ company's published ones.
 | [customer-dpa.md](customer-dpa.md) | The Data Processing Agreement between each customer company (controller) and Meta Lira Technology LTD (processor) | 0.1 | Draft | `/legal/dpa`, and Settings > Company > Data protection |
 | [dpia.md](dpia.md) | Data protection impact assessment for clock-in location, selfies, incident photos and Lira | 0.1 | Draft, to complete and sign | No |
 | [ropa.md](ropa.md) | Record of Processing Activities, as processor and as controller | 0.1 | Draft | No |
+| [worker-lira-notice.md](worker-lira-notice.md) | The notice a worker reads before first using worker Lira (slice 9.6): what is sent, to whom, what never is, the limits and how to switch it off; a record of reading, never consent | 1.0 | Draft | Worker app Me > Lira, only once the gate opens (the Worker Privacy Notice approved and the AI agreement confirmed) |
 
 ## How the app uses the two served documents
 
