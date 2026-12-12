@@ -77,7 +77,7 @@ test("a worker agrees to location, withdraws it from Me, and reads an inbox mess
   await w.getByTestId("me-consent-link").click();
   await expect(w).toHaveURL(/\/m\/me\/consent$/);
   await expect(w.getByRole("heading", { level: 1 })).toHaveText("Location and selfie");
-  await expect(w.getByTestId("consent-decline")).toContainText("your supervisor clocks you in");
+  await expect(w.getByTestId("consent-decline")).toContainText("they clock you in and out instead");
   const location = w.getByTestId("consent-location");
   await expect(location).toHaveAttribute("data-agreed", "no");
   await expect(location).toContainText("Not read yet");
