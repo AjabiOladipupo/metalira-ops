@@ -125,7 +125,7 @@ export function fromApprovalDbError(error: PostgrestError): never {
   if (error.code === "MLAR1") {
     throw new MutationError("forbidden", "Timesheets are hidden for your role.");
   }
-  if (/^MLT[AS][1-7]$/.test(error.code) || error.code === "22023") {
+  if (/^MLT[AS][1-8]$/.test(error.code) || error.code === "22023") {
     throw new MutationError("invalid", error.message);
   }
   if (error.code === "23514") {

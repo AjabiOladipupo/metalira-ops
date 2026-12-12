@@ -199,6 +199,53 @@ test("approve clean days, adjust a missing clock-out, and see billable Work Unit
   await expectNoHorizontalScroll(page);
 });
 
+test("filter by approved hours, then reopen the filtered days with a preview", async ({ page }) => {
+  // Slice TS.3 (owner, 12 Dec 2026).
+  test.setTimeout(180_000);
+  const { owner } = await seed();
+  await signInViaUi(page, owner.email, owner.password);
+  await expect(page).toHaveURL(/\/app$/, { timeout: 15_000 });
+  await page.goto(`/app/timesheets?period=${DAY}`);
+  await expect(page.getByTestId("timesheet-row")).toHaveCount(3);
+  // Musa's and Halima's clean days approved (12 h each); Ngozi's day stays pending.
+  await page.getByTestId("approve-clean").click();
+  await page.getByTestId("confirm-clean").click();
+  await expect(page.getByTestId("clean-result")).toHaveText("2 days approved");
+
+  // Approved hours narrow to approved days with worked plus overtime inside the range.
+  await page.goto(`/app/timesheets?period=${DAY}&hfrom=11.5&hto=12`);
+  await expect(page.getByTestId("timesheet-row")).toHaveCount(2);
+  await expect(page.getByLabel("Approved hours, from")).toHaveValue("11.5");
+  await page.goto(`/app/timesheets?period=${DAY}&hto=10.5`);
+  await expect(page.getByTestId("timesheet-row")).toHaveCount(0);
+  await page.goto(`/app/timesheets?period=${DAY}&hfrom=12`);
+  await expect(page.getByTestId("timesheet-row")).toHaveCount(2);
+  await expectNoHorizontalScroll(page);
+
+  // Select all filtered, then Reopen selected: a reason, the preview, then confirm.
+  await page.getByRole("checkbox", { name: "Select all 2 days matching the filters" }).check();
+  await page.getByTestId("bulk-reopen").click();
+  await page.getByLabel("Why reopen these days?").fill("Client queried these hours");
+  await page.getByTestId("bulk-reopen-check").click();
+  await expect(page.getByTestId("bulk-summary")).toHaveText("2 will be reopened.");
+  const digest = page.getByTestId("bulk-reopen-digest");
+  await expect(digest).toContainText("Apapa Warehouse 3");
+  await expect(digest).toContainText("2 days with a Work Unit");
+  await expectNoHorizontalScroll(page);
+  await page.getByTestId("bulk-reopen-confirm").click();
+
+  // The confirm revalidates the page: check the outcome, the days pending again.
+  await expect(async () => {
+    await page.goto(`/app/timesheets?period=${DAY}`);
+    await expect(page.locator('[data-testid="timesheet-row"][data-status="pending"]')).toHaveCount(
+      3,
+    );
+  }).toPass({ timeout: 30_000 });
+  const units = await workUnits(owner.orgId);
+  expect(units).toHaveLength(2);
+  expect(units.every((u) => u.status === "cancelled")).toBe(true);
+});
+
 test("a worker says a day is wrong from /m/hours", async ({ browser }, testInfo) => {
   test.skip(testInfo.project.name !== "mobile-390", "The worker app is phone-first.");
   test.setTimeout(150_000);

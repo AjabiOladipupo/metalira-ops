@@ -449,8 +449,14 @@ describe("recording a job", () => {
 
 describe("billed work is locked (the hook 6.2 makes real)", () => {
   it("reopen and dispute ask the hook before cancelling a Work Unit", async () => {
+    // Slice TS.3: the single reopen's body is private.timesheet_reopen_apply, shared with bulk
+    // reopen; the single reopen still runs it.
+    const { rows: single } = await db.query<{ src: string }>(
+      `select pg_get_functiondef('private.reopen_timesheet_line(uuid, uuid, text)'::regprocedure) as src`,
+    );
+    expect(single[0]!.src).toContain("private.timesheet_reopen_apply(");
     for (const fn of [
-      "private.reopen_timesheet_line(uuid, uuid, text)",
+      "private.timesheet_reopen_apply(uuid, uuid, text, boolean)",
       "private.dispute_timesheet_line(uuid, text)",
       "private.cancel_job(uuid, uuid, text)",
       "private.work_units_guard()",

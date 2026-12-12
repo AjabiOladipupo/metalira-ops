@@ -5782,6 +5782,9 @@ isOneToOne: false
 "bulk_map_workers":
 { Args: { "p_dry_run"?: boolean,"p_mode"?: string,"p_organisation_id": string,"p_project_ids"?: (string)[],"p_site_id": string,"p_worker_ids": (string)[] }; Returns: Json
                            },
+"bulk_reopen_timesheet_lines":
+{ Args: { "p_dry_run"?: boolean,"p_line_ids": (string)[],"p_organisation_id": string,"p_pins"?: Json,"p_reason": string,"p_run_id"?: string }; Returns: Json
+                           },
 "bulk_resend_worker_invites":
 { Args: { "p_dry_run"?: boolean,"p_global_cap"?: number,"p_org_cap"?: number,"p_organisation_id": string,"p_worker_ids": (string)[] }; Returns: Json
                            },

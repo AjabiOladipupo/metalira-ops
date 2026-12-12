@@ -314,6 +314,7 @@ import {
   previewBulkTimesheetSpec,
 } from "@/server/workforce/timesheet-bulk";
 import { bulkAdjustSpec, previewBulkAdjustSpec } from "@/server/workforce/timesheet-adjust";
+import { bulkReopenSpec, previewBulkReopenSpec } from "@/server/workforce/timesheet-reopen";
 import {
   decideBankChangeSpec,
   requestBankChangeSpec,
@@ -997,6 +998,8 @@ const ADJUST_HOURS =
   "The screen's Adjust hours form (slice TS.1): Lira corrects a day through its own card, timesheets.correct.";
 const BULK_ADJUST =
   "Corrects many timesheet days at once (slice TS.1, owner's plan of 5 Dec 2026): a person confirms the preview on the screen; no Lira card in this slice.";
+const BULK_REOPEN =
+  "Reopens many approved timesheet days at once (slice TS.3, owner, 12 Dec 2026): a person confirms the preview on the screen; never a Lira card.";
 const ONBOARDING =
   "Grants access or adds an employee with personal data (slice U.4): kept to the owner and HR.";
 const PERSONAL =
@@ -6842,6 +6845,31 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("workforce/timesheet-adjust-actions", "previewBulkAdjustTimesheetAction"),
     agent: false,
     agentNote: BULK_ADJUST,
+  },
+  // Bulk reopen (workforce/timesheet-reopen-actions.ts, slice TS.3): screen only, no Lira card.
+  {
+    name: "timesheets.bulk_reopen",
+    description:
+      "Reopens up to 500 selected approved timesheet days with one reason; days that fail a check are skipped and listed.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(bulkReopenSpec),
+    changes: "many",
+    action: at("workforce/timesheet-reopen-actions", "bulkReopenTimesheetAction"),
+    agent: false,
+    agentNote: BULK_REOPEN,
+  },
+  {
+    name: "timesheets.preview_bulk_reopen",
+    description:
+      "Lists the selected timesheet days a bulk reopen would reopen, by worker and site, and which it skips and why.",
+    kind: "read",
+    audience: "manager",
+    ...fromSpec(previewBulkReopenSpec),
+    changes: "none",
+    action: at("workforce/timesheet-reopen-actions", "previewBulkReopenTimesheetAction"),
+    agent: false,
+    agentNote: BULK_REOPEN,
   },
   {
     name: "timesheets.reject",
