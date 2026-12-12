@@ -33,7 +33,7 @@ interface ScreenCopy {
 /**
  * Slice MC.2 (security review L4, CLAUDE.md rule 9): the manager notices page words these as
  * notices read, never as consent given: location and selfie rest on a lawful basis, not on a
- * choice. The worker app's screen keeps its words until the stage W redesign.
+ * choice. Since slice 9.3 the worker app's screen uses notice wording too (workerMessages.consent).
  */
 const MANAGER_COPY: ScreenCopy = {
   intro:
@@ -151,9 +151,10 @@ function ConsentCard({ state, variant }: { state: ConsentCardState; variant: Var
 }
 
 /**
- * The location and selfie notices with "I agree" or "Withdraw" (slice 3.1). Shown from Me ->
- * Location and selfie, and by slice 3.5 before a worker's first clock-in. Declining is a real
- * choice: the supervisor clocks the worker in instead (owner decision, 20 Nov 2026).
+ * The location and selfie notices with "I have read this" or "Withdraw my reading" (slice 3.1;
+ * notice wording since slice 9.3). Shown from Me -> Location and selfie, and by slice 3.5 before a
+ * worker's first clock-in. Not reading one is a real option: the supervisor clocks the worker in
+ * instead (owner decision, 20 Nov 2026).
  */
 export function ConsentScreen({
   consents,

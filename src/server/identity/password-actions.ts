@@ -7,6 +7,8 @@ import { after } from "next/server";
 import { passwordTrusted, PASSWORD_SET_AT_KEY } from "@/lib/auth/amr";
 import { CHECK_EMAIL_PATH, SIGN_IN_PATH, safeNextPath } from "@/lib/auth/routes";
 import { createServerSupabase } from "@/lib/supabase/server";
+import { legalDocsApproved } from "@/server/legal/approved";
+import { acceptDpaAtSignUp } from "@/server/legal/dpa";
 
 import { sessionFromEmailLink } from "./claims";
 import { emailLinkAllowed } from "./email-link-limit";
@@ -26,7 +28,7 @@ import { errorSummary } from "@/lib/observability/scrub";
 
 export type SetPasswordState = {
   formError?: string;
-  fieldErrors?: { password?: string; fullName?: string; companyName?: string };
+  fieldErrors?: { password?: string; fullName?: string; companyName?: string; dpa?: string };
   values?: { fullName?: string; companyName?: string };
 } | null;
 
@@ -57,9 +59,18 @@ export async function setPasswordAction(
   const password = newPasswordSchema.safeParse(fields.password ?? "");
   const fullName = withCompany ? fullNameSchema.safeParse(values.fullName) : null;
   const companyName = withCompany ? companyNameSchema.safeParse(values.companyName) : null;
-  if (!password.success || fullName?.success === false || companyName?.success === false) {
+  // Slice 9.3: once the lawyer has approved the DPA, a new company's owner accepts it here.
+  const dpaApproved = legalDocsApproved();
+  const dpaMissing = withCompany && dpaApproved && fields.dpa !== "yes";
+  if (
+    !password.success ||
+    fullName?.success === false ||
+    companyName?.success === false ||
+    dpaMissing
+  ) {
     return {
       fieldErrors: {
+        ...(dpaMissing ? { dpa: "Tick the box to accept the agreement." } : {}),
         ...(password.success
           ? {}
           : { password: password.error.issues[0]?.message ?? "Choose a password." }),
@@ -83,6 +94,8 @@ export async function setPasswordAction(
       // means it wasn't created.
       const created = await createOwnerCompany(supabase, companyName.data);
       if (!created) throw new Error("The company was not created");
+      // Best effort: Settings asks again if this isn't recorded.
+      await acceptDpaAtSignUp(supabase, created.organisationId, fields.dpa === "yes", dpaApproved);
       const name = fullName.data;
       after(() => sendOwnerWelcome(user, created, name));
     }

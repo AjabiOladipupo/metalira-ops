@@ -1,0 +1,132 @@
+# Data Protection Impact Assessment: clock-in location, selfies, incident photos and Lira
+
+**DRAFT, not approved: for the owner's lawyer to complete and sign.** Version 0.1, 12 December 2026.
+Drafted by Claude for Meta Lira Technology LTD. Nothing here is legal advice. Every legal statement says
+"confirm with the lawyer", and text in square brackets is for the lawyer or the owner to fill in.
+
+The employment lawyer advised on 4 December 2026 that a DPIA is mandatory before shipping: workplace
+monitoring, location and photo tracking, and automated or AI processing of employee data are high-risk
+processing of vulnerable data subjects (docs/RULES_NIGERIA.md, "Employment lawyer's answers (4 Dec 2026)",
+Lira work answer 5). This assessment covers the four features that answer names. It is written from
+Metalira's side as processor, as a model each customer company (the controller) adopts or adapts for its
+own workforce. [LAWYER: confirm whether each customer must complete its own, and the NDPA and GAID 2025
+provisions on DPIAs to cite.]
+
+## 1. The processing
+
+### 1.1 Clock-in location
+
+- **What:** when a worker clocks in or out on their phone, or scans a patrol checkpoint, the phone's
+  location (latitude, longitude and accuracy) is read once and sent with the punch. The server checks it
+  against the site's boundary (geofence) and flags the punch if it is outside or missing.
+- **Not done:** no tracking between punches, none while clocked out, no background location.
+- **Who sees it:** the company's managers and HR see where each clock-in was and whether it was inside the
+  site. Lira never receives it.
+- **Retention:** kept with the punch, which is append-only. [LAWYER: the retention period.]
+- **Built in:** slices 3.1 to 3.5 (clock-in, notices, offline queue), 2.2 and L2.11 (checkpoints and patrol
+  rounds), S.2 (supervisor's Lira clock-in card: location bound at Confirm, never stored by Lira).
+
+### 1.2 Clock-in selfies and crew group photos
+
+- **What:** one photo at clock-in, to show it was the worker. A supervisor clocking in a crew may take one
+  group photo of the ticked crew.
+- **Who sees it:** the company's managers and HR. Never clients, never Lira.
+- **Retention:** deleted 90 days after the punch unless the punch is under review (daily job
+  `/api/cron/punch-photos`, slice 3.5); the punch row stays with the deletion time.
+- **Without it:** a worker who hasn't read the selfie notice clocks in without one (flagged for review), or
+  is clocked in by their supervisor. Group photos are taken only when every ticked crew member has read the
+  selfie notice.
+
+### 1.3 Incident photos
+
+- **What:** up to 4 compressed photos added to an incident report by a worker (worker app) or a manager.
+- **Who sees them:** managers and HR see every incident with its photos; a crew supervisor sees only reports
+  workers made at their crew's sites; a report about a supervisor is hidden from every crew supervisor and
+  from the line manager it names; the person a report names never reads it unless they are an owner (FU.1).
+  Clients get a written summary only, never photos.
+- **Notice:** the worker reads the incident photo notice once before their first photo (the lawyer's
+  wording, version 2.0); the database refuses a worker's photo without a reading (MLINA).
+- **Retention:** [LAWYER: period].
+- **Built in:** L2.17, FU.1.
+
+### 1.4 Lira (AI assistant)
+
+- **What:** managers (and crew supervisors about their own crew) ask questions in plain English. Lira reads
+  the company's records through the same permissions as the person asking and sends what it needs to answer
+  to an AI model through OpenRouter, outside Nigeria. Every write it proposes is a card a person confirms.
+- **Data sent:** names, staff IDs, job titles, sites and work details; pay figures only to roles that see
+  pay on screen (owner, HR, Finance). Never bank details, NIN, BVN, pension numbers, phone numbers, email
+  addresses, selfies, photos or exact locations; a cleaning pass removes long numbers, coordinates and
+  contact details typed into any text (L2.9, 9.0).
+- **Stored:** no questions, answers or tool results. A usage row (who, when, token counts, outcome) is kept
+  400 days; old card records are purged by a daily job.
+- **Off by default:** the owner turns it on; custom roles can have it off.
+- **Worker Lira (slices 9.6 and 9.7):** not built. Planned: each worker reads a notice first and can turn it
+  off for themselves; worker names replaced by IDs before the model (owner decision 4, 11 Dec 2026); caps of
+  5 questions a day and 30 a month. It ships only after this DPIA is signed and the OpenRouter agreement with
+  standard contractual clauses is in place.
+
+## 2. Necessity and proportionality
+
+| Feature | Need | Less intrusive options considered | Conclusion (confirm with the lawyer) |
+|---|---|---|---|
+| Location | Security and cleaning contracts bill by attendance at the client's site; a punch from elsewhere is a billing and safety risk | Supervisor clock-in only (kept as the alternative for any worker); QR at the site only (kept for patrols) | One reading per punch, never tracking, is proportionate [LAWYER] |
+| Selfie | Buddy punching (one person clocking in for another) is common in the sector | PIN only (kept: a selfie is optional, and its absence flags the punch, it doesn't block it) | One photo per clock-in, 90-day deletion, managers only [LAWYER] |
+| Incident photos | Evidence for safety, client disputes and insurance | Text only (always possible; photos are optional) | Optional, max 4, client never sees photos [LAWYER] |
+| Lira | Saves managers' time; business analysis | No AI; on-premise model (not available at this size) | Off by default, minimised data, zero retention, no training [LAWYER] |
+
+Lawful basis: performance of the employment contract, legitimate interests and legal obligation, never
+consent alone (CLAUDE.md rule 9; the lawyer's answer of 4 December 2026). A legitimate interests assessment
+for the selfie, location and Lira is [LAWYER: to be written or attached].
+
+## 3. Risks to workers
+
+| Risk | Likelihood before measures | Severity | Measures | Residual |
+|---|---|---|---|---|
+| Location used to watch workers outside work | Medium | High | One reading per punch, none clocked out, no background access, managers and HR only | Low |
+| Selfies leaked or reused | Medium | High | Private bucket, signed links, managers and HR only, 90-day deletion, never to clients or Lira | Low |
+| A worker feels forced to accept tracking | High | Medium | Notice, not consent; the supervisor clock-in alternative; nothing else changes | Medium [LAWYER] |
+| Incident report used against the reporter or seen by the person named | Medium | High | Report about a supervisor hidden from them (FU.1); the person named never reads it unless an owner | Low |
+| Personal data sent abroad to an AI service and kept or used for training | Medium | High | Zero-retention routing on every request (pinned by a test), no training, minimised fields, cleaning pass | Medium until the OpenRouter agreement with SCCs is signed [LAWYER] |
+| Lira gives a wrong answer that affects a worker | Medium | Medium | Lira never decides: every write is a card a person confirms; it never approves payroll, never changes bank details, never is the second approver | Low |
+| Another company sees a worker's data | Low | High | Row-level security on every table, isolation test on every change | Low |
+| A manager reads more than their role needs | Medium | Medium | Role packs, custom-role areas, masking of personal numbers, audit log | Low |
+| Data kept too long | Medium | Medium | 90-day selfie deletion, 400-day Lira usage purge; other periods open | Medium until the periods are set [LAWYER] |
+
+## 4. Measures already built (with the slice)
+
+- Notices before location and selfies, recorded with version and time (3.1; notice wording, 9.3).
+- Worker app notice with the cross-border line (PE.1, versions 2.0 and 2.1); the full Worker Privacy Notice
+  linked from it (9.3).
+- Incident photo notice in the lawyer's words, enforced in the database (L2.17, MLINA).
+- Selfie deletion after 90 days (3.5); orphaned uploads deleted after a day.
+- Row-level security and the isolation test (every phase); CR.4 areas for custom roles.
+- Column encryption of personal numbers, masking (rule 9).
+- Lira: masked reads, result cleaner (L2.9), zero-retention request (PE.1), no stored conversations
+  (stage 1), caps, audit marks `lira`.
+- Revoked sessions refused everywhere, sign-in limits, security headers, Sentry scrubbing (9.0).
+- Data export for a person and the company, worker data requests (9.2).
+
+## 5. Actions before sign-off
+
+- [ ] The OpenRouter data processing agreement with standard contractual clauses signed, zero data
+  retention, logging and training off in the account (owner; then `LIRA_TRANSFER_SCC_CONFIRMED` on).
+- [ ] Retention periods for punches, incidents, certificates and HR records [LAWYER].
+- [ ] A legitimate interests assessment for location, selfies and Lira [LAWYER].
+- [ ] Confirm whether any data here is sensitive personal data under the NDPA [LAWYER].
+- [ ] Decide whether Metalira or the customers must register with or notify the NDPC [LAWYER].
+- [ ] Worker Lira: pseudonymised names, notice, caps (slices 9.6 and 9.7), reviewed against this DPIA.
+
+## 6. Residual risk and conclusion
+
+[LAWYER: overall residual risk, whether prior consultation with the NDPC is needed, and the conclusion.]
+
+## 7. Sign-off
+
+| Role | Name | Decision | Date | Signature |
+|---|---|---|---|---|
+| Employment and data protection lawyer | [ ] | [ ] | [ ] | [ ] |
+| Owner, Meta Lira Technology LTD | [ ] | [ ] | [ ] | [ ] |
+| Data protection officer, if one is designated | [ ] | [ ] | [ ] | [ ] |
+
+Review date: [LAWYER: 12 months after sign-off, or earlier when a feature above changes].

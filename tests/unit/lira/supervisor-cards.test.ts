@@ -361,7 +361,7 @@ describe("the clock-in card: who is on it", () => {
       ),
     ).toBe("This site has no geofence. Use Crew clock-in.");
     expect(clockInSelection(crewOf(one, { locationConsent: false }), null)).toMatch(
-      /^Agree to share your location first/,
+      /^Read the location notice first/,
     );
     expect(clockInSelection(crewOf([member(2, { onLeave: true })]), null)).toMatch(
       /^Nobody in your crew is waiting to clock in at Apapa Warehouse 3/,

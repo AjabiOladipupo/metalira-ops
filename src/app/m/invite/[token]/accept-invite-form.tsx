@@ -9,7 +9,14 @@ import { acceptWorkerInvite } from "@/server/identity/worker-actions";
 const copy = workerMessages.invite;
 
 /** New PIN twice, the notice and its tick box. The PINs are never echoed back on an error. */
-export function AcceptInviteForm({ token }: { token: string }) {
+export function AcceptInviteForm({
+  token,
+  fullNotice,
+}: {
+  token: string;
+  /** The link to the full Worker Privacy Notice (slice 9.3), from the notice in force. */
+  fullNotice: { label: string; href: string };
+}) {
   const [state, action] = useActionState(acceptWorkerInvite, null);
   const noticeId = useId();
   const noticeError = state?.fieldErrors?.notice;
@@ -51,6 +58,17 @@ export function AcceptInviteForm({ token }: { token: string }) {
           {copy.noticeTitle}
         </h2>
         <p className="m-0 text-sm text-fg-muted">{copy.notice}</p>
+        <p className="m-0 text-sm">
+          <a
+            href={fullNotice.href}
+            target="_blank"
+            rel="noopener"
+            className="text-signal"
+            data-testid="invite-full-notice"
+          >
+            {fullNotice.label}
+          </a>
+        </p>
         <label className="flex min-h-11 items-start gap-3 pt-1 text-[15px]">
           <input
             type="checkbox"

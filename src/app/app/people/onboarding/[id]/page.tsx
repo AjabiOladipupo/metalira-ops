@@ -85,7 +85,7 @@ async function Review({ params }: { params: PageProps<"/app/people/onboarding/[i
               />
               <Row
                 label="Consent"
-                value={`Location: ${review.locationConsent ? "agreed" : "not given"} · Selfie: ${review.selfieConsent ? "agreed" : "not given"}`}
+                value={`Location notice: ${review.locationConsent ? "read" : "not read"} · Selfie notice: ${review.selfieConsent ? "read" : "not read"}`}
               />
               <Row label="Department" value={review.departmentName} />
             </>

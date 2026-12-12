@@ -195,7 +195,7 @@ test.describe("crew clock-in", () => {
     await page.getByRole("checkbox", { name: "Mark Grace Okon present" }).check();
     await expect(page.getByTestId("crew-count")).toHaveText("1 of 2 present");
     await expect(page.getByTestId("crew-photo-blocked")).toHaveText(
-      "No group photo: 1 person here hasn't agreed to photos.",
+      "No group photo: 1 person here hasn't read the selfie notice.",
     );
 
     await context.setOffline(true);

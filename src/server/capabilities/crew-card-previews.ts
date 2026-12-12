@@ -257,7 +257,7 @@ export function clockInSelection(
   }
   if (!own.hasGeofence) return "This site has no geofence. Use Crew clock-in.";
   if (!crew.locationConsent) {
-    return "Agree to share your location first (Me, then Privacy). Lira's clock-in needs it.";
+    return "Read the location notice first (Me, then Location and selfie). Lira's clock-in needs it.";
   }
   const members = crew.crew.filter((m) => clockInSkip(crew, m) === null);
   if (members.length === 0) {

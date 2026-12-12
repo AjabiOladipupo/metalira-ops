@@ -5,7 +5,7 @@ import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { Container } from "./primitives";
 import { ROLES } from "./roles";
 
-/** The role pages, the company line and the theme choice. */
+/** The role pages, the legal pages (slice 9.3), the company line and the theme choice. */
 export function SiteFooter() {
   return (
     <footer className="border-t border-line">
@@ -19,6 +19,20 @@ export function SiteFooter() {
                 </Link>
               </li>
             ))}
+          </ul>
+        </nav>
+        <nav aria-label="Legal">
+          <ul className="m-0 flex list-none flex-wrap gap-x-6 p-0">
+            <li>
+              <Link href="/legal/worker-privacy" className="inline-flex min-h-11 items-center">
+                Worker Privacy Notice
+              </Link>
+            </li>
+            <li>
+              <Link href="/legal/dpa" className="inline-flex min-h-11 items-center">
+                Data Processing Agreement
+              </Link>
+            </li>
           </ul>
         </nav>
         <div className="flex flex-wrap items-center justify-between gap-4">

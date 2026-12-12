@@ -1,7 +1,9 @@
 /**
- * The location and selfie notices a worker agrees to in the worker app (slice 3.1), and their
- * versions. The version is stored with each consent (worker_consents.notice_version), so we can
- * always show which words a worker agreed to.
+ * The location and selfie notices a worker reads in the worker app (slice 3.1), and their
+ * versions. The version is stored with each reading (worker_consents.notice_version; the table
+ * and its kinds keep their slice 3.1 names), so we can always show which words a worker read.
+ * Since 4 Dec 2026 (CLAUDE.md rule 9) these are notices resting on a lawful basis, never consent:
+ * slice 9.3 moved the words to notice wording (version 1.1).
  *
  * Versions are "major.minor". The database accepts only versions it knows, so every new version
  * MUST be added to private.consent_notice_known in a migration in the same pull request
@@ -13,7 +15,8 @@
  *   counting and the worker is asked again (owner's default, pending their answer, 20 Nov 2026).
  * Keep the old words in git history.
  *
- * Owner decision (20 Nov 2026): a worker who doesn't agree is clocked in by their supervisor.
+ * Owner decision (20 Nov 2026): a worker who hasn't read the notice is clocked in by their
+ * supervisor.
  */
 
 export const CONSENT_KINDS = ["location", "selfie"] as const;
@@ -29,24 +32,27 @@ export interface ConsentNotice {
 }
 
 export const CONSENT_NOTICES: Record<ConsentKind, ConsentNotice> = {
+  // Version 1.1 (slice 9.3, CLAUDE.md rule 9 as changed 4 Dec 2026): notice wording, not consent
+  // wording. Same meaning as 1.0 (what is collected, who sees it, how long), so a reading of 1.0
+  // still counts and nobody is asked again.
   location: {
-    version: "1.0",
+    version: "1.1",
     title: "Location",
     body: [
-      "When you clock in or out, the app records where your phone is, once, to check you are at your site.",
+      "We record where your phone is when you clock in or out, once each time, to check you are at your site. Your employer needs this to run your shifts and pay you for them.",
       "Your location is not tracked at any other time, and never while you are clocked out.",
       "Your managers and HR see where each clock-in was and whether it was inside your site.",
     ],
-    agree: "I agree to share my location when I clock in or out",
+    agree: "I have read how my location is used when I clock in or out",
   },
   selfie: {
-    version: "1.0",
+    version: "1.1",
     title: "Selfie",
     body: [
-      "When you clock in, the app takes one photo of you to show it was you.",
+      "When you clock in, the app takes one photo of you to show it was you, so nobody else can clock in for you.",
       "Only your managers and HR see it. Photos are deleted after 90 days unless one is being checked.",
     ],
-    agree: "I agree to take a selfie when I clock in",
+    agree: "I have read how the clock-in selfie is used",
   },
 };
 
@@ -96,8 +102,8 @@ export function isConsentKind(value: unknown): value is ConsentKind {
  * Whether the owner has confirmed that Metalira's data processing agreement with the AI processor
  * (OpenRouter), with Standard Contractual Clauses, is signed. Until then the notices never say
  * so: they ship with "under strict zero-retention data protection terms" only. Turn it on when
- * the owner confirms (docs/LIRA.md "What PE.1 built"); a change of meaning, so bump APP_NOTICE's
- * major version with it.
+ * the owner confirms (docs/LIRA.md "What PE.1 built"); a change of meaning, so give the app
+ * notice in force a new major version with it (after 3.0, slice 9.3).
  */
 export const LIRA_TRANSFER_SCC_CONFIRMED = false;
 
@@ -119,37 +125,90 @@ export const LIRA_TRANSFER_NEVER =
 /**
  * The worker app notice (security review M2, 4 Dec 2026): what the app does with a worker's data,
  * shown on the invite screen and, once, to every worker whose latest recorded acknowledgement is
- * of an older version. A notice, not consent: the worker acknowledges reading it ("I
+ * of an older major version. A notice, not consent: the worker acknowledges reading it ("I
  * acknowledge"); nothing is agreed to or withdrawn. Each acknowledgement is stored with its time
  * and version as a worker_consents row of kind 'app_notice' (public.record_app_notice_reading).
- * Version 1.0 (the invite notice before 4 Dec 2026) was never recorded; 2.0 adds the
+ * Version 1.0 (the invite notice before 4 Dec 2026) was never recorded; 2.0 added the
  * cross-border AI line. The same version rules apply: a new version needs a row in
  * private.consent_notice_known, and a new major shows the notice again.
+ *
+ * Slice 9.3: two notices, chosen on the server by the lawyer's approval switch
+ * (LEGAL_DOCS_APPROVED, src/server/legal/approved.ts):
+ * - 2.1 while the Worker Privacy Notice is a draft: 2.0's meaning, notice wording for location,
+ *   and a link to the full notice marked as a draft. A minor version, so nobody is asked again:
+ *   recording a reading of a draft could mislead.
+ * - 3.0 once the lawyer has approved it: the lawyer's own update line, naming the Worker Privacy
+ *   Notice, shown once to every worker and its reading recorded.
+ * The database's major for this kind stays 2 (it accepts readings of 2.x and later), so turning
+ * the switch on or off never locks anyone out of clock-in.
  */
 export const APP_NOTICE_KIND = "app_notice" as const;
 
-export const APP_NOTICE = {
-  version: "2.0",
+export interface AppNotice {
+  version: string;
+  title: string;
+  body: readonly string[];
+  /** The link to the full Worker Privacy Notice, under the body. */
+  fullNotice: { label: string; href: string };
+  /** Shown above the notice to a worker whose last reading is of an older major version. */
+  updated: string;
+  acknowledge: string;
+}
+
+const APP_NOTICE_BODY = [
+  "Your company uses this app for your shifts, leave and payslips. Your location is recorded only when you clock in or out, and the clock-in screen tells you how before your first clock-in. Your bank, NIN and pension details are stored encrypted and shown only to people your company allows.",
+  "Photos you add to an incident report are used only to record and review that incident. Your company's managers see them; a client is never sent them.",
+  `${LIRA_TRANSFER_NOTICE} ${LIRA_TRANSFER_NEVER} This happens only when your company turns on Lira, its AI assistant.`,
+] as const;
+
+export const WORKER_PRIVACY_NOTICE_PATH = "/legal/worker-privacy";
+
+/** While the Worker Privacy Notice is a draft (LEGAL_DOCS_APPROVED off). */
+export const APP_NOTICE: AppNotice = {
+  version: "2.1",
   title: "Before you start",
-  body: [
-    "Your company uses this app for your shifts, leave and payslips. Your location is used only while you are clocked in, and only after you agree on the clock-in screen. Your bank, NIN and pension details are stored encrypted and shown only to people your company allows.",
-    "Photos you add to an incident report are used only to record and review that incident. Your company's managers see them; a client is never sent them.",
-    `${LIRA_TRANSFER_NOTICE} ${LIRA_TRANSFER_NEVER} This happens only when your company turns on Lira, its AI assistant.`,
-  ],
+  body: APP_NOTICE_BODY,
+  fullNotice: {
+    label: "Read the full Worker Privacy Notice (draft)",
+    href: WORKER_PRIVACY_NOTICE_PATH,
+  },
   /**
-   * Shown above the notice to a worker who joined before this version. From the employment
-   * lawyer's wording (4 Dec 2026), softened until the full Worker Privacy Notice exists (security
-   * re-review L-4): it points to this notice, which covers each thing it names.
+   * From the employment lawyer's wording (4 Dec 2026), softened while the full Worker Privacy
+   * Notice is a draft (security re-review L-4): it points to this notice, which covers each thing
+   * it names.
    */
   updated:
     "We have updated this notice to explain how workplace records, incident photos and shift data are processed, including secure cross-border AI processing outside Nigeria, under the Nigeria Data Protection Act 2023. Please read it before continuing.",
   acknowledge: "I acknowledge",
-} as const;
+};
+
+/**
+ * Once the lawyer has approved the Worker Privacy Notice (LEGAL_DOCS_APPROVED on): the lawyer's
+ * update line naming it (4 Dec 2026, as recorded in docs/LIRA.md "What PE.1 built"; confirm the
+ * exact words with the lawyer before the switch is turned on).
+ */
+export const APP_NOTICE_APPROVED: AppNotice = {
+  version: "3.0",
+  title: "Before you start",
+  body: APP_NOTICE_BODY,
+  fullNotice: { label: "Read the full Worker Privacy Notice", href: WORKER_PRIVACY_NOTICE_PATH },
+  updated:
+    "We have updated our Worker Privacy Notice to explain how workplace records, incident photos and shift data are processed, including secure cross-border AI processing outside Nigeria, under the Nigeria Data Protection Act 2023. Please review it before continuing.",
+  acknowledge: "I acknowledge",
+};
+
+/** The notice in force: the approved one only when the lawyer's approval is switched on. */
+export function appNoticeFor(approved: boolean): AppNotice {
+  return approved ? APP_NOTICE_APPROVED : APP_NOTICE;
+}
 
 /** Whether a recorded acknowledgement of the app notice is of the current major version or later. */
-export function appNoticeReadingCurrent(version: string | null): boolean {
+export function appNoticeReadingCurrent(
+  version: string | null,
+  notice: Pick<AppNotice, "version"> = APP_NOTICE,
+): boolean {
   if (version === null) return false;
   const major = consentVersionMajor(version);
-  const current = consentVersionMajor(APP_NOTICE.version);
+  const current = consentVersionMajor(notice.version);
   return major !== null && current !== null && major >= current;
 }
