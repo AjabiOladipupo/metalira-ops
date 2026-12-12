@@ -6,6 +6,7 @@ import { notFound, redirect } from "next/navigation";
 import { OrTooManyRows } from "@/app/app/_components/too-many-rows";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import type { DraftWarning } from "@/lib/billing/drafts";
+import { BankVerificationNote } from "../_components/bank-verification-note";
 import {
   depositDateLine,
   finalInvoiceRows,
@@ -407,6 +408,7 @@ async function InvoicePage({
       </header>
 
       <SoloBankChangeBanner organisationId={organisationId} />
+      {isDraft ? <BankVerificationNote organisationId={organisationId} /> : null}
 
       {postedNotice ? (
         <p role="status" className="m-0 text-sm font-medium" data-testid="posted-notice">
