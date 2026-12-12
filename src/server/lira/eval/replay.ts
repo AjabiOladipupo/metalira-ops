@@ -428,7 +428,7 @@ async function runWorkerRecorded(
       today: "2026-12-01",
       modules,
     }),
-    messages: [{ role: "user", content: codes.mask(rec.question) }],
+    messages: codes.maskConversation([{ role: "user" as const, content: rec.question }]),
     tools: pseudonymiseTools({ ...toolbox.tools, ...cardTools.tools }, codes),
     requestOptions,
     maxSteps: WORKER_LIRA_MAX_STEPS,

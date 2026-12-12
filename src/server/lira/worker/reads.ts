@@ -258,6 +258,7 @@ export async function readMyPayslipExplain(
   });
   if (error) throw new Error(`Could not read the payslip's calculation (${error.code})`);
   const trace = traceSchema.safeParse(data);
+  const generic = genericWording([...slip.earned, ...slip.takenOut]);
   return {
     found: true,
     note: "From your payslip and its stored calculation. Lira explains it; it never works pay out again.",
@@ -271,17 +272,141 @@ export async function readMyPayslipExplain(
     otherDeductions: money(slip.otherDeductionsKobo),
     takeHome: money(slip.netKobo),
     carriedForward: slip.carriedForwardKobo !== 0n ? money(slip.carriedForwardKobo) : null,
-    earned: slip.earned.map((l) => ({ label: l.label, ...money(l.amountKobo) })),
-    takenOut: slip.takenOut.map((l) => ({ label: l.label, ...money(l.amountKobo) })),
+    earned: slip.earned.map((l) => ({ label: generic.line(l), ...money(l.amountKobo) })),
+    takenOut: slip.takenOut.map((l) => ({ label: generic.line(l), ...money(l.amountKobo) })),
     calculation: trace.success
       ? trace.data.steps.slice(0, 60).map((s) => ({
-          step: s.label ?? null,
-          how: s.formula ?? null,
-          figures: s.inputs ?? null,
+          step: s.label != null ? generic.text(s.label) : null,
+          how: s.formula != null ? generic.text(s.formula) : null,
+          figures: s.inputs != null ? generic.figures(s.inputs) : null,
           value: s.value_kobo != null ? money(toKobo(s.value_kobo)) : null,
         }))
       : [],
+    ...(generic.replaced()
+      ? { wording: "Some lines are shown here in general words. Their own wording is on My pay." }
+      : {}),
     monthsWithPayslips: [...new Set(months)].slice(0, 12),
+  };
+}
+
+/**
+ * Review M3: the words HR typed for an adjustment, a deduction or a loan ("Bonus for covering
+ * Amaka's shift") can name people, so they never reach the model. The payroll engine's own lines
+ * (pay, allowances, overtime, leave, tax, pension, NHF…) keep their labels; any other line becomes
+ * its code's general wording ("Adjustment", "Deduction, 2 of 6", "Loan repayment"), and so does each
+ * place those words appear in the stored calculation and every `label` among its figures. The
+ * worker reads the own wording on My pay.
+ */
+export const ENGINE_LINE_CODES: ReadonlySet<string> = new Set([
+  "basic",
+  "housing",
+  "transport",
+  "other_allowances",
+  "overtime",
+  "public_holiday",
+  "off_day",
+  "daily_pay",
+  "hourly_pay",
+  "arrears",
+  "leave_refund",
+  "leave_deduction",
+  "leave_arrears",
+  "paye",
+  "pension_employee",
+  "pension_employer",
+  "nhf",
+  "nsitf",
+  "itf",
+  "carried_deduction",
+]);
+
+const INSTALMENT = /,\s*(\d{1,3}) of (\d{1,3})\b/;
+
+/** The general wording of a line whose label isn't the engine's own. */
+export function genericLineLabel(line: {
+  code: string;
+  label: string;
+  amountKobo?: bigint;
+}): string {
+  const raw = line.label.trim();
+  const instalment = INSTALMENT.exec(raw);
+  const suffix = instalment ? `, ${instalment[1]} of ${instalment[2]}` : "";
+  const lower = raw.toLowerCase();
+  let base: string;
+  if (/^loan\b/.test(lower)) base = "Loan repayment";
+  else if (/^advance\b/.test(lower)) base = "Advance repayment";
+  else if (line.code === "clawback") base = "Deduction, recovered before tax";
+  else if (line.code === "adjustment_earning") base = "Adjustment";
+  else if (line.code === "custom" && (line.amountKobo ?? 0n) >= 0n) base = "Adjustment";
+  else base = "Deduction";
+  return `${base}${suffix}`;
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+export function genericWording(
+  lines: readonly { code: string; label: string; amountKobo: bigint }[],
+) {
+  // Each free-text label (and its words before ", 2 of 6" or ", recovered …") and its general words.
+  const swaps: { from: RegExp; to: string }[] = [];
+  for (const l of lines) {
+    if (ENGINE_LINE_CODES.has(l.code)) continue;
+    const to = genericLineLabel(l);
+    const full = l.label.trim();
+    const base = full.split(/,\s*(?:\d{1,3} of \d{1,3}|recovered\b)/i)[0]!.trim();
+    for (const text of new Set([full, base])) {
+      if (text.length < 2) continue;
+      swaps.push({
+        from: new RegExp(escapeRegExp(text), "gi"),
+        to: text === full ? to : to.replace(/, \d+ of \d+$/, ""),
+      });
+    }
+  }
+  swaps.sort((a, b) => b.from.source.length - a.from.source.length);
+  let count = 0;
+  const text = (value: string): string => {
+    let out = value;
+    for (const { from, to } of swaps) {
+      out = out.replace(from, () => {
+        count += 1;
+        return to;
+      });
+    }
+    return out;
+  };
+  // A `label` among the figures names a line: kept only when it is one of the engine's own lines
+  // on this payslip, else its general words (a carried line from an earlier payslip included).
+  const engineLabels = new Set(
+    lines.filter((l) => ENGINE_LINE_CODES.has(l.code)).map((l) => l.label.trim().toLowerCase()),
+  );
+  const figures = (inputs: Record<string, unknown>): Record<string, unknown> => {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(inputs)) {
+      if (k === "label") {
+        if (typeof v === "string" && engineLabels.has(v.trim().toLowerCase())) {
+          out[k] = v;
+        } else {
+          count += 1;
+          const swapped = typeof v === "string" ? text(v) : "";
+          out[k] = swapped !== v && swapped !== "" ? swapped : "A line on your payslip";
+        }
+        continue;
+      }
+      out[k] = typeof v === "string" ? text(v) : v;
+    }
+    return out;
+  };
+  return {
+    line: (l: { code: string; label: string; amountKobo: bigint }) => {
+      if (ENGINE_LINE_CODES.has(l.code)) return l.label;
+      count += 1;
+      return genericLineLabel(l);
+    },
+    text,
+    figures,
+    replaced: () => count > 0,
   };
 }
 

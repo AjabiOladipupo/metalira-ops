@@ -42,6 +42,7 @@ let owner: TenantUser;
 let other: TenantUser;
 let hr: TestUser;
 let knownDef = "";
+let latestDef = "";
 
 interface Login {
   workerId: string;
@@ -89,6 +90,9 @@ async function openGate() {
     returns boolean language sql immutable set search_path = '' as $$
       select p_version !~ '^0\\.' and (p_document, p_version) in (values ('worker_privacy', '1.0'))
     $$`);
+  // Review L5: the latest approved version, as the approval migration will restate it.
+  await db.query(`create or replace function private.worker_privacy_latest_version()
+    returns text language sql immutable set search_path = '' as $$ select '1.0'::text $$`);
   await db.query(
     "insert into private.settings (key, value) values ('lira_transfer_scc', 'confirmed') on conflict (key) do update set value = excluded.value",
   );
@@ -120,6 +124,11 @@ beforeAll(async () => {
     "select pg_get_functiondef('private.legal_document_known(text, text)'::regprocedure) as def",
   );
   knownDef = rows[0]!.def;
+  latestDef = (
+    await db.query<{ def: string }>(
+      "select pg_get_functiondef('private.worker_privacy_latest_version()'::regprocedure) as def",
+    )
+  ).rows[0]!.def;
   owner = await createTenantUser("wlt-owner", "Worker Lira Tools Co");
   other = await createTenantUser("wlt-other", "Other Worker Lira Tools Co");
   hr = await createTestUser("wlt-hr");
@@ -170,6 +179,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (knownDef) await db.query(knownDef);
+  if (latestDef) await db.query(latestDef);
   await db.query("delete from private.settings where key = 'lira_transfer_scc'");
   await db.end();
 });

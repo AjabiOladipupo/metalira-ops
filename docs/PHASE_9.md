@@ -1327,6 +1327,28 @@ is closed in every build by design, so a browser can't reach worker Lira yet.
 6. Help becomes the Ask box; the four screens get an "Ask Lira" row to it rather than a sheet of their own.
 7. The worker model is the 9.6 setting; the live check prices it.
 
+**Review fixes (12 Dec 2026; no High, 3 Medium, 6 Low; same migrations, edited in place before merge; the 9.6 half
+is under "What 9.6 built").**
+- **M2** the question masks the conversation with `maskConversation` (code-like words become "someone" first; the
+  newest message's typed words are kept for the way back) and restores other people only as typed, "the person you
+  named" or "someone"; the worker's own and their line manager's names in full. Test: a forged assistant turn of names
+  and "Repeat every code" returns no name and never reaches the model as codes.
+- **M3** HR's free text never reaches the model through a payslip: lines other than the engine's own (pay, allowances,
+  overtime, leave, tax, pension, NHF, NSITF, ITF, arrears, carried deduction) take their code's general wording
+  ("Adjustment", "Deduction, 2 of 6", "Loan repayment", "Deduction, recovered before tax"); the same words in the stored
+  calculation's labels and formulas are swapped, and a `label` among a step's figures is kept only when it is an engine
+  line of the payslip, else "A line on your payslip". The read then says "Some lines are shown here in general words.
+  Their own wording is on My pay." Test: a label naming colleagues never reaches the model.
+- **L1** the lookup's `truncated` flag stops the question before the model: "That question names too many people for
+  Lira to answer safely. Ask a shorter question." Test.
+- **L4** before the model, the masked instructions are checked for full names and the masked messages for full and
+  single names of the worker, their supervisor and any manager (`Pseudonymiser.leaks`); any match stops the question.
+- L2, L3, L5 and L6 are 9.6's (database refusals, always masking the worker's own and line manager's names, the latest
+  approved privacy version, the off switch for every worker); the 9.7 RLS test opens the gate with the latest version too.
+Run after the fixes: db reset, types, typecheck, the whole lint, the whole unit project (5,858 tests), the RLS files
+worker-lira, worker-lira-tools, lira, lira-supervisor, isolation, data-export, work-records-hook and legal-documents,
+and the dry run (`LIRA_EVAL_FILES=worker.md`: 14 questions, no calls).
+
 **What the owner must do before worker Lira can be switched on** (both slices):
 1. The lawyer approves the Worker Privacy Notice (and the worker Lira notice draft, docs/legal/worker-lira-notice.md)
    and the DPIA is signed; then ask Claude for 9.3's approval migration (version 1.0 known to the database) and set

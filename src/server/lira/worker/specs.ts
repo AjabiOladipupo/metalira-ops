@@ -39,7 +39,11 @@ import { pseudonymiseTools } from "./wrap";
 export interface WorkerAskDeps extends Pick<AskDeps, "config" | "model"> {
   gate?: () => WorkerLiraGate;
   /** The names to replace (the secret-key lookup in production). */
-  names: (organisationId: string, workerId: string, texts: string[]) => Promise<KnownPerson[]>;
+  names: (
+    organisationId: string,
+    workerId: string,
+    texts: string[],
+  ) => Promise<{ people: KnownPerson[]; truncated: boolean }>;
   toolbox?: (ctx: WorkerToolContext) => WorkerToolbox;
   proposals?: (ctx: WorkerToolContext) => ProposeTools;
 }
@@ -55,6 +59,9 @@ const productionDeps: WorkerAskDeps = {
 
 export const WORKER_ONLY = "Lira here answers workers about their own record.";
 export const WORKER_NOT_AVAILABLE = "Lira isn't available for your company yet.";
+/** Review L1: the name lookup matched more people than it returns. */
+export const SHORTER_QUESTION =
+  "That question names too many people for Lira to answer safely. Ask a shorter question.";
 
 /** The worker's own record id, from their signed-in session (never from input). */
 export interface WorkerAskSession {
@@ -94,29 +101,34 @@ export function makeAskWorkerLiraSpec(
           return { ok: false, code: "forbidden", message: WORKER_ONLY };
         return { ok: false, code: "failed", message: LIRA_COPY.failed };
       }
-      const failed = async (): Promise<AskLiraResult> => {
+      const failed = async (message: string = LIRA_COPY.failed): Promise<AskLiraResult> => {
         await finishQuestion(ctx.supabase, begin, {
           status: "failed",
           inputTokens: 0,
           outputTokens: 0,
           toolCalls: 0,
         });
-        return { ok: false, code: "failed", message: LIRA_COPY.failed };
+        return { ok: false, code: "failed", message };
       };
 
       // Names out before anything leaves: fail closed.
       let codes: Pseudonymiser;
       try {
-        const people = await deps.names(
+        const found = await deps.names(
           ctx.organisationId,
           session.workerId,
           ctx.data.messages.map((m) => m.content),
         );
-        if (!people.some((p) => p.kind === "self")) return await failed();
-        codes = new Pseudonymiser(people);
+        // Review L1: more names matched than the lookup returns: some might go out unmasked.
+        if (found.truncated) return await failed(SHORTER_QUESTION);
+        if (!found.people.some((p) => p.kind === "self")) return await failed();
+        codes = new Pseudonymiser(found.people);
       } catch {
         return await failed();
       }
+      // Review M2: code-like words stripped, then names out; the newest message's typed words kept
+      // for the way back.
+      const messages = codes.maskConversation(ctx.data.messages);
 
       const { data: company } = await ctx.supabase
         .from("organisations")
@@ -150,18 +162,24 @@ export function makeAskWorkerLiraSpec(
             ]);
             return createWorkerProposeTools(toolCtx, workerCardStore);
           })();
+      const instructions = workerInstructions({
+        companyName: codes.mask(company?.name ?? "your company"),
+        today: lagosToday(),
+        modules,
+      });
+      // Review L4: a last check that no name of the worker, their supervisor or a manager is left
+      // (full names in the instructions, single names too in the messages). Any match stops here.
+      if (
+        codes.leaks(instructions, { singles: false }) ||
+        messages.some((m) => codes.leaks(m.content, { singles: true }))
+      ) {
+        return await failed();
+      }
       try {
         const outcome = await askModel({
           model: deps.model(config),
-          instructions: workerInstructions({
-            companyName: codes.mask(company?.name ?? "your company"),
-            today: lagosToday(),
-            modules,
-          }),
-          messages: ctx.data.messages.map((m) => ({
-            role: m.role,
-            content: codes.mask(m.content),
-          })),
+          instructions,
+          messages,
           tools: pseudonymiseTools({ ...toolbox.tools, ...proposals.tools }, codes),
           requestOptions: hostRequestOptions(config),
           maxSteps: WORKER_LIRA_MAX_STEPS,
