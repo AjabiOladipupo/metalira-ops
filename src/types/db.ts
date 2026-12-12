@@ -7961,7 +7961,7 @@ isOneToOne: false
 { Args: { "p_organisation_id": string }; Returns: Json
                            },
 "worker_lira_names_in":
-{ Args: { "p_organisation_id": string,"p_texts": (string)[] }; Returns: {
+{ Args: { "p_organisation_id": string,"p_texts": (string)[],"p_worker_id": string }; Returns: {
               "kind": string,"name": string
             }[]
                            },

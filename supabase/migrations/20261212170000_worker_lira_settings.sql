@@ -40,9 +40,9 @@
 --    notice read, switched off, used today and this month). No other worker's data.
 --    public.worker_lira_company_usage: today's and this month's worker questions and the pool, for
 --    owners, super admins and admins (Settings > Company > Lira).
--- 7. public.worker_lira_names_in: the company's people whose names are words of a worker's
---    conversation, so the server replaces them with codes before the AI service (owner decision 4).
---    Secret key only.
+-- 7. public.worker_lira_names_in: the worker asking and their line manager, and the company's people
+--    whose names are words of the worker's conversation, so the server replaces them with codes
+--    before the AI service (owner decision 4). Secret key only.
 --
 -- Refusals: MLWL0 through Lira; MLWL1 worker Lira off for the company; MLWL2 5 today; MLWL3 30 this
 -- month; MLWL4 the company's worker pool today; MLWL5 not on the plan; MLWL6 switched off by the
@@ -766,13 +766,13 @@ grant execute on function public.worker_lira_company_usage(uuid) to authenticate
 -- 6b. Names to replace before the AI service (owner decision 4, 11 Dec 2026)
 -- ---------------------------------------------------------------------------------------------
 
--- The people of the company whose first or last name is a word of the given texts (a worker's
--- question and the conversation so far), so the server replaces them with codes ("Worker W2",
--- "Manager M1") before the model sees the text and puts them back on screen. Workers by first and
--- last name; managers by their profile's full name. Secret key only (src/server/supabase/
--- lira-names.ts, the one door): a worker's own session could otherwise test whether a name works at
--- the company. At most 2,000 characters a text, 10 texts, 200 names.
-create function private.worker_lira_names_in(p_organisation_id uuid, p_texts text[])
+-- The names the server replaces with codes for one worker's question (slice 9.6): the worker
+-- asking ('self') and their line manager ('supervisor'), always; and the company's other people
+-- whose first or last name is a word of the given texts (the question and the conversation so
+-- far): workers by first and last name, managers by their profile's full name. Secret key only
+-- (src/server/supabase/lira-names.ts, the one door): a worker's own session could otherwise test
+-- whether a name works at the company. At most 2,000 characters a text, 10 texts, 200 names.
+create function private.worker_lira_names_in(p_organisation_id uuid, p_worker_id uuid, p_texts text[])
 returns table (name text, kind text)
 language sql
 stable
@@ -781,14 +781,32 @@ set search_path = ''
 as $$
   with t as (
     select distinct lower(w) as tok
-    from unnest(p_texts[1:10]) x,
+    from unnest((coalesce(p_texts, '{}'::text[]))[1:10]) x,
       regexp_split_to_table(left(coalesce(x, ''), 2000), '[^[:alpha:]''-]+') w
     where char_length(w) >= 2
+  ),
+  me as (
+    select w.* from public.workers w
+    where w.organisation_id = p_organisation_id and w.id = p_worker_id
   )
   (
+    select btrim(me.first_name || ' ' || me.last_name), 'self' from me
+    union
+    select btrim(lm.first_name || ' ' || lm.last_name), 'supervisor'
+    from me join public.workers lm
+      on lm.organisation_id = me.organisation_id and lm.id = me.line_manager_worker_id
+    union
+    select btrim(p.full_name), 'supervisor'
+    from me
+    join public.memberships m
+      on m.organisation_id = me.organisation_id and m.id = me.line_manager_membership_id
+    join public.profiles p on p.user_id = m.user_id
+    where nullif(btrim(p.full_name), '') is not null
+    union
     select btrim(w.first_name || ' ' || w.last_name), 'worker'
     from public.workers w
     where w.organisation_id = p_organisation_id
+      and w.id is distinct from p_worker_id
       and (lower(w.first_name) in (select tok from t) or lower(w.last_name) in (select tok from t))
     union
     select btrim(p.full_name), 'manager'
@@ -805,21 +823,21 @@ as $$
   limit 200
 $$;
 
-revoke all on function private.worker_lira_names_in(uuid, text[]) from public, anon, authenticated;
-grant execute on function private.worker_lira_names_in(uuid, text[]) to service_role;
+revoke all on function private.worker_lira_names_in(uuid, uuid, text[]) from public, anon, authenticated;
+grant execute on function private.worker_lira_names_in(uuid, uuid, text[]) to service_role;
 
-create function public.worker_lira_names_in(p_organisation_id uuid, p_texts text[])
+create function public.worker_lira_names_in(p_organisation_id uuid, p_worker_id uuid, p_texts text[])
 returns table (name text, kind text)
 language sql
 stable
 security invoker
 set search_path = ''
 as $$
-  select * from private.worker_lira_names_in(p_organisation_id, p_texts)
+  select * from private.worker_lira_names_in(p_organisation_id, p_worker_id, p_texts)
 $$;
 
-revoke all on function public.worker_lira_names_in(uuid, text[]) from public, anon, authenticated;
-grant execute on function public.worker_lira_names_in(uuid, text[]) to service_role;
+revoke all on function public.worker_lira_names_in(uuid, uuid, text[]) from public, anon, authenticated;
+grant execute on function public.worker_lira_names_in(uuid, uuid, text[]) to service_role;
 
 -- ---------------------------------------------------------------------------------------------
 -- 7. The managers' and supervisors' caps and allowance leave worker questions out

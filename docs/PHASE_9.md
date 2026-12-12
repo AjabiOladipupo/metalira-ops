@@ -1128,8 +1128,8 @@ switch is on and the plan includes worker Lira.
   the owner's daily cap and never more than 2 a day for each employed worker. Same advisory locks as every question.
 - `public.worker_lira_state` (the worker's own: available, notice read, switched off, used today and this month) and
   `public.worker_lira_company_usage` (owners, super admins and admins: today, this month, the pool, on the plan).
-- `public.worker_lira_names_in(org, texts)`: the company's people whose first or last name is a word of the texts, for
-  the name codes; secret key only (src/server/supabase/lira-names.ts, its one door), so a worker can't use it to test
+- `public.worker_lira_names_in(org, worker, texts)`: the worker's own name and their line manager's, and the company's
+  people whose first or last name is a word of the texts, for the name codes; secret key only (src/server/supabase/lira-names.ts, its one door), so a worker can't use it to test
   whether a name works at the company.
 
 **Server and screens.**

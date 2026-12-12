@@ -27,6 +27,8 @@ const MIGRATION = readFileSync(
   "utf8",
 );
 
+const env = (vars: Record<string, string>) => vars as unknown as NodeJS.ProcessEnv;
+
 const CLOSED = { privacyApproved: false, transferConfirmed: false };
 const OPEN = { privacyApproved: true, transferConfirmed: true };
 
@@ -65,9 +67,9 @@ describe("the shipping gate (owner, 12 Dec 2026)", () => {
 
   it("is closed today on the server, whatever LEGAL_DOCS_APPROVED says", () => {
     // The Worker Privacy Notice is a 0.1 draft and the agreement isn't confirmed.
-    expect(workerLiraGateOpen(workerLiraGate({ LEGAL_DOCS_APPROVED: "true" }))).toBe(false);
-    expect(workerLiraGate({}).transferConfirmed).toBe(false);
-    expect(workerLiraGate({ LEGAL_DOCS_APPROVED: "true" }).privacyApproved).toBe(false);
+    expect(workerLiraGateOpen(workerLiraGate(env({ LEGAL_DOCS_APPROVED: "true" })))).toBe(false);
+    expect(workerLiraGate(env({})).transferConfirmed).toBe(false);
+    expect(workerLiraGate(env({ LEGAL_DOCS_APPROVED: "true" })).privacyApproved).toBe(false);
   });
 
   it("is in the database: the approved version and the agreement setting", () => {
@@ -187,21 +189,21 @@ describe("the worker's state and entry", () => {
 });
 
 describe("the model", () => {
-  const env = {
+  const vars = {
     LIRA_MODEL_BASE_URL: "https://openrouter.ai/api/v1",
     LIRA_MODEL_API_KEY: "k",
     LIRA_MODEL: "manager/model",
   };
 
   it("uses LIRA_WORKER_MODEL, else the manager model, on the same endpoint", () => {
-    expect(workerLiraConfig(env)?.model).toBe("manager/model");
-    expect(workerLiraConfig({ ...env, LIRA_WORKER_MODEL: "cheap/model" })).toEqual({
+    expect(workerLiraConfig(env(vars))?.model).toBe("manager/model");
+    expect(workerLiraConfig(env({ ...vars, LIRA_WORKER_MODEL: "cheap/model" }))).toEqual({
       baseURL: "https://openrouter.ai/api/v1",
       apiKey: "k",
       model: "cheap/model",
     });
-    expect(workerLiraConfig({ ...env, LIRA_WORKER_MODEL: "bad model" })).toBeNull();
-    expect(workerLiraConfig({ LIRA_WORKER_MODEL: "cheap/model" })).toBeNull();
+    expect(workerLiraConfig(env({ ...vars, LIRA_WORKER_MODEL: "bad model" }))).toBeNull();
+    expect(workerLiraConfig(env({ LIRA_WORKER_MODEL: "cheap/model" }))).toBeNull();
   });
 });
 

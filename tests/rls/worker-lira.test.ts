@@ -395,22 +395,25 @@ describe("a worker's questions", () => {
 
 describe("the name lookup", () => {
   it("answers the secret key only", async () => {
-    const { error } = await owner.client.rpc("worker_lira_names_in", {
-      p_organisation_id: owner.orgId,
-      p_texts: ["Tolu"],
-    });
+    const { rows } = await db.query<{ id: string }>(
+      "select id::text from public.workers where organisation_id = $1 order by created_at limit 2",
+      [owner.orgId],
+    );
+    const [asker, boss] = rows.map((r) => r.id);
+    await db.query("update public.workers set line_manager_worker_id = $1 where id = $2", [
+      boss,
+      asker,
+    ]);
+    const args = { p_organisation_id: owner.orgId, p_worker_id: asker!, p_texts: ["Is tolu in?"] };
+    const { error } = await owner.client.rpc("worker_lira_names_in", args);
     expect(error).not.toBeNull();
-    const { data, error: adminError } = await admin.rpc("worker_lira_names_in", {
-      p_organisation_id: owner.orgId,
-      p_texts: ["Is tolu in today?"],
-    });
+    const { data, error: adminError } = await admin.rpc("worker_lira_names_in", args);
     expect(adminError).toBeNull();
-    expect(data!.length).toBeGreaterThan(0);
-    expect(data!.every((r) => r.kind === "worker" && r.name.startsWith("Tolu Ade"))).toBe(true);
-    const none = await admin.rpc("worker_lira_names_in", {
-      p_organisation_id: other.orgId,
-      p_texts: ["Is tolu in today?"],
-    });
-    expect(none.data!.every((r) => r.name !== "Tolu Ade 1")).toBe(true);
+    const kinds = new Set(data!.map((r) => r.kind));
+    expect(kinds).toEqual(new Set(["self", "supervisor", "worker"]));
+    expect(data!.every((r) => r.name.startsWith("Tolu Ade"))).toBe(true);
+    // Nothing of the company comes back for another company's call.
+    const none = await admin.rpc("worker_lira_names_in", { ...args, p_organisation_id: other.orgId });
+    expect(none.data!.filter((r) => r.kind !== "worker")).toEqual([]);
   });
 });
