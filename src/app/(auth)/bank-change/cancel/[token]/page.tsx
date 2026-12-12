@@ -25,7 +25,8 @@ const STATE_MESSAGES = {
   unavailable: "We couldn't check this link just now. Try again in a minute.",
   limited: "We couldn't check this link just now. Try again in a minute.",
   used: "This link has already been used, so the change was cancelled.",
-  expired: "This link has expired: the change has taken effect. Sign in to change the account again.",
+  expired:
+    "This link has expired: the change has taken effect. Sign in to change the account again.",
   not_on_hold:
     "This change is no longer on hold, so there is nothing to cancel here. Sign in to see the account.",
 } as const;

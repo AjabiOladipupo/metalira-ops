@@ -107,9 +107,9 @@ describe("incident sender", () => {
 
     expect(await sender.send(item, timing, owner)).toEqual({ ok: true });
     // The same client_event_id both times: the server finds the report it saved.
-    expect(reportIncident.mock.calls.map(([i]) => (i as { client_event_id: string }).client_event_id)).toEqual(
-      [EVENT, EVENT],
-    );
+    expect(
+      reportIncident.mock.calls.map(([i]) => (i as { client_event_id: string }).client_event_id),
+    ).toEqual([EVENT, EVENT]);
   });
 
   it("keeps the report and drops photos refused for the photo notice, without retrying", async () => {

@@ -287,11 +287,7 @@ describe("two payslips in a month (cumulative PAYE, slice 5.9a)", () => {
     );
   }
 
-  function slipWith(
-    e: ReturnType<typeof earnings>,
-    adj: RunAdjustment[],
-    yearToDate?: YearToDate,
-  ) {
+  function slipWith(e: ReturnType<typeof earnings>, adj: RunAdjustment[], yearToDate?: YearToDate) {
     return workerPayslip(
       {
         employmentType: "permanent",

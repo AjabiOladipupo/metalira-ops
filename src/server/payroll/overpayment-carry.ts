@@ -61,7 +61,10 @@ export function writtenOffIn(trace: unknown): Kobo {
 }
 
 async function paged<T>(
-  fetch: (from: number, to: number) => PromiseLike<{ data: unknown; error: { code: string } | null }>,
+  fetch: (
+    from: number,
+    to: number,
+  ) => PromiseLike<{ data: unknown; error: { code: string } | null }>,
   what: string,
 ): Promise<T[]> {
   const out: T[] = [];
@@ -172,8 +175,7 @@ export async function loadCarryLotSlips(
   }
 
   // The adjustments each payslip paid, and which of them correct a released payslip.
-  const sources: { payslip_id: string; source_id: string; line_positions: number[] | null }[] =
-    [];
+  const sources: { payslip_id: string; source_id: string; line_positions: number[] | null }[] = [];
   for (let i = 0; i < slipIds.length; i += CHUNK) {
     sources.push(
       ...(await paged<(typeof sources)[number]>(

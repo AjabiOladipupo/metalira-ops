@@ -68,7 +68,9 @@ function TextArea({
       {note ? (
         <p
           id={`${id}-note`}
-          className={error ? "m-0 text-xs font-medium text-foreground" : "m-0 text-xs text-fg-muted"}
+          className={
+            error ? "m-0 text-xs font-medium text-foreground" : "m-0 text-xs text-fg-muted"
+          }
         >
           {note}
         </p>
@@ -271,7 +273,9 @@ export function NoteForm({
       <Saved state={state} />
       <SubmitButton
         pendingLabel={pending}
-        className={kind === "closed" || kind === "shared" ? "sm:w-auto sm:px-6" : "sm:w-auto sm:px-6"}
+        className={
+          kind === "closed" || kind === "shared" ? "sm:w-auto sm:px-6" : "sm:w-auto sm:px-6"
+        }
       >
         {label}
       </SubmitButton>
@@ -320,7 +324,9 @@ export function PhotoButton({ photoId, position }: { photoId: string; position: 
       <Button variant="outline" onClick={() => void open()} disabled={loading}>
         {loading ? "Opening…" : `Show photo ${position}`}
       </Button>
-      {failed ? <span className="text-xs">That photo couldn&apos;t be opened. Try again.</span> : null}
+      {failed ? (
+        <span className="text-xs">That photo couldn&apos;t be opened. Try again.</span>
+      ) : null}
     </div>
   );
 }
@@ -366,11 +372,7 @@ export function EditKindForm({
 }) {
   const [state, action] = useActionState(updateIncidentKindAction, null);
   return (
-    <form
-      action={action}
-      className="flex flex-wrap items-start gap-3"
-      data-testid="edit-kind-form"
-    >
+    <form action={action} className="flex flex-wrap items-start gap-3" data-testid="edit-kind-form">
       <input type="hidden" name="kindId" value={kind.id} />
       <Field
         label={kind.status === "archived" ? "Name (archived)" : "Name"}

@@ -3013,6 +3013,38 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"project_budget_line_decisions": {
+                  Row: {
+                    "basis": string,"budget_line_id": string,"decided_at": string,"decided_by": string | null,"decided_by_membership_id": string | null,"decision": string,"id": string,"organisation_id": string,"project_id": string,"reason": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "basis"?: string,"budget_line_id": string,"decided_at"?: string,"decided_by"?: string | null,"decided_by_membership_id"?: string | null,"decision": string,"id"?: string,"organisation_id": string,"project_id": string,"reason"?: string | null
+                  }
+                  Update: {
+                    "basis"?: string,"budget_line_id"?: string,"decided_at"?: string,"decided_by"?: string | null,"decided_by_membership_id"?: string | null,"decision"?: string,"id"?: string,"organisation_id"?: string,"project_id"?: string,"reason"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "project_budget_line_decisions_line_fkey"
+      columns: ["organisation_id","project_id","budget_line_id"]
+isOneToOne: false
+      referencedRelation: "project_budget_lines"
+      referencedColumns: ["organisation_id","project_id","id"]
+    },{
+      foreignKeyName: "project_budget_line_decisions_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "project_budget_line_decisions_project_fkey"
+      columns: ["organisation_id","project_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
                 },"project_budget_lines": {
                   Row: {
                     "amount_kobo": number,"category": string,"cost_category_id": string | null,"created_at": string,"created_by": string,"created_by_membership_id": string | null,"currency": string,"description": string,"id": string,"line_id": string,"organisation_id": string,"phase_id": string | null,"project_id": string,"reason": string | null,"removed": boolean,"version": number
@@ -5829,6 +5861,9 @@ isOneToOne: false
 "claim_manager_email":
 { Args: { "p_global_cap": number,"p_kind": string,"p_org_cap": number,"p_organisation_id": string,"p_recipients": number,"p_ref_id": string }; Returns: boolean
                            },
+"claim_project_notice_email":
+{ Args: { "p_kind": string,"p_organisation_id": string,"p_recipients": number,"p_ref_id": string }; Returns: boolean
+                           },
 "claim_project_task_reminders":
 { Args: { "p_assignees": number }; Returns: {
               "assignee_membership_id": string,"assignee_user_id": string,"assignee_worker_id": string,"due_date": string,"organisation_id": string,"project_name": string,"reminder_id": string,"task_id": string,"title": string
@@ -6070,6 +6105,9 @@ isOneToOne: false
 { Args: { "p_change_id": string,"p_decision": string,"p_organisation_id": string }; Returns: {
               "change_id": string,"change_status": Database["public"]['Enums']["owner_change_status"],"invite_token": string
             }[]
+                           },
+"decide_project_budget_line":
+{ Args: { "p_decision": string,"p_organisation_id": string,"p_project_id": string,"p_reason"?: string,"p_version_id": string }; Returns: Json
                            },
 "decide_project_phase_review":
 { Args: { "p_decision": string,"p_organisation_id": string,"p_reason"?: string,"p_review_id": string }; Returns: Json
@@ -6592,6 +6630,9 @@ isOneToOne: false
 "project_kpi_overview":
 { Args: { "p_organisation_id": string,"p_project_id": string }; Returns: Json
                            },
+"project_kpi_red_notice":
+{ Args: { "p_measurement_id": string,"p_organisation_id": string }; Returns: Json
+                           },
 "project_people":
 { Args: { "p_organisation_id": string }; Returns: {
               "full_name": string,"membership_id": string,"runs_projects": boolean
@@ -6613,6 +6654,9 @@ isOneToOne: false
                            },
 "project_risk_owner_ids":
 { Args: { "p_organisation_id": string,"p_project_id": string }; Returns: string[]
+                           },
+"project_scope_change_notice":
+{ Args: { "p_change_id": string,"p_event": string,"p_organisation_id": string }; Returns: Json
                            },
 "project_scope_history":
 { Args: { "p_organisation_id": string,"p_project_id": string }; Returns: Json

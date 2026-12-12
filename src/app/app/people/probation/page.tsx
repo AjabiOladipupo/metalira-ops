@@ -74,7 +74,9 @@ async function Probation() {
   const overdue = open.counts.overdue;
   const toDecide = open.counts.overdue + open.counts.inWindow;
   const later = recent.filter((r) => r.state === "on_probation");
-  const decided = recent.filter((r) => r.state !== "on_probation" && r.state !== "due" && r.state !== "overdue");
+  const decided = recent.filter(
+    (r) => r.state !== "on_probation" && r.state !== "due" && r.state !== "overdue",
+  );
 
   return (
     <>

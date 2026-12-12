@@ -137,14 +137,14 @@ describe("unapproved days off on a rotation (owner decision 13)", () => {
       ]);
     }
     expect(lines[0]).toMatchObject({ pensionable: true, nhfBase: true, taxable: true });
-    expect(lines[0]!.label).toBe(
-      "Wage adjustment: unworked days, 28 Sep, 7 Oct (2 days), basic",
-    );
+    expect(lines[0]!.label).toBe("Wage adjustment: unworked days, 28 Sep, 7 Oct (2 days), basic");
     expect(total(r.lines)).toBe(GROSS - exact);
     expect(r.flags).toContain("rotation_days_deducted");
     expect(r.days.rotationDeductedDates).toEqual(absent);
     const step = r.trace.find((t) => t.step === "rotation_absence")!;
-    expect(step.ruleRef).toContain("a wage adjustment for unworked days, outside the one-third cap");
+    expect(step.ruleRef).toContain(
+      "a wage adjustment for unworked days, outside the one-third cap",
+    );
     expect(step.inputs).toMatchObject({ days: 2, rostered_days: 22 });
   });
 

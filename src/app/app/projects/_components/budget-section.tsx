@@ -11,10 +11,19 @@ import {
 } from "@/lib/project-budget";
 import { formatMinutes } from "@/lib/projects";
 import { monthLabel } from "@/lib/revenue/costs";
-import type { BudgetLineView, ProjectBudgetView } from "@/server/projects/budget";
+import type {
+  BudgetLineView,
+  BudgetWaitingView,
+  ProjectBudgetView,
+} from "@/server/projects/budget";
 
 import { Section, plural } from "../../people/_components/display";
-import { BudgetLineForm, RemoveBudgetLineForm, type Option } from "./budget-forms";
+import {
+  BudgetLineForm,
+  DecideBudgetLineForm,
+  RemoveBudgetLineForm,
+  type Option,
+} from "./budget-forms";
 
 /**
  * A project's Budget section (slice 8.4, docs/PHASE_8.md "What 8.4 built"): the lines in force
@@ -22,6 +31,11 @@ import { BudgetLineForm, RemoveBudgetLineForm, type Option } from "./budget-form
  * totals, and earlier versions. Runners add, change (a new version, with a reason) and remove
  * lines; Finance reads. A part the reader doesn't see on screen (costs, stores, pay) is "Not
  * shown", never ₦0. Amounts are kobo, formatted here at the edge.
+ *
+ * Slice 8.8 (owner, 11 Dec 2026): a version counts only once someone other than the person who
+ * entered it approves it; until then it is listed under "Waiting for approval" and the line's
+ * last approved version stays in force. Labour shows to the operations manager and the Projects
+ * pack, Finance, the owner and super admins as the actual cost (the owner's decision, 11 Dec 2026).
  */
 
 const NOT_SHOWN = "Not shown";
@@ -40,6 +54,15 @@ function varianceText(kobo: Kobo | null): string {
 function rowLabel(row: BudgetRow<BudgetLineView>, names: ReadonlyMap<string, string>): string {
   if (row.category !== "cost") return BUDGET_CATEGORY_LABELS[row.category];
   return row.lines[0]?.costCategoryName ?? names.get(row.costCategoryId ?? "") ?? "Cost category";
+}
+
+function waitingText(w: BudgetWaitingView): string {
+  if (w.youApprove) return "Check it, then approve or reject it.";
+  if (w.enteredByYou && !w.someoneElseApproves) {
+    return "A second person needs to approve this. Nobody else in the company approves budget lines yet: add an owner, a Finance user, an operations manager or someone with Projects in Settings, Team.";
+  }
+  if (w.enteredByYou) return "Waiting for someone else to approve it. You can't approve your own.";
+  return "Waiting for an owner, a super admin, Finance, an operations manager or someone with Projects to approve it.";
 }
 
 function Figure({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
@@ -100,6 +123,11 @@ export function ProjectBudgetSection({
     seen.materials ? null : "materials",
     seen.labour ? null : "labour",
   ].filter((x): x is string => x !== null);
+  // The version each line's next change names: its waiting version when it has one.
+  const latestVersion = new Map<string, number>(budget.lines.map((l) => [l.lineId, l.version]));
+  for (const w of budget.waiting) latestVersion.set(w.lineId, w.version);
+  const inForceOf = new Map(budget.lines.map((l) => [l.lineId, l]));
+  const waitingOf = new Map(budget.waiting.map((w) => [w.lineId, w]));
   const over = result.totals.varianceKobo !== null && result.totals.varianceKobo < 0n;
 
   return (
@@ -140,15 +168,107 @@ export function ProjectBudgetSection({
           &rdquo; and the actual total isn&apos;t added up.
         </p>
       ) : null}
+
+      {budget.waiting.length > 0 ? (
+        <div className="flex flex-col gap-2">
+          <h3 className="m-0 text-sm font-semibold">
+            Waiting for approval ({budget.waiting.length.toLocaleString("en-NG")})
+          </h3>
+          <p className="m-0 text-sm text-fg-muted">
+            These count in the budget only once someone other than the person who entered them
+            approves them. Until then the line&apos;s last approved amount stays in force.
+          </p>
+          <ul className="m-0 flex list-none flex-col gap-2 p-0" data-testid="budget-waiting">
+            {budget.waiting.map((w) => {
+              const inForce = inForceOf.get(w.lineId);
+              return (
+                <li
+                  key={w.id}
+                  className="flex min-w-0 flex-col gap-2 rounded-lg border border-line px-4 py-3"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+                    <span className="flex min-w-0 flex-col gap-0.5">
+                      <span className="break-words">
+                        {w.description}
+                        {w.removed ? " (removal)" : ""}
+                      </span>
+                      <span className="text-xs text-fg-muted">
+                        {w.category === "cost"
+                          ? (w.costCategoryName ?? "Cost category")
+                          : BUDGET_CATEGORY_LABELS[w.category]}
+                        {" · "}
+                        {w.phaseId
+                          ? (phaseName.get(w.phaseId) ?? w.phaseName ?? "Phase")
+                          : "Whole project"}
+                        {` · version ${w.version} · ${w.createdByName}`}
+                        {w.reason ? ` · ${w.reason}` : ""}
+                      </span>
+                      <span className="text-xs text-fg-muted">
+                        {inForce
+                          ? `In force now: ${formatNaira(inForce.amountKobo)}`
+                          : "Not in the budget yet"}
+                      </span>
+                    </span>
+                    <span className="flex flex-col items-end gap-1">
+                      <Status tone="pending">Waiting for approval</Status>
+                      <span className="tabular-nums">{formatNaira(w.amountKobo)}</span>
+                    </span>
+                  </div>
+                  <p className="m-0 text-sm text-fg-muted">{waitingText(w)}</p>
+                  {w.youApprove && !cancelled ? (
+                    <DecideBudgetLineForm projectId={projectId} versionId={w.id} />
+                  ) : null}
+                  {editable && !inForce && !w.removed ? (
+                    <details>
+                      <summary className="cursor-pointer text-sm font-semibold">
+                        Change or remove
+                      </summary>
+                      <div className="flex flex-col gap-4 pt-3">
+                        <BudgetLineForm
+                          projectId={projectId}
+                          categories={categoryOptions}
+                          phases={phaseOptions}
+                          line={{
+                            lineId: w.lineId,
+                            version: w.version,
+                            category:
+                              w.category === "cost" ? `cost:${w.costCategoryId ?? ""}` : w.category,
+                            phaseId: w.phaseId,
+                            description: w.description,
+                            amount: koboToMajorString(w.amountKobo),
+                          }}
+                        />
+                        <RemoveBudgetLineForm
+                          projectId={projectId}
+                          lineId={w.lineId}
+                          version={w.version}
+                        />
+                      </div>
+                    </details>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ) : null}
       <p className="m-0 text-sm text-fg-muted" data-testid="budget-labour-minutes">
         Labour: {formatMinutes(actual.labourMinutes)} of approved work tagged to this project
         {actual.labourMinutesWaiting > 0
           ? `, of which ${formatMinutes(actual.labourMinutesWaiting)} is not in a released pay run yet and counts once it is.`
-          : "."}
+          : "."}{" "}
+        A pay run counts in the month its period starts: with a 20th-to-19th cycle, October takes
+        the run for 20 October to 19 November.
       </p>
 
       {result.rows.length === 0 ? (
-        <EmptyState message="No budget yet. Add the first line below." />
+        <EmptyState
+          message={
+            budget.waiting.length > 0
+              ? "No approved budget yet. Lines count once someone else approves them."
+              : "No budget yet. Add the first line below."
+          }
+        />
       ) : (
         <div className="flex flex-col gap-2">
           <h3 className="m-0 text-sm font-semibold">By category</h3>
@@ -182,6 +302,8 @@ export function ProjectBudgetSection({
                                   ? (phaseName.get(line.phaseId) ?? line.phaseName ?? "Phase")
                                   : "Whole project"}
                                 {line.version > 1 ? ` · version ${line.version}` : ""}
+                                {line.approvedByName ? ` · approved by ${line.approvedByName}` : ""}
+                                {waitingOf.has(line.lineId) ? " · a change waits for approval" : ""}
                               </span>
                             </span>
                             <span className="tabular-nums">{formatNaira(line.amountKobo)}</span>
@@ -198,7 +320,7 @@ export function ProjectBudgetSection({
                                   phases={phaseOptions}
                                   line={{
                                     lineId: line.lineId,
-                                    version: line.version,
+                                    version: latestVersion.get(line.lineId) ?? line.version,
                                     category:
                                       line.category === "cost"
                                         ? `cost:${line.costCategoryId ?? ""}`
@@ -211,7 +333,7 @@ export function ProjectBudgetSection({
                                 <RemoveBudgetLineForm
                                   projectId={projectId}
                                   lineId={line.lineId}
-                                  version={line.version}
+                                  version={latestVersion.get(line.lineId) ?? line.version}
                                 />
                               </div>
                             </details>
@@ -255,7 +377,7 @@ export function ProjectBudgetSection({
       ) : null}
 
       {editable && budget.lines.length < MAX_BUDGET_LINES ? (
-        <details open={budget.lines.length === 0}>
+        <details open={budget.lines.length === 0 && budget.waiting.length === 0}>
           <summary className="cursor-pointer text-sm font-semibold">Add a budget line</summary>
           <div className="pt-3">
             <BudgetLineForm
@@ -292,6 +414,15 @@ export function ProjectBudgetSection({
                   <span className="text-xs text-fg-muted">
                     Version {h.version} · {formatDate(h.createdAt.slice(0, 10))} · {h.createdByName}
                     {h.reason ? ` · ${h.reason}` : ""}
+                  </span>
+                  <span className="text-xs text-fg-muted">
+                    {h.decision === "rejected"
+                      ? `Rejected by ${h.decidedByName ?? "a team member"}${h.decisionReason ? `: ${h.decisionReason}` : ""}`
+                      : h.decision === "approved"
+                        ? h.beforeApprovals
+                          ? "Counted before approvals were needed"
+                          : `Approved by ${h.decidedByName ?? "a team member"}`
+                        : "Replaced before anyone approved it"}
                   </span>
                 </span>
                 <span className="tabular-nums">{formatNaira(h.amountKobo)}</span>

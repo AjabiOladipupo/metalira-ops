@@ -15,6 +15,8 @@ import { PROJECT_RUNNERS } from "@/lib/projects";
 import { MutationError, type MutationSpec } from "@/server/identity/mutate";
 import type { Database } from "@/types/db";
 
+type Role = Database["public"]["Enums"]["membership_role"];
+
 /**
  * Slice 8.4: budget and costing (docs/PHASE_8.md "What 8.4 built"; migration
  * 20261211140000_project_budget.sql).
@@ -27,8 +29,15 @@ import type { Database } from "@/types/db";
  *   `agent: false`: Lira never sets budgets or amounts.
  * - One definer read, `project_budget`, for project readers (runners and Finance): the lines in
  *   force, their history and the actuals tagged to the project, each part only for the roles
- *   that see it on screen (costs: cost readers with Costs shown; materials: also Stores; labour:
- *   pay readers with Payroll shown), else null, shown as "Not shown", never ₦0.
+ *   that see it on screen (costs: cost readers with Costs shown; materials: also Stores), else
+ *   null, shown as "Not shown", never ₦0.
+ * - Slice 8.8 (owner, 11 Dec 2026; migration 20261212120000_phase_8_followups.sql): a version
+ *   counts only once a second person approves it (`decide_project_budget_line`: an owner, a
+ *   super admin, Finance, an operations manager or the Projects pack, never the person who
+ *   entered it); until then it is "Waiting for approval" and the last approved version stays in
+ *   force. Labour (owner's decision, 11 Dec 2026, "Actual cost, accept risk"): the owner, super
+ *   admins, Finance, operations managers and the Projects pack see the actual cost; admins and HR
+ *   don't see it.
  */
 
 type Client = SupabaseClient<Database>;
@@ -210,6 +219,76 @@ export const removeBudgetLineSpec: MutationSpec<
 };
 
 // ---------------------------------------------------------------------------
+// Approval (slice 8.8)
+// ---------------------------------------------------------------------------
+
+/** Who approves budget lines (owner answer 2, 11 Dec 2026); never the person who entered one. */
+export const BUDGET_APPROVERS = [
+  "owner",
+  "super_admin",
+  "finance",
+  "ops_manager",
+  "projects",
+] as const satisfies readonly Role[];
+
+const DECIDE_FIELD_OF: Readonly<Record<string, string>> = { MLBG9: "reason" };
+
+/** Database refusals of an approval in plain English. */
+export function fromBudgetDecisionError(error: { code: string; message: string }): never {
+  // Nobody approves their own version: a permission refusal.
+  if (error.code === "MLBGB") throw new MutationError("forbidden", error.message);
+  if (/^MLBG[1-9CD]$/.test(error.code) || error.code === "22023" || error.code === "P0002") {
+    const field = DECIDE_FIELD_OF[error.code];
+    throw new MutationError("invalid", error.message, field ? { [field]: error.message } : {});
+  }
+  if (error.code === "MLAR1") throw new MutationError("forbidden", error.message);
+  if (error.code === "42501") {
+    throw new MutationError(
+      "forbidden",
+      "Only an owner, a super admin, Finance, an operations manager or someone with Projects approves budget lines.",
+    );
+  }
+  if (error.code === "23505") {
+    throw new MutationError("invalid", "That was already decided. Refresh the page.");
+  }
+  throw new Error(`Project budget decision failed (${error.code})`);
+}
+
+export const decideBudgetLineSchema = z
+  .object({
+    projectId: z.uuid("Choose the project."),
+    versionId: z.uuid("Refresh the page and try again."),
+    decision: z.enum(["approved", "rejected"], "Choose approve or reject."),
+    reason: z.preprocess(blankToNull, plainText(3, 500, "the reason").nullable().default(null)),
+  })
+  .superRefine((v, ctx) => {
+    if (v.decision === "rejected" && v.reason === null) {
+      ctx.addIssue({ code: "custom", path: ["reason"], message: "Say why it is rejected." });
+    }
+  });
+
+export const decideBudgetLineSpec: MutationSpec<
+  typeof decideBudgetLineSchema,
+  { id: string; decision: "approved" | "rejected"; version: number }
+> = {
+  area: "projects",
+  schema: decideBudgetLineSchema,
+  roles: BUDGET_APPROVERS,
+  run: async ({ supabase, organisationId, data }) => {
+    const { data: saved, error } = await supabase.rpc("decide_project_budget_line", {
+      p_organisation_id: organisationId,
+      p_project_id: data.projectId,
+      p_version_id: data.versionId,
+      p_decision: data.decision,
+      p_reason: data.reason ?? undefined,
+    });
+    if (error) fromBudgetDecisionError(error);
+    const row = (saved ?? {}) as { id?: string; version?: number };
+    return { id: String(row.id ?? ""), decision: data.decision, version: Number(row.version ?? 0) };
+  },
+};
+
+// ---------------------------------------------------------------------------
 // The read
 // ---------------------------------------------------------------------------
 
@@ -219,7 +298,27 @@ export interface BudgetLineView extends BudgetLineVersion {
   reason: string | null;
   createdAt: string;
   createdByName: string;
+  /** Who approved it (slice 8.8); null for a version written before approvals were needed. */
+  approvedByName: string | null;
+  beforeApprovals: boolean;
 }
+
+/** A line's latest version while it waits for a second person's approval (slice 8.8). */
+export interface BudgetWaitingView extends BudgetLineVersion {
+  costCategoryName: string | null;
+  phaseName: string | null;
+  reason: string | null;
+  createdAt: string;
+  createdByName: string;
+  enteredByYou: boolean;
+  /** The reader may approve or reject it (an approver who didn't enter it). */
+  youApprove: boolean;
+  /** Someone in the company other than the person who entered it could approve it. */
+  someoneElseApproves: boolean;
+}
+
+/** Why labour naira isn't shown: the role doesn't see it (slice 8.8, owner 11 Dec 2026). */
+export type LabourReason = "not_shown";
 
 export interface BudgetHistoryView {
   id: string;
@@ -234,17 +333,32 @@ export interface BudgetHistoryView {
   reason: string | null;
   createdAt: string;
   createdByName: string;
+  /** Slice 8.8: approved, rejected, or null (replaced before anyone decided it). */
+  decision: "approved" | "rejected" | null;
+  beforeApprovals: boolean;
+  decisionReason: string | null;
+  decidedByName: string | null;
 }
 
 export interface ProjectBudgetView {
   asOf: string;
-  /** The lines in force. */
+  /** The lines in force: each line's latest approved version. */
   lines: BudgetLineView[];
+  /** Versions waiting for a second person's approval; they count nowhere yet (slice 8.8). */
+  waiting: BudgetWaitingView[];
   /** Earlier versions and removals, newest first. */
   history: BudgetHistoryView[];
   /** How many earlier versions and removals there are in all (the read returns the latest 300). */
   historyTotal: number;
   seen: { costs: boolean; materials: boolean; labour: boolean };
+  /**
+   * Slice 8.8 (owner's decision, 11 Dec 2026, "Actual cost, accept risk"): `full`, the actual
+   * cost, for the owner, super admins, Finance, operations managers and the Projects pack, any
+   * month; `none` for everyone else (admins).
+   */
+  labourView: "full" | "none";
+  /** Why the labour figure is null; null when it is shown. */
+  labourReason: LabourReason | null;
   actual: {
     /** By cost category id, with its name; null when costs are hidden. */
     costs: { costCategoryId: string; name: string; amountKobo: Kobo }[] | null;
@@ -260,6 +374,8 @@ export interface ProjectBudgetView {
   /** The company's active cost categories a line may name (names only). */
   categories: { id: string; name: string }[];
   youRun: boolean;
+  /** The reader approves budget lines (slice 8.8). */
+  youApprove: boolean;
 }
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -272,6 +388,10 @@ const list = (v: unknown) =>
     (x): x is Record<string, unknown> => typeof x === "object" && x !== null,
   );
 const category = (v: unknown): BudgetCategory => (isBudgetCategory(v) ? v : "cost");
+const labourView = (v: unknown): ProjectBudgetView["labourView"] => (v === "full" ? v : "none");
+const labourReason = (v: unknown): LabourReason | null => (v === "not_shown" ? v : null);
+const decisionOf = (v: unknown): "approved" | "rejected" | null =>
+  v === "approved" || v === "rejected" ? v : null;
 
 /** Parses `project_budget`'s JSON. Pure; exported for tests. */
 export function toProjectBudget(data: unknown): ProjectBudgetView {
@@ -296,6 +416,27 @@ export function toProjectBudget(data: unknown): ProjectBudgetView {
       reason: strOrNull(r.reason),
       createdAt: str(r.created_at),
       createdByName: str(r.created_by_name) || "A team member",
+      approvedByName: strOrNull(r.approved_by_name),
+      beforeApprovals: r.before_approvals === true,
+    })),
+    waiting: list(root.waiting).map((r) => ({
+      id: str(r.id),
+      lineId: str(r.line_id),
+      version: num(r.version),
+      category: category(r.category),
+      costCategoryId: strOrNull(r.cost_category_id),
+      costCategoryName: strOrNull(r.cost_category_name),
+      phaseId: strOrNull(r.phase_id),
+      phaseName: strOrNull(r.phase_name),
+      description: str(r.description),
+      amountKobo: koboOrNull(r.amount_kobo) ?? 0n,
+      removed: r.removed === true,
+      reason: strOrNull(r.reason),
+      createdAt: str(r.created_at),
+      createdByName: str(r.created_by_name) || "A team member",
+      enteredByYou: r.entered_by_you === true,
+      youApprove: r.you_approve === true,
+      someoneElseApproves: r.someone_else_approves === true,
     })),
     history: list(root.history).map((r) => ({
       id: str(r.id),
@@ -310,6 +451,10 @@ export function toProjectBudget(data: unknown): ProjectBudgetView {
       reason: strOrNull(r.reason),
       createdAt: str(r.created_at),
       createdByName: str(r.created_by_name) || "A team member",
+      decision: decisionOf(r.decision),
+      beforeApprovals: r.before_approvals === true,
+      decisionReason: strOrNull(r.decision_reason),
+      decidedByName: strOrNull(r.decided_by_name),
     })),
     historyTotal: typeof root.history_total === "number" ? root.history_total : 0,
     seen: {
@@ -317,6 +462,8 @@ export function toProjectBudget(data: unknown): ProjectBudgetView {
       materials: seen.materials === true,
       labour: seen.labour === true,
     },
+    labourView: labourView(root.labour_view),
+    labourReason: labourReason(root.labour_reason),
     actual: {
       costs: Array.isArray(actual.costs)
         ? list(actual.costs).map((c) => ({
@@ -338,6 +485,7 @@ export function toProjectBudget(data: unknown): ProjectBudgetView {
     },
     categories: list(root.categories).map((c) => ({ id: str(c.id), name: str(c.name) })),
     youRun: root.you_run === true,
+    youApprove: root.you_approve === true,
   };
 }
 

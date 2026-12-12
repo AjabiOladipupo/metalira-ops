@@ -89,15 +89,16 @@ async function PayrollRulesPage({
 }) {
   const [ctx, query] = await Promise.all([peoplePageContext(), searchParams]);
   const taxYear = Number(ctx.today.slice(0, 4));
-  const [rules, dueDays, tax, holidayPay, exemptCap, rotationClause, annualDays] = await Promise.all([
-    loadPayrollRules(ctx.supabase, ctx.organisationId),
-    loadRemitDueDays(ctx.supabase, ctx.organisationId),
-    loadCompanyTaxRecords(ctx.supabase, ctx.organisationId, taxYear),
-    loadHolidayPay(ctx.supabase, ctx.organisationId),
-    loadLossOfOfficeCap(ctx.supabase, ctx.organisationId),
-    rotationClauseOn(ctx.supabase, ctx.organisationId, lagosToday()),
-    annualWorkingDaysOn(ctx.supabase, ctx.organisationId, lagosToday()),
-  ]);
+  const [rules, dueDays, tax, holidayPay, exemptCap, rotationClause, annualDays] =
+    await Promise.all([
+      loadPayrollRules(ctx.supabase, ctx.organisationId),
+      loadRemitDueDays(ctx.supabase, ctx.organisationId),
+      loadCompanyTaxRecords(ctx.supabase, ctx.organisationId, taxYear),
+      loadHolidayPay(ctx.supabase, ctx.organisationId),
+      loadLossOfOfficeCap(ctx.supabase, ctx.organisationId),
+      rotationClauseOn(ctx.supabase, ctx.organisationId, lagosToday()),
+      annualWorkingDaysOn(ctx.supabase, ctx.organisationId, lagosToday()),
+    ]);
   const canEditTax = canWriteTaxRecords(ctx.access);
   const canEdit = canEditPayrollRules(ctx.access);
   const canConfirm = canConfirmPayrollRules(ctx.access);

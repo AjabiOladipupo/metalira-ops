@@ -7,7 +7,8 @@ needed is added physically by the project manager or operations manager."
 
 Status: **plan agreed by the owner (10 Dec 2026)** with the four decisions below; **merge approval given 11 Dec 2026**
 (owner: "Start Phase 8, merge approved"). Slices 8.0 to 8.6 are merged (PRs #192 to #198); 8.7 sign-off is below, with
-the whole-phase money and security review's fixes added as they land.
+the whole-phase money and security review's fixes added as they land (PR #199, merged). 8.8 builds the owner's answers
+to the Phase 8 open questions (11 Dec 2026), below.
 
 Scope from `docs/BUILD_PLAN.md` (Phase 8: projects, phases, sub-jobs, KPIs, phase review and approval, milestone
 billing), `docs/PRODUCT.md` item 10 and `docs/DATA_MODEL.md` "Projects (Phase 8)", widened by the owner's brief.
@@ -49,6 +50,7 @@ billing), `docs/PRODUCT.md` item 10 and `docs/DATA_MODEL.md` "Projects (Phase 8)
 | 8.5 Phase review and milestone billing | A phase review with sign-off and the optional client accept link; approval adds the milestone to unbilled work. |
 | 8.6 Lira project assistant | Discuss a project; Lira drafts scope, phases, tasks, KPIs, metrics, risks and a status report as a pick card (tick what to keep; nothing created until Confirm); reads for overdue tasks, off-track KPIs and budget versus actual (pay hidden as on screen). Never amounts. Tests use recorded replays only. |
 | 8.7 Sign-off | Whole-phase money and security review, done-when fixtures, phase check. |
+| 8.8 Owner follow-ups | The owner's answers of 11 Dec 2026: notices for scope changes and off-track KPIs, budget approval by a second person, who sees project labour, Lira drafting a scope change request, and the accountant's answer on VAT for stage payments. |
 
 ## What 8.0 built
 
@@ -500,7 +502,8 @@ project's; MLBG5 the line changed since, was removed or wasn't found; MLBG6 the 
 
 **Open for the owner:** a phase tag on costs, stock and work (so phases get their own actual and variance); whether
 ops managers or the Projects pack should see project labour; whether a budget should be approved (two people) before
-it counts.
+it counts. **The last two answered 11 Dec 2026 and built in 8.8** (default 7 above is replaced: the ops manager and the
+Projects pack see a total under 7.5's rule; HR no longer).
 
 ## What 8.5 built
 
@@ -569,6 +572,8 @@ and in the browser (`tests/e2e/project-milestones.spec.ts`: sign off in Plan, th
 
 **For the accountant (gap, docs/RULES_NIGERIA.md not changed):** the tax point for stage payments (whether VAT is due
 at sign-off, at invoice or at payment) is not confirmed; the app invoices on the normal rules when a person drafts it.
+**Answered 11 Dec 2026: VAT is due per stage billed** (docs/RULES_NIGERIA.md "Accountant's answer (11 Dec 2026)"; no
+change, see 8.8).
 The e2e spec runs in CI only (the worktree's symlinked `node_modules` can't build locally).
 
 ### Review fixes (11 Dec 2026)
@@ -685,7 +690,7 @@ whenever the person asks to add or record something on a project, never as a lat
 `tests/unit/lira/projects.test.ts`). No further live run.
 
 **Open for the owner:** whether Lira may draft a scope change request (for a second person to approve) once a scope
-statement exists.
+statement exists. **Answered 11 Dec 2026: yes; built in 8.8.**
 
 ## 8.7 sign-off
 
@@ -793,7 +798,8 @@ yet merged or in production):
 
 - Approving a late pending day in a released period (decision 10 arrears) gives it a Work Unit inside a released
   payslip's period, and 8.4's split then re-divides that payslip over the new minutes, so released labour can still
-  shift between projects. Later fix: the split counts only days decided before the run's release.
+  shift between projects. **Fixed in 8.8 (review M1):** each payslip is split only over the days it paid (its standing
+  `timesheet_line` sources), so a late day waits for the run that pays it as arrears and an old split never moves.
 - A "don't bill again" stop can't be undone (insert-only); a reversal row can come later if the owner wants one.
 
 **Claude defaults under the owner's delegation, 11 Dec 2026** (for the owner to confirm or change):
@@ -808,25 +814,372 @@ yet merged or in production):
    whole).
 5. M1: the tag follows the day only to a project that still takes work at the same site (or contract).
 
-**Open owner questions** (the Claude defaults under each slice above stand until the owner changes them):
+**Open owner questions** (the Claude defaults under each slice above stand until the owner changes them). The owner
+answered most of them on 11 Dec 2026; slice 8.8 builds the answers (below, "What 8.8 built"):
 
 - **8.0:** the 13 defaults (the Projects pack beside another pack and not owner-only; its holders run every project;
-  a project's client and type set once; a cancelled project takes no new costs, stock or work).
-- **8.2:** no email or inbox notice when a scope change is raised or decided (default 11).
-- **8.3:** no notice when a KPI goes off track or a risk is logged (default 13); Lira's reads cover off-track KPIs.
-- **8.4:** a phase tag on costs, stock and work, so phases get their own actual and variance; whether ops managers or
-  the Projects pack should see project labour (now pay readers only); whether a budget needs a second person's
-  approval before it counts.
-- **8.5:** the defaults 1 to 9 (sign-off without a milestone, the bill date, the service type and WHT default); the
-  link maker's name printed in a client-accepted milestone line's source note (review L2), so it reaches the client's
-  invoice.
-- **8.5, for the accountant:** the tax point for stage payments (VAT due at sign-off, at invoice or at payment) is not
-  confirmed; the app invoices on the normal rules when a person drafts. Not yet listed among the accountant questions
-  in `docs/RULES_NIGERIA.md`.
-- **8.6:** whether Lira may draft a scope change request (for a second person to approve) once a scope statement
-  exists.
+  a project's client and type set once; a cancelled project takes no new costs, stock or work). Still open.
+- **8.2:** ~~no email or inbox notice when a scope change is raised or decided (default 11)~~. **Answered 11 Dec 2026:
+  yes, notices**; built in 8.8 (emails, since managers have no inbox).
+- **8.3:** ~~no notice when a KPI goes off track (default 13)~~. **Answered 11 Dec 2026: yes**; built in 8.8 (once,
+  when a KPI's reading in force turns red). No notice when a risk is logged (not asked; still default 13).
+- **8.4:** a phase tag on costs, stock and work: still open. ~~Whether ops managers or the Projects pack should see
+  project labour~~ **answered 11 Dec 2026**: ops manager, Finance, the project manager (Projects pack), owner and super
+  admin; HR no longer; totals only, under 7.5's rule, for roles that don't otherwise read pay; built in 8.8.
+  ~~Whether a budget needs a second person's approval~~ **answered 11 Dec 2026: yes, a second person**; built in 8.8.
+- **8.5:** the defaults 1 to 9 (sign-off without a milestone, the bill date, the service type and WHT default): still
+  open. ~~The link maker's name printed in a client-accepted milestone line's source note~~ **answered 11 Dec 2026:
+  keep it printed, as built** (no change).
+- **8.5, for the accountant:** ~~the tax point for stage payments~~ **answered 11 Dec 2026 (the accountant, as the owner
+  reported it): VAT is due per stage billed**; recorded in `docs/RULES_NIGERIA.md` "Accountant's answer (11 Dec 2026)";
+  the milestone lines already charge VAT on each stage invoice (checked in 8.8, no change).
+- **8.6:** ~~whether Lira may draft a scope change request~~ **answered 11 Dec 2026: yes, once the project has a
+  scope**; built in 8.8 (`projects.raise_scope_change`).
 - **Not in Phase 8:** the special-project overtime multiplier waits for a rule in `docs/RULES_NIGERIA.md` and the
   owner's yes.
+
+## What 8.8 built
+
+Branch `slice/8-8-followups` (from `main` after PR #199). Migration `20261212120000_phase_8_followups.sql` (the merged
+Phase 8 migrations are in production and are never edited; `project_budget` is restated there keeping every earlier
+line). Merge approved under the standing Phase 8 approval.
+
+**The owner's answers (11 Dec 2026):**
+
+1. **Notices: yes.** A notice when a scope change request is raised and when it is decided, and when a KPI goes off
+   track. Managers have no in-app inbox (inbox items are workers' only), so each is a Resend email with React Email,
+   as the other manager emails, inside the shared manager caps.
+2. **Budget approval: yes, a second person.** A budget line version entered by one person becomes approved only when a
+   different person approves it: an owner, a super admin, Finance, an operations manager or a project runner (the
+   Projects pack), never the person who entered it. Until then it shows as "Waiting for approval" and doesn't count in
+   the budget or the variance; the last approved version stays in force. Lira never approves.
+3. **Who sees labour cost on a project:** the ops manager, Finance, the project manager (the Projects pack), owner and
+   super admin. HR is no longer listed. Project labour is a total, never per-worker pay; roles that can't otherwise
+   read pay (ops manager, the Projects pack) get totals only under 7.5's small-group rule (`dominant`: at least 3
+   workers with pay above ₦0 and none above half), otherwise "Not shown". **Superseded by the owner's decision of 11 Dec
+   2026 ("Actual cost, accept risk"): all these roles see the actual cost; see "Third review fixes and owner decision".**
+4. **The client-accepted milestone line** keeps the link maker's name printed, as built. No change.
+5. **Lira may draft a scope change request** once the project has a scope; the person confirms; it is raised as that
+   person; never decided by Lira.
+6. **VAT on stage payments** (the accountant, as the owner reported it): VAT is due per stage billed. Recorded in
+   `docs/RULES_NIGERIA.md` "Accountant's answer (11 Dec 2026)". The milestone lines already charge VAT on each stage
+   invoice (every `milestone` invoice line is `vatable` by the table's own check, at the invoice's treatment and the
+   rate on its issue date), so nothing changed.
+
+**Budget approval** (answer 2):
+
+- **`project_budget_line_decisions`**: one decision a budget line version, `approved` or `rejected` (a reason of 3 to
+  500 characters needed to reject), with who decided and when. Insert-only for every writer, the table owner included
+  (8.4's guard, MLBG1); a BEFORE INSERT trigger (ENABLE ALWAYS) refuses a decider who entered the version, and any row
+  that isn't a person's (MLBGB). RLS read by the project readers with the CR.4 restrictive Projects policy and an
+  `area_tables` row; no write grants; audited by the row trigger; isolation registry
+  `tests/rls/tables/zzzzzzzzzzzzzzzzzzzzz_project_followups.ts`.
+- **`decide_project_budget_line`** (definer): owner, super admin, Finance, ops manager or the Projects pack (42501
+  otherwise; admins enter lines but don't approve), Projects shown (MLAR1); only a line's latest version (MLBGC), once
+  (MLBGD), never one's own (MLBGB), never on a cancelled project (MLBG2).
+- **Every version written before 8.8** counts as approved, recorded by the migration as `before_approvals` (no person),
+  so budgets already in production don't change. No later row can be one.
+- **`project_budget`** (restated): the lines in force are each line's latest approved version (not a removal); a
+  `waiting` list holds each line's latest version while undecided (who entered it, whether the reader approves it,
+  whether anyone else in the company could); history gives each other version's decision ("Rejected by …", "Replaced
+  before anyone approved it", "Counted before approvals were needed"). A change or a removal is a version like any
+  other: it waits too, and the line stays as approved until then. `linesInForce` in `src/lib/project-budget.ts` skips a
+  version marked `approved: false`.
+- **Page**: the Budget section lists "Waiting for approval" with Approve and Reject (reason) for those who may, the
+  amount in force beside the one waiting, and, for the person who entered it when nobody else could approve, "A second
+  person needs to approve this. Nobody else in the company approves budget lines yet: add an owner, a Finance user, an
+  operations manager or someone with Projects in Settings, Team." A change form names the waiting version when there is
+  one. Registry `projects.decide_budget_line` is `agent: false` (the second approver, never Lira); Lira's
+  `projects.budget` read counts versions waiting and says Lira never approves them.
+
+**Who sees project labour** (answer 3), in `project_budget` (and so on the page and in Lira's `projects.budget`).
+**Superseded by the owner's decision of 11 Dec 2026: `labour_view` is now `full` (actual cost, any month) for the owner,
+super admins, Finance (Payroll shown or not), the ops manager and the Projects pack, and `none` for admins; there is no
+total view. The list below is what 8.8 first built.**
+
+- `labour_view` **full** for owner, super admin and Finance with Payroll shown (8.4's figure, unchanged).
+- **total** for the ops manager and the Projects pack (and owner, super admin or Finance with Payroll hidden): this
+  project's share of each released payslip, summed per worker, shown only when 3 or more workers have a share above
+  ₦0 and none has more than half; otherwise null with `labour_reason` `few_workers` or `dominant`. A correction or
+  one-off run's part counts only on the same rule within the run, else it is left out and `labour_partial` says so
+  (7.5's review M2). With no released labour at all the figure is ₦0 (it names nobody's pay).
+- **none** for everyone else who reads projects (admins): `labour_reason` `not_shown`. HR doesn't read projects.
+- Hours tagged and not yet paid stay visible to every reader, as before. The actual total and variance are shown only
+  when costs, materials and labour all are.
+
+**Notices** (answer 1), `src/server/projects/notices.ts` and `src/server/email/templates/project-notice.tsx`:
+
+- **Scope change raised** (`project_scope_raised`, once a request): to the people who can decide it, the manager
+  recorded on the request first, then owners and super admins (8.2's `private.project_scope_decider`), never the person
+  who raised it, at most 5. Only while it still waits.
+- **Scope change decided** (`project_scope_decided`, once a decision): to the person who raised it, after an approval
+  or a rejection by someone else, while they still read projects. A withdrawal tells nobody.
+- **KPI off track** (`project_kpi_red`, once a reading): when a reading becomes the KPI's reading in force (8.3's rule:
+  newest date, then newest recorded, among readings not corrected), it is red, and the reading in force just before it
+  wasn't red (or there was none). Not on every red reading: a second red reading, or a correction that stays red, sends
+  nothing; going green and then red again sends one. To the project's manager and the company's owners who read
+  projects, never the person who recorded it, at most 5. Not for a retired KPI or a cancelled project.
+- The database decides what to send and to whom (`project_scope_change_notice`, `project_kpi_red_notice`, secret key
+  only, read back by id). The server sends after the change has committed, from `after()` in the Server Actions and
+  from the Lira cards' `follow` (the plan card's readings and the scope change card), claims each with
+  `claim_manager_email` (once a record and kind, inside the shared caps of 30 a company and 80 overall a day; the
+  `manager_emails` row is audited), and sends the email. Content: the company's, project's and KPI's names and the
+  person who acted; no amounts, no scope text, no readings, no contact details. Logs carry error names only.
+
+**Lira drafts a scope change request** (answer 5): card `projects.raise_scope_change` on the screen's own spec
+(`raiseScopeChangeSpec`, 8.2's form), `src/server/projects/lira-scope-change.ts` and
+`src/server/lira/project-cards.ts`:
+
+- The model names the project (and its client only when two share a name), what changes, why and the impact in
+  words, and the lines to add to or take out of each part. The server finds the project as the person, reads the scope
+  in force and builds the whole proposed statement from it, as the screen's form is pre-filled. Ids never come from the
+  model.
+- Refused: a project with no scope yet (the first statement is the plan card's), a cancelled or done project, an
+  amount anywhere (the screen's form has no amount field and scope text refuses amounts), a line to take out that isn't
+  there, a line already there, no change, no deliverable left, and any key for a decision, an id or a whole part.
+- The card shows the project, the version in force, what changes, why, the impact, each part before and after, and who
+  decides. It is pinned on the project's status and the version in force; Confirm raises it as the person (`mutate()`,
+  roles, Projects area, the database's own checks, the `lira` audit channel) and its `follow` emails the deciders.
+  Registry `projects.raise_scope_change` is now `agent: true` (runners and the Projects pack);
+  `projects.decide_scope_change` stays `agent: false`. The manager prompt's Projects line names the card.
+- Fixtures: `fixtures/lira/projects.md` row 17 is now this card, and rows 22 to 26 refuse a project with no scope, an
+  amount, deciding a scope change, Finance, and approving a budget line; each has a recorded replay
+  (`fixtures/lira/recordings/projects.json`), and `tests/unit/lira/projects.test.ts` checks the recorded prepare and
+  preview equal the code's. No live model call was made.
+
+**Tests:** `tests/rls/phase-8-followups.test.ts` (approval by a second person, the version in force, MLBGB, MLBGC,
+MLBGD, MLBG9, removals, the solo company, insert-only and audited; labour by role (since the owner's decision of 11 Dec
+2026: actual cost for every role that sees it, not shown to admins); the notice reads' recipients, the KPI turning red once, secret key only, the claim once a record);
+`tests/rls/project-budget.test.ts` now has Finance approve each fixture version (done-when 3 unchanged);
+`tests/unit/projects/followups.test.tsx`; `tests/unit/lira/cards.test.ts`, `projects.test.ts` and `eval.test.ts`
+updated; `tests/e2e/project-budget.spec.ts` adds the waiting line, the solo message and Finance approving.
+
+**Claude defaults under the owner's delegation, 11 Dec 2026** (for the owner to confirm or change):
+
+1. Approvers are owner, super admin, Finance, ops manager and the Projects pack, with Projects shown. Admins enter
+   lines but don't approve (not on the owner's list). An approver who is also the one who entered it never approves it.
+2. **No solo path** for budget approval: a company with nobody else who could approve sees that a second person is
+   needed, and the version waits. (Rule 10's solo exception covers only the company bank account.)
+3. A removal is a version too, so it waits for approval like a change; the line counts until the removal is approved.
+4. Only a line's latest version is decided; an older waiting version is "replaced before anyone approved it". A
+   rejected version stays rejected; the person enters a new version to try again.
+5. Versions entered before 8.8 count as approved ("before approvals were needed"), so production budgets don't change.
+6. ~~Finance (or an owner or super admin) whose role hides Payroll sees project labour as a total under the 3-worker
+   rule, as the ops manager does. Admins see none. With no released labour at all, ₦0 is shown to the total view.~~
+   Superseded by the owner's decision of 11 Dec 2026 (actual cost for Finance with or without Payroll; admins none).
+7. ~~Month-to-month differencing of the total view (reading two months to see one slip's share) is the same residual
+   risk accepted for 7.5 (owner question 6 in `docs/PHASE_7.md`).~~ Superseded: the owner accepts that these roles can
+   work out one person's pay on a small project (11 Dec 2026).
+8. "The project's manager and owner" for a KPI notice is read as the project's manager and the company's owners (a
+   project has no owner field); super admins aren't emailed. The person who recorded the reading is never emailed.
+9. A scope change decision emails the raiser only on approve or reject; a withdrawal (by the raiser) emails nobody.
+10. At most 5 people a notice; past the shared caps nothing is sent and the project page still shows it.
+11. Lira's scope change card takes lines to add or take out (not whole parts) and refuses a done or cancelled project
+    as the plan card does; the person who confirms it isn't emailed about their own request.
+
+### Review fixes (11 Dec 2026)
+
+Combined money and security review of PR #201: 1 High, 3 Medium, 3 Low. All fixed in the same migration,
+`20261212120000_phase_8_followups.sql` (not yet merged or in production).
+
+- **H1, the total labour view could be read by difference.** Only the running total was checked, and the month read was
+  free, so two readings (around a month or a release) could give one worker's pay. Now every run, whatever its kind,
+  counts only when that run alone meets 7.5's rule (3 or more of its workers with a part above ₦0, none above half); a
+  run that doesn't is left out and the total is marked partial ("Some pay runs are left out…"). The total view is
+  worked out for this month only: an earlier month is "Not shown" to it (`labour_reason` `past_month`). The full view
+  (owner, super admin, Finance with Payroll shown) is unchanged. RLS test: a month-two run paying one worker is left
+  out, so the total doesn't move by that worker's share, and a past month shows nothing. **Superseded by the owner's decision of 11 Dec 2026 (actual cost; see "Third review fixes and owner decision").**
+- **M1, a late day re-divided a released payslip.** Each released payslip is now split only over the days it paid (its
+  standing `timesheet_line` sources, as the payroll engine records them), never over days approved after the release;
+  a day waits until a released payslip names it. This also fixes the 8.7 follow-up. RLS test: approving a late day in a
+  released period leaves every project's split as it was and adds its minutes to "not yet paid". Tests that add days
+  after a release name them as the payslip's sources (`tests/rls/helpers/paid-days.ts`); the 8.7 sign-off test now
+  shows the day waiting until the payslip pays it.
+- **M2, project notices shared the company's manager email cap.** They now have their own claim,
+  `claim_project_notice_email` (secret key only): at most 10 emails a company in any 24 hours across the three kinds,
+  at most one off-track notice a KPI a day, and only for the company's own record. `emails_sent_24h` leaves them out
+  and the shared `claim_manager_email` refuses their kinds (both restated keeping every line), so payslip, leave and
+  owner security emails are never crowded out. RLS test.
+- **M3, a rejected removal froze a budget line.** `save_project_budget_line` and `remove_project_budget_line` are
+  restated keeping every line, except that a line counts as removed only when its removal is approved
+  (`private.project_budget_line_removed`); a waiting or rejected removal leaves it open to a change, which is based on
+  the latest version; a second removal while one waits is refused (MLBG5); a removal copies the latest version that
+  isn't a removal. RLS test: reject a removal, change the line, remove it again, approve, and nothing more is accepted.
+- **L1, a second login of one person.** Someone with two logins in a company (an owner who invites their own second
+  email as Finance) could approve their own budget lines. Accepted as a residual risk, no code change (Claude default
+  under the owner's delegation, 11 Dec 2026): the app knows logins, not people, and CLAUDE.md rule 10 (two-person rule
+  for payroll and bank details) doesn't cover budgets; every approval is audited with who decided.
+- **L2, free-text names in emails.** The subject names the project only, never the KPI. A project or KPI name holding an
+  amount, a long number or a personal number is left out of the email (`safeName`: "a project", "A KPI on <project>").
+- **L3, a raised notice on a cancelled project.** `project_scope_change_notice('raised')` now sends nothing for a
+  cancelled project, as the KPI notice already did.
+- **CI (e2e):** `tests/e2e/project-budget.spec.ts` now checks the approval's outcome (the line in the budget rows and
+  the total, nothing waiting) after the form unmounts, instead of the form's own message.
+
+**Claude defaults under the owner's delegation, 11 Dec 2026** (review fixes):
+
+12. ~~The total labour view is shown for this month only; earlier months are "Not shown" to it (H1).~~ Superseded by
+    the owner's decision of 11 Dec 2026 (actual cost, any month).
+13. ~~A run left out of the total view is left out whole, whatever its kind; the total says some runs are left out
+    (H1).~~ Superseded by the owner's decision of 11 Dec 2026 (no total view).
+14. Project notices' own cap is 10 emails a company a day, counted as recipients, plus one off-track notice a KPI a
+    day; nothing is queued past it (M2).
+15. A removal can't be raised while another removal of the line waits; a change can (M3).
+16. Two logins of one person are an accepted residual risk for budget approval (L1).
+17. A name that fails the amount or number check is dropped from the email, not masked (L2).
+
+### Re-review fixes (11 Dec 2026)
+
+Re-review of commit `3123c4e`: 2 High, 1 Medium, 3 Low. All fixed in the same migration (not yet merged or in production).
+
+- **H-1 (money), the M1 split lost most monthly workers' pay.** The payroll engine names an ordinary rostered day of a
+  monthly worker as no `timesheet_line` source (only overtime, off days, holidays, days with no shift and arrears), so
+  splitting by sources alone gave such a guard's pay to no project, and one overtime day sent a whole month to one
+  project. With no engine change, a payslip's paid days are now (`private.payslip_paid_days`) its standing
+  `timesheet_line` sources plus, for a run paying the whole period (regular, final pay, missed worker), the worker's days
+  in the run's period that stood approved when the run was approved: the day's latest timesheet decision at or before
+  the run's `approved_at` (else `released_at`) is an approval. A day another released payslip sources (arrears) is left
+  out. Minutes are the approval decision's snapshot. A day approved after the run's approval still waits for the run that
+  pays it (M1). The tests now approve days with real decisions dated before the run's approval
+  (`approveDayAt` in `tests/rls/helpers/paid-days.ts`); the 8.7 sign-off test uses the real approval flow with no
+  hand-made source; `namePaidDay` is kept only for an arrears day a later run pays. **The timing rule is superseded by
+third review H-A (no timing; `approveDayAt` removed).**
+- **H-2 (privacy), one worker's pay solvable across projects.** Runners choose tagging fractions, so several projects
+  gave equations for each worker's cost. The total view (ops manager, Projects pack) now prices a project's minutes at
+  each run's company-wide average: the run's employer cost over all its payslips, divided by all the minutes they paid,
+  times this project's minutes, half up once a run. 7.5's rule applies to the whole run (3 or more payslips above ₦0,
+  none above half of the run's cost); a run breaking it is left out and the total marked partial. The page and Lira's
+  `projects.budget` say "estimated at the company's average labour rate" (`labour_basis` `run_average`). The full view
+  (owner, super admin, Finance with Payroll shown) keeps actual cost. RLS test: with workers paid at different rates per
+  minute, three projects give only the run's average times their minutes, never a worker's own share. **Superseded by the owner's decision of 11 Dec 2026 (actual cost; see "Third review fixes and owner decision").**
+- **M-1, adjustment-only payslips dropped.** A payslip with no paid day of its own (a correction, a one-off or a bonus)
+  is shared over the worker's paid days in its run's period, as 7.0 and 7.5 share payslips; in the total view it falls
+  under the run rule. RLS test: a correction run for one worker adds that worker's split in the full view and is left
+  out (partial) in the total view.
+- **L-1:** a removal copies the version in force (the latest approved one that isn't a removal), or for a line never
+  approved its latest version that isn't a removal, within the company.
+- **L-2:** after a removal (waiting or rejected), "nothing changes" (MLBG7) is checked against the version in force.
+- **L-3:** when every run with labour on the project is left out, the reason is the neutral `runs_left_out`, on the page
+  and in Lira. `project-budget.test.ts` "hides labour" now asserts each role's reason (`past_month`, `not_shown`). **Superseded by the owner's decision of 11 Dec 2026 (actual cost; see "Third review fixes and owner decision").**
+
+**Claude defaults under the owner's delegation, 11 Dec 2026** (re-review fixes; to be confirmed by the owner):
+
+18. ~~The total view is an estimate at each run's company-wide average employer cost per paid minute, never actual
+    project labour (H-2). The full view stays actual.~~ Superseded by the owner's decision of 11 Dec 2026 (actual cost).
+19. ~~A whole-period run paid the days that stood approved when it was approved (`approved_at`, else `released_at`); the
+    minutes are those approved (H-1).~~ Superseded by third review H-A (no timing).
+20. A payslip with no paid day of its own is shared over the worker's paid days in its run's period (M-1).
+21. ~~A run's average counts every payslip's cost in the run, including payslips with no paid minutes (as asked).~~ Superseded by the owner's decision of 11 Dec 2026 (no run average).
+
+### Third review fixes and owner decision (11 Dec 2026)
+
+**Owner's decision (11 Dec 2026, in their own words: "Actual cost, accept risk").** The operations manager, the
+Projects pack, Finance (whether or not its role shows Payroll), the owner and super admins all see the **actual** project
+labour cost, for any month, on the project page and in Lira's `projects.budget`. **The owner accepts the risk** that on a
+small project (one or two people, or several projects tagged in chosen fractions) these roles can work out one person's
+pay. HR is still refused (it doesn't read projects) and admins still see no labour naira ("Not shown"). This replaces the
+total view and its run-average estimate: the 3-worker and "none above half" rules, `past_month`, `runs_left_out`,
+`few_workers`, `dominant` and the "estimated at the company's average labour rate" label are removed from the database
+read, `src/server/projects/budget.ts`, the page and Lira. Review H1, re-review H-2 and L-3, and Claude defaults 12, 13,
+18 and 21 are superseded.
+
+Fixes from the money review of `ae1d9b9` (same migration, now renamed `20261212120000_phase_8_followups.sql` so it sorts
+after 9.0's `20261212090000`, which is in production, and after 9.2's `20261212110000_data_export.sql`):
+
+- **H-A (High), a monthly worker's late day was never paid.** The engine pays a monthly worker's rostered day approved
+  after posting as arrears at ₦0 with no source, so the timing rule left it waiting for ever. The rule is now
+  timing-free (`private.payslip_paid_days`): a payslip's paid days are its standing `timesheet_line` sources plus, for a
+  run that pays the whole period (regular, final pay, missed worker), every approved day of the worker in the run's
+  period that no **other released** payslip sources. A monthly worker's late day joins that period's payslip (the salary
+  covered it). A daily or hourly worker's late day counts in the old payslip until the arrears run that sources it is
+  released, and from then in the arrears run (the payroll engine is unchanged). Minutes are the day's approved minutes.
+  `approveDayAt` and its timing logic are removed from the tests.
+- **L-A:** in the sharing of an adjustment-only payslip, each of a worker's days counts once (distinct on worker and
+  day), however many payslips paid it.
+- **L-B:** a payslip with no paid day at all, even in its run's period, is one row with no day (`basis` `none`): it is
+  **not linked to any day** (Claude default under the owner's delegation, 11 Dec 2026: its own bucket, not counted as
+  untagged, since nothing ties it to a day). So the released employer cost always equals tagged plus untagged plus not
+  linked, to the kobo; no payslip drops out.
+- **L-F:** the paid days are worked out once per budget read (one `materialized` statement for minutes, minutes not yet
+  paid and labour), only for runs whose period starts by the end of the month read.
+- **Correction and one-off payslips** (M-1, kept) are spread over the worker's paid days in the **paying run's own
+  period**, as 7.0 and 7.5 spread a payslip over its run's period.
+- **M-C, a test on the real engine.** `tests/rls/project-labour-engine.test.ts` calculates October with the real
+  server engine (`createRunSpec` as HR), approves it as Finance (`approveRunSpec`) and releases it through the bank file,
+  for a monthly worker (a rostered day the engine names no source for, and a day with no shift), a daily and an hourly
+  worker; no source is made by hand. It checks the released employer cost equals tagged + untagged + not linked to the
+  kobo and that the page's figure is the project's share; then approves a monthly rostered day and a daily day late,
+  checks the invariant, calculates and releases November, and finds the daily day now paid by November's arrears
+  source, the monthly day still with October, the invariant holding and nothing waiting. `namePaidDay` stays only for a
+  genuine arrears source in `tests/rls/phase-8-followups.test.ts`; `project-budget.test.ts` and the 8.7 test use plain
+  approved days.
+- `project-budget.test.ts`: the ops manager and Finance with Payroll hidden now see the actual labour; admins
+  `not_shown`; the Projects pack sees labour but not costs or stock.
+
+**Claude defaults under the owner's delegation, 11 Dec 2026** (third review):
+
+22. A payslip with no paid day is "not linked to any day", its own bucket, never counted as untagged (L-B).
+23. A daily or hourly worker's late day counts in the old payslip until the arrears run that sources it is released
+    (H-A, as the coordinator specified).
+
+**9.0 overlap check (11 Dec 2026):** 9.0's migration restates `private.session_trusted`, adds the password sign-in
+tables and functions, the `organisations` area guard and column helper, `solo_cancel_link_attempt_allowed`, truncate
+guards on 29 tables (none of 8.8's) and two grants. 8.8's migration restates `emails_sent_24h`, `claim_manager_email`,
+`save_project_budget_line`, `remove_project_budget_line` and `project_budget`, none of which 9.0 touches, and calls no
+`session_*` helper other than `private.session_uid()` (not restated by either). No overlap; nothing of 9.0 is reverted.
+
+**9.2 ordering and overlap (11 Dec 2026):** 9.2 (`20261212110000_data_export.sql`, PR #203) merged first, so this
+migration is `20261212120000` and production applies it after 9.2. 9.2 recreated every trigger that fires on DELETE
+with a bypass only `delete_company_data` opens; the one such trigger 8.8 creates,
+`project_budget_line_decisions_guard` (before update or delete, for each row, a table with `organisation_id`, not on
+insert), is written by hand with `WHEN (NOT private.deleting_company_row(old.organisation_id))`, which
+`tests/rls/data-export.test.ts` checks. 9.2 restates no function 8.8 restates (it adds new data-export, closure and
+deletion functions and recreates triggers only), and 8.8 drops or recreates no trigger 9.2 changed. Nothing of 9.0 or 9.2
+is reverted.
+
+**Checks (11 Dec 2026, after merging `main` with 9.1 and 9.2):** `supabase db reset`, `pnpm db:types` (no change),
+`pnpm typecheck`, `pnpm lint`, `pnpm test` (303 files, 5,648 tests) and the RLS files project-budget,
+phase-8-followups, phase-8-signoff-fixes, margins, labour-cost, isolation, data-export, custom-role-areas-db,
+lira-project-plan and project-labour-engine (10 files, 2,328 tests) all pass locally.
+
+**Open for the owner:** a phase tag on costs, stock and work; the 8.0 and 8.5 defaults; a notice when a risk is logged.
+
+### Final review fixes (12 Dec 2026)
+
+Money review of `0c33e9c` (no High, 1 Medium, 4 Low; the kobo invariant, who sees labour and no revert of 9.0 or 9.2
+checked out). Fixed in the same migration (not merged, not in production):
+
+- **M1, a daily or hourly worker's late day counted as paid by the old payslip.** `private.payslip_paid_days`'s
+  whole-period branch now takes only a **monthly** worker's days: the pay-rate version in force on the day
+  (`pay_rates`, `effective_from` to `effective_to`, latest start first) has `pay_type = 'monthly'`. A daily or hourly
+  day is always a `timesheet_line` source of the run that pays it (the engine's `addTo`), so a day approved after
+  its run was released is paid by no payslip and shows in "not in a released pay run yet" until the arrears run
+  that sources it is released; from then it is that run's tagged cost. H-A holds for monthly workers (a late
+  rostered day joins its period's payslip). The read's comments and Lira's `projects.budget` note say so.
+- **L1, performance.** The budget read groups the paid days once by payslip and project, then splits each payslip
+  touching the project in one `GROUP BY` (no lateral re-scan per payslip). Same results to the kobo. The optional
+  filter to workers with a Work Unit on the project was not added: `payslip_paid_days` is shared with the
+  invariant check and a payslip's split needs all its days, so it would not shrink the work much (Claude default
+  under the owner's delegation, 12 Dec 2026).
+- **L2, stable earlier months.** "Another released payslip sources it" counts only runs whose period starts by the
+  end of the month read, so a later run never changes an earlier month's read. **How a pay period meets the month
+  read:** a run is in a month's read when its period starts on or before that month's last day, with all its pay
+  and the days it paid. With a 20th-to-19th cycle, October's read holds the runs for 20 September to 19 October and
+  20 October to 19 November (Claude default under the owner's delegation, 12 Dec 2026, as 8.8's L-F). The Budget
+  section says this under the labour hours line.
+- **L3, tests on the real engine** (`tests/rls/project-labour-engine.test.ts`): October is first approved,
+  reversed (Finance asks, the owner approves) and run again: while reversed nothing counts and every tagged minute
+  waits; the re-run is what counts. A monthly overtime day, a daily day and an hourly day are approved late: the
+  overtime day joins October's payslip until November's arrears source it; the daily and hourly days wait (480 + 240
+  minutes) before November is released and are November's tagged cost after it; September's read is the same
+  before and after November's release. The kobo invariant (released employer cost = tagged + untagged + not linked)
+  is asserted at every step. Run with the M1 or L2 change undone, the test fails.
+- **L4:** the comment on `decide_project_budget_line` now says MLBG2 comes from `project_budget_lock`.
+
+**Checks (12 Dec 2026):** `supabase db reset`, `pnpm db:types` (no change, no signature changed), `pnpm typecheck`,
+`pnpm lint`, `pnpm test` (303 files, 5,648 tests) and the RLS files project-labour-engine, project-budget,
+phase-8-followups, phase-8-signoff-fixes, margins, labour-cost, isolation and data-export (8 files, 2,290 tests) pass
+locally.
 
 ## Not in Phase 8
 

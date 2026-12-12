@@ -42,7 +42,11 @@ function first(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
-async function IncidentsPage({ searchParams }: { searchParams: PageProps<"/app/incidents">["searchParams"] }) {
+async function IncidentsPage({
+  searchParams,
+}: {
+  searchParams: PageProps<"/app/incidents">["searchParams"];
+}) {
   const query = await searchParams;
   const session = await getPageSession();
   if (!session?.active) redirect(NO_ACCESS_PATH);
@@ -98,7 +102,9 @@ async function IncidentsPage({ searchParams }: { searchParams: PageProps<"/app/i
         >
           <StatusDot tone="action" />
           <span>
-            <span className="font-semibold">{counts.openHigh.toLocaleString("en-NG")} open high-severity</span>{" "}
+            <span className="font-semibold">
+              {counts.openHigh.toLocaleString("en-NG")} open high-severity
+            </span>{" "}
             {counts.openHigh === 1 ? "incident needs" : "incidents need"} a look.{" "}
             <Link href={`${HREF}?status=open&severity=high`}>Show them</Link>
           </span>
@@ -186,7 +192,13 @@ async function IncidentsPage({ searchParams }: { searchParams: PageProps<"/app/i
               >
                 <span className="flex items-center gap-2 text-sm font-semibold md:w-28 md:shrink-0">
                   <StatusDot
-                    tone={row.status === "closed" ? "done" : row.severity === "high" ? "action" : "pending"}
+                    tone={
+                      row.status === "closed"
+                        ? "done"
+                        : row.severity === "high"
+                          ? "action"
+                          : "pending"
+                    }
                   />
                   {SEVERITY_LABELS[row.severity]}
                 </span>
@@ -216,7 +228,9 @@ async function IncidentsPage({ searchParams }: { searchParams: PageProps<"/app/i
         </ul>
       )}
       {rows.length === 200 ? (
-        <p className="m-0 text-sm text-fg-muted">Showing the latest 200. Narrow the dates to see older ones.</p>
+        <p className="m-0 text-sm text-fg-muted">
+          Showing the latest 200. Narrow the dates to see older ones.
+        </p>
       ) : null}
     </div>
   );

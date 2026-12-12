@@ -55,7 +55,12 @@ export function makeAskSupervisorLiraSpec(deps: SupervisorAskDeps = productionDe
         return { ok: false, code: "forbidden", message: SUPERVISOR_ONLY };
       }
 
-      const begin = await beginQuestion(ctx.supabase, ctx.organisationId, config.model, "supervisor");
+      const begin = await beginQuestion(
+        ctx.supabase,
+        ctx.organisationId,
+        config.model,
+        "supervisor",
+      );
       if (!begin.ok) {
         if (begin.code === "off") return { ok: false, code: "off", message: LIRA_COPY.off };
         if (begin.code === "capped") {

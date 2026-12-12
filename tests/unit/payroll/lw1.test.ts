@@ -446,10 +446,7 @@ describe("owner decision (4 Dec 2026): earlier-year leave arrears come off the c
     amountKobo: amount,
     sources: [] as DeductionLine["sources"],
   });
-  const withDeductions = (
-    earnings: EarningLine[],
-    deductions: DeductionLine[],
-  ) =>
+  const withDeductions = (earnings: EarningLine[], deductions: DeductionLine[]) =>
     grossToNet(
       {
         employmentType: "permanent",

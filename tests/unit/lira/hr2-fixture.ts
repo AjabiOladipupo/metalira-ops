@@ -118,7 +118,9 @@ export const HR2_HOLIDAYS_2026 = [
   { id: "00000000-0000-4000-8000-0000000002d2", date: "2026-12-25", name: "Christmas Day" },
 ];
 
-export function hr2Entitlement(over: Partial<EntitlementChangeResult> = {}): EntitlementChangeResult {
+export function hr2Entitlement(
+  over: Partial<EntitlementChangeResult> = {},
+): EntitlementChangeResult {
   return {
     leaveTypeId: HR2_IDS.annual,
     name: "Annual leave",
@@ -158,7 +160,12 @@ export function hr2Preset(over: Partial<PresetResult> = {}): PresetResult {
         name: "Annual leave",
         action: "version",
         detailsChanged: false,
-        before: { daysPerYear: 15, carryOverCapDays: null, payPercent: 100, payMinServiceMonths: null },
+        before: {
+          daysPerYear: 15,
+          carryOverCapDays: null,
+          payPercent: 100,
+          payMinServiceMonths: null,
+        },
         after: {
           daysPerYear: 20,
           carryOverCapDays: null,

@@ -107,9 +107,12 @@ export function MyClock(props: MyClockProps) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const run = useRef(0);
-  const located = useRef<{ fix: Fix | null; siteId: string | null; away: boolean; unknown: boolean }>(
-    { fix: null, siteId: null, away: false, unknown: true },
-  );
+  const located = useRef<{
+    fix: Fix | null;
+    siteId: string | null;
+    away: boolean;
+    unknown: boolean;
+  }>({ fix: null, siteId: null, away: false, unknown: true });
 
   const findLocation = useCallback(async () => {
     const attempt = ++run.current;
@@ -227,7 +230,9 @@ export function MyClock(props: MyClockProps) {
             aria-hidden
             className="size-6 animate-spin rounded-full border-2 border-line border-t-foreground"
           />
-          <span className="text-sm">{copy.locating}. {copy.locatingHint}</span>
+          <span className="text-sm">
+            {copy.locating}. {copy.locatingHint}
+          </span>
         </div>
       ) : null}
 
@@ -291,7 +296,11 @@ export function MyClock(props: MyClockProps) {
               ? "You can still clock in. It is sent for review. Why are you outside?"
               : "You can still clock out. It is sent for review. Why are you outside?"}
           </p>
-          <div role="group" aria-label={copy.reasonGroup} className="flex flex-col gap-2 sm:max-w-md">
+          <div
+            role="group"
+            aria-label={copy.reasonGroup}
+            className="flex flex-col gap-2 sm:max-w-md"
+          >
             {OUTSIDE_REASONS.map((value) => (
               <button
                 key={value}

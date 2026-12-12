@@ -40,19 +40,34 @@ describe("my team", () => {
     expect(
       todayStatus({
         ...base,
-        board: { workerId: "a", status: "on_site", startsAt: "2026-11-21T07:00:00+01:00", lateMinutes: null },
+        board: {
+          workerId: "a",
+          status: "on_site",
+          startsAt: "2026-11-21T07:00:00+01:00",
+          lateMinutes: null,
+        },
       }),
     ).toMatchObject({ kind: "on_site", label: "On site", tone: "done" });
     expect(
       todayStatus({
         ...base,
-        board: { workerId: "a", status: "late", startsAt: "2026-11-21T08:46:00+01:00", lateMinutes: null },
+        board: {
+          workerId: "a",
+          status: "late",
+          startsAt: "2026-11-21T08:46:00+01:00",
+          lateMinutes: null,
+        },
       }),
     ).toMatchObject({ kind: "late", label: "Late 14 min", tone: "action" });
     expect(
       todayStatus({
         ...base,
-        board: { workerId: "a", status: "no_show", startsAt: "2026-11-21T06:00:00+01:00", lateMinutes: null },
+        board: {
+          workerId: "a",
+          status: "no_show",
+          startsAt: "2026-11-21T06:00:00+01:00",
+          lateMinutes: null,
+        },
       }).label,
     ).toBe("No-show");
     expect(todayStatus({ ...base, board: undefined, onLeave: true }).label).toBe("On leave");

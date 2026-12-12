@@ -15,7 +15,8 @@ import type { Database } from "@/types/db";
 type Client = SupabaseClient<Database>;
 
 /** Two-person requests a second person decides (docs/LIRA.md decision 8). */
-export type PendingRequestKind = "bank_detail_change" | "company_bank" | "staff_id" | "owner_change";
+export type PendingRequestKind =
+  "bank_detail_change" | "company_bank" | "staff_id" | "owner_change";
 
 export class LiraCountError extends Error {
   override name = "LiraCountError";

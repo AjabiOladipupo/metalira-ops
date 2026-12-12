@@ -31,7 +31,8 @@ async function loadKind(ctx: ReadCtx, kindId: string) {
     .eq("organisation_id", ctx.organisationId)
     .eq("id", kindId)
     .maybeSingle();
-  if (error) throw new MutationError("failed", "Could not read the incident kind.", {}, { cause: error });
+  if (error)
+    throw new MutationError("failed", "Could not read the incident kind.", {}, { cause: error });
   return data;
 }
 
@@ -89,7 +90,10 @@ export const previewLogIncident: PreviewFn<typeof logIncidentSchema> = async (ct
     { label: "Shared with the client", after: "No. Share it from the incident's page." },
   ];
   if (data.severity === "high") {
-    changes.push({ label: "Email", after: "Ops managers get one email with the site, kind and time" });
+    changes.push({
+      label: "Email",
+      after: "Ops managers get one email with the site, kind and time",
+    });
   }
   return {
     summary: `Logs a ${SEVERITY_LABELS[data.severity].toLowerCase()}-severity ${kind.name.toLowerCase()} incident at ${site.name}, ${when}.`,

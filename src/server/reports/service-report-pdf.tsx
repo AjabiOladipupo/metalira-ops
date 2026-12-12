@@ -58,7 +58,12 @@ const s = StyleSheet.create({
     color: MUTED,
     fontSize: 8.5,
   },
-  tr: { flexDirection: "row", borderBottomWidth: 1, borderBottomColor: SURFACE, paddingVertical: 5 },
+  tr: {
+    flexDirection: "row",
+    borderBottomWidth: 1,
+    borderBottomColor: SURFACE,
+    paddingVertical: 5,
+  },
   total: { flexDirection: "row", paddingVertical: 5, fontWeight: 700 },
   first: { flex: 1, paddingRight: 8 },
   cell: { width: 78, textAlign: "right", paddingLeft: 4 },

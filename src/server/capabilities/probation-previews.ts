@@ -3,11 +3,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 
 import { formatDate } from "@/lib/dates";
-import {
-  PROBATION_STATE_LABELS,
-  probationCountdown,
-  writtenStatementDue,
-} from "@/lib/probation";
+import { PROBATION_STATE_LABELS, probationCountdown, writtenStatementDue } from "@/lib/probation";
 import { organisationToday } from "@/server/business/contracts-data";
 import { MutationError, type MutationContext } from "@/server/identity/mutate";
 import { loadWorkerProbation, type confirmProbationSchema } from "@/server/people/probation";
@@ -34,7 +30,12 @@ export async function probationConfirmPin(
   data: { workerId: string },
 ): Promise<string> {
   const today = await organisationToday(ctx.supabase, ctx.organisationId);
-  const probation = await loadWorkerProbation(ctx.supabase, ctx.organisationId, data.workerId, today);
+  const probation = await loadWorkerProbation(
+    ctx.supabase,
+    ctx.organisationId,
+    data.workerId,
+    today,
+  );
   return sha(
     probation && {
       id: probation.id,

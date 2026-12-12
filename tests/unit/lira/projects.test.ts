@@ -39,7 +39,18 @@ import {
   type ProjectPlanInput,
 } from "@/server/projects/lira-plan";
 
-import { IKOYI, LEKKI, PLAN_DEPS, planBasis, projectDeps, TODAY } from "./projects-fixture";
+import { prepareScopeChange, scopeChangePreviewOf } from "@/server/projects/lira-scope-change";
+import { raiseScopeChangeSchema } from "@/server/projects/scope";
+
+import {
+  IKOYI,
+  LEKKI,
+  PLAN_DEPS,
+  planBasis,
+  projectDeps,
+  SCOPE_DEPS,
+  TODAY,
+} from "./projects-fixture";
 
 const supabase = { marker: "the user's own client" } as unknown as MutationContext["supabase"];
 const USER = "00000000-0000-4000-8000-000000000001";
@@ -123,13 +134,16 @@ describe("the registry", () => {
       "projects.save_budget_line",
       "projects.remove_budget_line",
       "projects.decide_scope_change",
-      "projects.raise_scope_change",
+      // Slice 8.8: approving a budget line is a second person's, never Lira's.
+      "projects.decide_budget_line",
       "projects.save_task",
       "projects.set_member",
       "projects.update_risk",
     ]) {
       expect(findCapability(name)?.agent, name).toBe(false);
     }
+    // Slice 8.8 (owner answer 5): Lira drafts a scope change request; a person decides it.
+    expect(findCapability("projects.raise_scope_change")?.agent).toBe(true);
   });
 
   it("refuses HR a project read before reading anything", async () => {
@@ -269,6 +283,43 @@ describe("recorded project replays match the code", () => {
       checked += 1;
     }
     expect(checked).toBeGreaterThanOrEqual(6);
+  });
+});
+
+describe("recorded scope change replays match the code (slice 8.8)", () => {
+  const recordings = JSON.parse(
+    readFileSync(join(process.cwd(), "fixtures/lira/recordings/projects.json"), "utf8"),
+  ) as Record<
+    string,
+    {
+      prepared?: Record<string, unknown>;
+      previews?: Record<string, unknown>;
+      steps: { toolCalls?: { tool: string; input: Record<string, unknown> }[] }[];
+    }
+  >;
+
+  it("records exactly what the scope change card prepares and previews", async () => {
+    const ctx = { supabase: null as never, organisationId: ORG };
+    let checked = 0;
+    for (const [id, rec] of Object.entries(recordings)) {
+      const recorded = rec.prepared?.["projects.raise_scope_change"];
+      if (recorded === undefined) continue;
+      const call = rec.steps
+        .flatMap((s) => s.toolCalls ?? [])
+        .find((c) => c.tool === "propose__projects__raise_scope_change")!;
+      const out = await prepareScopeChange(ctx, call.input, SCOPE_DEPS);
+      expect(json(out), id).toEqual(recorded);
+      if (typeof out !== "string") {
+        const preview = await scopeChangePreviewOf(
+          ctx,
+          raiseScopeChangeSchema.parse(out),
+          SCOPE_DEPS,
+        );
+        expect(json(preview), id).toEqual(rec.previews?.["projects.raise_scope_change"]);
+      }
+      checked += 1;
+    }
+    expect(checked).toBe(3);
   });
 });
 

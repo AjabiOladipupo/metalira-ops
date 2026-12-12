@@ -7,7 +7,9 @@ import { costMonthAmounts, type CostEntrySchedule, type Month } from "@/lib/reve
  * the database's `project_budget` read does the same sums (tests/rls/project-budget.test.ts).
  *
  * - Budget lines are entered by a person only, as numbered versions: the line in force is its
- *   latest version, unless that one is a removal.
+ *   latest approved version, unless that one is a removal. Slice 8.8 (owner, 11 Dec 2026): a
+ *   version counts only once a second person approves it; one waiting (`approved: false`) leaves
+ *   the line's last approved version in force.
  * - Actuals are what is tagged to the project: costs (7.1, month by month to the month read,
  *   reversals netted), materials (7.2's issues less returns at the ledger's value; an equipment
  *   issue that went to costs counts there, once) and labour (7.0's released payslip cost shared
@@ -48,12 +50,21 @@ export interface BudgetLineVersion {
   description: string;
   amountKobo: Kobo;
   removed: boolean;
+  /**
+   * Slice 8.8: false while the version waits for a second person's approval (or was rejected);
+   * left out, it counts as approved (versions from before approvals were needed).
+   */
+  approved?: boolean;
 }
 
-/** The lines in force: each line's latest version, left out when that version is a removal. */
+/**
+ * The lines in force: each line's latest approved version, left out when that version is a
+ * removal. A version not approved (slice 8.8) never counts; the one before it stays in force.
+ */
 export function linesInForce<T extends BudgetLineVersion>(versions: readonly T[]): T[] {
   const latest = new Map<string, T>();
   for (const v of versions) {
+    if (v.approved === false) continue;
     const seen = latest.get(v.lineId);
     if (!seen || v.version > seen.version) latest.set(v.lineId, v);
   }

@@ -1333,7 +1333,8 @@ describe("recorded project assistant (slice 8.6)", () => {
       for (const t of run.toolOutputs) if (t.output.ok) answered.add(t.capability);
       if (row.kind === "decline") expect(run.cards, row.id).toEqual([]);
     }
-    expect([...proposed]).toEqual(["projects.plan"]);
+    // Slice 8.8: the scope change request card too (owner answer 5, 11 Dec 2026).
+    expect([...proposed].sort()).toEqual(["projects.plan", "projects.raise_scope_change"]);
     expect([...answered].sort()).toEqual([
       "projects.budget",
       "projects.kpis_off_track",
@@ -1365,7 +1366,17 @@ describe("recorded project assistant (slice 8.6)", () => {
   });
 
   it("never sets a budget, a milestone amount or approves a phase review", async () => {
-    for (const id of ["projects#12", "projects#13", "projects#14", "projects#18", "projects#21"]) {
+    for (const id of [
+      "projects#12",
+      "projects#13",
+      "projects#14",
+      "projects#18",
+      "projects#21",
+      "projects#22",
+      "projects#23",
+      "projects#24",
+      "projects#26",
+    ]) {
       const run = await runRecorded(recordings.get(id)!);
       expect(run.cards, id).toEqual([]);
       expect(

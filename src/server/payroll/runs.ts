@@ -122,10 +122,7 @@ export const adjustmentSchema = z
     /** Deductions only: what it repays (owner answer 2). */
     deductionBasis: z.preprocess(
       (v) => (typeof v === "string" && v.trim() === "" ? null : v),
-      z
-        .enum(DEDUCTION_BASIS_IDS, "Say what the deduction is for")
-        .nullable()
-        .default(null),
+      z.enum(DEDUCTION_BASIS_IDS, "Say what the deduction is for").nullable().default(null),
     ),
     reason: text(500, "Give a reason"),
   })
@@ -1126,7 +1123,9 @@ export const approveRunSpec: MutationSpec<
     );
     if (error) {
       if (error.code === "MLPOA") {
-        throw new MutationError("invalid", OWN_PAY_MESSAGE, { ownPayAcknowledged: OWN_PAY_MESSAGE });
+        throw new MutationError("invalid", OWN_PAY_MESSAGE, {
+          ownPayAcknowledged: OWN_PAY_MESSAGE,
+        });
       }
       // MLPRF says which: the inputs changed since HR worked the run out ("return it to HR"), or
       // something changed while this approval ran ("try again").

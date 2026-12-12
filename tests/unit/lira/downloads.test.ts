@@ -24,7 +24,12 @@ import {
   serviceReportSections,
 } from "@/server/lira/reads/downloads";
 import { accessFromRole } from "@/lib/access";
-import { createLiraToolbox, runLiraRead, takeDownload, type LiraToolContext } from "@/server/lira/tools";
+import {
+  createLiraToolbox,
+  runLiraRead,
+  takeDownload,
+  type LiraToolContext,
+} from "@/server/lira/tools";
 import type { ManagerRole } from "@/lib/roles";
 import { checkReportLink } from "@/server/reports/links";
 
@@ -84,7 +89,12 @@ describe("reports.service_report_link", () => {
     expect(out.note).toContain("never emails");
     const file = { kind: "service", clientId: COAST, month: "2026-11" } as const;
     expect(
-      checkReportLink(file, { organisationId: ORG, userId: USER }, q(out.download.href), deps.now()),
+      checkReportLink(
+        file,
+        { organisationId: ORG, userId: USER },
+        q(out.download.href),
+        deps.now(),
+      ),
     ).toBe("ok");
     // ops_manager doesn't read payments (owner's answer: ops_manager gets no payments section).
     expect(out.sections).not.toContain("Payments received this month");
@@ -138,7 +148,11 @@ describe("reports.service_report_link", () => {
 
   it("leaves out sections whose parts are off", () => {
     expect(
-      serviceReportSections(accessFromRole("owner"), { shifts: false, people: false, payroll: false }),
+      serviceReportSections(accessFromRole("owner"), {
+        shifts: false,
+        people: false,
+        payroll: false,
+      }),
     ).toEqual(["Invoices issued this month", "Payments received this month"]);
   });
 
@@ -176,13 +190,15 @@ describe("reports.accountant_pack_link", () => {
       ),
     ).toBe("ok");
     expect(out.files).toContain("vat-by-month.csv");
-    expect(out.files).toContain("payroll-per-worker.csv (names and staff IDs, no personal numbers)");
+    expect(out.files).toContain(
+      "payroll-per-worker.csv (names and staff IDs, no personal numbers)",
+    );
   });
 
   it("refuses a future year and roles that don't make it", async () => {
-    await expect(accountantPackLink(readCtx("owner"), { year: "2027" }, deps)).rejects.toMatchObject(
-      { code: "invalid" },
-    );
+    await expect(
+      accountantPackLink(readCtx("owner"), { year: "2027" }, deps),
+    ).rejects.toMatchObject({ code: "invalid" });
     for (const role of ["ops_manager", "hr", "admin", "line_manager"] as const) {
       await expect(accountantPackLink(readCtx(role), {}, deps)).rejects.toMatchObject({
         code: "forbidden",
@@ -208,7 +224,12 @@ describe("the download channel", () => {
   it("takes the link out of a result", () => {
     const split = takeDownload({
       year: "2026",
-      download: { href, label: "Accountant pack, 2026", format: "ZIP", expiresAt: "2026-12-04T10:15:00Z" },
+      download: {
+        href,
+        label: "Accountant pack, 2026",
+        format: "ZIP",
+        expiresAt: "2026-12-04T10:15:00Z",
+      },
     });
     expect(split.data).toEqual({ year: "2026" });
     expect(split.download?.href).toBe(href);
@@ -234,7 +255,12 @@ describe("the download channel", () => {
     const cap = findCapability("reports.accountant_pack_link")!;
     const read = vi.fn(async () => ({
       year: "2026",
-      download: { href, label: "Accountant pack, 2026", format: "ZIP", expiresAt: "2026-12-04T10:15:00Z" },
+      download: {
+        href,
+        label: "Accountant pack, 2026",
+        format: "ZIP",
+        expiresAt: "2026-12-04T10:15:00Z",
+      },
     }));
     const out = await runLiraRead(toolCtx("owner"), { ...cap, read }, {});
     expect(out.ok).toBe(true);

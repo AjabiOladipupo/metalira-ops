@@ -490,7 +490,10 @@ const hours = (minutes: number) =>
  * One project's budget versus actual, as the project page shows it to this role: budget by
  * category, the actual and what is left or over. A part the role doesn't see on screen (costs,
  * materials, labour pay) is "Not shown", and the actual total and what is left are then "Not
- * shown" too, never ₦0 and never a sum of the parts the role sees.
+ * shown" too, never ₦0 and never a sum of the parts the role sees. Slice 8.8: only approved
+ * budget lines count (versions waiting for approval are counted apart), and labour pay shows to
+ * the same roles as on screen (owner, super admin, Finance, ops manager, Projects pack: actual
+ * cost, the owner's decision of 11 Dec 2026).
  */
 export async function projectsBudgetRead(
   ctx: ReadContext,
@@ -564,9 +567,17 @@ export async function projectsBudgetRead(
     labourHours: hours(budget.actual.labourMinutes),
     labourHoursNotYetPaid: hours(budget.actual.labourMinutesWaiting),
     ...(hidden.length > 0 ? { notShown: hidden } : {}),
+    // Slice 8.8: versions waiting for a second person's approval count nowhere yet.
+    ...(budget.waiting.length > 0
+      ? {
+          waitingForApproval: budget.waiting.length,
+          waitingNote:
+            "Budget line versions waiting for a second person's approval aren't in the budget yet; the last approved amounts stay in force. Lira never approves them.",
+        }
+      : {}),
     note:
       hidden.length > 0
         ? `Your role doesn't see ${hidden.join(" or ")} on screen, so ${hidden.length === 1 ? "that part is" : "those parts are"} "Not shown" and the actual total isn't added up.`
-        : "Actual is what is tagged to this project to the end of the month shown. Hours not yet paid are in no naira figure.",
+        : "Actual is what is tagged to this project to the end of the month shown, from pay runs released whose period starts by then. Hours not yet paid are in no naira figure: a daily or hourly worker's day approved after its run was released waits until the run that pays it is released.",
   };
 }

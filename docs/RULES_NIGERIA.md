@@ -436,6 +436,12 @@ Answers the owner received from the company's accountant on 4 Dec 2026 to the po
 3. **Whole-invoice WHT credit note basis.** Dividing by the invoice total after credit notes is right. **Matches** AC.1 (Claude default 1 in docs/PHASE_6.md "AC.1", now confirmed).
 4. **A withholding client who pays in full.** The full VAT is output VAT collected by the company. **Matches** AC.1's per-allocation rule: a withholding client who pays gross shows its VAT as collected.
 
+## Accountant's answer (11 Dec 2026)
+
+Answer the owner received from the company's accountant on 11 Dec 2026 to the Phase 8 point left open (docs/PHASE_8.md "What 8.5 built", "For the accountant"). Recorded as the owner reported it. **Confirmed by the accountant (11 Dec 2026).**
+
+1. **VAT on stage payments (project milestones).** VAT is due per stage billed: each stage (milestone) invoice charges VAT on that stage's amount, and the tax point is as for any other supply (see "Rate and tax point" above). **Matches** slice 8.5 (checked in slice 8.8, no change): an approved milestone is one VAT-able line on the invoice that bills it (the `invoice_lines` check makes every `milestone` line `vatable`), at the invoice's VAT treatment (the company's registration and the contract's VAT setting, as every other line), with the rate in force on the invoice's issue date. Sign-off alone charges nothing: a stage's VAT is on the invoice that bills it.
+
 ## Data retention after a company leaves (slice 9.2, gap note 11 Dec 2026; confirm with an adviser)
 
 Owner decision 13 (docs/PHASE_9.md, 11 Dec 2026): when a customer company closes its account, Metalira keeps

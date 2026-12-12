@@ -275,14 +275,21 @@ describe("M1: a tagged day keeps its project when it is approved again", () => {
     );
     const cost = BigInt(slip.rows[0]!.cost);
     expect(cost).toBeGreaterThan(0n);
-    const { data, error } = await owner.client.rpc("project_budget", {
-      p_organisation_id: owner.orgId,
-      p_project_id: project,
-    });
-    expect(error).toBeNull();
-    const view = toProjectBudget(data);
+    const read = async () => {
+      const { data, error } = await owner.client.rpc("project_budget", {
+        p_organisation_id: owner.orgId,
+        p_project_id: project,
+      });
+      expect(error).toBeNull();
+      return toProjectBudget(data);
+    };
+    // Slice 8.8: a payslip is split over the days it paid. A regular run paid every approved day
+    // of its worker in its period that no other released payslip sources, though the engine names
+    // no source for an ordinary rostered day; nothing waits.
+    const view = await read();
     expect(view.actual.labourKobo).toBe(cost);
     expect(view.actual.labourMinutes).toBe(720);
+    expect(view.actual.labourMinutesWaiting).toBe(0);
   });
 
   it("L4: leaves a released day's tag as it is, and the table refuses a change (MLPJB)", async () => {

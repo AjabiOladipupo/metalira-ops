@@ -10,6 +10,7 @@ import type { ProjectBudgetView } from "@/server/projects/budget";
 import type { KpiView, RiskView } from "@/server/projects/kpis";
 import type { PlanBasis } from "@/server/projects/lira-plan";
 import type { ProjectView } from "@/server/projects/projects";
+import type { ScopeHistory } from "@/server/projects/scope";
 import type { ProjectPlan } from "@/server/projects/tasks";
 import type { ProjectReadDeps } from "@/server/lira/reads/projects";
 
@@ -323,6 +324,8 @@ const line = (
   reason: null,
   createdAt: "2026-11-05T09:00:00Z",
   createdByName: "Tunde Bakare",
+  approvedByName: "Ada Obi",
+  beforeApprovals: false,
 });
 
 /** Lekki Fit-out's budget as `project_budget` gives it to a role that sees pay, or not. */
@@ -334,9 +337,12 @@ function lekkiBudget(seesPay: boolean): ProjectBudgetView {
       line("a2", "materials", "Boards, paint and fittings", 250_000_000n),
       line("a3", "cost", "Scaffold and lift hire", 80_000_000n, HIRE),
     ],
+    waiting: [],
     history: [],
     historyTotal: 0,
     seen: { costs: true, materials: true, labour: seesPay },
+    labourView: seesPay ? "full" : "none",
+    labourReason: seesPay ? null : "not_shown",
     actual: {
       costs: [{ costCategoryId: HIRE, name: "Equipment hire", amountKobo: 35_000_000n }],
       costsKobo: 35_000_000n,
@@ -352,11 +358,16 @@ function lekkiBudget(seesPay: boolean): ProjectBudgetView {
     },
     categories: [{ id: HIRE, name: "Equipment hire" }],
     youRun: true,
+    youApprove: true,
   };
 }
 
-/** Who sees pay on the project page (owner, super admin, Finance; HR doesn't read projects). */
-const SEES_PAY: readonly ManagerRole[] = ["owner", "super_admin", "finance"];
+/**
+ * Who sees project labour on the project page (owner's decision, 11 Dec 2026: owner, super admin,
+ * Finance and the operations manager, and the Projects pack; HR doesn't read projects, admins
+ * don't see labour).
+ */
+const SEES_PAY: readonly ManagerRole[] = ["owner", "super_admin", "finance", "ops_manager"];
 
 /** The reads' loaders for a role. */
 export function projectDeps(role: ManagerRole): ProjectReadDeps {
@@ -404,3 +415,35 @@ export async function planBasis(_ctx: unknown, projectId: string): Promise<PlanB
 }
 
 export const PLAN_DEPS = { projects: async () => PROJECTS, basis: planBasis };
+
+/**
+ * Lekki Fit-out's scope as `project_scope_history` gives it (version 1 in force), and Ikoyi's
+ * (none yet), for the scope change request card (slice 8.8).
+ */
+export function scopeHistory(projectId: string): ScopeHistory | null {
+  if (projectId === IKOYI || projectId === AJAH)
+    return { versions: [], changes: [], youDecide: true };
+  if (projectId !== LEKKI) return null;
+  return {
+    versions: [
+      {
+        id: SCOPE_V1,
+        version: 1,
+        changeId: null,
+        deliverables: "Open-plan office fitted out\nTwo meeting rooms",
+        inScope: "Partitions, ceilings and lighting",
+        outOfScope: "Furniture",
+        acceptanceCriteria: "Snag list closed and signed by the client",
+        createdAt: "2026-11-02T09:00:00Z",
+        createdByName: "Tunde Bakare",
+      },
+    ],
+    changes: [],
+    youDecide: true,
+  };
+}
+
+export const SCOPE_DEPS = {
+  projects: async () => PROJECTS,
+  scope: async (_ctx: unknown, projectId: string) => scopeHistory(projectId),
+};

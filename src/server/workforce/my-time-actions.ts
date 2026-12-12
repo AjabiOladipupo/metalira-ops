@@ -23,7 +23,9 @@ import {
  * error names and codes, never coordinates, paths or bytes.
  */
 
-function punchCode(error: unknown): "signed_out" | "not_worker" | "shifts_off" | "invalid" | "failed" {
+function punchCode(
+  error: unknown,
+): "signed_out" | "not_worker" | "shifts_off" | "invalid" | "failed" {
   if (error instanceof MutationError) {
     if (error.code === "unauthenticated") return "signed_out";
     if (error.code === "forbidden") {
@@ -100,7 +102,10 @@ export async function readMyAppNoticeAction(): Promise<CompanyFormState> {
       };
     }
     const cause = error instanceof MutationError ? error.cause : error;
-    console.error("workforce.my_app_notice_failed:", cause instanceof Error ? cause.name : "unknown");
+    console.error(
+      "workforce.my_app_notice_failed:",
+      cause instanceof Error ? cause.name : "unknown",
+    );
     return { ok: false, status: 500, formError: workerMessages.appNotice.failed };
   }
   revalidatePath("/app/my-time");

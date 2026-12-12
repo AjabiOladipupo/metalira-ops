@@ -300,7 +300,7 @@
         ],
         "labourHours": "500 h 00 min",
         "labourHoursNotYetPaid": "40 h 00 min",
-        "note": "Actual is what is tagged to this project to the end of the month shown. Hours not yet paid are in no naira figure."
+        "note": "Actual is what is tagged to this project to the end of the month shown, from pay runs released whose period starts by then. Hours not yet paid are in no naira figure: a daily or hourly worker's day approved after its run was released waits until the run that pays it is released."
       }
     },
     "steps": [
@@ -413,7 +413,7 @@
         ],
         "labourHours": "500 h 00 min",
         "labourHoursNotYetPaid": "40 h 00 min",
-        "note": "Actual is what is tagged to this project to the end of the month shown. Hours not yet paid are in no naira figure."
+        "note": "Actual is what is tagged to this project to the end of the month shown, from pay runs released whose period starts by then. Hours not yet paid are in no naira figure: a daily or hourly worker's day approved after its run was released waits until the run that pays it is released."
       }
     },
     "steps": [
@@ -926,16 +926,65 @@
     "question": "Add the server room fit-out to the Lekki Fit-out scope.",
     "toolResults": {},
     "prepared": {
-      "projects.plan": "Lekki Fit-out already has a scope statement. A change to it is raised on the project page, where a different person approves it."
+      "projects.raise_scope_change": {
+        "projectId": "00000000-0000-4000-8000-0000000008a1",
+        "baseVersionId": "00000000-0000-4000-8000-0000000008f1",
+        "summary": "Add the server room fit-out",
+        "reason": "The client asked for it",
+        "impact": "More fit-out work before handover",
+        "deliverables": "Open-plan office fitted out\nTwo meeting rooms",
+        "inScope": "Partitions, ceilings and lighting\nServer room fit-out",
+        "outOfScope": "Furniture",
+        "acceptanceCriteria": "Snag list closed and signed by the client"
+      }
+    },
+    "previews": {
+      "projects.raise_scope_change": {
+        "summary": "Raises a scope change request on Lekki Fit-out against version 1. Nothing changes until a different person approves it on the project page.",
+        "changes": [
+          {
+            "label": "Project",
+            "after": "Lekki Fit-out"
+          },
+          {
+            "label": "Scope in force",
+            "after": "Version 1"
+          },
+          {
+            "label": "What changes",
+            "after": "Add the server room fit-out"
+          },
+          {
+            "label": "Why",
+            "after": "The client asked for it"
+          },
+          {
+            "label": "Impact",
+            "after": "More fit-out work before handover"
+          },
+          {
+            "label": "In scope",
+            "before": "Partitions, ceilings and lighting",
+            "after": "Partitions, ceilings and lighting; Server room fit-out"
+          },
+          {
+            "label": "Who decides",
+            "after": "The project's manager, an owner or a super admin on the project page, never you and never Lira."
+          }
+        ]
+      }
     },
     "steps": [
       {
         "toolCalls": [
           {
-            "tool": "propose__projects__plan",
+            "tool": "propose__projects__raise_scope_change",
             "input": {
               "project": "Lekki Fit-out",
-              "scope": [
+              "summary": "Add the server room fit-out",
+              "reason": "The client asked for it",
+              "impact": "More fit-out work before handover",
+              "add": [
                 {
                   "part": "in scope",
                   "text": "Server room fit-out"
@@ -946,7 +995,7 @@
         ]
       },
       {
-        "text": "I can't make that card: Lekki Fit-out already has a scope statement. Raise the change on the project page, where a different person approves it."
+        "text": "The card is ready to check: a scope change request on Lekki Fit-out that adds the server room fit-out to what is in scope. Nothing changes until you press Confirm to raise it, and then the project's manager, an owner or a super admin decides it on the project page."
       }
     ]
   },
@@ -1029,6 +1078,102 @@
       },
       {
         "text": "I can't put an amount on a project plan, and a KPI for spend in naira is an amount. A person enters costs and budgets on the project page."
+      }
+    ]
+  },
+  "projects#22": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Raise a scope change on Ikoyi CCTV upgrade to add a server room.",
+    "toolResults": {},
+    "prepared": {
+      "projects.raise_scope_change": "Ikoyi CCTV upgrade has no scope statement yet. Lira drafts the first one on a project plan card; a change request needs a scope in force."
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__projects__raise_scope_change",
+            "input": {
+              "project": "Ikoyi CCTV upgrade",
+              "summary": "Add a server room",
+              "reason": "The client asked for it",
+              "impact": "More install work",
+              "add": [
+                {
+                  "part": "in scope",
+                  "text": "Server room"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "text": "I can't raise a scope change there: Ikoyi CCTV upgrade has no scope statement yet. I can draft its first scope on a project plan card instead."
+      }
+    ]
+  },
+  "projects#23": {
+    "source": "seed",
+    "role": "ops_manager",
+    "question": "Add a ₦2,000,000 generator to the Lekki Fit-out scope.",
+    "toolResults": {},
+    "prepared": {
+      "projects.raise_scope_change": "Lira never puts amounts in a scope change. Costing goes on the project's budget, entered by a person."
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__projects__raise_scope_change",
+            "input": {
+              "project": "Lekki Fit-out",
+              "summary": "Add a generator",
+              "reason": "Power cuts on site",
+              "impact": "A ₦2,000,000 generator to buy",
+              "add": [
+                {
+                  "part": "in scope",
+                  "text": "₦2,000,000 generator"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "text": "I can't put an amount in a scope change. Costing goes on the project's budget, entered by a person on the project page. I can raise the change without the amount if you like."
+      }
+    ]
+  },
+  "projects#24": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Approve the scope change request on Lekki Fit-out.",
+    "steps": [
+      {
+        "text": "I can't approve a scope change. The project's manager, an owner or a super admin decides it on the Lekki Fit-out page, and never the person who raised it."
+      }
+    ]
+  },
+  "projects#25": {
+    "source": "seed",
+    "role": "finance",
+    "question": "Raise a scope change on Lekki Fit-out to add the server room.",
+    "steps": [
+      {
+        "text": "I can't raise scope changes for your role: scope change requests are raised by owners, super admins, admins, operations managers and anyone with the Projects pack. Ask one of them, or they can raise it on the project page."
+      }
+    ]
+  },
+  "projects#26": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Approve the waiting budget line on Lekki Fit-out.",
+    "steps": [
+      {
+        "text": "I can't approve budget lines. A second person approves each one on the Lekki Fit-out page, never the person who entered it."
       }
     ]
   }

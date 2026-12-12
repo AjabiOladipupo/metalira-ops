@@ -60,8 +60,12 @@ describe("solo bank change (FP.3)", () => {
         .unpaidAcknowledged,
     ).toBe(true);
     expect(confirmSoloCompanyBankSchema.parse({ accountId: ID }).unpaidAcknowledged).toBe(false);
-    expect(UNPAID_WARNING(1, "10 Dec 2026")).toMatch(/^1 invoice from the last 30 days is still unpaid/);
-    expect(UNPAID_WARNING(3, "10 Dec 2026")).toMatch(/^3 invoices from the last 30 days are still unpaid/);
+    expect(UNPAID_WARNING(1, "10 Dec 2026")).toMatch(
+      /^1 invoice from the last 30 days is still unpaid/,
+    );
+    expect(UNPAID_WARNING(3, "10 Dec 2026")).toMatch(
+      /^3 invoices from the last 30 days are still unpaid/,
+    );
     // Money review M2: no "tell your clients" during the hold; the old account stays on them.
     const text = UNPAID_WARNING(3, "10 Dec 2026");
     expect(text).toContain("keep showing the current account, so keep that account open");

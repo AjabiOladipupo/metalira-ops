@@ -147,7 +147,10 @@ describe("incidents.log: the card", () => {
       from: () => {
         const b: Record<string, unknown> = {};
         for (const m of ["select", "eq"]) b[m] = () => b;
-        b.maybeSingle = async () => ({ data: { id: SECURITY, name: "Security", status }, error: null });
+        b.maybeSingle = async () => ({
+          data: { id: SECURITY, name: "Security", status },
+          error: null,
+        });
         return b;
       },
     });
