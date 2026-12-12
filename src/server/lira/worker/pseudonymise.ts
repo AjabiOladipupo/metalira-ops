@@ -12,10 +12,10 @@ import "server-only";
  *
  * What is replaced: a full name ("Musa Ibrahim", either order, any case), and each first or last name
  * alone when it is at least two letters. A single name that is also a common word (day and month
- * names, "May", "Will", "Grace", … in `NOT_NAMES`) is left as typed for other people, so "my shift on
- * Sunday" keeps its day; the full name is always replaced. Review L3 (Claude default under the
- * owner's delegation, 12 Dec 2026, flagged for the owner): the worker's OWN first and last name and
- * their line manager's are always replaced, even when they are common words ("Blessing", "Sunday").
+ * names, "May", "Will", "Grace", … in `NOT_NAMES`) is left as typed for everyone, so "my shift on
+ * Sunday" keeps its day; the full name is always replaced. Owner, 12 Dec 2026: common-word names
+ * appear as typed, own and line manager's included (reverses review L3's default; 9.6 default 7
+ * restored). The leak check (L4) follows the same rule.
  *
  * Coming back (review M2, so nobody can use Lira to read out the staff list):
  * - the worker's own code and their line manager's come back as their names;
@@ -37,8 +37,8 @@ export interface KnownPerson {
 
 /**
  * Words that are also given names or surnames in Nigeria and elsewhere, left alone when they
- * stand alone for other people (a full name is always replaced; the worker's own and their line
- * manager's single names always are, review L3).
+ * stand alone, for everyone, the worker's own and their line manager's included (a full name is
+ * always replaced; owner, 12 Dec 2026).
  */
 export const NOT_NAMES: ReadonlySet<string> = new Set([
   "monday",
@@ -107,8 +107,6 @@ const PREFIX: Record<Exclude<PersonKind, "self">, { word: string; letter: "W" | 
   manager: { word: "Manager", letter: "M" },
 };
 
-/** Whose single first or last names are always replaced, common words included (review L3). */
-const ALWAYS_SINGLES: ReadonlySet<PersonKind> = new Set(["self", "supervisor"]);
 /** Whose names come back in full (review M2). */
 const RESTORED_IN_FULL: ReadonlySet<PersonKind> = new Set(["self", "supervisor"]);
 
@@ -133,12 +131,16 @@ function wordPattern(word: string): string {
   return `(?<![\\p{L}\\p{M}-])${word.split(" ").map(escape).join("\\s+")}(?![\\p{L}\\p{M}-])`;
 }
 
-/** The single words of a name that are replaced alone, for this kind of person. */
-function singleWords(name: string, kind: PersonKind): string[] {
+/**
+ * The single words of a name that are replaced alone: at least two letters and not a common word
+ * (`NOT_NAMES`), for every kind of person (owner, 12 Dec 2026). `mask`, `leaks` and `containsName`
+ * all use this, so the leak check never flags a common-word name left as typed.
+ */
+function singleWords(name: string): string[] {
   return clean(name)
     .split(" ")
     .filter((part) => part.length >= 2)
-    .filter((part) => ALWAYS_SINGLES.has(kind) || !NOT_NAMES.has(part.toLowerCase()));
+    .filter((part) => !NOT_NAMES.has(part.toLowerCase()));
 }
 
 interface Entry {
@@ -190,7 +192,7 @@ export class Pseudonymiser {
       const parts = e.name.split(" ").filter(Boolean);
       phrases.push({ text: e.name, code: e.code });
       if (parts.length >= 2) phrases.push({ text: [...parts].reverse().join(" "), code: e.code });
-      for (const part of singleWords(e.name, e.kind)) {
+      for (const part of singleWords(e.name)) {
         const lower = part.toLowerCase();
         // A word two people share stays with the first (the worker asking, then supervisors).
         if (!singles.has(lower)) singles.set(lower, e.code);
@@ -283,7 +285,7 @@ export class Pseudonymiser {
       .some((e) => {
         if (new RegExp(wordPattern(e.name.toLowerCase()), "iu").test(lower)) return true;
         if (!options.singles) return false;
-        return singleWords(e.name, e.kind).some((part) =>
+        return singleWords(e.name).some((part) =>
           new RegExp(wordPattern(part.toLowerCase()), "iu").test(lower),
         );
       });
@@ -308,7 +310,7 @@ export function containsName(text: string, people: readonly KnownPerson[]): bool
     const name = clean(p.name).toLowerCase();
     if (name.length < 2) return false;
     if (new RegExp(wordPattern(name), "iu").test(lower)) return true;
-    return singleWords(p.name, p.kind).some((part) =>
+    return singleWords(p.name).some((part) =>
       new RegExp(wordPattern(part.toLowerCase()), "iu").test(lower),
     );
   });

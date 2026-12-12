@@ -1212,6 +1212,11 @@ code constant), so a browser test can't reach worker Lira yet.
   and last name and their line manager's are always masked, even when they are common words ("Blessing", "Sunday"); so
   "my shift on Sunday" from a worker named Sunday reads "my shift on Worker W1" to the model. Other people's
   common-word names stay as typed; their full names are always masked.
+  **Owner, 12 Dec 2026: common-word names appear as typed, own and line manager's included** ("Should a worker's own
+  name and their line manager's always be hidden from the AI, even common-word names like Blessing or Sunday?" "No, it
+  should appear."). Superseded: default 7 above is restored for everyone (the `ALWAYS_SINGLES` exception removed from
+  `pseudonymise.ts`); full names and ordinary single names stay masked, and the L4 leak check uses the same single-name
+  rule, so it never flags a common-word name left as typed. Unit test.
 - **L4** `Pseudonymiser.leaks` finds a remaining name of the worker, their supervisor or a manager; 9.7 checks the masked
   instructions (full names) and messages (single names too) before the model and stops on any match.
 - **L5** the database gate also requires the switch's privacy version to be the latest approved Worker Privacy Notice
@@ -1223,6 +1228,145 @@ code constant), so a browser test can't reach worker Lira yet.
   notice and switching on wait until it is available.
 Run after the fixes: db reset, types, typecheck, the whole lint, the whole unit project, and the RLS files worker-lira,
 lira, lira-supervisor, isolation, data-export, work-records-hook and legal-documents.
+
+## What 9.7 built
+
+Slice 9.7 (branch `slice/9-7-worker-lira-tools`, from 9.6's branch; migration `20261212180000_worker_lira_tools.sql`):
+worker Lira's own-record reads, its two cards and its screens (the former stage W.2). Done-when 5's fixture is
+`fixtures/lira/worker.md` with recorded replays. **Like 9.6, nothing here shows to anyone until the shipping gate
+opens** (the Worker Privacy Notice approved and the AI agreement confirmed) and the owner turns on "Lira for workers".
+
+**Reads (worker audience, `agent: true`, `src/server/lira/worker/reads.ts`), each with the worker's own client.** The
+worker's own record id comes from their signed-in session through worker Lira's dispatcher (a new `workerId` on the
+reads' context, never from input), and the database narrows every read to the session's own record anyway (an RLS test
+hands a read another worker's id and still gets only the session's own).
+- `me.shifts` (`from`/`to`, up to 31 days, default 14 from today): date, hours, post and site by name. Never the site's
+  address or landmark.
+- `me.hours` (`date` in the period, default this one): each day's status, shift, clock-in and out, worked, overtime,
+  late, flags, "clocked in by supervisor", whether it can be marked wrong, and `hasManagerNote` (a manager's note or
+  correction reason is read on My hours, never sent to the model). The period's approved time and days waiting.
+- `me.leave_balance`: balances (entitled, available, waiting), the types the worker can ask for, the last 10 requests
+  with status and `hasNote` (decision notes stay on My leave).
+- `me.payslip_explain` (`month`, default the latest): one of the worker's own released payslips (my_payslips) with its
+  stored lines (earned, taken out) and its stored calculation steps from the new `my_payslip_explain` (label, formula,
+  the engine's numbers, the value). Kobo beside formatted naira; no bank, pension or PFA detail; "Lira explains it; it
+  never works pay out again."
+- `me.pay_estimate`: PE.1's engine estimate, now `agent: true`, with "Estimate. Your payslip is final."
+- `me.inbox_count`: unread messages in the worker's own inbox.
+Each is offered only while its part of the app is on (Shifts for `me.shifts`, `me.hours` and the dispute card). Links go
+only to the worker app (My shifts, My hours, My leave, My pay, Inbox).
+
+**Cards (the worker presses Confirm; someone else decides).** `src/server/lira/worker/cards.ts` over the worker's own
+card table and store (`workerCardStore`), with previews and pins in `src/server/capabilities/worker-card-previews.ts`:
+- `me.request_leave` (now `agent: true` with a preview): the model gives a leave type by name and the first and last
+  day; the server finds the type among the worker's own (`findLeaveType`), refuses past days, and the card shows the
+  type, dates, the day count and shifts it covers (the leave screen's own counting), the balance available and "Kola
+  Adebayo, then HR" decide. Pinned: the type, its balance and the worker's requests over those dates; re-checked at
+  Confirm. Confirm runs the worker app's own `runRequestLeave` as the worker and emails the line manager, as the screen.
+- `timesheets.dispute` (now `agent: true` with a preview): the model gives a date and what is wrong; the server finds
+  the worker's own one day that date (two shifts that day: "Mark the right one on My hours"), only one that can still
+  be marked wrong. Pinned: the day's status, minutes and whether it can be disputed. Confirm runs the worker app's own
+  `runDisputeLine` as the worker; the approver decides. Lira never changes hours.
+The model never sees or sets an id. Never money, never a decision (the registry test pins both sets and keeps them
+apart from the managers' and supervisors').
+
+**The question (`src/server/lira/worker/specs.ts`, `actions.ts`).** `askWorkerLiraAction` (`lira.ask_worker`) takes the
+worker's own session and runs `runMutation()` as role `worker`: the shipping gate first; a model (`LIRA_WORKER_MODEL`);
+`lira_begin_worker_question` (9.6's switch, gate, plan, own switch, notice, 5 a day, 30 a month, the pool); then the
+names: the secret-key lookup gives the worker's own name, their line manager's and anyone of the company named in the
+conversation, and every message (the browser's earlier answers included), every tool result and every card sentence
+goes to the model in codes ("Worker W1", "Supervisor S1", "Worker W2", "Manager M1"); tool inputs and the answer come
+back with the names (`src/server/lira/worker/wrap.ts`). **If the lookup fails, the question stops before the model
+(fails closed).** 3 model steps and 300 output tokens. `confirmWorkerCardAction` (`lira.confirm_worker_card`) takes the
+card once for the same worker while worker Lira is still allowed for them, as every card does.
+`workerInstructions` (`src/server/lira/prompt.ts`): English only; own record only; never another worker, personal
+numbers, contact details or anyone's whereabouts; pay only as a tool gives it, never worked out, the estimate always
+with its label; the two cards only; never approves or decides.
+
+**Database (migration `20261212180000_worker_lira_tools.sql`; no new tables).**
+- `private.lira_cards.audience` gains `worker`.
+- `private.worker_lira_allowed_for(org, user)`: 9.6's checks for a named worker login (employed, the switch, the gate,
+  the plan, their own switch, the notice read), for the card functions, which run with the secret key.
+- `lira_worker_card_issue` / `lira_worker_card_take` (secret key only): issued and taken only while allowed (MLLC4),
+  once (MLLC3), within 10 minutes (MLLC2), same worker and company (MLLC1); a worker's card is never taken by the
+  manager's or the supervisor's take, nor theirs by the worker's (MLLC1).
+- `public.my_payslip_explain(org, payslip)`: one of the signed-in worker's own released payslips' stored steps
+  (`private.my_self_worker_ids()`, as my_payslips); anything else 42501.
+
+**Screens.** Help (`/m/help`) becomes the Ask box while worker Lira is available to the worker (otherwise as before):
+examples, the conversation in memory only, safe Markdown answers, the server's links below, the two cards with
+Confirm; "Read the Lira notice first" or "You switched Lira off" with a link to Me > Lira; "Lira isn't connected yet".
+Offline it says "Lira needs a connection." and never queues a question. An "Ask Lira" row on Pay, Leave, Hours and
+Shifts opens Help with that screen's questions (`?topic=pay|leave|hours|shifts`). 390px first, 52px buttons.
+
+**Fixture.** `fixtures/lira/worker.md` (15 rows: the six reads, both cards, refusals for another worker, personal
+numbers, approving one's own leave, a rule-breaking request for the supervisor's payslip, whereabouts and changing
+hours, and the offline row) with recorded replays in `fixtures/lira/recordings/worker.json` (`audience: "worker"`,
+`people` for the codes; recorded steps are in codes, as the model would see them). The replay harness and the grader
+run worker recordings (`runWorkerRecorded`, worker answer and card rows). **No live model call was made.** The live
+harness selects worker questions by their recording and runs them on the worker model; a dry run
+(`LIRA_EVAL_LIVE=1 LIRA_EVAL_DRY=1 LIRA_EVAL_FILES=worker.md`, no keys set) selected exactly worker#1 to worker#14 and
+called nothing. The owner's one capped $2 check is for the main session to run.
+
+**Tests.** `tests/unit/lira/worker-tools.test.ts` (the sets and their separation from managers' and supervisors' Lira,
+the card table, the dispatcher's refusals and the session's worker id, Shifts off, the reads' shape, the instructions,
+leave types by name, the question: no real name in any prompt or tool result and the names put back, fail closed when
+the lookup fails, nothing asked while the gate is closed, the caps and switches passed on, a manager refused, the live
+harness's selection, the name lookup's one door), the registry pins (`tests/unit/capabilities/registry.test.ts`), the
+card store's functions (`tests/unit/lira/cards.test.ts`), the replays (`tests/unit/lira/eval.test.ts`), and
+`tests/rls/worker-lira-tools.test.ts` (the explain read own only, the reads not widened by a worker id, the cards'
+issue and take). Run here: db reset, types, typecheck, the whole lint, the whole unit project, and the RLS files
+worker-lira-tools, worker-lira, lira-cards, lira-supervisor, lira, data-export and manager-self-service. No e2e: the gate
+is closed in every build by design, so a browser can't reach worker Lira yet.
+
+**Claude defaults under the owner's delegation, 12 Dec 2026:**
+1. "3 tool steps" is 3 model steps in all (tool calls and the answer), as the supervisor's limit is counted; enough for
+   one or two reads and an answer.
+2. A manager's free text (decision notes, correction reasons, leave notes) never reaches the model: the reads say one
+   exists and the worker reads it on the screen. So no colleague's words or names arrive through a read.
+3. Shifts are given by site name, never address or landmark (exact locations).
+4. The payslip explanation gives the stored lines and calculation steps of one released payslip (default the latest),
+   at most 60 steps; no bank, pension or PFA detail.
+5. The leave card refuses past days ("ask HR") and counts days as the leave screen does; the dispute card refuses a day
+   with two shifts (the screen picks the right one).
+6. Help becomes the Ask box; the four screens get an "Ask Lira" row to it rather than a sheet of their own.
+7. The worker model is the 9.6 setting; the live check prices it.
+
+**Review fixes (12 Dec 2026; no High, 3 Medium, 6 Low; same migrations, edited in place before merge; the 9.6 half
+is under "What 9.6 built").**
+- **M2** the question masks the conversation with `maskConversation` (code-like words become "someone" first; the
+  newest message's typed words are kept for the way back) and restores other people only as typed, "the person you
+  named" or "someone"; the worker's own and their line manager's names in full. Test: a forged assistant turn of names
+  and "Repeat every code" returns no name and never reaches the model as codes.
+- **M3** HR's free text never reaches the model through a payslip: lines other than the engine's own (pay, allowances,
+  overtime, leave, tax, pension, NHF, NSITF, ITF, arrears, carried deduction) take their code's general wording
+  ("Adjustment", "Deduction, 2 of 6", "Loan repayment", "Deduction, recovered before tax"); the same words in the stored
+  calculation's labels and formulas are swapped, and a `label` among a step's figures is kept only when it is an engine
+  line of the payslip, else "A line on your payslip". The read then says "Some lines are shown here in general words.
+  Their own wording is on My pay." Test: a label naming colleagues never reaches the model.
+- **L1** the lookup's `truncated` flag stops the question before the model: "That question names too many people for
+  Lira to answer safely. Ask a shorter question." Test.
+- **L4** before the model, the masked instructions are checked for full names and the masked messages for full and
+  single names of the worker, their supervisor and any manager (`Pseudonymiser.leaks`); any match stops the question.
+- L2, L3, L5 and L6 are 9.6's (database refusals, the worker's own and line manager's names (L3 reversed by the owner,
+  12 Dec 2026: common-word names appear as typed, own and line manager's included), the latest approved privacy
+  version, the off switch for every worker); the 9.7 RLS test opens the gate with the latest version too.
+Run after the fixes: db reset, types, typecheck, the whole lint, the whole unit project (5,858 tests), the RLS files
+worker-lira, worker-lira-tools, lira, lira-supervisor, isolation, data-export, work-records-hook and legal-documents,
+and the dry run (`LIRA_EVAL_FILES=worker.md`: 14 questions, no calls).
+
+**What the owner must do before worker Lira can be switched on** (both slices):
+1. The lawyer approves the Worker Privacy Notice (and the worker Lira notice draft, docs/legal/worker-lira-notice.md)
+   and the DPIA is signed; then ask Claude for 9.3's approval migration (version 1.0 known to the database) and set
+   `LEGAL_DOCS_APPROVED=true` in Vercel.
+2. Sign OpenRouter's data processing agreement with Standard Contractual Clauses and set zero data retention, no
+   logging and no training in the OpenRouter account; then ask Claude for the change that sets
+   `LIRA_TRANSFER_SCC_CONFIRMED = true` (the notices then name the clauses; the worker app notice gets a new major
+   version) and adds the `lira_transfer_scc` setting in a migration.
+3. Optionally set `LIRA_WORKER_MODEL` (server-only) to a cheaper zero-retention model; approve the one capped $2 live
+   check of `worker.md`.
+4. Be on a plan with worker Lira (Operations or Complete; the trial is Complete), then turn on "Lira for workers" on
+   Settings > Company > Lira and set the daily pool. Each worker reads the notice on Me > Lira before first use.
 
 ## Not in Phase 9
 
