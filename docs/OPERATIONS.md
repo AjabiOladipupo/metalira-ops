@@ -97,9 +97,12 @@ For **each** project (production and the restore project):
 - **Session pooler connection string (IPv4):** open the project, click **Connect** at the top of
   the dashboard, choose the **Connection string** tab, set **Method** to **Session pooler**, and copy
   the URI. It looks like
-  `postgresql://postgres.<project-ref>:[YOUR-PASSWORD]@aws-0-<region>.pooler.supabase.com:5432/postgres`.
-  Copy it as it is, with `[YOUR-PASSWORD]` still in it. Use the Session pooler, not the Direct
-  connection: the Direct one needs IPv6, which most home connections in Nigeria don't have.
+  `postgresql://postgres.<project-ref>:[YOUR-DATABASE-PASSWORD]@aws-1-<region>.pooler.supabase.com:5432/postgres`.
+  Copy it as it is, with its placeholder (`[YOUR-PASSWORD]` or `[YOUR-DATABASE-PASSWORD]`). If the
+  dashboard filled in your real password, the setup script drops it and never keeps it, but don't
+  paste that string anywhere else (and reset the password if you did). Use the Session pooler, not
+  the Direct connection (`db.<project-ref>.supabase.co`): the Direct one needs IPv6, which most home
+  connections in Nigeria don't have, and the setup script refuses it.
 - **Database password:** from your password manager. If you don't have production's, reset it in
   Project Settings > Database > Reset database password. The app connects with API keys, not with
   this password, but anything else you set up with the old password (a database tool on your PC,
@@ -125,7 +128,7 @@ Run:
 .\scripts\restore-drill\0-set-variables.ps1
 ```
 
-It asks, in turn, for production's Session pooler string (with `[YOUR-PASSWORD]`) and password, the
+It asks, in turn, for production's Session pooler string (as copied) and password, the
 restore project's string and password, the two certificate files, then each project's URL and
 secret key, and the drill folder. Passwords and keys are typed hidden and never saved in
 PowerShell's history. The connection strings are kept **without** the password; each database

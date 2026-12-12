@@ -3,8 +3,9 @@
 # PowerShell's command history (typing $env:X = "..." would save the secret in the history file).
 #
 # For each project it asks for:
-#   - the Session pooler connection string exactly as Supabase shows it, still containing
-#     [YOUR-PASSWORD] (not secret), then the database password (hidden as you type). The string is
+#   - the Session pooler connection string as Supabase shows it (with its placeholder, e.g.
+#     [YOUR-PASSWORD] or [YOUR-DATABASE-PASSWORD]; a real password in it is dropped, never kept),
+#     then the database password (hidden as you type). The string is
 #     kept WITHOUT the password (PROD_DB_URL, RESTORE_DB_URL) and the password apart
 #     (PROD_DB_PASSWORD, RESTORE_DB_PASSWORD); the scripts hand it to each pg_dump or psql call
 #     in PGPASSWORD for that call only, so it is never on a process command line;
@@ -25,19 +26,33 @@ function Read-Secret([string]$Prompt) {
 }
 
 function Set-DbUrl([string]$Name, [string]$PasswordName, [string]$Label) {
-  $template = (Read-Host "$Label Session pooler connection string, as copied (with [YOUR-PASSWORD]); Enter to skip").Trim()
+  $template = (Read-Host "$Label Session pooler connection string, as copied; Enter to skip").Trim()
   if (-not $template) { return }
-  if ($template -notmatch '^postgres(ql)?://') {
+  # scheme, user (postgres.<ref>), optional :password-or-placeholder, then @host:port/db
+  $m = [regex]::Match($template, '^(postgres(?:ql)?://)([^:@/\s]+)(?::([^@]*))?@(\S+)$')
+  if (-not $m.Success) {
     Write-Host '    That is not a postgresql:// connection string. Skipped.' -ForegroundColor Yellow
     return
   }
-  if ($template -notmatch '\[YOUR-PASSWORD\]') {
-    Write-Host '    Paste the string as Supabase shows it, still containing [YOUR-PASSWORD]. Skipped.' -ForegroundColor Yellow
+  $scheme = $m.Groups[1].Value
+  $user = $m.Groups[2].Value
+  $secretPart = $m.Groups[3].Value
+  $rest = $m.Groups[4].Value
+  if ($rest -match '^db\.[a-z0-9]+\.supabase\.co') {
+    Write-Host '    That is the Direct connection (it needs IPv6). In Supabase use Connect > Connection string > Method: Session pooler. Skipped.' -ForegroundColor Yellow
     return
   }
+  # Supabase shows a placeholder such as [YOUR-PASSWORD] or [YOUR-DATABASE-PASSWORD]; anything
+  # else there is a real password, which is dropped here and never kept in the string.
+  if ($secretPart -and $secretPart -notmatch '^\[[A-Z0-9_-]+\]$') {
+    Write-Host '    The string held a password. It was removed and not kept. Type the password at the next question; if you pasted it anywhere else, reset it in Supabase.' -ForegroundColor Yellow
+  }
+  $secretPart = $null
+  $m = $null
   $password = Read-Secret "$Label database password (hidden)"
   if (-not $password) { Write-Host '    No password typed. Skipped.' -ForegroundColor Yellow; return }
-  [Environment]::SetEnvironmentVariable($Name, $template.Replace(':[YOUR-PASSWORD]@', '@').Replace('[YOUR-PASSWORD]', ''), 'Process')
+  $url = "$scheme$user@$rest"
+  [Environment]::SetEnvironmentVariable($Name, $url, 'Process')
   [Environment]::SetEnvironmentVariable($PasswordName, $password, 'Process')
   Write-Host "    $Name and $PasswordName set." -ForegroundColor Green
 }
