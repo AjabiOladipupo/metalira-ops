@@ -5,7 +5,13 @@ import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { Container } from "./primitives";
 import { ROLES } from "./roles";
 
-/** The role pages, the company line and the theme choice. */
+/** The public legal pages (owner, 12 Dec 2026: privacy links in the footer). */
+export const LEGAL_LINKS = [
+  { href: "/legal/worker-privacy", label: "Worker privacy notice" },
+  { href: "/legal/dpa", label: "Data processing agreement" },
+] as const;
+
+/** The role pages, the legal pages, the company line and the theme choice. */
 export function SiteFooter() {
   return (
     <footer className="border-t border-line">
@@ -16,6 +22,17 @@ export function SiteFooter() {
               <li key={role.href}>
                 <Link href={role.href} className="inline-flex min-h-11 items-center">
                   {role.nav}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <nav aria-label="Legal">
+          <ul className="m-0 flex list-none flex-wrap gap-x-6 p-0">
+            {LEGAL_LINKS.map((link) => (
+              <li key={link.href}>
+                <Link href={link.href} className="inline-flex min-h-11 items-center">
+                  {link.label}
                 </Link>
               </li>
             ))}

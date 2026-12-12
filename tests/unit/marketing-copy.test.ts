@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
 import { describe, expect, it } from "vitest";
@@ -49,6 +49,17 @@ const FILES = marketingFiles().map((path) => ({
 }));
 
 describe("marketing copy", () => {
+  it("the footer links exactly the two legal pages", () => {
+    const footer = FILES.find((f) => f.name === "src/components/marketing/site-footer.tsx");
+    expect(footer?.text).toContain('href: "/legal/worker-privacy"');
+    expect(footer?.text).toContain('href: "/legal/dpa"');
+    for (const href of ["/legal/worker-privacy", "/legal/dpa"]) {
+      expect(
+        existsSync(join(ROOT, "src", "app", ...href.split("/").filter(Boolean), "page.tsx")),
+      ).toBe(true);
+    }
+  });
+
   it("scans the landing page, the role pages and the shared pieces", () => {
     const names = FILES.map((f) => f.name);
     expect(names).toContain("src/app/(marketing)/page.tsx");
@@ -66,9 +77,10 @@ describe("marketing copy", () => {
       expect(text).not.toMatch(/\bNGN\s?\d/);
     });
 
-    it("has no Privacy or Terms links", () => {
-      expect(text).not.toMatch(/href=["'{`][^"'}`]*\/(privacy|terms)/i);
-      expect(text).not.toMatch(/\b(Privacy|Terms)\b/);
+    it("links no Terms page and no privacy page other than the legal pages", () => {
+      // Owner, 12 Dec 2026: the footer links the worker privacy notice and the DPA (/legal/*).
+      expect(text).not.toMatch(/href=["'{`][^"'}`]*\/(privacy|terms)\b/i);
+      expect(text).not.toMatch(/\bTerms\b/);
     });
 
     it("has no exclamation marks or emoji in copy", () => {
