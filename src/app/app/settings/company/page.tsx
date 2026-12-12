@@ -13,7 +13,7 @@ import { loadCollectionRails } from "@/server/billing/collection-rails";
 import { loadAttendanceSettings } from "@/server/identity/attendance-settings";
 import { getActiveCompany, getActiveCompanyLogoUrl } from "@/server/identity/company-data";
 import { getPageSession } from "@/server/identity/session";
-import { legalDocsApproved } from "@/server/legal/approved";
+import { legalDocsApproved, legalDocumentApproved } from "@/server/legal/approved";
 import { loadDpaView } from "@/server/legal/dpa";
 import { liraConnected } from "@/server/lira/config";
 import { loadMonthUsage } from "@/server/lira/usage";
@@ -78,7 +78,7 @@ async function CompanySettings() {
     listOffices(supabase, company.id),
     clientsPageContext(),
     loadMonthUsage(supabase, company.id, lagosMonthStart()),
-    loadDpaView(supabase, company.id, session.user.id, approved),
+    loadDpaView(supabase, company.id, session.user.id, legalDocumentApproved(CUSTOMER_DPA)),
   ]);
   const mapped = await countPeopleAtSites(
     supabase,

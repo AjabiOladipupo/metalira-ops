@@ -35,7 +35,7 @@ processor roles, and cite the sections of the NDPA and the GAID 2025 that apply.
 | Pay and tax | Pay rates, payslips, deductions, loans or advances you signed for, tax state, TIN, rent you declared for tax relief and its proof, pension fund name, NHF choice | Your employer, or you |
 | Bank details | Bank name, account name and account number | You or your employer |
 | Personal numbers | NIN, pension RSA PIN, NHF number | You or your employer |
-| Clock-in and patrols | The time of each clock-in and clock-out, where your phone was at that moment, the selfie, checkpoint scans on patrol | The app, when you clock in or scan |
+| Clock-in and patrols | The time of each clock-in and clock-out, where your phone was at that moment, the selfie, checkpoint scans on patrol (time and place) | The app, when you clock in or scan; your supervisor's phone records the place of a crew clock-in |
 | Timesheets and leave | Hours worked, overtime, corrections and who made them, leave requests and balances | The app, you and your managers |
 | Certificates and licences | Type, number, expiry date and a copy of the certificate | You or your employer |
 | Incidents | Reports you make or that are made about events at work, with any photos added | You, your supervisor or your managers |
@@ -48,6 +48,8 @@ to see them in full (such as the owner and HR).
 
 **What the app does not record.** The app does not ask for or store your BVN. It does not track where you
 are except at the moment you clock in, clock out or scan a checkpoint, and never while you are clocked out.
+When your supervisor clocks the crew in on their phone, their phone records the place of that crew
+clock-in.
 
 ## Why it is recorded, and the lawful basis
 
@@ -85,7 +87,8 @@ It is off unless your employer turns it on.
 - Lira is **never** sent your bank details, NIN, pension numbers, phone number, email address, photos or
   location.
 - The questions and answers are not stored by the app. The app keeps a usage record (who asked, when, how
-  much it cost) for up to 400 days.
+  much it cost) for up to 400 days. Proposed actions are kept for a day; actions a person confirms are
+  recorded in the audit log.
 - Crew supervisors can ask Lira about their own crew in the worker app, under the same rules.
 - Lira for workers (asking about your own shifts, leave and pay) is not available yet. This notice will be
   updated before it is.
@@ -97,9 +100,13 @@ crew's shifts and clock-ins but not your pay; your line manager sees your team's
 payroll and the owner see pay; only people allowed by your employer see your full personal numbers. An
 incident report that names someone is never shown to that person, except to an owner.
 
+Operations managers and project managers may see the labour cost of a project, which on a small project can
+show one person's pay; these figures can also go to Lira when they ask about the project (owner decision,
+11 December 2026).
+
 **Clients of your employer.** Your employer may give a client a service report that names the staff who
-worked at that client's site, with attendance and patrol results, and a short summary of incidents at the
-site. Incident photos are never sent to a client.
+worked at that client's site, with attendance and patrol results. The report may include a short summary of
+incidents at the site [when built]. Incident photos are never sent to a client.
 
 **Your employer's own advisers and authorities.** Your employer uses your records outside the app to pay
 you (a payment file it uploads to its own bank), to pay tax, pension and NHF, and to work with its
@@ -137,7 +144,7 @@ assessment is needed.] For Lira, every request asks for zero data retention and 
 | Timesheets, clock-in times and locations | [LAWYER: period] |
 | Incident reports and photos | [LAWYER: period] |
 | Certificates | [LAWYER: period after they expire or you leave] |
-| Everything, after your employer stops using the app | Kept for 3 months so your employer can download it, then deleted [LAWYER: confirm] |
+| Everything, after your employer stops using the app | Kept for 3 months so your employer can download it, then deleted [LAWYER: confirm] [deletion is switched on once the retention period is confirmed] |
 
 Records that must never be changed (payslips, clock-ins, approvals) are kept as they were made; a mistake
 is corrected by a new record that says who corrected it and why.

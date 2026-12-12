@@ -22,10 +22,11 @@ company's published ones.
   differ. Edit the Markdown here, then run the script. (The script writes the payment provider's name as a
   placeholder that `src/server/billing/` fills in, because provider names stay out of the rest of `src/`.)
 - Each document's version and status are in `src/lib/legal/documents.ts`.
-- Until the server-only setting `LEGAL_DOCS_APPROVED` is exactly `true`, the pages show a "Draft" badge, the
-  worker app notice keeps its current version (2.1, not shown again to anyone), and no DPA acceptance is
-  recorded: owners see "The DPA is being finalised; you'll be asked to accept it". Turn it on only when the
-  lawyer has approved both texts (docs/PHASE_9.md "What 9.3 built", "The switch").
+- A text counts as approved only when the server-only setting `LEGAL_DOCS_APPROVED` is exactly `true` AND its
+  version is not a 0.x draft; the database knows only approved versions and refuses any 0.x. Until then the
+  pages show a "Draft" badge, the worker app notice keeps version 2.1 (not shown again to anyone), and no DPA
+  acceptance can be recorded: owners see "The DPA is being finalised; you'll be asked to accept it"
+  (docs/PHASE_9.md "What 9.3 built", "The switch").
 
 ## What the lawyer must do
 
@@ -50,5 +51,8 @@ company's published ones.
   retention period.
 - Sign OpenRouter's data processing agreement with standard contractual clauses and set zero data retention
   in the account; then turn on `LIRA_TRANSFER_SCC_CONFIRMED` (docs/LIRA.md "What PE.1 built").
-- After the lawyer approves: ask Claude to set both documents to version 1.0, approved, with a migration
-  adding 1.0 to the known versions, then set `LEGAL_DOCS_APPROVED=true` in Vercel (production) and redeploy.
+- After the lawyer approves, two steps: (a) ask Claude for the "approve" migration and texts: both documents
+  at version 1.0, `private.legal_document_known` restated with `('customer_dpa', '1.0')` and
+  `('worker_privacy', '1.0')`, and `('app_notice', '3.0')` added to `private.consent_notice_known`; (b) once
+  it is merged, set `LEGAL_DOCS_APPROVED=true` in Vercel (production) and redeploy. The setting alone does
+  nothing while the texts are drafts.

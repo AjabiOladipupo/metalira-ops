@@ -9,7 +9,8 @@ import { canAccessHref, findNavItem } from "@/lib/nav";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getActiveCompany } from "@/server/identity/company-data";
 import { getPageSession } from "@/server/identity/session";
-import { legalDocsApproved } from "@/server/legal/approved";
+import { CUSTOMER_DPA } from "@/lib/legal/documents";
+import { legalDocumentApproved } from "@/server/legal/approved";
 import { loadDpaView } from "@/server/legal/dpa";
 
 import { RouteGate } from "../_shell/slots";
@@ -131,7 +132,7 @@ async function SettingsSections() {
  * accepted. Nothing blocks; with the switch off nothing shows.
  */
 async function DpaPrompt() {
-  if (!legalDocsApproved()) return null;
+  if (!legalDocumentApproved(CUSTOMER_DPA)) return null;
   const session = await getPageSession();
   if (!session?.active || !isOwner(session.active.access)) return null;
   const supabase = await createServerSupabase();

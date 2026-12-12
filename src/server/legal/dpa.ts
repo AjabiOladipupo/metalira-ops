@@ -3,11 +3,11 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
-import { CUSTOMER_DPA, dpaState, type DpaState } from "@/lib/legal/documents";
+import { CUSTOMER_DPA, dpaState, isDraftVersion, type DpaState } from "@/lib/legal/documents";
 import { MutationError, type MutationSpec } from "@/server/identity/mutate";
 import type { Database } from "@/types/db";
 
-import { legalDocsApproved } from "./approved";
+import { legalDocumentApproved } from "./approved";
 
 /**
  * The customer Data Processing Agreement's acceptance (slice 9.3). An owner accepts it for the
@@ -46,7 +46,7 @@ export async function loadDpaView(
   supabase: Client,
   organisationId: string,
   userId: string,
-  approved: boolean = legalDocsApproved(),
+  approved: boolean = legalDocumentApproved(CUSTOMER_DPA),
 ): Promise<DpaView> {
   const { data, error } = await supabase
     .from("dpa_acceptances")
@@ -91,14 +91,16 @@ const acceptedResult = z.object({ id: z.uuid(), version: z.string(), already: z.
  * for anyone but an owner, through Lira, or a version it doesn't know.
  */
 export function acceptDpaSpecFor(
-  approved: () => boolean = legalDocsApproved,
+  approved: () => boolean = () => legalDocumentApproved(CUSTOMER_DPA),
 ): MutationSpec<typeof acceptDpaInput, DpaAccepted> {
   return {
     schema: acceptDpaInput,
     roles: DPA_ACCEPTERS,
     area: "settings",
     run: async ({ supabase, organisationId, data }) => {
-      if (!approved()) throw new MutationError("invalid", DPA_FINALISING);
+      if (!approved() || isDraftVersion(data.version)) {
+        throw new MutationError("invalid", DPA_FINALISING);
+      }
       if (data.version !== CUSTOMER_DPA.version) {
         throw new MutationError(
           "invalid",
@@ -132,9 +134,9 @@ export async function acceptDpaAtSignUp(
   supabase: Client,
   organisationId: string,
   ticked: boolean,
-  approved: boolean = legalDocsApproved(),
+  approved: boolean = legalDocumentApproved(CUSTOMER_DPA),
 ): Promise<boolean> {
-  if (!approved || !ticked) return false;
+  if (!approved || !ticked || isDraftVersion(CUSTOMER_DPA.version)) return false;
   const { error } = await supabase.rpc("accept_customer_dpa", {
     p_organisation_id: organisationId,
     p_version: CUSTOMER_DPA.version,

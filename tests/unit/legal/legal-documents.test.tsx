@@ -19,13 +19,23 @@ import {
   WORKER_PRIVACY_NOTICE,
   dpaState,
   isDraftVersion,
+  legalTextApproved,
   showsDraftBadge,
 } from "@/lib/legal/documents";
 import { parseLegalMarkdown } from "@/lib/legal/markdown";
-import { CONSENT_KINDS, CONSENT_NOTICES } from "@/lib/messages/consent";
+import {
+  APP_NOTICE,
+  APP_NOTICE_APPROVED,
+  CONSENT_KINDS,
+  CONSENT_NOTICES,
+} from "@/lib/messages/consent";
 import { workerMessages } from "@/lib/messages/worker";
 import { PAYMENTS_PROVIDER_LEGAL_NAME } from "@/server/billing/legal-provider";
-import { legalDocsApproved, legalDocumentText } from "@/server/legal/approved";
+import {
+  legalDocsApproved,
+  legalDocumentApproved,
+  legalDocumentText,
+} from "@/server/legal/approved";
 import { acceptDpaAtSignUp, acceptDpaSpecFor } from "@/server/legal/dpa";
 
 const ROOT = join(__dirname, "..", "..", "..");
@@ -56,11 +66,13 @@ describe("the legal texts", () => {
     }
   });
 
-  it("are known to the database in the same pull request", () => {
+  it("are never known to the database while drafts (review M1)", () => {
     const migration = read("supabase/migrations/20261212140000_legal_documents.sql");
-    for (const doc of LEGAL_DOCUMENTS) {
-      expect(migration).toContain(`('${doc.key}', '${doc.version}')`);
-    }
+    expect(migration).not.toMatch(/\('(customer_dpa|worker_privacy)', '0\./);
+    // The acceptance refuses any 0.x whatever the known list says.
+    expect(migration).toContain("p_version ~ '^0\\.'");
+    // App notice 3.0 waits for the approval migration too (review L8).
+    expect(migration).not.toContain("('app_notice', '3.0')");
   });
 
   it("claim no Standard Contractual Clauses with OpenRouter until the owner confirms them", () => {
@@ -184,10 +196,19 @@ describe("the DPA's acceptance", () => {
     expect(dpaState(false, ["0.1"])).toBe("finalising");
   });
 
-  it("asks once per major version while the switch is on", () => {
-    expect(dpaState(true, [], "0.1")).toBe("ask");
-    expect(dpaState(true, ["0.1"], "0.1")).toBe("accepted");
-    expect(dpaState(true, ["0.1"], "0.2")).toBe("accepted");
+  it("is finalising for a 0.x draft even with the switch on (review M1)", () => {
+    expect(dpaState(true, [], "0.1")).toBe("finalising");
+    expect(dpaState(true, ["0.1"], "0.2")).toBe("finalising");
+    expect(legalTextApproved({ version: "0.1" }, true)).toBe(false);
+    expect(legalTextApproved({ version: "1.0" }, false)).toBe(false);
+    expect(legalTextApproved({ version: "1.0" }, true)).toBe(true);
+    expect(legalTextApproved(CUSTOMER_DPA, true)).toBe(false);
+  });
+
+  it("asks once per major version once approved", () => {
+    expect(dpaState(true, [], "1.0")).toBe("ask");
+    expect(dpaState(true, ["1.0"], "1.0")).toBe("accepted");
+    expect(dpaState(true, ["1.0"], "1.2")).toBe("accepted");
     expect(dpaState(true, ["0.1"], "1.0")).toBe("ask");
     expect(dpaState(true, ["1.0", "0.1"], "1.3")).toBe("accepted");
     expect(dpaState(true, ["x"], "1.0")).toBe("ask");
@@ -212,38 +233,29 @@ describe("the DPA's acceptance", () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
-  it("with the switch on, sends only the version the app ships, and only when ticked", async () => {
-    const rpc = vi.fn().mockResolvedValue({
-      data: { id: "4c8a1e2e-1f1b-4f7e-9a66-0d7d2a3b5c11", version: "0.1", already: false },
-      error: null,
-    });
+  it("never sends a draft or another version, even with the switch on (review M1)", async () => {
+    const rpc = vi.fn();
     const supabase = { rpc } as never;
     const spec = acceptDpaSpecFor(() => true);
-    await expect(
-      spec.run({
-        supabase,
-        organisationId: "org",
-        userId: "user",
-        role: "owner",
-        data: { version: "9.9", accept: "yes" },
-      } as never),
-    ).rejects.toMatchObject({ code: "invalid" });
+    for (const version of ["9.9", "0.1", CUSTOMER_DPA.version]) {
+      await expect(
+        spec.run({
+          supabase,
+          organisationId: "org",
+          userId: "user",
+          role: "owner",
+          data: { version, accept: "yes" },
+        } as never),
+      ).rejects.toMatchObject({ code: "invalid" });
+    }
+    // The shipped DPA is a 0.x draft: sign-up records nothing even when ticked with the switch on.
+    expect(await acceptDpaAtSignUp(supabase, "org", true, true)).toBe(false);
     expect(rpc).not.toHaveBeenCalled();
-    await spec.run({
-      supabase,
-      organisationId: "org",
-      userId: "user",
-      role: "owner",
-      data: { version: CUSTOMER_DPA.version, accept: "yes" },
-    } as never);
-    expect(rpc).toHaveBeenCalledWith("accept_customer_dpa", {
-      p_organisation_id: "org",
-      p_version: CUSTOMER_DPA.version,
-    });
-    expect(await acceptDpaAtSignUp(supabase, "org", false, true)).toBe(false);
-    expect(rpc).toHaveBeenCalledTimes(1);
-    expect(await acceptDpaAtSignUp(supabase, "org", true, true)).toBe(true);
-    expect(rpc).toHaveBeenCalledTimes(2);
+    // The default reads the switch and the version together.
+    vi.stubEnv("LEGAL_DOCS_APPROVED", "true");
+    expect(legalDocumentApproved(CUSTOMER_DPA)).toBe(false);
+    expect(legalDocumentApproved({ version: "1.0" })).toBe(true);
+    vi.unstubAllEnvs();
     expect(spec.roles).toEqual(["owner"]);
     expect(spec.area).toBe("settings");
     expect(spec.schema.safeParse({ version: "0.1" }).success).toBe(false);
@@ -284,6 +296,21 @@ describe("the DPA's acceptance", () => {
 });
 
 describe("notice wording, not consent wording (CLAUDE.md rule 9)", () => {
+  it("says location is recorded at checkpoint scans too (review M2)", () => {
+    expect(CONSENT_NOTICES.location.body[0]).toContain(
+      "when you clock in or out, or scan a patrol checkpoint",
+    );
+    expect(APP_NOTICE.body[0]).toContain("when you clock in or out, or scan a patrol checkpoint");
+    expect(APP_NOTICE_APPROVED.body[0]).toContain("scan a patrol checkpoint");
+  });
+
+  it("keeps the worker app notice at 2.1 while the Worker Privacy Notice is a draft (review M1)", async () => {
+    vi.stubEnv("LEGAL_DOCS_APPROVED", "true");
+    const { currentAppNotice } = await import("@/server/workforce/app-notice");
+    expect(currentAppNotice().version).toBe("2.1");
+    vi.unstubAllEnvs();
+  });
+
   it("for the location and selfie notices and the screens around them", () => {
     for (const kind of CONSENT_KINDS) {
       const notice = CONSENT_NOTICES[kind];

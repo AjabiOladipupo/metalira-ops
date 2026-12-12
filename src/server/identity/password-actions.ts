@@ -6,8 +6,9 @@ import { after } from "next/server";
 
 import { passwordTrusted, PASSWORD_SET_AT_KEY } from "@/lib/auth/amr";
 import { CHECK_EMAIL_PATH, SIGN_IN_PATH, safeNextPath } from "@/lib/auth/routes";
+import { CUSTOMER_DPA } from "@/lib/legal/documents";
 import { createServerSupabase } from "@/lib/supabase/server";
-import { legalDocsApproved } from "@/server/legal/approved";
+import { legalDocumentApproved } from "@/server/legal/approved";
 import { acceptDpaAtSignUp } from "@/server/legal/dpa";
 
 import { sessionFromEmailLink } from "./claims";
@@ -60,7 +61,7 @@ export async function setPasswordAction(
   const fullName = withCompany ? fullNameSchema.safeParse(values.fullName) : null;
   const companyName = withCompany ? companyNameSchema.safeParse(values.companyName) : null;
   // Slice 9.3: once the lawyer has approved the DPA, a new company's owner accepts it here.
-  const dpaApproved = legalDocsApproved();
+  const dpaApproved = legalDocumentApproved(CUSTOMER_DPA);
   const dpaMissing = withCompany && dpaApproved && fields.dpa !== "yes";
   if (
     !password.success ||

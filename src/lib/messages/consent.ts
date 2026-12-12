@@ -39,7 +39,7 @@ export const CONSENT_NOTICES: Record<ConsentKind, ConsentNotice> = {
     version: "1.1",
     title: "Location",
     body: [
-      "We record where your phone is when you clock in or out, once each time, to check you are at your site. Your employer needs this to run your shifts and pay you for them.",
+      "We record where your phone is when you clock in or out, or scan a patrol checkpoint, once each time, to check you are at your site. Your employer needs this to run your shifts and pay you for them.",
       "Your location is not tracked at any other time, and never while you are clocked out.",
       "Your managers and HR see where each clock-in was and whether it was inside your site.",
     ],
@@ -137,8 +137,10 @@ export const LIRA_TRANSFER_NEVER =
  * - 2.1 while the Worker Privacy Notice is a draft: 2.0's meaning, notice wording for location,
  *   and a link to the full notice marked as a draft. A minor version, so nobody is asked again:
  *   recording a reading of a draft could mislead.
- * - 3.0 once the lawyer has approved it: the lawyer's own update line, naming the Worker Privacy
- *   Notice, shown once to every worker and its reading recorded.
+ * - 3.0 once the lawyer has approved it (the switch on AND the Worker Privacy Notice no longer a
+ *   0.x draft): the lawyer's own update line, naming the Worker Privacy Notice, shown once to
+ *   every worker and its reading recorded. The database doesn't know 3.0 yet (review L8): the
+ *   approval migration adds it, with the notice's version 1.0.
  * The database's major for this kind stays 2 (it accepts readings of 2.x and later), so turning
  * the switch on or off never locks anyone out of clock-in.
  */
@@ -156,7 +158,7 @@ export interface AppNotice {
 }
 
 const APP_NOTICE_BODY = [
-  "Your company uses this app for your shifts, leave and payslips. Your location is recorded only when you clock in or out, and the clock-in screen tells you how before your first clock-in. Your bank, NIN and pension details are stored encrypted and shown only to people your company allows.",
+  "Your company uses this app for your shifts, leave and payslips. Your location is recorded only when you clock in or out, or scan a patrol checkpoint, and the clock-in screen tells you how before your first clock-in. Your bank, NIN and pension details are stored encrypted and shown only to people your company allows.",
   "Photos you add to an incident report are used only to record and review that incident. Your company's managers see them; a client is never sent them.",
   `${LIRA_TRANSFER_NOTICE} ${LIRA_TRANSFER_NEVER} This happens only when your company turns on Lira, its AI assistant.`,
 ] as const;

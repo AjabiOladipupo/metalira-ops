@@ -10,7 +10,7 @@ import { SIGN_IN_PATH, safeNextPath } from "@/lib/auth/routes";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { CUSTOMER_DPA } from "@/lib/legal/documents";
 import { sessionFromEmailLink } from "@/server/identity/claims";
-import { legalDocsApproved } from "@/server/legal/approved";
+import { legalDocumentApproved } from "@/server/legal/approved";
 import { sendSetPasswordLinkAction } from "@/server/identity/password-actions";
 
 import { SetPasswordForm } from "./set-password-form";
@@ -93,7 +93,7 @@ async function SetPassword({ next }: { next: string }) {
       <SetPasswordForm
         next={next}
         company={company}
-        dpa={{ approved: legalDocsApproved(), version: CUSTOMER_DPA.version, href: CUSTOMER_DPA.path }}
+        dpa={{ approved: legalDocumentApproved(CUSTOMER_DPA), version: CUSTOMER_DPA.version, href: CUSTOMER_DPA.path }}
       />
     </>
   );

@@ -57,7 +57,7 @@ async function Invite({ token }: { token: string }) {
         </p>
         <p className="m-0 text-sm text-fg-muted">{copy.notYou}</p>
       </div>
-      <AcceptInviteForm token={token} fullNotice={currentAppNotice().fullNotice} />
+      <AcceptInviteForm token={token} notice={currentAppNotice()} />
       <p className="m-0 text-sm text-fg-muted" data-testid="invite-keep">
         {copy.keep(invite.companyCode, invite.staffId)}
       </p>

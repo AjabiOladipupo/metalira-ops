@@ -65,6 +65,15 @@ export function isDraftVersion(version: string): boolean {
 }
 
 /**
+ * Whether a document counts as approved (review M1): the lawyer's approval switch is on AND its
+ * version isn't a 0.x draft. The database agrees: it knows only approved versions
+ * (private.legal_document_known) and refuses any 0.x (MLLG2).
+ */
+export function legalTextApproved(doc: Pick<LegalDocument, "version">, switchOn: boolean): boolean {
+  return switchOn && !isDraftVersion(doc.version);
+}
+
+/**
  * Whether a page shows the "Draft" badge: always, unless the lawyer's approval is switched on
  * (LEGAL_DOCS_APPROVED) and the version isn't a 0.x draft.
  */
@@ -74,10 +83,10 @@ export function showsDraftBadge(doc: Pick<LegalDocument, "version">, approved: b
 
 /**
  * What Settings > Company > Data protection asks of the company (slice 9.3):
- * - "finalising": the switch is off; nothing is recorded, nothing blocks ("The DPA is being
+ * - "finalising": the switch is off, or the DPA is still a 0.x draft; nothing is recorded, nothing blocks ("The DPA is being
  *   finalised; you'll be asked to accept it").
  * - "accepted": the company accepted this major version (or a later one).
- * - "ask": the switch is on and no acceptance of this major version is recorded: owners are asked.
+ * - "ask": the DPA is approved and no acceptance of this major version is recorded: owners are asked.
  */
 export type DpaState = "finalising" | "accepted" | "ask";
 
@@ -86,7 +95,7 @@ export function dpaState(
   acceptedVersions: readonly string[],
   current: string = CUSTOMER_DPA.version,
 ): DpaState {
-  if (!approved) return "finalising";
+  if (!legalTextApproved({ version: current }, approved)) return "finalising";
   const major = legalVersionMajor(current);
   const accepted = acceptedVersions.some((v) => {
     const m = legalVersionMajor(v);

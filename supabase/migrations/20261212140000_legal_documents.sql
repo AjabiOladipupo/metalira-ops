@@ -4,20 +4,23 @@
 --
 -- 1. Notice versions (src/lib/messages/consent.ts). The location and selfie notices move to
 --    notice wording ("I have read this") as version 1.1, and the worker app notice gains 2.1 (a
---    link to the draft Worker Privacy Notice, notice wording for location) and 3.0 (the lawyer's
---    update line, used only once the server-only switch LEGAL_DOCS_APPROVED is on). All minor
---    except 3.0; consent_notice_major is unchanged (location 1, selfie 1, incident photo 2, app
+--    link to the draft Worker Privacy Notice, notice wording for location), all minor versions.
+--    Version 3.0 (the lawyer's update line) is NOT known yet (review L8): the approval migration
+--    adds it with the notice's version 1.0, so the database holds the approval. consent_notice_major
+--    is unchanged (location 1, selfie 1, incident photo 2, app
 --    notice 2), so no reading stops counting and nobody is locked out of clock-in, whichever way
 --    the switch is set. The kinds and refusal codes (MLCN3, MLPU6, MLINA) are unchanged.
--- 2. private.legal_document_known: the legal document versions the app ships
---    (src/lib/legal/documents.ts): the Worker Privacy Notice and the customer DPA, both 0.1 drafts.
+-- 2. private.legal_document_known: the APPROVED legal document versions only (review M1). Today
+--    none: both texts are 0.1 drafts for the lawyer. The approval migration restates it with
+--    ('customer_dpa', '1.0') and ('worker_privacy', '1.0'), so the approval lives in the database
+--    and no draft acceptance can be recorded by any path.
 -- 3. public.dpa_acceptances: a company's acceptance of a version of the customer DPA (owner, time,
 --    version). Insert-only (MLLG3), truncate guard (9.0), audited, RLS (owner, super admin, admin
 --    read), CR.4 area Settings (read-only entry: only the definer writes). One row per company and
 --    version: a second owner accepting the same version gets the first row back.
--- 4. accept_customer_dpa(org, version): owners only (MLLG1), never through Lira (MLLG0), a known
---    version only (MLLG2), the Settings area (MLAR1). The server calls it only while
---    LEGAL_DOCS_APPROVED is on, so with the switch off nothing is recorded.
+-- 4. accept_customer_dpa(org, version): owners only (MLLG1), never through Lira (MLLG0), never a
+--    0.x draft and only an approved version (MLLG2), the Settings area (MLAR1). The server also
+--    calls it only while LEGAL_DOCS_APPROVED is on and the DPA isn't a draft.
 --
 -- 9.2's deletion bypass: the one trigger here that fires on DELETE (dpa_acceptances_guard) carries
 -- WHEN (NOT private.deleting_company_row(old.organisation_id)), as tests/rls/data-export.test.ts
@@ -43,8 +46,7 @@ as $$
     ('selfie', '1.1'),
     ('incident_photo', '2.0'),
     ('app_notice', '2.0'),
-    ('app_notice', '2.1'),
-    ('app_notice', '3.0')
+    ('app_notice', '2.1')
   )
 $$;
 
@@ -54,18 +56,21 @@ revoke all on function private.consent_notice_known(text, text) from public, ano
 -- 2. Legal document versions
 -- ---------------------------------------------------------------------------------------------
 
--- The versions the app ships (src/lib/legal/documents.ts). A new version is added here in the same
--- pull request as its text (tests/rls/legal-documents.test.ts compares the two).
+-- The approved versions (review M1). None yet: both documents are 0.1 drafts. The migration that
+-- records the lawyer's approval restates this with the approved versions, for example
+--   select p_version !~ '^0\.' and (p_document, p_version) in (values
+--     ('worker_privacy', '1.0'), ('customer_dpa', '1.0'))
+-- in the same pull request as the approved texts (tests/rls/legal-documents.test.ts checks that
+-- no 0.x version is ever known).
 create function private.legal_document_known(p_document text, p_version text)
 returns boolean
 language sql
 immutable
 set search_path = ''
 as $$
-  select (p_document, p_version) in (values
-    ('worker_privacy', '0.1'),
-    ('customer_dpa', '0.1')
-  )
+  select false
+    and p_document is not null
+    and p_version is not null
 $$;
 
 revoke all on function private.legal_document_known(text, text) from public, anon, authenticated;
@@ -157,8 +162,10 @@ begin
       using errcode = 'MLLG1';
   end if;
   perform private.assert_area_visible(p_organisation_id, 'settings');
-  if p_version is null or not private.legal_document_known('customer_dpa', p_version) then
-    raise exception 'That version of the Data Processing Agreement isn''t known.'
+  -- A 0.x version is a draft for the lawyer: never accepted, whatever the known list says.
+  if p_version is null or p_version ~ '^0\.'
+    or not private.legal_document_known('customer_dpa', p_version) then
+    raise exception 'Only an approved version of the Data Processing Agreement can be accepted.'
       using errcode = 'MLLG2';
   end if;
   perform pg_advisory_xact_lock(hashtextextended('dpa_acceptances:' || p_organisation_id::text, 0));

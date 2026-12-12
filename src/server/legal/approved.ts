@@ -2,6 +2,7 @@ import "server-only";
 
 import {
   PAYMENTS_PROVIDER_TOKEN,
+  legalTextApproved,
   type LegalDocument,
 } from "@/lib/legal/documents";
 import { PAYMENTS_PROVIDER_LEGAL_NAME } from "@/server/billing/legal-provider";
@@ -19,6 +20,17 @@ import { PAYMENTS_PROVIDER_LEGAL_NAME } from "@/server/billing/legal-provider";
  */
 export function legalDocsApproved(env: NodeJS.ProcessEnv = process.env): boolean {
   return env.LEGAL_DOCS_APPROVED?.trim() === "true";
+}
+
+/**
+ * Whether this document counts as approved (review M1): the switch on AND not a 0.x draft. Every
+ * caller that records an acceptance or shows an approved notice uses this, never the switch alone.
+ */
+export function legalDocumentApproved(
+  doc: Pick<LegalDocument, "version">,
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  return legalTextApproved(doc, legalDocsApproved(env));
 }
 
 /** A document's text with the provider's name filled in, for the public pages. */

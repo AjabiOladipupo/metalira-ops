@@ -489,7 +489,8 @@ is marked "confirm with the lawyer" or left as a `[LAWYER: ...]` or `[OWNER: ...
 - Capability `company.accept_dpa` (owner, Settings area, `agent: false`).
 
 **Database (migration `20261212140000_legal_documents.sql`).**
-- `private.consent_notice_known` gains location 1.1, selfie 1.1, app notice 2.1 and 3.0; `consent_notice_major` is
+- `private.consent_notice_known` gains location 1.1, selfie 1.1 and app notice 2.1 (3.0 waits for the approval
+  migration, review L8); `consent_notice_major` is
   unchanged (location 1, selfie 1, incident photo 2, app notice 2), so no reading stops counting, the switch never locks
   anyone out of clock-in, and kinds and codes (MLCN3, MLPU6, MLINA) are as they were.
 - `public.dpa_acceptances` (company, version, the owner, the time): one row per company and version; insert-only
@@ -498,13 +499,17 @@ is marked "confirm with the lawyer" or left as a `[LAWYER: ...]` or `[OWNER: ...
   (Settings) and restrictive policy; isolation registry `tests/rls/tables/zzzzzzzzzzzzzzzzzzzzzz_legal_documents.ts`.
   No `worker_id`, so no work-records declaration.
 - `accept_customer_dpa(org, version)`: owners only (MLLG1; super admins, admins, HR and Finance refused), never through
-  Lira (MLLG0), a known version only (MLLG2), the Settings area (MLAR1); a second owner accepting the same version gets
+  Lira (MLLG0), never a 0.x draft and only an approved version in `private.legal_document_known` (MLLG2; none
+  until the approval migration, review M1), the Settings area (MLAR1); a second owner accepting the same version gets
   the first row back.
 
 **The switch, for the owner.** `LEGAL_DOCS_APPROVED` is a server-only setting in Vercel, off unless it is exactly
-`true`. Turn it on only after the lawyer has approved the Worker Privacy Notice and the DPA (docs/legal/README.md),
-ideally once Claude has set both to version 1.0 with a migration adding 1.0 to `private.legal_document_known`. Then
-redeploy (the pages read it when built). With it on:
+`true`. A text counts as approved only when the switch is on AND its version is not a 0.x draft (review M1), and the
+database knows only approved versions. So approval is two steps: (a) after the lawyer approves, Claude sets both texts
+to version 1.0 with an "approve" migration that restates `private.legal_document_known` with `('customer_dpa', '1.0')`
+and `('worker_privacy', '1.0')` and adds `('app_notice', '3.0')` to `private.consent_notice_known`; (b) the owner sets
+`LEGAL_DOCS_APPROVED=true` in Vercel and redeploys (the pages read it when built). The switch alone changes nothing
+while the texts are 0.x. Once both are done:
 1. the worker app notice becomes version **3.0** (the lawyer's update line naming the Worker Privacy Notice), shown once
    to every worker on their next visit and its reading recorded (a 2.x reading no longer counts in the app; the
    database still accepts it for clock-in);
@@ -515,9 +520,9 @@ Turning it off again goes back to 2.1 and "being finalised"; recorded readings a
 **Consent wording turned into notice wording (copy only; kinds, tables and codes unchanged).**
 | Where | Before | After |
 |---|---|---|
-| Location notice (`CONSENT_NOTICES.location`, 1.0 to 1.1) | "I agree to share my location when I clock in or out"; "When you clock in or out, the app records where your phone is, once, to check you are at your site." | "I have read how my location is used when I clock in or out"; "We record where your phone is when you clock in or out, once each time, to check you are at your site. Your employer needs this to run your shifts and pay you for them." |
+| Location notice (`CONSENT_NOTICES.location`, 1.0 to 1.1) | "I agree to share my location when I clock in or out"; "When you clock in or out, the app records where your phone is, once, to check you are at your site." | "I have read how my location is used when I clock in or out"; "We record where your phone is when you clock in or out, or scan a patrol checkpoint, once each time, to check you are at your site. Your employer needs this to run your shifts and pay you for them." |
 | Selfie notice (1.0 to 1.1) | "I agree to take a selfie when I clock in"; "…to show it was you." | "I have read how the clock-in selfie is used"; "…to show it was you, so nobody else can clock in for you." |
-| Worker app notice (2.0 to 2.1) | "…and only after you agree on the clock-in screen." | "Your location is recorded only when you clock in or out, and the clock-in screen tells you how before your first clock-in." plus the link to the full notice |
+| Worker app notice (2.0 to 2.1) | "…and only after you agree on the clock-in screen." | "Your location is recorded only when you clock in or out, or scan a patrol checkpoint, and the clock-in screen tells you how before your first clock-in." plus the link to the full notice |
 | Me > Location and selfie (`workerMessages.consent`) | "What the app collects when you clock in, and your choices."; "You choose whether to agree to each. You can change your mind here at any time."; "If you don't agree, your supervisor clocks you in and out instead…"; "I agree"; "Withdraw"; "You agreed on …"; "You have not agreed"; "You withdrew on …"; "Saved. You agreed."; "…so you can't agree to this." | "What the app records when you clock in, and why."; "Read each notice before your first clock-in."; "If you would rather not clock in with your phone, tell your supervisor: they clock you in and out instead…"; "I have read this"; "Withdraw my reading"; "You read this on …"; "Not read yet"; "You withdrew your reading on …"; "Saved. You read this notice."; "…so you can't record this." |
 | Clock screen (`workerMessages.clock`) | "Clocking in uses your location. Agree below to clock in on your phone. If you don't agree, …"; "You haven't agreed to share your location, … You can agree at any time." | "We record your location when you clock in, to check you are at your site. Read the notice below to clock in on your phone. If you would rather not, …"; "You haven't read the location notice, … You can read it at any time." |
 | Crew clock-in (`workerMessages.crew.photoNoConsent`) | "…hasn't agreed to photos." | "…hasn't read the selfie notice." |
@@ -570,19 +575,50 @@ regions of Resend, Sentry, OpenRouter and the lookup provider, backup retention)
    `src/server/billing/`): a sub-processor list must name it, and these are legal pages, not marketing pages. For the
    owner to confirm against the "no provider names on marketing pages" rule.
 4. Location and selfie notices become version 1.1 and the worker app notice 2.1 (minor: same meaning, nobody asked
-   again); 3.0 is known to the database now and its major stays 2.
+   again); the database's major stays 2. (3.0 is no longer known now: review L8.)
 5. Only an owner accepts the DPA (not a super admin): it binds the company. One acceptance per company and version; a
    second owner sees it accepted.
-6. With the switch on and a 0.x version, acceptance is recorded against that draft version (as the brief asks) and the
-   Draft badge stays; the intended path is version 1.0 first.
-7. The database accepts any version it knows; the switch is checked by the server. An owner calling the database
-   directly could record their own acceptance of a draft; the row shows its version.
+6. **Replaced by review M1:** a 0.x draft is never accepted, whatever the switch says; acceptance needs an approved
+   version (1.0 or later) in the database's known list and the switch on.
+7. **Replaced by review M1:** the database knows only approved versions and refuses any 0.x (MLLG2), so no path, a
+   direct call included, records an acceptance of a draft.
 8. At sign-up, with the switch on, the tick box is required; recording it is best effort (Settings asks again).
 9. The Settings banner shows to owners on the Settings page only, until accepted; nothing blocks anywhere.
 10. Acceptances are read by owners, super admins and admins (company settings), not HR or Finance.
 11. Draft pages are `noindex`.
 12. BVN is not listed as collected (the app holds none), unlike the brief's list.
 13. Only the NDPA s.41 point from the lawyer's answer is cited; GAID 2025 is named with placeholders for its articles.
+
+**Review fixes (PR #207, 12 Dec 2026; no High, 2 Medium, 9 Low; same migration, edited in place before merge):**
+- **M1 The database let an owner accept a draft DPA.** `private.legal_document_known` now holds only APPROVED
+  versions: none today (both texts are 0.1). `accept_customer_dpa` also refuses any 0.x version outright (MLLG2, "Only an
+  approved version of the Data Processing Agreement can be accepted."). The approval migration adds
+  `('customer_dpa', '1.0')`, so the approval is stored in the database. On the server a text counts as approved only
+  when `legalDocsApproved() && !isDraftVersion(doc.version)` (`legalTextApproved` in `src/lib/legal/documents.ts`,
+  `legalDocumentApproved` in `src/server/legal/approved.ts`), used by `acceptDpaSpecFor` (which also refuses a 0.x
+  version), `acceptDpaAtSignUp`, `dpaState`, `loadDpaView`, the Settings prompt, the sign-up tick box and the
+  set-password action; `currentAppNotice()` gives 3.0 only on the same rule for the Worker Privacy Notice. Replaces
+  Claude defaults 6 and 7. RLS tests: 0.1, 0.9 and 1.0 refused even for an owner (1.0 until it is in the known list);
+  with 1.0 added (as the approval migration will, restored after the test) the owner's acceptance is recorded once and
+  0.1 is still refused.
+- **L8** `private.consent_notice_known` no longer accepts app notice 3.0; the approval migration adds it (the owner's
+  step (a) above). 2.1 stays.
+- **M2** The location notice (1.1) and the worker app notice say location is recorded "when you clock in or out, or scan
+  a patrol checkpoint"; a unit test checks both.
+- **L1** Client incident summaries in service reports aren't built: the notice, the DPIA and the ROPA say "may include
+  … [when built]".
+- **L2** The notice and the DPIA say "Proposed actions are kept for a day; actions a person confirms are recorded in the
+  audit log."
+- **L3** The notice and the DPIA say operations and project managers may see project labour costs, which on a small
+  project can show one person's pay, and that these can go to Lira (owner decision, 11 Dec 2026, slice 8.8).
+- **L4** The DPA says "a dependency review at each security review", not ongoing dependency audits.
+- **L5** The DPA's two-person line names the solo-owner exception for the company's own bank account (password, 7-day
+  hold, cancel link to every owner).
+- **L6** The DPA and the notice's retention row say "[deletion is switched on once the retention period is confirmed]".
+- **L7** The notice and the DPIA say the supervisor's phone records the place of a crew clock-in.
+- **L9** The invite screen takes the notice's title and body from `currentAppNotice()`, not the fixed APP_NOTICE.
+Run after the fixes: db reset (types unchanged), typecheck, lint, the unit project (305 files, 5686 tests), and the RLS
+files legal-documents, worker-consents-inbox, self-onboarding and isolation.
 
 ## Not in Phase 9
 

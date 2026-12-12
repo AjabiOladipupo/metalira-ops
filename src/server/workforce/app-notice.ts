@@ -9,7 +9,8 @@ import {
   appNoticeReadingCurrent,
   type AppNotice,
 } from "@/lib/messages/consent";
-import { legalDocsApproved } from "@/server/legal/approved";
+import { WORKER_PRIVACY_NOTICE } from "@/lib/legal/documents";
+import { legalDocumentApproved } from "@/server/legal/approved";
 import type { Database } from "@/types/db";
 
 /**
@@ -23,10 +24,11 @@ type Client = SupabaseClient<Database>;
 
 /**
  * The worker app notice in force (slice 9.3): version 3.0, naming the full Worker Privacy Notice,
- * only once the lawyer's approval is switched on (LEGAL_DOCS_APPROVED); 2.1 until then.
+ * only once the lawyer's approval is switched on (LEGAL_DOCS_APPROVED) AND the notice is no longer
+ * a 0.x draft (review M1); 2.1 until then.
  */
 export function currentAppNotice(): AppNotice {
-  return appNoticeFor(legalDocsApproved());
+  return appNoticeFor(legalDocumentApproved(WORKER_PRIVACY_NOTICE));
 }
 
 /** A failed notice check, carrying the database's error code only. */

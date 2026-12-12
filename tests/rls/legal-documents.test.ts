@@ -102,15 +102,15 @@ describe("the versions the app ships", () => {
       );
       expect(rows[0], kind).toEqual({ known: true, major: 1 });
     }
-    for (const notice of [APP_NOTICE, APP_NOTICE_APPROVED]) {
-      const { rows } = await db.query<{ known: boolean; major: number }>(
-        "select private.consent_notice_known('app_notice', $1) as known, private.consent_notice_major('app_notice') as major",
-        [notice.version],
-      );
-      // The database's major stays 2: readings of 2.x and 3.0 both count.
-      expect(rows[0], notice.version).toEqual({ known: true, major: 2 });
-      expect(consentVersionMajor(notice.version)).toBeGreaterThanOrEqual(2);
-    }
+    const notice = await db.query<{ known: boolean; major: number; approved: boolean }>(
+      `select private.consent_notice_known('app_notice', $1) as known,
+              private.consent_notice_major('app_notice') as major,
+              private.consent_notice_known('app_notice', $2) as approved`,
+      [APP_NOTICE.version, APP_NOTICE_APPROVED.version],
+    );
+    // The database's major stays 2; 3.0 waits for the approval migration (review L8).
+    expect(notice.rows[0]).toEqual({ known: true, major: 2, approved: false });
+    expect(consentVersionMajor(APP_NOTICE.version)).toBe(2);
     // Older versions stay known (phones may hold queued readings of them).
     const { rows } = await db.query<{ known: boolean }>(
       "select bool_and(private.consent_notice_known(k, v)) as known from (values ('location', '1.0'), ('selfie', '1.0'), ('app_notice', '2.0')) t(k, v)",
@@ -118,18 +118,16 @@ describe("the versions the app ships", () => {
     expect(rows[0]!.known).toBe(true);
   });
 
-  it("match src/lib/legal/documents.ts", async () => {
+  it("hold no draft legal document: only approved versions are known (review M1)", async () => {
     for (const doc of LEGAL_DOCUMENTS) {
-      const { rows } = await db.query<{ known: boolean }>(
-        "select private.legal_document_known($1, $2) as known",
-        [doc.key, doc.version],
-      );
-      expect(rows[0]!.known, doc.key).toBe(true);
+      for (const version of [doc.version, "1.0"]) {
+        const { rows } = await db.query<{ known: boolean }>(
+          "select private.legal_document_known($1, $2) as known",
+          [doc.key, version],
+        );
+        expect(rows[0]!.known, `${doc.key} ${version}`).toBe(false);
+      }
     }
-    const { rows } = await db.query<{ known: boolean }>(
-      "select private.legal_document_known('customer_dpa', '9.9') as known",
-    );
-    expect(rows[0]!.known).toBe(false);
   });
 });
 
@@ -163,8 +161,12 @@ describe("accepting the DPA", () => {
     expect(await rowsFor(owner.orgId)).toEqual([]);
   });
 
-  it("refuses a version the app doesn't ship", async () => {
+  it("refuses a draft even for an owner, and 1.0 until it is approved (review M1)", async () => {
+    expect((await accept(owner, owner.orgId, CUSTOMER_DPA.version)).error?.code).toBe("MLLG2");
+    expect((await accept(owner, owner.orgId, "0.9")).error?.code).toBe("MLLG2");
+    expect((await accept(owner, owner.orgId, "1.0")).error?.code).toBe("MLLG2");
     expect((await accept(owner, owner.orgId, "9.9")).error?.code).toBe("MLLG2");
+    expect(await rowsFor(owner.orgId)).toEqual([]);
   });
 
   it("is never made through Lira", async () => {
@@ -175,27 +177,38 @@ describe("accepting the DPA", () => {
       await db.query("select set_config('metalira.audit_channel', 'lira', true)");
       await db.query("set local role authenticated");
       await expect(
-        db.query("select public.accept_customer_dpa($1, $2)", [owner.orgId, CUSTOMER_DPA.version]),
+        db.query("select public.accept_customer_dpa($1, '1.0')", [owner.orgId]),
       ).rejects.toMatchObject({ code: "MLLG0" });
     } finally {
       await db.query("rollback");
     }
   });
 
-  it("with the switch on, records the owner's acceptance once per version", async () => {
-    const result = await runMutation(
-      { supabase: owner.client, userId: owner.id, organisationId: owner.orgId, role: "owner" },
-      acceptDpaSpecFor(() => true),
-      { version: CUSTOMER_DPA.version, accept: "yes" },
+  it("once a version is approved, records the owner's acceptance once per version", async () => {
+    // As the future approval migration will: 1.0 joins the known list. Restored afterwards.
+    const { rows: def } = await db.query<{ def: string }>(
+      "select pg_get_functiondef('private.legal_document_known(text, text)'::regprocedure) as def",
     );
-    expect(result).toMatchObject({ version: CUSTOMER_DPA.version, already: false });
-    expect(await rowsFor(owner.orgId)).toEqual([{ version: CUSTOMER_DPA.version, by: owner.id }]);
-
-    // A second owner gets the first row back; nothing new is written.
-    const again = await accept(secondOwner);
-    expect(again.error).toBeNull();
-    expect(again.data).toMatchObject({ id: result.id, already: true });
-    expect(await rowsFor(owner.orgId)).toHaveLength(1);
+    await db.query(`create or replace function private.legal_document_known(p_document text, p_version text)
+      returns boolean language sql immutable set search_path = '' as $$
+        select p_version !~ '^0\\.' and (p_document, p_version) in (values ('customer_dpa', '1.0'))
+      $$`);
+    let result!: { id: string; version: string; already: boolean };
+    try {
+      const first = await accept(owner, owner.orgId, "1.0");
+      expect(first.error).toBeNull();
+      result = first.data as typeof result;
+      expect(result).toMatchObject({ version: "1.0", already: false });
+      // A 0.x is still refused even if it were listed.
+      expect((await accept(owner, owner.orgId, "0.1")).error?.code).toBe("MLLG2");
+      // A second owner gets the first row back; nothing new is written.
+      const again = await accept(secondOwner, owner.orgId, "1.0");
+      expect(again.error).toBeNull();
+      expect(again.data).toMatchObject({ id: result.id, already: true });
+    } finally {
+      await db.query(def[0]!.def);
+    }
+    expect(await rowsFor(owner.orgId)).toEqual([{ version: "1.0", by: owner.id }]);
 
     // Audited.
     const { rows } = await db.query<{ n: number }>(

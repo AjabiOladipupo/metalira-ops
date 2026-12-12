@@ -19,6 +19,8 @@ provisions on DPIAs to cite.]
 - **What:** when a worker clocks in or out on their phone, or scans a patrol checkpoint, the phone's
   location (latitude, longitude and accuracy) is read once and sent with the punch. The server checks it
   against the site's boundary (geofence) and flags the punch if it is outside or missing.
+- **Crew clock-in:** when a supervisor clocks a crew in on their phone, the supervisor's phone records the
+  place of that crew clock-in.
 - **Not done:** no tracking between punches, none while clocked out, no background location.
 - **Who sees it:** the company's managers and HR see where each clock-in was and whether it was inside the
   site. Lira never receives it.
@@ -43,7 +45,8 @@ provisions on DPIAs to cite.]
 - **Who sees them:** managers and HR see every incident with its photos; a crew supervisor sees only reports
   workers made at their crew's sites; a report about a supervisor is hidden from every crew supervisor and
   from the line manager it names; the person a report names never reads it unless they are an owner (FU.1).
-  Clients get a written summary only, never photos.
+  Clients never get photos; a written incident summary in the client's service report may be included
+  [when built].
 - **Notice:** the worker reads the incident photo notice once before their first photo (the lawyer's
   wording, version 2.0); the database refuses a worker's photo without a reading (MLINA).
 - **Retention:** [LAWYER: period].
@@ -55,11 +58,12 @@ provisions on DPIAs to cite.]
   the company's records through the same permissions as the person asking and sends what it needs to answer
   to an AI model through OpenRouter, outside Nigeria. Every write it proposes is a card a person confirms.
 - **Data sent:** names, staff IDs, job titles, sites and work details; pay figures only to roles that see
-  pay on screen (owner, HR, Finance). Never bank details, NIN, BVN, pension numbers, phone numbers, email
+  pay on screen (owner, HR, Finance), and project labour costs to the operations manager and the Projects
+  pack, which on a small project can show one person's pay (owner decision, 11 Dec 2026, slice 8.8). Never bank details, NIN, BVN, pension numbers, phone numbers, email
   addresses, selfies, photos or exact locations; a cleaning pass removes long numbers, coordinates and
   contact details typed into any text (L2.9, 9.0).
 - **Stored:** no questions, answers or tool results. A usage row (who, when, token counts, outcome) is kept
-  400 days; old card records are purged by a daily job.
+  400 days. Proposed actions are kept for a day; actions a person confirms are recorded in the audit log.
 - **Off by default:** the owner turns it on; custom roles can have it off.
 - **Worker Lira (slices 9.6 and 9.7):** not built. Planned: each worker reads a notice first and can turn it
   off for themselves; worker names replaced by IDs before the model (owner decision 4, 11 Dec 2026); caps of

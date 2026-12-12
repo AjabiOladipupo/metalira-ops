@@ -92,7 +92,9 @@ Metalira keeps these measures in place (described as built on 12 December 2026):
 - **Least access.** Roles and role packs decide what each user sees; the Customer can hide parts of the app
   from custom roles. The database's secret key is used only by server code.
 - **Two people.** Payroll release and bank-detail changes need a second approver who did not prepare or
-  request them.
+  request them. One exception, for the Customer's own bank account only: an owner who is the company's
+  only owner or finance user may confirm their own change after typing their password; it then waits 7
+  days, and every owner is emailed a link that cancels it without signing in.
 - **Audit log.** Every change records who made it, when, and the values before and after. Clock-ins,
   ledgers and the audit log are append-only.
 - **Private files.** Payslips, certificates, photos, bank files and other documents are in private storage
@@ -100,7 +102,8 @@ Metalira keeps these measures in place (described as built on 12 December 2026):
 - **Sign-in protection.** Limits on password and PIN attempts, sessions that end at once when revoked,
   password re-entry for sensitive actions.
 - **Application hardening (slice 9.0).** Security headers on every page, rate limits on public links,
-  personal data removed from error reports, dependency audits, and a whole-app security review.
+  personal data removed from error reports, and a whole-app security review with a dependency review at
+  each security review.
 - **Backups.** Daily backups by the hosting provider, with a restore drill [OWNER: date of the last
   drill].
 
@@ -161,7 +164,8 @@ with any consultation with the Commission. [LAWYER: confirm.]
   export).
 - When the Customer closes its account, Metalira keeps the data for **3 months** so the Customer can still
   export it, then deletes it, including backups within [OWNER: backup retention period]. Any owner can
-  reopen the account before the deletion runs.
+  reopen the account before the deletion runs. [Deletion is switched on once the retention period is
+  confirmed.]
 - The Customer remains responsible for keeping its own records for as long as the law requires it to (for
   example payroll, tax and invoice records), using the export. [LAWYER and accountant: confirm the 3-month
   period, and whether anything must be kept longer by Metalira itself.]
