@@ -240,7 +240,11 @@ export function TimesheetBoard({
           matchingCount={days.length}
           noun={{ one: "day", many: "days" }}
         >
-          <TimesheetBulkBar period={review.period.start} canDecide={canCorrect} />
+          <TimesheetBulkBar
+            period={review.period.start}
+            canDecide={canCorrect}
+            canReopen={canReopen}
+          />
           <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,440px)]">
             <section
               aria-label="Timesheet days"

@@ -202,6 +202,7 @@ describe("capability registry", () => {
       "timesheets.bulk_approve",
       "timesheets.approve_clean",
       "timesheets.reopen",
+      "timesheets.bulk_reopen",
       "leave.bulk_approve",
       "people.create_worker",
       "people.change_pay",

@@ -15,6 +15,7 @@ import {
 } from "@/server/workforce/timesheet-bulk-actions";
 
 import { BulkAdjustSheet } from "./bulk-adjust-sheet";
+import { BulkReopenSheet } from "./bulk-reopen-sheet";
 
 const DAYS = { one: "day", many: "days" };
 
@@ -48,37 +49,62 @@ function plan(value: BulkTimesheetResult) {
 /**
  * The timesheet list's action bar (slice U.2): "Adjust hours" (slice TS.1) and "Approve
  * selected" for the roles that correct and decide days (each day passes the single action's
- * checks; the rest are skipped with the reason) and "Export CSV" for every reader.
+ * checks; the rest are skipped with the reason), "Reopen selected" (slice TS.3) for the roles
+ * that reopen days, and "Export CSV" for every reader.
  */
-export function TimesheetBulkBar({ period, canDecide }: { period: string; canDecide: boolean }) {
+export function TimesheetBulkBar({
+  period,
+  canDecide,
+  canReopen = false,
+}: {
+  period: string;
+  canDecide: boolean;
+  canReopen?: boolean;
+}) {
   const router = useRouter();
   return (
     <ListSelectionBar params={{ list: "timesheets", period }} noun={DAYS}>
       {(ids, done) =>
-        canDecide ? (
+        canDecide || canReopen ? (
           <>
-            <BulkAdjustSheet
-              period={period}
-              ids={ids}
-              onDone={(message) => {
-                done(message);
-                router.refresh();
-              }}
-            />
-            <BulkPreviewSheet
-              trigger="Approve selected"
-              title="Approve selected days"
-              description="Each day gets the same checks as approving it on its own. Flagged days, days that need their time checked and days you can't decide are skipped and listed. Up to 500 at a time."
-              confirmLabel={(n) => `Approve ${n} ${n === 1 ? "day" : "days"}`}
-              pendingLabel="Approving…"
-              preview={() => previewBulkTimesheetAction({ period, lineIds: ids })}
-              confirm={(signed) => bulkApproveTimesheetAction({ period, lineIds: ids, ...signed })}
-              plan={plan}
-              onDone={(message) => {
-                done(message);
-                router.refresh();
-              }}
-            />
+            {canDecide ? (
+              <>
+                <BulkAdjustSheet
+                  period={period}
+                  ids={ids}
+                  onDone={(message) => {
+                    done(message);
+                    router.refresh();
+                  }}
+                />
+                <BulkPreviewSheet
+                  trigger="Approve selected"
+                  title="Approve selected days"
+                  description="Each day gets the same checks as approving it on its own. Flagged days, days that need their time checked and days you can't decide are skipped and listed. Up to 500 at a time."
+                  confirmLabel={(n) => `Approve ${n} ${n === 1 ? "day" : "days"}`}
+                  pendingLabel="Approving…"
+                  preview={() => previewBulkTimesheetAction({ period, lineIds: ids })}
+                  confirm={(signed) =>
+                    bulkApproveTimesheetAction({ period, lineIds: ids, ...signed })
+                  }
+                  plan={plan}
+                  onDone={(message) => {
+                    done(message);
+                    router.refresh();
+                  }}
+                />
+              </>
+            ) : null}
+            {canReopen ? (
+              <BulkReopenSheet
+                period={period}
+                ids={ids}
+                onDone={(message) => {
+                  done(message);
+                  router.refresh();
+                }}
+              />
+            ) : null}
           </>
         ) : null
       }
