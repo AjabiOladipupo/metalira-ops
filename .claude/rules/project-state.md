@@ -287,6 +287,11 @@ worker Lira caps 5 a day and 30 a month, names replaced by IDs before the model;
 backup drill on daily backups; Supabase Pro and Resend Pro at launch to live customers (Vercel Pro on); hosting in
 Ireland accepted under the NDPA; data kept 3 months after a company leaves (flagged for the advisers); VAT applies to
 the subscription; Claude drafts the Worker Privacy Notice, DPA and DPIA for the owner's lawyer to approve.
+**Owner answers (12 Dec 2026):** (1) a read-only company still runs final pay for leavers, missed-worker runs and
+payroll reversals; only new regular runs (and other off-cycle runs) are paused (9.4, kept as built); (2) the subscription
+payment provider may be named on the public DPA page (`/legal/dpa`), which is a legal page, not a marketing page; marketing
+pages still never name a provider or show prices; (3) the marketing footer links the worker privacy notice and the DPA
+(`/legal/*`); no Terms page; (4) start 9.5.
 **Live model (owner, 11 Dec 2026):** one live check for 8.6 capped at $2, and one for 9.7 capped at $2; no other runs.
 **9.4 (owner, 12 Dec 2026: "go with the subscription proposal"):** docs/SUBSCRIPTION_MODEL.md approved as written (four
 plans, bands, annual 10 × monthly, Lira packs, the trial, grace and read-only); the proposal's open questions 4 to 10
