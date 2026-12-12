@@ -101,7 +101,13 @@ test("an admin sends the documents and an ops manager approves them", async ({ b
   await form
     .getByLabel("Documents", { exact: true })
     .setInputFiles({ name: "cac.pdf", mimeType: "application/pdf", buffer: PDF });
+  // Wait for the send to finish before reloading: a reload mid-request would cancel it.
+  const sent = page.waitForResponse(
+    (r) =>
+      r.request().method() === "POST" && r.url().includes("/settings/bank-account/verification"),
+  );
   await form.getByRole("button", { name: "Send for checking" }).click();
+  await sent;
   // The send form can go once the card is listed, so check the stored outcome after a reload.
   const card = page.getByTestId("verification").first();
   await expect(async () => {
@@ -115,7 +121,12 @@ test("an admin sends the documents and an ops manager approves them", async ({ b
   await opsPage.goto("/app/settings/bank-account/verification");
   const opsCard = opsPage.getByTestId("verification").first();
   await expect(opsCard.getByTestId("verification-lookup")).toBeVisible(NAV);
+  const decided = opsPage.waitForResponse(
+    (r) =>
+      r.request().method() === "POST" && r.url().includes("/settings/bank-account/verification"),
+  );
   await opsCard.getByRole("button", { name: "Approve" }).click();
+  await decided;
   // The decide form goes once the card is decided, so check the stored outcome after a reload.
   // Everyone here joined today, so rule 10's 7-day hold applies (review fix M4).
   await expect(async () => {
