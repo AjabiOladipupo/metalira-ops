@@ -52,6 +52,10 @@ export interface PaymentProviderOptions {
   baseUrl?: string;
   /** Injected fetch for the network methods (tests). */
   fetch?: typeof fetch;
+  /** Milliseconds per request. */
+  timeoutMs?: number;
+  /** Clock for the bearer token's expiry (tests). */
+  now?: () => number;
 }
 
 /**
@@ -124,6 +128,8 @@ export interface VerifiedTransaction {
   currency: Currency;
   /** ISO 8601 timestamp. */
   paidAt?: string;
+  /** The provider's payment method word (CARD, ACCOUNT_TRANSFER), for the receipt. */
+  method?: string;
   /**
    * Redacted provider response for the audit trail (allow-listed fields only). Never used for
    * decisions. The full response carries customer and account details (rule 9).
@@ -176,11 +182,29 @@ export interface PaymentProvider {
   parseWebhookEvent(rawBody: string): WebhookEvent;
 }
 
-/** Thrown by adapter methods that are not built yet (network calls arrive in Phase 9). */
+/** Thrown by adapter methods that are not built (dedicated accounts: not used, slice 9.4). */
 export class ProviderNotImplementedError extends Error {
   constructor(method: string) {
     super(`${method} is not implemented yet`);
     this.name = "ProviderNotImplementedError";
+  }
+}
+
+export type ProviderRequestErrorKind =
+  | "not_configured"
+  | "unavailable"
+  | "refused"
+  | "not_found"
+  | "invalid_response";
+
+/**
+ * A provider call that didn't give a usable answer. Carries a kind only: never the response body,
+ * which can hold payer details (rule 9).
+ */
+export class ProviderRequestError extends Error {
+  constructor(readonly kind: ProviderRequestErrorKind) {
+    super(`Payment provider request failed (${kind})`);
+    this.name = "ProviderRequestError";
   }
 }
 
