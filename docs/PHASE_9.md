@@ -1212,6 +1212,11 @@ code constant), so a browser test can't reach worker Lira yet.
   and last name and their line manager's are always masked, even when they are common words ("Blessing", "Sunday"); so
   "my shift on Sunday" from a worker named Sunday reads "my shift on Worker W1" to the model. Other people's
   common-word names stay as typed; their full names are always masked.
+  **Owner, 12 Dec 2026: common-word names appear as typed, own and line manager's included** ("Should a worker's own
+  name and their line manager's always be hidden from the AI, even common-word names like Blessing or Sunday?" "No, it
+  should appear."). Superseded: default 7 above is restored for everyone (the `ALWAYS_SINGLES` exception removed from
+  `pseudonymise.ts`); full names and ordinary single names stay masked, and the L4 leak check uses the same single-name
+  rule, so it never flags a common-word name left as typed. Unit test.
 - **L4** `Pseudonymiser.leaks` finds a remaining name of the worker, their supervisor or a manager; 9.7 checks the masked
   instructions (full names) and messages (single names too) before the model and stops on any match.
 - **L5** the database gate also requires the switch's privacy version to be the latest approved Worker Privacy Notice
@@ -1343,8 +1348,9 @@ is under "What 9.6 built").**
   Lira to answer safely. Ask a shorter question." Test.
 - **L4** before the model, the masked instructions are checked for full names and the masked messages for full and
   single names of the worker, their supervisor and any manager (`Pseudonymiser.leaks`); any match stops the question.
-- L2, L3, L5 and L6 are 9.6's (database refusals, always masking the worker's own and line manager's names, the latest
-  approved privacy version, the off switch for every worker); the 9.7 RLS test opens the gate with the latest version too.
+- L2, L3, L5 and L6 are 9.6's (database refusals, the worker's own and line manager's names (L3 reversed by the owner,
+  12 Dec 2026: common-word names appear as typed, own and line manager's included), the latest approved privacy
+  version, the off switch for every worker); the 9.7 RLS test opens the gate with the latest version too.
 Run after the fixes: db reset, types, typecheck, the whole lint, the whole unit project (5,858 tests), the RLS files
 worker-lira, worker-lira-tools, lira, lira-supervisor, isolation, data-export, work-records-hook and legal-documents,
 and the dry run (`LIRA_EVAL_FILES=worker.md`: 14 questions, no calls).
