@@ -14,11 +14,14 @@ import { WorkerLiraNoticeText } from "./worker-lira-notice";
  * 52px buttons.
  */
 export function WorkerLiraSettings({
+  available,
   readOn,
   switchedOff,
   usedToday,
   usedMonth,
 }: {
+  /** Worker Lira is available to the company (review L6: the off switch shows either way). */
+  available: boolean;
   /** The day the current notice was read, or null. */
   readOn: string | null;
   switchedOff: boolean;
@@ -47,30 +50,40 @@ export function WorkerLiraSettings({
 
   return (
     <div className="flex flex-col gap-5">
-      <section aria-labelledby="lira-notice" className="flex flex-col gap-3">
-        <h2 id="lira-notice" className="m-0 type-label text-fg-muted">
-          {copy.noticeHeading}
-        </h2>
-        <WorkerLiraNoticeText />
-        {read ? (
-          <p className="m-0 text-sm text-fg-muted" data-testid="worker-lira-read">
-            {read === "today" ? copy.saved : copy.readOn(read)}
-          </p>
-        ) : (
-          <>
-            <p className="m-0 text-sm text-fg-muted">{copy.notRead}</p>
-            <Button
-              type="button"
-              className="h-[52px] rounded-xl text-base"
-              disabled={pending}
-              data-testid="worker-lira-acknowledge"
-              onClick={() => choose({ kind: "notice_read", version: WORKER_LIRA_NOTICE.version })}
-            >
-              {WORKER_LIRA_NOTICE.acknowledge}
-            </Button>
-          </>
-        )}
-      </section>
+      {!available ? (
+        <p
+          className="m-0 rounded-xl bg-surface px-4 py-3 text-[15px]"
+          data-testid="worker-lira-not-yet"
+        >
+          {copy.notYet}
+        </p>
+      ) : null}
+      {available ? (
+        <section aria-labelledby="lira-notice" className="flex flex-col gap-3">
+          <h2 id="lira-notice" className="m-0 type-label text-fg-muted">
+            {copy.noticeHeading}
+          </h2>
+          <WorkerLiraNoticeText />
+          {read ? (
+            <p className="m-0 text-sm text-fg-muted" data-testid="worker-lira-read">
+              {read === "today" ? copy.saved : copy.readOn(read)}
+            </p>
+          ) : (
+            <>
+              <p className="m-0 text-sm text-fg-muted">{copy.notRead}</p>
+              <Button
+                type="button"
+                className="h-[52px] rounded-xl text-base"
+                disabled={pending}
+                data-testid="worker-lira-acknowledge"
+                onClick={() => choose({ kind: "notice_read", version: WORKER_LIRA_NOTICE.version })}
+              >
+                {WORKER_LIRA_NOTICE.acknowledge}
+              </Button>
+            </>
+          )}
+        </section>
+      ) : null}
 
       <section
         aria-labelledby="lira-switch"
@@ -83,18 +96,24 @@ export function WorkerLiraSettings({
         >
           {off ? copy.isOff : copy.isOn}
         </h2>
-        {off ? <p className="m-0 text-sm text-fg-muted">{copy.offLine}</p> : null}
-        <p className="m-0 text-sm text-fg-muted tabular-nums">{copy.usage(usedToday, usedMonth)}</p>
-        <Button
-          type="button"
-          variant="outline"
-          className="h-[52px] rounded-xl text-base"
-          disabled={pending}
-          data-testid="worker-lira-switch"
-          onClick={() => choose({ kind: off ? "on" : "off" })}
-        >
-          {off ? copy.switchOn : copy.switchOff}
-        </Button>
+        {off && available ? <p className="m-0 text-sm text-fg-muted">{copy.offLine}</p> : null}
+        {available ? (
+          <p className="m-0 text-sm text-fg-muted tabular-nums">
+            {copy.usage(usedToday, usedMonth)}
+          </p>
+        ) : null}
+        {off && !available ? null : (
+          <Button
+            type="button"
+            variant="outline"
+            className="h-[52px] rounded-xl text-base"
+            disabled={pending}
+            data-testid="worker-lira-switch"
+            onClick={() => choose({ kind: off ? "on" : "off" })}
+          >
+            {off ? copy.switchOn : copy.switchOff}
+          </Button>
+        )}
       </section>
 
       {message ? (

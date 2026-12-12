@@ -89,8 +89,23 @@ $$;
 
 revoke all on function private.lira_transfer_safeguard_confirmed() from public, anon, authenticated;
 
--- The whole gate for a Worker Privacy Notice version: approved (known to the database, never 0.x)
--- and the transfer safeguard confirmed.
+-- The latest approved version of the Worker Privacy Notice (review L5). None today: the notice is a
+-- 0.1 draft. The migration that records the lawyer's approval restates this with the approved
+-- version ('1.0'), beside private.legal_document_known, so a switch turned on under an older
+-- approved version stops counting once a newer one is approved (the owner turns it on again).
+create function private.worker_privacy_latest_version()
+returns text
+language sql
+immutable
+set search_path = ''
+as $$
+  select null::text
+$$;
+
+revoke all on function private.worker_privacy_latest_version() from public, anon, authenticated;
+
+-- The whole gate for a Worker Privacy Notice version: approved (known to the database, never 0.x),
+-- the latest approved version (review L5), and the transfer safeguard confirmed.
 create function private.worker_lira_gate_open(p_privacy_version text)
 returns boolean
 language sql
@@ -101,6 +116,7 @@ as $$
   select p_privacy_version is not null
     and p_privacy_version !~ '^0\.'
     and private.legal_document_known('worker_privacy', p_privacy_version)
+    and p_privacy_version = private.worker_privacy_latest_version()
     and private.lira_transfer_safeguard_confirmed()
 $$;
 
@@ -439,6 +455,7 @@ as $$
 declare
   v_worker uuid;
   v_last record;
+  v_setting record;
   v_id uuid;
 begin
   if coalesce(current_setting('metalira.audit_channel', true), '') = 'lira' then
@@ -458,6 +475,14 @@ begin
     and m.worker_id is not null;
   if v_worker is null then
     raise exception 'Only the worker can do this, signed in to the worker app.' using errcode = 'MLWLB';
+  end if;
+  -- Review L2: reading the notice or switching Lira back on only while worker Lira is available
+  -- to the company (its switch on and the gate holding). Switching it off is always allowed.
+  if p_kind in ('notice_read', 'on') then
+    select * into v_setting from private.worker_lira_setting(p_organisation_id);
+    if not v_setting.enabled or not private.worker_lira_gate_open(v_setting.privacy_version) then
+      raise exception 'Lira for workers isn''t available for your company yet.' using errcode = 'MLWL8';
+    end if;
   end if;
   perform set_config('metalira.audit_channel', 'worker_app', true);
   perform pg_advisory_xact_lock(hashtextextended('worker_lira_choices:' || v_worker::text, 0));
@@ -769,57 +794,95 @@ grant execute on function public.worker_lira_company_usage(uuid) to authenticate
 -- The names the server replaces with codes for one worker's question (slice 9.6): the worker
 -- asking ('self') and their line manager ('supervisor'), always; and the company's other people
 -- whose first or last name is a word of the given texts (the question and the conversation so
--- far): workers by first and last name, managers by their profile's full name. Secret key only
--- (src/server/supabase/lira-names.ts, the one door): a worker's own session could otherwise test
--- whether a name works at the company. At most 2,000 characters a text, 10 texts, 200 names.
+-- far): workers by each word of their first and last name, managers by each word of their profile's
+-- full name. Secret key only (src/server/supabase/lira-names.ts, the one door): a worker's own
+-- session could otherwise test whether a name works at the company. At most 2,000 characters a
+-- text, 10 texts, 200 names.
+--
+-- Review M1: texts and names are compared NFKC-normalised and lower case, words split on anything
+-- but letters, combining marks and hyphens (so "Amaka's" and "Amaka’s" hold "amaka"), a trailing
+-- "s" left by a possessive dropped, and each word of a name compared on its own ("Mary Jane").
+-- Review L1: self and supervisor first, then at least one person for each matched word before a
+-- second for any; `truncated` is true on every row when more than 200 people matched, and the
+-- server then stops before the model ("Ask a shorter question").
+create function private.worker_lira_name_words(p_text text)
+returns setof text
+language sql
+immutable
+set search_path = ''
+as $$
+  select w
+  from regexp_split_to_table(
+    normalize(lower(coalesce(p_text, '')), NFKC),
+    '[^[:alpha:]̀-ͯ-]+'
+  ) w
+  where char_length(w) >= 2
+$$;
+
+revoke all on function private.worker_lira_name_words(text) from public, anon, authenticated;
+
 create function private.worker_lira_names_in(p_organisation_id uuid, p_worker_id uuid, p_texts text[])
-returns table (name text, kind text)
+returns table (name text, kind text, truncated boolean)
 language sql
 stable
 security definer
 set search_path = ''
 as $$
   with t as (
-    select distinct lower(w) as tok
+    select distinct w as tok
     from unnest((coalesce(p_texts, '{}'::text[]))[1:10]) x,
-      regexp_split_to_table(left(coalesce(x, ''), 2000), '[^[:alpha:]''-]+') w
-    where char_length(w) >= 2
+      private.worker_lira_name_words(left(coalesce(x, ''), 2000)) w
   ),
   me as (
     select w.* from public.workers w
     where w.organisation_id = p_organisation_id and w.id = p_worker_id
-  )
-  (
-    select btrim(me.first_name || ' ' || me.last_name), 'self' from me
-    union
-    select btrim(lm.first_name || ' ' || lm.last_name), 'supervisor'
+  ),
+  cand as (
+    select btrim(me.first_name || ' ' || me.last_name) as name, 'self' as kind, 0 as prio,
+      null::text as tok
+    from me
+    union all
+    select btrim(lm.first_name || ' ' || lm.last_name), 'supervisor', 1, null
     from me join public.workers lm
       on lm.organisation_id = me.organisation_id and lm.id = me.line_manager_worker_id
-    union
-    select btrim(p.full_name), 'supervisor'
+    union all
+    select btrim(p.full_name), 'supervisor', 1, null
     from me
     join public.memberships m
       on m.organisation_id = me.organisation_id and m.id = me.line_manager_membership_id
     join public.profiles p on p.user_id = m.user_id
     where nullif(btrim(p.full_name), '') is not null
-    union
-    select btrim(w.first_name || ' ' || w.last_name), 'worker'
+    union all
+    select btrim(w.first_name || ' ' || w.last_name), 'worker', 2, n
     from public.workers w
+    cross join lateral private.worker_lira_name_words(w.first_name || ' ' || w.last_name) n
     where w.organisation_id = p_organisation_id
       and w.id is distinct from p_worker_id
-      and (lower(w.first_name) in (select tok from t) or lower(w.last_name) in (select tok from t))
-    union
-    select btrim(p.full_name), 'manager'
+      and (n in (select tok from t) or n || 's' in (select tok from t))
+    union all
+    select btrim(p.full_name), 'manager', 2, n
     from public.memberships m
     join public.profiles p on p.user_id = m.user_id
+    cross join lateral private.worker_lira_name_words(p.full_name) n
     where m.organisation_id = p_organisation_id
       and m.role <> 'worker'
       and nullif(btrim(p.full_name), '') is not null
-      and exists (
-        select 1 from regexp_split_to_table(lower(p.full_name), '\s+') n
-        where n in (select tok from t)
-      )
+      and (n in (select tok from t) or n || 's' in (select tok from t))
+  ),
+  ranked as (
+    select c.name, c.kind, c.prio,
+      row_number() over (partition by c.tok order by c.prio, c.name) as rn
+    from cand c
+    where nullif(c.name, '') is not null
+  ),
+  best as (
+    select r.name, r.kind, min(r.prio) as prio, min(r.rn) as rn
+    from ranked r
+    group by r.name, r.kind
   )
+  select b.name, b.kind, (select count(*) from best) > 200
+  from best b
+  order by b.prio, b.rn, b.name
   limit 200
 $$;
 
@@ -827,7 +890,7 @@ revoke all on function private.worker_lira_names_in(uuid, uuid, text[]) from pub
 grant execute on function private.worker_lira_names_in(uuid, uuid, text[]) to service_role;
 
 create function public.worker_lira_names_in(p_organisation_id uuid, p_worker_id uuid, p_texts text[])
-returns table (name text, kind text)
+returns table (name text, kind text, truncated boolean)
 language sql
 stable
 security invoker

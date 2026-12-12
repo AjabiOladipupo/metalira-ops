@@ -3,8 +3,8 @@ import { Suspense } from "react";
 
 import { formatDate, lagosToday } from "@/lib/dates";
 import { workerMessages } from "@/lib/messages/worker";
-import { workerLiraMessages } from "@/lib/messages/worker-lira";
-import { loadWorkerLiraStatus } from "@/server/lira/worker/status";
+import { WORKER_LIRA_NOTICE, workerLiraMessages } from "@/lib/messages/worker-lira";
+import { loadWorkerLiraOwnState } from "@/server/lira/worker/status";
 
 import { WorkerTopBar } from "../../../_components/worker-top-bar";
 import { WorkerLiraSettings } from "../../../_components/lira/worker-lira-settings";
@@ -14,8 +14,8 @@ export const metadata: Metadata = { title: "Lira" };
 const day = (at: string | null) => (at ? formatDate(lagosToday(new Date(at))) : null);
 
 async function LiraChoices() {
-  const status = await loadWorkerLiraStatus().catch(() => null);
-  if (!status) {
+  const own = await loadWorkerLiraOwnState().catch(() => null);
+  if (!own) {
     return (
       <p
         className="m-0 rounded-xl bg-surface px-4 py-3 text-[15px]"
@@ -25,20 +25,22 @@ async function LiraChoices() {
       </p>
     );
   }
+  const current = own.noticeVersion === WORKER_LIRA_NOTICE.version;
   return (
     <WorkerLiraSettings
-      readOn={status.entry === "notice" ? null : day(status.state.noticeReadAt)}
-      switchedOff={status.state.switchedOff}
-      usedToday={status.state.usedToday}
-      usedMonth={status.state.usedMonth}
+      available={own.availableHere}
+      readOn={current ? day(own.noticeReadAt) : null}
+      switchedOff={own.switchedOff}
+      usedToday={own.usedToday}
+      usedMonth={own.usedMonth}
     />
   );
 }
 
 /**
  * Me -> Lira (slice 9.6): the worker Lira notice, the date the worker read it, and their own
- * switch. Shown only while worker Lira is available to the company (the shipping gate, the owner's
- * switch and the plan); otherwise it says so.
+ * switch. Review L6: the worker can always switch it off for themselves, even before worker Lira is
+ * available to the company; the notice and switching on wait until it is.
  */
 export default function WorkerLiraPage() {
   return (

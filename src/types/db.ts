@@ -7971,7 +7971,7 @@ isOneToOne: false
                            },
 "worker_lira_names_in":
 { Args: { "p_organisation_id": string,"p_texts": (string)[],"p_worker_id": string }; Returns: {
-              "kind": string,"name": string
+              "kind": string,"name": string,"truncated": boolean
             }[]
                            },
 "worker_lira_state":

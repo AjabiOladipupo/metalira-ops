@@ -72,6 +72,8 @@ export const workerLiraMessages = {
     hours: "Your days this pay period",
     shifts: "Your next shifts",
   },
+  notYet:
+    "Lira isn't on for your company yet. You can switch it off now, so it stays off for you when it comes.",
 } as const;
 
 export type WorkerLiraTopic = keyof typeof workerLiraMessages.examples;
