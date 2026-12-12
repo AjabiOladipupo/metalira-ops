@@ -147,6 +147,104 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"bank_verification_decisions": {
+                  Row: {
+                    "created_at": string,"decided_by": string | null,"decision": string,"hold_ends_at": string | null,"id": string,"note": string | null,"notified_at": string | null,"organisation_id": string,"reminded_at": string | null,"verification_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"decided_by"?: string | null,"decision": string,"hold_ends_at"?: string | null,"id"?: string,"note"?: string | null,"notified_at"?: string | null,"organisation_id": string,"reminded_at"?: string | null,"verification_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"decided_by"?: string | null,"decision"?: string,"hold_ends_at"?: string | null,"id"?: string,"note"?: string | null,"notified_at"?: string | null,"organisation_id"?: string,"reminded_at"?: string | null,"verification_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "bank_verification_decisions_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "bank_verification_decisions_verification_fkey"
+      columns: ["organisation_id","verification_id"]
+isOneToOne: false
+      referencedRelation: "bank_verifications"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
+                },"bank_verification_files": {
+                  Row: {
+                    "created_at": string,"document_kind": string,"file_ext": string,"file_name": string,"id": string,"mime_type": string,"organisation_id": string,"sha256": string,"size_bytes": number,"storage_path": string,"uploaded_by": string,"verification_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"document_kind": string,"file_ext": string,"file_name": string,"id": string,"mime_type": string,"organisation_id": string,"sha256": string,"size_bytes": number,"storage_path": string,"uploaded_by": string,"verification_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"document_kind"?: string,"file_ext"?: string,"file_name"?: string,"id"?: string,"mime_type"?: string,"organisation_id"?: string,"sha256"?: string,"size_bytes"?: number,"storage_path"?: string,"uploaded_by"?: string,"verification_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "bank_verification_files_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "bank_verification_files_verification_fkey"
+      columns: ["organisation_id","verification_id"]
+isOneToOne: false
+      referencedRelation: "bank_verifications"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
+                },"bank_verification_uploads": {
+                  Row: {
+                    "created_at": string,"file_ext": string,"id": string,"organisation_id": string,"storage_path": string,"uploaded_by": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"file_ext": string,"id"?: string,"organisation_id": string,"storage_path": string,"uploaded_by": string
+                  }
+                  Update: {
+                    "created_at"?: string,"file_ext"?: string,"id"?: string,"organisation_id"?: string,"storage_path"?: string,"uploaded_by"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "bank_verification_uploads_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"bank_verifications": {
+                  Row: {
+                    "account_id": string,"account_last4": string,"account_name": string,"bank_name": string,"business_type": string,"company_legal_name": string | null,"company_match": string | null,"company_trading_name": string | null,"compared_account_name": string,"created_at": string,"document_company_match": string | null,"document_match": string,"document_name": string,"id": string,"lookup_account_name": string | null,"lookup_source": string | null,"lookup_status": string,"note": string | null,"organisation_id": string,"submitted_by": string,"version": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "account_id": string,"account_last4": string,"account_name": string,"bank_name": string,"business_type": string,"company_legal_name"?: string | null,"company_match"?: string | null,"company_trading_name"?: string | null,"compared_account_name": string,"created_at"?: string,"document_company_match"?: string | null,"document_match": string,"document_name": string,"id"?: string,"lookup_account_name"?: string | null,"lookup_source"?: string | null,"lookup_status": string,"note"?: string | null,"organisation_id": string,"submitted_by": string,"version": number
+                  }
+                  Update: {
+                    "account_id"?: string,"account_last4"?: string,"account_name"?: string,"bank_name"?: string,"business_type"?: string,"company_legal_name"?: string | null,"company_match"?: string | null,"company_trading_name"?: string | null,"compared_account_name"?: string,"created_at"?: string,"document_company_match"?: string | null,"document_match"?: string,"document_name"?: string,"id"?: string,"lookup_account_name"?: string | null,"lookup_source"?: string | null,"lookup_status"?: string,"note"?: string | null,"organisation_id"?: string,"submitted_by"?: string,"version"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "bank_verifications_account_fkey"
+      columns: ["organisation_id","account_id"]
+isOneToOne: false
+      referencedRelation: "organisation_bank_accounts"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "bank_verifications_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"billing_sequences": {
                   Row: {
                     "created_at": string,"id": string,"kind": string,"next_value": number,"organisation_id": string,"updated_at": string
@@ -5993,6 +6091,29 @@ isOneToOne: false
 "auto_match_payout_debits":
 { Args: { "p_import_id": string,"p_organisation_id": string }; Returns: Json
                            },
+"bank_verification_as_of":
+{ Args: { "p_account_id": string,"p_at": string,"p_organisation_id": string }; Returns: {
+              "business_type": string,"document_match": string,"lookup_source": string,"lookup_status": string,"verification_id": string,"verified_at": string
+            }[]
+                           },
+"bank_verification_cancel_token_lookup":
+{ Args: { "p_token_id": string }; Returns: {
+              "account_last4": string,"bank_name": string,"decision_id": string,"expires_at": string,"hold_ends_at": string,"on_hold": boolean,"organisation_name": string,"token_hash": string,"used_at": string
+            }[]
+                           },
+"bank_verification_solo_notices_due":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "account_last4": string,"bank_name": string,"decided_by": string,"decision_id": string,"hold_ends_at": string,"organisation_id": string,"organisation_name": string,"verification_id": string
+            }[]
+                           },
+"bank_verification_solo_reminders_due":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "account_last4": string,"bank_name": string,"decision_id": string,"hold_ends_at": string,"organisation_id": string,"organisation_name": string,"verification_id": string
+            }[]
+                           },
+"bank_verification_solo_status":
+{ Args: { "p_organisation_id": string }; Returns: string
+                           },
 "begin_bank_account_lookup":
 { Args: { "p_bank_account_digest": string,"p_bank_account_last4": string,"p_bank_code": string,"p_client_ip"?: string,"p_organisation_id": string,"p_purpose": Database["public"]['Enums']["bank_lookup_purpose"],"p_user_id": string,"p_worker_id": string }; Returns: string
                            },
@@ -6052,6 +6173,9 @@ isOneToOne: false
                            },
 "bulk_set_line_manager":
 { Args: { "p_line_manager_membership_id"?: string,"p_line_manager_worker_id"?: string,"p_organisation_id": string,"p_worker_ids": (string)[] }; Returns: Json
+                           },
+"cancel_bank_verification_by_token":
+{ Args: { "p_token_hash": string,"p_token_id": string }; Returns: string
                            },
 "cancel_import_batch":
 { Args: { "p_batch_id": string,"p_organisation_id": string }; Returns: undefined
@@ -6246,6 +6370,25 @@ isOneToOne: false
 "complete_company_setup":
 { Args: { "p_organisation_id": string }; Returns: string
                            },
+"confirm_bank_verification_solo":
+{ Args: { "p_note"?: string,"p_organisation_id": string,"p_verification_id": string }; Returns: {
+              "created_at": string,
+"decided_by": string | null,
+"decision": string,
+"hold_ends_at": string | null,
+"id": string,
+"note": string | null,
+"notified_at": string | null,
+"organisation_id": string,
+"reminded_at": string | null,
+"verification_id": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "bank_verification_decisions"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "confirm_billing_accountant":
 { Args: { "p_note": string,"p_organisation_id": string }; Returns: undefined
                            },
@@ -6389,6 +6532,25 @@ isOneToOne: false
 "data_export_worker_withheld":
 { Args: { "p_export_id": string }; Returns: string[]
                            },
+"decide_bank_verification":
+{ Args: { "p_decision": string,"p_note"?: string,"p_organisation_id": string,"p_verification_id": string }; Returns: {
+              "created_at": string,
+"decided_by": string | null,
+"decision": string,
+"hold_ends_at": string | null,
+"id": string,
+"note": string | null,
+"notified_at": string | null,
+"organisation_id": string,
+"reminded_at": string | null,
+"verification_id": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "bank_verification_decisions"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "decide_leave_hr":
 { Args: { "p_certificate_seen"?: boolean,"p_decision": string,"p_dry_run"?: boolean,"p_note"?: string,"p_organisation_id": string,"p_request_id": string }; Returns: Json
                            },
@@ -6493,6 +6655,9 @@ isOneToOne: false
                            },
 "invoice_vat_rate_on":
 { Args: { "p_on": string,"p_organisation_id": string }; Returns: number
+                           },
+"issue_bank_verification_cancel_token":
+{ Args: { "p_decision_id": string,"p_token_hash": string,"p_token_id": string,"p_user_id": string }; Returns: string
                            },
 "issue_project_review_link":
 { Args: { "p_link_id": string,"p_organisation_id": string,"p_review_id": string,"p_token_hash": string }; Returns: Json
@@ -6658,6 +6823,12 @@ isOneToOne: false
 "manager_clock_link_state":
 { Args: { "p_organisation_id": string,"p_worker_id": string }; Returns: Json
                            },
+"mark_bank_verification_solo_notified":
+{ Args: { "p_decision_id": string }; Returns: boolean
+                           },
+"mark_bank_verification_solo_reminded":
+{ Args: { "p_decision_id": string }; Returns: boolean
+                           },
 "mark_company_bank_approver_departure_notified":
 { Args: { "p_id": string }; Returns: undefined
                            },
@@ -6821,6 +6992,9 @@ isOneToOne: false
 { Args: { "p_organisation_id": string }; Returns: {
               "account_name": string,"bank_account_last4": string,"bank_name": string,"id": string,"in_force_from": string
             }[]
+                           },
+"orphan_bank_verification_objects":
+{ Args: { "p_limit"?: number,"p_older_than_minutes"?: number }; Returns: string[]
                            },
 "orphan_certificate_objects":
 { Args: { "p_limit"?: number,"p_older_than_minutes"?: number }; Returns: string[]
@@ -7014,6 +7188,9 @@ isOneToOne: false
 "project_work_summary":
 { Args: { "p_organisation_id": string,"p_project_id": string }; Returns: Json
                            },
+"prune_bank_verification_uploads":
+{ Args: { "p_older_than_minutes"?: number }; Returns: number
+                           },
 "prune_cost_evidence_uploads":
 { Args: { "p_older_than_minutes"?: number }; Returns: number
                            },
@@ -7047,6 +7224,9 @@ isOneToOne: false
                            },
 "record_app_notice_reading":
 { Args: { "p_notice_version": string,"p_organisation_id": string }; Returns: string
+                           },
+"record_bank_verification":
+{ Args: { "p_account_id": string,"p_actor": string,"p_business_type": string,"p_company_match": string,"p_document_company_match": string,"p_document_match": string,"p_document_name": string,"p_files": Json,"p_lookup_account_name": string,"p_lookup_source": string,"p_lookup_status": string,"p_note": string,"p_organisation_id": string }; Returns: string
                            },
 "record_certificate_file":
 { Args: { "p_actor": string,"p_file_ext": string,"p_file_id": string,"p_file_name": string,"p_organisation_id": string,"p_sha256": string,"p_size_bytes": number,"p_worker_id": string }; Returns: string
@@ -7524,6 +7704,9 @@ isOneToOne: false
 "spread_wht_credit_note":
 { Args: { "p_id": string,"p_organisation_id": string }; Returns: number
                            },
+"start_bank_verification_upload":
+{ Args: { "p_file_ext": string,"p_organisation_id": string }; Returns: Json
+                           },
 "start_cost_evidence_upload":
 { Args: { "p_file_ext": string,"p_organisation_id": string }; Returns: Json
                            },
@@ -7664,6 +7847,25 @@ isOneToOne: false
 "void_wht_credit_note":
 { Args: { "p_id": string,"p_organisation_id": string,"p_reason": string }; Returns: string
                            },
+"withdraw_bank_verification":
+{ Args: { "p_organisation_id": string,"p_verification_id": string }; Returns: {
+              "created_at": string,
+"decided_by": string | null,
+"decision": string,
+"hold_ends_at": string | null,
+"id": string,
+"note": string | null,
+"notified_at": string | null,
+"organisation_id": string,
+"reminded_at": string | null,
+"verification_id": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "bank_verification_decisions"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "withdraw_org_bank_account":
 { Args: { "p_id": string,"p_organisation_id": string }; Returns: string
                            },
