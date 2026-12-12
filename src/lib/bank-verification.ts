@@ -297,8 +297,6 @@ export const SOLO_BLOCKER_LABEL: Record<string, string> = {
     "Your password was reset, or an emailed sign-in link was used, in the last 14 days, so a second person must approve.",
   cancelled_by_link:
     "A change was cancelled from an emailed link in the last 30 days, so a second person must approve.",
-  held_account:
-    "This account's own change was confirmed alone or held for someone new, so a second person must verify it.",
 };
 
 // ---------------------------------------------------------------------------

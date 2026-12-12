@@ -884,9 +884,9 @@ describe("the solo path (FP.3's rules)", () => {
     ).rejects.toMatchObject({ code: "MLBV1" });
   });
 
-  it("an account changed alone (FP.3) can't be verified alone (review fix M3)", async () => {
-    const s = await soloCompany("m3");
-    const changed = await addAccount(s.owner.orgId, s.owner.client, "4444");
+  /** The owner changes the company account alone (FP.3), then sends that account's documents. */
+  async function soloChangedAccount(s: { owner: TenantUser }, last4: string) {
+    const changed = await addAccount(s.owner.orgId, s.owner.client, last4);
     expect(changed.status).toBe("pending");
     const solo = await s.owner.client.rpc("confirm_solo_org_bank_account", {
       p_organisation_id: s.owner.orgId,
@@ -894,15 +894,121 @@ describe("the solo path (FP.3's rules)", () => {
     });
     expect(solo.error).toBeNull();
     expect(solo.data![0]).toMatchObject({ status: "approved" });
+    const { rows } = await db.query<{ solo_change: boolean }>(
+      "select solo_change from public.organisation_bank_accounts where id = $1",
+      [changed.id],
+    );
+    expect(rows[0]!.solo_change).toBe(true);
     const sent = await submit({ orgId: s.owner.orgId, accountId: changed.id, actor: s.owner });
     expect(sent.error).toBeNull();
-    const refused = await confirm(s.owner, sent.data!);
-    expect(refused.error?.code).toBe("MLBVA");
-    expect(refused.error?.message).toContain("held_account");
-    // The first account, added during setup, still may be verified alone.
-    const first = await submit({ orgId: s.owner.orgId, accountId: s.accountId, actor: s.owner });
-    expect(first.error).toBeNull();
-    expect((await confirm(s.owner, first.data!)).error).toBeNull();
+    return { accountId: changed.id, verificationId: sent.data! };
+  }
+
+  it("an account changed alone (FP.3) may be verified alone, on the hold with its cancel link (owner, 12 Dec 2026, supersedes M3)", async () => {
+    const s = await soloCompany("m3");
+    const { verificationId } = await soloChangedAccount(s, "4444");
+    const done = await confirm(s.owner, verificationId);
+    expect(done.error).toBeNull();
+    expect(done.data).toMatchObject({ decision: "solo_approved", decided_by: s.owner.id });
+    // The 7-day hold still applies: not verified yet.
+    const holdDays =
+      (new Date(done.data!.hold_ends_at!).getTime() - new Date(done.data!.created_at).getTime()) /
+      86_400_000;
+    expect(holdDays).toBeGreaterThan(6.99);
+    expect(holdDays).toBeLessThan(7.01);
+    expect(await sqlStatus(verificationId)).toBe("on_hold");
+    expect(await tsStatus(verificationId)).toBe("on_hold");
+    // The email with the cancel link is still due, and the link still cancels it.
+    const due = await admin.rpc("bank_verification_solo_notices_due");
+    expect((due.data ?? []).some((r) => r.decision_id === done.data!.id)).toBe(true);
+    const secret = randomBytes(32).toString("base64url");
+    const hash = `\\x${createHash("sha256").update(secret).digest("hex")}`;
+    const issued = await admin.rpc("issue_bank_verification_cancel_token", {
+      p_decision_id: done.data!.id,
+      p_user_id: s.owner.id,
+      p_token_id: randomUUID(),
+      p_token_hash: hash,
+    });
+    expect(issued.error).toBeNull();
+    const used = await admin.rpc("cancel_bank_verification_by_token", {
+      p_token_id: issued.data!,
+      p_token_hash: hash,
+    });
+    expect(used.error).toBeNull();
+    expect(await sqlStatus(verificationId)).toBe("cancelled");
+    expect(await blocker(s.owner.orgId, s.owner.id)).toBe("cancelled_by_link");
+  });
+
+  it("on a solo-changed account every other closure still refuses (MLBVA, MLBVB)", async () => {
+    const refusedWith = async (owner: TenantUser, id: string, reason: string) => {
+      const result = await confirm(owner, id);
+      expect(result.error?.code).toBe("MLBVA");
+      expect(result.error?.message).toContain(`(${reason})`);
+    };
+
+    // One company: too new, an email change, a recent recovery, a used cancel link.
+    const a = await soloCompany("m3-closures");
+    const va = await soloChangedAccount(a, "5555");
+    await joinedDaysAgo(a.owner.orgId, 3);
+    await refusedWith(a.owner, va.verificationId, "too_new");
+    await joinedDaysAgo(a.owner.orgId, 8);
+    await db.query("update auth.users set email_change_sent_at = now() where id = $1", [a.owner.id]);
+    await refusedWith(a.owner, va.verificationId, "email_changed");
+    await db.query("update auth.users set email_change_sent_at = null where id = $1", [a.owner.id]);
+    await db.query(
+      `update auth.users set raw_app_meta_data = raw_app_meta_data
+         || jsonb_build_object('password_set_at', to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))
+       where id = $1`,
+      [a.owner.id],
+    );
+    await refusedWith(a.owner, va.verificationId, "recent_recovery");
+    await passwordChosenLongAgo(a.owner.id);
+    // With every closure cleared, the fresh password is still required (MLBVB).
+    const { data: session } = await a.owner.client.auth.getSession();
+    const sid = JSON.parse(
+      Buffer.from(session.session!.access_token.split(".")[1]!, "base64url").toString("utf8"),
+    ).session_id as string;
+    const { rows: was } = await db.query<{ created_at: Date }>(
+      "select created_at from auth.sessions where id = $1",
+      [sid],
+    );
+    await db.query(
+      "update auth.sessions set created_at = now() - interval '10 minutes' where id = $1",
+      [sid],
+    );
+    expect((await confirm(a.owner, va.verificationId)).error?.code).toBe("MLBVB");
+    await db.query("update auth.sessions set created_at = $2 where id = $1", [
+      sid,
+      was[0]!.created_at,
+    ]);
+    await db.query(
+      `insert into private.solo_bank_cancel_tokens (id, organisation_id, account_id, user_id, token_hash, expires_at, used_at)
+       values (gen_random_uuid(), $1, $2, $3, decode(repeat('cd', 32), 'hex'), now() + interval '1 day', now())`,
+      [a.owner.orgId, va.accountId, a.owner.id],
+    );
+    await refusedWith(a.owner, va.verificationId, "cancelled_by_link");
+    expect(await sqlStatus(va.verificationId)).toBe("pending");
+
+    // Another company: someone else could approve, then an approver left in the last 30 days.
+    const b = await soloCompany("m3-approvers");
+    const vb = await soloChangedAccount(b, "6666");
+    const ops = await createTestUser("bvs-m3-ops", "Ops person");
+    expect(
+      (
+        await insertMembership(admin, {
+          organisation_id: b.owner.orgId,
+          user_id: ops.id,
+          role: "ops_manager",
+        })
+      ).error,
+    ).toBeNull();
+    await refusedWith(b.owner, vb.verificationId, "other_approver");
+    await db.query("delete from public.memberships where organisation_id = $1 and user_id = $2", [
+      b.owner.orgId,
+      ops.id,
+    ]);
+    await refusedWith(b.owner, vb.verificationId, "approver_left");
+    expect(await sqlStatus(vb.verificationId)).toBe("pending");
   });
 
   it("a cancel link of a verification is never read or used by FP.3's own functions (review fix L4)", async () => {

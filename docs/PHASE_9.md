@@ -1035,6 +1035,14 @@ provider.
   or `new_approver_hold`) can't be verified alone: confirm refuses with MLBVA `held_account`. **Claude default under
   the owner's delegation, 12 Dec 2026, flagged for the owner:** such an account needs a second person. Tested through
   the whole chain (FP.3 solo change, then the verification).
+  **Owner decision (12 Dec 2026), supersedes default M3:** "Should a bank account changed by the owner alone always
+  need a second person to verify it?" "No, straight approval." Slice 9.5b (branch `slice/9-5b-solo-verification`,
+  migration `20261212190000_solo_verification_held_account.sql`) restates `private.confirm_bank_verification_solo`
+  from this migration with only the `held_account` check removed, so the solo path may verify an account row whose
+  change was solo or held (`solo_change` or `new_approver_hold`). Everything else stays: the ordered blocker list,
+  the fresh password, the 7-day hold, the cancel link, the reminder, the 30-day closures, the new-joiner hold, M2's
+  departures, the two-person rule wherever someone else could approve, and the invoice wording. RLS tests: a
+  solo-changed account verified alone goes on the 7-day hold with its cancel link; every other closure still refuses.
 - **M4 rule 10's 7-day new-joiner hold.** A two-person approval is held when the sender joined the company, or the
   approver joined or became an approver (approver_since for owner, super admin and Finance; an ops manager pack
   gained, from the event table), less than 7 days ago (`private.bank_verification_new_member`). It reuses the solo
