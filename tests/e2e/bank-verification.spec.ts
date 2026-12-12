@@ -102,10 +102,12 @@ test("an admin sends the documents and an ops manager approves them", async ({ b
     .getByLabel("Documents", { exact: true })
     .setInputFiles({ name: "cac.pdf", mimeType: "application/pdf", buffer: PDF });
   await form.getByRole("button", { name: "Send for checking" }).click();
-  await expect(page.getByTestId("verification-sent")).toContainText("Sent.", NAV);
-  await page.reload();
+  // The send form can go once the card is listed, so check the stored outcome after a reload.
   const card = page.getByTestId("verification").first();
-  await expect(card).toContainText("Waiting for a second person", NAV);
+  await expect(async () => {
+    await page.reload();
+    await expect(card).toContainText("Waiting for a second person", { timeout: 2_000 });
+  }).toPass(NAV);
   await expect(card.getByRole("button", { name: "Approve" })).toHaveCount(0);
   await expectNoHorizontalScroll(page);
 

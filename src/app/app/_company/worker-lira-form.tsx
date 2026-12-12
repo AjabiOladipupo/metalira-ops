@@ -120,7 +120,9 @@ export function WorkerLiraForm({
             {pending ? "Saving…" : on ? "Turn off" : "Turn on"}
           </Button>
         ) : (
-          <span className="text-sm text-fg-muted">Only an owner can change this.</span>
+          <span className="text-sm text-fg-muted">
+            Only an owner can turn Lira for workers on or off.
+          </span>
         )}
       </div>
 
