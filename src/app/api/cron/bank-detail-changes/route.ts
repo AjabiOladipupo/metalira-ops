@@ -1,3 +1,4 @@
+import { sendVerificationSoloNotices } from "@/server/billing/bank-verification-notices";
 import { runCompanyBankJob } from "@/server/billing/company-bank-notices";
 import { sendRoleGrantNotices } from "@/server/identity/owner-notices";
 import { runBankChangeJob } from "@/server/people/bank-change-notices";
@@ -10,7 +11,8 @@ import { isCronRequest } from "@/server/people/imports/sweep";
 // `Authorization: Bearer <CRON_SECRET>`; without a configured secret, or with the wrong one,
 // every request gets an empty 404. It also closes self-onboarding submissions nobody decided
 // within 14 days and clears their personal data (slice U.4, security review L4), and sends the
-// owners' emails about sensitive grants the actions didn't get to (CR.2 review M1).
+// owners' emails about sensitive grants the actions didn't get to (CR.2 review M1), and the
+// cancel-link emails and reminders of bank account verifications confirmed alone (slice 9.5).
 
 function notFound() {
   return new Response(null, { status: 404 });
@@ -20,11 +22,19 @@ export async function GET(request: Request) {
   if (!isCronRequest(request.headers.get("authorization"))) {
     return notFound();
   }
-  const [workers, companyBank, onboardingExpired, roleGrantNotices] = await Promise.all([
-    runBankChangeJob(),
-    runCompanyBankJob(),
-    expireOnboardingSubmissions(),
-    sendRoleGrantNotices(null),
-  ]);
-  return Response.json({ ...workers, companyBank, onboardingExpired, roleGrantNotices });
+  const [workers, companyBank, onboardingExpired, roleGrantNotices, verificationSolo] =
+    await Promise.all([
+      runBankChangeJob(),
+      runCompanyBankJob(),
+      expireOnboardingSubmissions(),
+      sendRoleGrantNotices(null),
+      sendVerificationSoloNotices(),
+    ]);
+  return Response.json({
+    ...workers,
+    companyBank,
+    onboardingExpired,
+    roleGrantNotices,
+    verificationSolo,
+  });
 }

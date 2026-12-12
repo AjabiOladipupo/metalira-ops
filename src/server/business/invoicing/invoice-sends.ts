@@ -303,6 +303,7 @@ export async function sendInvoiceNow(
         accountName: bank.accountName,
         accountNumber: bank.accountNumber(),
       },
+      bankTrust: bank.trust,
     });
     const amount = money(invoice.totalKobo);
     message = {
@@ -328,6 +329,9 @@ export async function sendInvoiceNow(
         bankName: view.bankName,
         accountName: view.accountName,
         accountNumber: view.accountNumber,
+        // Slice 9.5: the PDF's own line about the account, or the account withheld.
+        bankTrustLine: view.bankTrustLine,
+        bankWithheld: view.bankWithheld,
       }),
       attachments: [
         { filename: invoiceFileName(plan.number), content: pdf, contentType: "application/pdf" },

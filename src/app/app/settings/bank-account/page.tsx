@@ -28,6 +28,9 @@ import {
   type CompanyBankViewer,
 } from "@/server/billing/company-bank";
 import { sendCompanyBankNotices } from "@/server/billing/company-bank-notices";
+import { loadVerifications } from "@/server/billing/bank-verification";
+import { VERIFICATION_STATUS_LABEL } from "@/lib/bank-verification";
+import Link from "next/link";
 import { countRecentUnpaidInvoices, loadSoloStatus } from "@/server/billing/solo-bank-change";
 import { getActiveCompany } from "@/server/identity/company-data";
 import { getPageSession } from "@/server/identity/session";
@@ -310,6 +313,10 @@ async function CompanyBankPage({ searchParams }: { searchParams: Promise<{ from?
         })()
       : false;
   const earlier = detail.history.filter((a) => a.id !== current?.id && a.id !== open?.id);
+  // Slice 9.5: the account in use's verification, for the line and link above it.
+  const verification = current
+    ? ((await loadVerifications(supabase, organisationId, now)).get(current.id) ?? null)
+    : null;
 
   return (
     <>
@@ -339,6 +346,19 @@ async function CompanyBankPage({ searchParams }: { searchParams: Promise<{ from?
         days, with the same link to every owner, when the person who asked or approved joined less
         than 7 days before.
       </p>
+
+      {current ? (
+        <p className="m-0 text-sm" data-testid="company-bank-verification">
+          <span className="text-fg-muted">Verification: </span>
+          {VERIFICATION_STATUS_LABEL[verification?.latest?.status ?? "none"]}.{" "}
+          <Link
+            href="/app/settings/bank-account/verification"
+            className="underline underline-offset-4"
+          >
+            {verification?.latest?.status === "verified" ? "See it" : "Verify the account"}
+          </Link>
+        </p>
+      ) : null}
 
       <Section id="in-use" title="In use">
         {current ? (

@@ -15,7 +15,9 @@ import { registerPdfFonts } from "@/server/pdf/fonts";
  * legal name, RC, TIN, address), "Invoice INV-0412 · 31 Oct 2026", "Due 30 Nov 2026", Bill to,
  * Work, the lines with their source, Subtotal, VAT and Total due, the VAT wording, the WHT note or
  * the VAT-withholding breakdown, and "Pay by bank transfer" with the company's full account
- * number and "Use INV-0412 as the transfer narration". Words and figures come from
+ * number and "Use INV-0412 as the transfer narration", with the line on what was checked about the
+ * account under it (slice 9.5; the account left out once verification is required and it isn't
+ * verified). Words and figures come from
  * src/lib/billing/invoice-document.ts. No illustration (DESIGN_SYSTEM "Illustrations").
  *
  * An SVG logo is left out (as on payslips): the name stands alone. Long client and company names
@@ -218,9 +220,15 @@ export function InvoiceDocument({
           <View style={s.pay}>
             <View style={s.payCol}>
               <Text style={s.label}>Pay by bank transfer</Text>
-              <Text style={s.strong}>{view.bankName}</Text>
-              <Text style={s.account}>{view.accountNumber}</Text>
-              <Text style={s.muted}>{view.accountName}</Text>
+              {view.bankWithheld ? (
+                <Text style={s.strong}>{view.bankTrustLine}</Text>
+              ) : (
+                <>
+                  <Text style={s.strong}>{view.bankName}</Text>
+                  <Text style={s.account}>{view.accountNumber}</Text>
+                  <Text style={s.muted}>{view.accountName}</Text>
+                </>
+              )}
             </View>
             <View style={s.payCol}>
               <Text style={s.label}>Narration</Text>
@@ -228,6 +236,10 @@ export function InvoiceDocument({
               <Text style={s.muted}>{view.dueLine}</Text>
             </View>
           </View>
+          {/* Slice 9.5: what was checked about the account. */}
+          {view.bankWithheld ? null : (
+            <Text style={[s.small, { marginTop: 6 }]}>{view.bankTrustLine}</Text>
+          )}
         </View>
 
         <View style={s.footer} fixed>

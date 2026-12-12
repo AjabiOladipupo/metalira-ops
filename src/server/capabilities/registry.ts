@@ -22,6 +22,14 @@ import {
   requestCompanyBankSpec,
   withdrawCompanyBankSpec,
 } from "@/server/billing/company-bank";
+import {
+  confirmSoloVerificationSpec,
+  decideVerificationSpec,
+  startVerificationUploadSpec,
+  submitVerificationSpec,
+  verificationFileLinkSpec,
+  withdrawVerificationSpec,
+} from "@/server/billing/bank-verification";
 import { lookupBankAccountSchema } from "@/server/billing/schemas";
 import { confirmSoloCompanyBankSpec } from "@/server/billing/solo-bank-change";
 import { loadStatementSummary } from "@/server/business/collections/statements-data";
@@ -977,6 +985,8 @@ const CERTIFICATE_FILE =
   "Certificate numbers and files never reach the agent: they are added and opened on screen only.";
 const CERTIFICATE_CHECK =
   "Checking a worker's own upload means looking at the file, which never reaches the agent: confirm and reject stay on the person page (owner, 4 Dec 2026).";
+const BANK_VERIFICATION =
+  "Bank account verification is a person's on screen (slice 9.5): one sends the documents, another checks and approves them; Lira never sees identity or company documents (docs/LIRA.md safety rules).";
 const SOLO_BANK =
   "Changes the company bank account without a second approver (FP.3): kept to the owner, after signing in again. The agent may only say a change is on hold and link to Settings.";
 const LOOKUP =
@@ -2311,6 +2321,89 @@ export const CAPABILITIES: readonly Capability[] = [
     agentNote: LOOKUP,
   },
 
+  // Slice 9.5: verifying the company's bank account. On screen only (the database refuses the
+  // Lira channel, MLBV5): documents are a person's to send and another person's to check.
+  {
+    name: "bank_verification.start_upload",
+    description: "Starts the upload of one document to verify the company's bank account.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(startVerificationUploadSpec),
+    changes: "one",
+    action: at("billing/bank-verification-actions", "startVerificationUploadAction"),
+    agent: false,
+    agentNote: BANK_VERIFICATION,
+  },
+  {
+    name: "bank_verification.submit",
+    description:
+      "Sends the business's documents to verify the company's bank account; the bank's name for the account is checked and compared.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(submitVerificationSpec),
+    changes: "one",
+    action: at("billing/bank-verification-actions", "submitVerificationAction"),
+    agent: false,
+    agentNote: BANK_VERIFICATION,
+  },
+  {
+    name: "bank_verification.decide",
+    description:
+      "Approves or rejects the documents someone else sent to verify the company's bank account.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(decideVerificationSpec),
+    changes: "one",
+    action: at("billing/bank-verification-actions", "decideVerificationAction"),
+    agent: false,
+    agentNote: SECOND_APPROVER,
+  },
+  {
+    name: "bank_verification.withdraw",
+    description: "Withdraws one's own bank account documents while they wait.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(withdrawVerificationSpec),
+    changes: "one",
+    action: at("billing/bank-verification-actions", "withdrawVerificationAction"),
+    agent: false,
+    agentNote: BANK_VERIFICATION,
+  },
+  {
+    name: "bank_verification.confirm_solo",
+    description:
+      "The company's only possible approver confirms their own documents alone after signing in again; 7-day hold and a cancel link by email.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(confirmSoloVerificationSpec),
+    changes: "one",
+    action: at("billing/bank-verification-actions", "confirmSoloVerificationAction"),
+    agent: false,
+    agentNote: SOLO_BANK,
+  },
+  {
+    name: "bank_verification.cancel_solo_link",
+    description: "Cancels a bank account verification confirmed alone, from the emailed link.",
+    kind: "write",
+    audience: "public",
+    roles: [],
+    input: null,
+    changes: "one",
+    action: at("billing/bank-verification-cancel-actions", "cancelBankVerificationAction"),
+    agent: false,
+    agentNote: SOLO_BANK,
+  },
+  {
+    name: "bank_verification.open_document",
+    description: "Opens one bank account verification document, and audits it.",
+    kind: "read",
+    audience: "manager",
+    ...fromSpec(verificationFileLinkSpec),
+    changes: "none",
+    action: at("billing/bank-verification-actions", "openVerificationFileAction"),
+    agent: false,
+    agentNote: BANK_VERIFICATION,
+  },
   // -------------------------------------------------------------------------
   // Bank statement import (business/collections/statement-actions.ts, slice 6.4)
   // -------------------------------------------------------------------------

@@ -5,10 +5,12 @@ import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
+import { bankTrustFor, type BankTrust, type NameResult } from "@/lib/bank-verification";
 import { last4Matches } from "@/lib/company-bank";
 import { invoiceFileName, type InvoiceDocumentInput } from "@/lib/billing/invoice-document";
 import { lagosToday } from "@/lib/dates";
 import { toKobo } from "@/lib/money";
+import { bankVerificationRequiredFrom } from "@/server/billing/bank-verification-config";
 import { companyBankContext } from "@/server/billing/company-bank";
 import { PiiDecryptError, decryptPiiBytes } from "@/server/crypto/pii";
 import { loadLogoPng } from "@/server/pdf/logo";
@@ -273,10 +275,73 @@ export interface HeldBankDetails {
   bankName: string;
   accountName: string;
   last4: string;
+  /**
+   * Slice 9.5: whether the account was verified when the invoice's posting read it, and so what
+   * the PDF, the email and reminders print about it (verified line, the old disclaimer, or the
+   * account withheld once verification is required).
+   */
+  trust: BankTrust;
   /** The account number as text, for the one render or email that needs it. */
   accountNumber: () => string;
   /** Zeroes the decrypted bytes. Call once the PDF or the email is made. */
   release: () => void;
+}
+
+const verificationRow = z.object({
+  verified_at: z.string(),
+  business_type: z.enum(["registered", "unregistered"]),
+  lookup_status: z.string(),
+  lookup_source: z.string().nullable(),
+  document_match: z.enum(["match", "partial", "mismatch"]),
+});
+
+/**
+ * Slice 9.5: the account's verification at the posting moment (`at`), as the invoice prints it.
+ * A read that fails refuses (bank_unreadable), so nothing prints an account as checked, or prints
+ * one that should be withheld, on a guess.
+ */
+export async function loadInvoiceBankTrust(
+  admin: Client,
+  organisationId: string,
+  accountId: string,
+  at: string,
+): Promise<BankTrust> {
+  const { data, error } = await admin.rpc("bank_verification_as_of", {
+    p_organisation_id: organisationId,
+    p_account_id: accountId,
+    p_at: at,
+  });
+  if (error) throw new InvoiceDocumentError("bank_unreadable", BANK_UNREADABLE_MESSAGE);
+  const row = verificationRow.safeParse((data as unknown[] | null)?.[0]);
+  return bankTrustFor({
+    verification: row.success
+      ? {
+          verifiedAt: row.data.verified_at,
+          businessType: row.data.business_type,
+          lookupStatus: row.data.lookup_status,
+          lookupSource: row.data.lookup_source,
+          documentMatch: row.data.document_match satisfies NameResult,
+        }
+      : null,
+    postedOn: lagosToday(new Date(at)),
+    requiredFrom: bankVerificationRequiredFrom(),
+  });
+}
+
+/** Slice 9.5: one invoice's account check, read at its posting moment (reminders). */
+export async function loadInvoiceTrust(
+  admin: Client,
+  organisationId: string,
+  invoice: Pick<PostedInvoice, "id" | "bankAccountId">,
+): Promise<BankTrust> {
+  const at = await admin.rpc("invoice_document_bank_at", {
+    p_organisation_id: organisationId,
+    p_invoice_id: invoice.id,
+  });
+  if (at.error || !at.data) {
+    throw new InvoiceDocumentError("bank_unreadable", BANK_UNREADABLE_MESSAGE);
+  }
+  return loadInvoiceBankTrust(admin, organisationId, invoice.bankAccountId, at.data);
 }
 
 const bankRow = z.object({
@@ -334,11 +399,19 @@ export async function loadInvoiceBank(
     bytes.fill(0);
     throw new InvoiceDocumentError("bank_unreadable", BANK_UNREADABLE_MESSAGE);
   }
+  let trust: BankTrust;
+  try {
+    trust = await loadInvoiceBankTrust(admin, organisationId, row.data.id, at.data);
+  } catch (error) {
+    bytes.fill(0);
+    throw error;
+  }
   let released = false;
   return {
     bankName: row.data.bank_name,
     accountName: row.data.account_name,
     last4: row.data.bank_account_last4,
+    trust,
     accountNumber: () => {
       if (released) throw new Error("The bank details were released.");
       return bytes.toString("utf8");
@@ -426,6 +499,7 @@ export async function makeInvoiceDocument(
           accountName: bank.accountName,
           accountNumber: bank.accountNumber(),
         },
+        bankTrust: bank.trust,
       },
       { logoPng, madeOn: lagosToday() },
     );

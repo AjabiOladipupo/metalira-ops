@@ -11,9 +11,11 @@ import {
   reminderLine,
   reminderPayLine,
   reminderSubject,
+  reminderWithheldPayLine,
   remindersDue,
   type ReminderPolicy,
 } from "@/lib/billing/reminders";
+import { bankTrustLine, type BankTrust } from "@/lib/bank-verification";
 import { invoiceFileName } from "@/lib/billing/invoice-document";
 import { todayIn } from "@/lib/dates";
 import { formatNaira, toKobo, type Kobo } from "@/lib/money";
@@ -27,6 +29,7 @@ import { MutationError, type MutationSpec } from "@/server/identity/mutate";
 import {
   loadInvoiceBank,
   loadInvoicePdfBytes,
+  loadInvoiceTrust,
   makeInvoiceDocument,
   type HeldBankDetails,
 } from "@/server/business/invoicing/invoice-documents";
@@ -558,13 +561,43 @@ async function sendClientReminder(
         return "skipped";
       }
       held.push(bank);
-      const numbers = list.map((i) => i.number);
       const details = {
         bankName: bank.bankName,
         accountName: bank.accountName,
         accountNumber: bank.accountNumber(),
       };
-      accounts.push({ ...details, numbers, payLine: reminderPayLine(details, numbers) });
+      // Slice 9.5: each invoice prints what its own posting saw about the account (verified,
+      // not yet, or withheld once verification is required), so invoices of one account can
+      // differ; they are listed apart when they do.
+      const byTrust = new Map<string, { trust: BankTrust; numbers: string[] }>();
+      for (const item of list) {
+        let trust: BankTrust;
+        try {
+          trust = await loadInvoiceTrust(admin, organisationId, {
+            id: item.invoiceId,
+            bankAccountId: accountId,
+          });
+        } catch (error) {
+          logCount("reminder_skipped", `bank ${errorName(error)}`);
+          return "skipped";
+        }
+        const line = bankTrustLine(trust, companyName ?? "the company");
+        const entry = byTrust.get(line) ?? { trust, numbers: [] };
+        entry.numbers.push(item.number);
+        byTrust.set(line, entry);
+      }
+      for (const [line, { trust, numbers }] of byTrust) {
+        const withheld = trust.kind === "withheld";
+        accounts.push({
+          ...(withheld ? { bankName: "", accountName: "", accountNumber: "" } : details),
+          numbers,
+          payLine: withheld
+            ? reminderWithheldPayLine(companyName ?? "the company", numbers)
+            : reminderPayLine(details, numbers),
+          trustLine: line,
+          withheld,
+        });
+      }
     }
 
     // The PDFs, when the reminder names one or two invoices (an email carries at most two).

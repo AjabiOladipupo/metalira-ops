@@ -545,3 +545,50 @@ export function nameCheckView(
     expectedThen: then && then !== expectedLabel(expected) ? then : null,
   };
 }
+
+// ---------------------------------------------------------------------------
+// Bank account verification (slice 9.5)
+// ---------------------------------------------------------------------------
+
+export type VerificationLookup =
+  | { status: "checked"; accountName: string; source: "bank" | "sandbox" | "test" }
+  /** No provider keys here, or (production) an answer that isn't a real bank's. */
+  | { status: "not_available" }
+  /** The provider or the bank didn't answer, or has no such account. */
+  | { status: "failed" };
+
+/**
+ * Asks the bank network for the account name of the company's own account, for a verification.
+ * Never logs the number or the name. Without provider keys (production today) the answer is
+ * `not_available`: the screen says "Name check not available yet" and an approver decides on the
+ * documents alone (Claude default under the owner's delegation, 12 Dec 2026). In production only
+ * a real bank's answer counts. `names` feeds the test resolver only (local and CI runs).
+ */
+export async function lookupAccountNameForVerification(input: {
+  bankCode: string;
+  accountNumber: string;
+  names: readonly string[];
+}): Promise<VerificationLookup> {
+  const resolve = resolver();
+  if (!resolve) return { status: "not_available" };
+  try {
+    const answer = await resolve.resolveBankAccount({
+      bankCode: input.bankCode,
+      accountNumber: input.accountNumber,
+      expectedNames: { kind: "company", names: input.names.filter((n) => n.trim() !== "") },
+    });
+    if (!answer.ok) {
+      if (answer.error === "not_configured") return { status: "not_available" };
+      console.error("billing.verification_lookup_failed:", answer.error);
+      return { status: "failed" };
+    }
+    if (isProductionLookupEnv() && answer.source !== "bank") return { status: "not_available" };
+    return { status: "checked", accountName: answer.accountName, source: answer.source };
+  } catch (error) {
+    console.error(
+      "billing.verification_lookup_failed:",
+      error instanceof Error ? error.name : "unknown",
+    );
+    return { status: "failed" };
+  }
+}
