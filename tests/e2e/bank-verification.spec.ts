@@ -114,12 +114,14 @@ test("an admin sends the documents and an ops manager approves them", async ({ b
   const opsCard = opsPage.getByTestId("verification").first();
   await expect(opsCard.getByTestId("verification-lookup")).toBeVisible(NAV);
   await opsCard.getByRole("button", { name: "Approve" }).click();
-  await expect(opsPage.getByTestId("verification-decided")).toContainText("Approved", NAV);
-  await opsPage.reload();
+  // The decide form goes once the card is decided, so check the stored outcome after a reload.
   // Everyone here joined today, so rule 10's 7-day hold applies (review fix M4).
-  await expect(opsPage.getByTestId("verification").first()).toContainText(
-    "Approved, on hold for 7 days",
-    NAV,
-  );
+  await expect(async () => {
+    await opsPage.reload();
+    await expect(opsPage.getByTestId("verification").first()).toContainText(
+      "Approved, on hold for 7 days",
+      { timeout: 2_000 },
+    );
+  }).toPass(NAV);
   await expectNoHorizontalScroll(opsPage);
 });
