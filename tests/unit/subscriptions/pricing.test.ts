@@ -48,7 +48,12 @@ const total = (lines: InvoiceLine[]) => sumKobo(lines.map((l) => l.amountKobo));
 
 describe("plans", () => {
   it("are the four approved plans with the bands at 80% and 65%", () => {
-    expect(PLAN_VERSIONS_V1.map((p) => p.code)).toEqual(["services", "workforce", "operations", "complete"]);
+    expect(PLAN_VERSIONS_V1.map((p) => p.code)).toEqual([
+      "services",
+      "workforce",
+      "operations",
+      "complete",
+    ]);
     for (const p of PLAN_VERSIONS_V1) {
       expect(p.workerRateBand2Kobo * 100n).toBe(p.workerRateKobo * 80n);
       expect(p.workerRateBand3Kobo * 100n).toBe(p.workerRateKobo * 65n);
@@ -65,14 +70,17 @@ describe("plans", () => {
 });
 
 describe("monthly prices (the proposal's table)", () => {
-  it.each(fixture.monthly)("$plan at $workers workers is ₦$naira", ({ plan: code, workers, naira: n }) => {
-    expect(monthlyPrice(plan(code), workers)).toBe(naira(n));
-    const lines = [
-      ...monthlyInvoiceLines({ plan: plan(code), periodLabel: "Jan", workers: null }),
-      ...activeWorkerLines(plan(code), workers, "Dec"),
-    ];
-    expect(total(lines)).toBe(naira(n));
-  });
+  it.each(fixture.monthly)(
+    "$plan at $workers workers is ₦$naira",
+    ({ plan: code, workers, naira: n }) => {
+      expect(monthlyPrice(plan(code), workers)).toBe(naira(n));
+      const lines = [
+        ...monthlyInvoiceLines({ plan: plan(code), periodLabel: "Jan", workers: null }),
+        ...activeWorkerLines(plan(code), workers, "Dec"),
+      ];
+      expect(total(lines)).toBe(naira(n));
+    },
+  );
 
   it("bands at the margin: 1 to 300, 301 to 1,000, above 1,000", () => {
     expect(workerBands(plan("workforce"), 0, 1000)).toEqual([
@@ -90,7 +98,11 @@ describe("monthly prices (the proposal's table)", () => {
   });
 
   it("puts no worker line after the trial", () => {
-    const lines = monthlyInvoiceLines({ plan: plan("operations"), periodLabel: "Jan", workers: null });
+    const lines = monthlyInvoiceLines({
+      plan: plan("operations"),
+      periodLabel: "Jan",
+      workers: null,
+    });
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatchObject({ kind: "company_fee", amountKobo: naira(25_000) });
   });
@@ -102,16 +114,28 @@ describe("monthly prices (the proposal's table)", () => {
 });
 
 describe("annual billing (pay 10 months, get 12)", () => {
-  it.each(fixture.annual)("$plan with $committed committed is ₦$naira", ({ plan: code, committed, naira: n }) => {
-    const lines = annualInvoiceLines({ plan: plan(code), yearLabel: "2027", committedWorkers: committed });
-    expect(total(lines)).toBe(naira(n));
-    for (const l of lines) expect(l.amountKobo).toBe(l.unitKobo * BigInt(l.quantity));
-  });
+  it.each(fixture.annual)(
+    "$plan with $committed committed is ₦$naira",
+    ({ plan: code, committed, naira: n }) => {
+      const lines = annualInvoiceLines({
+        plan: plan(code),
+        yearLabel: "2027",
+        committedWorkers: committed,
+      });
+      expect(total(lines)).toBe(naira(n));
+      for (const l of lines) expect(l.amountKobo).toBe(l.unitKobo * BigInt(l.quantity));
+    },
+  );
 
   it.each(fixture.extraWorkers)(
     "$plan: $active active over $committed committed is ₦$naira",
     ({ plan: code, committed, active, naira: n }) => {
-      const lines = extraWorkerLines({ plan: plan(code), committedWorkers: committed, activeWorkers: active, periodLabel: "Jan" });
+      const lines = extraWorkerLines({
+        plan: plan(code),
+        committedWorkers: committed,
+        activeWorkers: active,
+        periodLabel: "Jan",
+      });
       expect(total(lines)).toBe(naira(n));
       for (const l of lines) expect(l.kind).toBe("extra_workers");
     },
@@ -121,7 +145,13 @@ describe("annual billing (pay 10 months, get 12)", () => {
 describe("totals: discount, then VAT, each rounded once", () => {
   it.each(fixture.totals)("$case", (c) => {
     const lines: InvoiceLine[] = [
-      { kind: "company_fee", description: "x", quantity: 1, unitKobo: BigInt(c.subtotalKobo), amountKobo: BigInt(c.subtotalKobo) },
+      {
+        kind: "company_fee",
+        description: "x",
+        quantity: 1,
+        unitKobo: BigInt(c.subtotalKobo),
+        amountKobo: BigInt(c.subtotalKobo),
+      },
     ];
     const t = invoiceTotals(lines, { discountBps: c.discountBps, vatRateBps: c.vatRateBps });
     expect(t.subtotalKobo).toBe(BigInt(c.subtotalKobo));
@@ -132,7 +162,13 @@ describe("totals: discount, then VAT, each rounded once", () => {
   });
 
   it("refuses a line whose amount isn't quantity × unit, and rates out of range", () => {
-    const bad: InvoiceLine = { kind: "workers", description: "x", quantity: 2, unitKobo: 100n, amountKobo: 201n };
+    const bad: InvoiceLine = {
+      kind: "workers",
+      description: "x",
+      quantity: 2,
+      unitKobo: 100n,
+      amountKobo: 201n,
+    };
     expect(() => invoiceTotals([bad], { discountBps: 0, vatRateBps: 0 })).toThrow(RangeError);
     expect(() => invoiceTotals([], { discountBps: -1, vatRateBps: 0 })).toThrow(RangeError);
     expect(() => invoiceTotals([], { discountBps: 0, vatRateBps: 1.5 })).toThrow(RangeError);

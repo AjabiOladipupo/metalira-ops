@@ -59,6 +59,13 @@ describe("create_organisation", () => {
       .eq("organisation_id", orgId!)
       .order("action");
     expect(audit).toEqual([
+      // Slice 9.4: every new company gets its 30-day trial.
+      {
+        action: "company_subscriptions.insert",
+        entity: "company_subscriptions",
+        actor_id: owner.id,
+        entity_id: expect.any(String),
+      },
       // Slice L2.17: every new company gets the six incident kinds.
       ...Array.from({ length: 6 }, () => ({
         action: "incident_kinds.insert",

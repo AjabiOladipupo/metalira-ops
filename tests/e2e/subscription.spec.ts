@@ -62,7 +62,10 @@ test.describe("subscription", () => {
   });
 
   test("Finance reads it but can't change the plan", async ({ page }, testInfo) => {
-    const owner = await createOwner(`sub-fin-o-${testInfo.project.name}`, `Subscriber ${uniqueSuffix()}`);
+    const owner = await createOwner(
+      `sub-fin-o-${testInfo.project.name}`,
+      `Subscriber ${uniqueSuffix()}`,
+    );
     const finance = await createAccount(`sub-fin-${testInfo.project.name}`, "Bola Finance");
     await addMembership(owner.orgId, finance.userId, "finance");
     await signInViaUi(page, finance.email, finance.password);

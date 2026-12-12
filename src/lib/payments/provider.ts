@@ -191,11 +191,7 @@ export class ProviderNotImplementedError extends Error {
 }
 
 export type ProviderRequestErrorKind =
-  | "not_configured"
-  | "unavailable"
-  | "refused"
-  | "not_found"
-  | "invalid_response";
+  "not_configured" | "unavailable" | "refused" | "not_found" | "invalid_response";
 
 /**
  * A provider call that didn't give a usable answer. Carries a kind only: never the response body,

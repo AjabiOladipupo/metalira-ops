@@ -78,7 +78,9 @@ export function ChoosePlanForm({
             onChange={() => setCycle("monthly")}
             className="mt-0.5 size-4 shrink-0"
           />
-          <span>Monthly: the company fee for the month ahead and last month&apos;s active workers.</span>
+          <span>
+            Monthly: the company fee for the month ahead and last month&apos;s active workers.
+          </span>
         </label>
         <label className="flex items-start gap-2 text-sm">
           <input

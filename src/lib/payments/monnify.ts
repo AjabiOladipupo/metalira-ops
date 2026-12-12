@@ -221,7 +221,12 @@ function parseEvent(rawBody: string): WebhookEvent {
  * isn't JSON. Strings stay strings, so an amount sent as a string reads the same way.
  */
 export function parseProviderJson(text: string): unknown {
-  type Reviver = (this: unknown, key: string, value: unknown, context?: { source?: string }) => unknown;
+  type Reviver = (
+    this: unknown,
+    key: string,
+    value: unknown,
+    context?: { source?: string },
+  ) => unknown;
   const reviver: Reviver = (_key, value, context) => {
     if (typeof value === "number") {
       if (typeof context?.source !== "string") {
@@ -259,10 +264,14 @@ export function monnifyStatus(paymentStatus: unknown): TransactionStatus {
  */
 export function monnifyPaidAt(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
-  const m = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})(?:\.\d+)?(Z|[+-]\d{2}:?\d{2})?$/.exec(value.trim());
+  const m = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})(?:\.\d+)?(Z|[+-]\d{2}:?\d{2})?$/.exec(
+    value.trim(),
+  );
   if (!m) return undefined;
   const zone = m[3] ?? "+01:00";
-  const at = new Date(`${m[1]}T${m[2]}${zone === "Z" ? "Z" : zone.includes(":") ? zone : `${zone.slice(0, 3)}:${zone.slice(3)}`}`);
+  const at = new Date(
+    `${m[1]}T${m[2]}${zone === "Z" ? "Z" : zone.includes(":") ? zone : `${zone.slice(0, 3)}:${zone.slice(3)}`}`,
+  );
   return Number.isNaN(at.getTime()) ? undefined : at.toISOString();
 }
 
@@ -328,7 +337,10 @@ export function createMonnifyProvider(
     new ProviderNotImplementedError(`monnify.${method} (${endpoint} on ${baseUrl})`);
 
   /** One call; the body is parsed exactly and never logged. */
-  async function call(path: string, init: RequestInit): Promise<{ status: number; json: Record<string, unknown> }> {
+  async function call(
+    path: string,
+    init: RequestInit,
+  ): Promise<{ status: number; json: Record<string, unknown> }> {
     let response: Response;
     try {
       response = await doFetch(`${baseUrl}${path}`, {
@@ -350,7 +362,8 @@ export function createMonnifyProvider(
   }
 
   async function accessToken(force: boolean): Promise<string> {
-    if (!creds.apiKey.trim() || !creds.secretKey.trim()) throw new ProviderRequestError("not_configured");
+    if (!creds.apiKey.trim() || !creds.secretKey.trim())
+      throw new ProviderRequestError("not_configured");
     if (!force && token && token.expiresAt > now()) return token.value;
     const basic = Buffer.from(`${creds.apiKey}:${creds.secretKey}`, "utf8").toString("base64");
     const { status, json } = await call("/api/v1/auth/login", {
@@ -363,7 +376,10 @@ export function createMonnifyProvider(
       token = null;
       throw new ProviderRequestError("unavailable");
     }
-    const seconds = typeof body.expiresIn === "string" && /^\d{1,6}$/.test(body.expiresIn) ? Number(body.expiresIn) : 3600;
+    const seconds =
+      typeof body.expiresIn === "string" && /^\d{1,6}$/.test(body.expiresIn)
+        ? Number(body.expiresIn)
+        : 3600;
     token = { value, expiresAt: now() + Math.max(0, seconds * 1000 - TOKEN_MARGIN_MS) };
     return value;
   }
@@ -373,7 +389,10 @@ export function createMonnifyProvider(
     let bearer = await accessToken(false);
     const withAuth = (b: string): RequestInit => ({
       ...init,
-      headers: { ...(init.headers as Record<string, string> | undefined), Authorization: `Bearer ${b}` },
+      headers: {
+        ...(init.headers as Record<string, string> | undefined),
+        Authorization: `Bearer ${b}`,
+      },
     });
     let result = await call(path, withAuth(bearer));
     if (result.status === 401) {
@@ -383,10 +402,19 @@ export function createMonnifyProvider(
     return result;
   }
 
-  function responseBody(result: { status: number; json: Record<string, unknown> }): Record<string, unknown> {
+  function responseBody(result: {
+    status: number;
+    json: Record<string, unknown>;
+  }): Record<string, unknown> {
     if (result.status === 404) throw new ProviderRequestError("not_found");
-    if (result.status !== 200 || result.json.requestSuccessful !== true || !isRecord(result.json.responseBody)) {
-      throw new ProviderRequestError(result.status >= 500 || result.status === 429 ? "unavailable" : "refused");
+    if (
+      result.status !== 200 ||
+      result.json.requestSuccessful !== true ||
+      !isRecord(result.json.responseBody)
+    ) {
+      throw new ProviderRequestError(
+        result.status >= 500 || result.status === 429 ? "unavailable" : "refused",
+      );
     }
     return result.json.responseBody;
   }
@@ -450,14 +478,17 @@ export function createMonnifyProvider(
           ),
         );
         // The answer must be about the transaction asked for.
-        if (tx.transactionId !== input.transactionId) throw new ProviderRequestError("invalid_response");
+        if (tx.transactionId !== input.transactionId)
+          throw new ProviderRequestError("invalid_response");
         return tx;
       }
       if (!REFERENCE.test(input.txRef)) throw new ProviderRequestError("refused");
       const query = new URLSearchParams({ paymentReference: input.txRef });
       const tx = readMonnifyTransaction(
         responseBody(
-          await authorised(`/api/v2/merchant/transactions/query?${query.toString()}`, { method: "GET" }),
+          await authorised(`/api/v2/merchant/transactions/query?${query.toString()}`, {
+            method: "GET",
+          }),
         ),
       );
       if (tx.txRef !== input.txRef) throw new ProviderRequestError("invalid_response");

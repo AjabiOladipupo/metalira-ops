@@ -208,7 +208,10 @@ describe("network methods (slice 9.4, recorded fixtures only)", () => {
 
   it("says not configured without keys, and never calls fetch", async () => {
     const { fn } = recordedFetch({});
-    const provider = createMonnifyProvider({ apiKey: "", secretKey: "", contractCode: "" }, { fetch: fn });
+    const provider = createMonnifyProvider(
+      { apiKey: "", secretKey: "", contractCode: "" },
+      { fetch: fn },
+    );
     await expect(provider.verifyTransaction({ transactionId: "MNFY|1" })).rejects.toMatchObject({
       kind: "not_configured",
     });
@@ -255,9 +258,9 @@ describe("statuses and exact amounts (slice 9.4)", () => {
     });
     // 0.1 + 0.2 style floats never appear: a big amount with kobo stays exact.
     const tx = readMonnifyTransaction(
-      (parseProviderJson(
+      parseProviderJson(
         '{"transactionReference":"MNFY|1","paymentReference":"MLSUB-x","amountPaid":9007199254740.99,"totalPayable":9007199254740.99,"paymentStatus":"PAID","currency":"NGN"}',
-      ) as Record<string, unknown>),
+      ) as Record<string, unknown>,
     );
     expect(tx.paidAmountKobo).toBe(900719925474099n);
     // An exponent is not a provider amount.

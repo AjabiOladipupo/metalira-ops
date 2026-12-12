@@ -46,7 +46,9 @@ const STATUS_WORDS: Record<string, string> = {
 function planOption(p: PlanVersion, vat: boolean): PlanOption {
   const summary = PLAN_VERSIONS_V1.find((v) => v.code === p.code)?.summary ?? "";
   const fee = formatNaira(p.companyFeeKobo, { whole: true });
-  const worker = p.includesWorkers ? ` + ${formatNaira(p.workerRateKobo, { whole: true })} an active worker` : "";
+  const worker = p.includesWorkers
+    ? ` + ${formatNaira(p.workerRateKobo, { whole: true })} an active worker`
+    : "";
   const vatWord = vat ? " + VAT" : "";
   return {
     code: p.code,
@@ -58,17 +60,30 @@ function planOption(p: PlanVersion, vat: boolean): PlanOption {
   };
 }
 
-function InvoiceRow({ inv, canPay, connected }: { inv: SubscriptionInvoiceView; canPay: boolean; connected: boolean }) {
+function InvoiceRow({
+  inv,
+  canPay,
+  connected,
+}: {
+  inv: SubscriptionInvoiceView;
+  canPay: boolean;
+  connected: boolean;
+}) {
   return (
-    <li className="flex flex-col gap-3 rounded-xl border border-line p-4" data-testid="subscription-invoice">
+    <li
+      className="flex flex-col gap-3 rounded-xl border border-line p-4"
+      data-testid="subscription-invoice"
+    >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-0.5">
           <span className="text-[15px] font-semibold">
             {inv.number} · {formatNaira(inv.totalKobo)}
           </span>
           <span className="text-[13px] text-fg-muted">
-            {inv.kind === "lira_pack" ? "Lira questions" : periodLabel(inv.periodStart, inv.periodEnd)} · issued{" "}
-            {formatDate(inv.issueDate)}
+            {inv.kind === "lira_pack"
+              ? "Lira questions"
+              : periodLabel(inv.periodStart, inv.periodEnd)}{" "}
+            · issued {formatDate(inv.issueDate)}
             {inv.providerEnv === "sandbox" ? " · test payment" : ""}
           </span>
         </div>
@@ -132,7 +147,11 @@ async function SubscriptionPage({
   if (!sub) {
     return (
       <>
-        <PageHeader back={{ href: "/app/settings", label: "Settings" }} eyebrow="Settings" title="Subscription" />
+        <PageHeader
+          back={{ href: "/app/settings", label: "Settings" }}
+          eyebrow="Settings"
+          title="Subscription"
+        />
         <p className="m-0 text-sm">No subscription is set up for this company yet.</p>
       </>
     );
@@ -144,7 +163,10 @@ async function SubscriptionPage({
     .filter((p): p is PlanVersion => p !== null);
   const current = planInForce(sub.plans, sub.planCode, today);
   const unpaid = sub.invoices.filter((i) => !i.paid && i.kind !== "lira_pack");
-  const oldestDue = unpaid.reduce<string | null>((d, i) => (d === null || i.dueDate < d ? i.dueDate : d), null);
+  const oldestDue = unpaid.reduce<string | null>(
+    (d, i) => (d === null || i.dueDate < d ? i.dueDate : d),
+    null,
+  );
   const trialLastDay = addDays(sub.trialEndsOn, -1);
   const estimate =
     current && sub.status !== "trialing" && sub.cycle === "monthly"
@@ -161,12 +183,20 @@ async function SubscriptionPage({
       />
 
       {!sub.payments.connected ? (
-        <p role="status" data-testid="payments-not-connected" className="m-0 rounded-lg border border-line px-3 py-2.5 text-sm">
+        <p
+          role="status"
+          data-testid="payments-not-connected"
+          className="m-0 rounded-lg border border-line px-3 py-2.5 text-sm"
+        >
           Payments not connected yet. Invoices are made and can be downloaded; paying online opens
           once Metalira connects its payment account. Nothing is charged until then.
         </p>
       ) : sub.payments.env === "sandbox" ? (
-        <p role="status" data-testid="payments-sandbox" className="m-0 rounded-lg border border-line px-3 py-2.5 text-sm">
+        <p
+          role="status"
+          data-testid="payments-sandbox"
+          className="m-0 rounded-lg border border-line px-3 py-2.5 text-sm"
+        >
           Test payments: the payment page is the provider&apos;s sandbox. No real money moves.
         </p>
       ) : null}
@@ -181,7 +211,10 @@ async function SubscriptionPage({
         <h2 id="status" className="m-0 type-h2">
           Status
         </h2>
-        <div className="flex flex-col gap-2 rounded-xl border border-foreground bg-surface px-4 py-3" data-testid="subscription-status">
+        <div
+          className="flex flex-col gap-2 rounded-xl border border-foreground bg-surface px-4 py-3"
+          data-testid="subscription-status"
+        >
           <Status tone={sub.status === "active" || sub.status === "trialing" ? "done" : "action"}>
             {STATUS_WORDS[sub.status] ?? sub.status}
           </Status>
@@ -208,8 +241,8 @@ async function SubscriptionPage({
                 : "The trial ended without a plan. Choose one below, then pay its first invoice. "}
               Nothing is deleted. Workers keep clocking in; timesheets and leave can be approved;
               payroll already approved can be released; invoices already posted, statements and
-              every export keep working. Paused: new payroll runs, invoices and credit notes,
-              adding people, publishing rosters, Lira and client emails.
+              every export keep working. Paused: new payroll runs, invoices and credit notes, adding
+              people, publishing rosters, Lira and client emails.
             </p>
           ) : null}
           {sub.status === "active" && sub.periodEnd ? (
@@ -221,7 +254,9 @@ async function SubscriptionPage({
             </p>
           ) : null}
           {sub.discountBps > 0 ? (
-            <p className="m-0 text-sm">Discount on subscription invoices: {sub.discountBps / 100}%.</p>
+            <p className="m-0 text-sm">
+              Discount on subscription invoices: {sub.discountBps / 100}%.
+            </p>
           ) : null}
         </div>
         {isOwner && sub.status === "trialing" && !sub.trialExtended ? <ExtendTrialForm /> : null}
@@ -234,14 +269,18 @@ async function SubscriptionPage({
         {sub.chosen && sub.status !== "trialing" ? (
           <p className="m-0 text-sm">
             From the next invoice: {planName(sub.chosen.planCode)}, {sub.chosen.cycle}
-            {sub.chosen.committedWorkers !== null ? `, ${countLabel(sub.chosen.committedWorkers)} committed workers` : ""}.
+            {sub.chosen.committedWorkers !== null
+              ? `, ${countLabel(sub.chosen.committedWorkers)} committed workers`
+              : ""}
+            .
           </p>
         ) : null}
         {isOwner ? (
           <ChoosePlanForm
             options={plansToday.map((p) => planOption(p, vat))}
             current={{
-              planCode: sub.chosen?.planCode ?? (sub.status === "trialing" ? "operations" : sub.planCode),
+              planCode:
+                sub.chosen?.planCode ?? (sub.status === "trialing" ? "operations" : sub.planCode),
               cycle: sub.chosen?.cycle ?? sub.cycle,
               committedWorkers: sub.chosen?.committedWorkers ?? sub.committedWorkers,
             }}
@@ -273,8 +312,10 @@ async function SubscriptionPage({
         </h2>
         <p className="m-0 text-sm" data-testid="active-workers">
           {countLabel(sub.workersSoFar.length)} so far
-          {sub.workersPeriod ? ` in ${periodLabel(sub.workersPeriod.start, sub.workersPeriod.end)}` : ""}.
-          A worker counts in a month with a clock-in, a timesheet day or a payslip in it. Managers
+          {sub.workersPeriod
+            ? ` in ${periodLabel(sub.workersPeriod.start, sub.workersPeriod.end)}`
+            : ""}
+          . A worker counts in a month with a clock-in, a timesheet day or a payslip in it. Managers
           without an employee record and workers who did nothing that month are free.
         </p>
         {sub.workersSoFar.length > 0 ? (
@@ -298,8 +339,11 @@ async function SubscriptionPage({
         {sub.lira ? (
           <p className="m-0 text-sm" data-testid="lira-allowance">
             {countLabel(sub.lira.used)} of {countLabel(sub.lira.allowance)} used this month
-            {sub.lira.packQuestions > 0 ? `, including ${countLabel(sub.lira.packQuestions)} bought` : ""}.
-            Managers and supervisors share them. When they run out Lira says so; nothing else stops.
+            {sub.lira.packQuestions > 0
+              ? `, including ${countLabel(sub.lira.packQuestions)} bought`
+              : ""}
+            . Managers and supervisors share them. When they run out Lira says so; nothing else
+            stops.
           </p>
         ) : null}
         {isOwner && sub.status !== "read_only" && sub.status !== "cancelled" ? (
@@ -316,15 +360,20 @@ async function SubscriptionPage({
         ) : (
           <ul className="m-0 flex list-none flex-col gap-3 p-0">
             {sub.invoices.map((inv) => (
-              <InvoiceRow key={inv.id} inv={inv} canPay={canPay} connected={sub.payments.connected} />
+              <InvoiceRow
+                key={inv.id}
+                inv={inv}
+                canPay={canPay}
+                connected={sub.payments.connected}
+              />
             ))}
           </ul>
         )}
         <p className="m-0 text-[13px] text-fg-muted">
           From Meta Lira Technology LTD
           {sub.seller.tin ? `, TIN ${sub.seller.tin}` : ", TIN to be added"}. Paid by card or bank
-          transfer through Metalira&apos;s payment page; your company&apos;s own bank account is never
-          used for this. See also{" "}
+          transfer through Metalira&apos;s payment page; your company&apos;s own bank account is
+          never used for this. See also{" "}
           <Link href="/app/settings/billing" className="text-signal">
             Billing
           </Link>{" "}

@@ -42,7 +42,12 @@ describe("periods", () => {
 
 describe("the trial", () => {
   it("does nothing while it runs", () => {
-    expect(nextSubscriptionStep({ ...trial, chosenPlanCode: "operations", chosenCycle: "monthly" }, "2027-01-10")).toBeNull();
+    expect(
+      nextSubscriptionStep(
+        { ...trial, chosenPlanCode: "operations", chosenCycle: "monthly" },
+        "2027-01-10",
+      ),
+    ).toBeNull();
   });
 
   it("starts nothing at its end without a choice (the database makes it read-only)", () => {
@@ -65,7 +70,11 @@ describe("the trial", () => {
     expect(step.invoices).toEqual([
       {
         planCode: "operations",
-        invoice: expect.objectContaining({ kind: "subscription", cycle: "monthly", workersFor: null }),
+        invoice: expect.objectContaining({
+          kind: "subscription",
+          cycle: "monthly",
+          workersFor: null,
+        }),
       },
     ]);
   });
@@ -81,16 +90,33 @@ describe("the trial", () => {
 
   it("starts an annual year with its invoice for 12 months", () => {
     const step = nextSubscriptionStep(
-      { ...trial, chosenPlanCode: "operations", chosenCycle: "annual", chosenCommittedWorkers: 100 },
+      {
+        ...trial,
+        chosenPlanCode: "operations",
+        chosenCycle: "annual",
+        chosenCommittedWorkers: 100,
+      },
       "2027-01-11",
     )!;
-    expect(step).toMatchObject({ cycle: "annual", committedWorkers: 100, annualStart: "2027-01-11", annualEnd: "2028-01-11" });
-    expect(step.invoices[0]!.invoice).toMatchObject({ kind: "subscription", periodEnd: "2028-01-11", committedWorkers: 100 });
+    expect(step).toMatchObject({
+      cycle: "annual",
+      committedWorkers: 100,
+      annualStart: "2027-01-11",
+      annualEnd: "2028-01-11",
+    });
+    expect(step.invoices[0]!.invoice).toMatchObject({
+      kind: "subscription",
+      periodEnd: "2028-01-11",
+      committedWorkers: 100,
+    });
   });
 
   it("does nothing for a closed account", () => {
     expect(
-      nextSubscriptionStep({ ...trial, chosenPlanCode: "operations", chosenCycle: "monthly", closed: true }, "2027-02-01"),
+      nextSubscriptionStep(
+        { ...trial, chosenPlanCode: "operations", chosenCycle: "monthly", closed: true },
+        "2027-02-01",
+      ),
     ).toBeNull();
   });
 });
@@ -110,7 +136,10 @@ describe("monthly", () => {
   });
 
   it("bills the next month's fee with the ended month's workers at that month's plan", () => {
-    const step = nextSubscriptionStep({ ...monthly, chosenPlanCode: "complete", chosenCycle: "monthly" }, "2027-02-28")!;
+    const step = nextSubscriptionStep(
+      { ...monthly, chosenPlanCode: "complete", chosenCycle: "monthly" },
+      "2027-02-28",
+    )!;
     expect(step).toMatchObject({
       expectedPeriodStart: "2027-01-31",
       periodStart: "2027-02-28",
@@ -128,11 +157,24 @@ describe("monthly", () => {
 
   it("moves to annual at the next period with the ended month's workers on the year's invoice", () => {
     const step = nextSubscriptionStep(
-      { ...monthly, chosenPlanCode: "operations", chosenCycle: "annual", chosenCommittedWorkers: 50 },
+      {
+        ...monthly,
+        chosenPlanCode: "operations",
+        chosenCycle: "annual",
+        chosenCommittedWorkers: 50,
+      },
       "2027-02-28",
     )!;
-    expect(step).toMatchObject({ cycle: "annual", annualStart: "2027-02-28", annualEnd: "2028-02-29", committedWorkers: 50 });
-    expect(step.invoices[0]!.invoice).toMatchObject({ cycle: "annual", workersFor: { start: "2027-01-31" } });
+    expect(step).toMatchObject({
+      cycle: "annual",
+      annualStart: "2027-02-28",
+      annualEnd: "2028-02-29",
+      committedWorkers: 50,
+    });
+    expect(step.invoices[0]!.invoice).toMatchObject({
+      cycle: "annual",
+      workersFor: { start: "2027-01-31" },
+    });
   });
 });
 
@@ -146,19 +188,36 @@ describe("annual", () => {
   };
 
   it("bills extra workers for each month inside the year and keeps the plan", () => {
-    const step = nextSubscriptionStep({ ...annual, chosenPlanCode: "workforce", chosenCycle: "monthly" }, "2027-02-28")!;
-    expect(step).toMatchObject({ planCode: "operations", cycle: "annual", periodStart: "2027-02-28" });
+    const step = nextSubscriptionStep(
+      { ...annual, chosenPlanCode: "workforce", chosenCycle: "monthly" },
+      "2027-02-28",
+    )!;
+    expect(step).toMatchObject({
+      planCode: "operations",
+      cycle: "annual",
+      periodStart: "2027-02-28",
+    });
     expect(step.invoices).toEqual([
       {
         planCode: "operations",
-        invoice: expect.objectContaining({ kind: "extra_workers", periodStart: "2027-01-31", committedWorkers: 100 }),
+        invoice: expect.objectContaining({
+          kind: "extra_workers",
+          periodStart: "2027-01-31",
+          committedWorkers: 100,
+        }),
       },
     ]);
   });
 
   it("applies the choice when the year ends", () => {
     const step = nextSubscriptionStep(
-      { ...annual, periodStart: "2027-12-31", periodEnd: "2028-01-31", chosenPlanCode: "workforce", chosenCycle: "monthly" },
+      {
+        ...annual,
+        periodStart: "2027-12-31",
+        periodEnd: "2028-01-31",
+        chosenPlanCode: "workforce",
+        chosenCycle: "monthly",
+      },
       "2028-01-31",
     )!;
     expect(step).toMatchObject({ planCode: "workforce", cycle: "monthly", annualStart: null });
@@ -168,7 +227,15 @@ describe("annual", () => {
   });
 
   it("renews a year with the same commitment when nothing was chosen", () => {
-    const step = nextSubscriptionStep({ ...annual, periodStart: "2027-12-31", periodEnd: "2028-01-31" }, "2028-01-31")!;
-    expect(step).toMatchObject({ cycle: "annual", committedWorkers: 100, annualStart: "2028-01-31", annualEnd: "2029-01-31" });
+    const step = nextSubscriptionStep(
+      { ...annual, periodStart: "2027-12-31", periodEnd: "2028-01-31" },
+      "2028-01-31",
+    )!;
+    expect(step).toMatchObject({
+      cycle: "annual",
+      committedWorkers: 100,
+      annualStart: "2028-01-31",
+      annualEnd: "2029-01-31",
+    });
   });
 });

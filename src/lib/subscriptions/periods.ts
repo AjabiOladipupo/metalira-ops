@@ -55,8 +55,18 @@ export function periodLabel(start: string, endExclusive: string): string {
 export function monthLabel(iso: string): string {
   const [y, m] = parts(iso);
   const names = [
-    "January", "February", "March", "April", "May", "June",
-    "July", "August", "September", "October", "November", "December",
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
   ];
   return `${names[m - 1]} ${y}`;
 }

@@ -48,9 +48,15 @@ let finance: TestUser;
 let hr: TestUser;
 
 const today = lagosToday();
+/** Transaction references unique to this run, so the file can run again on the same database. */
+const RUN = randomUUID().slice(0, 8);
 
 async function addMember(user: TestUser, role: Role, orgId: string) {
-  const { error } = await insertMembership(admin, { organisation_id: orgId, user_id: user.id, role });
+  const { error } = await insertMembership(admin, {
+    organisation_id: orgId,
+    user_id: user.id,
+    role,
+  });
   expect(error).toBeNull();
 }
 
@@ -64,7 +70,10 @@ async function setSub(orgId: string, fields: Record<string, unknown>) {
 }
 
 async function sub(orgId: string) {
-  const { rows } = await db.query("select * from public.company_subscriptions where organisation_id = $1", [orgId]);
+  const { rows } = await db.query(
+    "select * from public.company_subscriptions where organisation_id = $1",
+    [orgId],
+  );
   return rows[0] as Record<string, unknown>;
 }
 
@@ -102,7 +111,13 @@ async function issuePack(orgId: string, totalKobo = 1_000_000n) {
     p_due_date: today,
     p_worker_count_id: null as unknown as string,
     p_lines: [
-      { kind: "lira_pack", description: "Lira questions", quantity: 1, unit_kobo: "1000000", amount_kobo: "1000000" },
+      {
+        kind: "lira_pack",
+        description: "Lira questions",
+        quantity: 1,
+        unit_kobo: "1000000",
+        amount_kobo: "1000000",
+      },
     ],
     p_vat_registered: false,
     p_vat_rate_bps: 0,
@@ -127,7 +142,13 @@ async function checkout(orgId: string, invoiceId: string): Promise<string> {
   return reference;
 }
 
-async function record(tx: string, ref: string, amountKobo: bigint | string, status = "successful", currency = "NGN") {
+async function record(
+  tx: string,
+  ref: string,
+  amountKobo: bigint | string,
+  status = "successful",
+  currency = "NGN",
+) {
   const { data, error } = await admin.rpc("record_subscription_payment", {
     p_transaction_reference: tx,
     p_payment_reference: ref,
@@ -162,15 +183,21 @@ describe("plans", () => {
   it("equal src/lib/subscriptions/plans.ts", async () => {
     const versions = await loadPlanVersions(admin);
     expect(versions.map((v) => ({ ...v, summary: "" }))).toEqual(
-      [...PLAN_VERSIONS_V1].sort((a, b) => a.code.localeCompare(b.code)).map((v) => ({ ...v, summary: "" })),
+      [...PLAN_VERSIONS_V1]
+        .sort((a, b) => a.code.localeCompare(b.code))
+        .map((v) => ({ ...v, summary: "" })),
     );
   });
 
   it("are kept as written, for the table owner too", async () => {
     await expect(
-      db.query("update public.subscription_plans set company_fee_kobo = 0 where code = 'operations'"),
+      db.query(
+        "update public.subscription_plans set company_fee_kobo = 0 where code = 'operations'",
+      ),
     ).rejects.toMatchObject({ code: "MLSU7" });
-    await expect(db.query("delete from public.subscription_plans where code = 'services'")).rejects.toMatchObject({
+    await expect(
+      db.query("delete from public.subscription_plans where code = 'services'"),
+    ).rejects.toMatchObject({
       code: "MLSU7",
     });
   });
@@ -179,24 +206,40 @@ describe("plans", () => {
 describe("the trial and who reads it", () => {
   it("starts with every company: 30 days of Complete", async () => {
     const s = await sub(owner.orgId);
-    expect(s).toMatchObject({ status: "trialing", plan_code: "complete", cycle: "monthly", discount_bps: 0 });
-    const { rows } = await db.query("select trial_ends_on - trial_started_on as days from public.company_subscriptions where organisation_id = $1", [owner.orgId]);
+    expect(s).toMatchObject({
+      status: "trialing",
+      plan_code: "complete",
+      cycle: "monthly",
+      discount_bps: 0,
+    });
+    const { rows } = await db.query(
+      "select trial_ends_on - trial_started_on as days from public.company_subscriptions where organisation_id = $1",
+      [owner.orgId],
+    );
     expect(rows[0].days).toBe(30);
   });
 
   it("is read by the owner and Finance, not HR or another company", async () => {
     for (const client of [owner.client, finance.client]) {
-      const { data } = await client.from("company_subscriptions").select("status").eq("organisation_id", owner.orgId);
+      const { data } = await client
+        .from("company_subscriptions")
+        .select("status")
+        .eq("organisation_id", owner.orgId);
       expect(data).toEqual([{ status: "trialing" }]);
     }
     for (const client of [hr.client, other.client]) {
-      const { data } = await client.from("company_subscriptions").select("status").eq("organisation_id", owner.orgId);
+      const { data } = await client
+        .from("company_subscriptions")
+        .select("status")
+        .eq("organisation_id", owner.orgId);
       expect(data).toEqual([]);
     }
     // The status alone, for every member (the paused notices).
     const mine = await hr.client.rpc("my_subscription_status", { p_organisation_id: owner.orgId });
     expect(mine.data?.[0]?.status).toBe("trialing");
-    const theirs = await other.client.rpc("my_subscription_status", { p_organisation_id: owner.orgId });
+    const theirs = await other.client.rpc("my_subscription_status", {
+      p_organisation_id: owner.orgId,
+    });
     expect(theirs.data).toEqual([]);
   });
 
@@ -226,7 +269,10 @@ describe("the owner's choices", () => {
       p_committed_workers: null as unknown as number,
     });
     expect(ok.error).toBeNull();
-    expect(await sub(owner.orgId)).toMatchObject({ chosen_plan_code: "operations", chosen_cycle: "monthly" });
+    expect(await sub(owner.orgId)).toMatchObject({
+      chosen_plan_code: "operations",
+      chosen_cycle: "monthly",
+    });
   });
 
   it("needs a commitment for annual billing on a plan with workers", async () => {
@@ -247,7 +293,9 @@ describe("the owner's choices", () => {
       await db.query("select set_config('metalira.audit_channel', 'lira', true)");
       await db.query("set local role authenticated");
       await expect(
-        db.query("select public.choose_subscription_plan($1, 'complete', 'monthly', null)", [owner.orgId]),
+        db.query("select public.choose_subscription_plan($1, 'complete', 'monthly', null)", [
+          owner.orgId,
+        ]),
       ).rejects.toMatchObject({ code: "MLSU5" });
     } finally {
       await db.query("rollback");
@@ -256,11 +304,15 @@ describe("the owner's choices", () => {
 
   it("extends a running trial once by 15 days", async () => {
     const before = (await sub(other.orgId)).trial_ends_on as Date;
-    const first = await other.client.rpc("extend_subscription_trial", { p_organisation_id: other.orgId });
+    const first = await other.client.rpc("extend_subscription_trial", {
+      p_organisation_id: other.orgId,
+    });
     expect(first.error).toBeNull();
     const after = (await sub(other.orgId)).trial_ends_on as Date;
     expect((after.getTime() - before.getTime()) / 86_400_000).toBe(15);
-    const second = await other.client.rpc("extend_subscription_trial", { p_organisation_id: other.orgId });
+    const second = await other.client.rpc("extend_subscription_trial", {
+      p_organisation_id: other.orgId,
+    });
     expect(second.error?.code).toBe("MLSU6");
   });
 });
@@ -308,8 +360,17 @@ describe("the trial's workers and the Services plan", () => {
       p_committed_workers: null as unknown as number,
     });
     expect(busy.error?.code).toBe("MLSU4");
-    await db.query("update public.workers set status = 'ended', end_date = current_date where organisation_id = $1", [org.orgId]);
-    await setSub(org.orgId, { status: "active", plan_code: "services", period_start: today, period_end: "2099-01-01", billing_anchor: today });
+    await db.query(
+      "update public.workers set status = 'ended', end_date = current_date where organisation_id = $1",
+      [org.orgId],
+    );
+    await setSub(org.orgId, {
+      status: "active",
+      plan_code: "services",
+      period_start: today,
+      period_end: "2099-01-01",
+      billing_anchor: today,
+    });
     const { error } = await admin.from("workers").insert({
       organisation_id: org.orgId,
       staff_id: "SVC-2",
@@ -321,7 +382,9 @@ describe("the trial's workers and the Services plan", () => {
     expect(error?.code).toBe("MLSU4");
     for (const [i, role] of (["admin", "ops_manager"] as const).entries()) {
       const u = await createTestUser(`sub-svc-${i}`);
-      const added = await admin.from("memberships").insert({ organisation_id: org.orgId, user_id: u.id, role } as never);
+      const added = await admin
+        .from("memberships")
+        .insert({ organisation_id: org.orgId, user_id: u.id, role } as never);
       expect(added.error).toBeNull();
     }
     const fourth = await createTestUser("sub-svc-4");
@@ -364,12 +427,18 @@ describe("read-only", () => {
     const [workerId] = await addWorkers(org.orgId, 1, "RO");
     await setSub(org.orgId, { status: "read_only" });
 
-    const run = await org.client.rpc("create_payroll_run", { p_organisation_id: org.orgId, p_period_start: "2026-10-20" });
+    const run = await org.client.rpc("create_payroll_run", {
+      p_organisation_id: org.orgId,
+      p_period_start: "2026-10-20",
+    });
     expect(run.error?.code).toBe("MLSU1");
     expect(run.error?.message).toContain("Settings > Subscription");
     await expect(addWorkers(org.orgId, 1, "RO2")).rejects.toMatchObject({ code: "MLSU1" });
 
-    const lira = await org.client.rpc("set_company_lira", { p_organisation_id: org.orgId, p_enabled: true });
+    const lira = await org.client.rpc("set_company_lira", {
+      p_organisation_id: org.orgId,
+      p_enabled: true,
+    });
     expect(lira.error).toBeNull();
     const asked = await org.client.rpc("lira_begin_question", {
       p_organisation_id: org.orgId,
@@ -381,7 +450,12 @@ describe("read-only", () => {
     // Still works: a clock-in, a login, a worker's details changed, the company's own settings.
     await addPunch(org.orgId, workerId!, org.id, new Date().toISOString());
     const login = await createTestUser("sub-ro-login");
-    const m = await admin.from("memberships").insert({ organisation_id: org.orgId, user_id: login.id, role: "worker", worker_id: workerId } as never);
+    const m = await admin.from("memberships").insert({
+      organisation_id: org.orgId,
+      user_id: login.id,
+      role: "worker",
+      worker_id: workerId,
+    } as never);
     expect(m.error?.code).not.toBe("MLSU1");
   });
 });
@@ -398,25 +472,41 @@ describe("payments (rule 7)", () => {
     expect(invoice!.number).toMatch(/^MLS-\d{6}$/);
     const ref = await checkout(owner.orgId, invoice!.id);
 
-    expect((await record("T|unknown", "MLSUB-NOT-OURS-000", 1_000_000n)).outcome).toBe("unknown_reference");
-    expect((await record("T|short", ref, 999_999n)).outcome).toBe("mismatch");
-    expect((await record("T|usd", ref, 1_000_000n, "successful", "USD")).outcome).toBe("mismatch");
-    expect((await record("T|partly", ref, 1_000_000n, "needs_review")).outcome).toBe("needs_review");
-    expect((await record("T|pending", ref, 1_000_000n, "pending")).outcome).toBe("pending");
+    expect((await record(`T|${RUN}-unknown`, "MLSUB-NOT-OURS-000", 1_000_000n)).outcome).toBe(
+      "unknown_reference",
+    );
+    expect((await record(`T|${RUN}-short`, ref, 999_999n)).outcome).toBe("mismatch");
+    expect((await record(`T|${RUN}-usd`, ref, 1_000_000n, "successful", "USD")).outcome).toBe(
+      "mismatch",
+    );
+    expect((await record(`T|${RUN}-partly`, ref, 1_000_000n, "needs_review")).outcome).toBe(
+      "needs_review",
+    );
+    expect((await record(`T|${RUN}-pending`, ref, 1_000_000n, "pending")).outcome).toBe("pending");
 
-    const paid = await record("T|good", ref, 1_000_000n);
-    expect(paid).toMatchObject({ outcome: "paid", organisation_id: owner.orgId, invoice_id: invoice!.id });
+    const paid = await record(`T|${RUN}-good`, ref, 1_000_000n);
+    expect(paid).toMatchObject({
+      outcome: "paid",
+      organisation_id: owner.orgId,
+      invoice_id: invoice!.id,
+    });
     // A replay of the same transaction changes nothing.
-    expect((await record("T|good", ref, 1_000_000n)).outcome).toBe("duplicate");
+    expect((await record(`T|${RUN}-good`, ref, 1_000_000n)).outcome).toBe("duplicate");
     // A second transaction for an invoice already paid gives no value.
-    expect((await record("T|twice", ref, 1_000_000n)).outcome).toBe("already_paid");
+    expect((await record(`T|${RUN}-twice`, ref, 1_000_000n)).outcome).toBe("already_paid");
     // The pending one can still settle later (it wrote nothing).
-    expect((await record("T|pending", ref, 1_000_000n, "pending")).outcome).toBe("pending");
+    expect((await record(`T|${RUN}-pending`, ref, 1_000_000n, "pending")).outcome).toBe("pending");
 
-    const { rows: payments } = await db.query("select receipt_number from public.subscription_payments where invoice_id = $1", [invoice!.id]);
+    const { rows: payments } = await db.query(
+      "select receipt_number from public.subscription_payments where invoice_id = $1",
+      [invoice!.id],
+    );
     expect(payments).toHaveLength(1);
     expect(payments[0].receipt_number).toMatch(/^MLR-\d{6}$/);
-    const { rows: packs } = await db.query("select questions from public.lira_question_packs where invoice_id = $1", [invoice!.id]);
+    const { rows: packs } = await db.query(
+      "select questions from public.lira_question_packs where invoice_id = $1",
+      [invoice!.id],
+    );
     expect(packs).toEqual([{ questions: 1000 }]);
     // Metalira's own ledger keeps the invoice and the payment.
     const { rows: ledger } = await db.query(
@@ -425,18 +515,37 @@ describe("payments (rule 7)", () => {
     );
     expect(ledger.map((r) => r.entry_kind)).toEqual(["invoice", "payment"]);
     // Kept as written.
-    await expect(db.query("update public.subscription_invoices set total_kobo = 1 where id = $1", [invoice!.id])).rejects.toMatchObject({ code: "MLSU7" });
-    await expect(db.query("delete from public.subscription_payments where invoice_id = $1", [invoice!.id])).rejects.toMatchObject({ code: "MLSU7" });
+    await expect(
+      db.query("update public.subscription_invoices set total_kobo = 1 where id = $1", [
+        invoice!.id,
+      ]),
+    ).rejects.toMatchObject({ code: "MLSU7" });
+    await expect(
+      db.query("delete from public.subscription_payments where invoice_id = $1", [invoice!.id]),
+    ).rejects.toMatchObject({ code: "MLSU7" });
     // Owner and Finance read it; HR doesn't.
-    const seen = await finance.client.from("subscription_payments").select("receipt_number").eq("invoice_id", invoice!.id);
+    const seen = await finance.client
+      .from("subscription_payments")
+      .select("receipt_number")
+      .eq("invoice_id", invoice!.id);
     expect(seen.data).toHaveLength(1);
-    const hidden = await hr.client.from("subscription_payments").select("receipt_number").eq("invoice_id", invoice!.id);
+    const hidden = await hr.client
+      .from("subscription_payments")
+      .select("receipt_number")
+      .eq("invoice_id", invoice!.id);
     expect(hidden.data).toEqual([]);
   });
 
   it("is written only by the server", async () => {
-    for (const fn of ["record_subscription_payment", "issue_subscription_invoice", "begin_subscription_checkout"]) {
-      const { rows } = await db.query("select has_function_privilege('authenticated', p.oid, 'execute') as can from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = $1", [fn]);
+    for (const fn of [
+      "record_subscription_payment",
+      "issue_subscription_invoice",
+      "begin_subscription_checkout",
+    ]) {
+      const { rows } = await db.query(
+        "select has_function_privilege('authenticated', p.oid, 'execute') as can from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = $1",
+        [fn],
+      );
       expect(rows[0].can, fn).toBe(false);
     }
   });
@@ -452,7 +561,11 @@ describe("the daily job", () => {
       p_committed_workers: null as unknown as number,
     });
     expect(chose.error).toBeNull();
-    await setSub(org.orgId, { trial_started_on: "2026-12-01", trial_ends_on: "2026-12-15", chosen_at: "2026-12-10T10:00:00Z" });
+    await setSub(org.orgId, {
+      trial_started_on: "2026-12-01",
+      trial_ends_on: "2026-12-15",
+      chosen_at: "2026-12-10T10:00:00Z",
+    });
     const versions = await loadPlanVersions(admin);
 
     const first = await runSubscriptionFor(admin, versions, org.orgId, "2026-12-15");
@@ -460,12 +573,21 @@ describe("the daily job", () => {
     expect(await sub(org.orgId)).toMatchObject({ plan_code: "operations", chosen_plan_code: null });
     const again = await runSubscriptionFor(admin, versions, org.orgId, "2026-12-15");
     expect(again.invoices).toBe(0);
-    const { rows: invoices } = await db.query("select total_kobo::text, period_start::text from public.subscription_invoices where organisation_id = $1", [org.orgId]);
+    const { rows: invoices } = await db.query(
+      "select total_kobo::text, period_start::text from public.subscription_invoices where organisation_id = $1",
+      [org.orgId],
+    );
     expect(invoices).toEqual([{ total_kobo: "2500000", period_start: "2026-12-15" }]);
 
-    expect((await runSubscriptionFor(admin, versions, org.orgId, "2026-12-16")).status).toBe("grace");
-    expect((await runSubscriptionFor(admin, versions, org.orgId, "2026-12-29")).status).toBe("grace");
-    expect((await runSubscriptionFor(admin, versions, org.orgId, "2026-12-30")).status).toBe("read_only");
+    expect((await runSubscriptionFor(admin, versions, org.orgId, "2026-12-16")).status).toBe(
+      "grace",
+    );
+    expect((await runSubscriptionFor(admin, versions, org.orgId, "2026-12-29")).status).toBe(
+      "grace",
+    );
+    expect((await runSubscriptionFor(admin, versions, org.orgId, "2026-12-30")).status).toBe(
+      "read_only",
+    );
   });
 
   it("bills the month's active workers on the next invoice, counted by the database", async () => {
@@ -525,7 +647,9 @@ describe("the daily job", () => {
       p_provider_env: "sandbox",
       p_created_by: org.id,
     });
-    expect((await record(`T|${randomUUID().slice(0, 10)}`, reference, rows[0]!.total_kobo)).outcome).toBe("paid");
+    expect(
+      (await record(`T|${randomUUID().slice(0, 10)}`, reference, rows[0]!.total_kobo)).outcome,
+    ).toBe("paid");
     expect((await sub(org.orgId)).status).toBe("active");
   });
 });
@@ -533,8 +657,17 @@ describe("the daily job", () => {
 describe("Lira's allowance", () => {
   it("stops at the plan's questions a month and a paid pack adds 1,000", async () => {
     const org = await createTenantUser("sub-lira", "Lira Allowance Ltd");
-    await setSub(org.orgId, { status: "active", plan_code: "services", billing_anchor: today, period_start: today, period_end: "2099-01-01" });
-    expect((await org.client.rpc("set_company_lira", { p_organisation_id: org.orgId, p_enabled: true })).error).toBeNull();
+    await setSub(org.orgId, {
+      status: "active",
+      plan_code: "services",
+      billing_anchor: today,
+      period_start: today,
+      period_end: "2099-01-01",
+    });
+    expect(
+      (await org.client.rpc("set_company_lira", { p_organisation_id: org.orgId, p_enabled: true }))
+        .error,
+    ).toBeNull();
     // 100 questions earlier this month (spread so the per-day caps don't decide).
     await db.query(
       `insert into public.lira_usage (organisation_id, user_id, status, created_at)
@@ -551,7 +684,9 @@ describe("Lira's allowance", () => {
     expect(used.error?.code).toBe("MLSU3");
     expect(used.error?.message).toContain("Settings > Subscription");
 
-    const allowance = await org.client.rpc("subscription_lira_usage", { p_organisation_id: org.orgId });
+    const allowance = await org.client.rpc("subscription_lira_usage", {
+      p_organisation_id: org.orgId,
+    });
     expect(allowance.data?.[0]).toMatchObject({ allowance: 100, used: 100, pack_questions: 0 });
 
     const { data: invoice } = await issuePackFor(org);
@@ -563,7 +698,9 @@ describe("Lira's allowance", () => {
       p_provider_env: "sandbox",
       p_created_by: org.id,
     });
-    expect((await record(`T|${randomUUID().slice(0, 10)}`, reference, 1_000_000n)).outcome).toBe("paid");
+    expect((await record(`T|${randomUUID().slice(0, 10)}`, reference, 1_000_000n)).outcome).toBe(
+      "paid",
+    );
     const after = await org.client.rpc("subscription_lira_usage", { p_organisation_id: org.orgId });
     expect(after.data?.[0]).toMatchObject({ allowance: 1100, pack_questions: 1000 });
     expect((await ask()).error).toBeNull();
@@ -582,7 +719,13 @@ async function issuePackFor(org: TenantUser) {
     p_due_date: today,
     p_worker_count_id: null as unknown as string,
     p_lines: [
-      { kind: "lira_pack", description: "Lira questions", quantity: 1, unit_kobo: "1000000", amount_kobo: "1000000" },
+      {
+        kind: "lira_pack",
+        description: "Lira questions",
+        quantity: 1,
+        unit_kobo: "1000000",
+        amount_kobo: "1000000",
+      },
     ],
     p_vat_registered: false,
     p_vat_rate_bps: 0,
@@ -595,8 +738,13 @@ async function issuePackFor(org: TenantUser) {
 
 describe("the discount only Metalira sets", () => {
   it("is set by the database owner, never by a member or the server's key", async () => {
-    await db.query("select private.set_subscription_discount($1, 3000, 'Founding customer')", [other.orgId]);
-    expect(await sub(other.orgId)).toMatchObject({ discount_bps: 3000, discount_reason: "Founding customer" });
+    await db.query("select private.set_subscription_discount($1, 3000, 'Founding customer')", [
+      other.orgId,
+    ]);
+    expect(await sub(other.orgId)).toMatchObject({
+      discount_bps: 3000,
+      discount_reason: "Founding customer",
+    });
     const { rows } = await db.query(
       `select has_function_privilege('service_role', 'private.set_subscription_discount(uuid, integer, text)', 'execute') as svc,
               has_function_privilege('authenticated', 'private.set_subscription_discount(uuid, integer, text)', 'execute') as auth`,
@@ -614,7 +762,13 @@ describe("the discount only Metalira sets", () => {
       p_due_date: today,
       p_worker_count_id: null as unknown as string,
       p_lines: [
-        { kind: "company_fee", description: "Operations plan", quantity: 1, unit_kobo: "2500000", amount_kobo: "2500000" },
+        {
+          kind: "company_fee",
+          description: "Operations plan",
+          quantity: 1,
+          unit_kobo: "2500000",
+          amount_kobo: "2500000",
+        },
       ],
       p_vat_registered: true,
       p_vat_rate_bps: 750,

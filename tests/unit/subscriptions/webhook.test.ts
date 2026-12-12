@@ -13,9 +13,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 const { getPaymentProvider } = await import("@/lib/payments");
-const { handleSubscriptionWebhook, webhookSourceIp } = await import(
-  "@/server/billing/subscription-webhook"
-);
+const { handleSubscriptionWebhook, webhookSourceIp } =
+  await import("@/server/billing/subscription-webhook");
 
 const creds = { apiKey: "MK_TEST_FAKE", secretKey: "fake-secret-key", contractCode: "0000000000" };
 const PUBLISHED_IP = "35.242.133.146";
@@ -35,6 +34,7 @@ function providerWith(transactionBody: string) {
 }
 
 function adminWith(outcome: string) {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- typed for the calls' arguments
   const rpc = vi.fn(async (_name: string, _args: Record<string, unknown>) => ({
     data: [{ outcome, organisation_id: "org-1", invoice_id: "inv-1", payment_id: null }],
     error: null,
@@ -74,14 +74,18 @@ describe("the source address", () => {
     expect(webhookSourceIp(trap, { VERCEL: "1" })).toBeNull();
     const both = new Headers({ "x-forwarded-for": PUBLISHED_IP, "x-real-ip": "203.0.113.9" });
     expect(webhookSourceIp(both, { VERCEL: "1" })).toBe("203.0.113.9");
-    expect(webhookSourceIp(new Headers({ "x-real-ip": PUBLISHED_IP }), { VERCEL: "1" })).toBe(PUBLISHED_IP);
+    expect(webhookSourceIp(new Headers({ "x-real-ip": PUBLISHED_IP }), { VERCEL: "1" })).toBe(
+      PUBLISHED_IP,
+    );
   });
 
   it("is none off Vercel unless a local trial says so, and never in production", () => {
     const h = new Headers({ "x-real-ip": PUBLISHED_IP });
     expect(webhookSourceIp(h, {})).toBeNull();
     expect(webhookSourceIp(h, { METALIRA_WEBHOOK_LOCAL_IP: "1" })).toBe(PUBLISHED_IP);
-    expect(webhookSourceIp(h, { METALIRA_WEBHOOK_LOCAL_IP: "1", VERCEL_ENV: "production" })).toBeNull();
+    expect(
+      webhookSourceIp(h, { METALIRA_WEBHOOK_LOCAL_IP: "1", VERCEL_ENV: "production" }),
+    ).toBeNull();
   });
 
   it("refuses a delivery from another address before the signature or the provider", async () => {

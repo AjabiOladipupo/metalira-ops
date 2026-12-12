@@ -27,7 +27,11 @@ export async function GET(
   const session = await getSession();
   if (!session) return plain("Sign in to download invoices.", 401);
   const active = session.active;
-  if (!active || !hasAnyPack(active.access, SUBSCRIPTION_READERS) || !canSeeArea(active.access, "settings")) {
+  if (
+    !active ||
+    !hasAnyPack(active.access, SUBSCRIPTION_READERS) ||
+    !canSeeArea(active.access, "settings")
+  ) {
     return plain("Your role can't download subscription invoices.", 403);
   }
   const { invoiceId } = await params;

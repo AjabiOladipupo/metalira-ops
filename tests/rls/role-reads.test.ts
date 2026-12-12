@@ -56,6 +56,10 @@ const ALLOWED: Record<string, string> = {
   // Slice MC.3: the one-step link is for the company's only strict owner, counted by kind as
   // FP.3's solo path does (a super admin or custom role never counts as the owner).
   "private.link_own_clock_record_sole_owner": "the caller is the only strict owner",
+  // Slice 9.4: the Services plan's 3 manager logins count every sign-in but a worker's or a
+  // client approver's, by kind (a new row's packs aren't set yet when the guard runs).
+  "private.subscription_write_guard": "counts manager logins for the Services plan's limit",
+  "private.choose_subscription_plan": "counts manager logins for the Services plan's limit",
   "private.sole_owner_clock_link_option": "the caller is the only strict owner",
   "private.sole_owner_link_closure": "the strict owner's own start date, as FP.3's solo path",
 };

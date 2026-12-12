@@ -24,7 +24,10 @@ interface Seeded {
 
 const seeded = new Map<string, Promise<Seeded>>();
 
-async function asOwner<T extends Record<string, unknown>>(sql: string, params: unknown[]): Promise<T[]> {
+async function asOwner<T extends Record<string, unknown>>(
+  sql: string,
+  params: unknown[],
+): Promise<T[]> {
   const db = await pgClient();
   try {
     return (await db.query<T>(sql, params)).rows;
