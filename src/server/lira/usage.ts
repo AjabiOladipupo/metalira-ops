@@ -20,8 +20,11 @@ export async function beginQuestion(
   supabase: SupabaseClient<Database>,
   organisationId: string,
   model: string,
-  /** Slice L2.21: a supervisor's question has its own caps (10 an hour, 30 a day). */
-  audience: "manager" | "supervisor" = "manager",
+  /**
+   * Slice L2.21: a supervisor's question has its own caps (10 an hour, 30 a day). Slice 9.6: a
+   * worker's question about their own record has its own (5 a day, 30 a month, the company's pool).
+   */
+  audience: "manager" | "supervisor" | "worker" = "manager",
 ): Promise<BeginResult> {
   // The finish token stays on this server; the row keeps only its hash, so nobody calling the
   // Data API directly can finish (and overwrite the counts of) a question the app asked.
@@ -32,11 +35,27 @@ export async function beginQuestion(
     p_finish_hash: createHash("sha256").update(finishToken, "utf8").digest("hex"),
   };
   const { data, error } =
-    audience === "supervisor"
-      ? await supabase.rpc("lira_begin_supervisor_question", args)
-      : await supabase.rpc("lira_begin_question", args);
+    audience === "worker"
+      ? await supabase.rpc("lira_begin_worker_question", args)
+      : audience === "supervisor"
+        ? await supabase.rpc("lira_begin_supervisor_question", args)
+        : await supabase.rpc("lira_begin_question", args);
   if (error) {
     if (error.code === "MLLI1") return { ok: false, code: "off" };
+    // Slice 9.6, worker Lira: off for the company, the gate, the plan, switched off by the worker
+    // or the notice unread are "off" with the database's sentence; the caps are "capped".
+    if (
+      error.code === "MLWL1" ||
+      error.code === "MLWL5" ||
+      error.code === "MLWL6" ||
+      error.code === "MLWL7" ||
+      error.code === "MLWL8"
+    ) {
+      return { ok: false, code: "off", message: error.message };
+    }
+    if (error.code === "MLWL2" || error.code === "MLWL3" || error.code === "MLWL4") {
+      return { ok: false, code: "capped", message: error.message };
+    }
     // Slice 9.4: the month's questions are used (MLSU3) or the account is read-only (MLSU1).
     if (
       error.code === "MLLI2" ||
@@ -81,7 +100,10 @@ function clamp(value: number, max: number): number {
   return Math.min(Math.max(0, Math.round(value)), max);
 }
 
-/** Questions and tokens this month for the company (owner and admin; RLS shows others their own). */
+/**
+ * Questions and tokens this month for the company (owner and admin; RLS shows others their own).
+ * Managers' and supervisors' questions only: workers' have their own line (slice 9.6).
+ */
 export async function loadMonthUsage(
   supabase: SupabaseClient<Database>,
   organisationId: string,
@@ -91,6 +113,7 @@ export async function loadMonthUsage(
     .from("lira_usage")
     .select("input_tokens, output_tokens")
     .eq("organisation_id", organisationId)
+    .neq("audience", "worker")
     .gte("created_at", monthStartIso)
     .limit(10000);
   if (error) throw new Error(`Could not load Lira usage (${error.code})`);

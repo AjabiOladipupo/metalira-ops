@@ -20,7 +20,7 @@ import { describe, expect, it } from "vitest";
 import { sourceFiles } from "../helpers/source-files";
 
 const PAGE_ONLY =
-  /\b(getPageSession|lookupWorkerPageSession|requireWorkerPageSession|getActiveCompany|getActiveCompanyLogoUrl|pendingSetupHref|requireAppAccess|peoplePageContext|getImportBatchView|lookupCrewPageSession|loadSupervisorLiraStatus)\b/;
+  /\b(getPageSession|lookupWorkerPageSession|requireWorkerPageSession|getActiveCompany|getActiveCompanyLogoUrl|pendingSetupHref|requireAppAccess|peoplePageContext|getImportBatchView|lookupCrewPageSession|loadSupervisorLiraStatus|loadWorkerLiraStatus)\b/;
 
 /** The modules that define (or wrap) the page-only lookups. Each is render only for those exports. */
 const PAGE_MODULES = new Set([
@@ -32,6 +32,8 @@ const PAGE_MODULES = new Set([
   "src/server/workforce/crew-page-session.ts",
   // Slice L2.21: whether a worker screen shows the supervisor's Ask Lira entry (render only).
   "src/server/lira/supervisor/status.ts",
+  // Slice 9.6: whether a worker screen shows worker Lira, and which entry (render only).
+  "src/server/lira/worker/status.ts",
 ]);
 
 const isServerActionModule = (text: string) => /^\s*["']use server["']/m.test(text);

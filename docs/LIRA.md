@@ -2154,6 +2154,13 @@ Rough total: about 42 to 45 working days for one agent, less with parallel workt
 
 ## Stage W: worker-facing Lira (planned last, own stage)
 
+**Now Phase 9 slices 9.6 and 9.7** (docs/PHASE_9.md "What 9.6 built" and "What 9.7 built"). W.1 became 9.6 (the owner's
+switch, the worker Lira notice as a record of reading, never consent, each worker's own switch, the caps, the shipping
+gate and the name codes) and W.2 became 9.7 (the own-record reads, the two cards and the Ask box). The plan below is kept
+as it was written; where it says "opts in" or "consent", read "a notice the worker reads" (the employment lawyer's
+answer of 4 Dec 2026, owner decision 4 of Phase 9), and the per-company pool is the owner's daily cap, never more than 2
+a day for each employed worker.
+
 - **What workers get.** In the worker app, a short "Ask" box answers questions about the worker's own record: "When is my next shift?", "Why is my pay lower this month?", "How many leave days do I have?", "Did my clock-in on Tuesday count?". It can offer two cards for the worker's own requests:
   - ask for leave (`me.request_leave`);
   - say a day is wrong (`timesheets.dispute`).
@@ -2251,7 +2258,7 @@ The "Pay so far this cycle" card on the worker app's Pay page (`/m/payslips`), f
 - **Item 12, the DPIA scope:**
   - (a) the data: names, staff IDs, work details, attendance and pay figures that reach the model, and what never does;
   - (b) the lawful basis: performance of the employment contract and legitimate interests (never consent);
-  - (c) necessity, including the option to **pseudonymise worker names to worker IDs before calling the model** and put the names back on screen. **An owner decision for the stage W plan; not built.**
+  - (c) necessity, including the option to **pseudonymise worker names to worker IDs before calling the model** and put the names back on screen. **Decided by the owner (Phase 9 decision 4, 11 Dec 2026) and built for worker Lira in slice 9.6** (`src/server/lira/worker/pseudonymise.ts`; docs/PHASE_9.md "What 9.6 built"). Manager Lira still sends names (decision D).
   - (d) safeguards: the agreement and clauses, zero data retention, no training, the result cleaner, caps and the audit marks.
 
 **Review fixes (4 Dec 2026).**

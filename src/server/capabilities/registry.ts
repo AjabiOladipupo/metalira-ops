@@ -314,6 +314,8 @@ import {
 } from "@/server/identity/custom-roles";
 import { workerSignInSchema } from "@/server/identity/worker-sign-in";
 import { makeAskLiraSpec, setLiraSpec } from "@/server/lira/specs";
+import { setWorkerLiraSpec } from "@/server/lira/worker/settings";
+import { workerLiraChoiceSchema } from "@/lib/worker-lira";
 import { createInvitesSpec } from "@/server/identity/worker-invites";
 import { inviteBulkSpec, previewInviteBulkSpec } from "@/server/identity/worker-invite-bulk";
 import { bulkApproveLeaveSpec, previewBulkLeaveSpec } from "@/server/people/leave-bulk";
@@ -1249,6 +1251,20 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("lira/actions", "setCompanyLiraAction"),
     agent: false,
     agentNote: "Turning Lira on or off stays with the owner.",
+  },
+  // Slice 9.6 (docs/PHASE_9.md "What 9.6 built"): worker Lira's own switch, refused until the
+  // Worker Privacy Notice is approved and the AI service's agreement is confirmed.
+  {
+    name: "company.set_worker_lira",
+    description:
+      "Turns Lira for workers on or off for the company and sets its daily question pool (owner only).",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(setWorkerLiraSpec),
+    changes: "one",
+    action: at("lira/worker/settings-actions", "setWorkerLiraAction"),
+    agent: false,
+    agentNote: "Turning Lira for workers on or off stays with the owner, on screen.",
   },
   {
     name: "lira.ask",
@@ -3341,6 +3357,19 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("workforce/app-notice-actions", "readAppNoticeAction"),
     agent: false,
     agentNote: "The worker reads the notice themselves, in the worker app.",
+  },
+  {
+    name: "me.worker_lira_choice",
+    description:
+      "A worker records reading the Lira notice, or switches Lira off or on for themselves.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: workerLiraChoiceSchema,
+    changes: "one",
+    action: at("lira/worker/choice-actions", "recordWorkerLiraChoiceAction"),
+    agent: false,
+    agentNote: "Reading the notice and switching Lira off are the worker's own acts, on Me.",
   },
   {
     name: "me.mark_inbox_read",

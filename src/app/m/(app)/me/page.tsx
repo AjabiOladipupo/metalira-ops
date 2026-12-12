@@ -20,6 +20,8 @@ import { isQueryOpen } from "@/lib/queries";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { loadMyQueries } from "@/server/people/queries";
 import { loadMyDataRequest } from "@/server/data-export/requests";
+import { workerLiraMessages } from "@/lib/messages/worker-lira";
+import { loadWorkerLiraStatus } from "@/server/lira/worker/status";
 
 import { WorkerSignOutForm } from "../../_components/offline/sign-out-form";
 import { WorkerTopBar } from "../../_components/worker-top-bar";
@@ -260,6 +262,7 @@ async function ProfilePanel() {
         </span>
         <ChevronRight strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" aria-hidden />
       </Link>
+      <MeLiraLink />
       <Link
         href="/m/me/consent"
         data-testid="me-consent-link"
@@ -283,6 +286,28 @@ async function ProfilePanel() {
         buttonClassName="h-11 w-full rounded-lg"
       />
     </>
+  );
+}
+
+/**
+ * Me -> Lira (slice 9.6): shown only while worker Lira is available to the company (the shipping
+ * gate, the owner's switch and the plan), so the worker can read the notice or switch it off.
+ */
+async function MeLiraLink() {
+  const status = await loadWorkerLiraStatus().catch(() => null);
+  if (!status) return null;
+  return (
+    <Link
+      href="/m/me/lira"
+      data-testid="me-lira-link"
+      className="flex items-center gap-3 rounded-xl border border-line px-4 py-3 text-foreground no-underline hover:bg-surface hover:text-foreground"
+    >
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="text-[15px] font-semibold">{workerLiraMessages.meLink}</span>
+        <span className="text-sm text-fg-muted">{workerLiraMessages.meLinkHint}</span>
+      </span>
+      <ChevronRight strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" aria-hidden />
+    </Link>
   );
 }
 

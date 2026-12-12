@@ -5729,6 +5729,52 @@ isOneToOne: false
       referencedColumns: ["organisation_id","id"]
     }
                   ]
+                },"worker_lira_choices": {
+                  Row: {
+                    "created_at": string,"created_by": string,"id": string,"kind": string,"notice_version": string | null,"organisation_id": string,"worker_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by": string,"id"?: string,"kind": string,"notice_version"?: string | null,"organisation_id": string,"worker_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string,"id"?: string,"kind"?: string,"notice_version"?: string | null,"organisation_id"?: string,"worker_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "worker_lira_choices_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "worker_lira_choices_worker_fkey"
+      columns: ["organisation_id","worker_id"]
+isOneToOne: false
+      referencedRelation: "workers"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
+                },"worker_lira_settings": {
+                  Row: {
+                    "created_at": string,"daily_cap": number,"enabled": boolean,"id": string,"organisation_id": string,"privacy_version": string | null,"set_by": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"daily_cap": number,"enabled": boolean,"id"?: string,"organisation_id": string,"privacy_version"?: string | null,"set_by": string
+                  }
+                  Update: {
+                    "created_at"?: string,"daily_cap"?: number,"enabled"?: boolean,"id"?: string,"organisation_id"?: string,"privacy_version"?: string | null,"set_by"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "worker_lira_settings_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"worker_offboardings": {
                   Row: {
                     "category": string,"created_at": string,"created_by": string | null,"end_date": string,"final_pay_due_on": string,"id": string,"notice_days": number,"notice_ends_on": string,"notice_on": string,"notice_outcome": string,"notice_reason": string | null,"organisation_id": string,"policy_id": string | null,"preset_notice_days": number,"reason": string,"redundancy_confirmed": boolean,"service_months": number,"unworked_notice_days": number,"worker_id": string
@@ -6756,6 +6802,9 @@ isOneToOne: false
 "lira_begin_supervisor_question":
 { Args: { "p_finish_hash": string,"p_model": string,"p_organisation_id": string }; Returns: string
                            },
+"lira_begin_worker_question":
+{ Args: { "p_finish_hash": string,"p_model": string,"p_organisation_id": string }; Returns: string
+                           },
 "lira_card_finish":
 { Args: { "p_card_id": string,"p_outcome": string }; Returns: undefined
                            },
@@ -7332,6 +7381,9 @@ isOneToOne: false
 "record_wht_credit_note":
 { Args: { "p_allocation_ids"?: (string)[],"p_amount_kobo": string,"p_client_id": string,"p_id": string,"p_invoice_id"?: string,"p_issued_on": string,"p_organisation_id": string,"p_reference": string,"p_scan_sha256"?: string,"p_scan_size_bytes"?: number,"p_scan_type"?: string }; Returns: string
                            },
+"record_worker_lira_choice":
+{ Args: { "p_kind": string,"p_notice_version": string,"p_organisation_id": string }; Returns: string
+                           },
 "refresh_invoice_draft":
 { Args: { "p_actor": string,"p_draft": Json,"p_event": string,"p_expected_sha256": string,"p_invoice_id": string,"p_organisation_id": string }; Returns: Json
                            },
@@ -7653,6 +7705,9 @@ isOneToOne: false
 "set_work_week":
 { Args: { "p_days": (number)[],"p_organisation_id": string }; Returns: (number)[]
                            },
+"set_worker_lira":
+{ Args: { "p_daily_cap": number,"p_enabled": boolean,"p_organisation_id": string,"p_privacy_version": string }; Returns: Json
+                           },
 "set_worker_rotation":
 { Args: { "p_anchor_date": string,"p_effective_from": string,"p_night_post_id": string,"p_organisation_id": string,"p_pattern_id": string,"p_post_id": string,"p_worker_id": string }; Returns: string
                            },
@@ -7901,6 +7956,17 @@ isOneToOne: false
 { Args: { "p_organisation_id": string,"p_worker_id": string }; Returns: {
               "email": string,"name": string,"user_id": string
             }[]
+                           },
+"worker_lira_company_usage":
+{ Args: { "p_organisation_id": string }; Returns: Json
+                           },
+"worker_lira_names_in":
+{ Args: { "p_organisation_id": string,"p_texts": (string)[] }; Returns: {
+              "kind": string,"name": string
+            }[]
+                           },
+"worker_lira_state":
+{ Args: { "p_organisation_id": string }; Returns: Json
                            },
 "worker_sign_in_begin":
 { Args: { "p_company_code": string,"p_ip_key": string,"p_staff_id": string }; Returns: {
