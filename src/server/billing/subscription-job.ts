@@ -364,6 +364,16 @@ export async function runSubscriptionFor(
   return { invoices, emailed, status };
 }
 
+async function hasActiveWorkers(admin: Admin, organisationId: string): Promise<boolean> {
+  const { count, error } = await admin
+    .from("workers")
+    .select("id", { count: "exact", head: true })
+    .eq("organisation_id", organisationId)
+    .eq("status", "active");
+  if (error) throw new Error(`Could not count workers (${error.code})`);
+  return (count ?? 0) > 0;
+}
+
 /** Starts the periods due and issues their invoices; returns the invoices issued. */
 async function runSteps(
   admin: Admin,
@@ -386,7 +396,23 @@ async function runSteps(
       .eq("organisation_id", organisationId)
       .is("cancelled_at", null)
       .maybeSingle();
-    const step = nextSubscriptionStep(toStepRow(sub, closure !== null), today);
+    let stepRow = toStepRow(sub, closure !== null);
+    // Re-review M-A: Services never starts while the company has active workers. The owner's choice
+    // stays for them to change (they are emailed once); a paid plan already running carries on.
+    if (stepRow.chosenPlanCode === "services" && (await hasActiveWorkers(admin, organisationId))) {
+      const probe = nextSubscriptionStep(stepRow, today);
+      if (probe && probe.planCode === "services") {
+        await sendSubscriptionNotice(admin, organisationId, "plan_needs_change", {});
+        if (stepRow.periodStart === null) break;
+        stepRow = {
+          ...stepRow,
+          chosenPlanCode: null,
+          chosenCycle: null,
+          chosenCommittedWorkers: null,
+        };
+      }
+    }
+    const step = nextSubscriptionStep(stepRow, today);
     if (!step) break;
     for (const { planCode, invoice } of step.invoices) {
       if (
@@ -426,50 +452,68 @@ function dayNumber(iso: string): number {
   return Math.floor(Date.parse(`${iso}T00:00:00Z`) / 86_400_000);
 }
 
+/** Re-review M-C: the reconcile's own share of a run. */
+export const RECONCILE_BUDGET_MS = 15_000;
+export const RECONCILE_MAX_CHECKOUTS = 50;
+
 /**
  * Review M2: asks the provider about each checkout of the last 48 hours whose invoice is still
  * open, by our own reference, and settles what it says exactly as the webhook would
- * (`record_subscription_payment`). A checkout the provider doesn't know (never paid) is skipped.
- * Returns the payments that gave value. Nothing without payment keys.
+ * (`record_subscription_payment`). A checkout the provider doesn't know (never paid) is skipped,
+ * as is an answer about another reference (re-review L-D). At most 50 checkouts and 15 seconds a
+ * run, never past the deadline; a failure on one checkout is logged and the next is tried
+ * (re-review M-C). Returns the payments that gave value. Nothing without payment keys.
  */
 export async function reconcileCheckouts(
   admin: Admin,
   providerArg?: PaymentProvider | null,
+  opts: {
+    deadline?: number;
+    onPaid?: (paid: { organisationId: string; invoiceId: string }) => Promise<void>;
+  } = {},
 ): Promise<number> {
   const provider = providerArg === undefined ? subscriptionProvider() : providerArg;
   if (!provider) return 0;
+  const stopAt = Math.min(Date.now() + RECONCILE_BUDGET_MS, opts.deadline ?? Infinity);
+  const onPaid = opts.onPaid ?? ((paid) => emailPaymentReceipt(paid, admin));
   const env = subscriptionPaymentsConfig().env;
   const { data, error } = await admin.rpc("subscription_checkouts_to_reconcile");
   if (error) throw new Error(`Could not list checkouts (${error.code})`);
   let settled = 0;
-  for (const c of data ?? []) {
-    let tx;
+  for (const c of (data ?? []).slice(0, RECONCILE_MAX_CHECKOUTS)) {
+    if (Date.now() >= stopAt) break;
     try {
-      tx = await provider.verifyTransaction({ txRef: c.payment_reference });
+      let tx;
+      try {
+        tx = await provider.verifyTransaction({ txRef: c.payment_reference });
+      } catch (e) {
+        if (e instanceof ProviderRequestError) continue;
+        throw e;
+      }
+      if (tx.txRef !== c.payment_reference) {
+        console.warn("subscription.reconcile_reference_mismatch:", "skipped");
+        continue;
+      }
+      if (tx.status === "pending") continue;
+      const { data: rows, error: recordError } = await admin.rpc("record_subscription_payment", {
+        p_transaction_reference: tx.transactionId,
+        p_payment_reference: tx.txRef,
+        p_status: tx.status,
+        p_amount_kobo: tx.paidAmountKobo.toString() as unknown as number,
+        p_currency: tx.currency,
+        p_provider: provider.name,
+        p_provider_env: env,
+        ...(tx.paidAt ? { p_paid_at: tx.paidAt } : {}),
+        ...(tx.method ? { p_method: tx.method } : {}),
+      });
+      if (recordError) throw new Error(`Could not record a payment (${recordError.code})`);
+      const row = rows?.[0];
+      if (row?.outcome === "paid" && row.organisation_id && row.invoice_id) {
+        settled += 1;
+        await onPaid({ organisationId: row.organisation_id, invoiceId: row.invoice_id });
+      }
     } catch (e) {
-      if (!(e instanceof ProviderRequestError)) throw e;
-      continue;
-    }
-    if (tx.status === "pending") continue;
-    const { data: rows, error: recordError } = await admin.rpc("record_subscription_payment", {
-      p_transaction_reference: tx.transactionId,
-      p_payment_reference: tx.txRef,
-      p_status: tx.status,
-      p_amount_kobo: tx.paidAmountKobo.toString() as unknown as number,
-      p_currency: tx.currency,
-      p_provider: provider.name,
-      p_provider_env: env,
-      ...(tx.paidAt ? { p_paid_at: tx.paidAt } : {}),
-      ...(tx.method ? { p_method: tx.method } : {}),
-    });
-    if (recordError) throw new Error(`Could not record a payment (${recordError.code})`);
-    const row = rows?.[0];
-    if (row?.outcome === "paid" && row.organisation_id && row.invoice_id) {
-      settled += 1;
-      await emailPaymentReceipt(
-        { organisationId: row.organisation_id, invoiceId: row.invoice_id },
-        admin,
-      );
+      console.error("subscription.reconcile_checkout_failed:", errorSummary(e));
     }
   }
   return settled;
@@ -501,12 +545,6 @@ export async function runSubscriptionJob(
     failed: 0,
     reconciled: 0,
   };
-  // Review M2: first, settle checkouts of the last 48 hours whose confirmation never arrived.
-  try {
-    result.reconciled = await reconcileCheckouts(admin, opts.provider);
-  } catch (e) {
-    console.error("subscription.reconcile_failed:", errorSummary(e));
-  }
   // Review L1: start at a different company each day, so a run cut short by the deadline never
   // leaves the same tail behind every day.
   const all = data ?? [];
@@ -524,6 +562,13 @@ export async function runSubscriptionJob(
       result.failed += 1;
       console.error("subscription.company_failed:", errorSummary(e));
     }
+  }
+  // Review M2: then settle checkouts of the last 48 hours whose confirmation never arrived, with
+  // what is left of the run (re-review M-C: the companies keep their time).
+  try {
+    result.reconciled = await reconcileCheckouts(admin, opts.provider, { deadline });
+  } catch (e) {
+    console.error("subscription.reconcile_failed:", errorSummary(e));
   }
   return result;
 }

@@ -423,9 +423,11 @@ describe("read-only", () => {
       "workers_subscription_reactivate",
     ]);
     const def = (tg: string) => rows.find((r) => r.tg === tg)!.def;
-    // Review L3: only a new regular run is paused; reversals, final pay and missed-worker runs
-    // (every off-cycle run) go on.
-    expect(def("payroll_runs_subscription")).toContain("WHEN ((new.kind = 'regular'::text))");
+    // Review L3 and its correction: new regular runs and off-cycle corrections and one-offs are
+    // paused; reversal rows, final pay and missed-worker runs go on.
+    expect(def("payroll_runs_subscription")).toContain(
+      "WHEN (((new.kind = 'regular'::text) OR ((new.kind = 'off_cycle'::text) AND (COALESCE(new.off_cycle_reason, ''::text) <> ALL (ARRAY['final_pay'::text, 'missed_worker'::text])))))",
+    );
     // Review L2: posting a draft is paused; nothing else on invoices updates through the guard.
     expect(def("invoices_subscription_post")).toContain("BEFORE UPDATE OF lifecycle");
     expect(def("invoices_subscription_post")).toContain("'posted'::text");
@@ -986,6 +988,228 @@ describe("review fixes", () => {
       "select has_function_privilege('authenticated', 'public.record_receipt_off_read_only(uuid, uuid)', 'execute') as can",
     );
     expect(rows[0].can).toBe(false);
+  });
+});
+
+describe("re-review fixes", () => {
+  it("keeps a Services choice during the trial to no workers, and never starts it with workers (M-A)", async () => {
+    const org = await createTenantUser("sub-ma", "Services Choice Ltd");
+    const [w] = await addWorkers(org.orgId, 1, "MA");
+    await setSub(org.orgId, {
+      chosen_plan_code: "services",
+      chosen_cycle: "monthly",
+      chosen_at: new Date().toISOString(),
+    });
+    const { error } = await admin.from("workers").insert({
+      organisation_id: org.orgId,
+      staff_id: "MA-2",
+      first_name: "No",
+      last_name: "Room",
+      employment_type: "permanent",
+      start_date: "2026-12-01",
+    } as never);
+    expect(error?.code).toBe("MLSU4");
+    const started = await admin.rpc("start_subscription_period", {
+      p_organisation_id: org.orgId,
+      p_expected_start: null as unknown as string,
+      p_anchor: today,
+      p_start: today,
+      p_end: "2099-01-01",
+      p_plan_code: "services",
+      p_cycle: "monthly",
+      p_committed_workers: null as unknown as number,
+      p_annual_start: null as unknown as string,
+      p_annual_end: null as unknown as string,
+    });
+    expect(started.error?.code).toBe("MLSU4");
+    // The job leaves the choice for the owner and starts nothing; the notice is claimed once.
+    await setSub(org.orgId, { trial_started_on: "2026-11-01", trial_ends_on: "2026-12-01" });
+    const versions = await loadPlanVersions(admin);
+    const r = await runSubscriptionFor(admin, versions, org.orgId, today);
+    expect(r).toMatchObject({ invoices: 0, status: "read_only" });
+    expect(await sub(org.orgId)).toMatchObject({
+      chosen_plan_code: "services",
+      period_start: null,
+    });
+    const { rows } = await db.query(
+      "select count(*)::int as n from public.subscription_notices where organisation_id = $1 and kind = 'plan_needs_change'",
+      [org.orgId],
+    );
+    expect(rows[0].n).toBe(1);
+    expect(w).toBeDefined();
+  });
+
+  it("takes a review row off the list once its reference is paid (M-B)", async () => {
+    const org = await createTenantUser("sub-mb", "Review Then Paid Ltd");
+    const { data: invoice } = await issuePackFor(org);
+    const reference = `MLSUB-T-${randomUUID().slice(0, 12)}`;
+    await admin.rpc("begin_subscription_checkout", {
+      p_organisation_id: org.orgId,
+      p_invoice_id: invoice!.id,
+      p_payment_reference: reference,
+      p_provider_env: "sandbox",
+      p_created_by: org.id,
+    });
+    const tx = `T|${RUN}-mb`;
+    expect((await record(tx, reference, 1_000_000n, "needs_review")).outcome).toBe("needs_review");
+    const listed = () =>
+      db.query(
+        "select outcome from private.subscription_payments_to_review where transaction_reference = $1",
+        [tx],
+      );
+    expect((await listed()).rows).toEqual([{ outcome: "needs_review" }]);
+    expect((await record(tx, reference, 1_000_000n)).outcome).toBe("paid");
+    expect((await listed()).rows).toEqual([]);
+  });
+
+  it("leaves a credited pack out of the Lira allowance (L-A)", async () => {
+    const org = await createTenantUser("sub-la", "Credited Pack Ltd");
+    const { data: invoice } = await issuePackFor(org);
+    const reference = `MLSUB-T-${randomUUID().slice(0, 12)}`;
+    await admin.rpc("begin_subscription_checkout", {
+      p_organisation_id: org.orgId,
+      p_invoice_id: invoice!.id,
+      p_payment_reference: reference,
+      p_provider_env: "sandbox",
+      p_created_by: org.id,
+    });
+    expect((await record(`T|${RUN}-la`, reference, 1_000_000n)).outcome).toBe("paid");
+    const before = await org.client.rpc("subscription_lira_usage", {
+      p_organisation_id: org.orgId,
+    });
+    expect(before.data?.[0]?.pack_questions).toBe(1000);
+    await db.query(
+      "select private.issue_subscription_credit_note($1, 'Refunded on request', 'Metalira support')",
+      [invoice!.id],
+    );
+    const after = await org.client.rpc("subscription_lira_usage", { p_organisation_id: org.orgId });
+    expect(after.data?.[0]?.pack_questions).toBe(0);
+  });
+
+  it("refuses personal numbers in a credit note (L-B)", async () => {
+    const org = await createTenantUser("sub-lb", "No Numbers Ltd");
+    const { data: invoice } = await issuePackFor(org);
+    await expect(
+      db.query(
+        "select private.issue_subscription_credit_note($1, 'Refund to account 0123456789', 'Metalira support')",
+        [invoice!.id],
+      ),
+    ).rejects.toMatchObject({ code: "22023" });
+  });
+
+  it("invoices a period again once its invoice is credited (L-E)", async () => {
+    const org = await createTenantUser("sub-le", "Reissued Ltd");
+    const issue = () =>
+      admin.rpc("issue_subscription_invoice", {
+        p_organisation_id: org.orgId,
+        p_kind: "subscription",
+        p_plan_code: "operations",
+        p_cycle: "monthly",
+        p_period_start: "2026-12-20",
+        p_period_end: "2027-01-20",
+        p_issue_date: today,
+        p_due_date: today,
+        p_worker_count_id: null as unknown as string,
+        p_lines: [
+          {
+            kind: "company_fee",
+            description: "Operations plan",
+            quantity: 1,
+            unit_kobo: "2500000",
+            amount_kobo: "2500000",
+          },
+        ],
+        p_vat_registered: false,
+        p_vat_rate_bps: 0,
+        p_seller_tin: null as unknown as string,
+        p_provider_env: "sandbox",
+        p_expected_total_kobo: "2500000" as unknown as number,
+        p_requested_by: null as unknown as string,
+      });
+    const first = await issue();
+    expect((await issue()).data!.id).toBe(first.data!.id);
+    await db.query(
+      "select private.issue_subscription_credit_note($1, 'Wrong plan', 'Metalira support')",
+      [first.data!.id],
+    );
+    const { rows } = await db.query(
+      "select credited from public.subscription_invoices where id = $1",
+      [first.data!.id],
+    );
+    expect(rows[0].credited).toBe(true);
+    const second = await issue();
+    expect(second.error).toBeNull();
+    expect(second.data!.id).not.toBe(first.data!.id);
+    // The flag is set only by the credit note: a direct update is still refused.
+    await expect(
+      db.query("update public.subscription_invoices set credited = false where id = $1", [
+        first.data!.id,
+      ]),
+    ).rejects.toMatchObject({ code: "MLSU7" });
+  });
+
+  it("records a read-only company's receipt as off exactly once (L-C)", async () => {
+    const org = await createTenantUser("sub-lc", "Quiet Read Only Ltd");
+    await setSub(org.orgId, { status: "read_only" });
+    const receiptId = randomUUID();
+    await db.query("begin");
+    try {
+      await db.query("set local session_replication_role = replica");
+      await db.query("select set_config('metalira.receipt_write', 'on', true)");
+      const clientId = randomUUID();
+      const invoiceId = randomUUID();
+      // A posted invoice of a made-up client: the send must match its invoice and client.
+      await db.query("select set_config('metalira.invoice_write', 'on', true)");
+      await db.query(
+        `insert into public.invoices (id, organisation_id, client_id, contract_id, period_from, period_to,
+           priced_on, vat_treatment, vat_rate_bps, client_deducts_wht, client_withholds_vat,
+           subtotal_kobo, vatable_kobo, vat_kobo, total_kobo, expected_wht_kobo,
+           expected_vat_withheld_kobo, inputs_sha256, created_by)
+         values ($1, $2, $3, gen_random_uuid(), '2026-11-01', '2026-11-30', '2026-12-01', 'standard',
+           750, 'not_deducted', false, 0, 0, 0, 0, 0, 0, repeat('a', 64), $4)`,
+        [invoiceId, org.orgId, clientId, org.id],
+      );
+      await db.query(
+        `update public.invoices set lifecycle = 'posted', number = 'INV-9101', number_value = 9101,
+           issue_date = '2026-12-01', due_date = '2026-12-01', terms_days = 0,
+           organisation_bank_account_id = gen_random_uuid(), posted_by = $2, posted_at = now(),
+           supplier_legal_name = 'Quiet Ltd', client_legal_name = 'Client Ltd',
+           supplier_tin = '12345678-0001'
+         where id = $1`,
+        [invoiceId, org.id],
+      );
+      await db.query(
+        `insert into public.receipts (id, organisation_id, payment_id, client_id, number,
+           number_value, amount_kobo, allocated_kobo, credit_kept_kobo, value_date, issued_by,
+           supplier_legal_name, client_legal_name, bank_name, account_last4)
+         values ($1, $2, gen_random_uuid(), $3, 'RCT-9101', 9101, 1, 1, 0, '2026-12-01', $4,
+           'Quiet Ltd', 'Client Ltd', 'GTBank', '4410')`,
+        [receiptId, org.orgId, clientId, org.id],
+      );
+      await db.query(
+        `insert into public.receipt_lines (organisation_id, receipt_id, client_id, invoice_id,
+           position, invoice_number, amount_kobo, outstanding_after_kobo)
+         values ($1, $2, $3, $4, 1, 'INV-9101', 1, 0)`,
+        [org.orgId, receiptId, clientId, invoiceId],
+      );
+      const first = await db.query("select public.record_receipt_off_read_only($1, $2) as done", [
+        org.orgId,
+        receiptId,
+      ]);
+      expect(first.rows[0].done).toBe(true);
+      const second = await db.query("select public.record_receipt_off_read_only($1, $2) as done", [
+        org.orgId,
+        receiptId,
+      ]);
+      expect(second.rows[0].done).toBe(false);
+      const { rows } = await db.query(
+        "select status from public.invoice_sends where organisation_id = $1 and receipt_id = $2",
+        [org.orgId, receiptId],
+      );
+      expect(rows).toEqual([{ status: "off" }]);
+    } finally {
+      await db.query("rollback");
+    }
   });
 });
 

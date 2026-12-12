@@ -849,6 +849,35 @@ call to Monnify, sandbox or live (no keys; the owner's paid-service rule).
 - **L9** while read-only, the daily receipt retry records a receipt as not emailed (`off`,
   `record_receipt_off_read_only`) instead of retrying, so no client gets a late burst after the company pays.
 
+**Re-review fixes (e196047 re-review, 12 Dec 2026: no High, 3 Medium, 6 Low and an L3 correction; same migration).**
+- **M-A Services chosen during the trial.** The trial's cap lifts only when the chosen plan has workers; while trialing
+  with Services chosen, adding a worker is refused (MLSU4). `start_subscription_period` refuses to start Services while
+  any worker is active (MLSU4), and the job doesn't try: it leaves the owner's choice in place, emails every owner once
+  ("Choose a plan with workers", notice `plan_needs_change`) and, if a paid plan is running, rolls on with that plan;
+  after a trial nothing starts and the account goes read-only until the owner changes the choice.
+- **M-B** `private.subscription_payments_to_review` lists unapplied money whose reference never gave value; the
+  OPERATIONS.md query uses it and says a review row can settle later, so check again before refunding.
+- **M-C** the reconcile runs after the company loop with the time left: at most 15 seconds and 50 checkouts a run,
+  never past the deadline; a failure on one checkout is logged and the next is tried.
+- **L3 correction (Claude default under the owner's delegation, 12 Dec 2026; flagged for the owner).** Read-only pauses
+  new regular runs and off-cycle runs other than final pay and missed-worker runs (so a month's pay can't be run as
+  off-cycle); reversal rows, final pay and missed-worker runs go on. The trigger's `WHEN` reads `kind` and
+  `off_cycle_reason`; the pinned test checks it.
+- **L-A** a Lira pack whose invoice was credited gives no questions.
+- **L-B** a credit note's reason and issuer refuse personal numbers (`private.has_personal_number`); the company's
+  owners, super admins and Finance read the reason (docs corrected).
+- **L-C** `record_receipt_off_read_only` takes the `receipt_send:<id>` lock; the retry-receipts unit test mocks the
+  subscription status, its positive control checks delivery reaches the receipt's documents, a read-only case calls
+  only `record_receipt_off_read_only`; an RLS case records exactly one `off` row and a second call returns false.
+- **L-D** the reconcile skips (and logs) an answer about another reference; unit cases for a payment it settles (one
+  receipt email) and a mismatch.
+- **L-E** `subscription_invoices.credited` is set only by the credit note function (the one change the guard allows,
+  for that invoice in that transaction); the period's unique index and the reuse lookup leave credited invoices out, so
+  a credited period can be invoiced again.
+- **L-F** `SUBSCRIPTION_PAUSED_CARDS` now names every card whose write is paused (new regular runs, invoice drafts,
+  deposits, posting, credit notes, client emails, people added or imported and their invites, roster publishing); a
+  unit test pins it against every Lira card matching those writes.
+
 **Claude defaults under the owner's delegation (12 Dec 2026, review fixes):** a second payment page is refused (not
 reused) for 40 minutes; a credit note always cancels a whole invoice (no part credits); refunds are made by hand at the
 provider or by transfer; "Start my plan now" needs a plan chosen first; ₦0 invoices aren't issued.

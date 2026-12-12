@@ -329,3 +329,90 @@ describe("Lira cards paused while read-only (L2)", () => {
     for (const name of SUBSCRIPTION_PAUSED_CARDS) expect(findCapability(name), name).toBeDefined();
   });
 });
+
+describe("every Lira card the subscription pauses is named (re-review L-F)", () => {
+  it("covers each card whose write the database pauses while read-only", async () => {
+    const { SUBSCRIPTION_PAUSED_CARDS, isCardCapability } = await import("@/server/lira/cards");
+    const { CAPABILITIES } = await import("@/server/capabilities/registry");
+    // Writes the read-only guard refuses: new regular runs, invoices and credit notes (made,
+    // posted or emailed), client emails, people added or imported, roster publishing. Worker app
+    // invites for people already on the books (people.bulk_invites) add no one and go on.
+    const PAUSED_WRITE =
+      /^(payroll\.create_run|invoices\.(draft|create|deposit|post|send)|credit_notes\.(post|send)|receipts\.send|imports\.commit|people\.(create_worker|lira_add_worker)|onboarding\.(invite|approve)|roster\.publish)/;
+    const cards = CAPABILITIES.filter(isCardCapability).map((c) => c.name);
+    const missing = cards.filter((n) => PAUSED_WRITE.test(n) && !SUBSCRIPTION_PAUSED_CARDS.has(n));
+    expect(missing).toEqual([]);
+    // Final pay goes on while read-only (re-review L3).
+    expect(SUBSCRIPTION_PAUSED_CARDS.has("payroll.create_off_cycle_run")).toBe(false);
+  });
+});
+
+describe("the reconcile's answers (re-review L-D, M-C)", () => {
+  function adminFor(reference: string, outcome: string) {
+    const rpc = vi.fn(async (name: string) =>
+      name === "subscription_checkouts_to_reconcile"
+        ? {
+            data: [{ organisation_id: "org-1", invoice_id: "inv-1", payment_reference: reference }],
+            error: null,
+          }
+        : { data: [{ outcome, organisation_id: "org-1", invoice_id: "inv-1" }], error: null },
+    );
+    return { admin: { rpc } as never, rpc };
+  }
+
+  it("emails one receipt for a payment it settles", async () => {
+    const { reconcileCheckouts } = await import("@/server/billing/subscription-job");
+    const { provider } = providerWith(recorded("transaction-paid.json"));
+    const { admin } = adminFor("MLSUB-MLS-000001-abcdefghijkl", "paid");
+    const onPaid = vi.fn(async () => undefined);
+    expect(await reconcileCheckouts(admin, provider, { onPaid })).toBe(1);
+    expect(onPaid).toHaveBeenCalledExactlyOnceWith({ organisationId: "org-1", invoiceId: "inv-1" });
+  });
+
+  it("skips an answer about another reference without recording it", async () => {
+    const { reconcileCheckouts } = await import("@/server/billing/subscription-job");
+    const other = recorded("transaction-paid.json").replaceAll(
+      "MLSUB-MLS-000001-abcdefghijkl",
+      "MLSUB-MLS-000009-zzzzzzzzzzzz",
+    );
+    const { provider } = providerWith(other);
+    const { admin, rpc } = adminFor("MLSUB-MLS-000001-abcdefghijkl", "paid");
+    const onPaid = vi.fn(async () => undefined);
+    expect(await reconcileCheckouts(admin, provider, { onPaid })).toBe(0);
+    expect(rpc.mock.calls.map((c) => c[0])).toEqual(["subscription_checkouts_to_reconcile"]);
+    expect(onPaid).not.toHaveBeenCalled();
+  });
+
+  it("logs a failed checkout and carries on, and stops at the deadline", async () => {
+    const { reconcileCheckouts } = await import("@/server/billing/subscription-job");
+    const { provider } = providerWith(recorded("transaction-paid.json"));
+    const rpc = vi.fn(async (name: string) =>
+      name === "subscription_checkouts_to_reconcile"
+        ? {
+            data: [
+              {
+                organisation_id: "org-1",
+                invoice_id: "inv-1",
+                payment_reference: "MLSUB-MLS-000001-abcdefghijkl",
+              },
+              {
+                organisation_id: "org-1",
+                invoice_id: "inv-1",
+                payment_reference: "MLSUB-MLS-000001-abcdefghijkl",
+              },
+            ],
+            error: null,
+          }
+        : { data: null, error: { code: "XX000" } },
+    );
+    expect(
+      await reconcileCheckouts({ rpc } as never, provider, { onPaid: async () => undefined }),
+    ).toBe(0);
+    expect(rpc.mock.calls.filter((c) => c[0] === "record_subscription_payment")).toHaveLength(2);
+    rpc.mockClear();
+    expect(await reconcileCheckouts({ rpc } as never, provider, { deadline: Date.now() - 1 })).toBe(
+      0,
+    );
+    expect(rpc.mock.calls.filter((c) => c[0] === "record_subscription_payment")).toHaveLength(0);
+  });
+});

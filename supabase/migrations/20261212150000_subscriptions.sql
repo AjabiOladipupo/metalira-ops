@@ -386,15 +386,18 @@ begin
     and v_sub.plan_code = 'services'
     and coalesce(v_sub.chosen_plan_code, 'services') = 'services';
   if tg_table_name = 'workers' then
-    if v_services then
+    -- Re-review M-A: Services chosen during the trial has no workers either.
+    if v_services or (v_sub.status = 'trialing' and v_sub.chosen_plan_code = 'services') then
       raise exception 'The Services plan has no workers. An owner can choose another plan on Settings > Subscription first.'
         using errcode = 'MLSU4';
     end if;
-    -- The trial's cap stops once an owner has chosen a paid plan (review M4): the extra workers
-    -- are billed from the plan's first invoice. Local and CI databases only: supabase/seed.sql
+    -- The trial's cap stops once an owner has chosen a paid plan with workers (review M4,
+    -- re-review M-A): the extra workers are billed from the plan's first invoice. Local and CI databases only: supabase/seed.sql
     -- turns the cap off there, because the existing test suites add more than 50 workers to
     -- their trial companies. The hosted project gets migrations only, so the cap holds there.
-    if v_sub.status = 'trialing' and v_sub.chosen_plan_code is null and not exists (
+    if v_sub.status = 'trialing'
+      and (v_sub.chosen_plan_code is null or v_sub.chosen_plan_code = 'services')
+      and not exists (
       select 1 from private.settings st where st.key = 'subscription_trial_cap' and st.value = 'off'
     ) then
       select count(*) into v_count
@@ -424,12 +427,16 @@ $$;
 
 revoke all on function private.subscription_write_guard() from public, anon, authenticated;
 
--- Review L3 (Claude default under the owner's delegation, 12 Dec 2026, flagged for the owner): only
--- a new regular run is paused. Reversals, final pay and missed-worker runs (and the other
--- off-cycle runs) go on: workers are never harmed and a leaver's final pay has a due date (LW.1).
+-- Review L3 and its re-review correction (Claude default under the owner's delegation, 12 Dec
+-- 2026, flagged for the owner): new regular runs and off-cycle corrections and one-offs are paused
+-- (a month's pay can't be run as off-cycle instead). Reversal rows, final pay and missed-worker
+-- runs go on: workers are never harmed and a leaver's final pay has a due date (LW.1).
 create trigger payroll_runs_subscription before insert on public.payroll_runs
   for each row
-  when (new.kind = 'regular')
+  when (
+    new.kind = 'regular'
+    or (new.kind = 'off_cycle' and coalesce(new.off_cycle_reason, '') not in ('final_pay', 'missed_worker'))
+  )
   execute function private.subscription_write_guard();
 create trigger invoices_subscription before insert on public.invoices
   for each row execute function private.subscription_write_guard();
@@ -702,6 +709,9 @@ create table public.subscription_invoices (
   provider_env text not null default 'sandbox'
     constraint subscription_invoices_env check (provider_env in ('sandbox', 'live')),
   requested_by uuid,
+  -- Re-review L-E: cancelled by a credit note (set only by private.issue_subscription_credit_note,
+  -- the one change the guard allows), so its period can be invoiced again.
+  credited boolean not null default false,
   created_at timestamptz not null default now(),
   constraint subscription_invoices_organisation_id_id_key unique (organisation_id, id),
   constraint subscription_invoices_dates check (period_end > period_start and due_date >= issue_date),
@@ -721,17 +731,40 @@ create table public.subscription_invoices (
 -- One invoice a period and kind (the daily job is idempotent); packs can repeat.
 create unique index subscription_invoices_period_key
   on public.subscription_invoices (organisation_id, kind, period_start)
-  where kind <> 'lira_pack';
+  where kind <> 'lira_pack' and not credited;
 create index subscription_invoices_org_issue_idx
   on public.subscription_invoices (organisation_id, issue_date desc);
 
 comment on table public.subscription_invoices is
   'Metalira''s own invoices to a customer company for its subscription (slice 9.4). Metalira is the seller; never mixed with the company''s client invoices. Posted when written: insert-only (rule 5), paid by a subscription_payments row. Numbered MLS-000001 in one series.';
 
+-- Kept as written; the one change is `credited` set once by the credit note function, which marks
+-- its transaction for that invoice (re-review L-E).
+create function private.subscription_invoices_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if tg_op = 'UPDATE'
+    and not old.credited and new.credited
+    and (to_jsonb(new) - 'credited') = (to_jsonb(old) - 'credited')
+    and coalesce(current_setting('metalira.subscription_credit', true), '') = old.id::text
+  then
+    return new;
+  end if;
+  raise exception '% is kept as written: rows are never changed or removed.', tg_table_name
+    using errcode = 'MLSU7';
+end;
+$$;
+
+revoke all on function private.subscription_invoices_guard() from public, anon, authenticated;
+
 create trigger subscription_invoices_guard before update or delete on public.subscription_invoices
   for each row
   when (not private.deleting_company_row(old.organisation_id))
-  execute function private.subscription_kept_as_written();
+  execute function private.subscription_invoices_guard();
 create trigger subscription_invoices_no_truncate before truncate on public.subscription_invoices
   for each statement execute function private.append_only_no_truncate();
 alter table public.subscription_invoices enable always trigger subscription_invoices_guard;
@@ -881,7 +914,7 @@ create table public.subscription_notices (
   kind text not null
     constraint subscription_notices_kind_value check (
       kind in ('trial_ending', 'trial_ended', 'invoice', 'reminder_3', 'reminder_7', 'reminder_12',
-               'read_only', 'long_read_only', 'paid')
+               'read_only', 'long_read_only', 'paid', 'plan_needs_change')
     ),
   claimed_at timestamptz not null default now(),
   constraint subscription_notices_organisation_id_id_key unique (organisation_id, id),
@@ -1022,6 +1055,19 @@ create trigger subscription_unapplied_payments_no_truncate before truncate on pr
 alter table private.subscription_unapplied_payments enable always trigger subscription_unapplied_payments_guard;
 alter table private.subscription_unapplied_payments enable always trigger subscription_unapplied_payments_no_truncate;
 revoke all on table private.subscription_unapplied_payments from public, anon, authenticated, service_role;
+
+-- Re-review M-B: what still needs a look. A reference first seen for review (or with a wrong
+-- amount) that later settled as paid gave value, so it is no longer money to refund.
+create view private.subscription_payments_to_review
+with (security_invoker = true)
+as
+  select u.*
+  from private.subscription_unapplied_payments u
+  where not exists (
+    select 1 from public.subscription_payments p where p.transaction_reference = u.transaction_reference
+  );
+
+revoke all on private.subscription_payments_to_review from public, anon, authenticated, service_role;
 
 -- Review M3: a credit note cancels a whole subscription invoice (a void, or the record of a refund
 -- Metalira makes by hand), its VAT reversed with it. Numbered MLC-000001. Insert-only, one per
@@ -1432,6 +1478,13 @@ security definer
 set search_path = ''
 as $$
 begin
+  -- Re-review M-A: Services never starts while the company has active workers.
+  if p_plan_code = 'services' and exists (
+    select 1 from public.workers w
+    where w.organisation_id = p_organisation_id and w.status = 'active'
+  ) then
+    raise exception 'The Services plan has no workers; the company has active workers.' using errcode = 'MLSU4';
+  end if;
   update public.company_subscriptions s
   set billing_anchor = p_anchor,
       period_start = p_start,
@@ -1529,7 +1582,8 @@ begin
   perform pg_advisory_xact_lock(hashtextextended('subscription_invoice:' || p_organisation_id::text, 0));
   if p_kind <> 'lira_pack' then
     select * into v_existing from public.subscription_invoices i
-    where i.organisation_id = p_organisation_id and i.kind = p_kind and i.period_start = p_period_start;
+    where i.organisation_id = p_organisation_id and i.kind = p_kind and i.period_start = p_period_start
+      and not i.credited;
     if found then
       return v_existing;
     end if;
@@ -1937,6 +1991,10 @@ begin
   then
     raise exception 'A credit note needs a reason and who issued it.' using errcode = '22023';
   end if;
+  -- Re-review L-B: the company's owners, super admins and Finance read both: no personal numbers.
+  if private.has_personal_number(p_reason) or private.has_personal_number(p_issued_by) then
+    raise exception 'Leave account numbers and other personal numbers out of a credit note.' using errcode = '22023';
+  end if;
   v_paid := exists (select 1 from public.subscription_payments p where p.invoice_id = p_invoice_id);
   insert into public.subscription_credit_notes (
     organisation_id, invoice_id, number, reason, net_kobo, vat_kobo, total_kobo, refund_due,
@@ -1947,6 +2005,9 @@ begin
     private.subscription_today()
   )
   returning * into v_row;
+  perform set_config('metalira.subscription_credit', v_invoice.id::text, true);
+  update public.subscription_invoices i set credited = true where i.id = v_invoice.id;
+  perform set_config('metalira.subscription_credit', '', true);
   insert into private.metalira_sales_ledger (
     entry_kind, document_number, invoice_number, buyer_organisation_id, buyer_name, on_date,
     net_kobo, vat_kobo, total_kobo, provider_env
@@ -2047,6 +2108,8 @@ as $$
     select coalesce(sum(q.questions), 0)::integer as pack_questions
     from public.lira_question_packs q, m
     where q.organisation_id = p_organisation_id and q.valid_month = m.month_start
+      -- Re-review L-A: a pack whose invoice was cancelled by a credit note gives nothing.
+      and not exists (select 1 from public.subscription_credit_notes c where c.invoice_id = q.invoice_id)
   )
   select (s.plan_questions + k.pack_questions)::integer,
     (select count(*)::integer from public.lira_usage u, m
@@ -2142,6 +2205,8 @@ begin
   if private.subscription_status_of(p_organisation_id) is distinct from 'read_only' then
     return false;
   end if;
+  -- Re-review L-C: the same lock every receipt send takes, so two runs record it once.
+  perform pg_advisory_xact_lock(hashtextextended('receipt_send:' || p_receipt_id::text, 0));
   select r.client_id into v_client
   from public.receipts r
   where r.organisation_id = p_organisation_id and r.id = p_receipt_id;

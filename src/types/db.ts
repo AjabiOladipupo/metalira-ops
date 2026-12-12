@@ -4821,14 +4821,14 @@ isOneToOne: false
                   ]
                 },"subscription_invoices": {
                   Row: {
-                    "buyer_address": string | null,"buyer_name": string,"buyer_tin": string | null,"created_at": string,"currency": string,"cycle": string,"discount_bps": number,"discount_kobo": number,"due_date": string,"id": string,"issue_date": string,"kind": string,"net_kobo": number,"number": string,"organisation_id": string,"period_end": string,"period_start": string,"plan_code": string,"plan_version_id": string,"provider_env": string,"requested_by": string | null,"seller_tin": string | null,"seller_vat_registered": boolean,"subtotal_kobo": number,"total_kobo": number,"vat_kobo": number,"vat_rate_bps": number,"worker_count_id": string | null
+                    "buyer_address": string | null,"buyer_name": string,"buyer_tin": string | null,"created_at": string,"credited": boolean,"currency": string,"cycle": string,"discount_bps": number,"discount_kobo": number,"due_date": string,"id": string,"issue_date": string,"kind": string,"net_kobo": number,"number": string,"organisation_id": string,"period_end": string,"period_start": string,"plan_code": string,"plan_version_id": string,"provider_env": string,"requested_by": string | null,"seller_tin": string | null,"seller_vat_registered": boolean,"subtotal_kobo": number,"total_kobo": number,"vat_kobo": number,"vat_rate_bps": number,"worker_count_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "buyer_address"?: string | null,"buyer_name": string,"buyer_tin"?: string | null,"created_at"?: string,"currency"?: string,"cycle": string,"discount_bps": number,"discount_kobo": number,"due_date": string,"id"?: string,"issue_date": string,"kind": string,"net_kobo": number,"number": string,"organisation_id": string,"period_end": string,"period_start": string,"plan_code": string,"plan_version_id": string,"provider_env"?: string,"requested_by"?: string | null,"seller_tin"?: string | null,"seller_vat_registered": boolean,"subtotal_kobo": number,"total_kobo": number,"vat_kobo": number,"vat_rate_bps": number,"worker_count_id"?: string | null
+                    "buyer_address"?: string | null,"buyer_name": string,"buyer_tin"?: string | null,"created_at"?: string,"credited"?: boolean,"currency"?: string,"cycle": string,"discount_bps": number,"discount_kobo": number,"due_date": string,"id"?: string,"issue_date": string,"kind": string,"net_kobo": number,"number": string,"organisation_id": string,"period_end": string,"period_start": string,"plan_code": string,"plan_version_id": string,"provider_env"?: string,"requested_by"?: string | null,"seller_tin"?: string | null,"seller_vat_registered": boolean,"subtotal_kobo": number,"total_kobo": number,"vat_kobo": number,"vat_rate_bps": number,"worker_count_id"?: string | null
                   }
                   Update: {
-                    "buyer_address"?: string | null,"buyer_name"?: string,"buyer_tin"?: string | null,"created_at"?: string,"currency"?: string,"cycle"?: string,"discount_bps"?: number,"discount_kobo"?: number,"due_date"?: string,"id"?: string,"issue_date"?: string,"kind"?: string,"net_kobo"?: number,"number"?: string,"organisation_id"?: string,"period_end"?: string,"period_start"?: string,"plan_code"?: string,"plan_version_id"?: string,"provider_env"?: string,"requested_by"?: string | null,"seller_tin"?: string | null,"seller_vat_registered"?: boolean,"subtotal_kobo"?: number,"total_kobo"?: number,"vat_kobo"?: number,"vat_rate_bps"?: number,"worker_count_id"?: string | null
+                    "buyer_address"?: string | null,"buyer_name"?: string,"buyer_tin"?: string | null,"created_at"?: string,"credited"?: boolean,"currency"?: string,"cycle"?: string,"discount_bps"?: number,"discount_kobo"?: number,"due_date"?: string,"id"?: string,"issue_date"?: string,"kind"?: string,"net_kobo"?: number,"number"?: string,"organisation_id"?: string,"period_end"?: string,"period_start"?: string,"plan_code"?: string,"plan_version_id"?: string,"provider_env"?: string,"requested_by"?: string | null,"seller_tin"?: string | null,"seller_vat_registered"?: boolean,"subtotal_kobo"?: number,"total_kobo"?: number,"vat_kobo"?: number,"vat_rate_bps"?: number,"worker_count_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -6506,6 +6506,7 @@ isOneToOne: false
 "buyer_name": string,
 "buyer_tin": string | null,
 "created_at": string,
+"credited": boolean,
 "currency": string,
 "cycle": string,
 "discount_bps": number,

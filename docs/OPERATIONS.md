@@ -414,13 +414,17 @@ currency or environment (`mismatch`). Check weekly, and after any customer says 
 ```sql
 select u.recorded_at, u.outcome, u.invoice_number, u.amount_kobo / 100.0 as naira, u.currency,
        u.provider_env, u.transaction_reference, o.name as company
-from private.subscription_unapplied_payments u
+from private.subscription_payments_to_review u
 left join public.organisations o on o.id = u.buyer_organisation_id
 order by u.recorded_at desc
 limit 100;
 ```
 
-The amounts are kobo; the `naira` column is for reading only. For each row: find the transaction in the Monnify
+The view leaves out any reference that later gave value: a payment first seen for review (`needs_review`) or with a
+wrong amount can settle as paid on a later delivery or the daily reconcile, and then it is no longer money to refund.
+Run the query again just before refunding, and check the transaction's status in the Monnify dashboard too. Every row
+ever recorded stays in `private.subscription_unapplied_payments`. The amounts are kobo; the `naira` column is for
+reading only. For each row: find the transaction in the Monnify
 dashboard by its transaction reference and confirm the money arrived. Then either:
 - **refund it** from the Monnify dashboard (or by bank transfer to the payer), and keep the refund's reference with
   the row in Metalira's own records; or
@@ -435,12 +439,12 @@ record of a refund of a paid invoice. One credit note cancels one whole invoice,
 select number, total_kobo, refund_due
 from private.issue_subscription_credit_note(
   '<invoice id>',              -- public.subscription_invoices.id
-  'Lira pack bought by mistake', -- the reason, printed on nothing but kept
-  'Metalira support (your name)' -- who issued it
+  'Lira pack bought by mistake', -- the reason: the company's owners, super admins and Finance read it
+  'Metalira support (your name)' -- who issued it, also read by them
 );
 ```
 
-`refund_due = true` means the invoice had been paid: refund the money as in step 1, outside the app. The company's
+Both texts refuse account numbers and other personal numbers. `refund_due = true` means the invoice had been paid: refund the money as in step 1, outside the app. The company's
 status is worked out again at once; the invoice shows "Cancelled" on Settings > Subscription and its PDF says so.
 
 **3. Not handled by the app (review L8, a follow-up):** refunds made in the provider's dashboard and card chargebacks

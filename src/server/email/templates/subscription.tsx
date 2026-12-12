@@ -10,7 +10,8 @@ export type SubscriptionNoticeKind =
   | "reminder_12"
   | "read_only"
   | "long_read_only"
-  | "paid";
+  | "paid"
+  | "plan_needs_change";
 
 export type SubscriptionEmailProps = {
   kind: SubscriptionNoticeKind;
@@ -48,6 +49,8 @@ export function subscriptionSubject(
       return `${name}'s ${APP_NAME} account is read-only until paid`;
     case "long_read_only":
       return `${name}'s ${APP_NAME} account has been read-only for 12 months`;
+    case "plan_needs_change":
+      return `${name}: choose a plan with workers`;
     case "paid":
       return `Payment received: ${APP_NAME} receipt ${invoiceNumber ?? ""}`.replace("  ", " ");
   }
@@ -145,6 +148,16 @@ export function SubscriptionEmail(props: SubscriptionEmailProps) {
           {company}&apos;s account has been read-only for 12 months. Pay the open invoice, download
           the full data export, or close the account on Settings &gt; Data and export. Nothing is
           deleted unless an owner closes the account.
+        </EmailText>
+      );
+      break;
+    case "plan_needs_change":
+      heading = "Choose a plan with workers";
+      body = (
+        <EmailText>
+          {company} chose the Services plan, which has no workers, but has active workers. The
+          Services plan can&apos;t start. Choose Workforce, Operations or Complete, or end those
+          workers&apos; employment first.
         </EmailText>
       );
       break;

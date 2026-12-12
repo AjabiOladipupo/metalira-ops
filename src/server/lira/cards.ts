@@ -1401,11 +1401,26 @@ export interface ConfirmDeps {
  * the card runs.
  */
 export const SUBSCRIPTION_PAUSED_CARDS: ReadonlySet<string> = new Set([
+  // New regular payroll runs (final pay, `payroll.create_off_cycle_run`, goes on).
   "payroll.create_run",
+  // New invoices, deposits and credit notes, and posting them.
   "invoices.draft_from_unbilled",
+  "invoices.create_deposit",
+  "invoices.deposit_from_credit",
   "invoices.post",
   "invoices.post_and_send",
+  "credit_notes.post",
+  // Client emails.
+  "invoices.send",
+  "credit_notes.send",
+  "receipts.send",
+  // Adding or importing people, and the invites that make their records.
   "imports.commit",
+  "people.create_worker",
+  "people.lira_add_worker",
+  "onboarding.invite",
+  "onboarding.approve",
+  // Publishing a roster.
   "roster.publish",
 ]);
 
