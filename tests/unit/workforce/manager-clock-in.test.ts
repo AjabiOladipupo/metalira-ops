@@ -440,7 +440,7 @@ describe("My time clock (slice MC.1)", () => {
     expect(consent).toHaveBeenCalledWith("accept_worker_consent", {
       p_organisation_id: ORG,
       p_kind: "location",
-      p_notice_version: "1.0",
+      p_notice_version: "1.1",
     });
   });
 

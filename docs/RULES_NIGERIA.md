@@ -462,7 +462,8 @@ below are answered. Nothing here is a rule yet; no retention periods are invente
 - **Metalira as a processor under the NDPA 2023:** whether deleting 3 months after the contract ends (or returning
   the data through the export) meets the processor's duties, and whether anything must be kept longer by Metalira
   itself (for example its own subscription invoices, which are Metalira's records, not the customer's). Ask the
-  lawyer; the customer DPA in slice 9.3 should state the period.
+  lawyer; the customer DPA in slice 9.3 should state the period. **Drafted (slice 9.3):** the draft DPA
+  (docs/legal/customer-dpa.md, clause 12) states 3 months with a placeholder for the lawyer and accountant.
 - **A worker's data request (NDPA):** the period within which a company must answer is **not recorded here**. The
   app records when the request was made and when the copy was built. Ask the lawyer.
 - **Incident reports that name the person asking:** the app never shows a report to the person it names (FU.1), so

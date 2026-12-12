@@ -9,11 +9,13 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   APP_NOTICE,
+  APP_NOTICE_APPROVED,
   APP_NOTICE_KIND,
   CONSENT_KINDS,
   LIRA_TRANSFER_NEVER,
   LIRA_TRANSFER_NOTICE,
   LIRA_TRANSFER_SCC_CONFIRMED,
+  appNoticeFor,
   appNoticeReadingCurrent,
 } from "@/lib/messages/consent";
 import { workerMessages } from "@/lib/messages/worker";
@@ -47,13 +49,41 @@ describe("the worker app notice", () => {
   });
 
   it("counts a reading of the current major version or later, never none or an older one", () => {
-    expect(APP_NOTICE.version).toBe("2.0");
+    // Slice 9.3: 2.1 (a minor version) while the Worker Privacy Notice is a draft.
+    expect(APP_NOTICE.version).toBe("2.1");
     expect(appNoticeReadingCurrent(null)).toBe(false);
     expect(appNoticeReadingCurrent("1.0")).toBe(false);
     expect(appNoticeReadingCurrent("2.0")).toBe(true);
     expect(appNoticeReadingCurrent("2.1")).toBe(true);
     expect(appNoticeReadingCurrent("3.0")).toBe(true);
     expect(appNoticeReadingCurrent("x")).toBe(false);
+  });
+
+  it("is 2.1 while the Worker Privacy Notice is a draft, and 3.0 once the lawyer approves it", () => {
+    expect(appNoticeFor(false)).toBe(APP_NOTICE);
+    expect(appNoticeFor(true)).toBe(APP_NOTICE_APPROVED);
+    expect(APP_NOTICE_APPROVED.version).toBe("3.0");
+    // While a draft, nobody who read 2.0 is asked again (recording a reading of a draft could
+    // mislead); once approved, every 2.x reading is out of date and the notice shows once.
+    expect(appNoticeReadingCurrent("2.0", appNoticeFor(false))).toBe(true);
+    expect(appNoticeReadingCurrent("2.0", appNoticeFor(true))).toBe(false);
+    expect(appNoticeReadingCurrent("2.1", appNoticeFor(true))).toBe(false);
+    expect(appNoticeReadingCurrent("3.0", appNoticeFor(true))).toBe(true);
+    // Both link to the full notice; only the draft's link says so.
+    expect(APP_NOTICE.fullNotice).toEqual({
+      label: "Read the full Worker Privacy Notice (draft)",
+      href: "/legal/worker-privacy",
+    });
+    expect(APP_NOTICE_APPROVED.fullNotice.href).toBe("/legal/worker-privacy");
+    expect(APP_NOTICE_APPROVED.fullNotice.label).not.toMatch(/draft/i);
+    // The approved notice names the Worker Privacy Notice in its update line; the body is the same.
+    expect(APP_NOTICE_APPROVED.updated).toMatch(/Worker Privacy Notice/);
+    expect(APP_NOTICE_APPROVED.body).toEqual(APP_NOTICE.body);
+    for (const notice of [APP_NOTICE, APP_NOTICE_APPROVED]) {
+      expect(`${notice.body.join(" ")} ${notice.updated} ${notice.acknowledge}`).not.toMatch(
+        /consent|agree/i,
+      );
+    }
   });
 });
 
