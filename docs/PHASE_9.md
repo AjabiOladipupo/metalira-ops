@@ -256,6 +256,14 @@ URLs and keys (the source carried the marker), 4-check without `PROD_DB_URL`, 4-
 database strings swapped (no marker on the "copy"), step 1 pointed at the copy, a second restore into the copy,
 `verify-full` with no CA file (scripts and `verify-key.ts`), and a connection string still holding a password. A trigger
 reaching `net.http_post` through two other functions was disabled and all three functions named.
+### Drill timing (owner, 12 Dec 2026)
+
+The owner chose to run the drill when the first live customer is near, not now: all production data is fake until
+then. Before onboarding that customer: upgrade to Supabase Pro, run the drill on a daily backup ("On Supabase Pro" in
+docs/OPERATIONS.md) including step 7's saved-key check, and if the key check says "no", do the PII key change (9.0b)
+before any real data goes in. A first free-method attempt on 12 Dec 2026 stopped at step D because Supabase's
+connection strings changed format; the setup script now accepts them (PR #206).
+
 ## What 9.2 built
 
 Slice 9.2 (branch `slice/9-2-data-export`, migration `20261212110000_data_export.sql`): the company's full data
