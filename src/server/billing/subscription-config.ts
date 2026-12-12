@@ -1,0 +1,86 @@
+import "server-only";
+
+import { getPaymentProvider, type PaymentProvider } from "@/lib/payments";
+import { VAT_RATE_V1 } from "@/lib/billing/vat";
+
+/**
+ * Server-only settings for Metalira's own subscription billing (slice 9.4). Read only here.
+ *
+ * Payments (Metalira's own provider account, CLAUDE.md rules 6 and 7):
+ * - MONNIFY_API_KEY, MONNIFY_SECRET_KEY, MONNIFY_CONTRACT_CODE: the same names the account name
+ *   lookup reads (src/server/billing/bank-lookup.ts). Without all three, the Subscription page says
+ *   "Payments not connected yet" and nothing else changes.
+ * - MONNIFY_ENV: `live` reaches the live host; anything else (or nothing) is the sandbox. Live waits
+ *   for the owner's yes (docs/PHASE_9.md "What 9.4 built").
+ *
+ * The seller (Metalira's own registration, from the owner when 9.4 needs it, owner decision 10):
+ * - METALIRA_VAT_REGISTERED: exactly `true` adds VAT at the rate in force on the issue date
+ *   (VAT_RATE_V1, docs/RULES_NIGERIA.md); anything else charges none (the rules for an
+ *   unregistered company).
+ * - METALIRA_TIN: printed on the invoice; a placeholder until it is set.
+ */
+
+type Env = Readonly<Record<string, string | undefined>>;
+
+export type ProviderEnv = "sandbox" | "live";
+
+export interface SubscriptionPaymentsConfig {
+  connected: boolean;
+  env: ProviderEnv;
+}
+
+const SANDBOX_HOST = "https://sandbox.monnify.com";
+const LIVE_HOST = "https://api.monnify.com";
+
+export function subscriptionProviderEnv(env: Env = process.env): ProviderEnv {
+  return env.MONNIFY_ENV?.trim() === "live" ? "live" : "sandbox";
+}
+
+function credentials(env: Env) {
+  const apiKey = env.MONNIFY_API_KEY?.trim() ?? "";
+  const secretKey = env.MONNIFY_SECRET_KEY?.trim() ?? "";
+  const contractCode = env.MONNIFY_CONTRACT_CODE?.trim() ?? "";
+  return apiKey && secretKey && contractCode ? { apiKey, secretKey, contractCode } : null;
+}
+
+/** Whether payments are connected, and to which environment. Safe to show (no secrets). */
+export function subscriptionPaymentsConfig(env: Env = process.env): SubscriptionPaymentsConfig {
+  return { connected: credentials(env) !== null, env: subscriptionProviderEnv(env) };
+}
+
+let cached: { key: string; provider: PaymentProvider } | null = null;
+
+/** The provider for subscriptions, or null when the keys aren't set. One client per key, so its
+ * bearer token (Metalira's own) is reused until it expires. */
+export function subscriptionProvider(env: Env = process.env): PaymentProvider | null {
+  const creds = credentials(env);
+  if (!creds) return null;
+  const baseUrl = subscriptionProviderEnv(env) === "live" ? LIVE_HOST : SANDBOX_HOST;
+  const key = `${baseUrl}|${creds.apiKey}|${creds.contractCode}`;
+  if (cached?.key !== key) cached = { key, provider: getPaymentProvider(creds, { baseUrl }) };
+  return cached.provider;
+}
+
+export interface MetaliraSeller {
+  name: string;
+  vatRegistered: boolean;
+  /** Null until METALIRA_TIN is set: the invoice prints a placeholder. */
+  tin: string | null;
+}
+
+export const METALIRA_LEGAL_NAME = "Meta Lira Technology LTD";
+
+export function metaliraSeller(env: Env = process.env): MetaliraSeller {
+  const tin = env.METALIRA_TIN?.trim() ?? "";
+  return {
+    name: METALIRA_LEGAL_NAME,
+    vatRegistered: env.METALIRA_VAT_REGISTERED?.trim() === "true",
+    tin: /^[0-9A-Za-z-]{6,20}$/.test(tin) ? tin : null,
+  };
+}
+
+/** VAT on Metalira's invoice issued on `date`: the rate in force when registered, else 0. */
+export function metaliraVatRateBps(seller: MetaliraSeller, date: string): number {
+  if (!seller.vatRegistered) return 0;
+  return date >= VAT_RATE_V1.effectiveFrom ? VAT_RATE_V1.rateBps : 0;
+}

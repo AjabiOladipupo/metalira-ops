@@ -374,6 +374,20 @@ Answers the owner received from the company's accountant on 1 Dec 2026 to the Ph
 ### Metalira's own subscription (Phase 9)
 - Meta Lira Technology LTD charges no VAT while unregistered and under ₦100m turnover and ₦250m fixed assets. Voluntary registration is recommended (business clients can then claim input VAT, and Metalira recovers its own input VAT). Once registered, invoices follow NTA s.153, with 7.5% VAT shown separately.
 - Business clients will usually deduct 2% WHT on the subscription (5% if it is bundled with technical or consultancy support).
+- **Slice 9.4 (built 12 Dec 2026, gaps for the accountant; confirm with an adviser).** Owner decision 10 says VAT
+  applies to the subscription. The app charges VAT on Metalira's invoices only while the server-only setting
+  `METALIRA_VAT_REGISTERED` is exactly `true` (then 7.5%, the rate in force on the issue date, shown as its own line);
+  otherwise none, following the line above for an unregistered company. Metalira's TIN prints from `METALIRA_TIN`
+  ("To be added" until set). Open questions (docs/SUBSCRIPTION_MODEL.md section 4):
+  1. **VAT status and display:** confirm Metalira is registered (or registering) before the first live invoice, and
+     whether prices are shown before VAT ("₦25,000 + VAT", as built) or including VAT.
+  2. **WHT on the subscription:** confirm 2% (or 5% if bundled with support), and what to do about card payments
+     through the provider, where the customer can't deduct WHT. As built: the full invoice is paid online; there is no
+     transfer-net-of-WHT path and no WHT credit note upload for Metalira's invoices.
+  3. **Lira top-up packs and the trial:** any VAT point on prepaid question packs (built: VAT like any invoice, while
+     registered) and on a free trial (built: nothing invoiced for the trial).
+  4. **Metalira's own records:** how long Metalira keeps its own copy of the invoices and payments
+     (`private.metalira_sales_ledger`, kept when a company's data is deleted under slice 9.2).
 
 ### VAT report (L2.12, accountant pack)
 - `vat-by-month.csv` in the accountant pack shows, per calendar month and for the year:

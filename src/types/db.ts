@@ -439,6 +439,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"company_subscriptions": {
+                  Row: {
+                    "annual_end": string | null,"annual_start": string | null,"billing_anchor": string | null,"chosen_at": string | null,"chosen_by": string | null,"chosen_committed_workers": number | null,"chosen_cycle": string | null,"chosen_plan_code": string | null,"committed_workers": number | null,"created_at": string,"cycle": string,"discount_bps": number,"discount_reason": string | null,"id": string,"organisation_id": string,"period_end": string | null,"period_start": string | null,"plan_code": string,"status": string,"status_since": string,"trial_ends_on": string,"trial_extended_at": string | null,"trial_extended_by": string | null,"trial_started_on": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "annual_end"?: string | null,"annual_start"?: string | null,"billing_anchor"?: string | null,"chosen_at"?: string | null,"chosen_by"?: string | null,"chosen_committed_workers"?: number | null,"chosen_cycle"?: string | null,"chosen_plan_code"?: string | null,"committed_workers"?: number | null,"created_at"?: string,"cycle"?: string,"discount_bps"?: number,"discount_reason"?: string | null,"id"?: string,"organisation_id": string,"period_end"?: string | null,"period_start"?: string | null,"plan_code"?: string,"status"?: string,"status_since"?: string,"trial_ends_on": string,"trial_extended_at"?: string | null,"trial_extended_by"?: string | null,"trial_started_on": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "annual_end"?: string | null,"annual_start"?: string | null,"billing_anchor"?: string | null,"chosen_at"?: string | null,"chosen_by"?: string | null,"chosen_committed_workers"?: number | null,"chosen_cycle"?: string | null,"chosen_plan_code"?: string | null,"committed_workers"?: number | null,"created_at"?: string,"cycle"?: string,"discount_bps"?: number,"discount_reason"?: string | null,"id"?: string,"organisation_id"?: string,"period_end"?: string | null,"period_start"?: string | null,"plan_code"?: string,"status"?: string,"status_since"?: string,"trial_ends_on"?: string,"trial_extended_at"?: string | null,"trial_extended_by"?: string | null,"trial_started_on"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "company_subscriptions_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: true
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"contract_changes": {
                   Row: {
                     "contract_id": string,"created_at": string,"created_by": string | null,"detail": NonNullable<Json>,"effective_on": string,"id": string,"kind": string,"organisation_id": string,"post_id": string | null,"reason": string | null,"site_id": string | null
@@ -1641,6 +1661,26 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "organisations"
       referencedColumns: ["id"]
+    }
+                  ]
+                },"lira_question_packs": {
+                  Row: {
+                    "granted_at": string,"id": string,"invoice_id": string,"organisation_id": string,"questions": number,"valid_month": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "granted_at"?: string,"id"?: string,"invoice_id": string,"organisation_id": string,"questions": number,"valid_month": string
+                  }
+                  Update: {
+                    "granted_at"?: string,"id"?: string,"invoice_id"?: string,"organisation_id"?: string,"questions"?: number,"valid_month"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "lira_question_packs_invoice_fkey"
+      columns: ["organisation_id","invoice_id"]
+isOneToOne: false
+      referencedRelation: "subscription_invoices"
+      referencedColumns: ["organisation_id","id"]
     }
                   ]
                 },"lira_usage": {
@@ -4719,6 +4759,184 @@ isOneToOne: false
       referencedColumns: ["organisation_id","id"]
     }
                   ]
+                },"subscription_checkouts": {
+                  Row: {
+                    "amount_kobo": number,"created_at": string,"created_by": string,"currency": string,"id": string,"invoice_id": string,"organisation_id": string,"payment_reference": string,"provider_env": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount_kobo": number,"created_at"?: string,"created_by": string,"currency"?: string,"id"?: string,"invoice_id": string,"organisation_id": string,"payment_reference": string,"provider_env": string
+                  }
+                  Update: {
+                    "amount_kobo"?: number,"created_at"?: string,"created_by"?: string,"currency"?: string,"id"?: string,"invoice_id"?: string,"organisation_id"?: string,"payment_reference"?: string,"provider_env"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "subscription_checkouts_invoice_fkey"
+      columns: ["organisation_id","invoice_id"]
+isOneToOne: false
+      referencedRelation: "subscription_invoices"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
+                },"subscription_credit_notes": {
+                  Row: {
+                    "created_at": string,"id": string,"invoice_id": string,"issue_date": string,"issued_by": string,"net_kobo": number,"number": string,"organisation_id": string,"reason": string,"refund_due": boolean,"total_kobo": number,"vat_kobo": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"invoice_id": string,"issue_date": string,"issued_by": string,"net_kobo": number,"number": string,"organisation_id": string,"reason": string,"refund_due": boolean,"total_kobo": number,"vat_kobo": number
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"invoice_id"?: string,"issue_date"?: string,"issued_by"?: string,"net_kobo"?: number,"number"?: string,"organisation_id"?: string,"reason"?: string,"refund_due"?: boolean,"total_kobo"?: number,"vat_kobo"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "subscription_credit_notes_invoice_fkey"
+      columns: ["organisation_id","invoice_id"]
+isOneToOne: false
+      referencedRelation: "subscription_invoices"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
+                },"subscription_invoice_lines": {
+                  Row: {
+                    "amount_kobo": number,"description": string,"id": string,"invoice_id": string,"kind": string,"line_no": number,"organisation_id": string,"quantity": number,"unit_kobo": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount_kobo": number,"description": string,"id"?: string,"invoice_id": string,"kind": string,"line_no": number,"organisation_id": string,"quantity": number,"unit_kobo": number
+                  }
+                  Update: {
+                    "amount_kobo"?: number,"description"?: string,"id"?: string,"invoice_id"?: string,"kind"?: string,"line_no"?: number,"organisation_id"?: string,"quantity"?: number,"unit_kobo"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "subscription_invoice_lines_invoice_fkey"
+      columns: ["organisation_id","invoice_id"]
+isOneToOne: false
+      referencedRelation: "subscription_invoices"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
+                },"subscription_invoices": {
+                  Row: {
+                    "buyer_address": string | null,"buyer_name": string,"buyer_tin": string | null,"created_at": string,"credited": boolean,"currency": string,"cycle": string,"discount_bps": number,"discount_kobo": number,"due_date": string,"id": string,"issue_date": string,"kind": string,"net_kobo": number,"number": string,"organisation_id": string,"period_end": string,"period_start": string,"plan_code": string,"plan_version_id": string,"provider_env": string,"requested_by": string | null,"seller_tin": string | null,"seller_vat_registered": boolean,"subtotal_kobo": number,"total_kobo": number,"vat_kobo": number,"vat_rate_bps": number,"worker_count_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "buyer_address"?: string | null,"buyer_name": string,"buyer_tin"?: string | null,"created_at"?: string,"credited"?: boolean,"currency"?: string,"cycle": string,"discount_bps": number,"discount_kobo": number,"due_date": string,"id"?: string,"issue_date": string,"kind": string,"net_kobo": number,"number": string,"organisation_id": string,"period_end": string,"period_start": string,"plan_code": string,"plan_version_id": string,"provider_env"?: string,"requested_by"?: string | null,"seller_tin"?: string | null,"seller_vat_registered": boolean,"subtotal_kobo": number,"total_kobo": number,"vat_kobo": number,"vat_rate_bps": number,"worker_count_id"?: string | null
+                  }
+                  Update: {
+                    "buyer_address"?: string | null,"buyer_name"?: string,"buyer_tin"?: string | null,"created_at"?: string,"credited"?: boolean,"currency"?: string,"cycle"?: string,"discount_bps"?: number,"discount_kobo"?: number,"due_date"?: string,"id"?: string,"issue_date"?: string,"kind"?: string,"net_kobo"?: number,"number"?: string,"organisation_id"?: string,"period_end"?: string,"period_start"?: string,"plan_code"?: string,"plan_version_id"?: string,"provider_env"?: string,"requested_by"?: string | null,"seller_tin"?: string | null,"seller_vat_registered"?: boolean,"subtotal_kobo"?: number,"total_kobo"?: number,"vat_kobo"?: number,"vat_rate_bps"?: number,"worker_count_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "subscription_invoices_count_fkey"
+      columns: ["organisation_id","worker_count_id"]
+isOneToOne: false
+      referencedRelation: "subscription_worker_counts"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "subscription_invoices_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "subscription_invoices_plan_version_id_fkey"
+      columns: ["plan_version_id"]
+isOneToOne: false
+      referencedRelation: "subscription_plans"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"subscription_notices": {
+                  Row: {
+                    "claimed_at": string,"id": string,"invoice_id": string | null,"kind": string,"organisation_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "claimed_at"?: string,"id"?: string,"invoice_id"?: string | null,"kind": string,"organisation_id": string
+                  }
+                  Update: {
+                    "claimed_at"?: string,"id"?: string,"invoice_id"?: string | null,"kind"?: string,"organisation_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "subscription_notices_invoice_fkey"
+      columns: ["organisation_id","invoice_id"]
+isOneToOne: false
+      referencedRelation: "subscription_invoices"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "subscription_notices_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"subscription_payments": {
+                  Row: {
+                    "amount_kobo": number,"checkout_id": string,"currency": string,"id": string,"invoice_id": string,"method": string | null,"organisation_id": string,"paid_at": string,"provider": string,"provider_env": string,"receipt_number": string,"recorded_at": string,"transaction_reference": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount_kobo": number,"checkout_id": string,"currency": string,"id"?: string,"invoice_id": string,"method"?: string | null,"organisation_id": string,"paid_at": string,"provider": string,"provider_env": string,"receipt_number": string,"recorded_at"?: string,"transaction_reference": string
+                  }
+                  Update: {
+                    "amount_kobo"?: number,"checkout_id"?: string,"currency"?: string,"id"?: string,"invoice_id"?: string,"method"?: string | null,"organisation_id"?: string,"paid_at"?: string,"provider"?: string,"provider_env"?: string,"receipt_number"?: string,"recorded_at"?: string,"transaction_reference"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "subscription_payments_checkout_fkey"
+      columns: ["organisation_id","checkout_id"]
+isOneToOne: false
+      referencedRelation: "subscription_checkouts"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "subscription_payments_invoice_fkey"
+      columns: ["organisation_id","invoice_id"]
+isOneToOne: false
+      referencedRelation: "subscription_invoices"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
+                },"subscription_plans": {
+                  Row: {
+                    "annual_months": number,"band2_from": number,"band3_from": number,"code": string,"company_fee_kobo": number,"created_at": string,"currency": string,"effective_from": string,"effective_to": string | null,"id": string,"includes_workers": boolean,"lira_questions": number,"manager_logins": number | null,"name": string,"worker_lira": boolean,"worker_rate_band2_kobo": number,"worker_rate_band3_kobo": number,"worker_rate_kobo": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "annual_months"?: number,"band2_from"?: number,"band3_from"?: number,"code": string,"company_fee_kobo": number,"created_at"?: string,"currency"?: string,"effective_from": string,"effective_to"?: string | null,"id"?: string,"includes_workers": boolean,"lira_questions": number,"manager_logins"?: number | null,"name": string,"worker_lira": boolean,"worker_rate_band2_kobo": number,"worker_rate_band3_kobo": number,"worker_rate_kobo": number
+                  }
+                  Update: {
+                    "annual_months"?: number,"band2_from"?: number,"band3_from"?: number,"code"?: string,"company_fee_kobo"?: number,"created_at"?: string,"currency"?: string,"effective_from"?: string,"effective_to"?: string | null,"id"?: string,"includes_workers"?: boolean,"lira_questions"?: number,"manager_logins"?: number | null,"name"?: string,"worker_lira"?: boolean,"worker_rate_band2_kobo"?: number,"worker_rate_band3_kobo"?: number,"worker_rate_kobo"?: number
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"subscription_worker_counts": {
+                  Row: {
+                    "counted_at": string,"id": string,"organisation_id": string,"period_end": string,"period_start": string,"worker_count": number,"worker_ids": (string)[]
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "counted_at"?: string,"id"?: string,"organisation_id": string,"period_end": string,"period_start": string,"worker_count": number,"worker_ids": (string)[]
+                  }
+                  Update: {
+                    "counted_at"?: string,"id"?: string,"organisation_id"?: string,"period_end"?: string,"period_start"?: string,"worker_count"?: number,"worker_ids"?: (string)[]
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "subscription_worker_counts_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"tax_rule_sets": {
                   Row: {
                     "adviser_confirmed_at": string | null,"adviser_confirmed_by": string | null,"adviser_note": string | null,"created_at": string,"created_by": string | null,"currency": string,"effective_from": string,"effective_to": string | null,"id": string,"loss_of_office_exempt_kobo": number,"name": string,"organisation_id": string,"policy": NonNullable<Json>,"reason": string,"rules": NonNullable<Json>,"source_label": string | null
@@ -5784,6 +6002,24 @@ isOneToOne: false
 "begin_punch_selfie_upload":
 { Args: { "p_actor": string,"p_punch_id": string }; Returns: undefined
                            },
+"begin_subscription_checkout":
+{ Args: { "p_created_by": string,"p_invoice_id": string,"p_organisation_id": string,"p_payment_reference": string,"p_provider_env": string }; Returns: {
+              "amount_kobo": number,
+"created_at": string,
+"created_by": string,
+"currency": string,
+"id": string,
+"invoice_id": string,
+"organisation_id": string,
+"payment_reference": string,
+"provider_env": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "subscription_checkouts"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "billable_milestone_inputs":
 { Args: { "p_contract_id"?: string,"p_invoice_id"?: string,"p_organisation_id": string,"p_up_to"?: string }; Returns: Json
                            },
@@ -5872,6 +6108,40 @@ isOneToOne: false
 "choose_company_plan":
 { Args: { "p_expected_workers": number,"p_organisation_id": string,"p_plan": string }; Returns: undefined
                            },
+"choose_subscription_plan":
+{ Args: { "p_committed_workers": number,"p_cycle": string,"p_organisation_id": string,"p_plan_code": string }; Returns: {
+              "annual_end": string | null,
+"annual_start": string | null,
+"billing_anchor": string | null,
+"chosen_at": string | null,
+"chosen_by": string | null,
+"chosen_committed_workers": number | null,
+"chosen_cycle": string | null,
+"chosen_plan_code": string | null,
+"committed_workers": number | null,
+"created_at": string,
+"cycle": string,
+"discount_bps": number,
+"discount_reason": string | null,
+"id": string,
+"organisation_id": string,
+"period_end": string | null,
+"period_start": string | null,
+"plan_code": string,
+"status": string,
+"status_since": string,
+"trial_ends_on": string,
+"trial_extended_at": string | null,
+"trial_extended_by": string | null,
+"trial_started_on": string,
+"updated_at": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "company_subscriptions"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "claim_billing_email":
 { Args: { "p_actor": string,"p_cc_invoice_email": boolean,"p_client_cap": number,"p_company_cap": number,"p_contact_ids": (string)[],"p_invoice_id": string,"p_kind": string,"p_organisation_id": string,"p_platform_cap": number }; Returns: Json
                            },
@@ -5905,6 +6175,9 @@ isOneToOne: false
 { Args: { "p_limit": number }; Returns: {
               "organisation_id": string,"query_id": string,"reply_by": string,"subject": string,"worker_id": string
             }[]
+                           },
+"claim_subscription_notice":
+{ Args: { "p_invoice_id": string,"p_kind": string,"p_organisation_id": string }; Returns: boolean
                            },
 "clear_crew_photos":
 { Args: { "p_batch_ids": (string)[] }; Returns: number
@@ -6186,6 +6459,9 @@ isOneToOne: false
 "expire_self_onboarding_submissions":
 { Args: Record<PropertyKey, never>; Returns: number
                            },
+"extend_subscription_trial":
+{ Args: { "p_organisation_id": string }; Returns: string
+                           },
 "finish_bank_account_lookup":
 { Args: { "p_account_name"?: string,"p_id": string,"p_source"?: string,"p_status": Database["public"]['Enums']["bank_lookup_status"] }; Returns: boolean
                            },
@@ -6224,6 +6500,44 @@ isOneToOne: false
 "issue_solo_bank_cancel_token":
 { Args: { "p_account_id": string,"p_token_hash": string,"p_token_id": string,"p_user_id": string }; Returns: string
                            },
+"issue_subscription_invoice":
+{ Args: { "p_cycle": string,"p_due_date": string,"p_expected_total_kobo": number,"p_issue_date": string,"p_kind": string,"p_lines": Json,"p_organisation_id": string,"p_period_end": string,"p_period_start": string,"p_plan_code": string,"p_provider_env": string,"p_requested_by": string,"p_seller_tin": string,"p_vat_rate_bps": number,"p_vat_registered": boolean,"p_worker_count_id": string }; Returns: {
+              "buyer_address": string | null,
+"buyer_name": string,
+"buyer_tin": string | null,
+"created_at": string,
+"credited": boolean,
+"currency": string,
+"cycle": string,
+"discount_bps": number,
+"discount_kobo": number,
+"due_date": string,
+"id": string,
+"issue_date": string,
+"kind": string,
+"net_kobo": number,
+"number": string,
+"organisation_id": string,
+"period_end": string,
+"period_start": string,
+"plan_code": string,
+"plan_version_id": string,
+"provider_env": string,
+"requested_by": string | null,
+"seller_tin": string | null,
+"seller_vat_registered": boolean,
+"subtotal_kobo": number,
+"total_kobo": number,
+"vat_kobo": number,
+"vat_rate_bps": number,
+"worker_count_id": string | null
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "subscription_invoices"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "keep_as_credit":
 { Args: { "p_client_id": string,"p_line_id": string,"p_organisation_id": string,"p_reason": string }; Returns: string
                            },
@@ -6420,6 +6734,11 @@ isOneToOne: false
 "my_reportees":
 { Args: { "p_organisation_id": string }; Returns: {
               "department_id": string,"department_name": string,"email": string,"employment_type": Database["public"]['Enums']["employment_type"],"end_date": string,"first_name": string,"id": string,"job_title": string,"last_name": string,"line_manager_membership_id": string,"line_manager_name": string,"line_manager_worker_id": string,"phone": string,"site_ids": (string)[],"site_names": (string)[],"staff_id": string,"start_date": string,"status": Database["public"]['Enums']["worker_status"],"supervisor_clock_in": boolean,"usual_work_days": (number)[]
+            }[]
+                           },
+"my_subscription_status":
+{ Args: { "p_organisation_id": string }; Returns: {
+              "plan_code": string,"status": string,"status_since": string,"trial_ends_on": string
             }[]
                            },
 "my_timesheet_days":
@@ -6783,6 +7102,9 @@ isOneToOne: false
 "record_receipt_document":
 { Args: { "p_actor": string,"p_organisation_id": string,"p_receipt_id": string,"p_sha256": string,"p_size_bytes": number }; Returns: string
                            },
+"record_receipt_off_read_only":
+{ Args: { "p_organisation_id": string,"p_receipt_id": string }; Returns: boolean
+                           },
 "record_remittance_offset":
 { Args: { "p_amount_kobo": string,"p_note": string,"p_organisation_id": string,"p_payment_id": string,"p_target_remittance_id": string }; Returns: string
                            },
@@ -6807,6 +7129,11 @@ isOneToOne: false
 "record_stock_movement":
 { Args: { "p_item_id": string,"p_kind": string,"p_movement_date": string,"p_organisation_id": string,"p_override"?: boolean,"p_project_id"?: string,"p_qty_milli": string,"p_reason"?: string,"p_site_id"?: string,"p_store_id": string,"p_supplier"?: string,"p_to_store_id"?: string,"p_total_kobo"?: string }; Returns: Json
                            },
+"record_subscription_payment":
+{ Args: { "p_amount_kobo": number,"p_currency": string,"p_method"?: string,"p_paid_at"?: string,"p_payment_reference": string,"p_provider": string,"p_provider_env": string,"p_status": string,"p_transaction_reference": string }; Returns: {
+              "invoice_id": string,"organisation_id": string,"outcome": string,"payment_id": string
+            }[]
+                           },
 "record_vat_withholding_proof":
 { Args: { "p_allocation_ids": (string)[],"p_amount_kobo": string,"p_client_id": string,"p_id": string,"p_issued_on": string,"p_kind": string,"p_organisation_id": string,"p_reference": string,"p_scan_sha256"?: string,"p_scan_size_bytes"?: number,"p_scan_type"?: string }; Returns: string
                            },
@@ -6815,6 +7142,9 @@ isOneToOne: false
                            },
 "refresh_invoice_draft":
 { Args: { "p_actor": string,"p_draft": Json,"p_event": string,"p_expected_sha256": string,"p_invoice_id": string,"p_organisation_id": string }; Returns: Json
+                           },
+"refresh_subscription_status":
+{ Args: { "p_organisation_id": string,"p_today": string }; Returns: string
                            },
 "refresh_timesheet_lines":
 { Args: { "p_from": string,"p_organisation_id": string,"p_to": string,"p_worker_ids"?: (string)[] }; Returns: Json
@@ -6839,6 +7169,9 @@ isOneToOne: false
                            },
 "release_payroll_run_own_pay":
 { Args: { "p_batch_id": string,"p_file_sha256": string,"p_organisation_id": string,"p_run_id": string,"p_uploaded_on"?: string }; Returns: string
+                           },
+"release_subscription_notice":
+{ Args: { "p_invoice_id": string,"p_kind": string,"p_organisation_id": string }; Returns: undefined
                            },
 "remind_certificate_renewals":
 { Args: { "p_certificate_ids": (string)[],"p_organisation_id": string }; Returns: Json
@@ -7197,6 +7530,12 @@ isOneToOne: false
 "start_manager_clock_link":
 { Args: { "p_organisation_id": string,"p_worker_id": string }; Returns: Json
                            },
+"start_subscription_now":
+{ Args: { "p_organisation_id": string }; Returns: string
+                           },
+"start_subscription_period":
+{ Args: { "p_anchor": string,"p_annual_end": string,"p_annual_start": string,"p_committed_workers": number,"p_cycle": string,"p_end": string,"p_expected_start": string,"p_organisation_id": string,"p_plan_code": string,"p_start": string }; Returns: boolean
+                           },
 "statutory_schedule_check":
 { Args: { "p_organisation_id": string,"p_remittance_id": string }; Returns: boolean
                            },
@@ -7219,6 +7558,37 @@ isOneToOne: false
                            },
 "submit_self_onboarding":
 { Args: { "p_details": Json,"p_token": string,"p_user_id": string }; Returns: string
+                           },
+"subscription_active_workers_so_far":
+{ Args: { "p_organisation_id": string }; Returns: {
+              "first_name": string,"last_name": string,"period_end": string,"period_start": string,"staff_id": string,"worker_id": string
+            }[]
+                           },
+"subscription_checkouts_to_reconcile":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "invoice_id": string,"organisation_id": string,"payment_reference": string
+            }[]
+                           },
+"subscription_count_active_workers":
+{ Args: { "p_from": string,"p_organisation_id": string,"p_to": string }; Returns: {
+              "counted_at": string,
+"id": string,
+"organisation_id": string,
+"period_end": string,
+"period_start": string,
+"worker_count": number,
+"worker_ids": (string)[]
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "subscription_worker_counts"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"subscription_lira_usage":
+{ Args: { "p_organisation_id": string }; Returns: {
+              "allowance": number,"pack_questions": number,"used": number
+            }[]
                            },
 "tax_rule_set_on":
 { Args: { "p_on": string,"p_organisation_id": string }; Returns: {

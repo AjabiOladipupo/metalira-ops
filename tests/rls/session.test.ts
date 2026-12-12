@@ -176,6 +176,8 @@ describe("ensureOrganisationForNewUser", () => {
       .eq("organisation_id", orgId)
       .order("action");
     expect(audit).toEqual([
+      // Slice 9.4: every new company gets its 30-day trial.
+      { action: "company_subscriptions.insert", actor_id: user.id },
       // Slice L2.17: every new company gets the six incident kinds.
       ...Array.from({ length: 6 }, () => ({ action: "incident_kinds.insert", actor_id: user.id })),
       { action: "memberships.insert", actor_id: user.id },

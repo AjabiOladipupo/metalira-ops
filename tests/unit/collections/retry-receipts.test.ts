@@ -17,7 +17,11 @@ const calls: { from: string[]; rpc: string[]; args: Record<string, unknown>[] } 
   rpc: [],
   args: [],
 };
-const page = { rows: [] as Record<string, unknown>[] };
+const page = {
+  rows: [] as Record<string, unknown>[],
+  /** Slice 9.4 (re-review L-C): the company's subscription status, as the job reads it. */
+  status: "active" as "active" | "read_only",
+};
 
 function chain(result: () => { data: unknown; error: unknown }) {
   const builder: Record<string, unknown> = {};
@@ -39,12 +43,15 @@ vi.mock("@/server/supabase/admin", () => ({
       return chain(() =>
         table === "receipts"
           ? { data: page.rows, error: null }
-          : { data: null, error: { code: "XX000", message: "not in this test" } },
+          : table === "company_subscriptions"
+            ? { data: { status: page.status }, error: null }
+            : { data: null, error: { code: "XX000", message: "not in this test" } },
       );
     },
     rpc: async (name: string, args: Record<string, unknown>) => {
       calls.rpc.push(name);
       calls.args.push(args);
+      if (name === "record_receipt_off_read_only") return { data: true, error: null };
       return { data: null, error: { code: "XX000", message: "not in this test" } };
     },
   }),
@@ -63,6 +70,7 @@ const receipt = (id: string, sends: { status: string }[], emails = true) => ({
 });
 
 beforeEach(() => {
+  page.status = "active";
   calls.from.length = 0;
   calls.rpc.length = 0;
   calls.args.length = 0;
@@ -86,7 +94,21 @@ describe("retryReceipts and receipts recorded as off", () => {
       checked: 1,
       delivered: 0,
     });
-    expect(calls.from.length).toBeGreaterThan(1);
+    // Delivery started: only deliverReceipt reads the receipt's documents.
+    expect(calls.from).toContain("receipt_documents");
+  });
+
+  it("records a receipt as off while the subscription is read-only, and delivers nothing (slice 9.4, L9)", async () => {
+    page.status = "read_only";
+    page.rows = [receipt(R_NONE, [])];
+    expect(await retryReceipts(new Date("2026-12-05T08:00:00Z"))).toEqual({
+      checked: 1,
+      delivered: 0,
+    });
+    expect(calls.rpc).toEqual(["record_receipt_off_read_only"]);
+    expect(calls.args[0]).toEqual({ p_organisation_id: ORG, p_receipt_id: R_NONE });
+    expect(calls.from).toEqual(["receipts", "company_subscriptions"]);
+    expect(calls.from).not.toContain("receipt_documents");
   });
 
   it("treats sent and not configured as done, and a failed or capped send as not done", async () => {

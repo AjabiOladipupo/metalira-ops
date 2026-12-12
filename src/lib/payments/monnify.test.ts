@@ -1,11 +1,17 @@
 // Kept next to the adapter so provider names stay inside src/lib/payments.
 import { createHmac } from "node:crypto";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import {
   createMonnifyProvider,
   fromMonnifyAmount,
   MONNIFY_SANDBOX_BASE_URL,
   MONNIFY_WEBHOOK_IPS,
+  monnifyPaidAt,
+  monnifyStatus,
+  parseProviderJson,
+  readMonnifyTransaction,
   redactMonnifyPayload,
   toMonnifyAmount,
 } from "./monnify";
@@ -37,8 +43,24 @@ const transactionBody = JSON.stringify({
 const sign = (body: string, secret: string) =>
   createHmac("sha512", secret).update(body, "utf8").digest("hex");
 
-describe("network methods (stub)", () => {
-  const injectedFetch = vi.fn<typeof fetch>();
+const FIXTURES = path.join(process.cwd(), "fixtures/billing/provider");
+const recorded = (name: string) => readFileSync(path.join(FIXTURES, name), "utf8");
+
+/** A fetch that answers from recorded fixtures by path, and remembers every call. */
+function recordedFetch(routes: Record<string, { status?: number; body: string }>) {
+  const calls: { url: string; init: RequestInit | undefined }[] = [];
+  const fn = vi.fn<typeof fetch>(async (input, init) => {
+    const url = String(input);
+    calls.push({ url, init });
+    const path = new URL(url).pathname;
+    const route = Object.entries(routes).find(([prefix]) => path.startsWith(prefix));
+    if (!route) return new Response("{}", { status: 404 });
+    return new Response(route[1].body, { status: route[1].status ?? 200 });
+  });
+  return { fn, calls };
+}
+
+describe("network methods (slice 9.4, recorded fixtures only)", () => {
   let globalFetch: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
@@ -47,35 +69,153 @@ describe("network methods (stub)", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
-    injectedFetch.mockReset();
   });
 
-  it("rejects with ProviderNotImplementedError and never calls fetch", async () => {
-    const provider = createMonnifyProvider(creds, { fetch: injectedFetch });
-    const calls: Promise<unknown>[] = [
+  it("never calls the real network", async () => {
+    const { fn } = recordedFetch({
+      "/api/v1/auth/login": { body: recorded("login.json") },
+      "/api/v2/transactions/": { body: recorded("transaction-paid.json") },
+    });
+    const provider = createMonnifyProvider(creds, { fetch: fn });
+    await provider.verifyTransaction({ transactionId: "MNFY|20|20261212101010|000101" });
+    expect(globalFetch).not.toHaveBeenCalled();
+  });
+
+  it("still has no dedicated accounts (not used for subscriptions)", async () => {
+    const { fn } = recordedFetch({});
+    const provider = createMonnifyProvider(creds, { fetch: fn });
+    await expect(
       provider.createVirtualAccount({
         orgId: "org",
         reference: "SUBACC-org",
         email: "owner@example.com",
-        accountName: "Shield Guards Ltd",
+        accountName: "Test Company Ltd",
         currency: "NGN",
       }),
+    ).rejects.toBeInstanceOf(ProviderNotImplementedError);
+    expect(fn).not.toHaveBeenCalled();
+  });
+
+  it("logs in with Basic auth, then opens a checkout with the exact amount, card and transfer", async () => {
+    const { fn, calls } = recordedFetch({
+      "/api/v1/auth/login": { body: recorded("login.json") },
+      "/api/v1/merchant/transactions/init-transaction": { body: recorded("init-transaction.json") },
+    });
+    const provider = createMonnifyProvider(creds, { fetch: fn });
+    const link = await provider.createPaymentLink({
+      txRef: "MLSUB-MLS-000001-abcdefghijkl",
+      amountKobo: 5267550n,
+      currency: "NGN",
+      customer: { email: "owner@example.com", name: "Test Company Ltd" },
+      redirectUrl: "https://ops.example.com/app/settings/subscription",
+      description: "Metalira Ops invoice MLS-000001",
+    });
+    expect(link.url.startsWith("https://sandbox.sdk.monnify.com/checkout/")).toBe(true);
+    expect(calls[0]!.url).toBe(`${MONNIFY_SANDBOX_BASE_URL}/api/v1/auth/login`);
+    expect((calls[0]!.init!.headers as Record<string, string>).Authorization).toBe(
+      `Basic ${Buffer.from(`${creds.apiKey}:${creds.secretKey}`).toString("base64")}`,
+    );
+    const body = String(calls[1]!.init!.body);
+    // The amount is an exact decimal literal, never a float's rounding.
+    expect(body).toContain('"amount":52675.50');
+    expect(JSON.parse(body)).toMatchObject({
+      paymentReference: "MLSUB-MLS-000001-abcdefghijkl",
+      currencyCode: "NGN",
+      contractCode: creds.contractCode,
+      paymentMethods: ["CARD", "ACCOUNT_TRANSFER"],
+    });
+    expect((calls[1]!.init!.headers as Record<string, string>).Authorization).toBe(
+      "Bearer fake-access-token",
+    );
+  });
+
+  it("refuses a checkout page off the provider's own https host", async () => {
+    const evil = recorded("init-transaction.json").replace(
+      "https://sandbox.sdk.monnify.com/checkout/",
+      "https://monnify.com.evil.example/checkout/",
+    );
+    const { fn } = recordedFetch({
+      "/api/v1/auth/login": { body: recorded("login.json") },
+      "/api/v1/merchant/transactions/init-transaction": { body: evil },
+    });
+    const provider = createMonnifyProvider(creds, { fetch: fn });
+    await expect(
       provider.createPaymentLink({
-        txRef: "SUB-0001-a1b2",
-        amountKobo: 2500000n,
+        txRef: "MLSUB-MLS-000001-abcdefghijkl",
+        amountKobo: 100n,
         currency: "NGN",
-        customer: { email: "owner@example.com", name: "Shield Guards Ltd" },
-        redirectUrl: "https://example.com/paid",
-        description: "Metalira Ops subscription",
+        customer: { email: "owner@example.com", name: "Test" },
+        redirectUrl: "https://ops.example.com",
+        description: "x",
       }),
-      provider.verifyTransaction({ transactionId: "MNFY|20261116|000123" }),
-      provider.verifyTransaction({ txRef: "SUB-0001-a1b2" }),
-    ];
-    for (const call of calls) {
-      await expect(call).rejects.toBeInstanceOf(ProviderNotImplementedError);
-    }
-    expect(injectedFetch).not.toHaveBeenCalled();
-    expect(globalFetch).not.toHaveBeenCalled();
+    ).rejects.toMatchObject({ kind: "invalid_response" });
+  });
+
+  it("re-fetches a transaction by its reference and reads the amount exactly", async () => {
+    const { fn, calls } = recordedFetch({
+      "/api/v1/auth/login": { body: recorded("login.json") },
+      "/api/v2/transactions/": { body: recorded("transaction-paid.json") },
+    });
+    const provider = createMonnifyProvider(creds, { fetch: fn });
+    const tx = await provider.verifyTransaction({ transactionId: "MNFY|20|20261212101010|000101" });
+    expect(calls[1]!.url).toBe(
+      `${MONNIFY_SANDBOX_BASE_URL}/api/v2/transactions/${encodeURIComponent("MNFY|20|20261212101010|000101")}`,
+    );
+    expect(tx).toMatchObject({
+      transactionId: "MNFY|20|20261212101010|000101",
+      txRef: "MLSUB-MLS-000001-abcdefghijkl",
+      status: "successful",
+      paidAmountKobo: 5267500n,
+      amountKobo: 5267500n,
+      currency: "NGN",
+      paidAt: "2026-12-12T09:12:30.000Z",
+      method: "CARD",
+    });
+    // No customer details reach the audit payload.
+    expect(JSON.stringify(tx.auditPayload)).not.toContain("owner@example.com");
+  });
+
+  it("refuses an answer about another transaction", async () => {
+    const { fn } = recordedFetch({
+      "/api/v1/auth/login": { body: recorded("login.json") },
+      "/api/v2/transactions/": { body: recorded("transaction-paid.json") },
+    });
+    const provider = createMonnifyProvider(creds, { fetch: fn });
+    await expect(
+      provider.verifyTransaction({ transactionId: "MNFY|20|20261212101010|000999" }),
+    ).rejects.toMatchObject({ kind: "invalid_response" });
+  });
+
+  it("logs in again once after a 401", async () => {
+    let first = true;
+    const { fn, calls } = recordedFetch({
+      "/api/v1/auth/login": { body: recorded("login.json") },
+    });
+    const wrapped = vi.fn<typeof fetch>(async (input, init) => {
+      if (String(input).includes("/api/v2/transactions/") && first) {
+        first = false;
+        return new Response("{}", { status: 401 });
+      }
+      if (String(input).includes("/api/v2/transactions/")) {
+        return new Response(recorded("transaction-paid.json"), { status: 200 });
+      }
+      return fn(input, init);
+    });
+    const provider = createMonnifyProvider(creds, { fetch: wrapped });
+    await provider.verifyTransaction({ transactionId: "MNFY|20|20261212101010|000101" });
+    expect(calls.filter((c) => c.url.endsWith("/auth/login"))).toHaveLength(2);
+  });
+
+  it("says not configured without keys, and never calls fetch", async () => {
+    const { fn } = recordedFetch({});
+    const provider = createMonnifyProvider(
+      { apiKey: "", secretKey: "", contractCode: "" },
+      { fetch: fn },
+    );
+    await expect(provider.verifyTransaction({ transactionId: "MNFY|1" })).rejects.toMatchObject({
+      kind: "not_configured",
+    });
+    expect(fn).not.toHaveBeenCalled();
   });
 
   it("accepts only Monnify's own hosts", () => {
@@ -92,10 +232,63 @@ describe("network methods (stub)", () => {
   });
 
   it("defaults to the sandbox host", async () => {
-    const provider = createMonnifyProvider(creds);
-    await expect(provider.verifyTransaction({ txRef: "x" })).rejects.toThrow(
-      MONNIFY_SANDBOX_BASE_URL,
+    const { fn, calls } = recordedFetch({ "/api/v1/auth/login": { body: recorded("login.json") } });
+    const provider = createMonnifyProvider(creds, { fetch: fn });
+    await provider.verifyTransaction({ txRef: "MLSUB-x" }).catch(() => undefined);
+    expect(calls[0]!.url.startsWith(MONNIFY_SANDBOX_BASE_URL)).toBe(true);
+  });
+});
+
+describe("statuses and exact amounts (slice 9.4)", () => {
+  it("gives value only for PAID", () => {
+    expect(monnifyStatus("PAID")).toBe("successful");
+    expect(monnifyStatus("OVERPAID")).toBe("needs_review");
+    expect(monnifyStatus("PARTIALLY_PAID")).toBe("needs_review");
+    expect(monnifyStatus("PENDING")).toBe("pending");
+    for (const s of ["FAILED", "EXPIRED", "CANCELLED", "REVERSED", "paid", undefined, 1]) {
+      expect(monnifyStatus(s)).toBe("failed");
+    }
+  });
+
+  it("keeps every JSON number as its source text", () => {
+    expect(parseProviderJson('{"a":52675.00,"b":[0.1,1e3],"c":"9.99"}')).toEqual({
+      a: "52675.00",
+      b: ["0.1", "1e3"],
+      c: "9.99",
+    });
+    // 0.1 + 0.2 style floats never appear: a big amount with kobo stays exact.
+    const tx = readMonnifyTransaction(
+      parseProviderJson(
+        '{"transactionReference":"MNFY|1","paymentReference":"MLSUB-x","amountPaid":9007199254740.99,"totalPayable":9007199254740.99,"paymentStatus":"PAID","currency":"NGN"}',
+      ) as Record<string, unknown>,
     );
+    expect(tx.paidAmountKobo).toBe(900719925474099n);
+    // An exponent is not a provider amount.
+    expect(() =>
+      readMonnifyTransaction(
+        parseProviderJson(
+          '{"transactionReference":"MNFY|1","paymentReference":"MLSUB-x","amountPaid":1e3,"paymentStatus":"PAID","currency":"NGN"}',
+        ),
+      ),
+    ).toThrow();
+  });
+
+  it("refuses a transaction in another currency", () => {
+    expect(() =>
+      readMonnifyTransaction({
+        transactionReference: "MNFY|1",
+        paymentReference: "MLSUB-x",
+        amountPaid: "10.00",
+        paymentStatus: "PAID",
+        currency: "USD",
+      }),
+    ).toThrow();
+  });
+
+  it("reads paidOn as Lagos time", () => {
+    expect(monnifyPaidAt("2026-12-12 10:12:30.0")).toBe("2026-12-12T09:12:30.000Z");
+    expect(monnifyPaidAt("2026-12-12T10:12:30Z")).toBe("2026-12-12T10:12:30.000Z");
+    expect(monnifyPaidAt("12/12/2026")).toBeUndefined();
   });
 });
 

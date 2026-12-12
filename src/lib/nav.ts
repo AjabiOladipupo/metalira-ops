@@ -460,6 +460,13 @@ export const EXTRA_PAGES: readonly {
   // Slice 6.0: VAT rates, numbering, reminders and the accountant line. Owner, admin and finance
   // read; owner and finance change (the owner alone records the accountant's confirmation).
   { href: "/app/settings/billing", roles: ["owner", "super_admin", "admin", "finance"] },
+  // Slice 9.4: Metalira's own subscription (plan, invoices, paying). Owners, super admins and
+  // Finance read it and pay; only owners change the plan (the page and the database check).
+  {
+    href: "/app/settings/subscription",
+    roles: ["owner", "super_admin", "finance"],
+    areas: ["settings"],
+  },
   { href: "/app/settings/departments", roles: ["owner", "super_admin", "admin", "hr"] },
   // Slice L2.16: certificate and licence types and the post roles that need them.
   {

@@ -1388,7 +1388,44 @@ export interface ConfirmDeps {
   store: CardStore;
   /** Runs the spec as the person with the card's arm token on every request (mutate()). */
   run: (spec: AnySpec, input: unknown, armToken: string) => Promise<unknown>;
+  /**
+   * Slice 9.4 (review L2): whether the company is read-only for its subscription. A card issued
+   * before then whose change the subscription pauses is refused at Confirm.
+   */
+  readOnly?: () => Promise<boolean>;
 }
+
+/**
+ * Cards whose change a read-only subscription pauses (new regular payroll runs, new or posted
+ * invoices, people added, rosters published). The database refuses them too; this says so before
+ * the card runs.
+ */
+export const SUBSCRIPTION_PAUSED_CARDS: ReadonlySet<string> = new Set([
+  // New regular payroll runs (final pay, `payroll.create_off_cycle_run`, goes on).
+  "payroll.create_run",
+  // New invoices, deposits and credit notes, and posting them.
+  "invoices.draft_from_unbilled",
+  "invoices.create_deposit",
+  "invoices.deposit_from_credit",
+  "invoices.post",
+  "invoices.post_and_send",
+  "credit_notes.post",
+  // Client emails.
+  "invoices.send",
+  "credit_notes.send",
+  "receipts.send",
+  // Adding or importing people, and the invites that make their records.
+  "imports.commit",
+  "people.create_worker",
+  "people.lira_add_worker",
+  "onboarding.invite",
+  "onboarding.approve",
+  // Publishing a roster.
+  "roster.publish",
+]);
+
+const READ_ONLY_REFUSAL =
+  "Paused until the subscription is paid. An owner can pay on Settings > Subscription.";
 
 /** The person's Confirm click on a manager card: takes the card once and runs its stored input. */
 export async function confirmCard(
@@ -1436,7 +1473,7 @@ export async function confirmWith<R extends Role>(
   table: CardTable<R>,
   session: ConfirmSession<R>,
   token: string,
-  deps: Pick<ConfirmDeps, "run">,
+  deps: Pick<ConfirmDeps, "run" | "readOnly">,
   context?: unknown,
   selected?: unknown,
 ): Promise<ConfirmOutcome> {
@@ -1484,6 +1521,10 @@ export async function confirmWith<R extends Role>(
   if (hidden) {
     await store.finish(cardId, "refused");
     return { ok: false, message: areaHiddenMessage(hidden) };
+  }
+  if (SUBSCRIPTION_PAUSED_CARDS.has(taken.capability) && deps.readOnly && (await deps.readOnly())) {
+    await store.finish(cardId, "refused");
+    return { ok: false, message: READ_ONLY_REFUSAL };
   }
   // The card's own context, as checked before the take (never stored or hashed).
   const bound = boundContext(config, context);

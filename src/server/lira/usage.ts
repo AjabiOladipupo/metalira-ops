@@ -37,7 +37,14 @@ export async function beginQuestion(
       : await supabase.rpc("lira_begin_question", args);
   if (error) {
     if (error.code === "MLLI1") return { ok: false, code: "off" };
-    if (error.code === "MLLI2" || error.code === "MLLI3" || error.code === "MLLI4") {
+    // Slice 9.4: the month's questions are used (MLSU3) or the account is read-only (MLSU1).
+    if (
+      error.code === "MLLI2" ||
+      error.code === "MLLI3" ||
+      error.code === "MLLI4" ||
+      error.code === "MLSU1" ||
+      error.code === "MLSU3"
+    ) {
       return { ok: false, code: "capped", message: error.message };
     }
     if (error.code === "42501") return { ok: false, code: "forbidden" };

@@ -891,6 +891,13 @@ import {
 
 import { closeCompanySpec, reopenCompanySpec } from "@/server/data-export/closure";
 import { acceptDpaSpec } from "@/server/legal/dpa";
+import {
+  buyLiraPackSpec,
+  choosePlanSpec,
+  extendTrialSpec,
+  payInvoiceSpec,
+  startPlanNowSpec,
+} from "@/server/billing/subscriptions";
 import { fromSpec, viewerAccess, viewerSeesPay, type ActionRef, type Capability } from "./types";
 
 /**
@@ -4530,7 +4537,8 @@ export const CAPABILITIES: readonly Capability[] = [
   },
   {
     name: "me.incident_photo_consent",
-    description: "The worker acknowledges the incident photo notice before adding their first photo.",
+    description:
+      "The worker acknowledges the incident photo notice before adding their first photo.",
     kind: "write",
     audience: "worker",
     roles: [],
@@ -8079,6 +8087,65 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("data-export/request-actions", "requestMyDataCopyAction"),
     agent: false,
     agentNote: "A data request is the worker's own, made in the worker app (slice 9.2).",
+  },
+  // Slice 9.4: Metalira's own subscription. Never through Lira (the database refuses the Lira
+  // channel too, MLSU5): Lira never pays or changes the plan.
+  {
+    name: "subscription.choose_plan",
+    description: "An owner chooses the Metalira plan and billing that apply from the next invoice.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(choosePlanSpec),
+    changes: "one",
+    action: at("billing/subscription-actions", "choosePlanAction"),
+    agent: false,
+    agentNote:
+      "The plan is Metalira's price for the company: the owner chooses it on screen (slice 9.4).",
+  },
+  {
+    name: "subscription.extend_trial",
+    description:
+      "An owner extends the company's trial once, by 15 days, while it is still running.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(extendTrialSpec),
+    changes: "one",
+    action: at("billing/subscription-actions", "extendTrialAction"),
+    agent: false,
+    agentNote: "The subscription is changed on screen by an owner (slice 9.4).",
+  },
+  {
+    name: "subscription.start_now",
+    description: "An owner who has chosen a plan ends the trial early so the paid plan starts now.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(startPlanNowSpec),
+    changes: "one",
+    action: at("billing/subscription-actions", "startPlanNowAction"),
+    agent: false,
+    agentNote: "Starting the paid plan is the owner's own decision, made on screen (slice 9.4).",
+  },
+  {
+    name: "subscription.buy_lira_pack",
+    description: "An owner asks for an invoice for 1,000 more Lira questions this month.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(buyLiraPackSpec),
+    changes: "one",
+    action: at("billing/subscription-actions", "buyLiraPackAction"),
+    agent: false,
+    agentNote: "Buying from Metalira is the owner's own decision, made on screen (slice 9.4).",
+  },
+  {
+    name: "subscription.pay_invoice",
+    description: "An owner, super admin or Finance opens the payment page for a Metalira invoice.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(payInvoiceSpec),
+    changes: "one",
+    action: at("billing/subscription-actions", "payInvoiceAction"),
+    agent: false,
+    agentNote: "Lira never pays or moves money (slice 9.4).",
   },
 ];
 
