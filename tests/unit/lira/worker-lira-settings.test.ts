@@ -41,8 +41,12 @@ describe("the owner's caps (decision 4, 11 Dec 2026)", () => {
   });
 
   it("are the database's too", () => {
-    expect(MIGRATION).toMatch(/\) >= 5 then\s+raise exception 'You''ve asked 5 questions today\.' using errcode = 'MLWL2'/);
-    expect(MIGRATION).toMatch(/\) >= 30 then\s+raise exception 'You''ve asked 30 questions this month\.' using errcode = 'MLWL3'/);
+    expect(MIGRATION).toMatch(
+      /\) >= 5 then\s+raise exception 'You''ve asked 5 questions today\.' using errcode = 'MLWL2'/,
+    );
+    expect(MIGRATION).toMatch(
+      /\) >= 30 then\s+raise exception 'You''ve asked 30 questions this month\.' using errcode = 'MLWL3'/,
+    );
     expect(MIGRATION).toContain("2 * (");
   });
 });
@@ -73,7 +77,9 @@ describe("the shipping gate (owner, 12 Dec 2026)", () => {
   });
 
   it("is in the database: the approved version and the agreement setting", () => {
-    expect(MIGRATION).toContain("private.legal_document_known('worker_privacy', p_privacy_version)");
+    expect(MIGRATION).toContain(
+      "private.legal_document_known('worker_privacy', p_privacy_version)",
+    );
     expect(MIGRATION).toContain("p_privacy_version !~ '^0\\.'");
     expect(MIGRATION).toContain("s.key = 'lira_transfer_scc'");
   });

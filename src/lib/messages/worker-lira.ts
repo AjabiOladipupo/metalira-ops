@@ -9,7 +9,7 @@
  * Version 1.0: nobody can read it until the shipping gate opens (the lawyer approves the Worker
  * Privacy Notice and the AI service agreement is confirmed), so its words can still change as the
  * lawyer asks while it stays 1.0. Once read by anyone, a change of meaning is a new version here
- * and in `private.worker_lira_notice_known`. tests/unit/lira/worker-lira-notice.test.ts checks this
+ * and in `private.worker_lira_notice_known`. tests/unit/lira/worker-lira-settings.test.ts checks this
  * text equals the Markdown draft.
  */
 
@@ -17,8 +17,8 @@ export const WORKER_LIRA_NOTICE = {
   version: "1.0",
   title: "Lira, your assistant",
   paragraphs: [
-    "Lira answers questions about your own work record: your shifts, your hours, your leave, your payslips and your pay so far this cycle. It can also get a leave request or a \"this day is wrong\" message ready for you. Nothing is sent until you press Confirm, and a person at your company decides.",
-    "To answer, your question and the parts of your own record it needs are sent to our external AI processor (OpenRouter), hosted outside Nigeria, under strict zero-retention data protection terms: nothing is kept and nothing is used for training. Names are replaced by codes, such as \"Worker W1\", before anything is sent, and put back on your screen.",
+    'Lira answers questions about your own work record: your shifts, your hours, your leave, your payslips and your pay so far this cycle. It can also get a leave request or a "this day is wrong" message ready for you. Nothing is sent until you press Confirm, and a person at your company decides.',
+    'To answer, your question and the parts of your own record it needs are sent to our external AI processor (OpenRouter), hosted outside Nigeria, under strict zero-retention data protection terms: nothing is kept and nothing is used for training. Names are replaced by codes, such as "Worker W1", before anything is sent, and put back on your screen.',
     "Lira never sees or sends your bank details, NIN, BVN, pension numbers, phone, email, photos or location, and it never answers about another worker.",
     "Your questions and Lira's answers are not stored. The app keeps a record that you asked (when, and how long the answer was) for up to 400 days. You can ask 5 questions a day and 30 a month.",
     "Lira is there to help you, not to check on you. You can switch it off at any time on Me, then Lira, and nothing else changes: every screen works as before.",

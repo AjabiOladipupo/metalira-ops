@@ -324,10 +324,10 @@ describe("a worker's questions", () => {
       [owner.orgId, mate.userId, monthStart],
     );
     expect((await begin(mate.client, owner.orgId)).error?.code).toBe("MLWL3");
-    await db.query(
-      "delete from public.lira_usage where organisation_id = $1 and user_id = $2",
-      [owner.orgId, mate.userId],
-    );
+    await db.query("delete from public.lira_usage where organisation_id = $1 and user_id = $2", [
+      owner.orgId,
+      mate.userId,
+    ]);
   });
 
   it("stop when the company's worker pool for the day is used", async () => {
@@ -413,7 +413,10 @@ describe("the name lookup", () => {
     expect(kinds).toEqual(new Set(["self", "supervisor", "worker"]));
     expect(data!.every((r) => r.name.startsWith("Tolu Ade"))).toBe(true);
     // Nothing of the company comes back for another company's call.
-    const none = await admin.rpc("worker_lira_names_in", { ...args, p_organisation_id: other.orgId });
+    const none = await admin.rpc("worker_lira_names_in", {
+      ...args,
+      p_organisation_id: other.orgId,
+    });
     expect(none.data!.filter((r) => r.kind !== "worker")).toEqual([]);
   });
 });

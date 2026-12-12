@@ -106,10 +106,7 @@ function clean(name: string): string {
  * is one); an apostrophe doesn't, so "Amaka's" holds "Amaka".
  */
 function wordPattern(word: string): string {
-  return `(?<![\\p{L}\\p{M}-])${word
-    .split(" ")
-    .map(escape)
-    .join("\\s+")}(?![\\p{L}\\p{M}-])`;
+  return `(?<![\\p{L}\\p{M}-])${word.split(" ").map(escape).join("\\s+")}(?![\\p{L}\\p{M}-])`;
 }
 
 interface Entry {

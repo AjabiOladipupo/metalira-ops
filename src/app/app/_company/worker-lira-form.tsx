@@ -46,13 +46,16 @@ export function WorkerLiraForm({
   }
 
   return (
-    <div className="flex flex-col gap-4 rounded-xl border border-line p-4" data-testid="worker-lira">
+    <div
+      className="flex flex-col gap-4 rounded-xl border border-line p-4"
+      data-testid="worker-lira"
+    >
       <div className="flex flex-col gap-1">
         <h3 className="m-0 text-base font-semibold">Lira for workers</h3>
         <p className="m-0 text-sm text-fg-muted">
           Workers ask Lira about their own shifts, hours, leave and pay in the worker app: 5
-          questions a day and 30 a month each. Names are replaced by codes before anything is
-          sent, it never sees another worker&apos;s record, and each worker can switch it off for
+          questions a day and 30 a month each. Names are replaced by codes before anything is sent,
+          it never sees another worker&apos;s record, and each worker can switch it off for
           themselves. It is off unless you turn it on.
         </p>
       </div>
@@ -74,8 +77,8 @@ export function WorkerLiraForm({
           </span>
           {usage ? (
             <span className="text-sm text-fg-muted tabular-nums" data-testid="worker-lira-usage">
-              Today: {usage.today.toLocaleString("en-NG")} of {usage.pool.toLocaleString("en-NG")}{" "}
-              · this month: {usage.month.toLocaleString("en-NG")}
+              Today: {usage.today.toLocaleString("en-NG")} of {usage.pool.toLocaleString("en-NG")} ·
+              this month: {usage.month.toLocaleString("en-NG")}
               {usage.onPlan ? "" : " · not on your plan (Operations and Complete include it)"}
             </span>
           ) : null}

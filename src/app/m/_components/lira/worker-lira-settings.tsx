@@ -76,7 +76,11 @@ export function WorkerLiraSettings({
         aria-labelledby="lira-switch"
         className="flex flex-col gap-3 rounded-xl border border-line px-4 py-3"
       >
-        <h2 id="lira-switch" className="m-0 text-[15px] font-semibold" data-testid="worker-lira-own">
+        <h2
+          id="lira-switch"
+          className="m-0 text-[15px] font-semibold"
+          data-testid="worker-lira-own"
+        >
           {off ? copy.isOff : copy.isOn}
         </h2>
         {off ? <p className="m-0 text-sm text-fg-muted">{copy.offLine}</p> : null}
