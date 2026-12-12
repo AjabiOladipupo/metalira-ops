@@ -221,7 +221,7 @@ export type VerificationStatus =
 export const VERIFICATION_STATUS_LABEL: Record<VerificationStatus | "none", string> = {
   none: "Needs verification",
   pending: "Waiting for a second person",
-  on_hold: "Confirmed alone, on hold",
+  on_hold: "Approved, on hold for 7 days",
   verified: "Verified",
   lapsed: "Waiting again (the cancel-link email didn't go in time)",
   rejected: "Rejected",
@@ -252,15 +252,21 @@ export function verificationStatus(
   if (!latest || latest.decision === "reverted") {
     return { status: "pending", verifiedAt: null, decisionId: latest?.id ?? null };
   }
-  if (latest.decision === "approved") {
-    return { status: "verified", verifiedAt: latest.createdAt, decisionId: latest.id };
-  }
-  if (latest.decision === "solo_approved") {
-    const ends = Date.parse(latest.holdEndsAt ?? "");
+  // A held approval (solo, or approved with someone new, rule 10's 7 days) counts once its hold
+  // ended and its email with the cancel link went.
+  if (latest.holdEndsAt !== null) {
+    const ends = Date.parse(latest.holdEndsAt);
     if (ends > t) return { status: "on_hold", verifiedAt: null, decisionId: latest.id };
     if (latest.notifiedAt !== null && Date.parse(latest.notifiedAt) <= t) {
       return { status: "verified", verifiedAt: latest.holdEndsAt, decisionId: latest.id };
     }
+    return { status: "lapsed", verifiedAt: null, decisionId: latest.id };
+  }
+  if (latest.decision === "approved") {
+    return { status: "verified", verifiedAt: latest.createdAt, decisionId: latest.id };
+  }
+  // A solo approval always has a hold (handled above); the rest close the verification.
+  if (latest.decision === "solo_approved") {
     return { status: "lapsed", verifiedAt: null, decisionId: latest.id };
   }
   return { status: latest.decision, verifiedAt: null, decisionId: latest.id };
@@ -291,6 +297,8 @@ export const SOLO_BLOCKER_LABEL: Record<string, string> = {
     "Your password was reset, or an emailed sign-in link was used, in the last 14 days, so a second person must approve.",
   cancelled_by_link:
     "A change was cancelled from an emailed link in the last 30 days, so a second person must approve.",
+  held_account:
+    "This account's own change was confirmed alone or held for someone new, so a second person must verify it.",
 };
 
 // ---------------------------------------------------------------------------
@@ -312,45 +320,28 @@ export type BankTrust =
   /** Not verified, once required: the account is left off. */
   | { kind: "withheld" };
 
-/**
- * Reads `BANK_VERIFICATION_REQUIRED_FROM` (server env, a date like 2027-01-15): from that Lagos date
- * an invoice posted for an unverified account doesn't print the account. Unset or malformed: never
- * (warn only). Claude default under the owner's delegation, 12 Dec 2026.
- */
-export function parseRequiredFrom(raw: string | undefined | null): string | null {
-  const value = raw?.trim() ?? "";
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-  const t = Date.parse(`${value}T00:00:00Z`);
-  if (Number.isNaN(t) || new Date(t).toISOString().slice(0, 10) !== value) return null;
-  return value;
+/** What an invoice stored at posting (`invoices.bank_trust` and its columns, review fix M5). */
+export interface StoredBankTrust {
+  bank_trust: string | null;
+  bank_verified_at: string | null;
+  bank_trust_business_type: string | null;
+  bank_name_checked: boolean | null;
 }
 
-export function bankTrustFor(input: {
-  /** The verification in force when the posting read the account, or null. */
-  verification: {
-    verifiedAt: string;
-    businessType: BusinessType;
-    lookupStatus: string;
-    lookupSource: string | null;
-    documentMatch: NameResult;
-  } | null;
-  /** The Lagos date of the posting's read of the account. */
-  postedOn: string;
-  /** From `parseRequiredFrom`, or null when verification isn't required yet. */
-  requiredFrom: string | null;
-}): BankTrust {
-  const v = input.verification;
-  if (v) {
+/**
+ * The trust an invoice prints, from what its posting stored (rule 5: never worked out again).
+ * Invoices posted before 9.5 stored nothing: the account with the old line.
+ */
+export function bankTrustFromStored(row: StoredBankTrust): BankTrust {
+  if (row.bank_trust === "withheld") return { kind: "withheld" };
+  if (row.bank_trust === "verified" && row.bank_verified_at) {
     return {
       kind: "verified",
-      verifiedOn: lagosToday(new Date(v.verifiedAt)),
-      businessType: v.businessType,
-      bankNameChecked:
-        v.lookupStatus === "checked" && v.lookupSource === "bank" && v.documentMatch === "match",
+      verifiedOn: lagosToday(new Date(row.bank_verified_at)),
+      businessType: row.bank_trust_business_type === "unregistered" ? "unregistered" : "registered",
+      bankNameChecked: row.bank_name_checked === true,
     };
   }
-  if (input.requiredFrom !== null && input.postedOn >= input.requiredFrom)
-    return { kind: "withheld" };
   return { kind: "unverified" };
 }
 

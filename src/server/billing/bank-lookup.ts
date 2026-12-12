@@ -555,40 +555,76 @@ export type VerificationLookup =
   /** No provider keys here, or (production) an answer that isn't a real bank's. */
   | { status: "not_available" }
   /** The provider or the bank didn't answer, or has no such account. */
-  | { status: "failed" };
+  | { status: "failed" }
+  /** The lookup limits (30 an hour a person, 20 an hour a company...): the sentence to show. */
+  | { status: "limited"; message: string };
 
 /**
  * Asks the bank network for the account name of the company's own account, for a verification.
- * Never logs the number or the name. Without provider keys (production today) the answer is
- * `not_available`: the screen says "Name check not available yet" and an approver decides on the
- * documents alone (Claude default under the owner's delegation, 12 Dec 2026). In production only
- * a real bank's answer counts. `names` feeds the test resolver only (local and CI runs).
+ * Counted by the same limits as every lookup (`begin_bank_account_lookup`, purpose company_bank,
+ * as the person; review fix L3) and recorded with `finish_bank_account_lookup`. Never logs the
+ * number or the name. Without provider keys (production today) the answer is `not_available`:
+ * the screen says "Name check not available yet" and an approver decides on the documents
+ * (Claude default under the owner's delegation, 12 Dec 2026). In production only a real bank's
+ * answer counts. `names` feeds the test resolver only (local and CI runs).
  */
 export async function lookupAccountNameForVerification(input: {
+  organisationId: string;
+  userId: string;
   bankCode: string;
   accountNumber: string;
   names: readonly string[];
 }): Promise<VerificationLookup> {
   const resolve = resolver();
   if (!resolve) return { status: "not_available" };
+  const admin = createAdminSupabase();
+  const { data: lookupId, error: beginError } = await admin.rpc("begin_bank_account_lookup", {
+    p_organisation_id: input.organisationId,
+    p_user_id: input.userId,
+    p_purpose: "company_bank",
+    p_worker_id: null as unknown as string,
+    p_bank_code: input.bankCode,
+    p_bank_account_digest: bankAccountDigest(
+      input.organisationId,
+      input.bankCode,
+      input.accountNumber,
+    ),
+    p_bank_account_last4: input.accountNumber.slice(-4),
+    p_client_ip: (await requestIp()) ?? undefined,
+  });
+  if (beginError || !lookupId) {
+    if (beginError && ["MLBL1", "MLBL2", "MLBL9"].includes(beginError.code)) {
+      return { status: "limited", message: beginError.message };
+    }
+    console.error("billing.verification_lookup_begin_failed:", beginError?.code ?? "no id");
+    return { status: "failed" };
+  }
+  let answer: Awaited<ReturnType<BankAccountResolver["resolveBankAccount"]>>;
   try {
-    const answer = await resolve.resolveBankAccount({
+    answer = await resolve.resolveBankAccount({
       bankCode: input.bankCode,
       accountNumber: input.accountNumber,
       expectedNames: { kind: "company", names: input.names.filter((n) => n.trim() !== "") },
     });
-    if (!answer.ok) {
-      if (answer.error === "not_configured") return { status: "not_available" };
-      console.error("billing.verification_lookup_failed:", answer.error);
-      return { status: "failed" };
-    }
-    if (isProductionLookupEnv() && answer.source !== "bank") return { status: "not_available" };
-    return { status: "checked", accountName: answer.accountName, source: answer.source };
   } catch (error) {
     console.error(
       "billing.verification_lookup_failed:",
       error instanceof Error ? error.name : "unknown",
     );
+    answer = { ok: false, error: "unavailable" };
+  }
+  const { error: finishError } = await admin.rpc("finish_bank_account_lookup", {
+    p_id: lookupId,
+    p_status: answer.ok ? "resolved" : answer.error === "not_found" ? "not_found" : "failed",
+    p_account_name: answer.ok ? answer.accountName : undefined,
+    p_source: answer.ok ? answer.source : undefined,
+  });
+  if (finishError) console.error("billing.verification_lookup_finish_failed:", finishError.code);
+  if (!answer.ok) {
+    if (answer.error === "not_configured") return { status: "not_available" };
+    console.error("billing.verification_lookup_failed:", answer.error);
     return { status: "failed" };
   }
+  if (isProductionLookupEnv() && answer.source !== "bank") return { status: "not_available" };
+  return { status: "checked", accountName: answer.accountName, source: answer.source };
 }

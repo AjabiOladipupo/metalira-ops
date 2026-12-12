@@ -278,6 +278,8 @@ async function ownerIds(admin: Admin, organisationId: string): Promise<string[]>
 
 interface HoldRow {
   decision_id: string;
+  /** solo_approved, or approved with someone new involved (rule 10's 7-day hold, review fix M4). */
+  decision: string;
   organisation_id: string;
   hold_ends_at: string;
   bank_name: string;
@@ -304,6 +306,7 @@ async function emailOwners(admin: Admin, hold: HoldRow, reminder: boolean): Prom
           countsAt: formatDateTime(hold.hold_ends_at),
           cancelUrl,
           reminder,
+          newMember: hold.decision === "approved",
         }),
         tags: [
           {

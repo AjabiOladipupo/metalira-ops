@@ -3,7 +3,7 @@ import Link from "next/link";
 import { formatDate, lagosToday } from "@/lib/dates";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { loadVerifications } from "@/server/billing/bank-verification";
-import { bankVerificationRequiredFrom } from "@/server/billing/bank-verification-config";
+import { loadBankVerificationRequiredFrom } from "@/server/billing/bank-verification-config";
 
 /**
  * Slice 9.5: on a draft invoice, a note when the account in use isn't verified: what the invoice
@@ -28,7 +28,7 @@ export async function BankVerificationNote({ organisationId }: { organisationId:
     return null;
   }
   if (verified) return null;
-  const requiredFrom = bankVerificationRequiredFrom();
+  const requiredFrom = await loadBankVerificationRequiredFrom(supabase);
   const withheld = requiredFrom !== null && lagosToday(now) >= requiredFrom;
   return (
     <p

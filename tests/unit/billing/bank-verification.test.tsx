@@ -11,14 +11,13 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { describe, expect, it } from "vitest";
 
 import {
-  bankTrustFor,
+  bankTrustFromStored,
   bankTrustLine,
   bankWithheldLine,
   compareNames,
   matchBusinessNames,
   matchPersonFullNames,
   namesAcceptable,
-  parseRequiredFrom,
   verificationOpen,
   verificationStatus,
   type DecisionRow,
@@ -144,6 +143,23 @@ describe("a verification's status", () => {
     expect(verificationStatus([silent], at("2026-12-09T10:00:00Z")).status).toBe("lapsed");
   });
 
+  it("an approval with someone new involved is held 7 days too (review fix M4)", () => {
+    const held = row({
+      decision: "approved",
+      createdAt: "2026-12-01T10:00:00Z",
+      holdEndsAt: "2026-12-08T10:00:00Z",
+      notifiedAt: "2026-12-01T10:05:00Z",
+    });
+    expect(verificationStatus([held], at("2026-12-05T10:00:00Z")).status).toBe("on_hold");
+    expect(verificationStatus([held], at("2026-12-09T10:00:00Z"))).toMatchObject({
+      status: "verified",
+      verifiedAt: "2026-12-08T10:00:00Z",
+    });
+    expect(
+      verificationStatus([{ ...held, notifiedAt: null }], at("2026-12-09T10:00:00Z")).status,
+    ).toBe("lapsed");
+  });
+
   it("ignores decisions after the moment asked about (an invoice posted before approval)", () => {
     const decisions = [row({ decision: "approved", createdAt: "2026-12-10T09:00:00Z" })];
     expect(verificationStatus(decisions, at("2026-12-10T08:59:59Z")).status).toBe("pending");
@@ -160,62 +176,35 @@ describe("a verification's status", () => {
   });
 });
 
-describe("when invoices withhold the account", () => {
-  it("reads the date, and refuses anything that isn't a real date", () => {
-    expect(parseRequiredFrom("2027-01-15")).toBe("2027-01-15");
-    expect(parseRequiredFrom(" 2027-01-15 ")).toBe("2027-01-15");
-    expect(parseRequiredFrom(undefined)).toBeNull();
-    expect(parseRequiredFrom("")).toBeNull();
-    expect(parseRequiredFrom("2027-02-30")).toBeNull();
-    expect(parseRequiredFrom("15/01/2027")).toBeNull();
-  });
-
-  const verified = {
-    verifiedAt: "2026-12-10T23:30:00Z",
-    businessType: "registered" as const,
-    lookupStatus: "checked",
-    lookupSource: "bank",
-    documentMatch: "match" as const,
+describe("what a posted invoice prints, from what its posting stored (review fix M5)", () => {
+  const none = {
+    bank_verified_at: null,
+    bank_trust_business_type: null,
+    bank_name_checked: null,
   };
 
-  it("an unverified account prints, with the old line, until the required date", () => {
-    expect(
-      bankTrustFor({ verification: null, postedOn: "2026-12-12", requiredFrom: null }),
-    ).toEqual({
+  it("an invoice from before 9.5, or unverified, prints the account with the old line", () => {
+    expect(bankTrustFromStored({ bank_trust: null, ...none })).toEqual({ kind: "unverified" });
+    expect(bankTrustFromStored({ bank_trust: "unverified", ...none })).toEqual({
       kind: "unverified",
     });
-    expect(
-      bankTrustFor({ verification: null, postedOn: "2027-01-14", requiredFrom: "2027-01-15" }),
-    ).toEqual({ kind: "unverified" });
-    expect(
-      bankTrustFor({ verification: null, postedOn: "2027-01-15", requiredFrom: "2027-01-15" }),
-    ).toEqual({ kind: "withheld" });
   });
 
-  it("a verified account prints with the Lagos date it counted from, whatever the date", () => {
+  it("withheld stays withheld, verified keeps its Lagos date and basis", () => {
+    expect(bankTrustFromStored({ bank_trust: "withheld", ...none })).toEqual({ kind: "withheld" });
     expect(
-      bankTrustFor({ verification: verified, postedOn: "2027-02-01", requiredFrom: "2027-01-15" }),
+      bankTrustFromStored({
+        bank_trust: "verified",
+        bank_verified_at: "2026-12-10T23:30:00Z",
+        bank_trust_business_type: "unregistered",
+        bank_name_checked: true,
+      }),
     ).toEqual({
       kind: "verified",
       verifiedOn: "2026-12-11",
-      businessType: "registered",
+      businessType: "unregistered",
       bankNameChecked: true,
     });
-    expect(
-      bankTrustFor({
-        verification: { ...verified, lookupStatus: "not_available", lookupSource: null },
-        postedOn: "2027-02-01",
-        requiredFrom: null,
-      }),
-    ).toMatchObject({ kind: "verified", bankNameChecked: false });
-    // A test or sandbox answer never counts as the bank's.
-    expect(
-      bankTrustFor({
-        verification: { ...verified, lookupSource: "sandbox" },
-        postedOn: "2027-02-01",
-        requiredFrom: null,
-      }),
-    ).toMatchObject({ bankNameChecked: false });
   });
 
   it("the lines, word for word", () => {

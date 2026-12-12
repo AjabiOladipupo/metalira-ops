@@ -15,7 +15,7 @@ import {
   remindersDue,
   type ReminderPolicy,
 } from "@/lib/billing/reminders";
-import { bankTrustLine, type BankTrust } from "@/lib/bank-verification";
+import { bankTrustFromStored, bankTrustLine, type BankTrust } from "@/lib/bank-verification";
 import { invoiceFileName } from "@/lib/billing/invoice-document";
 import { todayIn } from "@/lib/dates";
 import { formatNaira, toKobo, type Kobo } from "@/lib/money";
@@ -29,7 +29,6 @@ import { MutationError, type MutationSpec } from "@/server/identity/mutate";
 import {
   loadInvoiceBank,
   loadInvoicePdfBytes,
-  loadInvoiceTrust,
   makeInvoiceDocument,
   type HeldBankDetails,
 } from "@/server/business/invoicing/invoice-documents";
@@ -492,6 +491,11 @@ const invoiceBankRow = z.object({
   id: z.uuid(),
   organisation_bank_account_id: z.uuid(),
   client_legal_name: z.string().nullable(),
+  // Slice 9.5 (review fix M5): what each invoice prints about the account, stored at posting.
+  bank_trust: z.string().nullish(),
+  bank_verified_at: z.string().nullish(),
+  bank_trust_business_type: z.string().nullish(),
+  bank_name_checked: z.boolean().nullish(),
 });
 
 /** One reminder email to one client, covering `items` (oldest due first). */
@@ -515,7 +519,9 @@ async function sendClientReminder(
   }
   const invoices = await admin
     .from("invoices")
-    .select("id, organisation_bank_account_id, client_legal_name")
+    .select(
+      "id, organisation_bank_account_id, client_legal_name, bank_trust, bank_verified_at, bank_trust_business_type, bank_name_checked",
+    )
     .eq("organisation_id", organisationId)
     .in(
       "id",
@@ -566,21 +572,22 @@ async function sendClientReminder(
         accountName: bank.accountName,
         accountNumber: bank.accountNumber(),
       };
-      // Slice 9.5: each invoice prints what its own posting saw about the account (verified,
-      // not yet, or withheld once verification is required), so invoices of one account can
+      // Slice 9.5: each invoice prints what its posting stored about the account (verified,
+      // not yet, or withheld once verification was required), so invoices of one account can
       // differ; they are listed apart when they do.
       const byTrust = new Map<string, { trust: BankTrust; numbers: string[] }>();
       for (const item of list) {
-        let trust: BankTrust;
-        try {
-          trust = await loadInvoiceTrust(admin, organisationId, {
-            id: item.invoiceId,
-            bankAccountId: accountId,
-          });
-        } catch (error) {
-          logCount("reminder_skipped", `bank ${errorName(error)}`);
+        const head = heads.get(item.invoiceId);
+        if (!head) {
+          logCount("reminder_skipped", "invoice_missing");
           return "skipped";
         }
+        const trust: BankTrust = bankTrustFromStored({
+          bank_trust: head.bank_trust ?? null,
+          bank_verified_at: head.bank_verified_at ?? null,
+          bank_trust_business_type: head.bank_trust_business_type ?? null,
+          bank_name_checked: head.bank_name_checked ?? null,
+        });
         const line = bankTrustLine(trust, companyName ?? "the company");
         const entry = byTrust.get(line) ?? { trust, numbers: [] };
         entry.numbers.push(item.number);

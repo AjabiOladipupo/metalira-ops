@@ -110,7 +110,8 @@ export function VerificationSoloEmail({
   countsAt,
   cancelUrl,
   reminder = false,
-}: Common & { countsAt: string; cancelUrl: string; reminder?: boolean }) {
+  newMember = false,
+}: Common & { countsAt: string; cancelUrl: string; reminder?: boolean; newMember?: boolean }) {
   return (
     <EmailLayout
       appUrl={appUrl}
@@ -123,10 +124,12 @@ export function VerificationSoloEmail({
           : "Your bank account was confirmed as verified"}
       </EmailHeading>
       <EmailText>
-        An owner of {company(organisationName)} confirmed their own documents for{" "}
-        {account(bankName, last4)} with nobody else to check them. For your safety it counts as
-        verified from {countsAt} Lagos time, and invoices posted from then say the account name was
-        checked.
+        {newMember
+          ? `Someone new to ${company(organisationName)} (they joined, or became able to approve, less than 7 days ago) took part in verifying `
+          : `An owner of ${company(organisationName)} confirmed their own documents for `}
+        {account(bankName, last4)}
+        {newMember ? "" : " with nobody else to check them"}. For your safety it counts as verified
+        from {countsAt} Lagos time, and invoices posted from then say the account name was checked.
       </EmailText>
       <EmailText>
         Not you? Cancel it. The link works without signing in, once, until then. Cancelling also

@@ -29,7 +29,6 @@ import {
   SIGNED_URL_SECONDS,
   checkUploadedBytes,
   extensionOf,
-  sanitiseFileName,
   type DocumentExt,
 } from "@/lib/contract-documents";
 import { formatCompanyAccount } from "@/lib/company-bank";
@@ -65,6 +64,14 @@ import { companyBankContext } from "./company-bank";
 type Client = SupabaseClient<Database>;
 
 export const BANK_VERIFICATION_BUCKET = "bank-verification";
+
+/** Review fix L2: stored file names say what the document is, never what it was called. */
+const GENERIC_NAME: Record<DocumentKind, string> = {
+  registration_certificate: "cac-certificate",
+  registration_status: "cac-document",
+  identity_document: "identity-document",
+  other: "supporting-document",
+};
 
 const NO_CONTROL = /^[^\p{Cc}<>]*$/u;
 
@@ -252,8 +259,16 @@ export const submitVerificationSpec: MutationSpec<
   area: "settings",
   schema: submitVerificationSchema,
   roles: BANK_VERIFICATION_MEMBERS,
-  run: async ({ organisationId, userId, data }) => {
+  run: async ({ supabase, organisationId, userId, data }) => {
     const admin = createAdminSupabase();
+
+    // Review fix L3: what the record would refuse (the account, one open verification, the
+    // daily cap) is refused before a name lookup is spent.
+    const { error: checkError } = await supabase.rpc("bank_verification_send_check", {
+      p_organisation_id: organisationId,
+      p_account_id: data.accountId,
+    });
+    if (checkError) fromVerificationDbError(checkError);
 
     // The account (ops managers don't read the account table, so the server does, for a member
     // mutate() has checked; the database checks the role again on record).
@@ -305,6 +320,8 @@ export const submitVerificationSpec: MutationSpec<
       }
       if (number && /^\d{10}$/.test(number)) {
         lookup = await lookupAccountNameForVerification({
+          organisationId,
+          userId,
           bankCode: account.data.bank_code,
           accountNumber: number,
           names: [data.documentName],
@@ -313,6 +330,7 @@ export const submitVerificationSpec: MutationSpec<
         lookup = { status: "failed" };
       }
     }
+    if (lookup.status === "limited") throw new MutationError("invalid", lookup.message);
     const compared = lookup.status === "checked" ? lookup.accountName : account.data.account_name;
     const names = compareNames({
       businessType: data.businessType,
@@ -369,7 +387,8 @@ export const submitVerificationSpec: MutationSpec<
         id: file.fileId,
         kind: file.kind,
         file_ext: file.fileExt,
-        file_name: sanitiseFileName(file.fileName, file.fileExt),
+        // Review fix L2: a generic name, never the uploaded one (it may hold a document number).
+        file_name: `${GENERIC_NAME[file.kind]}-${checked.length + 1}.${file.fileExt}`,
         size_bytes: bytes.length,
         sha256: createHash("sha256").update(bytes).digest("hex"),
       });
@@ -417,6 +436,8 @@ export interface DecidedVerification {
   organisationId: string;
   decisionId: string;
   decision: VerificationDecisionKind;
+  /** Set when the approval waits 7 days because someone new was involved (rule 10, M4). */
+  holdEndsAt?: string | null;
 }
 
 export const decideVerificationSpec: MutationSpec<
@@ -440,6 +461,7 @@ export const decideVerificationSpec: MutationSpec<
       organisationId,
       decisionId: row.id,
       decision: row.decision as VerificationDecisionKind,
+      holdEndsAt: row.hold_ends_at,
     };
   },
 };

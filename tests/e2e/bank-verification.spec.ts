@@ -3,8 +3,8 @@
  * admin sends the company's CAC certificate (a small PDF) with the name on it; the name check
  * can't run here (the seeded account's number can't be decrypted), so the page says so and the
  * names are compared with the account's own name. The admin can't approve their own; an ops
- * manager opens the page and approves, and the account shows as verified. Nothing reaches a bank
- * or payment provider.
+ * manager opens the page and approves; everyone joined today, so it waits 7 days (rule 10).
+ * Nothing reaches a bank or payment provider.
  */
 import { randomBytes, randomUUID } from "node:crypto";
 
@@ -116,6 +116,10 @@ test("an admin sends the documents and an ops manager approves them", async ({ b
   await opsCard.getByRole("button", { name: "Approve" }).click();
   await expect(opsPage.getByTestId("verification-decided")).toContainText("Approved", NAV);
   await opsPage.reload();
-  await expect(opsPage.getByTestId("verification").first()).toContainText("Verified", NAV);
+  // Everyone here joined today, so rule 10's 7-day hold applies (review fix M4).
+  await expect(opsPage.getByTestId("verification").first()).toContainText(
+    "Approved, on hold for 7 days",
+    NAV,
+  );
   await expectNoHorizontalScroll(opsPage);
 });

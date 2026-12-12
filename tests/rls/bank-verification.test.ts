@@ -670,7 +670,16 @@ describe("the solo path (FP.3's rules)", () => {
     expect(await tsStatus(sent.data!)).toBe("pending");
     const approved = await decide(ops.client, s.owner.orgId, sent.data!, "approve");
     expect(approved.error).toBeNull();
-    expect(await sqlStatus(sent.data!)).toBe("verified");
+    // Review fix M4: the ops manager joined today, so their approval waits 7 days for the email.
+    expect(await sqlStatus(sent.data!)).toBe("on_hold");
+    expect(await tsStatus(sent.data!)).toBe("on_hold");
+    expect(approved.data!.hold_ends_at).not.toBeNull();
+    const due = await admin.rpc("bank_verification_solo_notices_due");
+    expect(
+      (due.data ?? []).some(
+        (r) => r.decision_id === approved.data!.id && r.decision === "approved",
+      ),
+    ).toBe(true);
   });
 
   it("the emailed link cancels it once, signs the owner out and closes every solo path for 30 days", async () => {
@@ -723,5 +732,269 @@ describe("the solo path (FP.3's rules)", () => {
       [s.owner.orgId, s.owner.id],
     );
     expect(verificationBlocker[0]!.b).toBe("cancelled_by_link");
+  });
+
+  async function blocker(orgId: string, userId: string): Promise<string | null> {
+    const { rows } = await db.query<{ b: string | null }>(
+      "select private.bank_verification_solo_blocker($1, $2) as b",
+      [orgId, userId],
+    );
+    return rows[0]!.b;
+  }
+
+  it("keeps every FP.3 closure (review fix M1): recent recovery, too new, a used link", async () => {
+    const s = await soloCompany("m1");
+    expect(await blocker(s.owner.orgId, s.owner.id)).toBeNull();
+    // A password chosen from an emailed link today.
+    await db.query(
+      `update auth.users set raw_app_meta_data = raw_app_meta_data
+         || jsonb_build_object('password_set_at', to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))
+       where id = $1`,
+      [s.owner.id],
+    );
+    expect(await blocker(s.owner.orgId, s.owner.id)).toBe("recent_recovery");
+    await passwordChosenLongAgo(s.owner.id);
+    // An owner for 3 days only.
+    await joinedDaysAgo(s.owner.orgId, 3);
+    expect(await blocker(s.owner.orgId, s.owner.id)).toBe("too_new");
+    await joinedDaysAgo(s.owner.orgId, 8);
+    // FP.3's own account change cancelled by link in the last 30 days (written as the server does).
+    const { rows: acct } = await db.query<{ id: string }>(
+      "select id::text from public.organisation_bank_accounts where organisation_id = $1 limit 1",
+      [s.owner.orgId],
+    );
+    await db.query(
+      `insert into private.solo_bank_cancel_tokens (id, organisation_id, account_id, user_id, token_hash, expires_at, used_at)
+       values (gen_random_uuid(), $1, $2, $3, decode(repeat('ab', 32), 'hex'), now() + interval '1 day', now())`,
+      [s.owner.orgId, acct[0]!.id, s.owner.id],
+    );
+    expect(await blocker(s.owner.orgId, s.owner.id)).toBe("cancelled_by_link");
+  });
+
+  it("an ops manager removed in the last 30 days closes it (review fix M2)", async () => {
+    const s = await soloCompany("m2");
+    const ops = await createTestUser("bvs-m2-ops", "Ops person");
+    expect(
+      (
+        await insertMembership(admin, {
+          organisation_id: s.owner.orgId,
+          user_id: ops.id,
+          role: "ops_manager",
+        })
+      ).error,
+    ).toBeNull();
+    expect(await blocker(s.owner.orgId, s.owner.id)).toBe("other_approver");
+    await db.query("delete from public.memberships where organisation_id = $1 and user_id = $2", [
+      s.owner.orgId,
+      ops.id,
+    ]);
+    expect(await blocker(s.owner.orgId, s.owner.id)).toBe("approver_left");
+    const { rows } = await db.query<{ kind: string }>(
+      "select kind from private.bank_verification_approver_events where organisation_id = $1 order by at",
+      [s.owner.orgId],
+    );
+    expect(rows.map((r) => r.kind)).toEqual(["left"]);
+    await expect(
+      db.query("delete from private.bank_verification_approver_events where organisation_id = $1", [
+        s.owner.orgId,
+      ]),
+    ).rejects.toMatchObject({ code: "MLBV1" });
+  });
+
+  it("an account changed alone (FP.3) can't be verified alone (review fix M3)", async () => {
+    const s = await soloCompany("m3");
+    const changed = await addAccount(s.owner.orgId, s.owner.client, "4444");
+    expect(changed.status).toBe("pending");
+    const solo = await s.owner.client.rpc("confirm_solo_org_bank_account", {
+      p_organisation_id: s.owner.orgId,
+      p_id: changed.id,
+    });
+    expect(solo.error).toBeNull();
+    expect(solo.data![0]).toMatchObject({ status: "approved" });
+    const sent = await submit({ orgId: s.owner.orgId, accountId: changed.id, actor: s.owner });
+    expect(sent.error).toBeNull();
+    const refused = await confirm(s.owner, sent.data!);
+    expect(refused.error?.code).toBe("MLBVA");
+    expect(refused.error?.message).toContain("held_account");
+    // The first account, added during setup, still may be verified alone.
+    const first = await submit({ orgId: s.owner.orgId, accountId: s.accountId, actor: s.owner });
+    expect(first.error).toBeNull();
+    expect((await confirm(s.owner, first.data!)).error).toBeNull();
+  });
+
+  it("a cancel link of a verification is never read or used by FP.3's own functions (review fix L4)", async () => {
+    const s = await soloCompany("l4");
+    const sent = await submit({ orgId: s.owner.orgId, accountId: s.accountId, actor: s.owner });
+    const done = await confirm(s.owner, sent.data!);
+    expect(done.error).toBeNull();
+    const issued = await admin.rpc("issue_bank_verification_cancel_token", {
+      p_decision_id: done.data!.id,
+      p_user_id: s.owner.id,
+      p_token_id: randomUUID(),
+      p_token_hash: `\\x${"cd".repeat(32)}`,
+    });
+    expect(issued.error).toBeNull();
+    const fp3 = await admin.rpc("solo_bank_cancel_token_lookup", { p_token_id: issued.data! });
+    expect(fp3.data ?? []).toEqual([]);
+    const own = await admin.rpc("bank_verification_cancel_token_lookup", {
+      p_token_id: issued.data!,
+    });
+    expect(own.data).toHaveLength(1);
+  });
+});
+
+describe("review fixes M4, L1 and L3", () => {
+  it("a sender who joined less than 7 days ago gets the 7-day hold; a long-standing pair doesn't", async () => {
+    const c = await company("m4");
+    const fresh = await createTestUser("bv-m4-new", "New admin");
+    expect(
+      (
+        await insertMembership(admin, {
+          organisation_id: c.owner.orgId,
+          user_id: fresh.id,
+          role: "admin",
+        })
+      ).error,
+    ).toBeNull();
+    const sent = await submit({ orgId: c.owner.orgId, accountId: c.accountId, actor: fresh });
+    expect(sent.error).toBeNull();
+    const approved = await decide(c.people.ops.client, c.owner.orgId, sent.data!, "approve");
+    expect(approved.error).toBeNull();
+    expect(approved.data!.hold_ends_at).not.toBeNull();
+    expect(await sqlStatus(sent.data!)).toBe("on_hold");
+    // Held until the email went and the 7 days passed; a member who gained the ops manager pack
+    // today is new too (the event table).
+    const other = await company("m4b");
+    await db.query(
+      "update public.memberships set role = 'ops_manager' where organisation_id = $1 and user_id = $2",
+      [other.owner.orgId, other.people.hr.id],
+    );
+    const { rows } = await db.query<{ kind: string }>(
+      "select kind from private.bank_verification_approver_events where organisation_id = $1 and user_id = $2",
+      [other.owner.orgId, other.people.hr.id],
+    );
+    expect(rows.map((r) => r.kind)).toEqual(["gained"]);
+    const sent2 = await submit({
+      orgId: other.owner.orgId,
+      accountId: other.accountId,
+      actor: other.people.admin,
+    });
+    const byNewOps = await decide(
+      other.people.hr.client,
+      other.owner.orgId,
+      sent2.data!,
+      "approve",
+    );
+    expect(byNewOps.error).toBeNull();
+    expect(byNewOps.data!.hold_ends_at).not.toBeNull();
+    // A long-standing pair: verified at once.
+    const plain = await company("m4c");
+    const sent3 = await submit({
+      orgId: plain.owner.orgId,
+      accountId: plain.accountId,
+      actor: plain.people.admin,
+    });
+    const at = await decide(plain.people.ops.client, plain.owner.orgId, sent3.data!, "approve");
+    expect(at.data!.hold_ends_at).toBeNull();
+    expect(await sqlStatus(sent3.data!)).toBe("verified");
+  });
+
+  it("documents open only for approvers and the sender; admins see the status (L1)", async () => {
+    const c = await company("l1");
+    const byOps = await submit({
+      orgId: c.owner.orgId,
+      accountId: c.accountId,
+      actor: c.people.ops,
+    });
+    expect(byOps.error).toBeNull();
+    const files = (who: TestUser) =>
+      who.client
+        .from("bank_verification_files")
+        .select("id, file_name")
+        .eq("verification_id", byOps.data!);
+    expect((await files(c.people.admin)).data).toEqual([]);
+    expect((await files(c.people.ops)).data).toHaveLength(1);
+    expect((await files(c.people.super)).data).toHaveLength(1);
+    expect(
+      (await c.people.admin.client.from("bank_verifications").select("id").eq("id", byOps.data!))
+        .data,
+    ).toHaveLength(1);
+    // Finance an owner hasn't confirmed reads no documents.
+    await db.query(
+      "update public.memberships set payroll_approver_confirmed_at = null where organisation_id = $1 and user_id = $2",
+      [c.owner.orgId, c.people.finance.id],
+    );
+    expect((await files(c.people.finance)).data).toEqual([]);
+    // L2: a file name holding a personal number is refused.
+    const withdrawn = await c.people.ops.client.rpc("withdraw_bank_verification", {
+      p_organisation_id: c.owner.orgId,
+      p_verification_id: byOps.data!,
+    });
+    expect(withdrawn.error).toBeNull();
+    const fileId = await upload(c.people.admin.client, c.owner.orgId);
+    const named = await admin.rpc("record_bank_verification", {
+      p_actor: c.people.admin.id,
+      p_organisation_id: c.owner.orgId,
+      p_account_id: c.accountId,
+      p_business_type: "registered",
+      p_document_name: "Verify Test Ltd",
+      p_note: null as unknown as string,
+      p_lookup_status: "not_available",
+      p_lookup_source: null as unknown as string,
+      p_lookup_account_name: null as unknown as string,
+      p_document_match: "match",
+      p_company_match: null as unknown as string,
+      p_document_company_match: null as unknown as string,
+      p_files: [
+        {
+          id: fileId,
+          kind: "registration_certificate",
+          file_ext: "pdf",
+          file_name: "nin-12345678901.pdf",
+          size_bytes: 10,
+          sha256: "0".repeat(64),
+        },
+      ],
+    });
+    expect(named.error?.code).toBe("MLBVC");
+  });
+
+  it("the dry run refuses before a lookup is spent (L3)", async () => {
+    const c = await company("l3");
+    const pending = await addAccount(c.owner.orgId, c.people.admin.client, "5555");
+    const early = await c.people.admin.client.rpc("bank_verification_send_check", {
+      p_organisation_id: c.owner.orgId,
+      p_account_id: pending.id,
+    });
+    expect(early.error?.code).toBe("MLBV8");
+    const ok = await c.people.admin.client.rpc("bank_verification_send_check", {
+      p_organisation_id: c.owner.orgId,
+      p_account_id: c.accountId,
+    });
+    expect(ok.error).toBeNull();
+    expect(
+      (await submit({ orgId: c.owner.orgId, accountId: c.accountId, actor: c.people.admin })).error,
+    ).toBeNull();
+    const again = await c.people.admin.client.rpc("bank_verification_send_check", {
+      p_organisation_id: c.owner.orgId,
+      p_account_id: c.accountId,
+    });
+    expect(again.error?.code).toBe("MLBV2");
+    const hr = await c.people.hr.client.rpc("bank_verification_send_check", {
+      p_organisation_id: c.owner.orgId,
+      p_account_id: c.accountId,
+    });
+    expect(hr.error?.code).toBe("42501");
+    // An ops manager's name check now counts against the lookup limits (company_bank).
+    const { error } = await admin.rpc("begin_bank_account_lookup", {
+      p_organisation_id: c.owner.orgId,
+      p_user_id: c.people.ops.id,
+      p_purpose: "company_bank",
+      p_worker_id: null as unknown as string,
+      p_bank_code: "058",
+      p_bank_account_digest: "a".repeat(64),
+      p_bank_account_last4: "1111",
+    });
+    expect(error).toBeNull();
   });
 });

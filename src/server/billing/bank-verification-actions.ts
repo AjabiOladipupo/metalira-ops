@@ -119,6 +119,7 @@ export async function decideVerificationAction(
   } catch (error) {
     return refusal(error);
   }
+  if (decided.holdEndsAt) after(() => sendVerificationSoloNotices(decided.organisationId));
   after(() =>
     sendVerificationDecidedNotice(
       decided.organisationId,
@@ -131,9 +132,11 @@ export async function decideVerificationAction(
     ok: true,
     status: 200,
     message:
-      decided.decision === "approved"
-        ? "Approved. Invoices posted from now say the account name was checked."
-        : "Rejected. The person who sent the documents is told why.",
+      decided.decision === "approved" && decided.holdEndsAt
+        ? `Approved. Someone new is involved, so it counts from ${formatDateTime(decided.holdEndsAt)}, and every owner is emailed a link to cancel it.`
+        : decided.decision === "approved"
+          ? "Approved. Invoices posted from now say the account name was checked."
+          : "Rejected. The person who sent the documents is told why.",
   };
 }
 

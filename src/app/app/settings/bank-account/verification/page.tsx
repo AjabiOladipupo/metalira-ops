@@ -25,7 +25,7 @@ import {
   loadVerifications,
   type VerificationView,
 } from "@/server/billing/bank-verification";
-import { bankVerificationRequiredFrom } from "@/server/billing/bank-verification-config";
+import { loadBankVerificationRequiredFrom } from "@/server/billing/bank-verification-config";
 import { sendVerificationSoloNotices } from "@/server/billing/bank-verification-notices";
 import { getPageSession } from "@/server/identity/session";
 
@@ -55,7 +55,7 @@ const DECISION_WORDS: Record<string, string> = {
   approved: "Approved",
   rejected: "Rejected",
   withdrawn: "Withdrawn",
-  solo_approved: "Confirmed alone",
+  solo_approved: "Confirmed alone, on hold 7 days",
   cancelled: "Cancelled from the emailed link",
   reverted: "Back to waiting: someone who can approve joined",
 };
@@ -139,6 +139,11 @@ function VerificationCard({
       </dl>
       <div className="flex flex-col gap-1">
         <span className="type-label text-fg-muted">Documents</span>
+        {v.files.length === 0 ? (
+          <p className="m-0 text-sm text-fg-muted">
+            Only the people who approve, and the person who sent them, open the documents.
+          </p>
+        ) : null}
         <ul className="m-0 flex list-none flex-col p-0">
           {v.files.map((f) => (
             <li key={f.id} className="flex flex-wrap items-center gap-x-2">
@@ -167,7 +172,9 @@ function VerificationCard({
         <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm text-fg-muted">
           {v.decisions.map((d) => (
             <li key={d.id} className="break-words">
-              {DECISION_WORDS[d.decision] ?? d.decision}
+              {d.decision === "approved" && d.holdEndsAt
+                ? "Approved, on hold 7 days because someone new was involved"
+                : (DECISION_WORDS[d.decision] ?? d.decision)}
               {d.byName ? ` by ${d.byName}` : ""} on {formatDateTime(d.at)}
               {d.note ? `: ${d.note}` : "."}
             </li>
@@ -235,7 +242,7 @@ async function VerificationPage() {
     loadVerifiableAccounts(organisationId),
     loadVerifications(supabase, organisationId, now),
   ]);
-  const requiredFrom = bankVerificationRequiredFrom();
+  const requiredFrom = await loadBankVerificationRequiredFrom(supabase);
   const viewerId = session.user.id;
   const canApprove = canApproveBankVerification(access);
   const anyOwnDecidable = [...byAccount.values()].some(
@@ -270,7 +277,7 @@ async function VerificationPage() {
         Then someone other than the sender (an owner, super admin, ops manager or Finance) opens the
         documents, checks them and approves. Metalira staff never see them.
         {requiredFrom
-          ? ` From ${formatDate(requiredFrom)}, invoices for an account that isn't verified don't show it: they ask clients to contact you for it.`
+          ? ` Invoices posted from ${formatDate(requiredFrom)} for an account that isn't verified don't show it: they ask clients to contact you for it.`
           : " Until you verify, invoices still show the account, with a line saying Metalira doesn't check bank details."}
       </p>
 

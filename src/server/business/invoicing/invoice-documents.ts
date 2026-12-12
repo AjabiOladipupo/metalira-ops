@@ -5,12 +5,11 @@ import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
-import { bankTrustFor, type BankTrust, type NameResult } from "@/lib/bank-verification";
+import { bankTrustFromStored } from "@/lib/bank-verification";
 import { last4Matches } from "@/lib/company-bank";
 import { invoiceFileName, type InvoiceDocumentInput } from "@/lib/billing/invoice-document";
 import { lagosToday } from "@/lib/dates";
 import { toKobo } from "@/lib/money";
-import { bankVerificationRequiredFrom } from "@/server/billing/bank-verification-config";
 import { companyBankContext } from "@/server/billing/company-bank";
 import { PiiDecryptError, decryptPiiBytes } from "@/server/crypto/pii";
 import { loadLogoPng } from "@/server/pdf/logo";
@@ -104,6 +103,11 @@ const postedRow = z.object({
   // FP.5: a deposit invoice and its date of payment.
   kind: z.enum(["regular", "deposit"]),
   deposit_paid_on: z.string().nullable(),
+  // Slice 9.5 (review fix M5): what the invoice prints about the account, stored at posting.
+  bank_trust: z.enum(["verified", "unverified", "withheld"]).nullish(),
+  bank_verified_at: z.string().nullish(),
+  bank_trust_business_type: z.enum(["registered", "unregistered"]).nullish(),
+  bank_name_checked: z.boolean().nullish(),
 });
 
 /** A line's kobo: only a deposit deduction is negative (FP.5). */
@@ -171,7 +175,7 @@ export async function loadPostedInvoice(
     admin
       .from("invoices")
       .select(
-        "id, lifecycle, number, client_id, period_from, period_to, issue_date, due_date, terms_days, organisation_bank_account_id, vat_treatment, vat_rate_bps, vat_reference, vat_off_basis, vat_off_note, small_business_footer, client_deducts_wht, client_withholds_vat, subtotal_kobo::text, vat_kobo::text, total_kobo::text, expected_wht_kobo::text, expected_vat_withheld_kobo::text, supplier_legal_name, supplier_trading_name, supplier_rc_number, supplier_tin, supplier_address, client_legal_name, client_address, client_tin, contract_reference, contract_name, kind, deposit_paid_on",
+        "id, lifecycle, number, client_id, period_from, period_to, issue_date, due_date, terms_days, organisation_bank_account_id, vat_treatment, vat_rate_bps, vat_reference, vat_off_basis, vat_off_note, small_business_footer, client_deducts_wht, client_withholds_vat, subtotal_kobo::text, vat_kobo::text, total_kobo::text, expected_wht_kobo::text, expected_vat_withheld_kobo::text, supplier_legal_name, supplier_trading_name, supplier_rc_number, supplier_tin, supplier_address, client_legal_name, client_address, client_tin, contract_reference, contract_name, kind, deposit_paid_on, bank_trust, bank_verified_at, bank_trust_business_type, bank_name_checked",
       )
       .eq("organisation_id", organisationId)
       .eq("id", invoiceId)
@@ -255,6 +259,13 @@ export async function loadPostedInvoice(
       vatOffBasis: r.vat_off_basis,
       vatOffNote: r.vat_off_note,
       smallBusinessFooter: r.small_business_footer,
+      // Slice 9.5 (review fix M5): only what posting stored, never worked out again (rule 5).
+      bankTrust: bankTrustFromStored({
+        bank_trust: r.bank_trust ?? null,
+        bank_verified_at: r.bank_verified_at ?? null,
+        bank_trust_business_type: r.bank_trust_business_type ?? null,
+        bank_name_checked: r.bank_name_checked ?? null,
+      }),
       subtotalKobo: r.subtotal_kobo,
       vatKobo: r.vat_kobo,
       totalKobo: r.total_kobo,
@@ -275,73 +286,10 @@ export interface HeldBankDetails {
   bankName: string;
   accountName: string;
   last4: string;
-  /**
-   * Slice 9.5: whether the account was verified when the invoice's posting read it, and so what
-   * the PDF, the email and reminders print about it (verified line, the old disclaimer, or the
-   * account withheld once verification is required).
-   */
-  trust: BankTrust;
   /** The account number as text, for the one render or email that needs it. */
   accountNumber: () => string;
   /** Zeroes the decrypted bytes. Call once the PDF or the email is made. */
   release: () => void;
-}
-
-const verificationRow = z.object({
-  verified_at: z.string(),
-  business_type: z.enum(["registered", "unregistered"]),
-  lookup_status: z.string(),
-  lookup_source: z.string().nullable(),
-  document_match: z.enum(["match", "partial", "mismatch"]),
-});
-
-/**
- * Slice 9.5: the account's verification at the posting moment (`at`), as the invoice prints it.
- * A read that fails refuses (bank_unreadable), so nothing prints an account as checked, or prints
- * one that should be withheld, on a guess.
- */
-export async function loadInvoiceBankTrust(
-  admin: Client,
-  organisationId: string,
-  accountId: string,
-  at: string,
-): Promise<BankTrust> {
-  const { data, error } = await admin.rpc("bank_verification_as_of", {
-    p_organisation_id: organisationId,
-    p_account_id: accountId,
-    p_at: at,
-  });
-  if (error) throw new InvoiceDocumentError("bank_unreadable", BANK_UNREADABLE_MESSAGE);
-  const row = verificationRow.safeParse((data as unknown[] | null)?.[0]);
-  return bankTrustFor({
-    verification: row.success
-      ? {
-          verifiedAt: row.data.verified_at,
-          businessType: row.data.business_type,
-          lookupStatus: row.data.lookup_status,
-          lookupSource: row.data.lookup_source,
-          documentMatch: row.data.document_match satisfies NameResult,
-        }
-      : null,
-    postedOn: lagosToday(new Date(at)),
-    requiredFrom: bankVerificationRequiredFrom(),
-  });
-}
-
-/** Slice 9.5: one invoice's account check, read at its posting moment (reminders). */
-export async function loadInvoiceTrust(
-  admin: Client,
-  organisationId: string,
-  invoice: Pick<PostedInvoice, "id" | "bankAccountId">,
-): Promise<BankTrust> {
-  const at = await admin.rpc("invoice_document_bank_at", {
-    p_organisation_id: organisationId,
-    p_invoice_id: invoice.id,
-  });
-  if (at.error || !at.data) {
-    throw new InvoiceDocumentError("bank_unreadable", BANK_UNREADABLE_MESSAGE);
-  }
-  return loadInvoiceBankTrust(admin, organisationId, invoice.bankAccountId, at.data);
 }
 
 const bankRow = z.object({
@@ -399,19 +347,11 @@ export async function loadInvoiceBank(
     bytes.fill(0);
     throw new InvoiceDocumentError("bank_unreadable", BANK_UNREADABLE_MESSAGE);
   }
-  let trust: BankTrust;
-  try {
-    trust = await loadInvoiceBankTrust(admin, organisationId, row.data.id, at.data);
-  } catch (error) {
-    bytes.fill(0);
-    throw error;
-  }
   let released = false;
   return {
     bankName: row.data.bank_name,
     accountName: row.data.account_name,
     last4: row.data.bank_account_last4,
-    trust,
     accountNumber: () => {
       if (released) throw new Error("The bank details were released.");
       return bytes.toString("utf8");
@@ -499,7 +439,6 @@ export async function makeInvoiceDocument(
           accountName: bank.accountName,
           accountNumber: bank.accountNumber(),
         },
-        bankTrust: bank.trust,
       },
       { logoPng, madeOn: lagosToday() },
     );

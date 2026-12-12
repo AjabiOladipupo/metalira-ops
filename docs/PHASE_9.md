@@ -963,15 +963,16 @@ and the daily `/api/cron/bank-detail-changes` job. Orphan uploads are swept by `
 
 **Claude defaults under the owner's delegation, 12 Dec 2026** (the owner can change any of them).
 1. **When verification is required (the reading of "before a client invoice email shows a company's bank
-   account").** Warn first, then enforce from a date the owner sets: server-only env `BANK_VERIFICATION_REQUIRED_FROM`
-   (a date such as `2027-01-15`, Lagos). Unset (as built): every invoice keeps showing the account with the old
+   account").** Warn first, then enforce from a date the owner sets: a database setting (review fix M5; was a
+   server env before the review), set in the Supabase SQL editor with
+   `select private.set_bank_verification_required_from('2027-01-15');` (Lagos date; `null` clears it). Unset (as built): every invoice keeps showing the account with the old
    line, and the app warns (Settings, the draft invoice). From the date: an invoice **posted** for an account that
    isn't verified shows "Bank details not yet verified. Contact <company> for the account to pay into." instead of
    the account, in its PDF, email and reminders. **Recommended:** verify the pilot company first, tell the
    companies, then set the date at least 30 days ahead. A date rather than an on/off flag gives notice and decides
    each invoice by when it was posted, so nothing already sent changes and nobody is surprised.
-2. What an invoice prints is fixed at the moment its posting read the account: a later verification doesn't change
-   invoices already posted (rule 5); a credit note and a new invoice do.
+2. What an invoice prints is fixed at posting and stored on it (review fix M5): a later verification or a new date
+   doesn't change invoices already posted (rule 5); a credit note and a new invoice do.
 3. Senders and readers: owner, super admin, admin, ops manager, Finance (admins may already ask to change the
    account). Approvers: owner, super admin, ops manager, Finance (owner decision 3). The ops manager needs no owner
    confirmation (rule 10 names HR and Finance).
@@ -998,8 +999,9 @@ and the daily `/api/cron/bank-detail-changes` job. Orphan uploads are swept by `
     account verification documents" (confirm with an adviser).
 
 **What the owner must do.**
-- Decide when verification is required and set `BANK_VERIFICATION_REQUIRED_FROM` (Vercel, server-only, Production
-  and Preview) to that date; leave it unset to keep warning only.
+- Decide when verification is required and ask Metalira to set it in the database
+  (`select private.set_bank_verification_required_from('<date>');` in the Supabase SQL editor); leave it unset to keep
+  warning only. No Vercel variable is needed.
 - Verify the pilot company's account (an owner and a second approver, or the solo path) before setting the date.
 - Monnify **live** keys for the name check in production (sandbox keys give "Name check not available yet" there,
   as the lookup already does).
@@ -1019,6 +1021,55 @@ link once and its 30-day closure, the SQL and TS status rules agreeing), the iso
 provider.
 
 **Not run here:** the e2e spec (CI runs it, as 9.4's).
+
+**Review fixes (PR #210, 12 Dec 2026: no High, 6 Medium, 6 Low; all in the same migration, not yet in production).**
+- **M1 the solo blocker.** `private.bank_verification_solo_blocker` is now its own ordered list calling the same parts
+  as FP.3's: not_owner, other_approver (another owner, super admin, ops manager or Finance), approver_left, too_new
+  (approver_since), email_changed, recent_recovery (`private.solo_recent_recovery`), cancelled_by_link. It no longer
+  filters FP.3's result, which had stopped at `no_account` before the later closures. Tests for recent_recovery,
+  too_new and cancelled_by_link on the verification path.
+- **M2 ops managers leaving.** Insert-only `private.bank_verification_approver_events` (RLS on, no grants, guard and
+  truncate guard, 9.2's bypass) records an ops manager pack lost or gained, from an AFTER UPDATE OR DELETE trigger
+  on memberships (the bypass in its WHEN). A loss in the last 30 days returns approver_left, as FP.3's departures do.
+- **M3 a held account.** An account row whose own change was confirmed alone or held for someone new (`solo_change`
+  or `new_approver_hold`) can't be verified alone: confirm refuses with MLBVA `held_account`. **Claude default under
+  the owner's delegation, 12 Dec 2026, flagged for the owner:** such an account needs a second person. Tested through
+  the whole chain (FP.3 solo change, then the verification).
+- **M4 rule 10's 7-day new-joiner hold.** A two-person approval is held when the sender joined the company, or the
+  approver joined or became an approver (approver_since for owner, super admin and Finance; an ops manager pack
+  gained, from the event table), less than 7 days ago (`private.bank_verification_new_member`). It reuses the solo
+  hold: `hold_ends_at` on the `approved` decision, the cancel link to every owner, the reminder, and it counts only
+  once the email went with 24 hours left. Only solo holds go back to waiting when an approver joins.
+- **M5 the trust fixed at posting (rule 5).** `post_invoice` (restated from 8.5's definition, every line kept: FP.3's
+  lock, clock and replaced-account lines, AC.1, AC.2, FP.5, 7.4 and 8.5's milestone lines; three marked additions)
+  calls `private.invoice_bank_trust` under the account's verification lock and stores on the invoice `bank_trust`
+  (verified, unverified, withheld), `bank_verification_id`, `bank_verified_at`, `bank_trust_business_type` and
+  `bank_name_checked` (a shape check; null on invoices posted before 9.5, printed as unverified). The required-from
+  date is a database setting (`private.settings` key `bank_verification_required_from`, written by the owner-only
+  `private.set_bank_verification_required_from`), so the value used is the one in the database at posting. The PDF,
+  the email and reminders render only from the stored value (`bankTrustFromStored`); 9.4's `invoices_subscription_post`
+  is untouched and its suite passes. A test posts unverified, withheld and verified invoices and reads them the same
+  after the setting changes.
+- **M6 the copied reminder.** `reminder-text.ts` (and Lira's card preview) reads the invoice's stored trust: a
+  withheld invoice gives no account, reveals no number, and says "Please contact <company> for the account to pay
+  into, and use <invoice> as the narration."; the pin includes it. Unit test.
+- **L1** the documents are read only by owners, super admins, ops managers, Finance an owner confirmed, and the
+  person who sent them (`private.bank_verification_document_org_ids` in the files policy); admins see the status.
+- **L2** files are stored under generic names (`cac-certificate-1.pdf`, `identity-document-1.png`…); the database
+  refuses a name holding a personal number.
+- **L3** the server runs `bank_verification_send_check` (the account, one open verification, the daily cap, as the
+  person) before the name lookup, and the lookup is counted by `begin_bank_account_lookup` and recorded by
+  `finish_bank_account_lookup` (purpose company_bank, as the person). That function is restated with every line kept
+  and its company_bank roles widened to super admins and ops managers (**Claude default under the owner's delegation,
+  12 Dec 2026**: the screens that add or change the account still offer the check to owner, super admin, admin and
+  Finance only).
+- **L4** FP.3's `issue_solo_bank_cancel_token`, `solo_bank_cancel_token_lookup` and `cancel_solo_bank_change_by_token`
+  are restated, every line kept, filtering `verification_decision_id is null`.
+- **L5** the date is no longer an env: a stored value that isn't a date counts as unset and raises a database
+  warning (tested).
+- **L6** the tests above, in `tests/rls/bank-verification.test.ts`, `tests/rls/bank-verification-posting.test.ts`,
+  `tests/unit/billing/bank-verification.test.tsx` and `tests/unit/billing/reminder-text-withheld.test.ts`; the e2e
+  spec now expects the 7-day hold (everyone in it joined today).
 
 ## Not in Phase 9
 

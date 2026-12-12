@@ -3,9 +3,11 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
+import { bankTrustFromStored } from "@/lib/bank-verification";
 import {
   composeReminder,
   maskedPayLine,
+  withheldPayLine,
   reminderInvoiceLine,
   reminderWordingProblem,
   REMINDER_WORDING_MAX,
@@ -77,6 +79,12 @@ export interface ReminderFacts {
   balance: InvoiceBalance;
   today: string;
   bank: { id: string; bankName: string; accountName: string; last4: string };
+  /**
+   * Slice 9.5 (review fix M6): the invoice withheld its account (not verified once verification
+   * was required, stored at posting): the reminder gives no account, only the line asking the
+   * client to contact the company, named as here.
+   */
+  withheldFor: string | null;
 }
 
 const invoiceRow = z.object({
@@ -87,6 +95,9 @@ const invoiceRow = z.object({
   currency: z.string(),
   organisation_bank_account_id: z.uuid().nullable(),
   clients: z.object({ name: z.string() }).nullable(),
+  bank_trust: z.string().nullish(),
+  supplier_legal_name: z.string().nullish(),
+  supplier_trading_name: z.string().nullish(),
 });
 
 const bankRow = z.object({
@@ -102,7 +113,7 @@ export async function loadReminderFacts(ctx: ReadCtx, invoiceId: string): Promis
   const { data, error } = await supabase
     .from("invoices")
     .select(
-      "id, lifecycle, number, client_id, currency, organisation_bank_account_id, clients(name)",
+      "id, lifecycle, number, client_id, currency, organisation_bank_account_id, clients(name), bank_trust, supplier_legal_name, supplier_trading_name",
     )
     .eq("organisation_id", ctx.organisationId)
     .eq("id", invoiceId)
@@ -161,6 +172,15 @@ export async function loadReminderFacts(ctx: ReadCtx, invoiceId: string): Promis
       accountName: bank.data.account_name,
       last4: bank.data.bank_account_last4,
     },
+    withheldFor:
+      bankTrustFromStored({
+        bank_trust: row.data.bank_trust ?? null,
+        bank_verified_at: null,
+        bank_trust_business_type: null,
+        bank_name_checked: null,
+      }).kind === "withheld"
+        ? (row.data.supplier_trading_name ?? row.data.supplier_legal_name ?? "the company")
+        : null,
   };
 }
 
@@ -176,7 +196,10 @@ function lineInput(facts: ReminderFacts) {
 /** What the card shows: the whole message, with the account masked. */
 export function describeReminder(facts: ReminderFacts, wording: string): CapabilityPreview {
   return {
-    summary: `A reminder for ${facts.number} for you to send yourself. Copy adds the bank account in full; Metalira doesn't send it.`,
+    summary:
+      facts.withheldFor !== null
+        ? `A reminder for ${facts.number} for you to send yourself. The invoice doesn't show the bank account (not verified), so neither does the reminder; Metalira doesn't send it.`
+        : `A reminder for ${facts.number} for you to send yourself. Copy adds the bank account in full; Metalira doesn't send it.`,
     changes: [
       { label: "Client", after: facts.clientName },
       { label: "Invoice", after: facts.number },
@@ -186,14 +209,17 @@ export function describeReminder(facts: ReminderFacts, wording: string): Capabil
       { label: "Then", after: reminderInvoiceLine(lineInput(facts), facts.today) },
       {
         label: "Pay line",
-        after: maskedPayLine(
-          {
-            bankName: facts.bank.bankName,
-            accountName: facts.bank.accountName,
-            last4: facts.bank.last4,
-          },
-          facts.number,
-        ),
+        after:
+          facts.withheldFor !== null
+            ? withheldPayLine(facts.withheldFor, facts.number)
+            : maskedPayLine(
+                {
+                  bankName: facts.bank.bankName,
+                  accountName: facts.bank.accountName,
+                  last4: facts.bank.last4,
+                },
+                facts.number,
+              ),
       },
     ],
   };
@@ -221,6 +247,7 @@ export function reminderPinOf(facts: ReminderFacts): string {
     facts.bank.last4,
     facts.bank.bankName,
     facts.bank.accountName,
+    facts.withheldFor,
   ]);
 }
 
@@ -241,6 +268,20 @@ export const reminderTextSpec: MutationSpec<typeof reminderTextSchema, CopiedRem
   roles: REMINDER_TEXT_ROLES,
   run: async (ctx) => {
     const facts = await loadReminderFacts(ctx, ctx.data.invoiceId);
+    // Slice 9.5 (review fix M6): the invoice withheld its account, so the copy gives none and no
+    // number is revealed.
+    if (facts.withheldFor !== null) {
+      return {
+        invoiceId: facts.invoiceId,
+        number: facts.number,
+        text: composeReminder({
+          wording: ctx.data.wording,
+          invoice: lineInput(facts),
+          today: facts.today,
+          bank: { withheldFor: facts.withheldFor },
+        }),
+      };
+    }
     let accountNumber: string | null;
     try {
       accountNumber = await revealPii({

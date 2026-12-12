@@ -303,7 +303,6 @@ export async function sendInvoiceNow(
         accountName: bank.accountName,
         accountNumber: bank.accountNumber(),
       },
-      bankTrust: bank.trust,
     });
     const amount = money(invoice.totalKobo);
     message = {
