@@ -31,6 +31,10 @@ describe("payment provider names", () => {
     const readers = sourceFiles()
       .filter(({ text }) => /process\.env\.MONNIFY_|env\.MONNIFY_/.test(text))
       .map(({ file }) => file);
-    expect(readers).toEqual(["src/server/billing/bank-lookup.ts"]);
+    // Slice 9.4: the subscription's own settings (MONNIFY_ENV, the same three keys).
+    expect(readers.sort()).toEqual([
+      "src/server/billing/bank-lookup.ts",
+      "src/server/billing/subscription-config.ts",
+    ]);
   });
 });

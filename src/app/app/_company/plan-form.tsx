@@ -10,8 +10,9 @@ import { savePlan } from "@/server/identity/company-actions";
 import { CompanyFormFooter, fieldValue, type CompanyFormMode } from "./form-footer";
 
 /**
- * Plan step: records the plan and expected headcount only. No prices, estimates or limits are
- * shown until pricing is final, and nothing is charged (Metalira billing is Phase 9).
+ * Plan step: records which parts the company expects to use and its expected headcount, to set
+ * the company up. It isn't the subscription: the trial and the paid plan live on Settings >
+ * Subscription (slice 9.4), where prices are shown.
  */
 export function PlanForm({
   mode,
@@ -74,8 +75,8 @@ export function PlanForm({
           className="sm:w-56"
         />
         <p className="m-0 text-[13px] text-fg-muted sm:flex-1">
-          Pricing is not final yet, so nothing is charged and no worker limit applies. You can
-          change plan at any time.
+          Every company starts with a 30-day trial of everything, up to 50 workers. An owner chooses
+          the paid plan on Settings, Subscription.
         </p>
       </div>
 

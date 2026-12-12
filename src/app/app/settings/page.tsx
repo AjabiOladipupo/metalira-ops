@@ -29,6 +29,11 @@ const SECTIONS = [
     body: "Your business bank account on invoices, with approvals and history.",
   },
   {
+    href: "/app/settings/subscription",
+    title: "Subscription",
+    body: "Your Metalira plan, active workers, invoices and paying them, and Lira questions.",
+  },
+  {
     href: "/app/settings/billing",
     title: "Billing",
     body: "VAT rate as dated versions, invoice numbers, reminders and your accountant's check.",

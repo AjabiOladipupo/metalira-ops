@@ -28,8 +28,8 @@
 --    deletion doesn't reach it; how long Metalira keeps it is for the accountant).
 -- 7. Read-only and the trial cap, in the database: one guard (`private.subscription_write_guard`)
 --    on the inserts that start the paused actions (new payroll runs, invoices and credit notes,
---    adding people, publishing a roster, a manager login past a Services plan's 3), and the Lira
---    allowance guard on lira_usage. Everything else keeps working: clock-in, approvals, releasing
+--    adding people, publishing a roster, client emails, a manager login past a Services plan's 3),
+--    and the Lira allowance guard on lira_usage. Everything else keeps working: clock-in, approvals, releasing
 --    an approved run, statements and matching, exports, Settings > Subscription, sign-in.
 --
 -- Readers: owner, super admin and Finance, with Settings shown (CR.4 area rows). Members write
@@ -425,6 +425,13 @@ create trigger roster_publications_subscription before insert on public.roster_p
   for each row execute function private.subscription_write_guard();
 create trigger memberships_subscription before insert on public.memberships
   for each row execute function private.subscription_write_guard();
+-- Client emails: every one is claimed under the billing caps first (claim_billing_email inserts a
+-- pending invoice_sends row), so pausing that claim pauses invoices, credit notes, receipts and
+-- reminders to clients. A receipt recorded as not emailed ('off', AC.1) is not a send and goes on.
+create trigger invoice_sends_subscription before insert on public.invoice_sends
+  for each row
+  when (new.status = 'pending')
+  execute function private.subscription_write_guard();
 
 -- ---------------------------------------------------------------------------------------------
 -- 4. Active workers

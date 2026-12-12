@@ -1,0 +1,59 @@
+import "server-only";
+
+import { canSeeArea, hasAnyPack, type Access } from "@/lib/access";
+import { addDays, formatDate } from "@/lib/dates";
+import { createServerSupabase } from "@/lib/supabase/server";
+import { planName } from "@/lib/subscriptions/plans";
+
+/**
+ * The sidebar's plan card (slice 9.4). Every manager sees the plan and, when the account is
+ * read-only, that new work is paused (so a refusal is never a surprise). Money words (an invoice
+ * due, the grace period) go only to owners and super admins, as the proposal says; billing readers
+ * (owner, super admin, Finance) get the link to Settings > Subscription. Read through
+ * `my_subscription_status`, the status only.
+ */
+
+const BANNER_ROLES = ["owner", "super_admin"] as const;
+const READERS = ["owner", "super_admin", "finance"] as const;
+
+export async function subscriptionCard(
+  organisationId: string,
+  access: Access,
+): Promise<{ planName: string; caption?: string; href?: string }> {
+  const supabase = await createServerSupabase();
+  const { data } = await supabase.rpc("my_subscription_status", {
+    p_organisation_id: organisationId,
+  });
+  const row = data?.[0];
+  if (!row) return { planName: "Trial" };
+  const href =
+    hasAnyPack(access, READERS) && canSeeArea(access, "settings")
+      ? "/app/settings/subscription"
+      : undefined;
+  const money = hasAnyPack(access, BANNER_ROLES);
+  switch (row.status) {
+    case "trialing":
+      return {
+        planName: "Trial",
+        caption: `Complete plan until ${formatDate(addDays(row.trial_ends_on, -1))}.`,
+        href,
+      };
+    case "read_only":
+      return {
+        planName: planName(row.plan_code),
+        caption: money ? "Read-only until paid." : "New work is paused. Ask an owner.",
+        href,
+      };
+    case "past_due":
+    case "grace":
+      return {
+        planName: planName(row.plan_code),
+        caption: money ? "Invoice due. Pay to keep full access." : undefined,
+        href,
+      };
+    case "cancelled":
+      return { planName: planName(row.plan_code), caption: "Account closed.", href };
+    default:
+      return { planName: planName(row.plan_code), href };
+  }
+}

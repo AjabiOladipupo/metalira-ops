@@ -80,7 +80,9 @@ export function monthlyPrice(plan: PlanVersion, count: number): Kobo {
 }
 
 function bandLabel(b: WorkerBand): string {
-  return b.from === 1 && b.to < 301 ? "" : ` (workers ${countLabel(b.from)} to ${countLabel(b.to)})`;
+  return b.from === 1 && b.to < 301
+    ? ""
+    : ` (workers ${countLabel(b.from)} to ${countLabel(b.to)})`;
 }
 
 function workerLines(
@@ -209,7 +211,8 @@ export function invoiceTotals(
   opts: { discountBps: number; vatRateBps: number },
 ): InvoiceTotals {
   for (const n of [opts.discountBps, opts.vatRateBps]) {
-    if (!Number.isInteger(n) || n < 0 || n > 10_000) throw new RangeError(`invoiceTotals: ${n} bps`);
+    if (!Number.isInteger(n) || n < 0 || n > 10_000)
+      throw new RangeError(`invoiceTotals: ${n} bps`);
   }
   for (const l of lines) {
     if (l.amountKobo !== l.unitKobo * BigInt(l.quantity) || l.amountKobo < 0n) {
@@ -233,5 +236,16 @@ export function invoiceTotals(
 
 /** "₦25,000 + VAT" or "₦25,000" when Metalira doesn't charge VAT. */
 export function priceLabel(kobo: Kobo, vatCharged: boolean): string {
-  return vatCharged ? `${formatNaira(kobo, { whole: true })} + VAT` : formatNaira(kobo, { whole: true });
+  return vatCharged
+    ? `${formatNaira(kobo, { whole: true })} + VAT`
+    : formatNaira(kobo, { whole: true });
+}
+
+/** The active workers of one month, banded, as invoice lines (none for 0 workers). */
+export function activeWorkerLines(
+  plan: PlanVersion,
+  count: number,
+  periodLabel: string,
+): InvoiceLine[] {
+  return workerLines("workers", workerBands(plan, 0, count), 1, `Active workers, ${periodLabel}`);
 }

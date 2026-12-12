@@ -99,6 +99,35 @@ export interface MutationSpec<S extends z.ZodType, R> {
   }) => Omit<AuditEvent, "organisationId"> | null | undefined;
 }
 
+/**
+ * The subscription's refusals (slice 9.4, migration 20261212150000): read-only until paid
+ * (MLSU1), the trial's 50 workers (MLSU2), the month's Lira questions (MLSU3) and the Services
+ * plan's limits (MLSU4). Found on the error or anywhere down its `cause` chain, so a spec that
+ * wrapped the database error still shows the database's own sentence. Null for anything else.
+ */
+export const SUBSCRIPTION_REFUSAL_CODES = ["MLSU1", "MLSU2", "MLSU3", "MLSU4"] as const;
+
+export function subscriptionRefusal(error: unknown): string | null {
+  let current: unknown = error;
+  for (let depth = 0; depth < 6 && current; depth += 1) {
+    if (typeof current === "object") {
+      const { code, message } = current as { code?: unknown; message?: unknown };
+      if (
+        typeof code === "string" &&
+        (SUBSCRIPTION_REFUSAL_CODES as readonly string[]).includes(code)
+      ) {
+        return typeof message === "string" && message
+          ? message
+          : "Paused until the subscription is paid. An owner can pay on Settings > Subscription.";
+      }
+      current = (current as { cause?: unknown }).cause;
+    } else {
+      break;
+    }
+  }
+  return null;
+}
+
 /** The parts of the app a spec's `area` names, none for null. */
 export function specAreas(area: AppArea | readonly AppArea[] | null): readonly AppArea[] {
   if (area === null) return [];
@@ -135,6 +164,9 @@ export async function runMutation<S extends z.ZodType, R>(
   try {
     result = await spec.run({ ...ctx, access, data });
   } catch (error) {
+    // Slice 9.4: a change the subscription pauses says why, whatever the spec made of it.
+    const paused = subscriptionRefusal(error);
+    if (paused) throw new MutationError("forbidden", paused, {}, { cause: error });
     if (error instanceof MutationError) throw error;
     throw new MutationError("failed", "The change was not saved.", {}, { cause: error });
   }

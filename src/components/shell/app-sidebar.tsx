@@ -18,17 +18,44 @@ export function AppSidebar({ nav, planCard }: { nav: React.ReactNode; planCard: 
   );
 }
 
-/** The company's chosen plan. `planName` is undefined while it loads. */
-export function PlanCard({ planName }: { planName?: string }) {
-  return (
-    <div className="mt-auto flex flex-col gap-1 rounded-lg border border-line p-3">
+/**
+ * The company's subscription (slice 9.4): the plan and one short line about it. `planName` is
+ * undefined while it loads; `href` links billing readers to Settings > Subscription.
+ */
+export function PlanCard({
+  planName,
+  caption,
+  href,
+}: {
+  planName?: string;
+  caption?: string;
+  href?: string;
+}) {
+  const body = (
+    <>
       <span className="type-label text-fg-muted">Plan</span>
       {planName === undefined ? (
         <span aria-hidden className="h-5 w-24 rounded bg-surface" />
       ) : (
         <span className="text-sm font-semibold">{planName}</span>
       )}
-      <span className="type-caption text-fg-muted">Pricing is not final; nothing is charged.</span>
+      {caption ? <span className="type-caption text-fg-muted">{caption}</span> : null}
+    </>
+  );
+  return href ? (
+    <Link
+      href={href}
+      data-testid="plan-card"
+      className="mt-auto flex flex-col gap-1 rounded-lg border border-line p-3 text-foreground no-underline hover:bg-surface"
+    >
+      {body}
+    </Link>
+  ) : (
+    <div
+      data-testid="plan-card"
+      className="mt-auto flex flex-col gap-1 rounded-lg border border-line p-3"
+    >
+      {body}
     </div>
   );
 }

@@ -7,13 +7,13 @@ import { OrgSwitcher } from "@/components/shell/org-switcher";
 import { OrgSwitcherSkeleton } from "@/components/shell/top-bar";
 import { SwitchedOffPage } from "@/components/shell/switched-off-page";
 import { UserMenu, UserMenuFallback } from "@/components/shell/user-menu";
-import { planName } from "@/lib/company";
 import { liraButtonStatus } from "@/lib/lira";
 import { PEOPLE_IMPORTERS } from "@/lib/pay-access";
 import { moduleForHref, navForRole, withMyTime } from "@/lib/nav";
 import { signOut, switchOrganisation } from "@/server/identity/actions";
 import { getActiveCompany, getActiveCompanyLogoUrl } from "@/server/identity/company-data";
 import { getPageSession, requireAppAccess } from "@/server/identity/session";
+import { subscriptionCard } from "@/server/billing/subscription-card";
 import { liraConnected } from "@/server/lira/config";
 import { liraTestModelActive } from "@/server/lira/test-model";
 
@@ -73,11 +73,14 @@ export function OrgSwitcherSlot() {
 }
 
 async function PlanCardInner() {
-  const company = await getActiveCompany();
-  return <PlanCard planName={planName(company?.plan ?? "trial")} />;
+  const session = await getPageSession();
+  const active = session?.active;
+  if (!active) return <PlanCard />;
+  const card = await subscriptionCard(active.organisationId, active.access);
+  return <PlanCard planName={card.planName} caption={card.caption} href={card.href} />;
 }
 
-/** The plan the active company chose, at the foot of the sidebar and the mobile menu. */
+/** The active company's subscription, at the foot of the sidebar and the mobile menu (slice 9.4). */
 export function PlanCardSlot() {
   return (
     <Suspense fallback={<PlanCard />}>
