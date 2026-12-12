@@ -486,6 +486,10 @@ other filters and drops the dates.
 
 ## TS.3 Timesheet approved-hours filter and bulk reopen (owner, 12 Dec 2026: "Yes, build and merge")
 
+Owner, 12 Dec 2026: bulk reopen takes rejected days too ("make bulk reopen for rejected days
+too"), and the single Reopen refuses a day whose pay a payroll run holds ("Yes, close it for single
+reopen too", MLTA8).
+
 Built on `slice/ts-3-bulk-reopen`, migration `20261212130000_timesheet_bulk_reopen.sql`.
 
 - **Approved hours filter.** Two more fields in the Timesheets filters, **Approved hours, from** and
@@ -494,15 +498,19 @@ Built on `slice/ts-3-bulk-reopen`, migration `20261212130000_timesheet_bulk_reop
   shows: on an approved day these are the minutes the approval decided (its decision snapshot, and its
   Work Unit's quantity plus overtime). A reversed range is swapped; anything that isn't 0 to 24 hours
   with at most 2 decimals is ignored. Like the other filters they only narrow the days the person can
-  already read, so "Select all filtered" ticks exactly the days shown. Rules in
+  already read, so "Select all filtered" ticks exactly the days shown. Rejected days have no
+  approved hours, so they are found with **Day status: Rejected** (a new option next to Pending
+  and Approved, `day=rejected`) or Any, with no hours range. Rules in
   `src/lib/timesheet-day-filters.ts`, tests in `tests/unit/timesheets/day-filters.test.ts`.
 - **Reopen selected.** Tick days (or "Select all filtered"), then Reopen selected: one reason for all,
-  "Check the days" previews the days it reopens, counted by worker and by site, how many Work Units
+  "Check the days" previews the days it reopens (approved and rejected days, as the single Reopen
+  takes, counted apart: "12 approved, 3 rejected"), counted by worker and by site, how many Work Units
   are cancelled, a "Recalculate the run after this" line when a payroll run still in draft holds any
   of them, and the days skipped with a plain reason each. Confirm reopens only the days the preview
   showed (signed digest, 15 minutes), each still as the preview saw it: the preview pins each day's
-  latest decision, the pins are signed with the reason, and a day whose latest decision moved on is
-  skipped as "Changed since the preview". At most 500 days, within 62 days of each other, sent in
+  latest decision (an approved day's approval, a rejected day's rejection), the pins are signed with
+  the reason, and a day whose latest decision moved on is skipped as "Changed since the preview". The
+  database refuses a real (not dry-run) call without pins, and a day with no pin is "changed". At most 500 days, within 62 days of each other, sent in
   chunks of 100 days under one run id; each chunk writes a `timesheet.bulk_reopened` audit row (counts,
   Work Units cancelled, dates, run id, the reason). A failed chunk stops the run with "Reopened N of M
   days. Try the rest again."
@@ -513,17 +521,31 @@ Built on `slice/ts-3-bulk-reopen`, migration `20261212130000_timesheet_bulk_reop
   false, then rebuilds the reopened days once per call. So roles (owner, super admin through the packs,
   admin, ops_manager; the Timesheets area, MLAR1), refusals and effects can't drift: the `reopened`
   decision with the reason and actor, the day back to pending with no Work Unit, the Work Unit
-  cancelled naming the decision; approving again makes a new Work Unit, and the 8.7 trigger carries a
+  cancelled naming the decision (a rejected day has none, so nothing is cancelled for it); approving
+  again makes a new Work Unit, and the 8.7 trigger carries a
   project tag over. No notice: the single reopen tells nobody either (the worker is told when the day
   is decided again). Never a Lira card (`timesheets.bulk_reopen` and `timesheets.preview_bulk_reopen`,
   `agent: false`). The preview is the same function's dry run, rolled back.
 
 What bulk reopen skips, each listed with why: days not in the person's list (another company's
-included, with no name or date), their own days (MLTA1), days they can't decide, days not approved
-(pending, disputed and rejected; the single Reopen also takes rejected days, bulk is for approved days
-only), days in a posted pay period (MLTA5), days in a payroll run in review, approved or released (the
-period's regular run in review, or the day a payslip source of such a run, off-cycle runs included),
-days on a posted invoice (MLINB) and days changed since the preview. Whole-call refusals: the role
+included, with no name or date), their own days (MLTA1), days they can't decide, days not decided yet
+(`not_decided`: pending and disputed, which the single Reopen refuses too, MLTA2), days in a posted
+pay period (MLTA5), days in a payroll run (`in_run`: the period's regular run in review, bulk only; or
+a run holding the day's pay, MLTA8 below), days on a posted invoice (MLINB) and days changed since the
+preview.
+
+**A run holding the day's pay (MLTA8, owner, 12 Dec 2026).** Both the single Reopen and bulk refuse a
+day when `private.timesheet_day_pay_held` is true: its pay is released (`private.work_day_pay_released`,
+8.7: a released run's standing payslip source names the day, or a released regular or off-cycle
+payslip of the worker covers the date, so a released final-pay or missed-worker run counts); or the
+day is a payslip source of a run in review, approved or released, of any kind; or a final-pay or
+missed-worker off-cycle run in review or approved has a payslip for the worker and its period covers
+the date. Those whole-period runs pay a monthly worker's days with no source row, so before this the
+day could be reopened under them (review M1). The check sits in `private.timesheet_reopen_apply`,
+after MLTA5, so the two paths can't drift; the single Reopen shows the database's message ("This day
+is in a payroll run that is in review, approved or released. It can't be reopened."), and bulk lists
+the day as `in_run`. A draft final-pay or missed-worker run with the worker's payslip covering the date
+gets the "Recalculate the run after this" line, as a draft run's source does. Whole-call refusals: the role
 (42501), the Timesheets area (MLAR1), the reason (MLTA4), an empty list, more than 500 days or days more
 than 62 days apart (22023).
 
@@ -531,14 +553,35 @@ Claude defaults under the owner's delegation, 12 Dec 2026 (the owner may change 
 
 1. Approved hours are worked plus overtime (the hours each row shows), not worked minutes alone.
 2. With either approved-hours bound set, only approved days show: pending, disputed and rejected days
-   have no approved hours, so they are hidden rather than matched on their current hours.
-3. Bulk reopen takes approved days only; a rejected day is skipped as "Not approved" and reopened one
-   at a time on screen.
-4. A day in a run that is in review, approved or released is skipped even when the single Reopen would
-   allow it (a regular run in review), so a run being checked by its approver never changes under
-   them; a draft run only gets the "recalculate" line.
+   have no approved hours, so they are hidden rather than matched on their current hours. Rejected
+   days are found with the new Day status option Rejected (or Any).
+3. ~~Bulk reopen takes approved days only.~~ Changed by the owner: **Owner, 12 Dec 2026: bulk reopen
+   takes rejected days too**, exactly as the single Reopen does; only days not decided yet (pending,
+   disputed) are skipped, as "Not decided yet".
+4. A day whose period's regular run is in review is skipped by bulk even though the single Reopen
+   allows it, so a run being checked by its approver never changes under them; a draft run only gets
+   the "recalculate" line. (A run holding the day's pay is refused on both paths since the owner's
+   MLTA8 decision.)
 5. "Changed since the preview" compares each day's latest decision; any new decision on the day
    (approved again, disputed, reopened) counts as a change.
 6. The days are rebuilt once per call (up to 100 days) after they are reopened, over the dates and
    workers reopened, as TS.1 does, instead of once per day.
 7. The preview names at most 8 workers and 8 sites in its counts; the rest are counted together.
+
+Review fixes (12 Dec 2026, same migration; the review found no High):
+
+- **M1.** Days paid by a whole-period final-pay or missed-worker run (no payslip source names them)
+  are now skipped in bulk (`in_run`) when the pay is released, or when such a run in review or
+  approved has the worker's payslip and covers the date; a draft one gets the recalculate line. On
+  the owner's decision the same check also refuses the single Reopen (MLTA8, above). RLS tests:
+  released final-pay, final-pay approved, missed-worker in review, and payslip sources of approved
+  and released runs, each refused by both paths; another day of the same worker outside the run's
+  dates still reopens.
+- **L1.** A test pins that `private.timesheet_reopen_apply`, `private.timesheet_day_pay_held` and
+  `private.timesheet_whole_period_run_holds` are not executable by `anon` or `authenticated`.
+- **L2.** A real bulk reopen needs `p_pins` (22023 without); each day acted on needs its pin or is
+  skipped as `changed`.
+- **L3.** The rebuild and the audit row's `from` and `to` cover the days actually reopened, not every
+  day listed.
+- **L4.** The wording "off-cycle runs included" is replaced, here and in the migration header, by the
+  checks above.

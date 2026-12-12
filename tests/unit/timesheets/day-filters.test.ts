@@ -63,10 +63,16 @@ describe("timesheet day filters (TS.2)", () => {
     });
   });
 
-  it("pending includes disputed; approved only approved; anything else is any", () => {
+  it("pending includes disputed; approved and rejected only those; anything else is any", () => {
     expect(ids(parseDayFilters({ day: "pending" }, period))).toEqual(["b", "c"]);
     expect(ids(parseDayFilters({ day: "approved" }, period))).toEqual(["a", "e"]);
-    expect(ids(parseDayFilters({ day: "rejected" }, period))).toHaveLength(5);
+    // Slice TS.3: Rejected finds the days bulk reopen now takes too.
+    expect(ids(parseDayFilters({ day: "rejected" }, period))).toEqual(["d"]);
+    expect(dayFilterParams(parseDayFilters({ day: "rejected" }, period)).toString()).toBe(
+      "day=rejected",
+    );
+    expect(ids(parseDayFilters({ day: "disputed" }, period))).toHaveLength(5);
+    expect(ids(parseDayFilters({ day: "junk" }, period))).toHaveLength(5);
   });
 
   it("combines dates and status, and writes them to the URL", () => {
@@ -115,6 +121,8 @@ describe("approved hours filter (TS.3)", () => {
     // b is pending with 10 h 30 min: it has no approved hours, so it is hidden.
     expect(ids(parseDayFilters({ hfrom: "0" }, period))).toEqual(["a", "e"]);
     expect(ids(parseDayFilters({ hfrom: "0", day: "pending" }, period))).toEqual([]);
+    // A rejected day has no approved hours: Rejected with a range set shows nothing.
+    expect(ids(parseDayFilters({ hfrom: "0", day: "rejected" }, period))).toEqual([]);
   });
 
   it("combines with dates and counts as one filter in the URL", () => {

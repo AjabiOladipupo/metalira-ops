@@ -27,7 +27,8 @@ import { loadPeriodDays } from "./timesheet-bulk";
 
 /**
  * "Reopen selected" on /app/timesheets (slice TS.3, owner, 12 Dec 2026: "Yes, build and merge"):
- * the approved days ticked in one pay period (at most 500), one reason for all. Same shape as
+ * the approved or rejected days ticked in one pay period (at most 500), one reason for all
+ * (rejected days too: owner, 12 Dec 2026, as the single Reopen). Same shape as
  * bulk approve and bulk adjust (slice TS.1): a preview first, then a confirm of only the days the
  * preview showed, signed by the digest (src/server/identity/bulk-selection.ts).
  *
@@ -36,7 +37,8 @@ import { loadPeriodDays } from "./timesheet-bulk";
  * the single reopen's own code (private.timesheet_reopen_apply), so the rules can't drift: never
  * one's own day, only days the person can decide, never a posted period (MLTA5) or a billed day
  * (MLINB); the decision `reopened` with the reason and actor, the Work Unit cancelled. Bulk also
- * skips days that aren't approved and days in a payroll run in review, approved or released.
+ * names days not decided yet (pending, disputed) and skips days in a payroll run in review,
+ * approved or released, or whose pay is released.
  *
  * The preview pins each day's latest decision. The pins travel with the confirm and are signed
  * by the digest, and the database skips a day whose latest decision is no longer its pin
@@ -99,6 +101,8 @@ export interface ReopenedDay {
   workerName: string | null;
   siteName: string | null;
   workDate: string;
+  /** The day's status before the reopen. */
+  was: "approved" | "rejected";
   /** The day's latest decision before the reopen. */
   pin: string;
   before: { workedMinutes: number; otMinutes: number };
@@ -152,6 +156,7 @@ export function parseBulkReopen(value: unknown): BulkReopenRun {
         workerName: str(d.worker_name),
         siteName: str(d.site_name),
         workDate: String(d.work_date ?? ""),
+        was: d.was === "rejected" ? ("rejected" as const) : ("approved" as const),
         pin: String(d.pin ?? ""),
         before: {
           workedMinutes: Number(before.worked_minutes ?? 0),
@@ -188,7 +193,7 @@ export interface ReopenChunks {
 /**
  * Sends `ids` in order in chunks of `size` and joins the answers. A chunk that fails stops the
  * run: earlier chunks stay saved, and the failed chunk's days and all later ones come back as
- * `notDone` with the error. Trying again is safe: a reopened day is no longer approved.
+ * `notDone` with the error. Trying again is safe: a reopened day is pending, so it is skipped.
  */
 export async function reopenInChunks(
   ids: readonly string[],

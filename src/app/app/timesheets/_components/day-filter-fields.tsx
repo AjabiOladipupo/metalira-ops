@@ -61,7 +61,8 @@ export function DayFilterFields({
         value={filters.hoursTo}
       />
       <p className="m-0 text-xs text-fg-muted min-[420px]:col-span-2 md:col-span-3 xl:col-span-4">
-        Approved hours are worked plus overtime. With either set, only approved days show.
+        Approved hours are worked plus overtime. With either set, only approved days show; find
+        rejected days with Day status Rejected.
       </p>
     </div>
   );

@@ -1,17 +1,27 @@
 /**
- * Slice TS.3: bulk reopen of approved timesheet days.
+ * Slice TS.3: bulk reopen of approved and rejected timesheet days (rejected days too: owner,
+ * 12 Dec 2026).
  *
  * - Skip codes map to plain words; an unknown code falls back to "not found".
  * - The preview's digest counts the days by worker and by site (most first, then by name), the
- *   Work Units cancelled and the days in a draft run (the "recalculate the run" line).
+ *   Work Units cancelled, the days in a draft run (the "recalculate the run" line) and the days
+ *   approved and rejected before the reopen ("12 approved, 3 rejected").
  * - The preview's signature covers the reason and each day's pin, so a confirm with another
  *   reason or another state of a day is refused as changed.
  * - The database's answer is parsed safely, and the chunks are sent in order, 100 at a time.
  */
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { REOPEN_SKIP_TEXT, daysText, reopenDigest, reopenSkipCode } from "@/lib/timesheets/reopen";
+import {
+  REOPEN_SKIP_TEXT,
+  daysText,
+  decidedText,
+  reopenDigest,
+  reopenSkipCode,
+} from "@/lib/timesheets/reopen";
 import { ListChanged, confirmPlan, idSet, previewedSet } from "@/server/identity/bulk-selection";
+import { MutationError } from "@/server/identity/mutate";
+import { fromApprovalDbError } from "@/server/workforce/timesheet-approval";
 import {
   REOPEN_CHUNK,
   bulkReopenSchema,
@@ -36,12 +46,17 @@ describe("skip codes", () => {
     }
     expect(reopenSkipCode("decided")).toBe("not_found");
     expect(reopenSkipCode(null)).toBe("not_found");
+    // The old code is gone: rejected days are reopened too.
+    expect(reopenSkipCode("not_approved")).toBe("not_found");
+    expect(REOPEN_SKIP_TEXT.not_decided).toBe(
+      "Not decided yet: only approved or rejected days are reopened",
+    );
     expect(Object.keys(REOPEN_SKIP_TEXT).sort()).toEqual(
       [
         "billed",
         "changed",
         "in_run",
-        "not_approved",
+        "not_decided",
         "not_found",
         "not_yours",
         "own",
@@ -57,7 +72,8 @@ describe("the preview's digest", () => {
     siteName: string | null,
     workUnit = true,
     runInDraft = false,
-  ) => ({ workerName, siteName, workUnit, runInDraft });
+    was: "approved" | "rejected" = "approved",
+  ) => ({ workerName, siteName, workUnit, runInDraft, was });
 
   it("counts days by worker and by site, most first, then by name", () => {
     const digest = reopenDigest([
@@ -79,10 +95,36 @@ describe("the preview's digest", () => {
     ]);
     expect(digest.workUnits).toBe(3);
     expect(digest.inDraftRun).toBe(2);
+    expect(digest.approved).toBe(5);
+    expect(digest.rejected).toBe(0);
+  });
+
+  it("counts approved and rejected days apart", () => {
+    const days = [
+      ...Array.from({ length: 12 }, () => day("Musa Bello", "Lekki Gate")),
+      ...Array.from({ length: 3 }, () => day("Ada Obi", "Lekki Gate", false, false, "rejected")),
+    ];
+    const digest = reopenDigest(days);
+    expect(digest.approved).toBe(12);
+    expect(digest.rejected).toBe(3);
+    // A rejected day has no Work Unit: only the approved ones are cancelled.
+    expect(digest.workUnits).toBe(12);
+    expect(decidedText(digest)).toBe("12 approved, 3 rejected");
+    expect(decidedText(reopenDigest(days.slice(0, 4)))).toBe("4 approved");
+    expect(decidedText(reopenDigest(days.slice(12)))).toBe("3 rejected");
+    expect(decidedText({ approved: 1200, rejected: 1 })).toBe("1,200 approved, 1 rejected");
+    expect(decidedText({ approved: 0, rejected: 0 })).toBe("");
   });
 
   it("is empty with no days", () => {
-    expect(reopenDigest([])).toEqual({ byWorker: [], bySite: [], workUnits: 0, inDraftRun: 0 });
+    expect(reopenDigest([])).toEqual({
+      approved: 0,
+      rejected: 0,
+      byWorker: [],
+      bySite: [],
+      workUnits: 0,
+      inDraftRun: 0,
+    });
   });
 
   it("says days in words", () => {
@@ -181,6 +223,7 @@ describe("the database's answer", () => {
           worker_name: "Musa Bello",
           site_name: "Lekki Gate",
           work_date: "2026-12-01",
+          was: "approved",
           pin: PIN_A,
           before: { worked_minutes: 720, ot_minutes: 60 },
           after: { worked_minutes: 720, ot_minutes: 60, exceptions: ["late_in"] },
@@ -200,6 +243,7 @@ describe("the database's answer", () => {
       workerName: "Musa Bello",
       siteName: "Lekki Gate",
       workDate: "2026-12-01",
+      was: "approved",
       pin: PIN_A,
       before: { workedMinutes: 720, otMinutes: 60 },
       after: { workedMinutes: 720, otMinutes: 60, exceptions: ["late_in"] },
@@ -211,6 +255,17 @@ describe("the database's answer", () => {
       { lineId: A, code: "not_found", workerName: null, workDate: null },
     ]);
     expect(parseBulkReopen(null)).toEqual({ dryRun: false, done: [], skipped: [] });
+  });
+
+  it("keeps a rejected day's status, and reads anything else as approved", () => {
+    const run = parseBulkReopen({
+      done: [
+        { line_id: A, work_date: "2026-12-01", was: "rejected", pin: PIN_A, work_unit: false },
+        { line_id: B, work_date: "2026-12-02", was: "pending", pin: PIN_B },
+      ],
+    });
+    expect(run.done.map((d) => d.was)).toEqual(["rejected", "approved"]);
+    expect(run.done[0]?.workUnit).toBe(false);
   });
 });
 
@@ -227,7 +282,7 @@ describe("chunks", () => {
         done: [],
         skipped: chunk.map((lineId) => ({
           lineId,
-          code: "not_approved" as const,
+          code: "not_decided" as const,
           workerName: null,
           workDate: null,
         })),
@@ -249,5 +304,21 @@ describe("chunks", () => {
     expect(calls).toBe(2);
     expect(joined.notDone).toEqual(ids.slice(100));
     expect(joined.failure).toBeInstanceOf(Error);
+  });
+});
+
+describe("the single Reopen's refusal of a day a payroll run holds (MLTA8)", () => {
+  it("shows the database's plain message", () => {
+    const message =
+      "This day is in a payroll run that is in review, approved or released. It can't be reopened.";
+    let thrown: unknown;
+    try {
+      fromApprovalDbError({ code: "MLTA8", message, details: "", hint: "", name: "" } as never);
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(MutationError);
+    expect((thrown as MutationError).code).toBe("invalid");
+    expect((thrown as MutationError).message).toBe(message);
   });
 });

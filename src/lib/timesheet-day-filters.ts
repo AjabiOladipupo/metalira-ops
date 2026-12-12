@@ -5,8 +5,9 @@
  *
  *   from, to  dates inside the chosen pay period (YYYY-MM-DD); a date outside it is moved to the
  *             period's edge, and a `from` after `to` swaps them
- *   day       the day's status: pending (still to decide: pending or disputed) or approved;
- *             any other value means any status
+ *   day       the day's status: pending (still to decide: pending or disputed), approved or
+ *             rejected (slice TS.3, for bulk reopen of rejected days); any other value means
+ *             any status
  *
  * Slice TS.3 (owner, 12 Dec 2026) adds the approved hours range:
  *
@@ -16,15 +17,17 @@
  *               (its decision snapshot and its Work Unit's quantity plus overtime). A reversed
  *               range is swapped. With either bound set only APPROVED days are shown: pending,
  *               disputed and rejected days have no approved hours, so they are hidden (Claude
- *               default under the owner's delegation, 12 Dec 2026).
+ *               default under the owner's delegation, 12 Dec 2026). Rejected days are found
+ *               with Day status Rejected (or Any) and no hours range.
  */
 
-export const DAY_STATUSES = ["pending", "approved"] as const;
+export const DAY_STATUSES = ["pending", "approved", "rejected"] as const;
 export type DayStatusFilter = (typeof DAY_STATUSES)[number] | "";
 
 export const DAY_STATUS_LABELS: Record<(typeof DAY_STATUSES)[number], string> = {
   pending: "Pending (includes disputed)",
   approved: "Approved",
+  rejected: "Rejected",
 };
 
 export interface DayFilters {
@@ -134,6 +137,7 @@ export function filterDaysByDay<
     }
     if (filters.day === "pending") return d.status === "pending" || d.status === "disputed";
     if (filters.day === "approved") return d.status === "approved";
+    if (filters.day === "rejected") return d.status === "rejected";
     return true;
   });
 }

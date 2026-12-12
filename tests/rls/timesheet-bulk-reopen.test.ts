@@ -1,17 +1,22 @@
 /**
- * Slice TS.3 (owner, 12 Dec 2026): "Reopen selected" on many approved timesheet days.
+ * Slice TS.3 (owner, 12 Dec 2026): "Reopen selected" on many approved or rejected timesheet days
+ * (rejected days too: owner, 12 Dec 2026, "make bulk reopen for rejected days too").
  *
- * - public.bulk_reopen_timesheet_lines reopens up to 500 approved days with one reason. Each day
- *   goes through the single reopen's own code (private.timesheet_reopen_apply), so a bulk reopen
- *   leaves exactly what the single Reopen leaves: the day pending with no Work Unit, a
- *   `reopened` decision with the reason and actor, the Work Unit cancelled naming it.
+ * - public.bulk_reopen_timesheet_lines reopens up to 500 approved or rejected days with one
+ *   reason. Each day goes through the single reopen's own code (private.timesheet_reopen_apply),
+ *   so a bulk reopen leaves exactly what the single Reopen leaves: the day pending with no Work
+ *   Unit, a `reopened` decision with the reason and actor, an approved day's Work Unit cancelled
+ *   naming it (a rejected day has none).
  * - Roles as the single reopen: owner, admin and ops_manager; hr, finance, a line manager,
  *   another company and anon are refused. Nobody reopens their own day.
- * - Skipped with a code: not approved (pending, rejected), a posted period (MLTA5), a payroll run
- *   in review, approved or released (in_run), on an invoice (MLINB), changed since the preview
- *   (the pinned latest decision), and another company's days (not_found).
- * - A dry run saves nothing; at most 500 days; one audit row a call with the run id; a day in a
- *   draft run says the run needs recalculating.
+ * - Skipped with a code: not decided yet (pending, disputed: not_decided), a posted period
+ *   (MLTA5), a payroll run in review, approved or released, or pay released by a whole-period
+ *   final-pay or missed-worker run with no source row (in_run, review M1), on an invoice (MLINB),
+ *   changed since the preview (the pinned latest decision), and another company's days
+ *   (not_found).
+ * - A dry run saves nothing; a real reopen needs the pins (review L2); at most 500 days; one
+ *   audit row a call with the run id and the reopened days' dates (review L3); a day in a draft
+ *   run says the run needs recalculating. The shared body isn't callable by anyone (review L1).
  */
 import { randomUUID } from "node:crypto";
 
@@ -188,6 +193,7 @@ interface BulkResult {
     worker_name: string;
     site_name: string;
     work_date: string;
+    was: "approved" | "rejected";
     pin: string;
     before: { worked_minutes: number; ot_minutes: number };
     after: { worked_minutes: number; ot_minutes: number };
@@ -198,7 +204,22 @@ interface BulkResult {
   skipped: { line_id: string; code: string; worker_name?: string | null }[];
 }
 
-const bulk = (
+/** Each day's latest decision now, as a preview made just before would pin it. */
+async function currentPins(ids: string[]): Promise<Record<string, string>> {
+  const { rows } = await db.query<{ line_id: string; id: string }>(
+    `select distinct on (line_id) line_id, id from public.timesheet_decisions
+     where line_id = any($1::uuid[]) order by line_id, seq desc`,
+    [ids],
+  );
+  return Object.fromEntries(rows.map((r) => [r.line_id, r.id]));
+}
+
+/**
+ * The RPC. A real reopen must carry pins (review L2): unless the test gives its own (or asks for
+ * none with `noPins`), they are each day's latest decision now, as a preview just before would
+ * pin them.
+ */
+const bulk = async (
   client: Client,
   ids: string[],
   args: Partial<{
@@ -207,20 +228,33 @@ const bulk = (
     orgId: string;
     runId: string;
     pins: Record<string, string>;
+    noPins: boolean;
   }> = {},
-) =>
-  client.rpc("bulk_reopen_timesheet_lines", {
+) => {
+  const dryRun = args.dryRun ?? false;
+  const pins =
+    args.pins ?? (dryRun || args.noPins ? undefined : await currentPins(ids.slice(0, 1000)));
+  return client.rpc("bulk_reopen_timesheet_lines", {
     p_organisation_id: args.orgId ?? owner.orgId,
     p_line_ids: ids,
     p_reason: args.reason ?? REASON,
-    p_dry_run: args.dryRun ?? false,
+    p_dry_run: dryRun,
     ...(args.runId ? { p_run_id: args.runId } : {}),
-    ...(args.pins ? { p_pins: args.pins } : {}),
+    ...(pins ? { p_pins: pins } : {}),
   });
+};
 
 const result = (data: unknown) => data as BulkResult;
 const codeOf = (r: BulkResult, lineId: string) =>
   r.skipped.find((s) => s.line_id === lineId)?.code ?? null;
+
+/** The single Reopen on screen (owner, 12 Dec 2026: it refuses a held day too, MLTA8). */
+const single = (lineId: string, client: Client = owner.client) =>
+  client.rpc("reopen_timesheet_line", {
+    p_organisation_id: owner.orgId,
+    p_line_id: lineId,
+    p_reason: REASON,
+  });
 
 /** Everything a reopen touches for a day, ids replaced by what they are. */
 async function effects(lineId: string) {
@@ -293,6 +327,101 @@ async function offCycleDraftHolding(lineId: string, workerId: string): Promise<s
      values ($1, gen_random_uuid(), $2, $3, 'timesheet_line', $4, $5, $5, false, '{1}', true)`,
     [owner.orgId, runId, workerId, lineId, DAY],
   );
+  return runId;
+}
+
+/**
+ * Review M1: a final-pay or missed-worker off-cycle run (copied from October's) whose period
+ * covers DAY, with a payslip for the worker and NO payslip source naming the day, as such a
+ * whole-period run pays a monthly worker's days. With `sourceLineId` (and another reason) the run
+ * instead names the day as a payslip source.
+ */
+async function wholePeriodRun(
+  workerId: string,
+  status: "draft" | "review" | "approved" | "released",
+  reason: "final_pay" | "missed_worker" | "one_off" = "final_pay",
+  sourceLineId?: string,
+): Promise<string> {
+  const runId = randomUUID();
+  // October's run is approved (by Finance): keep or clear its approval and release to fit.
+  const none = { approved_at: null, approved_by: null, released_at: null, released_by: null };
+  const extra =
+    status === "draft"
+      ? { ...none, submitted_at: null, submitted_by: null }
+      : status === "review"
+        ? none
+        : status === "approved"
+          ? { released_at: null, released_by: null }
+          : { released_at: new Date().toISOString(), released_by: staff.finance.id };
+  // Always triggers refuse a run written directly in this state, so they are off for the copy
+  // and put back exactly as they were in the same transaction (as tests/rls/margins.test.ts).
+  const guarded = ["public.payroll_runs", "public.payslips", "public.payslip_sources"];
+  const triggers = `select tgrelid::regclass::text as t, tgname, tgenabled
+    from pg_trigger where not tgisinternal and tgrelid = any($1::regclass[]) order by 1, 2`;
+  const enable: Record<string, string> = {
+    A: "enable always",
+    O: "enable",
+    R: "enable replica",
+    D: "disable",
+  };
+  await db.query("begin");
+  try {
+    await db.query("set local session_replication_role = replica");
+    const before = (
+      await db.query<{ t: string; tgname: string; tgenabled: string }>(triggers, [guarded])
+    ).rows;
+    for (const t of guarded) await db.query(`alter table ${t} disable trigger user`);
+    await db.query(
+      `insert into public.payroll_runs
+       select (jsonb_populate_record(null::public.payroll_runs, to_jsonb(r) || $2::jsonb)).*
+       from public.payroll_runs r where r.id = $1`,
+      [
+        octoberRunId,
+        JSON.stringify({
+          id: runId,
+          kind: "off_cycle",
+          off_cycle_reason: reason,
+          off_cycle_note: "Whole period",
+          status,
+          period_start: addDays(DAY, -10),
+          period_end: addDays(DAY, 10),
+          pay_date: addDays(DAY, 10),
+          ...extra,
+        }),
+      ],
+    );
+    await db.query(
+      `insert into public.payslips
+       select (jsonb_populate_record(null::public.payslips, to_jsonb(p) || jsonb_build_object(
+         'id', gen_random_uuid(), 'run_id', $2::uuid, 'worker_id', $3::uuid))).*
+       from public.payslips p where p.run_id = $1 limit 1`,
+      [octoberRunId, runId, workerId],
+    );
+    if (sourceLineId) {
+      await db.query(
+        `insert into public.payslip_sources (organisation_id, payslip_id, run_id, worker_id,
+           source_kind, source_id, from_date, to_date, off_day, line_positions, stands)
+         select $1, p.id, $2, $3, 'timesheet_line', $4, $5, $5, false, '{1}', true
+         from public.payslips p where p.run_id = $2`,
+        [owner.orgId, runId, workerId, sourceLineId, DAY],
+      );
+    }
+    for (const r of before) {
+      await db.query(`alter table ${r.t} ${enable[r.tgenabled]} trigger "${r.tgname}"`);
+    }
+    expect((await db.query(triggers, [guarded])).rows).toEqual(before);
+    await db.query("commit");
+  } catch (error) {
+    await db.query("rollback");
+    throw error;
+  }
+  const { rows } = await db.query<{ n: number }>(
+    `select (select count(*)::int from public.payslips where run_id = $1 and worker_id = $2)
+       + (select count(*)::int from public.payslip_sources where run_id = $1) * 100 as n`,
+    [runId, workerId],
+  );
+  // One payslip for the worker; no source rows unless asked.
+  expect(rows[0]!.n).toBe(sourceLineId ? 101 : 1);
   return runId;
 }
 
@@ -420,6 +549,84 @@ describe("bulk_reopen_timesheet_lines: the same as the single reopen", () => {
     ]);
   });
 
+  it("a rejected day: leaves exactly what the single Reopen leaves", async () => {
+    const single = await day({ approve: false });
+    const many = await day({ approve: false });
+    for (const lineId of [single.line.id, many.line.id]) {
+      const rej = await owner.client.rpc("reject_timesheet_line", {
+        p_organisation_id: owner.orgId,
+        p_line_id: lineId,
+        p_reason: "No gate book entry",
+      });
+      expect(rej.error).toBeNull();
+    }
+    const viaSingle = await staff.ops_manager.client.rpc("reopen_timesheet_line", {
+      p_organisation_id: owner.orgId,
+      p_line_id: single.line.id,
+      p_reason: REASON,
+    });
+    expect(viaSingle.error).toBeNull();
+    const pin = (await currentPins([many.line.id]))[many.line.id]!;
+    const preview = result(
+      (await bulk(staff.ops_manager.client, [many.line.id], { dryRun: true })).data,
+    );
+    // The rejection is the pinned latest decision.
+    expect(preview.done[0]).toMatchObject({ line_id: many.line.id, was: "rejected", pin });
+    const viaBulk = await bulk(staff.ops_manager.client, [many.line.id], {
+      pins: { [many.line.id]: pin },
+    });
+    expect(viaBulk.error).toBeNull();
+    const r = result(viaBulk.data);
+    expect(r.skipped).toEqual([]);
+    expect(r.done[0]).toMatchObject({ was: "rejected", work_unit: false, billable: null });
+
+    const a = await effects(single.line.id);
+    const b = await effects(many.line.id);
+    expect(b).toEqual(a);
+    expect(b.line).toMatchObject({ status: "pending", work_unit_id: null });
+    expect(b.decisions.map((d) => d.decision)).toEqual(["rejected", "reopened"]);
+    expect(b.decisions[1]).toMatchObject({ reason: REASON, actor_id: staff.ops_manager.id });
+    expect(b.units).toEqual([]);
+  });
+
+  it("reopens a mix of approved and rejected days, and skips a pending one", async () => {
+    const approvedDays = [await day(), await day()];
+    const rejected = await day({ approve: false });
+    const rej = await owner.client.rpc("reject_timesheet_line", {
+      p_organisation_id: owner.orgId,
+      p_line_id: rejected.line.id,
+      p_reason: "No gate book entry",
+    });
+    expect(rej.error).toBeNull();
+    const pending = await day({ approve: false });
+    const ids = [...approvedDays.map((d) => d.line.id), rejected.line.id, pending.line.id];
+    const preview = result((await bulk(owner.client, ids, { dryRun: true })).data);
+    const pins = Object.fromEntries(preview.done.map((d) => [d.line_id, d.pin]));
+    const runId = randomUUID();
+    const { data, error } = await bulk(owner.client, ids, { pins, runId });
+    expect(error).toBeNull();
+    const r = result(data);
+    const was = Object.fromEntries(r.done.map((d) => [d.line_id, d.was]));
+    expect(was).toEqual({
+      [approvedDays[0]!.line.id]: "approved",
+      [approvedDays[1]!.line.id]: "approved",
+      [rejected.line.id]: "rejected",
+    });
+    expect(r.skipped).toEqual([
+      expect.objectContaining({ line_id: pending.line.id, code: "not_decided" }),
+    ]);
+    for (const id of [...approvedDays.map((d) => d.line.id), rejected.line.id]) {
+      expect((await lineNow(id)).status).toBe("pending");
+    }
+    const { rows } = await db.query<{ after: Record<string, unknown> }>(
+      `select after from public.audit_log
+       where organisation_id = $1 and action = 'timesheet.bulk_reopened' and after ->> 'run_id' = $2`,
+      [owner.orgId, runId],
+    );
+    // Only the approved days had Work Units to cancel.
+    expect(rows[0]!.after).toMatchObject({ reopened: 3, skipped: 1, work_units_cancelled: 2 });
+  });
+
   it("approving again makes a new Work Unit, as after a single reopen", async () => {
     const d = await day();
     expect((await bulk(owner.client, [d.line.id])).error).toBeNull();
@@ -450,6 +657,49 @@ describe("bulk_reopen_timesheet_lines: the same as the single reopen", () => {
     expect(rows[0]!.after).toMatchObject({ reopened: 2, skipped: 0, work_units_cancelled: 2 });
   });
 
+  it("the audit row's dates are the reopened days', not a skipped day's (L3)", async () => {
+    const reopened = await day();
+    const earlier = await day({ date: addDays(DAY, -5), approve: false });
+    const runId = randomUUID();
+    const { data, error } = await bulk(owner.client, [earlier.line.id, reopened.line.id], {
+      runId,
+    });
+    expect(error).toBeNull();
+    expect(codeOf(result(data), earlier.line.id)).toBe("not_decided");
+    const { rows } = await db.query<{ after: Record<string, unknown> }>(
+      `select after from public.audit_log
+       where organisation_id = $1 and action = 'timesheet.bulk_reopened' and after ->> 'run_id' = $2`,
+      [owner.orgId, runId],
+    );
+    expect(rows[0]!.after).toMatchObject({ reopened: 1, from: DAY, to: DAY });
+  });
+
+  it("a real reopen needs the preview's pins; a preview doesn't (L2)", async () => {
+    const d = await day();
+    const real = await bulk(owner.client, [d.line.id], { noPins: true });
+    expect(real.error?.code).toBe("22023");
+    expect((await lineNow(d.line.id)).status).toBe("approved");
+    const preview = await bulk(owner.client, [d.line.id], { dryRun: true });
+    expect(preview.error).toBeNull();
+    expect(result(preview.data).done).toHaveLength(1);
+  });
+
+  it("the shared reopen body and the run check aren't callable by any signed-in role (L1)", async () => {
+    for (const fn of [
+      "private.timesheet_reopen_apply(uuid,uuid,text,boolean)",
+      "private.timesheet_whole_period_run_holds(uuid,uuid,date,text[])",
+      "private.timesheet_day_pay_held(uuid,uuid,uuid,date)",
+    ]) {
+      for (const role of ["anon", "authenticated"]) {
+        const { rows } = await db.query<{ ok: boolean }>(
+          "select has_function_privilege($1, $2, 'execute') as ok",
+          [role, fn],
+        );
+        expect(rows[0]!.ok, `${role} ${fn}`).toBe(false);
+      }
+    }
+  });
+
   it("a dry run changes nothing and gives each day's pin", async () => {
     const d = await day();
     const before = await effects(d.line.id);
@@ -470,22 +720,62 @@ describe("bulk_reopen_timesheet_lines: the same as the single reopen", () => {
 });
 
 describe("bulk_reopen_timesheet_lines: skips", () => {
-  it("skips days that aren't approved: pending, rejected", async () => {
+  it("skips a day not decided yet (pending), as the single reopen refuses it (MLTA2)", async () => {
     const pending = await day({ approve: false });
-    const rejected = await day({ approve: false });
-    const rej = await owner.client.rpc("reject_timesheet_line", {
-      p_organisation_id: owner.orgId,
-      p_line_id: rejected.line.id,
-      p_reason: "No gate book entry",
-    });
-    expect(rej.error).toBeNull();
-    const { data, error } = await bulk(owner.client, [pending.line.id, rejected.line.id]);
+    const { data, error } = await bulk(owner.client, [pending.line.id]);
     expect(error).toBeNull();
     const r = result(data);
     expect(r.done).toEqual([]);
-    expect(codeOf(r, pending.line.id)).toBe("not_approved");
-    expect(codeOf(r, rejected.line.id)).toBe("not_approved");
-    expect((await lineNow(rejected.line.id)).status).toBe("rejected");
+    expect(codeOf(r, pending.line.id)).toBe("not_decided");
+    expect(await decisionCount(pending.line.id)).toBe(0);
+    expect((await lineNow(pending.line.id)).status).toBe("pending");
+    const single = await owner.client.rpc("reopen_timesheet_line", {
+      p_organisation_id: owner.orgId,
+      p_line_id: pending.line.id,
+      p_reason: REASON,
+    });
+    expect(single.error?.code).toBe("MLTA2");
+  });
+
+  it("skips a day whose pay a whole-period final-pay run released, with no source row (M1)", async () => {
+    const d = await day();
+    await wholePeriodRun(d.workerId, "released", "final_pay");
+    const preview = await bulk(owner.client, [d.line.id], { dryRun: true });
+    expect(preview.error).toBeNull();
+    expect(codeOf(result(preview.data), d.line.id)).toBe("in_run");
+    const { data, error } = await bulk(owner.client, [d.line.id]);
+    expect(error).toBeNull();
+    expect(codeOf(result(data), d.line.id)).toBe("in_run");
+    // The single Reopen refuses it too (owner, 12 Dec 2026).
+    const one = await single(d.line.id);
+    expect(one.error?.code).toBe("MLTA8");
+    expect(one.error?.message).toBe(
+      "This day is in a payroll run that is in review, approved or released. It can't be reopened.",
+    );
+    expect(await decisionCount(d.line.id)).toBe(1);
+    expect((await lineNow(d.line.id)).status).toBe("approved");
+  });
+
+  it("skips a day a final-pay or missed-worker run in review or approved covers (M1)", async () => {
+    const inReview = await day();
+    const approved = await day();
+    await wholePeriodRun(inReview.workerId, "review", "missed_worker");
+    await wholePeriodRun(approved.workerId, "approved", "final_pay");
+    const { data, error } = await bulk(owner.client, [inReview.line.id, approved.line.id]);
+    expect(error).toBeNull();
+    const r = result(data);
+    expect(r.done).toEqual([]);
+    expect(codeOf(r, inReview.line.id)).toBe("in_run");
+    expect(codeOf(r, approved.line.id)).toBe("in_run");
+    for (const d of [inReview, approved]) {
+      expect((await single(d.line.id, staff.ops_manager.client)).error?.code).toBe("MLTA8");
+      expect((await lineNow(d.line.id)).status).toBe("approved");
+    }
+    // Another worker's day on the same dates isn't held by those runs.
+    const free = await day();
+    expect(
+      result((await bulk(owner.client, [free.line.id], { dryRun: true })).data).done,
+    ).toHaveLength(1);
   });
 
   it("skips a day in a posted period (MLTA5)", async () => {
@@ -524,8 +814,31 @@ describe("bulk_reopen_timesheet_lines: skips", () => {
     const second = await bulk(owner.client, [held.line.id]);
     expect(second.error).toBeNull();
     expect(codeOf(result(second.data), held.line.id)).toBe("in_run");
+    // The single Reopen refuses the held day too (owner, 12 Dec 2026).
+    expect((await single(held.line.id)).error?.code).toBe("MLTA8");
     expect((await lineNow(review.line.id)).status).toBe("approved");
     expect((await lineNow(held.line.id)).status).toBe("approved");
+  });
+
+  it("a day a released or approved run's payslip source names: both reopens refuse it", async () => {
+    for (const status of ["approved", "released"] as const) {
+      const d = await day();
+      // A one-off run (not a whole-period one) naming the day as a payslip source.
+      await wholePeriodRun(d.workerId, status, "one_off", d.line.id);
+      const { data, error } = await bulk(owner.client, [d.line.id]);
+      expect(error, status).toBeNull();
+      expect(codeOf(result(data), d.line.id), status).toBe("in_run");
+      expect((await single(d.line.id)).error?.code, status).toBe("MLTA8");
+      expect((await lineNow(d.line.id)).status, status).toBe("approved");
+    }
+  });
+
+  it("a day of the same worker outside a whole-period run's dates is still reopened", async () => {
+    const d = await day();
+    await wholePeriodRun(d.workerId, "released", "final_pay");
+    const outside = await day({ workerId: d.workerId, date: addDays(DAY, -12) });
+    expect((await single(outside.line.id)).error).toBeNull();
+    expect((await lineNow(outside.line.id)).status).toBe("pending");
   });
 
   it("skips a day on a posted invoice (MLINB), as the single reopen refuses it", async () => {
@@ -647,6 +960,14 @@ describe("bulk_reopen_timesheet_lines: skips", () => {
     const done = Object.fromEntries(result(data).done.map((x) => [x.line_id, x]));
     expect(done[d.line.id]).toMatchObject({ run_in_draft: true });
     expect(done[other.line.id]).toMatchObject({ run_in_draft: false });
+  });
+
+  it("says when a draft final-pay run with the worker's payslip covers the day (M1)", async () => {
+    const d = await day();
+    await wholePeriodRun(d.workerId, "draft", "final_pay");
+    const { data, error } = await bulk(owner.client, [d.line.id], { dryRun: true });
+    expect(error).toBeNull();
+    expect(result(data).done[0]).toMatchObject({ line_id: d.line.id, run_in_draft: true });
   });
 });
 

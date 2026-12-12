@@ -18,6 +18,7 @@ import { formatMinutes } from "@/lib/timesheets/minutes";
 import {
   REOPEN_SKIP_TEXT,
   daysText,
+  decidedText,
   reopenDigest,
   type DigestRow,
   type ReopenDigest,
@@ -47,7 +48,7 @@ function plan(value: BulkReopenResult): Plan {
     passing: value.done.map((d) => ({
       id: d.lineId,
       title: d.workerName ?? "Unnamed",
-      detail: `${formatShortDay(d.workDate)} · ${d.siteName ?? "No site"} · ${hours(d.before.workedMinutes, d.before.otMinutes)} approved${d.workUnit ? " · Work Unit cancelled" : ""}`,
+      detail: `${formatShortDay(d.workDate)} · ${d.siteName ?? "No site"} · ${d.was === "rejected" ? "rejected" : `${hours(d.before.workedMinutes, d.before.otMinutes)} approved`}${d.workUnit ? " · Work Unit cancelled" : ""}`,
     })),
     skipped: value.skipped.map((s) => ({
       id: s.lineId,
@@ -157,9 +158,9 @@ export function BulkReopenSheet({
             <SheetTitle className="type-h3">Reopen {daysText(ids.length)}</SheetTitle>
             <SheetDescription>
               Each day gets the same checks as reopening it on its own, and goes back to Needs
-              decision with its Work Unit cancelled. Days that aren&apos;t approved, your own days,
-              days on an invoice and days in a posted pay period or a payroll run in review are
-              skipped and listed. Up to 500 at a time.
+              decision; an approved day&apos;s Work Unit is cancelled. Approved and rejected days
+              are reopened. Days not decided yet, your own days, days on an invoice and days in a
+              posted pay period or a payroll run are skipped and listed. Up to 500 at a time.
             </SheetDescription>
           </SheetHeader>
           <form
@@ -201,6 +202,12 @@ export function BulkReopenSheet({
                     className="grid grid-cols-1 gap-3 rounded-xl border border-line p-3 min-[420px]:grid-cols-2"
                     data-testid="bulk-reopen-digest"
                   >
+                    <p
+                      className="m-0 text-sm font-medium min-[420px]:col-span-2"
+                      data-testid="bulk-reopen-decided"
+                    >
+                      {decidedText(current.digest)}
+                    </p>
                     <Counts label="By worker" rows={current.digest.byWorker} />
                     <Counts label="By site" rows={current.digest.bySite} />
                     <p className="m-0 text-sm min-[420px]:col-span-2">
