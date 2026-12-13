@@ -182,7 +182,14 @@ Definers in `private`, invoker wrappers in `public` (the app calls the wrappers)
 | `MLPAT` | No owner invite to send (the company has an owner, is banned, wasn't set up here, or 5 sends today). |
 | `MLPAV` | A discount is 0% to 100%, and different from the one now. |
 | `MLPAW` | 6 suspensions and lifts a company in 24 hours (review L8; a ban is never held back, re-review L-c). |
+| `MLPAX` | An announcement's details are wrong: title 3 to 80, message 1 to 500, plain text (no HTML, links or ID numbers), info or warning, every company or 1 to 50 real ones, starting within 30 days and ending within 90 days of its start (AP.4). |
+| `MLPAY` | That feature switch can't be made: not a feature on the list, or already so (AP.4). |
+| `MLPAZ` | The maintenance page can't be switched so: a plain-text message of 3 to 300 and an end time within 7 days, or it is already off (AP.4). |
+| `MLPX1` | 5 announcements are already live or scheduled (AP.4; the MLPA range ends at MLPAZ). |
+| `MLPX2` | The customer list was exported 10 times by this admin in the last hour (AP.4). |
+| `MLPX3` | That announcement is already withdrawn or over (AP.4). |
 | `MLMO5` | (Customer app) Metalira support turned this module off; the company's owner can't turn it back on. |
+| `MLFK1` | (Customer app) A feature paused by Metalira support for the company (AP.4). |
 
 ## Adding the first admin
 
@@ -275,7 +282,7 @@ Everything above.
 - Notes on a company. Every action refused on the admin's own company (`MLPAC`), written to the
   platform log and to the company's `audit_log` as "Metalira support".
 
-### AP.4 System health
+### AP.4 System health (built: see "What AP.4 built")
 
 - Cron jobs' last runs, email failures, webhook problems, Lira spend, data requests, closures and
   deletions due.
@@ -700,3 +707,124 @@ Re-review of a6bf0ba (no High or Medium), three Lows fixed in the same migration
   no table read from Projects and Revenue).
 - **L-c.** The rate limit never blocks a ban: bans asked, confirmed or applied at once are neither
   held back nor counted; the cap of 6 a day holds for suspensions and lifts.
+
+## What AP.4 built
+
+Slice AP.4 (branch `slice/ap-4-platform`, migration `20261213130000_admin_platform.sql`): the portal's
+platform tools. As before: private definers behind public invoker wrappers that start with
+`private.platform_admin_assert(<capability>)` (Lira refused, `MLPA0`; aal2, `MLPA1`); every change in the
+platform log; a company-affecting change also in the company's own `audit_log` as "Metalira support"
+(`MLPAC` on the admin's own company). New tables are in schema `private` with no grants and no
+`organisation_id` column, a no-truncate guard and 9.2's bypass on every DELETE-firing trigger. All
+registry entries are `agent: false`.
+
+**Capabilities.** AP.1's table gains `announce` (owner and support admins), `features` and `maintenance`
+(owner admins), pinned in `src/lib/admin/roles.ts`. The system health page and the export are for any admin.
+
+**System health (`/admin/system`, any admin).** `platform_admin_system_health()` returns counts and company
+names only:
+- Daily jobs: `private.platform_job_runs` (job, started, finished, ok, HTTP status, a counts-only summary:
+  numbers and true/false under plain keys, at most 40). Each cron route's `GET` is now
+  `cronRoute("<job>", handle)` (`src/server/ops/cron-runs.ts`): the handler is unchanged; a request that isn't
+  the cron's goes straight to it (its empty 404) and records nothing; the run is started and finished with
+  the secret key (`platform_job_run_start`, `platform_job_run_finish`, service role only); recording never
+  fails or slows a job. A run is finished once (`MLPAE`); at most 100 starts a job a day; each start prunes
+  runs older than 90 days. The page shows each job's last run (OK, failed, started and never finished after
+  15 minutes, or late after 26 hours), its last OK, failures in 7 days and the last run's counts. The job list
+  is `private.platform_job_names()` and `src/lib/admin/jobs.ts`, pinned to `vercel.json` and every cron route.
+- Emails in 7 days: client emails (`invoice_sends`) by kind and outcome (sent, failed, capped, not set up,
+  off), and counts sent of manager emails, subscription notices, team invites, sign-in links and closure
+  notices. No address anywhere.
+- Subscription payments: 9.4's webhook outcomes in 7 days (paid apart from the problems: unknown reference,
+  not paid, needs review, mismatch, already paid) and payments waiting for review.
+- Lira: questions by audience, failures and tokens by day (14 days, Lagos), this month's questions and
+  tokens, and companies at 80% or more of their month's allowance. The model service's cost isn't recorded
+  (tokens are what it bills).
+- Data requests waiting (oldest, over 30 days); companies closing (name, closed, deletion due, banned),
+  deletions due and deletions done in 30 days.
+- The maintenance switch, features paused and announcements live.
+
+**Announcements (`/admin/announcements`).** `private.platform_announcements`: title (3 to 80), message (up to
+500), info or warning, every company or 1 to 50 chosen companies, from a start (now or up to 30 days ahead) to
+an end within 90 days; plain text checked in the database (`private.platform_plain_text`: no control
+characters, no `<` or `>`, no links or `](`, no ID numbers, `MLPAX`) and in the form; at most 5 live or
+scheduled (`MLPX1`); withdrawn once (`MLPX3`, guard `MLPAE`), never edited or removed. Managers read them only
+through `public.my_announcements()`: live ones for every company or one of their companies (a non-worker
+membership), at most 5, no admin's name. The manager app shows them at the top of every page
+(`src/components/shell/announcement-banner.tsx`), as text only, "From Metalira", each dismissible; dismissals
+are kept in that browser's localStorage, every read and write wrapped (blocked storage shows it again).
+
+**Feature off-switches.** `private.platform_feature_kills`: insert-only versions of a feature paused or
+resumed for one company or for every company (`subject_organisation_id` null), with the owner admin's reason;
+the latest row decides, for the company and for every company (`private.feature_killed`). Owner admins switch
+on the customer page (Features) and on the System page (every company). Each feature is refused in the
+database at its existing choke point with `MLFK1` and the customer's sentence "… paused by Metalira support.
+Contact Metalira support for more." (`private.feature_kill_guard`), and in the app (the refusal is shown by
+`mutate()`'s subscription refusals and Lira's "capped" answer; the Lira button hides while Lira is paused):
+
+| Feature | Choke point | What pausing does |
+|---|---|---|
+| `lira` | `lira_usage` insert (manager and supervisor questions, before the model is called), `lira_cards` issue and confirm | No question, no card. |
+| `worker_lira` | the same, audience `worker` | No worker question or card. |
+| `client_emails` | a pending `invoice_sends` row (every invoice, credit note, receipt and reminder email is claimed this way first); `reminder_candidates` skips the company | No email to clients. Invoices still post; receipts are retried by the daily job once resumed. |
+| `payment_reminders` | a pending `invoice_sends` row of kind `reminder`; `reminder_candidates` skips the company | No automatic reminder; other client emails go. |
+| `imports` | `import_batches` insert and its commit | No new employee file and no commit; people can still be added one by one. |
+| `self_onboarding` | `onboarding_invites` insert and its submission | No new self-onboarding invite and no submission. |
+
+Never on the list: payroll (final pay, reversals and every run), bank files, and a company's own data export
+(a customer's right). `private.my_paused_features(org)` gives a member their own company's paused features.
+
+**Maintenance page.** `private.platform_maintenance`: insert-only versions (on with a plain-text message of 3
+to 300 and an optional end within 7 days; on again changes the message; off; `MLPAZ`), owner admins on the
+System page. While on, `src/proxy.ts` rewrites `/app`, `/m`, `/sign-in`, `/sign-up`, `/no-access`,
+`/set-password`, `/join/*` and `/onboard/*` to `/updating` (HTTP 503, Retry-After 300): "We're updating
+Metalira Ops", the message and the end time, in the not-found page's frame and scene. The admin portal, the
+cron jobs, the payment webhook, `/legal`, `/auth` and the marketing pages stay up (outside these paths).
+
+**Customer list export (`/admin/customers/export`).** Any admin; the list's filters (search, status with the
+test-account filter, plan, business type, at risk); `platform_admin_customers_export_begin` logs
+`customers.exported` with the filters only and allows 10 an hour an admin (`MLPX2`) before the first row.
+Streamed in pages of 500 (at most 20,000 companies), CSV with a byte order mark and CRLF: company, business
+type, plan, cycle, subscription, trial and period ends, customer since, owners, managers, managers signed in
+in 30 days, active workers, clock-ins in 7 days, last activity, health score and band, at-risk reasons,
+suspended or banned, labels. No person's name or address. Every cell but a plain number goes through the
+shared `csvCell`, so one starting with `=`, `+`, `-`, `@`, tab or carriage return opens as text.
+
+**Claude defaults under the owner's delegation, 13 Dec 2026** (for the owner to confirm or change):
+1. Owner and support admins post announcements; billing and read-only admins read them.
+2. Announcements are for managers only (the manager app, `/app`), not the worker app; dismissed per browser
+   (localStorage), not per person.
+3. Announcements are Metalira's own records: in the platform log, not in a company's audit log; the own-company
+   refusal doesn't apply (an announcement changes nothing in the company).
+4. At most 5 live or scheduled; a window of at most 90 days, starting within 30 days.
+5. Feature switches are owner admins' only, with no second admin; per company (MLPAC, both logs) or for
+   every company (platform log only).
+6. The six features above, each at a single existing choke point; payroll, bank files and a company's own
+   export are never paused.
+7. Paused client emails are not queued: receipts are retried by the daily job once resumed; reminders follow
+   their usual schedule.
+8. Maintenance is app level only: the database doesn't refuse writes while it is on; jobs keep running.
+9. The proxy reads the switch with the secret key (no database function is callable signed out, 9.0 review L7),
+   at most every 30 seconds per server instance, and **fails open** (a failed or slow read, 1.5 seconds,
+   counts as off and is logged by name), so a broken read never takes the app down; turning it on or off takes
+   up to 30 seconds to reach every instance.
+10. The maintenance page covers sign-in and join pages too, so nobody starts a session halfway through.
+11. The end-to-end build (`METALIRA_MAINTENANCE_TEST=1`, ignored on Vercel) covers only a browser with the
+    test cookie, with no cache, so its spec never takes the app down for the others.
+12. The export is for any admin (counts and company details only, like the list), 10 an hour, no owner's
+    name or address; at most 20,000 companies.
+13. Job runs: at most 100 a job a day, kept 90 days, summaries only numbers and true/false; a request without
+    the cron secret records nothing.
+14. The Lira figures are questions and tokens; cost isn't estimated (no price is stored).
+
+**Tests.** `tests/rls/admin-platform.test.ts` (capabilities, Lira and customers refused, nothing callable
+signed out; job runs by the secret key, finished once, summaries, pruning, the job list; announcements' plain
+text, companies, visibility, withdrawal, the cap and guards; every choke point refusing with MLFK1 per company
+and for every company in a rolled-back transaction, the other company untouched, MLPAC, MLPAY, both logs, the
+switches insert-only; maintenance switching, the end time, the log; the export's log and limit; health keys
+and no address), `tests/unit/admin/platform.test.ts` (capabilities, labels, jobs against vercel.json and every
+route, summaries, the CSV's columns and formula guard, features, MLFK1's sentence, the forms, the maintenance
+paths, cache, fail-open and timeout), `tests/e2e/admin-platform.spec.ts` (an announcement seen and dismissed by
+a manager, the maintenance page shown to a manager while /admin works, the export downloaded; the system page at
+390px; not run locally). Updated: AP.1's refusal test (MLPX codes), the registry, the area-free admin actions.
+

@@ -265,7 +265,6 @@ describe("announcement and maintenance forms", () => {
 
 describe("maintenance switch", () => {
   afterEach(() => resetMaintenanceCache());
-  const env = { url: "http://db.test", publishableKey: "pk" };
 
   it("covers the customer app, the worker app and sign-in, never the portal or the rest", () => {
     for (const p of [
@@ -309,32 +308,45 @@ describe("maintenance switch", () => {
   });
 
   it("is read at most every 30 seconds and fails open", async () => {
-    const fetchOn = vi.fn(async () =>
-      Response.json([{ active: true, message: "Back soon", ends_at: null }]),
-    );
-    expect((await readMaintenance(env, fetchOn, 1_000)).active).toBe(true);
-    expect((await readMaintenance(env, fetchOn, 20_000)).active).toBe(true);
-    expect(fetchOn).toHaveBeenCalledTimes(1);
+    const on = vi.fn(async () => [{ active: true, message: "Back soon", ends_at: null }]);
+    expect((await readMaintenance(on, 1_000)).active).toBe(true);
+    expect((await readMaintenance(on, 20_000)).active).toBe(true);
+    expect(on).toHaveBeenCalledTimes(1);
+    // No cache (the test build): read every time.
+    expect((await readMaintenance(on, 20_001, 0)).active).toBe(true);
+    expect(on).toHaveBeenCalledTimes(2);
     resetMaintenanceCache();
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const broken = vi.fn(async () => {
       throw new TypeError("network");
     });
-    expect((await readMaintenance(env, broken as never, 1_000)).active).toBe(false);
-    resetMaintenanceCache();
-    const status = vi.fn(async () => new Response("no", { status: 500 }));
-    expect((await readMaintenance(env, status, 1_000)).active).toBe(false);
-    expect(error.mock.calls.flat().join(" ")).not.toMatch(/pk|db\.test/);
+    expect((await readMaintenance(broken, 1_000)).active).toBe(false);
+    expect(error.mock.calls.flat().join(" ")).toBe("maintenance.read_failed: TypeError");
     error.mockRestore();
-    expect((await readMaintenance(null, fetchOn, 1_000)).active).toBe(false);
+    resetMaintenanceCache();
+    expect((await readMaintenance(null, 1_000)).active).toBe(false);
+  });
+
+  it("a slow read counts as off", async () => {
+    vi.useFakeTimers();
+    try {
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      const slow = vi.fn(() => new Promise<unknown>(() => {}));
+      const read = readMaintenance(slow, 1_000);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect((await read).active).toBe(false);
+      error.mockRestore();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("a cached window that ended reads off without a new read", async () => {
-    const fetchOn = vi.fn(async () =>
-      Response.json([{ active: true, message: "Back soon", ends_at: "1970-01-01T00:00:10.000Z" }]),
-    );
-    expect((await readMaintenance(env, fetchOn, 1_000)).active).toBe(true);
-    expect((await readMaintenance(env, fetchOn, 11_000)).active).toBe(false);
-    expect(fetchOn).toHaveBeenCalledTimes(1);
+    const on = vi.fn(async () => [
+      { active: true, message: "Back soon", ends_at: "1970-01-01T00:00:10.000Z" },
+    ]);
+    expect((await readMaintenance(on, 1_000)).active).toBe(true);
+    expect((await readMaintenance(on, 11_000)).active).toBe(false);
+    expect(on).toHaveBeenCalledTimes(1);
   });
 });

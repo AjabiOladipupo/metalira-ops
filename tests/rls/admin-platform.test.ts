@@ -230,12 +230,14 @@ describe("capabilities", () => {
         db.query("select set_config('metalira.audit_channel', 'lira', true)"),
       ),
     ).rejects.toMatchObject({ code: "MLPA0" });
-    // Signed out: only the maintenance switch.
+    // Signed out: nothing; the maintenance switch is read by the server with the secret key.
     const anon = anonClient();
     expect((await anon.rpc("platform_admin_system_health")).error).not.toBeNull();
     expect((await anon.rpc("my_announcements")).error).not.toBeNull();
     expect((await anon.rpc("platform_job_run_start", { p_job: "billing" })).error).not.toBeNull();
-    const state = await anon.rpc("platform_maintenance_state");
+    expect((await anon.rpc("platform_maintenance_state")).error).not.toBeNull();
+    expect(await code(customer, "select * from public.platform_maintenance_state()")).toBe("42501");
+    const state = await adminClient().rpc("platform_maintenance_state");
     expect(state.error).toBeNull();
     expect(Object.keys(state.data![0]!).sort()).toEqual(["active", "ends_at", "message"]);
   });
@@ -246,7 +248,7 @@ describe("capabilities", () => {
        where n.nspname in ('public', 'private') and has_function_privilege('anon', p.oid, 'execute')
          and (p.proname like 'platform_%' or p.proname in ('my_announcements', 'my_paused_features', 'feature_killed'))`,
     );
-    expect(rows.map((r) => r.f)).toEqual(["platform_maintenance_state()"]);
+    expect(rows.map((r) => r.f)).toEqual([]);
   });
 });
 
@@ -560,9 +562,9 @@ describe("feature off-switches", () => {
 });
 
 describe("maintenance", () => {
-  it("owner admins switch it; anyone reads it; an end time that passed reads off", async () => {
-    const anon = anonClient();
-    const read = async () => (await anon.rpc("platform_maintenance_state")).data![0]!;
+  it("owner admins switch it; the server reads it; an end time that passed reads off", async () => {
+    const server = adminClient();
+    const read = async () => (await server.rpc("platform_maintenance_state")).data![0]!;
     expect(await code(ownerB, "select public.platform_admin_set_maintenance(false)")).toBe(
       (await read()).active ? "none" : "MLPAZ",
     );

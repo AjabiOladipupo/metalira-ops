@@ -5,8 +5,9 @@
  * (/updating, HTTP 503). The admin portal, the cron jobs, the payment webhook, /legal, /auth
  * and the marketing pages stay up: they are outside these paths.
  *
- * The switch is read from public.platform_maintenance_state() with the publishable key (callable
- * signed out) at most every 30 seconds per server instance. If the read fails or times out the
+ * The switch is read from public.platform_maintenance_state() on the server with the secret key
+ * (src/server/ops/maintenance.ts; no database function is callable signed out) at most every 30
+ * seconds per server instance. If the read fails or times out the
  * app stays open (fail open, logged by name): a broken read must never take the whole app down.
  * App level only: the database functions don't refuse writes during maintenance.
  */
@@ -18,6 +19,8 @@ export interface MaintenanceState {
 }
 
 export const MAINTENANCE_PATH = "/updating";
+/** The test build's cookie (src/server/ops/maintenance.ts): only its browser sees the page. */
+export const MAINTENANCE_TEST_COOKIE = "ml_maintenance_test";
 export const MAINTENANCE_CACHE_MS = 30_000;
 const TIMEOUT_MS = 1_500;
 
@@ -58,16 +61,17 @@ export function resetMaintenanceCache(): void {
 }
 
 /**
- * The switch, read at most every 30 seconds. Fails open: an error or a timeout counts as off and
+ * The switch, read at most every 30 seconds through `load` (the server's secret-key read,
+ * src/server/ops/maintenance.ts). Fails open: an error, a timeout or no loader counts as off and
  * is kept for the same 30 seconds, so a database outage costs one slow request per instance.
  */
 export async function readMaintenance(
-  env: { url: string; publishableKey: string } | null,
-  fetchImpl: typeof fetch = fetch,
+  load: (() => Promise<unknown>) | null,
   now: number = Date.now(),
+  cacheMs: number = MAINTENANCE_CACHE_MS,
 ): Promise<MaintenanceState> {
-  if (!env) return OFF;
-  if (cached && now - cached.at < MAINTENANCE_CACHE_MS) {
+  if (!load) return OFF;
+  if (cached && now - cached.at < cacheMs) {
     // A cached "on" that reached its end time turns off without a new read.
     const s = cached.state;
     if (s.active && s.endsAt && Date.parse(s.endsAt) <= now) return OFF;
@@ -75,20 +79,14 @@ export async function readMaintenance(
   }
   let state = OFF;
   try {
-    const response = await fetchImpl(`${env.url}/rest/v1/rpc/platform_maintenance_state`, {
-      method: "POST",
-      headers: {
-        apikey: env.publishableKey,
-        "Content-Type": "application/json",
-      },
-      body: "{}",
-      cache: "no-store",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error("timeout")), TIMEOUT_MS);
     });
-    if (response.ok) {
-      state = parseMaintenance(await response.json());
-    } else {
-      console.error("maintenance.read_failed:", `status ${response.status}`);
+    try {
+      state = parseMaintenance(await Promise.race([load(), timeout]));
+    } finally {
+      clearTimeout(timer);
     }
   } catch (error) {
     console.error("maintenance.read_failed:", error instanceof Error ? error.name : "unknown");

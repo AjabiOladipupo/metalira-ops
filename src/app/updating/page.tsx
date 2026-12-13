@@ -7,8 +7,7 @@ import { Illustration } from "@/components/illustration";
 import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
 import { formatDateTime } from "@/lib/dates";
-import { readMaintenance } from "@/lib/maintenance";
-import { getSupabasePublicEnv } from "@/lib/supabase/env";
+import { currentMaintenance } from "@/server/ops/maintenance";
 
 export const metadata: Metadata = {
   title: "We're updating Metalira Ops",
@@ -21,17 +20,9 @@ export const metadata: Metadata = {
  * directly while it is off, it says the app is back. The not-found page's frame and scene.
  */
 
-function env() {
-  try {
-    return getSupabasePublicEnv();
-  } catch {
-    return null;
-  }
-}
-
 async function MaintenanceInner() {
   await connection();
-  const state = await readMaintenance(env());
+  const state = await currentMaintenance();
   if (!state.active) {
     return (
       <>
