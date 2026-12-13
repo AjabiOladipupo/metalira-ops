@@ -1251,4 +1251,67 @@ describe("review fixes (AP.3)", () => {
       await code(ownerB, "select public.platform_admin_suspend($1, $2)", [t.orgId, REASON]),
     ).toBe("MLPAW");
   });
+
+  it("L-a: worker Lira needs Lira on for the company, in the switch and the worker app's state", async () => {
+    const t = await company("la");
+    const off = await t.client.rpc("set_worker_lira", {
+      p_organisation_id: t.orgId,
+      p_enabled: true,
+      p_daily_cap: 100,
+      p_privacy_version: "1.0",
+    });
+    expect(off.error?.code).toBe("MLWL1");
+    expect(await body("worker_lira_state")).toContain("private.company_lira_on(p_organisation_id)");
+  });
+
+  it("L-b: a role showing only Projects in a company with Projects off sees no Projects or Revenue table", async () => {
+    const t = await company("lb");
+    const role = await t.client.rpc("create_custom_role", {
+      p_organisation_id: t.orgId,
+      p_name: "Projects only",
+      p_packs: ["ops_manager"],
+      p_areas: ["projects"],
+    });
+    expect(role.error).toBeNull();
+    const member = await createTestUser("ap3-lb-member");
+    const { data: token, error } = await t.client.rpc("create_membership_invite", {
+      p_organisation_id: t.orgId,
+      p_email: member.email,
+      p_role: "custom",
+      p_custom_role_id: role.data!,
+    });
+    expect(error).toBeNull();
+    expect(
+      (await member.client.rpc("accept_membership_invite", { p_token: token! })).error,
+    ).toBeNull();
+    const hidden = async (user: { id: string }) =>
+      (
+        await as<{ n: number }>(
+          user,
+          "select count(*)::int as n from private.hidden_all_area_org_ids(array['projects', 'revenue']) x where x = $1",
+          [t.orgId],
+        )
+      ).rows[0]!.n === 1;
+    expect(await hidden(member)).toBe(false);
+    await as(ownerB, "select public.platform_admin_set_module($1, 'projects', false, $2)", [
+      t.orgId,
+      REASON,
+    ]);
+    // Neither the role (Projects only) nor the company (Projects off) leaves anything to see.
+    expect(await hidden(member)).toBe(true);
+    // The owner still sees Revenue.
+    expect(await hidden(t)).toBe(false);
+  });
+
+  it("L-c: the suspend and lift cap never blocks a ban", async () => {
+    const t = await company("lc");
+    for (let i = 0; i < 3; i += 1) {
+      await as(ownerB, "select public.platform_admin_suspend($1, $2)", [t.orgId, REASON]);
+      await as(ownerB, "select public.platform_admin_lift_hold($1, $2)", [t.orgId, REASON]);
+    }
+    expect(
+      await code(ownerB, "select public.platform_admin_suspend($1, $2)", [t.orgId, REASON]),
+    ).toBe("MLPAW");
+    await banAlone(t.orgId);
+  });
 });

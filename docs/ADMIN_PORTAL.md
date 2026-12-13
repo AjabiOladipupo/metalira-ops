@@ -181,7 +181,7 @@ Definers in `private`, invoker wrappers in `public` (the app calls the wrappers)
 | `MLPAS` | A new company's details are wrong (name, business type, owner, trial length, modules). |
 | `MLPAT` | No owner invite to send (the company has an owner, is banned, wasn't set up here, or 5 sends today). |
 | `MLPAV` | A discount is 0% to 100%, and different from the one now. |
-| `MLPAW` | 6 suspensions, bans and lifts a company in 24 hours (review L8). |
+| `MLPAW` | 6 suspensions and lifts a company in 24 hours (review L8; a ban is never held back, re-review L-c). |
 | `MLMO5` | (Customer app) Metalira support turned this module off; the company's owner can't turn it back on. |
 
 ## Adding the first admin
@@ -685,5 +685,18 @@ Review of PR #218: one High, one Medium, eight Lows. Each fix is in the same mig
 - **L6.** A test account is out of the customers lost by month and the payments-to-review counts.
 - **L7.** The customer page's "Confirm the ban" follows the list's rule (never for an admin who
   belongs to the company).
-- **L8.** At most 6 suspensions, bans (asked) and lifts a company in 24 hours (`MLPAW`); the owners'
-  notice goes once an address, keyed by the hold and the kind.
+- **L8.** At most 6 suspensions and lifts a company in 24 hours (`MLPAW`); the owners' notice goes
+  once an address, keyed by the hold and the kind.
+
+Re-review of a6bf0ba (no High or Medium), three Lows fixed in the same migration and tested:
+
+- **L-a.** `worker_lira_state` reports worker Lira available only while Lira is on for the company
+  (`private.company_lira_on`); `set_worker_lira` refuses turning worker Lira on while the company's
+  Lira is off (`MLWL1`) as well as removed (`MLMO5`); Settings > Company > Lira shows "Needs Lira on
+  for the company." and keeps the worker switch from turning on.
+- **L-b.** `hidden_all_area_org_ids` is one check a membership: hidden when the areas the member sees
+  (their custom role's, or every area for a built-in role) less the company's switched-off areas share
+  nothing with the table's areas (so a role showing only Projects in a company with Projects off sees
+  no table read from Projects and Revenue).
+- **L-c.** The rate limit never blocks a ban: bans asked, confirmed or applied at once are neither
+  held back nor counted; the cap of 6 a day holds for suspensions and lifts.

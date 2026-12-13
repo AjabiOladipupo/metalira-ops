@@ -2130,8 +2130,9 @@ $$;
 -- 13. Suspend, ban, lift
 -- ---------------------------------------------------------------------------------------------
 
--- Review L8: at most 6 suspensions, bans (asked) and lifts a company in 24 hours (MLPAW), so a
--- company's owners never get a flood of notices.
+-- Review L8: at most 6 suspensions and lifts a company in 24 hours (MLPAW), so a company's owners
+-- never get a flood of notices. Re-review L-c: a ban is never held back by it (asked, confirmed or
+-- applied at once), and bans don't count.
 create function private.platform_admin_hold_rate(p_organisation_id uuid)
 returns void
 language plpgsql
@@ -2143,11 +2144,10 @@ begin
   if (
     select count(*) from private.platform_admin_actions a
     where a.subject_organisation_id = p_organisation_id
-      and a.action in ('company.suspended', 'company.banned', 'company.suspension_lifted',
-        'company.ban_lifted', 'company_request.raised')
+      and a.action in ('company.suspended', 'company.suspension_lifted', 'company.ban_lifted')
       and a.created_at > now() - interval '24 hours'
   ) >= 6 then
-    raise exception 'This company was suspended, banned or lifted 6 times in 24 hours. Try again tomorrow.'
+    raise exception 'This company was suspended or lifted 6 times in 24 hours. Try again tomorrow.'
       using errcode = 'MLPAW';
   end if;
 end;
@@ -2290,7 +2290,6 @@ begin
   ) then
     raise exception 'A ban for this company is already waiting.' using errcode = 'MLPA8';
   end if;
-  perform private.platform_admin_hold_rate(p_organisation_id);
   if private.platform_admin_active_count() <= 1 then
     return private.platform_company_ban_apply(p_organisation_id, v_reason, v_me, null);
   end if;
@@ -3651,20 +3650,22 @@ stable
 security definer
 set search_path = ''
 as $$
+  -- AP.3 re-review L-b: one check a membership. Hidden when the areas the member sees (their
+  -- custom role's, or every area for a built-in role) less the company's switched-off areas share
+  -- nothing with p_areas.
   select m.organisation_id
   from public.memberships m
-  join public.custom_roles r
+  left join public.custom_roles r
     on r.organisation_id = m.organisation_id and r.id = m.custom_role_id
   where m.user_id = (select private.session_uid())
-    and m.custom_role_id is not null
-    and not (r.areas && p_areas)
-  -- AP.3 review L4: a company that switched off every one of p_areas (only Projects, Revenue,
-  -- Costs and Stores can be switched off, so this holds only for tables read from those).
-  union
-  select m.organisation_id
-  from public.memberships m
-  where m.user_id = (select private.session_uid())
-    and private.company_areas_off(m.organisation_id) @> p_areas
+    and (m.custom_role_id is null or r.id is not null)
+    and not (
+      array(
+        select a.area
+        from unnest(coalesce(r.areas, private.app_areas())) as a(area)
+        where not (a.area = any (private.company_areas_off(m.organisation_id)))
+      ) && p_areas
+    )
 $$;
 
 -- Restated from 20261212180000_worker_lira_tools.sql; the only change: the company's Lira (AP.3 review M1).
@@ -3843,6 +3844,10 @@ begin
       raise exception 'Metalira support turned Lira off for your company. Contact Metalira support to turn it back on.'
         using errcode = 'MLMO5';
     end if;
+    -- AP.3 re-review L-a: worker Lira needs Lira on for the company.
+    if not private.company_lira_on(p_organisation_id) then
+      raise exception 'Turn Lira on for the company first.' using errcode = 'MLWL1';
+    end if;
     if not private.worker_lira_gate_open(p_privacy_version) then
       raise exception 'Lira for workers waits for the lawyer''s approval of the Worker Privacy Notice and the AI service''s data agreement.'
         using errcode = 'MLWL8';
@@ -4007,6 +4012,53 @@ begin
     'mrr_by_month', v_mrr_months,
     'sandbox', v_sandbox,
     'to_review', v_review
+  );
+end;
+$$;
+
+-- Restated from 20261212170000_worker_lira_settings.sql; the only change: available needs the
+-- company's Lira (AP.3 re-review L-a).
+create or replace function private.worker_lira_state(p_organisation_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.session_uid();
+  v_worker uuid;
+  v_setting record;
+  v_choice record;
+  v_bounds record;
+  v_today integer;
+  v_month integer;
+begin
+  v_worker := private.worker_lira_self(p_organisation_id);
+  if v_uid is null or v_worker is null then
+    raise exception 'Only a worker of this company can see this.' using errcode = '42501';
+  end if;
+  select * into v_setting from private.worker_lira_setting(p_organisation_id);
+  select * into v_choice from private.worker_lira_choice_state(p_organisation_id, v_worker);
+  select * into v_bounds from private.worker_lira_day_month(p_organisation_id);
+  select count(*) filter (where u.created_at >= v_bounds.day_start)::integer,
+         count(*)::integer
+    into v_today, v_month
+  from public.lira_usage u
+  where u.organisation_id = p_organisation_id and u.user_id = v_uid and u.audience = 'worker'
+    and u.created_at >= v_bounds.month_start;
+  return jsonb_build_object(
+    'available', v_setting.enabled
+      and private.worker_lira_gate_open(v_setting.privacy_version)
+      and private.worker_lira_on_plan(p_organisation_id)
+      and private.company_lira_on(p_organisation_id), -- AP.3 re-review L-a
+    'notice_version', v_choice.notice_version,
+    'notice_read_at', v_choice.notice_read_at,
+    'switched_off', v_choice.switched_off,
+    'used_today', v_today,
+    'used_month', v_month,
+    'day_cap', 5,
+    'month_cap', 30
   );
 end;
 $$;

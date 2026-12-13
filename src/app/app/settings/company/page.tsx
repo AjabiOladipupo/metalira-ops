@@ -190,7 +190,17 @@ async function CompanySettings() {
           enabled={workerLira.enabled}
           dailyCap={workerLira.dailyCap}
           canSwitch={isOwner(session.active.access)}
-          waiting={workerLiraWaitingMessage(workerLiraGate())}
+          waiting={
+            [
+              // Slice AP.3 re-review L-a: worker Lira needs Lira on for the company.
+              !company.liraEnabled || company.modulesLocked.includes("lira")
+                ? "Needs Lira on for the company."
+                : null,
+              workerLiraWaitingMessage(workerLiraGate()),
+            ]
+              .filter(Boolean)
+              .join(" ") || null
+          }
           usage={workerLira.usage}
         />
       </Section>
