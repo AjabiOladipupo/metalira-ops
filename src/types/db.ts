@@ -519,14 +519,14 @@ isOneToOne: false
                   ]
                 },"company_closures": {
                   Row: {
-                    "cancelled_at": string | null,"cancelled_by": string | null,"closed_at": string,"closed_by": string,"closed_on": string,"deletion_due_on": string,"id": string,"organisation_id": string,"reason": string | null
+                    "cancelled_at": string | null,"cancelled_by": string | null,"closed_at": string,"closed_by": string | null,"closed_on": string,"deletion_due_on": string,"id": string,"organisation_id": string,"reason": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "cancelled_at"?: string | null,"cancelled_by"?: string | null,"closed_at"?: string,"closed_by": string,"closed_on": string,"deletion_due_on": string,"id"?: string,"organisation_id": string,"reason"?: string | null
+                    "cancelled_at"?: string | null,"cancelled_by"?: string | null,"closed_at"?: string,"closed_by"?: string | null,"closed_on": string,"deletion_due_on": string,"id"?: string,"organisation_id": string,"reason"?: string | null
                   }
                   Update: {
-                    "cancelled_at"?: string | null,"cancelled_by"?: string | null,"closed_at"?: string,"closed_by"?: string,"closed_on"?: string,"deletion_due_on"?: string,"id"?: string,"organisation_id"?: string,"reason"?: string | null
+                    "cancelled_at"?: string | null,"cancelled_by"?: string | null,"closed_at"?: string,"closed_by"?: string | null,"closed_on"?: string,"deletion_due_on"?: string,"id"?: string,"organisation_id"?: string,"reason"?: string | null
                   }
                   Relationships: [
                     {
@@ -1887,14 +1887,14 @@ isOneToOne: false
                   ]
                 },"membership_invites": {
                   Row: {
-                    "accepted_at": string | null,"accepted_by": string | null,"created_at": string,"created_by": string | null,"custom_role_id": string | null,"custom_role_packs": (Database["public"]['Enums']["membership_role"])[] | null,"email": string,"expires_at": string,"id": string,"organisation_id": string,"owner_change_id": string | null,"revoked_at": string | null,"revoked_by": string | null,"role": Database["public"]['Enums']["membership_role"],"sent_at": string,"token_hash": string
+                    "accepted_at": string | null,"accepted_by": string | null,"created_at": string,"created_by": string | null,"custom_role_id": string | null,"custom_role_packs": (Database["public"]['Enums']["membership_role"])[] | null,"email": string,"expires_at": string,"id": string,"organisation_id": string,"owner_change_id": string | null,"provisioned": boolean,"revoked_at": string | null,"revoked_by": string | null,"role": Database["public"]['Enums']["membership_role"],"sent_at": string,"token_hash": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "accepted_at"?: string | null,"accepted_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"custom_role_id"?: string | null,"custom_role_packs"?: (Database["public"]['Enums']["membership_role"])[] | null,"email": string,"expires_at"?: string,"id"?: string,"organisation_id": string,"owner_change_id"?: string | null,"revoked_at"?: string | null,"revoked_by"?: string | null,"role": Database["public"]['Enums']["membership_role"],"sent_at"?: string,"token_hash": string
+                    "accepted_at"?: string | null,"accepted_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"custom_role_id"?: string | null,"custom_role_packs"?: (Database["public"]['Enums']["membership_role"])[] | null,"email": string,"expires_at"?: string,"id"?: string,"organisation_id": string,"owner_change_id"?: string | null,"provisioned"?: boolean,"revoked_at"?: string | null,"revoked_by"?: string | null,"role": Database["public"]['Enums']["membership_role"],"sent_at"?: string,"token_hash": string
                   }
                   Update: {
-                    "accepted_at"?: string | null,"accepted_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"custom_role_id"?: string | null,"custom_role_packs"?: (Database["public"]['Enums']["membership_role"])[] | null,"email"?: string,"expires_at"?: string,"id"?: string,"organisation_id"?: string,"owner_change_id"?: string | null,"revoked_at"?: string | null,"revoked_by"?: string | null,"role"?: Database["public"]['Enums']["membership_role"],"sent_at"?: string,"token_hash"?: string
+                    "accepted_at"?: string | null,"accepted_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"custom_role_id"?: string | null,"custom_role_packs"?: (Database["public"]['Enums']["membership_role"])[] | null,"email"?: string,"expires_at"?: string,"id"?: string,"organisation_id"?: string,"owner_change_id"?: string | null,"provisioned"?: boolean,"revoked_at"?: string | null,"revoked_by"?: string | null,"role"?: Database["public"]['Enums']["membership_role"],"sent_at"?: string,"token_hash"?: string
                   }
                   Relationships: [
                     {
@@ -2055,14 +2055,14 @@ isOneToOne: false
                   ]
                 },"organisations": {
                   Row: {
-                    "address": string | null,"auto_email_receipts": boolean,"business_type": string,"company_code": string,"created_at": string,"created_by": string | null,"default_work_days": (number)[],"expected_workers": number | null,"head_office_state": string | null,"hourly_rate_divisor_days": number,"id": string,"industry": string | null,"invoice_email": string | null,"invoice_number_start": number,"itf_remit_day": number | null,"late_grace_minutes": number,"legal_name": string | null,"lira_enabled": boolean,"logo_path": string | null,"name": string,"nhf_remit_day": number | null,"no_show_after_minutes": number,"nsitf_remit_day": number | null,"pay_cycle_start_day": number,"pay_day": number,"paye_remit_day": number | null,"payment_terms_days": number,"payroll_enabled": boolean,"people_enabled": boolean,"phone": string | null,"plan": string,"rc_number": string | null,"setup_completed_at": string | null,"setup_step": number,"shifts_enabled": boolean,"standard_shift_minutes": number,"timezone": string,"tin": string | null,"trading_name": string | null,"updated_at": string,"vat_registered": boolean,"vat_registered_from": string | null,"work_days_per_week": number
+                    "address": string | null,"auto_email_receipts": boolean,"business_type": string,"company_code": string,"costs_enabled": boolean,"created_at": string,"created_by": string | null,"default_work_days": (number)[],"expected_workers": number | null,"head_office_state": string | null,"hourly_rate_divisor_days": number,"id": string,"industry": string | null,"invoice_email": string | null,"invoice_number_start": number,"itf_remit_day": number | null,"late_grace_minutes": number,"legal_name": string | null,"lira_enabled": boolean,"logo_path": string | null,"modules_locked": (string)[],"name": string,"nhf_remit_day": number | null,"no_show_after_minutes": number,"nsitf_remit_day": number | null,"pay_cycle_start_day": number,"pay_day": number,"paye_remit_day": number | null,"payment_terms_days": number,"payroll_enabled": boolean,"people_enabled": boolean,"phone": string | null,"plan": string,"projects_enabled": boolean,"rc_number": string | null,"revenue_enabled": boolean,"setup_completed_at": string | null,"setup_step": number,"shifts_enabled": boolean,"standard_shift_minutes": number,"stores_enabled": boolean,"timezone": string,"tin": string | null,"trading_name": string | null,"updated_at": string,"vat_registered": boolean,"vat_registered_from": string | null,"work_days_per_week": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "address"?: string | null,"auto_email_receipts"?: boolean,"business_type"?: string,"company_code": string,"created_at"?: string,"created_by"?: string | null,"default_work_days"?: (number)[],"expected_workers"?: number | null,"head_office_state"?: string | null,"hourly_rate_divisor_days"?: number,"id"?: string,"industry"?: string | null,"invoice_email"?: string | null,"invoice_number_start"?: number,"itf_remit_day"?: number | null,"late_grace_minutes"?: number,"legal_name"?: string | null,"lira_enabled"?: boolean,"logo_path"?: string | null,"name": string,"nhf_remit_day"?: number | null,"no_show_after_minutes"?: number,"nsitf_remit_day"?: number | null,"pay_cycle_start_day"?: number,"pay_day"?: number,"paye_remit_day"?: number | null,"payment_terms_days"?: number,"payroll_enabled"?: boolean,"people_enabled"?: boolean,"phone"?: string | null,"plan"?: string,"rc_number"?: string | null,"setup_completed_at"?: string | null,"setup_step"?: number,"shifts_enabled"?: boolean,"standard_shift_minutes"?: number,"timezone"?: string,"tin"?: string | null,"trading_name"?: string | null,"updated_at"?: string,"vat_registered"?: boolean,"vat_registered_from"?: string | null,"work_days_per_week"?: number
+                    "address"?: string | null,"auto_email_receipts"?: boolean,"business_type"?: string,"company_code": string,"costs_enabled"?: boolean,"created_at"?: string,"created_by"?: string | null,"default_work_days"?: (number)[],"expected_workers"?: number | null,"head_office_state"?: string | null,"hourly_rate_divisor_days"?: number,"id"?: string,"industry"?: string | null,"invoice_email"?: string | null,"invoice_number_start"?: number,"itf_remit_day"?: number | null,"late_grace_minutes"?: number,"legal_name"?: string | null,"lira_enabled"?: boolean,"logo_path"?: string | null,"modules_locked"?: (string)[],"name": string,"nhf_remit_day"?: number | null,"no_show_after_minutes"?: number,"nsitf_remit_day"?: number | null,"pay_cycle_start_day"?: number,"pay_day"?: number,"paye_remit_day"?: number | null,"payment_terms_days"?: number,"payroll_enabled"?: boolean,"people_enabled"?: boolean,"phone"?: string | null,"plan"?: string,"projects_enabled"?: boolean,"rc_number"?: string | null,"revenue_enabled"?: boolean,"setup_completed_at"?: string | null,"setup_step"?: number,"shifts_enabled"?: boolean,"standard_shift_minutes"?: number,"stores_enabled"?: boolean,"timezone"?: string,"tin"?: string | null,"trading_name"?: string | null,"updated_at"?: string,"vat_registered"?: boolean,"vat_registered_from"?: string | null,"work_days_per_week"?: number
                   }
                   Update: {
-                    "address"?: string | null,"auto_email_receipts"?: boolean,"business_type"?: string,"company_code"?: string,"created_at"?: string,"created_by"?: string | null,"default_work_days"?: (number)[],"expected_workers"?: number | null,"head_office_state"?: string | null,"hourly_rate_divisor_days"?: number,"id"?: string,"industry"?: string | null,"invoice_email"?: string | null,"invoice_number_start"?: number,"itf_remit_day"?: number | null,"late_grace_minutes"?: number,"legal_name"?: string | null,"lira_enabled"?: boolean,"logo_path"?: string | null,"name"?: string,"nhf_remit_day"?: number | null,"no_show_after_minutes"?: number,"nsitf_remit_day"?: number | null,"pay_cycle_start_day"?: number,"pay_day"?: number,"paye_remit_day"?: number | null,"payment_terms_days"?: number,"payroll_enabled"?: boolean,"people_enabled"?: boolean,"phone"?: string | null,"plan"?: string,"rc_number"?: string | null,"setup_completed_at"?: string | null,"setup_step"?: number,"shifts_enabled"?: boolean,"standard_shift_minutes"?: number,"timezone"?: string,"tin"?: string | null,"trading_name"?: string | null,"updated_at"?: string,"vat_registered"?: boolean,"vat_registered_from"?: string | null,"work_days_per_week"?: number
+                    "address"?: string | null,"auto_email_receipts"?: boolean,"business_type"?: string,"company_code"?: string,"costs_enabled"?: boolean,"created_at"?: string,"created_by"?: string | null,"default_work_days"?: (number)[],"expected_workers"?: number | null,"head_office_state"?: string | null,"hourly_rate_divisor_days"?: number,"id"?: string,"industry"?: string | null,"invoice_email"?: string | null,"invoice_number_start"?: number,"itf_remit_day"?: number | null,"late_grace_minutes"?: number,"legal_name"?: string | null,"lira_enabled"?: boolean,"logo_path"?: string | null,"modules_locked"?: (string)[],"name"?: string,"nhf_remit_day"?: number | null,"no_show_after_minutes"?: number,"nsitf_remit_day"?: number | null,"pay_cycle_start_day"?: number,"pay_day"?: number,"paye_remit_day"?: number | null,"payment_terms_days"?: number,"payroll_enabled"?: boolean,"people_enabled"?: boolean,"phone"?: string | null,"plan"?: string,"projects_enabled"?: boolean,"rc_number"?: string | null,"revenue_enabled"?: boolean,"setup_completed_at"?: string | null,"setup_step"?: number,"shifts_enabled"?: boolean,"standard_shift_minutes"?: number,"stores_enabled"?: boolean,"timezone"?: string,"tin"?: string | null,"trading_name"?: string | null,"updated_at"?: string,"vat_registered"?: boolean,"vat_registered_from"?: string | null,"work_days_per_week"?: number
                   }
                   Relationships: [
                     
@@ -6412,6 +6412,9 @@ isOneToOne: false
               "closure_id": string,"deletion_due_on": string,"organisation_id": string
             }[]
                            },
+"company_hold_of":
+{ Args: { "p_organisation_id": string }; Returns: string
+                           },
 "company_storage_cleared":
 { Args: { "p_organisation_id": string }; Returns: undefined
                            },
@@ -6928,6 +6931,9 @@ isOneToOne: false
 "my_clock_context":
 { Args: { "p_organisation_id": string }; Returns: Json
                            },
+"my_company_hold":
+{ Args: { "p_organisation_id": string }; Returns: string
+                           },
 "my_crew_context":
 { Args: { "p_organisation_id": string }; Returns: Json
                            },
@@ -6944,6 +6950,9 @@ isOneToOne: false
 { Args: { "p_organisation_id": string }; Returns: {
               "has_line_manager": boolean,"name": string
             }[]
+                           },
+"my_login_blocked":
+{ Args: Record<PropertyKey, never>; Returns: boolean
                            },
 "my_manager_clock_links":
 { Args: Record<PropertyKey, never>; Returns: Json
@@ -7193,14 +7202,36 @@ isOneToOne: false
 "platform_admin_add":
 { Args: { "p_email": string,"p_role": string }; Returns: Json
                            },
+"platform_admin_add_label":
+{ Args: { "p_kind": string,"p_organisation_id": string,"p_text"?: string }; Returns: string
+                           },
+"platform_admin_add_note":
+{ Args: { "p_body": string,"p_organisation_id": string }; Returns: number
+                           },
+"platform_admin_ban":
+{ Args: { "p_organisation_id": string,"p_reason": string }; Returns: Json
+                           },
+"platform_admin_ban_requests_list":
+{ Args: { "p_organisation_id"?: string }; Returns: {
+              "can_confirm": boolean,"expires_at": string,"id": string,"mine": boolean,"organisation_id": string,"organisation_name": string,"reason": string,"requested_at": string,"requested_by_email": string
+            }[]
+                           },
 "platform_admin_cancel":
 { Args: { "p_request_id": string }; Returns: undefined
                            },
 "platform_admin_change_role":
 { Args: { "p_role": string,"p_user_id": string }; Returns: Json
                            },
+"platform_admin_company_flags":
+{ Args: { "p_ids": (string)[] }; Returns: {
+              "hold": string,"labels": (string)[],"organisation_id": string
+            }[]
+                           },
 "platform_admin_confirm":
 { Args: { "p_request_id": string }; Returns: Json
+                           },
+"platform_admin_credit_invoice":
+{ Args: { "p_invoice_number": string,"p_organisation_id": string,"p_reason": string }; Returns: Json
                            },
 "platform_admin_customer":
 { Args: { "p_organisation_id": string }; Returns: Json
@@ -7209,6 +7240,9 @@ isOneToOne: false
 { Args: { "p_after_id"?: string,"p_after_name"?: string,"p_at_risk"?: boolean,"p_business_type"?: string,"p_limit"?: number,"p_plan"?: string,"p_search"?: string,"p_status"?: string }; Returns: {
               "active_workers": number,"business_type": string,"chosen_plan_code": string,"clock_ins_7": number,"clock_ins_prev_28": number,"closing": boolean,"created_at": string,"cycle": string,"invoices_posted_30": number,"is_mine": boolean,"last_clock_in_at": string,"last_sign_in_at": string,"manager_actions_7": number,"manager_actions_prev_28": number,"managers": number,"managers_active_7": number,"managers_signed_in_30": number,"managers_signed_in_7": number,"name": string,"organisation_id": string,"owners": number,"payroll_runs_30": number,"period_end": string,"plan_code": string,"status": string,"today": string,"trial_ends_on": string
             }[]
+                           },
+"platform_admin_extend_trial":
+{ Args: { "p_days": number,"p_organisation_id": string,"p_reason": string }; Returns: string
                            },
 "platform_admin_invite_accept":
 { Args: { "p_token_hash": string }; Returns: string
@@ -7234,6 +7268,9 @@ isOneToOne: false
               "created_at": string,"email": string,"expires_at": string,"id": string,"invited_by_email": string,"issue_due": boolean,"issued_at": string,"live": boolean,"role": string,"sends": number
             }[]
                            },
+"platform_admin_lift_hold":
+{ Args: { "p_organisation_id": string,"p_reason": string }; Returns: Json
+                           },
 "platform_admin_log_factor_reset":
 { Args: { "p_factors": number,"p_reason": string,"p_user": string }; Returns: undefined
                            },
@@ -7257,20 +7294,57 @@ isOneToOne: false
 "platform_admin_overview":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
+"platform_admin_owner_invite_resend":
+{ Args: { "p_organisation_id": string }; Returns: Json
+                           },
+"platform_admin_payments_to_review":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "amount_kobo": string,"currency": string,"id": string,"invoice_number": string,"organisation_id": string,"organisation_name": string,"outcome": string,"provider_env": string,"recorded_at": string,"transaction_reference": string
+            }[]
+                           },
+"platform_admin_provision_company":
+{ Args: { "p_business_type": string,"p_committed_workers"?: number,"p_cycle"?: string,"p_modules"?: (string)[],"p_name": string,"p_owner_email": string,"p_owner_name": string,"p_plan_code"?: string,"p_test"?: boolean,"p_trial_days"?: number }; Returns: Json
+                           },
 "platform_admin_record_sign_in":
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
 "platform_admin_remove":
 { Args: { "p_user_id": string }; Returns: Json
                            },
+"platform_admin_remove_label":
+{ Args: { "p_label_id": string,"p_organisation_id": string }; Returns: undefined
+                           },
 "platform_admin_requests_list":
 { Args: Record<PropertyKey, never>; Returns: {
               "can_confirm": boolean,"expires_at": string,"id": string,"kind": string,"mine": boolean,"requested_at": string,"requested_by_email": string,"role": string,"role_now": string,"target_email": string,"target_user_id": string
             }[]
                            },
+"platform_admin_review_payment":
+{ Args: { "p_note": string,"p_unapplied_payment_id": string }; Returns: undefined
+                           },
+"platform_admin_set_discount":
+{ Args: { "p_bps": number,"p_organisation_id": string,"p_reason": string }; Returns: number
+                           },
+"platform_admin_set_module":
+{ Args: { "p_enabled": boolean,"p_module": string,"p_organisation_id": string,"p_reason": string }; Returns: Json
+                           },
+"platform_admin_set_plan":
+{ Args: { "p_committed_workers": number,"p_cycle": string,"p_organisation_id": string,"p_plan_code": string,"p_reason": string }; Returns: Json
+                           },
+"platform_admin_suspend":
+{ Args: { "p_organisation_id": string,"p_reason": string }; Returns: Json
+                           },
 "platform_admins_list":
 { Args: Record<PropertyKey, never>; Returns: {
               "added_at": string,"added_by_email": string,"email": string,"full_name": string,"is_me": boolean,"role": string,"user_id": string
+            }[]
+                           },
+"platform_login_blocked":
+{ Args: { "p_user_id": string }; Returns: boolean
+                           },
+"platform_owner_invite_issue":
+{ Args: { "p_invite_id": string,"p_token_hash": string }; Returns: {
+              "email": string,"expires_at": string,"organisation_name": string
             }[]
                            },
 "post_credit_note":

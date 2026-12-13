@@ -120,11 +120,22 @@ export function accessFromRole(
     /** The role's Lira switch (CR.5); not read means off (fail closed). */
     liraEnabled?: boolean;
   },
+  /**
+   * Slice AP.3: the areas the whole company has switched off (Projects, Revenue, Costs, Stores,
+   * set by Metalira support). They are hidden whatever the role, as the database hides them.
+   */
+  companyOff: readonly AppArea[] = [],
 ): Access {
   const customRole = kind === "custom" && custom ? custom.role : null;
   const packs = new Set<Role>(kind === "custom" ? (custom?.packs ?? []) : packsForKind(kind));
-  const areas =
+  const roleAreas =
     kind === "custom" ? new Set<AppArea>((custom?.areas ?? []).filter(isAppArea)) : null;
+  const areas =
+    companyOff.length === 0
+      ? roleAreas
+      : new Set<AppArea>(
+          (roleAreas ? [...roleAreas] : APP_AREAS).filter((a) => !companyOff.includes(a)),
+        );
   const lira = kind === "custom" ? custom?.liraEnabled === true : true;
   return { kind, packs, customRole, areas, lira, label: customRole?.name ?? ROLE_LABELS[kind] };
 }
