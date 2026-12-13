@@ -766,10 +766,10 @@ Contact Metalira support for more." (`private.feature_kill_guard`), and in the a
 |---|---|---|
 | `lira` | `lira_usage` insert (manager and supervisor questions, before the model is called), `lira_cards` issue and confirm | No question, no card. |
 | `worker_lira` | the same, audience `worker` | No worker question or card. |
-| `client_emails` | a pending `invoice_sends` row (every invoice, credit note, receipt and reminder email is claimed this way first); `reminder_candidates` skips the company | No email to clients. Invoices still post; receipts are retried by the daily job once resumed. |
+| `client_emails` | a pending `invoice_sends` row (every invoice, credit note, receipt and reminder email is claimed this way first); `reminder_candidates` skips the company; `contract_welcome_allowed` returns no contacts (review M1) | No email to clients. Invoices still post. Receipts made while paused are recorded as not emailed (`off`) and never go later; one can be sent again by hand once resumed (review L1). |
 | `payment_reminders` | a pending `invoice_sends` row of kind `reminder`; `reminder_candidates` skips the company | No automatic reminder; other client emails go. |
 | `imports` | `import_batches` insert and its commit | No new employee file and no commit; people can still be added one by one. |
-| `self_onboarding` | `onboarding_invites` insert and its submission | No new self-onboarding invite and no submission. |
+| `self_onboarding` | `onboarding_invites` insert, its submission and a resend (a new `token_hash`, review L2) | No new self-onboarding invite, no resend and no submission. |
 
 Never on the list: payroll (final pay, reversals and every run), bank files, and a company's own data export
 (a customer's right). `private.my_paused_features(org)` gives a member their own company's paused features.
@@ -801,8 +801,8 @@ shared `csvCell`, so one starting with `=`, `+`, `-`, `@`, tab or carriage retur
    every company (platform log only).
 6. The six features above, each at a single existing choke point; payroll, bank files and a company's own
    export are never paused.
-7. Paused client emails are not queued: receipts are retried by the daily job once resumed; reminders follow
-   their usual schedule.
+7. Paused client emails are not queued: receipts made while paused are recorded as not emailed (review L1);
+   reminders follow their usual schedule once resumed.
 8. Maintenance is app level only: the database doesn't refuse writes while it is on; jobs keep running.
 9. The proxy reads the switch with the secret key (no database function is callable signed out, 9.0 review L7),
    at most every 30 seconds per server instance, and **fails open** (a failed or slow read, 1.5 seconds,
@@ -827,4 +827,51 @@ route, summaries, the CSV's columns and formula guard, features, MLFK1's sentenc
 paths, cache, fail-open and timeout), `tests/e2e/admin-platform.spec.ts` (an announcement seen and dismissed by
 a manager, the maintenance page shown to a manager while /admin works, the export downloaded; the system page at
 390px; not run locally). Updated: AP.1's refusal test (MLPX codes), the registry, the area-free admin actions.
+
+## Review fixes (AP.4)
+
+Security review of PR #219: no High, one Medium, seven Lows. Each fix is in the same migration
+(`20261213130000_admin_platform.sql`, section 9, not yet in production) and tested
+(`tests/rls/admin-platform.test.ts` "review fixes (AP.4)", `tests/unit/admin/platform.test.ts`,
+`tests/e2e/admin-platform.spec.ts`).
+
+- **M1, the contract welcome email went out while client emails were paused.** `contract_welcome_allowed`
+  (restated) returns no contacts while `client_emails` is paused or the company is suspended or banned;
+  `sendContractWelcome` also checks (`featurePaused`, `src/server/billing/feature-pause.ts`). Every email
+  addressed to a client or a client contact, and its gate:
+
+  | Email | Where it is sent | Gate |
+  |---|---|---|
+  | Invoice | `src/server/business/invoicing/invoice-sends.ts` | `claim_billing_email` writes a pending `invoice_sends` row (MLFK1, held: MLSU1) |
+  | Credit note | `src/server/business/collections/credit-note-documents.tsx` | the same claim |
+  | Receipt (on payment and the daily retry) | `src/server/business/collections/receipts.ts` | `claim_receipt_email`'s pending row; the retry records `off` while paused or held |
+  | Payment reminder | `src/server/business/collections/reminders.ts` | `reminder_candidates` skips the company; `claim_reminder_email`'s pending row |
+  | Contract welcome | `src/server/business/activation.ts` → `src/server/email/contract-welcome.ts` | `contract_welcome_allowed` returns no contacts; `sendContractWelcome` checks the pause and the hold |
+
+  No other `sendEmail` call is addressed to a client (the rest go to the company's own managers, workers,
+  owners or Metalira's admins). The phase review accept link and the quote accept link are shown to the
+  manager, never emailed to the client by the app.
+- **L1.** A receipt made while client emails are paused is recorded as not emailed (`off`), as while read-only
+  (`record_receipt_off_read_only` restated; the daily retry checks `feature_paused_for` with the secret key), so it
+  never goes late, and the 14-day retry window can't drop it silently. Said on the switch (Features card and
+  System page) and above.
+- **L2.** A self-onboarding resend makes a new link (`token_hash`): a trigger refuses it while
+  `self_onboarding` is paused (MLFK1). Opening and cancelling still go.
+- **L3.** The maintenance test scope needs `METALIRA_MAINTENANCE_TEST=1`, `CI=true` and no `VERCEL`, and logs
+  once when it is on (`maintenanceTestScope`). The e2e maintenance check runs on CI only.
+- **L4.** The export refuses a request whose `Sec-Fetch-Site` is present and not `same-origin` (403,
+  `exportFetchAllowed`), so another site can't start one in an admin's browser.
+- **L5.** The feature form names its scope: `company` needs the company's id; `all` (every company) carries none and
+  comes only from the System page's form.
+- **L6.** While maintenance is on, anything but a GET or HEAD under the covered paths (a Server Function's POST
+  included) gets a plain 503 from the proxy before it reaches the app; the e2e check posts a Server Function
+  call under `/app` and finds a 503 and no new audit row. Paths deliberately left up during maintenance (outside
+  `isMaintenancePath`): `/admin/*` (the portal, to switch it off), `/api/cron/*` (the daily jobs),
+  `/api/billing/provider/webhook` (subscription payments, rule 7), every other `/api/*` route, `/auth/*` (email
+  link and sign-out handlers), `/legal/*`, `/updating` itself, the marketing pages (`/`, `/for/*`), the signed-out
+  client links (`/phase-review/accept/*`), robots, sitemap and icons. A worker app request is covered (`/m`).
+- **L7.** MLFK1 shows the database's sentence everywhere a paused feature can refuse: invoice posting and
+  sending (`fromInvoiceDbError`'s plain codes), the credit note and receipt sends (`MutationError` with the
+  sentence), the manager's, supervisor's and worker's Lira questions ("off" with the sentence, never "try again
+  later") and Lira's cards ("off").
 

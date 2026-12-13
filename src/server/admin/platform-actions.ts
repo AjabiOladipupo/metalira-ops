@@ -84,16 +84,17 @@ export async function setFeatureAction(
   const parsed = featureSchema.safeParse(formFields(formData));
   if (!parsed.success) return firstIssue(parsed.error);
   const d = parsed.data;
+  const organisationId = d.scope === "company" ? d.organisationId : null;
   const supabase = await createServerSupabase();
   const { error } = await supabase.rpc("platform_admin_set_feature", {
-    p_organisation_id: d.organisationId as unknown as string,
+    p_organisation_id: organisationId as unknown as string,
     p_feature: d.feature,
     p_killed: d.paused,
     p_reason: d.reason,
   });
   if (error) return { ok: false, message: companyActionMessage(error) };
   revalidatePath(
-    d.organisationId ? `${ADMIN_PATHS.customers}/${d.organisationId}` : ADMIN_PATHS.system,
+    organisationId ? `${ADMIN_PATHS.customers}/${organisationId}` : ADMIN_PATHS.system,
   );
   return { ok: true, message: d.paused ? "Feature paused." : "Feature resumed." };
 }

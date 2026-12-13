@@ -10,7 +10,7 @@ import { createAdminSupabase } from "@/server/supabase/admin";
  *
  * The end-to-end build sets METALIRA_MAINTENANCE_TEST=1 (playwright.config.ts): the page then
  * covers only a browser carrying the test cookie, with no cache, so one spec can turn it on while
- * the others run. Ignored on Vercel.
+ * the others run. Only on CI (CI=true) and never on Vercel (review L3); logged once when active.
  */
 
 function loader(): (() => Promise<unknown>) | null {
@@ -28,12 +28,20 @@ function loader(): (() => Promise<unknown>) | null {
   };
 }
 
-function testScope(): boolean {
-  return process.env.METALIRA_MAINTENANCE_TEST === "1" && !process.env.VERCEL;
+let testScopeLogged = false;
+
+/** The e2e scope: METALIRA_MAINTENANCE_TEST=1 on CI only, never on Vercel. */
+export function maintenanceTestScope(env: NodeJS.ProcessEnv = process.env): boolean {
+  const on = env.METALIRA_MAINTENANCE_TEST === "1" && env.CI === "true" && !env.VERCEL;
+  if (on && !testScopeLogged) {
+    testScopeLogged = true;
+    console.warn("maintenance.test_scope_on:", "only browsers with the test cookie see the page");
+  }
+  return on;
 }
 
 export function currentMaintenance(): Promise<MaintenanceState> {
-  return readMaintenance(loader(), Date.now(), testScope() ? 0 : undefined);
+  return readMaintenance(loader(), Date.now(), maintenanceTestScope() ? 0 : undefined);
 }
 
 /**
@@ -41,7 +49,7 @@ export function currentMaintenance(): Promise<MaintenanceState> {
  */
 export async function maintenanceFor(cookie: string | undefined): Promise<MaintenanceState> {
   const state = await currentMaintenance();
-  if (state.active && testScope() && cookie !== "1") {
+  if (state.active && maintenanceTestScope() && cookie !== "1") {
     return { active: false, message: null, endsAt: null };
   }
   return state;

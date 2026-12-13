@@ -25,6 +25,7 @@ import {
   customerCsvFileName,
   customerCsvRow,
   customerCsvStart,
+  exportFetchAllowed,
 } from "@/server/admin/customers-csv";
 import {
   announcementSchema,
@@ -35,6 +36,8 @@ import {
 } from "@/server/admin/platform-schemas";
 import { subscriptionRefusal, SUBSCRIPTION_REFUSAL_CODES } from "@/server/identity/mutate";
 import { jobSummary } from "@/server/ops/cron-runs";
+import { maintenanceTestScope } from "@/server/ops/maintenance";
+import { fromInvoiceDbError } from "@/server/business/invoicing/invoices";
 
 vi.mock("server-only", () => ({}));
 
@@ -186,6 +189,19 @@ describe("customer list CSV", () => {
     expect(csvLineOf(customerCsvRow(row({ name: "=cmd|' /C calc'!A0" })))).toMatch(/^"?'=cmd/);
   });
 
+  it("is refused from another site (review L4)", () => {
+    expect(exportFetchAllowed("same-origin")).toBe(true);
+    expect(exportFetchAllowed(null)).toBe(true);
+    for (const site of ["cross-site", "same-site", "none"]) {
+      expect(exportFetchAllowed(site), site).toBe(false);
+    }
+    const route = readFileSync(
+      join(process.cwd(), "src", "app", "admin", "(portal)", "customers", "export", "route.ts"),
+      "utf8",
+    );
+    expect(route).toContain('exportFetchAllowed(request.headers.get("sec-fetch-site"))');
+  });
+
   it("starts with a byte order mark and the header; is named by day", () => {
     expect(customerCsvStart().startsWith("﻿Company,Business type,")).toBe(true);
     expect(customerCsvFileName("2026-12-13")).toBe("metalira-customers-2026-12-13.csv");
@@ -212,18 +228,48 @@ describe("feature off-switches", () => {
     expect(subscriptionRefusal({ cause: { code: "MLFK1", message } })).toBe(message);
   });
 
-  it("the form takes a company or every company", () => {
-    expect(
-      featureSchema.parse({
-        organisationId: "",
-        feature: "imports",
-        paused: "true",
-        reason: "Abuse",
-      }),
-    ).toMatchObject({ organisationId: null, paused: true });
-    expect(
-      featureSchema.safeParse({ feature: "payroll", paused: "true", reason: "Abuse" }).success,
-    ).toBe(false);
+  it("the form names its scope: a company needs its id, every company has none (review L5)", () => {
+    const ORG = "6f1c1c1e-4f2a-4d55-9d8e-0b9f2b1c0a11";
+    const base = { feature: "imports", paused: "true", reason: "Abuse" };
+    expect(featureSchema.parse({ ...base, scope: "company", organisationId: ORG })).toMatchObject({
+      scope: "company",
+      organisationId: ORG,
+      paused: true,
+    });
+    expect(featureSchema.parse({ ...base, scope: "all" })).toMatchObject({ scope: "all" });
+    expect(featureSchema.parse({ ...base, scope: "all", organisationId: "" }).scope).toBe("all");
+    // A company form without its id, every company with an id, or no scope: refused.
+    expect(featureSchema.safeParse({ ...base, scope: "company" }).success).toBe(false);
+    expect(featureSchema.safeParse({ ...base, scope: "company", organisationId: "" }).success).toBe(
+      false,
+    );
+    expect(featureSchema.safeParse({ ...base, scope: "all", organisationId: ORG }).success).toBe(
+      false,
+    );
+    expect(featureSchema.safeParse({ ...base, organisationId: ORG }).success).toBe(false);
+    expect(featureSchema.safeParse({ ...base, scope: "all", feature: "payroll" }).success).toBe(
+      false,
+    );
+  });
+
+  it("MLFK1 reads as the database's sentence on invoices, credit notes and Lira (review L7)", () => {
+    const message =
+      "Emails to clients are paused by Metalira support. Contact Metalira support for more.";
+    expect(() => fromInvoiceDbError({ code: "MLFK1", message })).toThrow(message);
+    const sources = [
+      "src/server/business/collections/credit-note-documents.tsx",
+      "src/server/business/collections/receipts.ts",
+      "src/server/lira/usage.ts",
+      "src/server/supabase/lira-cards.ts",
+    ];
+    for (const f of sources) {
+      expect(readFileSync(join(process.cwd(), f), "utf8"), f).toContain('"MLFK1"');
+    }
+    for (const f of ["src/server/lira/specs.ts", "src/server/lira/supervisor/specs.ts"]) {
+      expect(readFileSync(join(process.cwd(), f), "utf8"), f).toContain(
+        "message: begin.message ?? LIRA_COPY.off",
+      );
+    }
   });
 });
 
@@ -294,6 +340,28 @@ describe("maintenance switch", () => {
       expect(isMaintenancePath(p), p).toBe(false);
     }
     expect(MAINTENANCE_PATH.startsWith("/m")).toBe(false);
+  });
+
+  it("the test scope needs the flag, CI and no Vercel (review L3)", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const env = (e: Record<string, string>) => e as unknown as NodeJS.ProcessEnv;
+    expect(maintenanceTestScope(env({ METALIRA_MAINTENANCE_TEST: "1" }))).toBe(false);
+    expect(maintenanceTestScope(env({ METALIRA_MAINTENANCE_TEST: "1", CI: "1" }))).toBe(false);
+    expect(
+      maintenanceTestScope(env({ METALIRA_MAINTENANCE_TEST: "1", CI: "true", VERCEL: "1" })),
+    ).toBe(false);
+    expect(maintenanceTestScope(env({ CI: "true" }))).toBe(false);
+    expect(maintenanceTestScope(env({ METALIRA_MAINTENANCE_TEST: "1", CI: "true" }))).toBe(true);
+    expect(maintenanceTestScope(env({ METALIRA_MAINTENANCE_TEST: "1", CI: "true" }))).toBe(true);
+    // Logged once.
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+
+  it("a Server Function's POST gets a plain 503 while the page is on (review L6)", () => {
+    const proxy = readFileSync(join(process.cwd(), "src", "proxy.ts"), "utf8");
+    expect(proxy).toContain('request.method !== "GET" && request.method !== "HEAD"');
+    expect(proxy).toContain("status: 503");
   });
 
   it("reads the function's row; anything odd is off", () => {

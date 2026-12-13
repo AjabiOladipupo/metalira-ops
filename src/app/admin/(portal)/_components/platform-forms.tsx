@@ -137,6 +137,7 @@ export function FeatureSwitch({
       }
       testId={`admin-feature-${feature}`}
     >
+      <input type="hidden" name="scope" value={organisationId ? "company" : "all"} />
       <input type="hidden" name="feature" value={feature} />
       <input type="hidden" name="paused" value={paused ? "false" : "true"} />
       <ReasonField />

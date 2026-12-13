@@ -77,3 +77,14 @@ export function customerCsvStart(): string {
 export function customerCsvFileName(today: string): string {
   return `metalira-customers-${today}.csv`;
 }
+
+/**
+ * Review L4: the export is a GET, so a cross-site page could start one in an admin's browser
+ * (spending the hourly limit, the file landing in their downloads). A browser says where the
+ * request came from in Sec-Fetch-Site: anything but our own pages is refused. A request without
+ * the header (older browsers, scripts holding the admin's session) goes on; the database still
+ * checks the admin.
+ */
+export function exportFetchAllowed(secFetchSite: string | null): boolean {
+  return secFetchSite === null || secFetchSite === "same-origin";
+}

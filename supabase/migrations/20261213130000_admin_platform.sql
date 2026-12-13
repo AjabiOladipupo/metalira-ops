@@ -1224,3 +1224,153 @@ grant execute on function public.platform_admin_set_maintenance(boolean, text, t
 grant execute on function public.platform_admin_maintenance_history() to authenticated;
 grant execute on function public.platform_admin_customers_export_begin(jsonb) to authenticated;
 grant execute on function public.platform_admin_system_health() to authenticated;
+
+-- ---------------------------------------------------------------------------------------------
+-- 9. Review fixes (AP.4; docs/ADMIN_PORTAL.md "Review fixes (AP.4)")
+-- ---------------------------------------------------------------------------------------------
+
+-- Review M1: the contract welcome email goes to the client's contacts, so a company with client
+-- emails paused, or suspended or banned, gets no contacts to welcome.
+-- Restated from 20261119150000_posts_roster_requirements.sql; the only change is marked.
+create or replace function private.contract_welcome_allowed(
+  p_organisation_id uuid,
+  p_contract_id uuid,
+  p_contact_ids uuid[]
+)
+returns setof uuid
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_sent integer;
+  v_left integer;
+begin
+  if p_organisation_id is null
+    or not private.has_role(p_organisation_id, array['owner', 'admin', 'ops_manager']) then
+    return;
+  end if;
+  -- AP.4 review M1: paused by Metalira support, or the company held.
+  if private.feature_killed(p_organisation_id, 'client_emails')
+    or private.company_hold(p_organisation_id) is not null then
+    return;
+  end if;
+  select coalesce(sum(
+    case when (a.after ->> 'recipients') ~ '^[0-9]{1,4}$' then (a.after ->> 'recipients')::integer else 0 end
+  ), 0)
+  into v_sent
+  from public.audit_log a
+  where a.organisation_id = p_organisation_id
+    and a.action = 'contract.welcome_sent'
+    and a.at > now() - interval '24 hours';
+  v_left := greatest(20 - v_sent, 0);
+  if v_left = 0 then
+    return;
+  end if;
+  return query
+  select k.id
+  from public.client_contacts k
+  join public.contracts c on c.client_id = k.client_id and c.organisation_id = k.organisation_id
+  where c.id = p_contract_id
+    and k.organisation_id = p_organisation_id
+    and k.status = 'active'
+    and k.id = any (coalesce(p_contact_ids, '{}'))
+    and not exists (
+      select 1 from public.audit_log a
+      where a.organisation_id = p_organisation_id
+        and a.action = 'contract.welcome_sent'
+        and a.at > now() - interval '24 hours'
+        and (a.after -> 'contact_ids') ? k.id::text
+    )
+  order by array_position(p_contact_ids, k.id)
+  limit v_left;
+end;
+$$;
+
+-- Review L1: a receipt made while client emails are paused is recorded as not emailed ('off'),
+-- as while read-only, so the daily job never sends it late (and never retries it for 14 days).
+-- Restated from 20261213120000_admin_customer_actions.sql; the only change is marked.
+create or replace function private.record_receipt_off_read_only(p_organisation_id uuid, p_receipt_id uuid)
+returns boolean
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_client uuid;
+  v_invoice uuid;
+begin
+  if private.subscription_status_of(p_organisation_id) is distinct from 'read_only'
+    and private.company_hold(p_organisation_id) is null -- AP.3 (review H1: any hold)
+    -- AP.4 review L1: client emails paused by Metalira support record the receipt as not emailed.
+    and not private.feature_killed(p_organisation_id, 'client_emails')
+  then
+    return false;
+  end if;
+  -- Re-review L-C: the same lock every receipt send takes, so two runs record it once.
+  perform pg_advisory_xact_lock(hashtextextended('receipt_send:' || p_receipt_id::text, 0));
+  select r.client_id into v_client
+  from public.receipts r
+  where r.organisation_id = p_organisation_id and r.id = p_receipt_id;
+  if v_client is null or exists (
+    select 1 from public.receipt_cancellations c
+    where c.organisation_id = p_organisation_id and c.receipt_id = p_receipt_id
+  ) then
+    return false;
+  end if;
+  select rl.invoice_id into v_invoice
+  from public.receipt_lines rl
+  where rl.organisation_id = p_organisation_id and rl.receipt_id = p_receipt_id
+  order by rl.position
+  limit 1;
+  if v_invoice is null or exists (
+    select 1 from public.invoice_sends s
+    where s.organisation_id = p_organisation_id and s.receipt_id = p_receipt_id
+      and s.status in ('sent', 'not_configured', 'off', 'pending')
+  ) then
+    return false;
+  end if;
+  perform set_config('metalira.receipt_send', p_receipt_id::text, true);
+  insert into public.invoice_sends (
+    organisation_id, invoice_id, client_id, kind, contact_ids, cc_invoice_email, recipients,
+    status, sent_by
+  ) values (
+    p_organisation_id, v_invoice, v_client, 'receipt', '{}'::uuid[], false, 0, 'off', null
+  );
+  perform set_config('metalira.receipt_send', '', true);
+  return true;
+end;
+$$;
+
+
+-- Review L2: resending a self-onboarding invite makes a new link (token_hash): refused while
+-- self-onboarding is paused.
+create trigger onboarding_invites_feature_kill_resend before update of token_hash on public.onboarding_invites
+  for each row
+  when (old.token_hash is distinct from new.token_hash)
+  execute function private.feature_kill_guard('self_onboarding');
+
+-- The server's own check (secret key only) for the paused actions the database can't see from the
+-- outside (the contract welcome after activation, the receipts job).
+create function private.feature_paused_for(p_organisation_id uuid, p_feature text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select p_organisation_id is not null and private.feature_killed(p_organisation_id, p_feature)
+$$;
+
+revoke all on function private.feature_paused_for(uuid, text) from public, anon, authenticated;
+grant execute on function private.feature_paused_for(uuid, text) to service_role;
+
+create function public.feature_paused_for(p_organisation_id uuid, p_feature text)
+returns boolean
+language sql stable security invoker set search_path = ''
+as $$ select private.feature_paused_for(p_organisation_id, p_feature) $$;
+
+revoke all on function public.feature_paused_for(uuid, text) from public, anon, authenticated;
+grant execute on function public.feature_paused_for(uuid, text) to service_role;

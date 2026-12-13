@@ -80,17 +80,28 @@ export const announcementSchema = z
 
 export const announcementIdSchema = z.object({ announcementId: z.uuid() });
 
-export const featureSchema = z.object({
-  /** Empty: every company. */
-  organisationId: z
-    .string()
-    .optional()
-    .transform((v) => (v ? v : null))
-    .pipe(z.uuid("No such company").nullable()),
+const featureFields = {
   feature: z.enum(PLATFORM_FEATURES, { message: "Choose a feature" }),
   paused: z.enum(["true", "false"]).transform((v) => v === "true"),
   reason: adminReasonSchema,
-});
+};
+
+/**
+ * Review L5: the scope is explicit. "company" needs the company; "all" (every company) comes only
+ * from the System page's form and never carries a company.
+ */
+export const featureSchema = z.discriminatedUnion("scope", [
+  z.object({
+    scope: z.literal("company"),
+    organisationId: z.uuid("No such company"),
+    ...featureFields,
+  }),
+  z.object({
+    scope: z.literal("all"),
+    organisationId: z.literal("", { message: "Every company has no company" }).optional(),
+    ...featureFields,
+  }),
+]);
 
 export const maintenanceSchema = z.discriminatedUnion("active", [
   z.object({

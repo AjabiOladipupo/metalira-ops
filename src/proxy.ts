@@ -22,6 +22,18 @@ export async function proxy(request: NextRequest) {
   if (isMaintenancePath(pathname)) {
     const maintenance = await maintenanceFor(request.cookies.get(MAINTENANCE_TEST_COOKIE)?.value);
     if (maintenance.active) {
+      // Review L6: anything but a page read (a Server Function's POST included) answers a plain
+      // 503 before it reaches the app, so nothing changes while the page is on.
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        return new NextResponse("We're updating Metalira Ops. Try again shortly.", {
+          status: 503,
+          headers: {
+            "Retry-After": "300",
+            "Cache-Control": "no-store",
+            "Content-Type": "text/plain; charset=utf-8",
+          },
+        });
+      }
       return NextResponse.rewrite(new URL(MAINTENANCE_PATH, request.url), {
         status: 503,
         headers: { "Retry-After": "300", "Cache-Control": "no-store" },

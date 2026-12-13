@@ -7,6 +7,7 @@ import {
   customerCsvFileName,
   customerCsvRow,
   customerCsvStart,
+  exportFetchAllowed,
 } from "@/server/admin/customers-csv";
 import { loadAdminState } from "@/server/admin/session";
 
@@ -31,6 +32,10 @@ function plain(status: number, message: string): Response {
 }
 
 export async function GET(request: Request): Promise<Response> {
+  // Review L4: only from the portal's own pages.
+  if (!exportFetchAllowed(request.headers.get("sec-fetch-site"))) {
+    return plain(403, "Export the list from the customers page.");
+  }
   const state = await loadAdminState();
   if (state.kind !== "admin" || !adminCan(state.session.role, "read")) {
     return new Response(null, { status: 404 });

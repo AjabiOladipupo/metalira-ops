@@ -56,6 +56,20 @@ async function maintenanceOff(userId: string): Promise<void> {
   }
 }
 
+/** The company's audit rows, to show a refused request changed nothing. */
+async function auditCount(orgId: string): Promise<number> {
+  const db = await pgClient();
+  try {
+    const { rows } = await db.query<{ c: number }>(
+      "select count(*)::int as c from public.audit_log where organisation_id = $1",
+      [orgId],
+    );
+    return rows[0]!.c;
+  } finally {
+    await db.end();
+  }
+}
+
 async function signInWithNewCode(page: Page, email: string, password: string): Promise<void> {
   await page.goto("/admin/sign-in");
   await page.getByRole("textbox", { name: "Email" }).fill(email);
@@ -112,50 +126,67 @@ test("announcements, the maintenance page and the customer export", async ({
     await expect(managerPage.getByTestId("announcement").filter({ hasText: title })).toHaveCount(0);
 
     // The maintenance page: the manager's browser (with the test cookie) sees it; /admin works.
+    // Only on CI: the test scope needs CI=true (review L3), and without it the switch is global.
     const host = new URL(baseURL!).hostname;
-    for (const context of [managerContext, page.context()]) {
-      await context.addCookies([{ name: MAINTENANCE_COOKIE, value: "1", domain: host, path: "/" }]);
-    }
-    try {
-      await page.goto("/admin/system");
-      const on = page.getByTestId("admin-maintenance-on");
-      await on.getByRole("textbox", { name: "Message" }).fill("We are moving to a faster server.");
-      await on.getByRole("button", { name: "Turn the maintenance page on" }).click();
-      await on.getByRole("button", { name: "Turn the maintenance page on" }).click();
-      await expect(on.getByRole("status")).toContainText("Maintenance page on", {
-        timeout: 15_000,
-      });
+    if (process.env.CI === "true") {
+      for (const context of [managerContext, page.context()]) {
+        await context.addCookies([
+          { name: MAINTENANCE_COOKIE, value: "1", domain: host, path: "/" },
+        ]);
+      }
+      try {
+        await page.goto("/admin/system");
+        const on = page.getByTestId("admin-maintenance-on");
+        await on
+          .getByRole("textbox", { name: "Message" })
+          .fill("We are moving to a faster server.");
+        await on.getByRole("button", { name: "Turn the maintenance page on" }).click();
+        await on.getByRole("button", { name: "Turn the maintenance page on" }).click();
+        // The page re-renders with the switch on (the form's own status may go with it).
+        await expect(page.getByTestId("admin-maintenance-state")).toContainText("On", {
+          timeout: 15_000,
+        });
 
-      await managerPage.goto("/app");
-      await expect(
-        managerPage.getByRole("heading", { name: "We're updating Metalira Ops" }),
-      ).toBeVisible({ timeout: 15_000 });
-      await expect(managerPage.getByTestId("maintenance-page")).toContainText(
-        "We are moving to a faster server.",
-      );
-      await managerPage.goto("/sign-in");
-      await expect(
-        managerPage.getByRole("heading", { name: "We're updating Metalira Ops" }),
-      ).toBeVisible();
+        await managerPage.goto("/app");
+        await expect(
+          managerPage.getByRole("heading", { name: "We're updating Metalira Ops" }),
+        ).toBeVisible({ timeout: 15_000 });
+        await expect(managerPage.getByTestId("maintenance-page")).toContainText(
+          "We are moving to a faster server.",
+        );
+        // Review L6: a Server Function's POST under /app answers 503 and changes nothing.
+        const before = await auditCount(manager.orgId);
+        const post = await managerPage.request.post("/app/settings", {
+          headers: { "Next-Action": "0".repeat(42), "Content-Type": "text/plain;charset=UTF-8" },
+          data: "[]",
+        });
+        expect(post.status()).toBe(503);
+        expect(await auditCount(manager.orgId)).toBe(before);
 
-      await page.goto("/admin");
-      await expect(page.getByRole("heading", { name: "Overview", level: 1 })).toBeVisible();
-      await page.goto("/admin/system");
-      await expect(page.getByTestId("admin-maintenance-state")).toContainText("On");
-      await page
-        .getByTestId("admin-maintenance-off")
-        .getByRole("button", { name: "Turn the maintenance page off" })
-        .click();
-      await expect(page.getByTestId("admin-maintenance-off").getByRole("status")).toContainText(
-        "Maintenance page off",
-        { timeout: 15_000 },
-      );
-      await managerPage.goto("/app");
-      await expect(
-        managerPage.getByRole("heading", { name: "We're updating Metalira Ops" }),
-      ).toHaveCount(0);
-    } finally {
-      await maintenanceOff(admin.userId);
+        await managerPage.goto("/sign-in");
+        await expect(
+          managerPage.getByRole("heading", { name: "We're updating Metalira Ops" }),
+        ).toBeVisible();
+
+        await page.goto("/admin");
+        await expect(page.getByRole("heading", { name: "Overview", level: 1 })).toBeVisible();
+        await page.goto("/admin/system");
+        await expect(page.getByTestId("admin-maintenance-state")).toContainText("On");
+        await page
+          .getByTestId("admin-maintenance-off")
+          .getByRole("button", { name: "Turn the maintenance page off" })
+          .click();
+        // The off form leaves with the switch: wait for the page's own state line.
+        await expect(page.getByTestId("admin-maintenance-state")).toHaveText("Off.", {
+          timeout: 15_000,
+        });
+        await managerPage.goto("/app");
+        await expect(
+          managerPage.getByRole("heading", { name: "We're updating Metalira Ops" }),
+        ).toHaveCount(0);
+      } finally {
+        await maintenanceOff(admin.userId);
+      }
     }
   } finally {
     await managerContext.close();
@@ -181,7 +212,9 @@ test("announcements, the maintenance page and the customer export", async ({
 
   await page.goto("/admin/activity");
   await expect(page.getByTestId("admin-activity")).toContainText("Customer list exported");
-  await expect(page.getByTestId("admin-activity")).toContainText("Maintenance page on");
+  if (process.env.CI === "true") {
+    await expect(page.getByTestId("admin-activity")).toContainText("Maintenance page on");
+  }
 });
 
 test("the system page fits a phone", async ({ page }) => {

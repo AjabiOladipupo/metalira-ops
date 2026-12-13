@@ -34,13 +34,13 @@ export const FEATURE_EFFECTS: Record<PlatformFeature, string> = {
   lira: "Managers and supervisors can't ask Lira or confirm its cards. Nothing else changes.",
   worker_lira: "Workers can't ask Lira in the worker app or confirm its cards.",
   client_emails:
-    "No invoice, credit note, receipt or reminder email goes to clients. Invoices still post; receipts are retried by the daily job once resumed.",
+    "No invoice, credit note, receipt, reminder or contract welcome email goes to clients. Invoices still post. Receipts made while paused are recorded as not emailed and never go later: send one again by hand once resumed.",
   payment_reminders:
     "No automatic payment reminder goes. Invoices, receipts and credit notes still email.",
   imports:
     "No new employee file upload and no import commit. People can still be added one by one.",
   self_onboarding:
-    "No new self-onboarding invite and no submission. Invites already sent stay open until resumed.",
+    "No new self-onboarding invite, no resend and no submission. Invites already sent stay open until resumed.",
 };
 
 /** The customer's sentence when a paused feature refuses (MLFK1). */

@@ -680,3 +680,117 @@ describe("customer list export and system health", () => {
     expect(JSON.stringify(h)).not.toMatch(/@/);
   });
 });
+
+describe("review fixes (AP.4)", () => {
+  async function pause(orgId: string, feature: string, paused: boolean): Promise<void> {
+    await as(ownerB, "select public.platform_admin_set_feature($1, $2, $3, $4)", [
+      orgId,
+      feature,
+      paused,
+      paused ? REASON : "Resolved with the customer",
+    ]);
+  }
+
+  it("M1: the contract welcome has no contacts while client emails are paused or the company held", async () => {
+    const c = await createTenantUser("ap4-welcome", `AP4 Welcome ${randomUUID().slice(0, 6)}`);
+    const client = await db.query<{ id: string }>(
+      "insert into public.clients (organisation_id, name) values ($1, 'Harbour Port') returning id",
+      [c.orgId],
+    );
+    const clientId = client.rows[0]!.id;
+    const contact = await db.query<{ id: string }>(
+      `insert into public.client_contacts (organisation_id, client_id, name, email, role)
+       values ($1, $2, 'Bola Ade', 'bola@example.test', 'ops') returning id`,
+      [c.orgId, clientId],
+    );
+    const contactId = contact.rows[0]!.id;
+    const contract = await db.query<{ id: string }>(
+      `insert into public.contracts (organisation_id, client_id, reference, name, type, start_date)
+       values ($1, $2, 'CTR-AP4', 'Guarding', 'manned_post', current_date) returning id`,
+      [c.orgId, clientId],
+    );
+    const contractId = contract.rows[0]!.id;
+    const allowed = async () =>
+      (
+        await as<{ id: string }>(
+          c,
+          "select * from public.contract_welcome_allowed($1, $2, $3::uuid[]) as id",
+          [c.orgId, contractId, [contactId]],
+        )
+      ).rows.map((r) => r.id);
+    expect(await allowed()).toEqual([contactId]);
+    await pause(c.orgId, "client_emails", true);
+    expect(await allowed()).toEqual([]);
+    await pause(c.orgId, "client_emails", false);
+    expect(await allowed()).toEqual([contactId]);
+    // Suspended: none either.
+    const hold = await db.query<{ id: string }>(
+      `insert into private.platform_company_holds (subject_organisation_id, kind, reason, placed_by)
+       values ($1, 'suspend', 'Test hold', $2) returning id`,
+      [c.orgId, ownerB.id],
+    );
+    try {
+      expect(await allowed()).toEqual([]);
+    } finally {
+      await db.query(
+        `update private.platform_company_holds set lifted_at = now(), lifted_by = $2, lift_reason = 'Test clean-up'
+         where id = $1`,
+        [hold.rows[0]!.id, ownerB.id],
+      );
+    }
+    expect(await allowed()).toEqual([contactId]);
+  });
+
+  it("L1: a receipt while client emails are paused is recorded as off; the server's check", async () => {
+    const server = adminClient();
+    const check = async () =>
+      (
+        await server.rpc("feature_paused_for", {
+          p_organisation_id: other.orgId,
+          p_feature: "client_emails",
+        })
+      ).data;
+    expect(await check()).toBe(false);
+    await pause(other.orgId, "client_emails", true);
+    try {
+      expect(await check()).toBe(true);
+    } finally {
+      await pause(other.orgId, "client_emails", false);
+    }
+    expect(await check()).toBe(false);
+    expect(await code(other, "select public.feature_paused_for($1, 'lira')", [other.orgId])).toBe(
+      "42501",
+    );
+    const { rows } = await db.query<{ src: string }>(
+      "select prosrc as src from pg_proc where oid = 'private.record_receipt_off_read_only(uuid, uuid)'::regprocedure",
+    );
+    expect(rows[0]!.src).toContain("private.feature_killed(p_organisation_id, 'client_emails')");
+  });
+
+  it("L2: resending a self-onboarding invite is refused while self-onboarding is paused", async () => {
+    const invite = await db.query<{ id: string }>(
+      `insert into public.onboarding_invites (organisation_id, email, role, on_payroll, token_hash, created_by)
+       values ($1, $2, 'guard', true, repeat('d', 64), $3) returning id`,
+      [other.orgId, `resend-${randomUUID().slice(0, 6)}@example.test`, other.id],
+    );
+    const id = invite.rows[0]!.id;
+    const rotate = () =>
+      ownerCode("update public.onboarding_invites set token_hash = repeat('e', 64) where id = $1", [
+        id,
+      ]);
+    expect(await rotate()).toBe("none");
+    await pause(other.orgId, "self_onboarding", true);
+    try {
+      expect(await rotate()).toBe("MLFK1");
+      // Other changes (opening, cancelling) still go.
+      expect(
+        await ownerCode(
+          "update public.onboarding_invites set status = 'cancelled', decided_at = now() where id = $1",
+          [id],
+        ),
+      ).toBe("none");
+    } finally {
+      await pause(other.orgId, "self_onboarding", false);
+    }
+  });
+});
