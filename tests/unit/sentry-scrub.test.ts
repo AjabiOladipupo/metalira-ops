@@ -415,3 +415,27 @@ describe("8.5 phase accept link", () => {
     expect(event.transaction).toBe(`GET /phase-review/accept/${FILTERED}`);
   });
 });
+
+describe("AP.1 admin invite link (security review M1)", () => {
+  const TOKEN = "Qm9vdHN0cmFwVG9rZW5fZm9yX3Rlc3RzX29ubHlfNDM";
+  const PATH = `/admin/join/${TOKEN}`;
+
+  it("removes the token from URLs, transaction names, breadcrumbs and headers", () => {
+    const event = scrubEvent({
+      transaction: `GET ${PATH}`,
+      request: {
+        url: `https://ops.example.com${PATH}`,
+        headers: { referer: `https://ops.example.com${PATH}`, "next-url": PATH },
+      },
+      breadcrumbs: [{ data: { from: "/", to: PATH } }, { message: `navigated to ${PATH}` }],
+    });
+    const all = JSON.stringify(event);
+    expect(all).not.toContain(TOKEN);
+    expect(all).not.toContain("Qm9vdHN0cmFw");
+    expect(event.transaction).toBe(`GET /admin/join/${FILTERED}`);
+  });
+
+  it("leaves the join page itself alone", () => {
+    expect(scrubText("GET /admin/join")).toBe("GET /admin/join");
+  });
+});

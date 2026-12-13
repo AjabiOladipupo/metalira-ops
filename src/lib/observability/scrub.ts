@@ -103,6 +103,11 @@ const CANCEL_LINK_PATH = /(\/bank-change\/cancel\/)[^\s/?#"'<>&]+/gi;
  * holding it can sign the phase off for the client, so the whole path segment goes too.
  */
 const REVIEW_LINK_PATH = /(\/phase-review\/accept\/)[^\s/?#"'<>&]+/gi;
+/**
+ * Slice AP.1 (security review M1): an admin portal invite, `/admin/join/<43 base64url>`. Anyone
+ * holding it could make the invited address's login, so the whole path segment goes too.
+ */
+const ADMIN_JOIN_PATH = /(\/admin\/join\/)[^\s/?#"'<>&]+/gi;
 const CANCEL_TOKEN =
   /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/gi;
 
@@ -115,13 +120,15 @@ const CANCEL_TOKEN =
 const QUERY_DRAFT_FRAGMENT = /(#query-draft=)[^\s"'<>]*/gi;
 
 /**
- * Removes path tokens (the cancel link, the phase accept link, a query draft fragment) from any
+ * Removes path tokens (the cancel link, the phase accept link, an admin invite link, a query
+ * draft fragment) from any
  * string, SDK metadata included.
  */
 export function scrubPathTokens(text: string): string {
   return text
     .replace(CANCEL_LINK_PATH, `$1${FILTERED}`)
     .replace(REVIEW_LINK_PATH, `$1${FILTERED}`)
+    .replace(ADMIN_JOIN_PATH, `$1${FILTERED}`)
     .replace(CANCEL_TOKEN, FILTERED)
     .replace(QUERY_DRAFT_FRAGMENT, `$1${FILTERED}`);
 }

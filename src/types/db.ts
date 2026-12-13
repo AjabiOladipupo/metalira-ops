@@ -7185,6 +7185,83 @@ isOneToOne: false
 "payslip_pdf_views":
 { Args: { "p_organisation_id": string,"p_payslip_ids"?: (string)[],"p_run_id": string }; Returns: Json
                            },
+"platform_admin_actions_list":
+{ Args: { "p_before"?: number,"p_limit"?: number }; Returns: {
+              "action": string,"actor_email": string,"actor_user_id": string,"after": Json,"before": Json,"created_at": string,"id": number,"reason": string,"subject_organisation_id": string,"target": string,"target_user_id": string
+            }[]
+                           },
+"platform_admin_add":
+{ Args: { "p_email": string,"p_role": string }; Returns: Json
+                           },
+"platform_admin_cancel":
+{ Args: { "p_request_id": string }; Returns: undefined
+                           },
+"platform_admin_change_role":
+{ Args: { "p_role": string,"p_user_id": string }; Returns: Json
+                           },
+"platform_admin_confirm":
+{ Args: { "p_request_id": string }; Returns: Json
+                           },
+"platform_admin_invite_accept":
+{ Args: { "p_token_hash": string }; Returns: string
+                           },
+"platform_admin_invite_cancel":
+{ Args: { "p_invite_id": string }; Returns: undefined
+                           },
+"platform_admin_invite_issue":
+{ Args: { "p_invite_id": string,"p_token_hash": string }; Returns: {
+              "email": string,"expires_at": string,"login_user_id": string,"role": string
+            }[]
+                           },
+"platform_admin_invite_lookup":
+{ Args: { "p_token_hash": string }; Returns: {
+              "email": string,"expires_at": string,"has_login": boolean,"role": string,"worker_login": boolean
+            }[]
+                           },
+"platform_admin_invite_resend":
+{ Args: { "p_invite_id": string }; Returns: undefined
+                           },
+"platform_admin_invites_list":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "created_at": string,"email": string,"expires_at": string,"id": string,"invited_by_email": string,"issue_due": boolean,"issued_at": string,"live": boolean,"role": string,"sends": number
+            }[]
+                           },
+"platform_admin_log_factor_reset":
+{ Args: { "p_factors": number,"p_reason": string,"p_user": string }; Returns: undefined
+                           },
+"platform_admin_me":
+{ Args: Record<PropertyKey, never>; Returns: string
+                           },
+"platform_admin_mfa_failed":
+{ Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"platform_admin_mfa_lock_notices":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "lock_id": string,"locked_email": string,"locked_until": string,"owner_email": string
+            }[]
+                           },
+"platform_admin_mfa_locked":
+{ Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"platform_admin_mfa_passed":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"platform_admin_record_sign_in":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"platform_admin_remove":
+{ Args: { "p_user_id": string }; Returns: Json
+                           },
+"platform_admin_requests_list":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "can_confirm": boolean,"expires_at": string,"id": string,"kind": string,"mine": boolean,"requested_at": string,"requested_by_email": string,"role": string,"role_now": string,"target_email": string,"target_user_id": string
+            }[]
+                           },
+"platform_admins_list":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "added_at": string,"added_by_email": string,"email": string,"full_name": string,"is_me": boolean,"role": string,"user_id": string
+            }[]
+                           },
 "post_credit_note":
 { Args: { "p_expected_outstanding_kobo": string,"p_expected_total_kobo": string,"p_invoice_id": string,"p_lines": Json,"p_organisation_id": string,"p_reason": string }; Returns: string
                            },
