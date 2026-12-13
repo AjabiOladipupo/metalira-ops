@@ -108,6 +108,22 @@ const AREA_FREE: Record<string, string> = {
   "src/server/admin/actions.ts cancelAdminRequestAction": "admin portal",
   "src/server/admin/actions.ts resendAdminInviteAction": "admin portal",
   "src/server/admin/actions.ts cancelAdminInviteAction": "admin portal",
+  // Slice AP.3: actions on a company, from the admin portal (no customer area applies).
+  "src/server/admin/company-actions.ts provisionCompanyAction": "admin portal",
+  "src/server/admin/company-actions.ts resendOwnerInviteAction": "admin portal",
+  "src/server/admin/company-actions.ts extendTrialAction": "admin portal",
+  "src/server/admin/company-actions.ts setPlanAction": "admin portal",
+  "src/server/admin/company-actions.ts setDiscountAction": "admin portal",
+  "src/server/admin/company-actions.ts creditInvoiceAction": "admin portal",
+  "src/server/admin/company-actions.ts reviewPaymentAction": "admin portal",
+  "src/server/admin/company-actions.ts setModuleAction": "admin portal",
+  "src/server/admin/company-actions.ts suspendCompanyAction": "admin portal",
+  "src/server/admin/company-actions.ts banCompanyAction": "admin portal",
+  "src/server/admin/company-actions.ts confirmBanAction": "admin portal",
+  "src/server/admin/company-actions.ts liftHoldAction": "admin portal",
+  "src/server/admin/company-actions.ts addLabelAction": "admin portal",
+  "src/server/admin/company-actions.ts removeLabelAction": "admin portal",
+  "src/server/admin/company-actions.ts addNoteAction": "admin portal",
 };
 
 const CHECK =

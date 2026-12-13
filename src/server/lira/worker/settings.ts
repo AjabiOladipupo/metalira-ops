@@ -65,6 +65,9 @@ export function makeSetWorkerLiraSpec(
           case "MLWL8":
           case "MLWL5":
           case "MLWL0":
+          // Slice AP.3: Lira off or removed for the company.
+          case "MLWL1":
+          case "MLMO5":
             throw new MutationError("forbidden", error.message);
           case "22023":
             throw new MutationError("invalid", error.message);

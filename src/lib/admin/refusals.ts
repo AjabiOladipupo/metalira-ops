@@ -21,7 +21,36 @@ export const ADMIN_REFUSALS: Record<string, string> = {
   MLPAG: "This invite was sent 5 times. Cancel it and add the person again.",
   MLPAH: "You added 10 admins in the last 24 hours. Try again tomorrow.",
   MLPAI: "There is no company with that link.",
+  // Slice AP.3: actions on a company.
+  MLPAJ: "Give a reason: 3 to 500 characters, plain text, no account or ID numbers.",
+  MLPAK:
+    "That trial can't be extended: give 1 to 90 days, only before the company starts paying, and at most 365 days from the trial's start.",
+  MLPAL: "You set up 20 companies in the last 24 hours. Try again tomorrow.",
+  MLPAM: "That module change can't be made: it is already so, or Shifts and Payroll need People.",
+  MLPAN: "The company is already suspended or banned, isn't, or is closing.",
+  MLPAO:
+    "That label can't be used: it is already on, not on, or there are already 10 custom labels.",
+  MLPAP: "A note is 1 to 2,000 characters, with no account or ID numbers.",
+  MLPAQ: "That payment isn't waiting for review.",
+  MLPAR: "That invoice isn't this company's, or it already has a credit note.",
+  MLPAS: "Check the new company's details: name, business type, owner, trial length and modules.",
+  MLPAT:
+    "No owner invite to send: the company has an owner, is banned, or the invite went 5 times today.",
+  MLPAV: "A discount is 0% to 100%, and different from the one now.",
+  MLPAW: "This company was suspended or lifted 6 times in 24 hours. Try again tomorrow.",
 };
+
+/**
+ * Slice AP.3: the database's own sentences, written for people, shown as they are for these codes
+ * (9.4's plan checks, Shifts still on the roster, a credit note's invoice).
+ */
+const PASS_THROUGH = new Set(["MLSUA", "MLSU4", "MLMO3", "MLSU9"]);
+
+/** A company action's refusal: the portal's line, or the database's own sentence for a few codes. */
+export function companyActionMessage(error: { code?: string; message?: string } | null): string {
+  if (error?.code && PASS_THROUGH.has(error.code) && error.message) return error.message;
+  return adminRefusalMessage(error?.code);
+}
 
 export const ADMIN_SOMETHING_WRONG = "Something went wrong on our side. Try again in a minute.";
 

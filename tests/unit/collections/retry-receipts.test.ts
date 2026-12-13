@@ -105,8 +105,9 @@ describe("retryReceipts and receipts recorded as off", () => {
       checked: 1,
       delivered: 0,
     });
-    expect(calls.rpc).toEqual(["record_receipt_off_read_only"]);
-    expect(calls.args[0]).toEqual({ p_organisation_id: ORG, p_receipt_id: R_NONE });
+    // Slice AP.3: the server's read-only check also reads a suspension (company_hold_of).
+    expect(calls.rpc).toEqual(["company_hold_of", "record_receipt_off_read_only"]);
+    expect(calls.args[1]).toEqual({ p_organisation_id: ORG, p_receipt_id: R_NONE });
     expect(calls.from).toEqual(["receipts", "company_subscriptions"]);
     expect(calls.from).not.toContain("receipt_documents");
   });

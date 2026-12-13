@@ -2,9 +2,11 @@ import "server-only";
 
 import { after, NextResponse, type NextRequest } from "next/server";
 
+import { ACCOUNT_CLOSED_ERROR } from "@/lib/auth/account-closed";
 import { SIGN_IN_PATH, emailLinkNextPath } from "@/lib/auth/routes";
 import { createServerSupabase } from "@/lib/supabase/server";
 
+import { loginBlocked } from "./login-blocked";
 import { ensureOrganisationForNewUser } from "./sign-up";
 import { sendOwnerWelcome } from "./welcome";
 
@@ -36,6 +38,12 @@ export async function finishEmailLink(
   const { data } = await supabase.auth.getUser();
   if (!data.user) return failed;
   const user = data.user;
+
+  // Slice AP.3: nobody in a company Metalira banned signs in, by link either.
+  if (await loginBlocked(supabase)) {
+    await supabase.auth.signOut({ scope: "local" });
+    return NextResponse.redirect(new URL(`${SIGN_IN_PATH}?error=${ACCOUNT_CLOSED_ERROR}`, url));
+  }
 
   try {
     const created = await ensureOrganisationForNewUser(supabase, user);

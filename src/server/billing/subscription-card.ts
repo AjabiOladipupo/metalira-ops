@@ -21,11 +21,19 @@ export async function subscriptionCard(
   access: Access,
 ): Promise<{ planName: string; caption?: string; href?: string }> {
   const supabase = await createServerSupabase();
-  const { data } = await supabase.rpc("my_subscription_status", {
-    p_organisation_id: organisationId,
-  });
+  const [{ data }, hold] = await Promise.all([
+    supabase.rpc("my_subscription_status", { p_organisation_id: organisationId }),
+    supabase.rpc("my_company_hold", { p_organisation_id: organisationId }),
+  ]);
   const row = data?.[0];
   if (!row) return { planName: "Trial" };
+  // Slice AP.3: suspended by Metalira support (read-only, whatever the subscription says).
+  if (hold.data === "suspend") {
+    return {
+      planName: planName(row.plan_code),
+      caption: "Paused by Metalira support. New work is paused.",
+    };
+  }
   const href =
     hasAnyPack(access, READERS) && canSeeArea(access, "settings")
       ? "/app/settings/subscription"

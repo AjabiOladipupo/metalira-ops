@@ -267,9 +267,16 @@ async function OverviewInner() {
         />
         <KpiTile label="Closing" value={String(s.closing)} href="/admin/customers?status=closing" />
         <KpiTile
+          label="Suspended"
+          value={String(s.suspended)}
+          href="/admin/customers?status=suspended"
+        />
+        <KpiTile label="Banned" value={String(s.banned)} href="/admin/customers?status=banned" />
+        <KpiTile
           label="Payments to review"
           value={String(overview.payments_to_review)}
           note="Paid but gave no value: refund or apply by hand"
+          href="/admin/payments"
         />
       </div>
 

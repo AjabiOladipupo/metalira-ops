@@ -131,6 +131,10 @@ beforeAll(async () => {
   ).rows[0]!.def;
   owner = await createTenantUser("wlt-owner", "Worker Lira Tools Co");
   other = await createTenantUser("wlt-other", "Other Worker Lira Tools Co");
+  // Slice AP.3 review M1: worker Lira needs the company's own Lira switch on.
+  await db.query("update public.organisations set lira_enabled = true where id = any($1::uuid[])", [
+    [owner.orgId, other.orgId],
+  ]);
   hr = await createTestUser("wlt-hr");
   const finance = await createTestUser("wlt-fin");
   for (const [user, role] of [

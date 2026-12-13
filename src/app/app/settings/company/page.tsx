@@ -157,7 +157,11 @@ async function CompanySettings() {
         title="Modules"
         description="Switch off the parts of the app your business doesn't use. Nothing is deleted, and turning a part back on shows everything again."
       >
-        <ModulesForm key={JSON.stringify(company.modules)} modules={company.modules} />
+        <ModulesForm
+          key={JSON.stringify(company.modules)}
+          modules={company.modules}
+          locked={company.modulesLocked}
+        />
       </Section>
 
       {/* Late and no-show rules belong to Shifts: hidden while it is switched off (slice 3.0). */}
@@ -186,7 +190,17 @@ async function CompanySettings() {
           enabled={workerLira.enabled}
           dailyCap={workerLira.dailyCap}
           canSwitch={isOwner(session.active.access)}
-          waiting={workerLiraWaitingMessage(workerLiraGate())}
+          waiting={
+            [
+              // Slice AP.3 re-review L-a: worker Lira needs Lira on for the company.
+              !company.liraEnabled || company.modulesLocked.includes("lira")
+                ? "Needs Lira on for the company."
+                : null,
+              workerLiraWaitingMessage(workerLiraGate()),
+            ]
+              .filter(Boolean)
+              .join(" ") || null
+          }
           usage={workerLira.usage}
         />
       </Section>

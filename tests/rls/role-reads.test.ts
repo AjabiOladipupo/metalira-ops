@@ -64,6 +64,8 @@ const ALLOWED: Record<string, string> = {
   // client approver's, by kind (a new row's packs aren't set yet when the guard runs).
   "private.subscription_write_guard": "counts manager logins for the Services plan's limit",
   "private.choose_subscription_plan": "counts manager logins for the Services plan's limit",
+  "private.platform_admin_set_plan":
+    "counts manager logins for the Services plan's limit (AP.3, 9.4's check for Metalira support)",
   "private.sole_owner_clock_link_option": "the caller is the only strict owner",
   "private.sole_owner_link_closure": "the strict owner's own start date, as FP.3's solo path",
 };

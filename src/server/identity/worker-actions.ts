@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
 
+import { ACCOUNT_CLOSED } from "@/lib/auth/account-closed";
 import { WORKER_HOME_PATH, WORKER_SIGN_IN_PATH } from "@/lib/auth/routes";
 import { workerMessages } from "@/lib/messages/worker";
 import { getSupabasePublicEnv } from "@/lib/supabase/env";
@@ -16,6 +17,7 @@ import type { FormState } from "./form-state";
 import { notifyCompanyThrottled } from "./sign-in-alerts";
 import { formFields } from "./schemas";
 import { hashPin, newPinSchema } from "./pin";
+import { loginBlockedById } from "./login-blocked";
 import { ensureWorkerAuthUser, openWorkerSession } from "./worker-login";
 import {
   checkWorkerPin,
@@ -93,6 +95,10 @@ export async function signInWorker(_prev: FormState, formData: FormData): Promis
   if (result.status === "ip_blocked")
     return { ok: false, formError: copy.signIn.ipBlocked, values };
   if (result.status === "invalid") return { ok: false, formError: copy.signIn.invalid, values };
+  // Slice AP.3 (owner decision 2): nobody in a company Metalira banned signs in, workers included.
+  if (await loginBlockedById(result.authUserId)) {
+    return { ok: false, formError: ACCOUNT_CLOSED, values };
+  }
 
   const supabase = await createServerSupabase({ channel: "worker_app" });
   const opened = await openWorkerSession(admin, supabase, result).catch((error: unknown) => {
@@ -178,6 +184,8 @@ export async function acceptWorkerInvite(_prev: FormState, formData: FormData): 
     return { ok: false, formError: copy.invite.failed };
   }
 
+  // Slice AP.3: a banned company's worker never gets a session.
+  if (await loginBlockedById(authUserId)) return { ok: false, formError: ACCOUNT_CLOSED };
   const supabase = await createServerSupabase({ channel: "worker_app" });
   const opened = await openWorkerSession(admin, supabase, { workerId, authUserId }).catch(
     (error: unknown) => {

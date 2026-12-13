@@ -79,8 +79,15 @@ describe("refusals", () => {
       join(process.cwd(), "supabase", "migrations", "20261213110000_admin_overview.sql"),
       "utf8",
     );
+    // AP.3 adds MLPAJ to MLPAV (actions on a company).
+    const actions = readFileSync(
+      join(process.cwd(), "supabase", "migrations", "20261213120000_admin_customer_actions.sql"),
+      "utf8",
+    );
     const raised = new Set(
-      [...`${MIGRATION}\n${overview}`.matchAll(/errcode = '(MLPA[0-9A-Z])'/g)].map((m) => m[1]!),
+      [...`${MIGRATION}\n${overview}\n${actions}`.matchAll(/errcode = '(MLPA[0-9A-Z])'/g)].map(
+        (m) => m[1]!,
+      ),
     );
     // MLPAD and MLPAE are the history guards: never reached from the portal's own forms.
     raised.delete("MLPAD");

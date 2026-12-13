@@ -11,6 +11,10 @@ export const SUBSCRIPTION_STATUS_LABELS: Record<string, string> = {
   read_only: "Read-only",
   cancelled: "Closing",
   closing: "Closing",
+  // Slice AP.3: list filters.
+  suspended: "Suspended by Metalira",
+  banned: "Banned",
+  test: "Test accounts",
 };
 
 export function subscriptionStatusLabel(status: string | null, closing = false): string {

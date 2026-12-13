@@ -58,6 +58,9 @@ const overviewSchema = z.object({
     grace: z.number().int(),
     read_only: z.number().int(),
     closing: z.number().int(),
+    // Slice AP.3.
+    suspended: z.number().int(),
+    banned: z.number().int(),
   }),
   signups_by_month: z.array(z.object({ month, count: z.number().int() })),
   signups_by_week: z.array(z.object({ week: month, count: z.number().int() })),
@@ -94,6 +97,10 @@ export const CUSTOMER_STATUSES = [
   "grace",
   "read_only",
   "closing",
+  // Slice AP.3.
+  "suspended",
+  "banned",
+  "test",
 ] as const;
 export type CustomerStatusFilter = (typeof CUSTOMER_STATUSES)[number];
 export const BUSINESS_TYPES = ["workforce", "services"] as const;
@@ -128,6 +135,9 @@ export interface CustomerRow {
   lastActivityAt: string | null;
   isMine: boolean;
   health: Health;
+  /** Slice AP.3: the company's labels (a custom one as typed) and its hold. */
+  labels: string[];
+  hold: "suspend" | "ban" | null;
 }
 
 type RpcRow = {
@@ -185,6 +195,8 @@ export function toCustomerRow(r: RpcRow): CustomerRow {
     clockIns7: r.clock_ins_7,
     lastActivityAt: latest(r.last_sign_in_at, r.last_clock_in_at),
     isMine: r.is_mine,
+    labels: [],
+    hold: null,
     health: customerHealth({
       status: r.status,
       closing: r.closing,
@@ -206,6 +218,22 @@ export function toCustomerRow(r: RpcRow): CustomerRow {
 }
 
 export const CUSTOMER_PAGE = 50;
+
+/** Slice AP.3: each row's labels and hold, in one read for the page. */
+async function withFlags(rows: CustomerRow[]): Promise<CustomerRow[]> {
+  if (rows.length === 0) return rows;
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase.rpc("platform_admin_company_flags", {
+    p_ids: rows.map((r) => r.id),
+  });
+  if (error) throw new Error(`Could not load the labels: ${error.code}`);
+  const flags = new Map((data ?? []).map((f) => [f.organisation_id, f]));
+  return rows.map((r) => {
+    const f = flags.get(r.id);
+    const hold = f?.hold === "suspend" || f?.hold === "ban" ? f.hold : null;
+    return { ...r, labels: f?.labels ?? [], hold };
+  });
+}
 /** The overview's at-risk list reads at most this many companies at risk. */
 const AT_RISK_MAX = 500;
 
@@ -251,7 +279,7 @@ export async function loadCustomers(
   filters: CustomerFilters,
 ): Promise<{ rows: CustomerRow[]; next: { after: string; afterId: string } | null }> {
   const batch = await fetchCustomers(filters, CUSTOMER_PAGE + 1, Boolean(filters.risk));
-  const page = batch.slice(0, CUSTOMER_PAGE).map(toCustomerRow);
+  const page = await withFlags(batch.slice(0, CUSTOMER_PAGE).map(toCustomerRow));
   const last = page.at(-1);
   return {
     rows: page,
@@ -275,6 +303,10 @@ const customerSchema = z.object({
     people: z.boolean(),
     payroll: z.boolean(),
     lira: z.boolean(),
+    projects: z.boolean(),
+    revenue: z.boolean(),
+    costs: z.boolean(),
+    stores: z.boolean(),
   }),
   subscription: z
     .object({
@@ -340,6 +372,63 @@ const customerSchema = z.object({
   ),
   closure: z
     .object({ closed_on: z.string(), deletion_due_on: z.string(), reason: z.string().nullable() })
+    .nullable(),
+  // Slice AP.3: the new modules, locks and the actions' state.
+  modules_locked: z.array(z.string()),
+  is_test: z.boolean(),
+  hold: z
+    .object({
+      kind: z.enum(["suspend", "ban"]),
+      reason: z.string(),
+      placed_at: z.string(),
+      placed_by_email: z.string().nullable(),
+    })
+    .nullable(),
+  labels: z.array(
+    z.object({ id: z.uuid(), kind: z.string(), text: z.string().nullable(), added_at: z.string() }),
+  ),
+  notes: z.array(
+    z.object({
+      id: z.number().int(),
+      body: z.string(),
+      author_email: z.string().nullable(),
+      at: z.string(),
+    }),
+  ),
+  ban_request: z
+    .object({
+      id: z.uuid(),
+      reason: z.string(),
+      requested_by_email: z.string().nullable(),
+      requested_at: z.string(),
+      expires_at: z.string(),
+      mine: z.boolean(),
+      can_confirm: z.boolean(),
+    })
+    .nullable(),
+  provisioned: z.boolean(),
+  owner_invite: z
+    .object({
+      email: z.string(),
+      sent_at: z.string(),
+      expires_at: z.string(),
+      issued: z.boolean(),
+      live: z.boolean(),
+    })
+    .nullable(),
+  payments_to_review: z
+    .array(
+      z.object({
+        id: z.uuid(),
+        transaction_reference: z.string(),
+        outcome: z.string(),
+        invoice_number: z.string().nullable(),
+        amount_kobo: kobo,
+        currency: z.string().nullable(),
+        provider_env: z.string().nullable(),
+        recorded_at: z.string(),
+      }),
+    )
     .nullable(),
   lira: z.object({ this_month: z.number().int(), last_30_days: z.number().int() }),
   amounts_shown: z.boolean(),

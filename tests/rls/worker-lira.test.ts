@@ -154,6 +154,10 @@ beforeAll(async () => {
   latestDef = latest.rows[0]!.def;
   owner = await createTenantUser("wl-owner", "Worker Lira Co");
   other = await createTenantUser("wl-other", "Other Worker Lira Co");
+  // Slice AP.3 review M1: worker Lira needs the company's own Lira switch on.
+  await db.query("update public.organisations set lira_enabled = true where id = any($1::uuid[])", [
+    [owner.orgId, other.orgId],
+  ]);
   hr = await createTestUser("wl-hr");
   companyAdmin = await createTestUser("wl-admin");
   expect(

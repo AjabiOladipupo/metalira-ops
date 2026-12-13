@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 
 import { PageHeader } from "@/components/page-header";
 import { ADMIN_ROLE_LABELS, adminCan } from "@/lib/admin/roles";
 import { formatDateTime } from "@/lib/dates";
 import { requireAdmin } from "@/server/admin/session";
-import { loadAdminTeam, type AdminRequestRow } from "@/server/admin/team";
+import { loadAdminTeam, loadBanRequests, type AdminRequestRow } from "@/server/admin/team";
+
+import { BanRequestActions } from "../customers/[id]/customer-actions";
 
 import {
   AddAdminForm,
@@ -50,7 +53,7 @@ function requestLine(r: AdminRequestRow): string {
 
 async function AdminsInner() {
   const me = await requireAdmin("read");
-  const team = await loadAdminTeam();
+  const [team, bans] = await Promise.all([loadAdminTeam(), loadBanRequests()]);
   const manage = adminCan(me.role, "manage_admins");
   const several = team.admins.length > 1;
 
@@ -87,6 +90,37 @@ async function AdminsInner() {
                   {r.canConfirm ? <ConfirmRequestForm requestId={r.id} /> : null}
                   <CancelRequestForm requestId={r.id} mine={r.mine} />
                 </div>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      ) : null}
+
+      {bans.length > 0 ? (
+        <Card
+          title={`Bans waiting for a second admin (${bans.length})`}
+          testId="admin-ban-requests"
+        >
+          <ul className="m-0 flex list-none flex-col gap-3 p-0">
+            {bans.map((b) => (
+              <li
+                key={b.id}
+                className="flex flex-col gap-2 rounded-lg bg-surface p-3 sm:flex-row sm:items-start sm:justify-between"
+              >
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <span className="text-sm font-semibold break-all">
+                    Ban{" "}
+                    <Link href={`/admin/customers/${b.organisationId}`}>
+                      {b.organisationName ?? "a company"}
+                    </Link>
+                  </span>
+                  <span className="text-sm">Reason: {b.reason}</span>
+                  <span className="text-xs text-fg-muted">
+                    Asked by {b.mine ? "you" : (b.requestedByEmail ?? "an admin")} on{" "}
+                    {formatDateTime(b.requestedAt)}. Lapses {formatDateTime(b.expiresAt)}.
+                  </span>
+                </div>
+                <BanRequestActions requestId={b.id} mine={b.mine} canConfirm={b.canConfirm} />
               </li>
             ))}
           </ul>

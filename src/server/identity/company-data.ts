@@ -42,10 +42,12 @@ export interface Company {
   modules: Modules;
   /** Lira stage 1: whether managers may ask Lira (off by default; the owner switches it). */
   liraEnabled: boolean;
+  /** Slice AP.3: modules Metalira support removed (off, and the owner can't turn them on). */
+  modulesLocked: string[];
 }
 
 const COLUMNS =
-  "id, name, legal_name, trading_name, rc_number, tin, industry, head_office_state, address, phone, logo_path, invoice_email, invoice_number_start, payment_terms_days, vat_registered, vat_registered_from, auto_email_receipts, plan, expected_workers, pay_cycle_start_day, pay_day, company_code, setup_step, setup_completed_at, business_type, shifts_enabled, people_enabled, payroll_enabled, lira_enabled";
+  "id, name, legal_name, trading_name, rc_number, tin, industry, head_office_state, address, phone, logo_path, invoice_email, invoice_number_start, payment_terms_days, vat_registered, vat_registered_from, auto_email_receipts, plan, expected_workers, pay_cycle_start_day, pay_day, company_code, setup_step, setup_completed_at, business_type, shifts_enabled, people_enabled, payroll_enabled, lira_enabled, modules_locked";
 
 /**
  * An organisation's company details, read under RLS as the signed-in user (so only a member gets
@@ -95,6 +97,7 @@ export const getCompany = cache(async (organisationId: string): Promise<Company 
       payroll: data.payroll_enabled,
     },
     liraEnabled: data.lira_enabled,
+    modulesLocked: data.modules_locked ?? [],
   };
 });
 

@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 import type { z } from "zod";
 
+import { ACCOUNT_CLOSED } from "@/lib/auth/account-closed";
 import { passwordTrusted, PASSWORD_SET_AT_KEY } from "@/lib/auth/amr";
 import {
   APP_HOME_PATH,
@@ -37,6 +38,7 @@ import {
   signUpSchema,
   switchOrganisationSchema,
 } from "./schemas";
+import { loginBlocked } from "./login-blocked";
 import { getSession } from "./session";
 import { ensureOrganisationForNewUser } from "./sign-up";
 import { sendOwnerWelcome } from "./welcome";
@@ -134,6 +136,13 @@ export async function signInWithPassword(_prev: FormState, formData: FormData): 
     return { ok: false, formError: "That email and password don't match an account.", values };
   }
   await clearPasswordFailures(attemptId);
+
+  // Slice AP.3 (owner decision 2): nobody in a company Metalira banned signs in. The session is
+  // already worth nothing in the database; end it here and say so.
+  if (await loginBlocked(supabase)) {
+    await supabase.auth.signOut({ scope: "local" });
+    return { ok: false, formError: ACCOUNT_CLOSED, values };
+  }
 
   // Slice 1.13: a password counts only once it was chosen after the address was confirmed. A
   // password set before that may be someone else's (they signed the address up first), so it

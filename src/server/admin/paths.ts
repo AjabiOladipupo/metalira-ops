@@ -7,6 +7,9 @@ export const ADMIN_PATHS = {
   join: "/admin/join",
   admins: "/admin/admins",
   activity: "/admin/activity",
+  customers: "/admin/customers",
+  newCompany: "/admin/customers/new",
+  payments: "/admin/payments",
 } as const;
 
 /** The cookie that carries a join link's token through sign-in and the code step (30 minutes). */

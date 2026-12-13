@@ -607,7 +607,7 @@ describe("customers", () => {
 
   it("filters are checked", async () => {
     await expect(
-      as(readOnly, "select * from public.platform_admin_customers(p_status => 'banned')"),
+      as(readOnly, "select * from public.platform_admin_customers(p_status => 'nonsense')"),
     ).rejects.toMatchObject({ code: "22023" });
     const { rows } = await as<{ status: string }>(
       readOnly,
@@ -626,6 +626,16 @@ describe("customers", () => {
     expect(Object.keys(c).sort()).toEqual(
       [
         "amounts_shown",
+        // Slice AP.3: the actions' state (admin-only records and the new switches).
+        "ban_request",
+        "hold",
+        "is_test",
+        "labels",
+        "modules_locked",
+        "notes",
+        "owner_invite",
+        "payments_to_review",
+        "provisioned",
         "business_type",
         "client_invoices",
         "closure",
