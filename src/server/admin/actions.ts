@@ -6,7 +6,7 @@ import { after } from "next/server";
 import { z } from "zod";
 
 import { adminRefusalMessage, ADMIN_SOMETHING_WRONG } from "@/lib/admin/refusals";
-import { ADMIN_ROLES, isAdminRole } from "@/lib/admin/roles";
+import { isAdminRole } from "@/lib/admin/roles";
 import { passwordTrusted, PASSWORD_SET_AT_KEY } from "@/lib/auth/amr";
 import { isWorkerAppMetadata } from "@/lib/auth/routes";
 import { errorSummary } from "@/lib/observability/scrub";
@@ -19,8 +19,7 @@ import {
   passwordLimitAddress,
   recordPasswordFailure,
 } from "@/server/identity/password-sign-in-limit";
-import { formFields, newPasswordSchema } from "@/server/identity/schemas";
-import { fullNameSchema } from "@/server/identity/names";
+import { formFields } from "@/server/identity/schemas";
 
 import {
   adminInviteTokenHash,
@@ -29,6 +28,18 @@ import {
   issueAdminInvite,
   lookupAdminInvite,
 } from "./invites";
+import {
+  adminAddSchema,
+  adminChangeRoleSchema,
+  adminInviteIdSchema,
+  adminJoinCreateSchema,
+  adminJoinSignInSchema,
+  adminRemoveSchema,
+  adminRequestSchema,
+  adminSignInSchema,
+  adminTotpCodeSchema,
+  adminTotpEnrolSchema,
+} from "./schemas";
 import { ADMIN_JOIN_COOKIE, ADMIN_JOIN_COOKIE_MAX_AGE, ADMIN_PATHS } from "./paths";
 import { hasVerifiedTotp, loadAdminState, requireAdmin } from "./session";
 
@@ -42,24 +53,6 @@ import { hasVerifiedTotp, loadAdminState, requireAdmin } from "./session";
 const TOO_MANY = "Too many attempts. Wait a few minutes and try again.";
 const NO_MATCH = "That email and password don't match an admin account.";
 const BAD_CODE = "That code didn't work. Check your authenticator app and try again.";
-
-const emailSchema = z
-  .string()
-  .trim()
-  .toLowerCase()
-  .min(1, "Enter an email address")
-  .max(320, "Email address must be 320 characters or fewer")
-  .pipe(z.email("Enter a valid email address"));
-const passwordSchema = z
-  .string()
-  .min(1, "Enter your password")
-  .max(72, "Use 72 characters or fewer");
-const codeSchema = z
-  .string()
-  .trim()
-  .regex(/^\d{6}$/, "Enter the 6-digit code from your authenticator app");
-const roleSchema = z.enum(ADMIN_ROLES, { message: "Choose a role" });
-const idSchema = z.uuid();
 
 function invalid(error: z.ZodError, values: Record<string, string> = {}): FormState {
   const fieldErrors: Record<string, string> = {};
@@ -127,7 +120,7 @@ async function nextAfterPassword(): Promise<never> {
 export async function adminSignInAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const fields = formFields(formData);
   const values = { email: fields.email ?? "" };
-  const parsed = z.object({ email: emailSchema, password: passwordSchema }).safeParse(fields);
+  const parsed = adminSignInSchema.safeParse(fields);
   if (!parsed.success) return invalid(parsed.error, values);
 
   const refused = await passwordSignIn(parsed.data.email, parsed.data.password);
@@ -146,7 +139,7 @@ export async function adminSignInAction(_prev: FormState, formData: FormData): P
 export async function joinSignInAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const fields = formFields(formData);
   const token = cleanAdminInviteToken(fields.token);
-  const parsed = z.object({ password: passwordSchema }).safeParse(fields);
+  const parsed = adminJoinSignInSchema.safeParse(fields);
   if (!token) return { ok: false, formError: adminRefusalMessage("MLPAF") };
   if (!parsed.success) return invalid(parsed.error);
   const invite = await lookupAdminInvite(token);
@@ -168,9 +161,7 @@ export async function joinCreateLoginAction(
   const fields = formFields(formData);
   const values = { fullName: fields.fullName ?? "" };
   const token = cleanAdminInviteToken(fields.token);
-  const parsed = z
-    .object({ fullName: fullNameSchema, password: newPasswordSchema })
-    .safeParse(fields);
+  const parsed = adminJoinCreateSchema.safeParse(fields);
   if (!token) return { ok: false, formError: adminRefusalMessage("MLPAF") };
   if (!parsed.success) return invalid(parsed.error, values);
   const invite = await lookupAdminInvite(token);
@@ -252,7 +243,7 @@ export async function verifyTotpEnrolAction(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  const parsed = z.object({ factorId: idSchema, code: codeSchema }).safeParse(formFields(formData));
+  const parsed = adminTotpEnrolSchema.safeParse(formFields(formData));
   if (!parsed.success) return invalid(parsed.error);
   if (!(await codeStepAllowed())) return { ok: false, formError: NO_MATCH };
   const supabase = await createServerSupabase();
@@ -265,7 +256,7 @@ export async function verifyTotpEnrolAction(
 }
 
 export async function verifyTotpAction(_prev: FormState, formData: FormData): Promise<FormState> {
-  const parsed = z.object({ code: codeSchema }).safeParse(formFields(formData));
+  const parsed = adminTotpCodeSchema.safeParse(formFields(formData));
   if (!parsed.success) return invalid(parsed.error);
   if (!(await codeStepAllowed())) return { ok: false, formError: NO_MATCH };
   const supabase = await createServerSupabase();
@@ -305,7 +296,7 @@ export async function addAdminAction(
   formData: FormData,
 ): Promise<AdminActionState> {
   await requireAdmin("manage_admins");
-  const parsed = z.object({ email: emailSchema, role: roleSchema }).safeParse(formFields(formData));
+  const parsed = adminAddSchema.safeParse(formFields(formData));
   if (!parsed.success)
     return { ok: false, message: parsed.error.issues[0]?.message ?? "Check the form." };
   const supabase = await createServerSupabase();
@@ -327,7 +318,7 @@ export async function changeAdminRoleAction(
   formData: FormData,
 ): Promise<AdminActionState> {
   await requireAdmin("manage_admins");
-  const parsed = z.object({ userId: idSchema, role: roleSchema }).safeParse(formFields(formData));
+  const parsed = adminChangeRoleSchema.safeParse(formFields(formData));
   if (!parsed.success) return { ok: false, message: adminRefusalMessage("MLPA7") };
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.rpc("platform_admin_change_role", {
@@ -343,7 +334,7 @@ export async function removeAdminAction(
   formData: FormData,
 ): Promise<AdminActionState> {
   await requireAdmin("manage_admins");
-  const parsed = z.object({ userId: idSchema }).safeParse(formFields(formData));
+  const parsed = adminRemoveSchema.safeParse(formFields(formData));
   if (!parsed.success) return { ok: false, message: adminRefusalMessage("MLPA6") };
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.rpc("platform_admin_remove", {
@@ -358,7 +349,7 @@ export async function confirmAdminRequestAction(
   formData: FormData,
 ): Promise<AdminActionState> {
   await requireAdmin("confirm");
-  const parsed = z.object({ requestId: idSchema }).safeParse(formFields(formData));
+  const parsed = adminRequestSchema.safeParse(formFields(formData));
   if (!parsed.success) return { ok: false, message: adminRefusalMessage("MLPA9") };
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.rpc("platform_admin_confirm", {
@@ -383,7 +374,7 @@ export async function cancelAdminRequestAction(
   formData: FormData,
 ): Promise<AdminActionState> {
   await requireAdmin("confirm");
-  const parsed = z.object({ requestId: idSchema }).safeParse(formFields(formData));
+  const parsed = adminRequestSchema.safeParse(formFields(formData));
   if (!parsed.success) return { ok: false, message: adminRefusalMessage("MLPA9") };
   const supabase = await createServerSupabase();
   const { error } = await supabase.rpc("platform_admin_cancel", {
@@ -398,7 +389,7 @@ export async function resendAdminInviteAction(
   formData: FormData,
 ): Promise<AdminActionState> {
   await requireAdmin("manage_admins");
-  const parsed = z.object({ inviteId: idSchema }).safeParse(formFields(formData));
+  const parsed = adminInviteIdSchema.safeParse(formFields(formData));
   if (!parsed.success) return { ok: false, message: adminRefusalMessage("MLPAF") };
   const supabase = await createServerSupabase();
   const { error } = await supabase.rpc("platform_admin_invite_resend", {
@@ -419,7 +410,7 @@ export async function cancelAdminInviteAction(
   formData: FormData,
 ): Promise<AdminActionState> {
   await requireAdmin("manage_admins");
-  const parsed = z.object({ inviteId: idSchema }).safeParse(formFields(formData));
+  const parsed = adminInviteIdSchema.safeParse(formFields(formData));
   if (!parsed.success) return { ok: false, message: adminRefusalMessage("MLPAF") };
   const supabase = await createServerSupabase();
   const { error } = await supabase.rpc("platform_admin_invite_cancel", {
