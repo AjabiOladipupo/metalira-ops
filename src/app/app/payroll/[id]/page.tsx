@@ -10,6 +10,17 @@ import { formatLeaveRange } from "@/lib/leave/requests";
 import { formatNaira, sumKobo, toKobo, type Kobo } from "@/lib/money";
 import { noticeInLieuWarning } from "@/lib/offboarding/probation-ending";
 import { describeAnomaly } from "@/lib/payroll/anomaly-text";
+import {
+  ANOMALY_KIND_FILTERS,
+  ANOMALY_KIND_LABEL,
+  NO_ANOMALY_FILTERS,
+  anomalyFilterCounts,
+  anomalyFiltersHref,
+  filterAnomalies,
+  parseAnomalyFilters,
+  type AnomalyFilters,
+} from "@/lib/payroll/anomaly-filters";
+import { Field, SelectField } from "@/components/form";
 import { TAX_ADVISER_LINE } from "@/lib/payroll/rule-set";
 import { negatedTotals } from "@/lib/payroll/reversal";
 import {
@@ -39,6 +50,7 @@ import {
   ApproveRunForm,
   CarryInstalmentForm,
   DiscardOffCycleForm,
+  DiscardRegularForm,
   RecalculateForm,
   RemoveAdjustmentForm,
   ReturnRunForm,
@@ -153,6 +165,7 @@ function PeriodStep({ d, canPrepare, canDecide }: StepProps) {
         />
       </div>
       {run.kind === "off_cycle" ? <OffCyclePanel d={d} canPrepare={canPrepare} /> : null}
+      {run.kind === "regular" ? <RegularDiscardPanel d={d} canPrepare={canPrepare} /> : null}
       <p className="m-0 text-sm text-fg-muted">
         Rule set {d.ruleSet?.name ?? "not found"}
         {d.ruleSet ? `, in force from ${formatDate(d.ruleSet.effectiveFrom)}` : ""}: the version in
@@ -483,15 +496,31 @@ function EarningsStep({
   );
 }
 
-function AnomaliesStep({ d, canPrepare }: StepProps) {
+function AnomaliesStep({
+  d,
+  canPrepare,
+  filters,
+}: StepProps & {
+  filters: AnomalyFilters;
+}) {
   const items = d.anomalies.map((a) => ({
     id: a.id,
+    code: a.code,
     severity: a.severity,
     acknowledged: a.acknowledgedAt !== null,
+    workerName: a.workerName,
     ...describeAnomaly(a.code, a.detail, a.workerName, (id) => d.names.get(id) ?? "A worker"),
   }));
   const blocking = items.filter((a) => a.severity === "blocking").length;
   const open = items.filter((a) => a.severity === "warning" && !a.acknowledged).length;
+  // Slice PR.1 (owner, 13 Dec 2026): filters by kind, type and worker name, counts beside each.
+  const shown = filterAnomalies(items, filters);
+  const counts = anomalyFilterCounts(items, filters);
+  const filtered =
+    filters.kind !== NO_ANOMALY_FILTERS.kind ||
+    filters.type !== NO_ANOMALY_FILTERS.type ||
+    filters.who !== NO_ANOMALY_FILTERS.who;
+  const canAcknowledge = canPrepare && d.run.status === "draft" && !d.run.discardedAt;
   return (
     <section aria-labelledby="anomalies" className="flex flex-col gap-3">
       <h2 id="anomalies" className="m-0 type-h2">
@@ -504,13 +533,74 @@ function AnomaliesStep({ d, canPrepare }: StepProps) {
         sees the same list when approving.
       </p>
       {items.length > 0 ? (
-        <AcknowledgeForm
-          runId={d.run.id}
-          anomalies={items}
-          canAcknowledge={canPrepare && d.run.status === "draft"}
-        />
+        <form
+          method="get"
+          action={`/app/payroll/${d.run.id}`}
+          aria-label="Filter anomalies"
+          className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] items-end gap-3 rounded-xl border border-line p-4"
+        >
+          <input type="hidden" name="step" value="anomalies" />
+          <SelectField
+            label="Kind"
+            name="sev"
+            defaultValue={filters.kind}
+            options={ANOMALY_KIND_FILTERS.map((k) => ({
+              value: k,
+              label: `${ANOMALY_KIND_LABEL[k]} (${counts.kinds[k]})`,
+            }))}
+          />
+          <SelectField
+            label="Type"
+            name="type"
+            defaultValue={filters.type ?? ""}
+            placeholder={`All types (${counts.types.reduce((n, t) => n + t.count, 0)})`}
+            options={counts.types.map((t) => ({
+              value: t.code,
+              label: `${t.label} (${t.count})`,
+            }))}
+          />
+          <Field
+            label="Worker name"
+            name="who"
+            maxLength={80}
+            defaultValue={filters.who}
+            placeholder="Any worker"
+            autoComplete="off"
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="submit"
+              className="inline-flex h-11 items-center rounded-lg border border-foreground bg-foreground px-4 text-sm font-semibold text-background"
+            >
+              Filter
+            </button>
+            {filtered ? (
+              <Link
+                href={anomalyFiltersHref(d.run.id, NO_ANOMALY_FILTERS)}
+                className="inline-flex h-11 items-center rounded-lg border border-line px-4 text-sm font-medium text-foreground no-underline hover:bg-surface hover:text-foreground"
+              >
+                Clear filters
+              </Link>
+            ) : null}
+          </div>
+        </form>
       ) : null}
-      {canPrepare && d.run.status === "draft"
+      {items.length > 0 ? (
+        <p role="status" className="m-0 text-sm text-fg-muted" data-testid="anomalies-shown">
+          Showing {counts.shown} of {counts.total}
+        </p>
+      ) : null}
+      {shown.length > 0 ? (
+        <AcknowledgeForm
+          key={anomalyFiltersHref(d.run.id, filters)}
+          runId={d.run.id}
+          anomalies={shown}
+          canAcknowledge={canAcknowledge}
+        />
+      ) : items.length > 0 ? (
+        <p className="m-0 text-sm">No anomalies match these filters.</p>
+      ) : null}
+      {canPrepare && d.run.status === "draft" && !d.run.discardedAt
         ? d.anomalies
             .filter(
               (a) => a.code === "recurring_not_carried" && typeof a.detail.series_id === "string",
@@ -1155,6 +1245,44 @@ function OffCyclePanel({ d, canPrepare }: { d: RunDetail; canPrepare: boolean })
   );
 }
 
+/**
+ * Slice PR.1 (owner, 13 Dec 2026: "give me the ability to delete a draft"): a regular draft that
+ * was never submitted is discarded with a reason; a discarded one says who, when and why.
+ */
+function RegularDiscardPanel({ d, canPrepare }: { d: RunDetail; canPrepare: boolean }) {
+  const { run } = d;
+  if (run.discardedAt) {
+    return (
+      <p
+        role="status"
+        className="m-0 rounded-xl border border-line p-5 text-sm"
+        data-testid="discarded-note"
+      >
+        <Status tone="partial">Discarded</Status> by{" "}
+        {(run.discardedBy && d.names.get(run.discardedBy)) ?? "a manager"} ·{" "}
+        {formatDateTime(run.discardedAt)}: {run.discardReason}. Nothing on this run is paid. The
+        period can be prepared again from Payroll.
+      </p>
+    );
+  }
+  if (run.status !== "draft" || !canPrepare || d.decisions.length > 0) return null;
+  return (
+    <details className="rounded-xl border border-line p-4" data-testid="discard-draft">
+      <summary className="cursor-pointer text-sm font-medium">Discard this draft</summary>
+      <div className="flex flex-col gap-3 pt-3">
+        <p className="m-0 text-sm text-fg-muted">
+          Removes its draft payslips, anomalies and every adjustment added to it (bonuses,
+          deductions, corrections). Loan and recurring instalments already started, and a reversed
+          run&apos;s items, come back when you prepare the period again; add the rest again by hand.
+          Timesheet days, leave and pay rates don&apos;t change. The run stays listed as discarded,
+          with your reason.
+        </p>
+        <DiscardRegularForm runId={run.id} />
+      </div>
+    </details>
+  );
+}
+
 /** A posted run: who approved it and what that means. */
 function PostedNote({ d }: { d: RunDetail }) {
   const { run } = d;
@@ -1374,7 +1502,12 @@ async function RunPage({
           setOff={setOff}
         />
       ) : null}
-      {step === "anomalies" ? <AnomaliesStep {...props} /> : null}
+      {step === "anomalies" ? (
+        <AnomaliesStep
+          {...props}
+          filters={parseAnomalyFilters({ sev: query.sev, type: query.type, who: query.who })}
+        />
+      ) : null}
       {step === "gross-to-net" ? (
         <GrossToNetStep {...props} explain={first(query.explain)} />
       ) : null}

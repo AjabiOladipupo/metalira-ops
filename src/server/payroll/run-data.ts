@@ -771,7 +771,8 @@ export async function loadRunSummary(
     netKobo: open.reduce((n, r) => n + r.totals.netKobo, 0n).toString(),
   };
   // The latest regular run; off-cycle runs are counted above.
-  const latest = runs.find((r) => r.kind === "regular");
+  // Slice PR.1: a discarded draft isn't the latest run.
+  const latest = runs.find((r) => r.kind === "regular" && r.discardedAt === null);
   if (!latest) return { runs: runs.length, offCycleOpen, latest: null };
   const { count, error } = await supabase
     .from("payroll_anomalies")

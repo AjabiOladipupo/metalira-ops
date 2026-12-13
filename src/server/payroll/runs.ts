@@ -12,6 +12,8 @@ import { PAYROLL_CONFIRMATION_MESSAGE, PAYROLL_READERS } from "@/lib/pay-access"
 import { hasPersonalNumber, PERSONAL_NUMBER_MESSAGE } from "@/lib/personal-number";
 import type { RunAdjustment, RunTotals } from "@/lib/payroll/run";
 import { OFF_CYCLE_REASONS, runTitle, type OffCycleReason } from "@/lib/payroll/run-format";
+import { chunkIds } from "@/lib/payroll/anomaly-filters";
+import { addAgainRows, summariseDiscard, type DiscardedAdjustment } from "@/lib/payroll/discard";
 import { areaHiddenMessage, hasAnyPack, type Access } from "@/lib/access";
 import type { ManagerRole, Role } from "@/lib/roles";
 import type { CapabilityPreview } from "@/server/capabilities/types";
@@ -184,7 +186,19 @@ export const acknowledgeSchema = z.object({
   anomalyIds: z
     .array(z.uuid(reload), "Choose at least one anomaly")
     .min(1, "Choose at least one anomaly")
-    .max(5000),
+    .max(5000)
+    .transform((ids) => [...new Set(ids)]),
+  /** Slice PR.1: one optional note for everything acknowledged together (kept on the audit row). */
+  note: z.preprocess(
+    (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
+    text(500, "Keep the note").optional(),
+  ),
+});
+
+/** Slice PR.1 (owner, 13 Dec 2026): discard a regular run's draft, with a reason. */
+export const discardRegularRunSchema = z.object({
+  runId: z.uuid(reload),
+  reason: text(500, "Give a reason"),
 });
 
 export const returnRunSchema = z.object({
@@ -233,6 +247,8 @@ export function fromPayrollRunDbError(error: Pick<PostgrestError, "code" | "mess
     // Slice LW.1: set-off on a final payslip (MLSX6 and MLSX7 at approval), a deduction's basis
     // (MLSX9). MLSO1 to MLSO7 are self-onboarding's.
     /^MLSX[1-9F]$/.test(error.code) ||
+    // Slice PR.1: discarding a regular draft (MLRG1 to MLRG5).
+    /^MLRG[1-5]$/.test(error.code) ||
     error.code === "22023"
   ) {
     throw new MutationError("invalid", error.message);
@@ -251,7 +267,7 @@ export async function draftRun(
     throw new MutationError("invalid", "This run isn't a draft, so it can't change.");
   }
   if (run.discardedAt) {
-    throw new MutationError("invalid", "This off-cycle run was discarded, so it can't change.");
+    throw new MutationError("invalid", "This run was discarded, so it can't change.");
   }
   return run;
 }
@@ -833,9 +849,169 @@ export function previewAcknowledge(
 ): CapabilityPreview {
   const n = data.anomalyIds.length;
   return {
-    summary: `Acknowledges ${n} ${n === 1 ? "anomaly" : "anomalies"}. Open timesheet days are paid next run; Finance sees every acknowledgement when approving.`,
-    changes: [{ label: "Acknowledged", after: String(n) }],
+    summary: `Acknowledges ${n} ${n === 1 ? "anomaly" : "anomalies"}${data.note ? ", with your note" : ""}. Open timesheet days are paid next run; Finance sees every acknowledgement when approving.`,
+    changes: [
+      { label: "Acknowledged", after: String(n) },
+      ...(data.note ? [{ label: "Note", after: data.note }] : []),
+    ],
   };
+}
+
+interface DiscardAdjustmentRecord {
+  id: string;
+  worker_id: string;
+  kind: string;
+  label: string;
+  amount_kobo: string;
+  series_id: string;
+  instalment_number: number;
+  instalment_count: number;
+}
+
+/**
+ * "Discard this draft" (slice PR.1): what the draft would have paid, which nobody is paid, and
+ * each adjustment on it: those the period's next run brings back from standing records, and
+ * those the preparer adds again (owner, 13 Dec 2026: "Discard them too").
+ */
+export async function previewDiscardRegularRun(
+  ctx: Pick<MutationContext, "supabase" | "organisationId">,
+  data: z.output<typeof discardRegularRunSchema>,
+): Promise<CapabilityPreview> {
+  const { supabase, organisationId } = ctx;
+  const run = await draftRun(supabase, organisationId, data.runId);
+  if (run.kind !== "regular") {
+    throw new MutationError(
+      "invalid",
+      "Only a regular run's draft is discarded here. An off-cycle draft has its own Discard.",
+    );
+  }
+  const decisions = await supabase
+    .from("payroll_run_decisions")
+    .select("id", { count: "exact", head: true })
+    .eq("organisation_id", organisationId)
+    .eq("run_id", run.id);
+  if (decisions.error) fromPayrollRunDbError(decisions.error);
+  if ((decisions.count ?? 0) > 0) {
+    throw new MutationError(
+      "invalid",
+      "This run was submitted before, so it isn't discarded. Recalculate it instead.",
+    );
+  }
+  const adjustments = await supabase
+    .from("payroll_adjustments")
+    .select(
+      "id, worker_id, kind, label, amount_kobo::text, series_id, instalment_number, instalment_count",
+    )
+    .eq("organisation_id", organisationId)
+    .eq("run_id", run.id)
+    .order("created_at")
+    .order("id")
+    .limit(2000);
+  if (adjustments.error) fromPayrollRunDbError(adjustments.error);
+  const rows = (adjustments.data ?? []) as unknown as DiscardAdjustmentRecord[];
+  const list = await describeDiscardedAdjustments(supabase, organisationId, run, rows);
+  const { comesBack, addAgain } = summariseDiscard(list);
+  const t = run.totals;
+  const range = formatLeaveRange(run.periodStart, run.periodEnd);
+  const shown = addAgain.slice(0, 10);
+  return {
+    summary: `Discards the regular draft for ${range}: its draft payslips (net pay ${money(t.netKobo)} to ${t.workerCount} ${t.workerCount === 1 ? "worker" : "workers"}), its anomalies and ${rows.length} ${rows.length === 1 ? "adjustment" : "adjustments"} are removed, and nobody is paid by it. ${comesBack.length} ${comesBack.length === 1 ? "comes" : "come"} back when you prepare the period again (loan and recurring instalments already started, and a reversed run's items); ${addAgain.length} you add again by hand. Timesheet days, leave, pay rates and loans stay as they are. The run stays listed as discarded, with your reason.`,
+    changes: [
+      { label: "Net pay", before: money(t.netKobo), after: money(0n) },
+      { label: "Status", before: "Draft", after: "Discarded" },
+      { label: "Adjustments removed", after: String(rows.length) },
+      { label: "Come back on the next run", after: String(comesBack.length) },
+      ...addAgainRows(shown, (a) => money(a.amountKobo)),
+      ...(addAgain.length > shown.length
+        ? [{ label: "More to add again", after: String(addAgain.length - shown.length) }]
+        : []),
+    ],
+  };
+}
+
+/** Each adjustment with its worker's name and whether the next run brings it back. */
+async function describeDiscardedAdjustments(
+  supabase: Client,
+  organisationId: string,
+  run: PayrollRunRow,
+  rows: readonly DiscardAdjustmentRecord[],
+): Promise<DiscardedAdjustment[]> {
+  if (rows.length === 0) return [];
+  const workerIds = [...new Set(rows.map((r) => r.worker_id))];
+  const names = new Map<string, string>();
+  for (let i = 0; i < workerIds.length; i += 200) {
+    const { data, error } = await supabase
+      .from("workers")
+      .select("id, first_name, last_name")
+      .eq("organisation_id", organisationId)
+      .in("id", workerIds.slice(i, i + 200));
+    if (error) fromPayrollRunDbError(error);
+    for (const w of data ?? []) names.set(w.id, `${w.first_name} ${w.last_name}`.trim());
+  }
+  // The period's latest reversed regular run: create_payroll_run copies its items again.
+  const reversed = await supabase
+    .from("payroll_runs")
+    .select("id")
+    .eq("organisation_id", organisationId)
+    .eq("kind", "regular")
+    .eq("status", "reversed")
+    .eq("period_start", run.periodStart)
+    .order("created_at", { ascending: false })
+    .limit(1);
+  if (reversed.error) fromPayrollRunDbError(reversed.error);
+  const fromReversed = new Set<string>();
+  const reversedId = reversed.data?.[0]?.id;
+  if (reversedId) {
+    const { data, error } = await supabase
+      .from("payroll_adjustments")
+      .select("series_id, instalment_number")
+      .eq("organisation_id", organisationId)
+      .eq("run_id", reversedId)
+      .limit(2000);
+    if (error) fromPayrollRunDbError(error);
+    for (const a of data ?? []) fromReversed.add(`${a.series_id}:${a.instalment_number}`);
+  }
+  // Earlier instalments of the draft's series on posted runs of earlier periods.
+  const seriesIds = [
+    ...new Set(rows.filter((r) => r.instalment_number > 1).map((r) => r.series_id)),
+  ];
+  const posted = new Set<string>();
+  for (let i = 0; i < seriesIds.length; i += 200) {
+    const { data, error } = await supabase
+      .from("payroll_adjustments")
+      .select(
+        "series_id, instalment_number, payroll_runs!payroll_adjustments_run_fkey ( status, period_start )",
+      )
+      .eq("organisation_id", organisationId)
+      .in("series_id", seriesIds.slice(i, i + 200))
+      .limit(5000);
+    if (error) fromPayrollRunDbError(error);
+    for (const a of (data ?? []) as unknown as {
+      series_id: string;
+      instalment_number: number;
+      payroll_runs: { status: string; period_start: string } | null;
+    }[]) {
+      const r = a.payroll_runs;
+      if (
+        r &&
+        (r.status === "approved" || r.status === "released") &&
+        r.period_start < run.periodStart
+      ) {
+        posted.add(`${a.series_id}:${a.instalment_number}`);
+      }
+    }
+  }
+  return rows.map((r) => ({
+    id: r.id,
+    workerName: names.get(r.worker_id) ?? "A worker",
+    kind: r.kind === "deduction" ? "deduction" : "earning",
+    label: r.label,
+    amountKobo: toKobo(r.amount_kobo),
+    instalmentNumber: r.instalment_number,
+    instalmentCount: r.instalment_count,
+    fromReversedRun: fromReversed.has(`${r.series_id}:${r.instalment_number}`),
+    previousInstalmentPosted: posted.has(`${r.series_id}:${r.instalment_number - 1}`),
+  }));
 }
 
 // ---------------------------------------------------------------------------
@@ -1022,19 +1198,54 @@ export const removeAdjustmentSpec: MutationSpec<typeof removeAdjustmentSchema, {
     },
   };
 
+/**
+ * Acknowledges the chosen warnings with one optional note (slice PR.1): in chunks of 500, each
+ * through `acknowledge_payroll_anomaly_batch` (the same checks as 5.2's function: a draft, the
+ * run's own anomalies, never a blocking one). A refused chunk stops the rest; what earlier chunks
+ * acknowledged stands (each row records who and when).
+ */
 export const acknowledgeSpec: MutationSpec<typeof acknowledgeSchema, number> = {
   area: "payroll",
   module: "payroll",
   schema: acknowledgeSchema,
   roles: PAYROLL_PREPARERS,
   run: async ({ supabase, organisationId, data }) => {
-    const { data: count, error } = await supabase.rpc("acknowledge_payroll_anomalies", {
+    let total = 0;
+    for (const ids of chunkIds(data.anomalyIds)) {
+      const { data: count, error } = await supabase.rpc("acknowledge_payroll_anomaly_batch", {
+        p_organisation_id: organisationId,
+        p_run_id: data.runId,
+        p_anomaly_ids: ids,
+        ...(data.note ? { p_note: data.note } : {}),
+      });
+      if (error) fromPayrollRunDbError(error);
+      total += count ?? 0;
+    }
+    return total;
+  },
+};
+
+/** Discards a regular run's draft with a reason (slice PR.1): nothing of it is paid. */
+export const discardRegularRunSpec: MutationSpec<
+  typeof discardRegularRunSchema,
+  { runId: string; adjustments: number }
+> = {
+  area: "payroll",
+  module: "payroll",
+  schema: discardRegularRunSchema,
+  roles: PAYROLL_PREPARERS,
+  run: async ({ supabase, organisationId, data }) => {
+    const { data: result, error } = await supabase.rpc("discard_regular_run", {
       p_organisation_id: organisationId,
       p_run_id: data.runId,
-      p_anomaly_ids: data.anomalyIds,
+      p_reason: data.reason,
     });
     if (error) fromPayrollRunDbError(error);
-    return count ?? 0;
+    const counts = (result ?? {}) as { adjustments?: unknown };
+    return {
+      runId: data.runId,
+      adjustments: typeof counts.adjustments === "number" ? counts.adjustments : 0,
+    };
   },
 };
 

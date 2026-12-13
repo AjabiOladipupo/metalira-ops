@@ -63,7 +63,11 @@ async function PayrollRunsPage() {
         i < 6 &&
         !runs.some(
           (r) =>
-            r.kind === "regular" && r.status !== "reversed" && r.periodStart === p.period_start,
+            r.kind === "regular" &&
+            r.status !== "reversed" &&
+            // Slice PR.1: nor does a discarded draft.
+            r.discardedAt === null &&
+            r.periodStart === p.period_start,
         )
       ) {
         periods.push({

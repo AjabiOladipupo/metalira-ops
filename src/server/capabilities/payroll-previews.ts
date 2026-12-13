@@ -60,6 +60,7 @@ import {
   previewCreateOffCycleRun,
   previewCreateRun,
   previewDiscardOffCycleRun,
+  previewDiscardRegularRun,
   previewRecalculate,
   previewRemoveAdjustment,
   previewReturn,
@@ -70,6 +71,7 @@ import {
   type createOffCycleRunSchema,
   type createRunSchema,
   type discardOffCycleRunSchema,
+  type discardRegularRunSchema,
   type removeAdjustmentSchema,
   type returnRunSchema,
   type runIdSchema,
@@ -128,6 +130,8 @@ export const previewCreateOffCyclePayrollRun: PreviewFn<typeof createOffCycleRun
   previewCreateOffCycleRun(ctx, ctx.data);
 export const previewDiscardOffCyclePayrollRun: PreviewFn<typeof discardOffCycleRunSchema> = (ctx) =>
   previewDiscardOffCycleRun(ctx, ctx.data);
+export const previewDiscardRegularPayrollRun: PreviewFn<typeof discardRegularRunSchema> = (ctx) =>
+  previewDiscardRegularRun(ctx, ctx.data);
 export const previewRecalculatePayrollRun: PreviewFn<typeof runIdSchema> = (ctx) =>
   previewRecalculate(ctx, ctx.data);
 export const previewAddPayrollAdjustment: PreviewFn<typeof adjustmentSchema> = (ctx) =>
