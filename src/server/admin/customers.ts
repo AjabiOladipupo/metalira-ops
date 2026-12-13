@@ -44,6 +44,7 @@ const revenueSchema = z.object({
   }),
   mrr_by_month: z.array(z.object({ month, mrr: koboOrZero })),
   sandbox: z.object({ payments: z.number().int(), total: koboOrZero }),
+  to_review: z.object({ count: z.number().int(), amount: koboOrZero }),
 });
 
 const overviewSchema = z.object({
@@ -71,6 +72,7 @@ const overviewSchema = z.object({
       worker: z.number().int(),
     }),
   ),
+  payments_to_review: z.number().int(),
   revenue: revenueSchema.nullable(),
 });
 
@@ -144,6 +146,7 @@ type RpcRow = {
   managers: number;
   managers_signed_in_7: number;
   managers_signed_in_30: number;
+  managers_active_7: number;
   last_sign_in_at: string | null;
   active_workers: number;
   clock_ins_7: number;
@@ -188,7 +191,7 @@ export function toCustomerRow(r: RpcRow): CustomerRow {
       trialEndsOn: r.trial_ends_on,
       chosenPlanCode: r.chosen_plan_code,
       managers: r.managers,
-      managersSignedIn7: r.managers_signed_in_7,
+      managersActive7: r.managers_active_7,
       managersSignedIn30: r.managers_signed_in_30,
       activeWorkers: r.active_workers,
       clockIns7: r.clock_ins_7,
@@ -203,13 +206,13 @@ export function toCustomerRow(r: RpcRow): CustomerRow {
 }
 
 export const CUSTOMER_PAGE = 50;
-/** The at-risk list and the "at risk only" filter read every company, in pages of 500. */
-const ALL_PAGE = 500;
-const ALL_MAX_PAGES = 20;
+/** The overview's at-risk list reads at most this many companies at risk. */
+const AT_RISK_MAX = 500;
 
 async function fetchCustomers(
   filters: Omit<CustomerFilters, "risk">,
   limit: number,
+  atRisk = false,
 ): Promise<RpcRow[]> {
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.rpc("platform_admin_customers", {
@@ -220,40 +223,34 @@ async function fetchCustomers(
     p_limit: limit,
     p_after_name: filters.after,
     p_after_id: filters.afterId,
+    p_at_risk: atRisk,
   });
   if (error) throw new Error(`Could not load the customers: ${error.code}`);
   return (data ?? []) as RpcRow[];
 }
 
-/** Every company matching the filters (for the at-risk list and filter), paged through. */
-export async function loadAllCustomers(
+/**
+ * The companies at risk (review L4): the database picks them (private.platform_admin_at_risk, the
+ * twin of customerHealth's flags), so the overview never loads every company. At most 500.
+ */
+export async function loadAtRiskCustomers(
   filters: Omit<CustomerFilters, "risk" | "after" | "afterId"> = {},
 ): Promise<{ rows: CustomerRow[]; truncated: boolean }> {
-  const rows: CustomerRow[] = [];
-  let after: { name: string; id: string } | null = null;
-  for (let page = 0; page < ALL_MAX_PAGES; page += 1) {
-    const batch = await fetchCustomers(
-      { ...filters, after: after?.name, afterId: after?.id },
-      ALL_PAGE,
-    );
-    rows.push(...batch.map(toCustomerRow));
-    const last = batch.at(-1);
-    if (batch.length < ALL_PAGE || !last) return { rows, truncated: false };
-    after = { name: last.name, id: last.organisation_id };
-  }
-  return { rows, truncated: true };
+  const batch = await fetchCustomers(filters, AT_RISK_MAX + 1, true);
+  return {
+    rows: batch
+      .slice(0, AT_RISK_MAX)
+      .map(toCustomerRow)
+      .filter((r) => r.health.atRisk),
+    truncated: batch.length > AT_RISK_MAX,
+  };
 }
 
-/** One page of the customer list (by name), or every at-risk company when `risk` is set. */
+/** One page of the customer list (by name), or the companies at risk when `risk` is set. */
 export async function loadCustomers(
   filters: CustomerFilters,
 ): Promise<{ rows: CustomerRow[]; next: { after: string; afterId: string } | null }> {
-  if (filters.risk) {
-    const { q, status, plan, type } = filters;
-    const all = await loadAllCustomers({ q, status, plan, type });
-    return { rows: all.rows.filter((r) => r.health.atRisk), next: null };
-  }
-  const batch = await fetchCustomers(filters, CUSTOMER_PAGE + 1);
+  const batch = await fetchCustomers(filters, CUSTOMER_PAGE + 1, Boolean(filters.risk));
   const page = batch.slice(0, CUSTOMER_PAGE).map(toCustomerRow);
   const last = page.at(-1);
   return {

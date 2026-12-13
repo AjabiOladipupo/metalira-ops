@@ -1,8 +1,23 @@
+import { Suspense } from "react";
+
 import { LogoMark } from "@/components/logo";
 import { ThemeButton } from "@/components/theme/theme-button";
 
 import { AdminNav } from "../_components/admin-nav";
 import { AdminGate, AdminUser } from "../_components/admin-slots";
+
+/**
+ * The menu reads the path (usePathname), which a dynamic route such as /admin/customers/[id]
+ * doesn't know while prerendering: it sits behind its own Suspense boundary, as the customer app's
+ * nav does (src/app/app/_shell/slots.tsx), so the rest of the shell stays in the static shell.
+ */
+function Nav({ layout }: { layout: "side" | "top" }) {
+  return (
+    <Suspense fallback={<div aria-hidden className="h-9 rounded-md bg-surface" />}>
+      <AdminNav layout={layout} />
+    </Suspense>
+  );
+}
 
 function Brand() {
   return (
@@ -23,7 +38,7 @@ export default function AdminPortalLayout({ children }: { children: React.ReactN
     <div className="flex min-h-dvh bg-background text-foreground">
       <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-4 overflow-y-auto border-r border-line px-3 py-5 lg:flex">
         <Brand />
-        <AdminNav layout="side" />
+        <Nav layout="side" />
         <div className="mt-auto flex flex-col gap-3 px-3">
           <AdminUser />
           <ThemeButton className="self-start" />
@@ -35,7 +50,7 @@ export default function AdminPortalLayout({ children }: { children: React.ReactN
             <Brand />
             <ThemeButton />
           </div>
-          <AdminNav layout="top" />
+          <Nav layout="top" />
         </header>
         <main className="mx-auto flex w-full max-w-[1240px] flex-col gap-7 px-4 pt-7 pb-16 lg:px-8">
           <AdminGate>{children}</AdminGate>

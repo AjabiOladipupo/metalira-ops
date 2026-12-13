@@ -1,22 +1,174 @@
 {
-  "about": "Slice AP.2: revenue on the admin overview (docs/ADMIN_PORTAL.md \"What AP.2 built\"). Invoices and payments in integer kobo, VAT at 7.5% half up once per invoice (as subscription_invoices). Dates are months before the test's own Lagos month. Collected counts live payments, less credit notes on paid invoices; MRR counts subscription invoices running today, annual as a twelfth rounded half up per invoice.",
+  "about": "Slice AP.2: revenue on the admin overview (docs/ADMIN_PORTAL.md \"What AP.2 built\"). Invoices and payments in integer kobo, VAT at 7.5% half up once per invoice (as subscription_invoices). Dates are months before the test's own Lagos month. Collected counts live payments, less credit notes on paid invoices; MRR counts subscription invoices running today, annual as a twelfth rounded half up per invoice. Review M1 and L1: past months count only invoices that were paid, one invoice a company (the latest period start); co1's m1b and co4's h1b are earlier overlapping invoices that never count.",
   "invoices": [
-    { "key": "m1", "company": "co1", "kind": "subscription", "plan": "workforce", "cycle": "monthly", "net": "2500000", "period": "running_monthly", "paid": 0, "env": "live" },
-    { "key": "p1", "company": "co1", "kind": "lira_pack", "plan": "workforce", "cycle": "monthly", "net": "1000000", "period": "pack", "paid": 0, "env": "live" },
-    { "key": "a1", "company": "co2", "kind": "subscription", "plan": "complete", "cycle": "annual", "net": "12000006", "period": "running_annual", "paid": 1, "env": "live" },
-    { "key": "m2", "company": "co3", "kind": "subscription", "plan": "operations", "cycle": "monthly", "net": "3000000", "period": "two_months_ago", "paid": 2, "credited": 0, "env": "live" },
-    { "key": "m3", "company": "co3", "kind": "subscription", "plan": "services", "cycle": "monthly", "net": "1500000", "period": "three_months_ago", "credited": 0, "env": "live" },
-    { "key": "s1", "company": "co3", "kind": "subscription", "plan": "services", "cycle": "monthly", "net": "4000000", "period": "four_months_ago", "paid": 0, "env": "sandbox" }
-  ],
-  "running": ["co1", "co2"],
-  "expected": {
-    "to_date": { "net": "15500006", "vat": "1162500", "total": "16662506", "subscriptions_net": "14500006", "packs_net": "1000000" },
-    "months": {
-      "0": { "net": "500000", "vat": "37500", "subscriptions_net": "-500000", "packs_net": "1000000" },
-      "1": { "net": "12000006", "vat": "900000", "subscriptions_net": "12000006", "packs_net": "0" },
-      "2": { "net": "3000000", "vat": "225000", "subscriptions_net": "3000000", "packs_net": "0" }
+    {
+      "key": "m1",
+      "company": "co1",
+      "kind": "subscription",
+      "plan": "workforce",
+      "cycle": "monthly",
+      "net": "2500000",
+      "period": "running_monthly",
+      "paid": 0,
+      "env": "live"
     },
-    "mrr": { "total": "3500001", "companies": 2, "workforce": "2500000", "complete": "1000001", "operations": "0", "services": "0" },
-    "sandbox": { "payments": 1, "total": "4300000" }
+    {
+      "key": "p1",
+      "company": "co1",
+      "kind": "lira_pack",
+      "plan": "workforce",
+      "cycle": "monthly",
+      "net": "1000000",
+      "period": "pack",
+      "paid": 0,
+      "env": "live"
+    },
+    {
+      "key": "a1",
+      "company": "co2",
+      "kind": "subscription",
+      "plan": "complete",
+      "cycle": "annual",
+      "net": "12000006",
+      "period": "running_annual",
+      "paid": 1,
+      "env": "live"
+    },
+    {
+      "key": "m2",
+      "company": "co3",
+      "kind": "subscription",
+      "plan": "operations",
+      "cycle": "monthly",
+      "net": "3000000",
+      "period": "two_months_ago",
+      "paid": 2,
+      "credited": 0,
+      "env": "live"
+    },
+    {
+      "key": "m3",
+      "company": "co3",
+      "kind": "subscription",
+      "plan": "services",
+      "cycle": "monthly",
+      "net": "1500000",
+      "period": "three_months_ago",
+      "credited": 0,
+      "env": "live"
+    },
+    {
+      "key": "s1",
+      "company": "co3",
+      "kind": "subscription",
+      "plan": "services",
+      "cycle": "monthly",
+      "net": "4000000",
+      "period": "four_months_ago",
+      "paid": 0,
+      "env": "sandbox"
+    },
+    {
+      "key": "m1b",
+      "company": "co1",
+      "kind": "subscription",
+      "plan": "workforce",
+      "cycle": "monthly",
+      "net": "700000",
+      "period": "running_monthly_early",
+      "env": "live"
+    },
+    {
+      "key": "h1",
+      "company": "co4",
+      "kind": "subscription",
+      "plan": "operations",
+      "cycle": "monthly",
+      "net": "1800000",
+      "period": "three_months_ago",
+      "paid": 3,
+      "env": "live"
+    },
+    {
+      "key": "h1b",
+      "company": "co4",
+      "kind": "subscription",
+      "plan": "operations",
+      "cycle": "annual",
+      "net": "2400000",
+      "period": "annual_from_four_months_ago",
+      "paid": 4,
+      "env": "live"
+    },
+    {
+      "key": "h2",
+      "company": "co5",
+      "kind": "subscription",
+      "plan": "services",
+      "cycle": "monthly",
+      "net": "900000",
+      "period": "three_months_ago",
+      "env": "live"
+    }
+  ],
+  "running": [
+    "co1",
+    "co2"
+  ],
+  "expected": {
+    "to_date": {
+      "net": "19700006",
+      "vat": "1477500",
+      "total": "21177506",
+      "subscriptions_net": "18700006",
+      "packs_net": "1000000"
+    },
+    "months": {
+      "0": {
+        "net": "500000",
+        "vat": "37500",
+        "subscriptions_net": "-500000",
+        "packs_net": "1000000"
+      },
+      "1": {
+        "net": "12000006",
+        "vat": "900000",
+        "subscriptions_net": "12000006",
+        "packs_net": "0"
+      },
+      "2": {
+        "net": "3000000",
+        "vat": "225000",
+        "subscriptions_net": "3000000",
+        "packs_net": "0"
+      },
+      "3": {
+        "net": "1800000",
+        "vat": "135000",
+        "subscriptions_net": "1800000",
+        "packs_net": "0"
+      },
+      "4": {
+        "net": "2400000",
+        "vat": "180000",
+        "subscriptions_net": "2400000",
+        "packs_net": "0"
+      }
+    },
+    "mrr": {
+      "total": "3500001",
+      "companies": 2,
+      "workforce": "2500000",
+      "complete": "1000001",
+      "operations": "0",
+      "services": "0"
+    },
+    "sandbox": {
+      "payments": 1,
+      "total": "4300000"
+    },
+    "mrr_by_month": {
+      "3": "1800000"
+    }
   }
 }

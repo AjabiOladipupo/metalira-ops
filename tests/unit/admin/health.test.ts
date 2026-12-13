@@ -17,7 +17,7 @@ const busy: CustomerSignals = {
   trialEndsOn: "2026-11-01",
   chosenPlanCode: "workforce",
   managers: 4,
-  managersSignedIn7: 3,
+  managersActive7: 3,
   managersSignedIn30: 4,
   activeWorkers: 120,
   clockIns7: 600,
@@ -63,7 +63,7 @@ describe("health score", () => {
       trialEndsOn: "2027-01-05",
       chosenPlanCode: null,
       managers: 1,
-      managersSignedIn7: 1,
+      managersActive7: 1,
       managersSignedIn30: 1,
       activeWorkers: 0,
       clockIns7: 0,
@@ -96,7 +96,12 @@ describe("at risk", () => {
   it("flags each reason", () => {
     expect(customerHealth({ ...busy, managerActions7: 10 }).reasons).toEqual(["activity_drop"]);
     expect(customerHealth({ ...busy, clockIns7: 200 }).reasons).toEqual(["clock_in_drop"]);
-    expect(customerHealth({ ...busy, managersSignedIn7: 0 }).reasons).toEqual(["no_sign_in"]);
+    expect(customerHealth({ ...busy, managersActive7: 0 }).reasons).toEqual(["no_sign_in"]);
+    // Review L5: a manager who acted this week without a new sign-in keeps it off.
+    expect(customerHealth({ ...busy, managersActive7: 1 }).reasons).toEqual([]);
+    expect(customerHealth({ ...busy, managersSignedIn30: 1, managersActive7: 0 }).reasons).toEqual(
+      [],
+    );
     expect(customerHealth({ ...busy, status: "grace" }).reasons).toEqual(["payment_overdue"]);
     expect(customerHealth({ ...busy, status: "past_due" }).reasons).toEqual(["payment_overdue"]);
     expect(customerHealth({ ...busy, status: "read_only" }).reasons).toEqual(["read_only"]);

@@ -17,7 +17,7 @@ import { closureReasonLabel } from "@/lib/closure-reasons";
 import { formatNaira } from "@/lib/money";
 import {
   loadAdminOverview,
-  loadAllCustomers,
+  loadAtRiskCustomers,
   type AdminRevenue,
   type CustomerRow,
 } from "@/server/admin/customers";
@@ -105,7 +105,7 @@ function AtRiskList({ rows, truncated }: { rows: CustomerRow[]; truncated: boole
           <span className="text-fg-muted">Showing the {AT_RISK_SHOWN} lowest scores.</span>
         ) : null}
         {truncated ? (
-          <span className="text-fg-muted">Only the first 10,000 companies were checked.</span>
+          <span className="text-fg-muted">More than 500 companies are at risk.</span>
         ) : null}
         <Link href="/admin/customers?risk=1">Every company at risk</Link>
       </div>
@@ -140,6 +140,12 @@ function RevenueSection({ revenue }: { revenue: AdminRevenue }) {
           label="Collected this month"
           value={formatNaira(thisMonth?.net ?? 0n, { whole: true })}
           note={`Plus ${formatNaira(thisMonth?.vat ?? 0n, { whole: true })} VAT`}
+        />
+        <KpiTile
+          variant="filled"
+          label="Waiting for review"
+          value={formatNaira(revenue.to_review.amount, { whole: true })}
+          note={`${revenue.to_review.count} ${revenue.to_review.count === 1 ? "payment" : "payments"} not in Collected`}
         />
         <KpiTile
           variant="filled"
@@ -222,7 +228,7 @@ function RevenueSection({ revenue }: { revenue: AdminRevenue }) {
 
 async function OverviewInner() {
   await requireAdmin("read");
-  const [overview, customers] = await Promise.all([loadAdminOverview(), loadAllCustomers()]);
+  const [overview, customers] = await Promise.all([loadAdminOverview(), loadAtRiskCustomers()]);
   const s = overview.statuses;
   const months = [...overview.signups_by_month].reverse();
   const maxSignups = Math.max(0, ...overview.signups_by_month.map((m) => m.count));
@@ -260,6 +266,11 @@ async function OverviewInner() {
           href="/admin/customers?status=read_only"
         />
         <KpiTile label="Closing" value={String(s.closing)} href="/admin/customers?status=closing" />
+        <KpiTile
+          label="Payments to review"
+          value={String(overview.payments_to_review)}
+          note="Paid but gave no value: refund or apply by hand"
+        />
       </div>
 
       <AtRiskList rows={customers.rows} truncated={customers.truncated} />

@@ -386,8 +386,9 @@ customer owner's name and email are shown for contact.
   trigger). Sandbox payments (no real money) are left out and counted apart. Monthly recurring
   revenue: each live subscription invoice, not credited, whose period holds the day, monthly before
   VAT, annual as net ÷ 12 **rounded half up per invoice before summing** (`(net + 6) / 12`, integer
-  kobo); the current figure only for companies whose subscription runs now (paying, payment due or
-  grace, not closing); earlier months on their last day from the invoices; by plan. Amounts reach the
+  kobo), one invoice a company (the latest period start); the current figure only for companies whose
+  subscription runs now (paying, payment due or grace, not closing); earlier months on their last day,
+  from invoices that were paid; by plan (review M1, L1 below). Amounts reach the
   app as strings and become `bigint` there; `formatNaira()` only in the page.
 - `platform_admin_customers(search, status, plan, business type, limit 1 to 500, after name, after
   id)`: one row a company in name order (keyset paging) with the raw counts behind the health score:
@@ -423,7 +424,7 @@ activity 25 and clock-ins 25 (last 7 days against the weekly average of the 28 b
 (an invoice posted or a payroll run started in 30 days), subscription 10 (trial or paying 10, due 5,
 grace 2, read-only or closing 0). Bands: 70 healthy, 40 watch, below 40 at risk. At risk: manager
 actions or clock-ins in 7 days under half their weekly average (bases 8 and 20 in the 28 days), no
-manager sign-in this week after 2 or more in 30 days, payment due or in grace, read-only, or a trial
+manager signed in or acted this week after 2 or more signed in within 30 days, payment due or in grace, read-only, or a trial
 ending within 3 days with no plan chosen; a closing company is never "at risk" (it is lost).
 
 **Screens.** `/admin` (status tiles linking to the filtered list, the 20 lowest-scoring at-risk
@@ -463,3 +464,39 @@ reason and taken out when reopened; reasons checked); `tests/unit/admin/health.t
 bands, flags and their edges, the fixture's sums, formatting); `tests/e2e/admin-overview.spec.ts`
 (an owner admin with TOTP sees the overview, finds a customer and opens its page; a read-only admin
 sees no revenue at 390px).
+
+## Review fixes (AP.2)
+
+Review of PR #217: one Medium, no High. Fixed in the same migration (not yet in production), with tests.
+
+- **M1, past months' MRR counted unpaid invoices.** `private.platform_admin_mrr_rows(day, current)`:
+  for an earlier month's last day an invoice counts only when a live payment exists for it (and it
+  isn't credited); the current month keeps the running-subscription rule. The fixture
+  (`fixtures/admin/revenue.json`) adds a paid invoice three months back (counted) and an unpaid one
+  for another company the same month (left out); the RLS test asserts that month's history.
+- **L1, overlapping invoices.** One invoice a company, the latest period start (`distinct on`), and
+  `mrr.companies` is `count(distinct organisation_id)`. The fixture adds an earlier overlapping
+  invoice to a running company and to the paid company three months back; neither counts.
+- **L2, ledger rows from before AP.2** keep `invoice_kind` null. The 9.4 ledger guard
+  (`subscription_kept_as_written`, ENABLE ALWAYS) has no bypass for an update and this migration
+  doesn't open one, so there is no backfill: the revenue reads fall back to the invoice's own kind
+  while the company's data exists. Every such row is a sandbox row today, so no live figure depends
+  on it; once a company with such rows is deleted, its old pack income would count as subscriptions.
+- **L3, payments waiting for review.** The overview counts live rows of
+  `private.subscription_payments_to_review` for every admin ("Payments to review" tile); the revenue
+  adds their count and amount next to Collected ("Waiting for review", owner and billing admins).
+  They are not in Collected.
+- **L4, the overview no longer loads every company.** `platform_admin_customers(..., p_at_risk)` and
+  `private.platform_admin_at_risk(...)`, the SQL twin of `customerHealth().atRisk`, return only the
+  companies at risk (at most 500 on the overview; the list's "At risk only" filter pages as usual). A
+  test compares the SQL and the TypeScript over 1,500 generated cases (it found a null-status case
+  returning null, fixed with `coalesce`).
+- **L5, "no sign-in".** `managers_active_7`: managers who signed in or acted (an audit row) in the
+  last 7 days, since a refreshed session keeps working without a new sign-in. The flag (now "No
+  manager active this week") needs 2 or more managers signed in within 30 days and none active in 7.
+- **L6.** A comment on `company_departures_guard`'s bypass (the table has no `organisation_id`, so
+  9.2's deletion never reaches it; the bypass is there because the test requires it on every DELETE
+  trigger). `company_closures_departure` and `metalira_sales_ledger_kind` are ENABLE ALWAYS.
+- **CI build.** The portal menu reads the path (`usePathname`), which `/admin/customers/[id]` doesn't
+  know while prerendering: the menu now sits behind its own Suspense boundary in the portal layout,
+  as the customer app's nav does. `next build --webpack` passes for every `/admin` route.

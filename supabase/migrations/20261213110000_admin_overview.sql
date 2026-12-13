@@ -158,6 +158,9 @@ $$;
 
 revoke all on function private.company_departures_guard() from public, anon, authenticated;
 
+-- The table has no organisation_id, so 9.2's deletion never deletes from it and the bypass below
+-- never opens anything; it is there because every trigger that fires on DELETE must carry it (the
+-- deletion bypass test in tests/rls/data-export.test.ts).
 create trigger company_departures_guard before update or delete on private.company_departures
   for each row
   when (not private.deleting_company())
@@ -192,6 +195,8 @@ revoke all on function private.company_closures_departure() from public, anon, a
 
 create trigger company_closures_departure after insert or update on public.company_closures
   for each row execute function private.company_closures_departure();
+-- Review L6: fires under any replication role too (as the closure's own guard).
+alter table public.company_closures enable always trigger company_closures_departure;
 
 -- Closures made before AP.2 (no reason recorded).
 insert into private.company_departures (
@@ -231,6 +236,13 @@ revoke all on function private.metalira_sales_ledger_kind() from public, anon, a
 
 create trigger metalira_sales_ledger_kind before insert on private.metalira_sales_ledger
   for each row execute function private.metalira_sales_ledger_kind();
+alter table private.metalira_sales_ledger enable always trigger metalira_sales_ledger_kind;
+
+-- Review L2: rows written before AP.2 keep invoice_kind null. The ledger's 9.4 guard
+-- (subscription_kept_as_written, ENABLE ALWAYS) has no bypass for an update, and this migration
+-- doesn't open one, so they are not backfilled: the revenue reads fall back to the invoice's own
+-- kind while the company's data exists (every such row is a sandbox row today, so no live figure
+-- depends on it). docs/ADMIN_PORTAL.md "Review fixes (AP.2)".
 
 -- ---------------------------------------------------------------------------------------------
 -- 3. Shared pieces
@@ -296,6 +308,7 @@ declare
   v_lost jsonb;
   v_lira jsonb;
   v_revenue jsonb := null;
+  v_to_review bigint;
 begin
   perform private.platform_admin_assert('read');
   v_today := private.subscription_today();
@@ -393,6 +406,12 @@ begin
     group by 1
   ) u on u.month = m.month;
 
+  -- Review L3: subscription payments waiting for review (live), counted for every admin; the
+  -- amount is in the revenue (billing only).
+  select count(*) into v_to_review
+  from private.subscription_payments_to_review u
+  where u.provider_env = 'live';
+
   if private.platform_admin_has('billing') then
     v_revenue := private.platform_admin_revenue(v_today);
   end if;
@@ -404,6 +423,7 @@ begin
     'signups_by_week', v_weeks,
     'lost_by_month', v_lost,
     'lira_by_month', v_lira,
+    'payments_to_review', v_to_review,
     'revenue', v_revenue
   );
 end;
@@ -441,6 +461,45 @@ revoke all on function private.platform_admin_money() from public, anon, authent
 --   Monthly recurring revenue: each subscription invoice (not credited) whose period holds the
 --   day, monthly before VAT, annual as a twelfth rounded half up per invoice; the current figure
 --   only for companies whose subscription runs now (active, past due or grace, not closing).
+-- Review M1 and L1: the monthly recurring revenue on one day, one row a company. Each company counts
+-- once, by its subscription invoice (live, not credited) whose period holds the day, the latest
+-- period_start first. For the current day (p_current) only companies whose subscription runs now
+-- count (paying, payment due or grace, not closing); for an earlier month's last day only an
+-- invoice that was paid (a live payment exists for it).
+create function private.platform_admin_mrr_rows(p_day date, p_current boolean)
+returns table (organisation_id uuid, plan_code text, mrr bigint)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select distinct on (i.organisation_id)
+    i.organisation_id, i.plan_code, private.platform_admin_monthly_kobo(i.cycle, i.net_kobo)
+  from public.subscription_invoices i
+  where i.kind = 'subscription' and i.provider_env = 'live' and not i.credited
+    and i.period_start <= p_day and p_day < i.period_end
+    and i.organisation_id in (select o.id from private.platform_admin_companies() o)
+    and (
+      (p_current
+        and exists (
+          select 1 from public.company_subscriptions s
+          where s.organisation_id = i.organisation_id and s.status in ('active', 'past_due', 'grace')
+        )
+        and not exists (
+          select 1 from public.company_closures cl
+          where cl.organisation_id = i.organisation_id and cl.cancelled_at is null
+        ))
+      or (not p_current
+        and exists (
+          select 1 from public.subscription_payments p
+          where p.invoice_id = i.id and p.provider_env = 'live'
+        ))
+    )
+  order by i.organisation_id, i.period_start desc, i.number desc
+$$;
+
+revoke all on function private.platform_admin_mrr_rows(date, boolean) from public, anon, authenticated;
+
 create function private.platform_admin_revenue(p_today date)
 returns jsonb
 language plpgsql
@@ -455,6 +514,7 @@ declare
   v_mrr jsonb;
   v_mrr_months jsonb;
   v_sandbox jsonb;
+  v_review jsonb;
 begin
   perform private.platform_admin_assert('billing');
 
@@ -494,21 +554,12 @@ begin
   from private.platform_admin_money() where env = 'sandbox';
 
   with running as (
-    select i.plan_code, private.platform_admin_monthly_kobo(i.cycle, i.net_kobo) as mrr
-    from public.subscription_invoices i
-    join public.company_subscriptions s on s.organisation_id = i.organisation_id
-    where i.kind = 'subscription' and i.provider_env = 'live' and not i.credited
-      and i.period_start <= p_today and p_today < i.period_end
-      and s.status in ('active', 'past_due', 'grace')
-      and i.organisation_id in (select o.id from private.platform_admin_companies() o)
-      and not exists (
-        select 1 from public.company_closures cl
-        where cl.organisation_id = i.organisation_id and cl.cancelled_at is null
-      )
+    select r.organisation_id, r.plan_code, r.mrr
+    from private.platform_admin_mrr_rows(p_today, true) r
   )
   select jsonb_build_object(
     'total', private.platform_admin_kobo(sum(mrr)),
-    'companies', count(*),
+    'companies', count(distinct organisation_id),
     'by_plan', jsonb_build_object(
       'services', private.platform_admin_kobo(sum(mrr) filter (where plan_code = 'services')),
       'workforce', private.platform_admin_kobo(sum(mrr) filter (where plan_code = 'workforce')),
@@ -518,7 +569,7 @@ begin
   ) into v_mrr
   from running;
 
-  -- Each earlier month on its last day (or today for this month), from the invoices.
+  -- Each earlier month on its last day, from the paid invoices (review M1); this month is today's.
   select coalesce(jsonb_agg(jsonb_build_object(
       'month', m.month,
       'mrr', private.platform_admin_kobo(case when m.month = date_trunc('month', p_today)::date
@@ -529,20 +580,27 @@ begin
     select generate_series(v_first, date_trunc('month', p_today)::date, interval '1 month')::date as month
   ) m
   left join lateral (
-    select sum(private.platform_admin_monthly_kobo(i.cycle, i.net_kobo)) as mrr
-    from public.subscription_invoices i
-    where i.kind = 'subscription' and i.provider_env = 'live' and not i.credited
-      and i.period_start <= (m.month + interval '1 month' - interval '1 day')::date
-      and (m.month + interval '1 month' - interval '1 day')::date < i.period_end
-      and i.organisation_id in (select o.id from private.platform_admin_companies() o)
+    select sum(x.mrr) as mrr
+    from private.platform_admin_mrr_rows((m.month + interval '1 month' - interval '1 day')::date, false) x
+    where m.month < date_trunc('month', p_today)::date
   ) r on true;
+
+  -- Review L3: money that reached Metalira but gave no value and still needs a look (9.4 M1, M-B),
+  -- live only, next to Collected.
+  select jsonb_build_object(
+    'count', count(*),
+    'amount', private.platform_admin_kobo(sum(u.amount_kobo))
+  ) into v_review
+  from private.subscription_payments_to_review u
+  where u.provider_env = 'live';
 
   return jsonb_build_object(
     'to_date', v_to_date,
     'months', v_months,
     'mrr', v_mrr,
     'mrr_by_month', v_mrr_months,
-    'sandbox', v_sandbox
+    'sandbox', v_sandbox,
+    'to_review', v_review
   );
 end;
 $$;
@@ -561,6 +619,33 @@ grant execute on function private.platform_admin_overview() to authenticated;
 -- worked out from them in src/lib/admin/health.ts. "Managers" are a company's logins that are not
 -- worker app or client approver logins. Manager actions are the company's audit rows by a manager
 -- (sign-ins aren't kept as history; auth keeps only each login's last sign-in).
+-- Review L4: the at-risk test in SQL, so the overview and the "at risk only" filter read only the
+-- companies at risk. The twin of the flags in src/lib/admin/health.ts (customerHealth().atRisk),
+-- pinned by tests/rls/platform-admin-overview.test.ts over a grid of cases.
+create function private.platform_admin_at_risk(
+  p_status text, p_closing boolean, p_trial_ends_on date, p_chosen_plan text, p_today date,
+  p_signed_30 integer, p_active_7 integer, p_actions_7 integer, p_actions_28 integer,
+  p_clock_ins_7 integer, p_clock_ins_28 integer
+)
+returns boolean
+language sql
+immutable
+set search_path = ''
+as $$
+  select coalesce(not coalesce(p_closing, false) and (
+    (p_actions_28 >= 8 and p_actions_7 * 8 < p_actions_28)
+    or (p_clock_ins_28 >= 20 and p_clock_ins_7 * 8 < p_clock_ins_28)
+    or (p_signed_30 >= 2 and p_active_7 = 0)
+    or coalesce(p_status in ('past_due', 'grace', 'read_only'), false)
+    or coalesce(p_status = 'trialing' and p_trial_ends_on is not null and p_chosen_plan is null
+        and p_trial_ends_on - p_today <= 3, false)
+  ), false)
+$$;
+
+revoke all on function private.platform_admin_at_risk(
+  text, boolean, date, text, date, integer, integer, integer, integer, integer, integer
+) from public, anon, authenticated;
+
 create function private.platform_admin_customers(
   p_search text default null,
   p_status text default null,
@@ -568,7 +653,8 @@ create function private.platform_admin_customers(
   p_business_type text default null,
   p_limit integer default 50,
   p_after_name text default null,
-  p_after_id uuid default null
+  p_after_id uuid default null,
+  p_at_risk boolean default false
 )
 returns table (
   organisation_id uuid,
@@ -586,6 +672,7 @@ returns table (
   managers integer,
   managers_signed_in_7 integer,
   managers_signed_in_30 integer,
+  managers_active_7 integer,
   last_sign_in_at timestamptz,
   active_workers integer,
   clock_ins_7 integer,
@@ -635,78 +722,98 @@ begin
       ) as closing
     from private.platform_admin_companies() o
     left join public.company_subscriptions s on s.organisation_id = o.id
-  )
-  select b.id, b.name, b.business_type, b.plan_code, b.cycle, b.status, b.closing,
-    b.trial_ends_on, b.period_end, b.chosen_plan_code, b.created_at,
-    mg.owners, mg.managers, mg.signed_7, mg.signed_30, mg.last_sign_in,
-    (select count(*)::integer from public.workers w
-      where w.organisation_id = b.id and w.status = 'active'),
-    (select count(*)::integer from public.punches p
-      where p.organisation_id = b.id and p.kind = 'in'
-        and p.recorded_at >= now() - interval '7 days'),
-    (select count(*)::integer from public.punches p
-      where p.organisation_id = b.id and p.kind = 'in'
-        and p.recorded_at >= now() - interval '35 days' and p.recorded_at < now() - interval '7 days'),
-    (select max(p.recorded_at) from public.punches p
-      where p.organisation_id = b.id and p.kind = 'in'),
-    act.a7, act.a28,
-    (select count(*)::integer from public.invoices i
-      where i.organisation_id = b.id and i.lifecycle = 'posted'
-        and i.posted_at >= now() - interval '30 days'),
-    (select count(*)::integer from public.payroll_runs r
-      where r.organisation_id = b.id and r.created_at >= now() - interval '30 days'),
-    exists (
-      select 1 from public.memberships m where m.organisation_id = b.id and m.user_id = auth.uid()
-    ),
-    v_today
-  from base b
-  cross join lateral (
-    select
-      count(*) filter (where 'owner'::public.membership_role = any (m.packs))::integer as owners,
-      count(*)::integer as managers,
-      count(*) filter (where u.last_sign_in_at >= now() - interval '7 days')::integer as signed_7,
-      count(*) filter (where u.last_sign_in_at >= now() - interval '30 days')::integer as signed_30,
-      max(u.last_sign_in_at) as last_sign_in
-    from public.memberships m
-    left join auth.users u on u.id = m.user_id
-    where m.organisation_id = b.id and m.role <> 'worker'
-      and not (m.packs && array['worker', 'client_approver']::public.membership_role[])
-  ) mg
-  cross join lateral (
-    select
-      count(*) filter (where a.at >= now() - interval '7 days')::integer as a7,
-      count(*) filter (where a.at < now() - interval '7 days')::integer as a28
-    from public.audit_log a
-    where a.organisation_id = b.id
-      and a.at >= now() - interval '35 days'
-      and a.actor_id in (
-        select m.user_id from public.memberships m
-        where m.organisation_id = b.id and m.role <> 'worker'
-          and not (m.packs && array['worker', 'client_approver']::public.membership_role[])
+    where (v_search is null or o.name ilike '%' || replace(replace(replace(v_search, '\', '\\'), '%', '\%'), '_', '\_') || '%')
+      and (p_after_name is null
+        or (lower(o.name), o.id) > (lower(p_after_name), coalesce(p_after_id, '00000000-0000-0000-0000-000000000000'::uuid)))
+  ),
+  cust as (
+    select b.id, b.name, b.business_type, b.plan_code, b.cycle, b.status, b.closing,
+      b.trial_ends_on, b.period_end, b.chosen_plan_code, b.created_at,
+      mg.owners, mg.managers, mg.signed_7, mg.signed_30, mg.active_7, mg.last_sign_in,
+      (select count(*)::integer from public.workers w
+        where w.organisation_id = b.id and w.status = 'active') as active_workers,
+      (select count(*)::integer from public.punches p
+        where p.organisation_id = b.id and p.kind = 'in'
+          and p.recorded_at >= now() - interval '7 days') as c7,
+      (select count(*)::integer from public.punches p
+        where p.organisation_id = b.id and p.kind = 'in'
+          and p.recorded_at >= now() - interval '35 days' and p.recorded_at < now() - interval '7 days') as c28,
+      (select max(p.recorded_at) from public.punches p
+        where p.organisation_id = b.id and p.kind = 'in') as last_clock_in,
+      act.a7, act.a28,
+      (select count(*)::integer from public.invoices i
+        where i.organisation_id = b.id and i.lifecycle = 'posted'
+          and i.posted_at >= now() - interval '30 days') as invoices_30,
+      (select count(*)::integer from public.payroll_runs r
+        where r.organisation_id = b.id and r.created_at >= now() - interval '30 days') as runs_30,
+      exists (
+        select 1 from public.memberships m where m.organisation_id = b.id and m.user_id = auth.uid()
+      ) as mine
+    from base b
+    cross join lateral (
+      select
+        count(*) filter (where 'owner'::public.membership_role = any (m.packs))::integer as owners,
+        count(*)::integer as managers,
+        count(*) filter (where u.last_sign_in_at >= now() - interval '7 days')::integer as signed_7,
+        count(*) filter (where u.last_sign_in_at >= now() - interval '30 days')::integer as signed_30,
+        -- Review L5: signed in or acted in the last 7 days (a refreshed session keeps working
+        -- without a new sign-in, so a sign-in alone undercounts).
+        count(*) filter (
+          where u.last_sign_in_at >= now() - interval '7 days'
+            or exists (
+              select 1 from public.audit_log a
+              where a.organisation_id = b.id and a.actor_id = m.user_id
+                and a.at >= now() - interval '7 days'
+            )
+        )::integer as active_7,
+        max(u.last_sign_in_at) as last_sign_in
+      from public.memberships m
+      left join auth.users u on u.id = m.user_id
+      where m.organisation_id = b.id and m.role <> 'worker'
+        and not (m.packs && array['worker', 'client_approver']::public.membership_role[])
+    ) mg
+    cross join lateral (
+      select
+        count(*) filter (where a.at >= now() - interval '7 days')::integer as a7,
+        count(*) filter (where a.at < now() - interval '7 days')::integer as a28
+      from public.audit_log a
+      where a.organisation_id = b.id
+        and a.at >= now() - interval '35 days'
+        and a.actor_id in (
+          select m.user_id from public.memberships m
+          where m.organisation_id = b.id and m.role <> 'worker'
+            and not (m.packs && array['worker', 'client_approver']::public.membership_role[])
+        )
+    ) act
+    where (p_plan is null or b.plan_code = p_plan)
+      and (p_business_type is null or b.business_type = p_business_type)
+      and (
+        p_status is null
+        or (p_status = 'closing' and b.closing)
+        or (p_status = 'trial_ending' and not b.closing and b.status = 'trialing'
+            and b.trial_ends_on - v_today between 0 and 7)
+        or (p_status not in ('closing', 'trial_ending') and not b.closing and b.status = p_status)
       )
-  ) act
-  where (v_search is null or b.name ilike '%' || replace(replace(replace(v_search, '\', '\\'), '%', '\%'), '_', '\_') || '%')
-    and (p_plan is null or b.plan_code = p_plan)
-    and (p_business_type is null or b.business_type = p_business_type)
-    and (
-      p_status is null
-      or (p_status = 'closing' and b.closing)
-      or (p_status = 'trial_ending' and not b.closing and b.status = 'trialing'
-          and b.trial_ends_on - v_today between 0 and 7)
-      or (p_status not in ('closing', 'trial_ending') and not b.closing and b.status = p_status)
+  )
+  select r.id, r.name, r.business_type, r.plan_code, r.cycle, r.status, r.closing,
+    r.trial_ends_on, r.period_end, r.chosen_plan_code, r.created_at,
+    r.owners, r.managers, r.signed_7, r.signed_30, r.active_7, r.last_sign_in,
+    r.active_workers, r.c7, r.c28, r.last_clock_in, r.a7, r.a28, r.invoices_30, r.runs_30,
+    r.mine, v_today
+  from cust r
+  where not coalesce(p_at_risk, false)
+    or private.platform_admin_at_risk(
+      r.status, r.closing, r.trial_ends_on, r.chosen_plan_code, v_today,
+      r.signed_30, r.active_7, r.a7, r.a28, r.c7, r.c28
     )
-    and (
-      p_after_name is null
-      or (lower(b.name), b.id) > (lower(p_after_name), coalesce(p_after_id, '00000000-0000-0000-0000-000000000000'::uuid))
-    )
-  order by lower(b.name), b.id
+  order by lower(r.name), r.id
   limit v_limit;
 end;
 $$;
 
-revoke all on function private.platform_admin_customers(text, text, text, text, integer, text, uuid)
+revoke all on function private.platform_admin_customers(text, text, text, text, integer, text, uuid, boolean)
   from public, anon;
-grant execute on function private.platform_admin_customers(text, text, text, text, integer, text, uuid)
+grant execute on function private.platform_admin_customers(text, text, text, text, integer, text, uuid, boolean)
   to authenticated;
 
 -- ---------------------------------------------------------------------------------------------
@@ -910,13 +1017,15 @@ create function public.platform_admin_customers(
   p_business_type text default null,
   p_limit integer default 50,
   p_after_name text default null,
-  p_after_id uuid default null
+  p_after_id uuid default null,
+  p_at_risk boolean default false
 )
 returns table (
   organisation_id uuid, name text, business_type text, plan_code text, cycle text, status text,
   closing boolean, trial_ends_on date, period_end date, chosen_plan_code text,
   created_at timestamptz, owners integer, managers integer, managers_signed_in_7 integer,
-  managers_signed_in_30 integer, last_sign_in_at timestamptz, active_workers integer,
+  managers_signed_in_30 integer, managers_active_7 integer, last_sign_in_at timestamptz,
+  active_workers integer,
   clock_ins_7 integer, clock_ins_prev_28 integer, last_clock_in_at timestamptz,
   manager_actions_7 integer, manager_actions_prev_28 integer, invoices_posted_30 integer,
   payroll_runs_30 integer, is_mine boolean, today date
@@ -924,7 +1033,7 @@ returns table (
 language sql stable security invoker set search_path = ''
 as $$
   select * from private.platform_admin_customers(
-    p_search, p_status, p_plan, p_business_type, p_limit, p_after_name, p_after_id
+    p_search, p_status, p_plan, p_business_type, p_limit, p_after_name, p_after_id, p_at_risk
   )
 $$;
 
@@ -934,10 +1043,10 @@ language sql volatile security invoker set search_path = ''
 as $$ select private.platform_admin_customer(p_organisation_id) $$;
 
 revoke all on function public.platform_admin_overview() from public, anon;
-revoke all on function public.platform_admin_customers(text, text, text, text, integer, text, uuid)
+revoke all on function public.platform_admin_customers(text, text, text, text, integer, text, uuid, boolean)
   from public, anon;
 revoke all on function public.platform_admin_customer(uuid) from public, anon;
 grant execute on function public.platform_admin_overview() to authenticated;
-grant execute on function public.platform_admin_customers(text, text, text, text, integer, text, uuid)
+grant execute on function public.platform_admin_customers(text, text, text, text, integer, text, uuid, boolean)
   to authenticated;
 grant execute on function public.platform_admin_customer(uuid) to authenticated;

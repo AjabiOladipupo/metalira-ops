@@ -18,12 +18,16 @@
  * - `activity_drop`: manager actions in 7 days under half their weekly average of the 28 days
  *   before, on a base of at least 8 actions in those 28 days.
  * - `clock_in_drop`: the same for clock-ins, on a base of at least 20 in the 28 days.
- * - `no_sign_in`: managers signed in within 30 days but none in the last 7, on a base of at
- *   least 2 manager logins signed in within 30 days.
+ * - `no_sign_in`: no manager signed in or acted (an audit row) in the last 7 days, on a base of
+ *   at least 2 manager logins signed in within 30 days (review L5: a refreshed session keeps
+ *   working without a new sign-in, so actions count too).
  * - `payment_overdue`: the subscription is past due or in grace.
  * - `read_only`: the subscription is read-only (unpaid past grace, or the trial ended unpaid).
  * - `trial_ending`: the trial ends within 3 days and no plan is chosen.
  * A closing company is never "at risk": it is already counted as lost.
+ *
+ * The flags have a SQL twin, private.platform_admin_at_risk (review L4: the overview reads only the
+ * companies at risk), pinned to this file by tests/rls/platform-admin-overview.test.ts.
  */
 
 export interface CustomerSignals {
@@ -32,8 +36,9 @@ export interface CustomerSignals {
   trialEndsOn: string | null;
   chosenPlanCode: string | null;
   managers: number;
-  managersSignedIn7: number;
   managersSignedIn30: number;
+  /** Managers who signed in or acted in the last 7 days. */
+  managersActive7: number;
   activeWorkers: number;
   clockIns7: number;
   clockInsPrev28: number;
@@ -58,7 +63,7 @@ export type AtRiskReason = (typeof AT_RISK_REASONS)[number];
 export const AT_RISK_LABELS: Record<AtRiskReason, string> = {
   activity_drop: "Manager activity dropped",
   clock_in_drop: "Clock-ins dropped",
-  no_sign_in: "No manager sign-in this week",
+  no_sign_in: "No manager active this week",
   payment_overdue: "Subscription payment overdue",
   read_only: "Read-only: not paid",
   trial_ending: "Trial ends in 3 days, no plan chosen",
@@ -146,7 +151,7 @@ export function customerHealth(s: CustomerSignals): Health {
       reasons.push("activity_drop");
     }
     if (dropped(s.clockIns7, s.clockInsPrev28, DROP_BASE.clockIns)) reasons.push("clock_in_drop");
-    if (s.managersSignedIn30 >= 2 && s.managersSignedIn7 === 0) reasons.push("no_sign_in");
+    if (s.managersSignedIn30 >= 2 && s.managersActive7 === 0) reasons.push("no_sign_in");
     if (s.status === "past_due" || s.status === "grace") reasons.push("payment_overdue");
     if (s.status === "read_only") reasons.push("read_only");
     if (
