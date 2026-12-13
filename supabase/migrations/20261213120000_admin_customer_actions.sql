@@ -2232,10 +2232,12 @@ as $$
 declare
   v_me uuid := private.platform_admin_assert('suspend');
   v_reason text := private.platform_admin_clean_reason(p_reason);
-  v_org public.organisations := private.platform_admin_company_for_action(p_organisation_id);
+  v_org public.organisations;
   v_request uuid;
 begin
+  -- The team lock first, then the company's row: the order a confirmation takes.
   perform pg_advisory_xact_lock(hashtextextended('platform_admins', 0));
+  v_org := private.platform_admin_company_for_action(p_organisation_id);
   if private.company_banned(p_organisation_id) then
     raise exception 'The company is already banned.' using errcode = 'MLPAN';
   end if;

@@ -98,9 +98,13 @@ async function closeAdmins(ids: string[]): Promise<void> {
   );
 }
 
+const made: string[] = [];
+
 /** A plain company whose owner is a test user (target of the actions). */
 async function company(label: string): Promise<TenantUser> {
-  return createTenantUser(label, `AP3 ${label} ${randomUUID().slice(0, 6)}`);
+  const t = await createTenantUser(label, `AP3 ${label} ${randomUUID().slice(0, 6)}`);
+  made.push(t.orgId);
+  return t;
 }
 
 async function org(id: string) {
@@ -159,6 +163,14 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (db) {
+    // Every hold this file left open is lifted, so later files see ordinary companies (a banned
+    // company's members count for nothing anywhere).
+    await db.query(
+      `update private.platform_company_holds set lifted_at = now(), lifted_by = $2,
+         lift_reason = 'Test clean-up'
+       where lifted_at is null and subject_organisation_id = any($1::uuid[])`,
+      [made, ownerB?.id ?? randomUUID()],
+    );
     await closeAdmins(
       [ownerA?.id, ownerB?.id, billing?.id, support?.id, readOnly?.id].filter((x): x is string =>
         Boolean(x),
