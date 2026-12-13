@@ -10,7 +10,17 @@ export default function robots(): MetadataRoute.Robots {
       userAgent: "*",
       allow: "/",
       // "$" ends the match, so /app does not also block /apple-icon.png (or /m every /m… path).
-      disallow: ["/app$", "/app/", "/m$", "/m/", "/api/", "/auth/", "/design-system"],
+      disallow: [
+        "/app$",
+        "/app/",
+        "/m$",
+        "/m/",
+        "/admin$",
+        "/admin/",
+        "/api/",
+        "/auth/",
+        "/design-system",
+      ],
     },
     sitemap: `${base}/sitemap.xml`,
     host: base,

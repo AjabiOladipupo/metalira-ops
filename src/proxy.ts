@@ -36,5 +36,8 @@ export const config = {
     "/join/:path*",
     "/onboard/:path*",
     "/set-password",
+    // Slice AP.1: the admin portal refreshes the session here too; its layout checks the rest.
+    "/admin",
+    "/admin/:path*",
   ],
 };

@@ -1,0 +1,14 @@
+/** Slice AP.1: the admin portal's routes (docs/ADMIN_PORTAL.md). */
+export const ADMIN_PATHS = {
+  home: "/admin",
+  signIn: "/admin/sign-in",
+  enroll: "/admin/mfa/enroll",
+  verify: "/admin/mfa/verify",
+  join: "/admin/join",
+  admins: "/admin/admins",
+  activity: "/admin/activity",
+} as const;
+
+/** The cookie that carries a join link's token through sign-in and the code step (30 minutes). */
+export const ADMIN_JOIN_COOKIE = "ml_admin_join";
+export const ADMIN_JOIN_COOKIE_MAX_AGE = 30 * 60;

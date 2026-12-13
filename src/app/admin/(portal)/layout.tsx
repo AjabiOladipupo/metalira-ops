@@ -1,0 +1,49 @@
+import { LogoMark } from "@/components/logo";
+import { ThemeButton } from "@/components/theme/theme-button";
+
+import { AdminNav } from "../_components/admin-nav";
+import { AdminGate, AdminUser } from "../_components/admin-slots";
+
+function Brand() {
+  return (
+    <div className="flex items-center gap-2.5 px-3 py-1">
+      <LogoMark />
+      <span className="text-sm font-bold">Metalira admin</span>
+    </div>
+  );
+}
+
+/**
+ * Slice AP.1: the admin portal's shell, apart from the customer app. Access is checked here
+ * (AdminGate), on each page and in each Server Function, and again by the database in every
+ * function it calls (docs/ADMIN_PORTAL.md "Access").
+ */
+export default function AdminPortalLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="flex min-h-dvh bg-background text-foreground">
+      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-4 overflow-y-auto border-r border-line px-3 py-5 lg:flex">
+        <Brand />
+        <AdminNav layout="side" />
+        <div className="mt-auto flex flex-col gap-3 px-3">
+          <AdminUser />
+          <ThemeButton className="self-start" />
+        </div>
+      </aside>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex flex-col gap-3 border-b border-line px-4 py-3 lg:hidden">
+          <div className="flex items-center justify-between gap-3">
+            <Brand />
+            <ThemeButton />
+          </div>
+          <AdminNav layout="top" />
+        </header>
+        <main className="mx-auto flex w-full max-w-[1240px] flex-col gap-7 px-4 pt-7 pb-16 lg:px-8">
+          <AdminGate>{children}</AdminGate>
+          <div className="border-t border-line pt-4 lg:hidden">
+            <AdminUser />
+          </div>
+        </main>
+      </div>
+    </div>
+  );
+}

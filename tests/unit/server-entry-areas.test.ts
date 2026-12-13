@@ -91,6 +91,22 @@ const AREA_FREE: Record<string, string> = {
   "src/server/workforce/incident-actions.ts acceptIncidentPhotoConsentAction": "worker app",
   "src/server/workforce/incident-actions.ts workerIncidentPhotoLinkAction": "worker app",
   "src/server/lira/incident-actions.ts liraLogIncidentAction": "always refuses",
+  // Slice AP.1: Metalira's own admin portal (platform staff, no customer company or area); the
+  // database checks the admin role and the aal2 session in every function it calls.
+  "src/server/admin/actions.ts adminSignInAction": "admin portal",
+  "src/server/admin/actions.ts joinSignInAction": "admin portal",
+  "src/server/admin/actions.ts joinCreateLoginAction": "admin portal",
+  "src/server/admin/actions.ts startTotpEnrolAction": "admin portal",
+  "src/server/admin/actions.ts verifyTotpEnrolAction": "admin portal",
+  "src/server/admin/actions.ts verifyTotpAction": "admin portal",
+  "src/server/admin/actions.ts adminSignOutAction": "admin portal",
+  "src/server/admin/actions.ts addAdminAction": "admin portal",
+  "src/server/admin/actions.ts changeAdminRoleAction": "admin portal",
+  "src/server/admin/actions.ts removeAdminAction": "admin portal",
+  "src/server/admin/actions.ts confirmAdminRequestAction": "admin portal",
+  "src/server/admin/actions.ts cancelAdminRequestAction": "admin portal",
+  "src/server/admin/actions.ts resendAdminInviteAction": "admin portal",
+  "src/server/admin/actions.ts cancelAdminInviteAction": "admin portal",
 };
 
 const CHECK =
