@@ -222,6 +222,15 @@ function squash(text: string): string {
 
 const NOISE = /(plc|limited|ltd|nigeria|nig|bank|mfb|microfinancebank|microfinance)$/;
 
+/**
+ * The key a bank name is compared by: squashed, with trailing noise words ("Bank", "Plc",
+ * "Nigeria", "MFB"...) dropped. "GTBank", "G.T. Bank" and "gt bank plc" all give "gt". The SQL
+ * twin is `private.bank_name_key` (migration 20261213150000, BK.1); a unit test keeps them equal.
+ */
+export function bankNameKey(text: string): string {
+  return squashBankName(text);
+}
+
 function squashBankName(text: string): string {
   let out = squash(text);
   // Strip trailing noise words one at a time: "Access Bank Plc" -> "access".
@@ -250,6 +259,53 @@ const NAME_INDEX: ReadonlyMap<string, Bank> = (() => {
 export function bankFromName(name: string | null | undefined): Bank | undefined {
   if (!name) return undefined;
   return NAME_INDEX.get(squashBankName(name));
+}
+
+/**
+ * Every name key and the bank code it means, sorted by key then code: one pair per bank a key
+ * names, so a key naming two banks appears twice. The SQL twin's list in
+ * `private.bank_code_from_name` (BK.1) is generated from this and tested equal to it.
+ */
+export const BANK_NAME_KEYS: readonly (readonly [key: string, code: string])[] = (() => {
+  const pairs = new Set<string>();
+  const out: [string, string][] = [];
+  for (const bank of NIGERIAN_BANKS) {
+    for (const name of [bank.name, ...(bank.aliases ?? [])]) {
+      const key = squashBankName(name);
+      const id = `${key}|${bank.code}`;
+      if (key && !pairs.has(id)) {
+        pairs.add(id);
+        out.push([key, bank.code]);
+      }
+    }
+  }
+  return out.sort((a, b) =>
+    a[0] === b[0] ? (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0) : a[0] < b[0] ? -1 : 1,
+  );
+})();
+
+/**
+ * The bank code a free-text bank name means, only when it names exactly one bank in the list
+ * ("GTBank", "GTB", "Guaranty Trust Bank Plc" give "058"); undefined for no match or a name two
+ * banks share. Slice BK.1 (owner, 13 Dec 2026): the payroll bank file uses it for a worker whose
+ * details hold a bank name but no code, marking the row "code from bank name"; nothing stored
+ * changes. The database works out the same code (`private.bank_code_from_name`).
+ */
+export function bankCodeFromName(name: string | null | undefined): string | undefined {
+  if (!name) return undefined;
+  const key = squashBankName(name);
+  if (!key) return undefined;
+  const codes = BANK_NAME_KEYS.filter(([k]) => k === key).map(([, code]) => code);
+  return codes.length === 1 ? codes[0] : undefined;
+}
+
+/**
+ * The bank a typed name names when it names exactly one (as `bankCodeFromName`), with its list
+ * name and code; undefined for no match or a shared name. The people import (BK.1) stores this
+ * bank's code and name, and holds a row whose name is not recognised.
+ */
+export function bankFromNameExact(name: string | null | undefined): Bank | undefined {
+  return bankByCode(bankCodeFromName(name));
 }
 
 /**

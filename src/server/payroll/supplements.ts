@@ -141,6 +141,7 @@ interface PlanRecord {
   on_file: boolean;
   in_hold: boolean;
   ready: boolean;
+  bank_code_from_name: boolean;
 }
 
 /** The outstanding items of a released run: the user's client (no ciphertext) or the secret key's. */
@@ -173,6 +174,7 @@ export async function loadSupplementPlan(
       onFile: r.on_file,
       inHold: r.in_hold,
       acknowledgedCode: null,
+      bankCodeFromName: r.bank_code_from_name,
       originalItemId: r.original_item_id,
       leftOutReason: r.left_out_reason as LeftOutReason | null,
       ready: r.ready,
@@ -207,6 +209,8 @@ export interface SupplementItem {
   status: "pending" | "voided" | "matched";
   bankName: string;
   bankCode: string;
+  /** BK.1: the code was worked out from the bank name (exactly one bank); check it. */
+  bankCodeFromName: boolean;
   accountName: string;
   bankAccountLast4: string;
   amountKobo: Kobo;
@@ -277,7 +281,7 @@ export async function loadSupplements(
     const { data: itemData, error: itemError } = await supabase
       .from("payout_supplement_items")
       .select(
-        "id, supplement_id, payslip_id, worker_id, position, status, bank_name, bank_code, account_name, bank_account_last4, amount_kobo::text",
+        "id, supplement_id, payslip_id, worker_id, position, status, bank_name, bank_code, bank_code_from_name, account_name, bank_account_last4, amount_kobo::text",
       )
       .eq("organisation_id", organisationId)
       .eq("run_id", runId)
@@ -294,6 +298,7 @@ export async function loadSupplements(
         status: string;
         bank_name: string;
         bank_code: string;
+        bank_code_from_name: boolean;
         account_name: string;
         bank_account_last4: string;
         amount_kobo: string;
@@ -307,6 +312,7 @@ export async function loadSupplements(
       status: i.status === "voided" ? "voided" : i.status === "matched" ? "matched" : "pending",
       bankName: i.bank_name,
       bankCode: i.bank_code,
+      bankCodeFromName: i.bank_code_from_name,
       accountName: i.account_name,
       bankAccountLast4: i.bank_account_last4,
       amountKobo: toKobo(i.amount_kobo),

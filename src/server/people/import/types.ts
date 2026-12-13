@@ -101,6 +101,7 @@ export type ProblemCode =
   | "amount_invalid"
   | "amount_too_large"
   | "bank_account_invalid"
+  | "bank_name_unknown"
   | "nin_invalid"
   | "rsa_pin_invalid"
   | "tin_invalid"
@@ -167,6 +168,8 @@ export interface NormalisedWorker {
   startDate: string;
   shiftPattern: string | null;
   bankName: string | null;
+  /** BK.1: the code of the bank `bankName` names (exactly one in src/lib/banks.ts). */
+  bankCode: string | null;
   accountName: string | null;
   /** Personal data: encrypt before storing (slice 1.2). */
   bankAccountNumber: string | null;

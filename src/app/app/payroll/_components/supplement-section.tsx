@@ -4,7 +4,7 @@ import { PAYROLL_CONFIRMATION_NOTE } from "@/lib/pay-access";
 import { Status } from "@/components/status";
 import { formatDate, formatDateTime } from "@/lib/dates";
 import { formatNaira, sumKobo, type Kobo } from "@/lib/money";
-import { LEFT_OUT_LABEL, maskedLast4 } from "@/lib/payroll/payout";
+import { CODE_FROM_NAME_LABEL, LEFT_OUT_LABEL, maskedLast4 } from "@/lib/payroll/payout";
 import { summariseSupplement, WAITING_LABEL, type WaitingReason } from "@/lib/payroll/supplement";
 import { cn } from "@/lib/utils";
 import { bankFormat, bankFormatOptions } from "@/server/payroll/bank-formats";
@@ -116,6 +116,9 @@ export async function SupplementSection({
     (plan?.waiting ?? []).map((w) => [w.row.payslipId, w.reason] as const),
   );
   const readyIds = new Set((plan?.ready ?? []).map((r) => r.payslipId));
+  const codeFromName = new Set(
+    (plan?.ready ?? []).filter((r) => r.bankCodeFromName).map((r) => r.payslipId),
+  );
   const outstandingKobo = sumKobo(outstanding.map((i) => netOf.get(i.payslipId) ?? 0n));
   const active = detail.active;
   const activeDownload = active
@@ -136,7 +139,11 @@ export async function SupplementSection({
 
   const statusOf = (payslipId: string, item: PayoutItemRow): string => {
     if (inWaiting.has(payslipId)) return "In the waiting supplementary file";
-    if (readyIds.has(payslipId)) return "Bank details in force · ready for a supplementary file";
+    if (readyIds.has(payslipId)) {
+      return codeFromName.has(payslipId)
+        ? `Bank details in force · ready for a supplementary file · ${CODE_FROM_NAME_LABEL.toLowerCase()}, check it`
+        : "Bank details in force · ready for a supplementary file";
+    }
     const waiting = waitingOf.get(payslipId);
     if (waiting) return WAITING_LABEL[waiting];
     return item.leftOutReason ? LEFT_OUT_LABEL[item.leftOutReason] : "Not in the run's file";
@@ -271,6 +278,11 @@ export async function SupplementSection({
                     <td className={TD}>
                       {i.bankName}
                       <span className="block text-xs text-fg-muted">Code {i.bankCode}</span>
+                      {i.bankCodeFromName ? (
+                        <span className="block text-xs font-medium" data-testid="code-from-name">
+                          {CODE_FROM_NAME_LABEL} · check it
+                        </span>
+                      ) : null}
                     </td>
                     <td className={cn(TD, "tabular-nums")}>{maskedLast4(i.bankAccountLast4)}</td>
                     <td className={TDN}>{naira(i.amountKobo)}</td>

@@ -3,7 +3,25 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 
 export type Database = {
   
-  "public": {
+  "graphql_public": {
+          Tables: {
+            [_ in never]: never
+          }
+          Views: {
+            [_ in never]: never
+          }
+          Functions: {
+            "graphql":
+{ Args: { "extensions"?: Json,"operationName"?: string,"query"?: string,"variables"?: Json }; Returns: Json
+                           }
+          }
+          Enums: {
+            [_ in never]: never
+          }
+          CompositeTypes: {
+            [_ in never]: never
+          }
+        },"public": {
           Tables: {
             "audit_log": {
                   Row: {
@@ -2331,14 +2349,14 @@ isOneToOne: false
                   ]
                 },"payout_items": {
                   Row: {
-                    "account_name": string | null,"amount_kobo": number,"bank_account_last4": string | null,"bank_code": string | null,"bank_detail_change_id": string | null,"bank_name": string | null,"batch_id": string,"created_at": string,"currency": string,"id": string,"left_out_reason": string | null,"organisation_id": string,"payslip_id": string,"position": number,"run_id": string,"status": string,"worker_id": string
+                    "account_name": string | null,"amount_kobo": number,"bank_account_last4": string | null,"bank_code": string | null,"bank_code_from_name": boolean,"bank_detail_change_id": string | null,"bank_name": string | null,"batch_id": string,"created_at": string,"currency": string,"id": string,"left_out_reason": string | null,"organisation_id": string,"payslip_id": string,"position": number,"run_id": string,"status": string,"worker_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "account_name"?: string | null,"amount_kobo": number,"bank_account_last4"?: string | null,"bank_code"?: string | null,"bank_detail_change_id"?: string | null,"bank_name"?: string | null,"batch_id": string,"created_at"?: string,"currency"?: string,"id"?: string,"left_out_reason"?: string | null,"organisation_id": string,"payslip_id": string,"position": number,"run_id": string,"status": string,"worker_id": string
+                    "account_name"?: string | null,"amount_kobo": number,"bank_account_last4"?: string | null,"bank_code"?: string | null,"bank_code_from_name"?: boolean,"bank_detail_change_id"?: string | null,"bank_name"?: string | null,"batch_id": string,"created_at"?: string,"currency"?: string,"id"?: string,"left_out_reason"?: string | null,"organisation_id": string,"payslip_id": string,"position": number,"run_id": string,"status": string,"worker_id": string
                   }
                   Update: {
-                    "account_name"?: string | null,"amount_kobo"?: number,"bank_account_last4"?: string | null,"bank_code"?: string | null,"bank_detail_change_id"?: string | null,"bank_name"?: string | null,"batch_id"?: string,"created_at"?: string,"currency"?: string,"id"?: string,"left_out_reason"?: string | null,"organisation_id"?: string,"payslip_id"?: string,"position"?: number,"run_id"?: string,"status"?: string,"worker_id"?: string
+                    "account_name"?: string | null,"amount_kobo"?: number,"bank_account_last4"?: string | null,"bank_code"?: string | null,"bank_code_from_name"?: boolean,"bank_detail_change_id"?: string | null,"bank_name"?: string | null,"batch_id"?: string,"created_at"?: string,"currency"?: string,"id"?: string,"left_out_reason"?: string | null,"organisation_id"?: string,"payslip_id"?: string,"position"?: number,"run_id"?: string,"status"?: string,"worker_id"?: string
                   }
                   Relationships: [
                     {
@@ -2375,14 +2393,14 @@ isOneToOne: false
                   ]
                 },"payout_supplement_items": {
                   Row: {
-                    "account_name": string,"amount_kobo": number,"bank_account_last4": string,"bank_code": string,"bank_detail_change_id": string | null,"bank_name": string,"created_at": string,"currency": string,"id": string,"organisation_id": string,"original_item_id": string,"payslip_id": string,"position": number,"run_id": string,"status": string,"supplement_id": string,"worker_id": string
+                    "account_name": string,"amount_kobo": number,"bank_account_last4": string,"bank_code": string,"bank_code_from_name": boolean,"bank_detail_change_id": string | null,"bank_name": string,"created_at": string,"currency": string,"id": string,"organisation_id": string,"original_item_id": string,"payslip_id": string,"position": number,"run_id": string,"status": string,"supplement_id": string,"worker_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "account_name": string,"amount_kobo": number,"bank_account_last4": string,"bank_code": string,"bank_detail_change_id"?: string | null,"bank_name": string,"created_at"?: string,"currency"?: string,"id"?: string,"organisation_id": string,"original_item_id": string,"payslip_id": string,"position": number,"run_id": string,"status"?: string,"supplement_id": string,"worker_id": string
+                    "account_name": string,"amount_kobo": number,"bank_account_last4": string,"bank_code": string,"bank_code_from_name"?: boolean,"bank_detail_change_id"?: string | null,"bank_name": string,"created_at"?: string,"currency"?: string,"id"?: string,"organisation_id": string,"original_item_id": string,"payslip_id": string,"position": number,"run_id": string,"status"?: string,"supplement_id": string,"worker_id": string
                   }
                   Update: {
-                    "account_name"?: string,"amount_kobo"?: number,"bank_account_last4"?: string,"bank_code"?: string,"bank_detail_change_id"?: string | null,"bank_name"?: string,"created_at"?: string,"currency"?: string,"id"?: string,"organisation_id"?: string,"original_item_id"?: string,"payslip_id"?: string,"position"?: number,"run_id"?: string,"status"?: string,"supplement_id"?: string,"worker_id"?: string
+                    "account_name"?: string,"amount_kobo"?: number,"bank_account_last4"?: string,"bank_code"?: string,"bank_code_from_name"?: boolean,"bank_detail_change_id"?: string | null,"bank_name"?: string,"created_at"?: string,"currency"?: string,"id"?: string,"organisation_id"?: string,"original_item_id"?: string,"payslip_id"?: string,"position"?: number,"run_id"?: string,"status"?: string,"supplement_id"?: string,"worker_id"?: string
                   }
                   Relationships: [
                     {
@@ -7128,7 +7146,7 @@ isOneToOne: false
                            },
 "payout_plan":
 { Args: { "p_organisation_id": string,"p_run_id": string,"p_with_ciphertext"?: boolean }; Returns: {
-              "account_name": string,"acknowledged_code": string,"bank_account_enc": string,"bank_account_last4": string,"bank_code": string,"bank_detail_change_id": string,"bank_name": string,"in_hold": boolean,"net_kobo": string,"on_file": boolean,"payslip_id": string,"staff_id": string,"worker_id": string,"worker_name": string
+              "account_name": string,"acknowledged_code": string,"bank_account_enc": string,"bank_account_last4": string,"bank_code": string,"bank_code_from_name": boolean,"bank_detail_change_id": string,"bank_name": string,"in_hold": boolean,"net_kobo": string,"on_file": boolean,"payslip_id": string,"staff_id": string,"worker_id": string,"worker_name": string
             }[]
                            },
 "payout_supplement_download":
@@ -7141,7 +7159,7 @@ isOneToOne: false
                            },
 "payout_supplement_plan":
 { Args: { "p_organisation_id": string,"p_run_id": string,"p_with_ciphertext"?: boolean }; Returns: {
-              "account_name": string,"bank_account_enc": string,"bank_account_last4": string,"bank_code": string,"bank_detail_change_id": string,"bank_name": string,"in_hold": boolean,"left_out_reason": string,"net_kobo": string,"on_file": boolean,"original_item_id": string,"payslip_id": string,"ready": boolean,"staff_id": string,"worker_id": string,"worker_name": string
+              "account_name": string,"bank_account_enc": string,"bank_account_last4": string,"bank_code": string,"bank_code_from_name": boolean,"bank_detail_change_id": string,"bank_name": string,"in_hold": boolean,"left_out_reason": string,"net_kobo": string,"on_file": boolean,"original_item_id": string,"payslip_id": string,"ready": boolean,"staff_id": string,"worker_id": string,"worker_name": string
             }[]
                            },
 "payroll_clock":
@@ -8270,7 +8288,11 @@ export type CompositeTypes<
   : never
 
 export const Constants = {
-  "public": {
+  "graphql_public": {
+          Enums: {
+            
+          }
+        },"public": {
           Enums: {
             "bank_detail_change_status": ["pending", "approved", "rejected", "applied", "cancelled"],"bank_lookup_purpose": ["company_bank", "worker_bank", "worker_check"],"bank_lookup_status": ["pending", "resolved", "not_found", "failed"],"bank_name_check": ["match", "near", "no_match", "not_checked"],"employment_type": ["permanent", "contract", "casual", "daily"],"import_batch_status": ["uploaded", "validated", "committed", "cancelled"],"import_row_status": ["ready", "held", "fixed", "imported"],"membership_role": ["owner", "admin", "hr", "finance", "ops_manager", "line_manager", "worker", "client_approver", "super_admin", "custom", "projects"],"org_bank_account_status": ["pending", "approved", "active", "retired", "rejected", "cancelled"],"owner_change_kind": ["add", "invite", "remove", "demote"],"owner_change_status": ["pending", "approved", "rejected", "cancelled"],"pay_type": ["monthly", "daily", "hourly"],"staff_id_correction_status": ["pending", "approved", "rejected", "cancelled"],"worker_change_request_status": ["open", "done", "declined"],"worker_change_topic": ["name", "phone", "email", "next_of_kin", "nin", "tax_pension", "work", "other"],"worker_status": ["active", "ended"]
           }
