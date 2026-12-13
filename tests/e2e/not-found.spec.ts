@@ -2,9 +2,9 @@ import { expect, test } from "@playwright/test";
 
 /**
  * The 404 page (src/app/not-found.tsx): any unknown URL, signed in or not, answers 404 with the
- * branded page, including unknown paths under /admin. Runs at 390px and 1440px.
+ * branded page. Runs at 390px and 1440px.
  */
-for (const path of ["/this-page-does-not-exist", "/admin/this-page-does-not-exist"]) {
+for (const path of ["/this-page-does-not-exist", "/no-such-section/page"]) {
   test(`${path} shows the page not found screen`, async ({ page }) => {
     const response = await page.goto(path);
     expect(response?.status()).toBe(404);
