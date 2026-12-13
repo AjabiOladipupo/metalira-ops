@@ -21,6 +21,9 @@ import {
 } from "@/server/admin/invites";
 import { renderEmail } from "@/server/email/render";
 import { AdminInviteEmail, adminInviteSubject } from "@/server/email/templates/admin-invite";
+import { AdminMfaLockedEmail } from "@/server/email/templates/admin-mfa-locked";
+import { NextRequest } from "next/server";
+import { GET as joinLink } from "@/app/admin/(entry)/join/[token]/route";
 
 /**
  * Slice AP.1, the admin portal's pure parts: the role table, the refusal lines, the invite token,
@@ -139,5 +142,49 @@ describe("crawlers and the proxy", () => {
   it("the proxy lets the portal's own layout decide", () => {
     expect(proxyDecision("/admin", "", false)).toEqual({ type: "next" });
     expect(proxyDecision("/admin/sign-in", "", true)).toEqual({ type: "next" });
+  });
+});
+
+describe("the join link (security review M1)", () => {
+  it("moves the token into an httpOnly cookie and out of the address bar", async () => {
+    const token = newAdminInviteToken();
+    const response = await joinLink(
+      new NextRequest(`https://ops.example.com/admin/join/${token}`),
+      {
+        params: Promise.resolve({ token }),
+      },
+    );
+    expect(response.status).toBe(303);
+    const location = response.headers.get("location") ?? "";
+    expect(location).toBe("https://ops.example.com/admin/join");
+    expect(location).not.toContain(token);
+    expect(response.headers.get("referrer-policy")).toBe("no-referrer");
+    const cookie = response.headers.get("set-cookie") ?? "";
+    expect(cookie).toContain(`ml_admin_join=${token}`);
+    expect(cookie).toMatch(/HttpOnly/i);
+    expect(cookie).toMatch(/Path=\/admin/);
+    expect(cookie).toMatch(/SameSite=lax/i);
+  });
+
+  it("sets nothing for a malformed link", async () => {
+    const response = await joinLink(new NextRequest("https://ops.example.com/admin/join/x"), {
+      params: Promise.resolve({ token: "x" }),
+    });
+    expect(response.headers.get("set-cookie")).toBeNull();
+  });
+});
+
+describe("the lock email (security review M2)", () => {
+  it("names the login and when the lock ends", async () => {
+    const { text } = await renderEmail(
+      <AdminMfaLockedEmail
+        lockedEmail="staff@example.test"
+        until="20 Dec 2026, 10:15"
+        appUrl="https://ops.metaliratech.com"
+      />,
+    );
+    expect(text).toContain("5 wrong authenticator codes for staff@example.test");
+    expect(text).toContain("until 20 Dec 2026, 10:15");
+    expect(text).not.toMatch(/\w!/);
   });
 });

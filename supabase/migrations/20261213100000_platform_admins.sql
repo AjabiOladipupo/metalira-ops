@@ -24,7 +24,7 @@
 -- key): 9.2's deletion of a company's data leaves the platform log, as private.metalira_sales_ledger
 -- (9.4). Each trigger that fires on DELETE carries 9.2's bypass, `NOT private.deleting_company()`.
 --
--- Refusal codes MLPA0 to MLPAG (docs/ADMIN_PORTAL.md "Refusals").
+-- Refusal codes MLPA0 to MLPAH (docs/ADMIN_PORTAL.md "Refusals").
 
 -- ---------------------------------------------------------------------------------------------
 -- 1. Tables
@@ -40,6 +40,10 @@ create table private.platform_admins (
   -- Null only for the first owner, added by private.bootstrap_platform_admin.
   added_by uuid,
   added_at timestamptz not null default now(),
+  -- Review L1: only a session started at or after this counts for the role. A role change keeps
+  -- the earlier row's value; a bootstrap is now (its sessions are ended); a joiner's is the
+  -- accepting session's start.
+  since timestamptz not null default now(),
   -- The request a second admin confirmed, when there was one.
   request_id uuid,
   -- The invite the person accepted (an add), when there was one.
@@ -73,7 +77,7 @@ create table private.platform_admin_requests (
   requested_by uuid not null,
   requested_at timestamptz not null default now(),
   outcome text
-    constraint platform_admin_requests_outcome check (outcome in ('confirmed', 'withdrawn', 'declined')),
+    constraint platform_admin_requests_outcome check (outcome in ('confirmed', 'withdrawn', 'declined', 'lapsed')),
   decided_by uuid,
   decided_at timestamptz,
   constraint platform_admin_requests_target check (
@@ -116,7 +120,7 @@ create table private.platform_admin_invites (
   cancelled_at timestamptz,
   cancelled_by uuid,
   cancelled_reason text
-    constraint platform_admin_invites_cancelled_reason check (cancelled_reason in ('cancelled', 'expired')),
+    constraint platform_admin_invites_cancelled_reason check (cancelled_reason in ('cancelled', 'expired', 'inviter_left')),
   constraint platform_admin_invites_accepted check ((accepted_at is null) = (accepted_user_id is null)),
   constraint platform_admin_invites_cancelled check (
     (cancelled_at is null and cancelled_by is null and cancelled_reason is null)
@@ -191,6 +195,7 @@ begin
     or new.role is distinct from old.role
     or new.added_by is distinct from old.added_by
     or new.added_at is distinct from old.added_at
+    or new.since is distinct from old.since
     or new.request_id is distinct from old.request_id
     or new.invite_id is distinct from old.invite_id then
     raise exception 'An admin row is only ever closed, once.' using errcode = 'MLPAE';
@@ -302,6 +307,23 @@ alter table private.platform_admin_actions enable always trigger platform_admin_
 -- 3. Who is an admin, and what each role may do
 -- ---------------------------------------------------------------------------------------------
 
+-- When the access token's session started (auth.sessions.created_at), or null.
+create function private.platform_admin_session_started()
+returns timestamptz
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select s.created_at
+  from auth.sessions s
+  where coalesce(auth.jwt() ->> 'session_id', '') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    and s.id = (auth.jwt() ->> 'session_id')::uuid
+    and s.user_id = auth.uid()
+$$;
+
+revoke all on function private.platform_admin_session_started() from public, anon, authenticated;
+
 -- The caller's active admin role, with no check of how they signed in. Used by platform_admin_me
 -- (so the sign-in page can tell "not an admin" from "needs a code") and by the strict check below.
 create function private.platform_admin_role_unchecked()
@@ -315,6 +337,9 @@ as $$
   from private.platform_admins a
   where auth.uid() is not null and a.user_id = auth.uid() and a.removed_at is null
     and private.session_trusted()
+    -- Review L1: a session from before the person became an admin never counts (it can't set
+    -- up a code or open the portal); they sign in again.
+    and coalesce(private.platform_admin_session_started(), '-infinity'::timestamptz) >= a.since
 $$;
 
 revoke all on function private.platform_admin_role_unchecked() from public, anon, authenticated;
@@ -552,6 +577,8 @@ stable
 set search_path = ''
 as $$
   select p_invite.accepted_at is null and p_invite.cancelled_at is null and p_invite.expires_at > now()
+    -- Review L2: 14 days from the invite at most, whatever the resends.
+    and p_invite.created_at > now() - interval '14 days'
 $$;
 
 revoke all on function private.platform_admin_invite_live(private.platform_admin_invites)
@@ -772,7 +799,9 @@ stable
 security definer
 set search_path = ''
 as $$
+  -- Review L4: a row whose login was deleted counts for nothing.
   select count(*)::integer from private.platform_admins a
+  join auth.users u on u.id = a.user_id
   where a.removed_at is null and (p_role is null or a.role = p_role)
 $$;
 
@@ -856,6 +885,37 @@ $$;
 revoke all on function private.platform_admin_change_check(text, uuid, text, text, uuid, uuid)
   from public, anon, authenticated;
 
+-- Review L2: closes the open invites and waiting requests an admin made, when they are removed or
+-- stop being an owner. The caller holds the team lock.
+create function private.platform_admin_close_left_behind(p_admin uuid)
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_by uuid := coalesce(auth.uid(), p_admin);
+  v_count integer;
+begin
+  update private.platform_admin_invites i
+  set cancelled_at = now(), cancelled_by = v_by, cancelled_reason = 'inviter_left', issue_due = false
+  where i.invited_by = p_admin and i.accepted_at is null and i.cancelled_at is null;
+  get diagnostics v_count = row_count;
+  update private.platform_admin_requests r
+  set outcome = 'lapsed', decided_by = v_by, decided_at = now()
+  where r.requested_by = p_admin and r.outcome is null;
+  if v_count > 0 or found then
+    perform private.platform_admin_log(
+      'admin_invite.closed_with_inviter', p_admin, private.platform_admin_email(p_admin), null,
+      jsonb_build_object('invites', v_count), 'their invites and waiting requests were closed'
+    );
+  end if;
+end;
+$$;
+
+revoke all on function private.platform_admin_close_left_behind(uuid) from public, anon, authenticated;
+
 -- Applies a change already checked. The caller holds the team lock. An add makes an invite (an
 -- expired open invite for the address is closed first); returns the invite's id for an add.
 create function private.platform_admin_change_apply(
@@ -875,6 +935,7 @@ as $$
 declare
   v_current text;
   v_invite uuid;
+  v_since timestamptz;
   v_how text := case when p_request_id is null then 'applied at once: the only admin'
     else 'confirmed by a second admin' end;
 begin
@@ -882,7 +943,7 @@ begin
     update private.platform_admin_invites i
     set cancelled_at = now(), cancelled_by = coalesce(auth.uid(), p_requester), cancelled_reason = 'expired'
     where i.email = p_email and i.accepted_at is null and i.cancelled_at is null
-      and i.expires_at <= now();
+      and not private.platform_admin_invite_live(i);
     insert into private.platform_admin_invites (email, role, invited_by, request_id)
     values (p_email, p_role, p_requester, p_request_id)
     returning id into v_invite;
@@ -893,15 +954,19 @@ begin
     return v_invite;
   end if;
 
-  select a.role into v_current
+  select a.role, a.since into v_current, v_since
   from private.platform_admins a where a.user_id = p_target and a.removed_at is null;
   update private.platform_admins a
   set removed_at = now(), removed_by = auth.uid(),
     removed_reason = case p_kind when 'remove' then 'removed' else 'role_changed' end
   where a.user_id = p_target and a.removed_at is null;
   if p_kind = 'change_role' then
-    insert into private.platform_admins (user_id, role, added_by, request_id)
-    values (p_target, p_role, p_requester, p_request_id);
+    insert into private.platform_admins (user_id, role, added_by, request_id, since)
+    values (p_target, p_role, p_requester, p_request_id, v_since);
+  end if;
+  -- Review L2: an owner who goes (or stops being an owner) leaves nothing waiting in their name.
+  if v_current = 'owner' and (p_kind = 'remove' or p_role <> 'owner') then
+    perform private.platform_admin_close_left_behind(p_target);
   end if;
   perform private.platform_admin_log(
     case p_kind when 'remove' then 'admin.removed' else 'admin.role_changed' end,
@@ -940,6 +1005,15 @@ begin
   end if;
   -- One change to the team at a time, so the last-owner and one-admin checks hold.
   perform pg_advisory_xact_lock(hashtextextended('platform_admins', 0));
+  -- Review L6: at most 10 new invites an owner in 24 hours (waiting adds and applied ones).
+  if p_kind = 'add' and (
+    (select count(*) from private.platform_admin_requests r
+      where r.kind = 'add' and r.requested_by = v_me and r.requested_at > now() - interval '24 hours')
+    + (select count(*) from private.platform_admin_invites i
+      where i.request_id is null and i.invited_by = v_me and i.created_at > now() - interval '24 hours')
+  ) >= 10 then
+    raise exception 'You added 10 admins in the last 24 hours. Try again tomorrow.' using errcode = 'MLPAH';
+  end if;
   v_current := private.platform_admin_change_check(p_kind, p_target, p_email, p_role, v_me);
 
   if private.platform_admin_active_count() <= 1 then
@@ -1018,7 +1092,7 @@ begin
   v_invite := private.platform_admin_change_apply(
     v_row.kind, v_row.target_user_id, v_row.target_email, v_row.role, v_row.requested_by, v_row.id
   );
-  return jsonb_build_object('invite_id', v_invite);
+  return jsonb_build_object('invite_id', v_invite, 'kind', v_row.kind, 'target_user_id', v_row.target_user_id);
 end;
 $$;
 
@@ -1182,7 +1256,7 @@ $$;
 -- Server only (secret key): sets the link's token hash on an invite that owes one, and starts its
 -- 7 days. The token itself never reaches the database. Returns the address and role to email.
 create function private.platform_admin_invite_issue(p_invite_id uuid, p_token_hash text)
-returns table (email text, role text, expires_at timestamptz)
+returns table (email text, role text, expires_at timestamptz, login_user_id uuid)
 language plpgsql
 volatile
 security definer
@@ -1190,6 +1264,7 @@ set search_path = ''
 as $$
 declare
   v_row private.platform_admin_invites;
+  v_expires timestamptz;
 begin
   if p_token_hash is null or p_token_hash !~ '^[0-9a-f]{64}$' then
     raise exception 'give a token hash' using errcode = '22023';
@@ -1199,14 +1274,23 @@ begin
     or v_row.sends >= 5 then
     raise exception 'That invite can no longer be used.' using errcode = 'MLPAF';
   end if;
+  -- Review L2: 7 days from this link, never past 14 days from the invite.
+  v_expires := least(now() + interval '7 days', v_row.created_at + interval '14 days');
   update private.platform_admin_invites i
   set token_hash = p_token_hash, issue_due = false, issued_at = now(),
-    expires_at = now() + interval '7 days', sends = i.sends + 1
+    expires_at = v_expires, sends = i.sends + 1
   where i.id = p_invite_id;
   insert into private.platform_admin_actions (actor_user_id, action, target_user_id, target, after)
   values (null, 'admin_invite.sent', private.platform_admin_login_of(v_row.email), v_row.email,
     jsonb_build_object('invite_id', v_row.id, 'send', v_row.sends + 1));
-  return query select v_row.email, v_row.role, now() + interval '7 days';
+  -- The login behind the address, when it isn't an admin now: the server removes its old
+  -- authenticator factors so the person sets up a fresh code (review L3).
+  return query select v_row.email, v_row.role, v_expires,
+    (select l.id from (select private.platform_admin_login_of(v_row.email) as id) l
+      where l.id is not null
+        and not exists (
+          select 1 from private.platform_admins a where a.user_id = l.id and a.removed_at is null
+        ));
 end;
 $$;
 
@@ -1258,14 +1342,23 @@ begin
     or not private.session_trusted()
     or private.platform_admin_email(v_me) is distinct from v_row.email
     or private.platform_admin_is_worker_login(v_me)
-    or exists (select 1 from private.platform_admins a where a.user_id = v_me and a.removed_at is null) then
+    or exists (select 1 from private.platform_admins a where a.user_id = v_me and a.removed_at is null)
+    -- Review L2: the person who invited is still an owner.
+    or not exists (
+      select 1 from private.platform_admins a join auth.users u on u.id = a.user_id
+      where a.user_id = v_row.invited_by and a.removed_at is null and a.role = 'owner'
+    )
+    -- Review L1: a session started after this link was sent.
+    or coalesce(private.platform_admin_session_started(), '-infinity'::timestamptz)
+      < coalesce(v_row.issued_at, 'infinity'::timestamptz) then
     raise exception 'That invite can no longer be used.' using errcode = 'MLPAF';
   end if;
   update private.platform_admin_invites i
   set accepted_at = now(), accepted_user_id = v_me, issue_due = false
   where i.id = v_row.id;
-  insert into private.platform_admins (user_id, role, added_by, request_id, invite_id)
-  values (v_me, v_row.role, v_row.invited_by, v_row.request_id, v_row.id);
+  insert into private.platform_admins (user_id, role, added_by, request_id, invite_id, since)
+  values (v_me, v_row.role, v_row.invited_by, v_row.request_id, v_row.id,
+    least(now(), private.platform_admin_session_started()));
   perform private.platform_admin_log(
     'admin.joined', v_me, v_row.email, null,
     jsonb_build_object('role', v_row.role, 'invite_id', v_row.id), null
@@ -1324,7 +1417,9 @@ begin
   if v_user is null or private.platform_admin_is_worker_login(v_user) then
     raise exception 'No manager login with that email.' using errcode = 'MLPA2';
   end if;
-  insert into private.platform_admins (user_id, role, added_by) values (v_user, 'owner', null);
+  insert into private.platform_admins (user_id, role, added_by, since) values (v_user, 'owner', null, now());
+  -- Review L1: every session the login had ends; the owner signs in again, then sets up a code.
+  delete from auth.sessions s where s.user_id = v_user;
   insert into private.platform_admin_actions (actor_user_id, action, target_user_id, target, after, reason)
   values (null, 'admin.bootstrapped', v_user, private.platform_admin_email(v_user),
     jsonb_build_object('role', 'owner'), 'first owner, added in the SQL editor');
@@ -1423,7 +1518,7 @@ language sql volatile security invoker set search_path = ''
 as $$ select private.platform_admin_record_sign_in() $$;
 
 create function public.platform_admin_invite_issue(p_invite_id uuid, p_token_hash text)
-returns table (email text, role text, expires_at timestamptz)
+returns table (email text, role text, expires_at timestamptz, login_user_id uuid)
 language sql volatile security invoker set search_path = ''
 as $$ select * from private.platform_admin_invite_issue(p_invite_id, p_token_hash) $$;
 
@@ -1464,3 +1559,255 @@ begin
   end loop;
 end;
 $$;
+
+-- ---------------------------------------------------------------------------------------------
+-- 9. Review M2: wrong authenticator codes are capped per login
+-- ---------------------------------------------------------------------------------------------
+
+-- Supabase Auth limits code checks per address, and Server Actions come from the platform's
+-- addresses, so the cap is per login: 5 wrong codes in 15 minutes lock the login's code step for
+-- 15 minutes. Two counters, each locking on its own: the Auth hook below (every check, the Auth
+-- API called directly included) and the app's own count (the portal's code pages), so the cap
+-- holds even before the hook is switched on in a project. Rows older than a day are pruned.
+create table private.mfa_verification_failures (
+  id bigint generated always as identity primary key,
+  user_id uuid not null,
+  source text not null constraint mfa_verification_failures_source check (source in ('hook', 'app')),
+  at timestamptz not null default now()
+);
+create index mfa_verification_failures_user_idx on private.mfa_verification_failures (user_id, source, at);
+create index mfa_verification_failures_at_idx on private.mfa_verification_failures (at);
+revoke all on table private.mfa_verification_failures from public, anon, authenticated, service_role;
+
+create table private.mfa_locks (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null,
+  source text not null constraint mfa_locks_source check (source in ('hook', 'app')),
+  locked_at timestamptz not null default now(),
+  locked_until timestamptz not null,
+  -- Set once the owner admins' email is handed out (or skipped: not an admin, or one sent for
+  -- this login in the last 24 hours).
+  notified_at timestamptz
+);
+create index mfa_locks_user_idx on private.mfa_locks (user_id, locked_until);
+create index mfa_locks_pending_idx on private.mfa_locks (locked_at) where notified_at is null;
+revoke all on table private.mfa_locks from public, anon, authenticated, service_role;
+
+create function private.mfa_locked(p_user uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from private.mfa_locks l where l.user_id = p_user and l.locked_until > now()
+  )
+$$;
+
+revoke all on function private.mfa_locked(uuid) from public, anon, authenticated;
+
+-- Counts one wrong code; the fifth from one source in 15 minutes locks the login for 15 minutes
+-- (logged in the platform log when the login is an admin). Returns true while locked.
+create function private.mfa_record_failure(p_user uuid, p_source text)
+returns boolean
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+begin
+  if p_user is null then
+    return false;
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('mfa_failures:' || p_user::text, 0));
+  delete from private.mfa_verification_failures f where f.at < now() - interval '1 day';
+  insert into private.mfa_verification_failures (user_id, source) values (p_user, p_source);
+  if not private.mfa_locked(p_user) and (
+    select count(*) from private.mfa_verification_failures f
+    where f.user_id = p_user and f.source = p_source and f.at > now() - interval '15 minutes'
+  ) >= 5 then
+    insert into private.mfa_locks (user_id, source, locked_until)
+    values (p_user, p_source, now() + interval '15 minutes');
+    if exists (select 1 from private.platform_admins a where a.user_id = p_user and a.removed_at is null) then
+      insert into private.platform_admin_actions (actor_user_id, action, target_user_id, target, after, reason)
+      values (null, 'mfa.locked', p_user, private.platform_admin_email(p_user),
+        jsonb_build_object('source', p_source, 'minutes', 15), '5 wrong codes in 15 minutes');
+    end if;
+  end if;
+  return private.mfa_locked(p_user);
+end;
+$$;
+
+revoke all on function private.mfa_record_failure(uuid, text) from public, anon, authenticated;
+
+-- The Supabase Auth "MFA verification attempt" hook (supabase/config.toml locally; the owner
+-- switches it on in production, Authentication > Hooks). Refuses every check while the login is
+-- locked, counts wrong codes, and a right code clears the hook's count.
+create function private.hook_mfa_verification_attempt(event jsonb)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_user uuid;
+  v_reject jsonb := jsonb_build_object(
+    'decision', 'reject',
+    'message', 'Too many wrong codes. Wait 15 minutes and try again.'
+  );
+begin
+  if coalesce(event ->> 'user_id', '') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
+    return v_reject;
+  end if;
+  v_user := (event ->> 'user_id')::uuid;
+  if private.mfa_locked(v_user) then
+    return v_reject;
+  end if;
+  if coalesce((event ->> 'valid')::boolean, false) then
+    delete from private.mfa_verification_failures f where f.user_id = v_user and f.source = 'hook';
+    return jsonb_build_object('decision', 'continue');
+  end if;
+  if private.mfa_record_failure(v_user, 'hook') then
+    return v_reject;
+  end if;
+  return jsonb_build_object('decision', 'continue');
+end;
+$$;
+
+revoke all on function private.hook_mfa_verification_attempt(jsonb) from public, anon, authenticated, service_role;
+grant usage on schema private to supabase_auth_admin;
+grant execute on function private.hook_mfa_verification_attempt(jsonb) to supabase_auth_admin;
+
+-- The app's own count (the portal's code pages), for the signed-in login itself.
+create function private.platform_admin_mfa_locked()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select auth.uid() is not null and private.mfa_locked(auth.uid())
+$$;
+
+create function private.platform_admin_mfa_failed()
+returns boolean
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+begin
+  if auth.uid() is null then
+    return false;
+  end if;
+  return private.mfa_record_failure(auth.uid(), 'app');
+end;
+$$;
+
+-- A right code through the app clears the app's own count.
+create function private.platform_admin_mfa_passed()
+returns void
+language sql
+volatile
+security definer
+set search_path = ''
+as $$
+  delete from private.mfa_verification_failures f where f.user_id = auth.uid() and f.source = 'app'
+$$;
+
+revoke all on function private.platform_admin_mfa_locked() from public, anon;
+revoke all on function private.platform_admin_mfa_failed() from public, anon;
+revoke all on function private.platform_admin_mfa_passed() from public, anon;
+grant execute on function private.platform_admin_mfa_locked() to authenticated;
+grant execute on function private.platform_admin_mfa_failed() to authenticated;
+grant execute on function private.platform_admin_mfa_passed() to authenticated;
+
+-- Server only (secret key): the locks not yet told, each handed out once. An admin's lock gives
+-- one row per owner admin to email, at most once a login in 24 hours; other locks are only marked.
+create function private.platform_admin_mfa_lock_notices()
+returns table (lock_id uuid, locked_email text, owner_email text, locked_until timestamptz)
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_lock private.mfa_locks;
+begin
+  for v_lock in
+    select * from private.mfa_locks l where l.notified_at is null order by l.locked_at for update skip locked
+  loop
+    update private.mfa_locks l set notified_at = now() where l.id = v_lock.id;
+    if exists (
+      select 1 from private.platform_admins a where a.user_id = v_lock.user_id and a.removed_at is null
+    ) and not exists (
+      select 1 from private.mfa_locks o
+      where o.user_id = v_lock.user_id and o.id <> v_lock.id
+        and o.notified_at > now() - interval '24 hours' and o.notified_at < now()
+    ) then
+      return query
+        select v_lock.id, private.platform_admin_email(v_lock.user_id), lower(u.email::text), v_lock.locked_until
+        from private.platform_admins a
+        join auth.users u on u.id = a.user_id
+        where a.removed_at is null and a.role = 'owner' and u.email is not null;
+    end if;
+  end loop;
+end;
+$$;
+
+revoke all on function private.platform_admin_mfa_lock_notices() from public, anon, authenticated;
+grant execute on function private.platform_admin_mfa_lock_notices() to service_role;
+
+-- Review L3: the server removed a login's authenticator factors (secret key); logged.
+create function private.platform_admin_log_factor_reset(p_user uuid, p_reason text, p_factors integer)
+returns void
+language sql
+volatile
+security definer
+set search_path = ''
+as $$
+  insert into private.platform_admin_actions (actor_user_id, action, target_user_id, target, after, reason)
+  values (null, 'admin.factors_reset', p_user, private.platform_admin_email(p_user),
+    jsonb_build_object('factors', p_factors), left(p_reason, 200))
+$$;
+
+revoke all on function private.platform_admin_log_factor_reset(uuid, text, integer) from public, anon, authenticated;
+grant execute on function private.platform_admin_log_factor_reset(uuid, text, integer) to service_role;
+
+create function public.platform_admin_mfa_locked()
+returns boolean
+language sql stable security invoker set search_path = ''
+as $$ select private.platform_admin_mfa_locked() $$;
+
+create function public.platform_admin_mfa_failed()
+returns boolean
+language sql volatile security invoker set search_path = ''
+as $$ select private.platform_admin_mfa_failed() $$;
+
+create function public.platform_admin_mfa_passed()
+returns void
+language sql volatile security invoker set search_path = ''
+as $$ select private.platform_admin_mfa_passed() $$;
+
+create function public.platform_admin_mfa_lock_notices()
+returns table (lock_id uuid, locked_email text, owner_email text, locked_until timestamptz)
+language sql volatile security invoker set search_path = ''
+as $$ select * from private.platform_admin_mfa_lock_notices() $$;
+
+create function public.platform_admin_log_factor_reset(p_user uuid, p_reason text, p_factors integer)
+returns void
+language sql volatile security invoker set search_path = ''
+as $$ select private.platform_admin_log_factor_reset(p_user, p_reason, p_factors) $$;
+
+revoke all on function public.platform_admin_mfa_locked() from public, anon;
+revoke all on function public.platform_admin_mfa_failed() from public, anon;
+revoke all on function public.platform_admin_mfa_passed() from public, anon;
+grant execute on function public.platform_admin_mfa_locked() to authenticated;
+grant execute on function public.platform_admin_mfa_failed() to authenticated;
+grant execute on function public.platform_admin_mfa_passed() to authenticated;
+revoke all on function public.platform_admin_mfa_lock_notices() from public, anon, authenticated;
+revoke all on function public.platform_admin_log_factor_reset(uuid, text, integer) from public, anon, authenticated;
+grant execute on function public.platform_admin_mfa_lock_notices() to service_role;
+grant execute on function public.platform_admin_log_factor_reset(uuid, text, integer) to service_role;

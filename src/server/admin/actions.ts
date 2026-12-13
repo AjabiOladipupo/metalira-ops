@@ -27,6 +27,7 @@ import {
   createInvitedLogin,
   issueAdminInvite,
   lookupAdminInvite,
+  resetAdminFactors,
 } from "./invites";
 import {
   adminAddSchema,
@@ -41,6 +42,7 @@ import {
   adminTotpEnrolSchema,
 } from "./schemas";
 import { ADMIN_JOIN_COOKIE, ADMIN_JOIN_COOKIE_MAX_AGE, ADMIN_PATHS } from "./paths";
+import { sendMfaLockNotices } from "./mfa-locks";
 import { hasVerifiedTotp, loadAdminState, requireAdmin } from "./session";
 
 /**
@@ -53,6 +55,8 @@ import { hasVerifiedTotp, loadAdminState, requireAdmin } from "./session";
 const TOO_MANY = "Too many attempts. Wait a few minutes and try again.";
 const NO_MATCH = "That email and password don't match an admin account.";
 const BAD_CODE = "That code didn't work. Check your authenticator app and try again.";
+const LOCKED =
+  "Too many wrong codes. This login is signed out everywhere: wait 15 minutes, then sign in again.";
 
 function invalid(error: z.ZodError, values: Record<string, string> = {}): FormState {
   const fieldErrors: Record<string, string> = {};
@@ -123,6 +127,8 @@ export async function adminSignInAction(_prev: FormState, formData: FormData): P
   const parsed = adminSignInSchema.safeParse(fields);
   if (!parsed.success) return invalid(parsed.error, values);
 
+  // Locks found by the Auth hook (codes tried straight against the Auth API) are emailed from here.
+  after(() => sendMfaLockNotices());
   const refused = await passwordSignIn(parsed.data.email, parsed.data.password);
   if (refused) return { ok: false, formError: refused, values };
 
@@ -138,7 +144,8 @@ export async function adminSignInAction(_prev: FormState, formData: FormData): P
 /** Join link, address with a login: sign in with its password, then the code step. */
 export async function joinSignInAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const fields = formFields(formData);
-  const token = cleanAdminInviteToken(fields.token);
+  // Review M1: the token rides only the httpOnly cookie, never a form or the address bar.
+  const token = await joinCookieToken();
   const parsed = adminJoinSignInSchema.safeParse(fields);
   if (!token) return { ok: false, formError: adminRefusalMessage("MLPAF") };
   if (!parsed.success) return invalid(parsed.error);
@@ -160,7 +167,7 @@ export async function joinCreateLoginAction(
 ): Promise<FormState> {
   const fields = formFields(formData);
   const values = { fullName: fields.fullName ?? "" };
-  const token = cleanAdminInviteToken(fields.token);
+  const token = await joinCookieToken();
   const parsed = adminJoinCreateSchema.safeParse(fields);
   if (!token) return { ok: false, formError: adminRefusalMessage("MLPAF") };
   if (!parsed.success) return invalid(parsed.error, values);
@@ -206,6 +213,28 @@ async function codeStepAllowed(): Promise<boolean> {
   return Boolean(token && (await lookupAdminInvite(token)));
 }
 
+type Supabase = Awaited<ReturnType<typeof createServerSupabase>>;
+
+/** Review M2: the login's code step is locked (5 wrong codes in 15 minutes). Fails closed. */
+async function codeLocked(supabase: Supabase): Promise<boolean> {
+  const { data, error } = await supabase.rpc("platform_admin_mfa_locked");
+  return Boolean(error) || data === true;
+}
+
+/**
+ * Review M2: a wrong code counts against the login (the app's own count, beside the Auth hook's).
+ * The fifth in 15 minutes locks it, signs the login out everywhere and emails the owner admins.
+ */
+async function wrongCode(supabase: Supabase): Promise<FormState> {
+  const { data } = await supabase.rpc("platform_admin_mfa_failed");
+  if (data === true) {
+    await supabase.auth.signOut({ scope: "global" });
+    after(() => sendMfaLockNotices());
+    return { ok: false, formError: LOCKED };
+  }
+  return { ok: false, formError: BAD_CODE };
+}
+
 export interface TotpEnrolment {
   factorId: string;
   qrCode: string;
@@ -247,11 +276,13 @@ export async function verifyTotpEnrolAction(
   if (!parsed.success) return invalid(parsed.error);
   if (!(await codeStepAllowed())) return { ok: false, formError: NO_MATCH };
   const supabase = await createServerSupabase();
+  if (await codeLocked(supabase)) return { ok: false, formError: LOCKED };
   const { error } = await supabase.auth.mfa.challengeAndVerify({
     factorId: parsed.data.factorId,
     code: parsed.data.code,
   });
-  if (error) return { ok: false, formError: BAD_CODE };
+  if (error) return wrongCode(supabase);
+  await supabase.rpc("platform_admin_mfa_passed");
   return afterCode();
 }
 
@@ -260,6 +291,7 @@ export async function verifyTotpAction(_prev: FormState, formData: FormData): Pr
   if (!parsed.success) return invalid(parsed.error);
   if (!(await codeStepAllowed())) return { ok: false, formError: NO_MATCH };
   const supabase = await createServerSupabase();
+  if (await codeLocked(supabase)) return { ok: false, formError: LOCKED };
   const factors = await supabase.auth.mfa.listFactors();
   const factor = (factors.data?.totp ?? []).find((f) => f.status === "verified");
   if (!factor) redirect(ADMIN_PATHS.enroll);
@@ -267,7 +299,8 @@ export async function verifyTotpAction(_prev: FormState, formData: FormData): Pr
     factorId: factor.id,
     code: parsed.data.code,
   });
-  if (error) return { ok: false, formError: BAD_CODE };
+  if (error) return wrongCode(supabase);
+  await supabase.rpc("platform_admin_mfa_passed");
   return afterCode();
 }
 
@@ -281,7 +314,12 @@ export async function adminSignOutAction(): Promise<void> {
 // The admin team
 // ---------------------------------------------------------------------------------------------
 
-type ChangeResult = { status?: string; invite_id?: string | null } | null;
+type ChangeResult = {
+  status?: string;
+  invite_id?: string | null;
+  kind?: string;
+  target_user_id?: string | null;
+} | null;
 
 function changeMessage(result: ChangeResult, applied: string, emailed: boolean | null): string {
   if (result?.status === "pending") {
@@ -341,6 +379,10 @@ export async function removeAdminAction(
     p_user_id: parsed.data.userId,
   });
   if (error) return { ok: false, message: adminRefusalMessage(error.code) };
+  // Review L3: a removed admin's authenticator goes with the role.
+  if ((data as ChangeResult)?.status === "applied") {
+    await resetAdminFactors(parsed.data.userId, "removed from the admin portal");
+  }
   return { ok: true, message: changeMessage(data as ChangeResult, "Admin removed.", null) };
 }
 
@@ -356,7 +398,11 @@ export async function confirmAdminRequestAction(
     p_request_id: parsed.data.requestId,
   });
   if (error) return { ok: false, message: adminRefusalMessage(error.code) };
-  const inviteId = (data as ChangeResult)?.invite_id;
+  const result = data as ChangeResult;
+  if (result?.kind === "remove" && result.target_user_id) {
+    await resetAdminFactors(result.target_user_id, "removed from the admin portal");
+  }
+  const inviteId = result?.invite_id;
   if (inviteId) {
     const emailed = await issueAdminInvite(inviteId);
     return {

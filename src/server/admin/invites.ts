@@ -50,6 +50,9 @@ export async function issueAdminInvite(inviteId: string): Promise<boolean> {
     if (error) throw new Error(error.code);
     const row = data?.[0];
     if (!row || !isAdminRole(row.role)) throw new Error("no invite");
+    // Review L3: a login being (re-)added sets up a fresh authenticator code.
+    if (row.login_user_id)
+      await resetAdminFactors(row.login_user_id, "invited to the admin portal");
     await sendAdminInviteEmail({
       to: row.email,
       inviteId,
@@ -61,6 +64,37 @@ export async function issueAdminInvite(inviteId: string): Promise<boolean> {
     return true;
   } catch (error) {
     console.error("admin.invite_issue_failed:", errorSummary(error));
+    return false;
+  }
+}
+
+/**
+ * Review L3: removes every MFA factor of a login (secret key) and logs it in the platform log.
+ * Used when an admin is removed and when a login that isn't an admin now is invited, so a lost
+ * authenticator never blocks a re-add and an old one never opens the portal again. Best effort:
+ * returns false (logged) on any error.
+ */
+export async function resetAdminFactors(userId: string, reason: string): Promise<boolean> {
+  try {
+    const admin = createAdminSupabase();
+    const listed = await admin.auth.admin.mfa.listFactors({ userId });
+    if (listed.error) throw new Error(listed.error.code ?? "list");
+    const factors = listed.data?.factors ?? [];
+    for (const f of factors) {
+      const gone = await admin.auth.admin.mfa.deleteFactor({ id: f.id, userId });
+      if (gone.error) throw new Error(gone.error.code ?? "delete");
+    }
+    if (factors.length > 0) {
+      const logged = await admin.rpc("platform_admin_log_factor_reset", {
+        p_user: userId,
+        p_reason: reason,
+        p_factors: factors.length,
+      });
+      if (logged.error) throw new Error(logged.error.code);
+    }
+    return true;
+  } catch (error) {
+    console.error("admin.factor_reset_failed:", errorSummary(error));
     return false;
   }
 }

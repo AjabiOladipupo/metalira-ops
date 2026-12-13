@@ -20,13 +20,9 @@ const code = z
   .trim()
   .regex(/^\d{6}$/, "Enter the 6-digit code from your authenticator app");
 const role = z.enum(ADMIN_ROLES, { message: "Choose a role" });
-/** A join link's token: 32 bytes, base64url. */
-const token = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
-
 export const adminSignInSchema = z.object({ email: adminEmailSchema, password });
-export const adminJoinSignInSchema = z.object({ token, password });
+export const adminJoinSignInSchema = z.object({ password });
 export const adminJoinCreateSchema = z.object({
-  token,
   fullName: fullNameSchema,
   password: newPasswordSchema,
 });

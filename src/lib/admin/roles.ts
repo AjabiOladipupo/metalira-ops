@@ -65,6 +65,9 @@ export const ADMIN_ACTION_LABELS: Record<string, string> = {
   "admin_request.withdrawn": "Change withdrawn",
   "admin_request.declined": "Change declined",
   "session.started": "Signed in",
+  "mfa.locked": "Locked after 5 wrong codes",
+  "admin.factors_reset": "Authenticator removed",
+  "admin_invite.closed_with_inviter": "Invites and requests closed with their sender",
 };
 
 export function adminActionLabel(action: string): string {

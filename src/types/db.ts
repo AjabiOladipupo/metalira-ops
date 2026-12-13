@@ -7210,7 +7210,7 @@ isOneToOne: false
                            },
 "platform_admin_invite_issue":
 { Args: { "p_invite_id": string,"p_token_hash": string }; Returns: {
-              "email": string,"expires_at": string,"role": string
+              "email": string,"expires_at": string,"login_user_id": string,"role": string
             }[]
                            },
 "platform_admin_invite_lookup":
@@ -7226,8 +7226,25 @@ isOneToOne: false
               "created_at": string,"email": string,"expires_at": string,"id": string,"invited_by_email": string,"issue_due": boolean,"issued_at": string,"live": boolean,"role": string,"sends": number
             }[]
                            },
+"platform_admin_log_factor_reset":
+{ Args: { "p_factors": number,"p_reason": string,"p_user": string }; Returns: undefined
+                           },
 "platform_admin_me":
 { Args: Record<PropertyKey, never>; Returns: string
+                           },
+"platform_admin_mfa_failed":
+{ Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"platform_admin_mfa_lock_notices":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "lock_id": string,"locked_email": string,"locked_until": string,"owner_email": string
+            }[]
+                           },
+"platform_admin_mfa_locked":
+{ Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"platform_admin_mfa_passed":
+{ Args: Record<PropertyKey, never>; Returns: undefined
                            },
 "platform_admin_record_sign_in":
 { Args: Record<PropertyKey, never>; Returns: undefined

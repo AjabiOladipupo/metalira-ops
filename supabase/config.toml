@@ -314,6 +314,13 @@ max_frequency = "5s"
 # enabled = true
 # uri = "pg-functions://<database>/<schema>/<hook_name>"
 
+# Slice AP.1 (security review M2): 5 wrong authenticator codes in 15 minutes lock a login's code
+# step for 15 minutes, per login (docs/ADMIN_PORTAL.md). Production: switch on the same hook in the
+# dashboard (Authentication > Hooks), pointing at private.hook_mfa_verification_attempt.
+[auth.hook.mfa_verification_attempt]
+enabled = true
+uri = "pg-functions://postgres/private/hook_mfa_verification_attempt"
+
 # Configure one of the supported SMS providers: `twilio`, `twilio_verify`, `messagebird`, `textlocal`, `vonage`.
 [auth.sms.twilio]
 enabled = false

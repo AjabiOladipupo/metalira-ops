@@ -94,6 +94,7 @@ const AREA_FREE: Record<string, string> = {
   // Slice AP.1: Metalira's own admin portal (platform staff, no customer company or area); the
   // database checks the admin role and the aal2 session in every function it calls.
   "src/server/admin/actions.ts adminSignInAction": "admin portal",
+  "src/app/admin/(entry)/join/[token]/route.ts GET": "admin portal",
   "src/server/admin/actions.ts joinSignInAction": "admin portal",
   "src/server/admin/actions.ts joinCreateLoginAction": "admin portal",
   "src/server/admin/actions.ts startTotpEnrolAction": "admin portal",

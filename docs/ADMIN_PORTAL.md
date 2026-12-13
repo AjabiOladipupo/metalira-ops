@@ -167,6 +167,7 @@ Definers in `private`, invoker wrappers in `public` (the app calls the wrappers)
 | `MLPAE` | Admin rows, requests and invites are kept as history. |
 | `MLPAF` | That invite can no longer be used (unknown, used, cancelled, expired, wrong login, not at aal2). |
 | `MLPAG` | An invite was sent 5 times. |
+| `MLPAH` | An owner added 10 admins in the last 24 hours (review L6). |
 
 ## Adding the first admin
 
@@ -188,7 +189,8 @@ login's password and sets up an authenticator app. Everyone after is added from 
 | `/admin/sign-in` | Email and password (9.0's attempt counter); not an admin → the wrong-password line. |
 | `/admin/mfa/enroll` | First code set-up: QR code and key from Supabase Auth, then a code. |
 | `/admin/mfa/verify` | A code from the authenticator app. "Use another login" signs out. |
-| `/admin/join/<token>` | An invite: sign in (address with a login) or choose a name and password (none), then the code step accepts the invite. The token rides an httpOnly cookie on `/admin` for 30 minutes. |
+| `/admin/join/<token>` | The emailed link (a route, review M1): puts the token in an httpOnly cookie on `/admin` (30 minutes) and sends the browser to `/admin/join`, so the token leaves the address bar at once. |
+| `/admin/join` | The invite: sign in (address with a login) or choose a name and password (none), then the code step accepts the invite. |
 | `/admin` | Overview (a placeholder until AP.2). |
 | `/admin/admins` | The team, waiting requests (Confirm, Withdraw or Decline), invites (Resend, Cancel), Invite an admin. Owner admins change the team; others read it. |
 | `/admin/activity` | The platform log, newest first, 50 a page (Older, Newest). |
@@ -279,9 +281,59 @@ No viewing of customer screens, ever.
   support". Only the looked-up person's name, email and role are shown: no personal numbers, pay,
   bank details, selfies or locations. The own-company refusal applies. Owner and support admins.
 
+## Review fixes (security review of PR #215, 13 Dec 2026)
+
+No High. Each fix is in the same migration (not yet in production) and tested.
+
+- **M1, the join token in logs and Referer.** `scrubPathTokens` removes `/admin/join/<token>` from
+  every Sentry path (URLs, breadcrumbs, transaction and span names, headers including `referer` and
+  `next-url`; `tests/unit/sentry-scrub.test.ts`). The link is now a route that moves the token into
+  an httpOnly cookie on `/admin` and redirects (303) to `/admin/join`, so the token leaves the address
+  bar before any page renders; the route sends `Referrer-Policy: no-referrer` and the page sets
+  `referrer: "no-referrer"`. The forms no longer carry the token. *Claude default under the owner's
+  delegation, 13 Dec 2026:* the cookie is SameSite=Lax, not Strict, and its path is `/admin`, not
+  `/admin/join`: the link is opened from an email (another site), and a Strict cookie set on that
+  navigation isn't sent on the redirect that follows it; the code pages under `/admin/mfa` need it to
+  accept the invite.
+- **M2, wrong codes per login.** 5 wrong authenticator codes in 15 minutes lock a login's code step
+  for 15 minutes (`private.mfa_verification_failures`, pruned after a day, and `private.mfa_locks`).
+  Two counts, each locking on its own: the Supabase Auth "MFA verification attempt" hook
+  `private.hook_mfa_verification_attempt(event jsonb)` (every code check, the Auth API called
+  directly included; refuses every check while locked; only `supabase_auth_admin` may run it, with
+  usage on schema `private`; on in `supabase/config.toml`), and the app's own count in the code
+  pages (`platform_admin_mfa_locked`, `platform_admin_mfa_failed`, `platform_admin_mfa_passed`), so
+  the cap holds before the hook is on in a project. An admin's lock is logged (`mfa.locked`). When
+  the app sees the lock it signs that login out everywhere. Owner admins are emailed about an admin's
+  lock at most once a login in 24 hours (`platform_admin_mfa_lock_notices`, secret key, each lock
+  handed out once); *Claude default:* the emails go from the app, after a lock it sees and on every
+  admin sign-in attempt, so a lock made by codes sent straight to the Auth API is in the log at once
+  and emailed at the next admin sign-in attempt. The lock applies to every login with TOTP.
+- **L1, sessions from before.** The bootstrap ends every session of the login. An admin row has a
+  `since`; only a session started at or after it counts for the role (a role change keeps the
+  earlier `since`; a joiner's is the accepting session's start), so an older session can't set up a
+  code or open the portal. Accepting an invite needs a session started after its link was sent.
+- **L2, invites outlive their sender.** When an owner is removed or stops being an owner, the
+  invites they sent are cancelled (`inviter_left`) and their waiting requests lapse (`lapsed`).
+  Accepting needs the inviter to still be an active owner. An invite lives 14 days from when it was
+  made at most, whatever the resends (a link's 7 days are cut to that).
+- **L3, lost authenticators.** The server (secret key, `resetAdminFactors` in
+  `src/server/admin/invites.ts`) deletes a login's MFA factors when an admin is removed, and when an
+  invite link is issued for a login that isn't an admin now (a re-add), logged as
+  `admin.factors_reset`. *Claude default:* at the link, not at the acceptance, because the person
+  sets up their new code before accepting.
+- **L4, deleted logins.** Active counts and the last-owner check count only rows whose login exists.
+- **L5.** Tested: an aal1 session of a login with a verified factor can neither add a factor nor
+  remove the verified one (Supabase Auth refuses both).
+- **L6.** At most 10 new invites an owner in 24 hours, waiting adds included (`MLPAH`).
+- **L7, accepted.** TOTP is switched on for every login of the project (Supabase's setting is
+  project-wide); only the admin portal asks for it. Recorded as accepted.
+
 ## For the owner
 
 - Confirm TOTP is on in production (Authentication > Multi-factor).
+- Switch on the MFA verification attempt hook in production (Authentication > Hooks > MFA
+  verification attempt, type Postgres, schema `private`, function `hook_mfa_verification_attempt`),
+  after the migration is in production (review M2).
 - After the migration reaches production, the main session adds the first owner admin with the
   statement above.
 - Transfer the pilot company's ownership to another email; the own-company refusal applies until then

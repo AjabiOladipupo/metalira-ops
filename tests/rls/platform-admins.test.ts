@@ -20,9 +20,11 @@ import { totpCode } from "../e2e/helpers/totp";
 
 import {
   adminClient,
+  anonClient,
   createTenantUser,
   createTestUser,
   liveClaims,
+  markPasswordTrusted,
   pgClient,
   type TenantUser,
   type TestUser,
@@ -310,12 +312,21 @@ describe("who counts as an admin", () => {
 });
 
 describe("a real TOTP sign-in through Supabase Auth", () => {
+  let ownerPassword = "";
+  let ownerSecret = "";
+
+  it("the bootstrap ended the login's earlier sessions (review L1)", async () => {
+    const me = await owner.client.rpc("platform_admin_me");
+    expect(me.data).toBeNull();
+  });
+
   it("reaches aal2 with password and totp in amr, and opens the portal", async () => {
-    const client = owner.client;
+    const client = await passwordSession(owner);
     const before = await client.rpc("platform_admins_list");
     expect(before.error?.code).toBe("MLPA1");
     const enrolled = await client.auth.mfa.enroll({ factorType: "totp", friendlyName: "rls" });
     expect(enrolled.error).toBeNull();
+    ownerSecret = enrolled.data!.totp.secret;
     const verified = await client.auth.mfa.challengeAndVerify({
       factorId: enrolled.data!.id,
       code: totpCode(enrolled.data!.totp.secret),
@@ -324,6 +335,129 @@ describe("a real TOTP sign-in through Supabase Auth", () => {
     const list = await client.rpc("platform_admins_list");
     expect(list.error).toBeNull();
     expect(list.data!.map((a) => a.user_id)).toContain(owner.id);
+
+    // Review L5: an aal1 session of a login with a verified factor can't add or remove factors.
+    const aal1 = await passwordSession(owner, ownerPassword);
+    const another = await aal1.auth.mfa.enroll({ factorType: "totp", friendlyName: "second" });
+    expect(another.error).not.toBeNull();
+    const removed = await aal1.auth.mfa.unenroll({ factorId: enrolled.data!.id });
+    expect(removed.error).not.toBeNull();
+    const still = await adminClient().auth.admin.mfa.listFactors({ userId: owner.id });
+    expect(still.data!.factors.filter((f) => f.status === "verified")).toHaveLength(1);
+  });
+
+  it("caps wrong codes per login through the Auth hook (review M2)", async () => {
+    const client = await passwordSession(owner, ownerPassword);
+    const { data: factors } = await client.auth.mfa.listFactors();
+    const factor = factors!.totp[0]!;
+    for (let i = 0; i < 5; i += 1) {
+      const wrong = await client.auth.mfa.challengeAndVerify({
+        factorId: factor.id,
+        code: "000000",
+      });
+      expect(wrong.error).not.toBeNull();
+    }
+    expect(await lastAction()).toMatchObject({ action: "mfa.locked" });
+    // Locked: even the right code is refused now.
+    const right = await client.auth.mfa.challengeAndVerify({
+      factorId: factor.id,
+      code: totpCode(ownerSecret),
+    });
+    expect(right.error).not.toBeNull();
+    const notices = await asServer<{ owner_email: string }>(
+      "select * from public.platform_admin_mfa_lock_notices()",
+    );
+    expect(notices.rows.map((r) => r.owner_email)).toContain(owner.email.toLowerCase());
+    const again = await asServer("select * from public.platform_admin_mfa_lock_notices()");
+    expect(again.rows).toEqual([]);
+    await db.query("delete from private.mfa_locks where user_id = $1", [owner.id]);
+    await db.query("delete from private.mfa_verification_failures where user_id = $1", [owner.id]);
+  });
+
+  async function passwordSession(user: TestUser, keep = ""): Promise<TestUser["client"]> {
+    if (!keep) {
+      ownerPassword = `${randomBytes(18).toString("base64url")}a1`;
+      const changed = await adminClient().auth.admin.updateUserById(user.id, {
+        password: ownerPassword,
+      });
+      expect(changed.error).toBeNull();
+      await markPasswordTrusted(user.id);
+    }
+    const client = anonClient();
+    const signed = await client.auth.signInWithPassword({
+      email: user.email,
+      password: keep || ownerPassword,
+    });
+    expect(signed.error).toBeNull();
+    return client;
+  }
+});
+
+describe("the hook and the app's own count (review M2)", () => {
+  it("only Supabase Auth runs the hook", async () => {
+    for (const r of ["anon", "authenticated", "service_role"]) {
+      const { rows } = await db.query<{ ok: boolean }>(
+        "select has_function_privilege($1, 'private.hook_mfa_verification_attempt(jsonb)', 'execute') as ok",
+        [r],
+      );
+      expect(rows[0]!.ok, r).toBe(false);
+    }
+    const { rows } = await db.query<{ ok: boolean }>(
+      "select has_function_privilege('supabase_auth_admin', 'private.hook_mfa_verification_attempt(jsonb)', 'execute') as ok",
+    );
+    expect(rows[0]!.ok).toBe(true);
+  });
+
+  it("rejects after 5 wrong codes and while locked, as Supabase Auth calls it", async () => {
+    const someone = await createTestUser("pa-hook");
+    const call = async (valid: boolean) => {
+      await db.query("begin");
+      try {
+        // As the database owner: the role Supabase Auth uses can't be taken from here. Its grant
+        // is checked in the test above, and the real Auth API path in the TOTP test.
+        const { rows } = await db.query<{ r: { decision: string } }>(
+          "select private.hook_mfa_verification_attempt($1::jsonb) as r",
+          [JSON.stringify({ factor_id: randomUUID(), user_id: someone.id, valid })],
+        );
+        await db.query("commit");
+        return rows[0]!.r.decision;
+      } catch (error) {
+        await db.query("rollback");
+        throw error;
+      }
+    };
+    expect(await call(false)).toBe("continue");
+    expect(await call(true)).toBe("continue");
+    for (let i = 0; i < 4; i += 1) expect(await call(false)).toBe("continue");
+    expect(await call(false)).toBe("reject");
+    expect(await call(true)).toBe("reject");
+  });
+
+  it("the app's count locks the signed-in login after 5", async () => {
+    const someone = await createTestUser("pa-app-count");
+    for (let i = 0; i < 4; i += 1) {
+      const r = await as<{ r: boolean }>(
+        someone,
+        "select public.platform_admin_mfa_failed() as r",
+        [],
+        "aal1",
+      );
+      expect(r.rows[0]!.r).toBe(false);
+    }
+    const fifth = await as<{ r: boolean }>(
+      someone,
+      "select public.platform_admin_mfa_failed() as r",
+      [],
+      "aal1",
+    );
+    expect(fifth.rows[0]!.r).toBe(true);
+    const locked = await as<{ r: boolean }>(
+      someone,
+      "select public.platform_admin_mfa_locked() as r",
+      [],
+      "aal1",
+    );
+    expect(locked.rows[0]!.r).toBe(true);
   });
 });
 
@@ -551,9 +685,15 @@ describe("the admin team", () => {
       as(second, "select public.platform_admin_confirm($1)", [b.rows[0]!.r.request_id]),
     ).rejects.toMatchObject({ code: "MLPA9" });
     expect(await role(owner.id)).toBe("owner");
-    // It still waits until someone declines it.
-    await as(second, "select public.platform_admin_cancel($1)", [b.rows[0]!.r.request_id]);
-    expect(await lastAction()).toMatchObject({ action: "admin_request.declined" });
+    // Review L2: the removed owner's waiting request lapsed with them.
+    const lapsed = await db.query<{ outcome: string }>(
+      "select outcome from private.platform_admin_requests where id = $1",
+      [b.rows[0]!.r.request_id],
+    );
+    expect(lapsed.rows[0]!.outcome).toBe("lapsed");
+    await expect(
+      as(second, "select public.platform_admin_cancel($1)", [b.rows[0]!.r.request_id]),
+    ).rejects.toMatchObject({ code: "MLPA9" });
   });
 });
 
@@ -721,5 +861,138 @@ describe("an admin never acts on their own company (AP.3 onwards)", () => {
     } finally {
       await db.query("rollback");
     }
+  });
+});
+
+describe("review fixes", () => {
+  it("L1: a session from before the person became an admin counts for nothing", async () => {
+    await db.query("begin");
+    try {
+      const sessionId = randomUUID();
+      await db.query(
+        `insert into auth.sessions (id, user_id, created_at, updated_at)
+         values ($1, $2, now() - interval '30 days', now())`,
+        [sessionId, owner.id],
+      );
+      await db.query("select set_config('request.jwt.claims', $1, true)", [
+        JSON.stringify({
+          sub: owner.id,
+          role: "authenticated",
+          aal: "aal2",
+          amr: AMR.aal2,
+          session_id: sessionId,
+        }),
+      ]);
+      await db.query("set local role authenticated");
+      const me = await db.query<{ r: string | null }>("select public.platform_admin_me() as r");
+      expect(me.rows[0]!.r).toBeNull();
+      await expect(db.query("select * from public.platform_admins_list()")).rejects.toMatchObject({
+        code: "MLPA1",
+      });
+    } finally {
+      await db.query("rollback");
+    }
+  });
+
+  async function rawInvite(
+    invitedBy: string,
+    createdDaysAgo = 0,
+  ): Promise<{ id: string; token: string }> {
+    const token = randomBytes(32).toString("base64url");
+    const { rows } = await db.query<{ id: string }>(
+      `insert into private.platform_admin_invites
+         (email, role, invited_by, created_at, token_hash, issue_due, issued_at, expires_at, sends)
+       values ($1, 'read_only', $2, now() - make_interval(days => $3), $4, false,
+         now() - interval '1 minute', now() + interval '6 days', 1)
+       returning id`,
+      [`pa-raw-${randomUUID()}@example.test`, invitedBy, createdDaysAgo, hash(token)],
+    );
+    return { id: rows[0]!.id, token };
+  }
+
+  it("L2: an invite whose inviter is no longer an owner, or older than 14 days, can't be used", async () => {
+    const byReadOnly = await rawInvite(second.id);
+    const old = await rawInvite(owner.id, 15);
+    for (const inv of [byReadOnly, old]) {
+      const { rows } = await db.query<{ email: string }>(
+        "select email from private.platform_admin_invites where id = $1",
+        [inv.id],
+      );
+      const made = await adminClient().auth.admin.createUser({
+        email: rows[0]!.email,
+        email_confirm: true,
+      });
+      await expect(
+        as({ id: made.data.user!.id }, "select public.platform_admin_invite_accept($1)", [
+          hash(inv.token),
+        ]),
+      ).rejects.toMatchObject({ code: "MLPAF" });
+    }
+    const looked = await asServer("select * from public.platform_admin_invite_lookup($1)", [
+      hash(old.token),
+    ]);
+    expect(looked.rows).toEqual([]);
+    for (const inv of [byReadOnly, old]) {
+      await db.query(
+        `update private.platform_admin_invites set cancelled_at = now(), cancelled_by = invited_by,
+           cancelled_reason = 'cancelled' where id = $1`,
+        [inv.id],
+      );
+    }
+  });
+
+  it("L2: removing an owner closes the invites they sent", async () => {
+    const leaver = await createTestUser("pa-leaver");
+    await db.query("insert into private.platform_admins (user_id, role) values ($1, 'owner')", [
+      leaver.id,
+    ]);
+    const inv = await rawInvite(leaver.id);
+    const req = await as<{ r: { request_id: string } }>(
+      owner,
+      "select public.platform_admin_remove($1) as r",
+      [leaver.id],
+    );
+    await as(second, "select public.platform_admin_confirm($1)", [req.rows[0]!.r.request_id]);
+    const { rows } = await db.query<{ cancelled_reason: string }>(
+      "select cancelled_reason from private.platform_admin_invites where id = $1",
+      [inv.id],
+    );
+    expect(rows[0]!.cancelled_reason).toBe("inviter_left");
+  });
+
+  it("L4: an admin whose login was deleted counts for nothing", async () => {
+    const count = async () =>
+      (await db.query<{ n: number }>("select private.platform_admin_active_count('owner') as n"))
+        .rows[0]!.n;
+    const ghost = await createTestUser("pa-ghost");
+    await db.query("insert into private.platform_admins (user_id, role) values ($1, 'owner')", [
+      ghost.id,
+    ]);
+    const before = await count();
+    const gone = await adminClient().auth.admin.deleteUser(ghost.id);
+    expect(gone.error).toBeNull();
+    expect(await count()).toBe(before - 1);
+  });
+
+  it("L6: at most 10 new invites an owner in 24 hours", async () => {
+    let refused: string | undefined;
+    for (let i = 0; i < 12 && !refused; i += 1) {
+      try {
+        await as(owner, "select public.platform_admin_add($1, 'read_only')", [
+          `pa-many-${randomUUID()}@example.test`,
+        ]);
+      } catch (error) {
+        refused = (error as { code?: string }).code;
+      }
+    }
+    expect(refused).toBe("MLPAH");
+    const { rows } = await db.query<{ n: string }>(
+      `select (select count(*) from private.platform_admin_requests
+                where kind = 'add' and requested_by = $1 and requested_at > now() - interval '24 hours')
+            + (select count(*) from private.platform_admin_invites
+                where request_id is null and invited_by = $1 and created_at > now() - interval '24 hours') as n`,
+      [owner.id],
+    );
+    expect(Number(rows[0]!.n)).toBe(10);
   });
 });

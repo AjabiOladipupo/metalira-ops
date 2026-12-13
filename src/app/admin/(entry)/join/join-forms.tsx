@@ -5,11 +5,10 @@ import { useActionState } from "react";
 import { Field, FormAlert, SubmitButton } from "@/components/form";
 import { joinCreateLoginAction, joinSignInAction } from "@/server/admin/actions";
 
-export function JoinSignInForm({ token }: { token: string }) {
+export function JoinSignInForm() {
   const [state, action] = useActionState(joinSignInAction, null);
   return (
     <form action={action} className="flex flex-col gap-4" noValidate>
-      <input type="hidden" name="token" value={token} />
       <p className="m-0 text-sm">This address already has a login. Sign in with its password.</p>
       <Field
         label="Password"
@@ -25,11 +24,10 @@ export function JoinSignInForm({ token }: { token: string }) {
   );
 }
 
-export function JoinCreateLoginForm({ token }: { token: string }) {
+export function JoinCreateLoginForm() {
   const [state, action] = useActionState(joinCreateLoginAction, null);
   return (
     <form action={action} className="flex flex-col gap-4" noValidate>
-      <input type="hidden" name="token" value={token} />
       <Field
         label="Full name"
         name="fullName"

@@ -1,30 +1,36 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { Suspense } from "react";
 
 import { ADMIN_ROLE_LABELS } from "@/lib/admin/roles";
 import { formatDateTime } from "@/lib/dates";
 import { cleanAdminInviteToken, lookupAdminInvite } from "@/server/admin/invites";
-import { ADMIN_PATHS } from "@/server/admin/paths";
+import { ADMIN_JOIN_COOKIE, ADMIN_PATHS } from "@/server/admin/paths";
 
 import { JoinCreateLoginForm, JoinSignInForm } from "./join-forms";
 
-export const metadata: Metadata = { title: "Join the admin portal" };
+// The invite's token never sits in this page's address, but keep Referer headers empty anyway.
+export const metadata: Metadata = {
+  title: "Join the admin portal",
+  referrer: "no-referrer",
+  robots: { index: false, follow: false },
+};
 
 /**
- * Slice AP.1: an admin invite's link. With a login, the person signs in with its password; with
- * none, they choose a name and password. Then the code step, which accepts the invite.
+ * Slice AP.1: an admin invite, opened from its emailed link (/admin/join/<token> put the token
+ * in an httpOnly cookie and sent the browser here). With a login, the person signs in with its
+ * password; with none, they choose a name and password. Then the code step accepts the invite.
  */
-async function JoinInner({ params }: { params: Promise<{ token: string }> }) {
-  const { token: raw } = await params;
-  const token = cleanAdminInviteToken(raw);
+async function JoinInner() {
+  const token = cleanAdminInviteToken((await cookies()).get(ADMIN_JOIN_COOKIE)?.value);
   const invite = token ? await lookupAdminInvite(token) : null;
-  if (!token || !invite || invite.workerLogin) {
+  if (!invite || invite.workerLogin) {
     return (
       <div className="flex flex-col gap-3">
         <p className="m-0 rounded-lg border border-foreground bg-surface px-3 py-2.5 text-sm">
-          This link has expired, was used or was cancelled. Ask a Metalira owner admin for a new
-          invite.
+          This link has expired, was used or was cancelled. Open the newest invite email again, or
+          ask a Metalira owner admin for a new invite.
         </p>
         <Link href={ADMIN_PATHS.signIn} className="text-sm">
           Go to admin sign-in
@@ -42,12 +48,12 @@ async function JoinInner({ params }: { params: Promise<{ token: string }> }) {
         <dt className="text-fg-muted">Link works until</dt>
         <dd className="m-0">{formatDateTime(invite.expiresAt)}</dd>
       </dl>
-      {invite.hasLogin ? <JoinSignInForm token={token} /> : <JoinCreateLoginForm token={token} />}
+      {invite.hasLogin ? <JoinSignInForm /> : <JoinCreateLoginForm />}
     </div>
   );
 }
 
-export default function AdminJoinPage({ params }: PageProps<"/admin/join/[token]">) {
+export default function AdminJoinPage() {
   return (
     <>
       <div className="flex flex-col gap-1.5">
@@ -57,7 +63,7 @@ export default function AdminJoinPage({ params }: PageProps<"/admin/join/[token]
         </p>
       </div>
       <Suspense fallback={<div aria-hidden className="h-48 rounded-xl bg-surface" />}>
-        <JoinInner params={params} />
+        <JoinInner />
       </Suspense>
     </>
   );
