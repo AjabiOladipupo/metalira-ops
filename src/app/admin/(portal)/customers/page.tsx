@@ -7,6 +7,8 @@ import { Field, SelectField } from "@/components/form";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { AT_RISK_LABELS } from "@/lib/admin/health";
+import { companyLabelName } from "@/lib/admin/modules";
+import { adminCan } from "@/lib/admin/roles";
 import {
   BUSINESS_TYPE_LABELS,
   PLAN_NAMES,
@@ -61,7 +63,7 @@ async function CustomersInner({
 }: {
   searchParams: PageProps<"/admin/customers">["searchParams"];
 }) {
-  await requireAdmin("read");
+  const admin = await requireAdmin("read");
   const raw = await searchParams;
   const filters = customerFilters.parse({
     q: first(raw.q),
@@ -79,6 +81,13 @@ async function CustomersInner({
       <PageHeader
         title="Customers"
         description="Every customer company with its plan, subscription and health. Counts only."
+        actions={
+          adminCan(admin.role, "provision") ? (
+            <Button asChild className="h-11 px-5">
+              <Link href="/admin/customers/new">New company</Link>
+            </Button>
+          ) : null
+        }
       />
       <form
         method="get"
@@ -151,6 +160,16 @@ async function CustomersInner({
                   {dayOf(r.createdAt)}
                   {r.isMine ? " · your company" : ""}
                 </span>
+                {r.hold || r.labels.length > 0 ? (
+                  <span className="text-xs font-medium" data-testid="admin-customer-flags">
+                    {[
+                      r.hold === "ban" ? "Banned" : r.hold === "suspend" ? "Suspended" : null,
+                      ...r.labels.map((l) => companyLabelName(l, l)),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                ) : null}
               </div>
             ),
           },

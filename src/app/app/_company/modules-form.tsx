@@ -20,7 +20,14 @@ import { saveModules } from "@/server/identity/company-actions";
  * deleted. The server checks the same rules again (payroll and shifts need people). The page
  * keys this form on the saved switches, so a successful save starts it afresh.
  */
-export function ModulesForm({ modules }: { modules: Modules }) {
+export function ModulesForm({
+  modules,
+  locked = [],
+}: {
+  modules: Modules;
+  /** Slice AP.3: modules Metalira support removed; shown off, and can't be switched on here. */
+  locked?: readonly string[];
+}) {
   const [state, action] = useActionState(saveModules, null);
   const [next, setNext] = useState<Modules>(modules);
   const [confirming, setConfirming] = useState(false);
@@ -55,12 +62,18 @@ export function ModulesForm({ modules }: { modules: Modules }) {
                 type="checkbox"
                 name={m.id}
                 checked={next[m.id]}
+                disabled={locked.includes(m.id)}
                 onChange={(event) => toggle(m.id, event.target.checked)}
                 className="mt-0.5 size-[18px] shrink-0 accent-foreground"
               />
               <span className="flex flex-col gap-0.5">
                 <span className="text-base font-semibold">{m.name}</span>
                 <span className="text-sm text-fg-muted">{m.body}</span>
+                {locked.includes(m.id) ? (
+                  <span className="text-sm font-medium">
+                    Turned off by Metalira support. Contact support to turn it back on.
+                  </span>
+                ) : null}
               </span>
             </label>
           </li>

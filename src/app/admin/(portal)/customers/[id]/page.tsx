@@ -7,7 +7,9 @@ import { DataTable } from "@/components/data-table";
 import { KpiTile } from "@/components/kpi-tile";
 import { PageHeader } from "@/components/page-header";
 import { Status } from "@/components/status";
+import { companyLabelName, PLATFORM_MODULES, type PlatformModule } from "@/lib/admin/modules";
 import { ADMIN_REFUSALS } from "@/lib/admin/refusals";
+import { adminCan, type AdminRole } from "@/lib/admin/roles";
 import {
   BUSINESS_TYPE_LABELS,
   CLIENT_INVOICE_LABELS,
@@ -21,6 +23,20 @@ import { formatDate, formatDateTime } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
 import { loadCustomer, type AdminCustomer } from "@/server/admin/customers";
 import { requireAdmin } from "@/server/admin/session";
+
+import {
+  BanRequestActions,
+  CreditNoteForm,
+  DiscountForm,
+  ExtendTrialForm,
+  HoldActions,
+  LabelActions,
+  ModuleActions,
+  NoteForm,
+  OwnerInviteForm,
+  ReviewPaymentForm,
+  SetPlanForm,
+} from "./customer-actions";
 
 export const metadata: Metadata = { title: "Customer" };
 
@@ -62,7 +78,21 @@ function money(value: bigint | null): string {
   return value === null ? "Not shown" : formatNaira(value);
 }
 
-function CustomerView({ c }: { c: AdminCustomer }) {
+const CREATED: Record<string, string> = {
+  sent: "Company set up. The owner invite is emailed and works for 7 days.",
+  skipped: "Company set up, but email isn't set up here: the owner invite wasn't sent.",
+  failed: "Company set up, but the owner invite email didn't go. Send it again below.",
+};
+
+function CustomerView({
+  c,
+  role,
+  created,
+}: {
+  c: AdminCustomer;
+  role: AdminRole;
+  created: string | null;
+}) {
   const s = c.subscription;
   const closing = c.closure !== null;
   return (
@@ -72,6 +102,23 @@ function CustomerView({ c }: { c: AdminCustomer }) {
         title={c.name}
         description={`${BUSINESS_TYPE_LABELS[c.business_type] ?? c.business_type} company since ${formatDateTime(c.created_at).split(",")[0]}. Company details and counts only.`}
       />
+      {created && CREATED[created] ? (
+        <p role="status" className="m-0 rounded-lg border border-line bg-surface px-3 py-2 text-sm">
+          {CREATED[created]}
+        </p>
+      ) : null}
+      {c.hold || c.is_test || c.labels.length > 0 ? (
+        <div className="flex flex-wrap gap-2" data-testid="admin-customer-badges">
+          {c.hold ? (
+            <Status tone="action">{c.hold.kind === "ban" ? "Banned" : "Suspended"}</Status>
+          ) : null}
+          {c.labels.map((l) => (
+            <Status key={l.id} tone="pending">
+              {companyLabelName(l.kind, l.text)}
+            </Status>
+          ))}
+        </div>
+      ) : null}
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,160px),1fr))] gap-3">
         <KpiTile label="Active workers" value={String(c.counts.active_workers)} />
         <KpiTile
@@ -170,12 +217,10 @@ function CustomerView({ c }: { c: AdminCustomer }) {
               ],
               [
                 "Modules",
-                (["shifts", "people", "payroll", "lira"] as const)
-                  .map(
-                    (m) =>
-                      `${m === "lira" ? "Lira" : m[0]!.toUpperCase() + m.slice(1)} ${c.modules[m] ? "on" : "off"}`,
-                  )
-                  .join(", "),
+                PLATFORM_MODULES.map(
+                  (m) =>
+                    `${m.name} ${c.modules_locked.includes(m.id) ? "removed" : c.modules[m.id] ? "on" : "off"}`,
+                ).join(", "),
               ],
               ...(c.closure
                 ? ([
@@ -263,12 +308,183 @@ function CustomerView({ c }: { c: AdminCustomer }) {
           />
         ) : null}
       </section>
+      <CustomerActions c={c} role={role} />
     </>
   );
 }
 
-async function CustomerInner({ params }: { params: PageProps<"/admin/customers/[id]">["params"] }) {
-  await requireAdmin("read");
+/** Slice AP.3: what the admin may do here, by capability (the database checks again). */
+function CustomerActions({ c, role }: { c: AdminCustomer; role: AdminRole }) {
+  const id = c.organisation_id;
+  const s = c.subscription;
+  const banned = c.hold?.kind === "ban";
+  const creditable = c.subscription_invoices
+    .filter((i) => !i.credited)
+    .map((i) => ({
+      number: i.number,
+      label: `${i.number}, ${formatDate(i.issue_date)}${i.paid_on ? ", paid" : ""}${
+        i.total_kobo !== null ? `, ${formatNaira(i.total_kobo)}` : ""
+      }`,
+    }));
+  const modules = c.modules as Record<PlatformModule, boolean>;
+  return (
+    <div className="flex flex-col gap-4" data-testid="admin-customer-actions">
+      <h2 className="m-0 type-h2">Actions</h2>
+      <p className="m-0 text-sm text-fg-muted">
+        Each action is written to the platform log and to the company&apos;s own audit log as
+        &quot;Metalira support&quot;.
+      </p>
+
+      {c.provisioned && c.owner_invite && c.owners.length === 0 ? (
+        <Card title="Owner invite">
+          <p className="m-0 text-sm">
+            Sent to {c.owner_invite.email}
+            {c.owner_invite.issued
+              ? `, works until ${formatDateTime(c.owner_invite.expires_at)}`
+              : ", not sent yet"}
+            {c.owner_invite.live ? "" : " (expired)"}.
+          </p>
+          {adminCan(role, "provision") ? <OwnerInviteForm organisationId={id} /> : null}
+        </Card>
+      ) : null}
+
+      <Card title="Suspend or ban">
+        {c.hold ? (
+          <p className="m-0 text-sm" data-testid="admin-customer-hold">
+            {c.hold.kind === "ban" ? "Banned" : "Suspended"} since{" "}
+            {formatDateTime(c.hold.placed_at)}
+            {c.hold.placed_by_email ? ` by ${c.hold.placed_by_email}` : ""}. Reason: {c.hold.reason}
+          </p>
+        ) : (
+          <p className="m-0 text-sm text-fg-muted">Not suspended or banned.</p>
+        )}
+        {c.ban_request ? (
+          <div
+            className="flex flex-col gap-2 rounded-lg border border-line p-3"
+            data-testid="admin-ban-request"
+          >
+            <p className="m-0 text-sm">
+              A ban asked for by {c.ban_request.requested_by_email ?? "an admin"} on{" "}
+              {formatDateTime(c.ban_request.requested_at)} is waiting for a second admin (until{" "}
+              {formatDateTime(c.ban_request.expires_at)}). Reason: {c.ban_request.reason}
+            </p>
+            <BanRequestActions
+              requestId={c.ban_request.id}
+              mine={c.ban_request.mine}
+              canConfirm={c.ban_request.can_confirm}
+            />
+          </div>
+        ) : null}
+        {adminCan(role, "suspend") && !c.ban_request ? (
+          <HoldActions organisationId={id} name={c.name} hold={c.hold?.kind ?? null} />
+        ) : null}
+      </Card>
+
+      {adminCan(role, "modules") && !banned ? (
+        <Card title="Modules">
+          <ModuleActions organisationId={id} modules={modules} locked={c.modules_locked} />
+        </Card>
+      ) : null}
+
+      {s && !banned && (adminCan(role, "extend") || adminCan(role, "billing")) ? (
+        <Card title="Subscription">
+          <div className="flex flex-col gap-6">
+            {adminCan(role, "extend") && s.period_start === null && !closing(c) ? (
+              <section className="flex flex-col gap-2">
+                <h3 className="m-0 text-base font-semibold">Extend the trial</h3>
+                <ExtendTrialForm organisationId={id} />
+              </section>
+            ) : null}
+            {adminCan(role, "billing") ? (
+              <>
+                <section className="flex flex-col gap-2">
+                  <h3 className="m-0 text-base font-semibold">Change plan</h3>
+                  <SetPlanForm organisationId={id} />
+                </section>
+                <section className="flex flex-col gap-2">
+                  <h3 className="m-0 text-base font-semibold">Discount</h3>
+                  <DiscountForm organisationId={id} />
+                </section>
+                <section className="flex flex-col gap-2">
+                  <h3 className="m-0 text-base font-semibold">Credit note</h3>
+                  <CreditNoteForm organisationId={id} invoices={creditable} />
+                </section>
+              </>
+            ) : null}
+          </div>
+        </Card>
+      ) : null}
+
+      {c.payments_to_review && c.payments_to_review.length > 0 ? (
+        <Card title="Payments to review">
+          <ul className="m-0 flex list-none flex-col gap-4 p-0">
+            {c.payments_to_review.map((p) => (
+              <li key={p.id} className="flex flex-col gap-2">
+                <span className="text-sm">
+                  {p.transaction_reference}:{" "}
+                  {p.amount_kobo !== null ? formatNaira(p.amount_kobo) : "amount unknown"}
+                  {p.invoice_number ? ` for ${p.invoice_number}` : ""},{" "}
+                  {formatDateTime(p.recorded_at)}
+                </span>
+                <ReviewPaymentForm paymentId={p.id} />
+              </li>
+            ))}
+          </ul>
+        </Card>
+      ) : null}
+
+      <Card title="Labels">
+        {adminCan(role, "support") ? (
+          <LabelActions
+            organisationId={id}
+            labels={c.labels.map((l) => ({ id: l.id, name: companyLabelName(l.kind, l.text) }))}
+          />
+        ) : (
+          <p className="m-0 text-sm">
+            {c.labels.length === 0
+              ? "No labels."
+              : c.labels.map((l) => companyLabelName(l.kind, l.text)).join(", ")}
+          </p>
+        )}
+      </Card>
+
+      <Card title="Notes">
+        {c.notes.length === 0 ? (
+          <p className="m-0 text-sm text-fg-muted">No notes yet.</p>
+        ) : (
+          <ul className="m-0 flex list-none flex-col gap-3 p-0" data-testid="admin-customer-notes">
+            {c.notes.map((n) => (
+              <li
+                key={n.id}
+                className="flex flex-col gap-0.5 border-b border-line pb-3 last:border-0"
+              >
+                <span className="text-sm whitespace-pre-wrap">{n.body}</span>
+                <span className="text-xs text-fg-muted">
+                  {n.author_email ?? "An admin"}, {formatDateTime(n.at)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {adminCan(role, "support") ? <NoteForm organisationId={id} /> : null}
+      </Card>
+    </div>
+  );
+}
+
+function closing(c: AdminCustomer): boolean {
+  return c.closure !== null;
+}
+
+async function CustomerInner({
+  params,
+  searchParams,
+}: {
+  params: PageProps<"/admin/customers/[id]">["params"];
+  searchParams: PageProps<"/admin/customers/[id]">["searchParams"];
+}) {
+  const admin = await requireAdmin("read");
+  const created = (await searchParams).created;
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
   const result = await loadCustomer(id);
@@ -283,13 +499,22 @@ async function CustomerInner({ params }: { params: PageProps<"/admin/customers/[
       </>
     );
   }
-  return <CustomerView c={result.customer} />;
+  return (
+    <CustomerView
+      c={result.customer}
+      role={admin.role}
+      created={typeof created === "string" ? created : null}
+    />
+  );
 }
 
-export default function AdminCustomerPage({ params }: PageProps<"/admin/customers/[id]">) {
+export default function AdminCustomerPage({
+  params,
+  searchParams,
+}: PageProps<"/admin/customers/[id]">) {
   return (
     <Suspense fallback={<div aria-hidden className="h-48 rounded-xl bg-surface" />}>
-      <CustomerInner params={params} />
+      <CustomerInner params={params} searchParams={searchParams} />
     </Suspense>
   );
 }

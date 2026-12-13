@@ -9,6 +9,7 @@ import { cache } from "react";
 import { getSupabasePublicEnv } from "@/lib/supabase/env";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { accessFromRole } from "@/lib/access";
+import { companyAreasOff } from "@/lib/admin/modules";
 import { isRole } from "@/lib/roles";
 import type { Database } from "@/types/db";
 
@@ -58,7 +59,9 @@ export async function loadMemberships(
 ): Promise<Membership[]> {
   const { data, error } = await supabase
     .from("memberships")
-    .select("organisation_id, role, packs, custom_role_id, worker_id, organisations ( name )")
+    .select(
+      "organisation_id, role, packs, custom_role_id, worker_id, organisations ( name, projects_enabled, revenue_enabled, costs_enabled, stores_enabled )",
+    )
     .eq("user_id", userId);
   if (error) throw new Error(`Could not load memberships: ${error.message}`);
 
@@ -98,6 +101,8 @@ export async function loadMemberships(
     if (!isRole(row.role) || !row.organisations) return [];
     const packs = (row.packs ?? []).filter(isRole);
     const custom = row.custom_role_id ? names.get(row.custom_role_id) : undefined;
+    // Slice AP.3: the areas the company has switched off hide for everyone in it.
+    const off = companyAreasOff(row.organisations);
     const access =
       // eslint-disable-next-line no-restricted-syntax -- the row's kind says where its packs come from
       row.role === "custom"
@@ -113,9 +118,10 @@ export async function loadMemberships(
                   liraEnabled: custom.liraEnabled,
                 }
               : undefined,
+            off,
           )
         : // A built-in kind's packs are fixed (the database's memberships_packs gives the same).
-          accessFromRole(row.role);
+          accessFromRole(row.role, undefined, off);
     // Slice MC.1: a manager login linked to their own employee record (an accepted link row)
     // clocks in from My time. Left out otherwise.
     const linked =

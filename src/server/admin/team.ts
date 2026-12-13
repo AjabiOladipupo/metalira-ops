@@ -153,3 +153,33 @@ export async function loadAdminLog(before: number | null): Promise<AdminLogRow[]
     createdAt: r.created_at,
   }));
 }
+
+/** Slice AP.3: a ban waiting for a second admin. */
+export interface BanRequestRow {
+  id: string;
+  organisationId: string;
+  organisationName: string | null;
+  reason: string;
+  requestedByEmail: string | null;
+  requestedAt: string;
+  expiresAt: string;
+  mine: boolean;
+  canConfirm: boolean;
+}
+
+export async function loadBanRequests(): Promise<BanRequestRow[]> {
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase.rpc("platform_admin_ban_requests_list", {});
+  if (error) throw new Error(`Could not load the waiting bans: ${error.code}`);
+  return (data ?? []).map((r) => ({
+    id: r.id,
+    organisationId: r.organisation_id,
+    organisationName: r.organisation_name,
+    reason: r.reason,
+    requestedByEmail: r.requested_by_email,
+    requestedAt: r.requested_at,
+    expiresAt: r.expires_at,
+    mine: r.mine,
+    canConfirm: r.can_confirm,
+  }));
+}

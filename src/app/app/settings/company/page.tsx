@@ -157,7 +157,11 @@ async function CompanySettings() {
         title="Modules"
         description="Switch off the parts of the app your business doesn't use. Nothing is deleted, and turning a part back on shows everything again."
       >
-        <ModulesForm key={JSON.stringify(company.modules)} modules={company.modules} />
+        <ModulesForm
+          key={JSON.stringify(company.modules)}
+          modules={company.modules}
+          locked={company.modulesLocked}
+        />
       </Section>
 
       {/* Late and no-show rules belong to Shifts: hidden while it is switched off (slice 3.0). */}

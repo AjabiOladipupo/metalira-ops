@@ -44,6 +44,8 @@ export const setLiraSpec = {
       if (error.code === "42501") {
         throw new MutationError("forbidden", "Only an owner can turn Lira on or off.");
       }
+      // Slice AP.3: Metalira support removed Lira for the company.
+      if (error.code === "MLMO5") throw new MutationError("forbidden", error.message);
       throw new Error(`Could not save the Lira setting (${error.code})`);
     }
     const changed =

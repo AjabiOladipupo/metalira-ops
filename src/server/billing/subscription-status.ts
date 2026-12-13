@@ -17,15 +17,20 @@ export async function subscriptionReadOnly(
   how: "member" | "server" = "member",
 ): Promise<boolean> {
   if (how === "server") {
-    const { data } = await client
-      .from("company_subscriptions")
-      .select("status")
-      .eq("organisation_id", organisationId)
-      .maybeSingle();
-    return data?.status === "read_only";
+    const [{ data }, hold] = await Promise.all([
+      client
+        .from("company_subscriptions")
+        .select("status")
+        .eq("organisation_id", organisationId)
+        .maybeSingle(),
+      client.rpc("company_hold_of", { p_organisation_id: organisationId }),
+    ]);
+    // Slice AP.3: suspended by Metalira support pauses the same things as read-only.
+    return data?.status === "read_only" || hold.data === "suspend";
   }
-  const { data } = await client.rpc("my_subscription_status", {
-    p_organisation_id: organisationId,
-  });
-  return data?.[0]?.status === "read_only";
+  const [{ data }, hold] = await Promise.all([
+    client.rpc("my_subscription_status", { p_organisation_id: organisationId }),
+    client.rpc("my_company_hold", { p_organisation_id: organisationId }),
+  ]);
+  return data?.[0]?.status === "read_only" || hold.data === "suspend";
 }

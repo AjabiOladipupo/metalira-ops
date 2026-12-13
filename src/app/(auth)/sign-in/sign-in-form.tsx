@@ -4,6 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useActionState } from "react";
 
 import { Field, FormAlert, SubmitButton } from "@/components/form";
+import { ACCOUNT_CLOSED } from "@/lib/auth/account-closed";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { sendMagicLink, signInWithPassword } from "@/server/identity/actions";
 
@@ -20,7 +21,9 @@ function LinkError() {
       message={
         error === "link"
           ? "That link has expired or was already used. Sign in below or ask for a new link."
-          : undefined
+          : error === "closed"
+            ? ACCOUNT_CLOSED
+            : undefined
       }
     />
   );

@@ -16,6 +16,8 @@ export const ADMIN_CAPABILITIES = [
   "billing",
   "extend",
   "suspend",
+  "modules",
+  "provision",
 ] as const;
 export type AdminCapability = (typeof ADMIN_CAPABILITIES)[number];
 
@@ -27,6 +29,9 @@ const CAN: Record<AdminCapability, readonly AdminRole[]> = {
   billing: ["owner", "billing"],
   extend: ["owner", "support", "billing"],
   suspend: ["owner"],
+  // Slice AP.3: switching a company's modules and setting up a company are owner admins'.
+  modules: ["owner"],
+  provision: ["owner"],
 };
 
 export function isAdminRole(value: unknown): value is AdminRole {
@@ -45,8 +50,8 @@ export const ADMIN_ROLE_LABELS: Record<AdminRole, string> = {
 };
 
 export const ADMIN_ROLE_HINTS: Record<AdminRole, string> = {
-  owner: "Everything, including the admin team.",
-  support: "Support desk, notes and trial extensions. Reads everything else.",
+  owner: "Everything: the admin team, new companies, modules, suspensions and bans.",
+  support: "Support desk, notes, labels and trial extensions. Reads everything else.",
   billing: "Plans, discounts, credit notes and extensions. Reads everything else.",
   read_only: "Reads the portal. Can confirm another admin's request.",
 };
@@ -69,6 +74,26 @@ export const ADMIN_ACTION_LABELS: Record<string, string> = {
   "admin.factors_reset": "Authenticator removed",
   "admin_invite.closed_with_inviter": "Invites and requests closed with their sender",
   "customer.viewed": "Customer page viewed",
+  // Slice AP.3: actions on a company.
+  "company.provisioned": "Company set up",
+  "company.owner_invite_resent": "Owner invite sent again",
+  "company.trial_extended": "Trial extended",
+  "company.plan_chosen": "Next plan set",
+  "company.discount_set": "Discount set",
+  "company.credit_note_issued": "Credit note issued",
+  "payment.reviewed": "Payment marked as reviewed",
+  "company.module_added": "Module added",
+  "company.module_removed": "Module removed",
+  "company.suspended": "Company suspended",
+  "company.suspension_lifted": "Suspension lifted",
+  "company.banned": "Company banned",
+  "company.ban_lifted": "Ban lifted",
+  "company_request.raised": "Ban waiting for a second admin",
+  "company_request.withdrawn": "Ban withdrawn",
+  "company_request.declined": "Ban declined",
+  "company.label_added": "Label added",
+  "company.label_removed": "Label removed",
+  "company.note_added": "Note added",
 };
 
 export function adminActionLabel(action: string): string {
