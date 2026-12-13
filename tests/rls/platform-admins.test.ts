@@ -433,8 +433,28 @@ describe("the hook and the app's own count (review M2)", () => {
     expect(await call(true)).toBe("reject");
   });
 
-  it("the app's count locks the signed-in login after 5", async () => {
+  // These logins are admins only for the test: closed again so the team stays one owner.
+  const closeAdmin = (userId: string) =>
+    db.query(
+      "update private.platform_admins set removed_at = now(), removed_reason = 'removed' where user_id = $1 and removed_at is null",
+      [userId],
+    );
+
+  const appFailures = async (userId: string) =>
+    Number(
+      (
+        await db.query<{ n: string }>(
+          "select count(*) as n from private.mfa_verification_failures where user_id = $1 and source = 'app'",
+          [userId],
+        )
+      ).rows[0]!.n,
+    );
+
+  it("the app's count locks an admin login after 5, and stops counting while locked", async () => {
     const someone = await createTestUser("pa-app-count");
+    await db.query("insert into private.platform_admins (user_id, role) values ($1, 'read_only')", [
+      someone.id,
+    ]);
     for (let i = 0; i < 4; i += 1) {
       const r = await as<{ r: boolean }>(
         someone,
@@ -458,6 +478,39 @@ describe("the hook and the app's own count (review M2)", () => {
       "aal1",
     );
     expect(locked.rows[0]!.r).toBe(true);
+    // Re-review L4: nothing more is written while locked.
+    await as(someone, "select public.platform_admin_mfa_failed()", [], "aal1");
+    expect(await appFailures(someone.id)).toBe(5);
+    await closeAdmin(someone.id);
+  });
+
+  it("re-review L4: a customer login can't fill the count", async () => {
+    const customer = await createTestUser("pa-customer-count");
+    const r = await as<{ r: boolean }>(
+      customer,
+      "select public.platform_admin_mfa_failed() as r",
+      [],
+      "aal1",
+    );
+    expect(r.rows[0]!.r).toBe(false);
+    expect(await appFailures(customer.id)).toBe(0);
+  });
+
+  it("re-review L2: only a session past the code step clears the count", async () => {
+    const someone = await createTestUser("pa-app-clear");
+    await db.query("insert into private.platform_admins (user_id, role) values ($1, 'read_only')", [
+      someone.id,
+    ]);
+    for (let i = 0; i < 3; i += 1) {
+      await as(someone, "select public.platform_admin_mfa_failed()", [], "aal1");
+    }
+    await as(someone, "select public.platform_admin_mfa_passed()", [], "aal1");
+    expect(await appFailures(someone.id)).toBe(3);
+    await as(someone, "select public.platform_admin_mfa_passed()", [], "link");
+    expect(await appFailures(someone.id)).toBe(3);
+    await as(someone, "select public.platform_admin_mfa_passed()", [], "aal2");
+    expect(await appFailures(someone.id)).toBe(0);
+    await closeAdmin(someone.id);
   });
 });
 
@@ -994,5 +1047,36 @@ describe("review fixes", () => {
       [owner.id],
     );
     expect(Number(rows[0]!.n)).toBe(10);
+  });
+
+  it("re-review L1: factors are reset only for a real re-add, never for another login", async () => {
+    const issueFor = async (email: string): Promise<string | null> => {
+      const { rows } = await db.query<{ id: string }>(
+        `insert into private.platform_admin_invites (email, role, invited_by)
+         values ($1, 'read_only', $2) returning id`,
+        [email.toLowerCase(), owner.id],
+      );
+      const issued = await asServer<{ login_user_id: string | null }>(
+        "select * from public.platform_admin_invite_issue($1, $2)",
+        [rows[0]!.id, hash(randomBytes(32).toString("base64url"))],
+      );
+      await db.query(
+        `update private.platform_admin_invites set cancelled_at = now(), cancelled_by = invited_by,
+           cancelled_reason = 'cancelled' where id = $1`,
+        [rows[0]!.id],
+      );
+      return issued.rows[0]!.login_user_id;
+    };
+    // A customer login that never held an admin role: its factors are left alone.
+    const customer = await createTestUser("pa-customer-factors");
+    expect(await issueFor(customer.email)).toBeNull();
+    // A login that held a role before: a real re-add.
+    const former = await createTestUser("pa-former");
+    await db.query(
+      `insert into private.platform_admins (user_id, role, removed_at, removed_reason)
+       values ($1, 'support', now(), 'removed')`,
+      [former.id],
+    );
+    expect(await issueFor(former.email)).toBe(former.id);
   });
 });

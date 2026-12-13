@@ -190,11 +190,16 @@ async function afterCode(): Promise<FormState> {
   const supabase = await createServerSupabase();
   const token = await joinCookieToken();
   if (token) {
-    const accepted = await supabase.rpc("platform_admin_invite_accept", {
-      p_token_hash: adminInviteTokenHash(token),
-    });
+    // Re-review L3: the cookie goes either way, and a login that is already an admin never tries
+    // an invite (a planted cookie can't stop an admin signing in).
     (await cookies()).delete({ name: ADMIN_JOIN_COOKIE, path: "/admin" });
-    if (accepted.error) return { ok: false, formError: adminRefusalMessage(accepted.error.code) };
+    const me = await supabase.rpc("platform_admin_me");
+    if (!isAdminRole(me.data)) {
+      const accepted = await supabase.rpc("platform_admin_invite_accept", {
+        p_token_hash: adminInviteTokenHash(token),
+      });
+      if (accepted.error) return { ok: false, formError: adminRefusalMessage(accepted.error.code) };
+    }
   }
   const logged = await supabase.rpc("platform_admin_record_sign_in");
   if (logged.error) {

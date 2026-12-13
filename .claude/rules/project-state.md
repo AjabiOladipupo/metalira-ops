@@ -308,7 +308,7 @@ extend subscriptions, and suspend or ban fraudulent companies, without viewing p
 - The first owner admin is added once in the production SQL editor with `private.bootstrap_platform_admin('<email>')`
   (docs/ADMIN_PORTAL.md "Adding the first admin"); never write the address in the repo. Owner: confirm TOTP is on in
   production (Authentication > Multi-factor) and switch on the MFA verification attempt hook (Authentication > Hooks,
-  `private.hook_mfa_verification_attempt`). Security review of PR #215 (no High): M1, M2, L1 to L6 fixed, L7 accepted
+  `private.hook_mfa_verification_attempt`) before the first admin is added. Re-review (no High or Medium): L1 to L4 fixed. Security review of PR #215 (no High): M1, M2, L1 to L6 fixed, L7 accepted
   (docs/ADMIN_PORTAL.md "Review fixes").
 
 ## Phase 9 hardening, worker Lira and pilot (owner, 11 Dec 2026)

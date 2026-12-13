@@ -172,7 +172,8 @@ Definers in `private`, invoker wrappers in `public` (the app calls the wrappers)
 ## Adding the first admin
 
 The first owner admin is added once, in the production SQL editor, by the main session, after this
-migration is in production and the owner has signed in to the app at least once with the login's
+migration is in production, after the owner has switched on the MFA verification attempt hook (see
+"For the owner") and the owner has signed in to the app at least once with the login's
 password. It is refused for every API role, for any signed-in caller and once any admin exists:
 
 ```sql
@@ -328,14 +329,30 @@ No High. Each fix is in the same migration (not yet in production) and tested.
 - **L7, accepted.** TOTP is switched on for every login of the project (Supabase's setting is
   project-wide); only the admin portal asks for it. Recorded as accepted.
 
+## Re-review fixes (13 Dec 2026)
+
+No High or Medium. Four Lows, fixed in the same migration and tested:
+
+- **L1.** The server resets a login's authenticator factors at an invite link only for a real re-add:
+  the login held an admin role before (a closed `platform_admins` row) and holds none now. Any other
+  login, a customer's included, is never touched (`platform_admin_invite_issue` returns no login
+  otherwise).
+- **L2.** `platform_admin_mfa_passed` clears the app's count only for a session that has just passed
+  the code step (aal2, a password session, trusted); an aal1 or email-link call clears nothing.
+- **L3.** After a right code, the join cookie is deleted either way, and an invite is tried only
+  for a login that is not already an admin, so a planted cookie never stops an admin signing in
+  (`tests/unit/admin/after-code.test.ts`).
+- **L4.** `platform_admin_mfa_failed` counts only for a login with an active admin row or the
+  address of a live invite; for anyone else it returns false and writes nothing. Nothing is counted
+  while a login is locked (the hook's count too).
+
 ## For the owner
 
 - Confirm TOTP is on in production (Authentication > Multi-factor).
-- Switch on the MFA verification attempt hook in production (Authentication > Hooks > MFA
-  verification attempt, type Postgres, schema `private`, function `hook_mfa_verification_attempt`),
-  after the migration is in production (review M2).
-- After the migration reaches production, the main session adds the first owner admin with the
-  statement above.
+- Once the migration is in production, and **before** the first admin is added, switch on the MFA
+  verification attempt hook (Authentication > Hooks > MFA verification attempt, type Postgres,
+  schema `private`, function `hook_mfa_verification_attempt`; review M2).
+- Then the main session adds the first owner admin with the statement above.
 - Transfer the pilot company's ownership to another email; the own-company refusal applies until then
   and after.
 - Optional: Supabase's session inactivity timeout (Authentication > Sessions) for every login.

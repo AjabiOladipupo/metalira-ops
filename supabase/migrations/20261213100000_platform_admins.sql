@@ -1283,11 +1283,15 @@ begin
   insert into private.platform_admin_actions (actor_user_id, action, target_user_id, target, after)
   values (null, 'admin_invite.sent', private.platform_admin_login_of(v_row.email), v_row.email,
     jsonb_build_object('invite_id', v_row.id, 'send', v_row.sends + 1));
-  -- The login behind the address, when it isn't an admin now: the server removes its old
-  -- authenticator factors so the person sets up a fresh code (review L3).
+  -- The login behind the address only for a real re-add (it held an admin role before and
+  -- doesn't now): the server removes its old authenticator factors so the person sets up a fresh
+  -- code (review L3). Any other login's factors are never touched (re-review L1).
   return query select v_row.email, v_row.role, v_expires,
     (select l.id from (select private.platform_admin_login_of(v_row.email) as id) l
       where l.id is not null
+        and exists (
+          select 1 from private.platform_admins a where a.user_id = l.id and a.removed_at is not null
+        )
         and not exists (
           select 1 from private.platform_admins a where a.user_id = l.id and a.removed_at is null
         ));
@@ -1621,6 +1625,10 @@ begin
     return false;
   end if;
   perform pg_advisory_xact_lock(hashtextextended('mfa_failures:' || p_user::text, 0));
+  -- Re-review L4: nothing is counted while the login is locked.
+  if private.mfa_locked(p_user) then
+    return true;
+  end if;
   delete from private.mfa_verification_failures f where f.at < now() - interval '1 day';
   insert into private.mfa_verification_failures (user_id, source) values (p_user, p_source);
   if not private.mfa_locked(p_user) and (
@@ -1699,14 +1707,25 @@ security definer
 set search_path = ''
 as $$
 begin
-  if auth.uid() is null then
+  -- Re-review L4: only a login the portal's code step is for (an admin, or the address of a live
+  -- invite) is counted; anyone else gets false and nothing is written.
+  if auth.uid() is null or not (
+    exists (
+      select 1 from private.platform_admins a where a.user_id = auth.uid() and a.removed_at is null
+    )
+    or exists (
+      select 1 from private.platform_admin_invites i
+      where i.email = private.platform_admin_email(auth.uid()) and private.platform_admin_invite_live(i)
+    )
+  ) then
     return false;
   end if;
   return private.mfa_record_failure(auth.uid(), 'app');
 end;
 $$;
 
--- A right code through the app clears the app's own count.
+-- A right code through the app clears the app's own count. Re-review L2: only a session that
+-- has just passed the code step (aal2, a password session, trusted) may clear it.
 create function private.platform_admin_mfa_passed()
 returns void
 language sql
@@ -1714,7 +1733,9 @@ volatile
 security definer
 set search_path = ''
 as $$
-  delete from private.mfa_verification_failures f where f.user_id = auth.uid() and f.source = 'app'
+  delete from private.mfa_verification_failures f
+  where f.user_id = auth.uid() and f.source = 'app'
+    and private.platform_admin_session_ok() and private.session_trusted()
 $$;
 
 revoke all on function private.platform_admin_mfa_locked() from public, anon;
