@@ -1,0 +1,289 @@
+# Metalira admin portal
+
+The admin portal is Metalira's own back office: the developer (the owner of Meta Lira Technology LTD)
+and the staff they add sign in to see every customer company, provision accounts, see each company's
+health and subscription, switch modules, extend subscriptions, and suspend or ban fraudulent
+companies, without ever viewing personal data. It lives at `/admin` in the same app, apart from the
+customer app (`/app`) and the worker app (`/m`).
+
+## Owner decisions (13 Dec 2026)
+
+Recorded as the owner gave them.
+
+1. **Modules.** Adding a module switches it on for the company straight away. Removing it turns it
+   off, and the company's owner can't turn it back on. Nothing is deleted.
+2. **Ban.** Nobody in a banned company can sign in, workers included. The company's owner is emailed.
+   Data is kept and deleted on the usual 3-month closure schedule (9.2). A ban can be lifted.
+3. **No looking inside.** Admins never look inside a customer account: no impersonation, ever, and no
+   viewing of customer screens.
+4. **Merges.** Standing merge approval for AP.1 to AP.5 once CI is green and the money and security
+   reviews are addressed.
+5. **Second-admin confirmation (update 1).** Once more than one admin is active, adding an admin,
+   changing an admin's role, removing an admin (and, in AP.3, a ban) needs a second, different admin
+   to confirm. With only one admin it applies at once.
+6. **Support staff are invited (update 2).** Support desk staff are Metalira employees an owner admin
+   adds from `/admin/admins` with the Support role. Adding works for an address with no login: the
+   person gets an invite, sets a password and sets up TOTP on the first visit. The invite works for
+   7 days; one waiting invite an address; resend and cancel; all logged; the second-admin rule still
+   applies. Owner admins can do everything support can.
+7. **The first admin's login** currently owns the pilot company. The owner will transfer that
+   company's ownership to another email, after which that login is admin-only. The refusal on a
+   company the admin belongs to stays regardless.
+8. **Plan additions ("Add them all", update 1):** AP.2 adds an at-risk list and monthly customers lost
+   with reasons; AP.3 adds customer labels; AP.4 adds per-company feature off-switches and a
+   maintenance page switch. **AP.5 Support desk** ("Support desk only"): see the slices below.
+9. **Revenue on the overview (update 3, AP.2):** see AP.2 below.
+
+## Claude defaults under the owner's delegation (13 Dec 2026)
+
+Each is "Claude default under the owner's delegation, 13 Dec 2026", for the owner to confirm or change.
+
+- The portal is at `/admin` in the same app and deployment.
+- Admins never see worker names, pay, payslips, bank details, ID numbers, locations or selfies:
+  company-level details and counts only, plus the customer owner's name and email for contact.
+  AP.5's support desk shows only the looked-up person's name, email and role.
+- A platform admin's login may also be a member of a customer company, but admin actions on a company
+  the admin belongs to are refused (`MLPAC`, `private.platform_admin_assert_outside`, built in AP.1
+  for AP.3 onwards).
+- Lira is never involved: every portal function refuses the Lira channel (`MLPA0`), and there is no
+  Lira tool or card for it.
+- Every admin action is written to the insert-only platform log; from AP.3 every action on a company
+  is also written to that company's own `audit_log` with the actor shown as "Metalira support".
+- Roles: **owner** (everything, manages the admin team, can do everything support and billing can),
+  **support** (read, support desk, notes, extend trials), **billing** (read, plans, discounts, credit
+  notes, extend), **read_only** (read; can confirm another admin's request).
+- Admin rows are history: a role change closes the old row and adds a new one; nothing is deleted.
+- An admin may not change their own access (`MLPA4`); another owner does it.
+- Who confirms: any other active admin, any role, never the person who asked. The admin a request is
+  about may confirm only their own removal or their own move down (owner 3, billing and support 2,
+  read only 1); never an add, a move up or a sideways move for themselves. This keeps a two-admin
+  team from getting stuck (with two admins the other one is the only possible second person).
+- A waiting request lapses after 7 days. The person who asked withdraws it; any other admin declines
+  it. At the confirmation every check runs again, and the person who asked must still be an owner.
+- Every add is an invite, even for an address that already has a login: the person must open the
+  emailed link, sign in as that address and pass the TOTP step, so nobody becomes an admin without
+  showing they hold the inbox and the password.
+- The invite token is made on the server and only its sha256 reaches the database, through a function
+  only the secret key may call; no admin ever holds a token, so nobody can plant one. Resend stops the
+  old link at once and makes a new one with a fresh 7 days, at most 5 links an invite, and only while
+  the invite is still live (an expired invite needs a new add, with its own confirmation). Cancelling
+  an invite needs no second admin (it takes access away).
+- An address with no login chooses its password on the join page; the server makes the login with
+  the secret key, marks the address confirmed (the link proves the inbox) and the password trusted
+  (slice 1.13). An address that has a login signs in with its own password; the join page never sets
+  a password for an existing login.
+- Worker app logins can never be admins (`MLPA2`).
+- Sign-in uses 9.0's password attempt counter (the same limits as the manager sign-in). A login that
+  isn't an admin gets the same line as a wrong password and is signed out of that browser only.
+- An admin counts only on a password session with a TOTP code checked in that session (aal2, and
+  `password` in the token's `amr`): an emailed sign-in link never opens the portal, even with a code.
+- A lost authenticator: an owner admin removes and re-adds the person (who sets up a new code). No
+  self-service reset.
+- Idle timeout: the project's JWT expiry stays as it is (900 seconds, project-wide, not changed). The
+  portal checks the session with the database on every request (`private.session_trusted`, 9.0), so a
+  session signed out elsewhere stops at once. The owner may turn on Supabase's session inactivity
+  timeout (Authentication > Sessions, Pro plan), which applies to every login.
+
+## Access
+
+Every check runs in the database, in every function, as the signed-in person (publishable key, their
+session), and again in the app (the portal layout, each page and each Server Function):
+
+- `private.platform_admin_role()`: the caller's active role when `private.platform_admin_session_ok()`
+  (aal2 and `password` in `amr`) and `private.session_trusted()` (9.0: a revoked session counts for
+  nothing), else null.
+- `private.platform_admin_role_can(role, capability)` and `private.platform_admin_has(capability)`:
+  `read` and `confirm` (every role), `manage_admins` (owner), `support` (owner, support), `billing`
+  (owner, billing), `extend` (owner, support, billing), `suspend` (owner). The same table is
+  `src/lib/admin/roles.ts`, pinned to the database by `tests/rls/platform-admins.test.ts`.
+- `private.platform_admin_assert(capability)`: refuses Lira (`MLPA0`) and anyone without the
+  capability (`MLPA1`).
+- `platform_admin_me()` returns the caller's role at any level (or null), so the sign-in page can tell
+  "not an admin" from "needs a code". It reveals only the caller's own role.
+
+Sign-in: `/admin/sign-in` (email and password) → `/admin/mfa/enroll` (first time: QR code and key,
+then a code) or `/admin/mfa/verify` (a code) → `/admin`. TOTP is on in `supabase/config.toml`
+(`[auth.mfa.totp]`); **the owner confirms it is on in production** (Supabase dashboard, Authentication >
+Multi-factor: TOTP is on by default).
+
+## Tables (migration `20261213100000_platform_admins.sql`)
+
+All in schema `private`, with no grants to `anon`, `authenticated` or `service_role`: no customer
+role can read them, and the Data API can't reach them. No `organisation_id` column on purpose
+(`subject_organisation_id` has no foreign key), so 9.2's company deletion leaves them, as
+`private.metalira_sales_ledger` (9.4). Every trigger that fires on DELETE carries 9.2's bypass
+(`NOT private.deleting_company()`); each table has a no-truncate guard (`MLTRN`).
+
+| Table | What | Kept how |
+|---|---|---|
+| `platform_admins` | One row per time a login held an admin role: role, added by, the request and invite behind it, closed (`removed_at`, `removed_by`, `removed_reason` removed or role_changed). One open row a login. No foreign key to `auth.users`: history outlives a login. | Closed once, never changed otherwise or deleted (`MLPAE`). |
+| `platform_admin_requests` | A change waiting for a second admin: add (an email), change_role or remove (a login), who asked, the outcome (confirmed, withdrawn, declined), who decided. | Decided once (`MLPAE`). |
+| `platform_admin_invites` | An add that applied: email, role, who invited, the token's sha256 (set by the server only), whether a link is owed, issued, expires (7 days from the link), sends (at most 5), accepted (by which login) or cancelled (cancelled or expired). One open invite an address. | What was asked never changes; ends once (`MLPAE`). |
+| `platform_admin_actions` | The platform log: actor (null only for the bootstrap and the server's link issue), action, company (`subject_organisation_id`, from AP.2), target login and address, before, after, reason. | Insert-only (`MLPAD`). |
+
+## Functions
+
+Definers in `private`, invoker wrappers in `public` (the app calls the wrappers):
+
+| Function | Who | What |
+|---|---|---|
+| `platform_admin_me()` | signed in | The caller's role at any level, or null. |
+| `platform_admins_list()` | read | Active admins with email, name, role, since, added by. |
+| `platform_admin_invites_list()` | read | Open invites (expired ones marked), never the token. |
+| `platform_admin_requests_list()` | read | Waiting requests, whether the caller may confirm. |
+| `platform_admin_actions_list(limit, before)` | read | The log, newest first, 1 to 200 a page. |
+| `platform_admin_add(email, role)` | owner | Applied at once (one admin: an invite) or waiting for a second admin. Returns `{status, request_id, invite_id}`. |
+| `platform_admin_change_role(user_id, role)` | owner | Same rule. Never oneself, never the last owner. |
+| `platform_admin_remove(user_id)` | owner | Same rule. Never oneself, never the last owner. |
+| `platform_admin_confirm(request_id)` | any other admin | Checks everything again, applies. Returns `{invite_id}` for an add. |
+| `platform_admin_cancel(request_id)` | any admin | Withdrawn by the asker, declined by another. |
+| `platform_admin_invite_resend(invite_id)` | owner | Stops the old link; the server issues a new one. |
+| `platform_admin_invite_cancel(invite_id)` | owner | Ends the invite. |
+| `platform_admin_invite_accept(token_hash)` | the invited address at aal2 | Adds the admin row. One generic refusal (`MLPAF`). |
+| `platform_admin_record_sign_in()` | read | Logs `session.started` after the code step. |
+| `platform_admin_invite_issue(invite_id, token_hash)` | secret key only | Sets the link's hash and its 7 days, counts the send. |
+| `platform_admin_invite_lookup(token_hash)` | secret key only | What a live link opens, for the join page. |
+| `private.bootstrap_platform_admin(email)` | database owner only | The first owner (below). |
+| `private.platform_admin_assert_outside(organisation_id)` | definers (AP.3 on) | Refuses a company the admin belongs to (`MLPAC`). |
+
+## Refusals
+
+| Code | Meaning |
+|---|---|
+| `MLPA0` | Lira is never used in the admin portal. |
+| `MLPA1` | Not an admin with this capability now (not an admin, aal1, an email-link session, a revoked session, or a role that can't). |
+| `MLPA2` | Not a valid address, or a worker app login (never an admin); the bootstrap's address has no manager login. |
+| `MLPA3` | That login is already an admin. |
+| `MLPA4` | Another admin must change your own access. |
+| `MLPA5` | The last owner can't be removed or given another role. |
+| `MLPA6` | That login is not an admin. |
+| `MLPA7` | Not a role, or the same role. |
+| `MLPA8` | A change or invite for this person is already waiting. |
+| `MLPA9` | That request is no longer waiting (decided, lapsed after 7 days, or the asker is no longer an owner). |
+| `MLPAA` | A second, different admin must confirm this. |
+| `MLPAB` | Only the database owner adds the first admin, and only while there is none. |
+| `MLPAC` | You belong to this company, so another admin must do this (AP.3 on). |
+| `MLPAD` | The platform log is insert-only. |
+| `MLPAE` | Admin rows, requests and invites are kept as history. |
+| `MLPAF` | That invite can no longer be used (unknown, used, cancelled, expired, wrong login, not at aal2). |
+| `MLPAG` | An invite was sent 5 times. |
+
+## Adding the first admin
+
+The first owner admin is added once, in the production SQL editor, by the main session, after this
+migration is in production and the owner has signed in to the app at least once with the login's
+password. It is refused for every API role, for any signed-in caller and once any admin exists:
+
+```sql
+select private.bootstrap_platform_admin('<the owner''s login email>');
+```
+
+No real address is written in the repo. The owner then opens `/admin/sign-in`, signs in with that
+login's password and sets up an authenticator app. Everyone after is added from `/admin/admins`.
+
+## Routes and screens (AP.1)
+
+| Route | What |
+|---|---|
+| `/admin/sign-in` | Email and password (9.0's attempt counter); not an admin → the wrong-password line. |
+| `/admin/mfa/enroll` | First code set-up: QR code and key from Supabase Auth, then a code. |
+| `/admin/mfa/verify` | A code from the authenticator app. "Use another login" signs out. |
+| `/admin/join/<token>` | An invite: sign in (address with a login) or choose a name and password (none), then the code step accepts the invite. The token rides an httpOnly cookie on `/admin` for 30 minutes. |
+| `/admin` | Overview (a placeholder until AP.2). |
+| `/admin/admins` | The team, waiting requests (Confirm, Withdraw or Decline), invites (Resend, Cancel), Invite an admin. Owner admins change the team; others read it. |
+| `/admin/activity` | The platform log, newest first, 50 a page (Older, Newest). |
+
+The portal has its own shell (sidebar at 1440px, a wrapped menu at 390px) per `docs/DESIGN_SYSTEM.md`;
+Customers shows greyed until AP.2. Every portal page is `noindex`, outside the sitemap and disallowed
+in `robots.txt`; 9.0's security headers and CSP cover it (they apply to every route). The proxy
+refreshes the session on `/admin` and leaves the decisions to the portal's layout.
+
+## Tests (AP.1)
+
+- `tests/rls/platform-admins.test.ts`: customer roles and the secret key read none of the tables;
+  the bootstrap is refused to every API role and once an admin exists; the role at any level from
+  `platform_admin_me`; aal1, email-link and revoked sessions refused; a real Supabase Auth TOTP
+  enrolment reaching aal2; one admin applies at once, two need a second admin; invites issued by the
+  server only, accepted only by the invited address at aal2 (with and without a login before), used
+  once, resent, cancelled, expired, capped at 5; own move down confirmed by the person, never a move
+  up; the last owner kept at request and confirmation; worker logins refused; Lira refused; the log
+  and history guards; no `organisation_id` column; the own-company refusal; the role table equals
+  `src/lib/admin/roles.ts`.
+- `tests/unit/admin/admin-portal.test.tsx`: roles, every refusal code has a line, every logged action
+  has a label, the invite token and its hash, the invite email, robots and the proxy.
+- `tests/e2e/admin-portal.spec.ts`: sign in, set up TOTP (codes made with Node crypto in
+  `tests/e2e/helpers/totp.ts`), reach the portal, the team and the log, sign out and back in with a
+  code; a non-admin gets the wrong-password line; `noindex`.
+
+## Slices
+
+### AP.1 Access and the admin action log (built)
+
+Everything above.
+
+### AP.2 Overview and customers (read only)
+
+- Overview: companies by status (trial, trial ending in 7 days, paying, past due, grace, read-only,
+  suspended, banned, closing), sign-ups by week and month, Lira use by month (questions, counts only).
+- **Revenue (owner, update 3), owner and billing admins only:** money collected to date and per month
+  from Metalira's own sales ledger and subscription payments, net of credit notes, VAT shown apart;
+  current monthly recurring revenue from running paid subscriptions (annual plans counted as 1/12),
+  by plan and by month; Lira pack income apart; trials and test accounts left out. Integer kobo,
+  `formatNaira()` at the edge.
+- **At-risk list (update 1):** companies whose sign-ins or clock-ins dropped sharply against their own
+  recent weeks, or with a subscription payment overdue.
+- **Customers lost (update 1):** a monthly count of companies that closed or cancelled, with the
+  reason captured when a company closes or cancels (a new reason field on the closure and
+  cancellation flows).
+- Customer list with a health score (sign-ins, clock-ins, invoices, payroll runs in the last 30 days;
+  counts only), search and filters. Customer page: company details, owner's name and email for
+  contact, plan, subscription status and invoices, modules, counts (workers, managers, sites), last
+  activity dates. Read only. Nothing about any person but the owner's name and email.
+
+### AP.3 Provision and act on a company
+
+- Provision a company: name, business type, owner name and email (an invite), trial or plan, modules,
+  test-account flag.
+- Subscription actions: extend the trial or give free days, change plan, a discount through the
+  existing `set_subscription_discount`, a credit note, clear payments to review.
+- Module entitlements: Shifts, People, Payroll, Lira, Projects, Revenue, Costs, Stores, as new
+  admin-locked switches (owner decision 1).
+- Suspend (read-only) and ban (sign-in blocked everywhere, workers included; owner decision 2); a ban
+  needs a second admin (owner decision 5); unban.
+- **Customer labels (update 1):** pilot, test, VIP, at risk, and custom labels.
+- Notes on a company. Every action refused on the admin's own company (`MLPAC`), written to the
+  platform log and to the company's `audit_log` as "Metalira support".
+
+### AP.4 System health
+
+- Cron jobs' last runs, email failures, webhook problems, Lira spend, data requests, closures and
+  deletions due.
+- An announcements banner shown in the customer app.
+- CSV export of the customer list.
+- **Per-company feature off-switches (update 1):** kill one feature for one company.
+- **Maintenance page switch (update 1).**
+
+### AP.5 Support desk (owner, update 1: "Support desk only")
+
+No viewing of customer screens, ever.
+
+- Find a person by email or staff ID within a chosen company.
+- Show: login status (invited, signed up, never signed in), last sign-in, locked by 9.0's attempt
+  counter, role and areas; for workers, PIN set or locked, last clock-in time (no location), notices
+  read, recent clock-in refusal reasons (codes only).
+- Actions: resend an invite, send a password reset link to the person's own email (an admin never sets
+  or sees a password), unlock a sign-in or PIN lockout, sign out everywhere.
+- Company level: recent errors, bounced emails, failed jobs, payroll runs or invoices stuck at a step
+  (status only).
+- Each lookup and fix is logged in the platform log and in the company's `audit_log` as "Metalira
+  support". Only the looked-up person's name, email and role are shown: no personal numbers, pay,
+  bank details, selfies or locations. The own-company refusal applies. Owner and support admins.
+
+## For the owner
+
+- Confirm TOTP is on in production (Authentication > Multi-factor).
+- After the migration reaches production, the main session adds the first owner admin with the
+  statement above.
+- Transfer the pilot company's ownership to another email; the own-company refusal applies until then
+  and after.
+- Optional: Supabase's session inactivity timeout (Authentication > Sessions) for every login.

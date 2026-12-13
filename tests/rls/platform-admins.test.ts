@@ -16,6 +16,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { ADMIN_CAPABILITIES, ADMIN_ROLES, adminCan } from "@/lib/admin/roles";
 
+import { totpCode } from "../e2e/helpers/totp";
+
 import {
   adminClient,
   createTenantUser,
@@ -304,6 +306,24 @@ describe("who counts as an admin", () => {
         expect(rows[0]!.ok, `${r} ${c}`).toBe(adminCan(r, c));
       }
     }
+  });
+});
+
+describe("a real TOTP sign-in through Supabase Auth", () => {
+  it("reaches aal2 with password and totp in amr, and opens the portal", async () => {
+    const client = owner.client;
+    const before = await client.rpc("platform_admins_list");
+    expect(before.error?.code).toBe("MLPA1");
+    const enrolled = await client.auth.mfa.enroll({ factorType: "totp", friendlyName: "rls" });
+    expect(enrolled.error).toBeNull();
+    const verified = await client.auth.mfa.challengeAndVerify({
+      factorId: enrolled.data!.id,
+      code: totpCode(enrolled.data!.totp.secret),
+    });
+    expect(verified.error).toBeNull();
+    const list = await client.rpc("platform_admins_list");
+    expect(list.error).toBeNull();
+    expect(list.data!.map((a) => a.user_id)).toContain(owner.id);
   });
 });
 
