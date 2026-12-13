@@ -80,7 +80,7 @@ test("an admin signs in with a password and a TOTP code", async ({ page }) => {
 test("a login that isn't an admin gets the same line as a wrong password", async ({ page }) => {
   const person = await createAccount("ap1-not-admin");
   await signIn(page, person.email, person.password);
-  await expect(page.getByRole("alert")).toHaveText(
+  await expect(page.locator("[role=alert]:not(#__next-route-announcer__)")).toHaveText(
     "That email and password don't match an admin account.",
   );
   await page.goto("/admin");
