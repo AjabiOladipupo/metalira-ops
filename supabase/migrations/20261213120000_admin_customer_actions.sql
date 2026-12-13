@@ -447,7 +447,7 @@ grant execute on function public.my_login_blocked() to authenticated;
 
 -- The server (secret key): the worker app's PIN sign-in asks before it opens a session, and the
 -- server's paused checks read a company's hold.
-create function public.platform_login_blocked(p_user_id uuid)
+create function private.platform_login_blocked(p_user_id uuid)
 returns boolean
 language sql
 stable
@@ -457,7 +457,7 @@ as $$
   select coalesce(private.login_banned(p_user_id), false)
 $$;
 
-create function public.company_hold_of(p_organisation_id uuid)
+create function private.company_hold_of(p_organisation_id uuid)
 returns text
 language sql
 stable
@@ -467,8 +467,32 @@ as $$
   select private.company_hold(p_organisation_id)
 $$;
 
+create function public.platform_login_blocked(p_user_id uuid)
+returns boolean
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select private.platform_login_blocked(p_user_id)
+$$;
+
+create function public.company_hold_of(p_organisation_id uuid)
+returns text
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select private.company_hold_of(p_organisation_id)
+$$;
+
+revoke all on function private.platform_login_blocked(uuid) from public, anon, authenticated;
+revoke all on function private.company_hold_of(uuid) from public, anon, authenticated;
 revoke all on function public.platform_login_blocked(uuid) from public, anon, authenticated;
 revoke all on function public.company_hold_of(uuid) from public, anon, authenticated;
+grant execute on function private.platform_login_blocked(uuid) to service_role;
+grant execute on function private.company_hold_of(uuid) to service_role;
 grant execute on function public.platform_login_blocked(uuid) to service_role;
 grant execute on function public.company_hold_of(uuid) to service_role;
 
@@ -589,7 +613,8 @@ as $$
     ) order by m.created_at), '[]'::jsonb)
   from public.memberships m
   join auth.users u on u.id = m.user_id
-  where m.organisation_id = p_organisation_id and m.role = 'owner' and u.email is not null
+  where m.organisation_id = p_organisation_id and 'owner'::public.membership_role = any (m.packs)
+    and u.email is not null
 $$;
 
 revoke all on function private.platform_company_owner_contacts(uuid) from public, anon, authenticated;
