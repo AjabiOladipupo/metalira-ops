@@ -20,7 +20,6 @@ import {
   parseAnomalyFilters,
   type AnomalyFilters,
 } from "@/lib/payroll/anomaly-filters";
-import { Field, SelectField } from "@/components/form";
 import { TAX_ADVISER_LINE } from "@/lib/payroll/rule-set";
 import { negatedTotals } from "@/lib/payroll/reversal";
 import {
@@ -57,6 +56,7 @@ import {
   SubmitRunForm,
 } from "../_components/run-forms";
 import { PayStep } from "../_components/pay-step";
+import { AnomalyFilterForm } from "../_components/anomaly-filter-form";
 import { AddFinalPayItemForm, type FinalPayWorker } from "../_components/final-pay-form";
 import { finalPayDue } from "@/lib/payroll/final-pay";
 import { isRotationAdjustmentLabel } from "@/lib/payroll/earnings";
@@ -533,57 +533,20 @@ function AnomaliesStep({
         sees the same list when approving.
       </p>
       {items.length > 0 ? (
-        <form
-          method="get"
+        <AnomalyFilterForm
           action={`/app/payroll/${d.run.id}`}
-          aria-label="Filter anomalies"
-          className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] items-end gap-3 rounded-xl border border-line p-4"
-        >
-          <input type="hidden" name="step" value="anomalies" />
-          <SelectField
-            label="Kind"
-            name="sev"
-            defaultValue={filters.kind}
-            options={ANOMALY_KIND_FILTERS.map((k) => ({
-              value: k,
-              label: `${ANOMALY_KIND_LABEL[k]} (${counts.kinds[k]})`,
-            }))}
-          />
-          <SelectField
-            label="Type"
-            name="type"
-            defaultValue={filters.type ?? ""}
-            placeholder={`All types (${counts.types.reduce((n, t) => n + t.count, 0)})`}
-            options={counts.types.map((t) => ({
-              value: t.code,
-              label: `${t.label} (${t.count})`,
-            }))}
-          />
-          <Field
-            label="Worker name"
-            name="who"
-            maxLength={80}
-            defaultValue={filters.who}
-            placeholder="Any worker"
-            autoComplete="off"
-          />
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="submit"
-              className="inline-flex h-11 items-center rounded-lg border border-foreground bg-foreground px-4 text-sm font-semibold text-background"
-            >
-              Filter
-            </button>
-            {filtered ? (
-              <Link
-                href={anomalyFiltersHref(d.run.id, NO_ANOMALY_FILTERS)}
-                className="inline-flex h-11 items-center rounded-lg border border-line px-4 text-sm font-medium text-foreground no-underline hover:bg-surface hover:text-foreground"
-              >
-                Clear filters
-              </Link>
-            ) : null}
-          </div>
-        </form>
+          current={{ kind: filters.kind, type: filters.type ?? "", who: filters.who }}
+          kindOptions={ANOMALY_KIND_FILTERS.map((k) => ({
+            value: k,
+            label: `${ANOMALY_KIND_LABEL[k]} (${counts.kinds[k]})`,
+          }))}
+          typeOptions={counts.types.map((t) => ({
+            value: t.code,
+            label: `${t.label} (${t.count})`,
+          }))}
+          typePlaceholder={`All types (${counts.types.reduce((n, t) => n + t.count, 0)})`}
+          clearHref={filtered ? anomalyFiltersHref(d.run.id, NO_ANOMALY_FILTERS) : null}
+        />
       ) : null}
       {items.length > 0 ? (
         <p role="status" className="m-0 text-sm text-fg-muted" data-testid="anomalies-shown">

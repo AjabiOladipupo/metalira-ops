@@ -103,8 +103,10 @@ test("the owner filters anomalies, acknowledges every warning shown, then discar
   await filters.getByLabel("Worker name").fill("musa");
   await filters.getByRole("button", { name: "Filter" }).click();
   await expect(page).toHaveURL(/who=musa/);
+  await expect(filters.getByLabel("Worker name")).toHaveValue("musa");
   const ack = page.getByRole("form", { name: "Acknowledge anomalies" });
   const items = ack.getByTestId("anomaly");
+  await expect(items.first()).toContainText("Musa Ibrahim");
   const musaCount = await items.count();
   expect(musaCount).toBeGreaterThan(0);
   for (let i = 0; i < musaCount; i += 1) await expect(items.nth(i)).toContainText("Musa Ibrahim");
@@ -124,6 +126,8 @@ test("the owner filters anomalies, acknowledges every warning shown, then discar
   await filters.getByLabel("Kind").selectOption("to_acknowledge");
   await filters.getByRole("button", { name: "Filter" }).click();
   await expect(page).toHaveURL(/sev=to_acknowledge/);
+  await expect(filters.getByLabel("Kind")).toHaveValue("to_acknowledge");
+  await expect(items.first()).toBeVisible();
   const open = await page
     .getByRole("form", { name: "Acknowledge anomalies" })
     .getByTestId("anomaly")
