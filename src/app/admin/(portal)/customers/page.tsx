@@ -82,11 +82,23 @@ async function CustomersInner({
         title="Customers"
         description="Every customer company with its plan, subscription and health. Counts only."
         actions={
-          adminCan(admin.role, "provision") ? (
-            <Button asChild className="h-11 px-5">
-              <Link href="/admin/customers/new">New company</Link>
+          <div className="flex flex-wrap gap-2">
+            {/* Slice AP.4: the list with these filters as CSV (logged, 10 an hour). */}
+            <Button asChild variant="outline" className="h-11 px-5">
+              <a
+                href={`/admin/customers/export${query({ ...filters, after: undefined, afterId: undefined })}`}
+                download
+                data-testid="admin-customers-export"
+              >
+                Export CSV
+              </a>
             </Button>
-          ) : null
+            {adminCan(admin.role, "provision") ? (
+              <Button asChild className="h-11 px-5">
+                <Link href="/admin/customers/new">New company</Link>
+              </Button>
+            ) : null}
+          </div>
         }
       />
       <form

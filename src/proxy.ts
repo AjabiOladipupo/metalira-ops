@@ -1,7 +1,17 @@
-import type { NextRequest } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 
 import { proxyDecision } from "@/lib/auth/routes";
+import { isMaintenancePath, MAINTENANCE_PATH, readMaintenance } from "@/lib/maintenance";
+import { getSupabasePublicEnv } from "@/lib/supabase/env";
 import { redirectWithCookies, updateSession } from "@/lib/supabase/proxy";
+
+function publicEnvOrNull() {
+  try {
+    return getSupabasePublicEnv();
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Next 16 proxy (the renamed middleware). Refreshes the Supabase session cookies and makes the
@@ -14,8 +24,19 @@ import { redirectWithCookies, updateSession } from "@/lib/supabase/proxy";
  * to the data (src/server/identity/session.ts), and row-level security checks every query.
  */
 export async function proxy(request: NextRequest) {
-  const { response, userId, isWorker, needsPassword } = await updateSession(request);
   const { pathname, search } = request.nextUrl;
+  // Slice AP.4: while Metalira's maintenance page is on, the customer app, the worker app and
+  // sign-in show it (503); the admin portal is never covered (src/lib/maintenance.ts).
+  if (isMaintenancePath(pathname)) {
+    const maintenance = await readMaintenance(publicEnvOrNull());
+    if (maintenance.active) {
+      return NextResponse.rewrite(new URL(MAINTENANCE_PATH, request.url), {
+        status: 503,
+        headers: { "Retry-After": "300", "Cache-Control": "no-store" },
+      });
+    }
+  }
+  const { response, userId, isWorker, needsPassword } = await updateSession(request);
   const decision = proxyDecision(pathname, search, userId !== null, isWorker, needsPassword);
   if (decision.type === "redirect") {
     return redirectWithCookies(request, decision.location, response);

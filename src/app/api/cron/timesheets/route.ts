@@ -1,5 +1,6 @@
 import { isCronRequest } from "@/server/people/imports/sweep";
 import { cronFailed, runTimesheetCron } from "@/server/workforce/timesheet-cron";
+import { cronRoute } from "@/server/ops/cron-runs";
 
 // Daily Vercel Cron job (vercel.json, 04:00 Lagos): rebuilds the last 7 days' timesheet days from
 // punches for every company with Shifts on. Vercel sends
@@ -13,7 +14,7 @@ function notFound() {
   return new Response(null, { status: 404 });
 }
 
-export async function GET(request: Request) {
+async function handle(request: Request): Promise<Response> {
   if (!isCronRequest(request.headers.get("authorization"))) {
     return notFound();
   }
@@ -32,3 +33,6 @@ export async function GET(request: Request) {
   }
   return Response.json(result);
 }
+
+/** Slice AP.4: the run is recorded for the admin portal's system health page. */
+export const GET = cronRoute("timesheets", handle);

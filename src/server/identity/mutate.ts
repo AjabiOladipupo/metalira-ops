@@ -102,10 +102,10 @@ export interface MutationSpec<S extends z.ZodType, R> {
 /**
  * The subscription's refusals (slice 9.4, migration 20261212150000): read-only until paid
  * (MLSU1), the trial's 50 workers (MLSU2), the month's Lira questions (MLSU3) and the Services
- * plan's limits (MLSU4). Found on the error or anywhere down its `cause` chain, so a spec that
+ * plan's limits (MLSU4), and a feature paused by Metalira support (MLFK1, slice AP.4). Found on the error or anywhere down its `cause` chain, so a spec that
  * wrapped the database error still shows the database's own sentence. Null for anything else.
  */
-export const SUBSCRIPTION_REFUSAL_CODES = ["MLSU1", "MLSU2", "MLSU3", "MLSU4"] as const;
+export const SUBSCRIPTION_REFUSAL_CODES = ["MLSU1", "MLSU2", "MLSU3", "MLSU4", "MLFK1"] as const;
 
 export function subscriptionRefusal(error: unknown): string | null {
   let current: unknown = error;

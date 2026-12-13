@@ -62,7 +62,9 @@ export async function beginQuestion(
       error.code === "MLLI3" ||
       error.code === "MLLI4" ||
       error.code === "MLSU1" ||
-      error.code === "MLSU3"
+      error.code === "MLSU3" ||
+      // Slice AP.4: Lira paused for the company by Metalira support.
+      error.code === "MLFK1"
     ) {
       return { ok: false, code: "capped", message: error.message };
     }

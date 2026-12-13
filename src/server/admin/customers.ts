@@ -452,3 +452,33 @@ export async function loadCustomer(organisationId: string): Promise<CustomerLoad
   }
   return { ok: true, customer: customerSchema.parse(data) };
 }
+
+/** Slice AP.4: the export reads at most this many companies (in pages of 500). */
+export const CUSTOMER_EXPORT_MAX = 20_000;
+
+/**
+ * Every company the list's filters match (the at-risk filter too), in pages of 500 by name, each
+ * with its labels and hold, for the CSV export. Stops at CUSTOMER_EXPORT_MAX.
+ */
+export async function* customerExportPages(
+  filters: CustomerFilters,
+): AsyncGenerator<CustomerRow[]> {
+  const base = { q: filters.q, status: filters.status, plan: filters.plan, type: filters.type };
+  let after: { after: string; afterId: string } | undefined;
+  let read = 0;
+  while (read < CUSTOMER_EXPORT_MAX) {
+    const batch = await fetchCustomers(
+      { ...base, after: after?.after, afterId: after?.afterId },
+      500,
+      Boolean(filters.risk),
+    );
+    if (batch.length === 0) return;
+    read += batch.length;
+    let rows = batch.map(toCustomerRow);
+    if (filters.risk) rows = rows.filter((r) => r.health.atRisk);
+    yield await withFlags(rows);
+    const last = batch.at(-1);
+    if (batch.length < 500 || !last) return;
+    after = { after: last.name, afterId: last.organisation_id };
+  }
+}
