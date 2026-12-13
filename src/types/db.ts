@@ -519,14 +519,14 @@ isOneToOne: false
                   ]
                 },"company_closures": {
                   Row: {
-                    "cancelled_at": string | null,"cancelled_by": string | null,"closed_at": string,"closed_by": string,"closed_on": string,"deletion_due_on": string,"id": string,"organisation_id": string
+                    "cancelled_at": string | null,"cancelled_by": string | null,"closed_at": string,"closed_by": string,"closed_on": string,"deletion_due_on": string,"id": string,"organisation_id": string,"reason": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "cancelled_at"?: string | null,"cancelled_by"?: string | null,"closed_at"?: string,"closed_by": string,"closed_on": string,"deletion_due_on": string,"id"?: string,"organisation_id": string
+                    "cancelled_at"?: string | null,"cancelled_by"?: string | null,"closed_at"?: string,"closed_by": string,"closed_on": string,"deletion_due_on": string,"id"?: string,"organisation_id": string,"reason"?: string | null
                   }
                   Update: {
-                    "cancelled_at"?: string | null,"cancelled_by"?: string | null,"closed_at"?: string,"closed_by"?: string,"closed_on"?: string,"deletion_due_on"?: string,"id"?: string,"organisation_id"?: string
+                    "cancelled_at"?: string | null,"cancelled_by"?: string | null,"closed_at"?: string,"closed_by"?: string,"closed_on"?: string,"deletion_due_on"?: string,"id"?: string,"organisation_id"?: string,"reason"?: string | null
                   }
                   Relationships: [
                     {
@@ -6373,7 +6373,7 @@ isOneToOne: false
             }[]
                            },
 "close_company":
-{ Args: { "p_organisation_id": string }; Returns: {
+{ Args: { "p_organisation_id": string,"p_reason"?: string }; Returns: {
               "closed_on": string,"closure_id": string,"deletion_due_on": string
             }[]
                            },
@@ -7202,6 +7202,14 @@ isOneToOne: false
 "platform_admin_confirm":
 { Args: { "p_request_id": string }; Returns: Json
                            },
+"platform_admin_customer":
+{ Args: { "p_organisation_id": string }; Returns: Json
+                           },
+"platform_admin_customers":
+{ Args: { "p_after_id"?: string,"p_after_name"?: string,"p_business_type"?: string,"p_limit"?: number,"p_plan"?: string,"p_search"?: string,"p_status"?: string }; Returns: {
+              "active_workers": number,"business_type": string,"chosen_plan_code": string,"clock_ins_7": number,"clock_ins_prev_28": number,"closing": boolean,"created_at": string,"cycle": string,"invoices_posted_30": number,"is_mine": boolean,"last_clock_in_at": string,"last_sign_in_at": string,"manager_actions_7": number,"manager_actions_prev_28": number,"managers": number,"managers_signed_in_30": number,"managers_signed_in_7": number,"name": string,"organisation_id": string,"owners": number,"payroll_runs_30": number,"period_end": string,"plan_code": string,"status": string,"today": string,"trial_ends_on": string
+            }[]
+                           },
 "platform_admin_invite_accept":
 { Args: { "p_token_hash": string }; Returns: string
                            },
@@ -7245,6 +7253,9 @@ isOneToOne: false
                            },
 "platform_admin_mfa_passed":
 { Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"platform_admin_overview":
+{ Args: Record<PropertyKey, never>; Returns: Json
                            },
 "platform_admin_record_sign_in":
 { Args: Record<PropertyKey, never>; Returns: undefined

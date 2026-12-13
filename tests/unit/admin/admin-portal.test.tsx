@@ -73,9 +73,14 @@ describe("roles", () => {
 });
 
 describe("refusals", () => {
-  it("has a line for every MLPA code the migration raises, and nothing else", () => {
+  it("has a line for every MLPA code the migrations raise, and nothing else", () => {
+    // AP.2 adds MLPAI (no such company) in its own migration.
+    const overview = readFileSync(
+      join(process.cwd(), "supabase", "migrations", "20261213110000_admin_overview.sql"),
+      "utf8",
+    );
     const raised = new Set(
-      [...MIGRATION.matchAll(/errcode = '(MLPA[0-9A-Z])'/g)].map((m) => m[1]!),
+      [...`${MIGRATION}\n${overview}`.matchAll(/errcode = '(MLPA[0-9A-Z])'/g)].map((m) => m[1]!),
     );
     // MLPAD and MLPAE are the history guards: never reached from the portal's own forms.
     raised.delete("MLPAD");

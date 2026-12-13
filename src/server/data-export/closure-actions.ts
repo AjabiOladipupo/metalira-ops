@@ -131,8 +131,8 @@ export async function closeCompanyAction(
   _prev: CompanyFormState,
   formData: FormData,
 ): Promise<CompanyFormState> {
-  const { confirm = "" } = formFields(formData);
-  const outcome = await withFreshPassword(formData, closeCompanySpec, { confirm });
+  const { confirm = "", reason = "" } = formFields(formData);
+  const outcome = await withFreshPassword(formData, closeCompanySpec, { confirm, reason });
   if (!outcome.ok) return outcome.state;
   const { closureId, deletionDueOn } = outcome.result;
   after(() => emailClosureNotice(closureId, "closed"));

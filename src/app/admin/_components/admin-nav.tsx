@@ -8,10 +8,10 @@ import { cn } from "@/lib/utils";
 
 type Item = { href: string; label: string; icon: LucideIcon; comingIn?: string };
 
-/** Slice AP.1: the portal's menu. Customers arrives in AP.2 and shows greyed until then. */
+/** Slice AP.1: the portal's menu (Customers from AP.2). An item with `comingIn` shows greyed. */
 const ITEMS: Item[] = [
   { href: "/admin", label: "Overview", icon: House },
-  { href: "/admin/customers", label: "Customers", icon: Building2, comingIn: "AP.2" },
+  { href: "/admin/customers", label: "Customers", icon: Building2 },
   { href: "/admin/admins", label: "Admins", icon: ShieldCheck },
   { href: "/admin/activity", label: "Activity", icon: ScrollText },
 ];

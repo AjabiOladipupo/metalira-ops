@@ -1,5 +1,5 @@
 /**
- * Slice AP.1: what the admin portal says for each refusal the database gives (MLPA0 to MLPAH,
+ * Slice AP.1: what the admin portal says for each refusal the database gives (MLPA0 to MLPAI,
  * docs/ADMIN_PORTAL.md "Refusals"). Anything else gets one plain line, never the raw error.
  */
 
@@ -20,6 +20,7 @@ export const ADMIN_REFUSALS: Record<string, string> = {
   MLPAF: "That invite can no longer be used.",
   MLPAG: "This invite was sent 5 times. Cancel it and add the person again.",
   MLPAH: "You added 10 admins in the last 24 hours. Try again tomorrow.",
+  MLPAI: "There is no company with that link.",
 };
 
 export const ADMIN_SOMETHING_WRONG = "Something went wrong on our side. Try again in a minute.";

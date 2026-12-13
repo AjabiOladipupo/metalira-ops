@@ -2,7 +2,8 @@
 
 import { useActionState } from "react";
 
-import { Field, FormAlert, SubmitButton } from "@/components/form";
+import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
+import { CLOSURE_REASONS, CLOSURE_REASON_LABELS } from "@/lib/closure-reasons";
 import { closeCompanyAction, reopenCompanyAction } from "@/server/data-export/closure-actions";
 
 /**
@@ -34,6 +35,16 @@ export function CloseAccountForm({ deletionDue }: { deletionDue: string }) {
           emailed now, 14 days before and the day before.
         </p>
       </div>
+      <SelectField
+        label="Why are you closing the account?"
+        name="reason"
+        required
+        placeholder="Choose a reason"
+        options={CLOSURE_REASONS.map((value) => ({ value, label: CLOSURE_REASON_LABELS[value] }))}
+        hint="Helps us improve. Only the reason is kept, no other details."
+        error={errors?.reason}
+        className="max-w-md"
+      />
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,240px),1fr))] gap-4">
         <Field
           label="Type CLOSE to confirm"
@@ -53,7 +64,9 @@ export function CloseAccountForm({ deletionDue }: { deletionDue: string }) {
       </div>
       <FormAlert
         message={
-          state && !state.ok && !errors?.password && !errors?.confirm ? state.formError : undefined
+          state && !state.ok && !errors?.password && !errors?.confirm && !errors?.reason
+            ? state.formError
+            : undefined
         }
       />
       <div className="flex flex-wrap items-center gap-3">

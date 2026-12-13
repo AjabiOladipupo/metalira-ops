@@ -68,6 +68,7 @@ export const ADMIN_ACTION_LABELS: Record<string, string> = {
   "mfa.locked": "Locked after 5 wrong codes",
   "admin.factors_reset": "Authenticator removed",
   "admin_invite.closed_with_inviter": "Invites and requests closed with their sender",
+  "customer.viewed": "Customer page viewed",
 };
 
 export function adminActionLabel(action: string): string {
