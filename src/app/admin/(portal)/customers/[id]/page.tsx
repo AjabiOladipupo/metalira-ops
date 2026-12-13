@@ -7,7 +7,12 @@ import { DataTable } from "@/components/data-table";
 import { KpiTile } from "@/components/kpi-tile";
 import { PageHeader } from "@/components/page-header";
 import { Status } from "@/components/status";
-import { companyLabelName, PLATFORM_MODULES, type PlatformModule } from "@/lib/admin/modules";
+import {
+  COMPANY_LABELS,
+  companyLabelName,
+  PLATFORM_MODULES,
+  type PlatformModule,
+} from "@/lib/admin/modules";
 import { ADMIN_REFUSALS } from "@/lib/admin/refusals";
 import { adminCan, type AdminRole } from "@/lib/admin/roles";
 import {
@@ -434,10 +439,17 @@ function CustomerActions({ c, role }: { c: AdminCustomer; role: AdminRole }) {
       ) : null}
 
       <Card title="Labels">
-        {adminCan(role, "support") ? (
+        {adminCan(role, "support") || adminCan(role, "billing") ? (
           <LabelActions
             organisationId={id}
-            labels={c.labels.map((l) => ({ id: l.id, name: companyLabelName(l.kind, l.text) }))}
+            labels={c.labels.map((l) => ({
+              id: l.id,
+              kind: l.kind,
+              name: companyLabelName(l.kind, l.text),
+            }))}
+            kinds={COMPANY_LABELS.filter((k) =>
+              adminCan(role, k === "test" ? "billing" : "support"),
+            )}
           />
         ) : (
           <p className="m-0 text-sm">

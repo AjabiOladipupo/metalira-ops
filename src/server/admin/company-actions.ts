@@ -6,6 +6,7 @@ import { after } from "next/server";
 import { z } from "zod";
 
 import { companyActionMessage } from "@/lib/admin/refusals";
+import { adminCan } from "@/lib/admin/roles";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { formFields } from "@/server/identity/schemas";
 import type { CompanyHoldKind } from "@/server/email/templates/company-hold";
@@ -53,13 +54,16 @@ const holdResultSchema = z.object({
   organisation_name: z.string(),
   owners: contactsSchema,
   kind: z.string().optional(),
+  /** The suspension or ban the notice is about (null while a ban waits for a second admin). */
+  hold_id: z.uuid().nullable(),
 });
 
 function emailOwners(result: z.output<typeof holdResultSchema>, kind: CompanyHoldKind): void {
   const owners: OwnerContact[] = result.owners;
-  if (owners.length === 0) return;
+  const holdId = result.hold_id;
+  if (owners.length === 0 || !holdId) return;
   after(() =>
-    notifyOwnersOfHold(result.organisation_id, result.organisation_name, kind, owners).then(
+    notifyOwnersOfHold(result.organisation_id, result.organisation_name, kind, holdId, owners).then(
       () => undefined,
     ),
   );
@@ -365,9 +369,13 @@ export async function addLabelAction(
   _prev: AdminActionState,
   formData: FormData,
 ): Promise<AdminActionState> {
-  await requireAdmin("support");
+  const admin = await requireAdmin("read");
   const parsed = addLabelSchema.safeParse(formFields(formData));
   if (!parsed.success) return firstIssue(parsed.error);
+  // Review L5: the test label is owner and billing admins'; every other label support's.
+  if (!adminCan(admin.role, parsed.data.kind === "test" ? "billing" : "support")) {
+    return { ok: false, message: companyActionMessage({ code: "MLPA1" }) };
+  }
   const supabase = await createServerSupabase();
   const { error } = await supabase.rpc("platform_admin_add_label", {
     p_organisation_id: parsed.data.organisationId,
@@ -383,7 +391,8 @@ export async function removeLabelAction(
   _prev: AdminActionState,
   formData: FormData,
 ): Promise<AdminActionState> {
-  await requireAdmin("support");
+  // The database decides by the label (the test label: owner and billing admins; review L5).
+  await requireAdmin("read");
   const parsed = removeLabelSchema.safeParse(formFields(formData));
   if (!parsed.success) return firstIssue(parsed.error);
   const supabase = await createServerSupabase();

@@ -961,9 +961,10 @@ begin
   if not found then
     return new;
   end if;
-  -- Slice AP.3: suspended by Metalira support pauses the same writes as read-only, with its own
-  -- sentence (the same code, so every screen that explains read-only explains this too).
-  if tg_table_name <> 'memberships' and private.company_suspended(new.organisation_id) then
+  -- Slice AP.3: suspended or banned by Metalira support pauses the same writes as read-only, with
+  -- its own sentence (the same code, so every screen that explains read-only explains this too).
+  -- Review H1: a ban too, so the server's jobs never send a banned company's client emails.
+  if tg_table_name <> 'memberships' and private.company_hold(new.organisation_id) is not null then
     raise exception 'Paused by Metalira support. The company''s owner has been emailed; clock-in, approvals, payroll already approved and exports keep working.'
       using errcode = 'MLSU1';
   end if;
@@ -1034,7 +1035,7 @@ begin
     raise exception 'Lira is paused until the subscription is paid. An owner can pay on Settings > Subscription.'
       using errcode = 'MLSU1';
   end if;
-  if private.company_suspended(new.organisation_id) then -- AP.3
+  if private.company_hold(new.organisation_id) is not null then -- AP.3 (review H1: any hold)
     raise exception 'Lira is paused by Metalira support. The company''s owner has been emailed.'
       using errcode = 'MLSU1';
   end if;
@@ -1064,7 +1065,7 @@ declare
   v_invoice uuid;
 begin
   if private.subscription_status_of(p_organisation_id) is distinct from 'read_only'
-    and not private.company_suspended(p_organisation_id) -- AP.3
+    and private.company_hold(p_organisation_id) is null -- AP.3 (review H1: any hold)
   then
     return false;
   end if;
@@ -1352,6 +1353,10 @@ begin
   end if;
   if inv.expires_at <= now() then
     raise exception 'this invite has expired' using errcode = 'MLTM4';
+  end if;
+  -- Slice AP.3 review L3: nobody joins a banned company, and a banned login joins nothing.
+  if private.company_banned(inv.organisation_id) or private.login_banned(uid) then
+    raise exception 'this invite is no longer valid' using errcode = '42501';
   end if;
   if not (inv.role = any (private.team_roles()) or inv.role in ('owner', 'custom')) then
     raise exception 'this invite is no longer valid' using errcode = '42501';
@@ -2125,6 +2130,31 @@ $$;
 -- 13. Suspend, ban, lift
 -- ---------------------------------------------------------------------------------------------
 
+-- Review L8: at most 6 suspensions, bans (asked) and lifts a company in 24 hours (MLPAW), so a
+-- company's owners never get a flood of notices.
+create function private.platform_admin_hold_rate(p_organisation_id uuid)
+returns void
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if (
+    select count(*) from private.platform_admin_actions a
+    where a.subject_organisation_id = p_organisation_id
+      and a.action in ('company.suspended', 'company.banned', 'company.suspension_lifted',
+        'company.ban_lifted', 'company_request.raised')
+      and a.created_at > now() - interval '24 hours'
+  ) >= 6 then
+    raise exception 'This company was suspended, banned or lifted 6 times in 24 hours. Try again tomorrow.'
+      using errcode = 'MLPAW';
+  end if;
+end;
+$$;
+
+revoke all on function private.platform_admin_hold_rate(uuid) from public, anon, authenticated;
+
 -- Suspension: the company becomes read-only (9.4's guard, MLSU1, with its own sentence). Owner
 -- admins; one admin is enough. Returns the owners to email.
 create function private.platform_admin_suspend(p_organisation_id uuid, p_reason text)
@@ -2138,17 +2168,20 @@ declare
   v_me uuid := private.platform_admin_assert('suspend');
   v_reason text := private.platform_admin_clean_reason(p_reason);
   v_org public.organisations := private.platform_admin_company_for_action(p_organisation_id);
+  v_hold uuid;
 begin
   if private.company_hold(p_organisation_id) is not null then
     raise exception 'The company is already suspended or banned.' using errcode = 'MLPAN';
   end if;
+  perform private.platform_admin_hold_rate(p_organisation_id);
   insert into private.platform_company_holds (subject_organisation_id, kind, reason, placed_by)
-  values (p_organisation_id, 'suspend', v_reason, v_me);
+  values (p_organisation_id, 'suspend', v_reason, v_me)
+  returning id into v_hold;
   perform private.platform_admin_company_audit(p_organisation_id, 'metalira_support.company_suspended',
     jsonb_build_object('hold', null), jsonb_build_object('hold', 'suspend'));
   perform private.platform_admin_log('company.suspended', null, v_org.name, null,
     jsonb_build_object('hold', 'suspend'), v_reason, p_organisation_id);
-  return jsonb_build_object('status', 'applied', 'organisation_id', p_organisation_id,
+  return jsonb_build_object('status', 'applied', 'hold_id', v_hold, 'organisation_id', p_organisation_id,
     'organisation_name', v_org.name, 'owners', private.platform_company_owner_contacts(p_organisation_id));
 end;
 $$;
@@ -2175,6 +2208,7 @@ declare
   v_closure uuid;
   v_today date;
   v_sessions integer;
+  v_hold uuid;
 begin
   select * into v_prev from private.platform_company_holds h
   where h.subject_organisation_id = p_organisation_id and h.lifted_at is null
@@ -2200,10 +2234,18 @@ begin
     on conflict do nothing;
   end if;
   insert into private.platform_company_holds (subject_organisation_id, kind, reason, placed_by, request_id, closure_id)
-  values (p_organisation_id, 'ban', p_reason, p_placed_by, p_request_id, v_closure);
+  values (p_organisation_id, 'ban', p_reason, p_placed_by, p_request_id, v_closure)
+  returning id into v_hold;
   delete from auth.sessions s
   where s.user_id in (select m.user_id from public.memberships m where m.organisation_id = p_organisation_id);
   get diagnostics v_sessions = row_count;
+  -- Review L3: the company's waiting invites end (lifting the ban doesn't bring them back).
+  update public.membership_invites i set revoked_at = now(), revoked_by = null
+  where i.organisation_id = p_organisation_id and i.accepted_at is null and i.revoked_at is null;
+  update public.worker_invites i set revoked_at = now()
+  where i.organisation_id = p_organisation_id and i.used_at is null and i.revoked_at is null;
+  update public.onboarding_invites i set status = 'cancelled', decided_at = now()
+  where i.organisation_id = p_organisation_id and i.status in ('sent', 'opened');
   perform private.subscription_refresh_status(p_organisation_id, private.subscription_today());
   perform private.platform_admin_company_audit(p_organisation_id, 'metalira_support.company_banned',
     jsonb_build_object('hold', v_prev.kind), jsonb_build_object('hold', 'ban', 'closure_id', v_closure));
@@ -2212,7 +2254,7 @@ begin
     jsonb_build_object('hold', 'ban', 'closure_id', v_closure, 'request_id', p_request_id,
       'requested_by', private.platform_admin_email(p_placed_by), 'sessions_ended', v_sessions),
     p_reason, p_organisation_id);
-  return jsonb_build_object('status', 'applied', 'organisation_id', p_organisation_id,
+  return jsonb_build_object('status', 'applied', 'hold_id', v_hold, 'organisation_id', p_organisation_id,
     'organisation_name', v_org.name, 'owners', private.platform_company_owner_contacts(p_organisation_id));
 end;
 $$;
@@ -2248,6 +2290,7 @@ begin
   ) then
     raise exception 'A ban for this company is already waiting.' using errcode = 'MLPA8';
   end if;
+  perform private.platform_admin_hold_rate(p_organisation_id);
   if private.platform_admin_active_count() <= 1 then
     return private.platform_company_ban_apply(p_organisation_id, v_reason, v_me, null);
   end if;
@@ -2256,7 +2299,8 @@ begin
   returning id into v_request;
   perform private.platform_admin_log('company_request.raised', null, v_org.name, null,
     jsonb_build_object('kind', 'ban', 'request_id', v_request), v_reason, p_organisation_id);
-  return jsonb_build_object('status', 'pending', 'request_id', v_request, 'organisation_id', p_organisation_id,
+  return jsonb_build_object('status', 'pending', 'request_id', v_request, 'hold_id', null,
+    'organisation_id', p_organisation_id,
     'organisation_name', v_org.name, 'owners', '[]'::jsonb);
 end;
 $$;
@@ -2282,6 +2326,7 @@ begin
   if v_hold.id is null then
     raise exception 'The company is neither suspended nor banned.' using errcode = 'MLPAN';
   end if;
+  perform private.platform_admin_hold_rate(p_organisation_id);
   update private.platform_company_holds h
   set lifted_at = now(), lifted_by = v_me, lift_reason = v_reason
   where h.id = v_hold.id;
@@ -2302,7 +2347,8 @@ begin
     case v_hold.kind when 'ban' then 'company.ban_lifted' else 'company.suspension_lifted' end,
     null, v_org.name, jsonb_build_object('hold', v_hold.kind), jsonb_build_object('hold', null),
     v_reason, p_organisation_id);
-  return jsonb_build_object('status', 'applied', 'kind', v_hold.kind, 'organisation_id', p_organisation_id,
+  return jsonb_build_object('status', 'applied', 'kind', v_hold.kind, 'hold_id', v_hold.id,
+    'organisation_id', p_organisation_id,
     'organisation_name', v_org.name, 'owners', private.platform_company_owner_contacts(p_organisation_id));
 end;
 $$;
@@ -2355,7 +2401,9 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_me uuid := private.platform_admin_assert('support');
+  -- Review L5: the test label changes the revenue figures: owner and billing admins only; every
+  -- other label owner and support admins.
+  v_me uuid := private.platform_admin_assert(case when p_kind = 'test' then 'billing' else 'support' end);
   v_org public.organisations := private.platform_admin_company_for_action(p_organisation_id);
   v_text text := nullif(btrim(coalesce(p_text, '')), '');
   v_id uuid;
@@ -2393,7 +2441,10 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_me uuid := private.platform_admin_assert('support');
+  -- Review L5: as adding (the test label: owner and billing admins).
+  v_me uuid := private.platform_admin_assert(case when exists (
+    select 1 from private.platform_company_labels l where l.id = p_label_id and l.kind = 'test'
+  ) then 'billing' else 'support' end);
   v_org public.organisations := private.platform_admin_company_for_action(p_organisation_id);
   v_row private.platform_company_labels;
 begin
@@ -2749,6 +2800,7 @@ begin
         coalesce(d.reason, 'not_given') as reason, count(*) as n
       from private.company_departures d
       where d.reopened_at is null
+        and not private.company_is_test(d.subject_organisation_id) -- AP.3 review L6
       group by 1, 2
     ) r
     group by r.month
@@ -2780,7 +2832,8 @@ begin
   -- amount is in the revenue (billing only).
   select count(*) into v_to_review
   from private.subscription_payments_to_review u
-  where u.provider_env = 'live';
+  where u.provider_env = 'live'
+    and not private.company_is_test(u.buyer_organisation_id); -- AP.3 review L6
 
   if private.platform_admin_has('billing') then
     v_revenue := private.platform_admin_revenue(v_today);
@@ -3153,6 +3206,811 @@ begin
 end;
 $$;
 
+
+-- ---------------------------------------------------------------------------------------------
+-- 17. Review fixes (AP.3): restated functions (each from its latest definition, change marked)
+-- ---------------------------------------------------------------------------------------------
+
+-- Lira is on for the company: its switch is on and Metalira support hasn't removed it.
+create function private.company_lira_on(p_organisation_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce((
+    select o.lira_enabled and not ('lira' = any (o.modules_locked))
+    from public.organisations o where o.id = p_organisation_id
+  ), false)
+$$;
+
+revoke all on function private.company_lira_on(uuid) from public, anon, authenticated;
+
+-- Restated from 20261127200000_ageing_reminders.sql; the only change: no reminder while held (AP.3 review H1).
+create or replace function private.reminder_candidates(p_organisation_id uuid)
+returns table (
+  organisation_id uuid,
+  timezone text,
+  reminders_enabled boolean,
+  reminder_days_before_due integer,
+  reminder_days_after_due integer[],
+  reminder_repeat_days integer,
+  reminder_cap integer,
+  invoice_id uuid,
+  client_id uuid,
+  number text,
+  number_value bigint,
+  issue_date date,
+  due_date date,
+  terms_days integer,
+  total_kobo text,
+  outstanding_kobo text,
+  currency text,
+  client_paused boolean,
+  invoice_paused boolean,
+  steps_answered date[]
+)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  perform private.invoice_send_server_only();
+  return query
+  select i.organisation_id,
+         o.timezone,
+         coalesce(s.reminders_enabled, true),
+         coalesce(s.reminder_days_before_due, 3),
+         coalesce(s.reminder_days_after_due, '{1,7,14,30}'::integer[]),
+         coalesce(s.reminder_repeat_days, 30),
+         coalesce(s.reminder_cap, 6),
+         i.id,
+         i.client_id,
+         i.number,
+         i.number_value,
+         i.issue_date,
+         i.due_date,
+         i.terms_days,
+         i.total_kobo::text,
+         b.outstanding::text,
+         i.currency,
+         private.reminder_target_paused(i.organisation_id, i.client_id, null),
+         private.reminder_target_paused(i.organisation_id, i.client_id, i.id),
+         private.reminder_steps_answered(i.organisation_id, i.id)
+  from public.invoices i
+  join public.organisations o on o.id = i.organisation_id
+  left join public.billing_settings s on s.organisation_id = i.organisation_id
+  cross join lateral (
+    select private.invoice_outstanding(i.organisation_id, i.id) as outstanding
+  ) b
+  where i.lifecycle = 'posted'
+    and (p_organisation_id is null or i.organisation_id = p_organisation_id)
+    and coalesce(s.reminders_enabled, true)
+    -- AP.3 review H1: a suspended or banned company sends its clients nothing.
+    and private.company_hold(i.organisation_id) is null
+    and b.outstanding > 0
+  order by i.organisation_id, i.client_id, i.number_value
+  limit 20000;
+end;
+$$;
+
+-- Restated from 20261211150000_project_milestones.sql; the only change: a banned company's client link can't be used (AP.3 review H1).
+create or replace function private.project_review_link_usable(p_link_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.project_review_links l
+    join public.project_phase_reviews r on r.organisation_id = l.organisation_id and r.id = l.review_id
+    join public.projects p on p.organisation_id = r.organisation_id and p.id = r.project_id
+    where l.id = p_link_id
+      and p.status <> 'cancelled'
+      and not private.company_banned(l.organisation_id) -- AP.3 review H1
+      and l.expires_at > now()
+      and not exists (select 1 from public.project_phase_review_decisions d where d.review_id = r.id)
+      and not exists (
+        select 1 from public.project_review_links n
+        where n.organisation_id = l.organisation_id and n.review_id = l.review_id
+          and n.created_at > l.created_at
+      )
+      and not private.project_review_contract_changed(l.organisation_id, r.id)
+      and private.project_scope_decider(l.organisation_id, r.manager_at_request, l.created_by)
+      and r.requested_by <> l.created_by
+  )
+$$;
+
+-- Restated from 20261122300000_self_onboarding.sql; the only change: a banned company's link is not valid (AP.3 review H1).
+create or replace function private.self_onboarding_lookup(p_token text, p_mark_opened boolean)
+returns table (
+  invite_id uuid,
+  organisation_id uuid,
+  organisation_name text,
+  email text,
+  role text,
+  on_payroll boolean,
+  state text,
+  user_id uuid,
+  expires_at timestamptz
+)
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  inv public.onboarding_invites%rowtype;
+  v_state text;
+begin
+  if p_token is null or p_token !~ '^[0-9a-f]{64}$' then
+    return;
+  end if;
+  select * into inv
+  from public.onboarding_invites i
+  where i.token_hash = encode(extensions.digest(p_token, 'sha256'), 'hex');
+  if not found then
+    return;
+  end if;
+  -- AP.3 review H1: a banned company's link reads as not valid.
+  if private.company_banned(inv.organisation_id) then
+    return;
+  end if;
+  v_state := case
+    when inv.status in ('sent', 'opened') and inv.expires_at <= now() then 'expired'
+    when inv.status in ('sent', 'opened') then 'pending'
+    else inv.status
+  end;
+  if v_state = 'pending' and inv.status = 'sent' and coalesce(p_mark_opened, false) then
+    update public.onboarding_invites i
+    set status = 'opened', opened_at = now()
+    where i.id = inv.id and i.status = 'sent';
+  end if;
+  return query
+  select inv.id, inv.organisation_id, o.name, inv.email, inv.role, inv.on_payroll, v_state,
+    inv.user_id, inv.expires_at
+  from public.organisations o
+  where o.id = inv.organisation_id;
+end;
+$$;
+
+-- Restated from 20261122300000_self_onboarding.sql; the only change: refused for a banned company (AP.3 review H1).
+create or replace function private.submit_self_onboarding(p_token text, p_user_id uuid, p_details jsonb)
+returns uuid
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  inv public.onboarding_invites%rowtype;
+  v_manager boolean;
+  v_employee boolean;
+  v_email text;
+  v_confirmed timestamptz;
+  v_login text;
+  d jsonb := coalesce(p_details, '{}'::jsonb);
+  v_rent bigint;
+begin
+  if p_token is null or p_token !~ '^[0-9a-f]{64}$' then
+    raise exception 'This invite link is not valid.' using errcode = '22023';
+  end if;
+  if jsonb_typeof(d) <> 'object' then
+    raise exception 'Send the details as an object.' using errcode = '22023';
+  end if;
+  select * into inv
+  from public.onboarding_invites i
+  where i.token_hash = encode(extensions.digest(p_token, 'sha256'), 'hex')
+  for update;
+  if not found or private.company_banned(inv.organisation_id) then -- AP.3 review H1
+    raise exception 'This invite link is not valid.' using errcode = '22023';
+  end if;
+  if inv.status in ('submitted', 'approved') then
+    raise exception 'This invite has already been used.' using errcode = 'MLSO3';
+  end if;
+  if inv.status = 'cancelled' then
+    raise exception 'This invite was cancelled.' using errcode = 'MLSO5';
+  end if;
+  if inv.expires_at <= now() then
+    raise exception 'This invite has expired.' using errcode = 'MLSO4';
+  end if;
+
+  v_manager := private.onboarding_is_manager_role(inv.role);
+  if v_manager then
+    if p_user_id is null then
+      raise exception 'Create your account first.' using errcode = 'MLSO7';
+    end if;
+    select lower(u.email), u.email_confirmed_at, u.raw_app_meta_data ->> 'login'
+    into v_email, v_confirmed, v_login
+    from auth.users u
+    where u.id = p_user_id;
+    if v_email is distinct from inv.email or v_confirmed is null or v_login = 'worker' then
+      raise exception 'This invite is for a different email address.' using errcode = 'MLSO7';
+    end if;
+    if exists (
+      select 1 from public.memberships m
+      where m.organisation_id = inv.organisation_id and m.user_id = p_user_id
+    ) then
+      raise exception 'You are already a member of this company.' using errcode = 'MLSO1';
+    end if;
+  elsif p_user_id is not null then
+    raise exception 'A worker''s details are sent without an account.' using errcode = '22023';
+  end if;
+  -- Employee details: every worker role, and a manager the company also pays through payroll.
+  v_employee := inv.on_payroll;
+
+  if nullif(btrim(d ->> 'first_name'), '') is null or nullif(btrim(d ->> 'last_name'), '') is null
+    or nullif(btrim(d ->> 'phone'), '') is null then
+    raise exception 'Enter your name and phone number.' using errcode = '22023';
+  end if;
+  if (d ? 'location_consent_version' and not private.consent_notice_known('location', d ->> 'location_consent_version'))
+    or (d ? 'selfie_consent_version' and not private.consent_notice_known('selfie', d ->> 'selfie_consent_version')) then
+    raise exception 'That consent notice isn''t one we know.' using errcode = '22023';
+  end if;
+  begin
+    v_rent := nullif(d ->> 'annual_rent_declared_kobo', '')::bigint;
+  exception when others then
+    raise exception 'Enter the rent in whole kobo.' using errcode = '22023';
+  end;
+
+  update public.onboarding_invites i
+  set status = 'submitted',
+      submitted_at = now(),
+      user_id = case when v_manager then p_user_id end,
+      first_name = btrim(d ->> 'first_name'),
+      last_name = btrim(d ->> 'last_name'),
+      phone = btrim(d ->> 'phone'),
+      date_of_birth = case when v_employee then nullif(d ->> 'date_of_birth', '')::date end,
+      home_address = case when v_employee then nullif(btrim(d ->> 'home_address'), '') end,
+      next_of_kin_name = case when v_employee then nullif(btrim(d ->> 'next_of_kin_name'), '') end,
+      next_of_kin_phone = case when v_employee then nullif(btrim(d ->> 'next_of_kin_phone'), '') end,
+      nin_enc = case when v_employee then nullif(d ->> 'nin_enc', '')::bytea end,
+      nin_last4 = case when v_employee then nullif(d ->> 'nin_last4', '') end,
+      pfa_name = case when v_employee then nullif(btrim(d ->> 'pfa_name'), '') end,
+      rsa_pin_enc = case when v_employee then nullif(d ->> 'rsa_pin_enc', '')::bytea end,
+      rsa_pin_last4 = case when v_employee then nullif(d ->> 'rsa_pin_last4', '') end,
+      tax_state = case when v_employee then nullif(btrim(d ->> 'tax_state'), '') end,
+      nhf_opt_in = v_employee and coalesce((d ->> 'nhf_opt_in')::boolean, false),
+      nhf_number_enc = case when v_employee then nullif(d ->> 'nhf_number_enc', '')::bytea end,
+      nhf_number_last4 = case when v_employee then nullif(d ->> 'nhf_number_last4', '') end,
+      annual_rent_declared_kobo = case when v_employee then v_rent end,
+      bank_code = case when v_employee then nullif(d ->> 'bank_code', '') end,
+      bank_name = case when v_employee then nullif(btrim(d ->> 'bank_name'), '') end,
+      account_name = case when v_employee then nullif(btrim(d ->> 'account_name'), '') end,
+      bank_account_enc = case when v_employee then nullif(d ->> 'bank_account_enc', '')::bytea end,
+      bank_account_last4 = case when v_employee then nullif(d ->> 'bank_account_last4', '') end,
+      bank_account_digest = case when v_employee then nullif(d ->> 'bank_account_digest', '') end,
+      location_consent_version = case when v_employee then nullif(d ->> 'location_consent_version', '') end,
+      location_consent_at = case when v_employee and nullif(d ->> 'location_consent_version', '') is not null then now() end,
+      selfie_consent_version = case when v_employee then nullif(d ->> 'selfie_consent_version', '') end,
+      selfie_consent_at = case when v_employee and nullif(d ->> 'selfie_consent_version', '') is not null then now() end
+  where i.id = inv.id;
+
+  perform private.onboarding_audit(
+    inv.organisation_id, case when v_manager then p_user_id end, 'onboarding.submitted', inv.id,
+    jsonb_build_object('role', inv.role)
+  );
+  return inv.id;
+end;
+$$;
+
+-- Restated from 20261211110000_project_tasks.sql; the only change: switched-off and held companies are skipped (AP.3 review L4).
+create or replace function private.claim_project_task_reminders(p_assignees integer)
+returns table (
+  reminder_id uuid,
+  organisation_id uuid,
+  task_id uuid,
+  title text,
+  project_name text,
+  due_date date,
+  assignee_membership_id uuid,
+  assignee_user_id uuid,
+  assignee_worker_id uuid
+)
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  if p_assignees is null or p_assignees not between 1 and 100 then
+    raise exception 'Claim reminders for 1 to 100 people.' using errcode = '22023';
+  end if;
+  return query
+    with due as (
+      select t.id, t.organisation_id, t.title, p.name as project_name, t.due_date,
+        t.assignee_membership_id, m.user_id, t.assignee_worker_id,
+        coalesce('m:' || t.assignee_membership_id::text, 'w:' || t.assignee_worker_id::text) as who,
+        private.org_today(t.organisation_id) as today
+      from public.project_tasks t
+      join public.projects p on p.id = t.project_id
+      left join public.memberships m
+        on m.id = t.assignee_membership_id and m.organisation_id = t.organisation_id
+      left join public.workers w
+        on w.id = t.assignee_worker_id and w.organisation_id = t.organisation_id
+      where t.status in ('todo', 'in_progress', 'blocked')
+        and t.due_date is not null
+        and p.status in ('planning', 'active')
+        -- AP.3 review L4: nothing while Projects is switched off or the company is held.
+        and private.company_hold(t.organisation_id) is null
+        and not ('projects' = any (private.company_areas_off(t.organisation_id)))
+        and (
+          (t.assignee_membership_id is not null and m.id is not null
+            and private.project_task_manager_ok(t.project_id, t.assignee_membership_id))
+          or (t.assignee_worker_id is not null and w.status <> 'ended')
+        )
+    ),
+    eligible as (
+      select d.*
+      from due d
+      where d.due_date < d.today
+        and not exists (
+          select 1 from public.project_task_reminders r
+          where r.task_id = d.id and r.reminded_on > d.today - 7
+        )
+        and not exists (
+          select 1 from public.project_task_reminders r
+          where r.organisation_id = d.organisation_id and r.reminded_on = d.today
+            and (r.assignee_membership_id = d.assignee_membership_id
+              or r.assignee_worker_id = d.assignee_worker_id)
+        )
+    ),
+    ranked as (
+      select e.*,
+        row_number() over (partition by e.organisation_id, e.who order by e.due_date, e.id) as task_turn,
+        min(e.due_date) over (partition by e.organisation_id, e.who) as first_due
+      from eligible e
+    ),
+    people as (
+      select x.organisation_id, x.who, x.first_due,
+        row_number() over (partition by x.organisation_id order by x.first_due, x.who) as turn
+      from (select distinct r.organisation_id, r.who, r.first_due from ranked r) x
+    ),
+    chosen as (
+      select pe.organisation_id, pe.who
+      from people pe
+      order by pe.turn, pe.first_due, pe.organisation_id, pe.who
+      limit p_assignees
+    ),
+    picked as (
+      select r.*
+      from ranked r
+      join chosen c on c.organisation_id = r.organisation_id and c.who = r.who
+      where r.task_turn <= 20
+    ),
+    inserted as (
+      insert into public.project_task_reminders (
+        organisation_id, task_id, reminded_on, assignee_membership_id, assignee_worker_id
+      )
+      select pk.organisation_id, pk.id, pk.today, pk.assignee_membership_id, pk.assignee_worker_id
+      from picked pk
+      on conflict on constraint project_task_reminders_once_a_day do nothing
+      returning project_task_reminders.id, project_task_reminders.task_id
+    )
+    select i.id, pk.organisation_id, pk.id, pk.title, pk.project_name, pk.due_date,
+      pk.assignee_membership_id, pk.user_id, pk.assignee_worker_id
+    from inserted i
+    join picked pk on pk.id = i.task_id
+    order by pk.organisation_id, pk.who, pk.due_date, pk.id;
+end;
+$$;
+
+-- Restated from 20261210120000_materials_store.sql; the only change: switched-off and held companies are skipped (AP.3 review L4).
+create or replace function private.low_stock_digest_rows()
+returns table (
+  organisation_id uuid,
+  today date,
+  store_id uuid,
+  store_name text,
+  keeper_user_id uuid,
+  item_name text
+)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if coalesce(auth.role(), '') <> 'service_role' or auth.uid() is not null then
+    raise exception 'Only the server sends the low-stock email.' using errcode = '42501';
+  end if;
+  return query
+    select s.organisation_id, private.org_today(s.organisation_id), s.id, s.name, m.user_id,
+      i.name
+    from public.stores s
+    join (
+      select mv.store_id, mv.item_id, sum(mv.qty_milli) as qty
+      from public.stock_movements mv
+      group by mv.store_id, mv.item_id
+    ) h on h.store_id = s.id
+    join public.items i on i.organisation_id = s.organisation_id and i.id = h.item_id
+    left join public.memberships m
+      on m.organisation_id = s.organisation_id and m.id = s.keeper_membership_id
+      and m.packs::text[] && private.stock_keeper_packs()
+    where s.status = 'active'
+      -- AP.3 review L4: nothing while Stores is switched off or the company is held.
+      and private.company_hold(s.organisation_id) is null
+      and not ('stores' = any (private.company_areas_off(s.organisation_id)))
+      and i.status = 'active'
+      and i.reorder_level_milli > 0
+      and h.qty <= i.reorder_level_milli
+    order by s.organisation_id, s.name, i.name;
+end;
+$$;
+
+-- Restated from 20261205100000_custom_role_areas.sql; added: the company switches (AP.3 review L4).
+create or replace function private.hidden_all_area_org_ids(p_areas text[])
+returns setof uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select m.organisation_id
+  from public.memberships m
+  join public.custom_roles r
+    on r.organisation_id = m.organisation_id and r.id = m.custom_role_id
+  where m.user_id = (select private.session_uid())
+    and m.custom_role_id is not null
+    and not (r.areas && p_areas)
+  -- AP.3 review L4: a company that switched off every one of p_areas (only Projects, Revenue,
+  -- Costs and Stores can be switched off, so this holds only for tables read from those).
+  union
+  select m.organisation_id
+  from public.memberships m
+  where m.user_id = (select private.session_uid())
+    and private.company_areas_off(m.organisation_id) @> p_areas
+$$;
+
+-- Restated from 20261212180000_worker_lira_tools.sql; the only change: the company's Lira (AP.3 review M1).
+create or replace function private.worker_lira_allowed_for(p_organisation_id uuid, p_user_id uuid)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_worker uuid;
+  v_setting record;
+  v_choice record;
+begin
+  if p_organisation_id is null or p_user_id is null then
+    return false;
+  end if;
+  select w.id into v_worker
+  from public.memberships m
+  join public.workers w on w.organisation_id = m.organisation_id and w.id = m.worker_id
+  where m.organisation_id = p_organisation_id
+    and m.user_id = p_user_id
+    and m.role = 'worker'
+    and w.status = 'active'
+    and (w.end_date is null or w.end_date >= private.org_today(m.organisation_id))
+  limit 1;
+  if v_worker is null then
+    return false;
+  end if;
+  -- AP.3 review M1: Lira on for the company (its switch, and not removed by Metalira support).
+  if not private.company_lira_on(p_organisation_id) then
+    return false;
+  end if;
+  select * into v_setting from private.worker_lira_setting(p_organisation_id);
+  if not v_setting.enabled
+    or not private.worker_lira_gate_open(v_setting.privacy_version)
+    or not private.worker_lira_on_plan(p_organisation_id) then
+    return false;
+  end if;
+  select * into v_choice from private.worker_lira_choice_state(p_organisation_id, v_worker);
+  return not v_choice.switched_off and v_choice.notice_version is not null;
+end;
+$$;
+
+-- Restated from 20261212170000_worker_lira_settings.sql; the only change: the company's Lira (AP.3 review M1).
+create or replace function private.lira_begin_worker_question(
+  p_organisation_id uuid,
+  p_model text,
+  p_finish_hash text
+)
+returns uuid
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.session_uid();
+  v_worker uuid;
+  v_setting record;
+  v_choice record;
+  v_bounds record;
+  v_id uuid;
+begin
+  v_worker := private.worker_lira_self(p_organisation_id);
+  if v_uid is null or p_organisation_id is null or v_worker is null then
+    raise exception 'Only a worker of this company can ask Lira about their own record.' using errcode = '42501';
+  end if;
+  if p_model is null or p_model !~ '^[A-Za-z0-9._:/@+-]{1,120}$' then
+    raise exception 'Check the model name.' using errcode = '22023';
+  end if;
+  if p_finish_hash is null or p_finish_hash !~ '^[0-9a-f]{64}$' then
+    raise exception 'Check the finish token.' using errcode = '22023';
+  end if;
+
+  -- The same locks as every other question, user first, then company.
+  perform pg_advisory_xact_lock(hashtextextended('lira_user:' || v_uid::text, 0));
+  perform pg_advisory_xact_lock(hashtextextended('lira_usage:' || p_organisation_id::text, 0));
+
+  -- AP.3 review M1: Lira on for the company (its switch, and not removed by Metalira support).
+  if not private.company_lira_on(p_organisation_id) then
+    raise exception 'Lira is off for your company.' using errcode = 'MLWL1';
+  end if;
+  select * into v_setting from private.worker_lira_setting(p_organisation_id);
+  if not v_setting.enabled then
+    raise exception 'Lira for workers is off for your company.' using errcode = 'MLWL1';
+  end if;
+  if not private.worker_lira_gate_open(v_setting.privacy_version) then
+    raise exception 'Lira for workers isn''t available yet.' using errcode = 'MLWL8';
+  end if;
+  if not private.worker_lira_on_plan(p_organisation_id) then
+    raise exception 'Lira for workers isn''t on your company''s plan.' using errcode = 'MLWL5';
+  end if;
+  select * into v_choice from private.worker_lira_choice_state(p_organisation_id, v_worker);
+  if v_choice.switched_off then
+    raise exception 'You switched Lira off. Turn it on in Me, then Lira.' using errcode = 'MLWL6';
+  end if;
+  if v_choice.notice_version is null then
+    raise exception 'Read the Lira notice first, in Me, then Lira.' using errcode = 'MLWL7';
+  end if;
+
+  select * into v_bounds from private.worker_lira_day_month(p_organisation_id);
+  if (
+    select count(*) from public.lira_usage u
+    where u.organisation_id = p_organisation_id and u.user_id = v_uid and u.audience = 'worker'
+      and u.created_at >= v_bounds.day_start
+  ) >= 5 then
+    raise exception 'You''ve asked 5 questions today.' using errcode = 'MLWL2';
+  end if;
+  if (
+    select count(*) from public.lira_usage u
+    where u.organisation_id = p_organisation_id and u.user_id = v_uid and u.audience = 'worker'
+      and u.created_at >= v_bounds.month_start
+  ) >= 30 then
+    raise exception 'You''ve asked 30 questions this month.' using errcode = 'MLWL3';
+  end if;
+  if (
+    select count(*) from public.lira_usage u
+    where u.organisation_id = p_organisation_id and u.audience = 'worker'
+      and u.created_at >= v_bounds.day_start
+  ) >= private.worker_lira_pool(p_organisation_id) then
+    raise exception 'Your company''s workers have used today''s Lira questions.' using errcode = 'MLWL4';
+  end if;
+
+  insert into public.lira_usage (organisation_id, user_id, model, finish_hash, audience)
+  values (p_organisation_id, v_uid, p_model, p_finish_hash, 'worker')
+  returning id into v_id;
+  return v_id;
+end;
+$$;
+
+-- Restated from 20261212170000_worker_lira_settings.sql; the only change: a locked Lira (AP.3 review M1).
+create or replace function private.set_worker_lira(
+  p_organisation_id uuid,
+  p_enabled boolean,
+  p_daily_cap integer,
+  p_privacy_version text
+)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.session_uid();
+  v_now record;
+  v_cap integer;
+begin
+  if coalesce(current_setting('metalira.audit_channel', true), '') = 'lira' then
+    raise exception 'Lira for workers is switched on screen, not through Lira.' using errcode = 'MLWL0';
+  end if;
+  if v_uid is null or p_organisation_id is null
+    or not private.has_role(p_organisation_id, array['owner']) then
+    raise exception 'Only an owner can switch Lira for workers.' using errcode = 'MLWLA';
+  end if;
+  perform private.assert_area_visible(p_organisation_id, 'settings');
+  if p_enabled is null then
+    raise exception 'Say on or off.' using errcode = '22023';
+  end if;
+  if p_daily_cap is not null and (p_daily_cap < 1 or p_daily_cap > 5000) then
+    raise exception 'The daily limit is between 1 and 5,000 questions.' using errcode = '22023';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('worker_lira_settings:' || p_organisation_id::text, 0));
+
+  select * into v_now from private.worker_lira_setting(p_organisation_id);
+  v_cap := coalesce(p_daily_cap, v_now.daily_cap);
+
+  if p_enabled then
+    -- AP.3 review M1: Lira removed by Metalira support stays off for workers too.
+    if exists (
+      select 1 from public.organisations o
+      where o.id = p_organisation_id and 'lira' = any (o.modules_locked)
+    ) then
+      raise exception 'Metalira support turned Lira off for your company. Contact Metalira support to turn it back on.'
+        using errcode = 'MLMO5';
+    end if;
+    if not private.worker_lira_gate_open(p_privacy_version) then
+      raise exception 'Lira for workers waits for the lawyer''s approval of the Worker Privacy Notice and the AI service''s data agreement.'
+        using errcode = 'MLWL8';
+    end if;
+    if not private.worker_lira_on_plan(p_organisation_id) then
+      raise exception 'Lira for workers is on the Operations and Complete plans.' using errcode = 'MLWL5';
+    end if;
+  end if;
+
+  if v_now.enabled = p_enabled and v_now.daily_cap = v_cap
+    and (not p_enabled or v_now.privacy_version is not distinct from p_privacy_version) then
+    return jsonb_build_object('enabled', p_enabled, 'daily_cap', v_cap, 'changed', false);
+  end if;
+
+  insert into public.worker_lira_settings (organisation_id, enabled, daily_cap, privacy_version, set_by)
+  values (
+    p_organisation_id, p_enabled, v_cap,
+    case when p_enabled then p_privacy_version else v_now.privacy_version end,
+    v_uid
+  );
+  return jsonb_build_object('enabled', p_enabled, 'daily_cap', v_cap, 'changed', true);
+end;
+$$;
+
+-- Restated from 20261212150000_subscriptions.sql; the only change: the 365-day bound (AP.3 review L1).
+create or replace function private.extend_subscription_trial(p_organisation_id uuid)
+returns date
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_sub public.company_subscriptions;
+begin
+  perform private.subscription_assert_owner(p_organisation_id);
+  select * into v_sub from public.company_subscriptions s
+  where s.organisation_id = p_organisation_id
+  for update;
+  if not found or v_sub.status <> 'trialing' or v_sub.period_start is not null
+    or private.subscription_today() >= v_sub.trial_ends_on
+  then
+    raise exception 'Only a trial that is still running can be extended.' using errcode = 'MLSU6';
+  end if;
+  if v_sub.trial_extended_at is not null then
+    raise exception 'The trial was already extended once.' using errcode = 'MLSU6';
+  end if;
+  -- AP.3 review L1: never past 365 days from the trial's start (as Metalira support's extension).
+  if v_sub.trial_ends_on >= v_sub.trial_started_on + 365 then
+    raise exception 'The trial already runs 365 days from its start.' using errcode = 'MLSU6';
+  end if;
+  update public.company_subscriptions s
+  set trial_ends_on = least(s.trial_ends_on + 15, s.trial_started_on + 365),
+      trial_extended_at = now(),
+      trial_extended_by = private.session_uid(),
+      updated_at = now()
+  where s.organisation_id = p_organisation_id;
+  return least(v_sub.trial_ends_on + 15, v_sub.trial_started_on + 365);
+end;
+$$;
+
+-- Restated from 20261213110000_admin_overview.sql; the only change: test accounts out of the review count (AP.3 review L6).
+create or replace function private.platform_admin_revenue(p_today date)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_first date := (date_trunc('month', p_today) - interval '11 months')::date;
+  v_to_date jsonb;
+  v_months jsonb;
+  v_mrr jsonb;
+  v_mrr_months jsonb;
+  v_sandbox jsonb;
+  v_review jsonb;
+begin
+  perform private.platform_admin_assert('billing');
+
+  select jsonb_build_object(
+    'net', private.platform_admin_kobo(sum(net)),
+    'vat', private.platform_admin_kobo(sum(vat)),
+    'total', private.platform_admin_kobo(sum(net + vat)),
+    'subscriptions_net', private.platform_admin_kobo(sum(net) filter (where kind = 'subscriptions')),
+    'packs_net', private.platform_admin_kobo(sum(net) filter (where kind = 'packs'))
+  ) into v_to_date
+  from private.platform_admin_money() where env = 'live';
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'month', m.month,
+      'net', private.platform_admin_kobo(x.net),
+      'vat', private.platform_admin_kobo(x.vat),
+      'total', private.platform_admin_kobo(x.net + x.vat),
+      'subscriptions_net', private.platform_admin_kobo(x.subs),
+      'packs_net', private.platform_admin_kobo(x.packs)
+    ) order by m.month), '[]'::jsonb)
+  into v_months
+  from (
+    select generate_series(v_first, date_trunc('month', p_today)::date, interval '1 month')::date as month
+  ) m
+  left join (
+    select month, sum(net) as net, sum(vat) as vat,
+      sum(net) filter (where kind = 'subscriptions') as subs,
+      sum(net) filter (where kind = 'packs') as packs
+    from private.platform_admin_money() where env = 'live'
+    group by month
+  ) x on x.month = m.month;
+
+  select jsonb_build_object(
+    'payments', count(*) filter (where net > 0),
+    'total', private.platform_admin_kobo(sum(net + vat))
+  ) into v_sandbox
+  from private.platform_admin_money() where env = 'sandbox';
+
+  with running as (
+    select r.organisation_id, r.plan_code, r.mrr
+    from private.platform_admin_mrr_rows(p_today, true) r
+  )
+  select jsonb_build_object(
+    'total', private.platform_admin_kobo(sum(mrr)),
+    'companies', count(distinct organisation_id),
+    'by_plan', jsonb_build_object(
+      'services', private.platform_admin_kobo(sum(mrr) filter (where plan_code = 'services')),
+      'workforce', private.platform_admin_kobo(sum(mrr) filter (where plan_code = 'workforce')),
+      'operations', private.platform_admin_kobo(sum(mrr) filter (where plan_code = 'operations')),
+      'complete', private.platform_admin_kobo(sum(mrr) filter (where plan_code = 'complete'))
+    )
+  ) into v_mrr
+  from running;
+
+  -- Each earlier month on its last day, from the paid invoices (review M1); this month is today's.
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'month', m.month,
+      'mrr', private.platform_admin_kobo(case when m.month = date_trunc('month', p_today)::date
+        then (v_mrr ->> 'total')::bigint else r.mrr end)
+    ) order by m.month), '[]'::jsonb)
+  into v_mrr_months
+  from (
+    select generate_series(v_first, date_trunc('month', p_today)::date, interval '1 month')::date as month
+  ) m
+  left join lateral (
+    select sum(x.mrr) as mrr
+    from private.platform_admin_mrr_rows((m.month + interval '1 month' - interval '1 day')::date, false) x
+    where m.month < date_trunc('month', p_today)::date
+  ) r on true;
+
+  -- Review L3: money that reached Metalira but gave no value and still needs a look (9.4 M1, M-B),
+  -- live only, next to Collected.
+  select jsonb_build_object(
+    'count', count(*),
+    'amount', private.platform_admin_kobo(sum(u.amount_kobo))
+  ) into v_review
+  from private.subscription_payments_to_review u
+  where u.provider_env = 'live'
+    and not private.company_is_test(u.buyer_organisation_id); -- AP.3 review L6
+
+  return jsonb_build_object(
+    'to_date', v_to_date,
+    'months', v_months,
+    'mrr', v_mrr,
+    'mrr_by_month', v_mrr_months,
+    'sandbox', v_sandbox,
+    'to_review', v_review
+  );
+end;
+$$;
+
 -- ---------------------------------------------------------------------------------------------
 -- 15. The customer page's action state (read by platform_admin_customer)
 -- ---------------------------------------------------------------------------------------------
@@ -3193,7 +4051,10 @@ as $$
         'requested_by_email', private.platform_admin_email(r.requested_by),
         'requested_at', r.requested_at, 'expires_at', r.requested_at + interval '7 days',
         'mine', r.requested_by = auth.uid(),
-        'can_confirm', private.platform_admin_may_confirm(r.id))
+        'can_confirm', private.platform_admin_may_confirm(r.id) and not exists (
+          select 1 from public.memberships m
+          where m.organisation_id = r.subject_organisation_id and m.user_id = auth.uid()
+        ))
       from private.platform_admin_requests r
       where r.kind = 'ban' and r.subject_organisation_id = p_organisation_id and r.outcome is null
         and r.requested_at > now() - interval '7 days'

@@ -11,15 +11,15 @@ import { CompanyHoldEmail, companyHoldSubject } from "./templates/company-hold";
 
 /**
  * Slice AP.3: the notice to a company's owner when Metalira support suspends or bans the company,
- * or lifts either. The company, the kind, the recipient and the moment make the idempotency key,
- * so a retry never sends twice. Never the reason or the admin's name.
+ * or lifts either. The hold, the kind and the recipient's place make the idempotency key, so a
+ * retry never sends twice (review L8). Never the reason or the admin's name.
  */
 const holdSchema = z.object({
   to: z.email(),
   organisationId: z.uuid(),
   organisationName: emailSafeName,
   kind: z.enum(["suspended", "banned", "suspension_lifted", "ban_lifted"]),
-  at: z.string().min(1).max(40),
+  holdId: z.uuid(),
   /** The recipient's place in the list, for the idempotency key (never the address). */
   index: z.number().int().min(0).max(100),
 });
@@ -38,6 +38,6 @@ export async function sendCompanyHoldEmail(
       appUrl: emailAppUrl(),
     }),
     tags: [{ name: "type", value: `company_${data.kind}` }],
-    idempotencyKey: `company-hold/${data.organisationId}/${data.kind}/${data.at}/${data.index}`,
+    idempotencyKey: `company-hold/${data.holdId}/${data.kind}/${data.index}`,
   });
 }

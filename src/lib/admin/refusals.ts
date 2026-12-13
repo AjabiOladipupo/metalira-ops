@@ -37,6 +37,7 @@ export const ADMIN_REFUSALS: Record<string, string> = {
   MLPAT:
     "No owner invite to send: the company has an owner, is banned, or the invite went 5 times today.",
   MLPAV: "A discount is 0% to 100%, and different from the one now.",
+  MLPAW: "This company was suspended, banned or lifted 6 times in 24 hours. Try again tomorrow.",
 };
 
 /**

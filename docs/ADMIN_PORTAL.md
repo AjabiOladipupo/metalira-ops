@@ -181,6 +181,7 @@ Definers in `private`, invoker wrappers in `public` (the app calls the wrappers)
 | `MLPAS` | A new company's details are wrong (name, business type, owner, trial length, modules). |
 | `MLPAT` | No owner invite to send (the company has an owner, is banned, wasn't set up here, or 5 sends today). |
 | `MLPAV` | A discount is 0% to 100%, and different from the one now. |
+| `MLPAW` | 6 suspensions, bans and lifts a company in 24 hours (review L8). |
 | `MLMO5` | (Customer app) Metalira support turned this module off; the company's owner can't turn it back on. |
 
 ## Adding the first admin
@@ -648,3 +649,41 @@ test label out of revenue; both logs and no admin id in the company's), `tests/u
 `tests/e2e/admin-customer-actions.spec.ts` (set up a company, label, note, suspend and lift; 390px).
 Updated: AP.2's pinned customer page keys and status filter, `role-reads` allow-list, the registry and
 the area-free admin actions.
+
+## Review fixes (AP.3)
+
+Review of PR #218: one High, one Medium, eight Lows. Each fix is in the same migration
+(`20261213120000_admin_customer_actions.sql`, not yet in production) and tested
+(`tests/rls/admin-customer-actions.test.ts` "review fixes (AP.3)", `tests/unit/admin/hold-notices.test.ts`).
+
+- **H1, a banned company kept emailing its clients.** A ban sets the subscription to cancelled and
+  replaces any suspension, so the read-only guard let client emails through. Now every hold, suspend
+  or ban, pauses the 9.4 guard's writes (`subscription_write_guard`: invoices, posting, credit notes,
+  pending client emails, payroll runs, workers, roster publishing) and Lira's guard; the reminder job
+  reads no held company (`reminder_candidates` restated); a receipt the daily job would retry is
+  recorded as not emailed (`record_receipt_off_read_only`); the server's paused check counts a ban
+  (`subscriptionReadOnly`). The signed-out client and onboarding links refuse a banned company with
+  their usual generic refusal: the phase review accept link (`project_review_link_usable`) and the
+  self-onboarding link (`self_onboarding_lookup`, `submit_self_onboarding`). The company's own bank
+  cancel links keep working. There is no quote-accept route in the app.
+- **M1, worker Lira after Lira was removed.** `set_worker_lira` refuses switching worker Lira on while
+  Lira is locked (`MLMO5`); `lira_begin_worker_question` (`MLWL1`) and `worker_lira_allowed_for`
+  need the company's Lira on (`private.company_lira_on`: `lira_enabled` and not locked).
+  *Claude default under the owner's delegation, 13 Dec 2026:* worker Lira needs the company's own Lira
+  switch on as well (it didn't before).
+- **L1.** The owner's own one-time 15-day trial extension stops at 365 days from the trial's start too
+  (`extend_subscription_trial` restated; refused, `MLSU6`, once it is there).
+- **L2.** A discount's and a credit note's reasons reach the customer (owners and Finance read the
+  subscription row and the credit note): both fields read "Reason, shown to the customer".
+- **L3.** `accept_membership_invite` refuses every invite of a banned company and every invite for a
+  banned login. A ban ends the company's waiting manager, worker and self-onboarding invites; lifting
+  the ban doesn't bring them back (send new ones).
+- **L4.** `hidden_all_area_org_ids` also returns a company that switched off every one of the areas
+  asked (so tables read only from Projects, Revenue, Costs or Stores are hidden); the 8.1 overdue-task
+  reminders and the 7.2 low-stock email skip a company with the area switched off or held.
+- **L5.** Only owner and billing admins add or remove the "test" label (it changes the revenue).
+- **L6.** A test account is out of the customers lost by month and the payments-to-review counts.
+- **L7.** The customer page's "Confirm the ban" follows the list's rule (never for an admin who
+  belongs to the company).
+- **L8.** At most 6 suspensions, bans (asked) and lifts a company in 24 hours (`MLPAW`); the owners'
+  notice goes once an address, keyed by the hold and the kind.

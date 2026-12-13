@@ -1037,7 +1037,11 @@ describe("labels and notes", () => {
       return o.rows[0]!.o;
     };
     const before = await read();
-    await as(support, "select public.platform_admin_add_label($1, 'test')", [t.orgId]);
+    // Review L5: owner and billing admins only.
+    expect(
+      await code(support, "select public.platform_admin_add_label($1, 'test')", [t.orgId]),
+    ).toBe("MLPA1");
+    await as(billing, "select public.platform_admin_add_label($1, 'test')", [t.orgId]);
     const after = await read();
     expect(BigInt(before.revenue.to_date.net) - BigInt(after.revenue.to_date.net)).toBe(1_000_000n);
     expect(before.statuses.total - after.statuses.total).toBe(1);
@@ -1048,5 +1052,203 @@ describe("labels and notes", () => {
       [t.orgId],
     );
     expect(listed.rows[0]!.n).toBe(1);
+  });
+});
+
+describe("review fixes (AP.3)", () => {
+  /** Bans with ownerB as the only active admin (applies at once), then restores the others. */
+  async function banAlone(orgId: string): Promise<void> {
+    const others = await db.query<{ user_id: string; role: string }>(
+      "select user_id, role from private.platform_admins where removed_at is null and user_id <> $1",
+      [ownerB.id],
+    );
+    await closeAdmins(others.rows.map((r) => r.user_id));
+    try {
+      const r = await as<{ r: { status: string } }>(
+        ownerB,
+        "select public.platform_admin_ban($1, $2) as r",
+        [orgId, REASON],
+      );
+      expect(r.rows[0]!.r.status).toBe("applied");
+    } finally {
+      for (const row of others.rows) await makeAdmin(row.user_id, row.role);
+    }
+  }
+  async function body(name: string): Promise<string> {
+    const { rows } = await db.query<{ src: string }>(
+      `select string_agg(p.prosrc, ' ') as src from pg_proc p
+       join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'private' and p.proname = $1`,
+      [name],
+    );
+    return rows[0]!.src ?? "";
+  }
+
+  it("H1: a banned company's invoices, client emails and reminders are paused; its client links closed", async () => {
+    const t = await company("h1");
+    await as(ownerB, "select public.platform_admin_suspend($1, $2)", [t.orgId, REASON]);
+    await as(ownerB, "select public.platform_admin_lift_hold($1, $2)", [t.orgId, REASON]);
+    await banAlone(t.orgId);
+    // The 9.4 guard (its triggers on invoices, credit notes, pending client emails, payroll runs,
+    // workers and roster publishing) refuses while the company is banned, not only suspended.
+    await expect(
+      db.query(
+        `insert into public.workers (organisation_id, staff_id, first_name, last_name, employment_type, start_date)
+         values ($1, 'AP3-H1', 'Ada', 'Obi', 'permanent', '2026-01-05')`,
+        [t.orgId],
+      ),
+    ).rejects.toMatchObject({ code: "MLSU1" });
+    expect(await body("subscription_write_guard")).toContain(
+      "private.company_hold(new.organisation_id) is not null",
+    );
+    // The reminder job reads no held company; client and onboarding links refuse a banned one.
+    expect(await body("reminder_candidates")).toContain(
+      "private.company_hold(i.organisation_id) is null",
+    );
+    expect(await body("project_review_link_usable")).toContain(
+      "private.company_banned(l.organisation_id)",
+    );
+    expect(await body("self_onboarding_lookup")).toContain(
+      "private.company_banned(inv.organisation_id)",
+    );
+    expect(await body("submit_self_onboarding")).toContain(
+      "private.company_banned(inv.organisation_id)",
+    );
+    const reminders = await adminClient().rpc("reminder_candidates", {
+      p_organisation_id: t.orgId,
+    });
+    expect(reminders.error).toBeNull();
+    expect(reminders.data).toEqual([]);
+  });
+
+  it("M1: Lira removed stops worker Lira too", async () => {
+    const t = await company("m1");
+    await as(ownerB, "select public.platform_admin_set_module($1, 'lira', false, $2)", [
+      t.orgId,
+      REASON,
+    ]);
+    const refused = await t.client.rpc("set_worker_lira", {
+      p_organisation_id: t.orgId,
+      p_enabled: true,
+      p_daily_cap: 100,
+      p_privacy_version: "1.0",
+    });
+    expect(refused.error?.code).toBe("MLMO5");
+    expect(await body("worker_lira_allowed_for")).toContain(
+      "private.company_lira_on(p_organisation_id)",
+    );
+    expect(await body("lira_begin_worker_question")).toContain(
+      "private.company_lira_on(p_organisation_id)",
+    );
+    const on = await db.query<{ on: boolean }>("select private.company_lira_on($1) as on", [
+      t.orgId,
+    ]);
+    expect(on.rows[0]!.on).toBe(false);
+  });
+
+  it("L1: the owner's own extension never passes 365 days from the trial's start", async () => {
+    const t = await company("l1");
+    await db.query(
+      `update public.company_subscriptions set trial_started_on = current_date - 360,
+         trial_ends_on = current_date + 4 where organisation_id = $1`,
+      [t.orgId],
+    );
+    const ext = await t.client.rpc("extend_subscription_trial", { p_organisation_id: t.orgId });
+    expect(ext.error).toBeNull();
+    const row = await db.query<{ ok: boolean }>(
+      `select trial_ends_on = trial_started_on + 365 as ok from public.company_subscriptions
+       where organisation_id = $1`,
+      [t.orgId],
+    );
+    expect(row.rows[0]!.ok).toBe(true);
+  });
+
+  it("L3: a ban ends the company's invites; a banned login joins no company", async () => {
+    const t = await company("l3");
+    const invite = await t.client.rpc("create_membership_invite", {
+      p_organisation_id: t.orgId,
+      p_email: `rls-ap3-l3-${randomUUID()}@example.test`,
+      p_role: "hr",
+    });
+    expect(invite.error).toBeNull();
+    // Another company invites the banned company's owner.
+    const elsewhere = await customer.client.rpc("create_membership_invite", {
+      p_organisation_id: customer.orgId,
+      p_email: t.email,
+      p_role: "hr",
+    });
+    expect(elsewhere.error).toBeNull();
+    await banAlone(t.orgId);
+    const open = await db.query<{ n: number }>(
+      "select count(*)::int as n from public.membership_invites where organisation_id = $1 and accepted_at is null and revoked_at is null",
+      [t.orgId],
+    );
+    expect(open.rows[0]!.n).toBe(0);
+    expect(
+      await code(t, "select public.accept_membership_invite($1)", [elsewhere.data as string]),
+    ).toBe("42501");
+  });
+
+  it("L4: a company with every one of a table's areas off hides it; its jobs skip it", async () => {
+    const t = await company("l4");
+    await as(ownerB, "select public.platform_admin_set_module($1, 'stores', false, $2)", [
+      t.orgId,
+      REASON,
+    ]);
+    const hidden = await as<{ n: number }>(
+      t,
+      "select count(*)::int as n from private.hidden_all_area_org_ids(array['stores']) x where x = $1",
+      [t.orgId],
+    );
+    expect(hidden.rows[0]!.n).toBe(1);
+    const mixed = await as<{ n: number }>(
+      t,
+      "select count(*)::int as n from private.hidden_all_area_org_ids(array['stores', 'people']) x where x = $1",
+      [t.orgId],
+    );
+    expect(mixed.rows[0]!.n).toBe(0);
+    expect(await body("low_stock_digest_rows")).toContain(
+      "'stores' = any (private.company_areas_off",
+    );
+    expect(await body("claim_project_task_reminders")).toContain(
+      "'projects' = any (private.company_areas_off",
+    );
+  });
+
+  it("L6: a test account is out of customers lost and the payments to review", async () => {
+    const t = await company("l6");
+    await as(billing, "select public.platform_admin_add_label($1, 'test')", [t.orgId]);
+    const read = async () =>
+      (
+        await as<{ o: { payments_to_review: number; lost_by_month: { count: number }[] } }>(
+          billing,
+          "select public.platform_admin_overview() as o",
+        )
+      ).rows[0]!.o;
+    const before = await read();
+    await db.query(
+      `insert into private.company_departures (closure_id, subject_organisation_id, closed_on, closed_at, reason)
+       values (gen_random_uuid(), $1, current_date, now(), 'other')`,
+      [t.orgId],
+    );
+    await db.query(
+      `insert into private.subscription_unapplied_payments (transaction_reference, outcome,
+         buyer_organisation_id, amount_kobo, currency, provider_env)
+       values ($1, 'mismatch', $2, 500, 'NGN', 'live')`,
+      [`ap3l6-${randomUUID()}`, t.orgId],
+    );
+    const after = await read();
+    expect(after.payments_to_review).toBe(before.payments_to_review);
+    expect(after.lost_by_month.at(-1)!.count).toBe(before.lost_by_month.at(-1)!.count);
+  });
+
+  it("L8: 6 suspensions, bans and lifts a company in 24 hours", async () => {
+    const t = await company("l8");
+    for (let i = 0; i < 3; i += 1) {
+      await as(ownerB, "select public.platform_admin_suspend($1, $2)", [t.orgId, REASON]);
+      await as(ownerB, "select public.platform_admin_lift_hold($1, $2)", [t.orgId, REASON]);
+    }
+    expect(
+      await code(ownerB, "select public.platform_admin_suspend($1, $2)", [t.orgId, REASON]),
+    ).toBe("MLPAW");
   });
 });

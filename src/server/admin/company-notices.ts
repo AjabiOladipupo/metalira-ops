@@ -56,25 +56,28 @@ export interface OwnerContact {
 }
 
 /**
- * Emails every owner of the company about a suspension or ban, or its lifting. Returns how many
- * went; never throws (a failure is logged by error name only).
+ * Emails every owner of the company about a suspension or ban, or its lifting, once an address.
+ * Returns how many went; never throws (a failure is logged by error name only).
  */
 export async function notifyOwnersOfHold(
   organisationId: string,
   organisationName: string,
   kind: CompanyHoldKind,
+  holdId: string,
   owners: readonly OwnerContact[],
 ): Promise<number> {
-  const at = new Date().toISOString();
   let sent = 0;
-  for (const [index, owner] of owners.slice(0, 20).entries()) {
+  // Review L8: one email an address (a login listed twice gets one), keyed by the hold and the
+  // kind, so a retry or a repeated action never sends it again.
+  const addresses = [...new Set(owners.map((o) => o.email.toLowerCase()))].sort();
+  for (const [index, to] of addresses.slice(0, 20).entries()) {
     try {
       const result = await sendCompanyHoldEmail({
-        to: owner.email,
+        to,
         organisationId,
         organisationName,
         kind,
-        at,
+        holdId,
         index,
       });
       if (result.status === "sent") sent += 1;

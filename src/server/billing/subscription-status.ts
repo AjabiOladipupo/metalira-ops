@@ -25,12 +25,13 @@ export async function subscriptionReadOnly(
         .maybeSingle(),
       client.rpc("company_hold_of", { p_organisation_id: organisationId }),
     ]);
-    // Slice AP.3: suspended by Metalira support pauses the same things as read-only.
-    return data?.status === "read_only" || hold.data === "suspend";
+    // Slice AP.3: suspended or banned by Metalira support pauses the same things as read-only
+    // (review H1: a banned company's client emails never go).
+    return data?.status === "read_only" || hold.data === "suspend" || hold.data === "ban";
   }
   const [{ data }, hold] = await Promise.all([
     client.rpc("my_subscription_status", { p_organisation_id: organisationId }),
     client.rpc("my_company_hold", { p_organisation_id: organisationId }),
   ]);
-  return data?.[0]?.status === "read_only" || hold.data === "suspend";
+  return data?.[0]?.status === "read_only" || hold.data === "suspend" || hold.data === "ban";
 }

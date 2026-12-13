@@ -411,7 +411,10 @@ export function DiscountForm({ organisationId }: { organisationId: string }) {
         hint="0 to 100, at most 2 decimal places. 0 removes it. From the next invoice."
         className="max-w-40"
       />
-      <ReasonField hint="Up to 200 characters." />
+      <ReasonField
+        label="Reason, shown to the customer"
+        hint="The company's owners and Finance see it with their subscription. Up to 200 characters, no account numbers."
+      />
     </ActionForm>
   );
 }
@@ -440,7 +443,10 @@ export function CreditNoteForm({
         name="invoiceNumber"
         options={invoices.map((i) => ({ value: i.number, label: i.label }))}
       />
-      <ReasonField hint="Shown on the credit note. Up to 300 characters, no account numbers." />
+      <ReasonField
+        label="Reason, shown to the customer"
+        hint="Printed on the credit note the company's owners and Finance read. Up to 300 characters, no account numbers."
+      />
     </ActionForm>
   );
 }
@@ -491,11 +497,14 @@ export function OwnerInviteForm({ organisationId }: { organisationId: string }) 
 export function LabelActions({
   organisationId,
   labels,
+  kinds = COMPANY_LABELS,
 }: {
   organisationId: string;
-  labels: readonly { id: string; name: string }[];
+  labels: readonly { id: string; name: string; kind: string }[];
+  /** The labels this admin may add and remove (the test label: owner and billing admins). */
+  kinds?: readonly (typeof COMPANY_LABELS)[number][];
 }) {
-  const [kind, setKind] = useState<string>("pilot");
+  const [kind, setKind] = useState<string>(kinds[0] ?? "pilot");
   return (
     <div className="flex flex-col gap-4">
       {labels.length > 0 ? (
@@ -506,12 +515,14 @@ export function LabelActions({
               className="flex items-center gap-2 rounded-lg border border-line px-3 py-1"
             >
               <span className="text-sm">{l.name}</span>
-              <HiddenButton
-                action={removeLabelAction}
-                fields={{ organisationId, labelId: l.id }}
-                label="Remove"
-                pendingLabel="…"
-              />
+              {(kinds as readonly string[]).includes(l.kind) ? (
+                <HiddenButton
+                  action={removeLabelAction}
+                  fields={{ organisationId, labelId: l.id }}
+                  label="Remove"
+                  pendingLabel="…"
+                />
+              ) : null}
             </li>
           ))}
         </ul>
@@ -534,7 +545,7 @@ export function LabelActions({
               onChange={(e) => setKind(e.target.value)}
               className="h-11 rounded-lg border border-line bg-background px-3 text-[15px]"
             >
-              {COMPANY_LABELS.map((k) => (
+              {kinds.map((k) => (
                 <option key={k} value={k}>
                   {COMPANY_LABEL_NAMES[k]}
                 </option>
