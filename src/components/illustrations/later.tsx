@@ -391,4 +391,39 @@ export const LATER_SCENES = {
       </>
     ),
   },
+  "not-found": {
+    viewBox: [160, 160],
+    size: "onboarding",
+    label:
+      "A security guard holding a folded map upside down, and a question mark in a speech bubble",
+    draw: (lw) => (
+      <>
+        <Person
+          x={62}
+          y={157}
+          s={0.93}
+          lw={lw}
+          hair="cap"
+          top="guard"
+          build="regular"
+          stance="apart"
+          left="hold"
+          right="hold"
+          face="calm"
+          held={
+            // The map is drawn the right way up and then turned over, so its pin points up.
+            <g transform="translate(0 -78) rotate(180) scale(0.78)" strokeWidth={lw / 0.93 / 0.78}>
+              <FoldedMap />
+              <g transform="translate(-1 14)">
+                <MapPin h={12} lw={lw / 0.93 / 0.78} />
+              </g>
+            </g>
+          }
+        />
+        <Bubble cx={126} cy={40} r={16} toward={[86, 36]} lw={lw}>
+          <Icon.question />
+        </Bubble>
+      </>
+    ),
+  },
 } satisfies Record<string, Scene>;

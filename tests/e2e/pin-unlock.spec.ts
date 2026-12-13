@@ -109,7 +109,9 @@ test("a line manager unlocks a reportee's PIN lock from the worker page", async 
 
   // Someone who doesn't report to them is not found.
   await page.goto(`/app/people/${strangerId}`);
-  await expect(page.getByText("This page could not be found.")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible({
+    timeout: 15_000,
+  });
   await expect(page.getByText(`Stranger ${suffix}`)).toHaveCount(0);
 
   // The locked login: unlock it.

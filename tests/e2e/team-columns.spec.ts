@@ -137,7 +137,7 @@ test("a line manager's pages still show their reportees, and the Data API shows 
     await expectNoHorizontalScroll(page);
 
     await page.goto(`/app/people/${strangerId}`);
-    await expect(page.getByText("This page could not be found.")).toBeVisible({
+    await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible({
       timeout: 15_000,
     });
     await expect(page.getByText(`Stranger ${suffix}`)).toHaveCount(0);
