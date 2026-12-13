@@ -590,15 +590,14 @@ function AnomaliesStep({
           Showing {counts.shown} of {counts.total}
         </p>
       ) : null}
-      {shown.length > 0 ? (
+      {items.length > 0 ? (
+        // Kept mounted when nothing matches, so the last acknowledgement's message stays shown.
         <AcknowledgeForm
           key={anomalyFiltersHref(d.run.id, filters)}
           runId={d.run.id}
           anomalies={shown}
           canAcknowledge={canAcknowledge}
         />
-      ) : items.length > 0 ? (
-        <p className="m-0 text-sm">No anomalies match these filters.</p>
       ) : null}
       {canPrepare && d.run.status === "draft" && !d.run.discardedAt
         ? d.anomalies

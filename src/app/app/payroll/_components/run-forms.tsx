@@ -398,6 +398,9 @@ export function AcknowledgeForm({
           </span>
         </div>
       ) : null}
+      {anomalies.length === 0 ? (
+        <p className="m-0 text-sm">No anomalies match these filters.</p>
+      ) : null}
       <ul className="m-0 flex list-none flex-col gap-3 p-0">
         {anomalies.map((a) => (
           <li key={a.id}>
