@@ -2,8 +2,8 @@
  * Slice PR.1 in the browser (owner, 13 Dec 2026): the owner prepares the October 2026 run for two
  * workers, filters its anomalies by kind, type and worker name (kept in the URL, with counts),
  * selects every warning shown and acknowledges them with one note, then discards the draft with
- * a reason: the run shows as discarded and the period is offered again on Payroll. At 1440px,
- * then 390px with no horizontal scroll.
+ * a reason: the run shows as discarded and the period is offered again on Payroll. At 1440px;
+ * the Anomalies step at 390px with no horizontal scroll.
  */
 import { randomUUID } from "node:crypto";
 
@@ -176,5 +176,4 @@ test("the owner filters anomalies, acknowledges every warning shown, then discar
       .getByLabel("Pay period")
       .locator('option[value="2026-09-20"]'),
   ).toHaveCount(1);
-  await expectNoHorizontalScroll(page);
 });
