@@ -1082,7 +1082,7 @@ revoke all on function private.my_announcements() from public, anon;
 revoke all on function private.platform_admin_set_feature(uuid, text, boolean, text) from public, anon;
 revoke all on function private.platform_admin_feature_kills(uuid) from public, anon;
 revoke all on function private.my_paused_features(uuid) from public, anon;
-revoke all on function private.platform_maintenance_state() from public;
+revoke all on function private.platform_maintenance_state() from public, anon;
 revoke all on function private.platform_admin_set_maintenance(boolean, text, timestamptz) from public, anon;
 revoke all on function private.platform_admin_maintenance_history() from public, anon;
 revoke all on function private.platform_admin_customers_export_begin(jsonb) from public, anon;
@@ -1095,7 +1095,7 @@ grant execute on function private.my_announcements() to authenticated;
 grant execute on function private.platform_admin_set_feature(uuid, text, boolean, text) to authenticated;
 grant execute on function private.platform_admin_feature_kills(uuid) to authenticated;
 grant execute on function private.my_paused_features(uuid) to authenticated;
-grant execute on function private.platform_maintenance_state() to anon, authenticated, service_role;
+grant execute on function private.platform_maintenance_state() to authenticated, service_role;
 grant execute on function private.platform_admin_set_maintenance(boolean, text, timestamptz) to authenticated;
 grant execute on function private.platform_admin_maintenance_history() to authenticated;
 grant execute on function private.platform_admin_customers_export_begin(jsonb) to authenticated;
@@ -1169,9 +1169,12 @@ returns text[]
 language sql stable security invoker set search_path = ''
 as $$ select private.my_paused_features(p_organisation_id) $$;
 
+-- The one admin-portal read callable signed out (the proxy reads it with the publishable key): a
+-- definer here, so no private function is executable by anon (9.0 review L7). It returns the
+-- switch, the message and the end time only.
 create function public.platform_maintenance_state()
 returns table (active boolean, message text, ends_at timestamptz)
-language sql stable security invoker set search_path = ''
+language sql stable security definer set search_path = ''
 as $$ select * from private.platform_maintenance_state() $$;
 
 create function public.platform_admin_set_maintenance(p_active boolean, p_message text default null, p_ends_at timestamptz default null)

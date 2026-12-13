@@ -84,10 +84,17 @@ describe("refusals", () => {
       join(process.cwd(), "supabase", "migrations", "20261213120000_admin_customer_actions.sql"),
       "utf8",
     );
+    // AP.4 adds MLPAX to MLPAZ and, the MLPA range being full, MLPX1 to MLPX3.
+    const platform = readFileSync(
+      join(process.cwd(), "supabase", "migrations", "20261213130000_admin_platform.sql"),
+      "utf8",
+    );
     const raised = new Set(
-      [...`${MIGRATION}\n${overview}\n${actions}`.matchAll(/errcode = '(MLPA[0-9A-Z])'/g)].map(
-        (m) => m[1]!,
-      ),
+      [
+        ...`${MIGRATION}\n${overview}\n${actions}\n${platform}`.matchAll(
+          /errcode = '(MLP(?:A[0-9A-Z]|X[0-9]))'/g,
+        ),
+      ].map((m) => m[1]!),
     );
     // MLPAD and MLPAE are the history guards: never reached from the portal's own forms.
     raised.delete("MLPAD");

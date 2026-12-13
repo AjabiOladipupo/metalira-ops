@@ -2,7 +2,7 @@
  * Slice AP.4: the maintenance page switch, as the proxy reads it (docs/ADMIN_PORTAL.md "What AP.4
  * built"). While an owner admin has it on, the customer app (/app), the worker app (/m) and the
  * sign-in, sign-up, join, onboarding and password pages show "We're updating Metalira Ops"
- * (/maintenance, HTTP 503). The admin portal, the cron jobs, the payment webhook, /legal, /auth
+ * (/updating, HTTP 503). The admin portal, the cron jobs, the payment webhook, /legal, /auth
  * and the marketing pages stay up: they are outside these paths.
  *
  * The switch is read from public.platform_maintenance_state() with the publishable key (callable
@@ -17,7 +17,7 @@ export interface MaintenanceState {
   endsAt: string | null;
 }
 
-export const MAINTENANCE_PATH = "/maintenance";
+export const MAINTENANCE_PATH = "/updating";
 export const MAINTENANCE_CACHE_MS = 30_000;
 const TIMEOUT_MS = 1_500;
 

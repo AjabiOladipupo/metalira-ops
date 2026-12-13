@@ -40,9 +40,19 @@ function logFailure(step: string, error: unknown): void {
   console.error(`ops.job_run_${step}_failed:`, error instanceof Error ? error.name : "unknown");
 }
 
-async function startRun(job: JobName): Promise<string | null> {
+/** The secret-key client, or null when the server isn't configured (no record, nothing logged). */
+function adminOrNull() {
   try {
-    const admin = createAdminSupabase({ channel: "system" });
+    return createAdminSupabase({ channel: "system" });
+  } catch {
+    return null;
+  }
+}
+
+async function startRun(job: JobName): Promise<string | null> {
+  const admin = adminOrNull();
+  if (!admin) return null;
+  try {
     const { data, error } = await admin.rpc("platform_job_run_start", { p_job: job });
     if (error) {
       console.error("ops.job_run_start_failed:", `code ${error.code}`);
@@ -56,8 +66,9 @@ async function startRun(job: JobName): Promise<string | null> {
 }
 
 async function finishRun(id: string, ok: boolean, status: number, summary: object): Promise<void> {
+  const admin = adminOrNull();
+  if (!admin) return;
   try {
-    const admin = createAdminSupabase({ channel: "system" });
     const { error } = await admin.rpc("platform_job_run_finish", {
       p_id: id,
       p_ok: ok,
