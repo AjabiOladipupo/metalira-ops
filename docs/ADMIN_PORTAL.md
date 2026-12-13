@@ -169,6 +169,19 @@ Definers in `private`, invoker wrappers in `public` (the app calls the wrappers)
 | `MLPAG` | An invite was sent 5 times. |
 | `MLPAH` | An owner added 10 admins in the last 24 hours (review L6). |
 | `MLPAI` | No such company (AP.2, the customer page). |
+| `MLPAJ` | Give a reason: 3 to 500 characters, plain text, no account or ID numbers (AP.3). |
+| `MLPAK` | The trial can't be extended: 1 to 90 days, only before the first paid period, at most 365 days from its start. |
+| `MLPAL` | 20 companies set up by this admin in 24 hours. |
+| `MLPAM` | That module change can't be made: already so, or Shifts and Payroll need People. |
+| `MLPAN` | Already suspended or banned, neither, or banned or closing (lift the ban first). |
+| `MLPAO` | That label can't be added or removed (already on, not on, 10 custom labels, not plain text). |
+| `MLPAP` | A note is 1 to 2,000 characters with no account or ID numbers. |
+| `MLPAQ` | That payment isn't waiting for review. |
+| `MLPAR` | That invoice isn't this company's, or it already has a credit note. |
+| `MLPAS` | A new company's details are wrong (name, business type, owner, trial length, modules). |
+| `MLPAT` | No owner invite to send (the company has an owner, is banned, wasn't set up here, or 5 sends today). |
+| `MLPAV` | A discount is 0% to 100%, and different from the one now. |
+| `MLMO5` | (Customer app) Metalira support turned this module off; the company's owner can't turn it back on. |
 
 ## Adding the first admin
 
@@ -194,7 +207,9 @@ login's password and sets up an authenticator app. Everyone after is added from 
 | `/admin/join` | The invite: sign in (address with a login) or choose a name and password (none), then the code step accepts the invite. |
 | `/admin` | Overview (AP.2): status tiles, at-risk list, sign-ups and customers lost, Lira questions, revenue for owner and billing admins. |
 | `/admin/customers` | Customer list (AP.2): search, filters, health, at risk, 50 a page. |
-| `/admin/customers/<id>` | One customer (AP.2): company details, owner contact, subscription, counts. |
+| `/admin/customers/<id>` | One customer (AP.2): company details, owner contact, subscription, counts; from AP.3 its actions by capability. |
+| `/admin/customers/new` | Set up a company (AP.3, owner admins). |
+| `/admin/payments` | Subscription payments waiting for review, Mark as reviewed (AP.3, owner and billing admins). |
 | `/admin/admins` | The team, waiting requests (Confirm, Withdraw or Decline), invites (Resend, Cancel), Invite an admin. Owner admins change the team; others read it. |
 | `/admin/activity` | The platform log, newest first, 50 a page (Older, Newest). |
 
@@ -245,7 +260,7 @@ Everything above.
   contact, plan, subscription status and invoices, modules, counts (workers, managers, sites), last
   activity dates. Read only. Nothing about any person but the owner's name and email.
 
-### AP.3 Provision and act on a company
+### AP.3 Provision and act on a company (built: see "What AP.3 built")
 
 - Provision a company: name, business type, owner name and email (an invite), trial or plan, modules,
   test-account flag.
@@ -500,3 +515,136 @@ Review of PR #217: one Medium, no High. Fixed in the same migration (not yet in 
 - **CI build.** The portal menu reads the path (`usePathname`), which `/admin/customers/[id]` doesn't
   know while prerendering: the menu now sits behind its own Suspense boundary in the portal layout,
   as the customer app's nav does. `next build --webpack` passes for every `/admin` route.
+
+## What AP.3 built
+
+Slice AP.3 (branch `slice/ap-3-customer-actions`, migration `20261213120000_admin_customer_actions.sql`):
+the portal acts on a company. Every action is a private definer behind a public invoker wrapper that
+starts with `private.platform_admin_assert(<capability>)` (Lira refused, `MLPA0`; aal2 now, `MLPA1`),
+locks the company (`private.platform_admin_company_for_action`: `MLPAI` unknown, `MLPAC` one the admin
+belongs to), writes the platform log (actor, company, before, after, the admin's reason) and one row in
+the company's own `audit_log`. All registry entries are `agent: false`.
+
+**Capabilities.** AP.1's table gains `modules` and `provision` (owner admins), pinned in
+`src/lib/admin/roles.ts`. Support: extend trials, labels, notes. Billing: plans, discounts, credit
+notes, payments to review, extend. Owner: everything, with suspend, ban, modules and provisioning.
+
+**"Metalira support" in the company's log.** A BEFORE INSERT trigger on `audit_log`
+(`audit_log_support_actor`, after `audit_log_set_channel`) sets `actor_id` null and `channel`
+`metalira_support` (a new value of the channel check) for every row written inside a portal action (the
+transaction-local `metalira.platform_support`, set only by the portal's definers) by an admin at aal2.
+The row triggers' own rows (organisations, company_subscriptions, closures, invites, credit notes) are
+caught too, so no admin's id reaches the customer. Named rows are `metalira_support.<action>` with the
+reason "Metalira support"; the admin's free-text reason stays in the platform log.
+
+**Tables** (schema `private`, no grants, `subject_organisation_id` and no `organisation_id`, so 9.2's
+deletion leaves them; 9.2's bypass on every DELETE trigger; no-truncate guards; `MLPAE` history):
+`platform_company_holds` (suspend or ban, one open a company, lifted once), `platform_company_labels`
+(removed once), insert-only `platform_company_notes`, `platform_company_provisions`,
+`platform_owner_invite_issues` and `platform_payment_reviews`.
+
+**Provisioning** (`platform_admin_provision_company`, `/admin/customers/new`). Name, business type,
+owner's name and email, trial days (1 to 90, 30 by default) or a plan for the trial's end (as an owner's
+own choice; 9.4's job prices and invoices it), the modules it starts with (none locked; Lira always starts
+off), test-account label. The company is made with no owner (`created_by` null) and an owner invite
+(`membership_invites.provisioned`, `created_by` null, role owner). The token is made and hashed on the
+server; `platform_owner_invite_issue` (secret key only, once an invite) sets the hash and its 7 days.
+The email is the customer app's own team invite, from "Metalira", as Owner; the invitee uses the usual
+`/join/<token>` page (sign in, or confirm by email link and choose their own password; nobody else sets
+it). `accept_membership_invite` accepts a provisioned invite while the company has no owner and isn't
+banned. Resend (owner admins) stops the old link; 5 links a company a day (`MLPAT`). 20 companies an
+admin a day (`MLPAL`). A worker app login can't own one (`MLPA2`).
+
+**Subscription.** Trial extension (`platform_admin_extend_trial`): 1 to 90 days an action, before the
+first paid period only, never past 365 days from the trial's start (`MLPAK`); a trial that ran out runs
+again (status refreshed); the owner's own one-time extension is left for them. Next plan
+(`platform_admin_set_plan`): 9.4's `choose_subscription_plan` rules (`MLSUA`, `MLSU4`) on the chosen
+plan, applied by 9.4's job from the next invoice; posted invoices never change. Discount
+(`platform_admin_set_discount`): 9.4's `set_subscription_discount`, basis points typed as a percentage
+read as text (`percentToBps`, never a float), with a reason. Credit note (`platform_admin_credit_invoice`):
+9.4's `issue_subscription_credit_note` on one whole invoice of the company, issued by "Metalira support",
+VAT reversed, refund owed when it was paid (made by hand). This replaces "SQL editor only".
+Payments to review (`platform_admin_payments_to_review`, `platform_admin_review_payment`, `/admin/payments`
+and the customer page): marked as reviewed with a note; 9.4's view `subscription_payments_to_review`
+leaves reviewed ones out; money never moves.
+
+**Modules** (`platform_admin_set_module`). Shifts, People, Payroll, Lira, Projects, Revenue, Costs and
+Stores. Adding switches the module on and unlocks it; removing switches it off and adds it to
+`organisations.modules_locked`. `set_company_modules`, `set_company_lira` and the setup's business-type
+reset refuse or keep off a locked module (`MLMO5`); Settings > Company > Modules shows "Turned off by
+Metalira support". Shifts and Payroll need People (`MLPAM`); Shifts can't go while shifts are on the
+roster ahead (`MLMO3`). New switches `projects_enabled`, `revenue_enabled`, `costs_enabled`,
+`stores_enabled` (on for every company): off hides the area for everyone in the company in the database
+(`member_area_hidden`, `hidden_area_org_ids`, `assert_area_visible`, `assert_any_area_visible` and the
+write guard `area_write_guard`, restated) and in the app (the session folds them into each member's
+areas, so the menu, the page gate, `mutate()` and Lira's tools follow).
+
+**Suspend** (`platform_admin_suspend`). 9.4's read-only guard (`subscription_write_guard`, MLSU1) and
+Lira's guard pause the same writes with their own sentence ("Paused by Metalira support"); sign-in,
+clock-in, approvals and exports go on; the server's paused checks and the sidebar's plan card read it
+(`my_company_hold`, `company_hold_of`). One owner admin; lifted by one.
+
+**Ban** (`platform_admin_ban`). With one active admin it applies at once; otherwise a request (AP.1's
+`platform_admin_requests`, kind `ban`, the company and the reason) waits up to 7 days for a second,
+different admin, who must be outside the company (`MLPAC`), listed on Admins and the customer page
+(`platform_admin_ban_requests_list`; AP.1's list leaves bans out). Applying: a suspension is replaced;
+`private.session_trusted` is false for any login with a membership in a banned company
+(`private.login_banned`), so every policy and function refuses it at once, managers, worker app and
+admin portal alike; every member's sessions are deleted; the manager sign-in, the email-link finish, the
+worker PIN sign-in and the worker invite refuse with one line (`ACCOUNT_CLOSED`); a closure opens
+(reason `banned`, no person as closer, 9.2's 3-month deletion clock; its own owner emails marked sent,
+the ban's notice replaces them) unless one is open; the subscription is cancelled while it is closed.
+Lifting (`platform_admin_lift_hold`, one owner admin) reopens the ban's own closure (no person named).
+
+**Labels and notes.** Pilot, test, VIP, at risk and up to 10 custom labels (`platform_admin_add_label`,
+`platform_admin_remove_label`); notes insert-only (`platform_admin_add_note`). Support and owner admins.
+The "test" label leaves a company out of AP.2's figures: `platform_admin_companies()` (overview counts,
+sign-ups, MRR), `platform_admin_money()` (collected) and the at-risk list; the customer list
+(`platform_admin_companies_all()`, filter "Test accounts", labels and hold per row through
+`platform_admin_company_flags`) and the customer page still show it. The overview counts suspended and
+banned companies.
+
+**Emails.** The owner invite (above) and a notice to every owner when a company is suspended, banned or
+either is lifted (`src/server/email/templates/company-hold.tsx`): what happened, never why or who.
+
+**Claude defaults under the owner's delegation, 13 Dec 2026** (for the owner to confirm or change):
+1. Lira: adding it unlocks it and the company's owner turns it on (Lira stays off by default, since it
+   sends names to the AI service); removing it switches it off and locks it. Every other module is on at
+   once when added (owner decision 1).
+2. A provisioned company has no owner until the invite is accepted; the invite is the customer app's own
+   (7 days, the usual join page), from "Metalira"; resend stops the old link, 5 a company a day.
+3. An address that already owns a company may be invited to own another (owners of several companies
+   already exist); a worker app login can't.
+4. A new company's modules are its starting switches, none locked; Lira always starts off.
+5. At most 20 companies an admin in 24 hours.
+6. Free days are for the trial only (before the first paid period), 1 to 90 an action, at most 365 days
+   from the trial's start; a paying company gets a credit note or a discount instead.
+7. A plan change sets the next plan (applied by 9.4's job), never a running period or a posted invoice.
+8. Labels and notes are Metalira's own records: in the platform log, never in the company's audit log
+   (labels like "at risk" and note text would reach the customer).
+9. The company's audit rows carry the action and the switches or statuses; the admin's free-text reason
+   stays in the platform log; the reason column reads "Metalira support".
+10. A login that belongs to a banned company is blocked everywhere, its other companies and the admin
+    portal included, until the ban is lifted (simplest rule with no gap; the own-company refusal keeps an
+    admin from banning their own company).
+11. A ban's closure has no named closer and its 9.2 owner emails are replaced by the ban notice;
+    lifting the ban reopens only the closure the ban opened.
+12. Lifting a ban or a suspension needs one owner admin, no second admin.
+13. A ban is confirmed by any other active admin (any role, as AP.1's requests), who must be outside the
+    company.
+14. Modules, plan and trial actions are refused on a banned company until the ban is lifted; labels and
+    notes are not.
+15. The four new switches are set from the portal only (no owner switch yet); every existing company
+    keeps them on.
+16. Owner notices name no reason and no admin.
+
+**Tests.** `tests/rls/admin-customer-actions.test.ts` (capabilities, Lira, MLPAC, reasons; provisioning
+with the secret-key issue, the join path's accept as owner, the cap; modules locked for the owner, Lira,
+the area switches in the database; suspend with MLSU1's sentence; ban through a second admin, sessions
+ended, a new session and a worker login refused everywhere, the closure and its lifting, the solo path;
+trial bounds, plan, discount, credit note to the kobo with the ledger, payment review; labels, notes, the
+test label out of revenue; both logs and no admin id in the company's), `tests/unit/admin/customer-actions.test.tsx`
+(capabilities, area folding, `percentToBps`, the forms' rules, log labels, refusals, the owners' notice),
+`tests/e2e/admin-customer-actions.spec.ts` (set up a company, label, note, suspend and lift; 390px).
+Updated: AP.2's pinned customer page keys and status filter, `role-reads` allow-list, the registry and
+the area-free admin actions.
