@@ -97,6 +97,7 @@ Hand-drawn black-ink people: loose single-weight outlines, flat black fills for 
 | no-invoices | Empty Invoices; also Unbilled work when nothing is waiting to be billed (the `unbilled-clear` slot, 6.1: this scene fits) | 6 | 160 |
 | all-collected | Collections, nothing outstanding | 6 | 160 |
 | no-projects | Empty Projects | 8 | 160 |
+| not-found | Page not found (404): a security guard holding a folded map upside down (its pin points up), a question mark in a speech bubble (the accent). A whole screen of its own, so the onboarding size | 404 | 240 |
 | hero-crew | Landing hero: guard, cleaner, supervisor, rider (480 × 320) | Landing | 320 |
 | role-owner | Landing, for owners: manager and a rising chart | Landing | 160 |
 | role-hr | Landing, for HR: profile cards | Landing | 160 |
@@ -106,4 +107,4 @@ Hand-drawn black-ink people: loose single-weight outlines, flat black fills for 
 | role-freelancer | Landing, for freelancers and sole proprietors: a freelancer holding up an invoice, a naira sign in a speech bubble (the accent) | Landing (3.0) | 160 |
 | lira-chat | Landing, "Meet Lira" (coming soon): manager on a phone, her message and a reply card with a confirm button (the accent). Far below the hero, so never on screen with it | Landing | 160 |
 
-Still to draw when their phase needs them: an error page scene and search with no results. Add the slot here first.
+Still to draw when its phase needs it: search with no results. Add the slot here first. The "Something went wrong" page (`global-error.tsx`) stays without a scene: it replaces the root layout when something has failed, so it keeps to the logo and one sentence.

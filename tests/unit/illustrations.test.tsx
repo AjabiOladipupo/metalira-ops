@@ -37,6 +37,7 @@ describe("illustrations", () => {
         "no-invoices",
         "all-collected",
         "no-projects",
+        "not-found",
         "hero-crew",
         "role-owner",
         "role-hr",
