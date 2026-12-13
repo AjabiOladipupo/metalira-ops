@@ -151,7 +151,7 @@ test("an off-cycle final pay goes from the worker picker to Finance's approval",
     const box = boxes.nth(i);
     if (await box.isEnabled()) await box.check();
   }
-  await ack.getByRole("button", { name: "Acknowledge ticked" }).click();
+  await ack.getByRole("button", { name: /^Acknowledge selected/ }).click();
   await expect(ack.getByRole("status")).toContainText("acknowledged");
 
   await goToStep(page, /Submit$/, "submit");
