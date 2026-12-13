@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createElement } from "react";
 import { z } from "zod";
 
+import { CLOSURE_REASONS } from "@/lib/closure-reasons";
 import { ACCOUNT_CLOSERS } from "@/lib/data-export";
 import { formatDate } from "@/lib/dates";
 import { emailAppUrl } from "@/server/email/config";
@@ -69,6 +70,8 @@ export const closeCompanyInput = z.object({
     .string()
     .trim()
     .refine((v) => v.toUpperCase() === CLOSE_WORD, `Type ${CLOSE_WORD} to confirm`),
+  // Slice AP.2: why the account is closed, counted on the admin portal as a customer lost.
+  reason: z.enum(CLOSURE_REASONS, "Choose a reason"),
 });
 
 export const reopenCompanyInput = z.object({});
@@ -82,6 +85,11 @@ function closureRefusal(code: string | undefined, message: string | undefined): 
       password: "Enter your password",
     });
   }
+  if (code === "MLCLB") {
+    return new MutationError("invalid", "Choose a reason from the list.", {
+      reason: "Choose a reason",
+    });
+  }
   if (code === "MLCL3" || code === "MLCL4" || code === "MLCL5" || code === "MLCLA") {
     return new MutationError("invalid", message ?? "That can't be done now.");
   }
@@ -90,14 +98,15 @@ function closureRefusal(code: string | undefined, message: string | undefined): 
 
 export const closeCompanySpec: MutationSpec<
   typeof closeCompanyInput,
-  { closureId: string; closedOn: string; deletionDueOn: string }
+  { closureId: string; closedOn: string; deletionDueOn: string; reason: string }
 > = {
   schema: closeCompanyInput,
   roles: ACCOUNT_CLOSERS,
   area: "settings",
-  run: async ({ supabase, organisationId }) => {
+  run: async ({ supabase, organisationId, data: input }) => {
     const { data, error } = await supabase.rpc("close_company", {
       p_organisation_id: organisationId,
+      p_reason: input.reason,
     });
     const row = data?.[0];
     if (error || !row) throw closureRefusal(error?.code, error?.message);
@@ -105,13 +114,18 @@ export const closeCompanySpec: MutationSpec<
       closureId: row.closure_id,
       closedOn: row.closed_on,
       deletionDueOn: row.deletion_due_on,
+      reason: input.reason,
     };
   },
   event: ({ result }) => ({
     action: "company.account_closed",
     entity: "company_closures",
     entityId: result.closureId,
-    after: { closed_on: result.closedOn, deletion_due_on: result.deletionDueOn },
+    after: {
+      closed_on: result.closedOn,
+      deletion_due_on: result.deletionDueOn,
+      reason: result.reason,
+    },
   }),
 };
 

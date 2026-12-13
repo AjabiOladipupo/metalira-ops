@@ -168,13 +168,13 @@ Definers in `private`, invoker wrappers in `public` (the app calls the wrappers)
 | `MLPAF` | That invite can no longer be used (unknown, used, cancelled, expired, wrong login, not at aal2). |
 | `MLPAG` | An invite was sent 5 times. |
 | `MLPAH` | An owner added 10 admins in the last 24 hours (review L6). |
+| `MLPAI` | No such company (AP.2, the customer page). |
 
 ## Adding the first admin
 
 The first owner admin is added once, in the production SQL editor, by the main session, after this
-migration is in production, after the owner has switched on the MFA verification attempt hook (see
-"For the owner") and the owner has signed in to the app at least once with the login's
-password. It is refused for every API role, for any signed-in caller and once any admin exists:
+migration is in production and the owner has signed in to the app at least once with the login's
+password (the MFA verification attempt hook is not a prerequisite: see "For the owner"). It is refused for every API role, for any signed-in caller and once any admin exists:
 
 ```sql
 select private.bootstrap_platform_admin('<the owner''s login email>');
@@ -192,12 +192,14 @@ login's password and sets up an authenticator app. Everyone after is added from 
 | `/admin/mfa/verify` | A code from the authenticator app. "Use another login" signs out. |
 | `/admin/join/<token>` | The emailed link (a route, review M1): puts the token in an httpOnly cookie on `/admin` (30 minutes) and sends the browser to `/admin/join`, so the token leaves the address bar at once. |
 | `/admin/join` | The invite: sign in (address with a login) or choose a name and password (none), then the code step accepts the invite. |
-| `/admin` | Overview (a placeholder until AP.2). |
+| `/admin` | Overview (AP.2): status tiles, at-risk list, sign-ups and customers lost, Lira questions, revenue for owner and billing admins. |
+| `/admin/customers` | Customer list (AP.2): search, filters, health, at risk, 50 a page. |
+| `/admin/customers/<id>` | One customer (AP.2): company details, owner contact, subscription, counts. |
 | `/admin/admins` | The team, waiting requests (Confirm, Withdraw or Decline), invites (Resend, Cancel), Invite an admin. Owner admins change the team; others read it. |
 | `/admin/activity` | The platform log, newest first, 50 a page (Older, Newest). |
 
 The portal has its own shell (sidebar at 1440px, a wrapped menu at 390px) per `docs/DESIGN_SYSTEM.md`;
-Customers shows greyed until AP.2. Every portal page is `noindex`, outside the sitemap and disallowed
+Customers is live from AP.2. Every portal page is `noindex`, outside the sitemap and disallowed
 in `robots.txt`; 9.0's security headers and CSP cover it (they apply to every route). The proxy
 refreshes the session on `/admin` and leaves the decisions to the portal's layout.
 
@@ -224,7 +226,7 @@ refreshes the session on `/admin` and leaves the decisions to the portal's layou
 
 Everything above.
 
-### AP.2 Overview and customers (read only)
+### AP.2 Overview and customers (read only, built: see "What AP.2 built")
 
 - Overview: companies by status (trial, trial ending in 7 days, paying, past due, grace, read-only,
   suspended, banned, closing), sign-ups by week and month, Lira use by month (questions, counts only).
@@ -349,10 +351,152 @@ No High or Medium. Four Lows, fixed in the same migration and tested:
 ## For the owner
 
 - Confirm TOTP is on in production (Authentication > Multi-factor).
-- Once the migration is in production, and **before** the first admin is added, switch on the MFA
-  verification attempt hook (Authentication > Hooks > MFA verification attempt, type Postgres,
-  schema `private`, function `hook_mfa_verification_attempt`; review M2).
+- When the project is on Supabase's Team plan or higher, switch on the MFA verification attempt hook
+  (Authentication > Hooks > MFA verification attempt, type Postgres, schema `private`, function
+  `hook_mfa_verification_attempt`; review M2). The hook needs the Team or Enterprise plan;
+  production is on Free (Pro planned at launch), so it can't be switched on now. Until then the
+  portal's own code-step counter (5 wrong codes in 15 minutes) is the cap, and codes sent straight
+  to the Auth API rely on Supabase's per-IP limits: an accepted residual risk (Claude default under
+  the owner's delegation, 13 Dec 2026). It is not needed before the first admin is added.
 - Then the main session adds the first owner admin with the statement above.
 - Transfer the pilot company's ownership to another email; the own-company refusal applies until then
   and after.
 - Optional: Supabase's session inactivity timeout (Authentication > Sessions) for every login.
+
+## What AP.2 built
+
+Slice AP.2 (branch `slice/ap-2-overview`, migration `20261213110000_admin_overview.sql`): the overview,
+the customer list and the customer page, read only. Every read is a private definer behind a public
+invoker wrapper, starts with `private.platform_admin_assert` (Lira refused, `MLPA0`; an admin at aal2
+now, `MLPA1`) and returns company-level fields and counts only. No worker names, pay, bank details, ID
+numbers, locations or selfies, and no client names (client invoices are counts by state); the
+customer owner's name and email are shown for contact.
+
+**Database.**
+- `platform_admin_overview()` (jsonb): companies by subscription status (trial, trial ending in 7
+  days, paying, payment due today, grace, read-only, closing; suspended and banned come with AP.3),
+  sign-ups by month (12) and week (12), customers lost by month with reason counts, Lira questions by
+  month by who asked (managers, supervisors, workers), and `revenue` (null unless the caller has the
+  `billing` capability: owner and billing admins).
+- Revenue (`private.platform_admin_revenue`, `private.platform_admin_money`): from Metalira's own
+  sales ledger, so a company's later deletion (9.2) never changes it. Collected = each live payment
+  (net and VAT as invoiced) less each credit note on an invoice that was paid (a refund), in the
+  payment's or the credit note's Lagos month; VAT apart; Lira packs apart (by the invoice's kind,
+  which the ledger now keeps: `metalira_sales_ledger.invoice_kind`, filled by a BEFORE INSERT
+  trigger). Sandbox payments (no real money) are left out and counted apart. Monthly recurring
+  revenue: each live subscription invoice, not credited, whose period holds the day, monthly before
+  VAT, annual as net ÷ 12 **rounded half up per invoice before summing** (`(net + 6) / 12`, integer
+  kobo), one invoice a company (the latest period start); the current figure only for companies whose
+  subscription runs now (paying, payment due or grace, not closing); earlier months on their last day,
+  from invoices that were paid; by plan (review M1, L1 below). Amounts reach the
+  app as strings and become `bigint` there; `formatNaira()` only in the page.
+- `platform_admin_customers(search, status, plan, business type, limit 1 to 500, after name, after
+  id)`: one row a company in name order (keyset paging) with the raw counts behind the health score:
+  owners, managers (logins that aren't worker or client approver logins), managers signed in within
+  7 and 30 days (auth's last sign-in), active workers, clock-ins in the last 7 days and the 28 before,
+  manager actions (the company's audit rows by a manager) in the same windows, client invoices posted
+  and payroll runs started in 30 days, last sign-in and clock-in, and whether the admin belongs to it.
+- `platform_admin_customer(id)` (jsonb, volatile): name, business type, industry, state, created, set
+  up, module switches (Shifts, People, Payroll, Lira), subscription (plan, cycle, status, trial and
+  period dates, the plan chosen next, discount for billing admins), the owners' names and emails,
+  counts (workers active and ended, managers, sign-ins, sites, clock-ins, last activity), payroll
+  runs by status, client invoices by state, the last 24 subscription invoices and credit notes
+  (numbers, dates, paid or credited; amounts only for owner and billing admins), the closure, and
+  Lira questions this month. Refused on a company the admin belongs to (`MLPAC`) and for an unknown
+  id (`MLPAI`). Each view writes `customer.viewed` to the platform log with the company.
+- **Customers lost (update 1).** `company_closures.reason` (a code from a list, no free text; null on
+  earlier closures, shown "Not given"), chosen on Settings > Data and export when an owner closes the
+  account (`close_company(p_organisation_id, p_reason)`, refusal `MLCLB`; the screen requires it). The
+  closure guard keeps the reason as chosen. `private.company_departures` is Metalira's own copy of each
+  closure (company id, dates, reason, reopened), written by a trigger and backfilled, with no
+  `organisation_id` column so 9.2's deletion leaves it; its guard allows only the reopening, once
+  (`MLCL6`), with 9.2's bypass. Lost = closed and not reopened, by the closing month. There is no
+  separate cancellation flow: a subscription is `cancelled` only by a closure (9.4).
+- Test accounts: every AP.2 read goes through `private.platform_admin_companies()`, the hook AP.3's
+  "test" label will filter; until then every company counts.
+- Grants: definers revoked from public and anon; the helpers (`platform_admin_revenue`,
+  `platform_admin_money`, `platform_admin_companies`, `platform_admin_kobo`,
+  `platform_admin_monthly_kobo`) from signed-in users too.
+
+**Health score and at risk** (`src/lib/admin/health.ts`, from the raw counts; unit tested). Score 0
+to 100 over the parts that apply: sign-ins 30 (share of managers signed in within 30 days), manager
+activity 25 and clock-ins 25 (last 7 days against the weekly average of the 28 before), work done 10
+(an invoice posted or a payroll run started in 30 days), subscription 10 (trial or paying 10, due 5,
+grace 2, read-only or closing 0). Bands: 70 healthy, 40 watch, below 40 at risk. At risk: manager
+actions or clock-ins in 7 days under half their weekly average (bases 8 and 20 in the 28 days), no
+manager signed in or acted this week after 2 or more signed in within 30 days, payment due or in grace, read-only, or a trial
+ending within 3 days with no plan chosen; a closing company is never "at risk" (it is lost).
+
+**Screens.** `/admin` (status tiles linking to the filtered list, the 20 lowest-scoring at-risk
+companies, sign-ups and lost by month with reasons and simple bars, sign-ups by week, Lira questions,
+and for owner and billing admins the Revenue section: collected to date and this month with VAT apart,
+MRR with its company count, Lira packs, MRR by plan, a 12-month table; "₦0 until subscription payments
+start" while there are none). `/admin/customers` (name search, status, plan and business type
+filters, "at risk only", health badge as a word and a dot, 50 a page). `/admin/customers/<id>`. Tables
+and bars only (the app draws trends as tables, slice 7.5); 390px and 1440px.
+
+**Claude defaults under the owner's delegation, 13 Dec 2026** (for the owner to confirm or change):
+1. Only live payments count as revenue; sandbox payments are shown apart as "no real money".
+2. MRR's annual twelfth is rounded half up per invoice before summing.
+3. MRR counts paying, payment-due and grace companies (their subscription still runs), not
+   read-only or closing ones; extra-worker invoices of annual plans are not recurring revenue.
+4. Collected is net of refunds only (a credit note on an unpaid invoice never reached the bank).
+5. Sign-ins aren't kept as history (auth keeps each login's last one), so "sign-ins dropped" uses
+   manager actions in the company's audit log against its own recent weeks, plus "no manager
+   sign-in this week".
+6. The health score's weights, bands and drop bases above.
+7. The customer page is refused on the admin's own company too (reads, not only changes), for
+   consistency with `MLPAC`; the list still shows it, marked "your company".
+8. Customer page views are logged in the platform log only; the company's own `audit_log` gets
+   rows only for changes (AP.3, AP.5). List and overview loads are not logged.
+9. Subscription invoice amounts and the discount on the customer page only for owner and billing
+   admins, as the revenue.
+10. Client company names are left out of the customer page (counts by state only).
+11. The closure reasons list (7 codes, no free text) and "Not given" for earlier closures.
+12. Lost customers are counted from Metalira's own copy of each closure, so they survive the
+    company's deletion; sign-ups come from the companies that still exist.
+
+**Tests.** `tests/rls/platform-admin-overview.test.ts` (customers, aal1 and Lira refused; grants;
+read-only and support get no revenue, billing and owner do; revenue equal to
+`fixtures/admin/revenue.json` to the kobo; the twelfth's rounding; list and page keys pinned, no
+personal data; own company `MLPAC`, unknown `MLPAI`; the view logged; a closure counted with its
+reason and taken out when reopened; reasons checked); `tests/unit/admin/health.test.ts` (score,
+bands, flags and their edges, the fixture's sums, formatting); `tests/e2e/admin-overview.spec.ts`
+(an owner admin with TOTP sees the overview, finds a customer and opens its page; a read-only admin
+sees no revenue at 390px).
+
+## Review fixes (AP.2)
+
+Review of PR #217: one Medium, no High. Fixed in the same migration (not yet in production), with tests.
+
+- **M1, past months' MRR counted unpaid invoices.** `private.platform_admin_mrr_rows(day, current)`:
+  for an earlier month's last day an invoice counts only when a live payment exists for it (and it
+  isn't credited); the current month keeps the running-subscription rule. The fixture
+  (`fixtures/admin/revenue.json`) adds a paid invoice three months back (counted) and an unpaid one
+  for another company the same month (left out); the RLS test asserts that month's history.
+- **L1, overlapping invoices.** One invoice a company, the latest period start (`distinct on`), and
+  `mrr.companies` is `count(distinct organisation_id)`. The fixture adds an earlier overlapping
+  invoice to a running company and to the paid company three months back; neither counts.
+- **L2, ledger rows from before AP.2** keep `invoice_kind` null. The 9.4 ledger guard
+  (`subscription_kept_as_written`, ENABLE ALWAYS) has no bypass for an update and this migration
+  doesn't open one, so there is no backfill: the revenue reads fall back to the invoice's own kind
+  while the company's data exists. Every such row is a sandbox row today, so no live figure depends
+  on it; once a company with such rows is deleted, its old pack income would count as subscriptions.
+- **L3, payments waiting for review.** The overview counts live rows of
+  `private.subscription_payments_to_review` for every admin ("Payments to review" tile); the revenue
+  adds their count and amount next to Collected ("Waiting for review", owner and billing admins).
+  They are not in Collected.
+- **L4, the overview no longer loads every company.** `platform_admin_customers(..., p_at_risk)` and
+  `private.platform_admin_at_risk(...)`, the SQL twin of `customerHealth().atRisk`, return only the
+  companies at risk (at most 500 on the overview; the list's "At risk only" filter pages as usual). A
+  test compares the SQL and the TypeScript over 1,500 generated cases (it found a null-status case
+  returning null, fixed with `coalesce`).
+- **L5, "no sign-in".** `managers_active_7`: managers who signed in or acted (an audit row) in the
+  last 7 days, since a refreshed session keeps working without a new sign-in. The flag (now "No
+  manager active this week") needs 2 or more managers signed in within 30 days and none active in 7.
+- **L6.** A comment on `company_departures_guard`'s bypass (the table has no `organisation_id`, so
+  9.2's deletion never reaches it; the bypass is there because the test requires it on every DELETE
+  trigger). `company_closures_departure` and `metalira_sales_ledger_kind` are ENABLE ALWAYS.
+- **CI build.** The portal menu reads the path (`usePathname`), which `/admin/customers/[id]` doesn't
+  know while prerendering: the menu now sits behind its own Suspense boundary in the portal layout,
+  as the customer app's nav does. `next build --webpack` passes for every `/admin` route.
