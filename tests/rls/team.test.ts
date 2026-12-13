@@ -665,3 +665,75 @@ async function sha256(value: string): Promise<string> {
   const { createHash } = await import("node:crypto");
   return createHash("sha256").update(value).digest("hex");
 }
+
+describe("remove_member when the manager was a line manager on onboarding invites", () => {
+  it("clears the line manager on open and approved invites and keeps every other rule", async () => {
+    const lm = await createTestUser("t-invite-lm");
+    await join(owner, lm, "line_manager");
+    const lmId = await membershipId(lm.id, owner.orgId);
+
+    const db = await pgClient();
+    let openId = "";
+    let approvedId = "";
+    try {
+      const insert = (tag: string) =>
+        db.query<{ id: string }>(
+          `insert into public.onboarding_invites
+             (organisation_id, email, role, on_payroll, line_manager_membership_id, token_hash, created_by)
+           values ($1, $2, 'guard', true, $3, encode(sha256(convert_to($2, 'UTF8')), 'hex'), $4)
+           returning id`,
+          [owner.orgId, `${tag}-${lmId.slice(0, 8)}@example.com`, lmId, owner.id],
+        );
+      openId = (await insert("open")).rows[0]!.id;
+      approvedId = (await insert("approved")).rows[0]!.id;
+      await db.query(
+        `update public.onboarding_invites set status = 'submitted', submitted_at = now() where id = $1`,
+        [approvedId],
+      );
+      await db.query(
+        `update public.onboarding_invites set status = 'approved', decided_at = now() where id = $1`,
+        [approvedId],
+      );
+
+      // The line manager can't be cleared by hand while the membership stands.
+      await expect(
+        db.query(
+          `update public.onboarding_invites set line_manager_membership_id = null where id = $1`,
+          [openId],
+        ),
+      ).rejects.toMatchObject({ code: "MLSO8" });
+    } finally {
+      await db.end();
+    }
+
+    const remove = await owner.client.rpc("remove_member", {
+      p_organisation_id: owner.orgId,
+      p_membership_id: lmId,
+    });
+    expect(remove.error).toBeNull();
+    expect(await roleOf(lm.id, owner.orgId)).toBeNull();
+
+    const { data: invites } = await admin
+      .from("onboarding_invites")
+      .select("id, status, role, line_manager_membership_id")
+      .in("id", [openId, approvedId]);
+    expect(invites).toHaveLength(2);
+    for (const invite of invites!) {
+      expect(invite.line_manager_membership_id).toBeNull();
+      expect(invite.role).toBe("guard");
+    }
+    expect(invites!.find((i) => i.id === approvedId)?.status).toBe("approved");
+
+    // The approved invite is still closed to every other change.
+    const db2 = await pgClient();
+    try {
+      await expect(
+        db2.query(`update public.onboarding_invites set status = 'cancelled' where id = $1`, [
+          approvedId,
+        ]),
+      ).rejects.toMatchObject({ code: "MLSO8" });
+    } finally {
+      await db2.end();
+    }
+  });
+});
