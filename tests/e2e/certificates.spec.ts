@@ -242,7 +242,8 @@ test.describe("certificates and licences", () => {
     );
 
     await page.goto(`/app/roster?site=${apapa}&week=${mondayOf(shiftDay)}`);
-    const warning = page.getByTestId("certificate-warning");
+    // The week grid (1440px) and the day view (390px) both render; count the one on screen.
+    const warning = page.getByTestId("certificate-warning").filter({ visible: true });
     await expect(warning).toHaveCount(1, NAV);
     await expect(warning).toHaveText("No Guard licence on file");
     await expectNoHorizontalScroll(page);
