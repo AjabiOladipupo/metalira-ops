@@ -859,8 +859,10 @@ Security review of PR #219: no High, one Medium, seven Lows. Each fix is in the 
   `self_onboarding` is paused (MLFK1). Opening and cancelling still go.
 - **L3.** The maintenance test scope needs `METALIRA_MAINTENANCE_TEST=1`, `CI=true` and no `VERCEL`, and logs
   once when it is on (`maintenanceTestScope`). The e2e maintenance check runs on CI only.
-- **L4.** The export refuses a request whose `Sec-Fetch-Site` is present and not `same-origin` (403,
-  `exportFetchAllowed`), so another site can't start one in an admin's browser.
+- **L4.** The export refuses a request whose `Sec-Fetch-Site` is `cross-site` or `same-site` (403,
+  `exportFetchAllowed`), so another site can't start one in an admin's browser; `same-origin` (a link on the
+  portal) and `none` (a download the browser starts itself) go on. The stream reads with the admin's client made
+  while the request is in scope (reading cookies after the route returned cancelled the download in CI).
 - **L5.** The feature form names its scope: `company` needs the company's id; `all` (every company) carries none and
   comes only from the System page's form.
 - **L6.** While maintenance is on, anything but a GET or HEAD under the covered paths (a Server Function's POST

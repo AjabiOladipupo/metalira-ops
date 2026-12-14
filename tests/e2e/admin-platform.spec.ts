@@ -198,7 +198,21 @@ test("announcements, the maintenance page and the customer export", async ({
   await row.getByRole("button", { name: "Withdraw" }).click();
   await expect(row).toContainText("Withdrawn", { timeout: 15_000 });
 
-  // The customer list as CSV, with the search filter.
+  // The customer list as CSV, with the search filter: first the route itself (status, type and
+  // body, as a same-origin request), then the browser's download from the button.
+  const exportUrl = `/admin/customers/export?q=${encodeURIComponent(companyName)}`;
+  const response = await page.request.get(exportUrl, {
+    headers: { "Sec-Fetch-Site": "same-origin" },
+  });
+  expect(response.status()).toBe(200);
+  expect(response.headers()["content-type"]).toContain("text/csv");
+  expect(response.headers()["content-disposition"]).toContain("attachment");
+  expect(await response.text()).toContain(companyName);
+  const crossSite = await page.request.get(exportUrl, {
+    headers: { "Sec-Fetch-Site": "cross-site" },
+  });
+  expect(crossSite.status()).toBe(403);
+
   await page.goto(`/admin/customers?q=${encodeURIComponent(companyName)}`);
   const [download] = await Promise.all([
     page.waitForEvent("download"),

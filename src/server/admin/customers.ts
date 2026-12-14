@@ -220,9 +220,11 @@ export function toCustomerRow(r: RpcRow): CustomerRow {
 export const CUSTOMER_PAGE = 50;
 
 /** Slice AP.3: each row's labels and hold, in one read for the page. */
-async function withFlags(rows: CustomerRow[]): Promise<CustomerRow[]> {
+type ServerSupabase = Awaited<ReturnType<typeof createServerSupabase>>;
+
+async function withFlags(rows: CustomerRow[], client?: ServerSupabase): Promise<CustomerRow[]> {
   if (rows.length === 0) return rows;
-  const supabase = await createServerSupabase();
+  const supabase = client ?? (await createServerSupabase());
   const { data, error } = await supabase.rpc("platform_admin_company_flags", {
     p_ids: rows.map((r) => r.id),
   });
@@ -241,8 +243,9 @@ async function fetchCustomers(
   filters: Omit<CustomerFilters, "risk">,
   limit: number,
   atRisk = false,
+  client?: ServerSupabase,
 ): Promise<RpcRow[]> {
-  const supabase = await createServerSupabase();
+  const supabase = client ?? (await createServerSupabase());
   const { data, error } = await supabase.rpc("platform_admin_customers", {
     p_search: filters.q || undefined,
     p_status: filters.status,
@@ -462,6 +465,11 @@ export const CUSTOMER_EXPORT_MAX = 20_000;
  */
 export async function* customerExportPages(
   filters: CustomerFilters,
+  /**
+   * The admin's client, made while the request is in scope: the export streams after the route
+   * returns, when the request's cookies can no longer be read (the CI failure of 25e53f8).
+   */
+  client?: ServerSupabase,
 ): AsyncGenerator<CustomerRow[]> {
   const base = { q: filters.q, status: filters.status, plan: filters.plan, type: filters.type };
   let after: { after: string; afterId: string } | undefined;
@@ -471,12 +479,13 @@ export async function* customerExportPages(
       { ...base, after: after?.after, afterId: after?.afterId },
       500,
       Boolean(filters.risk),
+      client,
     );
     if (batch.length === 0) return;
     read += batch.length;
     let rows = batch.map(toCustomerRow);
     if (filters.risk) rows = rows.filter((r) => r.health.atRisk);
-    yield await withFlags(rows);
+    yield await withFlags(rows, client);
     const last = batch.at(-1);
     if (batch.length < 500 || !last) return;
     after = { after: last.name, afterId: last.organisation_id };

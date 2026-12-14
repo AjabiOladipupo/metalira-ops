@@ -191,8 +191,9 @@ describe("customer list CSV", () => {
 
   it("is refused from another site (review L4)", () => {
     expect(exportFetchAllowed("same-origin")).toBe(true);
+    expect(exportFetchAllowed("none")).toBe(true);
     expect(exportFetchAllowed(null)).toBe(true);
-    for (const site of ["cross-site", "same-site", "none"]) {
+    for (const site of ["cross-site", "same-site"]) {
       expect(exportFetchAllowed(site), site).toBe(false);
     }
     const route = readFileSync(
@@ -200,6 +201,8 @@ describe("customer list CSV", () => {
       "utf8",
     );
     expect(route).toContain('exportFetchAllowed(request.headers.get("sec-fetch-site"))');
+    // The stream reads with the client made in the request's scope (no cookies() after return).
+    expect(route).toContain("customerExportPages(filters, supabase)");
   });
 
   it("starts with a byte order mark and the header; is named by day", () => {

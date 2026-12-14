@@ -63,7 +63,7 @@ export async function GET(request: Request): Promise<Response> {
   }
 
   const encoder = new TextEncoder();
-  const pages = customerExportPages(filters);
+  const pages = customerExportPages(filters, supabase);
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
       controller.enqueue(encoder.encode(customerCsvStart()));
