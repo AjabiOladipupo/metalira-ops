@@ -38,6 +38,15 @@ export const ADMIN_REFUSALS: Record<string, string> = {
     "No owner invite to send: the company has an owner, is banned, or the invite went 5 times today.",
   MLPAV: "A discount is 0% to 100%, and different from the one now.",
   MLPAW: "This company was suspended or lifted 6 times in 24 hours. Try again tomorrow.",
+  // Slice AP.4: platform tools (the MLPA* range ends at MLPAZ; MLPX* follows).
+  MLPAX:
+    "Check the announcement: a title of 3 to 80 characters, a message of up to 500, plain text with no links or ID numbers, and an end within 90 days of the start.",
+  MLPAY: "That feature switch can't be made: choose a feature, and it is already so.",
+  MLPAZ:
+    "Check the maintenance page: a plain-text message of 3 to 300 characters and an end time within 7 days, or it is already off.",
+  MLPX1: "There are already 5 announcements live or scheduled. Withdraw one first.",
+  MLPX2: "You exported the customer list 10 times in the last hour. Try again later.",
+  MLPX3: "That announcement is already withdrawn or over.",
 };
 
 /**

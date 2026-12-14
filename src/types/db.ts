@@ -6685,6 +6685,9 @@ isOneToOne: false
 "extend_subscription_trial":
 { Args: { "p_organisation_id": string }; Returns: string
                            },
+"feature_paused_for":
+{ Args: { "p_feature": string,"p_organisation_id": string }; Returns: boolean
+                           },
 "finish_bank_account_lookup":
 { Args: { "p_account_name"?: string,"p_id": string,"p_source"?: string,"p_status": Database["public"]['Enums']["bank_lookup_status"] }; Returns: boolean
                            },
@@ -6928,6 +6931,11 @@ isOneToOne: false
 "move_site_checkpoint":
 { Args: { "p_checkpoint_id": string,"p_direction": string,"p_organisation_id": string }; Returns: number
                            },
+"my_announcements":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "body": string,"ends_at": string,"id": string,"level": string,"starts_at": string,"title": string
+            }[]
+                           },
 "my_clock_context":
 { Args: { "p_organisation_id": string }; Returns: Json
                            },
@@ -6956,6 +6964,9 @@ isOneToOne: false
                            },
 "my_manager_clock_links":
 { Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"my_paused_features":
+{ Args: { "p_organisation_id": string }; Returns: (string)[]
                            },
 "my_pay_estimate_inputs":
 { Args: { "p_organisation_id": string }; Returns: Json
@@ -7208,6 +7219,17 @@ isOneToOne: false
 "platform_admin_add_note":
 { Args: { "p_body": string,"p_organisation_id": string }; Returns: number
                            },
+"platform_admin_announcement_post":
+{ Args: { "p_audience": string,"p_body": string,"p_ends_at"?: string,"p_level": string,"p_organisation_ids"?: (string)[],"p_starts_at"?: string,"p_title": string }; Returns: string
+                           },
+"platform_admin_announcement_withdraw":
+{ Args: { "p_id": string }; Returns: undefined
+                           },
+"platform_admin_announcements_list":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "audience": string,"body": string,"companies": Json,"created_at": string,"created_by_email": string,"ends_at": string,"id": string,"level": string,"starts_at": string,"state": string,"title": string,"withdrawn_at": string,"withdrawn_by_email": string
+            }[]
+                           },
 "platform_admin_ban":
 { Args: { "p_organisation_id": string,"p_reason": string }; Returns: Json
                            },
@@ -7241,8 +7263,16 @@ isOneToOne: false
               "active_workers": number,"business_type": string,"chosen_plan_code": string,"clock_ins_7": number,"clock_ins_prev_28": number,"closing": boolean,"created_at": string,"cycle": string,"invoices_posted_30": number,"is_mine": boolean,"last_clock_in_at": string,"last_sign_in_at": string,"manager_actions_7": number,"manager_actions_prev_28": number,"managers": number,"managers_active_7": number,"managers_signed_in_30": number,"managers_signed_in_7": number,"name": string,"organisation_id": string,"owners": number,"payroll_runs_30": number,"period_end": string,"plan_code": string,"status": string,"today": string,"trial_ends_on": string
             }[]
                            },
+"platform_admin_customers_export_begin":
+{ Args: { "p_filters"?: Json }; Returns: undefined
+                           },
 "platform_admin_extend_trial":
 { Args: { "p_days": number,"p_organisation_id": string,"p_reason": string }; Returns: string
+                           },
+"platform_admin_feature_kills":
+{ Args: { "p_organisation_id"?: string }; Returns: {
+              "feature": string,"paused": boolean,"paused_for_all": boolean,"reason": string,"set_at": string,"set_by_email": string
+            }[]
                            },
 "platform_admin_invite_accept":
 { Args: { "p_token_hash": string }; Returns: string
@@ -7273,6 +7303,11 @@ isOneToOne: false
                            },
 "platform_admin_log_factor_reset":
 { Args: { "p_factors": number,"p_reason": string,"p_user": string }; Returns: undefined
+                           },
+"platform_admin_maintenance_history":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "active": boolean,"ends_at": string,"message": string,"set_at": string,"set_by_email": string
+            }[]
                            },
 "platform_admin_me":
 { Args: Record<PropertyKey, never>; Returns: string
@@ -7325,6 +7360,12 @@ isOneToOne: false
 "platform_admin_set_discount":
 { Args: { "p_bps": number,"p_organisation_id": string,"p_reason": string }; Returns: number
                            },
+"platform_admin_set_feature":
+{ Args: { "p_feature": string,"p_killed": boolean,"p_organisation_id": string,"p_reason": string }; Returns: Json
+                           },
+"platform_admin_set_maintenance":
+{ Args: { "p_active": boolean,"p_ends_at"?: string,"p_message"?: string }; Returns: Json
+                           },
 "platform_admin_set_module":
 { Args: { "p_enabled": boolean,"p_module": string,"p_organisation_id": string,"p_reason": string }; Returns: Json
                            },
@@ -7334,13 +7375,27 @@ isOneToOne: false
 "platform_admin_suspend":
 { Args: { "p_organisation_id": string,"p_reason": string }; Returns: Json
                            },
+"platform_admin_system_health":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
 "platform_admins_list":
 { Args: Record<PropertyKey, never>; Returns: {
               "added_at": string,"added_by_email": string,"email": string,"full_name": string,"is_me": boolean,"role": string,"user_id": string
             }[]
                            },
+"platform_job_run_finish":
+{ Args: { "p_http_status": number,"p_id": string,"p_ok": boolean,"p_summary": Json }; Returns: undefined
+                           },
+"platform_job_run_start":
+{ Args: { "p_job": string }; Returns: string
+                           },
 "platform_login_blocked":
 { Args: { "p_user_id": string }; Returns: boolean
+                           },
+"platform_maintenance_state":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "active": boolean,"ends_at": string,"message": string
+            }[]
                            },
 "platform_owner_invite_issue":
 { Args: { "p_invite_id": string,"p_token_hash": string }; Returns: {

@@ -124,6 +124,12 @@ const AREA_FREE: Record<string, string> = {
   "src/server/admin/company-actions.ts addLabelAction": "admin portal",
   "src/server/admin/company-actions.ts removeLabelAction": "admin portal",
   "src/server/admin/company-actions.ts addNoteAction": "admin portal",
+  // Slice AP.4: the platform tools (no customer area: platform staff, checked by the database).
+  "src/server/admin/platform-actions.ts postAnnouncementAction": "admin portal",
+  "src/server/admin/platform-actions.ts withdrawAnnouncementAction": "admin portal",
+  "src/server/admin/platform-actions.ts setFeatureAction": "admin portal",
+  "src/server/admin/platform-actions.ts setMaintenanceAction": "admin portal",
+  "src/app/admin/(portal)/customers/export/route.ts GET": "admin portal",
 };
 
 const CHECK =

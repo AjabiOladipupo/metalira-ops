@@ -178,24 +178,30 @@ beforeAll(async () => {
   W.unpublished = await addWorker("Chidi Obi", lmMembershipId);
   A.unpublished = await rostered(lekki, W.unpublished, now - 90 * MIN, now + 6 * 60 * MIN);
 
-  // Apapa's week is published with its three assignments; Lekki's isn't.
-  const day = lagosToday(new Date(noShowStartsAt));
+  // Apapa's week is published with its three assignments; Lekki's isn't. The shifts start 90 and
+  // 20 minutes ago, so near midnight on a Sunday (Lagos) they fall in two weeks: publish every week
+  // an Apapa shift's day falls in, so the test passes whatever the day and time.
+  const weeks = new Set(
+    [noShowStartsAt, now - 20 * MIN].map((t) => mondayOf(lagosToday(new Date(t)))),
+  );
   await db.query("begin");
   await db.query("set local session_replication_role = replica");
-  await db.query(
-    `insert into public.roster_publications (organisation_id, site_id, week_start, version, snapshot)
-     values ($1, $2, $3, 1, $4::jsonb)`,
-    [
-      owner.orgId,
-      apapa,
-      mondayOf(day),
-      JSON.stringify([
-        { a: A.noShow, w: W.noShow },
-        { a: A.late, w: W.late },
-        { a: A.notMine, w: W.notMine },
-      ]),
-    ],
-  );
+  for (const week of weeks) {
+    await db.query(
+      `insert into public.roster_publications (organisation_id, site_id, week_start, version, snapshot)
+       values ($1, $2, $3, 1, $4::jsonb)`,
+      [
+        owner.orgId,
+        apapa,
+        week,
+        JSON.stringify([
+          { a: A.noShow, w: W.noShow },
+          { a: A.late, w: W.late },
+          { a: A.notMine, w: W.notMine },
+        ]),
+      ],
+    );
+  }
   await db.query("commit");
 });
 

@@ -89,7 +89,10 @@ export function makeAskLiraSpec(deps: AskDeps = productionDeps) {
 
       const begin = await beginQuestion(ctx.supabase, ctx.organisationId, config.model);
       if (!begin.ok) {
-        if (begin.code === "off") return { ok: false, code: "off", message: LIRA_COPY.off };
+        // Slice AP.4 (review L7): a pause by Metalira support says so (the database's sentence).
+        if (begin.code === "off") {
+          return { ok: false, code: "off", message: begin.message ?? LIRA_COPY.off };
+        }
         if (begin.code === "capped") {
           return {
             ok: false,

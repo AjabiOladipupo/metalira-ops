@@ -1,6 +1,7 @@
 import { retryReceipts } from "@/server/business/collections/receipts";
 import { runBillingReminders } from "@/server/business/collections/reminders";
 import { isCronRequest } from "@/server/people/imports/sweep";
+import { cronRoute } from "@/server/ops/cron-runs";
 
 // Daily Vercel Cron job (vercel.json, 08:00 UTC, 09:00 in Lagos): retries client receipts that
 // didn't go (slice 6.6) and sends the invoice reminders due today (slice 6.8, decision 21), one email per client, inside the billing email caps (decision
@@ -16,7 +17,7 @@ function notFound() {
   return new Response(null, { status: 404 });
 }
 
-export async function GET(request: Request) {
+async function handle(request: Request): Promise<Response> {
   if (!isCronRequest(request.headers.get("authorization"))) {
     return notFound();
   }
@@ -38,3 +39,6 @@ export async function GET(request: Request) {
     return Response.json({ ok: false, clientReceiptsDelivered }, { status: 500 });
   }
 }
+
+/** Slice AP.4: the run is recorded for the admin portal's system health page. */
+export const GET = cronRoute("billing", handle);

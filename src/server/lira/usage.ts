@@ -44,6 +44,9 @@ export async function beginQuestion(
     if (error.code === "MLLI1") return { ok: false, code: "off" };
     // Slice 9.6, worker Lira: off for the company, the gate, the plan, switched off by the worker
     // or the notice unread are "off" with the database's sentence; the caps are "capped".
+    // Slice AP.4 (review L7): Lira (or workers' Lira) paused by Metalira support is "off", in the
+    // database's words, never "try again later".
+    if (error.code === "MLFK1") return { ok: false, code: "off", message: error.message };
     if (
       error.code === "MLWL1" ||
       error.code === "MLWL5" ||

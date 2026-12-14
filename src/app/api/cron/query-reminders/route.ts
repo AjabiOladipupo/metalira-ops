@@ -4,6 +4,7 @@ import { runProbationReminders } from "@/server/people/probation-reminders";
 import { runQueryReminders } from "@/server/people/query-reminders";
 import { runLowStockDigest } from "@/server/materials/low-stock-digest";
 import { runTaskReminders } from "@/server/projects/task-reminders";
+import { cronRoute } from "@/server/ops/cron-runs";
 
 // Daily Vercel Cron job (vercel.json, 06:00): reminds each worker the day before a query's
 // reply-by date while it still awaits their reply (slice 4.6), by inbox and by email within the
@@ -17,7 +18,7 @@ function notFound() {
   return new Response(null, { status: 404 });
 }
 
-export async function GET(request: Request) {
+async function handle(request: Request): Promise<Response> {
   if (!isCronRequest(request.headers.get("authorization"))) {
     return notFound();
   }
@@ -61,3 +62,6 @@ export async function GET(request: Request) {
   });
   return Response.json({ ...result, certificates, probation, lowStock, tasks });
 }
+
+/** Slice AP.4: the run is recorded for the admin portal's system health page. */
+export const GET = cronRoute("query-reminders", handle);

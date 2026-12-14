@@ -1,6 +1,14 @@
 "use client";
 
-import { Building2, House, ScrollText, ShieldCheck, type LucideIcon } from "lucide-react";
+import {
+  Building2,
+  House,
+  Megaphone,
+  ScrollText,
+  ServerCog,
+  ShieldCheck,
+  type LucideIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -12,6 +20,9 @@ type Item = { href: string; label: string; icon: LucideIcon; comingIn?: string }
 const ITEMS: Item[] = [
   { href: "/admin", label: "Overview", icon: House },
   { href: "/admin/customers", label: "Customers", icon: Building2 },
+  // Slice AP.4.
+  { href: "/admin/system", label: "System", icon: ServerCog },
+  { href: "/admin/announcements", label: "Announcements", icon: Megaphone },
   { href: "/admin/admins", label: "Admins", icon: ShieldCheck },
   { href: "/admin/activity", label: "Activity", icon: ScrollText },
 ];
