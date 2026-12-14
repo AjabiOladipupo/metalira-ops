@@ -188,6 +188,13 @@ Definers in `private`, invoker wrappers in `public` (the app calls the wrappers)
 | `MLPX1` | 5 announcements are already live or scheduled (AP.4; the MLPA range ends at MLPAZ). |
 | `MLPX2` | The customer list was exported 10 times by this admin in the last hour (AP.4). |
 | `MLPX3` | That announcement is already withdrawn or over (AP.4). |
+| `MLPX4` | 60 support desk look-ups by this admin in the last hour (AP.5). |
+| `MLPX5` | A look-up needs an exact email address or staff ID (AP.5). |
+| `MLPX6` | That person can't be changed from the support desk: not in this company, a Metalira admin's login, or the fix doesn't apply to that kind of login (AP.5). |
+| `MLPX7` | No invite support can send again: accepted, cancelled, an owner invite, already signed up, no email address, never invited, or a banned company (AP.5). |
+| `MLPX8` | Sign-in isn't locked (AP.5). |
+| `MLPX9` | A worker's PIN is held after 3 lockouts in 24 hours: a new PIN from an HR invite (AP.5). |
+| `MLPXA` | A support limit: 30 fixes an hour an admin, 3 password links a login a day, one worker invite a worker a day, or the company's invite and email caps (AP.5). |
 | `MLMO5` | (Customer app) Metalira support turned this module off; the company's owner can't turn it back on. |
 | `MLFK1` | (Customer app) A feature paused by Metalira support for the company (AP.4). |
 
@@ -220,6 +227,7 @@ login's password and sets up an authenticator app. Everyone after is added from 
 | `/admin/payments` | Subscription payments waiting for review, Mark as reviewed (AP.3, owner and billing admins). |
 | `/admin/admins` | The team, waiting requests (Confirm, Withdraw or Decline), invites (Resend, Cancel), Invite an admin. Owner admins change the team; others read it. |
 | `/admin/activity` | The platform log, newest first, 50 a page (Older, Newest). |
+| `/admin/support` | Support desk (AP.5, owner and support admins): choose a company, find one person by exact email or staff ID, sign-in status and fixes; the company's problems. |
 
 The portal has its own shell (sidebar at 1440px, a wrapped menu at 390px) per `docs/DESIGN_SYSTEM.md`;
 Customers is live from AP.2. Every portal page is `noindex`, outside the sitemap and disallowed
@@ -291,7 +299,7 @@ Everything above.
 - **Per-company feature off-switches (update 1):** kill one feature for one company.
 - **Maintenance page switch (update 1).**
 
-### AP.5 Support desk (owner, update 1: "Support desk only")
+### AP.5 Support desk (owner, update 1: "Support desk only"; built: see "What AP.5 built")
 
 No viewing of customer screens, ever.
 
@@ -877,3 +885,111 @@ Security review of PR #219: no High, one Medium, seven Lows. Each fix is in the 
   sentence), the manager's, supervisor's and worker's Lira questions ("off" with the sentence, never "try again
   later") and Lira's cards ("off").
 
+## What AP.5 built
+
+Slice AP.5 (branch `slice/ap-5-support-desk`, migration `20261214090000_admin_support_desk.sql`): the
+support desk. As before: private definers behind public invoker wrappers that start with
+`private.platform_admin_assert('support')` (owner and support admins; Lira refused, `MLPA0`; aal2,
+`MLPA1`), lock the company through `private.platform_admin_company_for_action` (`MLPAI` unknown,
+`MLPAC` a company the admin belongs to), and write the platform log and one row in the company's own
+`audit_log` as "Metalira support" (actor null, channel `metalira_support`, reason "Metalira support";
+the admin's reason stays in the platform log). No customer screen is ever shown. All registry entries
+are `agent: false`.
+
+**Find a person** (`platform_admin_support_find(org, query)`, `/admin/support`). One chosen company;
+an exact email address (any case: a manager login, else a worker's email, and a pending manager invite
+when there is no login) or an exact staff ID (any case; a manager login linked to that record by MC.1
+comes with it). No lists of people. 60 look-ups an admin an hour (`MLPX4`); anything else typed is
+refused (`MLPX5`). Every look-up, found or not, is in the platform log (`support.person_looked_up`,
+the typed text as target) and the company's log (`metalira_support.person_looked_up`: found, by email
+or staff ID, the person as the entity). It returns exactly these fields (`src/lib/admin/support.ts`,
+pinned by the RLS and unit tests; the server's schemas are strict):
+
+- the person: name, email, found, by;
+- a manager login: roles (packs) and custom role name, areas (a custom role's; every area of a
+  built-in role), signed up or never signed in, member since, last sign-in, 9.0's password lock (until
+  when) and wrong passwords in the last 15 minutes;
+- a pending manager invite: role, sent, expires, expired, whether support may send it again;
+- a worker: staff ID, employed or left, PIN set (when), PIN locked (until when), held after 3
+  lockouts, wrong PINs, last worker app sign-in, last clock-in time and site name (never
+  coordinates), the worker invite's state, the notices read (kind, version, when, switched off),
+  lockouts in 7 days, and the flags on their clock-ins in 7 days (codes; a refused clock-in is never
+  written, so the refusals themselves aren't stored anywhere).
+
+Never pay, bank details, NIN, BVN, RSA PIN, phone, date of birth, address, selfies, locations,
+documents or MFA.
+
+**Fixes** (each a confirm with a reason, `MLPAJ`; 30 fixes an admin an hour, `MLPXA`; both logs):
+
+| Fix | Function | What it does, and only that |
+|---|---|---|
+| Send a manager invite again | `platform_admin_support_resend_manager_invite` | A pending, non-owner, non-provisioned invite of this company (`MLPX7` otherwise, or a banned company); counted by the customer app's own team invite limits (`record_team_invite_send`: 50 a company and 20 a sender a day, the admin as sender; `MLPXA`). The server then issues the new link once (below). |
+| Send a worker invite again | `platform_admin_support_resend_worker_invite` | An active worker with an email address, invited before and not signed up (`MLPX7`); the customer app's resend rules: one a worker a day, 20 a company a day, the shared manager email caps (`MLPXA`). The server makes the new invite and its link; the worker's open invites are cancelled then. |
+| Issue the link | `platform_support_invite_issue(link, hash)` | Secret key only. Within 15 minutes of the ask, once (`MLPAF`): the manager invite takes the new hash and 7 days; a worker invite is made with it. The token is made on the server and only its sha256 reaches the database; the email is the customer app's own (team invite or worker invite). The old link works until then. |
+| Password link | `platform_admin_support_reset_link` | Manager logins of this company only (not a worker app login, not a platform admin, `MLPX6`); 3 a login a day (`MLPXA`). The server asks Supabase Auth, with the secret key and a client that keeps no session, to email the person's own address the customer app's set-password sign-in link (as "choose a password" does), also under the customer app's own email link limit (5 an address an hour). The admin never sees or sets a password. |
+| Unlock sign-in | `platform_admin_support_unlock_sign_in` | 9.0's lock on that login's address ends now and that address's attempt rows are cleared (what a right password clears); the network address's count and every other address are untouched. `MLPX8` when not locked. |
+| Unlock PIN | `platform_admin_support_unlock_pin` | Exactly what "Unlock sign-in" on the worker page clears (`unlock_worker_sign_in_impl`): wrong tries to 0 and the 15-minute lock lifted; never a hold (`MLPX9`) or a leaver (`MLPX8`). |
+| Sign out everywhere | `platform_admin_support_sign_out` | Deletes every `auth.sessions` row of that one login (its refresh tokens go with them; 9.0 makes its access tokens worthless at once); a manager or worker app login of this company. Returns the count. |
+
+Every login fix is refused for a platform admin's login (`MLPX6`) and for a login that is the admin's
+own or shares any company with the admin (`MLPAC`), not only the chosen one.
+`private.platform_support_invite_links` (schema private, no grants, no `organisation_id`, issued once,
+`MLPAE`, 9.2's bypass on its delete guard, no truncate) records each invite support asked to send
+again until the server issues it.
+
+**Company problems** (`platform_admin_support_problems(org)`, owner and support admins, `MLPAC`, read
+only and not logged): the company's name, client emails that didn't go in 7 days by kind and outcome
+(failed, held back by a limit, email not set up), manager emails and team invites sent in 7 days,
+daily jobs that failed in 7 days (every company: jobs aren't per company), and items waiting longer
+than usual, each a count and the oldest date: payroll runs in review or approved but not released for
+3 days, invoice drafts older than 14 days, employee files uploaded but not finished for a day, worker
+bank-detail changes, company bank-account changes and staff ID corrections waiting for 3 days. No
+amounts, names or addresses. Shown on the support desk and on the customer page ("Support desk" card
+with a link to the desk for that company).
+
+**Screens.** `/admin/support` (menu "Support desk"): choose a company by name (your own company is
+listed but not openable), then the search box; the result card shows the manager login, the invite and
+the worker sections with their fixes, each opened, given a reason and confirmed; the company's problems
+beside it (below it at 390px). The customer page links to it. Read-only and billing admins are sent to
+the overview.
+
+**Claude defaults under the owner's delegation, 14 Dec 2026** (for the owner to confirm or change):
+1. The look-up matches exactly (email in any case, staff ID in any case) and returns one person: a
+   manager login first, else a worker record, with a pending invite only when there is no login.
+2. Every look-up counts and is logged in both logs, found or not; the company's row names the person
+   (or the company when nobody was found), never the admin.
+3. Shown: the fields above. Phone is hidden; MFA isn't shown; site names are shown, never
+   coordinates; clock-in refusals aren't stored, so the flags on recent clock-ins stand in for them.
+4. Limits: 60 look-ups and 30 fixes an admin an hour, 3 password links a login a day; invites keep
+   the customer app's own limits (team invites, worker invite resends and the shared email caps).
+5. Owner invites are never sent again from the desk (owner changes have their own approvals; a
+   provisioned company's owner invite is resent from the customer page, AP.3).
+6. A resent manager invite keeps its original inviter (named in the email); a resent worker invite has
+   no creator. The old link keeps working until the new one is issued.
+7. The password link is the customer app's own set-password email link (Supabase Auth's sign-in link
+   to `/set-password`), for manager logins only; worker app logins use their PIN and HR's invite. Like
+   any emailed sign-in link it closes FP.3's and 9.5's solo paths for 14 days once used.
+8. Unlocking 9.0's sign-in lock clears that address's attempts too (otherwise its 10 failures would
+   refuse the next try); the network address's count stays.
+9. Sign out everywhere sends no email (the customer app sends none for it either); unlocks send none.
+10. A person who shares any company with the admin is refused (MLPAC), not only one in the chosen
+    company; a platform admin's login is never changed from the desk.
+11. A banned company: look-ups, unlocks and sign-out work; invites and password links are refused.
+12. The problems panel's thresholds above, counts only, no amounts for any admin role; bounces aren't
+    recorded anywhere (Resend's bounce events aren't stored), so "didn't go" is the app's own outcome.
+13. The panel and the desk are for owner and support admins only; the menu shows the desk to every
+    admin and the page sends the others to the overview.
+
+**Tests.** `tests/rls/admin-support.test.ts` (capabilities; Lira, aal1 and customers refused; MLPAC;
+nothing callable signed out; the issue for the secret key only; exact keys for the person, the manager,
+the invite, the worker and the problems; no phone or other personal field; exact match in the chosen
+company only; both logs on every look-up and fix; MLPX4, MLPX5; the PIN unlock clears only the two
+fields; 9.0's unlock leaves other addresses and the network address's count; sign out deletes only that
+login's sessions; platform admin and shared-company refusals; 3 password links a day; manager and worker
+invites sent again, issued once, the old link kept until then; 30 fixes an hour),
+`tests/unit/admin/support.test.ts` (capabilities, the query, refusal lines, log labels, registry
+entries, strict schemas pinned to the key lists, no personal column in the look-up's SQL),
+`tests/e2e/admin-support.spec.ts` (a support admin opens the desk from the customer page, finds a worker
+by staff ID and unlocks the PIN, finds a manager by email and sends a password link, the company's log
+shows Metalira support; the desk at 390px; passed locally against a webpack build). Updated: AP.1's
+refusal test (MLPX4 to MLPXA), the registry and the area-free admin actions.
