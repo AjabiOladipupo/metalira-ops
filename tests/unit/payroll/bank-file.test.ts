@@ -154,6 +154,7 @@ const row = (over: Partial<PayoutPlanRow> = {}): PayoutPlanRow => ({
   onFile: true,
   inHold: false,
   acknowledgedCode: null,
+  bankCodeFromName: false,
   ...over,
 });
 

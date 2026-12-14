@@ -151,6 +151,9 @@ function fromDbError(error: PostgrestError, fields: { effectiveFrom?: string } =
     case "MLBL7":
     case "MLBLT":
       return invalid("bankAccountNumber", error.message);
+    // BK.1 review M1: the request's code must be the one its bank name means.
+    case "MLBKC":
+      return invalid("bankCode", error.message);
     case "23503":
       if (text.includes("department"))
         return invalid("departmentId", "That department wasn't found.");

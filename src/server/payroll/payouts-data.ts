@@ -41,6 +41,8 @@ export interface PayoutItemRow {
   leftOutReason: LeftOutReason | null;
   bankName: string | null;
   bankCode: string | null;
+  /** BK.1: the code was worked out from the bank name (exactly one bank); check it. */
+  bankCodeFromName: boolean;
   accountName: string | null;
   bankAccountLast4: string | null;
   amountKobo: Kobo;
@@ -81,6 +83,7 @@ type ItemRecord = {
   left_out_reason: string | null;
   bank_name: string | null;
   bank_code: string | null;
+  bank_code_from_name: boolean;
   account_name: string | null;
   bank_account_last4: string | null;
   amount_kobo: string;
@@ -129,7 +132,7 @@ export async function loadPayoutDetail(
     const { data: itemData, error: itemError } = await supabase
       .from("payout_items")
       .select(
-        "id, payslip_id, worker_id, position, status, left_out_reason, bank_name, bank_code, account_name, bank_account_last4, amount_kobo::text",
+        "id, payslip_id, worker_id, position, status, left_out_reason, bank_name, bank_code, bank_code_from_name, account_name, bank_account_last4, amount_kobo::text",
       )
       .eq("organisation_id", organisationId)
       .eq("batch_id", active.id)
@@ -146,6 +149,7 @@ export async function loadPayoutDetail(
       leftOutReason: i.left_out_reason as LeftOutReason | null,
       bankName: i.bank_name,
       bankCode: i.bank_code,
+      bankCodeFromName: i.bank_code_from_name,
       accountName: i.account_name,
       bankAccountLast4: i.bank_account_last4,
       amountKobo: toKobo(i.amount_kobo),

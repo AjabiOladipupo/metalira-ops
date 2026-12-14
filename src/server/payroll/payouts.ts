@@ -9,6 +9,7 @@ import { formatNaira, toKobo, type Kobo } from "@/lib/money";
 import { formatDateTime } from "@/lib/dates";
 import {
   formulaRefusal,
+  CODE_FROM_NAME_LABEL,
   LEFT_OUT_LABEL,
   nameList,
   planRefusal,
@@ -158,6 +159,7 @@ interface PlanRecord {
   on_file: boolean;
   in_hold: boolean;
   acknowledged_code: string | null;
+  bank_code_from_name: boolean;
 }
 
 export interface PlanWithCiphertext {
@@ -199,6 +201,7 @@ export async function loadPayoutPlan(
       onFile: r.on_file,
       inHold: r.in_hold,
       acknowledgedCode: r.acknowledged_code,
+      bankCodeFromName: r.bank_code_from_name,
     });
     if (withCiphertext && r.bank_account_enc) ciphertext.set(r.payslip_id, r.bank_account_enc);
   }
@@ -532,6 +535,13 @@ export async function previewMakeBankFile(
         label: `Left out: ${row.workerName}`,
         after: LEFT_OUT_LABEL[reason],
       })),
+      // BK.1: codes worked out from the bank name, for the person to check before the file.
+      ...summary.paid
+        .filter((row) => row.bankCodeFromName)
+        .map((row) => ({
+          label: `${CODE_FROM_NAME_LABEL}: ${row.workerName}`,
+          after: `${row.bankName ?? ""} · code ${row.bankCode ?? ""}. Check it.`,
+        })),
     ],
   };
 }
@@ -554,6 +564,7 @@ function samePlan(a: readonly PayoutPlanRow[], b: readonly PayoutPlanRow[]): boo
       r.bankDetailChangeId ?? "",
       r.bankAccountLast4 ?? "",
       r.bankCode ?? "",
+      r.bankCodeFromName ? "name" : "",
     ].join("|");
   return a.length === b.length && a.map(key).join(",") === b.map(key).join(",");
 }

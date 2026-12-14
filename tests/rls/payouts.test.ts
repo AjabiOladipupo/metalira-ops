@@ -362,7 +362,10 @@ describe("making the file", () => {
   it("refuses a missing bank code and unacknowledged missing details, by name", async () => {
     const c = await approvedCompany("code", { names: ["Grace Edet"] });
     const workerId = c.run.workers[0]!.workerId;
-    await giveBankDetails(admin, c.owner.orgId, workerId, { bank_code: null });
+    await giveBankDetails(admin, c.owner.orgId, workerId, {
+      bank_code: null,
+      bank_name: "Hijack Bank",
+    });
     const noCode = await makeBatch(admin, c.finance.client, c.owner.orgId, c.run.runId);
     expect(noCode.error?.code).toBe("MLBF3");
     expect(noCode.error?.message).toContain("Grace Edet");

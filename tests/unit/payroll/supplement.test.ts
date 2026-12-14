@@ -28,6 +28,7 @@ function row(over: Partial<SupplementRow> = {}): SupplementRow {
     onFile: true,
     inHold: false,
     acknowledgedCode: null,
+    bankCodeFromName: false,
     originalItemId: crypto.randomUUID(),
     leftOutReason: "no_bank_details",
     ready: true,

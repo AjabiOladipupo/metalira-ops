@@ -3,7 +3,8 @@
  * `private.make_payout_supplement`, which checks them again in SQL.
  *
  * A released run's bank file left some workers out (no usable bank details, or a bank change in
- * its 72-hour hold). Their payslips stand and their net pay is outstanding on the Pay step. Once a
+ * its 72-hour hold). BK.1: a code worked out from the bank name (exactly one bank) counts as a
+ * code, as in the bank file. Their payslips stand and their net pay is outstanding on the Pay step. Once a
  * worker's details are in force (complete, with a bank code, no change waiting or in its hold),
  * a supplementary file pays exactly those workers, each their net pay. A payslip is paid once
  * across the original file and every supplementary one: the original item is left out, and only
@@ -12,7 +13,7 @@
 
 import { sumKobo, type Kobo } from "@/lib/money";
 
-import type { LeftOutReason, PayoutPlanRow } from "./payout";
+import { hasUsableBankCode, type LeftOutReason, type PayoutPlanRow } from "./payout";
 
 export interface SupplementRow extends PayoutPlanRow {
   /** The left-out item of the run's bank file this pays. */
@@ -39,7 +40,8 @@ export function waitingReason(row: SupplementRow): WaitingReason | null {
     row.bankAccountLast4 !== null;
   if (!usable) return "no_bank_details";
   if (row.inHold) return "bank_change_in_hold";
-  if (row.bankCode === null) return "no_bank_code";
+  // BK.1: a code worked out from a bank name naming exactly one bank counts.
+  if (!hasUsableBankCode(row)) return "no_bank_code";
   return null;
 }
 

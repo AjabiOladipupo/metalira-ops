@@ -114,6 +114,9 @@ function fromDbError(error: PostgrestError, field = "bankAccountNumber"): never 
       throw new MutationError("invalid", error.message, { [field]: error.message });
     case "MLBLC":
       throw new MutationError("invalid", error.message, { note: error.message });
+    // BK.1 review M1: the request's code must be the one its bank name means.
+    case "MLBKC":
+      throw new MutationError("invalid", error.message, { bankCode: error.message });
     case "23505":
       if (text.includes("bank_detail_changes_one_open_key")) {
         const message =
@@ -413,6 +416,8 @@ export interface BankChangeView {
   staffId: string;
   status: BankChangeStatus;
   bankName: string;
+  /** BK.1 review M1: the code the request pays to, shown with the bank it means. */
+  bankCode: string | null;
   accountName: string;
   last4: string;
   reason: string | null;
@@ -434,7 +439,7 @@ export interface BankChangeView {
 }
 
 const COLUMNS =
-  "id, worker_id, status, bank_name, account_name, bank_account_last4, reason, name_check, name_check_reason, name_check_source, name_check_expected, requested_by, raised_by_worker, approved_by, rejected_by, cancelled_by, decision_note, previous_bank_name, previous_bank_account_last4, created_at, decided_at, applies_after, applied_at, cancelled_at, workers!bank_detail_changes_worker_fkey ( first_name, last_name, staff_id, bank_name, bank_account_last4 )";
+  "id, worker_id, status, bank_name, bank_code, account_name, bank_account_last4, reason, name_check, name_check_reason, name_check_source, name_check_expected, requested_by, raised_by_worker, approved_by, rejected_by, cancelled_by, decision_note, previous_bank_name, previous_bank_account_last4, created_at, decided_at, applies_after, applied_at, cancelled_at, workers!bank_detail_changes_worker_fkey ( first_name, last_name, staff_id, bank_name, bank_account_last4 )";
 
 const FORMER_USER = "A former user";
 
@@ -496,6 +501,7 @@ export async function loadBankChanges(
       staffId: worker?.staff_id ?? "",
       status: r.status,
       bankName: r.bank_name,
+      bankCode: r.bank_code,
       accountName: r.account_name,
       last4: r.bank_account_last4,
       reason: r.reason,

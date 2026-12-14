@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { bankFromNameExact, searchBanks, type Bank } from "@/lib/banks";
 import { formatNaira, type Kobo } from "@/lib/money";
 import {
   PERSONAL_NUMBER_MESSAGE,
@@ -152,6 +153,8 @@ interface Draft {
   lineManager: LineManagerRef | null;
   /** Problem waiting for a "Set to …" suggestion once every row is known. */
   lineManagerProblem: ImportProblem | null;
+  /** The bank the bank name names (exactly one in the list, BK.1); null when blank. */
+  bank: Bank | null;
 }
 
 function addProblem(
@@ -579,6 +582,26 @@ function checkBank(draft: Draft, present: ReadonlySet<ColumnKey>): void {
       );
       return;
     }
+  }
+  // BK.1 (owner, 13 Dec 2026): the bank name must name exactly one bank in the list, so the code
+  // is stored with it. Never guessed: a name naming no bank or several holds the row.
+  if (v.bank_name !== "" && !draft.badColumns.has("bank_name")) {
+    const bank = bankFromNameExact(v.bank_name);
+    if (!bank) {
+      const near = searchBanks(v.bank_name);
+      const only = near.length === 1 ? near[0] : undefined;
+      addProblem(
+        draft,
+        "bank_name_unknown",
+        "bank_name",
+        "Bank name not recognised. Pick the bank from the list.",
+        only
+          ? { label: `Set bank to ${only.name}`, patch: { bank_name: only.name } }
+          : { label: "Mark for HR to fix", patch: { bank_name: "" } },
+      );
+      return;
+    }
+    draft.bank = bank;
   }
   if (!BANK_COLUMNS.some((key) => present.has(key))) {
     draft.payReasons.push("bank columns are not in the file");
@@ -1105,7 +1128,9 @@ function normalise(draft: Draft): NormalisedRow | null {
     employmentType: draft.employmentType,
     startDate: draft.startDate,
     shiftPattern: orNull(v.shift_pattern),
-    bankName: orNull(v.bank_name),
+    // BK.1: the list's name and code for a recognised bank (checkBank holds any other name).
+    bankName: draft.bank ? draft.bank.name : orNull(v.bank_name),
+    bankCode: draft.bank ? draft.bank.code : null,
     accountName: orNull(v.account_name),
     bankAccountNumber:
       v.bank_account_number === "" ? null : v.bank_account_number.replace(/[\s-]/g, ""),
@@ -1242,6 +1267,7 @@ export function validateImportRecords(
       site: null,
       lineManager: null,
       lineManagerProblem: null,
+      bank: null,
     };
   });
 
