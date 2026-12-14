@@ -120,6 +120,22 @@ export async function sendSupportPasswordLink(
 }
 
 /**
+ * Re-review N-L1: the address of a login the support desk may send a password link to, read here
+ * with the secret key (after the database's dry run passed every check), so the customer app's own
+ * email link limit is checked before the logged call. Never shown to the admin. Null when unknown.
+ */
+export async function supportLoginEmail(userId: string): Promise<string | null> {
+  try {
+    const { data, error } = await createAdminSupabase().auth.admin.getUserById(userId);
+    if (error) throw new Error(error.code ?? "unknown");
+    return data.user?.email?.toLowerCase() ?? null;
+  } catch (error) {
+    console.error("admin.support_login_email_failed:", errorSummary(error));
+    return null;
+  }
+}
+
+/**
  * Review M2, L7: tells a login's own address that Metalira support unlocked its sign-in or signed
  * it out everywhere. Never throws.
  */

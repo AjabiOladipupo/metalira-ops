@@ -229,6 +229,30 @@ $$;
 
 revoke all on function private.platform_support_log(text, uuid, jsonb, text, uuid) from public, anon, authenticated;
 
+-- Why a login is out of the support desk's reach, or null: a platform admin's (MLPX6), the admin's
+-- own or one sharing any company with the admin (MLPAC).
+create function private.platform_support_login_refusal(p_user_id uuid)
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select case
+    when p_user_id is null then null
+    when exists (
+      select 1 from private.platform_admins a where a.user_id = p_user_id and a.removed_at is null
+    ) then 'MLPX6'
+    when p_user_id = auth.uid() or exists (
+      select 1 from public.memberships mine
+      join public.memberships theirs on theirs.organisation_id = mine.organisation_id
+      where mine.user_id = auth.uid() and theirs.user_id = p_user_id
+    ) then 'MLPAC'
+  end
+$$;
+
+revoke all on function private.platform_support_login_refusal(uuid) from public, anon, authenticated;
+
 -- A login a fix touches: never a platform admin's (MLPX6), never one that shares any company with the
 -- admin, or the admin's own (MLPAC).
 create function private.platform_support_login_outside(p_user_id uuid)
@@ -239,19 +263,15 @@ security definer
 set search_path = ''
 as $$
 begin
-  if exists (
-    select 1 from private.platform_admins a where a.user_id = p_user_id and a.removed_at is null
-  ) then
-    raise exception 'That login is a Metalira admin''s.' using errcode = 'MLPX6';
-  end if;
-  if p_user_id = auth.uid() or exists (
-    select 1 from public.memberships mine
-    join public.memberships theirs on theirs.organisation_id = mine.organisation_id
-    where mine.user_id = auth.uid() and theirs.user_id = p_user_id
-  ) then
-    raise exception 'You belong to this person''s company, so another admin must do this.'
-      using errcode = 'MLPAC';
-  end if;
+  case private.platform_support_login_refusal(p_user_id)
+    when 'MLPX6' then
+      raise exception 'That login is a Metalira admin''s.' using errcode = 'MLPX6';
+    when 'MLPAC' then
+      raise exception 'You belong to this person''s company, so another admin must do this.'
+        using errcode = 'MLPAC';
+    else
+      null;
+  end case;
 end;
 $$;
 
@@ -504,6 +524,7 @@ declare
   v_entity text := 'organisations';
   v_entity_id uuid := p_organisation_id;
   v_target uuid;
+  v_refused text;
   v_out jsonb;
 begin
   if v_q like '%@%' then
@@ -582,19 +603,28 @@ begin
     order by u.created_at limit 1;
   end if;
   -- Review L4: as every fix, never a Metalira admin's login or someone in the admin's own
-  -- companies (a linked worker record's login too).
-  if v_target is not null then
-    perform private.platform_support_login_outside(v_target);
-  end if;
-  if v_worker.id is not null and v_member.id is not null then
-    perform private.platform_support_login_outside(c.auth_user_id)
+  -- companies (a linked worker record's login too). Re-review N-L2: a refusal is a result, not an
+  -- error, so the look-up still counts against the limit and is logged; no person details.
+  v_refused := private.platform_support_login_refusal(v_target);
+  if v_refused is null and v_worker.id is not null and v_member.id is not null then
+    select private.platform_support_login_refusal(c.auth_user_id) into v_refused
     from public.worker_credentials c
     where c.organisation_id = p_organisation_id and c.worker_id = v_worker.id;
+  end if;
+  if v_refused is not null then
+    perform private.platform_support_log('support.person_looked_up', v_target,
+      jsonb_build_object('by', v_by, 'found', true, 'kind', v_kind, 'refused', v_refused),
+      null, p_organisation_id);
+    perform private.platform_support_audit(p_organisation_id, 'metalira_support.person_looked_up',
+      'organisations', p_organisation_id, jsonb_build_object('by', v_by, 'refused', true));
+    return jsonb_build_object('found', true, 'by', v_by, 'refused', v_refused, 'name', null,
+      'email', null, 'manager', null, 'invite', null, 'worker', null);
   end if;
 
   v_out := jsonb_build_object(
     'found', v_found,
     'by', v_by,
+    'refused', null,
     'name', case
       when v_member.id is not null then private.platform_support_login_name(v_member.user_id)
       when v_worker.id is not null then nullif(btrim(concat_ws(' ', v_worker.first_name, v_worker.last_name)), '')
@@ -937,8 +967,10 @@ begin
     raise exception 'That person can''t be changed from the support desk.' using errcode = 'MLPX6';
   end if;
   perform private.platform_support_login_rate(p_user_id, 'support.password_link_sent', 3);
+  -- Re-review N-L1: a dry run says only that the link may go; the address comes from the logged
+  -- call (or the server's own secret-key read), never from an unlogged one.
   if coalesce(p_dry_run, false) then
-    return jsonb_build_object('email', v_email, 'log_id', null);
+    return jsonb_build_object('ok', true);
   end if;
   perform private.platform_support_audit(p_organisation_id, 'metalira_support.password_link_sent',
     'profiles', p_user_id, null);

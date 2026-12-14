@@ -110,6 +110,8 @@ export const supportPersonSchema = z
   .object({
     found: z.boolean(),
     by: z.enum(["email", "staff_id"]),
+    /** Re-review N-L2: the person is out of the desk's reach (no details come with it). */
+    refused: z.enum(["MLPX6", "MLPAC"]).nullable(),
     name: z.string().nullable(),
     email: z.string().nullable(),
     manager: supportManagerSchema.nullable(),

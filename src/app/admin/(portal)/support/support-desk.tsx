@@ -4,6 +4,7 @@ import { useActionState } from "react";
 
 import { Field, SubmitButton } from "@/components/form";
 import { AREA_LABELS, isAppArea } from "@/lib/access";
+import { ADMIN_REFUSALS } from "@/lib/admin/refusals";
 import {
   MANAGER_STATUS_LABELS,
   noticeKindLabel,
@@ -322,6 +323,13 @@ function WorkerCard({ person, organisationId }: { person: SupportPerson; organis
 }
 
 function PersonCard({ person, organisationId }: { person: SupportPerson; organisationId: string }) {
+  if (person.refused) {
+    return (
+      <p role="alert" className="m-0 text-sm" data-testid="support-person-refused">
+        {ADMIN_REFUSALS[person.refused]}
+      </p>
+    );
+  }
   if (!person.found) {
     return (
       <p

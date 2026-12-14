@@ -20,6 +20,7 @@ export const SUPPORT_RESULT_KEYS = [
   "invite",
   "manager",
   "name",
+  "refused",
   "worker",
 ] as const;
 

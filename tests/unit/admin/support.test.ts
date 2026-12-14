@@ -151,6 +151,7 @@ describe("result shapes", () => {
     const person = {
       found: true,
       by: "staff_id",
+      refused: null,
       name: "Ngozi Eze",
       email: "ngozi@example.test",
       manager,

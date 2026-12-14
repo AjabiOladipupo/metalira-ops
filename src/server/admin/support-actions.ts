@@ -11,7 +11,12 @@ import { emailLinkAllowed } from "@/server/identity/email-link-limit";
 import { formFields } from "@/server/identity/schemas";
 
 import type { AdminActionState } from "./actions";
-import { issueSupportInvite, sendSupportNotice, sendSupportPasswordLink } from "./support-notices";
+import {
+  issueSupportInvite,
+  sendSupportNotice,
+  sendSupportPasswordLink,
+  supportLoginEmail,
+} from "./support-notices";
 import {
   supportFindSchema,
   supportInviteSchema,
@@ -127,13 +132,15 @@ export async function sendPasswordLinkAction(
   };
   // Review L2: every check first (nothing written), then the customer app's own limit on email
   // links (5 an address an hour), and only then the logged call, so the logs and the 3 a day hold
-  // only links that went to Supabase Auth.
+  // only links that went to Supabase Auth. Re-review N-L1: the dry run returns no address; the
+  // server reads it with the secret key, and the logged call returns it again.
   const check = await supabase.rpc("platform_admin_support_reset_link", {
     ...args,
     p_dry_run: true,
   });
   if (check.error) return { ok: false, message: companyActionMessage(check.error) };
-  const { email } = z.object({ email: z.email() }).parse(check.data);
+  const email = await supportLoginEmail(parsed.data.userId);
+  if (!email) return { ok: false, message: companyActionMessage(null) };
   if (!(await emailLinkAllowed({ kind: "email", value: email }, await headers()))) {
     return {
       ok: false,

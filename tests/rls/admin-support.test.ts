@@ -627,12 +627,13 @@ describe("fixes", () => {
       ]),
     ).toBe("MLPX6");
     // Review L2: a dry run checks everything and writes nothing.
-    const dry = await as<{ r: { email: string; log_id: number | null } }>(
+    const dry = await as<{ r: Record<string, unknown> }>(
       support,
       "select public.platform_admin_support_reset_link($1, $2, $3, true) as r",
       [customer.orgId, target.id, REASON],
     );
-    expect(dry.rows[0]!.r).toEqual({ email: target.email, log_id: null });
+    // Re-review N-L1: and returns no address.
+    expect(dry.rows[0]!.r).toEqual({ ok: true });
     expect(
       (await platformRows(customer.orgId, "support.password_link_sent")).filter(
         (r) => r.target_user_id === target.id,
@@ -899,14 +900,50 @@ describe("fixes", () => {
   it("review L4: a look-up refuses a platform admin's login and someone sharing the admin's company", async () => {
     const lookup = "select public.platform_admin_support_find($1, $2)";
     // readOnly (a platform admin) and `both` (in ownerA's company) joined the customer above.
-    expect(await code(support, lookup, [customer.orgId, readOnly.email])).toBe("MLPX6");
+    // Re-review N-L2: a refusal is a result with no person details; it is logged and counted.
+    const busy = await freshSupport("refused");
+    const before = (await companyRows(customer.orgId, "metalira_support.person_looked_up")).length;
+    const admin = await find(busy, customer.orgId, readOnly.email);
+    expect(admin).toEqual({
+      found: true,
+      by: "email",
+      refused: "MLPX6",
+      name: null,
+      email: null,
+      manager: null,
+      invite: null,
+      worker: null,
+    });
     const { rows } = await db.query<{ email: string }>(
       `select u.email from auth.users u join public.memberships m on m.user_id = u.id
        where m.organisation_id = $1 and u.email like 'rls-ap5-both-%'`,
       [ownerA.orgId],
     );
-    expect(await code(ownerA, lookup, [customer.orgId, rows[0]!.email])).toBe("MLPAC");
-    expect(await code(support, lookup, [customer.orgId, rows[0]!.email])).toBe("none");
+    const shared = await find(ownerA, customer.orgId, rows[0]!.email);
+    expect(shared).toMatchObject({ refused: "MLPAC", name: null, email: null, manager: null });
+    expect((await find(support, customer.orgId, rows[0]!.email)).refused).toBeNull();
+    const { rows: logged } = await db.query<{
+      after: Record<string, unknown>;
+      target: string | null;
+    }>(
+      `select after, target from private.platform_admin_actions
+       where actor_user_id = $1 and action = 'support.person_looked_up'`,
+      [busy.id],
+    );
+    expect(logged).toEqual([
+      { after: expect.objectContaining({ refused: "MLPX6", found: true }), target: null },
+    ]);
+    expect((await companyRows(customer.orgId, "metalira_support.person_looked_up")).length).toBe(
+      before + 3,
+    );
+    // It counts against the 60 an hour.
+    await db.query(
+      `insert into private.platform_admin_actions (actor_user_id, action, subject_organisation_id)
+       select $1, 'support.person_looked_up', $2 from generate_series(1, $3::int)`,
+      [busy.id, other.orgId, SUPPORT_LOOKUPS_PER_HOUR - 2],
+    );
+    expect((await find(busy, customer.orgId, readOnly.email)).refused).toBe("MLPX6");
+    expect(await code(busy, lookup, [customer.orgId, readOnly.email])).toBe("MLPX4");
   });
 
   it("review L6: the platform log keeps no typed text for support actions", async () => {

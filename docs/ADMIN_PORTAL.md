@@ -905,7 +905,7 @@ the typed text as target) and the company's log (`metalira_support.person_looked
 or staff ID, the person as the entity). It returns exactly these fields (`src/lib/admin/support.ts`,
 pinned by the RLS and unit tests; the server's schemas are strict):
 
-- the person: name, email, found, by;
+- the person: name, email, found, by, refused (re-review N-L2);
 - a manager login: roles (packs) and custom role name, areas (a custom role's; every area of a
   built-in role), signed up or never signed in, member since, last sign-in, 9.0's password lock (until
   when) and wrong passwords in the last 15 minutes;
@@ -1045,3 +1045,14 @@ Security review of PR #222: no High, two Medium, eight Lows. Each fix is in the 
 - **L8.** A re-delivered custom-role invite takes the role's packs as they are at the commit
   (`custom_role_packs`, as the customer app's resend refreshes them), with every check of the issue run
   again under the role's share lock.
+
+Re-review of fbf1d3f (no High or Medium), two Lows fixed in the same migration and tested:
+
+- **N-L1.** The password link's dry run returns only `{ok: true}`, never the address. The server reads
+  the address with the secret key in `src/server/admin` (`supportLoginEmail`), checks the customer app's
+  email link limit with it, then makes the logged call, which returns the address it sends to.
+- **N-L2.** A look-up refused because the person's login is a Metalira admin's (`MLPX6`) or shares a
+  company with the admin (`MLPAC`) is a result, not an error: `{found: true, refused: <code>}` and every
+  person field null. It is written to the platform log (no typed text, `refused` in `after`) and the
+  company's log (no person), and counts against the 60 an hour; the desk shows the refusal's sentence.
+  The look-up's keys gain `refused` (null otherwise).
