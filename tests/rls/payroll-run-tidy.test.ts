@@ -16,6 +16,7 @@ import { randomUUID } from "node:crypto";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { APP_AREAS } from "@/lib/access";
 import type { Database } from "@/types/db";
 
 import {
@@ -523,5 +524,217 @@ describe("acknowledging anomalies in a batch", () => {
     expect((await ack(other.client, other.orgId, otherRunId, [otherAnomaly])).error?.code).toBe(
       "MLRG2",
     );
+  });
+});
+
+/** Rows as the database owner with only the always-on triggers firing. */
+async function seedRaw(sql: string, params: unknown[]) {
+  await db.query("begin");
+  try {
+    await db.query("set local session_replication_role = replica");
+    await db.query(sql, params);
+    await db.query("commit");
+  } catch (error) {
+    await db.query("rollback");
+    throw error;
+  }
+}
+
+/** An approved timesheet day for the worker. */
+async function addLine(orgId: string, workerId: string, workDate: string): Promise<string> {
+  await seedRaw(
+    `insert into public.timesheets (organisation_id, worker_id, period_start, period_end)
+     values ($1, $2, private.timesheet_period_start($3::date, 20),
+             private.timesheet_period_end(private.timesheet_period_start($3::date, 20)))
+     on conflict (organisation_id, worker_id, period_start) do nothing`,
+    [orgId, workerId, workDate],
+  );
+  const id = randomUUID();
+  await seedRaw(
+    `insert into public.timesheet_lines (id, organisation_id, timesheet_id, worker_id, work_date,
+       shift_assignment_id, shift_id, post_id, scheduled_minutes, worked_minutes, ot_minutes,
+       status, exceptions)
+     select $1, $2, t.id, $3, $4, gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 480,
+            480, 60, 'approved', '{}'
+     from public.timesheets t
+     where t.organisation_id = $2 and t.worker_id = $3
+       and t.period_start = private.timesheet_period_start($4::date, 20)`,
+    [id, orgId, workerId, workDate],
+  );
+  return id;
+}
+
+describe("review fixes (M1, L2)", () => {
+  it("refuses a discard while the company is read-only (M1, MLSU1)", async () => {
+    const owner = await createTenantUser("ppr1-ro", "Payroll Tidy Read-only Org");
+    const run = await seedPayrollRun(admin, owner);
+    await db.query(
+      "update public.company_subscriptions set status = 'read_only' where organisation_id = $1",
+      [owner.orgId],
+    );
+    try {
+      const refused = await discard(owner.client, owner.orgId, run.runId);
+      expect(refused.error?.code).toBe("MLSU1");
+      expect(refused.error?.message).toBe(
+        "Keep this draft: a new run can't be prepared until the subscription is paid.",
+      );
+      expect(await countOn("payslips", run.runId)).toBe(1);
+      expect(await countOn("payroll_adjustments", run.runId)).toBe(1);
+    } finally {
+      await db.query(
+        "update public.company_subscriptions set status = 'trialing' where organisation_id = $1",
+        [owner.orgId],
+      );
+    }
+    expect((await discard(owner.client, owner.orgId, run.runId)).error).toBeNull();
+  });
+
+  it("refuses a custom role with the HR pack that hides Payroll (discard and acknowledgement)", async () => {
+    const owner = await createTenantUser("ppr1-cr", "Payroll Tidy Custom Role Org");
+    const run = await seedPayrollRun(admin, owner);
+    const role = await owner.client.rpc("create_custom_role", {
+      p_organisation_id: owner.orgId,
+      p_name: "People desk",
+      p_packs: ["hr"],
+      p_areas: APP_AREAS.filter((a) => a !== "payroll"),
+    });
+    expect(role.error).toBeNull();
+    const member = await createTestUser("ppr1-cr-m");
+    const { data: token, error } = await owner.client.rpc("create_membership_invite", {
+      p_organisation_id: owner.orgId,
+      p_email: member.email,
+      p_role: "custom",
+      p_custom_role_id: role.data!,
+    });
+    expect(error).toBeNull();
+    const accepted = await member.client.rpc("accept_membership_invite", { p_token: token! });
+    expect(accepted.error).toBeNull();
+
+    const refused = await discard(member.client, owner.orgId, run.runId);
+    expect(refused.error?.code).toMatch(/^(MLAR1|42501)$/);
+    const { data: anomalies } = await admin
+      .from("payroll_anomalies")
+      .select("id")
+      .eq("run_id", run.runId);
+    const ack = await member.client.rpc("acknowledge_payroll_anomaly_batch", {
+      p_organisation_id: owner.orgId,
+      p_run_id: run.runId,
+      p_anomaly_ids: (anomalies ?? []).map((a) => a.id),
+    });
+    expect(ack.error?.code).toMatch(/^(MLAR1|42501)$/);
+    expect(await countOn("payslips", run.runId)).toBe(1);
+  });
+
+  it("refuses a linked manager whose own adjustment is on the draft (MLPOW)", async () => {
+    const owner = await createTenantUser("ppr1-own", "Payroll Tidy Own Pay Org");
+    const hr = await createTestUser("ppr1-own-hr", "Tidy HR");
+    const manager = await createTestUser("ppr1-own-m", "Tidy Linked HR");
+    await addMember(hr, "hr", owner.orgId);
+    await addMember(manager, "hr", owner.orgId);
+    const { workerId } = await addPayrollWorker(admin, owner.orgId, {
+      email: manager.email,
+      last_name: `Self ${randomUUID().slice(0, 4)}`,
+    });
+    // MC.1 re-review: a record's insert must be over 7 days old to link.
+    await seedRaw(
+      `update public.audit_log set at = now() - interval '8 days'
+       where entity = 'workers' and entity_id = $1`,
+      [workerId],
+    );
+    const started = await hr.client.rpc("start_manager_clock_link", {
+      p_organisation_id: owner.orgId,
+      p_worker_id: workerId,
+    });
+    expect(started.error).toBeNull();
+    const linked = await manager.client.rpc("accept_manager_clock_link", {
+      p_link_id: (started.data as { link_id: string }).link_id,
+    });
+    expect(linked.error).toBeNull();
+
+    const run = await seedPayrollRun(admin, owner);
+    const own = await hr.client.rpc("add_payroll_adjustment", {
+      p_organisation_id: owner.orgId,
+      p_run_id: run.runId,
+      p_worker_id: workerId,
+      p_kind: "earning",
+      p_label: "Acting allowance",
+      p_amount_kobo: "500000",
+      p_pensionable: false,
+      p_taxable: true,
+      p_instalments: 1,
+      p_reason: "Covered the Lekki desk",
+    });
+    expect(own.error).toBeNull();
+    expect((await discard(manager.client, owner.orgId, run.runId)).error?.code).toBe("MLPOW");
+    expect(await countOn("payroll_adjustments", run.runId)).toBe(2);
+    // Someone else may discard it.
+    expect((await discard(hr.client, owner.orgId, run.runId)).error).toBeNull();
+  });
+
+  it("frees a timesheet day and a rotation day the discarded payslip held, paid once by the next run", async () => {
+    const owner = await createTenantUser("ppr1-src", "Payroll Tidy Sources Org");
+    const run = await seedPayrollRun(admin, owner);
+    const day = await addLine(owner.orgId, run.workerId, "2026-10-01");
+    const rotation = randomUUID();
+    await seedRaw(
+      `insert into public.worker_rotations (id, organisation_id, worker_id, pattern_id, post_id,
+         anchor_date, effective_from)
+       values ($1, $2, $3, gen_random_uuid(), gen_random_uuid(), '2026-01-05', '2026-01-05')`,
+      [rotation, owner.orgId, run.workerId],
+    );
+    const extra = [
+      {
+        code: "overtime",
+        label: "Overtime, 1 h at ₦750 an hour",
+        amount: 75_000,
+        sources: [{ kind: "timesheet_line", id: day, from: "2026-10-01", to: "2026-10-01" }],
+      },
+      {
+        code: "leave_deduction",
+        label: "Wage adjustment: unworked days, 7 Oct (1 day)",
+        amount: -400_000,
+        sources: [{ kind: "rotation_day", id: rotation, from: "2026-10-07", to: "2026-10-07" }],
+      },
+    ];
+    const ids = { workerId: run.workerId, payRateId: run.payRateId };
+    const saved = await saveResults(
+      admin,
+      owner,
+      run.runId,
+      resultsFor({ ...ids, adjustmentId: run.adjustmentId }, { extra }),
+    );
+    expect(saved.error).toBeNull();
+    const held = async () =>
+      (
+        await admin
+          .from("payslip_sources")
+          .select("run_id, source_kind")
+          .in("source_id", [day, rotation])
+          .order("source_kind")
+      ).data ?? [];
+    expect((await held()).map((r) => [r.run_id, r.source_kind])).toEqual([
+      [run.runId, "rotation_day"],
+      [run.runId, "timesheet_line"],
+    ]);
+
+    expect((await discard(owner.client, owner.orgId, run.runId)).error).toBeNull();
+    expect(await held()).toEqual([]);
+
+    const fresh = await owner.client.rpc("create_payroll_run", {
+      p_organisation_id: owner.orgId,
+      p_period_start: OCT_START,
+    });
+    expect(fresh.error).toBeNull();
+    const again = await saveResults(
+      admin,
+      owner,
+      fresh.data!,
+      resultsFor({ ...ids, adjustmentId: null }, { extra }),
+    );
+    expect(again.error).toBeNull();
+    expect((await held()).map((r) => [r.run_id, r.source_kind])).toEqual([
+      [fresh.data!, "rotation_day"],
+      [fresh.data!, "timesheet_line"],
+    ]);
   });
 });

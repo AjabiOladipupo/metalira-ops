@@ -35,7 +35,8 @@
 --   MLRG4 the draft was submitted before (it has a decision), so it isn't discarded
 --   MLRG5 someone else is working on the run right now (its row lock is held)
 -- Reused: MLOC7 (a discarded run never changes), MLPRB (a blocking anomaly), MLPRD (state),
--- MLPOW (own pay), 42501, 22023, P0002.
+-- MLPOW (own pay), MLSU1 (review M1: never while the company is read-only or paused by Metalira
+-- support, since the period's new run couldn't be prepared), 42501, 22023, P0002.
 --
 -- No DELETE trigger is added or changed here (9.2's deletion bypass is untouched). No money maths.
 
@@ -368,7 +369,18 @@ begin
     raise exception 'This run was submitted before, so it isn''t discarded. Recalculate it instead.'
       using errcode = 'MLRG4';
   end if;
+  -- Review M1: while the company is read-only (9.4) or paused by Metalira support (AP.3), a new
+  -- regular run can't be prepared (create_payroll_run is refused, MLSU1), so the draft stays.
+  if exists (
+    select 1 from public.company_subscriptions cs
+    where cs.organisation_id = p_organisation_id and cs.status = 'read_only'
+  ) or private.company_hold(p_organisation_id) is not null then
+    raise exception 'Keep this draft: a new run can''t be prepared until the subscription is paid.'
+      using errcode = 'MLSU1';
+  end if;
   -- MC.1: never one's own pay items (a linked manager's own adjustments stay for someone else).
+  -- MC.3: so a linked owner whose own standing item (an instalment) was copied into the draft
+  -- can't discard it either; recalculating the draft still works.
   perform private.assert_not_own_pay(array(
     select distinct a.worker_id from public.payroll_adjustments a
     where a.organisation_id = p_organisation_id and a.run_id = p_run_id
