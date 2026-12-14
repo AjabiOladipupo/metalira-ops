@@ -18,6 +18,9 @@ export const ADMIN_CAPABILITIES = [
   "suspend",
   "modules",
   "provision",
+  "announce",
+  "features",
+  "maintenance",
 ] as const;
 export type AdminCapability = (typeof ADMIN_CAPABILITIES)[number];
 
@@ -32,6 +35,11 @@ const CAN: Record<AdminCapability, readonly AdminRole[]> = {
   // Slice AP.3: switching a company's modules and setting up a company are owner admins'.
   modules: ["owner"],
   provision: ["owner"],
+  // Slice AP.4: announcements (owner and support admins), feature off-switches and the
+  // maintenance page (owner admins).
+  announce: ["owner", "support"],
+  features: ["owner"],
+  maintenance: ["owner"],
 };
 
 export function isAdminRole(value: unknown): value is AdminRole {
@@ -50,8 +58,10 @@ export const ADMIN_ROLE_LABELS: Record<AdminRole, string> = {
 };
 
 export const ADMIN_ROLE_HINTS: Record<AdminRole, string> = {
-  owner: "Everything: the admin team, new companies, modules, suspensions and bans.",
-  support: "Support desk, notes, labels and trial extensions. Reads everything else.",
+  owner:
+    "Everything: the admin team, new companies, modules, suspensions and bans, feature switches and the maintenance page.",
+  support:
+    "Support desk, notes, labels, trial extensions and announcements. Reads everything else.",
   billing: "Plans, discounts, credit notes and extensions. Reads everything else.",
   read_only: "Reads the portal. Can confirm another admin's request.",
 };
@@ -94,6 +104,15 @@ export const ADMIN_ACTION_LABELS: Record<string, string> = {
   "company.label_added": "Label added",
   "company.label_removed": "Label removed",
   "company.note_added": "Note added",
+  // Slice AP.4: platform tools.
+  "announcement.posted": "Announcement posted",
+  "announcement.withdrawn": "Announcement withdrawn",
+  "feature.paused": "Feature paused",
+  "feature.resumed": "Feature resumed",
+  "maintenance.on": "Maintenance page on",
+  "maintenance.updated": "Maintenance message changed",
+  "maintenance.off": "Maintenance page off",
+  "customers.exported": "Customer list exported",
 };
 
 export function adminActionLabel(action: string): string {

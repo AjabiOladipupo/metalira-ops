@@ -8,6 +8,7 @@ import { runCostEvidenceSweep } from "@/server/revenue/cost-sweep";
 import { runBankVerificationSweep } from "@/server/billing/bank-verification-sweep";
 import { runCertificateUploadSweep } from "@/server/people/certificate-sweep";
 import { isCronRequest } from "@/server/people/imports/sweep";
+import { cronRoute } from "@/server/ops/cron-runs";
 
 // Daily Vercel Cron job (vercel.json): deletes contract-document files that are no longer kept
 // (uploads never confirmed, refused uploads, and documents removed 30 days ago), and remittance
@@ -20,7 +21,7 @@ function notFound() {
   return new Response(null, { status: 404 });
 }
 
-export async function GET(request: Request) {
+async function handle(request: Request): Promise<Response> {
   if (!isCronRequest(request.headers.get("authorization"))) {
     return notFound();
   }
@@ -109,3 +110,6 @@ export async function GET(request: Request) {
     verificationUploadsDeleted,
   });
 }
+
+/** Slice AP.4: the run is recorded for the admin portal's system health page. */
+export const GET = cronRoute("contract-documents", handle);

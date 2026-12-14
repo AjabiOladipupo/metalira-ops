@@ -26,9 +26,12 @@ import {
 import { closureReasonLabel } from "@/lib/closure-reasons";
 import { formatDate, formatDateTime } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
+import { FEATURE_LABELS } from "@/lib/admin/features";
 import { loadCustomer, type AdminCustomer } from "@/server/admin/customers";
+import { loadFeatureKills } from "@/server/admin/platform";
 import { requireAdmin } from "@/server/admin/session";
 
+import { FeatureSwitch } from "../../_components/platform-forms";
 import {
   BanRequestActions,
   CreditNoteForm,
@@ -391,6 +394,16 @@ function CustomerActions({ c, role }: { c: AdminCustomer; role: AdminRole }) {
         </Card>
       ) : null}
 
+      <Card title="Features">
+        <Suspense fallback={<div aria-hidden className="h-16 rounded-lg bg-surface" />}>
+          <CompanyFeatures
+            organisationId={id}
+            name={c.name}
+            canSwitch={adminCan(role, "features")}
+          />
+        </Suspense>
+      </Card>
+
       {s && !banned && (adminCan(role, "extend") || adminCan(role, "billing")) ? (
         <Card title="Subscription">
           <div className="flex flex-col gap-6">
@@ -481,6 +494,52 @@ function CustomerActions({ c, role }: { c: AdminCustomer; role: AdminRole }) {
         {adminCan(role, "support") ? <NoteForm organisationId={id} /> : null}
       </Card>
     </div>
+  );
+}
+
+/**
+ * Slice AP.4: each feature's off-switch for this company (owner admins switch; the rest read).
+ * A feature paused for every company shows here too, switched on the System page.
+ */
+async function CompanyFeatures({
+  organisationId,
+  name,
+  canSwitch,
+}: {
+  organisationId: string;
+  name: string;
+  canSwitch: boolean;
+}) {
+  const states = await loadFeatureKills(organisationId);
+  return (
+    <ul className="m-0 flex list-none flex-col gap-4 p-0" data-testid="admin-customer-features">
+      {states.map((f) => (
+        <li key={f.feature} className="flex flex-col gap-2">
+          <span className="text-sm font-semibold">
+            {FEATURE_LABELS[f.feature]}:{" "}
+            {f.paused
+              ? "paused by Metalira support"
+              : f.pausedForAll
+                ? "paused for every company (System page)"
+                : "on"}
+          </span>
+          {f.paused && f.setAt ? (
+            <span className="text-xs text-fg-muted">
+              Since {formatDateTime(f.setAt)}
+              {f.setByEmail ? ` by ${f.setByEmail}` : ""}. Reason: {f.reason}
+            </span>
+          ) : null}
+          {canSwitch ? (
+            <FeatureSwitch
+              organisationId={organisationId}
+              feature={f.feature}
+              paused={f.paused}
+              scopeName={name}
+            />
+          ) : null}
+        </li>
+      ))}
+    </ul>
   );
 }
 

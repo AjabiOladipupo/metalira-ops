@@ -242,6 +242,17 @@ test.describe("certificates and licences", () => {
     );
 
     await page.goto(`/app/roster?site=${apapa}&week=${mondayOf(shiftDay)}`);
+    // Below lg the day view shows one day (today's by default): choose the shift's day first, so
+    // this passes on any day of the week. The 1440px week grid shows every day.
+    if (!testInfo.project.name.includes("1440")) {
+      const index = Math.round(
+        (Date.parse(`${shiftDay}T00:00:00Z`) - Date.parse(`${mondayOf(shiftDay)}T00:00:00Z`)) /
+          86_400_000,
+      );
+      const tab = page.getByTestId("roster-day-view").getByRole("tab").nth(index);
+      await tab.click();
+      await expect(tab).toHaveAttribute("aria-selected", "true");
+    }
     // The week grid (1440px) and the day view (390px) both render; count the one on screen.
     const warning = page.getByTestId("certificate-warning").filter({ visible: true });
     await expect(warning).toHaveCount(1, NAV);

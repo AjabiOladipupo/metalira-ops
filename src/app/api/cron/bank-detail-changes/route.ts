@@ -4,6 +4,7 @@ import { sendRoleGrantNotices } from "@/server/identity/owner-notices";
 import { runBankChangeJob } from "@/server/people/bank-change-notices";
 import { expireOnboardingSubmissions } from "@/server/people/self-onboarding-sweep";
 import { isCronRequest } from "@/server/people/imports/sweep";
+import { cronRoute } from "@/server/ops/cron-runs";
 
 // Daily Vercel Cron job (vercel.json): applies bank-detail changes (slice 1.7) and company bank
 // accounts (slice 2.3) whose 72-hour hold has ended, in case the database's own pg_cron jobs are
@@ -18,7 +19,7 @@ function notFound() {
   return new Response(null, { status: 404 });
 }
 
-export async function GET(request: Request) {
+async function handle(request: Request): Promise<Response> {
   if (!isCronRequest(request.headers.get("authorization"))) {
     return notFound();
   }
@@ -38,3 +39,6 @@ export async function GET(request: Request) {
     verificationSolo,
   });
 }
+
+/** Slice AP.4: the run is recorded for the admin portal's system health page. */
+export const GET = cronRoute("bank-detail-changes", handle);

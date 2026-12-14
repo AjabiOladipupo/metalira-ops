@@ -943,6 +943,12 @@ import {
   adminTotpCodeSchema,
   adminTotpEnrolSchema,
 } from "@/server/admin/schemas";
+import {
+  announcementIdSchema,
+  announcementSchema,
+  featureSchema,
+  maintenanceSchema,
+} from "@/server/admin/platform-schemas";
 import { fromSpec, viewerAccess, viewerSeesPay, type ActionRef, type Capability } from "./types";
 
 /**
@@ -8755,6 +8761,57 @@ export const CAPABILITIES: readonly Capability[] = [
     input: addNoteSchema,
     changes: "one",
     action: at("admin/company-actions", "addNoteAction"),
+    agent: false,
+    agentNote: ADMIN_PORTAL,
+  }, // -------------------------------------------------------------------------
+  // Slice AP.4: the admin portal's platform tools (admin/platform-actions.ts). Platform staff;
+  // the database checks the admin role, the aal2 session and MLPAC; never Lira.
+  // -------------------------------------------------------------------------
+  {
+    name: "admin.post_announcement",
+    description: "Posts a plain-text banner for managers in every company or chosen companies.",
+    kind: "write",
+    audience: "public",
+    roles: [],
+    input: announcementSchema,
+    changes: "one",
+    action: at("admin/platform-actions", "postAnnouncementAction"),
+    agent: false,
+    agentNote: ADMIN_PORTAL,
+  },
+  {
+    name: "admin.withdraw_announcement",
+    description: "Withdraws a live or scheduled announcement.",
+    kind: "write",
+    audience: "public",
+    roles: [],
+    input: announcementIdSchema,
+    changes: "one",
+    action: at("admin/platform-actions", "withdrawAnnouncementAction"),
+    agent: false,
+    agentNote: ADMIN_PORTAL,
+  },
+  {
+    name: "admin.set_feature",
+    description: "Pauses or resumes one feature for a company or for every company.",
+    kind: "write",
+    audience: "public",
+    roles: [],
+    input: featureSchema,
+    changes: "one",
+    action: at("admin/platform-actions", "setFeatureAction"),
+    agent: false,
+    agentNote: ADMIN_PORTAL,
+  },
+  {
+    name: "admin.set_maintenance",
+    description: "Turns the maintenance page for the customer app on or off.",
+    kind: "write",
+    audience: "public",
+    roles: [],
+    input: maintenanceSchema,
+    changes: "one",
+    action: at("admin/platform-actions", "setMaintenanceAction"),
     agent: false,
     agentNote: ADMIN_PORTAL,
   },
