@@ -262,41 +262,64 @@ export function bankFromName(name: string | null | undefined): Bank | undefined 
 }
 
 /**
- * Every name key and the bank code it means, sorted by key then code: one pair per bank a key
- * names, so a key naming two banks appears twice. The SQL twin's list in
+ * Every name key with the bank code it means and that bank's kind, sorted by key then code: one
+ * row per bank a key names, so a key naming two banks appears twice. The SQL twin's list in
  * `private.bank_code_from_name` (BK.1) is generated from this and tested equal to it.
  */
-export const BANK_NAME_KEYS: readonly (readonly [key: string, code: string])[] = (() => {
-  const pairs = new Set<string>();
-  const out: [string, string][] = [];
-  for (const bank of NIGERIAN_BANKS) {
-    for (const name of [bank.name, ...(bank.aliases ?? [])]) {
-      const key = squashBankName(name);
-      const id = `${key}|${bank.code}`;
-      if (key && !pairs.has(id)) {
-        pairs.add(id);
-        out.push([key, bank.code]);
+export const BANK_NAME_KEYS: readonly (readonly [key: string, code: string, kind: BankKind])[] =
+  (() => {
+    const seen = new Set<string>();
+    const out: [string, string, BankKind][] = [];
+    for (const bank of NIGERIAN_BANKS) {
+      for (const name of [bank.name, ...(bank.aliases ?? [])]) {
+        const key = squashBankName(name);
+        const id = `${key}|${bank.code}`;
+        if (key && !seen.has(id)) {
+          seen.add(id);
+          out.push([key, bank.code, bank.kind]);
+        }
       }
     }
-  }
-  return out.sort((a, b) =>
-    a[0] === b[0] ? (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0) : a[0] < b[0] ? -1 : 1,
-  );
-})();
+    return out.sort((a, b) =>
+      a[0] === b[0] ? (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0) : a[0] < b[0] ? -1 : 1,
+    );
+  })();
+
+/**
+ * The kinds of bank a typed name may mean (BK.1 review M2). The noise words are dropped before a
+ * name is compared, so "Union MFB" and "Union Bank" share a key: a name saying "MFB" or
+ * "Microfinance" means only a microfinance bank, and one saying "PSB" only a payment service bank.
+ * Null: any kind.
+ */
+export function bankKindsNamed(name: string): readonly BankKind[] | null {
+  const raw = squash(name);
+  const mfb = raw.includes("mfb") || raw.includes("microfinance");
+  const psb = raw.includes("psb");
+  if (mfb && psb) return [];
+  if (mfb) return ["microfinance"];
+  if (psb) return ["payment_service"];
+  return null;
+}
 
 /**
  * The bank code a free-text bank name means, only when it names exactly one bank in the list
- * ("GTBank", "GTB", "Guaranty Trust Bank Plc" give "058"); undefined for no match or a name two
- * banks share. Slice BK.1 (owner, 13 Dec 2026): the payroll bank file uses it for a worker whose
- * details hold a bank name but no code, marking the row "code from bank name"; nothing stored
- * changes. The database works out the same code (`private.bank_code_from_name`).
+ * ("GTBank", "GTB", "Guaranty Trust Bank Plc" give "058"); undefined for no match, a name two
+ * banks share, or a name whose "MFB" or "PSB" doesn't fit the bank (`bankKindsNamed`). Slice BK.1
+ * (owner, 13 Dec 2026): the payroll bank file uses it for a worker whose details hold a bank name
+ * but no code, marking the row "code from bank name"; nothing stored changes. The database works
+ * out the same code (`private.bank_code_from_name`).
  */
 export function bankCodeFromName(name: string | null | undefined): string | undefined {
   if (!name) return undefined;
   const key = squashBankName(name);
   if (!key) return undefined;
-  const codes = BANK_NAME_KEYS.filter(([k]) => k === key).map(([, code]) => code);
-  return codes.length === 1 ? codes[0] : undefined;
+  const kinds = bankKindsNamed(name);
+  const codes = new Set(
+    BANK_NAME_KEYS.filter(([k, , kind]) => k === key && (!kinds || kinds.includes(kind))).map(
+      ([, code]) => code,
+    ),
+  );
+  return codes.size === 1 ? [...codes][0] : undefined;
 }
 
 /**

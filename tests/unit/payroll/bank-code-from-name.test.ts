@@ -4,7 +4,7 @@
  * stores the code (and the list's name) and holds a row whose bank name it doesn't recognise.
  */
 import { randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { describe, expect, it, vi } from "vitest";
@@ -34,9 +34,20 @@ import {
 } from "@/server/people/import";
 import { buildCommitPayload } from "@/server/people/imports/rows";
 
-const MIGRATION = fileURLToPath(
-  new URL("../../../supabase/migrations/20261213150000_bank_code_from_name.sql", import.meta.url),
-);
+const MIGRATIONS = fileURLToPath(new URL("../../../supabase/migrations/", import.meta.url));
+
+/** Review L4: the latest migration that defines private.bank_code_from_name. */
+const MIGRATION = (() => {
+  const files = readdirSync(MIGRATIONS)
+    .filter((f) => f.endsWith(".sql"))
+    .sort()
+    .filter((f) =>
+      /function private\.bank_code_from_name\(/.test(readFileSync(`${MIGRATIONS}${f}`, "utf8")),
+    );
+  const last = files[files.length - 1];
+  if (!last) throw new Error("no migration defines private.bank_code_from_name");
+  return `${MIGRATIONS}${last}`;
+})();
 
 describe("bankCodeFromName: exactly one bank", () => {
   it.each([
@@ -65,6 +76,27 @@ describe("bankCodeFromName: exactly one bank", () => {
     },
   );
 
+  it.each([
+    "Union MFB",
+    "Union Microfinance Bank",
+    "Hope Microfinance Bank",
+    "GTBank MFB",
+    "Access PSB",
+    "Zenith Microfinance",
+  ])("%s doesn't match a bank of another kind (review M2)", (name) => {
+    expect(bankCodeFromName(name)).toBeUndefined();
+  });
+
+  it.each([
+    ["Moniepoint MFB", "50515"],
+    ["Moniepoint Microfinance Bank", "50515"],
+    ["9PSB", "120001"],
+    ["Hope PSB", "120002"],
+    ["Union Bank", "032"],
+  ])("%s keeps its own kind: %s", (name, code) => {
+    expect(bankCodeFromName(name)).toBe(code);
+  });
+
   it("refuses a name two banks share", () => {
     // No key is shared today; the rule holds should the list ever gain one.
     const shared = new Map<string, Set<string>>();
@@ -88,11 +120,20 @@ describe("bankCodeFromName: exactly one bank", () => {
   it("the database's list is BANK_NAME_KEYS exactly (SQL twin)", () => {
     const sql = readFileSync(MIGRATION, "utf8");
     const start = sql.indexOf("create function private.bank_code_from_name");
-    const end = sql.indexOf(") as k(key, code)", start);
-    const pairs = [...sql.slice(start, end).matchAll(/\('([a-z0-9]+)', '([0-9]{3,6})'\)/g)].map(
-      (m) => [m[1], m[2]],
-    );
-    expect(pairs).toEqual(BANK_NAME_KEYS.map(([k, c]) => [k, c]));
+    const end = sql.indexOf(") as k(key, code, kind)", start);
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    const body = sql.slice(start, end);
+    // Review L4: count every tuple loosely, so a row the strict pattern misses still fails.
+    const loose = body.match(/\(\s*'[^']*'\s*,\s*'[^']*'\s*,\s*'[^']*'\s*\)/g) ?? [];
+    const rows = [...body.matchAll(/\('([a-z0-9]+)', '([0-9]{3,6})', '([a-z_]+)'\)/g)].map((m) => [
+      m[1],
+      m[2],
+      m[3],
+    ]);
+    expect(loose).toHaveLength(BANK_NAME_KEYS.length);
+    expect(rows).toHaveLength(loose.length);
+    expect(rows).toEqual(BANK_NAME_KEYS.map(([k, c, kind]) => [k, c, kind]));
   });
 
   it("the database's key function strips the same noise words", () => {
@@ -259,6 +300,13 @@ describe("people import: the bank name", () => {
         fix: { label: "Mark for HR to fix", patch: { bank_name: "" } },
       },
     ]);
+  });
+
+  it("holds a microfinance name that only matches a commercial bank (review M2)", () => {
+    const r = checkOne("Union MFB");
+    expect(r.status).toBe("held");
+    expect(r.problems[0]?.code).toBe("bank_name_unknown");
+    expect(resolvePayoutBankCode(null, "Union MFB")).toEqual({ code: null, fromName: false });
   });
 
   it("offers the one bank a near name points to, for a person to click", () => {

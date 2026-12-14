@@ -26,7 +26,22 @@
 -- ---------------------------------------------------------------------------------------------
 
 -- NFKD, ASCII letters lower-cased (translate, not lower(): the same whatever the collation), only
--- a-z and 0-9 kept, then up to four trailing noise words dropped while 2 or more characters stay.
+-- a-z and 0-9 kept. Twin of squash() in src/lib/banks.ts.
+create function private.bank_name_squash(p_name text)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$
+  select regexp_replace(
+    translate(normalize(p_name, NFKD), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'),
+    '[^a-z0-9]+', '', 'g'
+  )
+$$;
+
+revoke all on function private.bank_name_squash(text) from public, anon, authenticated;
+
+-- The squashed name with up to four trailing noise words dropped while 2 or more characters stay.
 create function private.bank_name_key(p_name text)
 returns text
 language plpgsql
@@ -40,10 +55,7 @@ begin
   if p_name is null then
     return null;
   end if;
-  v := regexp_replace(
-    translate(normalize(p_name, NFKD), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'),
-    '[^a-z0-9]+', '', 'g'
-  );
+  v := private.bank_name_squash(p_name);
   for i in 1..4 loop
     exit when v !~ c_noise or char_length(regexp_replace(v, c_noise, '')) < 2;
     v := regexp_replace(v, c_noise, '');
@@ -55,111 +67,121 @@ $$;
 revoke all on function private.bank_name_key(text) from public, anon, authenticated;
 
 -- The bank code a stored bank name means when it names exactly one bank; null otherwise. The list
--- is generated from BANK_NAME_KEYS in src/lib/banks.ts (one row per key and bank; a key two banks
--- share appears twice and gives null). Change it only together with that list.
+-- is generated from BANK_NAME_KEYS in src/lib/banks.ts (one row per key and bank, with the bank's
+-- kind; a key two banks share appears twice and gives null). Change it only together with that
+-- list. Review M2: a name saying "MFB" or "Microfinance" means only a microfinance bank, one
+-- saying "PSB" only a payment service bank (bankKindsNamed), so "Union MFB" is not Union Bank.
 create function private.bank_code_from_name(p_name text)
 returns text
 language sql
 immutable
 set search_path = ''
 as $$
+  with named as (
+    select
+      private.bank_name_key(p_name) as key,
+      private.bank_name_squash(p_name) ~ '(mfb|microfinance)' as mfb,
+      strpos(private.bank_name_squash(p_name), 'psb') > 0 as psb
+  )
   select case when count(distinct k.code) = 1 then min(k.code) end
-  from (
+  from named n
+  join (
     values
-      ('9mobilepsb', '120001'),
-      ('9paymentservice', '120001'),
-      ('9psb', '120001'),
-      ('9psb9paymentservice', '120001'),
-      ('access', '044'),
-      ('accion', '090134'),
-      ('airtelsmartcash', '080002'),
-      ('alat', '035'),
-      ('alatbywema', '035'),
-      ('baobab', '090136'),
-      ('carbon', '940'),
-      ('citi', '023'),
-      ('coronation', '946'),
-      ('coronationmerchant', '946'),
-      ('diamond', '044'),
-      ('eco', '050'),
-      ('fairmoney', '51318'),
-      ('fbn', '011'),
-      ('fcmb', '214'),
-      ('fidelity', '070'),
-      ('first', '011'),
-      ('firstbankof', '011'),
-      ('firstcitymonument', '214'),
-      ('firstcitymonumentbankfcmb', '214'),
-      ('fsdh', '400001'),
-      ('fsdhmerchant', '400001'),
-      ('globus', '103'),
-      ('greenwich', '060004'),
-      ('greenwichmerchant', '060004'),
-      ('gt', '058'),
-      ('gtb', '058'),
-      ('gtbankguarantytrust', '058'),
-      ('gtco', '058'),
-      ('guarantytrust', '058'),
-      ('hope', '120002'),
-      ('hopepsb', '120002'),
-      ('ibtc', '221'),
-      ('jaiz', '301'),
-      ('keystone', '082'),
-      ('kuda', '50211'),
-      ('lapo', '090177'),
-      ('lotus', '303'),
-      ('mint', '51406'),
-      ('momo', '120003'),
-      ('momopsb', '120003'),
-      ('moniepoint', '50515'),
-      ('mtnmomo', '120003'),
-      ('nova', '637'),
-      ('novamerchant', '637'),
-      ('npf', '947'),
-      ('opay', '999992'),
-      ('opaydigital', '999992'),
-      ('optimus', '00107'),
-      ('paga', '100002'),
-      ('palmpay', '100033'),
-      ('parallex', '907'),
-      ('paycom', '999992'),
-      ('paylater', '940'),
-      ('polaris', '076'),
-      ('premiumtrust', '105'),
-      ('providus', '101'),
-      ('rand', '502'),
-      ('randmerchant', '502'),
-      ('renmoney', '090198'),
-      ('rmb', '502'),
-      ('rubies', '125'),
-      ('safehaven', '090286'),
-      ('signature', '000034'),
-      ('skye', '076'),
-      ('smartcash', '080002'),
-      ('smartcashpsb', '080002'),
-      ('sparkle', '51310'),
-      ('stanbic', '221'),
-      ('stanbicibtc', '221'),
-      ('stanchart', '068'),
-      ('standardchartered', '068'),
-      ('sterling', '232'),
-      ('suntrust', '100'),
-      ('taj', '302'),
-      ('teamapt', '50515'),
-      ('titan', '102'),
-      ('titantrust', '102'),
-      ('uba', '033'),
-      ('union', '032'),
-      ('unionbankof', '032'),
-      ('unitedbankforafrica', '033'),
-      ('unitedbankforafricauba', '033'),
-      ('unity', '215'),
-      ('vbank', '566'),
-      ('vfd', '566'),
-      ('wema', '035'),
-      ('zenith', '057')
-  ) as k(key, code)
-  where k.key = private.bank_name_key(p_name)
+      ('9mobilepsb', '120001', 'payment_service'),
+      ('9paymentservice', '120001', 'payment_service'),
+      ('9psb', '120001', 'payment_service'),
+      ('9psb9paymentservice', '120001', 'payment_service'),
+      ('access', '044', 'commercial'),
+      ('accion', '090134', 'microfinance'),
+      ('airtelsmartcash', '080002', 'payment_service'),
+      ('alat', '035', 'commercial'),
+      ('alatbywema', '035', 'commercial'),
+      ('baobab', '090136', 'microfinance'),
+      ('carbon', '940', 'microfinance'),
+      ('citi', '023', 'commercial'),
+      ('coronation', '946', 'merchant'),
+      ('coronationmerchant', '946', 'merchant'),
+      ('diamond', '044', 'commercial'),
+      ('eco', '050', 'commercial'),
+      ('fairmoney', '51318', 'microfinance'),
+      ('fbn', '011', 'commercial'),
+      ('fcmb', '214', 'commercial'),
+      ('fidelity', '070', 'commercial'),
+      ('first', '011', 'commercial'),
+      ('firstbankof', '011', 'commercial'),
+      ('firstcitymonument', '214', 'commercial'),
+      ('firstcitymonumentbankfcmb', '214', 'commercial'),
+      ('fsdh', '400001', 'merchant'),
+      ('fsdhmerchant', '400001', 'merchant'),
+      ('globus', '103', 'commercial'),
+      ('greenwich', '060004', 'merchant'),
+      ('greenwichmerchant', '060004', 'merchant'),
+      ('gt', '058', 'commercial'),
+      ('gtb', '058', 'commercial'),
+      ('gtbankguarantytrust', '058', 'commercial'),
+      ('gtco', '058', 'commercial'),
+      ('guarantytrust', '058', 'commercial'),
+      ('hope', '120002', 'payment_service'),
+      ('hopepsb', '120002', 'payment_service'),
+      ('ibtc', '221', 'commercial'),
+      ('jaiz', '301', 'non_interest'),
+      ('keystone', '082', 'commercial'),
+      ('kuda', '50211', 'microfinance'),
+      ('lapo', '090177', 'microfinance'),
+      ('lotus', '303', 'non_interest'),
+      ('mint', '51406', 'microfinance'),
+      ('momo', '120003', 'payment_service'),
+      ('momopsb', '120003', 'payment_service'),
+      ('moniepoint', '50515', 'microfinance'),
+      ('mtnmomo', '120003', 'payment_service'),
+      ('nova', '637', 'merchant'),
+      ('novamerchant', '637', 'merchant'),
+      ('npf', '947', 'microfinance'),
+      ('opay', '999992', 'mobile_money'),
+      ('opaydigital', '999992', 'mobile_money'),
+      ('optimus', '00107', 'commercial'),
+      ('paga', '100002', 'mobile_money'),
+      ('palmpay', '100033', 'mobile_money'),
+      ('parallex', '907', 'commercial'),
+      ('paycom', '999992', 'mobile_money'),
+      ('paylater', '940', 'microfinance'),
+      ('polaris', '076', 'commercial'),
+      ('premiumtrust', '105', 'commercial'),
+      ('providus', '101', 'commercial'),
+      ('rand', '502', 'merchant'),
+      ('randmerchant', '502', 'merchant'),
+      ('renmoney', '090198', 'microfinance'),
+      ('rmb', '502', 'merchant'),
+      ('rubies', '125', 'microfinance'),
+      ('safehaven', '090286', 'microfinance'),
+      ('signature', '000034', 'commercial'),
+      ('skye', '076', 'commercial'),
+      ('smartcash', '080002', 'payment_service'),
+      ('smartcashpsb', '080002', 'payment_service'),
+      ('sparkle', '51310', 'microfinance'),
+      ('stanbic', '221', 'commercial'),
+      ('stanbicibtc', '221', 'commercial'),
+      ('stanchart', '068', 'commercial'),
+      ('standardchartered', '068', 'commercial'),
+      ('sterling', '232', 'commercial'),
+      ('suntrust', '100', 'commercial'),
+      ('taj', '302', 'non_interest'),
+      ('teamapt', '50515', 'microfinance'),
+      ('titan', '102', 'commercial'),
+      ('titantrust', '102', 'commercial'),
+      ('uba', '033', 'commercial'),
+      ('union', '032', 'commercial'),
+      ('unionbankof', '032', 'commercial'),
+      ('unitedbankforafrica', '033', 'commercial'),
+      ('unitedbankforafricauba', '033', 'commercial'),
+      ('unity', '215', 'commercial'),
+      ('vbank', '566', 'microfinance'),
+      ('vfd', '566', 'microfinance'),
+      ('wema', '035', 'commercial'),
+      ('zenith', '057', 'commercial')
+  ) as k(key, code, kind) on k.key = n.key
+  where (not n.mfb or k.kind = 'microfinance')
+    and (not n.psb or k.kind = 'payment_service')
 $$;
 
 revoke all on function private.bank_code_from_name(text) from public, anon, authenticated;
@@ -358,7 +380,8 @@ declare
     ],
     array[
       E'    case when p.expected = ''pending'' then p.net_kobo else 0 end\n  from unnest(v_plan) p',
-      E'    case when p.expected = ''pending'' then p.net_kobo else 0 end,\n    p.expected = ''pending'' and coalesce(p.bank_code_from_name, false)\n  from unnest(v_plan) p'
+      -- Review L1: every item records the plan's flag, left-out items too.
+      E'    case when p.expected = ''pending'' then p.net_kobo else 0 end,\n    coalesce(p.bank_code_from_name, false)\n  from unnest(v_plan) p'
     ],
     -- the audit row counts them
     array[
@@ -639,3 +662,87 @@ begin
   execute replace(v_def, v_old, v_new);
 end;
 $bk1_import$;
+
+-- ---------------------------------------------------------------------------------------------
+-- 8. Review M1: a bank-detail request's code is always the code its bank name means
+-- ---------------------------------------------------------------------------------------------
+
+-- The import's request took the caller's code unchecked (commit_import_batch takes its rows from
+-- the caller, and the approval card showed only the bank and account name). Restated from its
+-- latest definition (migration 20261119115000): unchanged but the code, now worked out here from
+-- the bank name (null when the name names no single bank); p_bank_code stays in the signature
+-- for commit_import_batch and is ignored.
+create or replace function private.import_bank_change(
+  p_organisation_id uuid,
+  p_batch_id uuid,
+  p_worker_id uuid,
+  p_bank_name text,
+  p_account_name text,
+  p_bank_account_enc bytea,
+  p_bank_account_last4 text,
+  p_bank_code text default null
+)
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+begin
+  if not private.has_role(p_organisation_id, array['owner', 'admin', 'hr']) then
+    raise exception 'Your role can''t import employees.' using errcode = '42501';
+  end if;
+  if not exists (
+    select 1 from public.import_batches b
+    where b.id = p_batch_id and b.organisation_id = p_organisation_id
+      and b.status not in ('uploaded', 'cancelled')
+  ) or not exists (
+    select 1 from public.workers w
+    where w.id = p_worker_id and w.organisation_id = p_organisation_id
+      and w.created_at = now()
+  ) then
+    raise exception 'Bank details from an import go only to employees it is creating.'
+      using errcode = '42501';
+  end if;
+  insert into public.bank_detail_changes (
+    organisation_id, worker_id, bank_name, account_name, bank_account_enc, bank_account_last4,
+    reason, bank_code
+  )
+  values (
+    p_organisation_id, p_worker_id, p_bank_name, p_account_name, p_bank_account_enc,
+    p_bank_account_last4, 'Bank details for a new employee', private.bank_code_from_name(p_bank_name)
+  );
+end;
+$$;
+
+-- Every other path that raises a request (the employee form and Change bank details through the
+-- account name check, self-onboarding's approval, the secret key) is held to the same rule here:
+-- a code given must be the one the request's bank name means (the bank list's name for the bank
+-- picked always does); a request without a code gets the one its name means, if any. Requests
+-- already stored are left as they are.
+-- Definer: the signed-in roles that raise requests can't run the private name functions.
+create function private.bank_detail_changes_code_matches_bank()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_code text := private.bank_code_from_name(new.bank_name);
+begin
+  if new.bank_code is null then
+    new.bank_code := v_code;
+  elsif v_code is null or new.bank_code <> v_code then
+    raise exception 'The bank code doesn''t match the bank chosen. Pick the bank from the list.'
+      using errcode = 'MLBKC';
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function private.bank_detail_changes_code_matches_bank() from public, anon, authenticated;
+
+create trigger bank_detail_changes_zcode_bank_list
+  before insert on public.bank_detail_changes
+  for each row execute function private.bank_detail_changes_code_matches_bank();
+alter table public.bank_detail_changes enable always trigger bank_detail_changes_zcode_bank_list;

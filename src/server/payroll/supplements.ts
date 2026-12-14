@@ -8,7 +8,12 @@ import { z } from "zod";
 
 import { formatDateTime } from "@/lib/dates";
 import { formatNaira, toKobo, type Kobo } from "@/lib/money";
-import { formulaRefusal, nameList, type LeftOutReason } from "@/lib/payroll/payout";
+import {
+  CODE_FROM_NAME_LABEL,
+  formulaRefusal,
+  nameList,
+  type LeftOutReason,
+} from "@/lib/payroll/payout";
 import { runMonth } from "@/lib/payroll/run-format";
 import {
   summariseSupplement,
@@ -431,6 +436,13 @@ export async function previewMakeSupplement(
         label: `Waiting: ${row.workerName}`,
         after: WAITING_LABEL[reason],
       })),
+      // BK.1 review L2: codes worked out from the bank name, for the person to check.
+      ...summary.ready
+        .filter((row) => row.bankCodeFromName)
+        .map((row) => ({
+          label: `${CODE_FROM_NAME_LABEL}: ${row.workerName}`,
+          after: `${row.bankName ?? ""} · code ${row.bankCode ?? ""}. Check it.`,
+        })),
     ],
   };
 }
@@ -451,6 +463,8 @@ function samePlan(a: readonly SupplementRow[], b: readonly SupplementRow[]): boo
       r.bankDetailChangeId ?? "",
       r.bankAccountLast4 ?? "",
       r.bankCode ?? "",
+      // BK.1 review L3: the same code worked out the same way in both reads.
+      r.bankCodeFromName ? "name" : "",
       r.ready ? "1" : "0",
     ].join("|");
   return a.length === b.length && a.map(key).join(",") === b.map(key).join(",");

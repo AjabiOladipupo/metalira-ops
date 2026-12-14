@@ -80,6 +80,13 @@ describe("the database's bank name lookup", () => {
       "Zenith Bank Nigeria",
       "Moniepoint MFB",
       "Hijack Bank",
+      "Union MFB",
+      "Union Microfinance Bank",
+      "Hope Microfinance Bank",
+      "Hope PSB",
+      "Access PSB",
+      "Moniepoint Microfinance Bank",
+      "GTBank MFB PSB",
       "Bank",
       "Firs",
       "",
@@ -352,14 +359,15 @@ describe("the people import stores the code", () => {
     expect(rows[0]).toEqual({ bank_name: "GTBank (Guaranty Trust Bank)", bank_code: "058" });
   });
 
-  it("HR's import sends the code with the request a second person approves", async () => {
+  it("HR's import: the request carries the code the bank name means, never the caller's (M1)", async () => {
     const owner = await createTenantUser("bk1-import2-owner", "BK1 import2 Org");
     const hr = await createTestUser("bk1-import2-hr");
     expect(
       (await insertMembership(admin, { organisation_id: owner.orgId, user_id: hr.id, role: "hr" }))
         .error,
     ).toBeNull();
-    const worker = importedWorker("BKI-0002", "058");
+    // A crafted commit naming Access Bank's code for a GTBank account.
+    const worker = importedWorker("BKI-0002", "044");
     const { data, error } = await importOne(hr.client, owner.orgId, worker);
     expect(error).toBeNull();
     expect(data).toMatchObject({ created: 1, bank_details_saved: 0 });
@@ -374,5 +382,45 @@ describe("the people import stores the code", () => {
       [worker.id],
     );
     expect(rows).toEqual([{ status: "pending", bank_code: "058", code: null }]);
+  });
+});
+
+describe("bank-detail requests (review M1)", () => {
+  it("refuses a code that isn't the one the bank name means, and fills a missing one", async () => {
+    const owner = await createTenantUser("bk1-req-owner", "BK1 req Org");
+    const workerId = randomUUID();
+    const added = await admin.from("workers").insert({
+      id: workerId,
+      organisation_id: owner.orgId,
+      staff_id: "BKR-0001",
+      first_name: "Ngozi",
+      last_name: "Request",
+      employment_type: "permanent",
+      start_date: "2025-01-06",
+    });
+    expect(added.error).toBeNull();
+    const request = (extra: Record<string, unknown>) =>
+      admin.from("bank_detail_changes").insert({
+        organisation_id: owner.orgId,
+        worker_id: workerId,
+        account_name: "NGOZI REQUEST",
+        bank_account_enc: `\\x${"cd".repeat(40)}`,
+        bank_account_last4: "4321",
+        requested_by: owner.id,
+        reason: "BK.1 test",
+        ...extra,
+      } as never);
+    const wrong = await request({ bank_name: "GTBank (Guaranty Trust Bank)", bank_code: "044" });
+    expect(wrong.error?.code).toBe("MLBKC");
+    const unknown = await request({ bank_name: "Hijack Bank", bank_code: "058" });
+    expect(unknown.error?.code).toBe("MLBKC");
+    const filled = await request({ bank_name: "GTBank (Guaranty Trust Bank)" });
+    expect(filled.error).toBeNull();
+    const { data } = await admin
+      .from("bank_detail_changes")
+      .select("bank_code")
+      .eq("worker_id", workerId)
+      .single();
+    expect(data?.bank_code).toBe("058");
   });
 });
