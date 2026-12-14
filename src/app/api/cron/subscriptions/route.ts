@@ -1,5 +1,6 @@
 import { runSubscriptionJob } from "@/server/billing/subscription-job";
 import { isCronRequest } from "@/server/people/imports/sweep";
+import { cronRoute } from "@/server/ops/cron-runs";
 
 // Daily Vercel Cron job (vercel.json, 06:30 UTC): slice 9.4's subscriptions. Starts each paid
 // period and issues its invoice (the active workers counted by the database), works each
@@ -9,7 +10,7 @@ import { isCronRequest } from "@/server/people/imports/sweep";
 
 export const maxDuration = 60;
 
-export async function GET(request: Request) {
+async function handle(request: Request): Promise<Response> {
   if (!isCronRequest(request.headers.get("authorization"))) {
     return new Response(null, { status: 404 });
   }
@@ -21,3 +22,6 @@ export async function GET(request: Request) {
     return Response.json({ ok: false }, { status: 500 });
   }
 }
+
+/** Slice AP.4: the run is recorded for the admin portal's system health page. */
+export const GET = cronRoute("subscriptions", handle);

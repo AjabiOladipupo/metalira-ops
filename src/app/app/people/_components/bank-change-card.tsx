@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { NameCheckDetails } from "@/components/name-check";
 import { Status } from "@/components/status";
+import { bankByCode } from "@/lib/banks";
 import { formatDateTime } from "@/lib/dates";
 import { maskAccount } from "@/lib/mask";
 import type { BankChangeView, BankChangeViewer } from "@/server/people/bank-changes";
@@ -138,6 +139,11 @@ export function BankChangeCard({
           <dd className="m-0 flex flex-col gap-0.5 text-[15px] break-words">
             <span>
               {change.bankName} · {change.accountName}
+            </span>
+            <span className="text-xs text-fg-muted" data-testid="bank-change-code">
+              {change.bankCode
+                ? `Bank code ${change.bankCode} · ${bankByCode(change.bankCode)?.name ?? "not in the bank list"}`
+                : "No bank code"}
             </span>
             <RevealValue
               workerId={change.workerId}

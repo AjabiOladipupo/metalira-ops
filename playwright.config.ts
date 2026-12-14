@@ -85,6 +85,9 @@ export default defineConfig({
           // (60 a day on Resend Free) would count every spec and retry together, so it is lifted.
           // The per-company and per-client caps still apply (tests/e2e/invoice-send.spec.ts).
           BILLING_EMAIL_PLATFORM_CAP: "100000",
+          // Slice AP.4: the maintenance page covers only a browser with the test cookie, so its
+          // spec never takes the app down for the others (src/server/ops/maintenance.ts).
+          METALIRA_MAINTENANCE_TEST: "1",
           ...appServerEnv(process.env.NEXT_PUBLIC_SUPABASE_URL),
         },
       },

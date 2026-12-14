@@ -16,6 +16,8 @@ import { getPageSession, requireAppAccess } from "@/server/identity/session";
 import { subscriptionCard } from "@/server/billing/subscription-card";
 import { liraConnected } from "@/server/lira/config";
 import { liraTestModelActive } from "@/server/lira/test-model";
+import { loadMyAnnouncements, pausedFeatures } from "@/server/identity/platform-notices";
+import { AnnouncementBanner } from "@/components/shell/announcement-banner";
 
 import { LiraPanel } from "./lira-panel";
 
@@ -117,11 +119,14 @@ async function LiraSlotInner() {
     // The card e2e specs' scripted model (never on Vercel; src/server/lira/test-model.ts).
     liraTestModelActive(),
   ]);
+  // Slice AP.4: Lira paused for the company by Metalira support hides the button (the database
+  // refuses its questions and cards too, MLFK1).
+  const paused = company ? await pausedFeatures(company.id) : [];
   const status = liraButtonStatus({
     // CR.5: the session's access, so a custom role's own Lira switch counts.
     role: session?.active?.access,
     hasCompany: company !== null,
-    liraEnabled: company?.liraEnabled ?? false,
+    liraEnabled: (company?.liraEnabled ?? false) && !paused.includes("lira"),
     connected: liraConnected() || testModel,
   });
   // Slice L2.5: an owner or HR, with People on, can attach an employee file (CR.5: and a role
@@ -143,6 +148,22 @@ export function LiraSlot() {
   return (
     <Suspense fallback={null}>
       <LiraSlotInner />
+    </Suspense>
+  );
+}
+
+async function AnnouncementsInner() {
+  const session = await getPageSession();
+  if (!session?.active) return null;
+  const announcements = await loadMyAnnouncements();
+  return announcements.length > 0 ? <AnnouncementBanner announcements={announcements} /> : null;
+}
+
+/** Slice AP.4: Metalira's announcements for the signed-in manager's companies, dismissible. */
+export function AnnouncementsSlot() {
+  return (
+    <Suspense fallback={null}>
+      <AnnouncementsInner />
     </Suspense>
   );
 }

@@ -35,6 +35,8 @@ import {
 } from "@/server/business/invoicing/invoice-documents";
 import { loadLogoPng } from "@/server/pdf/logo";
 import { subscriptionReadOnly } from "@/server/billing/subscription-status";
+import { featurePaused } from "@/server/billing/feature-pause";
+import { FEATURE_PAUSED_MESSAGE } from "@/lib/admin/features";
 import { createAdminSupabase } from "@/server/supabase/admin";
 import type { Database } from "@/types/db";
 
@@ -362,7 +364,7 @@ export type ReceiptSendOutcome =
   | { status: "refused_cap"; sendId: string }
   | {
       status: "skipped";
-      reason: "off" | "already" | "cancelled" | "no_invoice" | "no_contact" | "sending";
+      reason: "off" | "already" | "cancelled" | "no_invoice" | "no_contact" | "sending" | "paused";
     };
 
 const claimResult = z.union([
@@ -462,6 +464,8 @@ export async function sendReceipt(
     if (claimError.code === "MLRT3") return { status: "skipped", reason: "cancelled" };
     if (claimError.code === "MLRT4") return { status: "skipped", reason: "no_invoice" };
     if (claimError.code === "MLRT6") return { status: "skipped", reason: "sending" };
+    // Slice AP.4 (review L7): client emails paused by Metalira support.
+    if (claimError.code === "MLFK1") return { status: "skipped", reason: "paused" };
     throw new Error(`Could not claim the receipt email (${claimError.code})`);
   }
   const claim = claimResult.parse(claimed);
@@ -660,7 +664,11 @@ export async function retryReceipts(
       // paused), and recorded as off on the next run.
       let readOnly = hasPdf && paysInvoice ? readOnlyBy.get(r.organisation_id) : false;
       if (readOnly === undefined) {
-        readOnly = await subscriptionReadOnly(admin, r.organisation_id, "server");
+        // Slice AP.4 (review L1): client emails paused by Metalira support are recorded as off
+        // too, so a receipt never goes late once they're resumed.
+        readOnly =
+          (await subscriptionReadOnly(admin, r.organisation_id, "server")) ||
+          (await featurePaused(admin, r.organisation_id, "client_emails", "server"));
         readOnlyBy.set(r.organisation_id, readOnly);
       }
       if (readOnly) {
@@ -792,13 +800,15 @@ export const sendReceiptSpec: MutationSpec<typeof receiptSchema, SendReceiptResu
       default:
         throw new MutationError(
           "invalid",
-          outcome.reason === "sending"
-            ? `${plan.number} is being sent now. Try again in a few minutes.`
-            : outcome.reason === "cancelled"
-              ? `${plan.number} was cancelled, so it isn't sent again.`
-              : outcome.reason === "no_contact"
-                ? "Add a billing contact with an email address for this client first."
-                : `${plan.number} pays no invoice, so it isn't emailed. Download it instead.`,
+          outcome.reason === "paused"
+            ? FEATURE_PAUSED_MESSAGE
+            : outcome.reason === "sending"
+              ? `${plan.number} is being sent now. Try again in a few minutes.`
+              : outcome.reason === "cancelled"
+                ? `${plan.number} was cancelled, so it isn't sent again.`
+                : outcome.reason === "no_contact"
+                  ? "Add a billing contact with an email address for this client first."
+                  : `${plan.number} pays no invoice, so it isn't emailed. Download it instead.`,
         );
     }
   },

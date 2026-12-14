@@ -1,5 +1,6 @@
 import { runCompanyClosureJob } from "@/server/data-export/closure";
 import { isCronRequest } from "@/server/people/imports/sweep";
+import { cronRoute } from "@/server/ops/cron-runs";
 
 // Daily Vercel Cron job (vercel.json, 05:00): slice 9.2's account closures. Emails every owner
 // when a company's account closes, 14 days and 1 day before its data is due for deletion, and when
@@ -10,10 +11,13 @@ import { isCronRequest } from "@/server/people/imports/sweep";
 
 export const maxDuration = 300;
 
-export async function GET(request: Request) {
+async function handle(request: Request): Promise<Response> {
   if (!isCronRequest(request.headers.get("authorization"))) {
     return new Response(null, { status: 404 });
   }
   const result = await runCompanyClosureJob();
   return Response.json(result);
 }
+
+/** Slice AP.4: the run is recorded for the admin portal's system health page. */
+export const GET = cronRoute("company-closures", handle);

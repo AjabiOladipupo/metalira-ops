@@ -48,6 +48,8 @@ function reasonFor(code: string | undefined): CardRefusal {
     case "MLLC3":
       return "used";
     case "MLLC4":
+    // Slice AP.4 (review L7): Lira paused for the company by Metalira support.
+    case "MLFK1":
       return "off";
     case "42501":
       return "forbidden";

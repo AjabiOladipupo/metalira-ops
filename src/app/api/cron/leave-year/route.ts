@@ -1,5 +1,6 @@
 import { isCronRequest } from "@/server/people/imports/sweep";
 import { runLeaveYearCron } from "@/server/people/leave-year";
+import { cronRoute } from "@/server/ops/cron-runs";
 
 // Daily Vercel Cron job (vercel.json, 05:00 Lagos): grants each company's leave year, carries
 // over and adds mid-year entitlement changes. Vercel sends `Authorization: Bearer <CRON_SECRET>`;
@@ -13,10 +14,13 @@ function notFound() {
   return new Response(null, { status: 404 });
 }
 
-export async function GET(request: Request) {
+async function handle(request: Request): Promise<Response> {
   if (!isCronRequest(request.headers.get("authorization"))) {
     return notFound();
   }
   const result = await runLeaveYearCron();
   return Response.json(result);
 }
+
+/** Slice AP.4: the run is recorded for the admin portal's system health page. */
+export const GET = cronRoute("leave-year", handle);

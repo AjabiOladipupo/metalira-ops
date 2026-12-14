@@ -1,7 +1,9 @@
-import type { NextRequest } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 
 import { proxyDecision } from "@/lib/auth/routes";
+import { isMaintenancePath, MAINTENANCE_PATH } from "@/lib/maintenance";
 import { redirectWithCookies, updateSession } from "@/lib/supabase/proxy";
+import { MAINTENANCE_TEST_COOKIE, maintenanceFor } from "@/server/ops/maintenance";
 
 /**
  * Next 16 proxy (the renamed middleware). Refreshes the Supabase session cookies and makes the
@@ -14,8 +16,31 @@ import { redirectWithCookies, updateSession } from "@/lib/supabase/proxy";
  * to the data (src/server/identity/session.ts), and row-level security checks every query.
  */
 export async function proxy(request: NextRequest) {
-  const { response, userId, isWorker, needsPassword } = await updateSession(request);
   const { pathname, search } = request.nextUrl;
+  // Slice AP.4: while Metalira's maintenance page is on, the customer app, the worker app and
+  // sign-in show it (503); the admin portal is never covered (src/lib/maintenance.ts).
+  if (isMaintenancePath(pathname)) {
+    const maintenance = await maintenanceFor(request.cookies.get(MAINTENANCE_TEST_COOKIE)?.value);
+    if (maintenance.active) {
+      // Review L6: anything but a page read (a Server Function's POST included) answers a plain
+      // 503 before it reaches the app, so nothing changes while the page is on.
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        return new NextResponse("We're updating Metalira Ops. Try again shortly.", {
+          status: 503,
+          headers: {
+            "Retry-After": "300",
+            "Cache-Control": "no-store",
+            "Content-Type": "text/plain; charset=utf-8",
+          },
+        });
+      }
+      return NextResponse.rewrite(new URL(MAINTENANCE_PATH, request.url), {
+        status: 503,
+        headers: { "Retry-After": "300", "Cache-Control": "no-store" },
+      });
+    }
+  }
+  const { response, userId, isWorker, needsPassword } = await updateSession(request);
   const decision = proxyDecision(pathname, search, userId !== null, isWorker, needsPassword);
   if (decision.type === "redirect") {
     return redirectWithCookies(request, decision.location, response);

@@ -34,7 +34,7 @@ import {
 
 type Action = (prev: AdminActionState, formData: FormData) => Promise<AdminActionState>;
 
-function Result({ state }: { state: AdminActionState }) {
+export function Result({ state }: { state: AdminActionState }) {
   if (!state) return null;
   return (
     <p
@@ -49,7 +49,7 @@ function Result({ state }: { state: AdminActionState }) {
   );
 }
 
-function ReasonField({ label = "Reason", hint }: { label?: string; hint?: string }) {
+export function ReasonField({ label = "Reason", hint }: { label?: string; hint?: string }) {
   return (
     <label className="flex flex-col gap-1.5 text-sm font-medium">
       {label}
@@ -72,7 +72,7 @@ function ReasonField({ label = "Reason", hint }: { label?: string; hint?: string
  * A form for one company action. With `confirm`, the first press asks again in plain words and
  * the second press sends it (the pattern of Settings > Company > Modules).
  */
-function ActionForm({
+export function ActionForm({
   action,
   organisationId,
   submit,
@@ -132,7 +132,7 @@ function ActionForm({
   );
 }
 
-function HiddenButton({
+export function HiddenButton({
   action,
   fields,
   label,

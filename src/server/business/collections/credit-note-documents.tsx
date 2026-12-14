@@ -631,6 +631,8 @@ export async function sendCreditNoteNow(
     p_client_cap: BILLING_EMAIL_CAPS.client,
     p_platform_cap: billingPlatformCap(),
   });
+  // Slice AP.4 (review L7): client emails paused by Metalira support, in the database's words.
+  if (claimError?.code === "MLFK1") throw new MutationError("invalid", claimError.message);
   if (claimError) throw new Error(`Could not claim the email (${claimError.code})`);
   const claim = claimResult.parse(claimed);
   if (claim.status === "refused_cap") throw new MutationError("invalid", CAP_MESSAGE);

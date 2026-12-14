@@ -10,6 +10,7 @@ import { logAuditEvent } from "@/server/identity/audit";
 import { MutationError, mutate, type MutationSpec } from "@/server/identity/mutate";
 import type { Database } from "@/types/db";
 import { subscriptionReadOnly } from "@/server/billing/subscription-status";
+import { featurePaused } from "@/server/billing/feature-pause";
 
 import { CONTRACT_EDITORS } from "./contracts";
 
@@ -296,6 +297,12 @@ export async function sendContractWelcome(
   // Slice 9.4 (review L2): client emails wait while the subscription is read-only.
   if (await subscriptionReadOnly(supabase, payload.organisationId)) {
     console.warn("contract.welcome_paused:", "subscription read-only");
+    return;
+  }
+  // Slice AP.4 (review M1): client emails paused by Metalira support (contract_welcome_allowed
+  // already returns no contacts then).
+  if (await featurePaused(supabase, payload.organisationId, "client_emails")) {
+    console.warn("contract.welcome_paused:", "client emails paused by Metalira support");
     return;
   }
   let sent = 0;
