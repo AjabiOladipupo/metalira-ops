@@ -3,7 +3,7 @@ import { PAYROLL_CONFIRMATION_NOTE } from "@/lib/pay-access";
 import { matchedNote } from "@/lib/billing/payout-matching";
 import { formatDate, formatDateTime } from "@/lib/dates";
 import { formatNaira, type Kobo } from "@/lib/money";
-import { LEFT_OUT_LABEL, maskedLast4 } from "@/lib/payroll/payout";
+import { CODE_FROM_NAME_LABEL, LEFT_OUT_LABEL, maskedLast4 } from "@/lib/payroll/payout";
 import { cn } from "@/lib/utils";
 import { loadRunPayoutMatches } from "@/server/business/collections/payout-matches-data";
 import { bankFormat, bankFormatOptions } from "@/server/payroll/bank-formats";
@@ -201,6 +201,11 @@ export async function PayStep({
                     <td className={TD}>
                       {i.bankName}
                       <span className="block text-xs text-fg-muted">Code {i.bankCode}</span>
+                      {i.bankCodeFromName ? (
+                        <span className="block text-xs font-medium" data-testid="code-from-name">
+                          {CODE_FROM_NAME_LABEL} · check it
+                        </span>
+                      ) : null}
                     </td>
                     <td className={cn(TD, "tabular-nums")}>{maskedLast4(i.bankAccountLast4)}</td>
                     <td className={TDN}>

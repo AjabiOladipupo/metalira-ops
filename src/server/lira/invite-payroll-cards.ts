@@ -499,7 +499,9 @@ async function draftToSubmit(ctx: ReadCtx, raw: Raw): Promise<Raw | string> {
     .select("id")
     .eq("organisation_id", ctx.organisationId)
     .eq("kind", "regular")
-    .eq("status", "draft");
+    .eq("status", "draft")
+    // Slice PR.1: never a discarded draft.
+    .is("discarded_at", null);
   if (typeof raw.periodStart === "string" && raw.periodStart) {
     query = query.eq("period_start", raw.periodStart);
   }

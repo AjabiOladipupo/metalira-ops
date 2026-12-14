@@ -44,6 +44,7 @@ export const PROBLEM_TEXT: Record<ProblemCode, string> = {
   amount_invalid: "An amount isn't a naira amount.",
   amount_too_large: "An amount is more than we accept for one employee.",
   bank_account_invalid: "The bank account number isn't 10 digits.",
+  bank_name_unknown: "The bank name isn't one in the bank list.",
   nin_invalid: "The NIN isn't 11 digits.",
   rsa_pin_invalid: "The RSA PIN isn't in the right format.",
   tin_invalid: "The TIN isn't in the right format.",

@@ -14,6 +14,7 @@ import {
   createOffCycleRunAction,
   createRunAction,
   discardOffCycleRunAction,
+  discardRegularRunAction,
   recalculateRunAction,
   removeAdjustmentAction,
   returnRunAction,
@@ -348,6 +349,11 @@ export interface AnomalyItem {
   acknowledged: boolean;
 }
 
+/**
+ * Acknowledging warnings (slice PR.1, owner, 13 Dec 2026): tick boxes on the warnings shown and
+ * not yet acknowledged, "Select all shown", one optional note, then "Acknowledge selected".
+ * Blocking anomalies have no box: they are fixed and recalculated, never acknowledged.
+ */
 export function AcknowledgeForm({
   runId,
   anomalies,
@@ -357,14 +363,44 @@ export function AcknowledgeForm({
   anomalies: AnomalyItem[];
   canAcknowledge: boolean;
 }) {
-  const [state, formAction] = useActionState<RunFormState, FormData>(
-    acknowledgeAnomaliesAction,
-    null,
-  );
-  const open = anomalies.filter((a) => a.severity === "warning" && !a.acknowledged).length;
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [state, formAction] = useActionState<RunFormState, FormData>(async (prev, formData) => {
+    const result = await acknowledgeAnomaliesAction(prev, formData);
+    if (result?.ok) setSelected(new Set());
+    return result;
+  }, null);
+  const selectable = anomalies.filter((a) => a.severity === "warning" && !a.acknowledged);
+  const chosen = selectable.filter((a) => selected.has(a.id)).length;
+  const allChosen = selectable.length > 0 && chosen === selectable.length;
+  const toggle = (id: string, on: boolean) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
   return (
     <form action={formAction} aria-label="Acknowledge anomalies" className="flex flex-col gap-3">
       <input type="hidden" name="runId" value={runId} />
+      {canAcknowledge && selectable.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              setSelected(allChosen ? new Set() : new Set(selectable.map((a) => a.id)))
+            }
+            className="inline-flex h-10 items-center rounded-lg border border-line px-4 text-sm font-medium hover:bg-surface"
+          >
+            {allChosen ? "Clear selection" : `Select all shown (${selectable.length})`}
+          </button>
+          <span className="text-sm text-fg-muted" data-testid="anomalies-selected">
+            {chosen} of {selectable.length} selected
+          </span>
+        </div>
+      ) : null}
+      {anomalies.length === 0 ? (
+        <p className="m-0 text-sm">No anomalies match these filters.</p>
+      ) : null}
       <ul className="m-0 flex list-none flex-col gap-3 p-0">
         {anomalies.map((a) => (
           <li key={a.id}>
@@ -382,7 +418,8 @@ export function AcknowledgeForm({
                   type="checkbox"
                   name="anomalyId"
                   value={a.id}
-                  defaultChecked={a.acknowledged}
+                  checked={a.acknowledged || selected.has(a.id)}
+                  onChange={(e) => toggle(a.id, e.target.checked)}
                   disabled={a.acknowledged || !canAcknowledge}
                   className="mt-0.5 size-[18px] shrink-0 accent-foreground"
                 />
@@ -405,10 +442,24 @@ export function AcknowledgeForm({
           {state.message}
         </p>
       ) : null}
-      {canAcknowledge && open > 0 ? (
-        <SubmitButton pendingLabel="Saving…" className="sm:w-auto sm:self-start sm:px-5">
-          Acknowledge ticked
-        </SubmitButton>
+      {canAcknowledge && selectable.length > 0 ? (
+        <>
+          <Field
+            label="Note (optional)"
+            name="note"
+            maxLength={500}
+            hint="One note for everything you acknowledge now. It is kept with the acknowledgement."
+            placeholder="Checked with the site supervisors; open days are paid next run"
+            error={state && !state.ok ? state.fieldErrors?.note : undefined}
+          />
+          <SubmitButton
+            pendingLabel="Saving…"
+            disabled={chosen === 0}
+            className="sm:w-auto sm:self-start sm:px-5"
+          >
+            {`Acknowledge selected (${chosen})`}
+          </SubmitButton>
+        </>
       ) : null}
     </form>
   );
@@ -648,6 +699,32 @@ export function DiscardOffCycleForm({ runId }: { runId: string }) {
           required
           maxLength={500}
           placeholder="Paid in the regular run instead"
+          defaultValue={valueOf(state, "reason")}
+          error={state && !state.ok ? state.fieldErrors?.reason : undefined}
+        />
+      )}
+    </TwoStepForm>
+  );
+}
+
+/** Slice PR.1 (owner, 13 Dec 2026): discard a regular draft that was never submitted. */
+export function DiscardRegularForm({ runId }: { runId: string }) {
+  return (
+    <TwoStepForm
+      action={discardRegularRunAction}
+      hidden={{ runId }}
+      label="Discard this draft"
+      previewLabel="Discard this draft"
+      confirmLabel="Confirm and discard"
+      pendingLabel="Discarding…"
+    >
+      {(state) => (
+        <Field
+          label="Reason"
+          name="reason"
+          required
+          maxLength={500}
+          placeholder="Prepared before the October timesheets were approved"
           defaultValue={valueOf(state, "reason")}
           error={state && !state.ok ? state.fieldErrors?.reason : undefined}
         />

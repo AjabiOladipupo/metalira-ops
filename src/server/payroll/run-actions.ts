@@ -26,6 +26,8 @@ import {
   createRunSpec,
   discardOffCycleRunSchema,
   discardOffCycleRunSpec,
+  discardRegularRunSchema,
+  discardRegularRunSpec,
   PAYROLL_APPROVERS,
   PAYROLL_PREPARERS,
   previewAddAdjustment,
@@ -34,6 +36,7 @@ import {
   previewCreateOffCycleRun,
   previewCreateRun,
   previewDiscardOffCycleRun,
+  previewDiscardRegularRun,
   previewRecalculate,
   previewRemoveAdjustment,
   previewReturn,
@@ -113,6 +116,11 @@ const previewDiscardOffCycleSpec = previewSpec(
   discardOffCycleRunSchema,
   PAYROLL_PREPARERS,
   previewDiscardOffCycleRun,
+);
+const previewDiscardRegularSpec = previewSpec(
+  discardRegularRunSchema,
+  PAYROLL_PREPARERS,
+  previewDiscardRegularRun,
 );
 const previewAddSpec = previewSpec(adjustmentSchema, PAYROLL_PREPARERS, previewAddAdjustment);
 const previewRemoveSpec = previewSpec(
@@ -216,6 +224,29 @@ export async function discardOffCycleRunAction(
   );
 }
 
+/** "Discard this draft" (slice PR.1): preview, then discard a regular draft with a reason. */
+export async function discardRegularRunAction(
+  _prev: RunFormState,
+  formData: FormData,
+): Promise<RunFormState> {
+  const input = formFields(formData);
+  return twoStep(
+    formData,
+    input,
+    previewDiscardRegularSpec as MutationSpec<z.ZodType, CapabilityPreview>,
+    discardRegularRunSpec as MutationSpec<z.ZodType, { runId: string; adjustments: number }>,
+    (r) => {
+      revalidatePath(PAYROLL_PATH);
+      revalidatePath(`${PAYROLL_PATH}/${r.runId}`);
+      return {
+        ok: true,
+        status: 200,
+        message: "Discarded. Nothing on this run is paid; you can prepare the period again.",
+      };
+    },
+  );
+}
+
 /** "Recalculate": preview (totals against the current draft), then save. */
 export async function recalculateRunAction(
   _prev: RunFormState,
@@ -288,7 +319,7 @@ export async function removeAdjustmentAction(
   );
 }
 
-/** Acknowledges the ticked warnings (no money changes, one press). */
+/** Acknowledges the selected warnings, with one optional note (no money changes, one press). */
 export async function acknowledgeAnomaliesAction(
   _prev: RunFormState,
   formData: FormData,
@@ -297,6 +328,7 @@ export async function acknowledgeAnomaliesAction(
   const input = {
     runId: values.runId,
     anomalyIds: formData.getAll("anomalyId").filter((v): v is string => typeof v === "string"),
+    note: values.note,
   };
   let count: number;
   try {

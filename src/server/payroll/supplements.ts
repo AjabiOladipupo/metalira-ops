@@ -8,7 +8,12 @@ import { z } from "zod";
 
 import { formatDateTime } from "@/lib/dates";
 import { formatNaira, toKobo, type Kobo } from "@/lib/money";
-import { formulaRefusal, nameList, type LeftOutReason } from "@/lib/payroll/payout";
+import {
+  CODE_FROM_NAME_LABEL,
+  formulaRefusal,
+  nameList,
+  type LeftOutReason,
+} from "@/lib/payroll/payout";
 import { runMonth } from "@/lib/payroll/run-format";
 import {
   summariseSupplement,
@@ -141,6 +146,7 @@ interface PlanRecord {
   on_file: boolean;
   in_hold: boolean;
   ready: boolean;
+  bank_code_from_name: boolean;
 }
 
 /** The outstanding items of a released run: the user's client (no ciphertext) or the secret key's. */
@@ -173,6 +179,7 @@ export async function loadSupplementPlan(
       onFile: r.on_file,
       inHold: r.in_hold,
       acknowledgedCode: null,
+      bankCodeFromName: r.bank_code_from_name,
       originalItemId: r.original_item_id,
       leftOutReason: r.left_out_reason as LeftOutReason | null,
       ready: r.ready,
@@ -207,6 +214,8 @@ export interface SupplementItem {
   status: "pending" | "voided" | "matched";
   bankName: string;
   bankCode: string;
+  /** BK.1: the code was worked out from the bank name (exactly one bank); check it. */
+  bankCodeFromName: boolean;
   accountName: string;
   bankAccountLast4: string;
   amountKobo: Kobo;
@@ -277,7 +286,7 @@ export async function loadSupplements(
     const { data: itemData, error: itemError } = await supabase
       .from("payout_supplement_items")
       .select(
-        "id, supplement_id, payslip_id, worker_id, position, status, bank_name, bank_code, account_name, bank_account_last4, amount_kobo::text",
+        "id, supplement_id, payslip_id, worker_id, position, status, bank_name, bank_code, bank_code_from_name, account_name, bank_account_last4, amount_kobo::text",
       )
       .eq("organisation_id", organisationId)
       .eq("run_id", runId)
@@ -294,6 +303,7 @@ export async function loadSupplements(
         status: string;
         bank_name: string;
         bank_code: string;
+        bank_code_from_name: boolean;
         account_name: string;
         bank_account_last4: string;
         amount_kobo: string;
@@ -307,6 +317,7 @@ export async function loadSupplements(
       status: i.status === "voided" ? "voided" : i.status === "matched" ? "matched" : "pending",
       bankName: i.bank_name,
       bankCode: i.bank_code,
+      bankCodeFromName: i.bank_code_from_name,
       accountName: i.account_name,
       bankAccountLast4: i.bank_account_last4,
       amountKobo: toKobo(i.amount_kobo),
@@ -425,6 +436,13 @@ export async function previewMakeSupplement(
         label: `Waiting: ${row.workerName}`,
         after: WAITING_LABEL[reason],
       })),
+      // BK.1 review L2: codes worked out from the bank name, for the person to check.
+      ...summary.ready
+        .filter((row) => row.bankCodeFromName)
+        .map((row) => ({
+          label: `${CODE_FROM_NAME_LABEL}: ${row.workerName}`,
+          after: `${row.bankName ?? ""} · code ${row.bankCode ?? ""}. Check it.`,
+        })),
     ],
   };
 }
@@ -445,6 +463,8 @@ function samePlan(a: readonly SupplementRow[], b: readonly SupplementRow[]): boo
       r.bankDetailChangeId ?? "",
       r.bankAccountLast4 ?? "",
       r.bankCode ?? "",
+      // BK.1 review L3: the same code worked out the same way in both reads.
+      r.bankCodeFromName ? "name" : "",
       r.ready ? "1" : "0",
     ].join("|");
   return a.length === b.length && a.map(key).join(",") === b.map(key).join(",");

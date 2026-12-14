@@ -259,7 +259,9 @@ async function runHistory(
   };
   const { data: runs, error } = await supabase
     .from("payroll_runs")
-    .select("id, kind, status, period_start, period_end, off_cycle_reason, created_at")
+    .select(
+      "id, kind, status, period_start, period_end, off_cycle_reason, created_at, discarded_at",
+    )
     .eq("organisation_id", organisationId)
     .lte("period_start", periodStart)
     .order("period_start", { ascending: false })
@@ -272,7 +274,10 @@ async function runHistory(
   // The latest regular run of an earlier period, whatever its exact end (money review L-new-3).
   // The latest regular run of an earlier period. A reversed run (slice 5.7a) gives way to its
   // period's new run; with none, the reversed run stands for the period and is not posted.
-  const regular = all.filter((r) => r.kind === "regular" && r.period_start < periodStart);
+  // Slice PR.1: a discarded draft never stands for its period.
+  const regular = all.filter(
+    (r) => r.kind === "regular" && r.period_start < periodStart && r.discarded_at === null,
+  );
   const top = regular[0]?.period_start;
   const atTop = regular.filter((r) => r.period_start === top);
   const prev = atTop.find((r) => r.status !== "reversed") ?? atTop[0];
@@ -898,6 +903,8 @@ async function regularItf(
     .select("period_start, itf_applies, calculated_at")
     .eq("organisation_id", organisationId)
     .eq("kind", "regular")
+    // Slice PR.1: a discarded draft's ITF choice is no one's.
+    .is("discarded_at", null)
     .lte("period_start", periodStart)
     .order("period_start", { ascending: false })
     .limit(24);

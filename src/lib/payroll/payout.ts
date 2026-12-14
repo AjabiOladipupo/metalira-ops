@@ -8,10 +8,13 @@
  *                                            bank anomaly for the worker on this run; else refused
  *   a change waiting or in its 72-hour hold  left out (bank_change_in_hold) when HR acknowledged a
  *                                            bank anomaly; else paid to the account in force
- *   no bank code                             refused
+ *   no bank code                             the code the bank name means, when it names exactly
+ *                                            one bank (BK.1, marked "code from bank name");
+ *                                            otherwise refused
  *   otherwise                                paid: net pay, to the details in force now
  */
 
+import { bankCodeFromName } from "@/lib/banks";
 import type { Kobo } from "@/lib/money";
 
 export const LEFT_OUT_REASONS = [
@@ -44,6 +47,39 @@ export interface PayoutPlanRow {
   inHold: boolean;
   /** The bank anomaly HR acknowledged for this worker on the run, if any. */
   acknowledgedCode: string | null;
+  /**
+   * BK.1: the details in force hold a bank name but no code, and `bankCode` is the code that name
+   * means (exactly one bank). Worked out by the database (`private.bank_code_from_name`).
+   */
+  bankCodeFromName: boolean;
+}
+
+/** BK.1: how the Pay step and the preview mark a code worked out from the bank name. */
+export const CODE_FROM_NAME_LABEL = "Code from bank name";
+
+/**
+ * BK.1 (owner, 13 Dec 2026): the code a payout uses. The stored code when there is one; else the
+ * code the stored bank name means when it names exactly one bank in the list; else null (the
+ * file refuses). Nothing stored changes. Twin of the database's plan rows.
+ */
+export function resolvePayoutBankCode(
+  storedCode: string | null,
+  bankName: string | null,
+): { code: string | null; fromName: boolean } {
+  if (storedCode !== null) return { code: storedCode, fromName: false };
+  const derived = bankCodeFromName(bankName);
+  return derived ? { code: derived, fromName: true } : { code: null, fromName: false };
+}
+
+/**
+ * The row's code is usable: present, and when the database says it came from the bank name, the
+ * bank name here means that same code (a disagreement refuses: the safer side).
+ */
+export function hasUsableBankCode(
+  row: Pick<PayoutPlanRow, "bankCode" | "bankName" | "bankCodeFromName">,
+): boolean {
+  if (row.bankCode === null) return false;
+  return !row.bankCodeFromName || bankCodeFromName(row.bankName) === row.bankCode;
 }
 
 export type PayoutDecision =
@@ -65,7 +101,7 @@ export function decidePayout(row: PayoutPlanRow): PayoutDecision {
       : { kind: "refuse", reason: "no_details" };
   }
   if (row.inHold && acknowledged) return { kind: "left_out", reason: "bank_change_in_hold" };
-  if (row.bankCode === null) return { kind: "refuse", reason: "no_code" };
+  if (!hasUsableBankCode(row)) return { kind: "refuse", reason: "no_code" };
   return { kind: "pay" };
 }
 

@@ -135,6 +135,9 @@ function fromDbError(error: PostgrestError, field: string): never {
       throw new MutationError("invalid", copy.tooMany);
     case "MLBK7":
       throw new MutationError("invalid", copy.bankTooOften(MAX_OWN_BANK_CHANGES_PER_DAY));
+    // BK.1 review M1: the request's code must be the one its bank name means.
+    case "MLBKC":
+      throw new MutationError("invalid", error.message, { bankCode: error.message });
     case "23514":
       // A check constraint: the text rules above should have caught it first.
       throw new MutationError("invalid", "", { [field]: copy.detailsNumbers });

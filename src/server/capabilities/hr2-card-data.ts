@@ -275,7 +275,7 @@ export async function loadPayState(
   // review L2): a run covering one of them is matched, whatever its start.
   const { data, error } = await ctx.supabase
     .from("payroll_runs")
-    .select("period_start, period_end, status, kind")
+    .select("period_start, period_end, status, kind, discarded_at")
     .eq("organisation_id", ctx.organisationId)
     .lte("period_start", last)
     .gte("period_end", first)
@@ -284,7 +284,8 @@ export async function loadPayState(
   if (error) return cant;
   const covers = (r: { period_start: string; period_end: string }) =>
     sorted.some((d) => r.period_start <= d && d <= r.period_end);
-  const runs = (data ?? []).filter(covers);
+  // Slice PR.1: a discarded draft (regular or off-cycle) holds nothing.
+  const runs = (data ?? []).filter((r) => !r.discarded_at && covers(r));
   return {
     periods,
     posted: sorted.filter((d) => posted.has(d)),
