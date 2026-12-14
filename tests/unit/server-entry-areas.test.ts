@@ -130,6 +130,14 @@ const AREA_FREE: Record<string, string> = {
   "src/server/admin/platform-actions.ts setFeatureAction": "admin portal",
   "src/server/admin/platform-actions.ts setMaintenanceAction": "admin portal",
   "src/app/admin/(portal)/customers/export/route.ts GET": "admin portal",
+  // Slice AP.5: the support desk (no customer area: platform staff, checked by the database).
+  "src/server/admin/support-actions.ts findPersonAction": "admin portal",
+  "src/server/admin/support-actions.ts resendManagerInviteAction": "admin portal",
+  "src/server/admin/support-actions.ts resendWorkerInviteAction": "admin portal",
+  "src/server/admin/support-actions.ts sendPasswordLinkAction": "admin portal",
+  "src/server/admin/support-actions.ts unlockSignInAction": "admin portal",
+  "src/server/admin/support-actions.ts unlockPinAction": "admin portal",
+  "src/server/admin/support-actions.ts signOutEverywhereAction": "admin portal",
 };
 
 const CHECK =

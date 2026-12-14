@@ -14,6 +14,8 @@ export const ADMIN_PATHS = {
   system: "/admin/system",
   announcements: "/admin/announcements",
   customersExport: "/admin/customers/export",
+  // Slice AP.5.
+  support: "/admin/support",
 } as const;
 
 /** The cookie that carries a join link's token through sign-in and the code step (30 minutes). */

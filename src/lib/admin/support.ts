@@ -73,6 +73,7 @@ export const SUPPORT_PROBLEM_KEYS = [
   "client_emails_7d",
   "jobs_failed_7d",
   "manager_emails_7d",
+  "organisation_name",
   "stuck",
   "team_invites_7d",
 ] as const;
@@ -94,7 +95,8 @@ export const SUPPORT_STUCK_LABELS: Record<SupportStuckKey, string> = {
   payroll_approved: "Payroll runs approved but not released for more than 3 days",
   invoice_drafts: "Invoice drafts older than 14 days",
   imports: "Employee files uploaded but not finished for more than a day",
-  worker_bank_changes: "Worker bank-detail changes waiting for a second approver for more than 3 days",
+  worker_bank_changes:
+    "Worker bank-detail changes waiting for a second approver for more than 3 days",
   company_bank_accounts: "Company bank-account changes waiting for more than 3 days",
   staff_id_corrections: "Staff ID corrections waiting for more than 3 days",
 };

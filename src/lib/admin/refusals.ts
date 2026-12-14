@@ -1,5 +1,5 @@
 /**
- * Slice AP.1: what the admin portal says for each refusal the database gives (MLPA0 to MLPAI,
+ * Slice AP.1: what the admin portal says for each refusal the database gives (MLPA0 to MLPXA,
  * docs/ADMIN_PORTAL.md "Refusals"). Anything else gets one plain line, never the raw error.
  */
 
@@ -47,6 +47,18 @@ export const ADMIN_REFUSALS: Record<string, string> = {
   MLPX1: "There are already 5 announcements live or scheduled. Withdraw one first.",
   MLPX2: "You exported the customer list 10 times in the last hour. Try again later.",
   MLPX3: "That announcement is already withdrawn or over.",
+  // Slice AP.5: the support desk.
+  MLPX4: "You looked up 60 people in the last hour. Try again later.",
+  MLPX5: "Type an exact email address or staff ID.",
+  MLPX6:
+    "That person can't be changed from the support desk: they aren't in this company, it's a Metalira admin's login, or the fix doesn't apply to their kind of login.",
+  MLPX7:
+    "There is no invite support can send again: it was accepted or cancelled, it's an owner invite, the person already signed up or has no email address, or the company is banned.",
+  MLPX8: "Sign-in isn't locked.",
+  MLPX9:
+    "Sign-in was locked 3 times in 24 hours, so it stays locked until the worker sets a new PIN from an HR invite.",
+  MLPXA:
+    "A limit is reached: 30 fixes an hour for you, 3 password links a day for one person, one worker invite a day for one worker, or the company's invite and email limits.",
 };
 
 /**

@@ -218,7 +218,12 @@ beforeAll(async () => {
   const { rows: inv } = await db.query<{ id: string }>(
     `insert into public.membership_invites (organisation_id, email, role, token_hash, created_by)
      values ($1, $2, 'line_manager', $4, $3) returning id`,
-    [customer.orgId, `ap5-pending-${randomUUID().slice(0, 8)}@example.test`, customer.id, randomBytes(32).toString("hex")],
+    [
+      customer.orgId,
+      `ap5-pending-${randomUUID().slice(0, 8)}@example.test`,
+      customer.id,
+      randomBytes(32).toString("hex"),
+    ],
   );
   inviteId = inv[0]!.id;
 });
@@ -254,8 +259,15 @@ describe("capabilities", () => {
   });
 
   it("refuses the admin's own company (MLPAC) for lookups, fixes and problems", async () => {
-    expect(await code(ownerA, "select public.platform_admin_support_find($1, $2)", [ownerA.orgId, ownerA.email])).toBe("MLPAC");
-    expect(await code(ownerA, "select public.platform_admin_support_problems($1)", [ownerA.orgId])).toBe("MLPAC");
+    expect(
+      await code(ownerA, "select public.platform_admin_support_find($1, $2)", [
+        ownerA.orgId,
+        ownerA.email,
+      ]),
+    ).toBe("MLPAC");
+    expect(
+      await code(ownerA, "select public.platform_admin_support_problems($1)", [ownerA.orgId]),
+    ).toBe("MLPAC");
     expect(
       await code(ownerA, "select public.platform_admin_support_sign_out($1, $2, $3)", [
         ownerA.orgId,
@@ -274,8 +286,12 @@ describe("capabilities", () => {
     expect(rows.map((r) => r.f)).toEqual([]);
     const anon = anonClient();
     expect(
-      (await anon.rpc("platform_admin_support_find", { p_organisation_id: customer.orgId, p_query: "x" }))
-        .error,
+      (
+        await anon.rpc("platform_admin_support_find", {
+          p_organisation_id: customer.orgId,
+          p_query: "x",
+        })
+      ).error,
     ).not.toBeNull();
     expect(
       await code(support, "select public.platform_support_invite_issue($1, $2)", [
@@ -294,7 +310,12 @@ describe("the lookup", () => {
   it("finds a manager by exact email: name, email, roles and status only", async () => {
     const r = await find(support, customer.orgId, manager.email.toUpperCase());
     expect(Object.keys(r).sort()).toEqual([...SUPPORT_RESULT_KEYS].sort());
-    expect(r).toMatchObject({ found: true, by: "email", name: "Halima Bello", email: manager.email });
+    expect(r).toMatchObject({
+      found: true,
+      by: "email",
+      name: "Halima Bello",
+      email: manager.email,
+    });
     expect(Object.keys(r.manager!).sort()).toEqual([...SUPPORT_MANAGER_KEYS].sort());
     expect(r.manager).toMatchObject({
       user_id: manager.id,
@@ -411,7 +432,9 @@ describe("fixes", () => {
     );
     expect(after.rows[0]).toMatchObject({ failed_attempts: 0, locked_until: null });
     expect(after.rows[0]!.j).toEqual(before.rows[0]!.j);
-    expect((await companyRows(customer.orgId, "metalira_support.worker_sign_in_unlocked")).at(-1)).toMatchObject({
+    expect(
+      (await companyRows(customer.orgId, "metalira_support.worker_sign_in_unlocked")).at(-1),
+    ).toMatchObject({
       actor_id: null,
       channel: "metalira_support",
       entity_id: workerId,
@@ -466,13 +489,21 @@ describe("fixes", () => {
        where key in (private.platform_support_sign_in_key($1), $2, $3) group by key`,
       [manager.email, ipKey, otherKey],
     );
-    expect(Object.fromEntries(left.map((r) => [r.key, r.n]))).toEqual({ [ipKey]: 1, [otherKey]: 1 });
-    expect((await companyRows(customer.orgId, "metalira_support.sign_in_unlocked")).at(-1)).toMatchObject({
+    expect(Object.fromEntries(left.map((r) => [r.key, r.n]))).toEqual({
+      [ipKey]: 1,
+      [otherKey]: 1,
+    });
+    expect(
+      (await companyRows(customer.orgId, "metalira_support.sign_in_unlocked")).at(-1),
+    ).toMatchObject({
       actor_id: null,
       entity_id: manager.id,
     });
     await db.query("delete from private.password_sign_in_locks where key = $1", [otherKey]);
-    await db.query("delete from private.password_sign_in_attempts where key in ($1, $2)", [ipKey, otherKey]);
+    await db.query("delete from private.password_sign_in_attempts where key in ($1, $2)", [
+      ipKey,
+      otherKey,
+    ]);
   });
 
   it("signs one login out everywhere and nobody else", async () => {
@@ -483,8 +514,12 @@ describe("fixes", () => {
       );
     }
     const count = async (id: string) =>
-      (await db.query<{ n: number }>("select count(*)::int as n from auth.sessions where user_id = $1", [id]))
-        .rows[0]!.n;
+      (
+        await db.query<{ n: number }>(
+          "select count(*)::int as n from auth.sessions where user_id = $1",
+          [id],
+        )
+      ).rows[0]!.n;
     const ownerSessions = await count(customer.id);
     const { rows } = await as<{ n: number }>(
       support,
@@ -494,7 +529,9 @@ describe("fixes", () => {
     expect(rows[0]!.n).toBeGreaterThanOrEqual(2);
     expect(await count(manager.id)).toBe(0);
     expect(await count(customer.id)).toBe(ownerSessions);
-    expect((await companyRows(customer.orgId, "metalira_support.signed_out_everywhere")).at(-1)).toMatchObject({
+    expect(
+      (await companyRows(customer.orgId, "metalira_support.signed_out_everywhere")).at(-1),
+    ).toMatchObject({
       actor_id: null,
       channel: "metalira_support",
     });
@@ -534,8 +571,16 @@ describe("fixes", () => {
     ).toBe("MLPX6");
     // ownerA's own company shares a member with the customer company: refused for ownerA.
     const both = await createTestUser("ap5-both");
-    await insertMembership(adminClient(), { organisation_id: customer.orgId, user_id: both.id, role: "line_manager" });
-    await insertMembership(adminClient(), { organisation_id: ownerA.orgId, user_id: both.id, role: "line_manager" });
+    await insertMembership(adminClient(), {
+      organisation_id: customer.orgId,
+      user_id: both.id,
+      role: "line_manager",
+    });
+    await insertMembership(adminClient(), {
+      organisation_id: ownerA.orgId,
+      user_id: both.id,
+      role: "line_manager",
+    });
     expect(await code(ownerA, out, [customer.orgId, both.id, REASON])).toBe("MLPAC");
     expect(await code(support, out, [customer.orgId, both.id, REASON])).toBe("none");
   });
@@ -543,7 +588,11 @@ describe("fixes", () => {
   it("sends a password link to manager logins only, 3 a login a day", async () => {
     const sql = "select public.platform_admin_support_reset_link($1, $2, $3) as r";
     const target = await createTestUser("ap5-reset");
-    await insertMembership(adminClient(), { organisation_id: customer.orgId, user_id: target.id, role: "line_manager" });
+    await insertMembership(adminClient(), {
+      organisation_id: customer.orgId,
+      user_id: target.id,
+      role: "line_manager",
+    });
     expect(
       await code(support, "select public.platform_admin_support_reset_link($1, $2, $3)", [
         customer.orgId,
@@ -552,7 +601,11 @@ describe("fixes", () => {
       ]),
     ).toBe("MLPX6");
     for (let i = 0; i < 3; i += 1) {
-      const { rows } = await as<{ r: { email: string } }>(support, sql, [customer.orgId, target.id, REASON]);
+      const { rows } = await as<{ r: { email: string } }>(support, sql, [
+        customer.orgId,
+        target.id,
+        REASON,
+      ]);
       expect(rows[0]!.r).toEqual({ email: target.email });
     }
     expect(await code(support, sql, [customer.orgId, target.id, REASON])).toBe("MLPXA");
@@ -588,7 +641,11 @@ describe("fixes", () => {
       p_token_hash: hash,
     });
     expect(issued.error).toBeNull();
-    expect(issued.data).toMatchObject({ kind: "manager", invite_id: inviteId, role: "line_manager" });
+    expect(issued.data).toMatchObject({
+      kind: "manager",
+      invite_id: inviteId,
+      role: "line_manager",
+    });
     const { rows: now } = await db.query<{ token_hash: string }>(
       "select token_hash from public.membership_invites where id = $1",
       [inviteId],
@@ -599,7 +656,9 @@ describe("fixes", () => {
       p_token_hash: randomBytes(32).toString("hex"),
     });
     expect(again.error?.code).toBe("MLPAF");
-    expect((await companyRows(customer.orgId, "metalira_support.invite_resent")).at(-1)).toMatchObject({
+    expect(
+      (await companyRows(customer.orgId, "metalira_support.invite_resent")).at(-1),
+    ).toMatchObject({
       actor_id: null,
       entity_id: inviteId,
     });
@@ -607,22 +666,26 @@ describe("fixes", () => {
     const { rows: own } = await db.query<{ id: string }>(
       `insert into public.membership_invites (organisation_id, email, role, token_hash, created_by, provisioned)
        values ($1, $2, 'owner', $3, null, true) returning id`,
-      [other.orgId, `ap5-owner-${randomUUID().slice(0, 8)}@example.test`, randomBytes(32).toString("hex")],
+      [
+        other.orgId,
+        `ap5-owner-${randomUUID().slice(0, 8)}@example.test`,
+        randomBytes(32).toString("hex"),
+      ],
     );
     expect(
-      await code(support, "select public.platform_admin_support_resend_manager_invite($1, $2, $3)", [
-        other.orgId,
-        own[0]!.id,
-        REASON,
-      ]),
+      await code(
+        support,
+        "select public.platform_admin_support_resend_manager_invite($1, $2, $3)",
+        [other.orgId, own[0]!.id, REASON],
+      ),
     ).toBe("MLPX7");
     // Another company's invite: not found in this one.
     expect(
-      await code(support, "select public.platform_admin_support_resend_manager_invite($1, $2, $3)", [
-        customer.orgId,
-        own[0]!.id,
-        REASON,
-      ]),
+      await code(
+        support,
+        "select public.platform_admin_support_resend_manager_invite($1, $2, $3)",
+        [customer.orgId, own[0]!.id, REASON],
+      ),
     ).toBe("MLPX7");
   });
 
@@ -654,8 +717,16 @@ describe("fixes", () => {
       p_token_hash: randomBytes(32).toString("hex"),
     });
     expect(issued.error).toBeNull();
-    expect(issued.data).toMatchObject({ kind: "worker", staff_id: "AP5-W2", email: "tunde.ap5@example.test" });
-    const { rows: invites } = await db.query<{ id: string; open: boolean; created_by: string | null }>(
+    expect(issued.data).toMatchObject({
+      kind: "worker",
+      staff_id: "AP5-W2",
+      email: "tunde.ap5@example.test",
+    });
+    const { rows: invites } = await db.query<{
+      id: string;
+      open: boolean;
+      created_by: string | null;
+    }>(
       `select id, revoked_at is null and used_at is null as open, created_by from public.worker_invites
        where worker_id = $1 order by created_at`,
       [id],
@@ -696,8 +767,8 @@ describe("company problems", () => {
     for (const value of Object.values(r.stuck as Record<string, Record<string, unknown>>)) {
       expect(Object.keys(value).sort()).toEqual(["count", "oldest"]);
     }
-    expect(await code(support, "select public.platform_admin_support_problems($1)", [randomUUID()])).toBe(
-      "MLPAI",
-    );
+    expect(
+      await code(support, "select public.platform_admin_support_problems($1)", [randomUUID()]),
+    ).toBe("MLPAI");
   });
 });

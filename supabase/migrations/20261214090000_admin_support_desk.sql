@@ -272,8 +272,8 @@ $$;
 
 revoke all on function private.platform_support_manager_section(public.memberships) from public, anon, authenticated;
 
--- A worker's section: PIN set or locked, last app sign-in, last clock-in (time and site name, never
--- a location), the worker invite, notices read, lockouts and flagged punches in 7 days.
+-- A worker's section: PIN set or locked, last app sign-in, last clock-in (time and site name only,
+-- never coordinates), the worker invite, notices read, lockouts and flagged punches in 7 days.
 create function private.platform_support_worker_section(p_worker public.workers)
 returns jsonb
 language plpgsql
@@ -913,6 +913,7 @@ begin
   end if;
   perform private.platform_admin_assert_outside(p_organisation_id);
   return jsonb_build_object(
+    'organisation_name', (select o.name from public.organisations o where o.id = p_organisation_id),
     'client_emails_7d', coalesce((
       select jsonb_agg(jsonb_build_object('kind', x.kind, 'status', x.status, 'count', x.c)
         order by x.kind, x.status)
