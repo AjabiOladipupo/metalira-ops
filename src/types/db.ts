@@ -6016,6 +6016,9 @@ isOneToOne: false
 "acknowledge_payroll_anomalies":
 { Args: { "p_anomaly_ids": (string)[],"p_organisation_id": string,"p_run_id": string }; Returns: number
                            },
+"acknowledge_payroll_anomaly_batch":
+{ Args: { "p_anomaly_ids": (string)[],"p_note"?: string,"p_organisation_id": string,"p_run_id": string }; Returns: number
+                           },
 "activate_contract":
 { Args: { "p_contract_id": string,"p_go_live_date"?: string,"p_organisation_id": string,"p_send_welcome"?: boolean }; Returns: Json
                            },
@@ -6648,6 +6651,9 @@ isOneToOne: false
                            },
 "discard_off_cycle_run":
 { Args: { "p_organisation_id": string,"p_reason": string,"p_run_id": string }; Returns: undefined
+                           },
+"discard_regular_run":
+{ Args: { "p_organisation_id": string,"p_reason": string,"p_run_id": string }; Returns: Json
                            },
 "dispute_timesheet_line":
 { Args: { "p_line_id": string,"p_reason": string }; Returns: Json

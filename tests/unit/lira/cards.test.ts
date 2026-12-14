@@ -1136,6 +1136,8 @@ function fakeDb(tables: Record<string, Row[]>) {
         rows = rows.filter((r) => !(column in r) || r[column] === value);
         return builder;
       };
+      // Slice PR.1: `is` filters as `eq` (the draft lookup leaves out discarded runs).
+      builder.is = builder.eq;
       builder.maybeSingle = async () => ({ data: rows[0] ?? null, error: null });
       builder.then = (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) =>
         Promise.resolve({ data: rows, error: null }).then(resolve, reject);

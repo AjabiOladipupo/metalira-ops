@@ -116,7 +116,7 @@ test("the preparer can't approve their own run; Finance approves it after seeing
     const box = boxes.nth(i);
     if (await box.isEnabled()) await box.check();
   }
-  await ack.getByRole("button", { name: "Acknowledge ticked" }).click();
+  await ack.getByRole("button", { name: /^Acknowledge selected/ }).click();
   await expect(ack.getByRole("status")).toContainText("acknowledged");
 
   await goToStep(page, /Submit$/, "submit");

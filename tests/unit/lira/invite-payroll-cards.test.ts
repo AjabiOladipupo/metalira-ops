@@ -150,6 +150,11 @@ function fakeDb(tables: Record<string, Row[]>) {
         rows = rows.filter((r) => !(column in r) || r[column] === value);
         return builder;
       };
+      // Slice PR.1: `is` filters as `eq` (the draft lookup leaves out discarded runs).
+      builder.is = (column: string, value: unknown) => {
+        rows = rows.filter((r) => !(column in r) || r[column] === value);
+        return builder;
+      };
       builder.in = (column: string, values: unknown[]) => {
         rows = rows.filter((r) => !(column in r) || values.includes(r[column]));
         return builder;
@@ -673,6 +678,33 @@ describe("payroll: submit for approval (decision 6)", () => {
     expect(m.after).toHaveBeenCalledOnce();
     await m.after.mock.calls[0]![0]();
     expect(m.notify).toHaveBeenCalledWith(ORG, "00000000-0000-4000-8000-0000000000d1");
+  });
+
+  it("never finds a discarded draft (slice PR.1)", async () => {
+    const { store, issued } = fakeStore();
+    const out = await proposeCard(
+      ctx(
+        "hr",
+        fakeDb({
+          payroll_runs: [
+            {
+              id: RUN_ID,
+              kind: "regular",
+              status: "draft",
+              period_start: "2026-09-20",
+              discarded_at: "2026-10-21T09:00:00Z",
+            },
+          ],
+          payroll_anomalies: [],
+        }),
+      ),
+      findCapability("payroll.submit_run")!,
+      { periodStart: "2026-09-20" },
+      store,
+    );
+    expect(out.ok).toBe(false);
+    if (!out.ok) expect(out.refusal).toMatch(/no draft pay run/);
+    expect(issued).toEqual([]);
   });
 
   it("tells Finance only after the submit is saved: a failed submit sends nothing", async () => {

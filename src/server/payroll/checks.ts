@@ -690,7 +690,14 @@ async function netChangeWorkers(
  */
 function engineComparisonRunId(runs: readonly PayrollRunRow[], run: PayrollRunRow): string | null {
   const regular = runs
-    .filter((r) => r.id !== run.id && r.kind === "regular" && r.periodStart < run.periodStart)
+    .filter(
+      (r) =>
+        r.id !== run.id &&
+        r.kind === "regular" &&
+        r.periodStart < run.periodStart &&
+        // Slice PR.1: as loadWorkerHistory, a discarded draft never stands for its period.
+        r.discardedAt === null,
+    )
     .sort((a, b) =>
       a.periodStart !== b.periodStart
         ? a.periodStart < b.periodStart
