@@ -94,6 +94,10 @@ test("a support admin unlocks a worker's PIN and sends a manager a password link
      values ($1, $2, $3, now(), 5, now() + interval '15 minutes')`,
     [customer.orgId, worker!.id, login.userId],
   );
+  await sql(
+    "insert into public.memberships (organisation_id, user_id, role, worker_id) values ($1, $2, 'worker', $3)",
+    [customer.orgId, login.userId, worker!.id],
+  );
 
   await signInWithNewCode(page, admin.email, admin.password);
 
@@ -103,7 +107,8 @@ test("a support admin unlocks a worker's PIN and sends a manager a password link
   await expect(page.getByTestId("support-company-name")).toHaveText(companyName, {
     timeout: 15_000,
   });
-  await expect(page.getByTestId("support-problems")).toBeVisible();
+  // Next keeps the customer page (with its own problems panel) hidden after the move.
+  await expect(page.getByTestId("support-problems").filter({ visible: true })).toBeVisible();
 
   // A worker by staff ID: locked, then unlocked.
   await lookUp(page, staffId.toLowerCase());
@@ -124,6 +129,9 @@ test("a support admin unlocks a worker's PIN and sends a manager a password link
   await lookUp(page, manager.email);
   await expect(page.getByTestId("support-manager")).toContainText("Line manager");
   await fix(page, "support-fix-reset", "Send a password link", "Manager forgot the password");
+  await expect(page.getByTestId("support-fix-reset").getByRole("status")).toContainText(
+    "emailed to the person's own address",
+  );
 
   const rows = await sql<{ action: string; actor_id: string | null }>(
     `select action, actor_id from public.audit_log

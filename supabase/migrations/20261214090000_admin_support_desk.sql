@@ -156,8 +156,36 @@ $$;
 
 revoke all on function private.platform_support_fix_rate(uuid) from public, anon, authenticated;
 
--- The login a fix is for: a member of this company (a manager login when p_manager_only), never a
--- platform admin's login (MLPX6), never someone who shares any company with the admin (MLPAC).
+-- A login a fix touches: never a platform admin's (MLPX6), never one that shares any company with the
+-- admin, or the admin's own (MLPAC).
+create function private.platform_support_login_outside(p_user_id uuid)
+returns void
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if exists (
+    select 1 from private.platform_admins a where a.user_id = p_user_id and a.removed_at is null
+  ) then
+    raise exception 'That login is a Metalira admin''s.' using errcode = 'MLPX6';
+  end if;
+  if p_user_id = auth.uid() or exists (
+    select 1 from public.memberships mine
+    join public.memberships theirs on theirs.organisation_id = mine.organisation_id
+    where mine.user_id = auth.uid() and theirs.user_id = p_user_id
+  ) then
+    raise exception 'You belong to this person''s company, so another admin must do this.'
+      using errcode = 'MLPAC';
+  end if;
+end;
+$$;
+
+revoke all on function private.platform_support_login_outside(uuid) from public, anon, authenticated;
+
+-- The login a fix is for: a member of this company (a manager login when p_manager_only), and
+-- outside the admin's reach as above.
 create function private.platform_support_login_target(
   p_organisation_id uuid,
   p_user_id uuid,
@@ -177,19 +205,7 @@ begin
   ) or (p_manager_only and private.platform_admin_is_worker_login(p_user_id)) then
     raise exception 'That person can''t be changed from the support desk.' using errcode = 'MLPX6';
   end if;
-  if exists (
-    select 1 from private.platform_admins a where a.user_id = p_user_id and a.removed_at is null
-  ) then
-    raise exception 'That login is a Metalira admin''s.' using errcode = 'MLPX6';
-  end if;
-  if p_user_id = auth.uid() or exists (
-    select 1 from public.memberships mine
-    join public.memberships theirs on theirs.organisation_id = mine.organisation_id
-    where mine.user_id = auth.uid() and theirs.user_id = p_user_id
-  ) then
-    raise exception 'You belong to this person''s company, so another admin must do this.'
-      using errcode = 'MLPAC';
-  end if;
+  perform private.platform_support_login_outside(p_user_id);
 end;
 $$;
 
@@ -831,7 +847,7 @@ begin
   where c.organisation_id = p_organisation_id and c.worker_id = p_worker_id
   for update;
   if v_cred.id is not null then
-    perform private.platform_support_login_target(p_organisation_id, v_cred.auth_user_id, false);
+    perform private.platform_support_login_outside(v_cred.auth_user_id);
   end if;
   if v_worker.status <> 'active' or v_cred.id is null then
     raise exception 'Sign-in isn''t locked.' using errcode = 'MLPX8';
