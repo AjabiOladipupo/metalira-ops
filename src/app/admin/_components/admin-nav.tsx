@@ -3,6 +3,7 @@
 import {
   Building2,
   House,
+  LifeBuoy,
   Megaphone,
   ScrollText,
   ServerCog,
@@ -20,6 +21,8 @@ type Item = { href: string; label: string; icon: LucideIcon; comingIn?: string }
 const ITEMS: Item[] = [
   { href: "/admin", label: "Overview", icon: House },
   { href: "/admin/customers", label: "Customers", icon: Building2 },
+  // Slice AP.5: owner and support admins (the page sends anyone else to the overview).
+  { href: "/admin/support", label: "Support desk", icon: LifeBuoy },
   // Slice AP.4.
   { href: "/admin/system", label: "System", icon: ServerCog },
   { href: "/admin/announcements", label: "Announcements", icon: Megaphone },

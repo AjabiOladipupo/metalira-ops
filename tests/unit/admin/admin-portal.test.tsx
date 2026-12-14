@@ -89,10 +89,15 @@ describe("refusals", () => {
       join(process.cwd(), "supabase", "migrations", "20261213130000_admin_platform.sql"),
       "utf8",
     );
+    // AP.5 adds MLPX4 to MLPXA (the support desk).
+    const support = readFileSync(
+      join(process.cwd(), "supabase", "migrations", "20261214090000_admin_support_desk.sql"),
+      "utf8",
+    );
     const raised = new Set(
       [
-        ...`${MIGRATION}\n${overview}\n${actions}\n${platform}`.matchAll(
-          /errcode = '(MLP(?:A[0-9A-Z]|X[0-9]))'/g,
+        ...`${MIGRATION}\n${overview}\n${actions}\n${platform}\n${support}`.matchAll(
+          /errcode = '(MLP(?:A[0-9A-Z]|X[0-9A-Z]))'/g,
         ),
       ].map((m) => m[1]!),
     );

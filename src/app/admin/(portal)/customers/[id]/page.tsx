@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { z } from "zod";
@@ -28,10 +29,12 @@ import { formatDate, formatDateTime } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
 import { FEATURE_LABELS } from "@/lib/admin/features";
 import { loadCustomer, type AdminCustomer } from "@/server/admin/customers";
+import { ADMIN_PATHS } from "@/server/admin/paths";
 import { loadFeatureKills } from "@/server/admin/platform";
 import { requireAdmin } from "@/server/admin/session";
 
 import { FeatureSwitch } from "../../_components/platform-forms";
+import { ProblemsPanel } from "../../support/problems-panel";
 import {
   BanRequestActions,
   CreditNoteForm,
@@ -472,6 +475,24 @@ function CustomerActions({ c, role }: { c: AdminCustomer; role: AdminRole }) {
           </p>
         )}
       </Card>
+
+      {adminCan(role, "support") ? (
+        <Card title="Support desk">
+          <p className="m-0 text-sm text-fg-muted">
+            Find a person in this company by email or staff ID, and fix sign-in problems.
+          </p>
+          <Link
+            href={`${ADMIN_PATHS.support}?org=${id}`}
+            className="text-sm font-semibold"
+            data-testid="admin-customer-support-link"
+          >
+            Open the support desk
+          </Link>
+          <Suspense fallback={<div aria-hidden className="h-24 rounded-lg bg-surface" />}>
+            <ProblemsPanel organisationId={id} />
+          </Suspense>
+        </Card>
+      ) : null}
 
       <Card title="Notes">
         {c.notes.length === 0 ? (
