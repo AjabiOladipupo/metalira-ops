@@ -17,9 +17,14 @@ import {
   SUPPORT_RESULT_KEYS,
   SUPPORT_STUCK_KEYS,
   SUPPORT_STUCK_LABELS,
+  SUPPORT_PASSWORD_LINK_CONFIRM,
   SUPPORT_WORKER_KEYS,
+  supportInviteMessage,
   supportQueryKind,
+  type SupportInviteOutcome,
 } from "@/lib/admin/support";
+import { SupportNoticeEmail, supportNoticeSubject } from "@/server/email/templates/support-notice";
+import { renderToStaticMarkup } from "react-dom/server";
 import { CAPABILITIES } from "@/server/capabilities/registry";
 import {
   supportFindSchema,
@@ -183,6 +188,59 @@ describe("result shapes", () => {
       "_kobo",
     ]) {
       expect(lookup, word).not.toContain(word);
+    }
+  });
+});
+
+describe("review fixes (AP.5)", () => {
+  it("L3: each invite outcome has its own line; only a sent one is ok", () => {
+    const outcomes: SupportInviteOutcome[] = [
+      "sent",
+      "skipped",
+      "issue_failed",
+      "email_failed",
+      "commit_failed",
+    ];
+    for (const kind of ["manager", "worker"] as const) {
+      const lines = outcomes.map((o) => supportInviteMessage(o, kind));
+      expect(new Set(lines.map((l) => l.message)).size).toBe(outcomes.length);
+      expect(lines.map((l) => l.ok)).toEqual([true, false, false, false, false]);
+    }
+    expect(supportInviteMessage("email_failed", "worker").message).toContain("try again tomorrow");
+    expect(supportInviteMessage("issue_failed", "manager").message).toContain("couldn't be made");
+    expect(supportInviteMessage("email_failed", "manager").message).toContain("didn't go");
+    expect(supportInviteMessage("email_failed", "manager").message).toContain(
+      "old link still works",
+    );
+  });
+
+  it("L1: the password link's confirm says the solo paths close for 14 days", () => {
+    expect(SUPPORT_PASSWORD_LINK_CONFIRM).toContain("14 days");
+    expect(SUPPORT_PASSWORD_LINK_CONFIRM).toContain("solo");
+  });
+
+  it("M1: the resend rule names expiry and the company-only roles", () => {
+    const rule = MIGRATION.slice(
+      MIGRATION.indexOf("create function private.platform_support_invite_resendable"),
+      MIGRATION.indexOf("revoke all on function private.platform_support_invite_resendable"),
+    );
+    expect(rule).toContain("expires_at > now()");
+    expect(rule).toContain("'super_admin'");
+    expect(rule).toContain("custom_role_owner_packs()");
+  });
+
+  it("M2, L7: the notices tell the person what happened and what to do", () => {
+    for (const kind of ["sign_in_unlocked", "signed_out"] as const) {
+      const html = renderToStaticMarkup(
+        SupportNoticeEmail({
+          kind,
+          organisationName: "Acme Guards",
+          appUrl: "https://example.test",
+        }),
+      );
+      expect(html).toContain("Metalira support");
+      expect(html).toContain("change your password");
+      expect(supportNoticeSubject(kind)).toContain("Metalira support");
     }
   });
 });

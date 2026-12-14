@@ -147,3 +147,56 @@ export const CLIENT_EMAIL_STATUS_LABELS: Record<string, string> = {
   refused_cap: "held back by a limit",
   not_configured: "not sent: email not set up",
 };
+
+/** Review L3: what happened to an invite support sent again (src/server/admin/support-notices.ts). */
+export type SupportInviteOutcome =
+  "sent" | "skipped" | "issue_failed" | "email_failed" | "commit_failed";
+
+/** The line the admin sees for each outcome, for a manager or a worker invite. */
+export function supportInviteMessage(
+  outcome: SupportInviteOutcome,
+  kind: "manager" | "worker",
+): { ok: boolean; message: string } {
+  const again =
+    kind === "worker"
+      ? "This worker's resend for today is used: try again tomorrow, or ask HR to send one."
+      : "It counts against the company's invites for today; try again later.";
+  switch (outcome) {
+    case "sent":
+      return {
+        ok: true,
+        message:
+          kind === "worker"
+            ? "A new worker app invite is emailed. Its link works for 7 days; the old link no longer works."
+            : "A new invite link is emailed. It works for 7 days; the old link no longer works.",
+      };
+    case "skipped":
+      return {
+        ok: false,
+        message: `Email isn't set up here, so nothing was sent. The old link still works. ${again}`,
+      };
+    case "issue_failed":
+      return {
+        ok: false,
+        message: `The new link couldn't be made, so nothing was sent. The old link still works. ${again}`,
+      };
+    case "email_failed":
+      return {
+        ok: false,
+        message: `The new link was made but the email didn't go. The old link still works. ${again}`,
+      };
+    case "commit_failed":
+      return {
+        ok: false,
+        message:
+          "The email went, but the invite couldn't take the new link, so that link won't work. The old link still works; ask the company to send a new invite.",
+      };
+  }
+}
+
+/**
+ * Review L1: what the password link does besides, said in the confirm. An emailed sign-in link
+ * closes the person's solo paths for 14 days from when it is sent.
+ */
+export const SUPPORT_PASSWORD_LINK_CONFIRM =
+  "Email this person a link to choose a new password? It goes to their own address only. Sending it closes their solo paths for 14 days: a sole owner's bank-account change and bank-details check, closing the company and linking their own employee record.";

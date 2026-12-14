@@ -7,6 +7,7 @@ import { AREA_LABELS, isAppArea } from "@/lib/access";
 import {
   MANAGER_STATUS_LABELS,
   noticeKindLabel,
+  SUPPORT_PASSWORD_LINK_CONFIRM,
   WORKER_INVITE_STATE_LABELS,
 } from "@/lib/admin/support";
 import { formatDateTime } from "@/lib/dates";
@@ -155,7 +156,7 @@ function ManagerCard({
           fields={{ userId: m.user_id }}
           submit="Send a password link"
           pending="Sending…"
-          confirm="Email this person a link to choose a new password? It goes to their own address only."
+          confirm={SUPPORT_PASSWORD_LINK_CONFIRM}
           testId="support-fix-reset"
         />
         {locked ? (
@@ -165,7 +166,7 @@ function ManagerCard({
             fields={{ userId: m.user_id }}
             submit="Unlock sign-in"
             pending="Unlocking…"
-            confirm="Lift the sign-in lock now?"
+            confirm="Lift the sign-in lock now? The person is emailed about it."
             testId="support-fix-unlock-sign-in"
           />
         ) : null}
@@ -175,7 +176,7 @@ function ManagerCard({
           fields={{ userId: m.user_id }}
           submit="Sign out everywhere"
           pending="Signing out…"
-          confirm="End every session of this login, on every device?"
+          confirm="End every session of this login, on every device? The person is emailed about it."
           testId="support-fix-sign-out"
         />
       </div>
@@ -202,13 +203,14 @@ function InviteCard({ person, organisationId }: { person: SupportPerson; organis
           fields={{ inviteId: i.invite_id }}
           submit="Send the invite again"
           pending="Sending…"
-          confirm="Email a new invite link? The old link stops when the new one is made."
+          confirm="Email a new invite link? The old link stops once the email has gone."
           testId="support-fix-resend-invite"
         />
       ) : (
-        <p className="m-0 text-sm text-fg-muted">
-          Owner invites follow their own path: the company&apos;s owners, or the customer page for a
-          company set up here.
+        <p className="m-0 text-sm text-fg-muted" data-testid="support-invite-not-resendable">
+          {i.expired
+            ? "The link expired. Ask the company to send a new one."
+            : "Support delivers again only a pending link for a team role. Owner, super admin, Admin, HR and Finance invites are sent again by the company."}
         </p>
       )}
     </Section>
@@ -299,7 +301,7 @@ function WorkerCard({ person, organisationId }: { person: SupportPerson; organis
             fields={{ workerId: w.worker_id }}
             submit="Send the worker app invite again"
             pending="Sending…"
-            confirm="Email the worker a new invite link? Their open link stops when the new one is made."
+            confirm="Email the worker a new invite link? Their open link stops once the email has gone. One resend a worker a day."
             testId="support-fix-resend-worker-invite"
           />
         ) : null}

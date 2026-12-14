@@ -476,7 +476,17 @@ describe("fixes", () => {
     const locked = await find(support, customer.orgId, manager.email);
     expect(locked.manager!.sign_in_locked_until).not.toBeNull();
     expect(locked.manager!.failed_sign_ins_15m).toBe(10);
-    expect(await code(support, sql, [customer.orgId, manager.id, REASON])).toBe("none");
+    const { rows: unlocked } = await as<{ r: Record<string, unknown> }>(
+      support,
+      "select public.platform_admin_support_unlock_sign_in($1, $2, $3) as r",
+      [customer.orgId, manager.id, REASON],
+    );
+    // Review M2: the server emails the login's own address from what this returns.
+    expect(unlocked[0]!.r).toMatchObject({
+      email: manager.email,
+      organisation_name: expect.any(String),
+    });
+    expect(typeof unlocked[0]!.r.log_id).toBe("number");
     const { rows } = await db.query<{ key: string; live: boolean }>(
       `select l.key, l.locked_until > now() as live from private.password_sign_in_locks l
        where l.key in (private.platform_support_sign_in_key($1), $2)`,
@@ -499,6 +509,21 @@ describe("fixes", () => {
       actor_id: null,
       entity_id: manager.id,
     });
+    // Review M2: 2 unlocks a login in 24 hours.
+    const relock = () =>
+      db.query(
+        `insert into private.password_sign_in_locks (key, locked_until)
+         values (private.platform_support_sign_in_key($1), now() + interval '10 minutes')`,
+        [manager.email],
+      );
+    await relock();
+    expect(await code(support, sql, [customer.orgId, manager.id, REASON])).toBe("none");
+    await relock();
+    expect(await code(support, sql, [customer.orgId, manager.id, REASON])).toBe("MLPXA");
+    await db.query(
+      "update private.password_sign_in_locks set locked_until = now() where key = private.platform_support_sign_in_key($1)",
+      [manager.email],
+    );
     await db.query("delete from private.password_sign_in_locks where key = $1", [otherKey]);
     await db.query("delete from private.password_sign_in_attempts where key in ($1, $2)", [
       ipKey,
@@ -521,12 +546,14 @@ describe("fixes", () => {
         )
       ).rows[0]!.n;
     const ownerSessions = await count(customer.id);
-    const { rows } = await as<{ n: number }>(
+    const { rows } = await as<{ r: { sessions: number; email: string | null } }>(
       support,
-      "select public.platform_admin_support_sign_out($1, $2, $3) as n",
+      "select public.platform_admin_support_sign_out($1, $2, $3) as r",
       [customer.orgId, manager.id, REASON],
     );
-    expect(rows[0]!.n).toBeGreaterThanOrEqual(2);
+    expect(rows[0]!.r.sessions).toBeGreaterThanOrEqual(2);
+    // Review L7: the manager's own address is emailed.
+    expect(rows[0]!.r.email).toBe(manager.email);
     expect(await count(manager.id)).toBe(0);
     expect(await count(customer.id)).toBe(ownerSessions);
     expect(
@@ -535,14 +562,13 @@ describe("fixes", () => {
       actor_id: null,
       channel: "metalira_support",
     });
-    // A worker's app login too.
-    expect(
-      await code(support, "select public.platform_admin_support_sign_out($1, $2, $3)", [
-        customer.orgId,
-        workerLogin.id,
-        REASON,
-      ]),
-    ).toBe("none");
+    // A worker's app login too (no address to email).
+    const { rows: w } = await as<{ r: { email: string | null } }>(
+      support,
+      "select public.platform_admin_support_sign_out($1, $2, $3) as r",
+      [customer.orgId, workerLogin.id, REASON],
+    );
+    expect(w[0]!.r.email).toBeNull();
     // Someone outside the company: refused.
     expect(
       await code(support, "select public.platform_admin_support_sign_out($1, $2, $3)", [
@@ -600,22 +626,55 @@ describe("fixes", () => {
         REASON,
       ]),
     ).toBe("MLPX6");
+    // Review L2: a dry run checks everything and writes nothing.
+    const dry = await as<{ r: { email: string; log_id: number | null } }>(
+      support,
+      "select public.platform_admin_support_reset_link($1, $2, $3, true) as r",
+      [customer.orgId, target.id, REASON],
+    );
+    expect(dry.rows[0]!.r).toEqual({ email: target.email, log_id: null });
+    expect(
+      (await platformRows(customer.orgId, "support.password_link_sent")).filter(
+        (r) => r.target_user_id === target.id,
+      ),
+    ).toHaveLength(0);
+    const logIds: number[] = [];
     for (let i = 0; i < 3; i += 1) {
-      const { rows } = await as<{ r: { email: string } }>(support, sql, [
+      const { rows } = await as<{ r: { email: string; log_id: number } }>(support, sql, [
         customer.orgId,
         target.id,
         REASON,
       ]);
-      expect(rows[0]!.r).toEqual({ email: target.email });
+      expect(rows[0]!.r.email).toBe(target.email);
+      logIds.push(rows[0]!.r.log_id);
     }
     expect(await code(support, sql, [customer.orgId, target.id, REASON])).toBe("MLPXA");
     const log = await platformRows(customer.orgId, "support.password_link_sent");
     expect(log.filter((r) => r.target_user_id === target.id)).toHaveLength(3);
+    // Review L2: a link Supabase didn't take is marked by the server and stops counting, once.
+    expect(
+      await code(support, "select public.platform_support_password_link_failed($1)", [logIds[0]]),
+    ).toBe("42501");
+    const marked = await adminClient().rpc("platform_support_password_link_failed", {
+      p_log_id: logIds[0]!,
+    });
+    expect(marked.error).toBeNull();
+    const twice = await adminClient().rpc("platform_support_password_link_failed", {
+      p_log_id: logIds[0]!,
+    });
+    expect(twice.error).not.toBeNull();
+    expect(await code(support, sql, [customer.orgId, target.id, REASON])).toBe("none");
+    expect(await code(support, sql, [customer.orgId, target.id, REASON])).toBe("MLPXA");
     expect(
       (await companyRows(customer.orgId, "metalira_support.password_link_sent")).filter(
         (r) => r.entity_id === target.id,
       ),
-    ).toHaveLength(3);
+    ).toHaveLength(4);
+    expect(
+      (await companyRows(customer.orgId, "metalira_support.password_link_not_sent")).filter(
+        (r) => r.entity_id === target.id,
+      ),
+    ).toHaveLength(1);
   });
 
   it("sends a manager invite again; the server issues its link once", async () => {
@@ -646,11 +705,28 @@ describe("fixes", () => {
       invite_id: inviteId,
       role: "line_manager",
     });
+    // Review L3: the invite takes the link only once the email went (the commit).
+    const { rows: issuedOnly } = await db.query<{ token_hash: string }>(
+      "select token_hash from public.membership_invites where id = $1",
+      [inviteId],
+    );
+    expect(issuedOnly[0]!.token_hash).toBe(before[0]!.token_hash);
+    expect(await code(support, "select public.platform_support_invite_commit($1)", [linkId])).toBe(
+      "42501",
+    );
+    const committed = await adminClient().rpc("platform_support_invite_commit", {
+      p_link_id: linkId,
+    });
+    expect(committed.error).toBeNull();
     const { rows: now } = await db.query<{ token_hash: string }>(
       "select token_hash from public.membership_invites where id = $1",
       [inviteId],
     );
     expect(now[0]!.token_hash).toBe(hash);
+    const recommit = await adminClient().rpc("platform_support_invite_commit", {
+      p_link_id: linkId,
+    });
+    expect(recommit.error?.code).toBe("MLPAF");
     const again = await adminClient().rpc("platform_support_invite_issue", {
       p_link_id: linkId,
       p_token_hash: randomBytes(32).toString("hex"),
@@ -722,6 +798,17 @@ describe("fixes", () => {
       staff_id: "AP5-W2",
       email: "tunde.ap5@example.test",
     });
+    // Review L3: until the email went, the printed invite is still the open one.
+    const { rows: before } = await db.query<{ n: number }>(
+      `select count(*)::int as n from public.worker_invites
+       where worker_id = $1 and revoked_at is null and used_at is null and id <> $2`,
+      [id, rows[0]!.r.invite_id],
+    );
+    expect(before[0]!.n).toBe(1);
+    const committed = await adminClient().rpc("platform_support_invite_commit", {
+      p_link_id: rows[0]!.r.link_id,
+    });
+    expect(committed.error).toBeNull();
     const { rows: invites } = await db.query<{
       id: string;
       open: boolean;
@@ -735,6 +822,117 @@ describe("fixes", () => {
     expect(invites.find((i) => i.id === rows[0]!.r.invite_id)!.created_by).toBeNull();
     // A worker who has a PIN already: refused.
     expect(await code(support, sql, [customer.orgId, workerId, REASON])).toBe("MLPX7");
+  });
+
+  it("review M1, L8: re-delivers only pending team-role invites, refreshing a custom role's packs", async () => {
+    const resend = "select public.platform_admin_support_resend_manager_invite($1, $2, $3)";
+    const invite = async (role: string, extra = "", customRoleId: string | null = null) => {
+      const { rows } = await db.query<{ id: string; email: string }>(
+        `insert into public.membership_invites (organisation_id, email, role, token_hash, created_by, custom_role_id)
+         values ($1, $2, $3::public.membership_role, $4, $5, $6) returning id, email`,
+        [
+          customer.orgId,
+          `ap5-${role}-${randomUUID().slice(0, 8)}@example.test`,
+          role,
+          randomBytes(32).toString("hex"),
+          customer.id,
+          customRoleId,
+        ],
+      );
+      if (extra) await db.query(extra, [rows[0]!.id]);
+      return rows[0]!;
+    };
+    // Expired: the company sends a new one.
+    const expired = await invite(
+      "line_manager",
+      "update public.membership_invites set expires_at = now() - interval '1 minute' where id = $1",
+    );
+    expect(await code(support, resend, [customer.orgId, expired.id, REASON])).toBe("MLPX7");
+    expect((await find(support, customer.orgId, expired.email)).invite).toMatchObject({
+      expired: true,
+      can_resend: false,
+    });
+    // HR, Finance and Admin stay with the company.
+    for (const role of ["hr", "finance", "admin"]) {
+      const sensitive = await invite(role);
+      expect(await code(support, resend, [customer.orgId, sensitive.id, REASON]), role).toBe(
+        "MLPX7",
+      );
+      expect((await find(support, customer.orgId, sensitive.email)).invite!.can_resend).toBe(false);
+    }
+    // A custom role holding HR: refused; one holding a team pack: delivered, with its packs now.
+    const role = async (name: string, packs: string[]) =>
+      (
+        await db.query<{ id: string }>(
+          `insert into public.custom_roles (organisation_id, name, packs, areas)
+           values ($1, $2, $3::public.membership_role[], array['roster']) returning id`,
+          [customer.orgId, `${name} ${randomUUID().slice(0, 6)}`, packs],
+        )
+      ).rows[0]!.id;
+    const hrRole = await role("People desk", ["hr"]);
+    const hrInvite = await invite("custom", "", hrRole);
+    expect(await code(support, resend, [customer.orgId, hrInvite.id, REASON])).toBe("MLPX7");
+    const teamRole = await role("Site lead", ["line_manager"]);
+    const teamInvite = await invite("custom", "", teamRole);
+    await db.query("update public.membership_invites set custom_role_packs = '{}' where id = $1", [
+      teamInvite.id,
+    ]);
+    const { rows } = await as<{ r: { link_id: string } }>(
+      support,
+      "select public.platform_admin_support_resend_manager_invite($1, $2, $3) as r",
+      [customer.orgId, teamInvite.id, REASON],
+    );
+    const linkId = rows[0]!.r.link_id;
+    await adminClient().rpc("platform_support_invite_issue", {
+      p_link_id: linkId,
+      p_token_hash: randomBytes(32).toString("hex"),
+    });
+    const commit = await adminClient().rpc("platform_support_invite_commit", { p_link_id: linkId });
+    expect(commit.error).toBeNull();
+    const { rows: after } = await db.query<{ packs: string[] }>(
+      "select custom_role_packs::text[] as packs from public.membership_invites where id = $1",
+      [teamInvite.id],
+    );
+    expect(after[0]!.packs).toEqual(["line_manager"]);
+  });
+
+  it("review L4: a look-up refuses a platform admin's login and someone sharing the admin's company", async () => {
+    const lookup = "select public.platform_admin_support_find($1, $2)";
+    // readOnly (a platform admin) and `both` (in ownerA's company) joined the customer above.
+    expect(await code(support, lookup, [customer.orgId, readOnly.email])).toBe("MLPX6");
+    const { rows } = await db.query<{ email: string }>(
+      `select u.email from auth.users u join public.memberships m on m.user_id = u.id
+       where m.organisation_id = $1 and u.email like 'rls-ap5-both-%'`,
+      [ownerA.orgId],
+    );
+    expect(await code(ownerA, lookup, [customer.orgId, rows[0]!.email])).toBe("MLPAC");
+    expect(await code(support, lookup, [customer.orgId, rows[0]!.email])).toBe("none");
+  });
+
+  it("review L6: the platform log keeps no typed text for support actions", async () => {
+    await find(support, customer.orgId, "nobody-here@example.test");
+    const { rows } = await db.query<{ target: string | null; after: Record<string, unknown> }>(
+      `select target, after from private.platform_admin_actions
+       where subject_organisation_id = $1 and action like 'support.%'`,
+      [customer.orgId],
+    );
+    expect(rows.length).toBeGreaterThan(5);
+    expect(rows.every((r) => r.target === null)).toBe(true);
+    expect(JSON.stringify(rows)).not.toContain("nobody-here");
+  });
+
+  it("review L7: 3 sign-outs a login in 24 hours", async () => {
+    const target = await createTestUser("ap5-out");
+    await insertMembership(adminClient(), {
+      organisation_id: customer.orgId,
+      user_id: target.id,
+      role: "line_manager",
+    });
+    const out = "select public.platform_admin_support_sign_out($1, $2, $3)";
+    for (let i = 0; i < 3; i += 1) {
+      expect(await code(support, out, [customer.orgId, target.id, REASON])).toBe("none");
+    }
+    expect(await code(support, out, [customer.orgId, target.id, REASON])).toBe("MLPXA");
   });
 
   it("stops at 30 fixes an admin an hour (MLPXA)", async () => {

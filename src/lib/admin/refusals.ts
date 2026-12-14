@@ -53,12 +53,12 @@ export const ADMIN_REFUSALS: Record<string, string> = {
   MLPX6:
     "That person can't be changed from the support desk: they aren't in this company, it's a Metalira admin's login, or the fix doesn't apply to their kind of login.",
   MLPX7:
-    "There is no invite support can send again: it was accepted or cancelled, it's an owner invite, the person already signed up or has no email address, or the company is banned.",
+    "There is no invite support can send again: it expired (ask the company to send a new one), was accepted or cancelled, is for an owner, super admin, Admin, HR or Finance role (the company sends those), the person already signed up or has no email address, or the company is banned.",
   MLPX8: "Sign-in isn't locked.",
   MLPX9:
     "Sign-in was locked 3 times in 24 hours, so it stays locked until the worker sets a new PIN from an HR invite.",
   MLPXA:
-    "A limit is reached: 30 fixes an hour for you, 3 password links a day for one person, one worker invite a day for one worker, or the company's invite and email limits.",
+    "A limit is reached: 30 fixes an hour for you; for one person 3 password links, 2 unlocks or 3 sign-outs a day; one worker invite a day for one worker; or the company's invite and email limits.",
 };
 
 /**

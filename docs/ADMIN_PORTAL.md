@@ -191,10 +191,10 @@ Definers in `private`, invoker wrappers in `public` (the app calls the wrappers)
 | `MLPX4` | 60 support desk look-ups by this admin in the last hour (AP.5). |
 | `MLPX5` | A look-up needs an exact email address or staff ID (AP.5). |
 | `MLPX6` | That person can't be changed from the support desk: not in this company, a Metalira admin's login, or the fix doesn't apply to that kind of login (AP.5). |
-| `MLPX7` | No invite support can send again: accepted, cancelled, an owner invite, already signed up, no email address, never invited, or a banned company (AP.5). |
+| `MLPX7` | No invite support can send again: expired, accepted or cancelled, for an owner, super admin, Admin, HR or Finance role (a custom role holding Admin, HR or Finance included), already signed up, no email address, never invited, or a banned company (AP.5, review M1). |
 | `MLPX8` | Sign-in isn't locked (AP.5). |
 | `MLPX9` | A worker's PIN is held after 3 lockouts in 24 hours: a new PIN from an HR invite (AP.5). |
-| `MLPXA` | A support limit: 30 fixes an hour an admin, 3 password links a login a day, one worker invite a worker a day, or the company's invite and email caps (AP.5). |
+| `MLPXA` | A support limit: 30 fixes an hour an admin; for one login 3 password links, 2 sign-in unlocks or 3 sign-outs in 24 hours; one worker invite a worker a day; or the company's invite and email caps (AP.5). |
 | `MLMO5` | (Customer app) Metalira support turned this module off; the company's owner can't turn it back on. |
 | `MLFK1` | (Customer app) A feature paused by Metalira support for the company (AP.4). |
 
@@ -923,13 +923,13 @@ documents or MFA.
 
 | Fix | Function | What it does, and only that |
 |---|---|---|
-| Send a manager invite again | `platform_admin_support_resend_manager_invite` | A pending, non-owner, non-provisioned invite of this company (`MLPX7` otherwise, or a banned company); counted by the customer app's own team invite limits (`record_team_invite_send`: 50 a company and 20 a sender a day, the admin as sender; `MLPXA`). The server then issues the new link once (below). |
+| Send a manager invite again | `platform_admin_support_resend_manager_invite` | Re-delivery only (review M1): a pending, unexpired invite for a team role of this company, never owner, super admin, Admin, HR or Finance (built in or through a custom role) (`MLPX7` otherwise, or a banned company); counted by the customer app's own team invite limits (`record_team_invite_send`: 50 a company and 20 a sender a day, the admin as sender; `MLPXA`). The server then issues, emails and commits the link (below). |
 | Send a worker invite again | `platform_admin_support_resend_worker_invite` | An active worker with an email address, invited before and not signed up (`MLPX7`); the customer app's resend rules: one a worker a day, 20 a company a day, the shared manager email caps (`MLPXA`). The server makes the new invite and its link; the worker's open invites are cancelled then. |
-| Issue the link | `platform_support_invite_issue(link, hash)` | Secret key only. Within 15 minutes of the ask, once (`MLPAF`): the manager invite takes the new hash and 7 days; a worker invite is made with it. The token is made on the server and only its sha256 reaches the database; the email is the customer app's own (team invite or worker invite). The old link works until then. |
-| Password link | `platform_admin_support_reset_link` | Manager logins of this company only (not a worker app login, not a platform admin, `MLPX6`); 3 a login a day (`MLPXA`). The server asks Supabase Auth, with the secret key and a client that keeps no session, to email the person's own address the customer app's set-password sign-in link (as "choose a password" does), also under the customer app's own email link limit (5 an address an hour). The admin never sees or sets a password. |
-| Unlock sign-in | `platform_admin_support_unlock_sign_in` | 9.0's lock on that login's address ends now and that address's attempt rows are cleared (what a right password clears); the network address's count and every other address are untouched. `MLPX8` when not locked. |
+| Issue and commit the link | `platform_support_invite_issue(link, hash)`, `platform_support_invite_commit(link)` | Secret key only. Issue, within 15 minutes of the ask, once: the hash and its 7 days are kept on the support row. The server emails the customer app's own invite (team or worker). Commit, only after the email went, within 15 minutes, once (`MLPAF`): the manager invite takes the new hash, its 7 days and its custom role's packs as they are now; for a worker the open invites are cancelled and the new one is made. The token is made on the server and only its sha256 reaches the database; the old link works until the commit (review L3). |
+| Password link | `platform_admin_support_reset_link` | Manager logins of this company only (not a worker app login, not a platform admin, `MLPX6`); 3 a login a day (`MLPXA`, links that didn't go not counted). A dry run checks everything, then the customer app's own email link limit (5 an address an hour), then the logged call (review L2). The server asks Supabase Auth, with the secret key and a client that keeps no session, to email the person's own address the customer app's set-password sign-in link. The admin never sees or sets a password. Sending it closes the person's solo paths for 14 days (review L1). |
+| Unlock sign-in | `platform_admin_support_unlock_sign_in` | 9.0's lock on that login's address ends now and that address's attempt rows are cleared (what a right password clears); the network address's count and every other address are untouched. `MLPX8` when not locked; 2 a login in 24 hours (`MLPXA`); the login's own address is emailed (review M2). |
 | Unlock PIN | `platform_admin_support_unlock_pin` | Exactly what "Unlock sign-in" on the worker page clears (`unlock_worker_sign_in_impl`): wrong tries to 0 and the 15-minute lock lifted; never a hold (`MLPX9`) or a leaver (`MLPX8`). |
-| Sign out everywhere | `platform_admin_support_sign_out` | Deletes every `auth.sessions` row of that one login (its refresh tokens go with them; 9.0 makes its access tokens worthless at once); a manager or worker app login of this company. Returns the count. |
+| Sign out everywhere | `platform_admin_support_sign_out` | Deletes every `auth.sessions` row of that one login (its refresh tokens go with them; 9.0 makes its access tokens worthless at once); a manager or worker app login of this company; 3 a login in 24 hours (`MLPXA`); a manager login's own address is emailed (review L7). Returns the count. |
 
 Every login fix is refused for a platform admin's login (`MLPX6`) and for a login that is the admin's
 own or shares any company with the admin (`MLPAC`), not only the chosen one.
@@ -968,10 +968,13 @@ the overview.
    no creator. The old link keeps working until the new one is issued.
 7. The password link is the customer app's own set-password email link (Supabase Auth's sign-in link
    to `/set-password`), for manager logins only; worker app logins use their PIN and HR's invite. Like
-   any emailed sign-in link it closes FP.3's and 9.5's solo paths for 14 days once used.
+   any emailed sign-in link, sending it closes the person's solo paths for 14 days (review L1): FP.3's
+   solo bank-account change, 9.5's solo bank-details check, 9.2's company closure (MLCLA) and MC.3's
+   sole-owner self-link. The confirm says so.
 8. Unlocking 9.0's sign-in lock clears that address's attempts too (otherwise its 10 failures would
    refuse the next try); the network address's count stays.
-9. Sign out everywhere sends no email (the customer app sends none for it either); unlocks send none.
+9. Superseded by review M2 and L7: unlocking a sign-in and signing out everywhere email the login's
+   own address (a worker app login has none); a PIN unlock sends none, as on the worker page.
 10. A person who shares any company with the admin is refused (MLPAC), not only one in the chosen
     company; a platform admin's login is never changed from the desk.
 11. A banned company: look-ups, unlocks and sign-out work; invites and password links are refused.
@@ -993,3 +996,52 @@ entries, strict schemas pinned to the key lists, no personal column in the look-
 by staff ID and unlocks the PIN, finds a manager by email and sends a password link, the company's log
 shows Metalira support; the desk at 390px; passed locally against a webpack build). Updated: AP.1's
 refusal test (MLPX4 to MLPXA), the registry and the area-free admin actions.
+
+## Review fixes (AP.5)
+
+Security review of PR #222: no High, two Medium, eight Lows. Each fix is in the same migration
+(`20261214090000_admin_support_desk.sql`, not yet in production) and tested (`tests/rls/admin-support.test.ts`
+"review …" cases, `tests/unit/admin/support.test.ts` "review fixes (AP.5)").
+
+- **M1, support could revive any expired manager invite.** `private.platform_support_invite_resendable`
+  decides for the look-up's `can_resend`, the resend, the link issue and its commit: pending and not
+  expired (re-delivery only; an expired one shows "The link expired. Ask the company to send a new
+  one."), never an owner or super admin invite, never one for the Admin, HR or Finance packs, built in
+  or through a custom role (`private.custom_role_owner_packs()`), never a provisioned one; the custom role
+  not archived; the address not a member; the company not banned (`MLPX7`). *Claude default under the
+  owner's delegation, 14 Dec 2026:* the built-in Admin, HR and Finance invites stay with the company
+  too, not only custom roles holding those packs, so the rule is one rule.
+- **M2, unlocking a sign-in had no per-login cap and told nobody.** At most 2 unlocks a login in 24
+  hours (`private.platform_support_login_rate`, counted from the platform log's target, `MLPXA`); the
+  server emails the login's own address after the change commits ("Metalira support unlocked your
+  sign-in… If this wasn't you, change your password", `src/server/email/support-notice.ts`).
+- **L1.** The docs now say an emailed sign-in link closes the solo paths when it is sent, for 14 days
+  (FP.3, 9.5, 9.2's MLCLA, MC.3), and the password link's confirm says so
+  (`SUPPORT_PASSWORD_LINK_CONFIRM`).
+- **L2.** The password link runs every check first with nothing written
+  (`platform_admin_support_reset_link(…, p_dry_run => true)`), then the customer app's email link limit,
+  then the logged call. A link Supabase Auth didn't take is marked by the server (secret key,
+  `platform_support_password_link_failed`, once a link): a `support.password_link_failed` row in the
+  platform log, `metalira_support.password_link_not_sent` in the company's log, and it no longer counts
+  against the person's 3 a day.
+- **L3.** Invites go in two steps: the server issues a link (`platform_support_invite_issue`: the hash
+  and its 7 days are kept on the support row, the invite unchanged), emails it, and only after the email
+  went does the invite take it (`platform_support_invite_commit`, secret key, within 15 minutes, once).
+  An email that fails leaves the old link working. The admin sees which step failed (link not made,
+  email didn't go, email went but the invite couldn't take the link). A worker's daily resend claim is
+  spent when support asks (the shared email claims are insert-only), and the line says plainly that the
+  next resend for that worker waits until tomorrow, or HR sends one.
+- **L4.** A look-up refuses a person whose login is a Metalira admin's (`MLPX6`) or who shares any company
+  with the admin (`MLPAC`), as every fix does (a linked worker record's login too, and the login of an
+  invited address).
+- **L5.** Staff ID matches `lower(w.staff_id) = lower(query)`, the form of `workers_staff_id_key`.
+- **L6.** The platform log keeps no typed text for support actions: `target` is empty; the person is the
+  target login and ids in `after` (worker, invite, link). A look-up that found nobody keeps only "by" and
+  "not found". *For the owner and the lawyer:* the platform log (with these ids) is kept with no end date,
+  after a company's deletion too, as AP.1 to AP.4's rows; set a retention period with the lawyer
+  (docs/RULES_NIGERIA.md "Data retention after a company leaves").
+- **L7.** Sign out everywhere: at most 3 a login in 24 hours (`MLPXA`); the server emails a manager
+  login's own address (a worker app login has no address).
+- **L8.** A re-delivered custom-role invite takes the role's packs as they are at the commit
+  (`custom_role_packs`, as the customer app's resend refreshes them), with every check of the issue run
+  again under the role's share lock.

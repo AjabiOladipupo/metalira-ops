@@ -1,19 +1,17 @@
 "use server";
 
 import { headers } from "next/headers";
+import { after } from "next/server";
 import { z } from "zod";
 
 import { companyActionMessage } from "@/lib/admin/refusals";
+import { supportInviteMessage } from "@/lib/admin/support";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { emailLinkAllowed } from "@/server/identity/email-link-limit";
 import { formFields } from "@/server/identity/schemas";
 
 import type { AdminActionState } from "./actions";
-import {
-  issueSupportInvite,
-  sendSupportPasswordLink,
-  type SupportSendOutcome,
-} from "./support-notices";
+import { issueSupportInvite, sendSupportNotice, sendSupportPasswordLink } from "./support-notices";
 import {
   supportFindSchema,
   supportInviteSchema,
@@ -65,16 +63,18 @@ export async function findPersonAction(
   return { ok: true, person: person.data, query };
 }
 
-function sentMessage(outcome: SupportSendOutcome, what: string): AdminActionState {
-  if (outcome === "sent") return { ok: true, message: `${what} is emailed.` };
-  if (outcome === "skipped") {
-    return {
-      ok: true,
-      message: `${what} is made, but email isn't set up here, so it wasn't sent.`,
-    };
-  }
-  return { ok: false, message: `${what} didn't go. The old link still works; try again later.` };
-}
+const lockedResult = z.object({
+  locked_until: z.string(),
+  email: z.email(),
+  log_id: z.number().int(),
+  organisation_name: z.string(),
+});
+const signOutResult = z.object({
+  sessions: z.number().int(),
+  email: z.email().nullable(),
+  log_id: z.number().int(),
+  organisation_name: z.string(),
+});
 
 export async function resendManagerInviteAction(
   _prev: AdminActionState,
@@ -91,7 +91,7 @@ export async function resendManagerInviteAction(
   });
   if (error) return { ok: false, message: companyActionMessage(error) };
   const { link_id: linkId } = z.object({ link_id: z.uuid() }).parse(data);
-  return sentMessage(await issueSupportInvite(linkId), "A new invite link (7 days)");
+  return supportInviteMessage(await issueSupportInvite(linkId), "manager");
 }
 
 export async function resendWorkerInviteAction(
@@ -109,7 +109,7 @@ export async function resendWorkerInviteAction(
   });
   if (error) return { ok: false, message: companyActionMessage(error) };
   const { link_id: linkId } = z.object({ link_id: z.uuid() }).parse(data);
-  return sentMessage(await issueSupportInvite(linkId), "A new worker app invite");
+  return supportInviteMessage(await issueSupportInvite(linkId), "worker");
 }
 
 export async function sendPasswordLinkAction(
@@ -120,28 +120,37 @@ export async function sendPasswordLinkAction(
   const parsed = supportLoginSchema.safeParse(formFields(formData));
   if (!parsed.success) return firstIssue(parsed.error);
   const supabase = await createServerSupabase();
-  const { data, error } = await supabase.rpc("platform_admin_support_reset_link", {
+  const args = {
     p_organisation_id: parsed.data.organisationId,
     p_user_id: parsed.data.userId,
     p_reason: parsed.data.reason,
+  };
+  // Review L2: every check first (nothing written), then the customer app's own limit on email
+  // links (5 an address an hour), and only then the logged call, so the logs and the 3 a day hold
+  // only links that went to Supabase Auth.
+  const check = await supabase.rpc("platform_admin_support_reset_link", {
+    ...args,
+    p_dry_run: true,
   });
-  if (error) return { ok: false, message: companyActionMessage(error) };
-  const { email } = z.object({ email: z.email() }).parse(data);
-  // The customer app's own limit on email links (5 an address an hour).
+  if (check.error) return { ok: false, message: companyActionMessage(check.error) };
+  const { email } = z.object({ email: z.email() }).parse(check.data);
   if (!(await emailLinkAllowed({ kind: "email", value: email }, await headers()))) {
     return {
       ok: false,
-      message: "Too many links went to this address in the last hour. Try later.",
+      message: "Too many links went to this address in the last hour. Nothing was sent; try later.",
     };
   }
-  const outcome = await sendSupportPasswordLink(email);
+  const { data, error } = await supabase.rpc("platform_admin_support_reset_link", args);
+  if (error) return { ok: false, message: companyActionMessage(error) };
+  const sent = z.object({ email: z.email(), log_id: z.number().int() }).parse(data);
+  const outcome = await sendSupportPasswordLink(sent.email, sent.log_id);
   return outcome === "sent"
     ? {
         ok: true,
         message:
           "A link to choose a new password is emailed to the person's own address. Nobody else sees it.",
       }
-    : { ok: false, message: "The link didn't go. Try again later." };
+    : { ok: false, message: "The link didn't go, and it doesn't count. Try again later." };
 }
 
 export async function unlockSignInAction(
@@ -152,13 +161,22 @@ export async function unlockSignInAction(
   const parsed = supportLoginSchema.safeParse(formFields(formData));
   if (!parsed.success) return firstIssue(parsed.error);
   const supabase = await createServerSupabase();
-  const { error } = await supabase.rpc("platform_admin_support_unlock_sign_in", {
+  const { data, error } = await supabase.rpc("platform_admin_support_unlock_sign_in", {
     p_organisation_id: parsed.data.organisationId,
     p_user_id: parsed.data.userId,
     p_reason: parsed.data.reason,
   });
   if (error) return { ok: false, message: companyActionMessage(error) };
-  return { ok: true, message: "Sign-in unlocked. The person can sign in with their password now." };
+  const done = lockedResult.parse(data);
+  // Review M2: the login's own address hears about it, after the change commits.
+  after(() =>
+    sendSupportNotice("sign_in_unlocked", done.email, done.organisation_name, done.log_id),
+  );
+  return {
+    ok: true,
+    message:
+      "Sign-in unlocked. The person can sign in with their password now, and is emailed about it.",
+  };
 }
 
 export async function unlockPinAction(
@@ -192,9 +210,17 @@ export async function signOutEverywhereAction(
     p_reason: parsed.data.reason,
   });
   if (error) return { ok: false, message: companyActionMessage(error) };
-  const n = typeof data === "number" ? data : 0;
+  const done = signOutResult.parse(data);
+  const email = done.email;
+  // Review L7: a manager login's own address hears about it (a worker app login has none).
+  if (email) {
+    after(() => sendSupportNotice("signed_out", email, done.organisation_name, done.log_id));
+  }
+  const n = done.sessions;
   return {
     ok: true,
-    message: `Signed out everywhere: ${n} ${n === 1 ? "session" : "sessions"} ended.`,
+    message: `Signed out everywhere: ${n} ${n === 1 ? "session" : "sessions"} ended.${
+      email ? " The person is emailed about it." : ""
+    }`,
   };
 }

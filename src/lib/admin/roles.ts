@@ -118,6 +118,7 @@ export const ADMIN_ACTION_LABELS: Record<string, string> = {
   "support.invite_resent": "Invite sent again",
   "support.worker_invite_resent": "Worker invite sent again",
   "support.password_link_sent": "Password link sent",
+  "support.password_link_failed": "Password link didn't go",
   "support.sign_in_unlocked": "Sign-in unlocked",
   "support.pin_unlocked": "PIN sign-in unlocked",
   "support.signed_out": "Signed out everywhere",

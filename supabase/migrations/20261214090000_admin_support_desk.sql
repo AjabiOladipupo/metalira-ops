@@ -17,7 +17,8 @@
 --    admin, MLPX4).
 -- 3. The fixes, each with a reason (MLPAJ), 30 an hour an admin (MLPXA):
 --    platform_admin_support_resend_manager_invite, platform_admin_support_resend_worker_invite,
---    platform_support_invite_issue (secret key only), platform_admin_support_reset_link,
+--    platform_support_invite_issue and platform_support_invite_commit (secret key only),
+--    platform_admin_support_reset_link (and platform_support_password_link_failed, secret key),
 --    platform_admin_support_unlock_sign_in, platform_admin_support_unlock_pin,
 --    platform_admin_support_sign_out.
 -- 4. The company problems panel (platform_admin_support_problems): counts and status only.
@@ -32,31 +33,49 @@ create table private.platform_support_invite_links (
   id uuid primary key default gen_random_uuid(),
   kind text not null constraint platform_support_invite_links_kind check (kind in ('manager', 'worker')),
   -- A manager invite: the membership invite to send again. A worker invite: the new invite's id,
-  -- made by the server with the link.
+  -- made by the server once the email went.
   invite_id uuid not null,
   worker_id uuid,
   -- The customer company (no foreign key, no organisation_id column: Metalira's own record).
   subject_organisation_id uuid not null,
   asked_by uuid not null,
   asked_at timestamptz not null default now(),
+  -- Review L3: two steps. Issued: the server made the link (its hash and end are kept here, the
+  -- invite is unchanged, so the old link still works). Committed: the email went, and only then
+  -- does the invite take the new link.
   issued_at timestamptz,
-  constraint platform_support_invite_links_worker check ((kind = 'worker') = (worker_id is not null))
+  token_hash text constraint platform_support_invite_links_hash check (token_hash ~ '^[0-9a-f]{64}$'),
+  link_expires_at timestamptz,
+  committed_at timestamptz,
+  constraint platform_support_invite_links_worker check ((kind = 'worker') = (worker_id is not null)),
+  constraint platform_support_invite_links_issued check (
+    (issued_at is null) = (token_hash is null) and (issued_at is null) = (link_expires_at is null)
+    and (committed_at is null or issued_at is not null)
+  )
 );
 create index platform_support_invite_links_invite_idx
   on private.platform_support_invite_links (invite_id, asked_at desc);
 revoke all on table private.platform_support_invite_links from public, anon, authenticated, service_role;
 
--- Issued once (issued_at from null); nothing else ever changes; never deleted.
+-- Issued once, then committed once; nothing else ever changes; never deleted.
 create function private.platform_support_invite_links_issue_once()
 returns trigger
 language plpgsql
 set search_path = ''
 as $$
+declare
+  v_steps constant text[] := array['issued_at', 'token_hash', 'link_expires_at', 'committed_at'];
 begin
-  if old.issued_at is not null
-    or new.issued_at is null
-    or (to_jsonb(new) - 'issued_at') is distinct from (to_jsonb(old) - 'issued_at') then
-    raise exception 'A support invite link is only ever issued, once.' using errcode = 'MLPAE';
+  if (to_jsonb(new) - v_steps) is distinct from (to_jsonb(old) - v_steps)
+    or not (
+      -- Issue: from nothing to issued, not committed.
+      (old.issued_at is null and new.issued_at is not null and new.committed_at is null)
+      -- Commit: an issued link, its issue unchanged, committed once.
+      or (old.issued_at is not null and old.committed_at is null and new.committed_at is not null
+        and new.issued_at = old.issued_at and new.token_hash = old.token_hash
+        and new.link_expires_at = old.link_expires_at)
+    ) then
+    raise exception 'A support invite link is only ever issued, then committed, once.' using errcode = 'MLPAE';
   end if;
   return new;
 end;
@@ -155,6 +174,60 @@ end;
 $$;
 
 revoke all on function private.platform_support_fix_rate(uuid) from public, anon, authenticated;
+
+-- Review M2, L2, L7: how many times one login had a fix of this kind in 24 hours (counted from the
+-- platform log's target; a password link that didn't go is left out, review L2), at most p_cap
+-- (MLPXA). Serialised per login and kind.
+create function private.platform_support_login_rate(p_user_id uuid, p_action text, p_cap integer)
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+begin
+  perform pg_advisory_xact_lock(hashtextextended('platform_support_login:' || p_action || ':' || p_user_id::text, 0));
+  if (
+    select count(*) from private.platform_admin_actions a
+    where a.target_user_id = p_user_id and a.action = p_action
+      and a.created_at > now() - interval '24 hours'
+      and not exists (
+        select 1 from private.platform_admin_actions f
+        where f.action = 'support.password_link_failed' and f.target_user_id = p_user_id
+          and (f.after ->> 'log_id')::bigint = a.id
+      )
+  ) >= p_cap then
+    raise exception 'A support limit for this person is reached.' using errcode = 'MLPXA';
+  end if;
+end;
+$$;
+
+revoke all on function private.platform_support_login_rate(uuid, text, integer) from public, anon, authenticated;
+
+-- One platform log row for a support action, returning its id (review L6: the target text is left
+-- empty; the person is the target login and the ids in `after`).
+create function private.platform_support_log(
+  p_action text,
+  p_target_user_id uuid,
+  p_after jsonb,
+  p_reason text,
+  p_organisation_id uuid
+)
+returns bigint
+language sql
+volatile
+security definer
+set search_path = ''
+as $$
+  insert into private.platform_admin_actions (
+    actor_user_id, action, subject_organisation_id, target_user_id, target, before, after, reason
+  ) values (
+    auth.uid(), p_action, p_organisation_id, p_target_user_id, null, null, p_after, p_reason
+  )
+  returning id
+$$;
+
+revoke all on function private.platform_support_log(text, uuid, jsonb, text, uuid) from public, anon, authenticated;
 
 -- A login a fix touches: never a platform admin's (MLPX6), never one that shares any company with the
 -- admin, or the admin's own (MLPAC).
@@ -370,9 +443,46 @@ $$;
 
 revoke all on function private.platform_support_worker_section(public.workers) from public, anon, authenticated;
 
+-- Review M1: a manager invite support may deliver again: pending and not expired (re-delivery
+-- only: an expired invite needs the company to send a new one), never an owner or super admin
+-- invite, never one for the Admin, HR or Finance packs (built in or through a custom role: their
+-- delivery stays with the company), the custom role not archived, the address not a member yet,
+-- the company not banned.
+create function private.platform_support_invite_resendable(p_invite public.membership_invites)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select p_invite.id is not null
+    and p_invite.accepted_at is null and p_invite.revoked_at is null
+    and p_invite.expires_at > now()
+    and not p_invite.provisioned
+    and p_invite.role::text not in ('owner', 'super_admin')
+    and not (array[p_invite.role] && private.custom_role_owner_packs())
+    and not private.company_banned(p_invite.organisation_id)
+    and (
+      p_invite.custom_role_id is null
+      or exists (
+        select 1 from public.custom_roles r
+        where r.organisation_id = p_invite.organisation_id and r.id = p_invite.custom_role_id
+          and r.archived_at is null and not (r.packs && private.custom_role_owner_packs())
+      )
+    )
+    and not exists (
+      select 1 from public.memberships m join auth.users u on u.id = m.user_id
+      where m.organisation_id = p_invite.organisation_id and lower(u.email::text) = lower(p_invite.email)
+    )
+$$;
+
+revoke all on function private.platform_support_invite_resendable(public.membership_invites) from public, anon, authenticated;
+
 -- Finds one person in the chosen company by an exact email address (a manager login, a pending
 -- manager invite, or a worker's email) or staff ID. Owner and support admins; 60 lookups an hour an
--- admin (MLPX4); every lookup in the platform log and the company's audit_log.
+-- admin (MLPX4); a person whose login is a Metalira admin's (MLPX6) or shares a company with the
+-- admin (MLPAC, review L4) is refused; every lookup in the platform log (no typed text, review L6)
+-- and the company's audit_log.
 create function private.platform_admin_support_find(p_organisation_id uuid, p_query text)
 returns jsonb
 language plpgsql
@@ -439,8 +549,9 @@ begin
       order by i.created_at desc limit 1;
     end if;
   else
+    -- Review L5: the form of workers_staff_id_key (organisation_id, lower(staff_id)).
     select w.* into v_worker from public.workers w
-    where w.organisation_id = p_organisation_id and upper(w.staff_id) = upper(v_q);
+    where w.organisation_id = p_organisation_id and lower(w.staff_id) = lower(v_q);
     if v_worker.id is not null then
       select m.* into v_member from public.memberships m
       where m.organisation_id = p_organisation_id and m.worker_id = v_worker.id and m.role <> 'worker'
@@ -467,6 +578,18 @@ begin
     where c.organisation_id = p_organisation_id and c.worker_id = v_worker.id;
   elsif v_invite.id is not null then
     v_entity := 'membership_invites'; v_entity_id := v_invite.id;
+    select u.id into v_target from auth.users u where lower(u.email::text) = lower(v_invite.email)
+    order by u.created_at limit 1;
+  end if;
+  -- Review L4: as every fix, never a Metalira admin's login or someone in the admin's own
+  -- companies (a linked worker record's login too).
+  if v_target is not null then
+    perform private.platform_support_login_outside(v_target);
+  end if;
+  if v_worker.id is not null and v_member.id is not null then
+    perform private.platform_support_login_outside(c.auth_user_id)
+    from public.worker_credentials c
+    where c.organisation_id = p_organisation_id and c.worker_id = v_worker.id;
   end if;
 
   v_out := jsonb_build_object(
@@ -490,14 +613,17 @@ begin
       'sent_at', v_invite.sent_at,
       'expires_at', v_invite.expires_at,
       'expired', v_invite.expires_at <= now(),
-      'can_resend', v_invite.role <> 'owner' and not v_invite.provisioned
+      'can_resend', private.platform_support_invite_resendable(v_invite)
     ) end,
     'worker', case when v_worker.id is null then null
       else private.platform_support_worker_section(v_worker) end
   );
 
-  perform private.platform_admin_log('support.person_looked_up', v_target, v_q, null,
-    jsonb_build_object('by', v_by, 'found', v_found, 'kind', v_kind), null, p_organisation_id);
+  -- Review L6: no typed text in the log; the person is the target login and the ids.
+  perform private.platform_support_log('support.person_looked_up', v_target,
+    jsonb_build_object('by', v_by, 'found', v_found, 'kind', v_kind,
+      'worker_id', v_worker.id, 'invite_id', v_invite.id),
+    null, p_organisation_id);
   perform private.platform_support_audit(p_organisation_id, 'metalira_support.person_looked_up',
     v_entity, v_entity_id, jsonb_build_object('by', v_by, 'found', v_found));
   return v_out;
@@ -511,10 +637,11 @@ grant execute on function private.platform_admin_support_find(uuid, text) to aut
 -- 4. Fixes
 -- ---------------------------------------------------------------------------------------------
 
--- Send a pending manager invite again (not an owner invite: owner changes and AP.3's provisioned
--- invite have their own paths). Counted by the customer app's own team invite limits (50 a company
--- and 20 a sender a day). The server gives it a fresh link once (platform_support_invite_issue);
--- the old link works until then.
+-- Deliver a pending manager invite again (re-delivery only, review M1: private.platform_support_
+-- invite_resendable, MLPX7). Counted by the customer app's own team invite limits (50 a company
+-- and 20 a sender a day). The server makes a link (platform_support_invite_issue), emails it, and
+-- only then does the invite take it (platform_support_invite_commit); the old link works until
+-- then.
 create function private.platform_admin_support_resend_manager_invite(
   p_organisation_id uuid,
   p_invite_id uuid,
@@ -537,17 +664,7 @@ begin
   select * into v_inv from public.membership_invites i
   where i.id = p_invite_id and i.organisation_id = p_organisation_id
   for update;
-  if v_inv.id is null or v_inv.accepted_at is not null or v_inv.revoked_at is not null
-    or v_inv.role = 'owner' or v_inv.provisioned
-    or private.company_banned(p_organisation_id)
-    or exists (
-      select 1 from public.memberships m join auth.users u on u.id = m.user_id
-      where m.organisation_id = p_organisation_id and lower(u.email::text) = lower(v_inv.email)
-    )
-    or (v_inv.custom_role_id is not null and not exists (
-      select 1 from public.custom_roles r
-      where r.organisation_id = p_organisation_id and r.id = v_inv.custom_role_id and r.archived_at is null
-    )) then
+  if not private.platform_support_invite_resendable(v_inv) then
     raise exception 'There is no invite waiting that support can send again.' using errcode = 'MLPX7';
   end if;
   begin
@@ -560,8 +677,8 @@ begin
   returning id into v_link;
   perform private.platform_support_audit(p_organisation_id, 'metalira_support.invite_resent',
     'membership_invites', v_inv.id, jsonb_build_object('role', v_inv.role::text));
-  perform private.platform_admin_log('support.invite_resent', null, lower(v_inv.email), null,
-    jsonb_build_object('invite_id', v_inv.id), v_reason, p_organisation_id);
+  perform private.platform_support_log('support.invite_resent', null,
+    jsonb_build_object('invite_id', v_inv.id, 'link_id', v_link), v_reason, p_organisation_id);
   return jsonb_build_object('link_id', v_link, 'invite_id', v_inv.id);
 end;
 $$;
@@ -571,8 +688,9 @@ grant execute on function private.platform_admin_support_resend_manager_invite(u
 
 -- Send a worker invite again, by the rules of the customer app's own resend (list_bulk): an active
 -- worker with an email address, invited before and not signed up yet; one resend a worker a day,
--- 20 resends a company a day, inside the shared manager email caps. The server makes the new
--- invite and its link once; the old link works until then.
+-- 20 resends a company a day, inside the shared manager email caps (the claim is spent here: an
+-- email that then fails leaves the old link working, and the next resend waits until tomorrow).
+-- The server makes the new link, emails it, and only then makes the new invite.
 create function private.platform_admin_support_resend_worker_invite(
   p_organisation_id uuid,
   p_worker_id uuid,
@@ -627,8 +745,9 @@ begin
   returning id into v_link;
   perform private.platform_support_audit(p_organisation_id, 'metalira_support.worker_invite_resent',
     'workers', p_worker_id, null);
-  perform private.platform_admin_log('support.worker_invite_resent', null, v_worker.staff_id, null,
-    jsonb_build_object('worker_id', p_worker_id, 'invite_id', v_invite), v_reason, p_organisation_id);
+  perform private.platform_support_log('support.worker_invite_resent', null,
+    jsonb_build_object('worker_id', p_worker_id, 'invite_id', v_invite, 'link_id', v_link),
+    v_reason, p_organisation_id);
   return jsonb_build_object('link_id', v_link, 'invite_id', v_invite);
 end;
 $$;
@@ -636,9 +755,9 @@ $$;
 revoke all on function private.platform_admin_support_resend_worker_invite(uuid, uuid, text) from public, anon;
 grant execute on function private.platform_admin_support_resend_worker_invite(uuid, uuid, text) to authenticated;
 
--- Server only (secret key): gives an invite support asked for in the last 15 minutes its fresh
--- link, once. A manager invite takes the new hash and 7 more days; a worker's open invites are
--- cancelled and the new one is made. Returns what the email needs.
+-- Server only (secret key), step 1: within 15 minutes of the ask, once, records the new link's
+-- hash and its 7 days on the support row and returns what the email needs. The invite itself is
+-- unchanged, so the old link keeps working if the email fails (review L3).
 create function private.platform_support_invite_issue(p_link_id uuid, p_token_hash text)
 returns jsonb
 language plpgsql
@@ -651,7 +770,7 @@ declare
   v_inv public.membership_invites;
   v_worker public.workers;
   v_org public.organisations;
-  v_expires timestamptz;
+  v_expires timestamptz := now() + interval '7 days';
   v_role_name text;
 begin
   if p_token_hash is null or p_token_hash !~ '^[0-9a-f]{64}$' then
@@ -665,24 +784,31 @@ begin
   if v_org.id is null or private.company_banned(v_org.id) then
     raise exception 'That invite can no longer be used.' using errcode = 'MLPAF';
   end if;
-  update private.platform_support_invite_links l set issued_at = now() where l.id = p_link_id;
 
   if v_link.kind = 'manager' then
     select * into v_inv from public.membership_invites i
-    where i.id = v_link.invite_id and i.organisation_id = v_org.id
-    for update;
-    if v_inv.id is null or v_inv.accepted_at is not null or v_inv.revoked_at is not null
-      or v_inv.role = 'owner' or v_inv.provisioned then
+    where i.id = v_link.invite_id and i.organisation_id = v_org.id;
+    if not private.platform_support_invite_resendable(v_inv) then
       raise exception 'That invite can no longer be used.' using errcode = 'MLPAF';
     end if;
-    v_expires := now() + interval '7 days';
-    update public.membership_invites i
-    set token_hash = p_token_hash, sent_at = now(), expires_at = v_expires
-    where i.id = v_inv.id;
     if v_inv.custom_role_id is not null then
       select r.name into v_role_name from public.custom_roles r
       where r.organisation_id = v_org.id and r.id = v_inv.custom_role_id;
     end if;
+  else
+    select * into v_worker from public.workers w
+    where w.organisation_id = v_org.id and w.id = v_link.worker_id;
+    if v_worker.id is null or v_worker.status <> 'active' or v_worker.email is null
+      or private.list_bulk_worker_signed_up(v_org.id, v_worker.id) then
+      raise exception 'That invite can no longer be used.' using errcode = 'MLPAF';
+    end if;
+  end if;
+
+  update private.platform_support_invite_links l
+  set issued_at = now(), token_hash = p_token_hash, link_expires_at = v_expires
+  where l.id = p_link_id;
+
+  if v_link.kind = 'manager' then
     return jsonb_build_object(
       'kind', 'manager',
       'invite_id', v_inv.id,
@@ -695,23 +821,6 @@ begin
       'expires_at', v_expires
     );
   end if;
-
-  select * into v_worker from public.workers w
-  where w.organisation_id = v_org.id and w.id = v_link.worker_id
-  for update;
-  if v_worker.id is null or v_worker.status <> 'active' or v_worker.email is null
-    or private.list_bulk_worker_signed_up(v_org.id, v_worker.id) then
-    raise exception 'That invite can no longer be used.' using errcode = 'MLPAF';
-  end if;
-  -- The rows below are the customer's: the company's log shows Metalira support.
-  perform set_config('metalira.platform_support', 'on', true);
-  update public.worker_invites i
-  set revoked_at = now()
-  where i.organisation_id = v_org.id and i.worker_id = v_worker.id
-    and i.used_at is null and i.revoked_at is null;
-  insert into public.worker_invites (id, organisation_id, worker_id, token_hash, sent_via, created_by)
-  values (v_link.invite_id, v_org.id, v_worker.id, p_token_hash, 'email', null)
-  returning expires_at into v_expires;
   return jsonb_build_object(
     'kind', 'worker',
     'invite_id', v_link.invite_id,
@@ -728,10 +837,163 @@ $$;
 revoke all on function private.platform_support_invite_issue(uuid, text) from public, anon, authenticated;
 grant execute on function private.platform_support_invite_issue(uuid, text) to service_role;
 
+-- Server only (secret key), step 2, after the email went: within 15 minutes of the issue, once,
+-- the invite takes the new link. A manager invite: the new hash, its 7 days, and the custom role's
+-- packs as they are now (review L8, as the customer app's resend refreshes them; every check of
+-- step 1 again). A worker: the open invites are cancelled and the new one is made.
+create function private.platform_support_invite_commit(p_link_id uuid)
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_link private.platform_support_invite_links;
+  v_inv public.membership_invites;
+  v_worker public.workers;
+  v_packs public.membership_role[];
+begin
+  select * into v_link from private.platform_support_invite_links l where l.id = p_link_id for update;
+  if v_link.id is null or v_link.issued_at is null or v_link.committed_at is not null
+    or v_link.issued_at < now() - interval '15 minutes'
+    or private.company_banned(v_link.subject_organisation_id) then
+    raise exception 'That invite can no longer be used.' using errcode = 'MLPAF';
+  end if;
+  update private.platform_support_invite_links l set committed_at = now() where l.id = p_link_id;
+  -- The rows below are the customer's.
+  perform set_config('metalira.platform_support', 'on', true);
+
+  if v_link.kind = 'manager' then
+    perform 1 from public.custom_roles r
+    join public.membership_invites i on i.custom_role_id = r.id
+    where i.id = v_link.invite_id and r.organisation_id = v_link.subject_organisation_id
+    for share of r;
+    select * into v_inv from public.membership_invites i
+    where i.id = v_link.invite_id and i.organisation_id = v_link.subject_organisation_id
+    for update;
+    if not private.platform_support_invite_resendable(v_inv) then
+      raise exception 'That invite can no longer be used.' using errcode = 'MLPAF';
+    end if;
+    if v_inv.custom_role_id is not null then
+      select r.packs into v_packs from public.custom_roles r
+      where r.organisation_id = v_inv.organisation_id and r.id = v_inv.custom_role_id;
+    end if;
+    update public.membership_invites i
+    set token_hash = v_link.token_hash, sent_at = now(), expires_at = v_link.link_expires_at,
+      custom_role_packs = case when v_inv.role = 'custom' then v_packs else i.custom_role_packs end
+    where i.id = v_inv.id;
+    return;
+  end if;
+
+  select * into v_worker from public.workers w
+  where w.organisation_id = v_link.subject_organisation_id and w.id = v_link.worker_id
+  for update;
+  if v_worker.id is null or v_worker.status <> 'active' or v_worker.email is null
+    or private.list_bulk_worker_signed_up(v_worker.organisation_id, v_worker.id) then
+    raise exception 'That invite can no longer be used.' using errcode = 'MLPAF';
+  end if;
+  update public.worker_invites i
+  set revoked_at = now()
+  where i.organisation_id = v_worker.organisation_id and i.worker_id = v_worker.id
+    and i.used_at is null and i.revoked_at is null;
+  insert into public.worker_invites (id, organisation_id, worker_id, token_hash, sent_via, created_by, expires_at)
+  values (v_link.invite_id, v_worker.organisation_id, v_worker.id, v_link.token_hash, 'email', null,
+    v_link.link_expires_at);
+end;
+$$;
+
+revoke all on function private.platform_support_invite_commit(uuid) from public, anon, authenticated;
+grant execute on function private.platform_support_invite_commit(uuid) to service_role;
+
 -- A link to choose a new password, to the person's own address (the server sends it with the
 -- customer app's own set-password link; an admin never sees or sets a password). Manager logins
--- only, never a platform admin's; 3 a login a day.
+-- only, never a platform admin's; 3 a login a day (links that didn't go aren't counted, review L2).
+-- With p_dry_run, every check and nothing written: the server checks the customer app's own email
+-- link limit between the two calls, so the logs and the cap hold only links that went to Supabase.
 create function private.platform_admin_support_reset_link(
+  p_organisation_id uuid,
+  p_user_id uuid,
+  p_reason text,
+  p_dry_run boolean default false
+)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_me uuid := private.platform_admin_assert('support');
+  v_reason text := private.platform_admin_clean_reason(p_reason);
+  v_org public.organisations := private.platform_admin_company_for_action(p_organisation_id);
+  v_email text;
+  v_log bigint;
+begin
+  perform private.platform_support_fix_rate(v_me);
+  perform private.platform_support_login_target(p_organisation_id, p_user_id, true);
+  select lower(u.email::text) into v_email from auth.users u where u.id = p_user_id;
+  if v_email is null or private.company_banned(p_organisation_id) then
+    raise exception 'That person can''t be changed from the support desk.' using errcode = 'MLPX6';
+  end if;
+  perform private.platform_support_login_rate(p_user_id, 'support.password_link_sent', 3);
+  if coalesce(p_dry_run, false) then
+    return jsonb_build_object('email', v_email, 'log_id', null);
+  end if;
+  perform private.platform_support_audit(p_organisation_id, 'metalira_support.password_link_sent',
+    'profiles', p_user_id, null);
+  v_log := private.platform_support_log('support.password_link_sent', p_user_id, null, v_reason,
+    p_organisation_id);
+  return jsonb_build_object('email', v_email, 'log_id', v_log);
+end;
+$$;
+
+revoke all on function private.platform_admin_support_reset_link(uuid, uuid, text, boolean) from public, anon;
+grant execute on function private.platform_admin_support_reset_link(uuid, uuid, text, boolean) to authenticated;
+
+-- Server only (secret key): Supabase Auth didn't take a password link the support desk logged, so
+-- the log says so and the link stops counting against the person's 3 a day (review L2). Once a
+-- link.
+create function private.platform_support_password_link_failed(p_log_id bigint)
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_row private.platform_admin_actions;
+begin
+  select * into v_row from private.platform_admin_actions a
+  where a.id = p_log_id and a.action = 'support.password_link_sent'
+    and a.created_at > now() - interval '15 minutes';
+  if v_row.id is null or exists (
+    select 1 from private.platform_admin_actions f
+    where f.action = 'support.password_link_failed' and f.target_user_id = v_row.target_user_id
+      and (f.after ->> 'log_id')::bigint = p_log_id
+  ) then
+    raise exception 'That password link can''t be marked.' using errcode = '22023';
+  end if;
+  insert into private.platform_admin_actions (
+    actor_user_id, action, subject_organisation_id, target_user_id, target, before, after, reason
+  ) values (
+    v_row.actor_user_id, 'support.password_link_failed', v_row.subject_organisation_id,
+    v_row.target_user_id, null, null, jsonb_build_object('log_id', p_log_id), null
+  );
+  -- The company's own log says so too (its "sent" row stays: the log is insert-only).
+  insert into public.audit_log (organisation_id, actor_id, action, entity, entity_id, before, after, reason)
+  values (v_row.subject_organisation_id, null, 'metalira_support.password_link_not_sent', 'profiles',
+    v_row.target_user_id, null, null, 'Metalira support');
+end;
+$$;
+
+revoke all on function private.platform_support_password_link_failed(bigint) from public, anon, authenticated;
+grant execute on function private.platform_support_password_link_failed(bigint) to service_role;
+
+-- Lifts 9.0's password sign-in lock for a manager login: the lock ends now and the address's
+-- attempts are cleared (as a right password clears them). The network address's count stays. At
+-- most 2 a login in 24 hours (review M2, MLPXA); the server emails the login's own address.
+create function private.platform_admin_support_unlock_sign_in(
   p_organisation_id uuid,
   p_user_id uuid,
   p_reason text
@@ -747,55 +1009,15 @@ declare
   v_reason text := private.platform_admin_clean_reason(p_reason);
   v_org public.organisations := private.platform_admin_company_for_action(p_organisation_id);
   v_email text;
-begin
-  perform private.platform_support_fix_rate(v_me);
-  perform private.platform_support_login_target(p_organisation_id, p_user_id, true);
-  select lower(u.email::text) into v_email from auth.users u where u.id = p_user_id;
-  if v_email is null or private.company_banned(p_organisation_id) then
-    raise exception 'That person can''t be changed from the support desk.' using errcode = 'MLPX6';
-  end if;
-  perform pg_advisory_xact_lock(hashtextextended('platform_support_reset:' || p_user_id::text, 0));
-  if (
-    select count(*) from private.platform_admin_actions a
-    where a.target_user_id = p_user_id and a.action = 'support.password_link_sent'
-      and a.created_at > now() - interval '24 hours'
-  ) >= 3 then
-    raise exception 'This person was sent 3 password links today.' using errcode = 'MLPXA';
-  end if;
-  perform private.platform_support_audit(p_organisation_id, 'metalira_support.password_link_sent',
-    'profiles', p_user_id, null);
-  perform private.platform_admin_log('support.password_link_sent', p_user_id, v_email, null, null,
-    v_reason, p_organisation_id);
-  return jsonb_build_object('email', v_email);
-end;
-$$;
-
-revoke all on function private.platform_admin_support_reset_link(uuid, uuid, text) from public, anon;
-grant execute on function private.platform_admin_support_reset_link(uuid, uuid, text) to authenticated;
-
--- Lifts 9.0's password sign-in lock for a manager login: the lock ends now and the address's
--- attempts are cleared (as a right password clears them). The network address's count stays.
-create function private.platform_admin_support_unlock_sign_in(
-  p_organisation_id uuid,
-  p_user_id uuid,
-  p_reason text
-)
-returns timestamptz
-language plpgsql
-volatile
-security definer
-set search_path = ''
-as $$
-declare
-  v_me uuid := private.platform_admin_assert('support');
-  v_reason text := private.platform_admin_clean_reason(p_reason);
-  v_org public.organisations := private.platform_admin_company_for_action(p_organisation_id);
   v_key text;
   v_until timestamptz;
+  v_log bigint;
 begin
   perform private.platform_support_fix_rate(v_me);
   perform private.platform_support_login_target(p_organisation_id, p_user_id, true);
-  select private.platform_support_sign_in_key(u.email::text) into v_key from auth.users u where u.id = p_user_id;
+  perform private.platform_support_login_rate(p_user_id, 'support.sign_in_unlocked', 2);
+  select lower(u.email::text) into v_email from auth.users u where u.id = p_user_id;
+  v_key := private.platform_support_sign_in_key(v_email);
   perform pg_advisory_xact_lock(hashtextextended('password_sign_in:' || v_key, 0));
   select max(l.locked_until) into v_until from private.password_sign_in_locks l
   where l.key = v_key and l.locked_until > now();
@@ -807,9 +1029,10 @@ begin
   delete from private.password_sign_in_attempts a where a.key = v_key;
   perform private.platform_support_audit(p_organisation_id, 'metalira_support.sign_in_unlocked',
     'profiles', p_user_id, jsonb_build_object('locked_until', v_until));
-  perform private.platform_admin_log('support.sign_in_unlocked', p_user_id, null,
-    jsonb_build_object('locked_until', v_until), null, v_reason, p_organisation_id);
-  return v_until;
+  v_log := private.platform_support_log('support.sign_in_unlocked', p_user_id,
+    jsonb_build_object('locked_until', v_until), v_reason, p_organisation_id);
+  return jsonb_build_object('locked_until', v_until, 'email', v_email, 'log_id', v_log,
+    'organisation_name', v_org.name);
 end;
 $$;
 
@@ -864,8 +1087,9 @@ begin
   perform private.platform_support_audit(p_organisation_id, 'metalira_support.worker_sign_in_unlocked',
     'workers', p_worker_id,
     jsonb_build_object('locked_until', v_cred.locked_until, 'failed_attempts', v_cred.failed_attempts));
-  perform private.platform_admin_log('support.pin_unlocked', v_cred.auth_user_id, v_worker.staff_id,
-    jsonb_build_object('locked_until', v_cred.locked_until), null, v_reason, p_organisation_id);
+  perform private.platform_support_log('support.pin_unlocked', v_cred.auth_user_id,
+    jsonb_build_object('worker_id', p_worker_id, 'locked_until', v_cred.locked_until), v_reason,
+    p_organisation_id);
   return v_cred.locked_until;
 end;
 $$;
@@ -875,13 +1099,14 @@ grant execute on function private.platform_admin_support_unlock_pin(uuid, uuid, 
 
 -- Signs one login out everywhere: every session of that login, and nobody else's. A manager login
 -- or a worker's app login of this company; never a platform admin's (MLPX6) or a login that shares
--- a company with the admin (MLPAC). Returns how many sessions ended.
+-- a company with the admin (MLPAC). At most 3 a login in 24 hours (review L7, MLPXA); the server
+-- emails a manager login's own address (a worker app login has none).
 create function private.platform_admin_support_sign_out(
   p_organisation_id uuid,
   p_user_id uuid,
   p_reason text
 )
-returns integer
+returns jsonb
 language plpgsql
 volatile
 security definer
@@ -892,16 +1117,23 @@ declare
   v_reason text := private.platform_admin_clean_reason(p_reason);
   v_org public.organisations := private.platform_admin_company_for_action(p_organisation_id);
   v_count integer;
+  v_log bigint;
+  v_email text;
 begin
   perform private.platform_support_fix_rate(v_me);
   perform private.platform_support_login_target(p_organisation_id, p_user_id, false);
+  perform private.platform_support_login_rate(p_user_id, 'support.signed_out', 3);
   with gone as (delete from auth.sessions s where s.user_id = p_user_id returning 1)
   select count(*) into v_count from gone;
+  if not private.platform_admin_is_worker_login(p_user_id) then
+    select lower(u.email::text) into v_email from auth.users u where u.id = p_user_id;
+  end if;
   perform private.platform_support_audit(p_organisation_id, 'metalira_support.signed_out_everywhere',
     'profiles', p_user_id, jsonb_build_object('sessions', v_count));
-  perform private.platform_admin_log('support.signed_out', p_user_id, null, null,
+  v_log := private.platform_support_log('support.signed_out', p_user_id,
     jsonb_build_object('sessions', v_count), v_reason, p_organisation_id);
-  return v_count;
+  return jsonb_build_object('sessions', v_count, 'email', v_email, 'log_id', v_log,
+    'organisation_name', v_org.name);
 end;
 $$;
 
@@ -1033,13 +1265,25 @@ returns jsonb
 language sql volatile security invoker set search_path = ''
 as $$ select private.platform_support_invite_issue(p_link_id, p_token_hash) $$;
 
-create function public.platform_admin_support_reset_link(p_organisation_id uuid, p_user_id uuid, p_reason text)
+create function public.platform_admin_support_reset_link(
+  p_organisation_id uuid, p_user_id uuid, p_reason text, p_dry_run boolean default false
+)
 returns jsonb
 language sql volatile security invoker set search_path = ''
-as $$ select private.platform_admin_support_reset_link(p_organisation_id, p_user_id, p_reason) $$;
+as $$ select private.platform_admin_support_reset_link(p_organisation_id, p_user_id, p_reason, p_dry_run) $$;
+
+create function public.platform_support_invite_commit(p_link_id uuid)
+returns void
+language sql volatile security invoker set search_path = ''
+as $$ select private.platform_support_invite_commit(p_link_id) $$;
+
+create function public.platform_support_password_link_failed(p_log_id bigint)
+returns void
+language sql volatile security invoker set search_path = ''
+as $$ select private.platform_support_password_link_failed(p_log_id) $$;
 
 create function public.platform_admin_support_unlock_sign_in(p_organisation_id uuid, p_user_id uuid, p_reason text)
-returns timestamptz
+returns jsonb
 language sql volatile security invoker set search_path = ''
 as $$ select private.platform_admin_support_unlock_sign_in(p_organisation_id, p_user_id, p_reason) $$;
 
@@ -1049,7 +1293,7 @@ language sql volatile security invoker set search_path = ''
 as $$ select private.platform_admin_support_unlock_pin(p_organisation_id, p_worker_id, p_reason) $$;
 
 create function public.platform_admin_support_sign_out(p_organisation_id uuid, p_user_id uuid, p_reason text)
-returns integer
+returns jsonb
 language sql volatile security invoker set search_path = ''
 as $$ select private.platform_admin_support_sign_out(p_organisation_id, p_user_id, p_reason) $$;
 
@@ -1062,7 +1306,9 @@ revoke all on function public.platform_admin_support_find(uuid, text) from publi
 revoke all on function public.platform_admin_support_resend_manager_invite(uuid, uuid, text) from public, anon;
 revoke all on function public.platform_admin_support_resend_worker_invite(uuid, uuid, text) from public, anon;
 revoke all on function public.platform_support_invite_issue(uuid, text) from public, anon, authenticated;
-revoke all on function public.platform_admin_support_reset_link(uuid, uuid, text) from public, anon;
+revoke all on function public.platform_admin_support_reset_link(uuid, uuid, text, boolean) from public, anon;
+revoke all on function public.platform_support_invite_commit(uuid) from public, anon, authenticated;
+revoke all on function public.platform_support_password_link_failed(bigint) from public, anon, authenticated;
 revoke all on function public.platform_admin_support_unlock_sign_in(uuid, uuid, text) from public, anon;
 revoke all on function public.platform_admin_support_unlock_pin(uuid, uuid, text) from public, anon;
 revoke all on function public.platform_admin_support_sign_out(uuid, uuid, text) from public, anon;
@@ -1072,7 +1318,9 @@ grant execute on function public.platform_admin_support_find(uuid, text) to auth
 grant execute on function public.platform_admin_support_resend_manager_invite(uuid, uuid, text) to authenticated;
 grant execute on function public.platform_admin_support_resend_worker_invite(uuid, uuid, text) to authenticated;
 grant execute on function public.platform_support_invite_issue(uuid, text) to service_role;
-grant execute on function public.platform_admin_support_reset_link(uuid, uuid, text) to authenticated;
+grant execute on function public.platform_admin_support_reset_link(uuid, uuid, text, boolean) to authenticated;
+grant execute on function public.platform_support_invite_commit(uuid) to service_role;
+grant execute on function public.platform_support_password_link_failed(bigint) to service_role;
 grant execute on function public.platform_admin_support_unlock_sign_in(uuid, uuid, text) to authenticated;
 grant execute on function public.platform_admin_support_unlock_pin(uuid, uuid, text) to authenticated;
 grant execute on function public.platform_admin_support_sign_out(uuid, uuid, text) to authenticated;

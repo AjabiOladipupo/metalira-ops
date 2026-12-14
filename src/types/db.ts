@@ -7391,16 +7391,16 @@ isOneToOne: false
 { Args: { "p_organisation_id": string,"p_reason": string,"p_worker_id": string }; Returns: Json
                            },
 "platform_admin_support_reset_link":
-{ Args: { "p_organisation_id": string,"p_reason": string,"p_user_id": string }; Returns: Json
+{ Args: { "p_dry_run"?: boolean,"p_organisation_id": string,"p_reason": string,"p_user_id": string }; Returns: Json
                            },
 "platform_admin_support_sign_out":
-{ Args: { "p_organisation_id": string,"p_reason": string,"p_user_id": string }; Returns: number
+{ Args: { "p_organisation_id": string,"p_reason": string,"p_user_id": string }; Returns: Json
                            },
 "platform_admin_support_unlock_pin":
 { Args: { "p_organisation_id": string,"p_reason": string,"p_worker_id": string }; Returns: string
                            },
 "platform_admin_support_unlock_sign_in":
-{ Args: { "p_organisation_id": string,"p_reason": string,"p_user_id": string }; Returns: string
+{ Args: { "p_organisation_id": string,"p_reason": string,"p_user_id": string }; Returns: Json
                            },
 "platform_admin_suspend":
 { Args: { "p_organisation_id": string,"p_reason": string }; Returns: Json
@@ -7432,8 +7432,14 @@ isOneToOne: false
               "email": string,"expires_at": string,"organisation_name": string
             }[]
                            },
+"platform_support_invite_commit":
+{ Args: { "p_link_id": string }; Returns: undefined
+                           },
 "platform_support_invite_issue":
 { Args: { "p_link_id": string,"p_token_hash": string }; Returns: Json
+                           },
+"platform_support_password_link_failed":
+{ Args: { "p_log_id": number }; Returns: undefined
                            },
 "post_credit_note":
 { Args: { "p_expected_outstanding_kobo": string,"p_expected_total_kobo": string,"p_invoice_id": string,"p_lines": Json,"p_organisation_id": string,"p_reason": string }; Returns: string
