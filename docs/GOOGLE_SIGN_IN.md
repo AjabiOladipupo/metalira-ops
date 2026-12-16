@@ -276,3 +276,7 @@ Clean for High and Medium. Four Lows, fixed in the same migration:
 - **L4, done.** docs/ADMIN_PORTAL.md (AP.5 "Sign out everywhere") and the support desk's confirmation
   text say it also turns off Sign in with Google for that login until they turn it back on with their
   password.
+
+Checked after the third review: typecheck, lint and prettier; the whole unit suite (6,101); `supabase db
+reset`; RLS google-sign-in, session, solo-bank-change, admin-support and audit-reserved (84); e2e
+google-sign-in and auth at 390 and 1440 (24).
