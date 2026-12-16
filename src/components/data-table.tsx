@@ -6,9 +6,11 @@ import { cn } from "@/lib/utils";
  * - Selected rows are marked with the signal colour.
  * - Scrolls inside its own frame: sideways on narrow screens, and down once it is taller than the
  *   viewport, so the header row stays frozen while scrolling a long list. (A sticky header cannot
- *   follow the page scroll from inside a sideways-scrolling box, and the app's top bar does not
- *   stick, so the frame is the scroller.) The frame is at most the viewport height less 6rem for
- *   the page's own controls; `maxHeight` overrides it.
+ *   follow the page scroll from inside a sideways-scrolling box, so the frame is the scroller.)
+ *   The frame is at most the viewport height less 6rem for the page's own controls and less the
+ *   app's sticky top bar (`--app-bar-h`, lg and up, slice LP.2); `maxHeight` overrides it.
+ * - Slice LP.2: a solid frame with a soft shadow and a row highlight under the pointer; it never
+ *   tilts or blurs, so figures stay sharp (src/app/effects.css).
  * - Row select (slice U.1): pass `header` a `<SelectAllCheckbox />` and a cell with a
  *   `<RowCheckbox />` (src/components/row-selection.tsx); a row whose box is ticked takes the
  *   signal edge, like `selectedIds`.
@@ -59,7 +61,7 @@ export function DataTable<Row>({
       aria-label={caption ? `${caption} table` : "Table"}
       tabIndex={0}
       className={cn(
-        "max-h-[var(--table-max-h,max(20rem,calc(100dvh-6rem)))] overflow-auto rounded-lg border border-line focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal print:max-h-none print:overflow-visible",
+        "max-h-[var(--table-max-h,max(20rem,calc(100dvh-6rem-var(--app-bar-h,0px))))] overflow-auto rounded-lg border border-line focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal print:max-h-none print:overflow-visible",
         className,
       )}
       style={maxHeight ? ({ "--table-max-h": maxHeight } as React.CSSProperties) : undefined}

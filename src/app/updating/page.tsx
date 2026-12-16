@@ -3,6 +3,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
+import { ENTRY_FRAME, EntryBackdrop } from "@/components/effects/entry-frame";
 import { Illustration } from "@/components/illustration";
 import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
@@ -17,7 +18,8 @@ export const metadata: Metadata = {
 /**
  * Slice AP.4: the maintenance page. The proxy rewrites the customer app, the worker app and
  * sign-in here while Metalira's maintenance switch is on (src/lib/maintenance.ts); opened
- * directly while it is off, it says the app is back. The not-found page's frame and scene.
+ * directly while it is off, it says the app is back. The not-found page's frame and scene,
+ * with the entry pages' look (slice LP.2).
  */
 
 async function MaintenanceInner() {
@@ -51,7 +53,11 @@ async function MaintenanceInner() {
 
 export default function MaintenancePage() {
   return (
-    <div className="flex min-h-dvh flex-1 flex-col bg-background text-foreground">
+    <div
+      data-glow
+      className={`${ENTRY_FRAME} flex min-h-dvh flex-1 flex-col bg-background text-foreground`}
+    >
+      <EntryBackdrop />
       <header className="px-4 py-4 sm:px-8">
         <Link
           href="/"

@@ -13,6 +13,10 @@ type KpiTileProps = {
   className?: string;
 };
 
+/**
+ * Slice LP.2: frosted glass with a soft shadow; with a mouse it leans up to 4° toward the pointer
+ * and lights its edge (src/components/effects/effects.tsx). The figure stays upright text.
+ */
 export function KpiTile({
   label,
   value,
@@ -23,7 +27,7 @@ export function KpiTile({
 }: KpiTileProps) {
   const classes = cn(
     "flex flex-col gap-1.5 rounded-lg border p-4 text-foreground no-underline transition-colors",
-    variant === "outline" ? "border-line bg-background" : "border-surface bg-surface",
+    variant === "outline" ? "fx-frost border-line" : "border-surface bg-surface",
     href && "hover:border-foreground hover:text-foreground",
     className,
   );
@@ -36,10 +40,12 @@ export function KpiTile({
   );
 
   return href ? (
-    <Link href={href} className={classes}>
+    <Link href={href} data-fx-tilt="4" className={classes}>
       {body}
     </Link>
   ) : (
-    <div className={classes}>{body}</div>
+    <div data-fx-tilt="4" className={classes}>
+      {body}
+    </div>
   );
 }

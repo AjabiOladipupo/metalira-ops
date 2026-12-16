@@ -19,7 +19,9 @@ import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/s
 /**
  * Company switcher, site filter, search, theme, notifications and user menu. The session-dependent
  * parts (`menuNav`, `orgSwitcher`, `userMenu`) are server-rendered slots that stream in behind
- * their own Suspense boundaries, so the bar itself stays in the static shell.
+ * their own Suspense boundaries, so the bar itself stays in the static shell. Frosted glass
+ * (slice LP.2); it sticks to the top from lg up, where it is one row (on phones it wraps to two
+ * and scrolls away, as before).
  */
 export function TopBar({
   menuNav,
@@ -35,7 +37,10 @@ export function TopBar({
   const [menuOpen, setMenuOpen] = useState(false);
 
   return (
-    <header className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3.5 lg:px-8">
+    <header
+      data-app-bar
+      className="glass-header z-30 flex flex-wrap items-center gap-3 border-b border-line px-4 py-3.5 lg:sticky lg:top-0 lg:px-8"
+    >
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
         <SheetTrigger asChild>
           <Button
