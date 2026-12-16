@@ -389,7 +389,7 @@ export function AcknowledgeForm({
             onClick={() =>
               setSelected(allChosen ? new Set() : new Set(selectable.map((a) => a.id)))
             }
-            className="inline-flex h-10 items-center rounded-lg border border-line px-4 text-sm font-medium hover:bg-surface"
+            className="inline-flex h-11 items-center rounded-lg border border-line px-4 text-sm font-medium hover:bg-surface"
           >
             {allChosen ? "Clear selection" : `Select all shown (${selectable.length})`}
           </button>

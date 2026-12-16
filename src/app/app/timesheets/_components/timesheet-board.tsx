@@ -191,7 +191,7 @@ export function TimesheetBoard({
             onChange={(e) =>
               router.push(`/app/timesheets?${periodQuery(e.target.value, filterQuery)}`)
             }
-            className="h-10 max-w-full min-w-0 rounded-lg border border-line bg-background px-3 text-sm font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
+            className="h-11 max-w-full min-w-0 rounded-lg border border-line bg-background px-3 text-sm font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
           >
             {(periods.includes(review.period.start)
               ? periods
@@ -312,7 +312,7 @@ export function TimesheetBoard({
                           ) : null}
                         </span>
                         <span className="flex shrink-0 flex-col items-end gap-1">
-                          <span className="font-display text-lg font-bold tabular-nums">
+                          <span className="text-[15px] font-semibold tabular-nums">
                             {hours(day)}
                           </span>
                           <Status tone={STATUS_TONE[day.status]}>
@@ -620,7 +620,7 @@ function ApproveClean({ lineIds }: { lineIds: string[] }) {
         <input type="hidden" name="mode" value="preview" />
         <Button
           type="submit"
-          className="h-10 rounded-lg"
+          className="h-11 rounded-lg"
           disabled={n === 0 || pending}
           data-testid="approve-clean"
         >

@@ -270,7 +270,7 @@ function TimesheetsStep({ d }: StepProps) {
                   <td className={cn(TD, "text-right")}>
                     <Link
                       href={`/app/timesheets${typeof a.detail.site_id === "string" ? `?site=${a.detail.site_id}` : ""}`}
-                      className="text-signal"
+                      className="inline-flex min-h-11 items-center text-signal"
                     >
                       Review
                     </Link>
@@ -762,7 +762,7 @@ function GrossToNetStep({ d, explain }: StepProps & { explain: string | undefine
                 <td className={cn(TD, "text-right")}>
                   <Link
                     href={`/app/payroll/${d.run.id}?step=gross-to-net&explain=${p.id}#explain`}
-                    className="text-signal"
+                    className="inline-flex min-h-11 items-center text-signal"
                     aria-label={`Explain ${p.workerName}`}
                   >
                     Explain
@@ -1434,7 +1434,7 @@ async function RunPage({
             {offCycle ? (
               <span
                 data-testid="off-cycle-label"
-                className="rounded-md border border-line px-2 py-0.5 text-xs font-medium"
+                className="rounded-sm border border-line px-2 py-0.5 text-xs font-medium"
               >
                 Off-cycle
               </span>
@@ -1488,7 +1488,7 @@ async function RunPage({
         {prev ? (
           <Link
             href={`/app/payroll/${d.run.id}?step=${prev.id}`}
-            className="inline-flex h-10 items-center rounded-lg border border-line px-4 text-sm font-medium text-foreground no-underline hover:bg-surface hover:text-foreground"
+            className="inline-flex h-11 items-center rounded-lg border border-line px-4 text-sm font-medium text-foreground no-underline hover:bg-surface hover:text-foreground"
           >
             Back
           </Link>
@@ -1498,7 +1498,7 @@ async function RunPage({
         {next ? (
           <Link
             href={`/app/payroll/${d.run.id}?step=${next.id}`}
-            className="inline-flex h-10 items-center rounded-lg border border-foreground bg-foreground px-4 text-sm font-semibold text-background no-underline hover:text-background"
+            className="inline-flex h-11 items-center rounded-lg border border-foreground bg-foreground px-4 text-sm font-semibold text-background no-underline hover:text-background"
           >
             Next: {next.label}
           </Link>

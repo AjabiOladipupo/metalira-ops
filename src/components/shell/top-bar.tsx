@@ -38,7 +38,12 @@ export function TopBar({
     <header className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3.5 lg:px-8">
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
         <SheetTrigger asChild>
-          <Button variant="outline" size="icon" aria-label="Open menu" className="lg:hidden">
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label="Open menu"
+            className="size-11 lg:hidden"
+          >
             <Menu strokeWidth={1.75} className="size-5" />
           </Button>
         </SheetTrigger>
@@ -92,7 +97,7 @@ export function TopBar({
 
       <div className="ml-auto flex shrink-0 items-center gap-3 md:ml-0">
         <ThemeButton className="-mx-1.5" />
-        <Button variant="outline" size="icon" aria-label="Notifications">
+        <Button variant="outline" size="icon" aria-label="Notifications" className="size-11">
           <Bell strokeWidth={1.75} className="size-[18px]" />
         </Button>
         {userMenu}

@@ -148,7 +148,7 @@ async function PayrollRunsPage() {
         >
           <summary className="cursor-pointer list-none type-h3 marker:hidden">
             New off-cycle run
-            <span className="mt-1 block text-sm font-normal text-fg-muted">
+            <span className="mt-1 block font-sans text-sm font-normal text-fg-muted">
               A leaver&apos;s final pay, a worker the regular run missed, a correction or a one-off
               payment. It has its own payslips and bank file, and a different person in Finance
               approves it.
@@ -221,7 +221,10 @@ async function PayrollRunsPage() {
                         />
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
-                        <Link href={`/app/payroll/${r.id}`} className="font-semibold text-signal">
+                        <Link
+                          href={`/app/payroll/${r.id}`}
+                          className="inline-flex min-h-11 items-center font-semibold text-signal"
+                        >
                           {reversal
                             ? `Reversal of ${runMonth(r.periodEnd)}`
                             : runMonth(r.periodEnd)}
@@ -229,7 +232,7 @@ async function PayrollRunsPage() {
                         {r.kind === "off_cycle" ? (
                           <span
                             data-testid="off-cycle-label"
-                            className="ml-2 rounded-md border border-line px-1.5 py-0.5 text-xs font-medium"
+                            className="ml-2 rounded-sm border border-line px-1.5 py-0.5 text-xs font-medium"
                           >
                             Off-cycle
                           </span>
