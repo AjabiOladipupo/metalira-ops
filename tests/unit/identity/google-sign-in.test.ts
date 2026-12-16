@@ -64,13 +64,17 @@ describe("the switch", () => {
 
   it("honours the e2e cookie only on CI, with GOOGLE_SIGN_IN_TEST, never on Vercel", async () => {
     const { googleEnabled } = await import("@/server/identity/google");
-    const ci = { GOOGLE_SIGN_IN_TEST: "1", CI: "true" } as NodeJS.ProcessEnv;
+    const ci = { GOOGLE_SIGN_IN_TEST: "1", CI: "true" } as unknown as NodeJS.ProcessEnv;
     expect(googleEnabled("on", ci)).toBe(true);
     expect(googleEnabled(undefined, ci)).toBe(false);
     expect(googleEnabled("on", { ...ci, VERCEL: "1" })).toBe(false);
-    expect(googleEnabled("on", { GOOGLE_SIGN_IN_TEST: "1" } as NodeJS.ProcessEnv)).toBe(false);
-    expect(googleEnabled(null, { GOOGLE_SIGN_IN_ENABLED: "true" } as NodeJS.ProcessEnv)).toBe(true);
-    expect(googleEnabled(null, {} as NodeJS.ProcessEnv)).toBe(false);
+    expect(googleEnabled("on", { GOOGLE_SIGN_IN_TEST: "1" } as unknown as NodeJS.ProcessEnv)).toBe(
+      false,
+    );
+    expect(
+      googleEnabled(null, { GOOGLE_SIGN_IN_ENABLED: "true" } as unknown as NodeJS.ProcessEnv),
+    ).toBe(true);
+    expect(googleEnabled(null, {} as unknown as NodeJS.ProcessEnv)).toBe(false);
   });
 });
 

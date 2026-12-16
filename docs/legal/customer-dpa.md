@@ -42,6 +42,13 @@ the sections.]
 | The Customer's clients' contacts | Name, role, email address and phone number |
 | Other people named in incident reports or documents | Whatever the Customer's users write or photograph |
 
+Managers and users who choose "Continue with Google" to sign in: Google shares their name and email address
+with the app, and the app keeps them as it does for any user (the name on their profile, the address as their
+login). Google also sends a profile photo link; the app does not store or use it. Workers never sign in with
+Google. Google acts for the user's own Google account here, not for Metalira [LAWYER: confirm whether Google
+is an independent controller for this sign-in, as assumed, or should be listed in section 8; confirm with the
+lawyer].
+
 The app does not collect BVNs. Special categories of personal data [LAWYER: whether any data above, such as
 selfies or incident details, counts as sensitive personal data under the NDPA] are processed only as listed.
 

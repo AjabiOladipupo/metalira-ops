@@ -44,6 +44,9 @@ company's published ones.
 5. **Registration:** say whether Metalira, or each customer, must register with or file returns to the NDPC,
    and whether a data protection officer must be designated.
 6. **Sensitive data:** say whether selfies or incident details count as sensitive personal data.
+7. **Sign in with Google (slice GS.1, 16 Dec 2026):** confirm the DPA's paragraph under section 4
+   (Google shares managers' name and email; the photo link isn't kept; Google as an independent
+   controller, not a sub-processor), and whether the ROPA needs a line for it.
 
 ## What the owner must do
 

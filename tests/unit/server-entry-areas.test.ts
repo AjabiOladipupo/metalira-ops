@@ -25,6 +25,13 @@ const AREA_FREE: Record<string, string> = {
   "src/server/identity/actions.ts switchOrganisation": "auth",
   "src/server/identity/password-actions.ts setPasswordAction": "auth",
   "src/server/identity/password-actions.ts sendSetPasswordLinkAction": "auth",
+  // Slice GS.1: Sign in with Google, and the person's own sign-in methods (their own login only).
+  "src/app/auth/google/route.ts GET": "auth",
+  "src/server/identity/google-actions.ts createCompanyWithGoogleAction": "auth",
+  "src/server/identity/google-actions.ts linkGoogleAction": "auth",
+  "src/server/identity/google-actions.ts unlinkGoogleAction": "auth",
+  "src/server/identity/google-actions.ts sendPasswordSetupLinkAction": "auth",
+  "src/server/identity/google-actions.ts changePasswordAction": "auth",
   "src/server/identity/team-actions.ts acceptTeamInviteAction": "joining a company",
   "src/server/identity/team-actions.ts signUpForInviteAction": "joining a company",
   "src/server/identity/team-actions.ts signOutForInviteAction": "joining a company",
