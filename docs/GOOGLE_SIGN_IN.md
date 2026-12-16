@@ -132,6 +132,33 @@ Do these in order. Nothing changes on the live site until the last step.
 7. **Vercel:** add `GOOGLE_SIGN_IN_ENABLED` = `true` (Production; not `NEXT_PUBLIC_`), then redeploy.
    To turn the button off again, remove it and redeploy.
 
-## Security review
+## Security review (GS.1)
 
-See "Review fixes (GS.1)" below.
+The `security-reviewer` brief (`.claude/agents/security-reviewer.md`) was applied to the whole diff by the
+building agent itself: the subagent tool wasn't available in its session. The coordinator may run the
+`security-reviewer` subagent on the pull request as well. No High.
+
+- **M1, fixed:** `google_session_trusted` first asked only that *a* Google identity on the login had the
+  login's own verified address. The access token doesn't say which identity opened the session, so someone
+  holding a stolen session could link their own Google account straight through the Auth API (never
+  reaching the app's callback) and later sign in with it as the victim, while the victim's own Google
+  identity kept the check true. Now every Google identity on the login must be verified and on the login's
+  address, in the database and in `googleIdentitiesUsable` (TS); the callback unlinks each Google identity
+  with another address. Tests: RLS "another Google identity with another address", unit "needs every Google
+  identity usable".
+- **L1, accepted:** on the invite page the Google start carries `next=/join/<token>`, which Supabase keeps
+  in its OAuth state (sent through Google). The token is single use, expires in 7 days, and is accepted
+  only by a login whose confirmed address is the invited one, so seeing it gives nothing.
+- **L2, accepted:** "Unlink Google" needs no fresh sign-in, so a stolen session could unlink the owner's
+  Google. It leaves the password (unlinking is refused without one), and a stolen session can already do
+  more than that.
+- **L3, accepted:** the e2e test cookie (`ml_google_test`) turns the button on only where
+  `GOOGLE_SIGN_IN_TEST=1`, `CI=true` and not Vercel, as the maintenance page's test scope; it only shows a
+  button, and the database still decides every session.
+- **L4, accepted:** the start route's cap (20 an hour per address) counts nothing without `x-real-ip`
+  (local runs); Vercel always sets it.
+- Checked, no change: `next` always goes through `safeNextPath`; PKCE binds the code to the browser that
+  started (no login CSRF); the ban (AP.3), revoked sessions (9.0), sign-out everywhere and the FP.3 cancel
+  link apply to Google sessions (RLS tests); `fresh_password_sign_in` and `platform_admin_role` refuse
+  Google (RLS tests); worker logins are refused in the callback and the database; no secret is in
+  `NEXT_PUBLIC_` or committed; no new table; the Google photo isn't stored in the app's tables.

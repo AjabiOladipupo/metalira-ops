@@ -175,6 +175,15 @@ describe("a Google session", () => {
     );
   });
 
+  it("is untrusted when another Google identity with another address is on the login (review M1)", async () => {
+    const victim = await googleLogin("two-googles");
+    await linkGoogle(victim.id, victim.email);
+    expect(await trusted(victim.id)).toBe(true);
+    // An attacker with a stolen session links their own Google account through the Auth API.
+    await linkGoogle(victim.id, `attacker-${randomUUID()}@example.test`);
+    expect(await trusted(victim.id)).toBe(false);
+  });
+
   it("is untrusted when the amr mixes oauth with anything else", async () => {
     expect(
       await trusted(google.id, [

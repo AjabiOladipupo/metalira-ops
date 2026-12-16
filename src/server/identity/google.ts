@@ -6,8 +6,9 @@ import type { SupabaseClient, User } from "@supabase/supabase-js";
 
 import { passwordTrusted, PASSWORD_SET_AT_KEY, signedInWithGoogle } from "@/lib/auth/amr";
 import {
-  googleIdentityOf,
+  googleIdentitiesOf,
   googleLanding,
+  sameEmail,
   googleSignInEnabled,
   teamJoinPath,
   type GoogleLanding,
@@ -149,7 +150,7 @@ export async function finishGoogleSignIn(
     isWorkerLogin: isWorkerAppMetadata(user.app_metadata),
     userEmail: user.email ?? "",
     emailConfirmed: Boolean(user.email_confirmed_at),
-    google: googleIdentityOf(user.identities),
+    googles: googleIdentitiesOf(user.identities),
     invite: await pendingInviteFor(next),
     // A failed read counts as an unknown role: the user lands on `next`, never on company setup,
     // and the app checks again next to the data.
@@ -157,10 +158,21 @@ export async function finishGoogleSignIn(
   });
   if (landing.type === "refuse") {
     if (landing.dropGoogleIdentity) {
-      const google = (user.identities ?? []).find((i) => i.provider === "google");
-      if (google && (user.identities ?? []).length > 1) {
-        const { error } = await supabase.auth.unlinkIdentity(google);
+      // Every Google identity with another address, while another way in stays (Supabase refuses
+      // to unlink a login's last identity).
+      let left = (user.identities ?? []).length;
+      for (const identity of user.identities ?? []) {
+        const email = identity.identity_data?.email;
+        if (
+          identity.provider !== "google" ||
+          sameEmail(typeof email === "string" ? email : "", user.email)
+        ) {
+          continue;
+        }
+        if (left <= 1) break;
+        const { error } = await supabase.auth.unlinkIdentity(identity);
         if (error) console.error("identity.google_unlink_failed:", error.code ?? "unknown");
+        else left -= 1;
       }
     }
     await supabase.auth.signOut({ scope: "local" });

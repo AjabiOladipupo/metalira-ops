@@ -9,7 +9,7 @@ import {
   signedInWithEmailLink,
   type InvitePasswordStep,
 } from "@/lib/auth/amr";
-import { googleIdentityOf, googleIdentityUsable } from "@/lib/auth/google";
+import { googleIdentitiesOf, googleIdentitiesUsable } from "@/lib/auth/google";
 import { SET_PASSWORD_PATH, safeNextPath } from "@/lib/auth/routes";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { createAdminSupabase } from "@/server/supabase/admin";
@@ -42,7 +42,7 @@ export async function invitePasswordStepFor(supabase: Client): Promise<InvitePas
   const fromGoogle =
     user !== null &&
     signedInWithGoogle(amr) &&
-    googleIdentityUsable(googleIdentityOf(user.identities), {
+    googleIdentitiesUsable(googleIdentitiesOf(user.identities), {
       email: user.email,
       emailConfirmed: Boolean(user.email_confirmed_at),
     });

@@ -7,7 +7,8 @@
 --   * the login is not a worker's phone login (app_metadata.login = 'worker'); a worker login with
 --     any `oauth` method is never trusted (workers keep staff ID and PIN, owner decision 1);
 --   * the login's address is confirmed and the login has a `google` identity whose address is the
---     login's own address (case-insensitive) and which Google marked verified (email_verified).
+--     login's own address (case-insensitive) and which Google marked verified (email_verified), and
+--     no Google identity with another address or unverified (security review M1).
 -- A Google identity linked with another address (manual linking) therefore opens nothing; the app
 -- also removes such a link at once (src/server/identity/google.ts).
 --
@@ -49,6 +50,20 @@ as $$
           and i.provider = 'google'
           and lower(coalesce(i.identity_data ->> 'email', '')) = lower(u.email)
           and lower(coalesce(i.identity_data ->> 'email_verified', '')) = 'true'
+      )
+      -- Security review M1: every Google identity on the login must be so. The token doesn't say
+      -- which identity opened the session, so a second Google identity with another address (linked
+      -- straight through the Auth API with a stolen session, never through the app's callback)
+      -- would otherwise sign in as this login.
+      and not exists (
+        select 1
+        from auth.identities i
+        where i.user_id = u.id
+          and i.provider = 'google'
+          and (
+            lower(coalesce(i.identity_data ->> 'email', '')) <> lower(u.email)
+            or lower(coalesce(i.identity_data ->> 'email_verified', '')) <> 'true'
+          )
       )
     from auth.users u
     where u.id = t.uid

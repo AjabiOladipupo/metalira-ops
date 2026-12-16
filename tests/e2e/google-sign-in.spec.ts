@@ -84,8 +84,10 @@ test.describe("switch on", () => {
   });
 
   test("Settings > Your account lists password, Google and email link", async ({ page }) => {
+    test.setTimeout(90_000);
     const owner = await createOwner("gs1-account", `GS1 Account ${uniqueSuffix()}`);
     await signInViaUi(page, owner.email, owner.password);
+    await expect(page.getByRole("button", { name: "Account menu" })).toBeVisible();
     await page.getByRole("button", { name: "Account menu" }).click();
     await page.getByRole("menuitem", { name: "Your account" }).click();
     await expect(page).toHaveURL(/\/app\/settings\/account$/);

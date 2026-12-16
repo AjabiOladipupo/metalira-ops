@@ -60,23 +60,29 @@ export interface GoogleIdentity {
   verified: boolean;
 }
 
-/** The login's Google identity, if any: its address and whether Google marked it verified. */
-export function googleIdentityOf(
-  identities: readonly IdentityLike[] | null | undefined,
-): GoogleIdentity | null {
-  const google = (identities ?? []).find((i) => i.provider === "google");
-  if (!google) return null;
-  const data = google.identity_data ?? {};
+function readGoogle(identity: IdentityLike): GoogleIdentity {
+  const data = identity.identity_data ?? {};
   const email = typeof data.email === "string" ? data.email : "";
   const raw = data.email_verified;
   const verified = raw === true || (typeof raw === "string" && raw.toLowerCase() === "true");
   return { email, verified };
 }
 
-/**
- * A Google identity opens the login only when Google verified its address and that address is the
- * login's own, confirmed address (the database's private.google_session_trusted is the same rule).
- */
+/** Every Google identity on the login: its address and whether Google marked it verified. */
+export function googleIdentitiesOf(
+  identities: readonly IdentityLike[] | null | undefined,
+): GoogleIdentity[] {
+  return (identities ?? []).filter((i) => i.provider === "google").map(readGoogle);
+}
+
+/** The login's (first) Google identity, if any, for display. */
+export function googleIdentityOf(
+  identities: readonly IdentityLike[] | null | undefined,
+): GoogleIdentity | null {
+  return googleIdentitiesOf(identities)[0] ?? null;
+}
+
+/** One Google identity is usable: verified, on the login's own confirmed address. */
 export function googleIdentityUsable(
   google: GoogleIdentity | null,
   user: { email: string | null | undefined; emailConfirmed: boolean },
@@ -84,6 +90,18 @@ export function googleIdentityUsable(
   return (
     google !== null && google.verified && user.emailConfirmed && sameEmail(google.email, user.email)
   );
+}
+
+/**
+ * A Google session opens the login only when the login has a Google identity and every one is
+ * usable (security review M1: the session doesn't say which identity opened it). The database's
+ * private.google_session_trusted is the same rule.
+ */
+export function googleIdentitiesUsable(
+  googles: readonly GoogleIdentity[],
+  user: { email: string | null | undefined; emailConfirmed: boolean },
+): boolean {
+  return googles.length > 0 && googles.every((g) => googleIdentityUsable(g, user));
 }
 
 /** Sign-in page messages for the callback's refusals (`?error=`). */
@@ -126,7 +144,8 @@ export interface GoogleLandingInput {
   isWorkerLogin: boolean;
   userEmail: string;
   emailConfirmed: boolean;
-  google: GoogleIdentity | null;
+  /** Every Google identity on the login. */
+  googles: readonly GoogleIdentity[];
   /** The pending invite behind `next` when it is a team invite page, else null. */
   invite: { email: string } | null;
   /** The login's memberships' roles (any company). */
@@ -154,12 +173,12 @@ export function googleLanding(input: GoogleLandingInput): GoogleLanding {
     };
   }
   if (
-    !googleIdentityUsable(input.google, {
+    !googleIdentitiesUsable(input.googles, {
       email: input.userEmail,
       emailConfirmed: input.emailConfirmed,
     })
   ) {
-    const otherAddress = input.google !== null && !sameEmail(input.google.email, input.userEmail);
+    const otherAddress = input.googles.some((g) => !sameEmail(g.email, input.userEmail));
     return {
       type: "refuse",
       path: `${SIGN_IN_PATH}?error=google_email`,

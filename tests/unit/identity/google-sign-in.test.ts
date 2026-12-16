@@ -15,6 +15,7 @@ import {
 import {
   canUnlinkGoogle,
   googleErrorMessage,
+  googleIdentitiesUsable,
   googleIdentityOf,
   googleIdentityUsable,
   googleLanding,
@@ -111,6 +112,16 @@ describe("addresses and identities", () => {
     expect(googleIdentityUsable(null, { email: "a@b.co", emailConfirmed: true })).toBe(false);
   });
 
+  it("needs every Google identity usable (security review M1)", () => {
+    const user = { email: "a@b.co", emailConfirmed: true };
+    const ok = { email: "a@b.co", verified: true };
+    expect(googleIdentitiesUsable([ok], user)).toBe(true);
+    expect(googleIdentitiesUsable([ok, { email: "x@evil.example", verified: true }], user)).toBe(
+      false,
+    );
+    expect(googleIdentitiesUsable([], user)).toBe(false);
+  });
+
   it("refuses to unlink Google while no password stays", () => {
     expect(canUnlinkGoogle({ hasPassword: false, googleLinked: true })).toBe(false);
     expect(canUnlinkGoogle({ hasPassword: true, googleLinked: true })).toBe(true);
@@ -141,7 +152,7 @@ describe("where a Google sign-in lands", () => {
     isWorkerLogin: false,
     userEmail: "ada@example.com",
     emailConfirmed: true,
-    google: { email: "ada@example.com", verified: true },
+    googles: [{ email: "ada@example.com", verified: true }],
     invite: null,
     roles: ["owner"],
   };
@@ -163,21 +174,21 @@ describe("where a Google sign-in lands", () => {
 
   it("refuses an unverified Google address and drops a Google identity with another address", () => {
     expect(
-      googleLanding({ ...good, google: { email: "ada@example.com", verified: false } }),
+      googleLanding({ ...good, googles: [{ email: "ada@example.com", verified: false }] }),
     ).toEqual({
       type: "refuse",
       path: "/sign-in?error=google_email",
       dropGoogleIdentity: false,
     });
     expect(
-      googleLanding({ ...good, google: { email: "other@example.com", verified: true } }),
+      googleLanding({ ...good, googles: [{ email: "other@example.com", verified: true }] }),
     ).toEqual({
       type: "refuse",
       path: "/sign-in?error=google_email",
       dropGoogleIdentity: true,
     });
     expect(googleLanding({ ...good, emailConfirmed: false })).toMatchObject({ type: "refuse" });
-    expect(googleLanding({ ...good, google: null })).toMatchObject({ type: "refuse" });
+    expect(googleLanding({ ...good, googles: [] })).toMatchObject({ type: "refuse" });
   });
 
   it("accepts an invite only for the invited address", () => {
