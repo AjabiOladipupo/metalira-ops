@@ -48,7 +48,7 @@ async function Invite({ token }: { token: string }) {
   const name = `${invite.firstName} ${invite.lastName}`;
   return (
     <>
-      <div className="flex flex-col gap-3 rounded-xl bg-surface p-4">
+      <div className="fx-raise flex flex-col gap-3 rounded-xl bg-surface p-4">
         <p className="m-0 text-[15px]">{copy.company(invite.organisationName)}</p>
         <p className="m-0 text-[17px] font-semibold" data-testid="invite-identity">
           {copy.confirmName(name)}
