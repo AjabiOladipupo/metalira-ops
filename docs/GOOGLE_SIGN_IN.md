@@ -213,3 +213,7 @@ production), with tests:
 - **L4, done.** `totp` beside `oauth` counts as a Google session (SQL and TS), with tests.
 - **L5, done.** The docs and tests treat the callback as a convenience; the RLS tests sign in by claims
   directly, as the implicit flow would.
+
+Checked after the fixes: typecheck, lint and prettier on the diff; the whole unit suite (6,097);
+`supabase db reset`; RLS google-sign-in, session, security-hardening, solo-bank-change, platform-admins,
+bank-verification, memberships and owners (212); e2e google-sign-in and auth at 390 and 1440 (24).
