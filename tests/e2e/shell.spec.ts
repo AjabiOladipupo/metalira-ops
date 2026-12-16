@@ -36,6 +36,8 @@ const BUILT_EMPTY: Record<string, string> = {
     "No cost categories yet. Add the suggested ones for your industry, or your own below.",
   // Slice 7.2: Stores; a new company has no stores yet.
   "/app/stores": "No stores yet. Add one at a site or office below.",
+  // Settings has no empty box (the old "Connections" line was removed): its first section shows.
+  "/app/settings": "Business details, logo, pay cycle, invoices, modules and plan.",
 };
 
 /** Built pages whose heading is a number, as on their prototype. */
