@@ -1,7 +1,8 @@
 import { expect, type Page, test } from "@playwright/test";
 
 const PAGES = [
-  { path: "/", heading: "Every shift, accounted for.", scene: "hero-crew" },
+  // The landing hero is the shaded 3D crew (slice LP.1), not an ink scene.
+  { path: "/", heading: "Every shift, accounted for.", scene: null },
   { path: "/for/owners", heading: "Know what each site earns after payroll.", scene: "role-owner" },
   { path: "/for/hr", heading: "One record for every worker.", scene: "role-hr" },
   {
@@ -36,10 +37,17 @@ for (const { path, heading, scene } of PAGES) {
   test(`${path} renders with its scene and no horizontal scroll`, async ({ page }) => {
     await page.goto(path);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
-    // One scene per screen: the landing's second scene sits far below the hero, in #lira.
+    // One ink scene per role page; the landing uses the shaded figures instead (slice LP.1).
     const illustrations = page.locator("main svg[data-illustration]");
-    await expect(illustrations).toHaveCount(path === "/" ? 2 : 1);
-    await expect(page.locator(`svg[data-illustration="${scene}"]`)).toBeVisible();
+    if (scene) {
+      await expect(illustrations).toHaveCount(1);
+      await expect(page.locator(`svg[data-illustration="${scene}"]`)).toBeVisible();
+    } else {
+      await expect(illustrations).toHaveCount(0);
+      const stage = page.getByTestId("hero-stage");
+      await expect(stage).toBeVisible();
+      await expect(stage.locator("svg[data-figure]")).toHaveCount(5);
+    }
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
 
     // Nothing on the page names a payment provider or shows a price.
@@ -75,25 +83,36 @@ test("the landing says it is open to freelancers, and /for/freelancers fits a ph
   expect(text).not.toMatch(/₦\s?\d|NGN\s?\d/);
 });
 
-test("the Lira section says coming soon and fits the page", async ({ page }, testInfo) => {
+test("the Lira section presents Lira as live, with the four abilities, and fits the page", async ({
+  page,
+}, testInfo) => {
   await page.goto("/");
   const lira = page.locator("#lira");
   await lira.scrollIntoViewIfNeeded();
   await expect(lira.getByRole("heading", { level: 2 })).toHaveText("Meet Lira");
-  await expect(lira.getByText("Coming soon", { exact: true })).toBeVisible();
-  await expect(lira.locator('svg[data-illustration="lira-chat"]')).toBeVisible();
-  for (const request of [
-    "Add these 162 people from my spreadsheet.",
-    "Who hasn't clocked in at Lekki today?",
-    "Prepare November payroll for my approval.",
-    "Which clients are overdue?",
-  ]) {
-    await expect(lira.locator("q").filter({ hasText: request })).toBeVisible();
+  await expect(lira.getByText("Available now", { exact: true })).toBeVisible();
+  await expect(lira).not.toContainText(/coming soon/i);
+  const tabs = lira.getByRole("tab");
+  await expect(tabs).toHaveText([
+    /Today's attendance/,
+    /Payroll check/,
+    /Invoice draft/,
+    /Roster gaps/,
+  ]);
+  for (let i = 0; i < 4; i++) {
+    expect((await tabs.nth(i).boundingBox())!.height).toBeGreaterThanOrEqual(44);
   }
+  // A person can pick an ability with the keyboard.
+  await tabs.first().focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true");
+  await expect(tabs.nth(1)).toBeFocused();
+  await expect(lira.getByRole("tabpanel")).toContainText("Check November payroll");
   await expect(lira).toContainText("waits for you to confirm");
   await expect(lira).toContainText("It never moves money.");
   const text = await lira.innerText();
-  expect(text).not.toMatch(/₦\s?\d|NGN|\b20\d\d\b|\bsms\b|whatsapp/i);
+  // Amounts in the demo are sample payroll and invoice figures, never a price for Metalira.
+  expect(text).not.toMatch(/NGN|\b20\d\d\b|\bsms\b|whatsapp|paystack|flutterwave|monnify/i);
   expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
 
   // The section's own width never exceeds the viewport, with the 16px gutter on phones.
@@ -121,7 +140,8 @@ test("manager role pages carry a Lira card; the workers page does not", async ({
     await page.goto(path);
     const card = page.getByTestId("lira-card");
     await expect(card, path).toBeVisible();
-    await expect(card.getByText("Coming soon", { exact: true })).toBeVisible();
+    await expect(card.getByText("Available now", { exact: true })).toBeVisible();
+    await expect(card).not.toContainText(/coming soon/i);
     await expect(card.getByRole("link", { name: "Meet Lira" })).toHaveAttribute("href", "/#lira");
     expect(await horizontalOverflow(page), path).toBeLessThanOrEqual(0);
   }
@@ -213,8 +233,40 @@ test("dark mode renders the landing and role pages", async ({ page }) => {
       heading: getComputedStyle(document.querySelector("h1")!).color,
     }));
     expect(colours).toEqual({ body: "rgb(10, 10, 10)", heading: "rgb(250, 250, 250)" });
-    await expect(page.locator(`svg[data-illustration="${scene}"]`)).toBeVisible();
+    await expect(
+      scene ? page.locator(`svg[data-illustration="${scene}"]`) : page.getByTestId("hero-stage"),
+    ).toBeVisible();
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+  }
+});
+
+test("the footer has who it's for, product and legal columns, and the company line (slice LP.1)", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const footer = page.getByRole("contentinfo");
+  await expect(footer.getByTestId("footer-column")).toHaveCount(3);
+  await expect(footer.getByRole("heading", { level: 2 })).toHaveText([
+    "Who it's for",
+    "Product",
+    "Legal",
+  ]);
+  const legal = footer.getByRole("navigation", { name: "Legal" }).getByRole("link");
+  await expect(legal).toHaveText(["Worker privacy notice", "Data processing agreement"]);
+  await expect(
+    footer.getByRole("navigation", { name: "Who it's for" }).getByRole("link"),
+  ).toHaveCount(6);
+  await expect(footer.getByRole("navigation", { name: "Product" }).getByRole("link")).toHaveText([
+    "Lira",
+    "Sign in",
+    "Start setup",
+  ]);
+  await expect(footer).toContainText(
+    "Metalira Ops is a product of Meta Lira Technology LTD, Lagos.",
+  );
+  await expect(footer.getByRole("group", { name: "Theme" })).toBeVisible();
+  for (const link of await footer.getByRole("link").all()) {
+    expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   }
 });
 

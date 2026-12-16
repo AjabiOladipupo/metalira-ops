@@ -38,7 +38,11 @@ export function SiteFooter() {
     <footer data-sticky-start-hide className="border-t border-line bg-surface/60">
       <Container className="grid gap-10 py-12 lg:grid-cols-[minmax(0,1.3fr)_repeat(3,minmax(0,1fr))] lg:gap-8 lg:py-16">
         <div className="flex flex-col items-start gap-4">
-          <Link href="/" aria-label="Metalira Ops home" className="no-underline">
+          <Link
+            href="/"
+            aria-label="Metalira Ops home"
+            className="inline-flex min-h-11 items-center no-underline"
+          >
             <Logo size={28} />
           </Link>
           <p className="m-0 max-w-[320px] text-[15px] leading-normal text-fg-muted">

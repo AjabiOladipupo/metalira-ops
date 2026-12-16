@@ -295,7 +295,7 @@ html[data-intro] .intro {
 
 @media (prefers-reduced-motion: no-preference) {
   [data-week-js] .week-step:not([data-on]) {
-    opacity: 0.38;
+    opacity: 0.45;
     transform: translateY(6px);
   }
 }

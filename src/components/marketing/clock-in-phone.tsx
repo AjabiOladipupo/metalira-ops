@@ -21,7 +21,7 @@ export function ClockInPhone() {
         data-tilt
         className="glass shadow-float relative z-10 w-[230px] shrink-0 rounded-[34px] p-2.5"
       >
-        <div className="flex h-[440px] flex-col overflow-hidden rounded-[26px] border border-line bg-background">
+        <div className="flex h-[400px] flex-col overflow-hidden rounded-[26px] border border-line bg-background">
           <div className="flex items-center justify-between px-4 pt-3 pb-2 text-[11px] font-medium text-fg-muted tabular-nums">
             <span>06:52</span>
             <span className="h-1.5 w-12 rounded-full bg-line" />

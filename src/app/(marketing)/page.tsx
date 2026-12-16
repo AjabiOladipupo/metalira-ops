@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { ClockInPhone } from "@/components/marketing/clock-in-phone";
+import { MarketingEffects } from "@/components/marketing/effects";
 import { HeroStage } from "@/components/marketing/hero-stage";
 import { LIRA } from "@/components/marketing/lira";
 import { LiraStaticCards } from "@/components/marketing/lira-demo";
@@ -356,6 +357,7 @@ export default function LandingPage() {
       </Section>
 
       <StickyStart />
+      <MarketingEffects />
     </>
   );
 }

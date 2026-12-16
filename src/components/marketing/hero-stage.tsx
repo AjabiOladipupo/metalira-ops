@@ -15,11 +15,11 @@ const CREW: {
   depth: number;
   delay: string;
 }[] = [
-  { role: "cleaner", left: "1%", bottom: "5%", width: "21%", depth: 12, delay: "-1.2s" },
-  { role: "rider", left: "59%", bottom: "6%", width: "21%", depth: 12, delay: "-3.4s" },
-  { role: "guard", left: "15%", bottom: "0%", width: "24%", depth: 24, delay: "-0.4s" },
-  { role: "manager", left: "73%", bottom: "0%", width: "24%", depth: 22, delay: "-2.2s" },
-  { role: "supervisor", left: "38%", bottom: "-2%", width: "25%", depth: 30, delay: "-4.1s" },
+  { role: "cleaner", left: "1%", bottom: "5%", width: "23%", depth: 12, delay: "-1.2s" },
+  { role: "rider", left: "57%", bottom: "6%", width: "23%", depth: 12, delay: "-3.4s" },
+  { role: "guard", left: "14%", bottom: "0%", width: "26%", depth: 24, delay: "-0.4s" },
+  { role: "manager", left: "72%", bottom: "0%", width: "26%", depth: 22, delay: "-2.2s" },
+  { role: "supervisor", left: "37%", bottom: "-2%", width: "27%", depth: 30, delay: "-4.1s" },
 ];
 
 export function HeroStage() {
@@ -36,7 +36,7 @@ export function HeroStage() {
         style={{ "--d": 6 } as React.CSSProperties}
       />
       <div
-        className="hero-layer top-[1%] right-0 w-[84%]"
+        className="hero-layer top-0 right-0 w-[80%]"
         style={{ "--d": 10 } as React.CSSProperties}
       >
         <div className="hero-panel">
