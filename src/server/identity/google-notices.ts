@@ -49,13 +49,32 @@ function logFailure(what: string, error: unknown) {
   console.error(`identity.${what}:`, error instanceof Error ? error.name : "unknown");
 }
 
-/** Emails the owners about a first Google link. Never throws; returns how many emails went. */
+export interface GoogleLinkedResult {
+  sent: number;
+  /** False when something failed before every company was handled (the job tries again). */
+  ok: boolean;
+}
+
+/**
+ * Emails the owners about a first Google link. Never throws; returns how many emails went. The
+ * callback passes the login's fresh Google identities; the daily job (re-review L-R1) passes the
+ * outbox's identity ids. Both claim the same ref per company and identity, so nothing goes twice.
+ */
 export async function notifyGoogleLinked(
   user: Pick<User, "id" | "email" | "identities">,
-  deps: { admin?: Admin; send?: typeof sendEmail; now?: number } = {},
+  deps: { admin?: Admin; send?: typeof sendEmail; now?: number; identityIds?: string[] } = {},
 ): Promise<number> {
-  const fresh = freshGoogleIdentities(user, deps.now);
-  if (fresh.length === 0 || !user.email) return 0;
+  return (await notifyGoogleLinkedResult(user, deps)).sent;
+}
+
+export async function notifyGoogleLinkedResult(
+  user: Pick<User, "id" | "email" | "identities">,
+  deps: { admin?: Admin; send?: typeof sendEmail; now?: number; identityIds?: string[] } = {},
+): Promise<GoogleLinkedResult> {
+  const fresh = deps.identityIds
+    ? deps.identityIds.map((id) => ({ identity_id: id, id }))
+    : freshGoogleIdentities(user, deps.now);
+  if (fresh.length === 0 || !user.email) return { sent: 0, ok: true };
   let sent = 0;
   try {
     const admin = deps.admin ?? createAdminSupabase();
@@ -66,7 +85,7 @@ export async function notifyGoogleLinked(
       .eq("user_id", user.id);
     if (error) throw new Error(error.code);
     const companies = (rows ?? []).filter((r) => isRole(r.role) && r.role !== "worker");
-    if (companies.length === 0) return 0;
+    if (companies.length === 0) return { sent: 0, ok: true };
     const { data: profile } = await admin
       .from("profiles")
       .select("full_name")
@@ -122,6 +141,41 @@ export async function notifyGoogleLinked(
     }
   } catch (error) {
     logFailure("google_linked_notice_failed", error);
+    return { sent, ok: false };
   }
-  return sent;
+  return { sent, ok: true };
+}
+
+/**
+ * Re-review L-R1: the daily job's part. Every Google identity the database recorded (any path,
+ * the app's callback or not) in the last 7 days and not yet handled; marked done once its owners'
+ * emails were claimed and sent (or there was nobody to tell). Returns the identities handled.
+ */
+export async function sendGoogleLinkNotices(
+  deps: { admin?: Admin; send?: typeof sendEmail } = {},
+): Promise<number> {
+  let handled = 0;
+  try {
+    const admin = deps.admin ?? createAdminSupabase();
+    const { data, error } = await admin.rpc("google_link_notices_due", { p_limit: 100 });
+    if (error) throw new Error(error.code);
+    for (const row of data ?? []) {
+      const { data: found, error: userError } = await admin.auth.admin.getUserById(row.user_id);
+      if (userError) continue;
+      const user = found.user;
+      const result = user
+        ? await notifyGoogleLinkedResult(user, {
+            admin,
+            ...(deps.send ? { send: deps.send } : {}),
+            identityIds: [row.identity_id],
+          })
+        : { sent: 0, ok: true };
+      if (!result.ok) continue;
+      const done = await admin.rpc("google_link_notice_done", { p_identity_id: row.identity_id });
+      if (!done.error) handled += 1;
+    }
+  } catch (error) {
+    logFailure("google_link_notices_failed", error);
+  }
+  return handled;
 }

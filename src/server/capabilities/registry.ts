@@ -1263,6 +1263,18 @@ export const CAPABILITIES: readonly Capability[] = [
     agentNote: AUTH,
   },
   {
+    name: "account.reenable_google",
+    description: "Turns Google sign-in back on after a block, with the password typed again.",
+    kind: "write",
+    audience: "public",
+    roles: [],
+    input: null,
+    changes: "one",
+    action: at("identity/google-actions", "reenableGoogleAction"),
+    agent: false,
+    agentNote: AUTH,
+  },
+  {
     name: "account.send_password_setup_link",
     description: "Emails a Google-only login a link to choose its first password.",
     kind: "write",

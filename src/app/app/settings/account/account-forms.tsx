@@ -5,6 +5,7 @@ import { useActionState } from "react";
 import { Field, FormAlert, SubmitButton } from "@/components/form";
 import {
   changePasswordAction,
+  reenableGoogleAction,
   sendPasswordSetupLinkAction,
   unlinkGoogleAction,
   type AccountState,
@@ -85,6 +86,31 @@ export function UnlinkGoogleButton({ allowed }: { allowed: boolean }) {
         </p>
       ) : null}
       <Result state={state} />
+    </form>
+  );
+}
+
+/** Turn Google back on after a block, with the password typed again (re-review M-R1). */
+export function ReenableGoogleForm() {
+  const [state, action] = useActionState(reenableGoogleAction, null);
+  return (
+    <form
+      action={action}
+      className="flex max-w-md flex-col gap-4"
+      aria-label="Turn Google back on"
+      noValidate
+    >
+      <Field
+        label="Your password"
+        name="password"
+        type="password"
+        autoComplete="current-password"
+        required
+      />
+      <Result state={state} />
+      <SubmitButton pendingLabel="Turning on…" className="w-auto self-start px-5">
+        Turn Google back on
+      </SubmitButton>
     </form>
   );
 }

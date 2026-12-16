@@ -18,6 +18,7 @@ import {
   adminClient,
   createTestUser,
   liveClaims,
+  markPasswordTrusted,
   pgClient,
   type TestUser,
 } from "./helpers/supabase";
@@ -216,19 +217,21 @@ describe("a Google session", () => {
     // The password session itself still counts.
     expect(await trusted(victim.id, [{ method: "password", timestamp: 1 }])).toBe(true);
     // And such a Google session accepts no invite sent to the victim's address.
+    const token = randomUUID().replace(/-/g, "") + randomUUID().replace(/-/g, "");
     await db.query(
       `insert into public.membership_invites (organisation_id, email, role, token_hash, created_by, expires_at)
        values ($1, $2, 'admin', encode(extensions.digest($3, 'sha256'), 'hex'), $4, now() + interval '7 days')`,
-      [googleOrg, victim.email.toLowerCase(), "c".repeat(64), google.id],
+      [googleOrg, victim.email.toLowerCase(), token, google.id],
     );
     await expect(
-      as(victim.id, "select public.accept_membership_invite($1)", { params: ["c".repeat(64)] }),
+      as(victim.id, "select public.accept_membership_invite($1)", { params: [token] }),
     ).rejects.toMatchObject({ code: "42501" });
   });
 
-  it("drops every Google identity of the owner when a cancel link is used (review M1)", async () => {
+  it("blocks Google after a cancel link until turned back on with a fresh password (re-review M-R1)", async () => {
     const owner = await googleLogin("cancelled");
     await linkGoogle(owner.id, owner.email);
+    await markPasswordTrusted(owner.id);
     expect(await trusted(owner.id)).toBe(true);
     const tokenId = randomUUID();
     await db.query("begin");
@@ -248,12 +251,76 @@ describe("a Google session", () => {
     await db.query("update private.solo_bank_cancel_tokens set used_at = now() where id = $1", [
       tokenId,
     ]);
-    const { rows } = await db.query<{ n: number }>(
-      "select count(*)::int as n from auth.identities where user_id = $1 and provider = 'google'",
+    const googles = async () =>
+      (
+        await db.query<{ n: number }>(
+          "select count(*)::int as n from auth.identities where user_id = $1 and provider = 'google'",
+          [owner.id],
+        )
+      ).rows[0]?.n;
+    expect(await googles()).toBe(0);
+    // Supabase links the same verified address again on the next Google sign-in: still blocked.
+    await linkGoogle(owner.id, owner.email);
+    expect(await trusted(owner.id)).toBe(false);
+    // Even once the 30 days are over, a Google identity made since the block isn't trusted.
+    await db.query(
+      "update private.google_sign_in_blocks set blocked_until = now() - interval '1 day' where user_id = $1",
       [owner.id],
     );
-    expect(rows[0]?.n).toBe(0);
     expect(await trusted(owner.id)).toBe(false);
+    // Turning it back on needs a password typed in the last 5 minutes.
+    await expect(
+      as(owner.id, "select public.reenable_google_sign_in()", {
+        amr: [{ method: "password", timestamp: Math.floor(Date.now() / 1000) - 3600 }],
+      }),
+    ).rejects.toMatchObject({ code: "MLGS1" });
+    await expect(as(owner.id, "select public.reenable_google_sign_in()")).rejects.toMatchObject({
+      code: "MLGS1",
+    });
+    await as(owner.id, "select public.reenable_google_sign_in()", {
+      amr: [{ method: "password", timestamp: Math.floor(Date.now() / 1000) }],
+      commit: true,
+    });
+    expect(await trusted(owner.id)).toBe(true);
+  });
+
+  it("blocks Google after support signs the login out everywhere (re-review L-R4)", async () => {
+    const login = await googleLogin("support-out");
+    await linkGoogle(login.id, login.email);
+    expect(await trusted(login.id)).toBe(true);
+    await db.query(
+      `insert into private.platform_admin_actions (actor_user_id, action, target_user_id, reason)
+       values ($1, 'support.signed_out', $2, 'GS.1 test')`,
+      [passwordUser.id, login.id],
+    );
+    expect(await trusted(login.id)).toBe(false);
+  });
+
+  it("blocks Google after a password reset from a recovery link, not after a first password (L-R4)", async () => {
+    const fresh = await googleLogin("first-password");
+    await linkGoogle(fresh.id, fresh.email);
+    // A login Google made has no password hash (the Auth admin API sets one, so clear it here).
+    await db.query("update auth.users set encrypted_password = '' where id = $1", [fresh.id]);
+    await db.query(
+      "update auth.users set recovery_sent_at = now(), encrypted_password = crypt('First1pass', gen_salt('bf')) where id = $1",
+      [fresh.id],
+    );
+    expect(await trusted(fresh.id)).toBe(true);
+    await db.query(
+      "update auth.users set recovery_sent_at = now(), encrypted_password = crypt('Reset2pass', gen_salt('bf')) where id = $1",
+      [fresh.id],
+    );
+    expect(await trusted(fresh.id)).toBe(false);
+  });
+
+  it("records every new Google identity for the owners' email, whatever the path (L-R1)", async () => {
+    const login = await googleLogin("outbox");
+    await linkGoogle(login.id, login.email);
+    const { rows } = await db.query<{ n: number }>(
+      "select count(*)::int as n from private.google_link_notices where user_id = $1 and done_at is null",
+      [login.id],
+    );
+    expect(rows[0]?.n).toBe(1);
   });
 
   it("is untrusted for a worker login, even with a verified Google identity", async () => {

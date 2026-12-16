@@ -31,6 +31,7 @@ const AREA_FREE: Record<string, string> = {
   "src/server/identity/google-actions.ts unlinkGoogleAction": "auth",
   "src/server/identity/google-actions.ts sendPasswordSetupLinkAction": "auth",
   "src/server/identity/google-actions.ts changePasswordAction": "auth",
+  "src/server/identity/google-actions.ts reenableGoogleAction": "auth",
   "src/server/identity/team-actions.ts acceptTeamInviteAction": "joining a company",
   "src/server/identity/team-actions.ts signUpForInviteAction": "joining a company",
   "src/server/identity/team-actions.ts signOutForInviteAction": "joining a company",

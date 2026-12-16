@@ -22,6 +22,75 @@
 -- Banned companies (AP.3), revoked sessions (9.0 session_live) and sign-out everywhere apply to a
 -- Google session exactly as to any other: those checks come first in session_trusted.
 
+-- ---------------------------------------------------------------------------------------------
+-- Independent re-review M-R1 and L-R4: Google blocked for a login
+-- ---------------------------------------------------------------------------------------------
+-- Deleting a login's Google identities isn't enough on its own: Supabase links the same verified
+-- address again on the next Google sign-in. So the database keeps a per-login block. While it
+-- stands, no Google session of that login is trusted: for 30 days, and after that while any
+-- Google identity on the login was made since the block, until the person turns Google back on
+-- from a session where they typed their password in the last 5 minutes
+-- (public.reenable_google_sign_in). Set by a cancel by link (FP.3 and 9.5), support's "sign out
+-- everywhere" (AP.5) and a password changed within an hour of a recovery or sign-in link.
+-- Per login, not per company: no organisation_id (like private.password_changes). No grants.
+create table private.google_sign_in_blocks (
+  user_id uuid primary key,
+  blocked_at timestamptz not null,
+  blocked_until timestamptz not null,
+  reason text not null
+    constraint google_sign_in_blocks_reason
+      check (reason in ('cancel_link', 'support_sign_out', 'password_recovery')),
+  re_enabled_at timestamptz
+);
+
+comment on table private.google_sign_in_blocks is
+  'Slice GS.1 (independent re-review M-R1): Google sign-in blocked for a login until a date, and after it until turned back on from a fresh password session. No grants.';
+
+alter table private.google_sign_in_blocks enable row level security;
+revoke all on table private.google_sign_in_blocks from public, anon, authenticated, service_role;
+
+create function private.google_sign_in_blocked(p_user_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from private.google_sign_in_blocks b
+    where b.user_id = p_user_id
+      and (b.re_enabled_at is null or b.re_enabled_at < b.blocked_at)
+      and (
+        clock_timestamp() < b.blocked_until
+        or exists (
+          select 1 from auth.identities i
+          where i.user_id = p_user_id and i.provider = 'google' and i.created_at >= b.blocked_at
+        )
+      )
+  )
+$$;
+
+revoke all on function private.google_sign_in_blocked(uuid) from public, anon, authenticated;
+
+create function private.block_google_sign_in(p_user_id uuid, p_reason text)
+returns void
+language sql
+volatile
+security definer
+set search_path = ''
+as $$
+  insert into private.google_sign_in_blocks as b (user_id, blocked_at, blocked_until, reason)
+  values (p_user_id, clock_timestamp(), clock_timestamp() + interval '30 days', p_reason)
+  on conflict (user_id) do update
+  set blocked_at = clock_timestamp(),
+      blocked_until = greatest(b.blocked_until, clock_timestamp() + interval '30 days'),
+      reason = excluded.reason,
+      re_enabled_at = null
+$$;
+
+revoke all on function private.block_google_sign_in(uuid, text) from public, anon, authenticated;
+
 create function private.google_session_trusted()
 returns boolean
 language sql
@@ -73,6 +142,9 @@ as $$
             or lower(coalesce(i.identity_data ->> 'email_verified', '')) <> 'true'
           )
       )
+      -- Independent re-review M-R1: not while Google is blocked for this login (a cancel by link,
+      -- support's sign-out everywhere, a password reset through a recovery link).
+      and not private.google_sign_in_blocked(u.id)
     from auth.users u
     where u.id = t.uid
   ), false)
@@ -132,6 +204,10 @@ as $$
         from jsonb_array_elements(t.jwt -> 'amr') e
         where coalesce(e ->> 'method', '') not in ('otp', 'magiclink', 'recovery', 'email/signup', 'invite')
       ) then true
+    -- Independent re-review L-R3: this branch trusts the account's password state, not how the
+    -- session signed in. It is safe only while the project's sign-in methods are email (password,
+    -- links), Google (handled above) and TOTP; tests/unit/auth-providers.test.ts pins them, so
+    -- turning on SAML, phone, web3 or anonymous sign-ins fails that test and forces a revisit here.
     else coalesce((
       select private.password_trusted(u.raw_app_meta_data ->> 'password_set_at', u.email_confirmed_at)
       from auth.users u
@@ -313,15 +389,15 @@ end;
 $function$;
 
 
+
 -- ---------------------------------------------------------------------------------------------
--- Independent security review M1: a cancel by link drops every Google sign-in of that owner
+-- Independent review M1 and re-review M-R1: what sets the block
 -- ---------------------------------------------------------------------------------------------
 -- FP.3's cancel link (and 9.5's, which uses the same token table) ends every session of the owner
--- and makes them choose a new password. Whoever controls a Google account linked to that login
--- could still sign straight back in, so the login's Google identities go too, in the same
--- transaction. The owner signs in with Google again afterwards: Supabase links a Google account
--- automatically only when it has the login's own verified address (manual linking is off).
-create function private.solo_cancel_drop_google()
+-- the link was emailed to and makes them choose a new password. Their Google identities go too,
+-- and Google is blocked for that login (the owner who used the link; Claude default under the
+-- owner's delegation, 16 Dec 2026, as FP.3 signs out only that owner).
+create function private.solo_cancel_block_google()
 returns trigger
 language plpgsql
 security definer
@@ -329,18 +405,185 @@ set search_path = ''
 as $$
 begin
   delete from auth.identities i where i.user_id = new.user_id and i.provider = 'google';
+  perform private.block_google_sign_in(new.user_id, 'cancel_link');
   return null;
 end;
 $$;
 
-revoke all on function private.solo_cancel_drop_google() from public, anon, authenticated;
+revoke all on function private.solo_cancel_block_google() from public, anon, authenticated;
 
-create trigger solo_bank_cancel_tokens_drop_google
+create trigger solo_bank_cancel_tokens_block_google
   after update of used_at on private.solo_bank_cancel_tokens
   for each row
   when (old.used_at is null and new.used_at is not null)
-  execute function private.solo_cancel_drop_google();
-alter table private.solo_bank_cancel_tokens enable always trigger solo_bank_cancel_tokens_drop_google;
+  execute function private.solo_cancel_block_google();
+alter table private.solo_bank_cancel_tokens enable always trigger solo_bank_cancel_tokens_block_google;
+
+-- AP.5's "sign out everywhere" writes one platform log row (action support.signed_out); the block
+-- hangs on that row, so the support desk's function isn't restated.
+create function private.support_sign_out_block_google()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.target_user_id is not null then
+    perform private.block_google_sign_in(new.target_user_id, 'support_sign_out');
+  end if;
+  return null;
+end;
+$$;
+
+revoke all on function private.support_sign_out_block_google() from public, anon, authenticated;
+
+create trigger platform_admin_actions_block_google
+  after insert on private.platform_admin_actions
+  for each row
+  when (new.action = 'support.signed_out')
+  execute function private.support_sign_out_block_google();
+alter table private.platform_admin_actions enable always trigger platform_admin_actions_block_google;
+
+-- A password reset: a password that existed is replaced within an hour of a recovery or sign-in
+-- link (Supabase sets recovery_sent_at for both). A Google-only login choosing its first password
+-- (no password before) and a change typed with the current password don't count.
+create function private.password_reset_block_google()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform private.block_google_sign_in(new.id, 'password_recovery');
+  return null;
+end;
+$$;
+
+revoke all on function private.password_reset_block_google() from public, anon, authenticated;
+
+create trigger auth_users_password_reset_block_google
+  after update of encrypted_password on auth.users
+  for each row
+  when (
+    coalesce(old.encrypted_password, '') <> ''
+    and new.encrypted_password is distinct from old.encrypted_password
+    and new.recovery_sent_at is not null
+    and new.recovery_sent_at > now() - interval '1 hour'
+  )
+  execute function private.password_reset_block_google();
+
+-- Turning Google back on: only the login itself, from a trusted session where the password was
+-- typed in the last 5 minutes (FP.3's fresh_password_sign_in), never Lira (MLGS0 is the generic
+-- refusal; no card exists). Records when.
+create function public.reenable_google_sign_in()
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.session_uid();
+begin
+  if v_uid is null or not private.fresh_password_sign_in(interval '5 minutes') then
+    raise exception 'Sign in with your password again, then turn Google back on.'
+      using errcode = 'MLGS1';
+  end if;
+  update private.google_sign_in_blocks b
+  set re_enabled_at = clock_timestamp()
+  where b.user_id = v_uid;
+end;
+$$;
+
+revoke all on function public.reenable_google_sign_in() from public, anon;
+grant execute on function public.reenable_google_sign_in() to authenticated;
+
+-- The signed-in login's own block, for Settings > Your account.
+create function public.my_google_sign_in_block()
+returns table (blocked boolean, blocked_until timestamptz, reason text)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select private.google_sign_in_blocked(auth.uid()), b.blocked_until, b.reason
+  from private.google_sign_in_blocks b
+  where b.user_id = auth.uid()
+$$;
+
+revoke all on function public.my_google_sign_in_block() from public, anon;
+grant execute on function public.my_google_sign_in_block() to authenticated;
+
+-- ---------------------------------------------------------------------------------------------
+-- Independent re-review L-R1: the "Google linked" owner email, from the database
+-- ---------------------------------------------------------------------------------------------
+-- Every Google identity made (any path, the app's callback or not) leaves an outbox row; the daily
+-- job (/api/cron/bank-detail-changes) emails the owners through the same code as the callback,
+-- idempotent on the identity id (public.claim_manager_email's ref).
+create table private.google_link_notices (
+  identity_id uuid primary key,
+  user_id uuid not null,
+  created_at timestamptz not null default now(),
+  done_at timestamptz
+);
+
+comment on table private.google_link_notices is
+  'Slice GS.1 (independent re-review L-R1): Google identities linked, for the owners'' email. No grants; read and marked by the secret key through definers.';
+
+alter table private.google_link_notices enable row level security;
+revoke all on table private.google_link_notices from public, anon, authenticated, service_role;
+
+create function private.google_identity_link_notice()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  insert into private.google_link_notices (identity_id, user_id)
+  values (new.id, new.user_id)
+  on conflict (identity_id) do nothing;
+  return null;
+end;
+$$;
+
+revoke all on function private.google_identity_link_notice() from public, anon, authenticated;
+
+create trigger auth_identities_google_link_notice
+  after insert on auth.identities
+  for each row
+  when (new.provider = 'google')
+  execute function private.google_identity_link_notice();
+
+create function public.google_link_notices_due(p_limit integer)
+returns table (identity_id uuid, user_id uuid)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select n.identity_id, n.user_id
+  from private.google_link_notices n
+  where n.done_at is null and n.created_at > now() - interval '7 days'
+  order by n.created_at
+  limit least(greatest(coalesce(p_limit, 50), 1), 200)
+$$;
+
+create function public.google_link_notice_done(p_identity_id uuid)
+returns void
+language sql
+volatile
+security definer
+set search_path = ''
+as $$
+  update private.google_link_notices n set done_at = now()
+  where n.identity_id = p_identity_id and n.done_at is null
+$$;
+
+revoke all on function public.google_link_notices_due(integer) from public, anon, authenticated;
+revoke all on function public.google_link_notice_done(uuid) from public, anon, authenticated;
+grant execute on function public.google_link_notices_due(integer) to service_role;
+grant execute on function public.google_link_notice_done(uuid) to service_role;
 
 do $$
 begin

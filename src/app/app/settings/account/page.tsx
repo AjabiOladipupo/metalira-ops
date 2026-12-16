@@ -11,7 +11,12 @@ import { GOOGLE_TEST_COOKIE, googleEnabled, hasTrustedPassword } from "@/server/
 import { getPageSession } from "@/server/identity/session";
 
 import { RouteGate } from "../../_shell/slots";
-import { ChangePasswordForm, SetPasswordButton, UnlinkGoogleButton } from "./account-forms";
+import {
+  ChangePasswordForm,
+  ReenableGoogleForm,
+  SetPasswordButton,
+  UnlinkGoogleButton,
+} from "./account-forms";
 
 export const metadata: Metadata = { title: "Your account" };
 
@@ -60,6 +65,10 @@ async function Account({ googleResult }: { googleResult: string | null }) {
   const googles = googleIdentitiesOf(user.identities);
   const enabled = googleEnabled((await cookies()).get(GOOGLE_TEST_COOKIE)?.value);
   const email = user.email ?? session.user.email;
+  // Re-review M-R1: Google blocked for this login (a cancel by link, support's sign-out
+  // everywhere, a password reset) until it is turned back on with the password.
+  const { data: blockRows } = await supabase.rpc("my_google_sign_in_block");
+  const block = blockRows?.[0]?.blocked ? blockRows[0] : null;
   return (
     <div className="flex flex-col gap-2">
       <h2 className="m-0 type-h2">Ways you sign in</h2>
@@ -86,14 +95,22 @@ async function Account({ googleResult }: { googleResult: string | null }) {
           id="google"
           title="Google"
           status={
-            googles.length > 0
-              ? `Linked to ${googles.map((g) => g.email || "a Google account").join(", ")}.`
-              : enabled
-                ? `Not linked. To link it, sign out and choose Continue with Google once, with the Google account that uses ${email}.`
-                : "Not available."
+            block
+              ? "Turned off for your safety after a change was cancelled from an emailed link, Metalira support signed you out everywhere, or your password was reset. Sign-ins with Google don't open the app until you turn it back on with your password."
+              : googles.length > 0
+                ? `Linked to ${googles.map((g) => g.email || "a Google account").join(", ")}.`
+                : enabled
+                  ? `Not linked. To link it, sign out and choose Continue with Google once, with the Google account that uses ${email}.`
+                  : "Not available."
           }
         >
-          {googles.length > 0 ? (
+          {block ? (
+            password ? (
+              <ReenableGoogleForm />
+            ) : (
+              <SetPasswordButton />
+            )
+          ) : googles.length > 0 ? (
             <UnlinkGoogleButton
               allowed={canUnlinkGoogle({ hasPassword: password, googleLinked: true })}
             />

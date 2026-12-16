@@ -217,3 +217,41 @@ production), with tests:
 Checked after the fixes: typecheck, lint and prettier on the diff; the whole unit suite (6,097);
 `supabase db reset`; RLS google-sign-in, session, security-hardening, solo-bank-change, platform-admins,
 bank-verification, memberships and owners (212); e2e google-sign-in and auth at 390 and 1440 (24).
+
+### Re-review (16 Dec 2026, head 0457775)
+
+H1 closed. One Medium and four Lows, fixed in the same migration:
+
+- **M-R1, fixed.** Deleting a login's Google identities on a cancel by link didn't hold: Supabase links
+  the same verified address again on the next Google sign-in, so whoever controls that Google account was
+  trusted again during FP.3's 30-day closure. The boundary is now a per-login block in the database,
+  `private.google_sign_in_blocks`, checked by `google_session_trusted()` through
+  `private.google_sign_in_blocked()`. While a block stands, no Google session of that login is trusted: for
+  30 days, and after that while any Google identity on the login was made since the block, until the person
+  turns Google back on with `public.reenable_google_sign_in()` from a session where they typed their password
+  in the last 5 minutes (`fresh_password_sign_in`, MLGS1 otherwise). Settings > Your account shows the block
+  and a "Turn Google back on" form with the password (counted 5 in 15 minutes, as the other password steps).
+  The cancel still deletes the Google identities as well. RLS test: cancel, a new Google identity with the
+  same address is untrusted (also after 30 days), a stale password session can't turn it back on, a fresh
+  one can, and Google is trusted again.
+- **L-R4, done without restating those functions.** The block is also set by AP.5's "sign out everywhere"
+  (a trigger on its platform log row, action `support.signed_out`) and by a password reset: a trigger on
+  `auth.users` when an existing password is replaced within an hour of a recovery or sign-in link
+  (`recovery_sent_at`). A Google-only login choosing its first password, and a change typed with the
+  current password in Settings, don't block. RLS tests for both.
+- **L-R1, done.** A trigger on `auth.identities` (provider `google`) records every new Google identity in
+  `private.google_link_notices`, whatever path made it. The daily job `/api/cron/bank-detail-changes`
+  (already wrapped by `cronRoute`) emails the owners through the same `notifyGoogleLinked` code and marks
+  the row done. The callback still sends at once; both claim the same `claim_manager_email` ref per company
+  and identity, so nothing goes twice.
+- **L-R2, Claude default under the owner's delegation, 16 Dec 2026.** A cancel blocks the login of the owner
+  who used the link (the token's owner), as FP.3's sign-out does. The change's requester isn't blocked: on
+  the solo path it is that same owner, and a second approver's own login isn't the one in doubt.
+- **L-R3, done.** A comment on `session_trusted`'s password branch says why it is safe, and
+  `tests/unit/auth-providers.test.ts` pins the enabled sign-in providers in `supabase/config.toml` (email and
+  Google only; anonymous sign-ins and manual linking off; no SAML or phone), so turning one on fails the
+  test and forces a revisit.
+
+Checked: typecheck, lint and prettier; the whole unit suite (6,101); `supabase db reset`; RLS google-sign-in
+(17), session, security-hardening, solo-bank-change, bank-verification, platform-admins, admin-support,
+memberships; e2e google-sign-in and auth.

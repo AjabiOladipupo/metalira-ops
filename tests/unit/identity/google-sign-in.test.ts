@@ -538,3 +538,61 @@ describe("owners hear about a first Google link (review M1)", () => {
     ).toBe(0);
   });
 });
+
+describe("the daily job sends the owners' email for links the callback never saw (re-review L-R1)", () => {
+  it("handles each outbox row once and marks it done", async () => {
+    const { sendGoogleLinkNotices } = await import("@/server/identity/google-notices");
+    const done: string[] = [];
+    const sent: string[] = [];
+    const table = (rows: unknown[]) => {
+      const b = {
+        select: () => b,
+        eq: () => b,
+        maybeSingle: async () => ({ data: { full_name: "Ada Obi" }, error: null }),
+        then: (resolve: (r: unknown) => unknown) =>
+          Promise.resolve({ data: rows, error: null }).then(resolve),
+      };
+      return b;
+    };
+    const admin = {
+      from: (name: string) =>
+        name === "profiles"
+          ? table([])
+          : {
+              select: (cols: string) =>
+                cols.includes("organisations")
+                  ? table([
+                      { organisation_id: "o1", role: "hr", organisations: { name: "Lekki Co" } },
+                    ])
+                  : table([{ user_id: "owner-1" }]),
+            },
+      auth: {
+        admin: {
+          getUserById: async (id: string) => ({
+            data: {
+              user:
+                id === "u1"
+                  ? { id: "u1", email: "ada@example.com", identities: [] }
+                  : { email: "owner@example.com", email_confirmed_at: "2026-01-01T00:00:00Z" },
+            },
+            error: null,
+          }),
+        },
+      },
+      rpc: async (name: string, args: { p_identity_id?: string }) => {
+        if (name === "google_link_notices_due") {
+          return { data: [{ identity_id: "g-old", user_id: "u1" }], error: null };
+        }
+        if (name === "google_link_notice_done") done.push(args.p_identity_id ?? "");
+        return { data: true, error: null };
+      },
+    };
+    const send = async (input: { to: string }) => {
+      sent.push(input.to);
+      return { status: "sent" as const, id: "x" };
+    };
+    expect(await sendGoogleLinkNotices({ admin: admin as never, send: send as never })).toBe(1);
+    expect(sent).toEqual(["owner@example.com"]);
+    expect(done).toEqual(["g-old"]);
+  });
+});

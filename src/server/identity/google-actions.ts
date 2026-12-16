@@ -199,3 +199,46 @@ export async function changePasswordAction(
   }
   return { ok: true, message: "Password changed. Your other sessions were signed out." };
 }
+
+/**
+ * Independent re-review M-R1: turn Google back on after a block (a cancel by link, support's
+ * sign-out everywhere, a password reset). As the other fresh-password steps: the re-entry is
+ * counted first (5 in 15 minutes), the password signs the person in again on the server, and the
+ * database (public.reenable_google_sign_in) checks that session typed it in the last 5 minutes.
+ */
+export async function reenableGoogleAction(
+  _prev: AccountState,
+  formData: FormData,
+): Promise<AccountState> {
+  const { password = "" } = formFields(formData);
+  const current = await createServerSupabase();
+  const { data } = await current.auth.getUser();
+  const user = data.user;
+  if (!user?.email) redirect(SIGN_IN_PATH);
+  if (!hasTrustedPassword(user)) {
+    return { formError: "Set a password first, then turn Google back on." };
+  }
+  if (!password) return { formError: "Enter your password to confirm it's you." };
+  if (!(await soloReauthAllowed(user.id))) {
+    return {
+      formError: `Too many tries. Wait ${REAUTH_WINDOW_MINUTES} minutes, then enter your password again.`,
+    };
+  }
+  const supabase = await createServerSupabase();
+  const signIn = await supabase.auth.signInWithPassword({ email: user.email, password });
+  if (signIn.error || signIn.data.user?.id !== user.id) {
+    if (signIn.data.user && signIn.data.user.id !== user.id) {
+      await supabase.auth.signOut({ scope: "local" });
+    }
+    return { formError: "That password isn't right." };
+  }
+  const { error } = await supabase.rpc("reenable_google_sign_in");
+  if (error) {
+    console.error("identity.google_reenable_failed:", error.code ?? "unknown");
+    return { formError: FAILED };
+  }
+  return {
+    ok: true,
+    message: "Google is on again. Sign in with Google once to link it, if it isn't linked.",
+  };
+}

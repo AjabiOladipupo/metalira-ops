@@ -1,5 +1,6 @@
 import { sendVerificationSoloNotices } from "@/server/billing/bank-verification-notices";
 import { runCompanyBankJob } from "@/server/billing/company-bank-notices";
+import { sendGoogleLinkNotices } from "@/server/identity/google-notices";
 import { sendRoleGrantNotices } from "@/server/identity/owner-notices";
 import { runBankChangeJob } from "@/server/people/bank-change-notices";
 import { expireOnboardingSubmissions } from "@/server/people/self-onboarding-sweep";
@@ -13,7 +14,8 @@ import { cronRoute } from "@/server/ops/cron-runs";
 // every request gets an empty 404. It also closes self-onboarding submissions nobody decided
 // within 14 days and clears their personal data (slice U.4, security review L4), and sends the
 // owners' emails about sensitive grants the actions didn't get to (CR.2 review M1), and the
-// cancel-link emails and reminders of bank account verifications confirmed alone (slice 9.5).
+// cancel-link emails and reminders of bank account verifications confirmed alone (slice 9.5), and
+// the owners' emails about Google accounts linked to manager logins (slice GS.1, re-review L-R1).
 
 function notFound() {
   return new Response(null, { status: 404 });
@@ -23,20 +25,28 @@ async function handle(request: Request): Promise<Response> {
   if (!isCronRequest(request.headers.get("authorization"))) {
     return notFound();
   }
-  const [workers, companyBank, onboardingExpired, roleGrantNotices, verificationSolo] =
-    await Promise.all([
-      runBankChangeJob(),
-      runCompanyBankJob(),
-      expireOnboardingSubmissions(),
-      sendRoleGrantNotices(null),
-      sendVerificationSoloNotices(),
-    ]);
+  const [
+    workers,
+    companyBank,
+    onboardingExpired,
+    roleGrantNotices,
+    verificationSolo,
+    googleLinked,
+  ] = await Promise.all([
+    runBankChangeJob(),
+    runCompanyBankJob(),
+    expireOnboardingSubmissions(),
+    sendRoleGrantNotices(null),
+    sendVerificationSoloNotices(),
+    sendGoogleLinkNotices(),
+  ]);
   return Response.json({
     ...workers,
     companyBank,
     onboardingExpired,
     roleGrantNotices,
     verificationSolo,
+    googleLinked,
   });
 }
 
