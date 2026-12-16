@@ -7,8 +7,11 @@ import { VAT_RATE_V1 } from "@/lib/billing/vat";
  * Server-only settings for Metalira's own subscription billing (slice 9.4). Read only here.
  *
  * Payments (Metalira's own provider account, CLAUDE.md rules 6 and 7):
- * - MONNIFY_API_KEY, MONNIFY_SECRET_KEY, MONNIFY_CONTRACT_CODE: the same names the account name
- *   lookup reads (src/server/billing/bank-lookup.ts). Without all three, the Subscription page says
+ * - MONNIFY_SUBSCRIPTION_API_KEY, MONNIFY_SUBSCRIPTION_SECRET_KEY, MONNIFY_SUBSCRIPTION_CONTRACT_CODE:
+ *   subscriptions' own keys (owner, 16 Dec 2026). They are never the account name lookup's
+ *   MONNIFY_API_KEY / MONNIFY_SECRET_KEY / MONNIFY_CONTRACT_CODE (src/server/billing/bank-lookup.ts),
+ *   which hold live keys, and there is no fallback to them: subscriptions test on the sandbox with
+ *   sandbox keys while the name check uses live ones. Without all three, the Subscription page says
  *   "Payments not connected yet" and nothing else changes.
  * - MONNIFY_ENV: `live` reaches the live host; anything else (or nothing) is the sandbox. Live waits
  *   for the owner's yes (docs/PHASE_9.md "What 9.4 built").
@@ -37,9 +40,9 @@ export function subscriptionProviderEnv(env: Env = process.env): ProviderEnv {
 }
 
 function credentials(env: Env) {
-  const apiKey = env.MONNIFY_API_KEY?.trim() ?? "";
-  const secretKey = env.MONNIFY_SECRET_KEY?.trim() ?? "";
-  const contractCode = env.MONNIFY_CONTRACT_CODE?.trim() ?? "";
+  const apiKey = env.MONNIFY_SUBSCRIPTION_API_KEY?.trim() ?? "";
+  const secretKey = env.MONNIFY_SUBSCRIPTION_SECRET_KEY?.trim() ?? "";
+  const contractCode = env.MONNIFY_SUBSCRIPTION_CONTRACT_CODE?.trim() ?? "";
   return apiKey && secretKey && contractCode ? { apiKey, secretKey, contractCode } : null;
 }
 

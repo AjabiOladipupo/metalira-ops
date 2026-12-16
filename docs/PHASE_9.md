@@ -776,11 +776,13 @@ themselves couldn't be opened from the build session's network, so confirm each 
     whose environment differs from its invoice's is a mismatch.
 
 **What the owner must provide.**
-- **Sandbox keys, now (Vercel, server-only, Production and Preview; never `NEXT_PUBLIC_`):** `MONNIFY_API_KEY`,
-  `MONNIFY_SECRET_KEY`, `MONNIFY_CONTRACT_CODE` from the Monnify sandbox dashboard. Leave `MONNIFY_ENV` unset (sandbox).
-  The same three names already feed the account name lookup (slice 2.3b), which in production takes live answers only:
-  with sandbox keys it stays unavailable there, as it is today without keys, until the live keys arrive. Previews and
-  local runs get sandbox lookups.
+- **Sandbox keys, now (Vercel, server-only, Production and Preview; never `NEXT_PUBLIC_`):**
+  `MONNIFY_SUBSCRIPTION_API_KEY`, `MONNIFY_SUBSCRIPTION_SECRET_KEY`, `MONNIFY_SUBSCRIPTION_CONTRACT_CODE` from the
+  Monnify sandbox dashboard. Leave `MONNIFY_ENV` unset (sandbox). **Owner, 16 Dec 2026:** subscriptions have their own
+  variables, because `MONNIFY_API_KEY`, `MONNIFY_SECRET_KEY` and `MONNIFY_CONTRACT_CODE` hold live keys for the
+  account name check; subscriptions never read those and never fall back to them (`subscription-config.ts`).
+  The account name lookup (slice 2.3b) keeps `MONNIFY_API_KEY`, `MONNIFY_SECRET_KEY` and `MONNIFY_CONTRACT_CODE`
+  (live keys in production; it takes live answers only there).
 - **Webhook URL to register in the Monnify dashboard** (its webhook URL setting for completed transactions):
   `https://<production domain>/api/billing/provider/webhook`.
 - **Metalira's seller details:** `METALIRA_TIN` (printed on invoices; "To be added" until set) and, once the accountant
