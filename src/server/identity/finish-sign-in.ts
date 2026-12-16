@@ -36,6 +36,33 @@ export async function finishEmailLink(
     }
     return failed;
   }
+  return finishSession(url, establish, {
+    next: emailLinkNextPath(url.searchParams),
+    failedPath: `${SIGN_IN_PATH}?error=link`,
+    googleOnly: false,
+  });
+}
+
+/**
+ * Slice GS.2: the end of our own Google step (/auth/google/callback). `establish` hands Google's
+ * ID token to Supabase Auth (signInWithIdToken), which sets the auth cookies; then exactly GS.1's
+ * Google landing applies (finishGoogleSignIn). A session that isn't a Google one is signed out.
+ */
+export async function finishGoogleIdToken(
+  request: NextRequest,
+  establish: (supabase: Supabase) => Promise<boolean>,
+  next: string,
+  failedPath: string,
+): Promise<NextResponse> {
+  return finishSession(request.nextUrl, establish, { next, failedPath, googleOnly: true });
+}
+
+async function finishSession(
+  url: URL,
+  establish: (supabase: Supabase) => Promise<boolean>,
+  options: { next: string; failedPath: string; googleOnly: boolean },
+): Promise<NextResponse> {
+  const failed = NextResponse.redirect(new URL(options.failedPath, url));
 
   let supabase: Supabase;
   try {
@@ -61,11 +88,15 @@ export async function finishEmailLink(
   // trusted password, so it never runs for a Google-only login.
   const claims = await supabase.auth.getClaims();
   if (signedInWithGoogle((claims.data?.claims as { amr?: unknown } | undefined)?.amr)) {
-    const landing = await finishGoogleSignIn(supabase, user, emailLinkNextPath(url.searchParams));
+    const landing = await finishGoogleSignIn(supabase, user, options.next);
     // Review M1: the owners hear when a Google account is first linked to a manager login. A
     // courtesy only: the database decides whether a Google session counts, whatever this does.
     if (landing.type === "redirect") after(() => notifyGoogleLinked(user).then(() => undefined));
     return NextResponse.redirect(new URL(landing.path, url));
+  }
+  if (options.googleOnly) {
+    await supabase.auth.signOut({ scope: "local" });
+    return failed;
   }
 
   try {
@@ -78,5 +109,5 @@ export async function finishEmailLink(
     // and the next password sign-in tries again.
   }
 
-  return NextResponse.redirect(new URL(emailLinkNextPath(url.searchParams), url));
+  return NextResponse.redirect(new URL(options.next, url));
 }

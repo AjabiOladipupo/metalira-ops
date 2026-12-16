@@ -20,6 +20,7 @@ import { createAdminSupabase } from "@/server/supabase/admin";
 import type { Database } from "@/types/db";
 
 import { lookupTeamInvite } from "./team-invite-lookup";
+import { googleOAuthClient } from "./google-oauth";
 import { clientIp } from "./worker-sign-in";
 
 /**
@@ -42,14 +43,18 @@ export function googleTestScope(env: NodeJS.ProcessEnv = process.env): boolean {
 }
 
 /**
- * The server-only switch (GOOGLE_SIGN_IN_ENABLED, exactly "true"; never NEXT_PUBLIC_), or the
+ * The server-only switch (GOOGLE_SIGN_IN_ENABLED, exactly "true"; never NEXT_PUBLIC_) with the
+ * server-only OAuth client set (slice GS.2: its ID and secret, read in google-oauth.ts,
+ * so a deployment before the owner adds them hides the button instead of breaking), or the
  * end-to-end test cookie inside the test scope.
  */
 export function googleEnabled(
   testCookie?: string | null,
   env: NodeJS.ProcessEnv = process.env,
 ): boolean {
-  if (googleSignInEnabled(env.GOOGLE_SIGN_IN_ENABLED)) return true;
+  if (googleSignInEnabled(env.GOOGLE_SIGN_IN_ENABLED) && googleOAuthClient(env) !== null) {
+    return true;
+  }
   return testCookie === "on" && googleTestScope(env);
 }
 
