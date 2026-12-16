@@ -58,7 +58,7 @@ Approved together with the parallel build plan. Agents build to these; change th
 - Column grants: revoke the table-level privilege first, then grant specific columns (a column-level revoke alone does nothing in Postgres).
 - Local Postgres major version 17 (match the hosted project; confirm in Dashboard → Settings → Infrastructure).
 - Hosted migrations: applied by the Supabase GitHub integration on merge to `main` (owner switches it on). Agents never run `db push --linked`.
-- App URL variable: `NEXT_PUBLIC_APP_URL`. Webhook secret: none. Monnify signs webhooks with `MONNIFY_SECRET_KEY` (changed 16 Nov 2026).
+- App URL variable: `NEXT_PUBLIC_APP_URL`. Webhook secret: none. Monnify signs subscription webhooks with `MONNIFY_SUBSCRIPTION_SECRET_KEY` (owner, 16 Dec 2026; was `MONNIFY_SECRET_KEY`, which now belongs to the account name check only).
 - With `cacheComponents: true`, do not export `runtime` from routes; proxy (`src/proxy.ts`, Next 16's renamed middleware) runs on Node only, so no Sentry edge config.
 
 **Roles and access**

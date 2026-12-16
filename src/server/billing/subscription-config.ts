@@ -1,5 +1,7 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
+
 import { getPaymentProvider, type PaymentProvider } from "@/lib/payments";
 import { VAT_RATE_V1 } from "@/lib/billing/vat";
 
@@ -59,7 +61,9 @@ export function subscriptionProvider(env: Env = process.env): PaymentProvider | 
   const creds = credentials(env);
   if (!creds) return null;
   const baseUrl = subscriptionProviderEnv(env) === "live" ? LIVE_HOST : SANDBOX_HOST;
-  const key = `${baseUrl}|${creds.apiKey}|${creds.contractCode}`;
+  // The secret signs webhooks too, so a changed secret must give a fresh client (only its hash is kept).
+  const secretHash = createHash("sha256").update(creds.secretKey).digest("hex");
+  const key = `${baseUrl}|${creds.apiKey}|${creds.contractCode}|${secretHash}`;
   if (cached?.key !== key) cached = { key, provider: getPaymentProvider(creds, { baseUrl }) };
   return cached.provider;
 }
