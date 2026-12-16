@@ -27,16 +27,14 @@
 -- ---------------------------------------------------------------------------------------------
 -- Deleting a login's Google identities isn't enough on its own: Supabase links the same verified
 -- address again on the next Google sign-in. So the database keeps a per-login block. While it
--- stands, no Google session of that login is trusted: for 30 days, and after that while any
--- Google identity on the login was made since the block, until the person turns Google back on
--- from a session where they typed their password in the last 5 minutes
--- (public.reenable_google_sign_in). Set by a cancel by link (FP.3 and 9.5), support's "sign out
+-- stands, no Google session of that login is trusted, with no time limit (third review L1), until
+-- the person turns Google back on from a session where they typed their password in the last 5
+-- minutes (public.reenable_google_sign_in). Set by a cancel by link (FP.3 and 9.5), support's "sign out
 -- everywhere" (AP.5) and a password changed within an hour of a recovery or sign-in link.
 -- Per login, not per company: no organisation_id (like private.password_changes). No grants.
 create table private.google_sign_in_blocks (
   user_id uuid primary key,
   blocked_at timestamptz not null,
-  blocked_until timestamptz not null,
   reason text not null
     constraint google_sign_in_blocks_reason
       check (reason in ('cancel_link', 'support_sign_out', 'password_recovery')),
@@ -44,7 +42,7 @@ create table private.google_sign_in_blocks (
 );
 
 comment on table private.google_sign_in_blocks is
-  'Slice GS.1 (independent re-review M-R1): Google sign-in blocked for a login until a date, and after it until turned back on from a fresh password session. No grants.';
+  'Slice GS.1 (independent re-review M-R1, third review L1): Google sign-in blocked for a login until turned back on from a fresh password session. No grants.';
 
 alter table private.google_sign_in_blocks enable row level security;
 revoke all on table private.google_sign_in_blocks from public, anon, authenticated, service_role;
@@ -61,13 +59,6 @@ as $$
     from private.google_sign_in_blocks b
     where b.user_id = p_user_id
       and (b.re_enabled_at is null or b.re_enabled_at < b.blocked_at)
-      and (
-        clock_timestamp() < b.blocked_until
-        or exists (
-          select 1 from auth.identities i
-          where i.user_id = p_user_id and i.provider = 'google' and i.created_at >= b.blocked_at
-        )
-      )
   )
 $$;
 
@@ -75,18 +66,26 @@ revoke all on function private.google_sign_in_blocked(uuid) from public, anon, a
 
 create function private.block_google_sign_in(p_user_id uuid, p_reason text)
 returns void
-language sql
+language plpgsql
 volatile
 security definer
 set search_path = ''
 as $$
-  insert into private.google_sign_in_blocks as b (user_id, blocked_at, blocked_until, reason)
-  values (p_user_id, clock_timestamp(), clock_timestamp() + interval '30 days', p_reason)
+begin
+  insert into private.google_sign_in_blocks as b (user_id, blocked_at, reason)
+  values (p_user_id, clock_timestamp(), p_reason)
   on conflict (user_id) do update
   set blocked_at = clock_timestamp(),
-      blocked_until = greatest(b.blocked_until, clock_timestamp() + interval '30 days'),
       reason = excluded.reason,
-      re_enabled_at = null
+      re_enabled_at = null;
+  -- Third review L3: one audit row in each company the login manages (as MC.3 does). The actor
+  -- is whoever caused it (null for a cancel link or a reset, where nobody is signed in to the app).
+  insert into public.audit_log (organisation_id, actor_id, action, entity, entity_id, before, after)
+  select m.organisation_id, auth.uid(), 'google.blocked', 'profiles', p_user_id, null,
+    jsonb_build_object('cause', p_reason)
+  from public.memberships m
+  where m.user_id = p_user_id and m.role <> 'worker';
+end;
 $$;
 
 revoke all on function private.block_google_sign_in(uuid, text) from public, anon, authenticated;
@@ -461,6 +460,9 @@ $$;
 
 revoke all on function private.password_reset_block_google() from public, anon, authenticated;
 
+-- Fails closed: if the block can't be written, the password change fails with it. Not ENABLE
+-- ALWAYS: replica-mode writes are restores and the restore-drill copies (9.1), not password resets
+-- (third review L2).
 create trigger auth_users_password_reset_block_google
   after update of encrypted_password on auth.users
   for each row
@@ -491,7 +493,15 @@ begin
   end if;
   update private.google_sign_in_blocks b
   set re_enabled_at = clock_timestamp()
-  where b.user_id = v_uid;
+  where b.user_id = v_uid and (b.re_enabled_at is null or b.re_enabled_at < b.blocked_at);
+  if found then
+    -- Third review L3: the audit row, in each company the login manages.
+    insert into public.audit_log (organisation_id, actor_id, action, entity, entity_id, before, after)
+    select m.organisation_id, v_uid, 'google.reenabled', 'profiles', v_uid, null,
+      jsonb_build_object('cause', (select b.reason from private.google_sign_in_blocks b where b.user_id = v_uid))
+    from public.memberships m
+    where m.user_id = v_uid and m.role <> 'worker';
+  end if;
 end;
 $$;
 
@@ -500,13 +510,13 @@ grant execute on function public.reenable_google_sign_in() to authenticated;
 
 -- The signed-in login's own block, for Settings > Your account.
 create function public.my_google_sign_in_block()
-returns table (blocked boolean, blocked_until timestamptz, reason text)
+returns table (blocked boolean, reason text)
 language sql
 stable
 security definer
 set search_path = ''
 as $$
-  select private.google_sign_in_blocked(auth.uid()), b.blocked_until, b.reason
+  select private.google_sign_in_blocked(auth.uid()), b.reason
   from private.google_sign_in_blocks b
   where b.user_id = auth.uid()
 $$;
@@ -540,15 +550,22 @@ security definer
 set search_path = ''
 as $$
 begin
-  insert into private.google_link_notices (identity_id, user_id)
-  values (new.id, new.user_id)
-  on conflict (identity_id) do nothing;
+  -- Third review L2: a notice is a courtesy; never let it break a Google sign-in.
+  begin
+    insert into private.google_link_notices (identity_id, user_id)
+    values (new.id, new.user_id)
+    on conflict (identity_id) do nothing;
+  exception when others then
+    raise warning 'google_link_notice failed: %', sqlstate;
+  end;
   return null;
 end;
 $$;
 
 revoke all on function private.google_identity_link_notice() from public, anon, authenticated;
 
+-- Not ENABLE ALWAYS: Supabase's own replication or restore paths (session_replication_role replica)
+-- needn't queue courtesy emails, and a failure is swallowed above (third review L2).
 create trigger auth_identities_google_link_notice
   after insert on auth.identities
   for each row

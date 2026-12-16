@@ -6961,7 +6961,7 @@ isOneToOne: false
                            },
 "my_google_sign_in_block":
 { Args: Record<PropertyKey, never>; Returns: {
-              "blocked": boolean,"blocked_until": string,"reason": string
+              "blocked": boolean,"reason": string
             }[]
                            },
 "my_incident_context":

@@ -262,9 +262,9 @@ describe("a Google session", () => {
     // Supabase links the same verified address again on the next Google sign-in: still blocked.
     await linkGoogle(owner.id, owner.email);
     expect(await trusted(owner.id)).toBe(false);
-    // Even once the 30 days are over, a Google identity made since the block isn't trusted.
+    // The block has no time limit (third review L1): 31 days on, still untrusted.
     await db.query(
-      "update private.google_sign_in_blocks set blocked_until = now() - interval '1 day' where user_id = $1",
+      "update private.google_sign_in_blocks set blocked_at = now() - interval '31 days' where user_id = $1",
       [owner.id],
     );
     expect(await trusted(owner.id)).toBe(false);
@@ -311,6 +311,50 @@ describe("a Google session", () => {
       [fresh.id],
     );
     expect(await trusted(fresh.id)).toBe(false);
+    // Day 31 with the old identity (made before the block): still untrusted (third review L1).
+    await db.query(
+      "update private.google_sign_in_blocks set blocked_at = now() - interval '31 days' where user_id = $1",
+      [fresh.id],
+    );
+    expect(await trusted(fresh.id)).toBe(false);
+    // Turned back on from a fresh password session: trusted again.
+    await markPasswordTrusted(fresh.id);
+    await as(fresh.id, "select public.reenable_google_sign_in()", {
+      amr: [{ method: "password", timestamp: Math.floor(Date.now() / 1000) }],
+      commit: true,
+    });
+    expect(await trusted(fresh.id)).toBe(true);
+  });
+
+  it("writes google.blocked and google.reenabled audit rows in each managed company (third review L3)", async () => {
+    const owner = await googleLogin("audit");
+    await linkGoogle(owner.id, owner.email);
+    const { rows: org } = await as<{ id: string }>(
+      owner.id,
+      "select public.create_first_organisation('GS1 Audit Co') as id",
+      { commit: true },
+    );
+    const orgId = org[0]!.id;
+    await db.query(
+      `insert into private.platform_admin_actions (actor_user_id, action, target_user_id, reason)
+       values ($1, 'support.signed_out', $2, 'GS.1 audit test')`,
+      [passwordUser.id, owner.id],
+    );
+    await markPasswordTrusted(owner.id);
+    await as(owner.id, "select public.reenable_google_sign_in()", {
+      amr: [{ method: "password", timestamp: Math.floor(Date.now() / 1000) }],
+      commit: true,
+    });
+    const { rows } = await db.query<{ action: string; cause: string; actor_id: string | null }>(
+      `select action, after ->> 'cause' as cause, actor_id from public.audit_log
+       where organisation_id = $1 and entity_id = $2 and action like 'google.%' order by id`,
+      [orgId, owner.id],
+    );
+    expect(rows.map((r) => [r.action, r.cause])).toEqual([
+      ["google.blocked", "support_sign_out"],
+      ["google.reenabled", "support_sign_out"],
+    ]);
+    expect(rows[1]?.actor_id).toBe(owner.id);
   });
 
   it("records every new Google identity for the owners' email, whatever the path (L-R1)", async () => {

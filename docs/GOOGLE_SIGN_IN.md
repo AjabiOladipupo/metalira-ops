@@ -227,12 +227,13 @@ H1 closed. One Medium and four Lows, fixed in the same migration:
   trusted again during FP.3's 30-day closure. The boundary is now a per-login block in the database,
   `private.google_sign_in_blocks`, checked by `google_session_trusted()` through
   `private.google_sign_in_blocked()`. While a block stands, no Google session of that login is trusted: for
-  30 days, and after that while any Google identity on the login was made since the block, until the person
+  30 days, and after that while any Google identity on the login was made since the block (since the third
+  review: with no time limit, until the person turns it back on), until the person
   turns Google back on with `public.reenable_google_sign_in()` from a session where they typed their password
   in the last 5 minutes (`fresh_password_sign_in`, MLGS1 otherwise). Settings > Your account shows the block
   and a "Turn Google back on" form with the password (counted 5 in 15 minutes, as the other password steps).
   The cancel still deletes the Google identities as well. RLS test: cancel, a new Google identity with the
-  same address is untrusted (also after 30 days), a stale password session can't turn it back on, a fresh
+  same address is untrusted (also 31 days on), a stale password session can't turn it back on, a fresh
   one can, and Google is trusted again.
 - **L-R4, done without restating those functions.** The block is also set by AP.5's "sign out everywhere"
   (a trigger on its platform log row, action `support.signed_out`) and by a password reset: a trigger on
@@ -255,3 +256,23 @@ H1 closed. One Medium and four Lows, fixed in the same migration:
 Checked: typecheck, lint and prettier; the whole unit suite (6,101); `supabase db reset`; RLS google-sign-in
 (17), session, security-hardening, solo-bank-change, bank-verification, platform-admins, admin-support,
 memberships; e2e google-sign-in and auth at 390 and 1440 (24).
+
+### Third review (16 Dec 2026, head 2c02e9e)
+
+Clean for High and Medium. Four Lows, fixed in the same migration:
+
+- **L1, fixed.** The support sign-out and password-reset blocks lapsed after 30 days (they don't delete
+  identities, and the old identity predates the block). The block now has no time part for any cause: a
+  login's Google sessions are untrusted while `re_enabled_at is null or re_enabled_at < blocked_at`, until
+  the person turns Google back on in Settings > Your account with their password. `blocked_until` is gone.
+  RLS: 31 days after a recovery-triggered block with the old identity, still untrusted; after a
+  fresh-password re-enable, trusted.
+- **L2, fixed.** The `auth.identities` notice trigger swallows its own failure (a warning), so a notice
+  never breaks a Google sign-in. The `auth.users` password-reset trigger still fails closed. Comments on
+  both say why neither is ENABLE ALWAYS (replica-mode writes are restores, not sign-ins or resets).
+- **L3, fixed.** `google.blocked` and `google.reenabled` audit rows (entity `profiles`, the login's id;
+  `after` holds only the cause) in each company the login manages, from the block helper and
+  `reenable_google_sign_in`, as MC.3 does. RLS test.
+- **L4, done.** docs/ADMIN_PORTAL.md (AP.5 "Sign out everywhere") and the support desk's confirmation
+  text say it also turns off Sign in with Google for that login until they turn it back on with their
+  password.
