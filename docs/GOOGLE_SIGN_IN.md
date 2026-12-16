@@ -85,6 +85,12 @@ callback with a mocked client, the start route, the password-step message), `tes
 `tests/e2e/google-sign-in.spec.ts` (button hidden when off, shown when on, never on `/m` or `/admin`,
 Settings > Your account). Google is never called.
 
+Checked locally (16 Dec 2026): typecheck, lint and prettier on the diff; the whole unit suite (6,095);
+`supabase db reset` with the migration; RLS: google-sign-in plus isolation, memberships, owners,
+security-hardening, session, sole-owner-clock-link, solo-bank-change, platform-admins,
+admin-customer-actions, data-export, bank-verification and super-admin; e2e on a production build:
+google-sign-in, auth, password-trust, team-invites, owners and navigation at 390 and 1440.
+
 ## Claude defaults under the owner's delegation, 16 Dec 2026
 
 1. **A Google sign-in doesn't close the solo path.** FP.3 closes the solo path for 14 days after an emailed
