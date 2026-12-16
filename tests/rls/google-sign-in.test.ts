@@ -184,13 +184,76 @@ describe("a Google session", () => {
     expect(await trusted(victim.id)).toBe(false);
   });
 
-  it("is untrusted when the amr mixes oauth with anything else", async () => {
+  it("is trusted with a TOTP step beside Google, never with anything else beside it (review L4)", async () => {
     expect(
       await trusted(google.id, [
         { method: "oauth", timestamp: 1 },
         { method: "totp", timestamp: 2 },
       ]),
+    ).toBe(true);
+    expect(
+      await trusted(google.id, [
+        { method: "oauth", timestamp: 1 },
+        { method: "otp", timestamp: 2 },
+      ]),
     ).toBe(false);
+    expect(await trusted(google.id, [{ method: "totp", timestamp: 2 }])).toBe(false);
+  });
+
+  it("never falls back to the password for a Google session (independent review H1)", async () => {
+    // A login WITH a trusted password: someone with a stolen session linked their own Google
+    // account (another address) and signs in with it, skipping the app's callback.
+    const victim = await createTestUser("gs1-h1");
+    expect(await trusted(victim.id, [{ method: "password", timestamp: 1 }])).toBe(true);
+    await linkGoogle(victim.id, `attacker-${randomUUID()}@example.test`);
+    expect(await trusted(victim.id, [{ method: "oauth", timestamp: 1 }])).toBe(false);
+    expect(
+      await trusted(victim.id, [
+        { method: "oauth", timestamp: 1 },
+        { method: "totp", timestamp: 2 },
+      ]),
+    ).toBe(false);
+    // The password session itself still counts.
+    expect(await trusted(victim.id, [{ method: "password", timestamp: 1 }])).toBe(true);
+    // And such a Google session accepts no invite sent to the victim's address.
+    await db.query(
+      `insert into public.membership_invites (organisation_id, email, role, token_hash, created_by, expires_at)
+       values ($1, $2, 'admin', encode(extensions.digest($3, 'sha256'), 'hex'), $4, now() + interval '7 days')`,
+      [googleOrg, victim.email.toLowerCase(), "c".repeat(64), google.id],
+    );
+    await expect(
+      as(victim.id, "select public.accept_membership_invite($1)", { params: ["c".repeat(64)] }),
+    ).rejects.toMatchObject({ code: "42501" });
+  });
+
+  it("drops every Google identity of the owner when a cancel link is used (review M1)", async () => {
+    const owner = await googleLogin("cancelled");
+    await linkGoogle(owner.id, owner.email);
+    expect(await trusted(owner.id)).toBe(true);
+    const tokenId = randomUUID();
+    await db.query("begin");
+    try {
+      await db.query("set local session_replication_role = replica");
+      await db.query(
+        `insert into private.solo_bank_cancel_tokens
+           (id, organisation_id, account_id, user_id, token_hash, expires_at)
+         values ($1, $2, gen_random_uuid(), $3, decode(repeat('cd', 32), 'hex'), now() + interval '6 days')`,
+        [tokenId, googleOrg, owner.id],
+      );
+      await db.query("commit");
+    } catch (error) {
+      await db.query("rollback");
+      throw error;
+    }
+    await db.query("update private.solo_bank_cancel_tokens set used_at = now() where id = $1", [
+      tokenId,
+    ]);
+    const { rows } = await db.query<{ n: number }>(
+      "select count(*)::int as n from auth.identities where user_id = $1 and provider = 'google'",
+      [owner.id],
+    );
+    expect(rows[0]?.n).toBe(0);
+    expect(await trusted(owner.id)).toBe(false);
   });
 
   it("is untrusted for a worker login, even with a verified Google identity", async () => {

@@ -3,10 +3,8 @@
 import { useActionState } from "react";
 
 import { Field, FormAlert, SubmitButton } from "@/components/form";
-import { GoogleMark } from "@/components/google-button";
 import {
   changePasswordAction,
-  linkGoogleAction,
   sendPasswordSetupLinkAction,
   unlinkGoogleAction,
   type AccountState,
@@ -66,22 +64,6 @@ export function ChangePasswordForm() {
       <SubmitButton pendingLabel="Saving…" className="w-auto self-start px-5">
         Change password
       </SubmitButton>
-    </form>
-  );
-}
-
-export function LinkGoogleButton() {
-  const [state, action] = useActionState(linkGoogleAction, null);
-  return (
-    <form action={action} className="flex flex-col gap-3">
-      <button
-        type="submit"
-        className="inline-flex h-11 items-center justify-center gap-3 self-start rounded-lg border border-line bg-background px-5 text-[15px] font-medium text-foreground hover:bg-surface"
-      >
-        <GoogleMark />
-        Link Google
-      </button>
-      <Result state={state} />
     </form>
   );
 }

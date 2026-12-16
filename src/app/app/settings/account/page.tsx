@@ -4,19 +4,14 @@ import { cookies } from "next/headers";
 
 import { FormAlert } from "@/components/form";
 import { PageHeader } from "@/components/page-header";
-import { canUnlinkGoogle, googleIdentityOf } from "@/lib/auth/google";
+import { canUnlinkGoogle, googleIdentitiesOf } from "@/lib/auth/google";
 import { NO_ACCESS_PATH, SIGN_IN_PATH } from "@/lib/auth/routes";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { GOOGLE_TEST_COOKIE, googleEnabled, hasTrustedPassword } from "@/server/identity/google";
 import { getPageSession } from "@/server/identity/session";
 
 import { RouteGate } from "../../_shell/slots";
-import {
-  ChangePasswordForm,
-  LinkGoogleButton,
-  SetPasswordButton,
-  UnlinkGoogleButton,
-} from "./account-forms";
+import { ChangePasswordForm, SetPasswordButton, UnlinkGoogleButton } from "./account-forms";
 
 export const metadata: Metadata = { title: "Your account" };
 
@@ -62,7 +57,7 @@ async function Account({ googleResult }: { googleResult: string | null }) {
   const user = data.user;
   if (!user) redirect(SIGN_IN_PATH);
   const password = hasTrustedPassword(user);
-  const google = googleIdentityOf(user.identities);
+  const googles = googleIdentitiesOf(user.identities);
   const enabled = googleEnabled((await cookies()).get(GOOGLE_TEST_COOKIE)?.value);
   const email = user.email ?? session.user.email;
   return (
@@ -73,7 +68,7 @@ async function Account({ googleResult }: { googleResult: string | null }) {
         again, even when you sign in with Google.
       </p>
       {googleResult === "failed" ? (
-        <FormAlert message="Google wasn't linked. That Google account may already belong to another login. Try again or use another Google account." />
+        <FormAlert message="Google sign-in didn't finish. Try again from the sign-in page." />
       ) : null}
       <div className="mt-4 flex flex-col gap-6">
         <Way
@@ -91,19 +86,17 @@ async function Account({ googleResult }: { googleResult: string | null }) {
           id="google"
           title="Google"
           status={
-            google
-              ? `Linked to ${google.email || "your Google account"}.`
+            googles.length > 0
+              ? `Linked to ${googles.map((g) => g.email || "a Google account").join(", ")}.`
               : enabled
-                ? "Not linked. Link the Google account that uses this email address."
+                ? `Not linked. To link it, sign out and choose Continue with Google once, with the Google account that uses ${email}.`
                 : "Not available."
           }
         >
-          {google ? (
+          {googles.length > 0 ? (
             <UnlinkGoogleButton
               allowed={canUnlinkGoogle({ hasPassword: password, googleLinked: true })}
             />
-          ) : enabled ? (
-            <LinkGoogleButton />
           ) : null}
         </Way>
         <Way

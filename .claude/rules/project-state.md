@@ -94,6 +94,10 @@ Keep it up to date: when the owner decides something durable, add it here in the
   4. Lira is never involved.
   The button shows only while the server-only `GOOGLE_SIGN_IN_ENABLED` is `true` (off until the owner's
   Google and Supabase setup in docs/GOOGLE_SIGN_IN.md is done).
+  Independent security review (16 Dec 2026, docs/GOOGLE_SIGN_IN.md): an `oauth` session counts only as a
+  trusted Google session (never through the password state); manual linking stays OFF; a cancel by link
+  removes the owner's Google identities; owners are emailed on a first Google link. The Supabase Google
+  provider toggle, not the Vercel variable, is what stops Google sign-ins.
 - **App-wide look LP.2 (owner, 16 Dec 2026):** the LP.1 glass, soft shadows, white/grey glow and tilt everywhere in the web app ("Everywhere"); shaded figures replace the flat ink scenes in empty states and onboarding; tables and numbers keep their text upright and sharp; lite mode on low-memory devices and reduced motion; PDFs and emails unchanged. LP.2a (entry pages, `/app`, `/admin`) built on `slice/lp-2a-app-look`; LP.2b covered the worker app `/m` (`slice/lp-2b-worker-look`: CSS only, blur on the two bars only, no added JS).
 - **Native app:** shelved (21 Nov 2026). The PWA stays. Don't propose native work unless the owner raises it.
 - **Mark paid outside the file** (payroll, date only): one person, no second approver.

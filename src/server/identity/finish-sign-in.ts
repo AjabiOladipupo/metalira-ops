@@ -9,6 +9,7 @@ import { SIGN_IN_PATH, emailLinkNextPath } from "@/lib/auth/routes";
 import { createServerSupabase } from "@/lib/supabase/server";
 
 import { finishGoogleSignIn } from "./google";
+import { notifyGoogleLinked } from "./google-notices";
 import { loginBlocked } from "./login-blocked";
 import { ensureOrganisationForNewUser } from "./sign-up";
 import { sendOwnerWelcome } from "./welcome";
@@ -61,6 +62,9 @@ export async function finishEmailLink(
   const claims = await supabase.auth.getClaims();
   if (signedInWithGoogle((claims.data?.claims as { amr?: unknown } | undefined)?.amr)) {
     const landing = await finishGoogleSignIn(supabase, user, emailLinkNextPath(url.searchParams));
+    // Review M1: the owners hear when a Google account is first linked to a manager login. A
+    // courtesy only: the database decides whether a Google session counts, whatever this does.
+    if (landing.type === "redirect") after(() => notifyGoogleLinked(user).then(() => undefined));
     return NextResponse.redirect(new URL(landing.path, url));
   }
 

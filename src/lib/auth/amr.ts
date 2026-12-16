@@ -28,21 +28,20 @@ export function signedInWithEmailLink(amr: unknown): boolean {
 }
 
 /**
- * Slice GS.1: true only when every `amr` method of the access token is `oauth` (Google is the only
- * external provider). Like signedInWithEmailLink it fails closed on anything else. A Google
- * session never counts as a password sign-in: private.fresh_password_sign_in and the admin
- * portal's platform_admin_role() both need a `password` entry, which a Google session never has.
+ * Slice GS.1: true only when the access token's `amr` has an `oauth` method and nothing but `oauth`
+ * and `totp` (Google is the only external provider). Like signedInWithEmailLink it fails closed
+ * on anything else. A Google session never counts as a password sign-in:
+ * private.fresh_password_sign_in and the admin portal's platform_admin_role() both need a `password` entry, which a Google session never has.
  * The database (private.google_session_trusted) also checks the login's verified Google identity
  * has the login's own address; this is the optimistic twin for the proxy and the pages.
  */
 export function signedInWithGoogle(amr: unknown): boolean {
   if (!Array.isArray(amr) || amr.length === 0) return false;
-  return amr.every(
-    (entry) =>
-      typeof entry === "object" &&
-      entry !== null &&
-      (entry as { method?: unknown }).method === "oauth",
+  const methods = amr.map((entry) =>
+    typeof entry === "object" && entry !== null ? (entry as { method?: unknown }).method : null,
   );
+  // Independent review L4: a TOTP step alongside Google still counts as a Google session.
+  return methods.includes("oauth") && methods.every((m) => m === "oauth" || m === "totp");
 }
 
 /** True when the token's `amr` has a `password` entry (a password was typed for this session). */

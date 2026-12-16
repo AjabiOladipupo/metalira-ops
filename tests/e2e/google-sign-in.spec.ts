@@ -95,7 +95,11 @@ test.describe("switch on", () => {
     await expect(page.getByTestId("sign-in-way-password")).toContainText("Set.");
     await expect(page.getByRole("textbox", { name: "Current password" })).toBeVisible();
     await expect(page.getByTestId("sign-in-way-google")).toContainText("Not linked");
-    await expect(page.getByRole("button", { name: "Link Google" })).toBeVisible();
+    // Manual linking is off (independent review L1): linking is a Google sign-in, explained here.
+    await expect(page.getByTestId("sign-in-way-google")).toContainText(
+      "choose Continue with Google once",
+    );
+    await expect(page.getByRole("button", { name: "Link Google" })).toHaveCount(0);
     await expect(page.getByTestId("sign-in-way-email-link")).toContainText("Always on");
   });
 });

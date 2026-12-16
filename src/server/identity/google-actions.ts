@@ -1,10 +1,10 @@
 "use server";
 
-import { cookies, headers } from "next/headers";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 
-import { ACCOUNT_PATH, canUnlinkGoogle, googleIdentityOf } from "@/lib/auth/google";
+import { ACCOUNT_PATH, canUnlinkGoogle } from "@/lib/auth/google";
 import { APP_HOME_PATH, SIGN_IN_PATH } from "@/lib/auth/routes";
 import { CUSTOMER_DPA } from "@/lib/legal/documents";
 import { errorSummary } from "@/lib/observability/scrub";
@@ -14,18 +14,17 @@ import { legalDocumentApproved } from "@/server/legal/approved";
 import { acceptDpaAtSignUp } from "@/server/legal/dpa";
 
 import { emailLinkAllowed } from "./email-link-limit";
-import { GOOGLE_TEST_COOKIE, googleEnabled, hasTrustedPassword, sessionFromGoogle } from "./google";
+import { hasTrustedPassword, sessionFromGoogle } from "./google";
 import { endOtherSessions, sendSetPasswordLink } from "./invite-password";
 import { companyNameSchema, fullNameSchema } from "./names";
 import { formFields, newPasswordSchema } from "./schemas";
-import { configuredAppOrigin } from "./origin";
 import { createOwnerCompany, type CreatedOrganisation } from "./sign-up";
 import { sendOwnerWelcome } from "./welcome";
 
 /**
  * Slice GS.1: the actions around Sign in with Google (docs/GOOGLE_SIGN_IN.md): naming a new
- * company after a Google sign-up, and Settings > Your account (link and unlink Google, set or
- * change the password). Lira is never involved; none of these is a registry capability for it.
+ * company after a Google sign-up, and Settings > Your account (unlink Google, set or change the
+ * password). Linking is a Google sign-in with the login's own address (manual linking is off). Lira is never involved; none of these is a registry capability for it.
  */
 
 const FAILED = "That didn't work. Try again in a minute.";
@@ -97,54 +96,27 @@ export async function createCompanyWithGoogleAction(
 export type AccountState = { ok?: boolean; message?: string; formError?: string } | null;
 
 /**
- * Link Google to the signed-in login (Supabase's manual linking). Sends the browser to Google;
- * it comes back through /auth/callback, which keeps the link only when the Google address is the
- * login's own, verified address (else it is unlinked and the session signed out).
+ * Unlink Google: every Google identity on the login (independent review L3), refused while it
+ * would leave no password to sign in with.
  */
-export async function linkGoogleAction(): Promise<AccountState> {
-  const supabase = await createServerSupabase();
-  const { data } = await supabase.auth.getUser();
-  if (!data.user) redirect(SIGN_IN_PATH);
-  if (!googleEnabled((await cookies()).get(GOOGLE_TEST_COOKIE)?.value)) {
-    return { formError: "Sign in with Google isn't available." };
-  }
-  if (googleIdentityOf(data.user.identities)) return { message: "Google is already linked." };
-  // Back to this same site (the PKCE cookie is set here). The Server Action's own Origin header,
-  // when NEXT_PUBLIC_APP_URL isn't set; Supabase Auth only redirects to its allow list.
-  const base = configuredAppOrigin() ?? (await headers()).get("origin") ?? "";
-  if (!/^https?:\/\//.test(base)) return { formError: FAILED };
-  const { data: link, error } = await supabase.auth.linkIdentity({
-    provider: "google",
-    options: {
-      redirectTo: `${base}/auth/callback?next=${encodeURIComponent(ACCOUNT_PATH)}`,
-      queryParams: { prompt: "select_account" },
-      skipBrowserRedirect: true,
-    },
-  });
-  if (error || !link.url) {
-    if (error) console.error("identity.google_link_failed:", error.code ?? "unknown");
-    return { formError: FAILED };
-  }
-  redirect(link.url);
-}
-
-/** Unlink Google, refused while it would leave no password to sign in with. */
 export async function unlinkGoogleAction(): Promise<AccountState> {
   const supabase = await createServerSupabase();
   const { data } = await supabase.auth.getUser();
   const user = data.user;
   if (!user) redirect(SIGN_IN_PATH);
-  const google = (user.identities ?? []).find((i) => i.provider === "google");
-  if (!google) return { message: "Google isn't linked." };
+  const googles = (user.identities ?? []).filter((i) => i.provider === "google");
+  if (googles.length === 0) return { message: "Google isn't linked." };
   if (!canUnlinkGoogle({ hasPassword: hasTrustedPassword(user), googleLinked: true })) {
     return {
       formError: "Set a password first. Without one, Google is your only way in with this login.",
     };
   }
-  const { error } = await supabase.auth.unlinkIdentity(google);
-  if (error) {
-    console.error("identity.google_unlink_failed:", error.code ?? "unknown");
-    return { formError: FAILED };
+  for (const google of googles) {
+    const { error } = await supabase.auth.unlinkIdentity(google);
+    if (error) {
+      console.error("identity.google_unlink_failed:", error.code ?? "unknown");
+      return { formError: FAILED };
+    }
   }
   // The Google sessions of this login end with it: they would be untrusted anyway.
   if (await sessionFromGoogle(supabase)) {

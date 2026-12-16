@@ -30,8 +30,10 @@ const TOKEN = "a".repeat(64);
 const OAUTH = [{ method: "oauth", timestamp: 1 }];
 
 describe("amr: a Google session", () => {
-  it("is a Google session only when every method is oauth", () => {
+  it("is a Google session with oauth and nothing but oauth or totp (review L4)", () => {
     expect(signedInWithGoogle(OAUTH)).toBe(true);
+    expect(signedInWithGoogle([{ method: "oauth" }, { method: "totp" }])).toBe(true);
+    expect(signedInWithGoogle([{ method: "totp" }])).toBe(false);
     expect(signedInWithGoogle([{ method: "oauth" }, { method: "password" }])).toBe(false);
     expect(signedInWithGoogle([{ method: "password" }])).toBe(false);
     expect(signedInWithGoogle([])).toBe(false);
@@ -446,5 +448,93 @@ describe("the start route", () => {
         },
       },
     ]);
+  });
+});
+
+describe("owners hear about a first Google link (review M1)", () => {
+  it("counts only Google identities made in the last 15 minutes, and makes a stable ref", async () => {
+    const { freshGoogleIdentities, noticeRef } = await import("@/server/identity/google-notices");
+    const now = Date.parse("2026-12-16T12:00:00Z");
+    const identities = [
+      { provider: "google", identity_id: "i1", created_at: "2026-12-16T11:50:00Z" },
+      { provider: "google", identity_id: "i2", created_at: "2026-12-16T11:00:00Z" },
+      { provider: "email", identity_id: "i3", created_at: "2026-12-16T11:59:00Z" },
+    ];
+    expect(freshGoogleIdentities({ identities } as never, now).map((i) => i.identity_id)).toEqual([
+      "i1",
+    ]);
+    const ref = noticeRef("org-1", "i1");
+    expect(ref).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(noticeRef("org-1", "i1")).toBe(ref);
+    expect(noticeRef("org-2", "i1")).not.toBe(ref);
+  });
+
+  it("emails each owner once per company within the caps, and nothing for an old link", async () => {
+    const { notifyGoogleLinked } = await import("@/server/identity/google-notices");
+    const sent: string[] = [];
+    const claims: unknown[] = [];
+    const table = (rows: unknown[]) => {
+      const b = {
+        select: () => b,
+        eq: () => b,
+        maybeSingle: async () => ({ data: { full_name: "Ada Obi" }, error: null }),
+        then: (resolve: (r: unknown) => unknown) =>
+          Promise.resolve({ data: rows, error: null }).then(resolve),
+      };
+      return b;
+    };
+    const admin = {
+      from: (name: string) =>
+        name === "profiles"
+          ? table([])
+          : {
+              select: (cols: string) =>
+                cols.includes("organisations")
+                  ? table([
+                      {
+                        organisation_id: "o1",
+                        role: "admin",
+                        organisations: { name: "Apapa Guards" },
+                      },
+                    ])
+                  : table([{ user_id: "owner-1" }]),
+            },
+      auth: {
+        admin: {
+          getUserById: async () => ({
+            data: {
+              user: { email: "owner@example.com", email_confirmed_at: "2026-01-01T00:00:00Z" },
+            },
+          }),
+        },
+      },
+      rpc: async (_name: string, args: unknown) => {
+        claims.push(args);
+        return { data: true, error: null };
+      },
+    };
+    const user = {
+      id: "u1",
+      email: "ada@example.com",
+      identities: [{ provider: "google", identity_id: "g1", created_at: new Date().toISOString() }],
+    };
+    const send = async (input: { to: string }) => {
+      sent.push(input.to);
+      return { status: "sent" as const, id: "x" };
+    };
+    expect(
+      await notifyGoogleLinked(user as never, { admin: admin as never, send: send as never }),
+    ).toBe(1);
+    expect(sent).toEqual(["owner@example.com"]);
+    expect(claims).toMatchObject([
+      { p_organisation_id: "o1", p_kind: "google_linked", p_recipients: 1 },
+    ]);
+    const old = {
+      ...user,
+      identities: [{ ...user.identities[0], created_at: "2026-01-01T00:00:00Z" }],
+    };
+    expect(
+      await notifyGoogleLinked(old as never, { admin: admin as never, send: send as never }),
+    ).toBe(0);
   });
 });

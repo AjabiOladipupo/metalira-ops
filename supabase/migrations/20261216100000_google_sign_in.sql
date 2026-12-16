@@ -3,7 +3,8 @@
 -- Until now a manager session was trusted when it came from an emailed link (it proves the
 -- mailbox) or when the account's password was chosen after its address was confirmed
 -- (private.password_trusted, slice 1.13). A Google session now counts too, but only when:
---   * every amr method of the access token is `oauth` (Google is the only external provider);
+--   * every amr method of the access token is `oauth` or `totp`, with at least one `oauth` (Google is
+--     the only external provider; review L4);
 --   * the login is not a worker's phone login (app_metadata.login = 'worker'); a worker login with
 --     any `oauth` method is never trusted (workers keep staff ID and PIN, owner decision 1);
 --   * the login's address is confirmed and the login has a `google` identity whose address is the
@@ -38,7 +39,14 @@ as $$
         from jsonb_array_elements(
           case when jsonb_typeof(t.jwt -> 'amr') = 'array' then t.jwt -> 'amr' else '[]'::jsonb end
         ) e
-        where coalesce(e ->> 'method', '') <> 'oauth'
+        where coalesce(e ->> 'method', '') not in ('oauth', 'totp')
+      )
+      and exists (
+        select 1
+        from jsonb_array_elements(
+          case when jsonb_typeof(t.jwt -> 'amr') = 'array' then t.jwt -> 'amr' else '[]'::jsonb end
+        ) e
+        where e ->> 'method' = 'oauth'
       )
       and coalesce(u.raw_app_meta_data ->> 'login', '') <> 'worker'
       and u.email_confirmed_at is not null
@@ -78,7 +86,8 @@ revoke all on function private.google_session_trusted() from public, anon;
 grant execute on function private.google_session_trusted() to authenticated, service_role;
 
 -- Restated from 20261213120000_admin_customer_actions.sql; the changes: a worker login with an
--- oauth method is untrusted, and a Google session counts (GS.1).
+-- oauth method is untrusted, and a session with any oauth method counts only when it is a trusted
+-- Google session (GS.1, independent review H1: never through the password branch).
 create or replace function private.session_trusted()
 returns boolean
 language sql
@@ -103,6 +112,16 @@ as $$
       ) e
       where e ->> 'method' = 'oauth'
     )
+    -- Slice GS.1 (independent security review H1): a session with any `oauth` method counts only
+    -- as a Google session (private.google_session_trusted) and never falls through to the
+    -- account's password state below, which says nothing about how this session signed in.
+    when exists (
+      select 1
+      from jsonb_array_elements(
+        case when jsonb_typeof(t.jwt -> 'amr') = 'array' then t.jwt -> 'amr' else '[]'::jsonb end
+      ) e
+      where e ->> 'method' = 'oauth'
+    ) then private.google_session_trusted()
     -- An email-link session: every amr method is one of these (the same list as
     -- EMAIL_LINK_METHODS in src/lib/auth/amr.ts). Anything else, unknown methods included,
     -- needs a trusted password.
@@ -113,8 +132,6 @@ as $$
         from jsonb_array_elements(t.jwt -> 'amr') e
         where coalesce(e ->> 'method', '') not in ('otp', 'magiclink', 'recovery', 'email/signup', 'invite')
       ) then true
-    -- Slice GS.1: a Google session whose verified Google address is the login's own.
-    when private.google_session_trusted() then true
     else coalesce((
       select private.password_trusted(u.raw_app_meta_data ->> 'password_set_at', u.email_confirmed_at)
       from auth.users u
@@ -124,8 +141,8 @@ as $$
   from t
 $$;
 
--- Restated from 20261213120000_admin_customer_actions.sql; the only change: MLPW1 also passes for
--- a Google session (GS.1). The invite's address must still equal the login's confirmed address.
+-- Restated from 20261213120000_admin_customer_actions.sql; the changes: an untrusted Google session
+-- is refused, and MLPW1 also passes for a Google session (GS.1). The invite's address must still equal the login's confirmed address.
 create or replace function private.accept_membership_invite_impl(p_token text)
  RETURNS uuid
  LANGUAGE plpgsql
@@ -213,6 +230,19 @@ begin
   -- confirmed, from an email-link session (app_metadata.password_set_at, written by the server
   -- with the secret key; backfilled for accounts confirmed before this migration). Otherwise
   -- it may be a password someone else chose by signing the address up first.
+  -- Slice GS.1 (independent review H1): a Google session that isn't trusted (another address, a
+  -- revoked session) accepts nothing, whatever the account's password state. Other sessions keep
+  -- the MLPW1 answer below.
+  if exists (
+      select 1
+      from jsonb_array_elements(
+        case when jsonb_typeof(auth.jwt() -> 'amr') = 'array' then auth.jwt() -> 'amr' else '[]'::jsonb end
+      ) e
+      where e ->> 'method' = 'oauth'
+    ) and not private.session_trusted() then
+    raise exception 'sign in to accept the invite' using errcode = '42501';
+  end if;
+
   -- Slice GS.1: or a live Google session whose verified Google address is the login's own
   -- (private.google_session_trusted): Google has shown the person holds the address.
   if not private.password_trusted(v_password_set_at, v_confirmed_at)
@@ -282,3 +312,40 @@ begin
 end;
 $function$;
 
+
+-- ---------------------------------------------------------------------------------------------
+-- Independent security review M1: a cancel by link drops every Google sign-in of that owner
+-- ---------------------------------------------------------------------------------------------
+-- FP.3's cancel link (and 9.5's, which uses the same token table) ends every session of the owner
+-- and makes them choose a new password. Whoever controls a Google account linked to that login
+-- could still sign straight back in, so the login's Google identities go too, in the same
+-- transaction. The owner signs in with Google again afterwards: Supabase links a Google account
+-- automatically only when it has the login's own verified address (manual linking is off).
+create function private.solo_cancel_drop_google()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  delete from auth.identities i where i.user_id = new.user_id and i.provider = 'google';
+  return null;
+end;
+$$;
+
+revoke all on function private.solo_cancel_drop_google() from public, anon, authenticated;
+
+create trigger solo_bank_cancel_tokens_drop_google
+  after update of used_at on private.solo_bank_cancel_tokens
+  for each row
+  when (old.used_at is null and new.used_at is not null)
+  execute function private.solo_cancel_drop_google();
+alter table private.solo_bank_cancel_tokens enable always trigger solo_bank_cancel_tokens_drop_google;
+
+do $$
+begin
+  if not has_table_privilege(current_user, 'auth.identities', 'DELETE') then
+    raise exception 'slice GS.1 needs DELETE on auth.identities for %', current_user;
+  end if;
+end;
+$$;

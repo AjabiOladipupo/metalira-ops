@@ -23,11 +23,12 @@ the owner on 16 Dec 2026 ("Build and merge"; merge once CI is green and the secu
 
 **Database** (migration `20261216100000_google_sign_in.sql`):
 
-- `private.google_session_trusted()`: true only when every amr method of the access token is `oauth`, the
-  login is not a worker's phone login, its address is confirmed, and it has a `google` identity whose
-  address is the login's own (case-insensitive) and which Google marked `email_verified`.
-- `private.session_trusted()` restated from AP.3: a Google session counts when
-  `google_session_trusted()` holds; the 9.0 live-session check and the AP.3 ban check still come first, so
+- `private.google_session_trusted()`: true only when the access token's amr has an `oauth` method and
+  nothing but `oauth` and `totp`, the login is not a worker's phone login, its address is confirmed, it has
+  a `google` identity, and every `google` identity has the login's own address (case-insensitive) and was
+  marked `email_verified` by Google.
+- `private.session_trusted()` restated from AP.3: a session with any `oauth` method counts only when
+  `google_session_trusted()` holds, and never falls through to the account's password state; the 9.0 live-session check and the AP.3 ban check still come first, so
   sign-out everywhere, the FP.3 cancel link and a banned company end a Google session as any other. A worker
   login with any `oauth` method is never trusted.
 - `private.accept_membership_invite_impl()` restated from AP.3: MLPW1 also passes for a trusted Google
@@ -40,7 +41,9 @@ the owner on 16 Dec 2026 ("Build and merge"; merge once CI is green and the secu
 
 - `supabase/config.toml`: `[auth.external.google]` (client id and secret from
   `SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID` and `SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET`, nonce check on,
-  Supabase's default Google scopes: openid, email, profile) and `enable_manual_linking = true`.
+  Supabase's default Google scopes: openid, email, profile). `enable_manual_linking` stays `false`: a
+  manager links Google by signing in with Google once with the login's own verified address, which
+  Supabase links automatically.
 - The switch: the server-only `GOOGLE_SIGN_IN_ENABLED`, exactly `true` (never `NEXT_PUBLIC_`). Off by
   default, so nothing shows until the owner has finished the setup below. The end-to-end build uses a test
   cookie on CI only (`GOOGLE_SIGN_IN_TEST`, as the maintenance page's spec).
@@ -49,11 +52,15 @@ the owner on 16 Dec 2026 ("Build and merge"; merge once CI is green and the secu
 - `/auth/google` starts the flow: Supabase's `signInWithOAuth` with PKCE (the code verifier in this
   browser's cookies), back to `/auth/callback?next=…` on the same site. Capped at 20 starts an hour per
   visitor address (the email links' counter, its own hashed key).
-- `/auth/callback` (shared with email links) exchanges the code, applies the AP.3 ban check, then for a
+- `/auth/callback` (shared with email links; a convenience only: the database is the boundary, and a
+  Google sign-in that skips the callback, by Supabase's implicit flow, gets no more than the database
+  allows; independent review L5) exchanges the code, applies the AP.3 ban check, then for a
   Google session `googleLanding` (`src/lib/auth/google.ts`):
   - a worker login is signed out ("Staff sign in on their phone…");
   - the Google address must be verified and be the login's own address, else signed out; a Google identity
-    linked with another address is unlinked first;
+    with another address is unlinked first;
+  - on a first Google link, every owner of each company the login manages is emailed once (names and the
+    address; after the response, inside the shared manager email caps, kind `google_linked`);
   - an invite is accepted only by the invited address: otherwise signed out and back to the invite page with
     "This invite is for a different email address";
   - a login whose only memberships are worker logins gets the no-access page;
@@ -70,8 +77,9 @@ the owner on 16 Dec 2026 ("Build and merge"; merge once CI is green and the secu
   - Password: set or not. Not set: "Set a password" emails a link to the login's own address that lands on
     `/set-password`, the existing secure path (slice 1.13). Set: change it with the current password (5
     tries in 15 minutes, the password re-entry counter); other sessions end.
-  - Google: linked address, "Link Google" (Supabase `linkIdentity`; kept only for the login's own verified
-    address) or "Unlink Google" (refused while no password stays).
+  - Google: every linked Google address, and "Unlink Google", which removes every Google identity (refused
+    while no password stays). Not linked: "sign out and choose Continue with Google once, with the Google
+    account that uses <your address>" (Supabase links the same verified address automatically).
   - Email link: always on.
 - The four password steps (FP.3, MC.3, 9.2, 9.5) answer a login with no password yet with "You sign in with
   Google and haven't set a password yet. This step needs your password, so set a password in Settings >
@@ -106,12 +114,12 @@ google-sign-in, auth, password-trust, team-invites, owners and navigation at 390
    not inside the Google session ("Require current password" stays on in production and is skipped only for
    email-link sessions).
 4. **Unlinking Google needs a trusted password**, even though email links always work.
-5. **Mixed sessions don't count as Google.** A session counts as Google only when every amr method is
-   `oauth`.
+5. **Mixed sessions.** A session counts as Google only when its amr has `oauth` and nothing but `oauth`
+   and `totp` (independent review L4).
 6. **No sign-in audit row.** The app doesn't audit sign-ins today (worker PIN sign-ins have their own
    counters), so none was added for Google.
 7. **The start route is a GET link**, so the button works before scripts load; a forged start only sends
-   the visitor to Google's own account chooser. Linking from Settings is a POST (a Server Action).
+   the visitor to Google's own account chooser.
 
 ## Owner setup (all free)
 
@@ -132,11 +140,15 @@ Do these in order. Nothing changes on the live site until the last step.
 5. **Supabase dashboard > Authentication > URL Configuration:** Site URL `https://ops.metaliratech.com`;
    the redirect allow list includes `https://ops.metaliratech.com/auth/callback` (keep the entries already
    there).
-6. **Supabase dashboard > Authentication > Sign In / Providers:** turn on **Allow manual linking** (for
-   "Link Google" in Settings > Your account). Keep "Secure password change" and "Require current password
-   when updating" on (FP.3).
+6. **Supabase dashboard > Authentication > Sign In / Providers:** keep **Allow manual linking OFF**
+   (independent review L1). Keep "Secure password change" and "Require current password when updating"
+   on (FP.3).
 7. **Vercel:** add `GOOGLE_SIGN_IN_ENABLED` = `true` (Production; not `NEXT_PUBLIC_`), then redeploy.
-   To turn the button off again, remove it and redeploy.
+
+**Turning Google off (independent review L2).** `GOOGLE_SIGN_IN_ENABLED` only shows or hides the button.
+It does not stop Google sign-ins: someone can still start one against Supabase directly. The real switch is
+in Supabase: **Authentication > Sign In / Providers > Google: off**. To stop Google sign-ins entirely, turn
+the provider off there (and remove the Vercel variable to hide the button).
 
 ## Security review (GS.1)
 
@@ -168,3 +180,36 @@ building agent itself: the subagent tool wasn't available in its session. The co
   link apply to Google sessions (RLS tests); `fresh_password_sign_in` and `platform_admin_role` refuse
   Google (RLS tests); worker logins are refused in the callback and the database; no secret is in
   `NEXT_PUBLIC_` or committed; no new table; the Google photo isn't stored in the app's tables.
+
+## Independent security review (16 Dec 2026)
+
+The `security-reviewer` subagent reviewed PR #231 (head 4068ed5). Fixed in the same migration (not yet in
+production), with tests:
+
+- **H1, fixed.** In the restated `session_trusted`, a session with `oauth` that failed
+  `google_session_trusted` fell through to the account's password state (`password_trusted`), which says
+  nothing about how the session signed in. With manual linking on, someone holding one stolen session could
+  link their own Google account through the Auth API, later sign in with it by Supabase's implicit flow
+  (skipping `/auth/callback`) and be trusted for good. Now any `oauth` method means
+  `google_session_trusted()` only. A Google session that isn't trusted also accepts no invite (42501).
+  Tests: a login with a trusted password plus a second Google identity on another address is untrusted with
+  amr `[oauth]` and `[oauth, totp]`, its password session still counts, and the invite is refused.
+  Not done: requiring a `password` amr entry in the password branch. Twelve RLS test files and the
+  server's own claims rely on that branch without an amr claim, and with the `oauth` branch closed it isn't
+  needed for this attack; the email-link list is unchanged from AP.3.
+- **M1, fixed.** Using an FP.3 or 9.5 cancel link (both mark `private.solo_bank_cancel_tokens.used_at`)
+  now deletes every Google identity of that owner in the same transaction (trigger
+  `solo_bank_cancel_tokens_drop_google`, ENABLE ALWAYS), beside ending their sessions and the password.
+  The owner signs in with Google again afterwards and Supabase links it automatically (same verified
+  address only). Owners are emailed when a Google account is first linked to a manager login
+  (`src/server/identity/google-notices.ts`). Not done, recorded as a follow-up: the support desk's "sign
+  out everywhere" and a password reset don't remove Google identities (both would need their functions
+  restated; a reset that silently unlinks Google would also surprise owners who set their first password).
+- **L1, done.** Manual linking is off (`enable_manual_linking = false`); "Link Google" and
+  `linkGoogleAction` are removed; Settings explains linking by signing in with Google once. Owner setup step
+  6: keep "Allow manual linking" OFF.
+- **L2, done.** Documented above: the Supabase provider toggle is the real switch.
+- **L3, done.** Settings lists every Google identity; Unlink removes each.
+- **L4, done.** `totp` beside `oauth` counts as a Google session (SQL and TS), with tests.
+- **L5, done.** The docs and tests treat the callback as a convenience; the RLS tests sign in by claims
+  directly, as the implicit flow would.
