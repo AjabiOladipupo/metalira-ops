@@ -27,6 +27,37 @@ export function signedInWithEmailLink(amr: unknown): boolean {
   );
 }
 
+/**
+ * Slice GS.1: true only when every `amr` method of the access token is `oauth` (Google is the only
+ * external provider). Like signedInWithEmailLink it fails closed on anything else. A Google
+ * session never counts as a password sign-in: private.fresh_password_sign_in and the admin
+ * portal's platform_admin_role() both need a `password` entry, which a Google session never has.
+ * The database (private.google_session_trusted) also checks the login's verified Google identity
+ * has the login's own address; this is the optimistic twin for the proxy and the pages.
+ */
+export function signedInWithGoogle(amr: unknown): boolean {
+  if (!Array.isArray(amr) || amr.length === 0) return false;
+  return amr.every(
+    (entry) =>
+      typeof entry === "object" &&
+      entry !== null &&
+      (entry as { method?: unknown }).method === "oauth",
+  );
+}
+
+/** True when the token's `amr` has a `password` entry (a password was typed for this session). */
+export function signedInWithPassword(amr: unknown): boolean {
+  return (
+    Array.isArray(amr) &&
+    amr.some(
+      (entry) =>
+        typeof entry === "object" &&
+        entry !== null &&
+        (entry as { method?: unknown }).method === "password",
+    )
+  );
+}
+
 /** app_metadata key the server sets (secret key) when a password was chosen after an email link. */
 export const PASSWORD_SET_AT_KEY = "password_set_at";
 
@@ -61,7 +92,13 @@ export function invitePasswordStep(input: {
   fromEmailLink: boolean;
   confirmedAt: string | null;
   passwordSetAt: unknown;
+  /**
+   * Slice GS.1: a Google session whose verified Google address is the login's own (checked on
+   * the server). Accepts as is, with no password: Google showed the person holds the address.
+   */
+  fromGoogle?: boolean;
 }): InvitePasswordStep {
   if (passwordTrusted(input.passwordSetAt, input.confirmedAt)) return "ready";
+  if (input.fromGoogle && input.confirmedAt) return "ready";
   return input.fromEmailLink ? "set_password" : "use_email_link";
 }

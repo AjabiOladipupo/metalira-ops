@@ -1,0 +1,132 @@
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
+
+import { FormAlert } from "@/components/form";
+import { PageHeader } from "@/components/page-header";
+import { canUnlinkGoogle, googleIdentityOf } from "@/lib/auth/google";
+import { NO_ACCESS_PATH, SIGN_IN_PATH } from "@/lib/auth/routes";
+import { createServerSupabase } from "@/lib/supabase/server";
+import { GOOGLE_TEST_COOKIE, googleEnabled, hasTrustedPassword } from "@/server/identity/google";
+import { getPageSession } from "@/server/identity/session";
+
+import { RouteGate } from "../../_shell/slots";
+import {
+  ChangePasswordForm,
+  LinkGoogleButton,
+  SetPasswordButton,
+  UnlinkGoogleButton,
+} from "./account-forms";
+
+export const metadata: Metadata = { title: "Your account" };
+
+function Way({
+  id,
+  title,
+  status,
+  children,
+}: {
+  id: string;
+  title: string;
+  status: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <section
+      aria-labelledby={id}
+      className="flex flex-col gap-4 border-t border-line pt-6"
+      data-testid={`sign-in-way-${id}`}
+    >
+      <div className="flex flex-col gap-1">
+        <h3 id={id} className="m-0 type-h3">
+          {title}
+        </h3>
+        <p className="m-0 max-w-2xl text-sm text-fg-muted">{status}</p>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/**
+ * Settings > Your account (slice GS.1): the ways the signed-in manager signs in. Password (set or
+ * change), Google (link or unlink; unlinking refused while no password stays) and email links.
+ * Their own login only, for any manager role; nothing about the company.
+ */
+async function Account({ googleResult }: { googleResult: string | null }) {
+  const session = await getPageSession();
+  if (!session) redirect(SIGN_IN_PATH);
+  if (!session.active) redirect(NO_ACCESS_PATH);
+  const supabase = await createServerSupabase();
+  const { data } = await supabase.auth.getUser();
+  const user = data.user;
+  if (!user) redirect(SIGN_IN_PATH);
+  const password = hasTrustedPassword(user);
+  const google = googleIdentityOf(user.identities);
+  const enabled = googleEnabled((await cookies()).get(GOOGLE_TEST_COOKIE)?.value);
+  const email = user.email ?? session.user.email;
+  return (
+    <div className="flex flex-col gap-2">
+      <h2 className="m-0 type-h2">Ways you sign in</h2>
+      <p className="m-0 max-w-2xl text-sm text-fg-muted">
+        Signed in as {email}. Steps that move money or close the company ask for your password
+        again, even when you sign in with Google.
+      </p>
+      {googleResult === "failed" ? (
+        <FormAlert message="Google wasn't linked. That Google account may already belong to another login. Try again or use another Google account." />
+      ) : null}
+      <div className="mt-4 flex flex-col gap-6">
+        <Way
+          id="password"
+          title="Password"
+          status={
+            password
+              ? "Set. You can sign in with your email address and password."
+              : "Not set. You sign in with Google or an email link. Set a password for the steps that ask for it, such as changing where clients pay or closing the company."
+          }
+        >
+          {password ? <ChangePasswordForm /> : <SetPasswordButton />}
+        </Way>
+        <Way
+          id="google"
+          title="Google"
+          status={
+            google
+              ? `Linked to ${google.email || "your Google account"}.`
+              : enabled
+                ? "Not linked. Link the Google account that uses this email address."
+                : "Not available."
+          }
+        >
+          {google ? (
+            <UnlinkGoogleButton
+              allowed={canUnlinkGoogle({ hasPassword: password, googleLinked: true })}
+            />
+          ) : enabled ? (
+            <LinkGoogleButton />
+          ) : null}
+        </Way>
+        <Way
+          id="email-link"
+          title="Email link"
+          status={`Always on. On the sign-in page, choose Email link and we email ${email} a link that signs you in once.`}
+        />
+      </div>
+    </div>
+  );
+}
+
+export default function Page({ searchParams }: PageProps<"/app/settings/account">) {
+  return (
+    <RouteGate href="/app/settings/account">
+      <PageHeader
+        back={{ href: "/app", label: "dashboard" }}
+        title="Your account"
+        description="How you sign in to Metalira Ops."
+      />
+      {searchParams.then((params) => (
+        <Account googleResult={typeof params.google === "string" ? params.google : null} />
+      ))}
+    </RouteGate>
+  );
+}

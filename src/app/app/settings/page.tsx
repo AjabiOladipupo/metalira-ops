@@ -19,6 +19,11 @@ export const metadata: Metadata = { title: "Settings" };
 
 const SECTIONS = [
   {
+    href: "/app/settings/account",
+    title: "Your account",
+    body: "How you sign in: password, Google and email links.",
+  },
+  {
     href: "/app/settings/company",
     title: "Company",
     body: "Business details, logo, pay cycle, invoices, modules and plan.",

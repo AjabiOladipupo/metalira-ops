@@ -12,6 +12,11 @@ function originOf(value: string | null | undefined): string | null {
   }
 }
 
+/** NEXT_PUBLIC_APP_URL's origin when it is set to an http(s) URL, else null. */
+export function configuredAppOrigin(): string | null {
+  return originOf(process.env.NEXT_PUBLIC_APP_URL);
+}
+
 /**
  * Base URL for links in auth emails (`emailRedirectTo`). NEXT_PUBLIC_APP_URL wins when set;
  * otherwise the request's own origin, then the Vercel deployment URL, then localhost.

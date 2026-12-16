@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { BackLink } from "@/components/back-link";
 import { FormAlert } from "@/components/form";
 import { Button } from "@/components/ui/button";
+import { INVITE_OTHER_EMAIL } from "@/lib/auth/google";
 import { SIGN_IN_PATH } from "@/lib/auth/routes";
 import { ROLE_LABELS } from "@/lib/roles";
 import { teamInvitePath } from "@/lib/team";
@@ -14,6 +15,8 @@ import { invitePasswordStepFor } from "@/server/identity/invite-password";
 import { getPageSession } from "@/server/identity/session";
 import { signOutForInviteAction } from "@/server/identity/team-actions";
 import { lookupTeamInvite } from "@/server/identity/team-invite-lookup";
+
+import { GoogleOption } from "../../google-option";
 
 import { AcceptForm, JoinSignUpForm } from "./join-forms";
 
@@ -42,7 +45,7 @@ function Heading({ eyebrow, title, body }: { eyebrow: string; title: string; bod
   );
 }
 
-async function Join({ token }: { token: string }) {
+async function Join({ token, error }: { token: string; error: string | null }) {
   const invite = await lookupTeamInvite(token);
   if (invite.state !== "pending") {
     return (
@@ -77,10 +80,22 @@ async function Join({ token }: { token: string }) {
     />
   );
 
+  // Slice GS.1: a Google sign-in with another address was signed out and sent back here.
+  const googleRefusal =
+    error === "google_email" ? (
+      <FormAlert
+        message={`${INVITE_OTHER_EMAIL}. Use the Google account for ${invite.email}, or sign in another way.`}
+      />
+    ) : null;
+
   if (!session) {
     return (
       <>
         {intro}
+        {googleRefusal}
+        <Suspense fallback={null}>
+          <GoogleOption intent="join" next={path} />
+        </Suspense>
         <section aria-labelledby="join-sign-in" className="flex flex-col gap-3">
           <h2 id="join-sign-in" className="m-0 type-h3">
             Already have an account?
@@ -188,15 +203,15 @@ function JoinSkeleton() {
  * invited address by email link and then chooses a password, then accepts and joins the company
  * with the invited role (slices 1.12, 1.13).
  */
-export default function JoinPage({ params }: PageProps<"/join/[token]">) {
+export default function JoinPage({ params, searchParams }: PageProps<"/join/[token]">) {
   return (
     <>
       {/* Outside Suspense so it is in the first paint and nothing shifts when the invite loads.
           The negative bottom margin keeps it 6px above the eyebrow despite the column's gap. */}
       <BackLink href="/" label="home" className="-mt-2 -mb-[26px]" />
       <Suspense fallback={<JoinSkeleton />}>
-        {params.then(({ token }) => (
-          <Join token={token} />
+        {Promise.all([params, searchParams]).then(([{ token }, query]) => (
+          <Join token={token} error={typeof query.error === "string" ? query.error : null} />
         ))}
       </Suspense>
     </>

@@ -88,6 +88,9 @@ export default defineConfig({
           // Slice AP.4: the maintenance page covers only a browser with the test cookie, so its
           // spec never takes the app down for the others (src/server/ops/maintenance.ts).
           METALIRA_MAINTENANCE_TEST: "1",
+          // Slice GS.1: "Continue with Google" shows only for a browser with the test cookie, so
+          // its spec sees it on while the others see it off (src/server/identity/google.ts).
+          GOOGLE_SIGN_IN_TEST: "1",
           ...appServerEnv(process.env.NEXT_PUBLIC_SUPABASE_URL),
         },
       },

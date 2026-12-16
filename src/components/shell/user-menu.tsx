@@ -1,6 +1,7 @@
 "use client";
 
-import { LogOut, User } from "lucide-react";
+import { KeyRound, LogOut, User } from "lucide-react";
+import Link from "next/link";
 import { useTransition } from "react";
 
 import { ThemeToggle } from "@/components/theme/theme-toggle";
@@ -48,6 +49,14 @@ export function UserMenu({ name, email, roleLabel, signOutAction }: UserMenuProp
           {name ? <span className="truncate text-xs text-fg-muted">{email}</span> : null}
           {roleLabel ? <span className="text-xs text-fg-muted">{roleLabel}</span> : null}
         </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        {/* Slice GS.1: the ways this person signs in (password, Google, email link). */}
+        <DropdownMenuItem asChild className="text-foreground no-underline">
+          <Link href="/app/settings/account">
+            <KeyRound strokeWidth={1.75} />
+            Your account
+          </Link>
+        </DropdownMenuItem>
         <DropdownMenuSeparator />
         <div className="px-2 py-1.5">
           <span className="mb-2 block type-label text-fg-muted">Theme</span>

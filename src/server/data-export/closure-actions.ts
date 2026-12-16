@@ -16,6 +16,7 @@ import { formFields } from "@/server/identity/schemas";
 import { getSession } from "@/server/identity/session";
 
 import { closeCompanySpec, emailClosureNotice, reopenCompanySpec } from "./closure";
+import { passwordMissingForSession } from "@/server/identity/google";
 
 /**
  * Close and reopen the company's account (slice 9.2), on Settings > Data and export. Owners only,
@@ -65,6 +66,12 @@ async function withFreshPassword<S extends z.ZodType, R>(
   if (!session) redirect(SIGN_IN_PATH);
   if (!session.active || !isOwner(session.active.access)) {
     return { ok: false, state: { ok: false, status: 403, formError: OWNERS_ONLY } };
+  }
+  // Slice GS.1 (owner decision 2): a Google sign-in never counts as a password typed here. A
+  // login with no password yet is told how to set one, before any password is asked for.
+  const missing = await passwordMissingForSession();
+  if (missing) {
+    return { ok: false, state: { ok: false, status: 400, formError: missing, values: input } };
   }
   if (!password) {
     return {

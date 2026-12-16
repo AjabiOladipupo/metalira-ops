@@ -9,7 +9,9 @@ import { passwordTrusted, PASSWORD_SET_AT_KEY } from "@/lib/auth/amr";
 import { SIGN_IN_PATH, safeNextPath } from "@/lib/auth/routes";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { CUSTOMER_DPA } from "@/lib/legal/documents";
+import { ACCOUNT_PATH } from "@/lib/auth/google";
 import { sessionFromEmailLink } from "@/server/identity/claims";
+import { sessionFromGoogle } from "@/server/identity/google";
 import { legalDocumentApproved } from "@/server/legal/approved";
 import { sendSetPasswordLinkAction } from "@/server/identity/password-actions";
 
@@ -56,6 +58,17 @@ async function SetPassword({ next }: { next: string }) {
       </>
     );
   }
+  // Slice GS.1: a Google session needs no password; one is added from Settings > Your account.
+  if (await sessionFromGoogle(supabase)) {
+    return (
+      <>
+        <Heading body="You signed in with Google, so you don't need a password to use the app. To add one, open Settings > Your account and choose Set a password." />
+        <Button asChild className="h-11 self-start rounded-lg px-5">
+          <Link href={ACCOUNT_PATH}>Open Your account</Link>
+        </Button>
+      </>
+    );
+  }
   if (!(await sessionFromEmailLink(supabase))) {
     return (
       <>
@@ -93,7 +106,11 @@ async function SetPassword({ next }: { next: string }) {
       <SetPasswordForm
         next={next}
         company={company}
-        dpa={{ approved: legalDocumentApproved(CUSTOMER_DPA), version: CUSTOMER_DPA.version, href: CUSTOMER_DPA.path }}
+        dpa={{
+          approved: legalDocumentApproved(CUSTOMER_DPA),
+          version: CUSTOMER_DPA.version,
+          href: CUSTOMER_DPA.path,
+        }}
       />
     </>
   );

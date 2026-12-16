@@ -30,6 +30,7 @@ import {
   sendVerificationSubmittedNotices,
 } from "./bank-verification-notices";
 import { REAUTH_WINDOW_MINUTES, soloReauthAllowed } from "./solo-bank-change";
+import { passwordMissingForSession } from "@/server/identity/google";
 
 /**
  * Server Actions for Settings > Where clients pay > Bank account verification (slice 9.5). Each runs
@@ -170,6 +171,12 @@ export async function confirmSoloVerificationAction(
   if (!session) redirect(SIGN_IN_PATH);
   if (!session.active || !isOwner(session.active.access)) {
     return { ok: false, status: 403, formError: "Only an owner can confirm alone." };
+  }
+  // Slice GS.1 (owner decision 2): a Google sign-in never counts as a password typed here. A
+  // login with no password yet is told how to set one, before any password is asked for.
+  const missing = await passwordMissingForSession();
+  if (missing) {
+    return { ok: false, status: 400, formError: missing };
   }
   if (!password) {
     return {

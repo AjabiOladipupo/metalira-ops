@@ -5,6 +5,7 @@ import { Suspense, useActionState } from "react";
 
 import { Field, FormAlert, SubmitButton } from "@/components/form";
 import { ACCOUNT_CLOSED } from "@/lib/auth/account-closed";
+import { googleErrorMessage } from "@/lib/auth/google";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { sendMagicLink, signInWithPassword } from "@/server/identity/actions";
 
@@ -23,7 +24,7 @@ function LinkError() {
           ? "That link has expired or was already used. Sign in below or ask for a new link."
           : error === "closed"
             ? ACCOUNT_CLOSED
-            : undefined
+            : googleErrorMessage(error)
       }
     />
   );

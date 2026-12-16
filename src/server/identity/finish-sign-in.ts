@@ -3,9 +3,12 @@ import "server-only";
 import { after, NextResponse, type NextRequest } from "next/server";
 
 import { ACCOUNT_CLOSED_ERROR } from "@/lib/auth/account-closed";
+import { signedInWithGoogle } from "@/lib/auth/amr";
+import { ACCOUNT_PATH } from "@/lib/auth/google";
 import { SIGN_IN_PATH, emailLinkNextPath } from "@/lib/auth/routes";
 import { createServerSupabase } from "@/lib/supabase/server";
 
+import { finishGoogleSignIn } from "./google";
 import { loginBlocked } from "./login-blocked";
 import { ensureOrganisationForNewUser } from "./sign-up";
 import { sendOwnerWelcome } from "./welcome";
@@ -24,7 +27,14 @@ export async function finishEmailLink(
 ): Promise<NextResponse> {
   const url = request.nextUrl;
   const failed = NextResponse.redirect(new URL(`${SIGN_IN_PATH}?error=link`, url));
-  if (url.searchParams.has("error") || url.searchParams.has("error_code")) return failed;
+  if (url.searchParams.has("error") || url.searchParams.has("error_code")) {
+    // Slice GS.1: a Google link from Settings > Your account that Supabase refused (for example the
+    // Google account is already another login's) goes back there; the session is unchanged.
+    if (emailLinkNextPath(url.searchParams) === ACCOUNT_PATH) {
+      return NextResponse.redirect(new URL(`${ACCOUNT_PATH}?google=failed`, url));
+    }
+    return failed;
+  }
 
   let supabase: Supabase;
   try {
@@ -43,6 +53,15 @@ export async function finishEmailLink(
   if (await loginBlocked(supabase)) {
     await supabase.auth.signOut({ scope: "local" });
     return NextResponse.redirect(new URL(`${SIGN_IN_PATH}?error=${ACCOUNT_CLOSED_ERROR}`, url));
+  }
+
+  // Slice GS.1: a Google session lands by googleLanding (verified own address, the invite's
+  // address, no company yet: name it on /create-company). ensureOrganisationForNewUser needs a
+  // trusted password, so it never runs for a Google-only login.
+  const claims = await supabase.auth.getClaims();
+  if (signedInWithGoogle((claims.data?.claims as { amr?: unknown } | undefined)?.amr)) {
+    const landing = await finishGoogleSignIn(supabase, user, emailLinkNextPath(url.searchParams));
+    return NextResponse.redirect(new URL(landing.path, url));
   }
 
   try {
