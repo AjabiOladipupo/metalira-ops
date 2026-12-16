@@ -177,7 +177,7 @@ function ManagerCard({
           fields={{ userId: m.user_id }}
           submit="Sign out everywhere"
           pending="Signing out…"
-          confirm="End every session of this login, on every device? The person is emailed about it."
+          confirm="End every session of this login, on every device? Sign in with Google stays off for it until they turn it back on in Settings > Your account with their password. The person is emailed about it."
           testId="support-fix-sign-out"
         />
       </div>

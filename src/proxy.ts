@@ -61,6 +61,8 @@ export const config = {
     "/join/:path*",
     "/onboard/:path*",
     "/set-password",
+    // Slice GS.1: where a new owner who signed up with Google names their company.
+    "/create-company",
     // Slice AP.1: the admin portal refreshes the session here too; its layout checks the rest.
     "/admin",
     "/admin/:path*",

@@ -2,13 +2,19 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { invitePasswordStep, PASSWORD_SET_AT_KEY, type InvitePasswordStep } from "@/lib/auth/amr";
+import {
+  invitePasswordStep,
+  PASSWORD_SET_AT_KEY,
+  signedInWithGoogle,
+  signedInWithEmailLink,
+  type InvitePasswordStep,
+} from "@/lib/auth/amr";
+import { googleIdentitiesOf, googleIdentitiesUsable } from "@/lib/auth/google";
 import { SET_PASSWORD_PATH, safeNextPath } from "@/lib/auth/routes";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { createAdminSupabase } from "@/server/supabase/admin";
 import type { Database } from "@/types/db";
 
-import { sessionFromEmailLink } from "./claims";
 import { appOrigin } from "./origin";
 
 /**
@@ -21,16 +27,30 @@ import { appOrigin } from "./origin";
 
 type Client = SupabaseClient<Database>;
 
-/** The join page's password step for the signed-in user. Verified with getUser. */
+/**
+ * The join page's password step for the signed-in user. Verified with getUser. Slice GS.1: a
+ * Google session whose verified Google address is the login's own accepts with no password (the
+ * database's MLPW1 check agrees: private.google_session_trusted).
+ */
 export async function invitePasswordStepFor(supabase: Client): Promise<InvitePasswordStep> {
-  const [fromEmailLink, { data }] = await Promise.all([
-    sessionFromEmailLink(supabase),
+  const [claims, { data }] = await Promise.all([
+    supabase.auth.getClaims(),
     supabase.auth.getUser(),
   ]);
+  const amr = (claims.data?.claims as { amr?: unknown } | undefined)?.amr;
+  const user = data.user;
+  const fromGoogle =
+    user !== null &&
+    signedInWithGoogle(amr) &&
+    googleIdentitiesUsable(googleIdentitiesOf(user.identities), {
+      email: user.email,
+      emailConfirmed: Boolean(user.email_confirmed_at),
+    });
   return invitePasswordStep({
-    fromEmailLink,
-    confirmedAt: data.user?.email_confirmed_at ?? null,
-    passwordSetAt: data.user?.app_metadata?.[PASSWORD_SET_AT_KEY],
+    fromEmailLink: !claims.error && signedInWithEmailLink(amr),
+    confirmedAt: user?.email_confirmed_at ?? null,
+    passwordSetAt: user?.app_metadata?.[PASSWORD_SET_AT_KEY],
+    fromGoogle,
   });
 }
 

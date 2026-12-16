@@ -16,7 +16,7 @@ Keep it up to date: when the owner decides something durable, add it here in the
   pilot payroll week (14–17 Dec 2026) is allowed, on any day (owner, 3 Dec 2026: no hold on pilot payroll
   approval or release days, so builds are never delayed). The CI and review rules above still apply.
   On 3 Dec 2026 the owner approved merging the PRs of the five resumed slices (6.10, FP.1+FP.2, FP.3, L2.1,
-  L2.2) once CI is green. Standing merge approvals also cover TS.1 and MC.1 (owner, 5 Dec 2026: "Yes to merge") and MC.2 (owner, 5 Dec 2026: "start and merge"); MC.2 and MC.3 (owner, 5 Dec 2026: "yes to both"; MC.3 once CI is green and its review fixes are checked). All Phase 7 work (owner, 10 Dec 2026: "Yes to Phase 7, start now"; plan in docs/PHASE_7.md approved the same day with its defaults, 7.0 first and alone). TS.2 (owner, 7 Dec 2026: "Yes"). TS.3 (owner, 12 Dec 2026: 'Yes, build and merge'). All Phase 8 work (owner, 11 Dec 2026: "Start Phase 8, merge approved"). All Phase 9 work (owner, 11 Dec 2026: "Approve and merge", then "Start Phase 9, merge approved"; plan and decisions in docs/PHASE_9.md). BK.1 bank code from bank name (owner, 13 Dec 2026: build, review and merge when CI passes; scope extended the same day to the people import storing the code; docs/PHASE_5.md "BK.1"). PR.1 (owner, 13 Dec 2026: 'Yes, build and merge'). Phase 10 UI improvements, 10.1 (owner, 16 Dec 2026: "Approve all of them, build and merge"; docs/PHASE_10.md). The admin portal, AP.1 to AP.5 (owner, 13 Dec 2026: standing merge approval once CI is green and the money and security reviews are addressed; docs/ADMIN_PORTAL.md). LP.1 and LP.2 (owner, 16 Dec 2026: "Build and merge").
+  L2.2) once CI is green. Standing merge approvals also cover TS.1 and MC.1 (owner, 5 Dec 2026: "Yes to merge") and MC.2 (owner, 5 Dec 2026: "start and merge"); MC.2 and MC.3 (owner, 5 Dec 2026: "yes to both"; MC.3 once CI is green and its review fixes are checked). All Phase 7 work (owner, 10 Dec 2026: "Yes to Phase 7, start now"; plan in docs/PHASE_7.md approved the same day with its defaults, 7.0 first and alone). TS.2 (owner, 7 Dec 2026: "Yes"). TS.3 (owner, 12 Dec 2026: 'Yes, build and merge'). All Phase 8 work (owner, 11 Dec 2026: "Start Phase 8, merge approved"). All Phase 9 work (owner, 11 Dec 2026: "Approve and merge", then "Start Phase 9, merge approved"; plan and decisions in docs/PHASE_9.md). BK.1 bank code from bank name (owner, 13 Dec 2026: build, review and merge when CI passes; scope extended the same day to the people import storing the code; docs/PHASE_5.md "BK.1"). PR.1 (owner, 13 Dec 2026: 'Yes, build and merge'). Phase 10 UI improvements, 10.1 (owner, 16 Dec 2026: "Approve all of them, build and merge"; docs/PHASE_10.md). The admin portal, AP.1 to AP.5 (owner, 13 Dec 2026: standing merge approval once CI is green and the money and security reviews are addressed; docs/ADMIN_PORTAL.md). LP.1 and LP.2 (owner, 16 Dec 2026: "Build and merge"). GS.1 (owner, 16 Dec 2026: "Build and merge"; merge once CI is green and the security review is addressed; docs/GOOGLE_SIGN_IN.md).
 - **Branches:** delete fully merged branches (local and GitHub) without asking, only if
   `git log origin/main..<branch>` is empty and no worktree or agent uses it. Use `git push origin --delete`;
   do not pass `--delete-branch` to `gh pr merge`.
@@ -81,6 +81,23 @@ Keep it up to date: when the owner decides something durable, add it here in the
   onboarding (slot table in `docs/DESIGN_SYSTEM.md`). Landing at `/` and role pages under `/for/*`.
   Never show prices or payment-provider names on marketing pages.
 - **Landing page LP.1 (owner, 16 Dec 2026):** shaded 3D figures, white/grey glow and glass, soft shadows, all marketing pages only; Lira presented as live.
+- **GS.1 Sign in with Google (owner, 16 Dec 2026)**, built in GS.1 (docs/GOOGLE_SIGN_IN.md):
+  1. Who: managers and owners only. Owners, super admins, admins, HR, Finance, ops managers, line managers,
+     custom roles and new company sign-up get "Continue with Google". Workers and supervisors in the worker
+     app (`/m`) keep staff ID and PIN; the admin portal (`/admin`) keeps password and TOTP, and a Google
+     session never satisfies `platform_admin_role()` (it needs `password` in amr).
+  2. Sensitive owner steps that need a password typed in the last 5 minutes (`fresh_password_sign_in`: FP.3
+     solo bank change, MC.3 sole-owner self-link, 9.2 closure and reopening, 9.5 solo verification) keep
+     requiring a password; a Google sign-in never counts. A Google-only owner sets a password once in
+     Settings > Your account; those steps tell them so ("Set a password in Settings > Your account first").
+  3. Companies can't require Google or restrict domains (not now).
+  4. Lira is never involved.
+  The button shows only while the server-only `GOOGLE_SIGN_IN_ENABLED` is `true` (off until the owner's
+  Google and Supabase setup in docs/GOOGLE_SIGN_IN.md is done).
+  Independent security review (16 Dec 2026, docs/GOOGLE_SIGN_IN.md): an `oauth` session counts only as a
+  trusted Google session (never through the password state); manual linking stays OFF; a cancel by link
+  removes the owner's Google identities; owners are emailed on a first Google link. The Supabase Google
+  provider toggle, not the Vercel variable, is what stops Google sign-ins.
 - **App-wide look LP.2 (owner, 16 Dec 2026):** the LP.1 glass, soft shadows, white/grey glow and tilt everywhere in the web app ("Everywhere"); shaded figures replace the flat ink scenes in empty states and onboarding; tables and numbers keep their text upright and sharp; lite mode on low-memory devices and reduced motion; PDFs and emails unchanged. LP.2a (entry pages, `/app`, `/admin`) built on `slice/lp-2a-app-look`; LP.2b covered the worker app `/m` (`slice/lp-2b-worker-look`: CSS only, blur on the two bars only, no added JS).
 - **Native app:** shelved (21 Nov 2026). The PWA stays. Don't propose native work unless the owner raises it.
 - **Mark paid outside the file** (payroll, date only): one person, no second approver.

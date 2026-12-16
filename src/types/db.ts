@@ -6703,6 +6703,14 @@ isOneToOne: false
 "finish_invoice_send":
 { Args: { "p_error_name": string,"p_message_id": string,"p_organisation_id": string,"p_send_id": string,"p_status": string }; Returns: undefined
                            },
+"google_link_notice_done":
+{ Args: { "p_identity_id": string }; Returns: undefined
+                           },
+"google_link_notices_due":
+{ Args: { "p_limit": number }; Returns: {
+              "identity_id": string,"user_id": string
+            }[]
+                           },
 "ignore_statement_line":
 { Args: { "p_line_id": string,"p_organisation_id": string,"p_reason": string }; Returns: string
                            },
@@ -6950,6 +6958,11 @@ isOneToOne: false
                            },
 "my_crew_context":
 { Args: { "p_organisation_id": string }; Returns: Json
+                           },
+"my_google_sign_in_block":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "blocked": boolean,"reason": string
+            }[]
                            },
 "my_incident_context":
 { Args: { "p_organisation_id": string }; Returns: Json
@@ -7648,6 +7661,9 @@ isOneToOne: false
                            },
 "record_worker_lira_choice":
 { Args: { "p_kind": string,"p_notice_version": string,"p_organisation_id": string }; Returns: string
+                           },
+"reenable_google_sign_in":
+{ Args: Record<PropertyKey, never>; Returns: undefined
                            },
 "refresh_invoice_draft":
 { Args: { "p_actor": string,"p_draft": Json,"p_event": string,"p_expected_sha256": string,"p_invoice_id": string,"p_organisation_id": string }; Returns: Json

@@ -1,7 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-import { PASSWORD_SET_AT_KEY } from "@/lib/auth/amr";
+import { PASSWORD_SET_AT_KEY, signedInWithGoogle } from "@/lib/auth/amr";
 import { isWorkerAppMetadata } from "@/lib/auth/routes";
 
 function hasPasswordSetAt(appMetadata: unknown): boolean {
@@ -75,7 +75,14 @@ export async function updateSession(request: NextRequest): Promise<SessionUpdate
   const sub = claims?.sub;
   const userId = typeof sub === "string" && sub ? sub : null;
   const isWorker = userId !== null && isWorkerAppMetadata(claims?.app_metadata);
-  let needsPassword = userId !== null && !isWorker && !hasPasswordSetAt(claims?.app_metadata);
+  // Slice GS.1: a Google session needs no password (owner decision: a Google-only owner sets one
+  // in Settings > Your account only for the steps that need it). The database decides whether the
+  // Google session counts (private.google_session_trusted); this check is only optimistic.
+  let needsPassword =
+    userId !== null &&
+    !isWorker &&
+    !signedInWithGoogle(claims?.amr) &&
+    !hasPasswordSetAt(claims?.app_metadata);
   // A token issued before the password was recorded (or before the 1.13 backfill) lacks the
   // claim: refresh once, on the manager app only, before sending anyone to choose a password.
   const path = request.nextUrl.pathname;

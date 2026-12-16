@@ -33,6 +33,7 @@ import {
   soloReauthAllowed,
 } from "./solo-bank-change";
 import { errorSummary } from "@/lib/observability/scrub";
+import { passwordMissingForSession } from "@/server/identity/google";
 
 /**
  * Server Actions for the company bank account (slice 2.3). Each runs through `mutate()`, which
@@ -250,6 +251,12 @@ export async function confirmSoloCompanyBankAction(
   if (!session) redirect(SIGN_IN_PATH);
   if (!session.active || !isOwner(session.active.access)) {
     return { ok: false, status: 403, formError: "Only an owner can confirm a change alone." };
+  }
+  // Slice GS.1 (owner decision 2): a Google sign-in never counts as a password typed here. A
+  // login with no password yet is told how to set one, before any password is asked for.
+  const missing = await passwordMissingForSession();
+  if (missing) {
+    return { ok: false, status: 400, formError: missing };
   }
   if (!password) {
     return {

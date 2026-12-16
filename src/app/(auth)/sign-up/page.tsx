@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 
 import { BackLink } from "@/components/back-link";
 import { Illustration } from "@/components/illustration";
 
+import { GoogleErrorAlert } from "../google-error";
+import { GoogleOption } from "../google-option";
 import { SignUpForm } from "./sign-up-form";
 
 export const metadata: Metadata = { title: "Create an account" };
@@ -25,6 +28,12 @@ export default function SignUpPage() {
             You become the owner of your company&apos;s account. Invite your team after setup.
           </p>
         </div>
+        <Suspense fallback={null}>
+          <GoogleErrorAlert />
+        </Suspense>
+        <Suspense fallback={null}>
+          <GoogleOption intent="sign-up" />
+        </Suspense>
         <SignUpForm />
         <p className="m-0 border-t border-line pt-5 text-sm">
           Already have an account? <Link href="/sign-in">Sign in</Link>
