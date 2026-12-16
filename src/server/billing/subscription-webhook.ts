@@ -13,10 +13,13 @@ import { createAdminSupabase } from "@/server/supabase/admin";
 import type { Database } from "@/types/db";
 
 import {
+  sandboxSourceAllowed,
   subscriptionPaymentsConfig,
   subscriptionProvider,
   type ProviderEnv,
 } from "./subscription-config";
+
+export { sandboxSourceAllowed };
 
 /**
  * The subscription payment webhook (slice 9.4, /api/billing/provider/webhook), exactly as CLAUDE.md
@@ -82,7 +85,18 @@ export async function handleSubscriptionWebhook(
   if (!provider) return { status: 404, outcome: "not_configured" };
 
   const ip = deps.sourceIp === undefined ? webhookSourceIp(request.headers) : deps.sourceIp;
-  if (!provider.isTrustedWebhookSource(ip)) return { status: 403, outcome: "untrusted_source" };
+  const providerEnv = deps.env ?? subscriptionPaymentsConfig().env;
+  if (!provider.isTrustedWebhookSource(ip) && !sandboxSourceAllowed(ip, providerEnv)) {
+    // Sandbox only: the provider's test deliveries come from an address its docs don't publish.
+    // The address is logged only when the delivery carries the provider's valid signature (so it is
+    // the provider's server, never a person's); unsigned callers log no address. Still refused.
+    if (providerEnv === "sandbox") {
+      const signed = provider.verifyWebhook(request.rawBody, request.headers).ok;
+      if (signed) console.warn("subscription.webhook_untrusted_source:", ip ?? "none");
+      else console.warn("subscription.webhook_untrusted_source: unsigned");
+    }
+    return { status: 403, outcome: "untrusted_source" };
+  }
 
   const verified = provider.verifyWebhook(request.rawBody, request.headers);
   if (!verified.ok) return { status: 401, outcome: `signature_${verified.reason}` };

@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 const { getPaymentProvider } = await import("@/lib/payments");
-const { handleSubscriptionWebhook, webhookSourceIp } =
+const { handleSubscriptionWebhook, sandboxSourceAllowed, webhookSourceIp } =
   await import("@/server/billing/subscription-webhook");
 
 const creds = { apiKey: "MK_TEST_FAKE", secretKey: "fake-secret-key", contractCode: "0000000000" };
@@ -414,5 +414,56 @@ describe("the reconcile's answers (re-review L-D, M-C)", () => {
       0,
     );
     expect(rpc.mock.calls.filter((c) => c[0] === "record_subscription_payment")).toHaveLength(0);
+  });
+});
+
+describe("sandbox webhook addresses (owner, 16 Dec 2026)", () => {
+  const env = { MONNIFY_SANDBOX_WEBHOOK_IPS: " 203.0.113.9 , 2001:db8::1,not an ip" };
+
+  it("accepts a listed address only in the sandbox", () => {
+    expect(sandboxSourceAllowed("203.0.113.9", "sandbox", env)).toBe(true);
+    expect(sandboxSourceAllowed("2001:db8::1", "sandbox", env)).toBe(true);
+    expect(sandboxSourceAllowed("203.0.113.9", "live", env)).toBe(false);
+  });
+
+  it("refuses unlisted, missing and malformed addresses", () => {
+    expect(sandboxSourceAllowed("203.0.113.10", "sandbox", env)).toBe(false);
+    expect(sandboxSourceAllowed(null, "sandbox", env)).toBe(false);
+    expect(sandboxSourceAllowed("not an ip", "sandbox", env)).toBe(false);
+    expect(sandboxSourceAllowed("203.0.113.9", "sandbox", {})).toBe(false);
+  });
+});
+
+describe("refused sandbox deliveries are logged without a person's address (review M1)", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("logs the sending address only for a delivery with the provider's valid signature", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { provider } = providerWith(recorded("transaction-paid.json"));
+    const { admin } = adminWith("paid");
+    const result = await handleSubscriptionWebhook(
+      { rawBody: body, headers: headers() },
+      { provider, admin, sourceIp: "198.51.100.7", env: "sandbox" },
+    );
+    expect(result.status).toBe(403);
+    expect(warn).toHaveBeenCalledWith("subscription.webhook_untrusted_source:", "198.51.100.7");
+  });
+
+  it("logs no address for an unsigned caller, and nothing when live", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { provider } = providerWith(recorded("transaction-paid.json"));
+    const { admin } = adminWith("paid");
+    await handleSubscriptionWebhook(
+      { rawBody: body, headers: new Headers() },
+      { provider, admin, sourceIp: "198.51.100.8", env: "sandbox" },
+    );
+    await handleSubscriptionWebhook(
+      { rawBody: body, headers: headers() },
+      { provider, admin, sourceIp: "198.51.100.9", env: "live" },
+    );
+    const logged = JSON.stringify(warn.mock.calls);
+    expect(logged).not.toContain("198.51.100.8");
+    expect(logged).not.toContain("198.51.100.9");
+    expect(warn).toHaveBeenCalledWith("subscription.webhook_untrusted_source: unsigned");
   });
 });
