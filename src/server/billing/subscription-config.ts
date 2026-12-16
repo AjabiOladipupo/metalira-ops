@@ -91,3 +91,21 @@ export function metaliraVatRateBps(seller: MetaliraSeller, date: string): number
   if (!seller.vatRegistered) return 0;
   return date >= VAT_RATE_V1.effectiveFrom ? VAT_RATE_V1.rateBps : 0;
 }
+
+/**
+ * Sandbox only (owner, 16 Dec 2026): MONNIFY_SANDBOX_WEBHOOK_IPS, a comma-separated list of exact
+ * addresses, adds the sandbox's own webhook sending addresses. Ignored once payments are live, so
+ * live deliveries are only ever accepted from the published address (CLAUDE.md rule 7).
+ */
+export function sandboxSourceAllowed(
+  ip: string | null,
+  providerEnv: ProviderEnv,
+  env: Env = process.env,
+): boolean {
+  if (providerEnv !== "sandbox" || !ip) return false;
+  const allowed = (env.MONNIFY_SANDBOX_WEBHOOK_IPS ?? "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter((value) => /^[0-9a-fA-F:.]+$/.test(value));
+  return allowed.includes(ip.trim());
+}

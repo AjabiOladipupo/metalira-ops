@@ -783,6 +783,11 @@ themselves couldn't be opened from the build session's network, so confirm each 
   account name check; subscriptions never read those and never fall back to them (`subscription-config.ts`).
   The account name lookup (slice 2.3b) keeps `MONNIFY_API_KEY`, `MONNIFY_SECRET_KEY` and `MONNIFY_CONTRACT_CODE`
   (live keys in production; it takes live answers only there).
+- **Sandbox webhook addresses (owner, 16 Dec 2026):** the sandbox's first test webhook was refused (403): it does
+  not come from the published address. In sandbox mode only, a refused delivery logs its sending address
+  (`subscription.webhook_untrusted_source`, the provider's server, never a person's), and the server-only
+  `MONNIFY_SANDBOX_WEBHOOK_IPS` (comma-separated exact addresses) allows those addresses. It is ignored once
+  `MONNIFY_ENV=live`, so live deliveries come only from the published address. The signature check is unchanged.
 - **Webhook URL to register in the Monnify dashboard** (its webhook URL setting for completed transactions):
   `https://<production domain>/api/billing/provider/webhook`.
 - **Metalira's seller details:** `METALIRA_TIN` (printed on invoices; "To be added" until set) and, once the accountant
