@@ -83,11 +83,17 @@ export function SampleDashboard({ floating = false }: { floating?: boolean }) {
   );
 }
 
+/**
+ * The hero panel shows two sites and ends in empty padding: the figures in front overlap only
+ * that padding, never text (coordinator review of LP.1, 16 Dec 2026).
+ */
+const FLOATING_SITES = SITES.slice(0, 2);
+
 function FloatingDashboard() {
   return (
     <figure
       aria-label="Sample dashboard with made-up figures"
-      className="glass m-0 flex flex-col gap-[0.9em] rounded-xl p-[1.1em] text-[length:clamp(8.5px,2.45cqw,14px)] leading-snug"
+      className="glass m-0 flex flex-col gap-[0.9em] rounded-xl p-[1.1em] pb-[7em] text-[length:clamp(8.5px,2.45cqw,14px)] leading-snug"
     >
       <div className="flex items-center justify-between gap-[0.8em]">
         <div className="flex min-w-0 items-center gap-[0.6em]">
@@ -132,8 +138,11 @@ function FloatingDashboard() {
           </tr>
         </thead>
         <tbody>
-          {SITES.map((site, i) => (
-            <tr key={site.name} className={cn(i < SITES.length - 1 && "border-b border-line")}>
+          {FLOATING_SITES.map((site, i) => (
+            <tr
+              key={site.name}
+              className={cn(i < FLOATING_SITES.length - 1 && "border-b border-line")}
+            >
               <td className="py-[0.45em]">{site.name}</td>
               <td className="py-[0.45em] text-right font-semibold tabular-nums">{site.margin}</td>
             </tr>

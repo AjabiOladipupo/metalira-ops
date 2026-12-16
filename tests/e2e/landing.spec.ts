@@ -240,6 +240,34 @@ test("dark mode renders the landing and role pages", async ({ page }) => {
   }
 });
 
+test("the hero figures never cover the dashboard's text, and skin stays dark in both themes (slice LP.1)", async ({
+  page,
+}) => {
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+    await page.goto("/");
+    const stage = page.getByTestId("hero-stage");
+    await stage.scrollIntoViewIfNeeded();
+    const gap = await stage.evaluate((el) => {
+      const rows = [...el.querySelectorAll("figure tr, figure dl > div")];
+      const textBottom = Math.max(...rows.map((r) => r.getBoundingClientRect().bottom));
+      const tops = [...el.querySelectorAll("svg[data-figure]")].map((svg) => {
+        const box = svg.getBoundingClientRect();
+        // The tallest headwear starts about 4/240 of the way down the figure.
+        return box.top + (box.height * 4) / 240;
+      });
+      return Math.min(...tops) - textBottom;
+    });
+    expect(gap, scheme).toBeGreaterThan(0);
+    // Skin is a fixed dark warm-neutral: it never follows the theme.
+    const skin = await page
+      .locator('svg[data-figure] radialGradient[id$="-head"] stop')
+      .first()
+      .evaluate((stop) => getComputedStyle(stop).stopColor);
+    expect(skin, scheme).toBe("rgb(122, 111, 104)");
+  }
+});
+
 test("the footer has who it's for, product and legal columns, and the company line (slice LP.1)", async ({
   page,
 }) => {

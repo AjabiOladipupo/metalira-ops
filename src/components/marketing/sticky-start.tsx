@@ -9,8 +9,12 @@ import { cn } from "@/lib/utils";
 /**
  * Phones only (below 640px): a Start setup button fixed to the bottom, inside the safe area
  * (slice LP.1). Hidden while the hero's call to action or the footer is on screen, so it never
- * covers them. The elements it watches carry `data-sticky-start-hide`.
+ * covers them. The elements it watches carry `data-sticky-start-hide`. A spacer of the bar's
+ * height ends the page on phones, so the bar never covers the last content.
  */
+/** The bar's height: 12px above, the 48px button, then the safe area (at least 12px). */
+const SPACE = "h-[calc(60px+max(12px,env(safe-area-inset-bottom)))]";
+
 export function StickyStart() {
   const [hidden, setHidden] = useState(true);
 
@@ -30,6 +34,9 @@ export function StickyStart() {
   }, []);
 
   return (
+    <>
+      {/* Room for the bar at the end of the page, so it never covers the last content. */}
+      <div aria-hidden="true" data-testid="sticky-start-space" className={`${SPACE} sm:hidden`} />
     <div
       data-hidden={hidden ? "" : undefined}
       data-testid="sticky-start"
@@ -47,5 +54,6 @@ export function StickyStart() {
         Start setup
       </Link>
     </div>
+    </>
   );
 }

@@ -5,7 +5,9 @@ import { SampleDashboard } from "./sample-dashboard";
  * Hero art (slice LP.1): the sample dashboard floats at an angle behind five shaded figures, each
  * on its own layer. With a mouse and no reduced-motion preference the layers move by their depth
  * (`--d`) with the pointer and the scroll (src/components/marketing/effects.tsx); otherwise they
- * stand still. Back row first in the DOM so the front row overlaps it.
+ * stand still. Back row first in the DOM so the front row overlaps it. The figures overlap only
+ * the panel's empty bottom padding, never its text, even at the furthest parallax (tested in
+ * tests/e2e/landing.spec.ts); depths stay small so the layers never drift onto the text.
  */
 const CREW: {
   role: FigureRole;
@@ -15,11 +17,11 @@ const CREW: {
   depth: number;
   delay: string;
 }[] = [
-  { role: "cleaner", left: "1%", bottom: "5%", width: "23%", depth: 12, delay: "-1.2s" },
-  { role: "rider", left: "57%", bottom: "6%", width: "23%", depth: 12, delay: "-3.4s" },
-  { role: "guard", left: "14%", bottom: "0%", width: "26%", depth: 24, delay: "-0.4s" },
-  { role: "manager", left: "72%", bottom: "0%", width: "26%", depth: 22, delay: "-2.2s" },
-  { role: "supervisor", left: "37%", bottom: "-2%", width: "27%", depth: 30, delay: "-4.1s" },
+  { role: "cleaner", left: "2%", bottom: "4%", width: "19.5%", depth: 6, delay: "-1.2s" },
+  { role: "rider", left: "58%", bottom: "5%", width: "19.5%", depth: 6, delay: "-3.4s" },
+  { role: "guard", left: "16%", bottom: "0%", width: "21.5%", depth: 10, delay: "-0.4s" },
+  { role: "manager", left: "75%", bottom: "0%", width: "21.5%", depth: 9, delay: "-2.2s" },
+  { role: "supervisor", left: "39%", bottom: "-1%", width: "22.5%", depth: 12, delay: "-4.1s" },
 ];
 
 export function HeroStage() {
@@ -37,7 +39,7 @@ export function HeroStage() {
       />
       <div
         className="hero-layer top-0 right-0 w-[80%]"
-        style={{ "--d": 10 } as React.CSSProperties}
+        style={{ "--d": 4 } as React.CSSProperties}
       >
         <div className="hero-panel">
           <SampleDashboard floating />

@@ -5,9 +5,10 @@ import { cn } from "@/lib/utils";
  * figures"). Original drawings in the Open Peeps spirit, made in code for Metalira: Nigerian
  * workers and managers in workwear. Nothing is copied or downloaded.
  *
- * Volume comes from grey gradients built from the theme's own colours (`--fig-*` in
- * src/app/(marketing)/marketing.css, mixed from fg and bg), so a figure inverts with the page in
- * dark mode, like the app's flat ink scenes. The app keeps its flat scenes and avatars.
+ * Volume comes from grey gradients (`--fig-*` in src/app/(marketing)/marketing.css). Clothing is
+ * mixed from fg and bg, so it inverts with the page in dark mode; skin is a fixed dark
+ * warm-neutral in both themes, with face lines near-black on light and the light ink on dark.
+ * The app keeps its flat scenes and avatars.
  */
 export type FigureRole = "guard" | "cleaner" | "supervisor" | "rider" | "manager";
 
@@ -64,11 +65,11 @@ function Defs({ id }: { id: string }) {
 
 function Face() {
   return (
-    <g {...LINE} fill="none">
+    <g {...LINE} stroke="var(--fig-face)" fill="none">
       <path d="M50 42.5 Q54 40.5 57 42" />
       <path d="M64 42 Q67 40.5 70.5 42.5" />
-      <circle cx="54" cy="47" r="1.6" fill={INK} stroke="none" />
-      <circle cx="67" cy="47" r="1.6" fill={INK} stroke="none" />
+      <circle cx="54" cy="47" r="1.6" fill="var(--fig-face)" stroke="none" />
+      <circle cx="67" cy="47" r="1.6" fill="var(--fig-face)" stroke="none" />
       <path d="M61 50 Q63.5 54.5 60 55.5" strokeWidth={1.6} />
       <path d="M55 59.5 Q61 63.5 67 59.5" />
     </g>
@@ -87,7 +88,7 @@ function Head({ id, ears = true }: { id: string; ears?: boolean }) {
         </>
       ) : null}
       <ellipse cx="60" cy="46" rx="17" ry="19" fill={`url(#${id}-head)`} {...LINE} />
-      <ellipse cx="53" cy="37" rx="6" ry="3.6" fill="var(--fig-sheen)" opacity={0.35} />
+      <ellipse cx="53" cy="37" rx="6" ry="3.6" fill="var(--fig-skin-sheen)" opacity={0.22} />
       <Face />
     </g>
   );

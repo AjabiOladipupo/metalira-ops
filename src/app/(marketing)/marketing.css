@@ -18,8 +18,12 @@
   /* Shaded figures (src/components/marketing/figures.tsx). */
   --fig-ink: var(--fg);
   --fig-sheen: var(--bg);
-  --fig-skin-hi: color-mix(in oklab, var(--fg) 50%, var(--bg));
-  --fig-skin-lo: color-mix(in oklab, var(--fg) 76%, var(--bg));
+  /* Skin is a dark warm-neutral in both themes: it never inverts (coordinator review, LP.1). */
+  --fig-skin-hi: #7a6f68;
+  --fig-skin-lo: #4b423d;
+  --fig-skin-sheen: #ffffff;
+  /* Eyes, brows, nose and mouth: near-black on the light page, the light ink on the dark page. */
+  --fig-face: #14100e;
   --fig-light-hi: var(--bg);
   --fig-light-lo: color-mix(in oklab, var(--fg) 16%, var(--bg));
   --fig-mid-hi: color-mix(in oklab, var(--fg) 22%, var(--bg));
@@ -29,6 +33,7 @@
 }
 
 .dark .mkt {
+  --fig-face: var(--fg);
   --glass-bg: color-mix(in oklab, var(--surface) 62%, transparent);
   --glass-solid: var(--surface);
   --glass-line: color-mix(in oklab, var(--fg) 13%, transparent);
