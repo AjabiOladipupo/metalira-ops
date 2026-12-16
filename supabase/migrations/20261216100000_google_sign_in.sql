@@ -477,7 +477,7 @@ create trigger auth_users_password_reset_block_google
 -- Turning Google back on: only the login itself, from a trusted session where the password was
 -- typed in the last 5 minutes (FP.3's fresh_password_sign_in), never Lira (MLGS0 is the generic
 -- refusal; no card exists). Records when.
-create function public.reenable_google_sign_in()
+create function private.reenable_google_sign_in_impl()
 returns void
 language plpgsql
 volatile
@@ -505,11 +505,25 @@ begin
 end;
 $$;
 
+revoke all on function private.reenable_google_sign_in_impl() from public, anon;
+grant execute on function private.reenable_google_sign_in_impl() to authenticated;
+
+-- The public entry point is an invoker wrapper (definers live in private, isolation test).
+create function public.reenable_google_sign_in()
+returns void
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  select private.reenable_google_sign_in_impl()
+$$;
+
 revoke all on function public.reenable_google_sign_in() from public, anon;
 grant execute on function public.reenable_google_sign_in() to authenticated;
 
 -- The signed-in login's own block, for Settings > Your account.
-create function public.my_google_sign_in_block()
+create function private.my_google_sign_in_block_impl()
 returns table (blocked boolean, reason text)
 language sql
 stable
@@ -519,6 +533,19 @@ as $$
   select private.google_sign_in_blocked(auth.uid()), b.reason
   from private.google_sign_in_blocks b
   where b.user_id = auth.uid()
+$$;
+
+revoke all on function private.my_google_sign_in_block_impl() from public, anon;
+grant execute on function private.my_google_sign_in_block_impl() to authenticated;
+
+create function public.my_google_sign_in_block()
+returns table (blocked boolean, reason text)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select * from private.my_google_sign_in_block_impl()
 $$;
 
 revoke all on function public.my_google_sign_in_block() from public, anon;

@@ -347,7 +347,7 @@ describe("a Google session", () => {
     });
     const { rows } = await db.query<{ action: string; cause: string; actor_id: string | null }>(
       `select action, after ->> 'cause' as cause, actor_id from public.audit_log
-       where organisation_id = $1 and entity_id = $2 and action like 'google.%' order by id`,
+       where organisation_id = $1 and entity_id = $2 and action like 'google.%' order by at, action`,
       [orgId, owner.id],
     );
     expect(rows.map((r) => [r.action, r.cause])).toEqual([

@@ -280,3 +280,8 @@ Clean for High and Medium. Four Lows, fixed in the same migration:
 Checked after the third review: typecheck, lint and prettier; the whole unit suite (6,101); `supabase db
 reset`; RLS google-sign-in, session, solo-bank-change, admin-support and audit-reserved (84); e2e
 google-sign-in and auth at 390 and 1440 (24).
+
+CI fix (16 Dec 2026): every security-definer function the migration makes lives in `private`, with a public
+security-invoker wrapper of the same signature (`reenable_google_sign_in`, `my_google_sign_in_block`, and
+the coordinator's move of the two outbox functions), as `tests/rls/isolation.test.ts` requires; the audit
+test orders rows by time. Full RLS suite locally: 162 files, 5,064 tests passed.
