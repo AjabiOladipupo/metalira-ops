@@ -88,9 +88,13 @@ export async function handleSubscriptionWebhook(
   const providerEnv = deps.env ?? subscriptionPaymentsConfig().env;
   if (!provider.isTrustedWebhookSource(ip) && !sandboxSourceAllowed(ip, providerEnv)) {
     // Sandbox only: the provider's test deliveries come from an address its docs don't publish.
-    // Its own server's address (never a person's) is logged so the owner can allow it.
-    if (providerEnv === "sandbox")
-      console.warn("subscription.webhook_untrusted_source:", ip ?? "none");
+    // The address is logged only when the delivery carries the provider's valid signature (so it is
+    // the provider's server, never a person's); unsigned callers log no address. Still refused.
+    if (providerEnv === "sandbox") {
+      const signed = provider.verifyWebhook(request.rawBody, request.headers).ok;
+      if (signed) console.warn("subscription.webhook_untrusted_source:", ip ?? "none");
+      else console.warn("subscription.webhook_untrusted_source: unsigned");
+    }
     return { status: 403, outcome: "untrusted_source" };
   }
 
