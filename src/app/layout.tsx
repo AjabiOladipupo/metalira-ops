@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import { Inter, Space_Grotesk } from "next/font/google";
 
+import { EffectsScript } from "@/components/effects/effects-script";
 import { ThemeScript } from "@/components/theme/theme-script";
 import { siteUrl } from "@/lib/site";
 import { cn } from "@/lib/utils";
 import "./globals.css";
+import "./effects.css";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 const spaceGrotesk = Space_Grotesk({
@@ -30,6 +32,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <head>
         <ThemeScript />
+        <EffectsScript />
       </head>
       <body className="flex min-h-full flex-col">{children}</body>
     </html>

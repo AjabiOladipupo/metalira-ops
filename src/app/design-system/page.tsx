@@ -309,7 +309,25 @@ function Gallery({ mode }: { mode: Mode }) {
         >
           {ILLUSTRATION_NAMES.map((name) => (
             <figure key={name} className="m-0 flex max-w-full min-w-0 flex-col gap-2">
-              <Illustration name={name} />
+              <Illustration name={name} variant="ink" />
+              <figcaption className="type-caption text-fg-muted">
+                {name} · {ILLUSTRATION_SIZES[SCENES[name].size]}px
+              </figcaption>
+            </figure>
+          ))}
+        </div>
+      </Section>
+
+      <Section title="Shaded figures">
+        <p className="m-0 max-w-2xl type-body text-fg-muted">
+          The same {ILLUSTRATION_NAMES.length} slots drawn with the shaded 3D figures, as the
+          manager app, the admin portal and the entry pages show them (slice LP.2). Grey only; skin
+          stays the same in both themes.
+        </p>
+        <div className="flex flex-wrap items-end gap-x-6 gap-y-8" data-testid={`shaded-${mode}`}>
+          {ILLUSTRATION_NAMES.map((name) => (
+            <figure key={name} className="m-0 flex max-w-full min-w-0 flex-col gap-2">
+              <Illustration name={name} variant="shaded" />
               <figcaption className="type-caption text-fg-muted">
                 {name} · {ILLUSTRATION_SIZES[SCENES[name].size]}px
               </figcaption>

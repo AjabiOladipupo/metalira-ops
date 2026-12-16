@@ -1,11 +1,11 @@
 /**
- * The loading screen (slice LP.1): the dot-roster mark fills in dot by dot, then fades, in about
- * 900 ms. Only on the first marketing page a browser opens in a session, never with reduced
+ * The loading screen (slices LP.1 and LP.2): the dot-roster mark fills in dot by dot, then fades, in about
+ * 900 ms. Only on the first landing or entry page (sign-in, sign-up, invites, the admin sign-in, legal pages, 404) a browser opens in a session, never with reduced
  * motion. The page is server-rendered underneath and stays in the DOM; the layer is fixed (no
  * layout shift), aria-hidden, lets every click through and holds nothing focusable.
  *
  * The tiny script runs while the HTML is parsed, before the layer paints: it marks <html> with
- * `data-intro` (which shows the layer, src/app/(marketing)/marketing.css) and clears the mark
+ * `data-intro` (which shows the layer, src/app/effects.css) and clears the mark
  * after the animation, so a later client-side visit never replays it.
  */
 export const INTRO_SESSION_KEY = "metalira:intro-seen";

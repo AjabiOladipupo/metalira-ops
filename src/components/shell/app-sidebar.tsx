@@ -5,10 +5,11 @@ import { Logo } from "@/components/logo";
 /**
  * Desktop sidebar (lg and up). On smaller screens the same links live in the mobile menu.
  * `nav` is the role-filtered link list, streamed in behind a Suspense boundary by the layout.
+ * Frosted glass over the app's backdrop (slice LP.2).
  */
 export function AppSidebar({ nav, planCard }: { nav: React.ReactNode; planCard: React.ReactNode }) {
   return (
-    <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-4 overflow-y-auto border-r border-line px-3 py-5 lg:flex">
+    <aside className="glass-header sticky top-0 z-20 hidden h-dvh w-60 shrink-0 flex-col gap-4 overflow-y-auto border-r border-line px-3 py-5 lg:flex">
       <Link href="/app" aria-label="Metalira Ops home" className="px-3 py-1 no-underline">
         <Logo />
       </Link>
