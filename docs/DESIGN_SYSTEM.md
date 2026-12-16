@@ -33,7 +33,7 @@ Status is a word plus a small dot, never colour alone and never red or green. Do
 
 - Radius: 12px everywhere a person sees an edge: buttons, inputs, selects, form fields, cards, sheets, dialogs and menus (`rounded-lg` / `rounded-xl`, owner decision, 19 Nov 2026). 8 only for rows inside a menu and sidebar nav links; 4 for small chips. Never mix two radii on one control.
 - Spacing on a 4px grid; page gutter 16 on mobile, 24 on desktop.
-- Borders 1px `line`; no shadows except dialogs and the mobile bottom sheet.
+- Borders 1px `line`. Soft shadows on cards, panels, tables, dialogs, menus and sheets (`--shadow-card`, `--shadow-soft`, `--shadow-float` in `src/app/effects.css`; owner, 16 Dec 2026, LP.2). Never hard or coloured shadows.
 
 ## Icons and logo
 
@@ -53,7 +53,7 @@ KPI tile (label, value, delta in words), data table (money right-aligned, sticky
 
 ## Illustrations
 
-Hand-drawn black-ink people: loose single-weight outlines, flat black fills for hair and trousers, white everywhere else, small speech bubbles with one icon (heart, thumbs up, clock, naira note). They carry warmth into a monochrome product without adding colour.
+Two drawings of every scene. The web app (the manager app, the admin portal and the entry pages) shows the **shaded 3D figures** (owner, 16 Dec 2026, LP.2: they replace the flat ink scenes in empty states and onboarding); the worker app keeps the **black-ink scenes** until slice LP.2b, and the landing's role pages keep theirs. Ink: loose single-weight outlines, flat black fills for hair and trousers, white everywhere else, small speech bubbles with one icon (heart, thumbs up, clock, naira note). Shaded: the kit's grey-gradient figures (below) on ground shadows, with a glass speech bubble and one grey icon. Both carry warmth into a monochrome product without adding colour.
 
 **Source**
 - The scenes are original drawings in the Open Peeps style (Open Peeps by Pablo Stanley, openpeeps.com, CC0), drawn for Metalira in code. No artwork is copied or downloaded from the internet (owner decision, 17 Nov 2026).
@@ -64,14 +64,16 @@ Hand-drawn black-ink people: loose single-weight outlines, flat black fills for 
 - Only use images you have the rights to. Do not copy illustrations found online without a licence.
 
 **How they are built**
-- Scenes are React components, not files in `public/illustrations/`: inline SVG, so `currentColor` and CSS variables follow the theme. Render with `<Illustration name size decorative>` (`src/components/illustration.tsx`); the scenes live in `src/components/illustrations/` and share one drawing kit (`ink.tsx`).
+- Scenes are React components, not files in `public/illustrations/`: inline SVG, so `currentColor` and CSS variables follow the theme. Render with `<Illustration name size decorative>` (`src/components/illustration.tsx`); the ink scenes live in `src/components/illustrations/` and share one drawing kit (`ink.tsx`).
+- Every name also has a shaded scene (`src/components/illustrations/shaded.tsx`, figures from `figures.tsx`), drawn in the same viewBox at the same slot size. By default `<Illustration>` draws both and the page frame picks: inside `.fx-figures` (the manager app, the admin portal, the entry pages) the shaded one shows, elsewhere the ink one. `variant="ink"` or `variant="shaded"` draws one only. Call sites don't change.
 - People come from the kit's `<Person>`: give each person in a scene their own `build` (regular, slim, wide, tall, short), `stance` (together, apart, lean-left, lean-right) and, where it helps, a three-quarter `turn`. Every outline is redrawn by `sketch()` with a seeded wobble and a slight shoulder and hip tilt, so no two people are the same drawing.
 - Mouths are outlines, never solid shapes: a filled mouth turns into a bright white grin on a dark face in dark mode. A `grin` on a person drawn small (the 160px scenes) is drawn as an open `smile`, because its outline and teeth close into a blob at that line weight.
 - `IllustrationName` is the union of every scene name. Add a scene to the kit's files and a row to the slot table below in the same pull request.
-- The gallery at `/design-system` shows every scene at its size, in light and dark, plus sample avatars.
+- The gallery at `/design-system` shows every scene at its size, in light and dark, both the ink and the shaded drawing, plus sample avatars.
 
 **Rules**
-- Lines and solid fills in `currentColor` (`fg`: #0A0A0A light, #FAFAFA dark). The "white" areas use `var(--bg)`, so the whole drawing inverts in dark mode. No hex values, no grey shading, no gradients, no opacity.
+- Ink scenes: lines and solid fills in `currentColor` (`fg`: #0A0A0A light, #FAFAFA dark). The "white" areas use `var(--bg)`, so the whole drawing inverts in dark mode. No hex values, no grey shading, no gradients, no opacity.
+- Shaded scenes: colours only from the `--fig-*` tokens (grey gradients mixed from `fg` and `bg`, so clothing inverts; skin a fixed dark warm-neutral in both themes); no signal.
 - At most one small accent in `var(--signal)` per scene (a bubble icon or a single small object), wrapped in the kit's `<Accent>`.
 - Stroke looks 2–2.5px at display size; `<Illustration>` works out the stroke width for the slot size. When CSS shrinks a scene below its slot (the landing hero on phones, through `max-w-full`), pass `lineAt` with the height the lines are set for: the hero uses `lineAt={280}`, about 2px at 390px wide and about 2.5px at full size.
 - Sizes (height): 160px in empty states, 240px in onboarding and success screens, 96px in the worker app, 320px for the landing hero. Never in tables, forms, payslips, invoices or PDFs.
@@ -107,7 +109,9 @@ Hand-drawn black-ink people: loose single-weight outlines, flat black fills for 
 | role-freelancer | Landing, for freelancers and sole proprietors: a freelancer holding up an invoice, a naira sign in a speech bubble (the accent) | Landing (3.0) | 160 |
 | lira-chat | Was the landing's "Meet Lira" scene: manager on a phone, her message and a reply card with a confirm button (the accent). Replaced on the landing by the Lira showcase (LP.1, Lira is live); kept in the kit and the gallery | Landing | 160 |
 
-**Shaded 3D figures (marketing pages only, LP.1).** Not ink scenes and not in the `<Illustration>` registry: `src/components/marketing/figures.tsx`.
+Each slot's shaded scene (LP.2): one to four figures (guard, cleaner, supervisor, rider, manager) and a glass bubble icon, chosen to match the ink scene. welcome: manager and supervisor, office building. import-people: manager, staff cards. no-approvals and all-collected: manager, tick. clock-in: guard, clock. worker-profile: cleaner, ID card. inbox-empty: rider, envelope. no-clients: supervisor, map pin. roster-empty: supervisor, calendar. all-covered: guard, cleaner and rider, tick. offline: rider, crossed-out cloud. leave-empty: manager, calendar. leave-approved: cleaner, sun. payroll-ready: manager, naira. payslip-empty: supervisor, payslip. no-invoices: manager, envelope. no-projects: supervisor and manager, chart. not-found: guard, question mark. hero-crew: guard, cleaner, supervisor and rider. Role scenes: manager or supervisor with their role's icon.
+
+**Shaded 3D figures (LP.1, kit shared with the scenes since LP.2).** Standalone figures outside the `<Illustration>` registry: `src/components/illustrations/figures.tsx` (`ShadedFigure`).
 | Name | Screen | Size |
 | --- | --- | --- |
 | guard, cleaner, supervisor, rider, manager | Landing hero, five figures on parallax layers in front of the floating sample dashboard (`hero-stage.tsx`) | about 24% of the hero stage each |
@@ -115,12 +119,15 @@ Hand-drawn black-ink people: loose single-weight outlines, flat black fills for 
 
 Still to draw when its phase needs it: search with no results. Add the slot here first. The "Something went wrong" page (`global-error.tsx`) stays without a scene: it replaces the root layout when something has failed, so it keeps to the logo and one sentence.
 
-## Marketing pages (owner, 16 Dec 2026)
+## App-wide effects (owner, 16 Dec 2026)
 
-Slice LP.1. These apply only under `src/app/(marketing)` and `src/components/marketing` (the landing and `/for/*`); the app (`/app`, `/m`, `/admin`) is unchanged.
+Slice LP.1 built them for the landing and `/for/*`; slice LP.2 takes them across the web app ("Everywhere"): the entry pages (sign-in, sign-up, set password, invites, the admin sign-in and code pages, legal pages, 404, the maintenance page and the other signed-out pages under `src/app/(auth)`), the manager app (`/app`) and the admin portal (`/admin`). The worker app (`/m`) follows in LP.2b. PDFs, emails and printed views are unchanged. Shared code: `src/app/effects.css` (tokens and rules), `src/components/effects/` (the pointer layer, the effects-level script, the loading screen, the entry backdrop).
 
-- **Shaded 3D figures.** Original figures drawn in code (inline SVG), Open Peeps in spirit: Nigerian workers and managers in workwear (guard's cap, cleaner's apron and head wrap, supervisor's hi-vis vest and hard hat, rider's helmet, manager's gele and blazer). Volume comes from grey gradients mixed from `fg` and `bg` (`--fig-*` in `src/app/(marketing)/marketing.css`), so they invert with the theme. Nothing copied or downloaded. The app keeps its flat ink scenes and DiceBear avatars.
-- **Glow and glass: white, black and grey only.** The cursor glow, card edge light and frosted glass never use signal; signal stays for links and focus. Glass falls back to a solid `bg` (or `surface` in dark) where `backdrop-filter` is unsupported. Text on glass keeps 4.5:1 in both themes.
-- **Soft shadows** on glass cards, the floating hero panel, the Lira panel and the phone mock. The app still has no shadows except dialogs and the bottom sheet.
-- **Motion** is transform and opacity only. Pointer effects (tilt up to 6°, edge light, cursor glow, hero parallax) run only with a mouse (`pointer: fine`) and never with reduced motion; looping animations pause off screen and in a hidden tab. The loading screen (the logo's dots filling in, under 900 ms) shows once per browser session, never with reduced motion, over a page that is already rendered.
+- **Shaded 3D figures.** Original figures drawn in code (inline SVG), Open Peeps in spirit: Nigerian workers and managers in workwear (guard's cap, cleaner's apron and head wrap, supervisor's hi-vis vest and hard hat, rider's helmet, manager's gele and blazer). Volume comes from grey gradients mixed from `fg` and `bg` (`--fig-*` in `src/app/effects.css`), so they invert with the theme. Nothing copied or downloaded. They replace the flat ink scenes in the app's empty states and onboarding (Illustrations, above). DiceBear worker avatars are unchanged.
+- **Glow and glass: white, black and grey only.** The cursor glow, card edge light and frosted glass never use signal; signal stays for links, focus, selected rows and the active nav. Glass falls back to a solid `bg` (or `surface` in dark) where `backdrop-filter` is unsupported. Text on glass keeps 4.5:1 in both themes.
+- **Soft shadows** on glass cards, panels, KPI tiles, tables, dialogs, menus and sheets (Shape and spacing).
+- **The app frame** (`.fx-app`): faint roster dots and two grey pools fixed behind the page; a frosted sidebar and a frosted top bar that sticks from lg up (it wraps on phones and scrolls away there); every `rounded-lg|xl border` card translucent with a top rim and a soft shadow; KPI tiles, empty states and the home header frosted (`.fx-frost`); menus, selects and sheets frosted while a page with the look is open (`<html data-look>`); a 180 ms opacity fade as a page's content arrives. A card opts out with `data-no-fx`.
+- **Tables and numbers stay upright and sharp.** Table frames are solid (never blurred) with a soft shadow and a row highlight under the pointer; they never tilt. Cards lean at most 4° (KPI tiles, small cards), 1° when they hold a form or are taller than 320px, and not at all while a button is held or a field inside has focus. A card carries a transform only while the pointer is on it.
+- **Motion** is transform and opacity only. Pointer effects (tilt up to 6° on the landing and 4° in the app, edge light, cursor glow, hero parallax) run only with a mouse (`pointer: fine`), through one delegated, frame-throttled listener a page. The loading screen (the logo's dots filling in, under 900 ms) shows once per browser session on the landing or an entry page, never with reduced motion, over a page that is already rendered.
+- **Effects level** (`<html data-effects>`, set before first paint): `off` with reduced motion (nothing moves; glass and shadows stay); `lite` when the device reports 4 GB of memory or less, 4 cores or fewer, or Save-Data (no blur, no tilt, no glow; translucent surfaces and soft shadows stay); `full` otherwise. Without the script the page shows the static look, so there is no flash and no layout shift.
 - **Lira is live.** No "Coming soon" anywhere; Lira's chip reads "Available now" (a word and a solid dot). The landing's Lira showcase is a scripted animation with sample data, never the real assistant.

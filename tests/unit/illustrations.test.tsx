@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { Illustration, ILLUSTRATION_NAMES, SCENES } from "@/components/illustration";
 import { GRIN_MAX_LINE, Person, sketch } from "@/components/illustrations/ink";
+import { SHADED_SCENES } from "@/components/illustrations/shaded";
 import { ILLUSTRATION_SIZES } from "@/components/illustrations/types";
 
 const render = (el: React.ReactElement) => renderToStaticMarkup(el);
@@ -51,7 +52,8 @@ describe("illustrations", () => {
   });
 
   describe.each(ILLUSTRATION_NAMES)("%s", (name) => {
-    const markup = render(<Illustration name={name} />);
+    // The ink scene on its own; the shaded drawing beside it is checked below (slice LP.2).
+    const markup = render(<Illustration name={name} variant="ink" />);
 
     it("renders an inline SVG at its slot size", () => {
       const scene = SCENES[name];
@@ -86,6 +88,63 @@ describe("illustrations", () => {
       expect(hidden).toContain('aria-hidden="true"');
       expect(hidden).not.toContain("role=");
       expect(hidden).not.toContain("aria-label");
+    });
+  });
+
+  describe("shaded scenes (slice LP.2)", () => {
+    it("has a shaded scene for every slot, inside its viewBox", () => {
+      for (const name of ILLUSTRATION_NAMES) {
+        const shaded = SHADED_SCENES[name];
+        expect(shaded, name).toBeDefined();
+        const [vw, vh] = SCENES[name].viewBox;
+        for (const figure of shaded!.figures) {
+          expect(figure.x, name).toBeGreaterThanOrEqual(0);
+          expect(figure.x + figure.h / 2, name).toBeLessThanOrEqual(vw + 0.01);
+          expect(figure.h, name).toBeLessThanOrEqual(vh);
+        }
+        if (shaded!.bubble) {
+          expect(shaded!.bubble.x + shaded!.bubble.size, name).toBeLessThanOrEqual(vw + 0.01);
+          expect(shaded!.bubble.y, name).toBeGreaterThanOrEqual(0);
+        }
+      }
+    });
+
+    it("draws both by default, and the page frame picks one", () => {
+      const both = render(<Illustration name="not-found" size="onboarding" decorative />);
+      expect(both).toContain("data-ink");
+      expect(both).toContain("data-shaded");
+      expect(both).toContain('height="240"');
+      expect(both).toContain('data-illustration="not-found"');
+      const shaded = render(<Illustration name="not-found" variant="shaded" />);
+      expect(shaded).not.toContain("data-ink");
+      expect(shaded).not.toContain("data-shaded");
+      expect(shaded).toContain("Gradient");
+    });
+
+    it("keeps shaded scenes grey: no signal, colours only from the --fig tokens", () => {
+      for (const name of ILLUSTRATION_NAMES) {
+        const markup = render(<Illustration name={name} variant="shaded" />);
+        expect(markup, name).not.toContain("--signal");
+        expect(markup, name).not.toMatch(/#[0-9a-f]{3,8}\b/i);
+        for (const prop of ["fill", "stroke"]) {
+          for (const value of values(markup, prop)) {
+            expect(value, `${name} ${prop}="${value}"`).toMatch(
+              /^(none|url\(#fig[^)]+\)|var\(--fig-[a-z-]+\))$/,
+            );
+          }
+        }
+      }
+    });
+
+    it("gives each drawing on a page its own gradient ids", () => {
+      const page = render(
+        <div>
+          <Illustration name="welcome" variant="shaded" />
+          <Illustration name="welcome" variant="shaded" />
+        </div>,
+      );
+      const ids = [...page.matchAll(/<linearGradient id="([^"]+)"/g)].map((m) => m[1]);
+      expect(new Set(ids).size).toBe(ids.length);
     });
   });
 
