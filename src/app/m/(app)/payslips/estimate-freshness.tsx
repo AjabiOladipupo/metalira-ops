@@ -29,7 +29,7 @@ export function EstimateFreshness({ time }: { time: string }) {
       <Button
         type="button"
         variant="outline"
-        className="h-9 shrink-0 rounded-lg"
+        className="h-11 shrink-0 rounded-lg"
         disabled={pending}
         onClick={() => {
           if (!online) {

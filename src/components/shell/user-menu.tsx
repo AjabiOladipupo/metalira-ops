@@ -37,7 +37,7 @@ export function UserMenu({ name, email, roleLabel, signOutAction }: UserMenuProp
         <button
           type="button"
           aria-label="Account menu"
-          className="flex size-9 items-center justify-center rounded-full bg-action text-[13px] font-semibold text-on-action"
+          className="flex size-11 items-center justify-center rounded-full bg-action text-[13px] font-semibold text-on-action"
         >
           {initials(name, email) || <User strokeWidth={1.75} className="size-[18px]" aria-hidden />}
         </button>
@@ -72,7 +72,7 @@ export function UserMenuFallback() {
   return (
     <span
       aria-hidden
-      className="flex size-9 items-center justify-center rounded-full bg-action text-on-action"
+      className="flex size-11 items-center justify-center rounded-full bg-action text-on-action"
     >
       <User strokeWidth={1.75} className="size-[18px]" />
     </span>

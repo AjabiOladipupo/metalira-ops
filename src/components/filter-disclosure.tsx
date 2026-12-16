@@ -41,7 +41,7 @@ export function FilterDisclosure({
         <Button
           type="button"
           variant="outline"
-          className="h-10 rounded-lg"
+          className="h-11 rounded-lg"
           aria-expanded={open}
           aria-controls={id}
           onClick={() => setToggled(!open)}
