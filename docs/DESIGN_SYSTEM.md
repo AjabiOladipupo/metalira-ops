@@ -98,13 +98,29 @@ Hand-drawn black-ink people: loose single-weight outlines, flat black fills for 
 | all-collected | Collections, nothing outstanding | 6 | 160 |
 | no-projects | Empty Projects | 8 | 160 |
 | not-found | Page not found (404): a security guard holding a folded map upside down (its pin points up), a question mark in a speech bubble (the accent). A whole screen of its own, so the onboarding size | 404 | 240 |
-| hero-crew | Landing hero: guard, cleaner, supervisor, rider (480 × 320) | Landing | 320 |
+| hero-crew | Was the landing hero: guard, cleaner, supervisor, rider (480 × 320). Replaced on the landing by the shaded 3D crew (LP.1, below); kept in the kit and the gallery | Landing | 320 |
 | role-owner | Landing, for owners: manager and a rising chart | Landing | 160 |
 | role-hr | Landing, for HR: profile cards | Landing | 160 |
 | role-finance | Landing, for finance: calculator and naira note | Landing | 160 |
 | role-operations | Landing, for operations: clipboard and map pin | Landing | 160 |
 | role-worker | Landing, for workers: hi-vis worker tapping a phone | Landing | 160 |
 | role-freelancer | Landing, for freelancers and sole proprietors: a freelancer holding up an invoice, a naira sign in a speech bubble (the accent) | Landing (3.0) | 160 |
-| lira-chat | Landing, "Meet Lira" (coming soon): manager on a phone, her message and a reply card with a confirm button (the accent). Far below the hero, so never on screen with it | Landing | 160 |
+| lira-chat | Was the landing's "Meet Lira" scene: manager on a phone, her message and a reply card with a confirm button (the accent). Replaced on the landing by the Lira showcase (LP.1, Lira is live); kept in the kit and the gallery | Landing | 160 |
+
+**Shaded 3D figures (marketing pages only, LP.1).** Not ink scenes and not in the `<Illustration>` registry: `src/components/marketing/figures.tsx`.
+| Name | Screen | Size |
+| --- | --- | --- |
+| guard, cleaner, supervisor, rider, manager | Landing hero, five figures on parallax layers in front of the floating sample dashboard (`hero-stage.tsx`) | about 24% of the hero stage each |
+| guard | Landing, "The worker app": beside the clock-in phone (`clock-in-phone.tsx`) | 38% of the block |
 
 Still to draw when its phase needs it: search with no results. Add the slot here first. The "Something went wrong" page (`global-error.tsx`) stays without a scene: it replaces the root layout when something has failed, so it keeps to the logo and one sentence.
+
+## Marketing pages (owner, 16 Dec 2026)
+
+Slice LP.1. These apply only under `src/app/(marketing)` and `src/components/marketing` (the landing and `/for/*`); the app (`/app`, `/m`, `/admin`) is unchanged.
+
+- **Shaded 3D figures.** Original figures drawn in code (inline SVG), Open Peeps in spirit: Nigerian workers and managers in workwear (guard's cap, cleaner's apron and head wrap, supervisor's hi-vis vest and hard hat, rider's helmet, manager's gele and blazer). Volume comes from grey gradients mixed from `fg` and `bg` (`--fig-*` in `src/app/(marketing)/marketing.css`), so they invert with the theme. Nothing copied or downloaded. The app keeps its flat ink scenes and DiceBear avatars.
+- **Glow and glass: white, black and grey only.** The cursor glow, card edge light and frosted glass never use signal; signal stays for links and focus. Glass falls back to a solid `bg` (or `surface` in dark) where `backdrop-filter` is unsupported. Text on glass keeps 4.5:1 in both themes.
+- **Soft shadows** on glass cards, the floating hero panel, the Lira panel and the phone mock. The app still has no shadows except dialogs and the bottom sheet.
+- **Motion** is transform and opacity only. Pointer effects (tilt up to 6°, edge light, cursor glow, hero parallax) run only with a mouse (`pointer: fine`) and never with reduced motion; looping animations pause off screen and in a hidden tab. The loading screen (the logo's dots filling in, under 900 ms) shows once per browser session, never with reduced motion, over a page that is already rendered.
+- **Lira is live.** No "Coming soon" anywhere; Lira's chip reads "Available now" (a word and a solid dot). The landing's Lira showcase is a scripted animation with sample data, never the real assistant.

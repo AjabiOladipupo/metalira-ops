@@ -1,16 +1,21 @@
 import type { Metadata } from "next";
 
-import { Illustration } from "@/components/illustration";
+import { ClockInPhone } from "@/components/marketing/clock-in-phone";
+import { MarketingEffects } from "@/components/marketing/effects";
+import { HeroStage } from "@/components/marketing/hero-stage";
 import { LIRA } from "@/components/marketing/lira";
+import { LiraStaticCards } from "@/components/marketing/lira-demo";
+import { LiraShowcase } from "@/components/marketing/lira-showcase";
 import {
-  ComingSoonChip,
   Container,
   CtaLink,
   DotList,
   Section,
   SectionHeading,
+  StatusChip,
 } from "@/components/marketing/primitives";
-import { SampleDashboard } from "@/components/marketing/sample-dashboard";
+import { StickyStart } from "@/components/marketing/sticky-start";
+import { WeekStrip } from "@/components/marketing/week-strip";
 
 export const metadata: Metadata = {
   title: { absolute: "Metalira Ops · Every shift, accounted for" },
@@ -94,41 +99,80 @@ const PILOT = [
   "Guided setup with your own data",
 ];
 
-/** Public landing page, built to docs/design/prototype/Landing.dc.html. */
+/** What the worker app does on the phone (slice LP.1), beside the clock-in demo. */
+const WORKER_APP = [
+  "Clock in at the site with location and a selfie",
+  "No data? The clock-in waits on the phone and sends later",
+  "Shifts, leave, payslips and messages in one place",
+  "Sign in with a company code, staff ID and PIN, no email needed",
+];
+
+/** Short answers, each grounded in what the product does today (docs/PRODUCT.md). */
+const FAQ = [
+  {
+    q: "Who holds my money?",
+    a: "You do. Clients pay invoices by transfer into your own business bank account, and payroll is a bank file you upload to your own bank. Metalira never holds or moves your money.",
+  },
+  {
+    q: "Does the worker app work offline?",
+    a: "Yes. Clock-ins are saved on the phone and sent when it reconnects. The app runs in the phone's browser, so there is nothing to download from an app store.",
+  },
+  {
+    q: "Do my workers need an email address?",
+    a: "No. You add them and give each one an invite. They set a PIN, then sign in with your company code, their staff ID and the PIN.",
+  },
+  {
+    q: "Can I bring my staff from a spreadsheet?",
+    a: "Yes. Fill our template with staff, line managers, clients and sites, and upload it once.",
+  },
+  {
+    q: "What does Lira do without me?",
+    a: "Nothing. Lira is off until an owner turns it on, only does what your role allows, and shows every change as a card you confirm. It never approves its own work and never moves money.",
+  },
+  {
+    q: "Can I take my data out?",
+    a: "Yes. Download everything at any time. Personal data such as bank account numbers is encrypted and masked.",
+  },
+] as const;
+
+/**
+ * Public landing page, built to docs/design/prototype/Landing.dc.html and redesigned in slice
+ * LP.1 (owner, 16 Dec 2026): glass, shaded 3D figures, the cursor glow, the Lira showcase, the
+ * week strip, the clock-in phone and the FAQ. Every heading and line of copy is server-rendered.
+ */
 export default function LandingPage() {
   return (
     <>
-      <section aria-labelledby="hero-title">
-        <Container className="flex flex-col gap-12 pt-12 pb-14 lg:pt-[72px] lg:pb-16">
-          <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,480px)] lg:gap-12">
-            <div className="flex flex-col gap-5 lg:gap-[22px]">
-              <span className="type-label text-fg-muted">
-                For Nigerian businesses that run shift-based teams
-              </span>
-              <h1 id="hero-title" className="m-0 type-mkt-h2 sm:type-mkt-h1 lg:type-display">
-                Every shift, accounted for.
-              </h1>
-              <p className="m-0 max-w-[560px] text-[17px] leading-normal text-fg-muted sm:type-lead">
-                Rosters, clock-ins, payroll and client invoices in one record. See what each site
-                earns after the people who staffed it are paid.
-              </p>
-              <div className="flex flex-wrap gap-3">
-                <CtaLink href="/sign-up">Set up your business</CtaLink>
-                <CtaLink href="#how-it-works" variant="outline">
-                  How it works
-                </CtaLink>
-              </div>
-              <p className="m-0 text-sm text-fg-muted">
-                Free during the pilot. Import your staff from a spreadsheet.
-              </p>
+      <section aria-labelledby="hero-title" data-glow className="relative isolate overflow-x-clip">
+        <div aria-hidden="true" className="dot-field absolute inset-0 -z-10" />
+        <div aria-hidden="true" className="cursor-glow -z-10">
+          <div className="dot-field absolute inset-0" />
+        </div>
+        <Container className="grid items-center gap-10 pt-10 pb-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,540px)] lg:gap-12 lg:pt-16 lg:pb-20">
+          <div className="flex flex-col gap-5 lg:gap-[22px]">
+            <span className="type-label text-fg-muted">
+              For Nigerian businesses that run shift-based teams
+            </span>
+            <h1 id="hero-title" className="m-0 type-mkt-h2 sm:type-mkt-h1 lg:type-display">
+              Every shift, accounted for.
+            </h1>
+            <p className="m-0 max-w-[560px] text-[17px] leading-normal text-fg-muted sm:type-lead">
+              Rosters, clock-ins, payroll and client invoices in one record. See what each site
+              earns after the people who staffed it are paid.
+            </p>
+            <div data-sticky-start-hide className="flex flex-wrap gap-3">
+              <CtaLink href="/sign-up" className="shadow-soft">
+                Set up your business
+              </CtaLink>
+              <CtaLink href="#how-it-works" variant="outline">
+                How it works
+              </CtaLink>
             </div>
-            <div className="flex justify-center lg:justify-end">
-              {/* About 239px tall at 390px wide: lines are set for 280px so they stay about 2px
-                  on phones and about 2.5px at the full 320px. */}
-              <Illustration name="hero-crew" lineAt={280} className="w-full max-w-[480px]" />
-            </div>
+            <p className="m-0 text-sm text-fg-muted">
+              Free during the pilot. Import your staff from a spreadsheet.
+            </p>
           </div>
-          <SampleDashboard />
+          <HeroStage />
         </Container>
       </section>
 
@@ -140,15 +184,18 @@ export default function LandingPage() {
           intro="Use either tool alone. Turn on both and every hour worked is tied to a client, an invoice and a payment."
         />
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          <article className="flex flex-col gap-3.5 rounded-lg bg-background p-6">
+          <article data-tilt className="glass flex flex-col gap-3.5 rounded-xl p-6">
             <h3 className="m-0 font-display text-[25px] leading-tight font-bold">Workforce Ops</h3>
             <DotList items={WORKFORCE} />
           </article>
-          <article className="flex flex-col gap-3.5 rounded-lg bg-background p-6">
+          <article data-tilt className="glass flex flex-col gap-3.5 rounded-xl p-6">
             <h3 className="m-0 font-display text-[25px] leading-tight font-bold">Business Ops</h3>
             <DotList items={BUSINESS} />
           </article>
-          <article className="flex flex-col gap-3.5 rounded-lg bg-foreground p-6 text-background md:col-span-2 xl:col-span-1">
+          <article
+            data-tilt
+            className="shadow-float flex flex-col gap-3.5 rounded-xl bg-foreground p-6 text-background md:col-span-2 xl:col-span-1"
+          >
             <h3 className="m-0 font-display text-[25px] leading-tight font-bold">Revenue Layer</h3>
             <p className="m-0 text-[15px] leading-[1.55] opacity-80">
               Turns on when you use both tools.
@@ -166,8 +213,39 @@ export default function LandingPage() {
         </ul>
       </Section>
 
+      <Section id="week" aria-labelledby="week-title">
+        <SectionHeading
+          id="week-title"
+          eyebrow="How a week runs"
+          title="From the roster to the invoice, one record"
+          intro="Each step uses what the one before it recorded. Nobody types the same hours twice."
+        />
+        <WeekStrip />
+      </Section>
+
+      <Section id="worker-app" tone="surface" aria-labelledby="worker-title">
+        <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,460px)] lg:gap-16">
+          <div className="flex flex-col gap-6">
+            <SectionHeading
+              id="worker-title"
+              eyebrow="The worker app"
+              title="Clock in from a cheap phone, even with no data"
+              intro="Workers open the app at the site, tap Clock in and get on with the shift. Their line manager sees it on the timesheet."
+            />
+            <DotList items={WORKER_APP} className="text-base" />
+            <CtaLink href="/for/workers" variant="outline" className="self-start">
+              For workers
+            </CtaLink>
+          </div>
+          <ClockInPhone />
+        </div>
+      </Section>
+
       <Section id="freelancers" aria-labelledby="freelancers-title">
-        <div className="grid items-start gap-8 rounded-lg border border-line p-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,440px)] lg:gap-12 lg:p-10">
+        <div
+          data-tilt
+          className="glass grid items-start gap-8 rounded-xl p-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,440px)] lg:gap-12 lg:p-10"
+        >
           <div className="flex flex-col gap-5">
             <SectionHeading
               id="freelancers-title"
@@ -183,13 +261,14 @@ export default function LandingPage() {
         </div>
       </Section>
 
-      <Section id="how-it-works" aria-labelledby="how-title">
+      <Section id="how-it-works" aria-labelledby="how-title" className="pt-0 lg:pt-0">
         <SectionHeading id="how-title" eyebrow="How it works" title="Running in an afternoon" />
         <ol className="m-0 grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-4">
           {STEPS.map((step, i) => (
             <li
               key={step.title}
-              className="flex flex-col gap-2.5 rounded-lg border border-line p-[22px]"
+              data-tilt
+              className="glass flex flex-col gap-2.5 rounded-xl p-[22px]"
             >
               <span aria-hidden="true" className="type-kpi">
                 {String(i + 1).padStart(2, "0")}
@@ -201,35 +280,30 @@ export default function LandingPage() {
         </ol>
       </Section>
 
-      <Section id="lira" aria-labelledby="lira-title" className="pt-0 lg:pt-0">
-        <div className="flex flex-col gap-8 rounded-lg bg-surface p-6 lg:p-10">
-          <div className="grid items-center gap-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-12">
-            <div className="flex max-w-[720px] flex-col gap-4">
-              <ComingSoonChip />
-              <h2 id="lira-title" className="m-0 type-mkt-h3 lg:type-mkt-h2">
-                {LIRA.title}
-              </h2>
-              <p className="m-0 text-[17px] leading-[1.55] text-fg-muted">{LIRA.intro}</p>
-            </div>
-            <Illustration name="lira-chat" className="justify-self-center" />
+      <section
+        id="lira"
+        aria-labelledby="lira-title"
+        className="relative isolate scroll-mt-20 overflow-x-clip bg-surface"
+      >
+        <div aria-hidden="true" className="dot-field absolute inset-0 -z-10" />
+        <Container className="flex flex-col gap-8 py-14 lg:gap-10 lg:py-[72px]">
+          <div className="flex max-w-[720px] flex-col gap-4">
+            <StatusChip>{LIRA.status}</StatusChip>
+            <h2 id="lira-title" className="m-0 type-mkt-h3 lg:type-mkt-h2">
+              {LIRA.title}
+            </h2>
+            <p className="m-0 text-[17px] leading-[1.55] text-fg-muted">{LIRA.intro}</p>
           </div>
-          <ul className="m-0 grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-4">
-            {LIRA.capabilities.map((item) => (
-              <li key={item.title} className="flex flex-col gap-2.5 rounded-lg bg-background p-5">
-                <span className="text-[17px] font-semibold">{item.title}</span>
-                <q className="text-[15px] leading-normal font-medium">{item.request}</q>
-                <span className="text-[15px] leading-normal text-fg-muted">{item.body}</span>
-              </li>
-            ))}
-          </ul>
+          <LiraShowcase />
+          <LiraStaticCards />
           <div className="flex flex-col gap-3.5 border-t border-line pt-6">
             <h3 className="m-0 text-[17px] font-semibold">{LIRA.safetyTitle}</h3>
             <DotList items={LIRA.safety} className="grid gap-x-8 sm:grid-cols-2" />
           </div>
-        </div>
-      </Section>
+        </Container>
+      </section>
 
-      <Section id="pilot" tone="surface" aria-labelledby="pilot-title">
+      <Section id="pilot" aria-labelledby="pilot-title">
         <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,440px)] lg:gap-12">
           <div className="flex flex-col gap-6">
             <SectionHeading
@@ -242,10 +316,31 @@ export default function LandingPage() {
               Start setup
             </CtaLink>
           </div>
-          <div className="flex flex-col gap-4 rounded-lg bg-background p-6">
+          <div data-tilt className="glass flex flex-col gap-4 rounded-xl p-6">
             <span className="type-label text-fg-muted">During the pilot</span>
             <DotList items={PILOT} />
           </div>
+        </div>
+      </Section>
+
+      <Section id="faq" tone="surface" aria-labelledby="faq-title">
+        <SectionHeading id="faq-title" eyebrow="Questions" title="Before you set up" />
+        <div className="grid gap-3 lg:grid-cols-2">
+          {FAQ.map((item) => (
+            <details key={item.q} className="group glass self-start rounded-xl">
+              <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 rounded-xl px-5 py-3 text-[17px] font-semibold [&::-webkit-details-marker]:hidden">
+                {item.q}
+                <span
+                  aria-hidden="true"
+                  className="relative size-4 shrink-0 transition-transform duration-200 group-open:rotate-45 motion-reduce:transition-none"
+                >
+                  <span className="absolute inset-x-0 top-1/2 h-[1.5px] -translate-y-1/2 bg-current" />
+                  <span className="absolute inset-y-0 left-1/2 w-[1.5px] -translate-x-1/2 bg-current" />
+                </span>
+              </summary>
+              <p className="m-0 px-5 pb-5 text-[15px] leading-normal text-fg-muted">{item.a}</p>
+            </details>
+          ))}
         </div>
       </Section>
 
@@ -260,6 +355,9 @@ export default function LandingPage() {
           Set up your business
         </CtaLink>
       </Section>
+
+      <StickyStart />
+      <MarketingEffects />
     </>
   );
 }

@@ -1,34 +1,35 @@
 /**
- * Copy for Lira, the planned operations assistant (owner decision, 19 Nov 2026). Lira is not
- * available yet: say "Coming soon", give no date or price, and name no vendor or model.
+ * Copy for Lira, the operations assistant inside Metalira Ops. Lira is live (owner, 16 Dec 2026,
+ * slice LP.1): present tense, no price, and no vendor or model named.
  * tests/unit/marketing-copy.test.ts checks every string here.
  */
 
 export const LIRA = {
-  status: "Coming soon",
+  status: "Available now",
   title: "Meet Lira",
   intro:
     "Lira is an assistant you chat with inside Metalira Ops. Ask in plain words and Lira does the admin work, then checks with you before anything changes.",
+  /** The four abilities the landing's Lira showcase plays, in order (slice LP.1). */
   capabilities: [
     {
-      title: "Onboard your staff",
-      request: "Add these 162 people from my spreadsheet.",
-      body: "Lira reads the sheet and lists everyone it will add, with their site and line manager.",
-    },
-    {
-      title: "Ask about attendance",
+      title: "Today's attendance",
       request: "Who hasn't clocked in at Lekki today?",
-      body: "Answers come from today's rosters and clock-ins, site by site.",
+      body: "Answers come from today's rosters and clock-ins, site by site, with a reminder ready to send.",
     },
     {
-      title: "Prepare payroll and invoices",
-      request: "Prepare November payroll for my approval.",
-      body: "Lira drafts the pay run or the invoices and leaves them for you to approve.",
+      title: "Payroll check",
+      request: "Check November payroll before I submit it.",
+      body: "Lira checks every payslip, names what looks wrong and submits only when you confirm.",
     },
     {
-      title: "Collect what you are owed",
-      request: "Which clients are overdue?",
-      body: "Lira matches payments on your bank statement to invoices and drafts reminder emails to clients who are late.",
+      title: "Invoice draft",
+      request: "Draft the November invoice for Coastline Foods.",
+      body: "Lira builds the draft from approved hours at contract rates and leaves it for you to post.",
+    },
+    {
+      title: "Roster gaps",
+      request: "Fill tomorrow's gaps at Ikeja Retail Park.",
+      body: "Lira suggests guards who are off that day and mapped to the site. You untick anyone you don't want.",
     },
   ],
   safetyTitle: "Lira checks with you first",
@@ -40,7 +41,7 @@ export const LIRA = {
   ],
 } as const;
 
-/** The "Coming soon: Lira" line on each manager role page. Workers do not use Lira. */
+/** The Lira line on each manager role page. Workers do not use Lira on the marketing pages. */
 export const LIRA_FOR_ROLE = {
   owners:
     "Ask “How did each site do this month?” and Lira answers with margin, unbilled work and cash collected against the next payroll.",

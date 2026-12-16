@@ -80,6 +80,7 @@ Keep it up to date: when the owner decides something durable, add it here in the
 - **Illustrations and marketing:** original black-ink Open Peeps-style SVG scenes in empty states and
   onboarding (slot table in `docs/DESIGN_SYSTEM.md`). Landing at `/` and role pages under `/for/*`.
   Never show prices or payment-provider names on marketing pages.
+- **Landing page LP.1 (owner, 16 Dec 2026):** shaded 3D figures, white/grey glow and glass, soft shadows, all marketing pages only; Lira presented as live.
 - **Native app:** shelved (21 Nov 2026). The PWA stays. Don't propose native work unless the owner raises it.
 - **Mark paid outside the file** (payroll, date only): one person, no second approver.
 - **Workers' own certificate uploads wait for a check (owner, 4 Dec 2026, L2.16 review L3):** a certificate

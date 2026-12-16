@@ -13,11 +13,12 @@ const roleLinks = ROLES.map(({ href, nav }) => ({ href, nav }));
 
 /**
  * Landing header (docs/design/prototype/Landing.dc.html): logo, section links, the "For" menu,
- * Sign in and Start setup. Below 1024px the links fold into the menu button.
+ * Sign in and Start setup. Below 1024px the links fold into the menu button. Sticky and frosted
+ * (slice LP.1: white, black and grey glass; solid where the browser can't blur).
  */
 export function SiteHeader() {
   return (
-    <header className="relative border-b border-line bg-background">
+    <header className="glass-header sticky top-0 z-40 border-b border-line">
       <div className="mx-auto flex max-w-[1200px] items-center gap-3 px-4 py-4 lg:gap-6 lg:px-6">
         <Link href="/" aria-label="Metalira Ops home" className="shrink-0 no-underline">
           {/* Below 400px the wordmark leaves no room for Start setup, theme and menu. */}
