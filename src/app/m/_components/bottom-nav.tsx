@@ -41,6 +41,7 @@ function ItemContent({ Icon, label }: { Icon: LucideIcon; label: string }) {
 /**
  * The worker app's bottom nav: five items, 20px icons, the active one in signal violet
  * (DESIGN_SYSTEM.md). Fixed to the bottom of the phone column, clear of the home indicator.
+ * Frosted glass over a solid fallback (`fx-bar`, slice LP.2b).
  * Clock is left out when the company has Shifts off (slice 3.0), leaving four.
  */
 export function BottomNav({ shiftsEnabled = true }: { shiftsEnabled?: boolean }) {
@@ -49,7 +50,7 @@ export function BottomNav({ shiftsEnabled = true }: { shiftsEnabled?: boolean })
   return (
     <nav
       aria-label={workerMessages.nav.label}
-      className="fixed inset-x-0 bottom-0 z-20 flex justify-center border-t border-line bg-background pb-[env(safe-area-inset-bottom)]"
+      className="fx-bar fixed inset-x-0 bottom-0 z-20 flex justify-center border-t border-line pb-[env(safe-area-inset-bottom)] shadow-[0_-12px_28px_-22px_rgb(0_0_0/0.25)]"
     >
       <ul
         className={cn(

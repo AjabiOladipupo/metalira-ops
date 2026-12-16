@@ -148,7 +148,7 @@ async function HomeBody() {
         <Link
           href="/m/crew"
           data-testid="crew-card"
-          className="flex h-16 items-center gap-3 rounded-xl bg-foreground px-4 text-background no-underline hover:text-background hover:opacity-90"
+          className="fx-press fx-raise flex h-16 items-center gap-3 rounded-xl bg-foreground px-4 text-background no-underline hover:text-background hover:opacity-90"
         >
           <Users strokeWidth={1.75} className="size-6 shrink-0" aria-hidden />
           <span className="flex min-w-0 flex-1 flex-col">
@@ -192,7 +192,7 @@ async function HomeBody() {
           <Link
             key={href}
             href={href}
-            className="flex h-[104px] flex-col justify-between rounded-xl bg-surface p-4 text-[17px] font-semibold text-foreground no-underline hover:bg-line hover:text-foreground"
+            className="fx-press fx-raise flex h-[104px] flex-col justify-between rounded-xl bg-surface p-4 text-[17px] font-semibold text-foreground no-underline hover:bg-line hover:text-foreground"
           >
             <span className="flex items-start justify-between">
               <Icon strokeWidth={1.75} className="size-[26px]" aria-hidden />

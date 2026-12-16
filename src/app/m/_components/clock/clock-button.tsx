@@ -12,7 +12,8 @@ const copy = workerMessages.clock;
 
 /**
  * The big round Clock in / Clock out button on worker home (WkHome board), from the worker's
- * newest punch on the phone or, with none waiting, the server's last punch.
+ * newest punch on the phone or, with none waiting, the server's last punch. Slice LP.2b: a soft
+ * shadow under the ring, and a press and ripple in CSS only (the link opens at once).
  */
 export function ClockButton({ lastPunch }: { lastPunch: ServerLastPunch | null }) {
   const state = useClockState(lastPunch);
@@ -23,7 +24,7 @@ export function ClockButton({ lastPunch }: { lastPunch: ServerLastPunch | null }
         href="/m/clock"
         data-testid="clock-button"
         data-clocked-in={state.clockedIn ? "yes" : "no"}
-        className="flex size-[168px] flex-col items-center justify-center gap-2 rounded-full bg-foreground text-background no-underline shadow-[0_0_0_10px_var(--surface)] hover:text-background hover:opacity-90"
+        className="fx-press fx-ripple flex size-[168px] flex-col items-center justify-center gap-2 rounded-full bg-foreground text-background no-underline shadow-[0_0_0_10px_var(--surface),var(--shadow-float)] hover:text-background hover:opacity-90"
       >
         <Clock strokeWidth={1.75} className="size-12" aria-hidden />
         <span className="font-display text-[25px] font-bold">{label}</span>

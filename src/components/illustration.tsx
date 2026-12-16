@@ -14,8 +14,8 @@ import { ILLUSTRATION_SIZES, type IllustrationSize, type Scene } from "./illustr
  *   fills invert in dark mode, the "white" areas take the page background);
  * - the shaded 3D version (slice LP.2, src/components/illustrations/shaded.tsx).
  * By default (`variant="auto"`) both are drawn and the page frame picks: inside `.fx-figures`
- * (the manager app, the admin portal, the entry pages) the shaded one shows, elsewhere (the worker
- * app until LP.2b, the landing's role pages) the ink one. `variant="ink"` or `"shaded"` draws one
+ * (the manager app, the admin portal, the entry pages, the worker app from LP.2b) the shaded one
+ * shows, elsewhere (the landing's role pages) the ink one. `variant="ink"` or `"shaded"` draws one
  * only. The slot table in DESIGN_SYSTEM.md lists where each name goes and at what size.
  */
 export const SCENES = {
