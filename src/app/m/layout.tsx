@@ -32,11 +32,20 @@ export const viewport: Viewport = {
   ],
 };
 
-/** Worker app frame, from the Wk* boards: a single phone-width column, no sidebar. */
+/**
+ * Worker app frame, from the Wk* boards: a single phone-width column, no sidebar.
+ *
+ * Slice LP.2b: the app-wide look, kept light for cheap phones (`fx-worker`,
+ * src/app/effects.css): the roster dots fixed behind, cards with soft shadows (no blur), frosted
+ * bottom nav and top bar (the only blur), a press on buttons and tiles, and the shaded figures
+ * in empty states (`fx-figures`). CSS only: no script, no fonts or images added.
+ */
 export default function WorkerLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex min-h-dvh justify-center bg-background text-foreground">
-      <div className="flex w-full max-w-[430px] min-w-0 flex-col">
+    <div className="fx-worker fx-figures flex min-h-dvh justify-center bg-background text-foreground">
+      <div aria-hidden="true" className="fx-backdrop" />
+      {/* WorkerPwa's strip stays the column's first child: the top bar's CSS reads it. */}
+      <div className="fx-worker-col flex w-full max-w-[430px] min-w-0 flex-col">
         <WorkerPwa />
         {children}
       </div>
