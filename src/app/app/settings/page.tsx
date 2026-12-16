@@ -2,7 +2,6 @@ import { ChevronRight } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { isOwner } from "@/lib/access";
 import { canAccessHref, findNavItem } from "@/lib/nav";
@@ -175,7 +174,6 @@ export default function Page() {
       />
       <DpaPrompt />
       <SettingsSections />
-      <EmptyState message={item.empty} />
     </RouteGate>
   );
 }
