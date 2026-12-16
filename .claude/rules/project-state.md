@@ -81,7 +81,7 @@ Keep it up to date: when the owner decides something durable, add it here in the
   onboarding (slot table in `docs/DESIGN_SYSTEM.md`). Landing at `/` and role pages under `/for/*`.
   Never show prices or payment-provider names on marketing pages.
 - **Landing page LP.1 (owner, 16 Dec 2026):** shaded 3D figures, white/grey glow and glass, soft shadows, all marketing pages only; Lira presented as live.
-- **App-wide look LP.2 (owner, 16 Dec 2026):** the LP.1 glass, soft shadows, white/grey glow and tilt everywhere in the web app ("Everywhere"); shaded figures replace the flat ink scenes in empty states and onboarding; tables and numbers keep their text upright and sharp; lite mode on low-memory devices and reduced motion; PDFs and emails unchanged. LP.2a (entry pages, `/app`, `/admin`) built on `slice/lp-2a-app-look`; LP.2b (the worker app `/m`) next.
+- **App-wide look LP.2 (owner, 16 Dec 2026):** the LP.1 glass, soft shadows, white/grey glow and tilt everywhere in the web app ("Everywhere"); shaded figures replace the flat ink scenes in empty states and onboarding; tables and numbers keep their text upright and sharp; lite mode on low-memory devices and reduced motion; PDFs and emails unchanged. LP.2a (entry pages, `/app`, `/admin`) built on `slice/lp-2a-app-look`; LP.2b covered the worker app `/m` (`slice/lp-2b-worker-look`: CSS only, blur on the two bars only, no added JS).
 - **Native app:** shelved (21 Nov 2026). The PWA stays. Don't propose native work unless the owner raises it.
 - **Mark paid outside the file** (payroll, date only): one person, no second approver.
 - **Workers' own certificate uploads wait for a check (owner, 4 Dec 2026, L2.16 review L3):** a certificate
