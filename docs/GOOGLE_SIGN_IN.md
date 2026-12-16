@@ -254,4 +254,4 @@ H1 closed. One Medium and four Lows, fixed in the same migration:
 
 Checked: typecheck, lint and prettier; the whole unit suite (6,101); `supabase db reset`; RLS google-sign-in
 (17), session, security-hardening, solo-bank-change, bank-verification, platform-admins, admin-support,
-memberships; e2e google-sign-in and auth.
+memberships; e2e google-sign-in and auth at 390 and 1440 (24).
