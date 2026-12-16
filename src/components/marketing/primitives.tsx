@@ -11,8 +11,11 @@ export const SECTION_LINKS = [
   { href: "/#pilot", label: "Pilot" },
 ] as const;
 
-/** A "Coming soon" chip: a word and a hollow (pending) dot, never colour alone. */
-export function ComingSoonChip({ className }: { className?: string }) {
+/**
+ * A status chip: a word and a solid (done) dot, never colour alone. Lira's "Available now"
+ * (owner, 16 Dec 2026: Lira is live, slice LP.1).
+ */
+export function StatusChip({ children, className }: { children: string; className?: string }) {
   return (
     <span
       className={cn(
@@ -20,11 +23,8 @@ export function ComingSoonChip({ className }: { className?: string }) {
         className,
       )}
     >
-      <span
-        aria-hidden="true"
-        className="inline-block size-2 shrink-0 rounded-full border-[1.5px] border-current"
-      />
-      Coming soon
+      <span aria-hidden="true" className="inline-block size-2 shrink-0 rounded-full bg-current" />
+      {children}
     </span>
   );
 }
@@ -64,7 +64,7 @@ export function Section({
     <section
       id={id}
       aria-labelledby={labelledBy}
-      className={cn("scroll-mt-4", tone === "surface" && "bg-surface")}
+      className={cn("scroll-mt-20", tone === "surface" && "bg-surface")}
     >
       <Container className={cn("flex flex-col gap-8 py-14 lg:py-[72px]", className)}>
         {children}

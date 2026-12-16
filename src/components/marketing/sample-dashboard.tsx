@@ -18,9 +18,11 @@ const SITES = [
 
 /**
  * The prototype's sample dashboard card: a month across all sites, clearly labelled as sample
- * data so nobody reads it as a customer's figures.
+ * data so nobody reads it as a customer's figures. `floating` is the hero's glass panel (slice
+ * LP.1), set in em so it scales with the hero stage (`cqw`, src/app/(marketing)/marketing.css).
  */
-export function SampleDashboard() {
+export function SampleDashboard({ floating = false }: { floating?: boolean }) {
+  if (floating) return <FloatingDashboard />;
   return (
     <figure
       aria-label="Sample dashboard with made-up figures"
@@ -77,6 +79,67 @@ export function SampleDashboard() {
           </tbody>
         </table>
       </div>
+    </figure>
+  );
+}
+
+function FloatingDashboard() {
+  return (
+    <figure
+      aria-label="Sample dashboard with made-up figures"
+      className="glass m-0 flex flex-col gap-[0.9em] rounded-xl p-[1.1em] text-[length:clamp(8.5px,2.45cqw,14px)] leading-snug"
+    >
+      <div className="flex items-center justify-between gap-[0.8em]">
+        <div className="flex min-w-0 items-center gap-[0.6em]">
+          <span className="truncate font-display text-[0.86em] font-medium tracking-[0.06em] text-fg-muted uppercase">
+            October · all sites
+          </span>
+          <span className="shrink-0 rounded-[4px] border border-line px-[0.4em] py-[0.1em] text-[0.82em] font-medium text-fg-muted">
+            Sample data
+          </span>
+        </div>
+        <span className="inline-flex shrink-0 items-center gap-[0.4em] text-[0.9em]">
+          <StatusDot tone="done" className="size-[0.6em]" />
+          Payroll ready
+        </span>
+      </div>
+      <dl className="m-0 grid grid-cols-2 gap-[0.6em]">
+        {TILES.map((tile) => (
+          <div
+            key={tile.label}
+            className={cn(
+              "flex min-w-0 flex-col gap-[0.15em] rounded-lg p-[0.7em]",
+              tile.emphasis ? "border-[1.5px] border-foreground" : "bg-surface/80",
+            )}
+          >
+            <dt className={cn("text-[0.9em]", !tile.emphasis && "text-fg-muted")}>{tile.label}</dt>
+            <dd className="m-0 font-display text-[1.55em] leading-tight font-bold tabular-nums">
+              {tile.value}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <table className="w-full border-collapse text-[0.95em]">
+        <caption className="sr-only">Margin by site</caption>
+        <thead>
+          <tr className="border-b border-line text-left">
+            <th scope="col" className="py-[0.4em] font-medium text-fg-muted">
+              Site
+            </th>
+            <th scope="col" className="py-[0.4em] text-right font-medium text-fg-muted">
+              Margin
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {SITES.map((site, i) => (
+            <tr key={site.name} className={cn(i < SITES.length - 1 && "border-b border-line")}>
+              <td className="py-[0.45em]">{site.name}</td>
+              <td className="py-[0.45em] text-right font-semibold tabular-nums">{site.margin}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </figure>
   );
 }

@@ -4,8 +4,10 @@ import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { LIRA, LIRA_FOR_ROLE } from "@/components/marketing/lira";
+import { LIRA_DEMOS } from "@/components/marketing/lira-demo";
 import { SECTION_LINKS } from "@/components/marketing/primitives";
 import { ROLES } from "@/components/marketing/roles";
+import { FOOTER_COLUMNS, LEGAL_LINKS } from "@/components/marketing/site-footer";
 import { MARKETING_PATHS, siteUrl, SITE_URL_FALLBACK } from "@/lib/site";
 
 const ROOT = process.cwd();
@@ -49,6 +51,16 @@ const FILES = marketingFiles().map((path) => ({
 }));
 
 describe("marketing copy", () => {
+  it("the footer has three link columns: who it's for, product and legal (slice LP.1)", () => {
+    expect(FOOTER_COLUMNS.map((c) => c.title)).toEqual(["Who it's for", "Product", "Legal"]);
+    expect(FOOTER_COLUMNS[0].links.map((l) => l.href)).toEqual(ROLES.map((r) => r.href));
+    expect(FOOTER_COLUMNS[1].links.map((l) => l.href)).toEqual(["/#lira", "/sign-in", "/sign-up"]);
+    expect(FOOTER_COLUMNS[2].links).toEqual(LEGAL_LINKS);
+    const footer = FILES.find((f) => f.name === "src/components/marketing/site-footer.tsx")!.text;
+    expect(footer).toContain("Metalira Ops is a product of Meta Lira Technology LTD, Lagos.");
+    expect(footer).toContain("<ThemeToggle />");
+  });
+
   it("the footer links exactly the two legal pages", () => {
     const footer = FILES.find((f) => f.name === "src/components/marketing/site-footer.tsx");
     expect(footer?.text).toContain('href: "/legal/worker-privacy"');
@@ -149,7 +161,7 @@ describe("landing sections", () => {
   });
 });
 
-describe("Lira (coming soon)", () => {
+describe("Lira (live, owner 16 Dec 2026, slice LP.1)", () => {
   const strings = (value: unknown): string[] =>
     typeof value === "string"
       ? [value]
@@ -168,14 +180,38 @@ describe("Lira (coming soon)", () => {
     expect(LIRA.safety).toHaveLength(4);
   });
 
-  it("says Coming soon, on the landing section and the role pages", () => {
-    expect(LIRA.status).toBe("Coming soon");
+  it("is presented as live: no Coming soon anywhere on the marketing pages", () => {
+    expect(LIRA.status).toBe("Available now");
+    for (const file of FILES) {
+      expect(file.text, file.name).not.toMatch(/coming soon|ComingSoonChip/i);
+    }
     const landing = FILES.find((f) => f.name === "src/app/(marketing)/page.tsx")!.text;
     expect(landing).toContain('id="lira"');
-    expect(landing).toContain("<ComingSoonChip ");
+    expect(landing).toContain("<LiraShowcase />");
+    expect(landing).toContain("<LiraStaticCards />");
     const rolePage = FILES.find((f) => f.name === "src/components/marketing/role-page.tsx")!.text;
-    expect(rolePage).toContain("<ComingSoonChip ");
+    expect(rolePage).toContain("{LIRA.status}");
     expect(SECTION_LINKS).toContainEqual({ href: "/#lira", label: "Lira" });
+  });
+
+  it("plays the four abilities the owner asked for, with the safety list kept", () => {
+    expect(LIRA_DEMOS.map((d) => d.title)).toEqual([
+      "Today's attendance",
+      "Payroll check",
+      "Invoice draft",
+      "Roster gaps",
+    ]);
+    for (const demo of LIRA_DEMOS) {
+      expect(demo.rows.length).toBeGreaterThan(0);
+      expect(demo.card.rows.length).toBeGreaterThan(0);
+      for (const text of [demo.answer, demo.card.title, demo.card.done]) {
+        expect(text).not.toMatch(/\bsms\b|whatsapp|paystack|flutterwave|monnify/i);
+      }
+    }
+    // The invoice adds up: subtotal plus 7.5% VAT is the total.
+    const invoice = LIRA_DEMOS[2]!.card.rows.map((r) => Number(r.value.replace(/[^\d]/g, "")));
+    expect(invoice[0]! + invoice[1]!).toBe(invoice[2]);
+    expect(invoice[1]).toBe(Math.round(invoice[0]! * 0.075));
   });
 
   it("is on every manager role page and not on the workers page", () => {

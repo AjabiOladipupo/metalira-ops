@@ -4,8 +4,8 @@ import Link from "next/link";
 import { BackLink } from "@/components/back-link";
 import { Illustration } from "@/components/illustration";
 
-import { LIRA_FOR_ROLE } from "./lira";
-import { ComingSoonChip, Container, CtaLink, DotList, Section, SectionHeading } from "./primitives";
+import { LIRA, LIRA_FOR_ROLE } from "./lira";
+import { Container, CtaLink, DotList, Section, SectionHeading, StatusChip } from "./primitives";
 import { roleBySlug, type RoleSlug } from "./roles";
 
 export function roleMetadata(slug: RoleSlug): Metadata {
@@ -69,7 +69,11 @@ export function RolePage({ slug }: { slug: RoleSlug }) {
         />
         <ul className="m-0 grid list-none gap-4 p-0 lg:grid-cols-3">
           {role.blocks.map((block) => (
-            <li key={block.problem} className="flex flex-col gap-4 rounded-lg bg-background p-6">
+            <li
+              key={block.problem}
+              data-tilt
+              className="glass flex flex-col gap-4 rounded-xl p-6"
+            >
               <div className="flex flex-col gap-1.5">
                 <span className="type-label text-fg-muted">Today</span>
                 <p className="m-0 text-[15px] leading-normal text-fg-muted">{block.problem}</p>
@@ -92,9 +96,10 @@ export function RolePage({ slug }: { slug: RoleSlug }) {
           <aside
             aria-labelledby="lira-title"
             data-testid="lira-card"
-            className="flex flex-col gap-3 rounded-lg border border-line p-5 lg:flex-row lg:items-center lg:gap-6 lg:p-6"
+            data-tilt
+            className="glass flex flex-col gap-3 rounded-xl p-5 lg:flex-row lg:items-center lg:gap-6 lg:p-6"
           >
-            <ComingSoonChip className="lg:self-center" />
+            <StatusChip className="lg:self-center">{LIRA.status}</StatusChip>
             <div className="flex flex-1 flex-col gap-1">
               <h3 id="lira-title" className="m-0 text-[17px] font-semibold">
                 Lira, your operations assistant
