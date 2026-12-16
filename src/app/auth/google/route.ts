@@ -2,16 +2,24 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { isGoogleIntent } from "@/lib/auth/google";
 import { SIGN_IN_PATH, SIGN_UP_PATH, safeNextPath } from "@/lib/auth/routes";
-import { createServerSupabase } from "@/lib/supabase/server";
 import { GOOGLE_TEST_COOKIE, googleEnabled, googleStartAllowed } from "@/server/identity/google";
-import { configuredAppOrigin } from "@/server/identity/origin";
+import {
+  GOOGLE_FLOW_COOKIE,
+  googleAuthorizeUrl,
+  googleFlowCookieOptions,
+  googleOAuthClient,
+  googleRedirectUri,
+  newGoogleFlow,
+  sealGoogleFlow,
+} from "@/server/identity/google-oauth";
 
 /**
- * Slice GS.1: starts "Continue with Google" (sign-in, sign-up and the team invite page). Asks
- * Supabase Auth for Google's authorisation URL with PKCE (the code verifier goes into this
- * browser's cookies) and sends the browser there; Google comes back through Supabase to
- * /auth/callback with `next`. Refused while the server-only switch is off, and capped per visitor
- * address. Workers (/m) and the admin portal never link here.
+ * Slice GS.1, own Google step since GS.2: starts "Continue with Google" (sign-in, sign-up and the
+ * team invite page). Makes a fresh state, raw nonce and PKCE verifier, keeps them in one sealed,
+ * httpOnly, path-scoped cookie for 10 minutes, and sends the browser straight to Google's own
+ * sign-in page, which comes back to /auth/google/callback on this domain (so Google names our
+ * domain, not the Supabase project). Refused while the server-only switch or the OAuth client is
+ * missing, and capped per visitor address. Workers (/m) and the admin portal never link here.
  */
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
@@ -22,27 +30,22 @@ export async function GET(request: NextRequest) {
 
   if (!googleEnabled(request.cookies.get(GOOGLE_TEST_COOKIE)?.value) || !isGoogleIntent(intent))
     return refuse("google_off");
+  const client = googleOAuthClient();
+  const redirectUri = googleRedirectUri(request.nextUrl.origin);
+  if (!client || !redirectUri) return refuse("google_off");
   if (!(await googleStartAllowed(request.headers))) return refuse("google_busy");
 
-  const next = safeNextPath(params.get("next"));
-  let url: string | null = null;
+  let sealed: string;
+  let location: string;
   try {
-    const supabase = await createServerSupabase();
-    const { data, error } = await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: {
-        // Back to this same site, so the PKCE cookie set here is there to read. Supabase Auth only
-        // redirects to its allow list (else its Site URL), so a forged Host can't send it away.
-        redirectTo: `${configuredAppOrigin() ?? request.nextUrl.origin}/auth/callback?next=${encodeURIComponent(next)}`,
-        // Supabase asks Google for openid, email and profile only; nothing more is requested.
-        queryParams: { prompt: "select_account" },
-        skipBrowserRedirect: true,
-      },
-    });
-    if (!error) url = data.url;
+    const flow = newGoogleFlow(safeNextPath(params.get("next")), intent);
+    sealed = sealGoogleFlow(flow);
+    location = googleAuthorizeUrl(flow, client.clientId, redirectUri);
   } catch {
-    url = null;
+    return refuse("google_failed");
   }
-  if (!url) return refuse("google_failed");
-  return NextResponse.redirect(url, 303);
+  const response = NextResponse.redirect(location, 303);
+  response.cookies.set(GOOGLE_FLOW_COOKIE, sealed, googleFlowCookieOptions(redirectUri));
+  response.headers.set("cache-control", "no-store");
+  return response;
 }

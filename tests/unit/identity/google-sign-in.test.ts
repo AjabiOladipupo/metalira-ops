@@ -74,9 +74,27 @@ describe("the switch", () => {
     expect(googleEnabled("on", { GOOGLE_SIGN_IN_TEST: "1" } as unknown as NodeJS.ProcessEnv)).toBe(
       false,
     );
+    // Slice GS.2: the switch also needs the server-only OAuth client, else Google stays hidden.
+    const client = {
+      GOOGLE_OAUTH_CLIENT_ID: "123-abc.apps.googleusercontent.com",
+      GOOGLE_OAUTH_CLIENT_SECRET: "test-secret",
+    };
+    expect(
+      googleEnabled(null, {
+        GOOGLE_SIGN_IN_ENABLED: "true",
+        ...client,
+      } as unknown as NodeJS.ProcessEnv),
+    ).toBe(true);
     expect(
       googleEnabled(null, { GOOGLE_SIGN_IN_ENABLED: "true" } as unknown as NodeJS.ProcessEnv),
-    ).toBe(true);
+    ).toBe(false);
+    expect(
+      googleEnabled(null, {
+        GOOGLE_SIGN_IN_ENABLED: "true",
+        GOOGLE_OAUTH_CLIENT_ID: client.GOOGLE_OAUTH_CLIENT_ID,
+      } as unknown as NodeJS.ProcessEnv),
+    ).toBe(false);
+    expect(googleEnabled(null, client as unknown as NodeJS.ProcessEnv)).toBe(false);
     expect(googleEnabled(null, {} as unknown as NodeJS.ProcessEnv)).toBe(false);
   });
 });
@@ -268,7 +286,7 @@ interface FakeUser {
 }
 
 function fakeClient(user: FakeUser, roles: string[] = ["owner"]) {
-  const calls = { signOut: 0, unlink: 0, updateUser: [] as unknown[], oauth: [] as unknown[] };
+  const calls = { signOut: 0, unlink: 0, updateUser: [] as unknown[] };
   const builder = {
     select: () => builder,
     eq: () => Promise.resolve({ data: roles.map((role) => ({ role })), error: null }),
@@ -290,13 +308,6 @@ function fakeClient(user: FakeUser, roles: string[] = ["owner"]) {
       updateUser: async (attrs: unknown) => {
         calls.updateUser.push(attrs);
         return { data: {}, error: null };
-      },
-      signInWithOAuth: async (input: unknown) => {
-        calls.oauth.push(input);
-        return {
-          data: { url: "http://127.0.0.1:55321/auth/v1/authorize?provider=google" },
-          error: null,
-        };
       },
     },
   };
@@ -392,64 +403,7 @@ describe("the password steps for a Google-only login", () => {
   });
 });
 
-describe("the start route", () => {
-  async function get(url: string, env: Record<string, string | undefined>) {
-    const saved = { ...process.env };
-    Object.assign(process.env, env);
-    try {
-      const { GET } = await import("@/app/auth/google/route");
-      const { NextRequest } = await import("next/server");
-      return await GET(new NextRequest(url, { headers: { "x-real-ip": "203.0.113.9" } }));
-    } finally {
-      process.env = saved;
-    }
-  }
-
-  it("refuses while the switch is off", async () => {
-    mocks.client = fakeClient(OWNER);
-    const response = await get("http://localhost:3000/auth/google?intent=sign-in", {
-      GOOGLE_SIGN_IN_ENABLED: undefined,
-    });
-    expect(response.status).toBe(303);
-    expect(response.headers.get("location")).toBe("http://localhost:3000/sign-in?error=google_off");
-  });
-
-  it("refuses an unknown intent and a busy address", async () => {
-    mocks.client = fakeClient(OWNER);
-    let response = await get("http://localhost:3000/auth/google?intent=admin", {
-      GOOGLE_SIGN_IN_ENABLED: "true",
-    });
-    expect(response.headers.get("location")).toContain("error=google_off");
-    mocks.allowed = false;
-    response = await get("http://localhost:3000/auth/google?intent=sign-up", {
-      GOOGLE_SIGN_IN_ENABLED: "true",
-    });
-    expect(response.headers.get("location")).toBe(
-      "http://localhost:3000/sign-up?error=google_busy",
-    );
-  });
-
-  it("sends the browser to Supabase's Google URL, back to /auth/callback with a safe next", async () => {
-    const client = fakeClient(OWNER);
-    mocks.client = client;
-    const response = await get(
-      `http://localhost:3000/auth/google?intent=join&next=${encodeURIComponent("//evil.example")}`,
-      { GOOGLE_SIGN_IN_ENABLED: "true", NEXT_PUBLIC_APP_URL: "" },
-    );
-    expect(response.status).toBe(303);
-    expect(response.headers.get("location")).toContain("/auth/v1/authorize?provider=google");
-    expect(client.calls.oauth).toEqual([
-      {
-        provider: "google",
-        options: {
-          redirectTo: "http://localhost:3000/auth/callback?next=%2Fapp",
-          queryParams: { prompt: "select_account" },
-          skipBrowserRedirect: true,
-        },
-      },
-    ]);
-  });
-});
+// The start route and the callback (slice GS.2): tests/unit/identity/google-own-step.test.ts.
 
 describe("owners hear about a first Google link (review M1)", () => {
   it("counts only Google identities made in the last 15 minutes, and makes a stable ref", async () => {

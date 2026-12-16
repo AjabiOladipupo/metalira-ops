@@ -113,6 +113,8 @@ export const GOOGLE_ERRORS = {
   google_busy: "Too many tries. Wait a few minutes and try again.",
   google_failed:
     "Google sign-in didn't finish. Try again, or sign in with your password or an email link.",
+  google_cancelled:
+    "Google sign-in was cancelled. Try again, or sign in with your password or an email link.",
 } as const;
 export type GoogleError = keyof typeof GOOGLE_ERRORS;
 

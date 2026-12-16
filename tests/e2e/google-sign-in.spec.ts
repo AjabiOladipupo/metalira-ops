@@ -1,7 +1,8 @@
 /**
  * Slice GS.1, Sign in with Google (docs/GOOGLE_SIGN_IN.md). Google is never called: the specs check
  * the button and its link target only.
- * - Switch off (the default build): no "Continue with Google" anywhere, and the start route refuses.
+ * - Switch off (the default build): no "Continue with Google" anywhere, and the start route refuses;
+ *   the callback (slice GS.2, our own Google step) refuses a return without its flow cookie.
  * - Switch on (the test cookie, CI only, as the maintenance page's spec): the button on sign-in,
  *   sign-up and the team invite page, never on the worker app's or the admin portal's sign-in;
  *   Settings > Your account lists the ways in.
@@ -33,6 +34,12 @@ test.describe("switch off", () => {
     await expect(page).toHaveURL(/\/sign-in\?error=google_off$/);
     await expect(page.getByText("Sign in with Google isn't available.")).toBeVisible();
   });
+
+  test("the callback refuses a return with no flow cookie (slice GS.2)", async ({ page }) => {
+    await page.goto(`/auth/google/callback?state=${"A".repeat(43)}&code=not-a-code`);
+    await expect(page).toHaveURL(/\/sign-in\?error=google_failed$/);
+    await expect(page.getByText("Google sign-in didn't finish.")).toBeVisible();
+  });
 });
 
 test.describe("switch on", () => {
@@ -43,6 +50,14 @@ test.describe("switch on", () => {
     await context.addCookies([
       { name: GOOGLE_COOKIE, value: "on", domain: new URL(baseURL!).hostname, path: "/" },
     ]);
+  });
+
+  test("the start route still refuses without the server-only OAuth client (slice GS.2)", async ({
+    page,
+  }) => {
+    // The test build has no GOOGLE_OAUTH_CLIENT_* values, so Google is never called.
+    await page.goto("/auth/google?intent=sign-in");
+    await expect(page).toHaveURL(/\/sign-in\?error=google_off$/);
   });
 
   test("sign-in, sign-up and a team invite offer Google; the worker app and admin portal don't", async ({

@@ -49,7 +49,7 @@ the owner on 16 Dec 2026 ("Build and merge"; merge once CI is green and the secu
   cookie on CI only (`GOOGLE_SIGN_IN_TEST`, as the maintenance page's spec).
 - "Continue with Google" (Google's "G" mark drawn inline, a neutral button) on `/sign-in` (keeps `?next=`),
   `/sign-up` and the team invite page `/join/<token>` when signed out. Never on `/m` or `/admin`.
-- `/auth/google` starts the flow: Supabase's `signInWithOAuth` with PKCE (the code verifier in this
+- `/auth/google` starts the flow (replaced in GS.2 by our own Google step, below): Supabase's `signInWithOAuth` with PKCE (the code verifier in this
   browser's cookies), back to `/auth/callback?next=…` on the same site. Capped at 20 starts an hour per
   visitor address (the email links' counter, its own hashed key).
 - `/auth/callback` (shared with email links; a convenience only: the database is the boundary, and a
@@ -285,3 +285,101 @@ CI fix (16 Dec 2026): every security-definer function the migration makes lives 
 security-invoker wrapper of the same signature (`reenable_google_sign_in`, `my_google_sign_in_block`, and
 the coordinator's move of the two outbox functions), as `tests/rls/isolation.test.ts` requires; the audit
 test orders rows by time. Full RLS suite locally: 162 files, 5,064 tests passed.
+
+## GS.2 own Google step (owner, 16 Dec 2026: "Go with our own Google step, build and merge")
+
+**Why.** GS.1 sent people through Supabase's hosted Google page, so Google's consent screen said "to
+continue to `<project-ref>.supabase.co`". The owner wants it to name **ops.metaliratech.com** (and, after
+Google's brand verification, which needs every authorised domain to be Metalira's own, "Metalira Ops").
+
+**What changed (no migration).**
+
+- `/auth/google` (same URL, same `intent`, `next` and invite handling, same 20-an-hour cap per address)
+  now goes straight to Google (`accounts.google.com/o/oauth2/v2/auth`): authorisation code flow, scope
+  `openid email profile`, `prompt=select_account`, a fresh random `state`, PKCE with S256, and a nonce.
+  The state, the raw nonce, the PKCE verifier, `next` and the intent are kept in one cookie,
+  `ml_google_flow`: sealed with AES-256-GCM under a server-only subkey of the personal data key
+  (`google-oauth-flow`), httpOnly, SameSite=Lax, Secure on https, path `/auth/google`, 10 minutes.
+  The redirect URI is `NEXT_PUBLIC_APP_URL` + `/auth/google/callback`; only off Vercel (local runs and
+  CI) may it fall back to the request's own origin, so a forged Host header never picks it.
+- `/auth/google/callback` (new, on our domain): opens the cookie (refused if missing, altered or older
+  than 10 minutes), compares `state` in constant time, clears the cookie whatever happens, answers
+  Google's `error` plainly ("Google sign-in was cancelled" for `access_denied`), swaps the code for
+  tokens at `oauth2.googleapis.com/token` on the server (client secret and PKCE verifier, 10-second
+  timeout), then calls Supabase's `signInWithIdToken({ provider: "google", token, nonce, access_token })`
+  with the cookie-writing server client, so the session lands in our cookies. Then exactly GS.1's landing
+  runs (`finishGoogleSignIn`: worker refusal, every Google identity verified and on the login's own
+  address, invite address match, no-access, `/create-company`, photo link cleared, owners' first-link
+  email) and the browser goes to `next` through `safeNextPath`. A session that somehow isn't a Google one
+  is signed out. No code, token, nonce, state or address is logged (failures log an HTTP status or an
+  error name only).
+- **The nonce.** Google gets the SHA-256 of the raw nonce in lower-case hex; Supabase gets the raw nonce.
+  Supabase Auth (GoTrue's `id_token` grant, `internal/api/token_oidc.go`) hashes the raw nonce it is
+  given the same way and refuses the token unless it equals the token's `nonce` ("Nonces mismatch"); it
+  also checks Google's signature and issuer and that the token's audience is one of the Google provider's
+  client IDs. So a token minted for another site, or replayed without its raw nonce, is refused.
+- **The session's `amr` is unchanged.** GoTrue's `id_token` grant issues the session with
+  `models.OAuth`, the same `oauth` amr method as GS.1's hosted flow, so every GS.1 database rule applies
+  as it is: trusted only through `private.google_session_trusted()`, the per-login Google block, never
+  `fresh_password_sign_in`, never `platform_admin_role`. No migration was needed.
+- **Credentials.** Server-only `GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_OAUTH_CLIENT_SECRET` (never
+  `NEXT_PUBLIC_`), read only in `src/server/identity/google-oauth.ts` (pinned by
+  `tests/unit/google-oauth-boundary.test.ts`). They are the same values the Supabase Google provider
+  holds. The button shows only when `GOOGLE_SIGN_IN_ENABLED` is `true` **and** both are set, so a deploy
+  before they are added hides Google (it pauses) rather than breaking it.
+- `signInWithOAuth` is no longer called anywhere in the app (pinned by the boundary test). The
+  Supabase Google provider stays on: `signInWithIdToken` needs it. **Supabase's own `/authorize`
+  endpoint still works** for anyone who calls it directly, and `/auth/callback` still applies GS.1's
+  landing to such a return; as before, the database rules are the boundary, not the app's routes.
+- **Turning Google off** is unchanged: the Supabase provider toggle stops every Google sign-in (ours and
+  Supabase's own endpoint); removing the Vercel variables only hides the button and stops our routes.
+- Vercel previews: Google sign-in works only on the domain registered with Google
+  (`https://ops.metaliratech.com/auth/google/callback`), so it doesn't work on preview URLs.
+- CSP: the start is a link and the redirects are navigations, so `form-action 'self'` and the rest of the
+  report-only policy need no change.
+
+**Tests.** `tests/unit/identity/google-own-step.test.ts` (start: switch and client checks, Vercel without
+an app URL, the configured redirect URI, Google's URL with state, S256 challenge and hashed nonce, the
+sealed cookie's attributes and contents, fresh values each time; the sealed flow: altered, foreign-key,
+expired and far-future cookies; callback: no cookie, state mismatch, expired cookie, Google's errors, the
+switch off, token exchange failures (HTTP error, no ID token, timeout, bad JSON), success calling
+`signInWithIdToken` with the raw nonce and landing on `next`, Supabase refusing the token, a non-Google
+session signed out; nothing secret logged), `tests/unit/google-oauth-boundary.test.ts`, and two e2e checks
+in `tests/e2e/google-sign-in.spec.ts` (the callback refuses without its cookie; the start refuses without
+the OAuth client even with the test cookie). Google and Supabase production are never called.
+
+### Owner steps for GS.2 (all free)
+
+1. **Google Cloud > Google Auth Platform > Clients > the "Metalira Ops" web client:** add the Authorised
+   redirect URI `https://ops.metaliratech.com/auth/google/callback`. Keep the Supabase one
+   (`https://<project-ref>.supabase.co/auth/v1/callback`) until you have checked a Google sign-in works
+   after step 4, then remove it.
+2. **Google Auth Platform > Branding:** after the switch-over is checked, remove `<project-ref>.supabase.co`
+   from the authorised domains (keep `metaliratech.com`).
+3. **Supabase > Authentication > Sign In / Providers > Google:** keep it **on**. Make sure the web client's
+   Client ID is in the "Client IDs" field (it already is from GS.1; Supabase accepts ID tokens only for
+   the client IDs listed there). Keep **"Skip nonce check" OFF**.
+4. **Vercel:** add `GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_OAUTH_CLIENT_SECRET` (Production; the same values
+   as in Supabase; not `NEXT_PUBLIC_`), then redeploy. Until both are set, "Continue with Google" stays
+   hidden.
+5. **Optional, for "Metalira Ops" on Google's screen:** verify `metaliratech.com` in Google Search Console,
+   then submit the branding (app name and logo) for verification in Google Auth Platform > Branding.
+
+### Claude defaults under the owner's delegation, 16 Dec 2026 (GS.2)
+
+1. The flow cookie is sealed with a subkey of the personal data key (as the report and export links)
+   rather than a new secret, so there is nothing new to set.
+2. 10 minutes for a flow; a second start in the same browser replaces the first (the older tab then
+   fails with "Google sign-in didn't finish").
+3. Google's `access_denied` gets its own plain message ("Google sign-in was cancelled"); every other
+   failure says "Google sign-in didn't finish".
+4. Google's access token is passed to Supabase with the ID token (so Supabase checks its `at_hash`); it
+   is never stored or logged by the app.
+5. No migration: the `id_token` grant records `oauth`, as GS.1's flow did.
+6. `/auth/callback` keeps handling a Google return from Supabase's own endpoint (nothing in the app
+   starts one), so a sign-in started that way still gets GS.1's landing rules.
+
+Checked locally (16 Dec 2026): typecheck, lint and prettier on the diff; the whole unit suite (331 files,
+6,117 tests); `supabase db reset`; the full RLS suite including isolation (162 files, 5,064 tests); e2e on a
+production (webpack) build: google-sign-in and auth at 390 and 1440 (28). No live Google sign-in was tried
+(no Google client in the test build). The coordinator runs the independent security review.
