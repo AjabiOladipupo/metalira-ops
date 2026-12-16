@@ -572,7 +572,9 @@ create trigger auth_identities_google_link_notice
   when (new.provider = 'google')
   execute function private.google_identity_link_notice();
 
-create function public.google_link_notices_due(p_limit integer)
+-- The daily job's reads of the outbox: security-definer bodies in private (isolation test rule),
+-- reached by the secret key through invoker wrappers in public.
+create function private.google_link_notices_due(p_limit integer)
 returns table (identity_id uuid, user_id uuid)
 language sql
 stable
@@ -586,7 +588,7 @@ as $$
   limit least(greatest(coalesce(p_limit, 50), 1), 200)
 $$;
 
-create function public.google_link_notice_done(p_identity_id uuid)
+create function private.google_link_notice_done(p_identity_id uuid)
 returns void
 language sql
 volatile
@@ -596,6 +598,21 @@ as $$
   update private.google_link_notices n set done_at = now()
   where n.identity_id = p_identity_id and n.done_at is null
 $$;
+
+revoke all on function private.google_link_notices_due(integer) from public, anon, authenticated;
+revoke all on function private.google_link_notice_done(uuid) from public, anon, authenticated;
+grant execute on function private.google_link_notices_due(integer) to service_role;
+grant execute on function private.google_link_notice_done(uuid) to service_role;
+
+create function public.google_link_notices_due(p_limit integer)
+returns table (identity_id uuid, user_id uuid)
+language sql stable security invoker set search_path = ''
+as $$ select * from private.google_link_notices_due(p_limit) $$;
+
+create function public.google_link_notice_done(p_identity_id uuid)
+returns void
+language sql volatile security invoker set search_path = ''
+as $$ select private.google_link_notice_done(p_identity_id) $$;
 
 revoke all on function public.google_link_notices_due(integer) from public, anon, authenticated;
 revoke all on function public.google_link_notice_done(uuid) from public, anon, authenticated;
