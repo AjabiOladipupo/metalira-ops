@@ -49,7 +49,7 @@ the owner on 16 Dec 2026 ("Build and merge"; merge once CI is green and the secu
   cookie on CI only (`GOOGLE_SIGN_IN_TEST`, as the maintenance page's spec).
 - "Continue with Google" (Google's "G" mark drawn inline, a neutral button) on `/sign-in` (keeps `?next=`),
   `/sign-up` and the team invite page `/join/<token>` when signed out. Never on `/m` or `/admin`.
-- `/auth/google` starts the flow: Supabase's `signInWithOAuth` with PKCE (the code verifier in this
+- `/auth/google` starts the flow (replaced in GS.2 by our own Google step, below): Supabase's `signInWithOAuth` with PKCE (the code verifier in this
   browser's cookies), back to `/auth/callback?next=…` on the same site. Capped at 20 starts an hour per
   visitor address (the email links' counter, its own hashed key).
 - `/auth/callback` (shared with email links; a convenience only: the database is the boundary, and a
@@ -379,4 +379,7 @@ the OAuth client even with the test cookie). Google and Supabase production are 
 6. `/auth/callback` keeps handling a Google return from Supabase's own endpoint (nothing in the app
    starts one), so a sign-in started that way still gets GS.1's landing rules.
 
-Checked locally (16 Dec 2026): see the slice's pull request.
+Checked locally (16 Dec 2026): typecheck, lint and prettier on the diff; the whole unit suite (331 files,
+6,117 tests); `supabase db reset`; the full RLS suite including isolation (162 files, 5,064 tests); e2e on a
+production (webpack) build: google-sign-in and auth at 390 and 1440 (28). No live Google sign-in was tried
+(no Google client in the test build). The coordinator runs the independent security review.

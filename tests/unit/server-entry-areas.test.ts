@@ -27,6 +27,7 @@ const AREA_FREE: Record<string, string> = {
   "src/server/identity/password-actions.ts sendSetPasswordLinkAction": "auth",
   // Slice GS.1: Sign in with Google, and the person's own sign-in methods (their own login only).
   "src/app/auth/google/route.ts GET": "auth",
+  "src/app/auth/google/callback/route.ts GET": "auth",
   "src/server/identity/google-actions.ts createCompanyWithGoogleAction": "auth",
   "src/server/identity/google-actions.ts unlinkGoogleAction": "auth",
   "src/server/identity/google-actions.ts sendPasswordSetupLinkAction": "auth",
