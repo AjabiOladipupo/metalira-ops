@@ -537,6 +537,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"company_document_styles": {
+                  Row: {
+                    "accent_colour": string,"id": string,"main_colour": string,"organisation_id": string,"set_at": string,"set_by": string,"soft_colour": string,"style": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "accent_colour": string,"id"?: string,"main_colour": string,"organisation_id": string,"set_at"?: string,"set_by": string,"soft_colour": string,"style": string
+                  }
+                  Update: {
+                    "accent_colour"?: string,"id"?: string,"main_colour"?: string,"organisation_id"?: string,"set_at"?: string,"set_by"?: string,"soft_colour"?: string,"style"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "company_document_styles_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"company_subscriptions": {
                   Row: {
                     "annual_end": string | null,"annual_start": string | null,"billing_anchor": string | null,"chosen_at": string | null,"chosen_by": string | null,"chosen_committed_workers": number | null,"chosen_cycle": string | null,"chosen_plan_code": string | null,"committed_workers": number | null,"created_at": string,"cycle": string,"discount_bps": number,"discount_reason": string | null,"id": string,"organisation_id": string,"period_end": string | null,"period_start": string | null,"plan_code": string,"status": string,"status_since": string,"trial_ends_on": string,"trial_extended_at": string | null,"trial_extended_by": string | null,"trial_started_on": string,"updated_at": string
@@ -7922,6 +7942,9 @@ isOneToOne: false
                            },
 "set_company_business_type":
 { Args: { "p_business_type": string,"p_organisation_id": string }; Returns: Json
+                           },
+"set_company_document_style":
+{ Args: { "p_accent": string,"p_main": string,"p_organisation_id": string,"p_soft": string,"p_style": string }; Returns: Json
                            },
 "set_company_lira":
 { Args: { "p_enabled": boolean,"p_organisation_id": string }; Returns: Json
