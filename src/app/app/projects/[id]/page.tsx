@@ -30,7 +30,7 @@ import {
 import { cn } from "@/lib/utils";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getPageSession } from "@/server/identity/session";
-import { liraReadyForPage } from "@/server/lira/available";
+import { liraReadyForPage } from "../../_shell/lira-ready";
 import { loadItems, loadStores } from "@/server/materials/stock";
 import {
   loadProject,

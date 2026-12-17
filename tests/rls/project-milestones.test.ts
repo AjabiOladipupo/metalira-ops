@@ -46,6 +46,7 @@ import {
   adminClient,
   type Client,
   createTenantUser,
+  useAdvancedProjectTools,
   createTestUser,
   insertMembership,
   loadLocalEnv,
@@ -185,6 +186,9 @@ beforeAll(async () => {
   db = await pgClient();
   owner = await createTenantUser("ms-owner", "Milestone Org");
   other = await createTenantUser("ms-other", "Milestone Other Org");
+  // Slice PJ.S: these tests use Advanced project tools.
+  await useAdvancedProjectTools(owner.orgId);
+  await useAdvancedProjectTools(other.orgId);
   ops = await createTestUser("ms-ops");
   ops2 = await createTestUser("ms-ops2");
   finance = await createTestUser("ms-fin");

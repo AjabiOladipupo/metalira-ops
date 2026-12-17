@@ -2730,6 +2730,8 @@ const SHOWN: Record<
       project_phases: [],
       project_kpis: [],
       project_scope_versions: [],
+      // Slice PJ.S: this card holds every kind, so the company uses Advanced project tools.
+      organisations: [{ id: ORG, project_tools: "advanced" }],
     },
     texts: {
       project: "Lekki Fit-out",

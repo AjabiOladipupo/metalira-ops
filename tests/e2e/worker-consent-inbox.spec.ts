@@ -104,7 +104,10 @@ test("a worker agrees to location, withdraws it from Me, and reads an inbox mess
   // Back on Me later, the worker withdraws.
   await w.goto("/m/me");
   await w.getByTestId("me-consent-link").click();
-  await w.getByTestId("consent-location").getByRole("button", { name: "Withdraw my reading" }).click();
+  await w
+    .getByTestId("consent-location")
+    .getByRole("button", { name: "Withdraw my reading" })
+    .click();
   await expect(w.getByTestId("consent-location")).toHaveAttribute("data-agreed", "no", {
     timeout: 15_000,
   });

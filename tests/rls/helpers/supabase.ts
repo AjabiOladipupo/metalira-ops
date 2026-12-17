@@ -270,3 +270,16 @@ export async function insertMembershipAsOwner(
     await db.end();
   }
 }
+
+/**
+ * Slice PJ.S: a new company starts on Simple project tools. Tests of the Advanced tools (targets,
+ * risks, the work statement, budgets, stage checks, dependencies, checklists) switch their
+ * company to Advanced first, as an owner would in Settings.
+ */
+export async function useAdvancedProjectTools(orgId: string): Promise<void> {
+  const { error } = await adminClient()
+    .from("organisations")
+    .update({ project_tools: "advanced" })
+    .eq("id", orgId);
+  if (error) throw new Error(`Could not switch project tools: ${error.message}`);
+}

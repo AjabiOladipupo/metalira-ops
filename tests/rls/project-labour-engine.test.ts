@@ -44,6 +44,7 @@ import { giveRuleSetV1 } from "./helpers/payroll";
 import {
   adminClient,
   createTenantUser,
+  useAdvancedProjectTools,
   createTestUser,
   insertMembership,
   loadLocalEnv,
@@ -378,6 +379,8 @@ beforeAll(async () => {
   admin = adminClient();
   db = await pgClient();
   owner = await createTenantUser("ple-owner", "Project Labour Engine Org");
+  // Slice PJ.S: these tests use Advanced project tools.
+  await useAdvancedProjectTools(owner.orgId);
   await giveRuleSetV1(admin, owner.orgId);
   hr = await createTestUser("ple-hr", "Oluwaseun Adeyemi");
   finance = await createTestUser("ple-fin", "Adaeze Okafor");

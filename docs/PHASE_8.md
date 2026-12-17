@@ -1181,6 +1181,103 @@ checked out). Fixed in the same migration (not merged, not in production):
 phase-8-followups, phase-8-signoff-fixes, margins, labour-cost, isolation and data-export (8 files, 2,290 tests) pass
 locally.
 
+## What PJ.S built (simple projects)
+
+Owner, 17 Dec 2026: "Simplify the Projects module, build and merge". Asked what felt too complex (the number of
+sections on a project page, the wording, the setup steps or the approvals) the owner said "YES to all" and "The UI/UX
+should be easy to use." The same day the owner added: "also make the UI/UX kind of like the clickup own, but maintain
+our design system and colours" (recorded as an owner decision: ClickUp's interaction patterns, never its look,
+colours, icons, logo or names). Merge approval given with the request. Migration
+`20261217120000_simple_projects.sql`; no existing function restated, no new table.
+
+**Owner decision (17 Dec 2026), the ClickUp-like way of working, in our design system:**
+- Tasks are a List grouped by status (To do, In progress, Done) with collapsible group headers and counts, and an
+  inline "+ Add task" row at the foot of each group (type a title, Enter saves, Esc cancels, the field keeps focus
+  for the next). Each row changes in place: status (a word and its dot, never colour alone), who it's for (a
+  worker's avatar or a manager's initials, click to choose) and the due date (overdue said in words with the signal
+  dot); the row's open button shows on hover or focus. A Board of the same three columns: drag a card to change its
+  status, or use its status menu (the keyboard way). List | Board is in the page header, in Simple and Advanced;
+  Timeline stays Advanced.
+- A click on a task opens it in a side panel (a drawer on a computer, a bottom sheet on a phone): title, status, who,
+  due date, description and, on Advanced only, priority, stage, checklist and "Waits for". The address keeps the
+  task (`?task=<id>`) so it can be shared; Back or Esc closes it. "Open as a page" keeps the full task page.
+- Projects list: one table-like list (name and client, progress "7 of 12 done" with a thin bar, next due date, the
+  manager's initials, status), quick filter chips All, Active, Mine, Overdue, one "New project" button.
+- Keyboard: Enter adds, Esc closes, Up and Down move between task rows; every control is a 44px target with the
+  signal focus ring. Monochrome plus signal purple for links, focus, selection and the active chip only; 12px radius;
+  LP.2 soft shadows on the list, board and panel.
+- Status, who and date change at once on screen and roll back with a quiet "Not saved: …" line when the server
+  refuses. Every write still goes through the screens' own `mutate()` specs (Zod, roles, area, audit).
+
+**What changed.**
+1. **A company setting, Project tools: Simple (default) or Advanced**, in Settings, Company. Owners and super admins
+   change it (`set_project_tools`, the Settings area, audited `company.project_tools_changed`, never Lira MLJS0;
+   others 42501). Simple hides targets (8.3's KPIs) and their readings, risks and problems, the work statement and
+   changes to it (8.2), budget lines and their approval (8.4, 8.8), the two-person stage check with its client link
+   (8.5), task dependencies and checklists, the Timeline and the sector templates. Advanced shows all of it as before.
+   Nothing is deleted when it changes, and switching back shows it all again. The migration puts every company that
+   already has a row in any of those tables on Advanced; every other company, and every new one, starts on Simple.
+2. **Hidden in the database too.** While Simple, a signed-in member's write to any Advanced table is refused (MLJS1,
+   "This is part of Advanced project tools. An owner or a super admin can turn them on in Settings, Company.") by a
+   BEFORE INSERT OR UPDATE trigger on each table, whatever the path (screens, Lira's cards, the Data API). Reads are
+   unchanged: whoever could read those records still can. A client's acceptance by link is refused too.
+3. **A Simple project page is one screen in three parts**: the header (name, client or Internal, dates, manager,
+   status, List | Board, "Ask Lira to set it up" where Lira is on, and one Edit action that opens a side panel with
+   the details, the people on it and the shifts it counts), Tasks (filter All, Mine, Overdue) and, for a client
+   project, Stages and billing (each stage with its amount, done or not, "Mark done and bill", "Add a stage"). The
+   cost so far is one line from 8.4's actuals for the roles that see them; parts a role doesn't see are named as not
+   shown. Advanced keeps the same header and tasks, then the stages list and templates, the stage checks, the work,
+   targets, risks and problems, the budget, shifts, costs and materials.
+4. **New project in one short step** (`/app/projects/new`): name, a client or our own company, optional start and end
+   dates. The manager is the person adding it; a new project starts Active; under "More options": kind, contract
+   (the client's only live contract is picked, also on the server when none is chosen), site or office, manager.
+5. **"Mark done and bill" (Simple only, MLJS2)**: one person, the project's manager, an owner, a super admin or an
+   operations manager (MLJS4 for anyone else who runs projects; 42501 for Finance and other companies), marks a stage
+   done. `mark_project_stage_done` records 8.5's review and its approval (route `manager`) in one step, under a
+   transaction-local marker only it sets, and sets the stage done. The stage's amount then waits on Unbilled through
+   8.5's own `billable_milestone_items`, the `invoice_line_sources_phase_review_once` index (billed once), the same
+   line kind, VAT and WHT, and 8.7's "Don't bill again". A stage done already, or with an Advanced check waiting, is
+   refused (MLJS3); a cancelled project MLMS2; an amount set under another contract MLMSF. Never through Lira.
+   Audited `project_stage.marked_done`. The invoice is still drafted and posted as usual: that is the money control.
+   Advanced keeps 8.5's two people (MLMS9). CLAUDE.md rule 10 (payroll release, bank details) is untouched.
+6. **Lira**: the plan card on a Simple company holds stages and tasks only and says so plainly if asked for targets,
+   risks or the work statement; its reads are unchanged. Stage amounts are still entered by a person.
+7. **Wording** on every project screen: Phase → Stage, Milestone → Stage amount, Phase review / sign-off → Stage
+   check, Scope → The work, Scope change request → Change to the work, KPI → Target, Amber threshold → Warn at,
+   Issue → Problem, Mitigation → What is being done, Owner (of a risk) → Looked after by, Target date → End date,
+   Deadline → Due date, Work tagging → Shifts on this project. Database refusal texts and the invoice line's
+   "Milestone: <stage>, <project>" are unchanged (no function restated). Worker app tasks: behaviour unchanged,
+   "No deadline" → "No due date". My tasks: shorter description and empty state.
+
+**Refusals:** MLJS0 through Lira; MLJS1 an Advanced tool while Simple; MLJS2 "Mark done" on Advanced; MLJS3 done
+already or a check waiting; MLJS4 not the project's manager, an owner, a super admin or an operations manager. The
+family is MLJS because SQLSTATE codes are five characters ("MLPJS" alone would leave no room for a number).
+
+**Claude defaults under the owner's delegation, 17 Dec 2026:**
+1. Simple by default for new companies; Advanced for any company with an Advanced row (backfill).
+2. Owners and super admins switch it (Settings area); admins see the setting without the switch.
+3. Simple hides: targets and readings, risks and problems, the work statement and its changes, budgets and their
+   approval, stage checks and client links, dependencies, checklists, Timeline, templates. Members, tagging shifts,
+   costs and materials move into Edit (members, shifts) or Advanced (costs and materials lists).
+4. The database refuses Advanced writes by signed-in members while Simple; writes with no user (migrations, the
+   secret key's test set-up) pass, as the area guards do; a client's link acceptance is refused.
+5. Reads of existing Advanced records stay allowed in Simple (nothing breaks, nothing is lost).
+6. A stage check left waiting from Advanced blocks "Mark done" with a plain message to switch to Advanced to decide it.
+7. "Mark done" without an amount marks the stage done and bills nothing.
+8. New projects start Active; the creator is the manager; the client's only live contract is picked.
+9. Ask Lira opens the panel with the question typed in; nothing is sent until the person presses Ask.
+10. Task panel and quick edits reuse `save_project_task` and `set_project_task_status` (the version check MLPTC
+    still applies; a quick edit returns the new version).
+11. Workers' avatars are drawn only for workers already on a task; others show initials.
+12. Board columns: To do (to do), In progress (in progress and blocked), Done (done and cancelled); a card dropped on
+    a column takes that column's first status.
+
+**Tests:** `tests/unit/projects/simple.test.ts` (mode, filters, groups, progress, stages, contract pick, cost line,
+words), `tests/rls/simple-projects.test.ts` (setting who and when, backfill, Advanced writes refused and reads kept,
+link acceptance refused, mark done roles and once only, the same invoice line as the two-person path, Advanced
+unchanged), `tests/e2e/simple-projects.spec.ts`, and the Advanced specs and RLS files switch their company to
+Advanced first (`useAdvancedProjectTools`).
+
 ## Not in Phase 8
 
 The special-project overtime multiplier in `docs/DATA_MODEL.md` (`pay_ot_multiplier_bps`) changes worker pay and waits

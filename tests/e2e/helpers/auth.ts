@@ -204,3 +204,15 @@ export async function followEmailLink(page: Page, email: { html: string; text: s
     throw new Error(`Unexpected redirect from the email link: ${url.pathname}${url.search}`);
   await page.goto(`/auth/callback?code=${encodeURIComponent(code)}&next=%2Fapp`);
 }
+
+/**
+ * Slice PJ.S: a new company starts on Simple project tools. Specs of the Advanced tools switch
+ * their company to Advanced first, as an owner would in Settings, Company.
+ */
+export async function useAdvancedProjectTools(orgId: string): Promise<void> {
+  const { error } = await adminClient()
+    .from("organisations")
+    .update({ project_tools: "advanced" })
+    .eq("id", orgId);
+  if (error) throw new Error(`Could not switch project tools: ${error.message}`);
+}
