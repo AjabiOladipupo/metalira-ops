@@ -185,7 +185,7 @@ export const NAV: NavGroup[] = [
         icon: "projects",
         area: "projects",
         description: "Client and internal projects, physical or digital.",
-        empty: "No projects yet. Add one to track its people, work, costs and materials.",
+        empty: "No projects yet. Start one with a name and a client.",
       },
       {
         label: "Unbilled work",
