@@ -448,3 +448,20 @@ Checked locally (17 Dec 2026): typecheck, lint and prettier on the diff; the who
 6,117 tests); `supabase db reset`; the full RLS suite including isolation (163 files, 5,073 tests); e2e on
 a production (webpack) build: google-sign-in and auth at 390 and 1440 (28). No live Google sign-in was
 tried. The coordinator runs the independent security review.
+
+### Independent security review of GS.3 (17 Dec 2026)
+
+No High or Medium. Neither trigger can break ordinary sign-ups or sign-ins: the AFTER INSERT on `auth.users` only sets a
+transaction-local setting, and the guard fires only for `provider = 'google'` (email identities, deletes and user
+deletion cascades are untouched). The transaction-local setting can't be spoofed by a client (no client writes
+`auth.identities`; PostgREST doesn't expose `set_config`), and a refusal leaks no address (MLGS2, a generic error from
+Supabase Auth, the callback logs only the error code). Lows, handled as follows:
+
+- **L1 and L2, accepted and documented:** a login whose own address was never confirmed, and a brand-new Google sign-up
+  whose Google address isn't verified, now get "Google sign-in didn't finish" (Supabase Auth returns a generic error, so
+  the app can't show a more specific one). What to tell the person: confirm the address from the email Metalira sent, or
+  ask for an emailed sign-in link, then use Google.
+- **L3, documented:** after a manager changes their login email, their old Google identity no longer signs in. They
+  unlink Google in Settings > Your account and sign in with Google again under the new address.
+- **L4, checked before merging:** a read-only production query found 0 of the 2 existing Google identities that would be
+  refused at their next sign-in (address, verified flag and confirmed login all match).
