@@ -8,6 +8,7 @@ import { formatNaira, toKobo, type Kobo } from "@/lib/money";
 import { formatVatRate } from "@/lib/billing/vat";
 import { periodLabel } from "@/lib/subscriptions/periods";
 import { registerPdfFonts } from "@/server/pdf/fonts";
+import { FOOTER_TOP } from "@/server/pdf/theme";
 import type { Database } from "@/types/db";
 
 import { METALIRA_LEGAL_NAME } from "./subscription-config";
@@ -80,7 +81,9 @@ const s = StyleSheet.create({
     borderRadius: 8,
     fontWeight: 700,
   },
-  footer: { position: "absolute", bottom: 24, left: 40, right: 40, fontSize: 8, color: MUTED },
+  // Slice PDF.1: anchored from the top; react-pdf dropped a footer placed with `bottom` inside the
+  // page padding. Metalira's own invoice always keeps the Metalira look (never a company's style).
+  footer: { position: "absolute", top: FOOTER_TOP, left: 40, right: 40, fontSize: 8, color: MUTED },
 });
 
 export interface SubscriptionInvoiceDoc {

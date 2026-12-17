@@ -1,6 +1,6 @@
 import "server-only";
 
-import { Document, Image, Page, StyleSheet, Text, View, renderToBuffer } from "@react-pdf/renderer";
+import { Document, Page, StyleSheet, Text, View, renderToBuffer } from "@react-pdf/renderer";
 
 import { formatDate } from "@/lib/dates";
 import { maskAccount } from "@/lib/mask";
@@ -14,7 +14,9 @@ import {
   type PayslipLineView,
   type PayslipView,
 } from "@/lib/payroll/payslip-view";
+import { PDF_GREYS, type DocumentStyle } from "@/lib/pdf-theme";
 import { registerPdfFonts } from "@/server/pdf/fonts";
+import { DocFooter, DocHeader, TopStrip, resolveTheme } from "@/server/pdf/theme";
 
 /**
  * A payslip as a PDF (slice 5.5, decision 14), made once at release with @react-pdf/renderer and
@@ -28,51 +30,16 @@ import { registerPdfFonts } from "@/server/pdf/fonts";
  *
  * Fonts: Inter, embedded so ₦ renders (src/server/pdf/fonts.ts). Next traces the files for the
  * /app/payroll routes (next.config.ts outputFileTracingIncludes).
+ *
+ * Slice PDF.1: drawn in the company's PDF style and colours as they stood when the run was
+ * released (src/server/pdf/theme.tsx); the words, figures and their order never change.
  */
 
-const FG = "#0A0A0A";
-const MUTED = "#52525B";
-const LINE = "#E4E4E7";
-const SURFACE = "#F4F4F5";
-
-const s = StyleSheet.create({
-  page: {
-    fontFamily: "Inter",
-    fontSize: 10,
-    color: FG,
-    paddingTop: 36,
-    paddingBottom: 48,
-    paddingHorizontal: 40,
-    lineHeight: 1.4,
-  },
-  header: { flexDirection: "row", justifyContent: "space-between", gap: 16 },
-  brand: { flexDirection: "row", gap: 10, alignItems: "center", maxWidth: 300 },
-  logo: { width: 44, height: 44, objectFit: "contain" },
-  company: { fontSize: 14, lineHeight: 1.3, fontWeight: 700 },
-  muted: { color: MUTED },
-  small: { fontSize: 8.5, color: MUTED },
-  titleBlock: { alignItems: "flex-end" },
-  title: { fontSize: 18, lineHeight: 1.2, fontWeight: 700 },
-  rule: { borderBottomWidth: 1, borderBottomColor: LINE, marginVertical: 14 },
-  people: { flexDirection: "row", justifyContent: "space-between", gap: 16 },
-  label: {
-    fontSize: 8,
-    fontWeight: 600,
-    letterSpacing: 0.6,
-    textTransform: "uppercase",
-    color: MUTED,
-    marginBottom: 4,
-  },
-  net: {
-    marginTop: 14,
-    padding: 14,
-    borderRadius: 8,
-    backgroundColor: FG,
-    color: "#FFFFFF",
-  },
-  netLabel: { fontSize: 8, fontWeight: 600, letterSpacing: 0.6, color: "#A1A1AA" },
-  netValue: { fontSize: 24, lineHeight: 1.2, fontWeight: 700, marginTop: 2 },
-  netNote: { fontSize: 9, color: "#D4D4D8", marginTop: 2 },
+/** Geometry this document keeps in every style (the look comes from src/server/pdf/theme.tsx). */
+const g = StyleSheet.create({
+  rule: { borderBottomWidth: 1, borderBottomColor: PDF_GREYS.line, marginVertical: 14 },
+  people: { flexDirection: "row", justifyContent: "space-between", gap: 16, marginTop: 14 },
+  net: { marginTop: 14 },
   columns: { flexDirection: "row", gap: 24, marginTop: 16 },
   column: { flex: 1 },
   section: { marginTop: 14 },
@@ -82,30 +49,20 @@ const s = StyleSheet.create({
     gap: 12,
     paddingVertical: 5,
     borderBottomWidth: 1,
-    borderBottomColor: LINE,
+    borderBottomColor: PDF_GREYS.line,
   },
   rowLast: { borderBottomWidth: 0, fontWeight: 600 },
   amount: { textAlign: "right" },
-  box: { marginTop: 14, padding: 10, borderRadius: 8, backgroundColor: SURFACE },
-  footer: {
-    position: "absolute",
-    bottom: 24,
-    left: 40,
-    right: 40,
-    fontSize: 8,
-    color: MUTED,
-    flexDirection: "row",
-    justifyContent: "space-between",
-  },
+  box: { marginTop: 14, padding: 10 },
 });
 
 const money = (k: Kobo) => formatNaira(k);
 
 function Row({ label, value, last }: { label: string; value: string; last?: boolean }) {
   return (
-    <View style={last ? [s.row, s.rowLast] : s.row}>
+    <View style={last ? [g.row, g.rowLast] : g.row}>
       <Text>{label}</Text>
-      <Text style={s.amount}>{value}</Text>
+      <Text style={g.amount}>{value}</Text>
     </View>
   );
 }
@@ -141,6 +98,11 @@ export interface PayslipPdfOptions {
   logoPng?: Uint8Array | null;
   /** When the PDF is made, for the footer. */
   madeOn: string;
+  /**
+   * The company's PDF style and colours in force when the run was released (slice PDF.1;
+   * src/server/pdf/document-style.ts). Left out: Classic with the default colours.
+   */
+  documentStyle?: DocumentStyle | null;
 }
 
 export function PayslipDocument({
@@ -154,6 +116,8 @@ export function PayslipDocument({
   const pension = pensionLine(view);
   const rent = rentLine(view, money);
   const ytd = view.yearToDate;
+  const { theme, s } = resolveTheme(options.documentStyle);
+  const classic = theme.style === "classic";
   return (
     <Document
       title={`Payslip ${view.month}`}
@@ -161,34 +125,31 @@ export function PayslipDocument({
       creator="Metalira Ops"
       producer="Metalira Ops"
     >
-      <Page size="A4" style={s.page}>
-        <View style={s.header}>
-          <View style={s.brand}>
-            {options.logoPng ? (
-              // eslint-disable-next-line jsx-a11y/alt-text -- a PDF image, not an <img>
-              <Image style={s.logo} src={{ data: Buffer.from(options.logoPng), format: "png" }} />
-            ) : null}
-            <View>
-              <Text style={s.company}>{view.organisation.name}</Text>
-              {view.organisation.legalName &&
-              view.organisation.legalName !== view.organisation.name ? (
-                <Text style={s.small}>{view.organisation.legalName}</Text>
-              ) : null}
-              {view.organisation.address ? (
-                <Text style={s.small}>{view.organisation.address}</Text>
-              ) : null}
-            </View>
-          </View>
-          <View style={s.titleBlock}>
-            <Text style={s.title}>Payslip</Text>
-            <Text>{view.month}</Text>
-            <Text style={s.small}>{periodLine(view)}</Text>
-          </View>
-        </View>
+      <Page size="A4" style={[s.page, { paddingBottom: 48 }]}>
+        <TopStrip s={s} />
+        <DocHeader
+          s={s}
+          logoPng={options.logoPng}
+          name={view.organisation.name}
+          details={[
+            view.organisation.legalName && view.organisation.legalName !== view.organisation.name
+              ? view.organisation.legalName
+              : null,
+            view.organisation.address,
+          ]}
+          title="Payslip"
+          lines={[{ text: view.month }, { text: periodLine(view), tone: "small" }]}
+          sizes={{
+            logo: 44,
+            company: { fontSize: 14, fontWeight: 700 },
+            title: { fontSize: 18 },
+            brand: { flexGrow: 0, maxWidth: 300 },
+          }}
+        />
 
-        <View style={s.rule} />
+        {classic ? <View style={g.rule} /> : null}
 
-        <View style={s.people}>
+        <View style={classic ? [g.people, { marginTop: 0 }] : g.people}>
           <View>
             <Text style={s.label}>Employee</Text>
             <Text style={{ fontWeight: 600 }}>{view.worker.name}</Text>
@@ -209,22 +170,22 @@ export function PayslipDocument({
           </View>
         </View>
 
-        <View style={s.net}>
-          <Text style={s.netLabel}>YOU RECEIVED · {view.month.toUpperCase()}</Text>
-          <Text style={s.netValue}>{money(view.netKobo)}</Text>
-          <Text style={s.netNote}>
+        <View style={[s.hero, g.net]}>
+          <Text style={s.heroLabel}>YOU RECEIVED · {view.month.toUpperCase()}</Text>
+          <Text style={s.heroValue}>{money(view.netKobo)}</Text>
+          <Text style={s.heroNote}>
             Gross pay {money(view.grossKobo)} less {money(view.totalTakenOutKobo)} taken out
           </Text>
         </View>
 
-        <View style={s.columns}>
-          <View style={s.column}>
-            <Text style={s.label}>What you earned</Text>
+        <View style={g.columns}>
+          <View style={g.column}>
+            <Text style={s.sectionLabel}>What you earned</Text>
             <Lines lines={view.earned} sign="earning" />
             <Row label="Gross pay" value={money(view.grossKobo)} last />
           </View>
-          <View style={s.column}>
-            <Text style={s.label}>Taken out</Text>
+          <View style={g.column}>
+            <Text style={s.sectionLabel}>Taken out</Text>
             <Lines lines={view.takenOut} sign="less" />
             <Row label="Total taken out" value={lessNaira(view.totalTakenOutKobo, money)} last />
           </View>
@@ -237,20 +198,20 @@ export function PayslipDocument({
           </Text>
         ) : null}
 
-        <View style={s.columns}>
-          <View style={s.column}>
+        <View style={g.columns}>
+          <View style={g.column}>
             {/* As the screen: the box only when the employer paid something. */}
             {view.employer.length > 0 ? (
-              <View style={s.box}>
+              <View style={[s.panel, g.box]}>
                 <Text style={s.label}>Your employer also paid</Text>
                 <Lines lines={view.employer} sign="plain" />
                 {pension ? <Text style={[s.small, { marginTop: 6 }]}>{pension}</Text> : null}
               </View>
             ) : null}
           </View>
-          <View style={s.column}>
-            <View style={s.section}>
-              <Text style={s.label}>This year so far ({ytd.year})</Text>
+          <View style={g.column}>
+            <View style={g.section}>
+              <Text style={s.sectionLabel}>This year so far ({ytd.year})</Text>
               <Row label="Gross pay" value={money(ytd.grossKobo)} />
               <Row label="Income tax" value={money(ytd.payeKobo)} />
               <Row label="Your pension" value={money(ytd.pensionEmployeeKobo)} />
@@ -269,12 +230,11 @@ export function PayslipDocument({
           </Text>
         ) : null}
 
-        <View style={s.footer} fixed>
-          <Text>
-            {view.organisation.name} · made with Metalira Ops on {formatDate(options.madeOn)}
-          </Text>
-          <Text>Keep this payslip. Questions go to HR.</Text>
-        </View>
+        <DocFooter
+          s={s}
+          left={`${view.organisation.name} · made with Metalira Ops on ${formatDate(options.madeOn)}`}
+          right={<Text>Keep this payslip. Questions go to HR.</Text>}
+        />
       </Page>
     </Document>
   );

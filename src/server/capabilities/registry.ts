@@ -857,6 +857,7 @@ import {
   probationDueInput,
   setProbationPolicySpec,
 } from "@/server/people/probation";
+import { setDocumentStyleSpec } from "@/server/pdf/document-style-specs";
 import {
   logRiskSpec,
   recordReadingSpec,
@@ -5074,6 +5075,19 @@ export const CAPABILITIES: readonly Capability[] = [
     agent: false,
     agentNote:
       "Owner's plan for L2.18: Lira never proposes ending employment; it stays a person's action on the employee's page.",
+  },
+  {
+    name: "settings.document_style",
+    description:
+      "Sets the company's PDF style (Classic, Bold header or Modern minimal) and its Main, Accent and Soft colours.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(setDocumentStyleSpec),
+    changes: "one",
+    action: at("pdf/document-style-actions", "setDocumentStyleAction"),
+    agent: false,
+    agentNote:
+      "How every company PDF looks is the owner's choice on Settings > Documents and PDFs, never a Lira card (owner, 17 Dec 2026; slice PDF.1).",
   },
   {
     name: "probation.set_policy",

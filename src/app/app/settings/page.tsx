@@ -28,6 +28,11 @@ const SECTIONS = [
     body: "Business details, logo, pay cycle, invoices, modules and plan.",
   },
   {
+    href: "/app/settings/documents",
+    title: "Documents and PDFs",
+    body: "One style and three colours for invoices, receipts, credit notes, payslips and reports.",
+  },
+  {
     href: "/app/settings/data",
     title: "Data and export",
     body: "Download all the company's data, answer people's data requests, or close the account.",

@@ -2,7 +2,7 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 
-import { Document, Image, Page, StyleSheet, Text, View, renderToBuffer } from "@react-pdf/renderer";
+import { Document, Page, StyleSheet, Text, View, renderToBuffer } from "@react-pdf/renderer";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createElement } from "react";
 import { z } from "zod";
@@ -12,6 +12,7 @@ import { formatVatRate } from "@/lib/billing/vat";
 import { vatWithheldCreditLine } from "@/lib/billing/withholding-evidence";
 import { formatDate, lagosToday } from "@/lib/dates";
 import { formatNaira, toKobo, type Kobo } from "@/lib/money";
+import type { DocumentStyle } from "@/lib/pdf-theme";
 import { creditNoteLineDescription } from "@/lib/billing/credit-notes";
 import { emailAppUrl } from "@/server/email/config";
 import { EmailConfigError, EmailSendError, sendClientEmail } from "@/server/email/send";
@@ -21,7 +22,16 @@ import type { ManagerRole } from "@/lib/roles";
 import type { CapabilityPreview, PreviewFn } from "@/server/capabilities/types";
 import { MutationError, type MutationContext, type MutationSpec } from "@/server/identity/mutate";
 import { registerPdfFonts } from "@/server/pdf/fonts";
+import { loadDocumentStyle, styleOnly } from "@/server/pdf/document-style";
 import { loadLogoPng } from "@/server/pdf/logo";
+import {
+  DocFooter,
+  DocHeader,
+  TopStrip,
+  TotalRows,
+  resolveTheme,
+  rowStyle,
+} from "@/server/pdf/theme";
 import { createAdminSupabase } from "@/server/supabase/admin";
 import type { Database } from "@/types/db";
 
@@ -68,6 +78,8 @@ export interface CreditNoteDocument {
   id: string;
   number: string;
   issueDate: string;
+  /** When it was posted (made): its PDF uses the company's PDF style in force then (PDF.1). */
+  postedAt: string;
   reason: string;
   invoiceId: string;
   invoiceNumber: string;
@@ -101,6 +113,7 @@ const headRow = z.object({
   id: z.uuid(),
   number: z.string(),
   issue_date: z.string(),
+  created_at: z.string(),
   reason: z.string(),
   invoice_id: z.uuid(),
   client_id: z.uuid(),
@@ -135,7 +148,7 @@ export async function loadCreditNoteDocument(
     client
       .from("credit_notes")
       .select(
-        "id, number, issue_date, reason, invoice_id, client_id, vat_rate_bps, subtotal_kobo::text, vat_kobo::text, total_kobo::text, wht_kept_kobo::text, to_credit_kobo::text, invoices(number, vat_treatment, client_withholds_vat, supplier_legal_name, supplier_trading_name, supplier_rc_number, supplier_tin, supplier_address, client_legal_name, client_address, client_tin)",
+        "id, number, issue_date, created_at, reason, invoice_id, client_id, vat_rate_bps, subtotal_kobo::text, vat_kobo::text, total_kobo::text, wht_kept_kobo::text, to_credit_kobo::text, invoices(number, vat_treatment, client_withholds_vat, supplier_legal_name, supplier_trading_name, supplier_rc_number, supplier_tin, supplier_address, client_legal_name, client_address, client_tin)",
       )
       .eq("organisation_id", organisationId)
       .eq("id", creditNoteId)
@@ -156,6 +169,7 @@ export async function loadCreditNoteDocument(
     id: h.id,
     number: h.number,
     issueDate: h.issue_date,
+    postedAt: h.created_at,
     reason: h.reason,
     invoiceId: h.invoice_id,
     invoiceNumber: inv.number ?? "",
@@ -205,91 +219,25 @@ export function creditHeldLine(doc: Pick<CreditNoteDocument, "toCreditKobo" | "w
 // The PDF
 // ---------------------------------------------------------------------------
 
-const FG = "#0A0A0A";
-const MUTED = "#52525B";
-const LINE = "#E4E4E7";
-const SURFACE = "#F4F4F5";
-
-const s = StyleSheet.create({
-  page: {
-    fontFamily: "Inter",
-    fontSize: 10,
-    color: FG,
-    paddingTop: 36,
-    paddingBottom: 56,
-    paddingHorizontal: 40,
-    lineHeight: 1.4,
-  },
-  header: { flexDirection: "row", justifyContent: "space-between", gap: 16 },
-  brand: { flexDirection: "row", gap: 10, alignItems: "center", flexShrink: 1, flexGrow: 1 },
-  brandText: { flexShrink: 1 },
-  logo: { width: 52, height: 52, objectFit: "contain" },
-  company: { fontSize: 13, lineHeight: 1.3, fontWeight: 600 },
-  muted: { color: MUTED },
-  small: { fontSize: 8.5, color: MUTED },
-  titleBlock: { alignItems: "flex-end", width: 190, flexShrink: 0 },
-  title: { fontSize: 22, lineHeight: 1.2, fontWeight: 700 },
-  parties: { flexDirection: "row", gap: 24, marginTop: 20 },
-  party: { flex: 1 },
-  label: {
-    fontSize: 8,
-    fontWeight: 600,
-    letterSpacing: 0.6,
-    textTransform: "uppercase",
-    color: MUTED,
-    marginBottom: 3,
-  },
-  strong: { fontWeight: 600 },
-  table: { marginTop: 20 },
-  thead: {
-    flexDirection: "row",
-    borderBottomWidth: 1,
-    borderBottomColor: LINE,
-    paddingBottom: 5,
-    color: MUTED,
-    fontSize: 8.5,
-  },
-  tr: {
-    flexDirection: "row",
-    borderBottomWidth: 1,
-    borderBottomColor: SURFACE,
-    paddingVertical: 6,
-  },
+/** Geometry this document keeps in every style (the look comes from src/server/pdf/theme.tsx). */
+const g = StyleSheet.create({
   cDesc: { flex: 1, paddingRight: 8 },
   cAmount: { width: 110, textAlign: "right", paddingLeft: 4 },
-  totals: { marginTop: 14, marginLeft: "auto", width: 260 },
-  totalRow: { flexDirection: "row", justifyContent: "space-between", gap: 12, paddingVertical: 3 },
-  totalStrong: {
-    borderTopWidth: 1,
-    borderTopColor: LINE,
-    marginTop: 3,
-    paddingTop: 6,
-    fontWeight: 700,
-    fontSize: 11,
-    lineHeight: 1.3,
-  },
-  note: { marginTop: 14, padding: 12, borderRadius: 8, backgroundColor: SURFACE, fontSize: 9.5 },
-  footer: {
-    position: "absolute",
-    bottom: 24,
-    left: 40,
-    right: 40,
-    fontSize: 8,
-    color: MUTED,
-    flexDirection: "row",
-    justifyContent: "space-between",
-  },
+  note: { marginTop: 14, padding: 12, fontSize: 9.5 },
 });
 
 function CreditNotePdf({
   doc,
   logoPng,
   madeOn,
+  documentStyle,
 }: {
   doc: CreditNoteDocument;
   logoPng: Uint8Array | null;
   madeOn: string;
+  documentStyle?: DocumentStyle | null;
 }) {
+  const { s } = resolveTheme(documentStyle);
   const name = doc.supplier.tradingName ?? doc.supplier.legalName;
   const totals: { label: string; value: string; strong?: boolean }[] = [
     { label: "Subtotal credited", value: formatNaira(doc.subtotalKobo) },
@@ -303,36 +251,31 @@ function CreditNotePdf({
   return (
     <Document title={`Credit note ${doc.number}`} author={name}>
       <Page size="A4" style={s.page}>
-        <View style={s.header}>
-          <View style={s.brand}>
-            {logoPng ? (
-              // eslint-disable-next-line jsx-a11y/alt-text -- react-pdf Image has no alt
-              <Image style={s.logo} src={{ data: Buffer.from(logoPng), format: "png" }} />
-            ) : null}
-            <View style={s.brandText}>
-              <Text style={s.company}>{name}</Text>
-              {doc.supplier.tradingName && doc.supplier.tradingName !== doc.supplier.legalName ? (
-                <Text style={s.small}>{doc.supplier.legalName}</Text>
-              ) : null}
-              <Text style={s.small}>
-                {[
-                  doc.supplier.rcNumber ? `RC ${doc.supplier.rcNumber}` : null,
-                  doc.supplier.tin ? `TIN ${doc.supplier.tin}` : null,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </Text>
-              {doc.supplier.address ? <Text style={s.small}>{doc.supplier.address}</Text> : null}
-            </View>
-          </View>
-          <View style={s.titleBlock}>
-            <Text style={s.title}>Credit note</Text>
-            <Text>
-              {doc.number} · {formatDate(doc.issueDate)}
-            </Text>
-            <Text style={s.muted}>Credits invoice {doc.invoiceNumber}</Text>
-          </View>
-        </View>
+        <TopStrip s={s} />
+        <DocHeader
+          s={s}
+          logoPng={logoPng}
+          name={name}
+          details={[
+            doc.supplier.tradingName && doc.supplier.tradingName !== doc.supplier.legalName
+              ? doc.supplier.legalName
+              : null,
+            [
+              doc.supplier.rcNumber ? `RC ${doc.supplier.rcNumber}` : null,
+              doc.supplier.tin ? `TIN ${doc.supplier.tin}` : null,
+            ]
+              .filter(Boolean)
+              .join(" · "),
+            doc.supplier.address,
+          ]}
+          title="Credit note"
+          lines={[
+            { text: `${doc.number} · ${formatDate(doc.issueDate)}` },
+            { text: `Credits invoice ${doc.invoiceNumber}`, tone: "muted" },
+          ]}
+          titleWidth={190}
+          sizes={{ title: { fontSize: 22 } }}
+        />
 
         <View style={s.parties}>
           <View style={s.party}>
@@ -349,35 +292,27 @@ function CreditNotePdf({
 
         <View style={s.table}>
           <View style={s.thead}>
-            <Text style={s.cDesc}>Description</Text>
-            <Text style={s.cAmount}>Amount</Text>
+            <Text style={g.cDesc}>Description</Text>
+            <Text style={g.cAmount}>Amount</Text>
           </View>
           {doc.lines.map((l, i) => (
-            <View key={i} style={s.tr} wrap={false}>
-              <Text style={s.cDesc}>{l.description}</Text>
-              <Text style={s.cAmount}>{formatNaira(l.amountKobo)}</Text>
+            <View key={i} style={rowStyle(s, i)} wrap={false}>
+              <Text style={g.cDesc}>{l.description}</Text>
+              <Text style={g.cAmount}>{formatNaira(l.amountKobo)}</Text>
             </View>
           ))}
         </View>
 
-        <View style={s.totals}>
-          {totals.map((r) => (
-            <View key={r.label} style={r.strong ? [s.totalRow, s.totalStrong] : s.totalRow}>
-              <Text>{r.label}</Text>
-              <Text>{r.value}</Text>
-            </View>
-          ))}
-        </View>
+        <TotalRows s={s} rows={totals} />
 
-        {held ? <Text style={s.note}>{held}</Text> : null}
-        {vatWithheldLine ? <Text style={s.note}>{vatWithheldLine}</Text> : null}
+        {held ? <Text style={[s.panel, g.note]}>{held}</Text> : null}
+        {vatWithheldLine ? <Text style={[s.panel, g.note]}>{vatWithheldLine}</Text> : null}
 
-        <View style={s.footer} fixed>
-          <Text>
-            {doc.number} · credits {doc.invoiceNumber}
-          </Text>
-          <Text>Made {formatDate(madeOn)}</Text>
-        </View>
+        <DocFooter
+          s={s}
+          left={`${doc.number} · credits ${doc.invoiceNumber}`}
+          right={<Text>Made {formatDate(madeOn)}</Text>}
+        />
       </Page>
     </Document>
   );
@@ -385,11 +320,21 @@ function CreditNotePdf({
 
 export async function renderCreditNotePdf(
   doc: CreditNoteDocument,
-  options: { logoPng: Uint8Array | null; madeOn: string },
+  options: {
+    logoPng: Uint8Array | null;
+    madeOn: string;
+    /** Slice PDF.1: the company's PDF style in force when the credit note was issued. */
+    documentStyle?: DocumentStyle | null;
+  },
 ): Promise<Uint8Array> {
   registerPdfFonts();
   const buffer = await renderToBuffer(
-    <CreditNotePdf doc={doc} logoPng={options.logoPng} madeOn={options.madeOn} />,
+    <CreditNotePdf
+      doc={doc}
+      logoPng={options.logoPng}
+      madeOn={options.madeOn}
+      documentStyle={options.documentStyle}
+    />,
   );
   return new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength);
 }
@@ -437,7 +382,9 @@ export async function makeCreditNoteDocument(
     .eq("id", ids.organisationId)
     .maybeSingle();
   const logoPng = await loadLogoPng(admin, org?.logo_path ?? null);
-  let bytes = await renderCreditNotePdf(doc, { logoPng, madeOn: lagosToday() });
+  // Slice PDF.1: the company's PDF style in force when the credit note was posted.
+  const documentStyle = styleOnly(await loadDocumentStyle(admin, ids.organisationId, doc.postedAt));
+  let bytes = await renderCreditNotePdf(doc, { logoPng, madeOn: lagosToday(), documentStyle });
 
   const path = creditNoteObjectPath(ids.organisationId, ids.creditNoteId);
   const upload = await admin.storage.from(BUCKET).upload(path, bytes, {

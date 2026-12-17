@@ -33,6 +33,7 @@ import {
   INVOICES_BUCKET,
   INVOICE_URL_SECONDS,
 } from "@/server/business/invoicing/invoice-documents";
+import { loadDocumentStyle, styleOnly } from "@/server/pdf/document-style";
 import { loadLogoPng } from "@/server/pdf/logo";
 import { subscriptionReadOnly } from "@/server/billing/subscription-status";
 import { featurePaused } from "@/server/billing/feature-pause";
@@ -146,6 +147,8 @@ export interface StoredReceipt {
   amountKobo: Kobo;
   cancelled: boolean;
   invoiceCount: number;
+  /** When it was issued: its PDF uses the company's PDF style in force then (slice PDF.1). */
+  issuedAt: string;
   document: ReceiptDocumentInput;
 }
 
@@ -218,6 +221,7 @@ export async function loadStoredReceipt(
     amountKobo: r.amount_kobo,
     cancelled: cancellation !== null,
     invoiceCount: parsed.length,
+    issuedAt: r.issued_at,
     document: {
       number: r.number,
       issuedOn: lagosDate(r.issued_at),
@@ -301,11 +305,15 @@ export async function makeReceiptDocument(
     .eq("id", ids.organisationId)
     .maybeSingle();
   const logoPng = await loadLogoPng(admin, org?.logo_path ?? null);
+  // Slice PDF.1: the company's PDF style in force when the receipt was issued.
+  const documentStyle = styleOnly(
+    await loadDocumentStyle(admin, ids.organisationId, receipt.issuedAt),
+  );
   // The stored PDF is the receipt as issued (rule 5): never the Cancelled mark, which only the
   // on-the-fly copy of a cancelled receipt carries (slice 6.10).
   let bytes = await renderReceiptPdf(
     { ...receipt.document, cancelledOn: null },
-    { logoPng, madeOn: lagosToday() },
+    { logoPng, madeOn: lagosToday(), documentStyle },
   );
 
   const path = receiptObjectPath(ids.organisationId, ids.receiptId);
@@ -938,7 +946,15 @@ export const cancelledReceiptPdfSpec: MutationSpec<typeof receiptSchema, Cancell
       .eq("id", organisationId)
       .maybeSingle();
     const logoPng = await loadLogoPng(admin, org?.logo_path ?? null);
-    const bytes = await renderReceiptPdf(receipt.document, { logoPng, madeOn: lagosToday() });
+    // Slice PDF.1: the copy looks as the receipt did when it was issued.
+    const documentStyle = styleOnly(
+      await loadDocumentStyle(admin, organisationId, receipt.issuedAt),
+    );
+    const bytes = await renderReceiptPdf(receipt.document, {
+      logoPng,
+      madeOn: lagosToday(),
+      documentStyle,
+    });
     return {
       ok: true,
       bytes,
