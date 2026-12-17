@@ -96,10 +96,7 @@ async function setup(today: string) {
     token_hash: link.data.properties!.hashed_token,
   });
   if (verified.error) throw new Error(verified.error.message);
-  const types = await admin
-    .from("leave_types")
-    .select("id, code")
-    .eq("organisation_id", owner.orgId);
+  const types = await admin.from("leave_types").select("id, code").eq("organisation_id", owner.orgId);
   const annual = types.data!.find((t) => t.code === "annual")!.id;
   const start = nextMonday(today);
   const leave = await crewClient.rpc("request_leave", {
@@ -132,12 +129,7 @@ async function setup(today: string) {
   const day = plus(today, -2);
   const startsAt = new Date(`${day}T07:00:00+01:00`);
   const endsAt = new Date(`${day}T19:00:00+01:00`);
-  const [contract, post, shift, assignment] = [
-    randomUUID(),
-    randomUUID(),
-    randomUUID(),
-    randomUUID(),
-  ];
+  const [contract, post, shift, assignment] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
   const db = await pgClient();
   try {
     await db.query("begin");
@@ -172,17 +164,7 @@ async function setup(today: string) {
            clock_drift_seconds, geofence_result, flags, payload_hash, created_at)
          values ($1, $2, $3, $4, 'self', $5, $6, $7, $8, $9, $9, $9, 'elapsed', 0, 'inside', '{}',
            md5(gen_random_uuid()::text), $9)`,
-        [
-          randomUUID(),
-          owner.orgId,
-          crew,
-          kind,
-          randomUUID(),
-          randomUUID(),
-          assignment,
-          site.data.id,
-          when,
-        ],
+        [randomUUID(), owner.orgId, crew, kind, randomUUID(), randomUUID(), assignment, site.data.id, when],
       );
     }
     await db.query("commit");

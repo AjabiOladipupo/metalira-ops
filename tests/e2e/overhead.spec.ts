@@ -55,7 +55,9 @@ test("an owner sets the overhead rule and sees the month's overhead", async ({ p
 
   await page.getByRole("link", { name: "See the shares by site" }).click();
   await expect(page).toHaveURL(/\/app\/revenue\/overhead/);
-  await expect(page.getByTestId("overhead-unallocated")).toContainText("₦12,500.50 is not shared");
+  await expect(page.getByTestId("overhead-unallocated")).toContainText(
+    "₦12,500.50 is not shared",
+  );
   await expect(
     page.getByText("No client site has approved hours or revenue this month."),
   ).toBeVisible();
