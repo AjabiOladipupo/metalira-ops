@@ -35,9 +35,9 @@ import {
  */
 
 const STATE_LABELS: Record<PhaseReviewState, string> = {
-  open: "Not signed off",
-  waiting: "Waiting for sign-off",
-  approved: "Signed off",
+  open: "Not checked",
+  waiting: "Waiting for a check",
+  approved: "Checked",
 };
 
 const STATE_TONES: Record<PhaseReviewState, StatusTone> = {
@@ -171,7 +171,7 @@ export function ProjectReviewSection({
 }) {
   if (overview === null) {
     return (
-      <p className="m-0 text-sm text-fg-muted">Phase sign-off isn&apos;t shown to your role.</p>
+      <p className="m-0 text-sm text-fg-muted">Stage checks aren&apos;t shown to your role.</p>
     );
   }
   if (overview.phases.length === 0) return null;
@@ -182,11 +182,11 @@ export function ProjectReviewSection({
   }));
   return (
     <div className="flex flex-col gap-3" data-testid="phase-reviews">
-      <h3 className="m-0 text-base font-semibold">Phase sign-off and milestones</h3>
+      <h3 className="m-0 text-base font-semibold">Stage checks and amounts</h3>
       <p className="m-0 text-sm text-fg-muted">
         {overview.bills
-          ? "A phase's milestone is invoiced once it is signed off, at the contract's VAT and the WHT rate set here."
-          : "Milestones are invoiced, so they need a client project with a contract. Phases can still be signed off."}
+          ? "A stage's amount is invoiced once a second person approves its check, at the contract's VAT and the WHT rate set here."
+          : "Stage amounts are invoiced, so they need a client project with a contract. Stages can still be checked."}
       </p>
       <ul className="m-0 flex list-none flex-col gap-4 p-0">
         {overview.phases.map((phase) => {
@@ -206,19 +206,19 @@ export function ProjectReviewSection({
               <p className="m-0 text-sm" data-testid="phase-milestone">
                 {m ? (
                   <>
-                    Milestone:{" "}
+                    Amount:{" "}
                     <span className="font-semibold tabular-nums">{formatNaira(m.amountKobo)}</span>{" "}
                     before VAT · {SERVICE_TYPE_LABELS[m.serviceType] ?? m.serviceType} · WHT{" "}
                     {formatPercentBps(m.whtRateBps)}
                   </>
                 ) : (
-                  <span className="text-fg-muted">No milestone</span>
+                  <span className="text-fg-muted">No amount</span>
                 )}
               </p>
               {editable ? (
                 <details>
                   <summary className="cursor-pointer text-sm font-semibold">
-                    {m ? "Change the milestone" : "Set a milestone"}
+                    {m ? "Change the amount" : "Set an amount"}
                   </summary>
                   <div className="flex flex-col gap-4 pt-3">
                     <MilestoneForm
@@ -251,7 +251,7 @@ export function ProjectReviewSection({
               {phase.milestoneVersions.length > 1 ? (
                 <details>
                   <summary className="cursor-pointer text-[13px] text-fg-muted">
-                    Milestone history ({phase.milestoneVersions.length})
+                    Amount history ({phase.milestoneVersions.length})
                   </summary>
                   <ul className="m-0 flex list-none flex-col gap-1 p-0 pt-2 text-[13px]">
                     {phase.milestoneVersions.map((v) => (
@@ -272,7 +272,7 @@ export function ProjectReviewSection({
               {state === "open" && runs && !closed ? (
                 <details>
                   <summary className="cursor-pointer text-sm font-semibold">
-                    Ask for sign-off
+                    Ask for a stage check
                   </summary>
                   <div className="pt-3">
                     <RequestReviewForm projectId={projectId} phaseId={phase.phaseId} />

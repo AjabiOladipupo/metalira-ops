@@ -13,6 +13,7 @@ import {
 } from "@/lib/project-budget";
 import { PROJECT_RUNNERS } from "@/lib/projects";
 import { MutationError, type MutationSpec } from "@/server/identity/mutate";
+import { simpleRefusal } from "@/server/projects/simple";
 import type { Database } from "@/types/db";
 
 type Role = Database["public"]["Enums"]["membership_role"];
@@ -92,6 +93,8 @@ const FIELD_OF: Readonly<Record<string, string>> = {
 
 /** Database refusals in plain English. */
 export function fromBudgetDbError(error: { code: string; message: string }): never {
+  // Slice PJ.S: an Advanced project tool while the company uses Simple (MLJS1).
+  simpleRefusal(error);
   if (/^MLBG[1-9]$/.test(error.code) || error.code === "22023" || error.code === "P0002") {
     const field = FIELD_OF[error.code];
     throw new MutationError("invalid", error.message, field ? { [field]: error.message } : {});
@@ -235,6 +238,8 @@ const DECIDE_FIELD_OF: Readonly<Record<string, string>> = { MLBG9: "reason" };
 
 /** Database refusals of an approval in plain English. */
 export function fromBudgetDecisionError(error: { code: string; message: string }): never {
+  // Slice PJ.S: an Advanced project tool while the company uses Simple (MLJS1).
+  simpleRefusal(error);
   // Nobody approves their own version: a permission refusal.
   if (error.code === "MLBGB") throw new MutationError("forbidden", error.message);
   if (/^MLBG[1-9CD]$/.test(error.code) || error.code === "22023" || error.code === "P0002") {

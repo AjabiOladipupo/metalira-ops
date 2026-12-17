@@ -108,7 +108,7 @@ export function MilestoneForm({
   return (
     <form
       action={formAction}
-      aria-label={current ? "Change milestone" : "Set milestone"}
+      aria-label={current ? "Change the amount" : "Set an amount"}
       className="flex flex-col gap-3"
       data-testid={current ? "milestone-change-form" : "milestone-form"}
     >
@@ -162,7 +162,7 @@ export function MilestoneForm({
       ) : null}
       {state && !state.ok && state.formError ? <FormAlert message={state.formError} /> : null}
       <SubmitButton pendingLabel="Saving…" className="sm:w-auto sm:self-start sm:px-5">
-        {current ? "Save change" : "Set milestone"}
+        {current ? "Save change" : "Set amount"}
       </SubmitButton>
       <Saved state={state} testId={current ? "milestone-changed" : "milestone-set"} />
     </form>
@@ -185,7 +185,7 @@ export function RemoveMilestoneForm({
   );
   const errors = state && !state.ok ? state.fieldErrors : undefined;
   return (
-    <form action={formAction} aria-label="Remove milestone" className="flex flex-col gap-3">
+    <form action={formAction} aria-label="Remove the amount" className="flex flex-col gap-3">
       <input type="hidden" name="projectId" value={projectId} />
       <input type="hidden" name="phaseId" value={phaseId} />
       <input type="hidden" name="baseVersion" value={version} />
@@ -213,7 +213,7 @@ export function RequestReviewForm({ projectId, phaseId }: { projectId: string; p
   return (
     <form
       action={formAction}
-      aria-label="Ask for sign-off"
+      aria-label="Ask for a stage check"
       className="flex flex-col gap-3"
       data-testid="review-request-form"
     >
@@ -226,11 +226,11 @@ export function RequestReviewForm({ projectId, phaseId }: { projectId: string; p
         maxLength={1000}
         defaultValue={values?.note ?? ""}
         error={errors?.note}
-        hint="The person who signs it off, and the client if you send a link, read this."
+        hint="The person who checks it, and the client if you send a link, read this."
       />
       {state && !state.ok && state.formError ? <FormAlert message={state.formError} /> : null}
       <SubmitButton pendingLabel="Sending…" className="sm:w-auto sm:self-start sm:px-5">
-        Ask for sign-off
+        Ask for a stage check
       </SubmitButton>
       <Saved state={state} testId="review-requested" />
     </form>
@@ -256,7 +256,7 @@ export function DecideReviewForm({
   return (
     <form
       action={formAction}
-      aria-label={mode === "decide" ? "Decide the review" : "Withdraw the review"}
+      aria-label={mode === "decide" ? "Decide the stage check" : "Withdraw the stage check"}
       className="flex flex-col gap-3"
       data-testid={mode === "decide" ? "review-decide-form" : "review-withdraw-form"}
     >
@@ -279,7 +279,7 @@ export function DecideReviewForm({
         {mode === "decide" ? (
           <>
             <Button type="submit" name="decision" value="approved" size="sm" disabled={pending}>
-              Sign off
+              Approve
             </Button>
             <Button
               type="submit"

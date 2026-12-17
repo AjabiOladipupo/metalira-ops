@@ -63,7 +63,7 @@ export function ProjectScopeSection({
 }) {
   if (scope === null) {
     return (
-      <Section id="scope" title="Scope">
+      <Section id="scope" title="The work">
         <p className="m-0 text-sm text-fg-muted">Scope isn&apos;t shown to your role.</p>
       </Section>
     );
@@ -77,11 +77,11 @@ export function ProjectScopeSection({
   return (
     <Section
       id="scope"
-      title="Scope"
+      title="The work"
       description={
         current
-          ? `Version ${current.version}, from ${when(current.createdAt)} by ${current.createdByName}. ${plural(waiting.length, "change request", "change requests")} waiting.`
-          : "No scope yet. Deliverables, what is in and out, and how it is accepted."
+          ? `Version ${current.version}, from ${when(current.createdAt)} by ${current.createdByName}. ${plural(waiting.length, "change to the work", "changes to the work")} waiting.`
+          : "What will be delivered, what is in and out, and how the client accepts it."
       }
     >
       {current ? (
@@ -91,12 +91,14 @@ export function ProjectScopeSection({
       ) : canRun && !cancelled ? (
         <ScopeForm projectId={projectId} />
       ) : (
-        <EmptyState message="No scope yet." />
+        <EmptyState message="The work isn't written down yet." />
       )}
 
       {current && canRun && !cancelled ? (
         <details>
-          <summary className="cursor-pointer text-sm font-semibold">Raise a change request</summary>
+          <summary className="cursor-pointer text-sm font-semibold">
+            Ask for a change to the work
+          </summary>
           <div className="pt-3">
             <ScopeChangeForm
               projectId={projectId}

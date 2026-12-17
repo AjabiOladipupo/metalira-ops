@@ -4,9 +4,11 @@ import { notFound, redirect } from "next/navigation";
 
 import { EmptyState } from "@/components/empty-state";
 import { KpiTile } from "@/components/kpi-tile";
+import { AskLiraButton } from "@/components/lira/ask-lira-button";
 import { PageHeader } from "@/components/page-header";
 import { Status } from "@/components/status";
 import { hasAnyPack } from "@/lib/access";
+import { workerAvatarUri } from "@/lib/avatar";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { formatDate, lagosToday } from "@/lib/dates";
 import { STOCK_UNIT_LABELS, formatQuantity } from "@/lib/materials/stock";
@@ -14,15 +16,21 @@ import { formatNaira, sumKobo } from "@/lib/money";
 import { canAccessHref } from "@/lib/nav";
 import {
   MAX_PROJECT_MEMBERS,
-  PROJECT_KIND_LABELS,
   PROJECT_RUNNERS,
   PROJECT_STATUS_LABELS,
   PROJECT_STATUS_TONES,
+  STAGE_MARKERS,
+  STAGE_STATE_LABELS,
+  costSoFar,
   formatMinutes,
   isProjectOverdue,
+  stageStateOf,
+  taskFilterOf,
 } from "@/lib/projects";
+import { cn } from "@/lib/utils";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getPageSession } from "@/server/identity/session";
+import { liraReadyForPage } from "@/server/lira/available";
 import { loadItems, loadStores } from "@/server/materials/stock";
 import {
   loadProject,
@@ -35,18 +43,30 @@ import {
 } from "@/server/projects/projects";
 import { organisationToday } from "@/server/business/contracts-data";
 import { loadProjectBudget } from "@/server/projects/budget";
-import { loadPhaseReviews, reviewAcceptUrl } from "@/server/projects/reviews";
+import {
+  MILESTONE_WHT_SETTERS,
+  loadPhaseReviews,
+  reviewAcceptUrl,
+  type PhaseReviewOverview,
+} from "@/server/projects/reviews";
 import { loadProjectKpis, loadProjectRisks, loadRiskOwnerIds } from "@/server/projects/kpis";
 import { loadProjectScope } from "@/server/projects/scope";
-import { loadProjectPlan, loadTaskWorkers, type TaskView } from "@/server/projects/tasks";
+import { loadMyMembershipId, loadProjectTools } from "@/server/projects/simple";
+import { loadProjectPlan, loadTaskWorkers } from "@/server/projects/tasks";
 import { loadCostCategories } from "@/server/revenue/costs";
 
 import { RouteGate } from "../../_shell/slots";
-import { DetailList, Section, plural } from "../../people/_components/display";
+import { Section, plural } from "../../people/_components/display";
 import { ProjectBudgetSection } from "../_components/budget-section";
-import { ProjectPlanSection, isPlanView } from "../_components/plan";
+import { EditSheet } from "../_components/edit-sheet";
+import {
+  StagesList,
+  TimelineView,
+  VIEW_LABELS,
+  isPlanView,
+  type PlanView,
+} from "../_components/plan";
 import { ProjectReviewSection } from "../_components/review-section";
-import { MILESTONE_WHT_SETTERS } from "@/server/projects/reviews";
 import {
   AddMemberForm,
   ProjectForm,
@@ -55,17 +75,18 @@ import {
 } from "../_components/project-forms";
 import { ProjectKpiSection, ProjectRiskSection } from "../_components/kpi-section";
 import { ProjectScopeSection } from "../_components/scope-section";
+import { AddStageForm, MarkStageDoneButton } from "../_components/stage-forms";
+import { TaskWorkspace, type BoardPerson, type BoardTask } from "../_components/task-workspace";
 
 export const metadata: Metadata = { title: "Project" };
 
 /**
- * One project (slice 8.0; docs/PHASE_8.md "What 8.0 built"): its details, members, its plan
- * (slice 8.1: phases and tasks as a list, board or timeline), its scope (8.2), its KPIs and
- * risks and issues log (8.3), the work
- * tagged to it (days and hours, never pay) and the costs and materials logged against it on
- * Costs and Stores. Runners edit; Finance reads. Amounts here are only what Costs and Stores
- * already show their readers, plus the budget (slice 8.4: lines entered by a person, actuals
- * only for the roles that see them on screen).
+ * One project (slice 8.0; slice PJ.S, docs/PHASE_8.md "What PJ.S built"). Simple (the default):
+ * a header with one Edit action, the tasks (a list grouped by status or a board, each task opening
+ * in a side panel) and, for a client project, its stages and billing; the cost so far as one line
+ * for roles that see it. Advanced adds the timeline, the stages list and templates, the stage
+ * check (8.5), the work statement (8.2), targets and risks (8.3), the budget (8.4) and the shifts,
+ * costs and materials counted on it. Runners edit; Finance reads.
  */
 async function ProjectPage({
   params,
@@ -81,55 +102,484 @@ async function ProjectPage({
   const canReadCosts = canAccessHref(access, "/app/costs");
   const canReadStores = canAccessHref(access, "/app/stores");
   const { id } = await params;
-  const { view: rawView } = await searchParams;
-  const view = isPlanView(rawView) ? rawView : "list";
+  const query = await searchParams;
   const supabase = await createServerSupabase();
   const today = lagosToday();
 
   const project = await loadProject(supabase, organisationId, id);
   if (!project) notFound();
 
+  const [tools, members, people, choices, plan, workers, reviews, budget, myMembership, lira] =
+    await Promise.all([
+      loadProjectTools(supabase, organisationId),
+      loadProjectMembers(supabase, organisationId, project.id),
+      loadProjectPeople(supabase, organisationId),
+      loadProjectChoices(supabase, organisationId),
+      loadProjectPlan(supabase, organisationId, project.id),
+      loadTaskWorkers(supabase, organisationId),
+      loadPhaseReviews(supabase, organisationId, project.id),
+      loadProjectBudget(supabase, organisationId, project.id),
+      loadMyMembershipId(supabase, organisationId, session.user.id),
+      canRun ? liraReadyForPage() : Promise.resolve(false),
+    ]);
+  const advanced = tools === "advanced";
+  const rawView = Array.isArray(query.view) ? query.view[0] : query.view;
+  const view: PlanView =
+    isPlanView(rawView) && (advanced || rawView !== "timeline") ? rawView : "list";
+  const filter = taskFilterOf(Array.isArray(query.tasks) ? query.tasks[0] : query.tasks);
+  const closed = project.status === "cancelled";
+
+  const personName = new Map(people.map((p) => [p.membershipId, p.name]));
+  const nameOf = (membershipId: string | null) =>
+    membershipId ? (personName.get(membershipId) ?? "A team member") : null;
+  const clientName =
+    project.projectType === "client"
+      ? (choices.names.get(project.clientId ?? "") ?? "Not found")
+      : undefined;
+
+  // Who a task can be for: a manager on the project (a member or its manager) or a working
+  // worker. Workers' faces only for those already on a task (the list stays light).
+  const onProject = new Set([
+    ...members.map((m) => m.membershipId),
+    ...(project.managerMembershipId ? [project.managerMembershipId] : []),
+  ]);
+  const assignedWorkers = new Set(
+    plan.tasks.map((t) => t.assigneeWorkerId).filter((w): w is string => w !== null),
+  );
+  const boardPeople: BoardPerson[] = [
+    ...people
+      .filter((p) => onProject.has(p.membershipId))
+      .map((p) => ({ value: `m:${p.membershipId}`, label: p.name, avatar: null })),
+    ...workers
+      .filter((w) => w.working || assignedWorkers.has(w.workerId))
+      .map((w) => ({
+        value: `w:${w.workerId}`,
+        label: w.name,
+        avatar: assignedWorkers.has(w.workerId) ? workerAvatarUri(w.workerId) : null,
+      })),
+  ];
+  const boardTasks: BoardTask[] = plan.tasks.map((t) => ({
+    id: t.id,
+    title: t.title,
+    notes: t.notes,
+    phaseId: t.phaseId,
+    status: t.status,
+    dueDate: t.dueDate,
+    startDate: t.startDate,
+    priority: t.priority,
+    assignee: t.assigneeMembershipId
+      ? `m:${t.assigneeMembershipId}`
+      : t.assigneeWorkerId
+        ? `w:${t.assigneeWorkerId}`
+        : null,
+    updatedAt: t.updatedAt,
+    createdAt: t.createdAt,
+    checklist: t.checklist,
+    waitsFor: t.waitsFor,
+  }));
+
+  const cost = costSoFar(budget);
+  const isManager = myMembership !== null && myMembership === project.managerMembershipId;
+  const canMarkDone = canRun && !closed && (isManager || hasAnyPack(access, STAGE_MARKERS));
+  const start = project.startDate ? formatDate(project.startDate) : null;
+  const end = project.targetDate ? formatDate(project.targetDate) : null;
+
+  const viewHref = (v: PlanView) => {
+    const params = new URLSearchParams();
+    if (v !== "list") params.set("view", v);
+    if (filter !== "all") params.set("tasks", filter);
+    const qs = params.toString();
+    return `/app/projects/${project.id}${qs ? `?${qs}` : ""}`;
+  };
+  const views: PlanView[] = advanced ? ["list", "board", "timeline"] : ["list", "board"];
+
+  const header = (
+    <PageHeader
+      back={{ href: "/app/projects", label: "Projects" }}
+      eyebrow={project.projectType === "internal" ? "Internal project" : "Client project"}
+      title={project.name}
+      description={[
+        clientName,
+        start && end ? `${start} to ${end}` : start ? `from ${start}` : end ? `ends ${end}` : null,
+        project.managerMembershipId ? `Manager: ${nameOf(project.managerMembershipId)}` : null,
+      ]
+        .filter(Boolean)
+        .join(" · ")}
+      actions={
+        <>
+          <Status tone={PROJECT_STATUS_TONES[project.status]}>
+            {PROJECT_STATUS_LABELS[project.status]}
+          </Status>
+          {isProjectOverdue(project, today) ? <Status tone="action">Past end date</Status> : null}
+          <nav
+            aria-label="Task view"
+            className="inline-flex rounded-xl border border-line p-0.5"
+            data-testid="view-switcher"
+          >
+            {views.map((v) => (
+              <Link
+                key={v}
+                href={viewHref(v)}
+                scroll={false}
+                aria-current={v === view ? "page" : undefined}
+                className={cn(
+                  "inline-flex min-h-10 items-center rounded-lg px-3 text-sm font-medium no-underline",
+                  v === view
+                    ? "bg-foreground text-background hover:text-background"
+                    : "text-foreground hover:bg-surface hover:text-foreground",
+                )}
+              >
+                {VIEW_LABELS[v]}
+              </Link>
+            ))}
+          </nav>
+          {canRun && lira && !closed ? (
+            <AskLiraButton
+              label="Ask Lira to set it up"
+              question={`Set up the project ${project.name}${clientName ? ` for ${clientName}` : ""}: suggest its stages and tasks.`}
+            />
+          ) : null}
+          {canRun ? (
+            <EditSheet
+              title="Edit the project"
+              description="Its details, the people on it and the shifts it counts."
+            >
+              <section aria-labelledby="edit-details" className="flex flex-col gap-3">
+                <h3 id="edit-details" className="m-0 type-h3">
+                  Details
+                </h3>
+                <ProjectForm
+                  project={project}
+                  clientName={clientName}
+                  clients={choices.clients}
+                  contracts={choices.contracts}
+                  sites={choices.sites}
+                  people={people
+                    .filter((p) => p.runsProjects)
+                    .map((p) => ({ value: p.membershipId, label: p.name }))}
+                />
+              </section>
+              <MembersPanel
+                projectId={project.id}
+                members={members}
+                nameOf={nameOf}
+                addable={people
+                  .filter((p) => !members.some((m) => m.membershipId === p.membershipId))
+                  .map((p) => ({ value: p.membershipId, label: p.name }))}
+                canAdd={!closed}
+              />
+              {closed ? null : (
+                <section aria-labelledby="edit-work" className="flex flex-col gap-3">
+                  <h3 id="edit-work" className="m-0 type-h3">
+                    Shifts on this project
+                  </h3>
+                  {project.siteId || project.contractId ? (
+                    <TagWorkForm
+                      projectId={project.id}
+                      today={today}
+                      where={
+                        project.siteId
+                          ? `at ${choices.names.get(project.siteId) ?? "the project's site"}`
+                          : `under ${choices.names.get(project.contractId ?? "") ?? "the project's contract"}`
+                      }
+                    />
+                  ) : (
+                    <p className="m-0 text-sm text-fg-muted">
+                      Give the project a site or a contract to count its shifts.
+                    </p>
+                  )}
+                </section>
+              )}
+            </EditSheet>
+          ) : null}
+        </>
+      }
+    />
+  );
+
+  const costLine = cost ? (
+    <p className="m-0 text-sm" data-testid="project-cost-so-far">
+      Cost so far: <span className="font-semibold tabular-nums">{formatNaira(cost.totalKobo)}</span>
+      {cost.hidden.length > 0 ? (
+        <span className="text-fg-muted"> ({cost.hidden.join(" and ")} not shown to your role)</span>
+      ) : null}
+    </p>
+  ) : null;
+
+  const tasksSection = (
+    <Section
+      id="tasks"
+      title="Tasks"
+      description={
+        view === "timeline"
+          ? "Stages and tasks by date."
+          : "Click a task to open it. Change its status, who it's for and its date in place."
+      }
+    >
+      {view === "timeline" ? (
+        <TimelineView projectId={project.id} plan={plan} today={today} />
+      ) : (
+        <>
+          {boardTasks.length === 0 && !(canRun && !closed) ? (
+            <EmptyState message="No tasks yet." />
+          ) : null}
+          <TaskWorkspace
+            projectId={project.id}
+            tasks={boardTasks}
+            people={boardPeople}
+            phases={plan.phases.map((p) => ({ value: p.id, label: p.name }))}
+            today={today}
+            me={myMembership ? `m:${myMembership}` : null}
+            canRun={canRun}
+            closed={closed}
+            advanced={advanced}
+            view={view === "board" ? "board" : "list"}
+            filter={filter}
+          />
+        </>
+      )}
+    </Section>
+  );
+
+  if (!advanced) {
+    return (
+      <>
+        {header}
+        {costLine}
+        {tasksSection}
+        {project.projectType === "client" ? (
+          <SimpleStages
+            projectId={project.id}
+            overview={reviews}
+            canRun={canRun && !closed}
+            canMarkDone={canMarkDone}
+          />
+        ) : null}
+      </>
+    );
+  }
+
+  return (
+    <AdvancedPage
+      header={header}
+      costLine={costLine}
+      tasksSection={tasksSection}
+      supabase={supabase}
+      organisationId={organisationId}
+      project={project}
+      canRun={canRun}
+      canSetWht={hasAnyPack(access, MILESTONE_WHT_SETTERS)}
+      canReadCosts={canReadCosts}
+      canReadStores={canReadStores}
+      plan={plan}
+      reviews={reviews}
+      budget={budget}
+      people={people}
+    />
+  );
+}
+
+/** Simple: each stage with its amount, done or not, and "Mark done and bill". */
+function SimpleStages({
+  projectId,
+  overview,
+  canRun,
+  canMarkDone,
+}: {
+  projectId: string;
+  overview: PhaseReviewOverview | null;
+  canRun: boolean;
+  canMarkDone: boolean;
+}) {
+  if (overview === null) return null;
+  const bills = overview.bills;
+  return (
+    <Section
+      id="stages"
+      title="Stages and billing"
+      description={
+        bills
+          ? "A stage's amount goes on Unbilled once it is marked done, then on the client's next invoice."
+          : "Choose the client's contract in Edit to bill stages."
+      }
+    >
+      {overview.phases.length === 0 ? (
+        <EmptyState
+          message={canRun ? "No stages yet. Add the first one below." : "No stages yet."}
+        />
+      ) : (
+        <ul className="m-0 flex list-none flex-col gap-2 p-0" data-testid="simple-stages">
+          {overview.phases.map((phase) => {
+            const state = stageStateOf(phase.reviews);
+            const approved = phase.reviews.find((r) => r.decision === "approved") ?? null;
+            const amount = phase.milestone ? formatNaira(phase.milestone.amountKobo) : null;
+            return (
+              <li
+                key={phase.phaseId}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line px-4 py-3 shadow-[var(--shadow-card)]"
+                data-testid="stage-row"
+              >
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <span className="font-semibold break-words">{phase.name}</span>
+                  <span className="text-sm text-fg-muted">
+                    {amount ? (
+                      <span className="tabular-nums">{amount} before VAT</span>
+                    ) : bills ? (
+                      "No amount"
+                    ) : null}
+                    {approved?.invoice?.number ? (
+                      <>
+                        {" · "}
+                        <Link href={`/app/invoices/${approved.invoice.id}`}>
+                          Invoice {approved.invoice.number}
+                        </Link>
+                      </>
+                    ) : approved && phase.milestone ? (
+                      " · On Unbilled"
+                    ) : null}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <Status
+                    tone={state === "done" ? "done" : state === "waiting" ? "action" : "pending"}
+                  >
+                    {STAGE_STATE_LABELS[state]}
+                  </Status>
+                  {state === "open" && canMarkDone ? (
+                    <MarkStageDoneButton
+                      projectId={projectId}
+                      phaseId={phase.phaseId}
+                      stage={phase.name}
+                      amount={bills ? amount : null}
+                    />
+                  ) : null}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {canRun ? (
+        <details open={overview.phases.length === 0}>
+          <summary className="cursor-pointer text-sm font-semibold">Add a stage</summary>
+          <div className="pt-3">
+            <AddStageForm projectId={projectId} bills={bills} />
+          </div>
+        </details>
+      ) : null}
+    </Section>
+  );
+}
+
+function MembersPanel({
+  projectId,
+  members,
+  nameOf,
+  addable,
+  canAdd,
+}: {
+  projectId: string;
+  members: Awaited<ReturnType<typeof loadProjectMembers>>;
+  nameOf: (membershipId: string | null) => string | null;
+  addable: { value: string; label: string }[];
+  canAdd: boolean;
+}) {
+  return (
+    <section aria-labelledby="edit-people" className="flex flex-col gap-3">
+      <h3 id="edit-people" className="m-0 type-h3">
+        People on it
+      </h3>
+      <p className="m-0 text-sm text-fg-muted">
+        Managers on the project can be given its tasks. Up to {MAX_PROJECT_MEMBERS}.
+      </p>
+      {members.length === 0 ? (
+        <p className="m-0 text-sm text-fg-muted">Nobody yet.</p>
+      ) : (
+        <ul className="m-0 flex list-none flex-col gap-2 p-0" data-testid="project-members">
+          {members.map((m) => {
+            const name = nameOf(m.membershipId) ?? "A team member";
+            return (
+              <li
+                key={m.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line px-4 py-2"
+              >
+                <span className="min-w-0 break-words">{name}</span>
+                <RemoveMemberButton
+                  projectId={projectId}
+                  membershipId={m.membershipId}
+                  name={name}
+                />
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {canAdd && members.length < MAX_PROJECT_MEMBERS ? (
+        <AddMemberForm projectId={projectId} people={addable} />
+      ) : null}
+    </section>
+  );
+}
+
+/** Advanced: everything 8.0 to 8.8 built, below the same header and tasks. */
+async function AdvancedPage({
+  header,
+  costLine,
+  tasksSection,
+  supabase,
+  organisationId,
+  project,
+  canRun,
+  canSetWht,
+  canReadCosts,
+  canReadStores,
+  plan,
+  reviews,
+  budget,
+  people,
+}: {
+  header: React.ReactNode;
+  costLine: React.ReactNode;
+  tasksSection: React.ReactNode;
+  supabase: Awaited<ReturnType<typeof createServerSupabase>>;
+  organisationId: string;
+  project: NonNullable<Awaited<ReturnType<typeof loadProject>>>;
+  canRun: boolean;
+  canSetWht: boolean;
+  canReadCosts: boolean;
+  canReadStores: boolean;
+  plan: Awaited<ReturnType<typeof loadProjectPlan>>;
+  reviews: PhaseReviewOverview | null;
+  budget: Awaited<ReturnType<typeof loadProjectBudget>>;
+  people: Awaited<ReturnType<typeof loadProjectPeople>>;
+}) {
+  const closed = project.status === "cancelled";
   const [
-    members,
-    people,
-    choices,
+    scope,
+    kpis,
+    risks,
+    ownerIds,
+    companyToday,
     work,
     costs,
     movements,
     categories,
     items,
     stores,
-    plan,
-    workers,
   ] = await Promise.all([
-    loadProjectMembers(supabase, organisationId, project.id),
-    loadProjectPeople(supabase, organisationId),
-    loadProjectChoices(supabase, organisationId),
+    loadProjectScope(supabase, organisationId, project.id),
+    loadProjectKpis(supabase, organisationId, project.id),
+    loadProjectRisks(supabase, organisationId, project.id),
+    loadRiskOwnerIds(supabase, organisationId, project.id),
+    organisationToday(supabase, organisationId),
     loadProjectWorkSummary(supabase, organisationId, project.id),
     loadProjectCosts(supabase, organisationId, project.id, canReadCosts),
     loadProjectMovements(supabase, organisationId, project.id, canReadStores),
     canReadCosts ? loadCostCategories(supabase, organisationId) : Promise.resolve([]),
     canReadStores ? loadItems(supabase, organisationId) : Promise.resolve([]),
     canReadStores ? loadStores(supabase, organisationId) : Promise.resolve([]),
-    loadProjectPlan(supabase, organisationId, project.id),
-    loadTaskWorkers(supabase, organisationId),
   ]);
-  // Slice 8.2: the scope statement and its change requests.
-  // Slice 8.3: KPIs with their readings, and the risks and issues log.
-  // Review L5: owners by the database's own rule, and readings dated by the company's own today
-  // (as private.org_today), not Lagos's.
-  // Slice 8.4: the budget, with the actuals the reader sees on screen.
-  // Slice 8.5: each phase's sign-off and milestone.
-  const [scope, kpis, risks, ownerIds, companyToday, budget, reviews] = await Promise.all([
-    loadProjectScope(supabase, organisationId, project.id),
-    loadProjectKpis(supabase, organisationId, project.id),
-    loadProjectRisks(supabase, organisationId, project.id),
-    loadRiskOwnerIds(supabase, organisationId, project.id),
-    organisationToday(supabase, organisationId),
-    loadProjectBudget(supabase, organisationId, project.id),
-    loadPhaseReviews(supabase, organisationId, project.id),
-  ]);
-  // The client accept link of each waiting review the reader decides (derived from its id on the
+  // The client accept link of each waiting check the reader decides (derived from its id on the
   // server; never stored, never logged).
   const nowMs = new Date().getTime();
   const reviewLinkUrls: Record<string, string> = {};
@@ -140,173 +590,57 @@ async function ProjectPage({
       }
     }
   }
-  const personName = new Map(people.map((p) => [p.membershipId, p.name]));
-  const nameOf = (membershipId: string | null) =>
-    membershipId ? (personName.get(membershipId) ?? "A team member") : null;
-  const workerName = new Map(workers.map((w) => [w.workerId, w.name]));
-  const assigneeName = (task: TaskView) =>
-    task.assigneeWorkerId
-      ? (workerName.get(task.assigneeWorkerId) ?? "A worker")
-      : nameOf(task.assigneeMembershipId);
-  // A task is for a manager on the project (a member, or its project manager) or a worker.
-  const onProject = new Set([
-    ...members.map((m) => m.membershipId),
-    ...(project.managerMembershipId ? [project.managerMembershipId] : []),
-  ]);
-  const managerOptions = people
-    .filter((p) => onProject.has(p.membershipId))
-    .map((p) => ({ value: `m:${p.membershipId}`, label: p.name }));
-  // A risk's owner: a manager on the project or its manager, with Projects shown.
   const ownerOptions = people
     .filter((p) => ownerIds.has(p.membershipId))
     .map((p) => ({ value: p.membershipId, label: p.name }));
-  const workerOptions = workers
-    .filter((w) => w.working)
-    .map((w) => ({ value: `w:${w.workerId}`, label: `${w.name} (${w.staffId})` }));
   const categoryName = new Map(categories.map((c) => [c.id, c.name]));
   const itemOf = new Map(items.map((i) => [i.id, i]));
   const storeName = new Map(stores.map((s) => [s.id, s.name]));
-  const memberIds = new Set(members.map((m) => m.membershipId));
-  const addable = people
-    .filter((p) => !memberIds.has(p.membershipId))
-    .map((p) => ({ value: p.membershipId, label: p.name }));
-  const clientName =
-    project.projectType === "client"
-      ? (choices.names.get(project.clientId ?? "") ?? "Not found")
-      : undefined;
-  const where = project.siteId
-    ? `at ${choices.names.get(project.siteId) ?? "the project's site"}`
-    : project.contractId
-      ? `under ${choices.names.get(project.contractId) ?? "the project's contract"}`
-      : null;
   const costTotal = costs ? sumKobo(costs.map((c) => c.amountKobo)) : 0n;
   // Stock out of a store is negative there; on the project, issues add and returns take away.
   const materialsTotal = movements ? -sumKobo(movements.map((m) => m.valueKobo)) : 0n;
 
   return (
     <>
-      <PageHeader
-        back={{ href: "/app/projects", label: "Projects" }}
-        eyebrow={project.projectType === "internal" ? "Internal project" : "Client project"}
-        title={project.name}
-        description={[
-          clientName,
-          PROJECT_KIND_LABELS[project.kind],
-          project.targetDate ? `target ${formatDate(project.targetDate)}` : null,
-        ]
-          .filter(Boolean)
-          .join(" · ")}
-        actions={
-          <div className="flex flex-wrap gap-2">
-            <Status tone={PROJECT_STATUS_TONES[project.status]}>
-              {PROJECT_STATUS_LABELS[project.status]}
-            </Status>
-            {isProjectOverdue(project, today) ? (
-              <Status tone="action">Past target date</Status>
-            ) : null}
-          </div>
-        }
-      />
-
-      <Section id="overview" title="Overview">
-        <DetailList
-          items={[
-            {
-              label: "For",
-              value: project.projectType === "internal" ? "Internal" : clientName,
-            },
-            { label: "Kind", value: PROJECT_KIND_LABELS[project.kind] },
-            {
-              label: "Contract",
-              value: project.contractId ? choices.names.get(project.contractId) : null,
-            },
-            {
-              label: project.projectType === "internal" ? "Office" : "Site",
-              value: project.siteId ? choices.names.get(project.siteId) : null,
-            },
-            { label: "Project manager", value: nameOf(project.managerMembershipId) },
-            {
-              label: "Start date",
-              value: project.startDate ? formatDate(project.startDate) : null,
-            },
-            {
-              label: "Target date",
-              value: project.targetDate ? formatDate(project.targetDate) : null,
-            },
-            { label: "What it is", value: project.description },
-          ]}
-        />
-        {canRun ? (
-          <details className="pt-2">
-            <summary className="cursor-pointer text-sm font-semibold">Edit details</summary>
-            <div className="pt-3">
-              <ProjectForm
-                project={project}
-                clientName={clientName}
-                clients={choices.clients}
-                contracts={choices.contracts}
-                sites={choices.sites}
-                people={people
-                  .filter((p) => p.runsProjects)
-                  .map((p) => ({ value: p.membershipId, label: p.name }))}
-              />
-            </div>
-          </details>
-        ) : null}
-      </Section>
+      {header}
+      {costLine}
+      {tasksSection}
 
       <Section
-        id="members"
-        title="Members"
-        description={`${plural(members.length, "member", "members")}. Up to ${MAX_PROJECT_MEMBERS} managers of the company.`}
+        id="stages"
+        title="Stages and billing"
+        description="The project's stages in order. A stage's amount is invoiced once a second person approves its stage check."
       >
-        {members.length === 0 ? (
-          <EmptyState message="No members yet." />
-        ) : (
-          <ul className="m-0 flex list-none flex-col gap-2 p-0" data-testid="project-members">
-            {members.map((m) => {
-              const name = nameOf(m.membershipId) ?? "A team member";
-              return (
-                <li
-                  key={m.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line px-4 py-2"
-                >
-                  <span className="min-w-0 break-words">
-                    {name}
-                    <span className="text-sm text-fg-muted">
-                      {" "}
-                      · added {formatDate(m.addedAt.slice(0, 10))}
-                    </span>
-                  </span>
-                  {canRun ? (
-                    <RemoveMemberButton
-                      projectId={project.id}
-                      membershipId={m.membershipId}
-                      name={name}
-                    />
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-        {canRun && project.status !== "cancelled" && members.length < MAX_PROJECT_MEMBERS ? (
-          <AddMemberForm projectId={project.id} people={addable} />
-        ) : null}
+        <StagesList
+          projectId={project.id}
+          plan={plan}
+          canRun={canRun}
+          closed={closed}
+          dated={project.startDate !== null}
+        />
+        <ProjectReviewSection
+          projectId={project.id}
+          overview={reviews}
+          canRun={canRun}
+          canSetWht={canSetWht}
+          closed={closed}
+          linkUrls={reviewLinkUrls}
+          nowMs={nowMs}
+        />
       </Section>
 
       <ProjectScopeSection
         projectId={project.id}
         scope={scope}
         canRun={canRun}
-        cancelled={project.status === "cancelled"}
+        cancelled={closed}
       />
 
       <ProjectKpiSection
         projectId={project.id}
         kpis={kpis}
         canRun={canRun}
-        cancelled={project.status === "cancelled"}
+        cancelled={closed}
         today={companyToday}
       />
 
@@ -314,45 +648,25 @@ async function ProjectPage({
         projectId={project.id}
         risks={risks}
         canRun={canRun}
-        cancelled={project.status === "cancelled"}
+        cancelled={closed}
         owners={ownerOptions}
       />
 
-      <Section
-        id="plan"
-        title="Plan"
-        description="Phases and tasks: who does what, and by when. Each phase's sign-off and milestone below."
-      >
-        <ProjectPlanSection
-          projectId={project.id}
-          plan={plan}
-          today={today}
-          view={view}
-          canRun={canRun}
-          closed={project.status === "cancelled"}
-          dated={project.startDate !== null}
-          assigneeName={assigneeName}
-          managers={managerOptions}
-          workers={workerOptions}
-        />
-        <ProjectReviewSection
-          projectId={project.id}
-          overview={reviews}
-          canRun={canRun}
-          canSetWht={hasAnyPack(access, MILESTONE_WHT_SETTERS)}
-          closed={project.status === "cancelled"}
-          linkUrls={reviewLinkUrls}
-          nowMs={nowMs}
-        />
-      </Section>
+      <ProjectBudgetSection
+        projectId={project.id}
+        budget={budget}
+        canRun={canRun}
+        cancelled={closed}
+        phases={plan.phases.map((p) => ({ id: p.id, name: p.name }))}
+      />
 
       <Section
         id="work"
-        title="Work"
-        description="Approved shifts and jobs tagged to this project. Hours only; pay stays on Payroll."
+        title="Shifts"
+        description="Approved shifts and jobs counted on this project. Hours only; pay stays on Payroll. Count more in Edit."
       >
         {work === null ? (
-          <p className="m-0 text-sm text-fg-muted">Work isn&apos;t shown to your role.</p>
+          <p className="m-0 text-sm text-fg-muted">Shifts aren&apos;t shown to your role.</p>
         ) : (
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] gap-3">
             <KpiTile label="Days" value={work.days.toLocaleString("en-NG")} variant="filled" />
@@ -371,24 +685,7 @@ async function ProjectPage({
             From {formatDate(work.first)} to {formatDate(work.last)}.
           </p>
         ) : null}
-        {canRun && project.status !== "cancelled" ? (
-          where ? (
-            <TagWorkForm projectId={project.id} today={today} where={where} />
-          ) : (
-            <p className="m-0 text-sm text-fg-muted">
-              Give the project a site or a contract to tag its work.
-            </p>
-          )
-        ) : null}
       </Section>
-
-      <ProjectBudgetSection
-        projectId={project.id}
-        budget={budget}
-        canRun={canRun}
-        cancelled={project.status === "cancelled"}
-        phases={plan.phases.map((p) => ({ id: p.id, name: p.name }))}
-      />
 
       <Section
         id="costs"
@@ -402,7 +699,7 @@ async function ProjectPage({
         {costs === null ? (
           <p className="m-0 text-sm text-fg-muted">Costs aren&apos;t shown to your role.</p>
         ) : costs.length === 0 ? (
-          <EmptyState message="No costs tagged to this project. Choose it when you log a cost." />
+          <EmptyState message="No costs on this project. Choose it when you log a cost." />
         ) : (
           <ul className="m-0 flex list-none flex-col gap-2 p-0" data-testid="project-costs">
             {costs.map((c) => (

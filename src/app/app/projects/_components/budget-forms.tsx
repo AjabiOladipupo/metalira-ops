@@ -90,7 +90,7 @@ export function BudgetLineForm({
           error={errors?.category}
         />
         <SelectField
-          label="Phase"
+          label="Stage"
           name="phaseId"
           defaultValue={values?.phaseId ?? line?.phaseId ?? ""}
           placeholder="Whole project"

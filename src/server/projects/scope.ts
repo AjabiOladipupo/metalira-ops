@@ -15,6 +15,7 @@ import {
 } from "@/lib/project-scope";
 import { PROJECT_RUNNERS } from "@/lib/projects";
 import { MutationError, type MutationSpec } from "@/server/identity/mutate";
+import { simpleRefusal } from "@/server/projects/simple";
 import type { Database } from "@/types/db";
 
 /**
@@ -73,6 +74,8 @@ const FIELD_OF: Readonly<Record<string, string>> = {
 
 /** Database refusals in plain English. */
 export function fromScopeDbError(error: { code: string; message: string }): never {
+  // Slice PJ.S: an Advanced project tool while the company uses Simple (MLJS1).
+  simpleRefusal(error);
   // Review L4: deciding one's own request, not being a decider, or withdrawing someone else's
   // request is a permission refusal.
   if (error.code === "MLSC4" || error.code === "MLSC5" || error.code === "MLSCA") {

@@ -41,6 +41,8 @@ export interface Option {
 /** A contract or a site with the client it belongs to (null for an office). */
 export interface ClientOption extends Option {
   clientId: string | null;
+  /** A live contract (slice PJ.S: a client's only live contract is picked for a new project). */
+  live?: boolean;
 }
 
 export interface ProjectFormValues {
@@ -265,7 +267,7 @@ export function ProjectForm({
           error={errors?.startDate}
         />
         <Field
-          label="Target date (optional)"
+          label="End date (optional)"
           name="targetDate"
           type="date"
           defaultValue={pick("targetDate")}

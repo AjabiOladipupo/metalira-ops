@@ -40,7 +40,7 @@ function TaskCard({ task, today }: { task: MyTaskView; today: string }) {
         </div>
         <span className="text-sm text-fg-muted">
           {[
-            task.dueDate ? `Due ${formatDate(task.dueDate)}` : "No deadline",
+            task.dueDate ? `Due ${formatDate(task.dueDate)}` : "No due date",
             task.priority !== "normal" ? `${TASK_PRIORITY_LABELS[task.priority]} priority` : null,
           ]
             .filter(Boolean)
@@ -66,7 +66,7 @@ function TaskCard({ task, today }: { task: MyTaskView; today: string }) {
       ) : null}
       {waiting ? (
         <p className="m-0 text-sm text-fg-muted">
-          This waits for another task to be done first. Ask your supervisor if it is held up.
+          Another task has to be done first. Ask your supervisor if it is held up.
         </p>
       ) : null}
       <MarkDoneButton taskId={task.id} done={done} title={task.title} waiting={waiting} />

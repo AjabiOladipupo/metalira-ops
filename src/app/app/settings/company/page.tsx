@@ -21,12 +21,15 @@ import { workerLiraGate } from "@/server/lira/worker/config";
 import { loadWorkerLiraSettings } from "@/server/lira/worker/settings";
 import { workerLiraWaitingMessage } from "@/lib/worker-lira";
 import { countPeopleAtSites, listOffices } from "@/server/sites/sites-data";
+import { loadProjectTools } from "@/server/projects/simple";
+import { PROJECT_TOOLS_SETTERS } from "@/lib/projects";
 
 import { AttendanceForm } from "../../_company/attendance-form";
 import { DataProtection } from "../../_company/data-protection";
 import { BusinessForm } from "../../_company/business-form";
 import { InvoicesForm } from "../../_company/invoices-form";
 import { LiraForm } from "../../_company/lira-form";
+import { ProjectToolsForm } from "../../_company/project-tools-form";
 import { WorkerLiraForm } from "../../_company/worker-lira-form";
 import { LogoForm } from "../../_company/logo-form";
 import { ModulesForm } from "../../_company/modules-form";
@@ -76,15 +79,17 @@ async function CompanySettings() {
   if (!company || !session?.active) redirect("/no-access");
   const supabase = await createServerSupabase();
   const approved = legalDocsApproved();
-  const [rails, attendance, offices, ctx, liraUsage, dpa, workerLira] = await Promise.all([
-    loadCollectionRails(supabase, company.id, session.active.access),
-    loadAttendanceSettings(company.id),
-    listOffices(supabase, company.id),
-    clientsPageContext(),
-    loadMonthUsage(supabase, company.id, lagosMonthStart()),
-    loadDpaView(supabase, company.id, session.user.id, legalDocumentApproved(CUSTOMER_DPA)),
-    loadWorkerLiraSettings(supabase, company.id),
-  ]);
+  const [rails, attendance, offices, ctx, liraUsage, dpa, workerLira, projectTools] =
+    await Promise.all([
+      loadCollectionRails(supabase, company.id, session.active.access),
+      loadAttendanceSettings(company.id),
+      listOffices(supabase, company.id),
+      clientsPageContext(),
+      loadMonthUsage(supabase, company.id, lagosMonthStart()),
+      loadDpaView(supabase, company.id, session.user.id, legalDocumentApproved(CUSTOMER_DPA)),
+      loadWorkerLiraSettings(supabase, company.id),
+      loadProjectTools(supabase, company.id),
+    ]);
   const mapped = await countPeopleAtSites(
     supabase,
     company.id,
@@ -161,6 +166,17 @@ async function CompanySettings() {
           key={JSON.stringify(company.modules)}
           modules={company.modules}
           locked={company.modulesLocked}
+        />
+      </Section>
+
+      <Section
+        id="project-tools"
+        title="Project tools"
+        description="Simple keeps a project to tasks, stages and billing. Advanced adds targets, risks, budgets and two-person stage checks. Nothing is deleted when you switch."
+      >
+        <ProjectToolsForm
+          mode={projectTools}
+          canSwitch={hasAnyPack(session.active.access, PROJECT_TOOLS_SETTERS)}
         />
       </Section>
 

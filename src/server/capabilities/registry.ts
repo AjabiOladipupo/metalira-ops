@@ -893,6 +893,7 @@ import {
   setMilestoneSpec,
   stopMilestoneBillingSpec,
 } from "@/server/projects/reviews";
+import { markStageDoneSpec, setProjectToolsSpec } from "@/server/projects/simple";
 import {
   decideScopeChangeSpec,
   raiseScopeChangeSpec,
@@ -4351,6 +4352,31 @@ export const CAPABILITIES: readonly Capability[] = [
   // Phase sign-off and milestones (projects/review-actions.ts, slice 8.5; docs/PHASE_8.md
   // "What 8.5 built")
   // -------------------------------------------------------------------------
+  // Slice PJ.S (docs/PHASE_8.md "What PJ.S built"): the company's project tools, and "Mark done
+  // and bill" on a Simple project (one person; the stage's amount goes to Unbilled once).
+  {
+    name: "company.set_project_tools",
+    description: "Sets the company's project tools to Simple or Advanced (owner or super admin).",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(setProjectToolsSpec),
+    changes: "one",
+    action: at("projects/simple-actions", "setProjectToolsAction"),
+    agent: false,
+    agentNote: "Project tools are changed in Settings by an owner or a super admin.",
+  },
+  {
+    name: "projects.mark_stage_done",
+    description:
+      "Marks a Simple project's stage done; its amount goes to Unbilled once (project manager, owner, super admin or operations manager).",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(markStageDoneSpec),
+    changes: "one",
+    action: at("projects/simple-actions", "markStageDoneAction"),
+    agent: false,
+    agentNote: PROJECT_MILESTONE_PERSON,
+  },
   {
     name: "projects.set_milestone",
     description:

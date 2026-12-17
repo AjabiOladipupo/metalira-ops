@@ -100,7 +100,7 @@ async function MyTasksPage() {
     <>
       <PageHeader
         title="My tasks"
-        description="Project tasks that are yours: mark them done, and tick their checklists."
+        description="Tasks given to you on projects. Mark them done as you go."
       />
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] gap-3">
         <KpiTile label="Open" value={counts.open.toLocaleString("en-NG")} variant="filled" />
@@ -113,7 +113,7 @@ async function MyTasksPage() {
         />
       </div>
       {open.length === 0 ? (
-        <EmptyState message="No open tasks for you. Tasks a project manager gives you show here." />
+        <EmptyState message="Nothing to do. Tasks given to you on a project show here." />
       ) : (
         <ul className="m-0 flex list-none flex-col gap-3 p-0" data-testid="my-tasks">
           {open.map((task) => (

@@ -18,6 +18,7 @@ import { parsePercentBps, type ServiceType } from "@/lib/rate-cards";
 import { derivePiiSubkey } from "@/server/crypto/pii";
 import { emailAppUrl } from "@/server/email/config";
 import { MutationError, type MutationSpec } from "@/server/identity/mutate";
+import { simpleRefusal } from "@/server/projects/simple";
 import { createAdminSupabase } from "@/server/supabase/admin";
 import type { Database } from "@/types/db";
 
@@ -133,6 +134,8 @@ const FIELD_OF: Readonly<Record<string, string>> = {
 
 /** Database refusals in plain English. */
 export function fromReviewDbError(error: { code: string; message: string }): never {
+  // Slice PJ.S: an Advanced project tool while the company uses Simple (MLJS1).
+  simpleRefusal(error);
   if (/^MLMS[1-8BCDFGHI]$/.test(error.code) || error.code === "22023" || error.code === "P0002") {
     const field = FIELD_OF[error.code];
     throw new MutationError("invalid", error.message, field ? { [field]: error.message } : {});
@@ -551,7 +554,10 @@ export async function acceptReviewByLink(
       p_token_hash: byteaHex(sha256(token.secret)),
     });
     if (error) {
-      if (error.code === "MLMSE") return { ok: false, message: REVIEW_LINK_REFUSAL };
+      // Slice PJ.S: a company on Simple project tools takes no client acceptance (MLJS1).
+      if (error.code === "MLMSE" || error.code === "MLJS1") {
+        return { ok: false, message: REVIEW_LINK_REFUSAL };
+      }
       throw new Error(error.code);
     }
   } catch (error) {

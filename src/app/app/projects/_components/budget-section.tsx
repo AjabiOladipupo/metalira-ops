@@ -198,7 +198,7 @@ export function ProjectBudgetSection({
                           : BUDGET_CATEGORY_LABELS[w.category]}
                         {" · "}
                         {w.phaseId
-                          ? (phaseName.get(w.phaseId) ?? w.phaseName ?? "Phase")
+                          ? (phaseName.get(w.phaseId) ?? w.phaseName ?? "Stage")
                           : "Whole project"}
                         {` · version ${w.version} · ${w.createdByName}`}
                         {w.reason ? ` · ${w.reason}` : ""}
@@ -299,7 +299,7 @@ export function ProjectBudgetSection({
                               <span className="break-words">{line.description}</span>
                               <span className="text-xs text-fg-muted">
                                 {line.phaseId
-                                  ? (phaseName.get(line.phaseId) ?? line.phaseName ?? "Phase")
+                                  ? (phaseName.get(line.phaseId) ?? line.phaseName ?? "Stage")
                                   : "Whole project"}
                                 {line.version > 1 ? ` · version ${line.version}` : ""}
                                 {line.approvedByName ? ` · approved by ${line.approvedByName}` : ""}
@@ -363,7 +363,7 @@ export function ProjectBudgetSection({
                 className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 rounded-lg border border-line px-4 py-2"
               >
                 <span className="min-w-0 break-words">
-                  {p.phaseId ? (phaseName.get(p.phaseId) ?? "Phase") : "Whole project"}
+                  {p.phaseId ? (phaseName.get(p.phaseId) ?? "Stage") : "Whole project"}
                   <span className="text-sm text-fg-muted">
                     {" "}
                     · {plural(p.lines.length, "line", "lines")}

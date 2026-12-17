@@ -27,6 +27,7 @@ import {
 } from "@/lib/project-kpis";
 import { PROJECT_RUNNERS } from "@/lib/projects";
 import { MutationError, type MutationSpec } from "@/server/identity/mutate";
+import { simpleRefusal } from "@/server/projects/simple";
 import type { Database } from "@/types/db";
 
 /**
@@ -117,6 +118,8 @@ const FIELD_OF: Readonly<Record<string, string>> = {
 
 /** Database refusals in plain English. */
 export function fromKpiDbError(error: { code: string; message: string }): never {
+  // Slice PJ.S: an Advanced project tool while the company uses Simple (MLJS1).
+  simpleRefusal(error);
   if (
     /^MLKP[1-9A-G]$/.test(error.code) ||
     // Review L2: a date or time the database can't read is the caller's input, not a fault.

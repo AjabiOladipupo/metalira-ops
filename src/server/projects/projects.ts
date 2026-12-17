@@ -21,6 +21,7 @@ import {
   type ProjectType,
 } from "@/lib/projects";
 import { MutationError, type MutationSpec } from "@/server/identity/mutate";
+import { simpleRefusal } from "@/server/projects/simple";
 import type { Database } from "@/types/db";
 
 /**
@@ -81,6 +82,8 @@ const FIELD_OF: Readonly<Record<string, string>> = {
 
 /** Database refusals in plain English. */
 export function fromProjectDbError(error: { code: string; message: string }): never {
+  // Slice PJ.S: an Advanced project tool while the company uses Simple (MLJS1).
+  simpleRefusal(error);
   if (/^MLPJ[1-9A-C]$/.test(error.code) || error.code === "22023" || error.code === "P0002") {
     const field = FIELD_OF[error.code];
     throw new MutationError(
@@ -125,7 +128,12 @@ export const saveProjectSchema = z
     ),
     startDate: optionalDate,
     targetDate: optionalDate,
-    status: z.enum(PROJECT_STATUSES, "Choose the status."),
+    // Slice PJ.S: "New project" asks only for a name, the client and dates; a new one starts
+    // active. The edit form always sends the status.
+    status: z.preprocess(
+      blankToNull,
+      z.enum(PROJECT_STATUSES, "Choose the status.").nullable().default(null),
+    ),
   })
   .superRefine((v, ctx) => {
     if (v.projectId === null) {
@@ -156,7 +164,7 @@ export const saveProjectSchema = z
       ctx.addIssue({
         code: "custom",
         path: ["targetDate"],
-        message: "The target date is on or after the start date.",
+        message: "The end date is on or after the start date.",
       });
     }
   });
@@ -169,6 +177,23 @@ export const saveProjectSpec: MutationSpec<typeof saveProjectSchema, { id: strin
   roles: PROJECT_RUNNERS,
   run: async ({ supabase, organisationId, data }) => {
     const editing = data.projectId !== null;
+    if (editing && data.status === null) {
+      throw new MutationError("invalid", "Choose the status.", { status: "Choose the status." });
+    }
+    // Slice PJ.S: a new client project with no contract chosen bills under the client's only live
+    // contract, if it has exactly one (read as the person; a role that can't read contracts gets
+    // none and chooses it later).
+    let contractId = data.contractId;
+    if (!editing && contractId === null && data.projectType === "client" && data.clientId) {
+      const { data: live } = await supabase
+        .from("contracts")
+        .select("id")
+        .eq("organisation_id", organisationId)
+        .eq("client_id", data.clientId)
+        .eq("status", "active")
+        .limit(2);
+      if (live && live.length === 1) contractId = live[0]!.id;
+    }
     const { data: saved, error } = await supabase.rpc("save_project", {
       p_organisation_id: organisationId,
       p_project_id: data.projectId ?? undefined,
@@ -177,13 +202,13 @@ export const saveProjectSpec: MutationSpec<typeof saveProjectSchema, { id: strin
       p_project_type: editing ? undefined : (data.projectType ?? undefined),
       p_client_id: editing ? undefined : (data.clientId ?? undefined),
       p_kind: data.kind,
-      p_contract_id: data.contractId ?? undefined,
+      p_contract_id: contractId ?? undefined,
       p_site_id: data.siteId ?? undefined,
       p_manager_membership_id: data.managerMembershipId ?? undefined,
       p_description: data.description ?? undefined,
       p_start_date: data.startDate ?? undefined,
       p_target_date: data.targetDate ?? undefined,
-      p_status: data.status,
+      p_status: data.status ?? "active",
     });
     if (error) fromProjectDbError(error);
     return { id: String((saved as { id?: string } | null)?.id ?? "") };
@@ -578,6 +603,8 @@ export interface ProjectChoice {
   label: string;
   /** The client a contract or a site belongs to; null for an office. */
   clientId: string | null;
+  /** A contract that is live (slice PJ.S: one live contract is picked for a new project). */
+  live?: boolean;
 }
 
 export interface ProjectChoices {
@@ -629,7 +656,12 @@ export async function loadProjectChoices(
       .map((c) => ({ value: c.id, label: c.name })),
     contracts: (contracts.data ?? [])
       .filter((c) => c.status !== "ended")
-      .map((c) => ({ value: c.id, label: `${c.name} (${c.reference})`, clientId: c.client_id })),
+      .map((c) => ({
+        value: c.id,
+        label: `${c.name} (${c.reference})`,
+        clientId: c.client_id,
+        live: c.status === "active",
+      })),
     sites: (sites.data ?? [])
       .filter(
         (s) =>
