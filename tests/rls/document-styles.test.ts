@@ -1,6 +1,6 @@
 /**
  * Slice PDF.1 (owner, 17 Dec 2026), against the real database (migration
- * 20261217100000_company_document_styles):
+ * 20261217110000_company_document_styles):
  * - set_company_document_style: owners and super admins only (admin, HR, Finance and another
  *   company's owner refused, MLDS1), never through Lira (MLDS0); a known style (MLDS2), #RRGGBB
  *   colours (MLDS3) that read (MLDS4 Main, MLDS5 Accent, MLDS6 Soft), the same checks as

@@ -2,7 +2,7 @@
  * Slice PDF.1 (owner, 17 Dec 2026): a customer company's PDF style and three colours, and the
  * colour maths that keeps every pick readable. Pure: the settings screen, the server's PDF
  * renderers and the tests share it, and `private.document_style_problem` repeats the same checks in
- * the database (supabase/migrations/20261217100000_company_document_styles.sql).
+ * the database (supabase/migrations/20261217110000_company_document_styles.sql).
  *
  * - Styles: Classic (today's look), Bold header, Modern minimal.
  * - Main: header band, table headers, title rule. Accent: the total and highlights. Soft: row
