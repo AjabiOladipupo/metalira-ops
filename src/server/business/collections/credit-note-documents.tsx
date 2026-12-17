@@ -224,11 +224,11 @@ const s = StyleSheet.create({
   brand: { flexDirection: "row", gap: 10, alignItems: "center", flexShrink: 1, flexGrow: 1 },
   brandText: { flexShrink: 1 },
   logo: { width: 52, height: 52, objectFit: "contain" },
-  company: { fontSize: 13, fontWeight: 600 },
+  company: { fontSize: 13, lineHeight: 1.3, fontWeight: 600 },
   muted: { color: MUTED },
   small: { fontSize: 8.5, color: MUTED },
   titleBlock: { alignItems: "flex-end", width: 190, flexShrink: 0 },
-  title: { fontSize: 22, fontWeight: 700 },
+  title: { fontSize: 22, lineHeight: 1.2, fontWeight: 700 },
   parties: { flexDirection: "row", gap: 24, marginTop: 20 },
   party: { flex: 1 },
   label: {
@@ -266,6 +266,7 @@ const s = StyleSheet.create({
     paddingTop: 6,
     fontWeight: 700,
     fontSize: 11,
+    lineHeight: 1.3,
   },
   note: { marginTop: 14, padding: 12, borderRadius: 8, backgroundColor: SURFACE, fontSize: 9.5 },
   footer: {

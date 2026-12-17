@@ -29,7 +29,7 @@ const SURFACE = "#F4F4F5";
 const s = StyleSheet.create({
   page: { fontFamily: "Inter", fontSize: 10, color: FG, padding: 40, lineHeight: 1.4 },
   header: { flexDirection: "row", justifyContent: "space-between", gap: 16 },
-  title: { fontSize: 22, fontWeight: 700 },
+  title: { fontSize: 22, lineHeight: 1.2, fontWeight: 700 },
   muted: { color: MUTED },
   label: {
     fontSize: 8,
@@ -64,6 +64,7 @@ const s = StyleSheet.create({
   totalRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 2 },
   grand: {
     fontSize: 13,
+    lineHeight: 1.3,
     fontWeight: 700,
     borderTopWidth: 1,
     borderTopColor: FG,
