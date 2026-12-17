@@ -33,10 +33,10 @@ const s = StyleSheet.create({
   brand: { flexDirection: "row", gap: 10, alignItems: "center", flexShrink: 1, flexGrow: 1 },
   brandText: { flexShrink: 1 },
   logo: { width: 52, height: 52, objectFit: "contain" },
-  company: { fontSize: 13, fontWeight: 600 },
+  company: { fontSize: 13, lineHeight: 1.3, fontWeight: 600 },
   muted: { color: MUTED },
   titleBlock: { alignItems: "flex-end", width: 200, flexShrink: 0 },
-  title: { fontSize: 22, fontWeight: 700 },
+  title: { fontSize: 22, lineHeight: 1.2, fontWeight: 700 },
   client: { marginTop: 18, padding: 12, borderRadius: 8, backgroundColor: SURFACE },
   label: {
     fontSize: 8,
@@ -48,7 +48,7 @@ const s = StyleSheet.create({
   },
   strong: { fontWeight: 600 },
   section: { marginTop: 20 },
-  heading: { fontSize: 12, fontWeight: 600 },
+  heading: { fontSize: 12, lineHeight: 1.3, fontWeight: 600 },
   intro: { fontSize: 9, color: MUTED, marginTop: 2, marginBottom: 6 },
   thead: {
     flexDirection: "row",

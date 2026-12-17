@@ -44,11 +44,11 @@ const s = StyleSheet.create({
   brand: { flexDirection: "row", gap: 10, alignItems: "center", flexShrink: 1, flexGrow: 1 },
   brandText: { flexShrink: 1 },
   logo: { width: 52, height: 52, objectFit: "contain" },
-  company: { fontSize: 13, fontWeight: 600 },
+  company: { fontSize: 13, lineHeight: 1.3, fontWeight: 600 },
   muted: { color: MUTED },
   small: { fontSize: 8.5, color: MUTED },
   titleBlock: { alignItems: "flex-end", width: 170, flexShrink: 0 },
-  title: { fontSize: 24, fontWeight: 700 },
+  title: { fontSize: 24, lineHeight: 1.2, fontWeight: 700 },
   parties: { flexDirection: "row", gap: 24, marginTop: 20 },
   party: { flex: 1 },
   label: {
@@ -90,6 +90,7 @@ const s = StyleSheet.create({
     paddingTop: 6,
     fontWeight: 700,
     fontSize: 11,
+    lineHeight: 1.3,
   },
   note: { marginTop: 8, fontSize: 9, color: MUTED },
   pay: {
@@ -101,7 +102,7 @@ const s = StyleSheet.create({
     gap: 16,
   },
   payCol: { flex: 1 },
-  account: { fontSize: 13, fontWeight: 700, marginTop: 2, letterSpacing: 0.5 },
+  account: { fontSize: 13, lineHeight: 1.3, fontWeight: 700, marginTop: 2, letterSpacing: 0.5 },
   footer: {
     position: "absolute",
     bottom: 24,
