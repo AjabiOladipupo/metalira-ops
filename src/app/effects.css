@@ -408,10 +408,29 @@
     z-index: 100;
     display: grid;
     place-items: center;
+    align-content: center;
+    gap: 18px;
     pointer-events: none;
     background: var(--bg);
     color: var(--fg);
-    animation: intro-out 260ms ease 620ms forwards;
+    /* About 4 seconds in all (owner, 17 Dec 2026): dots until about 2.5 s, the wordmark at 2.4 s,
+       a hold, then a 500 ms fade ending at 4.0 s (INTRO_MS in src/components/effects/intro.tsx). */
+    animation: intro-out 500ms ease 3500ms forwards;
+  }
+
+  .intro-wordmark {
+    font-family: var(--font-display);
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    opacity: 0;
+    animation: intro-word 500ms ease 2400ms forwards;
+  }
+
+  @keyframes intro-word {
+    to {
+      opacity: 1;
+    }
   }
 
   .intro circle,
@@ -419,8 +438,8 @@
     fill: transparent;
     stroke: currentColor;
     stroke-width: 1.4;
-    animation: intro-dot 140ms ease forwards;
-    animation-delay: calc(var(--i) * 55ms + 60ms);
+    animation: intro-dot 220ms ease forwards;
+    animation-delay: calc(var(--i) * 280ms + 300ms);
   }
 
   @keyframes intro-dot {
