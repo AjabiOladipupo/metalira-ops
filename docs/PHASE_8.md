@@ -1278,6 +1278,12 @@ link acceptance refused, mark done roles and once only, the same invoice line as
 unchanged), `tests/e2e/simple-projects.spec.ts`, and the Advanced specs and RLS files switch their company to
 Advanced first (`useAdvancedProjectTools`).
 
+**Checks (17 Dec 2026):** `supabase db reset`, types regenerated (`--schema public`: the new column and two
+functions only), `tsc` after `next typegen`, `eslint`, `prettier` on the changed files, `vitest run tests/unit`
+(330 files, 6,030 tests), the full RLS suite with isolation (164 files, 5,085 tests) and the e2e specs projects,
+simple-projects, project-tasks (with My tasks), project-kpis, project-scope, project-budget, project-milestones,
+unbilled and invoices at 390px and 1440px pass locally.
+
 ## Not in Phase 8
 
 The special-project overtime multiplier in `docs/DATA_MODEL.md` (`pay_ot_multiplier_bps`) changes worker pay and waits
