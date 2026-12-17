@@ -443,3 +443,8 @@ client in Google Auth Platform > Clients (GS.2 owner step 1). The hosted flow th
 4. The migration doesn't check or remove identities already in the database: GS.1's callback removes
    a mismatched one at sign-in, and any that remained still gives no trusted session
    (`google_session_trusted`) and is refused at its next sign-in's update.
+
+Checked locally (17 Dec 2026): typecheck, lint and prettier on the diff; the whole unit suite (331 files,
+6,117 tests); `supabase db reset`; the full RLS suite including isolation (163 files, 5,073 tests); e2e on
+a production (webpack) build: google-sign-in and auth at 390 and 1440 (28). No live Google sign-in was
+tried. The coordinator runs the independent security review.
