@@ -43,17 +43,31 @@ async function googleLogin(label: string, appMetadata: Record<string, unknown> =
   return { id: data.user.id, email };
 }
 
-/** Gives the login a Google identity with that address and verified flag. */
-async function linkGoogle(userId: string, email: string, verified = true) {
-  await db.query(
-    `insert into auth.identities (provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
-     values ($1, $2, $3, 'google', now(), now(), now())`,
-    [
-      `g-${randomUUID()}`,
-      userId,
-      JSON.stringify({ sub: userId, email, email_verified: verified, full_name: "Ada Obi" }),
-    ],
-  );
+/**
+ * Gives the login a Google identity with that address and verified flag. Since GS.3 the database
+ * refuses a Google identity that isn't the login's own verified address
+ * (tests/rls/google-identity-guard.test.ts), so `legacy` writes one with triggers off
+ * (session_replication_role replica, as a restore does): a row from before GS.3, which GS.1's
+ * google_session_trusted must still refuse.
+ */
+async function linkGoogle(userId: string, email: string, verified = true, legacy = false) {
+  await db.query("begin");
+  try {
+    if (legacy) await db.query("set local session_replication_role = replica");
+    await db.query(
+      `insert into auth.identities (provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+       values ($1, $2, $3, 'google', now(), now(), now())`,
+      [
+        `g-${randomUUID()}`,
+        userId,
+        JSON.stringify({ sub: userId, email, email_verified: verified, full_name: "Ada Obi" }),
+      ],
+    );
+    await db.query("commit");
+  } catch (error) {
+    await db.query("rollback");
+    throw error;
+  }
 }
 
 /**
@@ -162,11 +176,11 @@ describe("a Google session", () => {
 
   it("is untrusted when Google didn't verify the address, or it is another address, or there is none", async () => {
     const unverified = await googleLogin("unverified");
-    await linkGoogle(unverified.id, unverified.email, false);
+    await linkGoogle(unverified.id, unverified.email, false, true);
     expect(await trusted(unverified.id)).toBe(false);
 
     const other = await googleLogin("other");
-    await linkGoogle(other.id, `someone-else-${randomUUID()}@example.test`);
+    await linkGoogle(other.id, `someone-else-${randomUUID()}@example.test`, true, true);
     expect(await trusted(other.id)).toBe(false);
 
     const none = await googleLogin("none");
@@ -180,8 +194,9 @@ describe("a Google session", () => {
     const victim = await googleLogin("two-googles");
     await linkGoogle(victim.id, victim.email);
     expect(await trusted(victim.id)).toBe(true);
-    // An attacker with a stolen session links their own Google account through the Auth API.
-    await linkGoogle(victim.id, `attacker-${randomUUID()}@example.test`);
+    // An attacker with a stolen session links their own Google account through the Auth API
+    // (refused since GS.3; a row from before it, or a restore, is still refused a session).
+    await linkGoogle(victim.id, `attacker-${randomUUID()}@example.test`, true, true);
     expect(await trusted(victim.id)).toBe(false);
   });
 
@@ -206,7 +221,7 @@ describe("a Google session", () => {
     // account (another address) and signs in with it, skipping the app's callback.
     const victim = await createTestUser("gs1-h1");
     expect(await trusted(victim.id, [{ method: "password", timestamp: 1 }])).toBe(true);
-    await linkGoogle(victim.id, `attacker-${randomUUID()}@example.test`);
+    await linkGoogle(victim.id, `attacker-${randomUUID()}@example.test`, true, true);
     expect(await trusted(victim.id, [{ method: "oauth", timestamp: 1 }])).toBe(false);
     expect(
       await trusted(victim.id, [
