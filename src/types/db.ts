@@ -6072,6 +6072,9 @@ isOneToOne: false
 "add_post":
 { Args: { "p_add_site"?: boolean,"p_band": string,"p_contract_id": string,"p_count": number,"p_days": (number)[],"p_end": string,"p_from": string,"p_note"?: string,"p_organisation_id": string,"p_post_name": string,"p_role": string,"p_site_id": string,"p_start": string,"p_unit": string }; Returns: Json
                            },
+"add_project_stage":
+{ Args: { "p_amount_kobo"?: string,"p_name": string,"p_organisation_id": string,"p_project_id": string,"p_service_type"?: string }; Returns: Json
+                           },
 "add_public_holiday":
 { Args: { "p_date": string,"p_name": string,"p_organisation_id": string }; Returns: string
                            },
@@ -7540,6 +7543,9 @@ isOneToOne: false
 { Args: { "p_change_id": string,"p_event": string,"p_organisation_id": string }; Returns: Json
                            },
 "project_scope_history":
+{ Args: { "p_organisation_id": string,"p_project_id": string }; Returns: Json
+                           },
+"project_stage_billing":
 { Args: { "p_organisation_id": string,"p_project_id": string }; Returns: Json
                            },
 "project_task_workers":

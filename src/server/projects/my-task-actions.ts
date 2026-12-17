@@ -16,6 +16,10 @@ import { myChecklistTickSchema, myTaskDoneSchema } from "./tasks";
  * only marks it done or not done. Logs carry error names only, never a title.
  */
 
+/** Slice PJ.S (security review L2): what to do when a task waits for another one. */
+const WAITS_FOR_WORKER =
+  "Another task on this project has to be done first. Ask your supervisor or the project's manager.";
+
 type Result = { ok: true } | { ok: false; message: string };
 const FAILED = "That was not saved. Try again in a minute.";
 
@@ -29,6 +33,14 @@ function refusal(error: unknown): Result {
 }
 
 function dbRefusal(error: { code: string; message: string }): never {
+  // Slice PJ.S (security review L1): an Advanced tool while the company uses Simple, in plain words.
+  if (error.code === "MLJS1") {
+    throw new MutationError(
+      "invalid",
+      "Your company has switched this off. Ask your supervisor or the project's manager.",
+    );
+  }
+  if (error.code === "MLPT5") throw new MutationError("invalid", WAITS_FOR_WORKER);
   if (/^MLPT[1-9A]$/.test(error.code) || error.code === "P0002" || error.code === "42501") {
     throw new MutationError("invalid", error.message);
   }

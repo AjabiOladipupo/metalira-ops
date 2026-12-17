@@ -43,7 +43,7 @@ test("an owner adds a budget line, Finance approves it, and a change waits too",
   await add.getByLabel("Name").fill("Warehouse deep clean");
   await add.getByLabel("For").selectOption("internal");
   await add.getByRole("button", { name: "Add project" }).click();
-  await expect(page).toHaveURL(/\/app\/projects\/[0-9a-f-]{36}$/, { timeout: 15_000 });
+  await expect(page).toHaveURL(/\/app\/projects\/[0-9a-f-]{36}(\?new=1)?$/, { timeout: 15_000 });
 
   const line = page.getByRole("form", { name: "Add a budget line" });
   await line.getByLabel("Category").selectOption("labour");

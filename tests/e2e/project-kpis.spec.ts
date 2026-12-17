@@ -35,7 +35,7 @@ test("an owner adds a KPI, records a reading and logs an issue", async ({ page }
   await add.getByLabel("Name").fill("Office move");
   await add.getByLabel("For").selectOption("internal");
   await add.getByRole("button", { name: "Add project" }).click();
-  await expect(page).toHaveURL(/\/app\/projects\/[0-9a-f-]{36}$/, { timeout: 15_000 });
+  await expect(page).toHaveURL(/\/app\/projects\/[0-9a-f-]{36}(\?new=1)?$/, { timeout: 15_000 });
 
   await page.locator("summary", { hasText: "Add a target" }).click();
   const kpi = page.getByRole("form", { name: "Add a target" });

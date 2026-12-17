@@ -167,7 +167,7 @@ async function Projects({
                     <li
                       key={p.id}
                       className={cn(
-                        "grid grid-cols-1 gap-2 border-b border-line px-4 py-3 last:border-b-0 hover:bg-surface/60 lg:items-center lg:gap-4",
+                        "flex flex-col gap-1.5 border-b border-line px-4 py-3 last:border-b-0 hover:bg-surface/60 lg:grid lg:items-center lg:gap-4",
                         COLUMNS,
                       )}
                       data-testid="project-row"
@@ -181,51 +181,57 @@ async function Projects({
                         </Link>
                         <span className="text-sm text-fg-muted">{client}</span>
                       </div>
-                      <div className="flex min-w-0 flex-col gap-1" data-testid="project-progress">
-                        <span className="text-sm tabular-nums">{progress.label}</span>
-                        <span
-                          className="h-1.5 w-full max-w-48 overflow-hidden rounded-full bg-surface"
-                          role="img"
-                          aria-label={`${progress.percent}% of tasks done`}
+                      {/* On a phone the rest is one row under the name; on a computer, columns. */}
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 lg:contents">
+                        <div
+                          className="flex min-w-0 items-center gap-2 lg:flex-col lg:items-start lg:gap-1"
+                          data-testid="project-progress"
                         >
+                          <span className="text-sm tabular-nums">{progress.label}</span>
                           <span
-                            className="block h-full rounded-full bg-foreground"
-                            style={{ width: `${progress.percent}%` }}
-                          />
+                            className="h-1.5 w-24 overflow-hidden rounded-full bg-surface lg:w-full lg:max-w-48"
+                            role="img"
+                            aria-label={`${progress.percent}% of tasks done`}
+                          >
+                            <span
+                              className="block h-full rounded-full bg-foreground"
+                              style={{ width: `${progress.percent}%` }}
+                            />
+                          </span>
+                        </div>
+                        <span className="text-sm">
+                          {next?.dueDate ? (
+                            <span className="inline-flex items-center gap-1.5">
+                              {nextOverdue ? (
+                                <>
+                                  <StatusDot tone="action" />
+                                  <span className="font-semibold">Overdue</span>
+                                </>
+                              ) : (
+                                <span className="text-fg-muted lg:hidden">Due</span>
+                              )}
+                              {formatDate(next.dueDate)}
+                            </span>
+                          ) : (
+                            <span className="text-fg-muted">No due dates</span>
+                          )}
+                        </span>
+                        <span
+                          className="inline-flex size-8 items-center justify-center rounded-full border border-line bg-surface text-[11px] font-semibold"
+                          title={manager ? `Manager: ${manager}` : "No manager"}
+                          aria-label={manager ? `Manager: ${manager}` : "No manager"}
+                        >
+                          {manager ? initialsOf(manager) : ""}
+                        </span>
+                        <span className="flex flex-wrap gap-x-3">
+                          <Status tone={PROJECT_STATUS_TONES[p.status]}>
+                            {PROJECT_STATUS_LABELS[p.status]}
+                          </Status>
+                          {isProjectOverdue(p, today) ? (
+                            <Status tone="action">Past end date</Status>
+                          ) : null}
                         </span>
                       </div>
-                      <span className="text-sm">
-                        {next?.dueDate ? (
-                          <span className="inline-flex items-center gap-1.5">
-                            {nextOverdue ? (
-                              <>
-                                <StatusDot tone="action" />
-                                <span className="font-semibold">Overdue</span>
-                              </>
-                            ) : (
-                              <span className="text-fg-muted lg:hidden">Next due</span>
-                            )}
-                            {formatDate(next.dueDate)}
-                          </span>
-                        ) : (
-                          <span className="text-fg-muted">No due dates</span>
-                        )}
-                      </span>
-                      <span
-                        className="inline-flex size-8 items-center justify-center rounded-full border border-line bg-surface text-[11px] font-semibold"
-                        title={manager ? `Manager: ${manager}` : "No manager"}
-                        aria-label={manager ? `Manager: ${manager}` : "No manager"}
-                      >
-                        {manager ? initialsOf(manager) : ""}
-                      </span>
-                      <span className="flex flex-wrap gap-x-3">
-                        <Status tone={PROJECT_STATUS_TONES[p.status]}>
-                          {PROJECT_STATUS_LABELS[p.status]}
-                        </Status>
-                        {isProjectOverdue(p, today) ? (
-                          <Status tone="action">Past end date</Status>
-                        ) : null}
-                      </span>
                     </li>
                   );
                 })}

@@ -241,7 +241,9 @@ export function TaskPanel({
                 )}
               </div>
 
-              {advanced && saved ? (
+              {/* Security review L1, L2: in Simple, a checklist or a "Waits for" left from Advanced
+                  still shows (ticks and removals work); adding them is Advanced only. */}
+              {saved && (advanced || task.checklist.length > 0) ? (
                 <section aria-label="Checklist" className="flex flex-col gap-2">
                   <h3 className="m-0 text-sm font-semibold">
                     Checklist
@@ -262,7 +264,7 @@ export function TaskPanel({
                             done={item.done}
                             disabled={!mayChangeStatus}
                           />
-                          {canRun ? (
+                          {canRun && advanced ? (
                             <ChecklistRemoveButton
                               projectId={projectId}
                               taskId={task.id}
@@ -274,13 +276,21 @@ export function TaskPanel({
                       ))}
                     </ul>
                   )}
-                  {canRun ? <ChecklistAddForm projectId={projectId} taskId={task.id} /> : null}
+                  {canRun && advanced ? (
+                    <ChecklistAddForm projectId={projectId} taskId={task.id} />
+                  ) : null}
                 </section>
               ) : null}
 
-              {advanced && saved ? (
+              {saved && (advanced || task.waitsFor.length > 0) ? (
                 <section aria-label="Waits for" className="flex flex-col gap-2">
                   <h3 className="m-0 text-sm font-semibold">Waits for</h3>
+                  {!advanced ? (
+                    <p className="m-0 text-sm text-fg-muted" data-testid="waits-for-note">
+                      This task can&apos;t be marked done until these are done. Remove one if it no
+                      longer matters.
+                    </p>
+                  ) : null}
                   {task.waitsFor.length === 0 ? (
                     <p className="m-0 text-sm text-fg-muted">Nothing. It can start any time.</p>
                   ) : (
@@ -300,7 +310,7 @@ export function TaskPanel({
                       ))}
                     </ul>
                   )}
-                  {canRun ? (
+                  {canRun && advanced ? (
                     <DependencyAddForm
                       projectId={projectId}
                       taskId={task.id}

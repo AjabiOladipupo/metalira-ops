@@ -41,7 +41,7 @@ test("an owner adds an internal project, edits it and sees it listed", async ({ 
   await form.getByLabel("Office").selectOption({ index: 1 });
   await form.getByRole("button", { name: "Add project" }).click();
 
-  await expect(page).toHaveURL(/\/app\/projects\/[0-9a-f-]{36}$/, { timeout: 15_000 });
+  await expect(page).toHaveURL(/\/app\/projects\/[0-9a-f-]{36}(\?new=1)?$/, { timeout: 15_000 });
   await expect(page.getByRole("heading", { level: 1, name: "Head office move" })).toBeVisible();
   // A new project starts active.
   await expect(page.getByText("Active", { exact: true }).first()).toBeVisible();

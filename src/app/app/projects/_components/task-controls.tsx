@@ -1,7 +1,7 @@
 "use client";
 
 import { useId } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, UserRound } from "lucide-react";
 
 import { StatusDot } from "@/components/status";
 import {
@@ -76,11 +76,16 @@ export function Avatar({ person, size = 28 }: { person: BoardPerson | null; size
         "inline-flex shrink-0 items-center justify-center rounded-full border text-[11px] font-semibold",
         person
           ? "border-line bg-surface text-foreground"
-          : "border-dashed border-line text-fg-muted",
+          : "border-dashed border-fg-muted text-fg-muted",
       )}
       style={{ width: size, height: size }}
     >
-      {person ? initialsOf(person.label) : ""}
+      {person ? (
+        initialsOf(person.label)
+      ) : (
+        // Nobody yet: a person outline in a dashed ring, so it reads as "assign", not as blank.
+        <UserRound className="size-[60%]" strokeWidth={1.75} />
+      )}
     </span>
   );
 }
@@ -174,8 +179,8 @@ export function AssigneeControl({
         <button
           type="button"
           className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg px-1 hover:bg-surface"
-          aria-label={`Who ${label} is for: ${name}. Change`}
-          title={name}
+          aria-label={person ? `Who ${label} is for: ${name}. Change` : `Assign ${label}`}
+          title={person ? name : "Assign"}
           data-testid="task-assignee-control"
         >
           {face}

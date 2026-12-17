@@ -18,11 +18,16 @@ import { join } from "node:path";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { createDraftsSpec } from "@/server/business/invoicing/invoices";
+import {
+  postCreditNoteSchema,
+  postCreditNoteSpec,
+  previewPostCreditNote,
+} from "@/server/business/collections/credit-notes";
+import { createDraftsSpec, postInvoiceSpec } from "@/server/business/invoicing/invoices";
 import { loadMilestoneInputs } from "@/server/business/invoicing/milestones";
 import { MutationError, runMutation } from "@/server/identity/mutate";
 import { saveProjectSpec } from "@/server/projects/projects";
-import { setMilestoneSpec } from "@/server/projects/reviews";
+import { setMilestoneSpec, stopMilestoneBillingSpec } from "@/server/projects/reviews";
 import { markStageDoneSpec, setProjectToolsSpec } from "@/server/projects/simple";
 import type { Database } from "@/types/db";
 
@@ -33,6 +38,7 @@ import {
   createTenantUser,
   createTestUser,
   insertMembership,
+  liveClaims,
   loadLocalEnv,
   pgClient,
   type TenantUser,
@@ -585,5 +591,285 @@ describe("mark done and bill", () => {
     );
     expect(rows[0]!.n).toBe(1);
     expect((await queued(simple)).find((m) => m.phaseId === simplePhase)).toBeUndefined();
+  });
+});
+
+describe("review fixes (17 Dec 2026)", () => {
+  /** Runs `sql` as `user` in one transaction, optionally as Lira's channel. */
+  async function asUser(user: TestUser, sql: string, params: unknown[], lira = false) {
+    await db.query("begin");
+    try {
+      const claims = await liveClaims(db, { sub: user.id, role: "authenticated", aal: "aal1" });
+      await db.query("select set_config('request.jwt.claims', $1, true)", [claims]);
+      if (lira) await db.query("select set_config('metalira.audit_channel', 'lira', true)");
+      await db.query("set local role authenticated");
+      await db.query(sql, params);
+      await db.query("commit");
+      return undefined;
+    } catch (error) {
+      await db.query("rollback");
+      return (error as { code?: string }).code;
+    }
+  }
+
+  it("never through Lira: switching, marking done or adding a stage (MLJS0)", async () => {
+    const phase = await billedPhase(simple, "Lira stage");
+    expect(
+      await asUser(
+        simple.owner,
+        "select public.set_project_tools($1, 'advanced')",
+        [simple.owner.orgId],
+        true,
+      ),
+    ).toBe("MLJS0");
+    expect(
+      await asUser(
+        simple.owner,
+        "select public.mark_project_stage_done($1, $2, $3)",
+        [simple.owner.orgId, simple.project, phase],
+        true,
+      ),
+    ).toBe("MLJS0");
+    expect(
+      await asUser(
+        simple.owner,
+        "select public.add_project_stage($1, $2, 'Lira stage two', '100000')",
+        [simple.owner.orgId, simple.project],
+        true,
+      ),
+    ).toBe("MLJS0");
+    // The same calls without Lira's channel work.
+    expect(
+      await asUser(simple.owner, "select public.mark_project_stage_done($1, $2, $3)", [
+        simple.owner.orgId,
+        simple.project,
+        phase,
+      ]),
+    ).toBeUndefined();
+    expect(await toolsOf(simple.owner.orgId)).toBe("simple");
+  });
+
+  it("refuses a stage amount set under another contract (MLMSF) and a cancelled project (MLMS2)", async () => {
+    const phase = await billedPhase(simple, "Contract stage");
+    await db.query("update public.projects set contract_id = null where id = $1", [simple.project]);
+    try {
+      expect((await markDone(simple, simple.owner, phase)).error?.code).toBe("MLMSF");
+    } finally {
+      await db.query("update public.projects set contract_id = $2 where id = $1", [
+        simple.project,
+        simple.seed.coastline.contractId,
+      ]);
+    }
+    await db.query("update public.projects set status = 'cancelled' where id = $1", [
+      simple.project,
+    ]);
+    try {
+      expect((await markDone(simple, simple.owner, phase)).error?.code).toBe("MLMS2");
+    } finally {
+      await db.query("update public.projects set status = 'active' where id = $1", [
+        simple.project,
+      ]);
+    }
+    expect((await markDone(simple, simple.owner, phase)).error).toBeNull();
+  });
+
+  it("Simple, Advanced, Simple: each mode's rules hold after every switch, nothing is lost", async () => {
+    const set = (mode: string) =>
+      simple.owner.client.rpc("set_project_tools", {
+        p_organisation_id: simple.owner.orgId,
+        p_mode: mode,
+      });
+    const phase = await billedPhase(simple, "Switch stage");
+    expect((await set("advanced")).error).toBeNull();
+    expect((await markDone(simple, simple.owner, phase)).error?.code).toBe("MLJS2");
+    const kpi = await simple.owner.client.rpc("save_project_kpi", {
+      p_organisation_id: simple.owner.orgId,
+      p_project_id: simple.project,
+      p_name: "Walls finished",
+      p_unit: "%",
+      p_direction: "higher",
+      p_target: "100",
+    } as never);
+    expect(kpi.error).toBeNull();
+    expect((await set("simple")).error).toBeNull();
+    const { data } = await simple.owner.client
+      .from("project_kpis")
+      .select("name")
+      .eq("organisation_id", simple.owner.orgId);
+    expect((data ?? []).map((k) => k.name)).toContain("Walls finished");
+    expect((await markDone(simple, simple.owner, phase)).error).toBeNull();
+    expect((await set("advanced")).error).toBeNull();
+    expect((await set("simple")).error).toBeNull();
+    expect((await markDone(simple, simple.owner, phase)).error?.code).toBe("MLJS3");
+  });
+
+  it("two people marking the same stage at once: one succeeds, the other is refused", async () => {
+    const phase = await billedPhase(simple, "Race stage");
+    const [a, b] = await Promise.all([
+      markDone(simple, simple.owner, phase),
+      markDone(simple, simple.ops, phase),
+    ]);
+    const codes = [a.error?.code ?? "ok", b.error?.code ?? "ok"].sort();
+    expect(codes).toEqual(["MLJS3", "ok"]);
+    const { rows } = await db.query<{ n: number }>(
+      `select count(*)::int as n from public.project_phase_review_decisions d
+       join public.project_phase_reviews r on r.id = d.review_id where r.phase_id = $1`,
+      [phase],
+    );
+    expect(rows[0]!.n).toBe(1);
+  });
+
+  it("adds a stage and its amount together, or neither (add_project_stage)", async () => {
+    const count = async () =>
+      (
+        await db.query<{ n: number }>(
+          "select count(*)::int as n from public.project_phases where project_id = $1",
+          [simple.project],
+        )
+      ).rows[0]!.n;
+    const before = await count();
+    const bad = await simple.owner.client.rpc("add_project_stage", {
+      p_organisation_id: simple.owner.orgId,
+      p_project_id: simple.project,
+      p_name: "Bad amount stage",
+      p_amount_kobo: "0",
+    });
+    expect(bad.error?.code).toBe("MLMS4");
+    expect(await count()).toBe(before);
+    const good = await simple.owner.client.rpc("add_project_stage", {
+      p_organisation_id: simple.owner.orgId,
+      p_project_id: simple.project,
+      p_name: "Good stage",
+      p_amount_kobo: "50000000",
+    });
+    expect(good.error).toBeNull();
+    const id = (good.data as { id: string }).id;
+    const { rows } = await db.query<{ amount: string; bps: number }>(
+      `select amount_kobo::text as amount, wht_rate_bps as bps from public.project_milestones
+       where phase_id = $1`,
+      [id],
+    );
+    expect(rows).toEqual([{ amount: "50000000", bps: 200 }]);
+    expect(
+      (
+        await simple.finance.client.rpc("add_project_stage", {
+          p_organisation_id: simple.owner.orgId,
+          p_project_id: simple.project,
+          p_name: "Finance stage",
+        })
+      ).error?.code,
+    ).toBe(DENIED);
+  });
+
+  it("keeps a checklist tick and a dependency removal working while Simple; adding stays Advanced", async () => {
+    const orgId = simple.owner.orgId;
+    const { rows: tasks } = await db.query<{ id: string }>(
+      `insert into public.project_tasks (organisation_id, project_id, title)
+       values ($1, $2, 'Left from Advanced'), ($1, $2, 'Its first step') returning id::text`,
+      [orgId, simple.project],
+    );
+    const { rows: items } = await db.query<{ id: string }>(
+      `insert into public.project_task_checklist_items (organisation_id, project_id, task_id, label, position)
+       values ($1, $2, $3, 'Two quotes', 1) returning id::text`,
+      [orgId, simple.project, tasks[0]!.id],
+    );
+    await db.query(
+      `insert into public.project_task_dependencies (organisation_id, project_id, task_id, depends_on_task_id)
+       values ($1, $2, $3, $4)`,
+      [orgId, simple.project, tasks[0]!.id, tasks[1]!.id],
+    );
+    const tick = await simple.owner.client.rpc("tick_project_checklist_item", {
+      p_organisation_id: orgId,
+      p_item_id: items[0]!.id,
+      p_done: true,
+    });
+    expect(tick.error).toBeNull();
+    const rename = await simple.owner.client.rpc("save_project_checklist_item", {
+      p_organisation_id: orgId,
+      p_task_id: tasks[0]!.id,
+      p_item_id: items[0]!.id,
+      p_label: "Three quotes",
+    });
+    expect(rename.error?.code).toBe("MLJS1");
+    const done = await simple.owner.client.rpc("set_project_task_status", {
+      p_organisation_id: orgId,
+      p_task_id: tasks[0]!.id,
+      p_status: "done",
+    });
+    expect(done.error?.code).toBe("MLPT5");
+    const removed = await simple.owner.client.rpc("set_project_task_dependency", {
+      p_organisation_id: orgId,
+      p_task_id: tasks[0]!.id,
+      p_depends_on_task_id: tasks[1]!.id,
+      p_remove: true,
+    });
+    expect(removed.error).toBeNull();
+    const doneNow = await simple.owner.client.rpc("set_project_task_status", {
+      p_organisation_id: orgId,
+      p_task_id: tasks[0]!.id,
+      p_status: "done",
+    });
+    expect(doneNow.error).toBeNull();
+  });
+
+  it("names where each done stage's amount stands: drafted, billed, returned, stopped", async () => {
+    const states = async () => {
+      const { data, error } = await simple.finance.client.rpc("project_stage_billing", {
+        p_organisation_id: simple.owner.orgId,
+        p_project_id: simple.project,
+      });
+      expect(error).toBeNull();
+      return new Map(
+        (data as { phase_id: string; state: string; review_id: string }[]).map((r) => [
+          r.phase_id,
+          r,
+        ]),
+      );
+    };
+    const { rows: drafts } = await db.query<{ id: string; sha: string }>(
+      `select id::text, inputs_sha256 as sha from public.invoices
+       where organisation_id = $1 and lifecycle = 'draft' and exists (
+         select 1 from public.invoice_lines l where l.invoice_id = invoices.id and l.kind = 'milestone')`,
+      [simple.owner.orgId],
+    );
+    expect(drafts).toHaveLength(1);
+    const { rows: onDraft } = await db.query<{ phase: string }>(
+      `select r.phase_id::text as phase from public.invoice_line_sources s
+       join public.project_phase_reviews r on r.id = s.phase_review_id
+       where s.invoice_id = $1 and s.stands`,
+      [drafts[0]!.id],
+    );
+    const phase = onDraft[0]!.phase;
+    expect((await states()).get(phase)?.state).toBe("drafted");
+    const fin = ctxOf(simple, simple.finance, "finance");
+    await runMutation(fin, postInvoiceSpec, {
+      invoiceId: drafts[0]!.id,
+      expectedSha: drafts[0]!.sha,
+      issueDate: simple.today,
+    });
+    expect((await states()).get(phase)?.state).toBe("billed");
+    const note = { invoiceId: drafts[0]!.id, reason: "Billed in the wrong month", whole: "on" };
+    const preview = await previewPostCreditNote(fin, postCreditNoteSchema.parse(note));
+    await runMutation(fin, postCreditNoteSpec, {
+      ...note,
+      expectedTotal: preview.expectedTotal,
+      expectedOutstanding: preview.expectedOutstanding,
+    });
+    const returned = (await states()).get(phase)!;
+    expect(returned.state).toBe("returned");
+    // A returned stage is done: it can't be marked again.
+    expect((await markDone(simple, simple.owner, phase)).error?.code).toBe("MLJS3");
+    await runMutation(fin, stopMilestoneBillingSpec, {
+      reviewId: returned.review_id,
+      reason: "Client agreed it was free",
+    });
+    expect((await states()).get(phase)?.state).toBe("stopped");
+    expect((await markDone(simple, simple.owner, phase)).error?.code).toBe("MLJS3");
+    // Another company reads nothing.
+    const { error } = await other.client.rpc("project_stage_billing", {
+      p_organisation_id: simple.owner.orgId,
+      p_project_id: simple.project,
+    });
+    expect(error?.code).toBe(DENIED);
   });
 });

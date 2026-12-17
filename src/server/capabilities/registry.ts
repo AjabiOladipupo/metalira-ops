@@ -894,7 +894,7 @@ import {
   setMilestoneSpec,
   stopMilestoneBillingSpec,
 } from "@/server/projects/reviews";
-import { markStageDoneSpec, setProjectToolsSpec } from "@/server/projects/simple";
+import { addStageSpec, markStageDoneSpec, setProjectToolsSpec } from "@/server/projects/simple";
 import {
   decideScopeChangeSpec,
   raiseScopeChangeSpec,
@@ -4413,10 +4413,11 @@ export const CAPABILITIES: readonly Capability[] = [
   },
   {
     name: "projects.add_stage",
-    description: "Adds a stage to a project and, when it bills, the amount a person enters.",
+    description:
+      "Adds a stage to a project and, when it bills, the amount a person enters, together.",
     kind: "money",
     audience: "manager",
-    ...fromSpec(savePhaseSpec),
+    ...fromSpec(addStageSpec),
     changes: "one",
     action: at("projects/simple-actions", "addStageAction"),
     agent: false,

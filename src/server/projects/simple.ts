@@ -11,7 +11,14 @@ import {
   projectToolsOf,
   type ProjectTools,
 } from "@/lib/projects";
+import { MILESTONE_SERVICE_TYPES } from "@/lib/project-milestones";
 import { MutationError, type MutationSpec } from "@/server/identity/mutate";
+import { fromReviewDbError, naira } from "@/server/projects/reviews";
+import { fromTaskDbError } from "@/server/projects/tasks";
+
+import { simpleRefusal } from "./simple-refusal";
+
+export { SIMPLE_REFUSAL, simpleRefusal } from "./simple-refusal";
 import type { Database } from "@/types/db";
 
 /**
@@ -29,20 +36,6 @@ import type { Database } from "@/types/db";
  */
 
 type Client = SupabaseClient<Database>;
-
-export const SIMPLE_REFUSAL =
-  "This is part of Advanced project tools. An owner or a super admin can turn them on in Settings, Company.";
-
-/** Throws the plain refusal for an MLJS code; returns for any other code. */
-export function simpleRefusal(error: { code: string; message: string }): void {
-  if (error.code === "MLJS1") throw new MutationError("forbidden", SIMPLE_REFUSAL);
-  if (error.code === "MLJS0" || error.code === "MLJS4") {
-    throw new MutationError("forbidden", error.message);
-  }
-  if (error.code === "MLJS2" || error.code === "MLJS3") {
-    throw new MutationError("invalid", error.message);
-  }
-}
 
 /** The company's project tools (Simple when the row can't be read). */
 export async function loadProjectTools(
@@ -215,4 +208,89 @@ export async function loadMyProjectIds(
     .limit(5000);
   if (error) throw new Error(`Could not read the project members (${error.code})`);
   return new Set((data ?? []).map((r) => r.project_id));
+}
+
+// ---------------------------------------------------------------------------
+// Add a stage with its amount (money review M1: one transaction)
+// ---------------------------------------------------------------------------
+
+export const addStageSchema = z.object({
+  projectId: z.uuid("Choose the project."),
+  name: z
+    .string()
+    .trim()
+    .min(2, "Name the stage")
+    .max(120, "Keep it to 120 characters")
+    .regex(NO_CONTROL, "Remove the special characters")
+    .refine((v) => !/(:\/\/|www\.)/i.test(v), "Leave out web addresses")
+    .refine((v) => !hasPersonalNumber(v), PERSONAL_NUMBER_MESSAGE),
+  /** Empty for a stage that bills nothing (or a project that doesn't bill). */
+  amount: z.preprocess(
+    (v) => (typeof v === "string" && v.trim() === "" ? null : v),
+    naira.nullable().default(null),
+  ),
+  serviceType: z.preprocess(
+    (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
+    z.enum(MILESTONE_SERVICE_TYPES, "Choose what the stage pays for").default("services"),
+  ),
+});
+
+export const addStageSpec: MutationSpec<typeof addStageSchema, { id: string; billed: boolean }> = {
+  area: "projects",
+  schema: addStageSchema,
+  roles: PROJECT_RUNNERS,
+  run: async ({ supabase, organisationId, data }) => {
+    const { data: saved, error } = await supabase.rpc("add_project_stage", {
+      p_organisation_id: organisationId,
+      p_project_id: data.projectId,
+      p_name: data.name,
+      // Whole kobo as text: no number ever holds kobo.
+      p_amount_kobo: data.amount === null ? undefined : data.amount.toString(),
+      p_service_type: data.amount === null ? undefined : data.serviceType,
+    });
+    if (error) {
+      simpleRefusal(error);
+      if (/^MLPT/.test(error.code)) fromTaskDbError(error);
+      fromReviewDbError(error);
+    }
+    const row = (saved ?? {}) as { id?: string; milestone_id?: string | null };
+    return { id: String(row.id ?? ""), billed: typeof row.milestone_id === "string" };
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Where each done stage's amount stands (money review L3)
+// ---------------------------------------------------------------------------
+
+export type StageBillingState = "unbilled" | "drafted" | "billed" | "returned" | "stopped";
+
+/** By stage (phase) id; empty when the reader can't see it. */
+export async function loadStageBilling(
+  supabase: Client,
+  organisationId: string,
+  projectId: string,
+): Promise<Map<string, StageBillingState>> {
+  const { data, error } = await supabase.rpc("project_stage_billing", {
+    p_organisation_id: organisationId,
+    p_project_id: projectId,
+  });
+  if (error) {
+    if (error.code === "42501" || error.code === "MLAR1") return new Map();
+    throw new Error(`Could not read the stages' billing (${error.code})`);
+  }
+  const states = new Map<string, StageBillingState>();
+  for (const row of Array.isArray(data) ? data : []) {
+    const r = row as { phase_id?: unknown; state?: unknown };
+    if (
+      typeof r.phase_id === "string" &&
+      (r.state === "unbilled" ||
+        r.state === "drafted" ||
+        r.state === "billed" ||
+        r.state === "returned" ||
+        r.state === "stopped")
+    ) {
+      states.set(r.phase_id, r.state);
+    }
+  }
+  return states;
 }

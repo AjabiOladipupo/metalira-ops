@@ -13,7 +13,7 @@ import {
 } from "@/lib/project-budget";
 import { PROJECT_RUNNERS } from "@/lib/projects";
 import { MutationError, type MutationSpec } from "@/server/identity/mutate";
-import { simpleRefusal } from "@/server/projects/simple";
+import { simpleRefusal } from "@/server/projects/simple-refusal";
 import type { Database } from "@/types/db";
 
 type Role = Database["public"]["Enums"]["membership_role"];

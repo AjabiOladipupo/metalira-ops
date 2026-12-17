@@ -40,8 +40,8 @@ test("an owner plans a project from a template and works a task", async ({ page 
   await form.getByLabel("For").selectOption("internal");
   await form.getByLabel("Start date (optional)").fill("2026-11-02");
   await form.getByRole("button", { name: "Add project" }).click();
-  await expect(page).toHaveURL(/\/app\/projects\/[0-9a-f-]{36}$/, { timeout: 15_000 });
-  const projectUrl = page.url();
+  await expect(page).toHaveURL(/\/app\/projects\/[0-9a-f-]{36}(\?new=1)?$/, { timeout: 15_000 });
+  const projectUrl = page.url().split("?")[0]!;
 
   // A sector template gives the starting stages and tasks (open on an empty project).
   const template = page.getByRole("form", { name: "Start from a template" });

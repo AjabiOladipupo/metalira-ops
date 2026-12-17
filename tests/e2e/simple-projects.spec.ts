@@ -44,9 +44,11 @@ test("a simple client project: one-step setup, tasks, a stage billed in one step
   await form.getByLabel("Name").fill("Warehouse repaint");
   await form.getByLabel("Client").selectOption({ label: "Coastline Logistics" });
   await form.getByRole("button", { name: "Add project" }).click();
-  await expect(page).toHaveURL(/\/app\/projects\/[0-9a-f-]{36}$/, NAV);
-  const projectUrl = page.url();
+  await expect(page).toHaveURL(/\/app\/projects\/[0-9a-f-]{36}(\?new=1)?$/, NAV);
+  const projectUrl = page.url().split("?")[0]!;
   await expect(page.getByRole("heading", { level: 1, name: "Warehouse repaint" })).toBeVisible();
+  // The contract picked for the client is named (money review L4).
+  await expect(page.getByTestId("project-added")).toContainText("Its stages bill under");
   // Simple: no targets, risks, budget or stage checks.
   await expect(page.getByRole("heading", { name: "Targets" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Budget" })).toHaveCount(0);
@@ -60,6 +62,19 @@ test("a simple client project: one-step setup, tasks, a stage billed in one step
     "₦250,000.00",
     NAV,
   );
+
+  // A stage with no amount: set it later, or mark it done without billing, with a warning.
+  await page.locator("summary", { hasText: "Add a stage" }).click();
+  await stage.getByLabel("Stage").fill("Handover");
+  await stage.getByRole("button", { name: "Add stage" }).click();
+  const handover = page.getByTestId("stage-row").filter({ hasText: "Handover" });
+  await expect(handover).toContainText("No amount", NAV);
+  await expect(handover.locator("summary", { hasText: "Set amount" })).toBeVisible();
+  await handover.getByRole("button", { name: "Mark done without billing: Handover" }).click();
+  await expect(handover.getByTestId("stage-done-confirm")).toHaveText(
+    "This stage has no amount. Marking it done means it can't be billed later.",
+  );
+  await handover.getByRole("button", { name: "Cancel" }).click();
 
   // Tasks from the "+ Add task" row: Enter saves, the field stays for the next.
   const todo = page.locator('[data-testid="task-group"][data-group="todo"]');

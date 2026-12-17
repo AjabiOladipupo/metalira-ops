@@ -55,7 +55,8 @@ export async function createProjectAction(
     return refusal(error, values);
   }
   revalidatePath(PROJECTS_PATH);
-  redirect(`${PROJECTS_PATH}/${id}`);
+  // Slice PJ.S (money review L4): the page confirms it and names the contract picked.
+  redirect(`${PROJECTS_PATH}/${id}?new=1`);
 }
 
 /** "Save" on a project's details. */

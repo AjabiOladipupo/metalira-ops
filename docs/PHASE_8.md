@@ -1278,6 +1278,35 @@ link acceptance refused, mark done roles and once only, the same invoice line as
 unchanged), `tests/e2e/simple-projects.spec.ts`, and the Advanced specs and RLS files switch their company to
 Advanced first (`useAdvancedProjectTools`).
 
+### Review fixes (17 Dec 2026)
+
+Money and security reviews of PJ.S at 0b1e4ca (no High), fixed in the same migration (not yet in production):
+- **Money M1.** A Simple stage that isn't done takes or changes its amount on its row ("Set amount", "Change amount":
+  8.5's form, the service type's own WHT rate). On a project that bills, a stage with no amount offers "Mark done
+  without billing" with the warning "This stage has no amount. Marking it done means it can't be billed later."
+  Adding a stage with its amount is one transaction (`add_project_stage`, both or neither; never Lira, MLJS0).
+- **Money L1.** A company with any stage amount (`project_milestones`) starts on Advanced too.
+- **Money L2.** `mark_project_stage_done` reads the company row FOR SHARE, so a switch (which locks it) can't
+  interleave with the one-person path.
+- **Money L3.** A done stage says where its amount stands, from `project_stage_billing` (project readers): On
+  Unbilled, On a draft invoice, Invoiced, Credited and back on Unbilled (8.7 returned), Credited and not billed
+  again (8.7 stopped).
+- **Money L4.** The page names the contract a project bills under ("Billed under …"), and the create confirmation
+  says which contract was picked, or to choose one in Edit.
+- **Security L1.** Ticking a checklist item left from Advanced (only its done stamp changes) stays allowed while
+  Simple, so the worker app and My tasks keep working; adding or changing items is refused (MLJS1). The worker app
+  says MLJS1 in plain words.
+- **Security L2.** A "Waits for" left from Advanced shows in the task panel in Simple, read-only with Remove (a
+  removal is a delete, never guarded); the waiting refusal (MLPT5) now says what to do, on the screens and in the
+  worker app.
+- **UI.** An unassigned task shows a person outline in a dashed ring labelled "Assign"; on a phone each project in
+  the list is two lines (name and client; progress, due date, manager and status).
+- **Tests added** in `tests/rls/simple-projects.test.ts`: Lira refused (MLJS0) for the switch, mark done and add
+  stage; MLMSF; a cancelled project (MLMS2); Simple to Advanced to Simple; two calls at once (one wins, MLJS3);
+  add stage both or neither; ticks and dependency removal in Simple; drafted, billed, credited (returned) and stopped
+  states. `tests/e2e/worker-tasks.spec.ts` (a worker ticks and finishes a task on Simple) and the no-amount warning
+  and the contract line in `tests/e2e/simple-projects.spec.ts`.
+
 **Checks (17 Dec 2026):** `supabase db reset`, types regenerated (`--schema public`: the new column and two
 functions only), `tsc` after `next typegen`, `eslint`, `prettier` on the changed files, `vitest run tests/unit`
 (330 files, 6,030 tests), the full RLS suite with isolation (164 files, 5,085 tests) and the e2e specs projects,

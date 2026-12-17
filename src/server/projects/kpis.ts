@@ -27,7 +27,7 @@ import {
 } from "@/lib/project-kpis";
 import { PROJECT_RUNNERS } from "@/lib/projects";
 import { MutationError, type MutationSpec } from "@/server/identity/mutate";
-import { simpleRefusal } from "@/server/projects/simple";
+import { simpleRefusal } from "@/server/projects/simple-refusal";
 import type { Database } from "@/types/db";
 
 /**

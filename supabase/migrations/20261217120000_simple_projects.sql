@@ -37,6 +37,11 @@
 --   already, or a stage check waits   MLJS4 only the project's manager, an owner, a super admin or
 --   an operations manager marks a stage done   42501 the wrong role; MLAR1 Settings or Projects
 --   hidden; 22023 a value that isn't simple or advanced; MLMS2, MLMS7, MLMSF as in 8.5.
+--
+-- Review fixes (17 Dec 2026, edited in place before production): money M1 add_project_stage (a stage
+-- and its amount in one transaction); L1 stage amounts in the backfill; L2 the company row FOR
+-- SHARE in mark_project_stage_done; L3 project_stage_billing (unbilled, drafted, billed, returned,
+-- stopped); security L1 checklist ticks (done stamp only) stay allowed while Simple.
 
 -- ---------------------------------------------------------------------------------------------
 -- 1. The setting
@@ -52,7 +57,8 @@ comment on column public.organisations.project_tools is
 -- Only the setter writes it (members never update it over the Data API).
 revoke update (project_tools) on table public.organisations from anon, authenticated;
 
--- Companies already using an advanced feature keep seeing it.
+-- Companies already using an advanced feature keep seeing it (money review L1: a stage amount set
+-- on 8.5's screens counts too).
 update public.organisations o
 set project_tools = 'advanced'
 where exists (select 1 from public.project_kpis x where x.organisation_id = o.id)
@@ -64,6 +70,7 @@ where exists (select 1 from public.project_kpis x where x.organisation_id = o.id
   or exists (select 1 from public.project_scope_decisions x where x.organisation_id = o.id)
   or exists (select 1 from public.project_budget_lines x where x.organisation_id = o.id)
   or exists (select 1 from public.project_budget_line_decisions x where x.organisation_id = o.id)
+  or exists (select 1 from public.project_milestones x where x.organisation_id = o.id)
   or exists (select 1 from public.project_phase_reviews x where x.organisation_id = o.id)
   or exists (select 1 from public.project_phase_review_decisions x where x.organisation_id = o.id)
   or exists (select 1 from public.project_review_links x where x.organisation_id = o.id)
@@ -193,6 +200,13 @@ begin
   if coalesce(private.session_uid(), auth.uid()) is null then
     return new;
   end if;
+  -- Security review L1: ticking an item left from Advanced (only its done stamp changes) stays
+  -- allowed, so the worker app and My tasks keep working; adding or changing items is refused.
+  if tg_table_name = 'project_task_checklist_items' and tg_op = 'UPDATE' then
+    if (to_jsonb(new) - array['done_at', 'done_by']) = (to_jsonb(old) - array['done_at', 'done_by']) then
+      return new;
+    end if;
+  end if;
   raise exception 'This is part of Advanced project tools. An owner or a super admin can turn them on in Settings, Company.'
     using errcode = 'MLJS1';
 end;
@@ -256,6 +270,9 @@ begin
   end if;
   perform private.assert_project_runner(p_organisation_id, v_uid);
   v_project := private.project_milestone_lock(p_organisation_id, p_project_id);
+  -- Money review L2: the company row FOR SHARE, so a switch (set_project_tools locks it FOR
+  -- UPDATE) can't interleave with this one-person path.
+  perform 1 from public.organisations o where o.id = p_organisation_id for share;
   if not private.projects_simple(p_organisation_id) then
     raise exception 'Your company uses Advanced project tools: ask for a stage check instead.'
       using errcode = 'MLJS2';
@@ -366,3 +383,123 @@ $$;
 
 revoke all on function public.mark_project_stage_done(uuid, uuid, uuid, text) from public, anon;
 grant execute on function public.mark_project_stage_done(uuid, uuid, uuid, text) to authenticated;
+
+-- ---------------------------------------------------------------------------------------------
+-- 4. add_project_stage (money review M1): a stage and its amount in one transaction
+-- ---------------------------------------------------------------------------------------------
+
+-- Adds a stage (8.1's save_project_phase) and, when an amount is given, its amount (8.5's
+-- set_project_milestone, the service type's own WHT rate) in one call: both or neither. Every
+-- check is the two functions' own (roles, area, project, MLMS3, MLMS4, MLMSG).
+create function private.add_project_stage(
+  p_organisation_id uuid,
+  p_project_id uuid,
+  p_name text,
+  p_amount_kobo text default null,
+  p_service_type text default null
+)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_phase uuid;
+  v_milestone jsonb;
+begin
+  if coalesce(current_setting('metalira.audit_channel', true), '') = 'lira' then
+    raise exception 'A stage''s amount is entered on the project page, not through Lira.' using errcode = 'MLJS0';
+  end if;
+  v_phase := (private.save_project_phase(p_organisation_id, p_project_id, null, p_name) ->> 'id')::uuid;
+  if nullif(btrim(coalesce(p_amount_kobo, '')), '') is not null then
+    v_milestone := private.set_project_milestone(p_organisation_id, p_project_id, v_phase,
+      p_amount_kobo, coalesce(p_service_type, 'services'));
+  end if;
+  return jsonb_build_object('id', v_phase, 'milestone_id', v_milestone ->> 'id');
+end;
+$$;
+
+revoke all on function private.add_project_stage(uuid, uuid, text, text, text) from public, anon;
+grant execute on function private.add_project_stage(uuid, uuid, text, text, text) to authenticated;
+
+create function public.add_project_stage(
+  p_organisation_id uuid,
+  p_project_id uuid,
+  p_name text,
+  p_amount_kobo text default null,
+  p_service_type text default null
+)
+returns jsonb
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  select private.add_project_stage(p_organisation_id, p_project_id, p_name, p_amount_kobo, p_service_type)
+$$;
+
+revoke all on function public.add_project_stage(uuid, uuid, text, text, text) from public, anon;
+grant execute on function public.add_project_stage(uuid, uuid, text, text, text) to authenticated;
+
+-- ---------------------------------------------------------------------------------------------
+-- 5. project_stage_billing (money review L3): where each done stage's amount stands
+-- ---------------------------------------------------------------------------------------------
+
+-- For each approved stage check of the project with an amount: unbilled (waiting on Unbilled),
+-- drafted (on a draft invoice), billed (on a posted invoice), returned (credited in full and back
+-- on Unbilled, 8.7) or stopped (credited and kept off invoices, 8.7's "Don't bill again"). Project
+-- readers only (42501, MLAR1); states only, no amounts or invoice numbers.
+create function private.project_stage_billing(p_organisation_id uuid, p_project_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  perform private.assert_project_reader(p_organisation_id, private.session_uid());
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('phase_id', r.phase_id, 'review_id', r.id, 'state',
+      case
+        when exists (
+          select 1 from public.project_milestone_billing_stops b
+          where b.organisation_id = r.organisation_id and b.review_id = r.id
+        ) then 'stopped'
+        when exists (
+          select 1 from public.invoice_line_sources s
+          join public.invoices i on i.organisation_id = s.organisation_id and i.id = s.invoice_id
+          where s.organisation_id = r.organisation_id and s.kind = 'project_milestone'
+            and s.phase_review_id = r.id and s.stands and i.lifecycle = 'draft'
+        ) then 'drafted'
+        when exists (
+          select 1 from public.invoice_line_sources s
+          where s.organisation_id = r.organisation_id and s.kind = 'project_milestone'
+            and s.phase_review_id = r.id and s.stands
+        ) then 'billed'
+        when private.project_milestone_returned(r.organisation_id, r.id) then 'returned'
+        else 'unbilled'
+      end))
+    from public.project_phase_reviews r
+    join public.project_phase_review_decisions d on d.review_id = r.id and d.decision = 'approved'
+    join public.project_milestones m on m.organisation_id = r.organisation_id and m.id = r.milestone_id
+    where r.organisation_id = p_organisation_id and r.project_id = p_project_id and not m.removed
+  ), '[]'::jsonb);
+end;
+$$;
+
+revoke all on function private.project_stage_billing(uuid, uuid) from public, anon;
+grant execute on function private.project_stage_billing(uuid, uuid) to authenticated;
+
+create function public.project_stage_billing(p_organisation_id uuid, p_project_id uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select private.project_stage_billing(p_organisation_id, p_project_id)
+$$;
+
+revoke all on function public.project_stage_billing(uuid, uuid) from public, anon;
+grant execute on function public.project_stage_billing(uuid, uuid) to authenticated;

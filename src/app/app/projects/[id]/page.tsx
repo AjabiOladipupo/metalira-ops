@@ -12,7 +12,9 @@ import { workerAvatarUri } from "@/lib/avatar";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { formatDate, lagosToday } from "@/lib/dates";
 import { STOCK_UNIT_LABELS, formatQuantity } from "@/lib/materials/stock";
-import { formatNaira, sumKobo } from "@/lib/money";
+import { formatNaira, koboToMajorString, sumKobo } from "@/lib/money";
+import { defaultMilestoneServiceType, milestoneServiceTypesFor } from "@/lib/project-milestones";
+import { SERVICE_TYPE_LABELS, formatPercentBps } from "@/lib/rate-cards";
 import { canAccessHref } from "@/lib/nav";
 import {
   MAX_PROJECT_MEMBERS,
@@ -51,7 +53,12 @@ import {
 } from "@/server/projects/reviews";
 import { loadProjectKpis, loadProjectRisks, loadRiskOwnerIds } from "@/server/projects/kpis";
 import { loadProjectScope } from "@/server/projects/scope";
-import { loadMyMembershipId, loadProjectTools } from "@/server/projects/simple";
+import {
+  loadMyMembershipId,
+  loadProjectTools,
+  loadStageBilling,
+  type StageBillingState,
+} from "@/server/projects/simple";
 import { loadProjectPlan, loadTaskWorkers } from "@/server/projects/tasks";
 import { loadCostCategories } from "@/server/revenue/costs";
 
@@ -66,6 +73,7 @@ import {
   isPlanView,
   type PlanView,
 } from "../_components/plan";
+import { MilestoneForm } from "../_components/review-forms";
 import { ProjectReviewSection } from "../_components/review-section";
 import {
   AddMemberForm,
@@ -109,19 +117,31 @@ async function ProjectPage({
   const project = await loadProject(supabase, organisationId, id);
   if (!project) notFound();
 
-  const [tools, members, people, choices, plan, workers, reviews, budget, myMembership, lira] =
-    await Promise.all([
-      loadProjectTools(supabase, organisationId),
-      loadProjectMembers(supabase, organisationId, project.id),
-      loadProjectPeople(supabase, organisationId),
-      loadProjectChoices(supabase, organisationId),
-      loadProjectPlan(supabase, organisationId, project.id),
-      loadTaskWorkers(supabase, organisationId),
-      loadPhaseReviews(supabase, organisationId, project.id),
-      loadProjectBudget(supabase, organisationId, project.id),
-      loadMyMembershipId(supabase, organisationId, session.user.id),
-      canRun ? liraReadyForPage() : Promise.resolve(false),
-    ]);
+  const [
+    tools,
+    members,
+    people,
+    choices,
+    plan,
+    workers,
+    reviews,
+    budget,
+    myMembership,
+    lira,
+    stageBilling,
+  ] = await Promise.all([
+    loadProjectTools(supabase, organisationId),
+    loadProjectMembers(supabase, organisationId, project.id),
+    loadProjectPeople(supabase, organisationId),
+    loadProjectChoices(supabase, organisationId),
+    loadProjectPlan(supabase, organisationId, project.id),
+    loadTaskWorkers(supabase, organisationId),
+    loadPhaseReviews(supabase, organisationId, project.id),
+    loadProjectBudget(supabase, organisationId, project.id),
+    loadMyMembershipId(supabase, organisationId, session.user.id),
+    canRun ? liraReadyForPage() : Promise.resolve(false),
+    loadStageBilling(supabase, organisationId, id),
+  ]);
   const advanced = tools === "advanced";
   const rawView = Array.isArray(query.view) ? query.view[0] : query.view;
   const view: PlanView =
@@ -178,6 +198,10 @@ async function ProjectPage({
     waitsFor: t.waitsFor,
   }));
 
+  const contractName = project.contractId
+    ? (choices.names.get(project.contractId) ?? "the project's contract")
+    : null;
+  const justAdded = (Array.isArray(query.new) ? query.new[0] : query.new) === "1";
   const cost = costSoFar(budget);
   const isManager = myMembership !== null && myMembership === project.managerMembershipId;
   const canMarkDone = canRun && !closed && (isManager || hasAnyPack(access, STAGE_MARKERS));
@@ -202,6 +226,8 @@ async function ProjectPage({
         clientName,
         start && end ? `${start} to ${end}` : start ? `from ${start}` : end ? `ends ${end}` : null,
         project.managerMembershipId ? `Manager: ${nameOf(project.managerMembershipId)}` : null,
+        // Money review L4: the contract its stages bill under, also when it was picked for them.
+        contractName ? `Billed under ${contractName}` : null,
       ]
         .filter(Boolean)
         .join(" · ")}
@@ -341,18 +367,37 @@ async function ProjectPage({
     </Section>
   );
 
+  // Money review L4: the create confirmation names the contract chosen for the person.
+  const added = justAdded ? (
+    <p
+      role="status"
+      className="m-0 rounded-xl bg-surface px-4 py-3 text-sm"
+      data-testid="project-added"
+    >
+      Project added.{" "}
+      {project.projectType === "internal"
+        ? "Add its tasks below."
+        : contractName
+          ? `Its stages bill under ${contractName}. Change it in Edit.`
+          : "Choose the client's contract in Edit to bill its stages."}
+    </p>
+  ) : null;
+
   if (!advanced) {
     return (
       <>
         {header}
+        {added}
         {costLine}
         {tasksSection}
         {project.projectType === "client" ? (
           <SimpleStages
             projectId={project.id}
             overview={reviews}
+            billing={stageBilling}
             canRun={canRun && !closed}
             canMarkDone={canMarkDone}
+            canSetWht={hasAnyPack(access, MILESTONE_WHT_SETTERS)}
           />
         ) : null}
       </>
@@ -361,7 +406,12 @@ async function ProjectPage({
 
   return (
     <AdvancedPage
-      header={header}
+      header={
+        <>
+          {header}
+          {added}
+        </>
+      }
       costLine={costLine}
       tasksSection={tasksSection}
       supabase={supabase}
@@ -379,20 +429,41 @@ async function ProjectPage({
   );
 }
 
-/** Simple: each stage with its amount, done or not, and "Mark done and bill". */
+const STAGE_BILLING_WORDS: Record<StageBillingState, string> = {
+  unbilled: "On Unbilled",
+  drafted: "On a draft invoice",
+  billed: "Invoiced",
+  returned: "Credited, back on Unbilled",
+  stopped: "Credited, not billed again",
+};
+
+/**
+ * Simple: each stage with its amount, done or not, and "Mark done and bill". A stage not done yet
+ * takes or changes its amount (8.5's form, the service type's own WHT); a stage with no amount on
+ * a project that bills is marked done only with a warning (money review M1). Where a done stage's
+ * amount stands follows 8.7's returned and stopped states (money review L3).
+ */
 function SimpleStages({
   projectId,
   overview,
+  billing,
   canRun,
   canMarkDone,
+  canSetWht,
 }: {
   projectId: string;
   overview: PhaseReviewOverview | null;
+  billing: Map<string, StageBillingState>;
   canRun: boolean;
   canMarkDone: boolean;
+  canSetWht: boolean;
 }) {
   if (overview === null) return null;
   const bills = overview.bills;
+  const serviceTypes = milestoneServiceTypesFor(overview.servicesCompany).map((t) => ({
+    value: t,
+    label: SERVICE_TYPE_LABELS[t],
+  }));
   return (
     <Section
       id="stages"
@@ -412,48 +483,79 @@ function SimpleStages({
           {overview.phases.map((phase) => {
             const state = stageStateOf(phase.reviews);
             const approved = phase.reviews.find((r) => r.decision === "approved") ?? null;
-            const amount = phase.milestone ? formatNaira(phase.milestone.amountKobo) : null;
+            const m = phase.milestone;
+            const amount = m ? formatNaira(m.amountKobo) : null;
+            const where = billing.get(phase.phaseId);
             return (
               <li
                 key={phase.phaseId}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line px-4 py-3 shadow-[var(--shadow-card)]"
+                className="flex flex-col gap-2 rounded-xl border border-line px-4 py-3 shadow-[var(--shadow-card)]"
                 data-testid="stage-row"
               >
-                <div className="flex min-w-0 flex-col gap-0.5">
-                  <span className="font-semibold break-words">{phase.name}</span>
-                  <span className="text-sm text-fg-muted">
-                    {amount ? (
-                      <span className="tabular-nums">{amount} before VAT</span>
-                    ) : bills ? (
-                      "No amount"
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex min-w-0 flex-col gap-0.5">
+                    <span className="font-semibold break-words">{phase.name}</span>
+                    <span className="text-sm text-fg-muted">
+                      {amount ? (
+                        <span className="tabular-nums">{amount} before VAT</span>
+                      ) : bills ? (
+                        "No amount"
+                      ) : null}
+                      {approved && m && where ? ` · ${STAGE_BILLING_WORDS[where]}` : null}
+                      {approved?.invoice?.number && (where === "billed" || where === "drafted") ? (
+                        <>
+                          {" · "}
+                          <Link href={`/app/invoices/${approved.invoice.id}`}>
+                            Invoice {approved.invoice.number}
+                          </Link>
+                        </>
+                      ) : null}
+                      {approved && bills && !m ? " · Not billed" : null}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Status
+                      tone={state === "done" ? "done" : state === "waiting" ? "action" : "pending"}
+                    >
+                      {STAGE_STATE_LABELS[state]}
+                    </Status>
+                    {state === "open" && canMarkDone ? (
+                      <MarkStageDoneButton
+                        projectId={projectId}
+                        phaseId={phase.phaseId}
+                        stage={phase.name}
+                        amount={bills ? amount : null}
+                        bills={bills}
+                      />
                     ) : null}
-                    {approved?.invoice?.number ? (
-                      <>
-                        {" · "}
-                        <Link href={`/app/invoices/${approved.invoice.id}`}>
-                          Invoice {approved.invoice.number}
-                        </Link>
-                      </>
-                    ) : approved && phase.milestone ? (
-                      " · On Unbilled"
-                    ) : null}
-                  </span>
+                  </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-3">
-                  <Status
-                    tone={state === "done" ? "done" : state === "waiting" ? "action" : "pending"}
-                  >
-                    {STAGE_STATE_LABELS[state]}
-                  </Status>
-                  {state === "open" && canMarkDone ? (
-                    <MarkStageDoneButton
-                      projectId={projectId}
-                      phaseId={phase.phaseId}
-                      stage={phase.name}
-                      amount={bills ? amount : null}
-                    />
-                  ) : null}
-                </div>
+                {state === "open" && bills && canRun ? (
+                  <details data-testid="stage-amount">
+                    <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold">
+                      {m ? "Change amount" : "Set amount"}
+                    </summary>
+                    <div className="pt-2">
+                      <MilestoneForm
+                        projectId={projectId}
+                        phaseId={phase.phaseId}
+                        serviceTypes={serviceTypes}
+                        defaultServiceType={defaultMilestoneServiceType(overview.servicesCompany)}
+                        canSetWht={canSetWht}
+                        current={
+                          m
+                            ? {
+                                version: m.version,
+                                amount: koboToMajorString(m.amountKobo),
+                                serviceType: m.serviceType,
+                                whtRate: formatPercentBps(m.whtRateBps).replace("%", ""),
+                              }
+                            : undefined
+                        }
+                      />
+                    </div>
+                  </details>
+                ) : null}
               </li>
             );
           })}

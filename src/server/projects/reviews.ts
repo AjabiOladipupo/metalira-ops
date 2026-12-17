@@ -18,7 +18,7 @@ import { parsePercentBps, type ServiceType } from "@/lib/rate-cards";
 import { derivePiiSubkey } from "@/server/crypto/pii";
 import { emailAppUrl } from "@/server/email/config";
 import { MutationError, type MutationSpec } from "@/server/identity/mutate";
-import { simpleRefusal } from "@/server/projects/simple";
+import { simpleRefusal } from "@/server/projects/simple-refusal";
 import { createAdminSupabase } from "@/server/supabase/admin";
 import type { Database } from "@/types/db";
 
@@ -86,7 +86,8 @@ const longText = (min: number, max: number, what: string) =>
         .refine((v) => !hasPersonalNumber(v), PERSONAL_NUMBER_MESSAGE),
     );
 
-const naira = z
+/** Naira as typed ("1,500,000" or "1500000.50") to whole kobo (exported for slice PJ.S). */
+export const naira = z
   .string()
   .trim()
   .transform((v, ctx): Kobo => {

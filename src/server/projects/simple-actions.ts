@@ -10,9 +10,8 @@ import { MutationError, mutate } from "@/server/identity/mutate";
 import { formFields } from "@/server/identity/schemas";
 import { errorTag } from "@/server/payroll/error-tag";
 
-import { setMilestoneSpec } from "./reviews";
-import { markStageDoneSpec, setProjectToolsSpec } from "./simple";
-import { savePhaseSpec, saveTaskSpec, setTaskStatusSpec } from "./tasks";
+import { addStageSpec, markStageDoneSpec, setProjectToolsSpec } from "./simple";
+import { saveTaskSpec, setTaskStatusSpec } from "./tasks";
 
 /**
  * Server Actions for slice PJ.S (docs/PHASE_8.md "What PJ.S built"): the project tools switch,
@@ -159,41 +158,21 @@ export async function markStageDoneAction(
   };
 }
 
-/** "Add stage": a name and, for a project that bills, its amount before VAT. */
+/**
+ * "Add stage": a name and, for a project that bills, the amount before VAT. Both are saved in one
+ * transaction (add_project_stage, money review M1): the stage and its amount, or neither.
+ */
 export async function addStageAction(
   _prev: CompanyFormState,
   formData: FormData,
 ): Promise<CompanyFormState> {
   const values = formFields(formData);
-  let phaseId: string;
+  let billed: boolean;
   try {
-    ({ id: phaseId } = await mutate(savePhaseSpec, {
-      projectId: values.projectId,
-      name: values.name,
-    }));
+    ({ billed } = await mutate(addStageSpec, values));
   } catch (error) {
     return formRefusal(error, values);
   }
   refresh(values.projectId);
-  if (values.amount) {
-    try {
-      await mutate(setMilestoneSpec, {
-        projectId: values.projectId,
-        phaseId,
-        amount: values.amount,
-        serviceType: values.serviceType || "services",
-        whtRate: "",
-      });
-    } catch (error) {
-      const refused = formRefusal(error, values);
-      const why = refused.fieldErrors ? Object.values(refused.fieldErrors)[0] : refused.formError;
-      return {
-        ok: false,
-        status: refused.status,
-        formError:
-          `Stage added, but its amount wasn't saved. ${why ?? ""} Set it on the stage.`.trim(),
-      };
-    }
-  }
-  return { ok: true, status: 200, message: "Stage added" };
+  return { ok: true, status: 200, message: billed ? "Stage added with its amount" : "Stage added" };
 }

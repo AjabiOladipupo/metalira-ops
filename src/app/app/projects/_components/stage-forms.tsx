@@ -69,19 +69,27 @@ export function MarkStageDoneButton({
   phaseId,
   stage,
   amount,
+  bills = false,
 }: {
   projectId: string;
   phaseId: string;
   stage: string;
   /** "₦250,000" when the stage bills; null when it has no amount. */
   amount: string | null;
+  /** The project bills its stages (money review M1: a stage with no amount is warned about). */
+  bills?: boolean;
 }) {
   const [state, formAction, pending] = useActionState<CompanyFormState, FormData>(
     markStageDoneAction,
     null,
   );
   const [asking, setAsking] = useState(false);
-  const label = amount ? "Mark done and bill" : "Mark done";
+  const unbilled = bills && !amount;
+  const label = amount
+    ? "Mark done and bill"
+    : unbilled
+      ? "Mark done without billing"
+      : "Mark done";
   if (state?.ok) {
     return (
       <p role="status" className="m-0 text-sm font-medium" data-testid="stage-done-saved">
@@ -99,14 +107,22 @@ export function MarkStageDoneButton({
       <input type="hidden" name="phaseId" value={phaseId} />
       {asking ? (
         <>
-          <p className="m-0 text-sm">
+          <p className="m-0 text-sm" data-testid="stage-done-confirm">
             {amount
               ? `${stage} is done and ${amount} goes on Unbilled for the next invoice.`
-              : `${stage} is done.`}
+              : unbilled
+                ? "This stage has no amount. Marking it done means it can't be billed later."
+                : `${stage} is done.`}
           </p>
           <div className="flex flex-wrap gap-2">
             <Button type="submit" disabled={pending} className="h-11 rounded-lg px-5">
-              {pending ? "Saving…" : amount ? `Yes, bill ${amount}` : "Yes, mark done"}
+              {pending
+                ? "Saving…"
+                : amount
+                  ? `Yes, bill ${amount}`
+                  : unbilled
+                    ? "Yes, mark done without billing"
+                    : "Yes, mark done"}
             </Button>
             <Button
               type="button"
