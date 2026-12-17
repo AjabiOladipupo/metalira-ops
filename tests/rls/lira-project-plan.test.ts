@@ -31,6 +31,7 @@ import type { Database } from "@/types/db";
 import {
   adminClient,
   createTenantUser,
+  useAdvancedProjectTools,
   createTestUser,
   insertMembership,
   loadLocalEnv,
@@ -158,6 +159,9 @@ beforeAll(async () => {
   db = await pgClient();
   owner = await createTenantUser("p86-owner", "Lekki Builders");
   other = await createTenantUser("p86-other", "Another Builder");
+  // Slice PJ.S: these tests use Advanced project tools.
+  await useAdvancedProjectTools(owner.orgId);
+  await useAdvancedProjectTools(other.orgId);
   finance = await createTestUser("p86-finance");
   const { error } = await insertMembership(admin, {
     organisation_id: owner.orgId,

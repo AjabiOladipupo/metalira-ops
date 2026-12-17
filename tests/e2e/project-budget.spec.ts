@@ -14,6 +14,7 @@ import {
   signInViaUi,
   supabaseReady,
   uniqueSuffix,
+  useAdvancedProjectTools,
 } from "./helpers/auth";
 
 test.skip(!supabaseReady, NEEDS_SUPABASE);
@@ -31,16 +32,18 @@ test("an owner adds a budget line, Finance approves it, and a change waits too",
 }) => {
   test.setTimeout(120_000);
   const owner = await createOwner("budget-owner", `Budget Works ${uniqueSuffix()}`);
+  // Slice PJ.S: these tools are Advanced.
+  await useAdvancedProjectTools(owner.orgId);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await signInViaUi(page, owner.email, owner.password);
   await expect(page).toHaveURL(/\/app(\/|$)/, { timeout: 15_000 });
 
-  await page.goto("/app/projects");
+  await page.goto("/app/projects/new");
   const add = page.getByRole("form", { name: "Add a project" });
   await add.getByLabel("Name").fill("Warehouse deep clean");
   await add.getByLabel("For").selectOption("internal");
   await add.getByRole("button", { name: "Add project" }).click();
-  await expect(page).toHaveURL(/\/app\/projects\/[0-9a-f-]{36}$/, { timeout: 15_000 });
+  await expect(page).toHaveURL(/\/app\/projects\/[0-9a-f-]{36}(\?new=1)?$/, { timeout: 15_000 });
 
   const line = page.getByRole("form", { name: "Add a budget line" });
   await line.getByLabel("Category").selectOption("labour");

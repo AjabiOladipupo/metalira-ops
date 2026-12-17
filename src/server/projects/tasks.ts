@@ -19,6 +19,7 @@ import {
 import { PROJECT_TEMPLATES, findTemplate, planFromTemplate } from "@/lib/project-templates";
 import { MANAGER_ROLES } from "@/lib/roles";
 import { MutationError, type MutationSpec } from "@/server/identity/mutate";
+import { simpleRefusal } from "@/server/projects/simple-refusal";
 import type { Database, Json } from "@/types/db";
 
 /**
@@ -82,6 +83,15 @@ const FIELD_OF: Readonly<Record<string, string>> = {
 
 /** Database refusals in plain English. */
 export function fromTaskDbError(error: { code: string; message: string }): never {
+  // Slice PJ.S: an Advanced project tool while the company uses Simple (MLJS1).
+  simpleRefusal(error);
+  // Slice PJ.S (security review L2): say what to do when a task waits for an open one.
+  if (error.code === "MLPT5") {
+    throw new MutationError(
+      "invalid",
+      "This task waits for another task that isn't done. Finish that one first, or open the task and remove it under Waits for.",
+    );
+  }
   if (
     /^MLPT[1-9A-C]$/.test(error.code) ||
     error.code === "22023" ||

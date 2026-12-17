@@ -74,7 +74,7 @@ export function PhaseForm({ projectId, phase }: { projectId: string; phase?: Pha
   return (
     <form
       action={formAction}
-      aria-label={phase ? `Edit ${phase.name}` : "Add a phase"}
+      aria-label={phase ? `Edit ${phase.name}` : "Add a stage"}
       data-testid={phase ? "phase-edit-form" : "phase-add-form"}
       className="flex flex-col gap-3"
     >
@@ -82,7 +82,7 @@ export function PhaseForm({ projectId, phase }: { projectId: string; phase?: Pha
       {phase ? <input type="hidden" name="phaseId" value={phase.id} /> : null}
       <div className={GRID}>
         <Field
-          label="Phase name"
+          label="Stage name"
           name="name"
           required
           maxLength={120}
@@ -116,7 +116,7 @@ export function PhaseForm({ projectId, phase }: { projectId: string; phase?: Pha
       </div>
       <Refused state={state} />
       <SubmitButton pendingLabel="Saving…" className="sm:w-auto sm:self-start sm:px-5">
-        {phase ? "Save phase" : "Add phase"}
+        {phase ? "Save stage" : "Add stage"}
       </SubmitButton>
       <Saved state={state} testId={phase ? "phase-saved" : "phase-added"} />
     </form>
@@ -267,10 +267,10 @@ export function TaskForm({
           error={errors?.title}
         />
         <SelectField
-          label="Phase"
+          label="Stage"
           name="phaseId"
           defaultValue={pick("phaseId", defaultPhaseId ?? "")}
-          placeholder="No phase"
+          placeholder="No stage"
           options={phases}
           error={errors?.phaseId}
         />

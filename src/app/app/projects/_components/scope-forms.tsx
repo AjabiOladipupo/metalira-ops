@@ -125,7 +125,7 @@ export function ScopeForm({ projectId }: { projectId: string }) {
   return (
     <form
       action={formAction}
-      aria-label="Set the scope"
+      aria-label="Write down the work"
       className="flex flex-col gap-4"
       data-testid="scope-form"
     >
@@ -165,7 +165,7 @@ export function ScopeChangeForm({
   return (
     <form
       action={formAction}
-      aria-label="Raise a scope change request"
+      aria-label="Ask for a change to the work"
       className="flex flex-col gap-4"
       data-testid="scope-change-form"
     >
@@ -230,7 +230,7 @@ export function ScopeDecisionForm({
   return (
     <form
       action={formAction}
-      aria-label="Decide the change request"
+      aria-label="Decide the change"
       className="flex flex-col gap-3"
       data-testid="scope-decision-form"
     >

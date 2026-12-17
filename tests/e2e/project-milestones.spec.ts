@@ -18,6 +18,7 @@ import {
   signInViaUi,
   supabaseReady,
   uniqueSuffix,
+  useAdvancedProjectTools,
 } from "./helpers/auth";
 
 test.skip(!supabaseReady, NEEDS_SUPABASE);
@@ -34,6 +35,8 @@ async function expectNoHorizontalScroll(page: Page) {
 test("a signed-off phase's milestone shows on Unbilled work", async ({ page, browser }) => {
   test.setTimeout(180_000);
   const owner = await createOwner("ms-owner", `Fit Out Works ${uniqueSuffix()}`);
+  // Slice PJ.S: these tools are Advanced.
+  await useAdvancedProjectTools(owner.orgId);
   const seed = await seedGoldenUnbilled(owner.orgId);
   const ops = await createAccount("ms-ops", "Tunde Ops");
   await addMembership(owner.orgId, ops.userId, "ops_manager");
@@ -78,10 +81,10 @@ test("a signed-off phase's milestone shows on Unbilled work", async ({ page, bro
     [1, "400000"],
   ] as const) {
     const panel = page.getByTestId("phase-review-panel").nth(index);
-    await panel.locator("summary", { hasText: "Set a milestone" }).click();
-    const form = panel.getByRole("form", { name: "Set milestone" });
+    await panel.locator("summary", { hasText: "Set an amount" }).click();
+    const form = panel.getByRole("form", { name: "Set an amount" });
     await form.getByLabel("Amount before VAT (₦)").fill(amount);
-    await form.getByRole("button", { name: "Set milestone" }).click();
+    await form.getByRole("button", { name: "Set amount" }).click();
     await expect(async () => {
       await page.reload();
       await expect(page.getByTestId("phase-milestone").nth(index)).toContainText(
@@ -106,9 +109,9 @@ test("a signed-off phase's milestone shows on Unbilled work", async ({ page, bro
   await page.reload();
   const first = page.getByTestId("phase-review-panel").nth(0);
   await first
-    .getByRole("form", { name: "Decide the review" })
+    .getByRole("form", { name: "Decide the stage check" })
     .getByRole("button", {
-      name: "Sign off",
+      name: "Approve",
     })
     .click();
   await expect(async () => {

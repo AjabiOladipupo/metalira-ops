@@ -200,7 +200,16 @@ export interface PlanBasis {
   phases: { id: string; name: string }[];
   /** Live KPIs (not retired). */
   kpis: { id: string; name: string; unit: string; updatedAt: string }[];
+  /**
+   * Slice PJ.S: the company uses Simple project tools, so a card holds stages and tasks only
+   * (targets, readings, risks and the work statement are Advanced). Left out means Advanced.
+   */
+  simple?: boolean;
 }
+
+/** Slice PJ.S: the plain refusal for an Advanced item on a Simple company's card. */
+export const SIMPLE_PLAN_REFUSAL =
+  "Your company uses Simple project tools, so Lira adds only stages and tasks. Targets, risks and the work statement are part of Advanced project tools, which an owner or a super admin can turn on in Settings, Company.";
 
 type ReadCtx = Pick<MutationContext, "supabase" | "organisationId">;
 
@@ -228,7 +237,7 @@ export async function loadPlanBasis(ctx: ReadCtx, projectId: string): Promise<Pl
     .maybeSingle();
   if (error) throw new Error(`Could not read the project (${error.code})`);
   if (!project) return null;
-  const [phases, kpis, scope, today, clients] = await Promise.all([
+  const [phases, kpis, scope, today, clients, org] = await Promise.all([
     ctx.supabase
       .from("project_phases")
       .select("id, name")
@@ -250,6 +259,11 @@ export async function loadPlanBasis(ctx: ReadCtx, projectId: string): Promise<Pl
       .limit(1),
     organisationToday(ctx.supabase, ctx.organisationId),
     clientNames(ctx, project.client_id ? [project.client_id] : []),
+    ctx.supabase
+      .from("organisations")
+      .select("project_tools")
+      .eq("id", ctx.organisationId)
+      .maybeSingle(),
   ]);
   for (const r of [phases, kpis, scope]) {
     if (r.error) throw new Error(`Could not read the project's plan (${r.error.code})`);
@@ -262,6 +276,7 @@ export async function loadPlanBasis(ctx: ReadCtx, projectId: string): Promise<Pl
       status: project.status as ProjectStatus,
       client: project.client_id ? (clients.get(project.client_id) ?? null) : null,
     },
+    simple: org.data?.project_tools !== "advanced",
     scopeVersionId: scope.data?.[0]?.id ?? null,
     phases: (phases.data ?? []).map((p) => ({ id: p.id, name: p.name })),
     // Live KPIs only: a retired one takes no readings and frees its name.
@@ -598,6 +613,17 @@ function isMoneyKpi(name: string, unit: string): boolean {
 export function draftRows(plan: ModelPlan, basis: PlanBasis): DraftRow[] | string {
   const rows: DraftRow[] = [];
   const name = basis.project.name;
+
+  // Slice PJ.S: a Simple company's card holds stages and tasks only.
+  if (
+    basis.simple === true &&
+    ((plan.scope?.length ?? 0) > 0 ||
+      (plan.kpis?.length ?? 0) > 0 ||
+      (plan.metrics?.length ?? 0) > 0 ||
+      (plan.risks?.length ?? 0) > 0)
+  ) {
+    return SIMPLE_PLAN_REFUSAL;
+  }
 
   if (plan.scope && plan.scope.length > 0) {
     if (basis.scopeVersionId !== null) return `${name} ${SCOPE_IN_FORCE}`;

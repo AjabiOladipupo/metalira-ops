@@ -2,7 +2,7 @@
 
 import { Download, Ellipsis, FilePen, Paperclip, SendHorizontal, X } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 
 import { LiraAvatar } from "@/components/lira-avatar";
 import { LiraMarkdown } from "@/components/lira-markdown";
@@ -34,6 +34,7 @@ import {
 } from "@/lib/lira";
 import { IMPORTS_BUCKET } from "@/lib/people-import";
 import { createBrowserSupabase } from "@/lib/supabase/client";
+import { ASK_LIRA_EVENT } from "@/components/lira/ask-lira-button";
 import { LiraCardView } from "@/components/lira/lira-card";
 import { askLiraAction, confirmLiraCardAction } from "@/server/lira/actions";
 import { checkImportUpload, startImportUpload } from "@/server/people/imports/actions";
@@ -105,6 +106,18 @@ export function LiraPanel({
   const { position, announcement, place, reset } = useLiraPosition();
   // The panel opens on the side the button is on; on a phone it fills the screen either way.
   const side = position?.edge ?? "left";
+
+  // Slice PJ.S: a page's "Ask Lira" button opens the panel with its question typed in.
+  useEffect(() => {
+    const onAsk = (event: Event) => {
+      const question = (event as CustomEvent<{ question?: unknown }>).detail?.question;
+      if (typeof question !== "string") return;
+      setDraft(question.slice(0, LIRA_MAX_CHARS));
+      setOpen(true);
+    };
+    window.addEventListener(ASK_LIRA_EVENT, onAsk);
+    return () => window.removeEventListener(ASK_LIRA_EVENT, onAsk);
+  }, []);
 
   function ask(question: string, batchId: string | undefined = attached?.batchId) {
     const text = question.trim();

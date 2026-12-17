@@ -894,6 +894,7 @@ import {
   setMilestoneSpec,
   stopMilestoneBillingSpec,
 } from "@/server/projects/reviews";
+import { addStageSpec, markStageDoneSpec, setProjectToolsSpec } from "@/server/projects/simple";
 import {
   decideScopeChangeSpec,
   raiseScopeChangeSpec,
@@ -4352,6 +4353,76 @@ export const CAPABILITIES: readonly Capability[] = [
   // Phase sign-off and milestones (projects/review-actions.ts, slice 8.5; docs/PHASE_8.md
   // "What 8.5 built")
   // -------------------------------------------------------------------------
+  // Slice PJ.S (docs/PHASE_8.md "What PJ.S built"): the company's project tools, and "Mark done
+  // and bill" on a Simple project (one person; the stage's amount goes to Unbilled once).
+  {
+    name: "company.set_project_tools",
+    description: "Sets the company's project tools to Simple or Advanced (owner or super admin).",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(setProjectToolsSpec),
+    changes: "one",
+    action: at("projects/simple-actions", "setProjectToolsAction"),
+    agent: false,
+    agentNote: "Project tools are changed in Settings by an owner or a super admin.",
+  },
+  {
+    name: "projects.mark_stage_done",
+    description:
+      "Marks a Simple project's stage done in one step; its amount goes to Unbilled once.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(markStageDoneSpec),
+    changes: "one",
+    action: at("projects/simple-actions", "markStageDoneAction"),
+    agent: false,
+    agentNote: PROJECT_MILESTONE_PERSON,
+  },
+  {
+    name: "projects.quick_add_task",
+    description: "Adds a task to a project from its list or board with just a title.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(saveTaskSpec),
+    changes: "one",
+    action: at("projects/simple-actions", "quickAddTaskAction"),
+    agent: false,
+    agentNote: "Lira adds tasks through its plan card (projects.plan).",
+  },
+  {
+    name: "projects.quick_task_status",
+    description: "Changes a task's status in place on the project's list, board or task panel.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(setTaskStatusSpec),
+    changes: "one",
+    action: at("projects/simple-actions", "quickTaskStatusAction"),
+    agent: false,
+    agentNote: "A task's status is moved on screen by its runner or assignee.",
+  },
+  {
+    name: "projects.quick_save_task",
+    description: "Saves a task's assignee, due date, title or description from the task panel.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(saveTaskSpec),
+    changes: "one",
+    action: at("projects/simple-actions", "quickSaveTaskAction"),
+    agent: false,
+    agentNote: "Task edits stay on screen.",
+  },
+  {
+    name: "projects.add_stage",
+    description:
+      "Adds a stage to a project and, when it bills, the amount a person enters, together.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(addStageSpec),
+    changes: "one",
+    action: at("projects/simple-actions", "addStageAction"),
+    agent: false,
+    agentNote: PROJECT_MILESTONE_PERSON,
+  },
   {
     name: "projects.set_milestone",
     description:

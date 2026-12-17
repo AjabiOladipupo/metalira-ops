@@ -3,48 +3,47 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { EmptyState } from "@/components/empty-state";
-import { KpiTile } from "@/components/kpi-tile";
 import { PageHeader } from "@/components/page-header";
-import { Status } from "@/components/status";
+import { Status, StatusDot } from "@/components/status";
 import { Button } from "@/components/ui/button";
 import { hasAnyPack } from "@/lib/access";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { formatDate, lagosToday } from "@/lib/dates";
-import { findNavItem } from "@/lib/nav";
 import {
-  PROJECT_KIND_LABELS,
+  PROJECT_FILTERS,
+  PROJECT_FILTER_LABELS,
   PROJECT_RUNNERS,
-  PROJECT_STATUSES,
   PROJECT_STATUS_LABELS,
   PROJECT_STATUS_TONES,
+  initialsOf,
   isProjectOverdue,
-  isProjectStatus,
-  projectCounts,
+  nextDueTask,
+  projectFilterOf,
+  projectMatches,
+  taskProgress,
 } from "@/lib/projects";
+import { cn } from "@/lib/utils";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getPageSession } from "@/server/identity/session";
+import { loadProjectChoices, loadProjectPeople, loadProjects } from "@/server/projects/projects";
 import {
-  loadMemberCounts,
-  loadProjectChoices,
-  loadProjectPeople,
-  loadProjects,
-} from "@/server/projects/projects";
+  loadMyMembershipId,
+  loadMyProjectIds,
+  loadProjectTaskStats,
+} from "@/server/projects/simple";
 
 import { RouteGate } from "../_shell/slots";
-import { ProjectForm } from "./_components/project-forms";
 
 export const metadata: Metadata = { title: "Projects" };
 
-function first(value: string | string[] | undefined): string | undefined {
-  return Array.isArray(value) ? value[0] : value;
-}
-
 const count = (n: number) => n.toLocaleString("en-NG");
 
+const COLUMNS = "lg:grid-cols-[minmax(0,2fr)_minmax(0,1.3fr)_minmax(0,1fr)_4.5rem_minmax(0,1fr)]";
+
 /**
- * Projects (slice 8.0; docs/PHASE_8.md "What 8.0 built"): every project in the company, physical
- * or digital, for a client or internal, with counts and a status filter. Runners (owner, super
- * admin, admin, operations manager, the Projects pack) add one; Finance reads.
+ * Projects (slice 8.0; slice PJ.S, docs/PHASE_8.md "What PJ.S built"): one list with the name,
+ * client, progress ("7 of 12 done"), the next due date, the manager and the status, quick filters
+ * (All, Active, Mine, Overdue) and one "New project" button. Runners add projects; Finance reads.
  */
 async function Projects({
   searchParams,
@@ -58,125 +57,180 @@ async function Projects({
   const supabase = await createServerSupabase();
   const today = lagosToday();
   const query = await searchParams;
-  const rawStatus = first(query.status);
-  const statusFilter = isProjectStatus(rawStatus) ? rawStatus : null;
+  const filter = projectFilterOf(Array.isArray(query.show) ? query.show[0] : query.show);
 
-  const [projects, memberCounts, choices, people] = await Promise.all([
+  const [projects, choices, people, stats, myMembership] = await Promise.all([
     loadProjects(supabase, organisationId),
-    loadMemberCounts(supabase, organisationId),
     loadProjectChoices(supabase, organisationId),
     loadProjectPeople(supabase, organisationId),
+    loadProjectTaskStats(supabase, organisationId),
+    loadMyMembershipId(supabase, organisationId, session.user.id),
   ]);
+  const memberOf = await loadMyProjectIds(supabase, organisationId, myMembership);
   const personName = new Map(people.map((p) => [p.membershipId, p.name]));
-  const counts = projectCounts(projects, today);
-  const shown = statusFilter ? projects.filter((p) => p.status === statusFilter) : projects;
+  const me = { membershipId: myMembership, memberOf, today };
+  const shown = projects.filter((p) => projectMatches(filter, p, stats.get(p.id) ?? [], me));
+  const open = projects.filter(
+    (p) => p.status === "planning" || p.status === "active" || p.status === "on_hold",
+  ).length;
 
   return (
     <>
       <PageHeader
         eyebrow="Business"
         title="Projects"
-        description={`${count(counts.open)} open of ${count(counts.total)} ${counts.total === 1 ? "project" : "projects"}`}
+        description={
+          projects.length === 0
+            ? "Plan work for a client or for the company, as tasks and stages."
+            : `${count(open)} open of ${count(projects.length)} ${projects.length === 1 ? "project" : "projects"}`
+        }
         actions={
-          <div className="flex flex-wrap gap-2">
-            <Button asChild size="sm" variant="outline">
-              <Link href="/app/my-tasks">My tasks</Link>
+          canRun ? (
+            <Button asChild className="h-11 rounded-lg px-5">
+              <Link href="/app/projects/new" data-testid="new-project">
+                New project
+              </Link>
             </Button>
-            {canRun && projects.length > 0 ? (
-              <Button asChild size="sm">
-                <a href="#add-project">Add project</a>
-              </Button>
-            ) : null}
-          </div>
+          ) : null
         }
       />
 
       {projects.length === 0 ? (
-        <EmptyState message={findNavItem("/app/projects").empty} />
+        <EmptyState
+          message={
+            canRun ? "No projects yet. Start one with a name and a client." : "No projects yet."
+          }
+        />
       ) : (
         <>
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] gap-3">
-            <KpiTile label="Projects" value={count(counts.total)} variant="filled" />
-            <KpiTile label="Open" value={count(counts.open)} variant="filled" />
-            <KpiTile label="Past target date" value={count(counts.overdue)} variant="filled" />
-            <KpiTile label="Done" value={count(counts.done)} variant="filled" />
-          </div>
-
-          <form
-            method="get"
-            action="/app/projects"
-            aria-label="Filter projects"
-            className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] items-end gap-3"
-          >
-            <label className="flex flex-col gap-1.5 text-[13px] font-medium">
-              Status
-              <select
-                name="status"
-                defaultValue={statusFilter ?? ""}
-                className="h-11 rounded-lg border border-line bg-background px-3 text-[15px]"
+          <nav aria-label="Show projects" className="flex flex-wrap items-center gap-2">
+            {PROJECT_FILTERS.map((f) => (
+              <Link
+                key={f}
+                href={f === "all" ? "/app/projects" : `/app/projects?show=${f}`}
+                aria-current={f === filter ? "true" : undefined}
+                className={cn(
+                  "inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-medium no-underline",
+                  f === filter
+                    ? "border-signal bg-signal/10 text-foreground hover:text-foreground"
+                    : "border-line text-foreground hover:bg-surface hover:text-foreground",
+                )}
+                data-testid={`project-filter-${f}`}
               >
-                <option value="">Any</option>
-                {PROJECT_STATUSES.map((s) => (
-                  <option key={s} value={s}>
-                    {PROJECT_STATUS_LABELS[s]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className="flex flex-wrap gap-2">
-              <Button type="submit" variant="outline">
-                Show
-              </Button>
-              {statusFilter ? (
-                <Button asChild variant="ghost">
-                  <Link href="/app/projects">Clear filter</Link>
-                </Button>
-              ) : null}
-            </div>
-          </form>
+                {PROJECT_FILTER_LABELS[f]}
+              </Link>
+            ))}
+            <Link
+              href="/app/my-tasks"
+              className="ml-auto inline-flex min-h-11 items-center text-sm"
+            >
+              My tasks
+            </Link>
+          </nav>
 
-          <section aria-labelledby="project-list" className="flex flex-col gap-3">
-            <h2 id="project-list" className="m-0 type-h3">
-              {count(shown.length)} {shown.length === 1 ? "project" : "projects"}
-            </h2>
+          <section
+            aria-label={`${count(shown.length)} ${shown.length === 1 ? "project" : "projects"}`}
+            className="overflow-hidden rounded-xl border border-line bg-background shadow-[var(--shadow-card)]"
+          >
+            <div
+              className={cn(
+                "hidden gap-4 border-b border-line px-4 py-2 type-label text-fg-muted lg:grid",
+                COLUMNS,
+              )}
+              aria-hidden
+            >
+              <span>Project</span>
+              <span>Progress</span>
+              <span>Next due</span>
+              <span>Manager</span>
+              <span>Status</span>
+            </div>
             {shown.length === 0 ? (
-              <EmptyState message="No projects with this status." />
+              <p className="m-0 px-4 py-6 text-sm text-fg-muted">
+                No projects here. Choose All to see every project.
+              </p>
             ) : (
-              <ul className="m-0 flex list-none flex-col gap-2 p-0" data-testid="project-list">
+              <ul className="m-0 flex list-none flex-col p-0" data-testid="project-list">
                 {shown.map((p) => {
-                  const members = memberCounts.get(p.id) ?? 0;
+                  const tasks = stats.get(p.id) ?? [];
+                  const progress = taskProgress(tasks);
+                  const next = nextDueTask(tasks);
+                  const manager = p.managerMembershipId
+                    ? (personName.get(p.managerMembershipId) ?? "A team member")
+                    : null;
+                  const client =
+                    p.projectType === "internal"
+                      ? "Internal"
+                      : (choices.names.get(p.clientId ?? "") ?? "Client");
+                  const nextOverdue = next?.dueDate ? next.dueDate < today : false;
                   return (
                     <li
                       key={p.id}
-                      className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2 rounded-xl border border-line px-4 py-3"
+                      className={cn(
+                        "flex flex-col gap-1.5 border-b border-line px-4 py-3 last:border-b-0 hover:bg-surface/60 lg:grid lg:items-center lg:gap-4",
+                        COLUMNS,
+                      )}
                       data-testid="project-row"
                     >
-                      <div className="flex min-w-0 flex-col gap-1">
-                        <Link href={`/app/projects/${p.id}`} className="font-semibold break-words">
+                      <div className="flex min-w-0 flex-col">
+                        <Link
+                          href={`/app/projects/${p.id}`}
+                          className="font-semibold break-words text-foreground no-underline hover:text-signal"
+                        >
                           {p.name}
                         </Link>
-                        <span className="text-sm text-fg-muted">
-                          {p.projectType === "internal"
-                            ? "Internal"
-                            : (choices.names.get(p.clientId ?? "") ?? "Client")}
-                          {` · ${PROJECT_KIND_LABELS[p.kind]}`}
-                          {p.siteId ? ` · ${choices.names.get(p.siteId) ?? "Site"}` : ""}
-                        </span>
-                        <span className="text-sm text-fg-muted">
-                          {p.managerMembershipId
-                            ? `Manager: ${personName.get(p.managerMembershipId) ?? "A team member"}`
-                            : "No manager"}
-                          {` · ${members} ${members === 1 ? "member" : "members"}`}
-                          {p.targetDate ? ` · Target ${formatDate(p.targetDate)}` : ""}
-                        </span>
+                        <span className="text-sm text-fg-muted">{client}</span>
                       </div>
-                      <div className="flex flex-wrap gap-2">
-                        <Status tone={PROJECT_STATUS_TONES[p.status]}>
-                          {PROJECT_STATUS_LABELS[p.status]}
-                        </Status>
-                        {isProjectOverdue(p, today) ? (
-                          <Status tone="action">Past target date</Status>
-                        ) : null}
+                      {/* On a phone the rest is one row under the name; on a computer, columns. */}
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 lg:contents">
+                        <div
+                          className="flex min-w-0 items-center gap-2 lg:flex-col lg:items-start lg:gap-1"
+                          data-testid="project-progress"
+                        >
+                          <span className="text-sm tabular-nums">{progress.label}</span>
+                          <span
+                            className="h-1.5 w-12 overflow-hidden rounded-full bg-surface lg:w-full lg:max-w-48"
+                            role="img"
+                            aria-label={`${progress.percent}% of tasks done`}
+                          >
+                            <span
+                              className="block h-full rounded-full bg-foreground"
+                              style={{ width: `${progress.percent}%` }}
+                            />
+                          </span>
+                        </div>
+                        <span className="text-sm">
+                          {next?.dueDate ? (
+                            <span className="inline-flex items-center gap-1.5">
+                              {nextOverdue ? (
+                                <>
+                                  <StatusDot tone="action" />
+                                  <span className="font-semibold">Overdue</span>
+                                </>
+                              ) : (
+                                <span className="text-fg-muted lg:hidden">Due</span>
+                              )}
+                              {formatDate(next.dueDate)}
+                            </span>
+                          ) : (
+                            <span className="text-fg-muted">No dates</span>
+                          )}
+                        </span>
+                        <span
+                          className="inline-flex size-8 items-center justify-center rounded-full border border-line bg-surface text-[11px] font-semibold"
+                          title={manager ? `Manager: ${manager}` : "No manager"}
+                          aria-label={manager ? `Manager: ${manager}` : "No manager"}
+                        >
+                          {manager ? initialsOf(manager) : ""}
+                        </span>
+                        <span className="flex flex-wrap gap-x-3">
+                          <Status tone={PROJECT_STATUS_TONES[p.status]}>
+                            {PROJECT_STATUS_LABELS[p.status]}
+                          </Status>
+                          {isProjectOverdue(p, today) ? (
+                            <Status tone="action">Past end date</Status>
+                          ) : null}
+                        </span>
                       </div>
                     </li>
                   );
@@ -186,26 +240,6 @@ async function Projects({
           </section>
         </>
       )}
-
-      {canRun ? (
-        <section
-          id="add-project"
-          aria-labelledby="add-project-title"
-          className="flex flex-col gap-3"
-        >
-          <h2 id="add-project-title" className="m-0 type-h3">
-            Add a project
-          </h2>
-          <ProjectForm
-            clients={choices.clients}
-            contracts={choices.contracts}
-            sites={choices.sites}
-            people={people
-              .filter((p) => p.runsProjects)
-              .map((p) => ({ value: p.membershipId, label: p.name }))}
-          />
-        </section>
-      ) : null}
     </>
   );
 }

@@ -10,6 +10,7 @@ import {
   signInViaUi,
   supabaseReady,
   uniqueSuffix,
+  useAdvancedProjectTools,
 } from "./helpers/auth";
 
 test.skip(!supabaseReady, NEEDS_SUPABASE);
@@ -23,24 +24,26 @@ async function expectNoHorizontalScroll(page: Page) {
 
 test("an owner adds a KPI, records a reading and logs an issue", async ({ page }) => {
   const owner = await createOwner("kpi-owner", `KPI Works ${uniqueSuffix()}`);
+  // Slice PJ.S: these tools are Advanced.
+  await useAdvancedProjectTools(owner.orgId);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await signInViaUi(page, owner.email, owner.password);
   await expect(page).toHaveURL(/\/app(\/|$)/, { timeout: 15_000 });
 
-  await page.goto("/app/projects");
+  await page.goto("/app/projects/new");
   const add = page.getByRole("form", { name: "Add a project" });
   await add.getByLabel("Name").fill("Office move");
   await add.getByLabel("For").selectOption("internal");
   await add.getByRole("button", { name: "Add project" }).click();
-  await expect(page).toHaveURL(/\/app\/projects\/[0-9a-f-]{36}$/, { timeout: 15_000 });
+  await expect(page).toHaveURL(/\/app\/projects\/[0-9a-f-]{36}(\?new=1)?$/, { timeout: 15_000 });
 
-  await page.locator("summary", { hasText: "Add a KPI" }).click();
-  const kpi = page.getByRole("form", { name: "Add a KPI" });
-  await kpi.getByLabel("KPI", { exact: true }).fill("Desks moved");
+  await page.locator("summary", { hasText: "Add a target" }).click();
+  const kpi = page.getByRole("form", { name: "Add a target" });
+  await kpi.getByLabel("Target name", { exact: true }).fill("Desks moved");
   await kpi.getByLabel("Unit").fill("%");
-  await kpi.getByLabel("Target").fill("95");
-  await kpi.getByLabel("Amber threshold (optional)").fill("80");
-  await kpi.getByRole("button", { name: "Add KPI" }).click();
+  await kpi.getByLabel("Number to reach").fill("95");
+  await kpi.getByLabel("Warn at (optional)").fill("80");
+  await kpi.getByRole("button", { name: "Add target" }).click();
   await expect(async () => {
     await page.reload();
     await expect(page.getByTestId("kpi-tiles")).toContainText("Desks moved");
@@ -57,8 +60,8 @@ test("an owner adds a KPI, records a reading and logs an issue", async ({ page }
     await expect(tile).toContainText("At risk");
   }).toPass({ timeout: 15_000 });
 
-  await page.locator("summary", { hasText: "Log a risk or issue" }).click();
-  const log = page.getByRole("form", { name: "Log a risk or issue" });
+  await page.locator("summary", { hasText: "Add a risk or problem" }).click();
+  const log = page.getByRole("form", { name: "Add a risk or problem" });
   await log.getByLabel("Kind").selectOption("issue");
   await log.getByLabel("What it is").fill("Lift out of service");
   await log.getByLabel("Severity").selectOption("high");

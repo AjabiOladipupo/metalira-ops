@@ -124,7 +124,7 @@ export function KpiForm({ projectId, kpi }: { projectId: string; kpi?: KpiFormVa
   return (
     <form
       action={formAction}
-      aria-label={kpi ? `Change ${kpi.name}` : "Add a KPI"}
+      aria-label={kpi ? `Change ${kpi.name}` : "Add a target"}
       data-testid={kpi ? "kpi-edit-form" : "kpi-add-form"}
       className="flex flex-col gap-3"
     >
@@ -138,7 +138,7 @@ export function KpiForm({ projectId, kpi }: { projectId: string; kpi?: KpiFormVa
       ) : null}
       <div className={GRID}>
         <Field
-          label="KPI"
+          label="Target name"
           name="name"
           required
           maxLength={120}
@@ -169,7 +169,7 @@ export function KpiForm({ projectId, kpi }: { projectId: string; kpi?: KpiFormVa
           </>
         )}
         <Field
-          label="Target"
+          label="Number to reach"
           name="target"
           required
           inputMode="decimal"
@@ -179,7 +179,7 @@ export function KpiForm({ projectId, kpi }: { projectId: string; kpi?: KpiFormVa
           error={errors?.target}
         />
         <Field
-          label="Amber threshold (optional)"
+          label="Warn at (optional)"
           name="amber"
           inputMode="decimal"
           maxLength={20}
@@ -190,7 +190,7 @@ export function KpiForm({ projectId, kpi }: { projectId: string; kpi?: KpiFormVa
       </div>
       <Refused state={state} />
       <SubmitButton pendingLabel="Saving…" className="sm:w-auto sm:self-start sm:px-5">
-        {kpi ? "Save KPI" : "Add KPI"}
+        {kpi ? "Save target" : "Add target"}
       </SubmitButton>
       <Saved state={state} testId={kpi ? "kpi-saved" : "kpi-added"} />
     </form>
@@ -222,7 +222,7 @@ export function RetireKpiButton({
         disabled={pending}
         aria-label={`Retire ${name}`}
       >
-        {pending ? "Retiring…" : "Retire KPI"}
+        {pending ? "Retiring…" : "Retire target"}
       </Button>
       {state && !state.ok && state.formError ? (
         <span className="text-xs font-medium">{state.formError}</span>
@@ -366,7 +366,7 @@ export function RiskForm({ projectId, owners }: { projectId: string; owners: Opt
   return (
     <form
       action={formAction}
-      aria-label="Log a risk or issue"
+      aria-label="Add a risk or problem"
       data-testid="risk-log-form"
       className="flex flex-col gap-3"
     >
@@ -392,7 +392,7 @@ export function RiskForm({ projectId, owners }: { projectId: string; owners: Opt
         />
         <RatingFields kind={kind} values={values} errors={errors} />
         <SelectField
-          label="Owner (optional)"
+          label="Looked after by (optional)"
           name="ownerMembershipId"
           defaultValue={values?.ownerMembershipId ?? ""}
           placeholder="No owner yet"
@@ -409,7 +409,7 @@ export function RiskForm({ projectId, owners }: { projectId: string; owners: Opt
         error={errors?.description}
       />
       <TextArea
-        label="Mitigation (optional)"
+        label="What is being done (optional)"
         name="mitigation"
         maxLength={2000}
         hint="What is being done to prevent it or deal with it."
@@ -486,7 +486,7 @@ export function RiskUpdateForm({
         />
       </div>
       <TextArea
-        label="Mitigation (optional)"
+        label="What is being done (optional)"
         name="mitigation"
         maxLength={2000}
         defaultValue={values?.mitigation ?? risk.mitigation ?? ""}

@@ -154,7 +154,7 @@ function KpiDetails({
         ) : null}
         {canWrite && !kpi.retiredAt ? (
           <details>
-            <summary className="cursor-pointer text-sm font-semibold">Change the KPI</summary>
+            <summary className="cursor-pointer text-sm font-semibold">Change the target</summary>
             <div className="flex flex-col gap-3 pt-3">
               <p className="m-0 text-sm text-fg-muted">
                 Earlier readings keep the target they were measured against.
@@ -199,7 +199,7 @@ export function ProjectKpiSection({
 }) {
   if (kpis === null) {
     return (
-      <Section id="kpis" title="KPIs">
+      <Section id="kpis" title="Targets">
         <p className="m-0 text-sm text-fg-muted">KPIs aren&apos;t shown to your role.</p>
       </Section>
     );
@@ -215,15 +215,15 @@ export function ProjectKpiSection({
   return (
     <Section
       id="kpis"
-      title="KPIs"
+      title="Targets"
       description={
         inUse.length === 0
-          ? "What the project is measured on: a target, a unit and whether higher or lower is better."
-          : `${plural(inUse.length, "KPI", "KPIs")} in use · ${counts.green.toLocaleString("en-NG")} on track, ${counts.amber.toLocaleString("en-NG")} at risk, ${counts.red.toLocaleString("en-NG")} off track`
+          ? "What the project is measured on: a number to reach, its unit, and whether higher or lower is better."
+          : `${plural(inUse.length, "target", "targets")} in use · ${counts.green.toLocaleString("en-NG")} on track, ${counts.amber.toLocaleString("en-NG")} at risk, ${counts.red.toLocaleString("en-NG")} off track`
       }
     >
       {inUse.length === 0 ? (
-        <EmptyState message="No KPIs yet." />
+        <EmptyState message="No targets yet. Add one to track progress." />
       ) : (
         <div
           className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] gap-3"
@@ -249,7 +249,7 @@ export function ProjectKpiSection({
       ) : null}
       {canWrite && inUse.length < MAX_PROJECT_KPIS ? (
         <details>
-          <summary className="cursor-pointer text-sm font-semibold">Add a KPI</summary>
+          <summary className="cursor-pointer text-sm font-semibold">Add a target</summary>
           <div className="pt-3">
             <KpiForm projectId={projectId} />
           </div>
@@ -258,7 +258,7 @@ export function ProjectKpiSection({
       {retired.length > 0 ? (
         <details>
           <summary className="cursor-pointer text-sm font-semibold">
-            Retired KPIs ({retired.length.toLocaleString("en-NG")})
+            Retired targets ({retired.length.toLocaleString("en-NG")})
           </summary>
           <div className="flex flex-col gap-2 pt-3">
             {retired.map((k) => (
@@ -288,7 +288,7 @@ export function ProjectRiskSection({
 }) {
   if (risks === null) {
     return (
-      <Section id="risks" title="Risks and issues">
+      <Section id="risks" title="Risks and problems">
         <p className="m-0 text-sm text-fg-muted">
           Risks and issues aren&apos;t shown to your role.
         </p>
@@ -318,15 +318,15 @@ export function ProjectRiskSection({
   return (
     <Section
       id="risks"
-      title="Risks and issues"
+      title="Risks and problems"
       description={
         rows.length === 0
-          ? "What could go wrong, what has, who owns it and what is being done."
-          : `${plural(openRisks, "open risk", "open risks")} · ${plural(openIssues, "open issue", "open issues")}`
+          ? "What could go wrong, what already has, who looks after it and what is being done."
+          : `${plural(openRisks, "open risk", "open risks")} · ${plural(openIssues, "open problem", "open problems")}`
       }
     >
       {rows.length === 0 ? (
-        <EmptyState message="No risks or issues logged." />
+        <EmptyState message="No risks or problems yet." />
       ) : (
         <ul className="m-0 flex list-none flex-col gap-2 p-0" data-testid="project-risks">
           {rows.map((r) => {
@@ -413,7 +413,7 @@ export function ProjectRiskSection({
       )}
       {canWrite ? (
         <details>
-          <summary className="cursor-pointer text-sm font-semibold">Log a risk or issue</summary>
+          <summary className="cursor-pointer text-sm font-semibold">Add a risk or problem</summary>
           <div className="pt-3">
             <RiskForm projectId={projectId} owners={owners} />
           </div>
