@@ -38,7 +38,7 @@ export const metadata: Metadata = { title: "Projects" };
 
 const count = (n: number) => n.toLocaleString("en-NG");
 
-const COLUMNS = "lg:grid-cols-[minmax(0,2fr)_minmax(0,1.3fr)_minmax(0,1fr)_2.5rem_minmax(0,1fr)]";
+const COLUMNS = "lg:grid-cols-[minmax(0,2fr)_minmax(0,1.3fr)_minmax(0,1fr)_4.5rem_minmax(0,1fr)]";
 
 /**
  * Projects (slice 8.0; slice PJ.S, docs/PHASE_8.md "What PJ.S built"): one list with the name,
@@ -142,7 +142,7 @@ async function Projects({
               <span>Project</span>
               <span>Progress</span>
               <span>Next due</span>
-              <span>Lead</span>
+              <span>Manager</span>
               <span>Status</span>
             </div>
             {shown.length === 0 ? (

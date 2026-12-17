@@ -213,9 +213,9 @@ export function DueControl({
   label: string;
 }) {
   const id = useId();
-  const words = value ? formatDate(value) : "No date";
+  const words = value ? formatDate(value) : "Set date";
   return (
-    <span className="relative inline-flex min-h-11 items-center gap-2 text-sm">
+    <span className="inline-flex min-h-11 items-center gap-2 text-sm">
       {overdue ? (
         <span className="inline-flex items-center gap-1.5 font-semibold" data-testid="task-overdue">
           <StatusDot tone="action" />
@@ -223,9 +223,14 @@ export function DueControl({
         </span>
       ) : null}
       {disabled ? (
-        <span className={cn(!value && "text-fg-muted")}>{words}</span>
+        <span className={cn(!value && "text-fg-muted")}>{value ? words : "No date"}</span>
       ) : (
-        <>
+        // The date in our own words ("14 Nov 2026"); the browser's date field sits over it,
+        // unseen, so a click or Enter opens its picker and typing still works.
+        <span className="relative inline-flex h-11 min-w-[7.5rem] items-center rounded-lg border border-transparent px-2 hover:border-line has-[:focus-visible]:border-signal has-[:focus-visible]:ring-1 has-[:focus-visible]:ring-signal">
+          <span aria-hidden className={cn("whitespace-nowrap", !value && "text-fg-muted")}>
+            {words}
+          </span>
           <label htmlFor={id} className="sr-only">
             Due date of {label}
           </label>
@@ -234,13 +239,17 @@ export function DueControl({
             type="date"
             value={value ?? ""}
             onChange={(e) => onChange(e.target.value || null)}
-            className={cn(
-              "h-11 w-[9.5rem] rounded-lg border border-transparent bg-transparent px-2 text-sm hover:border-line focus-visible:border-line",
-              !value && "text-fg-muted",
-            )}
+            onClick={(e) => {
+              try {
+                e.currentTarget.showPicker();
+              } catch {
+                // Older browsers open it themselves.
+              }
+            }}
+            className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
             data-testid="task-due-control"
           />
-        </>
+        </span>
       )}
     </span>
   );

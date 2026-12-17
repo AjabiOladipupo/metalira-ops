@@ -514,7 +514,7 @@ export function TaskWorkspace(props: TaskWorkspaceProps) {
                               >
                                 {task.title}
                               </button>
-                              <span className="flex flex-wrap items-center gap-x-2">
+                              <span className="flex flex-wrap items-center gap-x-1 pb-1 sm:grid sm:shrink-0 sm:grid-cols-[9rem_2.75rem_14rem_2.75rem] sm:justify-items-start sm:pb-0">
                                 <StatusControl
                                   status={task.status}
                                   statuses={statusesFor(task)}
@@ -540,7 +540,7 @@ export function TaskWorkspace(props: TaskWorkspaceProps) {
                                   type="button"
                                   variant="ghost"
                                   size="icon"
-                                  className="size-11 opacity-100 sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100"
+                                  className="hidden size-11 sm:inline-flex sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100"
                                   aria-label={`Open ${task.title}`}
                                   onClick={() => openTask(task.id)}
                                 >

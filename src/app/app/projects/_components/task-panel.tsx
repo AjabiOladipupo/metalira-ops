@@ -98,8 +98,14 @@ export function TaskPanel({
     <Sheet open={task !== null} onOpenChange={(open) => (open ? null : onClose())}>
       <SheetContent
         side={wide ? "right" : "bottom"}
-        className="max-h-[92dvh] gap-0 overflow-y-auto rounded-t-xl p-0 data-[side=right]:w-full data-[side=right]:rounded-none data-[side=right]:sm:max-w-lg"
+        className="gap-0 overflow-y-auto p-0 data-[side=bottom]:max-h-[92dvh] data-[side=bottom]:rounded-t-xl data-[side=right]:w-full data-[side=right]:rounded-none data-[side=right]:sm:max-w-lg"
         data-testid="task-panel"
+        tabIndex={-1}
+        // Opening shows the task without selecting its name; focus stays in the panel.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          (event.currentTarget as HTMLElement | null)?.focus();
+        }}
       >
         {task ? (
           <>
