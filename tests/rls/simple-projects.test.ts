@@ -528,15 +528,12 @@ describe("mark done and bill", () => {
     );
     expect(simpleItem).toBeDefined();
     expect(advancedItem).toBeDefined();
-    for (const key of [
-      "amountKobo",
-      "serviceType",
-      "whtRateBps",
-      "siteId",
-      "waitingReason",
-    ] as const) {
+    for (const key of ["amountKobo", "serviceType", "whtRateBps", "waitingReason"] as const) {
       expect(simpleItem![key], key).toEqual(advancedItem![key]);
     }
+    // Each on its own company's site (the project's site, on the contract).
+    expect(simpleItem!.siteId).toBe(simple.seed.coastline.siteId);
+    expect(advancedItem!.siteId).toBe(advanced.seed.coastline.siteId);
 
     const lineOf = async (c: Company) => {
       await runMutation(ctxOf(c, c.finance, "finance"), createDraftsSpec, {
@@ -574,9 +571,10 @@ describe("mark done and bill", () => {
       unit: r.unit,
       vatable: r.vatable,
       wht: r.wht,
-      site: r.site,
     });
     for (const line of simpleLines) expect(pick(line)).toEqual(pick(advancedLines[0]!));
+    for (const line of simpleLines) expect(line.site).toBe(simple.seed.coastline.siteId);
+    expect(advancedLines[0]!.site).toBe(advanced.seed.coastline.siteId);
 
     // Billed once: a stage's review stands on one line only.
     const { rows } = await db.query<{ n: number }>(

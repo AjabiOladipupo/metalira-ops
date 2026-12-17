@@ -7968,14 +7968,14 @@ isOneToOne: false
 "set_project_scope":
 { Args: { "p_acceptance_criteria"?: string,"p_deliverables": string,"p_in_scope"?: string,"p_organisation_id": string,"p_out_of_scope"?: string,"p_project_id": string }; Returns: Json
                            },
-"set_project_tools":
-{ Args: { "p_mode": string,"p_organisation_id": string }; Returns: Json
-                           },
 "set_project_task_dependency":
 { Args: { "p_depends_on_task_id": string,"p_organisation_id": string,"p_remove"?: boolean,"p_task_id": string }; Returns: Json
                            },
 "set_project_task_status":
 { Args: { "p_organisation_id": string,"p_status": string,"p_task_id": string }; Returns: Json
+                           },
+"set_project_tools":
+{ Args: { "p_mode": string,"p_organisation_id": string }; Returns: Json
                            },
 "set_project_work":
 { Args: { "p_from": string,"p_organisation_id": string,"p_project_id": string,"p_to": string,"p_untag"?: boolean }; Returns: Json

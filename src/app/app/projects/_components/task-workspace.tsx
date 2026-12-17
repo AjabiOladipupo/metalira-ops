@@ -140,7 +140,8 @@ function AddTaskRow({
         aria-label={`New task in ${label}`}
         className="h-11 min-w-0 flex-1 rounded-lg border border-line bg-background px-3 text-[15px]"
         data-testid="add-task-input"
-        disabled={saving}
+        readOnly={saving}
+        aria-busy={saving || undefined}
       />
       <Button type="button" variant="ghost" className="h-11" onClick={() => setOpen(false)}>
         Cancel

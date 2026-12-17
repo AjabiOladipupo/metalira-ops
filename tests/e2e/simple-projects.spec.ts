@@ -87,7 +87,7 @@ test("a simple client project: one-step setup, tasks, a stage billed in one step
   await page
     .getByTestId("task-row")
     .filter({ hasText: "Buy paint" })
-    .getByRole("button", { name: "Buy paint" })
+    .getByRole("button", { name: "Buy paint", exact: true })
     .click();
   await expect(page).toHaveURL(/\?task=[0-9a-f-]{36}/);
   await expect(page.getByTestId("task-panel")).toBeVisible();
@@ -98,11 +98,11 @@ test("a simple client project: one-step setup, tasks, a stage billed in one step
   // Mark done and bill: one person, then it is on Unbilled.
   await page.getByRole("button", { name: "Mark done and bill: Site survey" }).click();
   await page.getByRole("button", { name: "Yes, bill ₦250,000.00" }).click();
-  await expect(page.getByTestId("stage-done-saved")).toContainText("on Unbilled", NAV);
-  await page.reload();
-  await expect(page.getByTestId("stage-row").filter({ hasText: "Site survey" })).toContainText(
-    "Done",
-  );
+  // The page refreshes: the stage is done and its amount waits on Unbilled.
+  const doneStage = page.getByTestId("stage-row").filter({ hasText: "Site survey" });
+  await expect(doneStage).toContainText("On Unbilled", NAV);
+  await expect(doneStage).toContainText("Done");
+  await expect(doneStage.getByRole("button", { name: /Mark done/ })).toHaveCount(0);
   await page.goto("/app/unbilled?upTo=today&reason=Stage%20done");
   await expect(page.getByTestId("unbilled-client-Coastline Logistics")).toContainText(
     "Site survey, Warehouse repaint",

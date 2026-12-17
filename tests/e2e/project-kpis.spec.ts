@@ -37,7 +37,7 @@ test("an owner adds a KPI, records a reading and logs an issue", async ({ page }
   await add.getByRole("button", { name: "Add project" }).click();
   await expect(page).toHaveURL(/\/app\/projects\/[0-9a-f-]{36}$/, { timeout: 15_000 });
 
-  await page.locator("summary", { hasText: "Add a KPI" }).click();
+  await page.locator("summary", { hasText: "Add a target" }).click();
   const kpi = page.getByRole("form", { name: "Add a target" });
   await kpi.getByLabel("Target name", { exact: true }).fill("Desks moved");
   await kpi.getByLabel("Unit").fill("%");
@@ -60,7 +60,7 @@ test("an owner adds a KPI, records a reading and logs an issue", async ({ page }
     await expect(tile).toContainText("At risk");
   }).toPass({ timeout: 15_000 });
 
-  await page.locator("summary", { hasText: "Log a risk or issue" }).click();
+  await page.locator("summary", { hasText: "Add a risk or problem" }).click();
   const log = page.getByRole("form", { name: "Add a risk or problem" });
   await log.getByLabel("Kind").selectOption("issue");
   await log.getByLabel("What it is").fill("Lift out of service");

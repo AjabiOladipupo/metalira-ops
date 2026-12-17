@@ -69,7 +69,7 @@ test("an owner plans a project from a template and works a task", async ({ page 
   await page
     .getByTestId("task-row")
     .filter({ hasText: "Book the removal van" })
-    .getByRole("button", { name: "Book the removal van" })
+    .getByRole("button", { name: "Book the removal van", exact: true })
     .click();
   await expect(page).toHaveURL(/\?task=[0-9a-f-]{36}/);
   const panel = page.getByTestId("task-panel");
