@@ -5,7 +5,7 @@
  */
 import { expect, test, type Page } from "@playwright/test";
 
-import { adminClient, anonClient } from "../rls/helpers/supabase";
+import { adminClient, anonClient, pgClient } from "../rls/helpers/supabase";
 import { NEEDS_SUPABASE, createOwner, supabaseReady, uniqueSuffix } from "./helpers/auth";
 
 test.skip(!supabaseReady, NEEDS_SUPABASE);
@@ -60,15 +60,17 @@ test("a worker ticks a checklist item and marks their task done on Simple", asyn
   });
   expect(task.error).toBeNull();
   const taskId = String((task.data as { id: string }).id);
-  // A checklist item left from Advanced (written by the secret key, as set-up).
-  const item = await admin.from("project_task_checklist_items").insert({
-    organisation_id: owner.orgId,
-    project_id: projectId,
-    task_id: taskId,
-    label: "Bin the broken boxes",
-    position: 1,
-  });
-  expect(item.error).toBeNull();
+  // A checklist item left from Advanced (written by the table owner, as set-up).
+  const db = await pgClient();
+  try {
+    await db.query(
+      `insert into public.project_task_checklist_items (organisation_id, project_id, task_id, label, position)
+       values ($1, $2, $3, 'Bin the broken boxes', 1)`,
+      [owner.orgId, projectId, taskId],
+    );
+  } finally {
+    await db.end();
+  }
   const invite = await ownerClient.rpc("create_worker_invites", {
     p_organisation_id: owner.orgId,
     p_worker_ids: [worker.data!.id],

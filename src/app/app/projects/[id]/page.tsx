@@ -532,7 +532,7 @@ function SimpleStages({
                 </div>
                 {state === "open" && bills && canRun ? (
                   <details data-testid="stage-amount">
-                    <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold">
+                    <summary className="min-h-11 cursor-pointer py-2.5 text-sm font-semibold text-signal">
                       {m ? "Change amount" : "Set amount"}
                     </summary>
                     <div className="pt-2">

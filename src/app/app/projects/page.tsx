@@ -182,14 +182,14 @@ async function Projects({
                         <span className="text-sm text-fg-muted">{client}</span>
                       </div>
                       {/* On a phone the rest is one row under the name; on a computer, columns. */}
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 lg:contents">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 lg:contents">
                         <div
                           className="flex min-w-0 items-center gap-2 lg:flex-col lg:items-start lg:gap-1"
                           data-testid="project-progress"
                         >
                           <span className="text-sm tabular-nums">{progress.label}</span>
                           <span
-                            className="h-1.5 w-24 overflow-hidden rounded-full bg-surface lg:w-full lg:max-w-48"
+                            className="h-1.5 w-12 overflow-hidden rounded-full bg-surface lg:w-full lg:max-w-48"
                             role="img"
                             aria-label={`${progress.percent}% of tasks done`}
                           >
@@ -213,7 +213,7 @@ async function Projects({
                               {formatDate(next.dueDate)}
                             </span>
                           ) : (
-                            <span className="text-fg-muted">No due dates</span>
+                            <span className="text-fg-muted">No dates</span>
                           )}
                         </span>
                         <span

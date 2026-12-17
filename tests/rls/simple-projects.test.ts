@@ -612,6 +612,68 @@ describe("review fixes (17 Dec 2026)", () => {
     }
   }
 
+  // First in this group: the draft made above is current until another stage is marked done.
+  it("names where each done stage's amount stands: drafted, billed, returned, stopped", async () => {
+    const states = async () => {
+      const { data, error } = await simple.finance.client.rpc("project_stage_billing", {
+        p_organisation_id: simple.owner.orgId,
+        p_project_id: simple.project,
+      });
+      expect(error).toBeNull();
+      return new Map(
+        (data as { phase_id: string; state: string; review_id: string }[]).map((r) => [
+          r.phase_id,
+          r,
+        ]),
+      );
+    };
+    const { rows: drafts } = await db.query<{ id: string; sha: string }>(
+      `select id::text, inputs_sha256 as sha from public.invoices
+       where organisation_id = $1 and lifecycle = 'draft' and exists (
+         select 1 from public.invoice_lines l where l.invoice_id = invoices.id and l.kind = 'milestone')`,
+      [simple.owner.orgId],
+    );
+    expect(drafts).toHaveLength(1);
+    const { rows: onDraft } = await db.query<{ phase: string }>(
+      `select r.phase_id::text as phase from public.invoice_line_sources s
+       join public.project_phase_reviews r on r.id = s.phase_review_id
+       where s.invoice_id = $1 and s.stands`,
+      [drafts[0]!.id],
+    );
+    const phase = onDraft[0]!.phase;
+    expect((await states()).get(phase)?.state).toBe("drafted");
+    const fin = ctxOf(simple, simple.finance, "finance");
+    await runMutation(fin, postInvoiceSpec, {
+      invoiceId: drafts[0]!.id,
+      expectedSha: drafts[0]!.sha,
+      issueDate: simple.today,
+    });
+    expect((await states()).get(phase)?.state).toBe("billed");
+    const note = { invoiceId: drafts[0]!.id, reason: "Billed in the wrong month", whole: "on" };
+    const preview = await previewPostCreditNote(fin, postCreditNoteSchema.parse(note));
+    await runMutation(fin, postCreditNoteSpec, {
+      ...note,
+      expectedTotal: preview.expectedTotal,
+      expectedOutstanding: preview.expectedOutstanding,
+    });
+    const returned = (await states()).get(phase)!;
+    expect(returned.state).toBe("returned");
+    // A returned stage is done: it can't be marked again.
+    expect((await markDone(simple, simple.owner, phase)).error?.code).toBe("MLJS3");
+    await runMutation(fin, stopMilestoneBillingSpec, {
+      reviewId: returned.review_id,
+      reason: "Client agreed it was free",
+    });
+    expect((await states()).get(phase)?.state).toBe("stopped");
+    expect((await markDone(simple, simple.owner, phase)).error?.code).toBe("MLJS3");
+    // Another company reads nothing.
+    const { error } = await other.client.rpc("project_stage_billing", {
+      p_organisation_id: simple.owner.orgId,
+      p_project_id: simple.project,
+    });
+    expect(error?.code).toBe(DENIED);
+  });
+
   it("never through Lira: switching, marking done or adding a stage (MLJS0)", async () => {
     const phase = await billedPhase(simple, "Lira stage");
     expect(
@@ -810,66 +872,5 @@ describe("review fixes (17 Dec 2026)", () => {
       p_status: "done",
     });
     expect(doneNow.error).toBeNull();
-  });
-
-  it("names where each done stage's amount stands: drafted, billed, returned, stopped", async () => {
-    const states = async () => {
-      const { data, error } = await simple.finance.client.rpc("project_stage_billing", {
-        p_organisation_id: simple.owner.orgId,
-        p_project_id: simple.project,
-      });
-      expect(error).toBeNull();
-      return new Map(
-        (data as { phase_id: string; state: string; review_id: string }[]).map((r) => [
-          r.phase_id,
-          r,
-        ]),
-      );
-    };
-    const { rows: drafts } = await db.query<{ id: string; sha: string }>(
-      `select id::text, inputs_sha256 as sha from public.invoices
-       where organisation_id = $1 and lifecycle = 'draft' and exists (
-         select 1 from public.invoice_lines l where l.invoice_id = invoices.id and l.kind = 'milestone')`,
-      [simple.owner.orgId],
-    );
-    expect(drafts).toHaveLength(1);
-    const { rows: onDraft } = await db.query<{ phase: string }>(
-      `select r.phase_id::text as phase from public.invoice_line_sources s
-       join public.project_phase_reviews r on r.id = s.phase_review_id
-       where s.invoice_id = $1 and s.stands`,
-      [drafts[0]!.id],
-    );
-    const phase = onDraft[0]!.phase;
-    expect((await states()).get(phase)?.state).toBe("drafted");
-    const fin = ctxOf(simple, simple.finance, "finance");
-    await runMutation(fin, postInvoiceSpec, {
-      invoiceId: drafts[0]!.id,
-      expectedSha: drafts[0]!.sha,
-      issueDate: simple.today,
-    });
-    expect((await states()).get(phase)?.state).toBe("billed");
-    const note = { invoiceId: drafts[0]!.id, reason: "Billed in the wrong month", whole: "on" };
-    const preview = await previewPostCreditNote(fin, postCreditNoteSchema.parse(note));
-    await runMutation(fin, postCreditNoteSpec, {
-      ...note,
-      expectedTotal: preview.expectedTotal,
-      expectedOutstanding: preview.expectedOutstanding,
-    });
-    const returned = (await states()).get(phase)!;
-    expect(returned.state).toBe("returned");
-    // A returned stage is done: it can't be marked again.
-    expect((await markDone(simple, simple.owner, phase)).error?.code).toBe("MLJS3");
-    await runMutation(fin, stopMilestoneBillingSpec, {
-      reviewId: returned.review_id,
-      reason: "Client agreed it was free",
-    });
-    expect((await states()).get(phase)?.state).toBe("stopped");
-    expect((await markDone(simple, simple.owner, phase)).error?.code).toBe("MLJS3");
-    // Another company reads nothing.
-    const { error } = await other.client.rpc("project_stage_billing", {
-      p_organisation_id: simple.owner.orgId,
-      p_project_id: simple.project,
-    });
-    expect(error?.code).toBe(DENIED);
   });
 });

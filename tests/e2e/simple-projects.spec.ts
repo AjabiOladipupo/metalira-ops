@@ -104,7 +104,7 @@ test("a simple client project: one-step setup, tasks, a stage billed in one step
     .filter({ hasText: "Buy paint" })
     .getByRole("button", { name: "Buy paint", exact: true })
     .click();
-  await expect(page).toHaveURL(/\?task=[0-9a-f-]{36}/);
+  await expect(page).toHaveURL(/[?&]task=[0-9a-f-]{36}/);
   await expect(page.getByTestId("task-panel")).toBeVisible();
   await expect(page.getByTestId("task-panel")).not.toContainText("Checklist");
   await page.keyboard.press("Escape");
