@@ -43,7 +43,9 @@ the owner on 16 Dec 2026 ("Build and merge"; merge once CI is green and the secu
   `SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID` and `SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET`, nonce check on,
   Supabase's default Google scopes: openid, email, profile). `enable_manual_linking` stays `false`: a
   manager links Google by signing in with Google once with the login's own verified address, which
-  Supabase links automatically.
+  Supabase links automatically. (Manual linking off guards only Supabase's `/user/identities`
+  endpoints, not the `id_token` grant's `link_identity`; since GS.3 the database refuses any Google
+  identity that isn't the login's own verified address. See "GS.3".)
 - The switch: the server-only `GOOGLE_SIGN_IN_ENABLED`, exactly `true` (never `NEXT_PUBLIC_`). Off by
   default, so nothing shows until the owner has finished the setup below. The end-to-end build uses a test
   cookie on CI only (`GOOGLE_SIGN_IN_TEST`, as the maintenance page's spec).
@@ -141,7 +143,7 @@ Do these in order. Nothing changes on the live site until the last step.
    the redirect allow list includes `https://ops.metaliratech.com/auth/callback` (keep the entries already
    there).
 6. **Supabase dashboard > Authentication > Sign In / Providers:** keep **Allow manual linking OFF**
-   (independent review L1). Keep "Secure password change" and "Require current password when updating"
+   (independent review L1; it doesn't stop every link, GS.3's database rule does). Keep "Secure password change" and "Require current password when updating"
    on (FP.3).
 7. **Vercel:** add `GOOGLE_SIGN_IN_ENABLED` = `true` (Production; not `NEXT_PUBLIC_`), then redeploy.
 
@@ -383,3 +385,61 @@ Checked locally (16 Dec 2026): typecheck, lint and prettier on the diff; the who
 6,117 tests); `supabase db reset`; the full RLS suite including isolation (162 files, 5,064 tests); e2e on a
 production (webpack) build: google-sign-in and auth at 390 and 1440 (28). No live Google sign-in was tried
 (no Google client in the test build). The coordinator runs the independent security review.
+
+## GS.3 identity guard (GS.2 independent security review L1 and L2, 17 Dec 2026)
+
+**L1, fixed.** "Allow manual linking" off only guards Supabase Auth's `/user/identities` endpoints. Its
+`id_token` grant with `link_identity: true` and any valid access token of the login links a Google identity
+straight to that login (GoTrue's `linkIdentityToUser`), so someone holding a stolen manager session and a
+Google ID token for our client could attach their own Google account. GS.1's `google_session_trusted`
+already gave such a login no trusted session, but the victim's own Google sign-in stopped working until
+it was unlinked. Migration `20261217100000_google_identity_guard.sql` now refuses the write itself:
+
+- `auth_identities_google_guard` (BEFORE INSERT) and `auth_identities_google_guard_update` (BEFORE UPDATE
+  of `identity_data`, `user_id`, `provider`) on `auth.identities`, for `provider = 'google'`, run
+  `private.google_identity_guard()` (security definer, `search_path = ''`, no execute for anyone). A
+  Google identity is written only when Google marked the address verified (`email_verified` JSON `true`
+  or `"true"`), `lower(trim(identity_data.email))` equals `lower(trim(auth.users.email))` (as
+  `google_session_trusted` compares them) and the login's address is confirmed. Otherwise
+  `MLGS2` "This Google account doesn't match the sign-in address". Supabase Auth answers the sign-in
+  with an error and the callback shows "Google sign-in didn't finish" (unchanged).
+- **How Supabase Auth orders a Google sign-in** (GoTrue `createAccountFromExternalIdentity`, used by
+  the `id_token` grant and the hosted callback, one transaction): a new sign-up inserts the
+  `auth.users` row (unconfirmed), then the identity, and only then confirms the login, because Google
+  verified the address. So `auth_users_mark_created` (AFTER INSERT on `auth.users`) records the new
+  login's id in a transaction-local setting, and the guard accepts an unconfirmed login only when it was
+  made in the same transaction. Auto-linking to an existing login inserts the identity against that
+  login, then confirms it if it wasn't: accepted only for an already confirmed login. A repeat sign-in
+  updates the identity's `identity_data` with Google's current claims: the same check, so an unchanged
+  sign-in passes and a Google account whose address changed away from the login's is refused.
+- Cases covered by `tests/rls/google-identity-guard.test.ts`, written as `supabase_auth_admin` in
+  GoTrue's order: a new Google sign-up (passes), auto-linking with the same verified address (passes),
+  another address (refused, also beside the login's own Google identity), an unverified or missing
+  address (refused), an existing unconfirmed login (refused), a repeat sign-in (passes), a Google
+  address change or a move to another login (refused), replica mode (skipped). GS.1's tests that need
+  a mismatched Google identity write it in replica mode, as a row from before GS.3 or a restore, which
+  `google_session_trusted` still refuses.
+- Not ENABLE ALWAYS: replica-mode writes are restores and the restore-drill copies (9.1), which must
+  copy `auth.identities` as they are (as GS.1's triggers on auth tables).
+
+**L2, recorded.** After GS.2 the app never calls Supabase's hosted `/authorize`, but it still works for
+anyone who calls it directly (the Supabase Google provider must stay on for `signInWithIdToken`). The
+database rules (`google_session_trusted`, the per-login block and now the identity guard) are the
+boundary, not the app's routes. **Owner:** Google branding is verified as "Metalira Ops" and the
+switch-over is done (17 Dec 2026); once a Google sign-in through ops.metaliratech.com has been checked,
+remove the Supabase redirect URI (`https://<project-ref>.supabase.co/auth/v1/callback`) from the web
+client in Google Auth Platform > Clients (GS.2 owner step 1). The hosted flow then fails at Google.
+
+### Claude defaults under the owner's delegation, 17 Dec 2026 (GS.3)
+
+1. An existing login whose address was never confirmed can't add Google: someone who started an email
+   sign-up and never used the link confirms it first (or a stranger may have signed the address up with
+   a password). Supabase Auth would otherwise confirm it from Google's verified address.
+2. A login whose address changed (Settings or support) keeps its old Google identity, which no longer
+   signs in (refused at the repeat sign-in's update, as `google_session_trusted` refuses it); the person
+   unlinks it in Settings > Your account and signs in with Google again.
+3. The refusal is one plain message ("Google sign-in didn't finish"): Supabase Auth returns its own
+   generic error for a refused database write, so the app can't tell this refusal from any other.
+4. The migration doesn't check or remove identities already in the database: GS.1's callback removes
+   a mismatched one at sign-in, and any that remained still gives no trusted session
+   (`google_session_trusted`) and is refused at its next sign-in's update.

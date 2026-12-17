@@ -98,6 +98,11 @@ Keep it up to date: when the owner decides something durable, add it here in the
   trusted Google session (never through the password state); manual linking stays OFF; a cancel by link
   removes the owner's Google identities; owners are emailed on a first Google link. The Supabase Google
   provider toggle, not the Vercel variable, is what stops Google sign-ins.
+  GS.3 (17 Dec 2026, review fixes under the GS.2 approval): manual linking off doesn't stop the `id_token`
+  grant's `link_identity`, so the database refuses any `google` identity that isn't the login's own
+  confirmed, Google-verified address (MLGS2, `auth_identities_google_guard`); Supabase's hosted
+  `/authorize` still works, the database rules are the boundary; owner removes the Supabase redirect
+  URI from the Google client once a sign-in through our domain is checked.
   GS.2 (owner, 16 Dec 2026): our own Google step on ops.metaliratech.com (`/auth/google` to Google, back to
   `/auth/google/callback`, ID token to Supabase's `signInWithIdToken`; amr stays `oauth`, no migration);
   server-only `GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_OAUTH_CLIENT_SECRET`, button hidden until both are set.

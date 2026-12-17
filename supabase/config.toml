@@ -186,10 +186,12 @@ enable_signup = true
 # Allow/disallow anonymous sign-ins to your project.
 enable_anonymous_sign_ins = false
 # Allow/disallow testing manual linking of accounts
-# Slice GS.1 (independent security review L1): off. Manual linking would let a stolen session link
-# any Google account to a login. A manager links Google by signing in with Google once with the
-# login's own verified address, which Supabase links automatically. Production: keep
+# Slice GS.1 (independent security review L1): off. A manager links Google by signing in with Google
+# once with the login's own verified address, which Supabase links automatically. Production: keep
 # Authentication > Sign In / Providers > "Allow manual linking" OFF (docs/GOOGLE_SIGN_IN.md).
+# Off guards only /user/identities: the id_token grant with `link_identity` and a valid session still
+# links (GS.2 review L1). The boundary is the database: since GS.3 a `google` identity is refused
+# unless it is the login's own confirmed, Google-verified address (auth_identities_google_guard).
 enable_manual_linking = false
 # Passwords shorter than this value will be rejected as weak. Minimum 6, recommended 8 or more.
 minimum_password_length = 8
