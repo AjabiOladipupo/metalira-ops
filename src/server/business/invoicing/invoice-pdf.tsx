@@ -1,6 +1,14 @@
 import "server-only";
 
-import { Document, Page, StyleSheet, Text, View, renderToBuffer } from "@react-pdf/renderer";
+import {
+  Document,
+  Page,
+  StyleSheet,
+  Text,
+  View,
+  renderToBuffer,
+  type Styles,
+} from "@react-pdf/renderer";
 
 import { formatDate } from "@/lib/dates";
 import {
@@ -37,16 +45,37 @@ import {
  * figures and their order are the same in every style.
  */
 
+type Style = Styles[string];
+
 /** Geometry this document keeps in every style (the look comes from src/server/pdf/theme.tsx). */
 const g = StyleSheet.create({
-  cDesc: { flex: 1, paddingRight: 8 },
-  cQty: { width: 46, textAlign: "right", paddingHorizontal: 4 },
-  cRate: { width: 104, textAlign: "right", paddingHorizontal: 4 },
-  cAmount: { width: 90, textAlign: "right", paddingLeft: 4 },
+  // The description gets the room: Rate prints its unit ("/ shift") under the figure, so the
+  // golden invoice's descriptions fit on one line in every style.
+  cDesc: { flex: 1, paddingRight: 6 },
+  cQty: { width: 34, textAlign: "right", paddingHorizontal: 3 },
+  cRate: { width: 74, alignItems: "flex-end", paddingHorizontal: 3 },
+  cRateText: { textAlign: "right" },
+  rateUnit: { fontSize: 8.5, textAlign: "right" },
+  cAmount: { width: 78, textAlign: "right", paddingLeft: 3 },
   pay: { marginTop: 18, flexDirection: "row", gap: 16 },
   payCol: { flex: 1 },
   account: { fontSize: 13, lineHeight: 1.3, fontWeight: 700, marginTop: 2, letterSpacing: 0.5 },
 });
+
+/**
+ * "₦12,500.00 / shift" as the figure with "/ shift" under it (same words, same order); a rate
+ * without a unit prints as it is.
+ */
+function RateCell({ rate, unitStyle }: { rate: string; unitStyle: Style[] }) {
+  const at = rate.indexOf(" / ");
+  if (at < 0) return <Text style={[g.cRate, g.cRateText]}>{rate}</Text>;
+  return (
+    <View style={g.cRate}>
+      <Text style={g.cRateText}>{rate.slice(0, at)}</Text>
+      <Text style={unitStyle}>{rate.slice(at + 1)}</Text>
+    </View>
+  );
+}
 
 export interface InvoicePdfOptions {
   /** The company's logo as PNG bytes (an SVG logo is left out: the name stands alone). */
@@ -109,7 +138,7 @@ export function InvoiceDocument({
           <View style={s.thead} fixed>
             <Text style={g.cDesc}>Description</Text>
             <Text style={g.cQty}>Qty</Text>
-            <Text style={g.cRate}>Rate</Text>
+            <Text style={[g.cRate, g.cRateText]}>Rate</Text>
             <Text style={g.cAmount}>Amount</Text>
           </View>
           {view.lines.map((l, i) => (
@@ -119,7 +148,7 @@ export function InvoiceDocument({
                 <Text style={s.small}>{l.source}</Text>
               </View>
               <Text style={g.cQty}>{l.quantity}</Text>
-              <Text style={g.cRate}>{l.rate}</Text>
+              <RateCell rate={l.rate} unitStyle={[g.rateUnit, s.muted]} />
               <Text style={g.cAmount}>{l.amount}</Text>
             </View>
           ))}

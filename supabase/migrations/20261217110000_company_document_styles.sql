@@ -42,7 +42,8 @@ create table public.company_document_styles (
   soft_colour text not null
     constraint company_document_styles_soft_hex check (soft_colour ~ '^#[0-9A-F]{6}$'),
   set_by uuid not null,
-  set_at timestamptz not null default now(),
+  -- clock_timestamp(), not now(): exact against a document posted in the same instant (review L2).
+  set_at timestamptz not null default clock_timestamp(),
   constraint company_document_styles_organisation_id_id_key unique (organisation_id, id)
 );
 
@@ -84,7 +85,11 @@ alter table public.company_document_styles enable row level security;
 
 revoke all on table public.company_document_styles from anon, authenticated, service_role;
 revoke truncate on table public.company_document_styles from public;
-grant select on table public.company_document_styles to authenticated, service_role;
+-- Members read the choice and when it was set, never who set it (review nit): set_by stays for the
+-- audit and the secret key.
+grant select (id, organisation_id, style, main_colour, accent_colour, soft_colour, set_at)
+  on table public.company_document_styles to authenticated;
+grant select on table public.company_document_styles to service_role;
 
 -- Every member of the company: the choice is how their documents look, nothing personal.
 create policy company_document_styles_select on public.company_document_styles
@@ -243,8 +248,8 @@ begin
     return jsonb_build_object('id', v_row.id, 'set_at', v_row.set_at, 'unchanged', true);
   end if;
   insert into public.company_document_styles
-    (organisation_id, style, main_colour, accent_colour, soft_colour, set_by)
-  values (p_organisation_id, p_style, v_main, v_accent, v_soft, v_uid)
+    (organisation_id, style, main_colour, accent_colour, soft_colour, set_by, set_at)
+  values (p_organisation_id, p_style, v_main, v_accent, v_soft, v_uid, clock_timestamp())
   returning * into v_row;
   return jsonb_build_object('id', v_row.id, 'set_at', v_row.set_at, 'unchanged', false);
 end;

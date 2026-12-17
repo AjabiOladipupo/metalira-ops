@@ -35,7 +35,6 @@ type Client = SupabaseClient<Database>;
 
 export interface DocumentStyleVersion extends DocumentStyle {
   setAt: string | null;
-  setBy: string | null;
 }
 
 function fromRow(
@@ -45,10 +44,9 @@ function fromRow(
     accent_colour: string;
     soft_colour: string;
     set_at: string;
-    set_by: string;
   } | null,
 ): DocumentStyleVersion {
-  if (!row) return { ...DEFAULT_DOCUMENT_STYLE, setAt: null, setBy: null };
+  if (!row) return { ...DEFAULT_DOCUMENT_STYLE, setAt: null };
   return {
     ...documentStyleOrDefault({
       style: row.style,
@@ -57,7 +55,6 @@ function fromRow(
       soft: row.soft_colour,
     }),
     setAt: row.set_at,
-    setBy: row.set_by,
   };
 }
 
@@ -72,7 +69,7 @@ export async function loadDocumentStyle(
 ): Promise<DocumentStyleVersion> {
   let query = client
     .from("company_document_styles")
-    .select("style, main_colour, accent_colour, soft_colour, set_at, set_by")
+    .select("style, main_colour, accent_colour, soft_colour, set_at")
     .eq("organisation_id", organisationId);
   if (at) query = query.lte("set_at", at);
   const { data, error } = await query
@@ -82,6 +79,23 @@ export async function loadDocumentStyle(
     .maybeSingle();
   if (error) throw new Error(`Could not read the company's PDF style (${error.code})`);
   return fromRow(data);
+}
+
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * A document's moment for its style (security review L1): the first of `candidates` that is set,
+ * most exact first (posted, issued or released time, then the issue date, then when the row was
+ * made). A plain date counts as the end of that day in Lagos (UTC+1), so a style set on the issue
+ * day applies. Never null: a legacy row with no posting time still gets the style in force at its
+ * issue, not the latest one.
+ */
+export function documentMoment(...candidates: (string | null | undefined)[]): string {
+  for (const c of candidates) {
+    if (!c) continue;
+    return DATE_ONLY.test(c) ? `${c}T23:59:59.999+01:00` : c;
+  }
+  throw new Error("A document has no moment to take its PDF style from");
 }
 
 /** Just the style and colours, for a renderer's options. */

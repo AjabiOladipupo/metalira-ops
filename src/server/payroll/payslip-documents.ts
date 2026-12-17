@@ -10,7 +10,7 @@ import type { InboxMessage } from "@/lib/inbox";
 import { parsePayslipViews, payslipFileName, type PayslipView } from "@/lib/payroll/payslip-view";
 import { runMonth } from "@/lib/payroll/run-format";
 import type { DocumentStyle } from "@/lib/pdf-theme";
-import { loadDocumentStyle, styleOnly } from "@/server/pdf/document-style";
+import { documentMoment, loadDocumentStyle, styleOnly } from "@/server/pdf/document-style";
 import { loadLogoPng } from "@/server/pdf/logo";
 import { createAdminSupabase } from "@/server/supabase/admin";
 import { AlreadyNotifiedError, notifyWorker } from "@/server/workforce/notify";
@@ -183,7 +183,7 @@ export async function publishPayslips(
 
   const { data: run, error: runError } = await admin
     .from("payroll_runs")
-    .select("id, kind, status, period_end, pay_date, released_at")
+    .select("id, kind, status, period_end, pay_date, released_at, approved_at, created_at")
     .eq("organisation_id", ids.organisationId)
     .eq("id", ids.runId)
     .maybeSingle();
@@ -241,7 +241,12 @@ export async function publishPayslips(
     const logoPng = await loadLogoPng(admin, org?.logo_path ?? null);
     // Slice PDF.1: every payslip of the run in the company's PDF style in force at its release.
     const documentStyle = styleOnly(
-      await loadDocumentStyle(admin, ids.organisationId, run.released_at),
+      await loadDocumentStyle(
+        admin,
+        ids.organisationId,
+        // Released, else approved, else made (a legacy run; security review L1).
+        documentMoment(run.released_at, run.approved_at, run.created_at),
+      ),
     );
     for (const part of chunks(missing, CHUNK)) {
       const { data, error } = await admin.rpc("payslip_pdf_views", {

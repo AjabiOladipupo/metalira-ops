@@ -7,6 +7,7 @@
  *   src/lib/pdf-theme.ts over a sweep of colours; the same choice again adds no row; audited.
  * - company_document_styles: insert-only for everyone, the table owner included (MLDS7, truncate
  *   MLTRN); read by every member of the company, never another company.
+ * - set_at is clock_timestamp() (review L2); members never read set_by (review nit).
  * - The renderers' read (`loadDocumentStyle`) takes the version in force at a document's moment,
  *   so a PDF made late for an earlier document keeps the look it had; with no version, the
  *   defaults.
@@ -17,7 +18,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { DEFAULT_DOCUMENT_STYLE, colourProblem, type DocumentColour } from "@/lib/pdf-theme";
 import { MutationError, runMutation } from "@/server/identity/mutate";
-import { loadDocumentStyle, styleOnly } from "@/server/pdf/document-style";
+import { documentMoment, loadDocumentStyle, styleOnly } from "@/server/pdf/document-style";
 import { setDocumentStyleSpec } from "@/server/pdf/document-style-specs";
 import type { Database } from "@/types/db";
 
@@ -228,6 +229,10 @@ describe("setting the style", () => {
     expect(styleOnly(atFirst)).toEqual({ ...TEAL });
     // Now: the defaults again (the super admin's reset).
     expect(styleOnly(await loadDocumentStyle(admin, owner.orgId))).toEqual(DEFAULT_DOCUMENT_STYLE);
+    // A legacy document with no posting time: its issue date, never the latest (review L1).
+    expect(
+      styleOnly(await loadDocumentStyle(admin, owner.orgId, documentMoment(null, "2000-01-01"))),
+    ).toEqual(DEFAULT_DOCUMENT_STYLE);
     // Another company never had one.
     expect(styleOnly(await loadDocumentStyle(admin, other.orgId))).toEqual(DEFAULT_DOCUMENT_STYLE);
   });
@@ -241,6 +246,12 @@ describe("setting the style", () => {
       expect(error).toBeNull();
       expect(data).toHaveLength(2);
     }
+    // Who set it stays out of members' reads (review nit).
+    const who = await hr.client
+      .from("company_document_styles")
+      .select("set_by")
+      .eq("organisation_id", owner.orgId);
+    expect(who.error).not.toBeNull();
     const { data } = await other.client
       .from("company_document_styles")
       .select("style")

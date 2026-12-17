@@ -12,7 +12,7 @@ import { lagosToday } from "@/lib/dates";
 import { toKobo } from "@/lib/money";
 import { companyBankContext } from "@/server/billing/company-bank";
 import { PiiDecryptError, decryptPiiBytes } from "@/server/crypto/pii";
-import { loadDocumentStyle, styleOnly } from "@/server/pdf/document-style";
+import { documentMoment, loadDocumentStyle, styleOnly } from "@/server/pdf/document-style";
 import { loadLogoPng } from "@/server/pdf/logo";
 import { createAdminSupabase } from "@/server/supabase/admin";
 import type { Database } from "@/types/db";
@@ -78,6 +78,7 @@ const postedRow = z.object({
   due_date: z.string().nullable(),
   // Slice PDF.1: the PDF takes the company's style in force at posting.
   posted_at: z.string().nullable(),
+  created_at: z.string(),
   terms_days: z.number().int().nullable(),
   organisation_bank_account_id: z.uuid().nullable(),
   vat_treatment: z.enum(["standard", "exempt", "zero_rated", "not_registered", "not_charged"]),
@@ -165,8 +166,11 @@ export interface PostedInvoice {
   totalKobo: bigint;
   dueDate: string;
   termsDays: number;
-  /** When it was posted: the PDF uses the company's PDF style in force then (slice PDF.1). */
-  postedAt: string | null;
+  /**
+   * Its moment for the company's PDF style (slice PDF.1): when it was posted, else its issue
+   * date, else when it was made (a legacy row; security review L1).
+   */
+  styleAt: string;
   document: Omit<InvoiceDocumentInput, "bank">;
 }
 
@@ -180,7 +184,7 @@ export async function loadPostedInvoice(
     admin
       .from("invoices")
       .select(
-        "id, lifecycle, number, client_id, period_from, period_to, issue_date, due_date, posted_at, terms_days, organisation_bank_account_id, vat_treatment, vat_rate_bps, vat_reference, vat_off_basis, vat_off_note, small_business_footer, client_deducts_wht, client_withholds_vat, subtotal_kobo::text, vat_kobo::text, total_kobo::text, expected_wht_kobo::text, expected_vat_withheld_kobo::text, supplier_legal_name, supplier_trading_name, supplier_rc_number, supplier_tin, supplier_address, client_legal_name, client_address, client_tin, contract_reference, contract_name, kind, deposit_paid_on, bank_trust, bank_verified_at, bank_trust_business_type, bank_name_checked",
+        "id, lifecycle, number, client_id, period_from, period_to, issue_date, due_date, posted_at, created_at, terms_days, organisation_bank_account_id, vat_treatment, vat_rate_bps, vat_reference, vat_off_basis, vat_off_note, small_business_footer, client_deducts_wht, client_withholds_vat, subtotal_kobo::text, vat_kobo::text, total_kobo::text, expected_wht_kobo::text, expected_vat_withheld_kobo::text, supplier_legal_name, supplier_trading_name, supplier_rc_number, supplier_tin, supplier_address, client_legal_name, client_address, client_tin, contract_reference, contract_name, kind, deposit_paid_on, bank_trust, bank_verified_at, bank_trust_business_type, bank_name_checked",
       )
       .eq("organisation_id", organisationId)
       .eq("id", invoiceId)
@@ -222,7 +226,7 @@ export async function loadPostedInvoice(
     totalKobo: r.total_kobo,
     dueDate: r.due_date,
     termsDays: r.terms_days,
-    postedAt: r.posted_at,
+    styleAt: documentMoment(r.posted_at, r.issue_date, r.created_at),
     document: {
       number: r.number,
       issueDate: r.issue_date,
@@ -436,7 +440,7 @@ export async function makeInvoiceDocument(
   const logoPng = await loadLogoPng(admin, org?.logo_path ?? null);
   // Slice PDF.1: the style in force when the invoice was posted, even when made later.
   const documentStyle = styleOnly(
-    await loadDocumentStyle(admin, ids.organisationId, invoice.postedAt),
+    await loadDocumentStyle(admin, ids.organisationId, invoice.styleAt),
   );
   const bank = await loadInvoiceBank(admin, ids.organisationId, invoice);
   let bytes: Uint8Array;

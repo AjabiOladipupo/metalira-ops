@@ -46,6 +46,8 @@ export const tables: TableSpec[] = [
       await seedStyle(side.orgId, side.id);
     },
     rowOf: ({ side }) => seedStyle(side.orgId, side.id),
+    // Members never read who set it (security review nit): set_by is granted to no member.
+    selectColumns: "id, organisation_id, style, main_colour, accent_colour, soft_colour, set_at",
     attackInsert: ({ victim, attacker }) => ({
       organisation_id: victim.orgId,
       style: "minimal",
