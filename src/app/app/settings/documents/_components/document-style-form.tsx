@@ -145,14 +145,15 @@ export function DocumentStyleForm({
   const [choice, setChoice] = useState<DocumentStyle>(initial);
   const errors = state && !state.ok ? state.fieldErrors : undefined;
   const ready = COLOURS.every((c) => colourProblem(c, choice[c]) === null);
-  const valid: DocumentStyle = ready
-    ? {
-        style: choice.style,
-        main: normaliseHex(choice.main),
-        accent: normaliseHex(choice.accent),
-        soft: normaliseHex(choice.soft),
-      }
-    : initial;
+  // The preview keeps every colour that reads and the saved one for a colour that doesn't yet.
+  const pick = (c: DocumentColour) =>
+    colourProblem(c, choice[c]) === null ? normaliseHex(choice[c]) : initial[c];
+  const valid: DocumentStyle = {
+    style: choice.style,
+    main: pick("main"),
+    accent: pick("accent"),
+    soft: pick("soft"),
+  };
   const setStyle = (style: DocumentStyleName) => setChoice((c) => ({ ...c, style }));
   return (
     <form
@@ -165,11 +166,11 @@ export function DocumentStyleForm({
       <div className="flex min-w-0 flex-col gap-6">
         <fieldset className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0">
           <legend className="mb-3 text-base font-semibold">Style</legend>
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,160px),1fr))] gap-3">
+          <div className="grid grid-cols-3 gap-2 sm:gap-3">
             {DOCUMENT_STYLES.map((style) => (
               <label
                 key={style}
-                className={`flex cursor-pointer flex-col gap-2 rounded-xl border p-3 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-signal ${
+                className={`flex min-w-0 cursor-pointer flex-col gap-2 rounded-xl border p-2 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-signal sm:p-3 ${
                   choice.style === style ? "border-signal ring-1 ring-signal" : "border-line"
                 }`}
               >
@@ -183,7 +184,9 @@ export function DocumentStyleForm({
                 />
                 <DocumentPreview choice={{ ...valid, style }} companyName={companyName} />
                 <span className="text-sm font-semibold">{DOCUMENT_STYLE_LABELS[style]}</span>
-                <span className="text-sm text-fg-muted">{DOCUMENT_STYLE_BLURBS[style]}</span>
+                <span className="hidden text-sm text-fg-muted sm:block">
+                  {DOCUMENT_STYLE_BLURBS[style]}
+                </span>
               </label>
             ))}
           </div>

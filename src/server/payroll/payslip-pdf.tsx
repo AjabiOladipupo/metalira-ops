@@ -1,7 +1,6 @@
 import "server-only";
 
 import { Document, Page, StyleSheet, Text, View, renderToBuffer } from "@react-pdf/renderer";
-import { createContext, useContext } from "react";
 
 import { formatDate } from "@/lib/dates";
 import { maskAccount } from "@/lib/mask";
@@ -15,7 +14,7 @@ import {
   type PayslipLineView,
   type PayslipView,
 } from "@/lib/payroll/payslip-view";
-import type { DocumentStyle } from "@/lib/pdf-theme";
+import { PDF_GREYS, type DocumentStyle } from "@/lib/pdf-theme";
 import { registerPdfFonts } from "@/server/pdf/fonts";
 import { DocFooter, DocHeader, TopStrip, resolveTheme } from "@/server/pdf/theme";
 
@@ -38,7 +37,7 @@ import { DocFooter, DocHeader, TopStrip, resolveTheme } from "@/server/pdf/theme
 
 /** Geometry this document keeps in every style (the look comes from src/server/pdf/theme.tsx). */
 const g = StyleSheet.create({
-  rule: { borderBottomWidth: 1, marginVertical: 14 },
+  rule: { borderBottomWidth: 1, borderBottomColor: PDF_GREYS.line, marginVertical: 14 },
   people: { flexDirection: "row", justifyContent: "space-between", gap: 16, marginTop: 14 },
   net: { marginTop: 14 },
   columns: { flexDirection: "row", gap: 24, marginTop: 16 },
@@ -50,6 +49,7 @@ const g = StyleSheet.create({
     gap: 12,
     paddingVertical: 5,
     borderBottomWidth: 1,
+    borderBottomColor: PDF_GREYS.line,
   },
   rowLast: { borderBottomWidth: 0, fontWeight: 600 },
   amount: { textAlign: "right" },
@@ -58,20 +58,9 @@ const g = StyleSheet.create({
 
 const money = (k: Kobo) => formatNaira(k);
 
-/** The row rule's colour for this document's theme (rows sit on white and on Soft). */
-const LineContext = createContext("#E4E4E7");
-const useLine = () => useContext(LineContext);
-
 function Row({ label, value, last }: { label: string; value: string; last?: boolean }) {
-  const line = useLine();
   return (
-    <View
-      style={
-        last
-          ? [g.row, { borderBottomColor: line }, g.rowLast]
-          : [g.row, { borderBottomColor: line }]
-      }
-    >
+    <View style={last ? [g.row, g.rowLast] : g.row}>
       <Text>{label}</Text>
       <Text style={g.amount}>{value}</Text>
     </View>
@@ -130,126 +119,124 @@ export function PayslipDocument({
   const { theme, s } = resolveTheme(options.documentStyle);
   const classic = theme.style === "classic";
   return (
-    <LineContext.Provider value={theme.line}>
-      <Document
-        title={`Payslip ${view.month}`}
-        author={view.organisation.name}
-        creator="Metalira Ops"
-        producer="Metalira Ops"
-      >
-        <Page size="A4" style={[s.page, { paddingBottom: 48 }]}>
-          <TopStrip s={s} />
-          <DocHeader
-            s={s}
-            logoPng={options.logoPng}
-            name={view.organisation.name}
-            details={[
-              view.organisation.legalName && view.organisation.legalName !== view.organisation.name
-                ? view.organisation.legalName
-                : null,
-              view.organisation.address,
-            ]}
-            title="Payslip"
-            lines={[{ text: view.month }, { text: periodLine(view), tone: "small" }]}
-            sizes={{
-              logo: 44,
-              company: { fontSize: 14, fontWeight: 700 },
-              title: { fontSize: 18 },
-              brand: { flexGrow: 0, maxWidth: 300 },
-            }}
-          />
+    <Document
+      title={`Payslip ${view.month}`}
+      author={view.organisation.name}
+      creator="Metalira Ops"
+      producer="Metalira Ops"
+    >
+      <Page size="A4" style={[s.page, { paddingBottom: 48 }]}>
+        <TopStrip s={s} />
+        <DocHeader
+          s={s}
+          logoPng={options.logoPng}
+          name={view.organisation.name}
+          details={[
+            view.organisation.legalName && view.organisation.legalName !== view.organisation.name
+              ? view.organisation.legalName
+              : null,
+            view.organisation.address,
+          ]}
+          title="Payslip"
+          lines={[{ text: view.month }, { text: periodLine(view), tone: "small" }]}
+          sizes={{
+            logo: 44,
+            company: { fontSize: 14, fontWeight: 700 },
+            title: { fontSize: 18 },
+            brand: { flexGrow: 0, maxWidth: 300 },
+          }}
+        />
 
-          {classic ? <View style={[g.rule, { borderBottomColor: theme.line }]} /> : null}
+        {classic ? <View style={g.rule} /> : null}
 
-          <View style={classic ? [g.people, { marginTop: 0 }] : g.people}>
-            <View>
-              <Text style={s.label}>Employee</Text>
-              <Text style={{ fontWeight: 600 }}>{view.worker.name}</Text>
-              <Text style={s.muted}>
-                Staff ID {view.worker.staffId}
-                {view.worker.jobTitle ? ` · ${view.worker.jobTitle}` : ""}
-              </Text>
-              {view.taxState ? <Text style={s.muted}>Tax state {view.taxState}</Text> : null}
-            </View>
-            <View style={{ alignItems: "flex-end" }}>
-              <Text style={s.label}>Paid to</Text>
-              <Text>
-                {view.worker.bankName && bank
-                  ? `${view.worker.bankName} ${bank}`
-                  : "Bank details not on file"}
-              </Text>
-              <Text style={s.muted}>Pay date {formatDate(view.payDate)}</Text>
-            </View>
-          </View>
-
-          <View style={[s.hero, g.net]}>
-            <Text style={s.heroLabel}>YOU RECEIVED · {view.month.toUpperCase()}</Text>
-            <Text style={s.heroValue}>{money(view.netKobo)}</Text>
-            <Text style={s.heroNote}>
-              Gross pay {money(view.grossKobo)} less {money(view.totalTakenOutKobo)} taken out
+        <View style={classic ? [g.people, { marginTop: 0 }] : g.people}>
+          <View>
+            <Text style={s.label}>Employee</Text>
+            <Text style={{ fontWeight: 600 }}>{view.worker.name}</Text>
+            <Text style={s.muted}>
+              Staff ID {view.worker.staffId}
+              {view.worker.jobTitle ? ` · ${view.worker.jobTitle}` : ""}
             </Text>
+            {view.taxState ? <Text style={s.muted}>Tax state {view.taxState}</Text> : null}
           </View>
-
-          <View style={g.columns}>
-            <View style={g.column}>
-              <Text style={s.sectionLabel}>What you earned</Text>
-              <Lines lines={view.earned} sign="earning" />
-              <Row label="Gross pay" value={money(view.grossKobo)} last />
-            </View>
-            <View style={g.column}>
-              <Text style={s.sectionLabel}>Taken out</Text>
-              <Lines lines={view.takenOut} sign="less" />
-              <Row label="Total taken out" value={lessNaira(view.totalTakenOutKobo, money)} last />
-            </View>
-          </View>
-
-          {view.carriedForwardKobo > 0n ? (
-            <Text style={[s.small, { marginTop: 8 }]}>
-              {money(view.carriedForwardKobo)} of deductions didn&apos;t fit this month and is still
-              owed. HR takes it from a later pay.
+          <View style={{ alignItems: "flex-end" }}>
+            <Text style={s.label}>Paid to</Text>
+            <Text>
+              {view.worker.bankName && bank
+                ? `${view.worker.bankName} ${bank}`
+                : "Bank details not on file"}
             </Text>
-          ) : null}
+            <Text style={s.muted}>Pay date {formatDate(view.payDate)}</Text>
+          </View>
+        </View>
 
-          <View style={g.columns}>
-            <View style={g.column}>
-              {/* As the screen: the box only when the employer paid something. */}
-              {view.employer.length > 0 ? (
-                <View style={[s.panel, g.box]}>
-                  <Text style={s.label}>Your employer also paid</Text>
-                  <Lines lines={view.employer} sign="plain" />
-                  {pension ? <Text style={[s.small, { marginTop: 6 }]}>{pension}</Text> : null}
-                </View>
-              ) : null}
-            </View>
-            <View style={g.column}>
-              <View style={g.section}>
-                <Text style={s.sectionLabel}>This year so far ({ytd.year})</Text>
-                <Row label="Gross pay" value={money(ytd.grossKobo)} />
-                <Row label="Income tax" value={money(ytd.payeKobo)} />
-                <Row label="Your pension" value={money(ytd.pensionEmployeeKobo)} />
-                {ytd.nhfKobo > 0n ? (
-                  <Row label="Housing fund (NHF)" value={money(ytd.nhfKobo)} />
-                ) : null}
-                <Row label="Net pay" value={money(ytd.netKobo)} last />
+        <View style={[s.hero, g.net]}>
+          <Text style={s.heroLabel}>YOU RECEIVED · {view.month.toUpperCase()}</Text>
+          <Text style={s.heroValue}>{money(view.netKobo)}</Text>
+          <Text style={s.heroNote}>
+            Gross pay {money(view.grossKobo)} less {money(view.totalTakenOutKobo)} taken out
+          </Text>
+        </View>
+
+        <View style={g.columns}>
+          <View style={g.column}>
+            <Text style={s.sectionLabel}>What you earned</Text>
+            <Lines lines={view.earned} sign="earning" />
+            <Row label="Gross pay" value={money(view.grossKobo)} last />
+          </View>
+          <View style={g.column}>
+            <Text style={s.sectionLabel}>Taken out</Text>
+            <Lines lines={view.takenOut} sign="less" />
+            <Row label="Total taken out" value={lessNaira(view.totalTakenOutKobo, money)} last />
+          </View>
+        </View>
+
+        {view.carriedForwardKobo > 0n ? (
+          <Text style={[s.small, { marginTop: 8 }]}>
+            {money(view.carriedForwardKobo)} of deductions didn&apos;t fit this month and is still
+            owed. HR takes it from a later pay.
+          </Text>
+        ) : null}
+
+        <View style={g.columns}>
+          <View style={g.column}>
+            {/* As the screen: the box only when the employer paid something. */}
+            {view.employer.length > 0 ? (
+              <View style={[s.panel, g.box]}>
+                <Text style={s.label}>Your employer also paid</Text>
+                <Lines lines={view.employer} sign="plain" />
+                {pension ? <Text style={[s.small, { marginTop: 6 }]}>{pension}</Text> : null}
               </View>
+            ) : null}
+          </View>
+          <View style={g.column}>
+            <View style={g.section}>
+              <Text style={s.sectionLabel}>This year so far ({ytd.year})</Text>
+              <Row label="Gross pay" value={money(ytd.grossKobo)} />
+              <Row label="Income tax" value={money(ytd.payeKobo)} />
+              <Row label="Your pension" value={money(ytd.pensionEmployeeKobo)} />
+              {ytd.nhfKobo > 0n ? (
+                <Row label="Housing fund (NHF)" value={money(ytd.nhfKobo)} />
+              ) : null}
+              <Row label="Net pay" value={money(ytd.netKobo)} last />
             </View>
           </View>
+        </View>
 
-          {rent ? <Text style={[s.muted, { marginTop: 14 }]}>{rent}</Text> : null}
-          {view.ruleSetName ? (
-            <Text style={[s.small, { marginTop: 6 }]}>
-              Worked out with the payroll rules {view.ruleSetName}.
-            </Text>
-          ) : null}
+        {rent ? <Text style={[s.muted, { marginTop: 14 }]}>{rent}</Text> : null}
+        {view.ruleSetName ? (
+          <Text style={[s.small, { marginTop: 6 }]}>
+            Worked out with the payroll rules {view.ruleSetName}.
+          </Text>
+        ) : null}
 
-          <DocFooter
-            s={s}
-            left={`${view.organisation.name} · made with Metalira Ops on ${formatDate(options.madeOn)}`}
-            right={<Text>Keep this payslip. Questions go to HR.</Text>}
-          />
-        </Page>
-      </Document>
-    </LineContext.Provider>
+        <DocFooter
+          s={s}
+          left={`${view.organisation.name} · made with Metalira Ops on ${formatDate(options.madeOn)}`}
+          right={<Text>Keep this payslip. Questions go to HR.</Text>}
+        />
+      </Page>
+    </Document>
   );
 }
 

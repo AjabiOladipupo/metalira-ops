@@ -9,8 +9,8 @@
 --    that document's own moment (posting, issue, release), so it looks as it would have then;
 --    stored PDFs are never made again (rule 5).
 --    Insert-only (MLDS7), truncate guard (9.0), audited, RLS (every member of the company reads it:
---    it is how their documents look, nothing personal), CR.4 area Settings (a read-only entry: only
---    the definer writes), 9.2's deletion bypass on the guard.
+--    it is how their documents look, nothing personal), CR.4 areas Settings and the parts that make
+--    PDFs (a read-only entry: only the definer writes), 9.2's deletion bypass on the guard.
 -- 2. private.document_colour_problem: the readability checks of src/lib/pdf-theme.ts, repeated so
 --    no path stores a colour the PDFs can't print readably: Main and Accent reach 4.5:1 with white
 --    or near-black text (#0A0A0A); Accent reaches 3:1 as text on white (the large total); body text
@@ -91,13 +91,18 @@ create policy company_document_styles_select on public.company_document_styles
   for select to authenticated
   using (organisation_id in (select private.user_org_ids()));
 
--- Areas (CR.4). A read-only entry: written only through the definer, which checks the area.
+-- Areas (CR.4). A read-only entry: written only through the definer, which checks the Settings
+-- area. Read by a role that shows Settings or any part that makes the company's PDFs (Clients for
+-- the service report, Invoices and Collections for invoices, credit notes and receipts, Payroll for
+-- payslips), so a custom role making one of them still gets the company's look.
 insert into private.area_tables (table_name, read_areas, write_areas, own_column, own_write, split)
-values ('company_document_styles', '{settings}', null, null, false, null);
+values ('company_document_styles', '{settings,clients,invoices,collections,payroll}', null, null,
+        false, null);
 
 create policy company_document_styles_area on public.company_document_styles as restrictive
   for select to authenticated
-  using (organisation_id not in (select private.hidden_all_area_org_ids(array['settings'])));
+  using (organisation_id not in (select private.hidden_all_area_org_ids(
+    array['settings', 'clients', 'invoices', 'collections', 'payroll'])));
 
 -- ---------------------------------------------------------------------------------------------
 -- 2. The readability checks (twin of src/lib/pdf-theme.ts)

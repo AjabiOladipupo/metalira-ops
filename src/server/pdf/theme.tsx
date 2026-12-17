@@ -353,7 +353,7 @@ function sheet(t: PdfTheme): PdfStyles {
         alignItems: "flex-start",
         justifyContent: "space-between",
       },
-      brandText: { flexShrink: 1, alignItems: "flex-end", textAlign: "right" },
+      brandText: { flexShrink: 1, marginLeft: "auto", alignItems: "flex-end", textAlign: "right" },
       company: { ...base.company, fontSize: 10.5, fontWeight: 700, color: t.fg },
       headSmall: { fontSize: 8, color: t.mutedOnSoft },
       titleBlock: { alignItems: "flex-start" },
