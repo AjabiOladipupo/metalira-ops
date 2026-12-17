@@ -40,6 +40,8 @@ const nextConfig: NextConfig = {
     "/app/reports/**": ["src/server/payroll/fonts/*.ttf"],
     // Slice 9.4: Metalira's own subscription invoices.
     "/app/settings/subscription/**": ["src/server/payroll/fonts/*.ttf"],
+    // Slice PDF.1: sample PDFs on Settings > Documents and PDFs.
+    "/app/settings/documents/**": ["src/server/payroll/fonts/*.ttf"],
   },
   async headers() {
     return [

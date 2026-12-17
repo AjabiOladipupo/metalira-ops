@@ -42,7 +42,8 @@ export const FOOTER_TOP = A4_HEIGHT - 36;
 
 export const PAGE_PADDING = { top: 36, bottom: 56, x: 40 } as const;
 
-const STYLE_KEYS = [
+/** Every part a template can draw with (each style sets them all). */
+export const STYLE_KEYS = [
   "page",
   "muted",
   "small",

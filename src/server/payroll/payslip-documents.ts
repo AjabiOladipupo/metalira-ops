@@ -9,6 +9,8 @@ import { formatDate, lagosToday } from "@/lib/dates";
 import type { InboxMessage } from "@/lib/inbox";
 import { parsePayslipViews, payslipFileName, type PayslipView } from "@/lib/payroll/payslip-view";
 import { runMonth } from "@/lib/payroll/run-format";
+import type { DocumentStyle } from "@/lib/pdf-theme";
+import { loadDocumentStyle, styleOnly } from "@/server/pdf/document-style";
 import { loadLogoPng } from "@/server/pdf/logo";
 import { createAdminSupabase } from "@/server/supabase/admin";
 import { AlreadyNotifiedError, notifyWorker } from "@/server/workforce/notify";
@@ -134,10 +136,11 @@ async function makeOne(
   organisationId: string,
   view: PayslipView,
   logoPng: Uint8Array | null,
+  documentStyle: DocumentStyle,
   actorId: string | null,
 ): Promise<void> {
   const path = payslipObjectPath(organisationId, view.runId, view.payslipId);
-  let bytes = await renderPayslipPdf(view, { logoPng, madeOn: lagosToday() });
+  let bytes = await renderPayslipPdf(view, { logoPng, madeOn: lagosToday(), documentStyle });
   // Never overwrite (rule 5): a file already at the path (an upload whose record failed, or a
   // publish running at the same time) is the payslip's PDF, so record that file as it is.
   const upload = await admin.storage.from(PAYSLIPS_BUCKET).upload(path, bytes, {
@@ -180,7 +183,7 @@ export async function publishPayslips(
 
   const { data: run, error: runError } = await admin
     .from("payroll_runs")
-    .select("id, kind, status, period_end, pay_date")
+    .select("id, kind, status, period_end, pay_date, released_at")
     .eq("organisation_id", ids.organisationId)
     .eq("id", ids.runId)
     .maybeSingle();
@@ -236,6 +239,10 @@ export async function publishPayslips(
       .eq("id", ids.organisationId)
       .maybeSingle();
     const logoPng = await loadLogoPng(admin, org?.logo_path ?? null);
+    // Slice PDF.1: every payslip of the run in the company's PDF style in force at its release.
+    const documentStyle = styleOnly(
+      await loadDocumentStyle(admin, ids.organisationId, run.released_at),
+    );
     for (const part of chunks(missing, CHUNK)) {
       const { data, error } = await admin.rpc("payslip_pdf_views", {
         p_organisation_id: ids.organisationId,
@@ -249,7 +256,9 @@ export async function publishPayslips(
       }
       const views = parsePayslipViews(data);
       const settled = await Promise.allSettled(
-        views.map((view) => makeOne(admin, ids.organisationId, view, logoPng, actorId)),
+        views.map((view) =>
+          makeOne(admin, ids.organisationId, view, logoPng, documentStyle, actorId),
+        ),
       );
       for (const outcome of settled) {
         if (outcome.status === "fulfilled") {

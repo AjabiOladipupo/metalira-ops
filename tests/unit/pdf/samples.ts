@@ -197,6 +197,7 @@ export function creditNote(): CreditNoteDocument {
     id: "44444444-4444-4444-8444-444444444444",
     number: "CN-0003",
     issueDate: "2026-11-05",
+    postedAt: "2026-11-05T09:00:00Z",
     reason: "Two night shifts were billed twice",
     invoiceId: "55555555-5555-4555-8555-555555555555",
     invoiceNumber: "INV-0412",

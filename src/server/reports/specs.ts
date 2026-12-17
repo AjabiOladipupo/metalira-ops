@@ -6,6 +6,8 @@ import { formatDate } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
 import { MONTH_PATTERN, buildServiceReport, serviceReportView } from "@/lib/reports/service-report";
 import { MutationError, accessOf, type MutationSpec } from "@/server/identity/mutate";
+import { loadDocumentStyle, styleOnly } from "@/server/pdf/document-style";
+import { createAdminSupabase } from "@/server/supabase/admin";
 import { loadLogoPng } from "@/server/pdf/logo";
 
 import { ACCOUNTANT_PACK_MAKERS, SERVICE_REPORT_MAKERS } from "./access";
@@ -75,7 +77,16 @@ export const serviceReportSpec: MutationSpec<
     const report = buildServiceReport(loaded.input);
     const view = serviceReportView(report, { naira: formatNaira, date: formatDate });
     const logoPng = await loadLogoPng(supabase, loaded.logoPath);
-    const bytes = await renderServiceReportPdf(view, { logoPng, madeOn: loaded.input.madeOn });
+    // Slice PDF.1: the company's PDF style now (made on request, never stored). Read with the
+    // secret key: a custom role that shows Clients but hides Settings still gets the company's look.
+    const documentStyle = styleOnly(
+      await loadDocumentStyle(createAdminSupabase({ channel: "system" }), organisationId),
+    );
+    const bytes = await renderServiceReportPdf(view, {
+      logoPng,
+      madeOn: loaded.input.madeOn,
+      documentStyle,
+    });
     return {
       bytes,
       fileName: view.fileName,

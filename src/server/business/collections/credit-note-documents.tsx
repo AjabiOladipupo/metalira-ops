@@ -22,6 +22,7 @@ import type { ManagerRole } from "@/lib/roles";
 import type { CapabilityPreview, PreviewFn } from "@/server/capabilities/types";
 import { MutationError, type MutationContext, type MutationSpec } from "@/server/identity/mutate";
 import { registerPdfFonts } from "@/server/pdf/fonts";
+import { loadDocumentStyle, styleOnly } from "@/server/pdf/document-style";
 import { loadLogoPng } from "@/server/pdf/logo";
 import {
   DocFooter,
@@ -77,6 +78,8 @@ export interface CreditNoteDocument {
   id: string;
   number: string;
   issueDate: string;
+  /** When it was posted (made): its PDF uses the company's PDF style in force then (PDF.1). */
+  postedAt: string;
   reason: string;
   invoiceId: string;
   invoiceNumber: string;
@@ -110,6 +113,7 @@ const headRow = z.object({
   id: z.uuid(),
   number: z.string(),
   issue_date: z.string(),
+  created_at: z.string(),
   reason: z.string(),
   invoice_id: z.uuid(),
   client_id: z.uuid(),
@@ -144,7 +148,7 @@ export async function loadCreditNoteDocument(
     client
       .from("credit_notes")
       .select(
-        "id, number, issue_date, reason, invoice_id, client_id, vat_rate_bps, subtotal_kobo::text, vat_kobo::text, total_kobo::text, wht_kept_kobo::text, to_credit_kobo::text, invoices(number, vat_treatment, client_withholds_vat, supplier_legal_name, supplier_trading_name, supplier_rc_number, supplier_tin, supplier_address, client_legal_name, client_address, client_tin)",
+        "id, number, issue_date, created_at, reason, invoice_id, client_id, vat_rate_bps, subtotal_kobo::text, vat_kobo::text, total_kobo::text, wht_kept_kobo::text, to_credit_kobo::text, invoices(number, vat_treatment, client_withholds_vat, supplier_legal_name, supplier_trading_name, supplier_rc_number, supplier_tin, supplier_address, client_legal_name, client_address, client_tin)",
       )
       .eq("organisation_id", organisationId)
       .eq("id", creditNoteId)
@@ -165,6 +169,7 @@ export async function loadCreditNoteDocument(
     id: h.id,
     number: h.number,
     issueDate: h.issue_date,
+    postedAt: h.created_at,
     reason: h.reason,
     invoiceId: h.invoice_id,
     invoiceNumber: inv.number ?? "",
@@ -377,7 +382,9 @@ export async function makeCreditNoteDocument(
     .eq("id", ids.organisationId)
     .maybeSingle();
   const logoPng = await loadLogoPng(admin, org?.logo_path ?? null);
-  let bytes = await renderCreditNotePdf(doc, { logoPng, madeOn: lagosToday() });
+  // Slice PDF.1: the company's PDF style in force when the credit note was posted.
+  const documentStyle = styleOnly(await loadDocumentStyle(admin, ids.organisationId, doc.postedAt));
+  let bytes = await renderCreditNotePdf(doc, { logoPng, madeOn: lagosToday(), documentStyle });
 
   const path = creditNoteObjectPath(ids.organisationId, ids.creditNoteId);
   const upload = await admin.storage.from(BUCKET).upload(path, bytes, {
