@@ -13,7 +13,8 @@ Recorded as the owner gave them.
 1. **Modules.** Adding a module switches it on for the company straight away. Removing it turns it
    off, and the company's owner can't turn it back on. Nothing is deleted.
 2. **Ban.** Nobody in a banned company can sign in, workers included. The company's owner is emailed.
-   Data is kept and deleted on the usual 3-month closure schedule (9.2). A ban can be lifted.
+   Data is kept and deleted on the usual closure schedule (9.2): 12 months from DR.1 (owner, 18 Dec 2026; it was
+   3 months). A ban can be lifted.
 3. **No looking inside.** Admins never look inside a customer account: no impersonation, ever, and no
    viewing of customer screens.
 4. **Merges.** Standing merge approval for AP.1 to AP.5 once CI is green and the money and security
@@ -608,7 +609,7 @@ different admin, who must be outside the company (`MLPAC`), listed on Admins and
 (`private.login_banned`), so every policy and function refuses it at once, managers, worker app and
 admin portal alike; every member's sessions are deleted; the manager sign-in, the email-link finish, the
 worker PIN sign-in and the worker invite refuse with one line (`ACCOUNT_CLOSED`); a closure opens
-(reason `banned`, no person as closer, 9.2's 3-month deletion clock; its own owner emails marked sent,
+(reason `banned`, no person as closer, 9.2's deletion clock, 12 months from DR.1 (18 Dec 2026), 3 months before; its own owner emails marked sent,
 the ban's notice replaces them) unless one is open; the subscription is cancelled while it is closed.
 Lifting (`platform_admin_lift_hold`, one owner admin) reopens the ban's own closure (no person named).
 
