@@ -713,7 +713,7 @@ describe("customers lost, with a reason", () => {
     const today = before.today;
     const { rows } = await db.query<{ id: string }>(
       `insert into public.company_closures (organisation_id, closed_by, closed_on, deletion_due_on, reason)
-       values ($1, $2, $3::date, ($3::date + interval '3 months')::date, 'too_expensive') returning id`,
+       values ($1, $2, $3::date, ($3::date + interval '12 months')::date, 'too_expensive') returning id`,
       [leaving.orgId, leaving.id, today],
     );
     const month = monthStart(today, 0);
@@ -745,7 +745,7 @@ describe("customers lost, with a reason", () => {
     await expect(
       db.query(
         `insert into public.company_closures (organisation_id, closed_by, closed_on, deletion_due_on, reason)
-         values ($1, $2, current_date, (current_date + interval '3 months')::date, 'angry')`,
+         values ($1, $2, current_date, (current_date + interval '12 months')::date, 'angry')`,
         [other.orgId, other.id],
       ),
     ).rejects.toMatchObject({ code: "23514" });

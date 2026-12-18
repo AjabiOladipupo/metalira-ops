@@ -207,7 +207,7 @@ export function HoldActions({
         organisationId={organisationId}
         submit="Ban"
         pending="Banning…"
-        confirm={`Ban ${name}? Nobody in the company can sign in, workers included; everyone is signed out now. The data is deleted in 3 months unless the ban is lifted. With more than one admin, a second admin must confirm.`}
+        confirm={`Ban ${name}? Nobody in the company can sign in, workers included; everyone is signed out now. The data is deleted in 12 months unless the ban is lifted. With more than one admin, a second admin must confirm.`}
         testId="admin-ban"
       >
         <ReasonField label="Why ban" />

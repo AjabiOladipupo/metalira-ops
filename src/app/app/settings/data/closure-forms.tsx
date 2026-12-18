@@ -4,6 +4,7 @@ import { useActionState } from "react";
 
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
 import { CLOSURE_REASONS, CLOSURE_REASON_LABELS } from "@/lib/closure-reasons";
+import { RETENTION_MONTHS } from "@/lib/data-export";
 import { closeCompanyAction, reopenCompanyAction } from "@/server/data-export/closure-actions";
 
 /**
@@ -22,13 +23,13 @@ export function CloseAccountForm({ deletionDue }: { deletionDue: string }) {
         className="flex flex-col gap-2 rounded-xl border border-foreground bg-surface p-3 text-sm sm:p-4"
       >
         <p className="m-0 font-medium">
-          If you close it today, the company&apos;s data is deleted on {deletionDue}, 3 months from
-          today.
+          If you close it today, the company&apos;s data is deleted on {deletionDue},{" "}
+          {RETENTION_MONTHS} months from today.
         </p>
         <p className="m-0">
           That means every person, shift, timesheet, payslip, invoice, payment and file. Download
           the full export first. Your company may have to keep payroll, tax and invoice records for
-          longer than 3 months: check with your accountant or lawyer.
+          longer than {RETENTION_MONTHS} months: check with your accountant or lawyer.
         </p>
         <p className="m-0">
           Until then the app keeps working and any owner can reopen the account. Every owner is

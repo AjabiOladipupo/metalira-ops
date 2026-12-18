@@ -257,7 +257,7 @@ function DataAndClosures({ h }: { h: SystemHealth }) {
   return (
     <Section
       title="Data requests and closures"
-      description="Workers' requests for a copy of their data, and companies closing (deleted 3 months after closing). Company names only."
+      description="Workers' requests for a copy of their data, and companies closing (deleted 12 months after closing). Company names only."
       testId="admin-system-closures"
     >
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] gap-3">

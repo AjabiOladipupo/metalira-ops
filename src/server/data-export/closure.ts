@@ -20,19 +20,20 @@ import { createAdminSupabase } from "@/server/supabase/admin";
 import type { Database } from "@/types/db";
 
 /**
- * Closing the company's account (slice 9.2, owner decision 13: "3 months after a company leaves,
- * then deletion"; confirm with an adviser).
+ * Closing the company's account (slice 9.2; slice DR.1, owner, 18 Dec 2026, the lawyer's and
+ * accountant's answer: data is kept "12 months" after a company leaves, then deleted).
  *
  * - An owner closes or reopens it on Settings > Data and export, after typing their password
  *   (FP.3's fresh sign-in, checked again in the database) and, to close, typing CLOSE. Never
- *   through Lira (MLDX0). The data is due for deletion 3 calendar months after the closing day.
+ *   through Lira (MLDX0). The data is due for deletion 12 calendar months after the closing day
+ *   (`RETENTION_MONTHS`; the database checks the same date).
  * - Every owner is emailed when it closes, 14 days and 1 day before the deletion date, and when it
  *   is reopened (the daily job; the closing email is also sent at once).
  * - The deletion: the daily job lists the companies due and what each holds
  *   (`company_deletion_plan`), and deletes nothing unless the server-only flag
- *   `COMPANY_DELETION_ENABLED` is exactly "true". It is off by default and waits for the lawyer and
- *   accountant: a company's own duty to keep payroll, tax and invoice records may be longer than 3
- *   months (docs/RULES_NIGERIA.md). Until then, nothing destructive runs in production.
+ *   `COMPANY_DELETION_ENABLED` is exactly "true". It is off by default; the lawyer and accountant answered
+ *   the retention question with 12 months (DR.1, docs/RULES_NIGERIA.md), and the owner sets the
+ *   flag once DR.1 is merged. Until then, nothing destructive runs in production.
  * - Closing changes nothing else yet: the app keeps working, so the company can download its
  *   export (read-only mode comes with subscriptions, slice 9.4).
  */

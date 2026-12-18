@@ -1,4 +1,5 @@
 import { APP_NAME } from "@/lib/app";
+import { RETENTION_MONTHS } from "@/lib/data-export";
 import { EmailHeading, EmailLayout, EmailText } from "../layout";
 
 export type CompanyHoldKind = "suspended" | "banned" | "suspension_lifted" | "ban_lifted";
@@ -58,8 +59,8 @@ export function CompanyHoldEmail({ kind, organisationName, appUrl }: CompanyHold
           on the manager app or the worker app.
         </EmailText>
         <EmailText>
-          Your data is kept for 3 months, then deleted, as when an account is closed. If you think
-          this is a mistake, contact Metalira support before then.
+          Your data is kept for {RETENTION_MONTHS} months, then deleted, as when an account is
+          closed. If you think this is a mistake, contact Metalira support before then.
         </EmailText>
       </EmailLayout>
     );

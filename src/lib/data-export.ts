@@ -37,7 +37,7 @@ export const WORKER_EXPORTS_PER_HOUR = 10;
 export const WORKER_EXPORTS_PER_DAY = 30;
 
 /** Months between closing the account and deleting its data (owner decision 13, 11 Dec 2026). */
-export const RETENTION_MONTHS = 3;
+export const RETENTION_MONTHS = 12;
 
 /** A company export carries Storage files up to this much (bytes) and this many files. */
 export const EXPORT_FILE_BYTES_CAP = 2 * 1024 ** 3;

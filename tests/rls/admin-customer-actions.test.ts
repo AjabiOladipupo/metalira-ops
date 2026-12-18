@@ -689,6 +689,12 @@ describe("ban", () => {
       [id],
     );
     expect(closure.rows[0]).toMatchObject({ closed_by: null, reason: "banned" });
+    // DR.1: the ban's clock is 12 calendar months (owner, 18 Dec 2026).
+    const banDue = await db.query<{ ok: boolean }>(
+      "select deletion_due_on = (closed_on + interval '12 months')::date as ok from public.company_closures where id = $1",
+      [closure.rows[0]!.id],
+    );
+    expect(banDue.rows[0]!.ok).toBe(true);
     const notices = await db.query(
       "select kind from private.company_closure_notices where closure_id = $1 order by kind",
       [closure.rows[0]!.id],
