@@ -39,6 +39,9 @@ Order: 9.0 first and alone. Then 9.1, 9.2 and 9.4 side by side (9.4 waits for sa
 texts arrive. 9.5 after 9.4. 9.6 after 9.3's notice text; 9.7 after the DPIA and the OpenRouter agreement. 9.8 when
 the pilots are named. 9.9 last.
 
+**9.8 and 9.9 done (owner, 18 Dec 2026: "this has been done already").** The owner confirmed pilot readiness and the
+pilot month are complete. The switch-on items listed in .claude/rules/project-state.md (Phase 9 section) stay open until each is done.
+
 ## Owner decisions (11 Dec 2026)
 
 1. **Plan and merges:** approved; merge approval covers every Phase 9 slice (CI and review rules unchanged).
