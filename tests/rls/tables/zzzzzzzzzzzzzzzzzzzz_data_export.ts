@@ -60,7 +60,7 @@ async function seedClosure(orgId: string, actor: string): Promise<string> {
   if (existing) return existing;
   const rows = await asOwner<{ id: string }>(
     `insert into public.company_closures (organisation_id, closed_by, closed_on, deletion_due_on, cancelled_by, cancelled_at)
-     values ($1, $2, current_date, (current_date + interval '3 months')::date, $2, now())
+     values ($1, $2, current_date, (current_date + interval '12 months')::date, $2, now())
      returning id::text`,
     [orgId, actor],
   );
@@ -114,7 +114,7 @@ export const tables: TableSpec[] = [
       organisation_id: victim.orgId,
       closed_by: attacker.id,
       closed_on: "2026-12-11",
-      deletion_due_on: "2027-03-11",
+      deletion_due_on: "2027-12-11",
     }),
     patch: { deletion_due_on: "2030-01-01" },
   },

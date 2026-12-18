@@ -8470,7 +8470,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "company.close_account",
     description:
-      "An owner closes the company's account after typing their password; its data is due for deletion 3 months later.",
+      "An owner closes the company's account after typing their password; its data is due for deletion 12 months later.",
     kind: "write",
     audience: "manager",
     ...fromSpec(closeCompanySpec),

@@ -1058,21 +1058,21 @@ describe("photos", () => {
       await db.query("rollback");
       throw error;
     }
-    const before = await reported(w);
+    // The rule itself, at fixed dates so the test doesn't expire: the 1.0 reading counts for an
+    // incident reported on 10 December (before 18 Dec 2026) and not for one on 20 December.
+    // Photos can only be added within 24 hours of a report, so a real "before" attach can't be
+    // made once 18 Dec 2026 has passed; the attach below checks today's report is refused.
+    const rule = async (at: string) =>
+      (
+        await db.query<{ read: boolean }>(
+          "select private.incident_photo_notice_read($1, $2, $3::timestamptz) as read",
+          [owner.orgId, w.id, at],
+        )
+      ).rows[0]?.read;
+    expect(await rule("2026-12-10 09:00:00+01")).toBe(true);
+    expect(await rule("2026-12-20 09:00:00+01")).toBe(false);
+    // Reported now, which is on or after 18 Dec 2026: the 1.0 reading no longer counts.
     const after = await reported(w);
-    // As if reported on 20 December, after the 14 days.
-    await db.query("begin");
-    try {
-      await db.query("set local session_replication_role = replica");
-      await db.query(
-        "update public.incidents set reported_at = timestamptz '2026-12-20 09:00:00+01' where id = $1",
-        [after],
-      );
-      await db.query("commit");
-    } catch (error) {
-      await db.query("rollback");
-      throw error;
-    }
     const attach = async (id: string) => {
       const up = await admin.storage
         .from("incident-photos")
@@ -1085,7 +1085,6 @@ describe("photos", () => {
         p_ext: "webp",
       });
     };
-    expect((await attach(before)).error).toBeNull();
     expect((await attach(after)).error?.code).toBe("MLINA");
     // The form asks for 2.0 all the same.
     const context = (await w.client.rpc("my_incident_context", { p_organisation_id: owner.orgId }))

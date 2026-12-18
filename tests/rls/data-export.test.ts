@@ -405,13 +405,13 @@ describe("closing the account", () => {
     expect(link.error?.code).toBe("MLCL2");
   });
 
-  it("closes once, 3 months ahead, shown to managers, and reopens", async () => {
+  it("closes once, 12 months ahead (DR.1), shown to managers, and reopens", async () => {
     await signedInBy(owner.client, "password", 0);
     const closed = await owner.client.rpc("close_company", { p_organisation_id: owner.orgId });
     expect(closed.error).toBeNull();
     const row = closed.data![0]!;
     const { rows } = await db.query<{ due: string }>(
-      "select ($1::date + interval '3 months')::date::text as due",
+      "select ($1::date + interval '12 months')::date::text as due",
       [row.closed_on],
     );
     expect(row.deletion_due_on).toBe(rows[0]!.due);
@@ -441,6 +441,38 @@ describe("closing the account", () => {
       ]),
     ).rejects.toMatchObject({ code: "MLCL6" });
   });
+
+  it("keeps 12 months (DR.1): a closure under 12 months is refused, an old reopened one stands", async () => {
+    const co = await createTenantUser("dx-dr1", "Retention Co");
+    // An open closure on 9.2's 3 months is refused by the table's own check.
+    await expect(
+      db.query(
+        `insert into public.company_closures (organisation_id, closed_by, closed_on, deletion_due_on)
+         values ($1, $2, current_date, (current_date + interval '3 months')::date)`,
+        [co.orgId, co.id],
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+    // A reopened closure made on 3 months before DR.1 keeps the date it had.
+    await db.query(
+      `insert into public.company_closures (organisation_id, closed_by, closed_on, deletion_due_on, cancelled_by, cancelled_at)
+       values ($1, $2, current_date - 30, (current_date - 30 + interval '3 months')::date, $2, now())`,
+      [co.orgId, co.id],
+    );
+    // Closed 4 months ago on 12 months: not due yet.
+    await db.query(
+      `insert into public.company_closures (organisation_id, closed_by, closed_on, deletion_due_on)
+       values ($1, $2, current_date - interval '4 months', (current_date - interval '4 months' + interval '12 months')::date)`,
+      [co.orgId, co.id],
+    );
+    const due = await admin.rpc("company_deletions_due");
+    expect(due.error).toBeNull();
+    expect(due.data?.map((d) => d.organisation_id)).not.toContain(co.orgId);
+    const early = await admin.rpc("delete_company_data", {
+      p_organisation_id: co.orgId,
+      p_confirm: co.orgId,
+    });
+    expect(early.error?.code).toBe("MLCL7");
+  });
 });
 
 describe("deleting a closed company", () => {
@@ -460,7 +492,7 @@ describe("deleting a closed company", () => {
     const late = await createTenantUser("dx-late", "Late Co");
     await db.query(
       `insert into public.company_closures (organisation_id, closed_by, closed_on, deletion_due_on)
-       values ($1, $2, current_date - interval '4 months', (current_date - interval '4 months' + interval '3 months')::date)`,
+       values ($1, $2, current_date - interval '13 months', (current_date - interval '13 months' + interval '12 months')::date)`,
       [late.orgId, late.id],
     );
     await db.query(
@@ -496,7 +528,7 @@ describe("deleting a closed company", () => {
     expect(exp.error).toBeNull();
     await db.query(
       `insert into public.company_closures (organisation_id, closed_by, closed_on, deletion_due_on)
-       values ($1, $2, current_date - interval '4 months', (current_date - interval '4 months' + interval '3 months')::date)`,
+       values ($1, $2, current_date - interval '13 months', (current_date - interval '13 months' + interval '12 months')::date)`,
       [leaving.orgId, leaving.id],
     );
     const due = await admin.rpc("company_deletions_due");

@@ -41,9 +41,11 @@ test.describe("data and export", () => {
     await expect(page.getByRole("heading", { name: "Data and export", level: 1 })).toBeVisible(NAV);
     const section = page.getByTestId("company-export");
     await expect(section).toContainText("stay encrypted");
+    // DR.1: 12 months (owner, 18 Dec 2026).
     await expect(page.getByTestId("close-account-warning")).toContainText(
-      formatDate(addMonthsIso(lagosToday(), 3)),
+      formatDate(addMonthsIso(lagosToday(), 12)),
     );
+    await expect(page.getByTestId("close-account-warning")).toContainText("12 months from today");
     await expectNoHorizontalScroll(page);
 
     const download = page.waitForEvent("download");

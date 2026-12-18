@@ -72,7 +72,8 @@ pilot month are complete. The switch-on items listed in .claude/rules/project-st
     before they ship. The DPIA is drafted for the lawyer to complete and sign.
 12. **Hosting:** hosting in Ireland (EU) is acceptable under the NDPA (owner, 11 Dec 2026); the open decision in
     `docs/BUILD_PLAN.md` is closed.
-13. **Retention after a company leaves:** 3 months, then deletion. Claude flags for the lawyer and accountant that a
+13. **Retention after a company leaves:** 3 months, then deletion. **Changed to 12 months (owner, 18 Dec 2026, the
+    lawyer's and accountant's answer; slice DR.1, "What DR.1 built" below).** Claude flags for the lawyer and accountant that a
     company's own legal duty to keep payroll, tax and invoice records may be longer; 9.2 offers the full export before
     deletion and warns the owner of the date (confirm with an adviser).
 
@@ -270,7 +271,7 @@ connection strings changed format; the setup script now accepts them (PR #206).
 ## What 9.2 built
 
 Slice 9.2 (branch `slice/9-2-data-export`, migration `20261212110000_data_export.sql`): the company's full data
-export, a person's data request (NDPA), and closing the account with deletion after 3 months (owner decision 13),
+export, a person's data request (NDPA), and closing the account with deletion after 3 months (owner decision 13; 12 months from DR.1, 18 Dec 2026),
 the deletion itself switched off until the lawyer and accountant answer (docs/RULES_NIGERIA.md "Data retention after
 a company leaves").
 
@@ -435,9 +436,41 @@ refused, HR's view, 390 and 1440).
   on UPDATE OR DELETE; it reads a setting first and is cheap, but a measured check on a busy table is a follow-up.
 
 **Waiting for the owner, lawyer and accountant:** the retention periods and legal hold (docs/RULES_NIGERIA.md), then
-whether to set `COMPANY_DELETION_ENABLED=true` in production; the deadline for answering a data request. Not run
+whether to set `COMPANY_DELETION_ENABLED=true` in production (**answered 18 Dec 2026: 12 months, slice DR.1; the
+owner may set the flag once DR.1 is merged**); the deadline for answering a data request. Not run
 here: the e2e spec and a production build (this worktree's shared `node_modules` sits outside Turbopack's root and
 Playwright's browsers couldn't be downloaded); CI runs both.
+
+## What DR.1 built (data kept 12 months after a company leaves)
+
+Owner, 18 Dec 2026, as the lawyer's and accountant's answer to "Data retention: how long to keep data after a
+company leaves": "12 months". Covered by the standing Phase 9 merge approval. Branch
+`slice/dr-1-retention-12-months`, migration `20261218100000_retention_12_months.sql`.
+
+- **Database.** The check `company_closures_three_months` is replaced by `company_closures_retention`: the deletion
+  date is the closing day plus 12 calendar months (`closed_on + interval '12 months'`); a closure reopened before
+  DR.1 keeps its 3-month date. `private.close_company` (AP.2's body) and `private.platform_company_ban_apply`
+  (AP.3's body) are restated whole with 12 months. No new table or trigger; the daily job's functions read the
+  stored date and are unchanged.
+- **Closures still open (Claude default under the owner's delegation, 18 Dec 2026):** moved to 12 months from their
+  own closing day, since the owner's rule now says 12 months and nothing has been deleted
+  (`COMPANY_DELETION_ENABLED` was never on). One audited update (audit_log `company_closures.update` with before
+  and after), with the closure guard off for that statement only and back on ENABLE ALWAYS. The 14-day and 1-day
+  reminders an owner already had for the old date are released so they go again before the new date; a ban's
+  closure keeps its reminders marked sent (the ban's notice replaced them); the closing email is not sent again.
+  Nothing is deleted from any company's data.
+- **App.** `RETENTION_MONTHS` is 12 (`src/lib/data-export.ts`): Settings > Data and export (the section text and
+  the close-account warning, "deleted on <date>, 12 months from today"), the closing and reminder emails
+  (`company-closure`), the ban email (`company-hold`, "kept for 12 months"), the admin portal's ban confirmation
+  ("deleted in 12 months") and System health ("deleted 12 months after closing"), the capability description.
+  Reminders stay 14 days and 1 day before the date.
+- **Tests.** `tests/unit/data-export/export.test.ts` (12-month dates, leap years, `RETENTION_MONTHS`),
+  `tests/rls/data-export.test.ts` (closing is 12 months ahead; a 3-month open closure refused by the check; a
+  reopened 3-month one stands; a closure 4 months old is not due and `delete_company_data` refuses it, MLCL7),
+  `tests/rls/admin-customer-actions.test.ts` (a ban's closure is 12 months), the isolation registry and AP.2's
+  overview test on 12 months, `tests/e2e/data-export.spec.ts` (the warning's date and "12 months from today").
+- **Owner:** `COMPANY_DELETION_ENABLED=true` (server-only, Vercel) may be set once DR.1 is merged. The legal texts
+  (`docs/legal/`, `/legal/*` pages) still say 3 months and change with the lawyer's final versions.
 
 ## What 9.3 built
 

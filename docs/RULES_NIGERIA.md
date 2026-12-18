@@ -456,14 +456,26 @@ Answer the owner received from the company's accountant on 11 Dec 2026 to the Ph
 
 1. **VAT on stage payments (project milestones).** VAT is due per stage billed: each stage (milestone) invoice charges VAT on that stage's amount, and the tax point is as for any other supply (see "Rate and tax point" above). **Matches** slice 8.5 (checked in slice 8.8, no change): an approved milestone is one VAT-able line on the invoice that bills it (the `invoice_lines` check makes every `milestone` line `vatable`), at the invoice's VAT treatment (the company's registration and the contract's VAT setting, as every other line), with the rate in force on the invoice's issue date. Sign-off alone charges nothing: a stage's VAT is on the invoice that bills it.
 
-## Data retention after a company leaves (slice 9.2, gap note 11 Dec 2026; confirm with an adviser)
+## Data retention after a company leaves (slice 9.2, gap note 11 Dec 2026; answered 18 Dec 2026, slice DR.1)
 
-Owner decision 13 (docs/PHASE_9.md, 11 Dec 2026): when a customer company closes its account, Metalira keeps
-its data for **3 months**, then deletes it. Slice 9.2 builds the closure, the warnings and the full export, but
-the deletion itself stays switched off (server-only `COMPANY_DELETION_ENABLED`, not set) until the questions
-below are answered. Nothing here is a rule yet; no retention periods are invented.
+**Answer (owner, 18 Dec 2026, as the answer of the company's lawyer and accountant to "Data retention: how long to
+keep data after a company leaves"):** "12 months". When a customer company closes its account (or Metalira
+support bans it, AP.3), Metalira keeps its data for **12 months** from the closing day, then deletes it. Built in
+slice DR.1 (migration `20261218100000_retention_12_months.sql`): the deletion date is 12 calendar months after the
+closing day (same date maths as before: the same date a year on, or that month's last day), in the database, the
+screens and the emails; closures still open moved to 12 months from their own closing day (Claude default under
+the owner's delegation, 18 Dec 2026). The 14-day and 1-day reminders are unchanged. The owner may set the
+server-only `COMPANY_DELETION_ENABLED=true` once DR.1 is merged. The legal texts in `docs/legal/` (the DPA's
+clause 12 and the privacy notice's retention row) still say 3 months and are updated with the lawyer's final
+versions.
 
-- **The company's own duty may be longer than 3 months.** The accountant's answer of 1 Dec 2026 ("Records" above)
+History: owner decision 13 (docs/PHASE_9.md, 11 Dec 2026) first set **3 months**; slice 9.2 built the closure,
+the warnings and the full export with the deletion itself switched off (server-only `COMPANY_DELETION_ENABLED`,
+not set) until the questions below were answered. The points below were the questions put to the advisers; the
+answer above settles the period Metalira keeps a company's data. The company's own record-keeping duties stay the
+company's.
+
+- **The company's own duty may be longer than 12 months.** The accountant's answer of 1 Dec 2026 ("Records" above)
   is that invoices, credit notes, receipts and bank statements are kept at least 6 years after the end of the
   year of assessment (NTAA s.31(5)). That duty is the company's; the app's answer is the full export before the
   deletion date. Confirm with the accountant that an export (CSV and PDF files in a ZIP) meets "exportable on
@@ -473,7 +485,7 @@ below are answered. Nothing here is a rule yet; no retention periods are invente
 - **Employment records** (Labour Act records of wages and hours, leave, punches, timesheets, incident reports):
   the periods are **not recorded here**. Ask the employment lawyer, and whether a dispute or claim opened before
   the deletion date (a legal hold) must stop the deletion.
-- **Metalira as a processor under the NDPA 2023:** whether deleting 3 months after the contract ends (or returning
+- **Metalira as a processor under the NDPA 2023:** whether deleting 3 months (now 12 months, DR.1) after the contract ends (or returning
   the data through the export) meets the processor's duties, and whether anything must be kept longer by Metalira
   itself (for example its own subscription invoices, which are Metalira's records, not the customer's). Ask the
   lawyer; the customer DPA in slice 9.3 should state the period. **Drafted (slice 9.3):** the draft DPA

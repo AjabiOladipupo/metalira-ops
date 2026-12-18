@@ -18,7 +18,7 @@ import { inflateRawSync } from "node:zlib";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addMonthsIso, formatBytes } from "@/lib/data-export";
+import { addMonthsIso, formatBytes, RETENTION_MONTHS } from "@/lib/data-export";
 import { encryptPiiForDb } from "@/server/crypto/pii";
 import { companyDeletionEnabled, runCompanyClosureJob } from "@/server/data-export/closure";
 import {
@@ -442,6 +442,14 @@ describe("small helpers", () => {
     expect(addMonthsIso("2026-12-11", 3)).toBe("2027-03-11");
     expect(addMonthsIso("2026-11-30", 3)).toBe("2027-02-28");
     expect(addMonthsIso("2027-11-30", 3)).toBe("2028-02-29");
+    // DR.1: 12 months, the same date a year on, or that month's last day.
+    expect(addMonthsIso("2026-12-18", 12)).toBe("2027-12-18");
+    expect(addMonthsIso("2028-02-29", 12)).toBe("2029-02-28");
+    expect(addMonthsIso("2027-02-28", 12)).toBe("2028-02-28");
+  });
+
+  it("keeps a company's data 12 months after it leaves (DR.1)", () => {
+    expect(RETENTION_MONTHS).toBe(12);
   });
 
   it("formats sizes and file names", () => {

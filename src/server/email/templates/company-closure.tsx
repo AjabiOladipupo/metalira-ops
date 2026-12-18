@@ -1,4 +1,5 @@
 import { APP_NAME } from "@/lib/app";
+import { RETENTION_MONTHS } from "@/lib/data-export";
 import { EmailButton, EmailHeading, EmailLayout, EmailText } from "../layout";
 
 export type CompanyClosureKind = "closed" | "reminder_14" | "reminder_1" | "reopened";
@@ -29,8 +30,8 @@ export function companyClosureSubject(kind: CompanyClosureKind, company: string 
 
 /**
  * To every owner when the company's account is closed, 14 days and 1 day before its data is
- * due for deletion, and when it is reopened (slice 9.2, owner decision 13: 3 months after a
- * company leaves). Dates and the company's name only. Download the full export before the date;
+ * due for deletion, and when it is reopened (slice 9.2; DR.1, owner, 18 Dec 2026: 12 months
+ * after a company leaves). Dates and the company's name only. Download the full export before the date;
  * the company may have its own legal duty to keep payroll, tax and invoice records longer.
  */
 export function CompanyClosureEmail({
@@ -71,12 +72,13 @@ export function CompanyClosureEmail({
       <EmailHeading>{heading}</EmailHeading>
       <EmailText>
         {kind === "closed"
-          ? `An owner closed ${company}'s account. Its data is due for deletion on ${deletionDue}, 3 months from today.`
+          ? `An owner closed ${company}'s account. Its data is due for deletion on ${deletionDue}, ${RETENTION_MONTHS} months from today.`
           : `${company}'s account is closed. Its data is due for deletion on ${deletionDue}.`}
       </EmailText>
       <EmailText>
         Download the full data export before then. Your company may have to keep payroll, tax and
-        invoice records for longer than 3 months: check with your accountant or lawyer.
+        invoice records for longer than {RETENTION_MONTHS} months: check with your accountant or
+        lawyer.
       </EmailText>
       <EmailText muted>An owner can reopen the account until the deletion date.</EmailText>
       <EmailButton href={dataUrl}>Open Data and export</EmailButton>
