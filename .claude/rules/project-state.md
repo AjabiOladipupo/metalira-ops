@@ -355,6 +355,12 @@ extend subscriptions, and suspend or ban fraudulent companies, without viewing p
 
 ## Phase 9 hardening, worker Lira and pilot (owner, 11 Dec 2026)
 
+**9.8 pilot readiness and 9.9 pilot month: done (owner, 18 Dec 2026: "this has been done already").** Still open after
+Phase 9: the lawyer's approval of the legal drafts (then the approval migration and `LEGAL_DOCS_APPROVED=true`), worker
+Lira's switch-on (OpenRouter DPA with SCCs, the capped $2 live check), Monnify live keys and `MONNIFY_ENV=live`, the
+bank-verification required-from date, the JWT expiry check, CSP enforcement, the Pro restore drill, and data retention
+after a company leaves (lawyer and accountant).
+
 Plan in `docs/PHASE_9.md` (the original Phase 9 and stage W worker Lira merged into one phase), approved with merges.
 Owner decisions there: subscription model researched by Claude (`docs/SUBSCRIPTION_MODEL.md`) for the owner to decide;
 bank-details verification by account-name lookup plus CAC or identity documents, approved by the customer company's own owner, super admin, ops
