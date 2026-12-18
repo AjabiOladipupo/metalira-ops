@@ -1060,10 +1060,15 @@ describe("photos", () => {
     }
     const before = await reported(w);
     const after = await reported(w);
-    // As if reported on 20 December, after the 14 days.
+    // Fixed dates, so the test doesn't depend on today: "before" on 10 December (inside the
+    // 14 days 1.0 still counts), "after" on 20 December (past them).
     await db.query("begin");
     try {
       await db.query("set local session_replication_role = replica");
+      await db.query(
+        "update public.incidents set reported_at = timestamptz '2026-12-10 09:00:00+01' where id = $1",
+        [before],
+      );
       await db.query(
         "update public.incidents set reported_at = timestamptz '2026-12-20 09:00:00+01' where id = $1",
         [after],
