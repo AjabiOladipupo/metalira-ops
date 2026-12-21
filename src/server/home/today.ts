@@ -1,0 +1,458 @@
+import "server-only";
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { cache } from "react";
+
+import { hasAnyPack, canSeeArea, type Access } from "@/lib/access";
+import { AGEING_BUCKET_LABEL, oldestOverdueBucket } from "@/lib/billing/ageing";
+import { defaultUpTo } from "@/lib/billing/unbilled";
+import { COMPANY_BANK_APPROVERS } from "@/lib/company-bank";
+import { addDays } from "@/lib/dates";
+import {
+  PAYROLL_DUE_WINDOW_DAYS,
+  buildToday,
+  nextPayPeriod,
+  type PayrollDueFact,
+  type TodayFacts,
+  type TodayKey,
+  type TodayList,
+} from "@/lib/home/today";
+import type { Modules } from "@/lib/modules";
+import { canAccessHref } from "@/lib/nav";
+import { taskCounts } from "@/lib/project-tasks";
+import { periodFor } from "@/lib/timesheets/minutes";
+import { createServerSupabase } from "@/lib/supabase/server";
+import { loadAgeing } from "@/server/business/collections/ageing-data";
+import { AGEING_READERS } from "@/server/business/collections/reminders";
+import { organisationToday } from "@/server/business/contracts-data";
+import { loadUnbilledQueue } from "@/server/business/invoicing/unbilled";
+import { getActiveCompany } from "@/server/identity/company-data";
+import { getPageSession } from "@/server/identity/session";
+import {
+  countPayRunsWaiting,
+  countPendingRequests,
+  notInFilter,
+  ownWorkerIds,
+} from "@/server/lira/reads/data";
+import { loadLeaveRequests } from "@/server/people/leave-data";
+import { loadPayrollNotReady } from "@/server/payroll/checks";
+import { PAYROLL_APPROVERS } from "@/server/payroll/runs";
+import { BANK_CHANGE_APPROVERS } from "@/server/people/bank-changes";
+import { loadMyTasks } from "@/server/projects/tasks";
+import { loadTimesheetSettings } from "@/server/workforce/timesheets-data";
+import type { Database } from "@/types/db";
+
+/**
+ * Home's "Needs you today" list (slice 11.1, docs/PHASE_11.md "11.1"): the reads behind
+ * src/lib/home/today.ts, each run as the signed-in person under their own RLS (never the secret
+ * key), only for the rows their role packs, the company's modules and their role's areas allow
+ * (`todayPlan`, the same `canAccessHref` check the pages use), and all in parallel. Counts only:
+ * no name, amount of pay or personal number is read here. A read that fails leaves its row as
+ * "Couldn't check" and never stops the rest.
+ */
+
+type Client = SupabaseClient<Database>;
+
+/** What `todayPlan` needs to know about the person beyond their access. */
+export interface ApprovalStanding {
+  /**
+   * Finance a super admin gave and no owner has confirmed (MLCR6): can't approve, return,
+   * reverse or release payroll. Owners and super admins never wait.
+   */
+  payrollConfirmationPending: boolean;
+  /**
+   * HR or Finance a super admin gave and no owner has confirmed (MLCR8): can't approve a
+   * worker's bank-detail change or a company bank-account change.
+   */
+  bankApprovalPending: boolean;
+}
+
+/** The standing from a membership's packs and `payroll_approver_confirmed_at`. */
+export function approvalStanding(
+  packs: readonly string[],
+  confirmedAt: string | null,
+): ApprovalStanding {
+  const held = new Set(packs);
+  if (held.has("owner") || held.has("super_admin")) {
+    return { payrollConfirmationPending: false, bankApprovalPending: false };
+  }
+  const unconfirmed = confirmedAt === null;
+  return {
+    payrollConfirmationPending: held.has("finance") && unconfirmed,
+    bankApprovalPending: (held.has("finance") || held.has("hr")) && unconfirmed,
+  };
+}
+
+const ROW_PAGES: Record<TodayKey, string> = {
+  pay_runs: "/app/payroll",
+  bank_changes: "/app/people/approvals",
+  company_bank: "/app/settings/bank-account",
+  timesheets: "/app/timesheets",
+  leave: "/app/leave",
+  certificates: "/app/people/certificates",
+  payroll_due: "/app/payroll",
+  overdue: "/app/collections/ageing",
+  unbilled: "/app/unbilled",
+  worker_invites: "/app/people/invites",
+  manager_invites: "/app/settings/team",
+  tasks: "/app/my-tasks",
+};
+
+/**
+ * The rows this person may see: the screen the row's button opens must open for them (role,
+ * module and area, `canAccessHref`), and for an approval they must be someone who may give it
+ * and not be waiting for an owner's confirmation. The reads then leave out anything they raised
+ * themselves, as the screens do.
+ */
+export function todayPlan(
+  access: Access,
+  modules: Modules,
+  standing: ApprovalStanding,
+): ReadonlySet<TodayKey> {
+  const keys = new Set<TodayKey>();
+  const opens = (key: TodayKey) => canAccessHref(access, ROW_PAGES[key], modules);
+  for (const key of Object.keys(ROW_PAGES) as TodayKey[]) {
+    if (!opens(key)) continue;
+    switch (key) {
+      case "pay_runs":
+        if (!hasAnyPack(access, PAYROLL_APPROVERS) || standing.payrollConfirmationPending) continue;
+        break;
+      case "bank_changes":
+        if (!hasAnyPack(access, BANK_CHANGE_APPROVERS) || standing.bankApprovalPending) continue;
+        break;
+      case "company_bank":
+        if (!hasAnyPack(access, COMPANY_BANK_APPROVERS) || standing.bankApprovalPending) continue;
+        break;
+      case "overdue":
+        // Collections' ageing, as the tile read it before: the readers who also show Collections.
+        if (!hasAnyPack(access, AGEING_READERS) || !canSeeArea(access, "collections")) continue;
+        break;
+      default:
+        break;
+    }
+    keys.add(key);
+  }
+  return keys;
+}
+
+async function guarded<T>(key: TodayKey, run: () => Promise<T>): Promise<T | null> {
+  try {
+    return await run();
+  } catch (e) {
+    console.error(`home.today_read_failed: ${key} ${e instanceof Error ? e.name : "unknown"}`);
+    return null;
+  }
+}
+
+function counted(result: { count: number | null; error: { code: string } | null }): number {
+  if (result.error) throw new Error(`Could not count (${result.error.code})`);
+  return result.count ?? 0;
+}
+
+const CHUNK = 100;
+
+/**
+ * Timesheet days the person may decide, open (pending or disputed) before today, in this pay
+ * period and the last. As private.timesheet_can_decide: owner, admin and ops manager decide
+ * anyone's days but their own; everyone else only their reportees' (public.my_reportees). A day
+ * still running (today's shifts) can't be approved yet, so only days before today count.
+ */
+async function timesheetFact(
+  supabase: Client,
+  organisationId: string,
+  userId: string,
+  access: Access,
+  today: string,
+): Promise<TodayFacts["timesheets"]> {
+  const { payCycleStartDay } = await loadTimesheetSettings(supabase, organisationId);
+  const current = periodFor(today, payCycleStartDay);
+  const previous = periodFor(addDays(current.start, -1), payCycleStartDay);
+  const decidesAll = hasAnyPack(access, ["owner", "admin", "ops_manager"]);
+
+  let scope: { kind: "all"; notIn: string | null } | { kind: "ids"; ids: string[] };
+  if (decidesAll) {
+    scope = {
+      kind: "all",
+      notIn: notInFilter(await ownWorkerIds(supabase, organisationId, userId)),
+    };
+  } else {
+    const { data, error } = await supabase.rpc("my_reportees", {
+      p_organisation_id: organisationId,
+    });
+    if (error) throw new Error(`Could not read your team (${error.code})`);
+    scope = { kind: "ids", ids: (data ?? []).map((r) => r.id) };
+  }
+
+  const days = async (from: string, to: string): Promise<number> => {
+    if (to < from) return 0;
+    const base = () =>
+      supabase
+        .from("timesheet_lines")
+        .select("id", { count: "exact", head: true })
+        .eq("organisation_id", organisationId)
+        .in("status", ["pending", "disputed"])
+        .gte("work_date", from)
+        .lte("work_date", to);
+    if (scope.kind === "all") {
+      const query = base();
+      return counted(await (scope.notIn ? query.not("worker_id", "in", scope.notIn) : query));
+    }
+    let sum = 0;
+    for (let i = 0; i < scope.ids.length; i += CHUNK) {
+      sum += counted(await base().in("worker_id", scope.ids.slice(i, i + CHUNK)));
+    }
+    return sum;
+  };
+
+  const yesterday = addDays(today, -1);
+  const [lastPeriodDays, thisPeriodDays] = await Promise.all([
+    days(previous.start, previous.end < yesterday ? previous.end : yesterday),
+    days(current.start, yesterday),
+  ]);
+  return {
+    days: lastPeriodDays + thisPeriodDays,
+    lastPeriodDays,
+    // The older period first: its days are the ones payroll is waiting for.
+    href: lastPeriodDays > 0 ? `/app/timesheets?period=${previous.start}` : "/app/timesheets",
+  };
+}
+
+/** Leave requests at the step this person decides (line manager's step 1, or HR's step 2). */
+async function leaveFact(supabase: Client, organisationId: string): Promise<number> {
+  const rows = await loadLeaveRequests(supabase, organisationId, {
+    statuses: ["pending_line_manager", "pending_hr"],
+  });
+  return rows.filter((r) => r.canDecideStep1 || r.canDecideStep2).length;
+}
+
+/** Workers' own certificate uploads waiting for a check, never the person's own. */
+async function certificatesFact(
+  supabase: Client,
+  organisationId: string,
+  userId: string,
+): Promise<number> {
+  const own = notInFilter(await ownWorkerIds(supabase, organisationId, userId));
+  const query = supabase
+    .from("worker_certificates")
+    .select("id", { count: "exact", head: true })
+    .eq("organisation_id", organisationId)
+    .eq("status", "pending")
+    .neq("created_by", userId);
+  return counted(await (own ? query.not("worker_id", "in", own) : query));
+}
+
+/** Workers with an open, unexpired app invite who haven't set a PIN yet. */
+async function workerInvitesFact(
+  supabase: Client,
+  organisationId: string,
+  now: string,
+): Promise<number> {
+  const { data, error } = await supabase
+    .from("worker_invites")
+    .select("worker_id")
+    .eq("organisation_id", organisationId)
+    .is("used_at", null)
+    .is("revoked_at", null)
+    .gt("expires_at", now)
+    .limit(2000);
+  if (error) throw new Error(`Could not read invites (${error.code})`);
+  const invited = [...new Set((data ?? []).map((i) => i.worker_id))];
+  const joined = new Set<string>();
+  for (let i = 0; i < invited.length; i += CHUNK) {
+    const { data: creds, error: credError } = await supabase
+      .from("worker_credentials")
+      .select("worker_id")
+      .eq("organisation_id", organisationId)
+      .not("pin_set_at", "is", null)
+      .in("worker_id", invited.slice(i, i + CHUNK));
+    if (credError) throw new Error(`Could not read sign-ins (${credError.code})`);
+    for (const c of creds ?? []) joined.add(c.worker_id);
+  }
+  return invited.filter((id) => !joined.has(id)).length;
+}
+
+/** Manager invites sent and not yet accepted, revoked or expired. */
+async function managerInvitesFact(
+  supabase: Client,
+  organisationId: string,
+  now: string,
+): Promise<number> {
+  return counted(
+    await supabase
+      .from("membership_invites")
+      .select("id", { count: "exact", head: true })
+      .eq("organisation_id", organisationId)
+      .is("accepted_at", null)
+      .is("revoked_at", null)
+      .gt("expires_at", now),
+  );
+}
+
+/**
+ * The next pay day when it is within `PAYROLL_DUE_WINDOW_DAYS`, with how many of the coming
+ * run's people aren't ready (the payroll readiness check's counts). The readiness read runs only
+ * inside the window, so Home stays quick the rest of the month.
+ */
+async function payrollDueFact(
+  supabase: Client,
+  organisationId: string,
+  today: string,
+  payCycleStartDay: number,
+  payDay: number,
+): Promise<PayrollDueFact | null> {
+  const period = nextPayPeriod(today, payCycleStartDay, payDay);
+  if (period.payDate > addDays(today, PAYROLL_DUE_WINDOW_DAYS)) {
+    return { today, payDate: period.payDate, notReady: 0, runStatus: null };
+  }
+  const { readiness, notReady } = await loadPayrollNotReady(supabase, organisationId, period.start);
+  const status = readiness.run?.status;
+  return {
+    today,
+    payDate: readiness.payDate,
+    notReady,
+    runStatus:
+      status === "draft" || status === "review" || status === "approved" || status === "released"
+        ? status
+        : null,
+  };
+}
+
+async function overdueFact(
+  supabase: Client,
+  organisationId: string,
+  today: string,
+): Promise<TodayFacts["overdue"]> {
+  const { ageing } = await loadAgeing(supabase, organisationId, { today });
+  const oldest = oldestOverdueBucket(ageing.totals);
+  return {
+    kobo: ageing.overdue.kobo,
+    count: ageing.overdue.count,
+    oldest: oldest ? AGEING_BUCKET_LABEL[oldest] : null,
+  };
+}
+
+async function unbilledFact(
+  supabase: Client,
+  organisationId: string,
+  today: string,
+): Promise<TodayFacts["unbilled"]> {
+  const queue = await loadUnbilledQueue(supabase, organisationId, {
+    upTo: defaultUpTo(today),
+    billToToday: false,
+  });
+  return { invoices: queue.invoiceCount };
+}
+
+async function tasksFact(supabase: Client, organisationId: string, today: string): Promise<number> {
+  const tasks = await loadMyTasks(supabase, organisationId);
+  return taskCounts(tasks, today).overdue;
+}
+
+export interface TodayInput {
+  supabase: Client;
+  organisationId: string;
+  userId: string;
+  access: Access;
+  modules: Modules;
+  payCycleStartDay: number;
+  payDay: number;
+}
+
+/** The person's membership standing for approvals, from their own row. */
+async function loadStanding(
+  supabase: Client,
+  organisationId: string,
+  userId: string,
+): Promise<ApprovalStanding> {
+  const { data, error } = await supabase
+    .from("memberships")
+    .select("packs, payroll_approver_confirmed_at")
+    .eq("organisation_id", organisationId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error) throw new Error(`Could not read your membership (${error.code})`);
+  // No row reads as waiting: fail closed, so no approval row shows without a confirmed standing.
+  if (!data) return { payrollConfirmationPending: true, bankApprovalPending: true };
+  return approvalStanding(data.packs, data.payroll_approver_confirmed_at);
+}
+
+/** Everything the person's Home list needs, in parallel, each read under their own RLS. */
+export async function loadTodayList(input: TodayInput): Promise<TodayList> {
+  const { supabase, organisationId: org, userId, access, modules } = input;
+  const today = await organisationToday(supabase, org);
+  const now = new Date().toISOString();
+  const standing = await guarded("pay_runs", () => loadStanding(supabase, org, userId));
+  // A failed standing read hides the approval rows (fail closed) and nothing else.
+  const plan = todayPlan(
+    access,
+    modules,
+    standing ?? { payrollConfirmationPending: true, bankApprovalPending: true },
+  );
+  const read = <T>(key: TodayKey, run: () => Promise<T>): Promise<T | null | undefined> =>
+    plan.has(key) ? guarded(key, run) : Promise.resolve(undefined);
+
+  const [
+    payRuns,
+    bankChanges,
+    companyBank,
+    timesheets,
+    leave,
+    certificates,
+    payrollDue,
+    overdue,
+    unbilled,
+    workerInvites,
+    managerInvites,
+    overdueTasks,
+  ] = await Promise.all([
+    read("pay_runs", () => countPayRunsWaiting(supabase, org, userId)),
+    read("bank_changes", () => countPendingRequests(supabase, org, userId, "bank_detail_change")),
+    read("company_bank", () => countPendingRequests(supabase, org, userId, "company_bank")),
+    read("timesheets", () => timesheetFact(supabase, org, userId, access, today)),
+    read("leave", () => leaveFact(supabase, org)),
+    read("certificates", () => certificatesFact(supabase, org, userId)),
+    read("payroll_due", () =>
+      payrollDueFact(supabase, org, today, input.payCycleStartDay, input.payDay),
+    ),
+    read("overdue", () => overdueFact(supabase, org, today)),
+    read("unbilled", () => unbilledFact(supabase, org, today)),
+    read("worker_invites", () => workerInvitesFact(supabase, org, now)),
+    read("manager_invites", () => managerInvitesFact(supabase, org, now)),
+    read("tasks", () => tasksFact(supabase, org, today)),
+  ]);
+
+  return buildToday({
+    payRuns,
+    bankChanges,
+    companyBank,
+    timesheets,
+    leave,
+    certificates,
+    payrollDue,
+    overdue,
+    unbilled,
+    workerInvites,
+    managerInvites,
+    overdueTasks,
+  });
+}
+
+/**
+ * The signed-in manager's list for this request (React cache: Home and the bell share one
+ * read), or null when signed out or managing no company.
+ */
+export const getTodayList = cache(async (): Promise<TodayList | null> => {
+  const [session, company] = await Promise.all([getPageSession(), getActiveCompany()]);
+  const active = session?.active;
+  if (!session || !active || !company) return null;
+  const supabase = await createServerSupabase();
+  return loadTodayList({
+    supabase,
+    organisationId: active.organisationId,
+    userId: session.user.id,
+    access: active.access,
+    modules: company.modules,
+    payCycleStartDay: company.payCycleStartDay,
+    payDay: company.payDay,
+  });
+});

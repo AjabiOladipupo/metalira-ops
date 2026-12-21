@@ -160,7 +160,7 @@ export const NAV: NavGroup[] = [
         roles: ["owner", "super_admin", "hr", "finance"],
         icon: "payroll",
         area: "payroll",
-        description: "Pay cycle 20th to 19th, paid on the 25th.",
+        description: "Prepare, approve and release your pay runs.",
         empty: "No payroll runs yet. Approve timesheets to prepare the first run.",
       },
     ],

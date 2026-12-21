@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, Menu, Search } from "lucide-react";
+import { Menu, Search } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -28,11 +28,14 @@ export function TopBar({
   orgSwitcher,
   userMenu,
   planCard,
+  bell,
 }: {
   menuNav: React.ReactNode;
   orgSwitcher: React.ReactNode;
   userMenu: React.ReactNode;
   planCard: React.ReactNode;
+  /** The notifications bell: "Needs you today" with its count (slice 11.1), streamed in. */
+  bell: React.ReactNode;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -102,9 +105,7 @@ export function TopBar({
 
       <div className="ml-auto flex shrink-0 items-center gap-3 md:ml-0">
         <ThemeButton className="-mx-1.5" />
-        <Button variant="outline" size="icon" aria-label="Notifications" className="size-11">
-          <Bell strokeWidth={1.75} className="size-[18px]" />
-        </Button>
+        {bell}
         {userMenu}
       </div>
     </header>
