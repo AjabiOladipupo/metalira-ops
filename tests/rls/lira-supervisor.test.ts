@@ -922,15 +922,17 @@ describe("Lira's crew cards, confirmed (S.2)", () => {
     expect(sick.needs_certificate).toBe(true);
 
     const { supervisor, crew } = await crewOf(1);
+    // The database refuses leave that starts in the past, runs across the new year or belongs to a
+    // year not yet started (MLLQ8), so a fixed "next week" date fails in late December. Ask for one
+    // working day: the first weekday from today, which stays inside this year.
     const d = new Date(`${lagosToday()}T00:00:00Z`);
-    const dow = d.getUTCDay() === 0 ? 7 : d.getUTCDay();
-    d.setUTCDate(d.getUTCDate() + (8 - dow) + 7);
+    while (d.getUTCDay() === 0 || d.getUTCDay() === 6) d.setUTCDate(d.getUTCDate() + 1);
     const start = d.toISOString().slice(0, 10);
     const asked = await crew[0]!.client.rpc("request_leave", {
       p_organisation_id: owner.orgId,
       p_leave_type_id: sick.id,
       p_start_date: start,
-      p_end_date: addDays(start, 1),
+      p_end_date: start,
     });
     expect(asked.error).toBeNull();
     const requestId = String((asked.data as { id: string }).id);
