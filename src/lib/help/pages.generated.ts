@@ -531,6 +531,66 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "Shifts come from posts. A client site's posts come from an active contract; an office's posts are added in the office's settings. With no posts yet, see [Clients and contracts](/app/help/clients-and-contracts).\n\n## Fill the week\n\n1. Open [Roster](/app/roster) and pick the site and the week.\n2. Each empty cell says **Not staffed**. Choose it and pick someone: people mapped to the site and free that day are suggested first. You can also **Search all employees**.\n3. Someone on leave shows **On leave** and isn't suggested.\n\nTo start from last week, choose **Copy last week**. Each person goes onto the same post on the same weekday; the page lists anyone who can't be copied. Nothing is published until you publish.\n\n## Publish it\n\n1. Choose **Publish roster**. The next page shows what changes: people on shifts, open shifts, workers added, and shifts taken off or changed.\n2. Check **Who is told**, then publish.\n\nEach worker gets one message in the worker app with their shifts that week, and an email when they have an address. If you change a published week, publish it again: only the people whose shifts changed are told.\n\n## After publishing\n\nWorkers see their shifts in the worker app and clock in on their phone. See [How clock-in works](/app/help/clock-in)."
   },
   {
+    "slug": "set-up-a-cleaning-company",
+    "title": "Set up a cleaning company",
+    "summary": "An example office block with a morning and an evening team, and a room checklist, to copy with your own names.",
+    "audience": "manager",
+    "group": "First steps",
+    "order": 7,
+    "roles": [
+      "owner",
+      "super_admin",
+      "admin",
+      "ops_manager"
+    ],
+    "industries": [
+      "cleaning"
+    ],
+    "screens": [],
+    "updated": "2026-12-22",
+    "body": "This is one worked example, not something Metalira sets up for you. Every name below is made up: use your own clients, sites and numbers. The rates, pay and tax settings are yours to enter from your own contract and your accountant's advice; nothing here suggests an amount.\n\n## 1. The client and the site\n\n1. Open [Clients](/app/clients) and add the client. Only the name is needed now.\n2. On the client's page choose **Add site**. Example site name: **Ikoyi Office Block**.\n3. Set the site's **Geofence** on its page. See [Add a client site or an office](/app/help/add-a-site).\n\n## 2. A morning team and an evening team\n\nAdd a contract for the client, then on its **Headcount** tab choose **Add headcount** once for each post. Role **Cleaner**, billed **Per shift**:\n\n- **Floors morning**: Starts 06:00, Ends 14:00, 3 people.\n- **Washrooms evening**: Starts 14:00, Ends 22:00, 2 people.\n\nPick the days each post runs. A client that pays per visit or per hour can be billed **Per visit** or **Per hour** instead. Add the rate card from your signed contract, then **Activate contract**. See [Clients and contracts](/app/help/clients-and-contracts).\n\n## 3. A room checklist\n\nProjects hold task checklists. If you use them, start a project for the site, add a task such as \"Daily clean\" and give it a checklist, one item per area. Examples:\n\n1. Reception and lobby\n2. Washrooms\n3. Kitchenette\n4. Meeting rooms\n\nThe person the task is for ticks each item. There is also a **Cleaning contract mobilisation** template for a new contract's first weeks. See [Projects, tasks and checklists](/app/help/project-tasks).\n\n## 4. People and the first shift\n\n[Add your people](/app/help/add-people), then [publish a roster](/app/help/publish-a-roster) for the morning and evening posts. When a cleaner clocks in on the worker app, it shows on [Live attendance](/app/attendance).\n\nEverything above can be changed afterwards."
+  },
+  {
+    "slug": "set-up-a-facility-management-company",
+    "title": "Set up a facility management company",
+    "summary": "An example estate with a security post, a cleaning team and a technician visit side by side, to copy with your own names.",
+    "audience": "manager",
+    "group": "First steps",
+    "order": 8,
+    "roles": [
+      "owner",
+      "super_admin",
+      "admin",
+      "ops_manager"
+    ],
+    "industries": [
+      "facility_management"
+    ],
+    "screens": [],
+    "updated": "2026-12-22",
+    "body": "This is one worked example, not something Metalira sets up for you. Every name below is made up: use your own clients, sites and numbers. The rates, pay and tax settings are yours to enter from your own contract and your accountant's advice; nothing here suggests an amount.\n\n## 1. The client and the site\n\n1. Open [Clients](/app/clients) and add the client. Only the name is needed now.\n2. On the client's page choose **Add site**. Example site name: **Lekki Gardens Estate**.\n3. Set the site's **Geofence** on its page. See [Add a client site or an office](/app/help/add-a-site).\n\n## 2. Several kinds of work on one contract\n\nAdd a contract for the client, then on its **Headcount** tab choose **Add headcount** once for each post, each with its own role. Billed **Per shift**:\n\n- **Main gate day**, role **Security guard**: Starts 07:00, Ends 19:00, 2 people.\n- **Common areas morning**, role **Cleaner**: Starts 06:00, Ends 14:00, 2 people.\n- **Generator and plant check**, role **Technician**: Starts 08:00, Ends 16:00, 1 person.\n\nPick the days each post runs. Add the rate card from your signed contract, then **Activate contract**. See [Clients and contracts](/app/help/clients-and-contracts).\n\n## 3. Checkpoints for plant rooms\n\nOn the site's page, under **QR checkpoints**, add the places your people check on a round. Examples:\n\n1. Generator house\n2. Water pump room\n3. Estate perimeter\n\nSee [Patrol rounds and checkpoints](/app/help/patrols).\n\n## 4. Planned work\n\nOne-off or repeating jobs, such as a deep clean or a service visit, fit **Projects**: tasks with checklists the worker ticks. See [Projects, tasks and checklists](/app/help/project-tasks).\n\n## 5. People and the first shift\n\n[Add your people](/app/help/add-people), then [publish a roster](/app/help/publish-a-roster). When someone clocks in on the worker app, it shows on [Live attendance](/app/attendance).\n\nEverything above can be changed afterwards."
+  },
+  {
+    "slug": "set-up-a-security-company",
+    "title": "Set up a security company",
+    "summary": "An example guard post with a day and a night shift, and three patrol checkpoints, to copy with your own names.",
+    "audience": "manager",
+    "group": "First steps",
+    "order": 6,
+    "roles": [
+      "owner",
+      "super_admin",
+      "admin",
+      "ops_manager"
+    ],
+    "industries": [
+      "security"
+    ],
+    "screens": [],
+    "updated": "2026-12-22",
+    "body": "This is one worked example, not something Metalira sets up for you. Every name below is made up: use your own clients, sites and numbers. The rates, pay and tax settings are yours to enter from your own contract and your accountant's advice; nothing here suggests an amount.\n\n## 1. The client and the site\n\n1. Open [Clients](/app/clients) and add the client. Only the name is needed now. Example: a warehouse company.\n2. On the client's page choose **Add site**. Example site name: **Apapa Warehouse**.\n3. Set the site's **Geofence** on its page, so clock-in is checked against the real place. See [Add a client site or an office](/app/help/add-a-site).\n\n## 2. A day post and a night post\n\nAdd a contract for the client, then on its **Headcount** tab choose **Add headcount** once for each post. Role **Security guard**, billed **Per shift**:\n\n- **Gate A day**: Starts 07:00, Ends 19:00, 2 people.\n- **Gate A night**: Starts 19:00, Ends 07:00, 2 people. An end at or before the start means the next day, so this is a night shift.\n\nPick the days of the week each post runs. Add the rate card from your signed contract, then **Activate contract**: activation turns the headcount into posts you can roster. See [Clients and contracts](/app/help/clients-and-contracts).\n\n## 3. Patrol checkpoints\n\nOn the site's page, under **QR checkpoints**, add the points a guard scans, in round order. Examples:\n\n1. Main gate\n2. Generator house\n3. Back fence\n\nPrint the QR sheet and post each code at its place. Then set the rounds under **Patrol rounds**. See [Patrol rounds and checkpoints](/app/help/patrols).\n\n## 4. Incident kinds\n\nYour company already has incident kinds (Security, Safety, Property, Access, Client request, Other). Rename or add your own on [Incident kinds](/app/incidents/kinds). See [Incidents](/app/help/incidents).\n\n## 5. People and the first shift\n\n[Add your people](/app/help/add-people), then [publish a roster](/app/help/publish-a-roster) for the day and night posts. When a guard clocks in on the worker app, it shows on [Live attendance](/app/attendance).\n\nEverything above can be changed afterwards."
+  },
+  {
     "slug": "set-up-your-company",
     "title": "Start here: set up your company",
     "summary": "Four answers on your first day switch on the parts you need and give you a short checklist.",
@@ -549,7 +609,7 @@ export const HELP_PAGES: readonly HelpPage[] = [
       "/app/setup/start"
     ],
     "updated": "2026-12-22",
-    "body": "The first time you sign in, Metalira asks a few short questions. Nothing else is required that day: no plan, no tax details, no bank account.\n\n## What it asks\n\n1. **Company name and head office state.** The name shows in the app and on your documents. The state is where your head office is.\n2. **What kind of company it is.** Security, cleaning, facility management or other. This picks the starter examples for your company.\n3. **How many staff you have.** From just you up to more than 200.\n4. **Do you send invoices to clients from Metalira?**\n5. **Do you run payroll here?**\n\n## What your answers do\n\n- **Staff.** With any staff, People and Shifts (rosters and clock-in) are switched on. With none, they stay off.\n- **Payroll.** Yes switches Payroll on, which needs People. No leaves it off.\n- **Invoices.** Yes adds clients, a contract and a first invoice to your checklist when you have no staff to roster.\n- **Kind of company.** It is kept for the starter examples and sets your company's industry.\n\nNothing is deleted when you change your mind. Turn any part on or off later in [Settings > Company](/app/settings/company) under **Modules**. The questions are asked once.\n\n## Your checklist\n\nAfter the questions, Home shows a short checklist: your company details (already done), your first site, your people, a published roster and your first clock-in. A company with no staff gets its first client, a contract and an invoice instead.\n\nA step is ticked only when the company really has it, such as a site or a person added. Each step opens the real form. When every step is done the checklist goes by itself. Use **Hide this checklist** to remove it sooner; it stays hidden for you.\n\n## Where the rest of the setup went\n\nThe plan, the registered name, CAC number, tax ID, VAT, invoice numbers, payment terms and the bank account clients pay into are all in [Settings > Company](/app/settings/company). Set them when you need them, for example before you send your first invoice.\n\n## Next\n\n- [Add a client site or an office](/app/help/add-a-site)\n- [Add your people](/app/help/add-people)\n- [Set up your company details](/app/help/company-details)"
+    "body": "The first time you sign in, Metalira asks a few short questions. Nothing else is required that day: no plan, no tax details, no bank account.\n\n## What it asks\n\n1. **Company name and head office state.** The name shows in the app and on your documents. The state is where your head office is.\n2. **What kind of company it is.** Security, cleaning, facility management or other. For security, cleaning and facility management, Home's checklist offers a one-page example setup with made-up names to copy.\n3. **How many staff you have.** From just you up to more than 200.\n4. **Do you send invoices to clients from Metalira?**\n5. **Do you run payroll here?**\n\n## What your answers do\n\n- **Staff.** With any staff, People and Shifts (rosters and clock-in) are switched on. With none, they stay off.\n- **Payroll.** Yes switches Payroll on, which needs People. No leaves it off.\n- **Invoices.** Yes adds clients, a contract and a first invoice to your checklist when you have no staff to roster.\n- **Kind of company.** It sets your company's industry and picks the example setup guide below. Nothing is added to your company by it: the guide is text, and you add your own clients, sites and posts.\n\nNothing is deleted when you change your mind. Turn any part on or off later in [Settings > Company](/app/settings/company) under **Modules**. The questions are asked once.\n\n## Your checklist\n\nAfter the questions, Home shows a short checklist: your company details (already done), your first site, your people, a published roster and your first clock-in. A company with no staff gets its first client, a contract and an invoice instead.\n\nA step is ticked only when the company really has it, such as a site or a person added. Each step opens the real form. When every step is done the checklist goes by itself. Use **Hide this checklist** to remove it sooner; it stays hidden for you.\n\n## Your example setup\n\nIf you chose Security, Cleaning or Facility management, the checklist ends with **An example setup for your company**: a worked example with a client, a site, day and night or morning and evening posts and their hours. Every name is invented, and it never includes a rate, pay or tax setting. Open it again any time from Help:\n\n- [Set up a security company](/app/help/set-up-a-security-company)\n- [Set up a cleaning company](/app/help/set-up-a-cleaning-company)\n- [Set up a facility management company](/app/help/set-up-a-facility-management-company)\n\n## Where the rest of the setup went\n\nThe plan, the registered name, CAC number, tax ID, VAT, invoice numbers, payment terms and the bank account clients pay into are all in [Settings > Company](/app/settings/company). Set them when you need them, for example before you send your first invoice.\n\n## Next\n\n- [Add a client site or an office](/app/help/add-a-site)\n- [Add your people](/app/help/add-people)\n- [Set up your company details](/app/help/company-details)"
   },
   {
     "slug": "simple-or-full",
