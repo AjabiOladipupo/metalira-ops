@@ -12,6 +12,8 @@ import { FIXTURE_COMPANIES } from "@/server/lira/eval/companies";
 import {
   capabilityForTool,
   createLiraToolbox,
+  hideIdLinks,
+  idFreeHref,
   liraCapabilities,
   liraCapabilitiesFor,
   liraToolAvailability,
@@ -167,6 +169,10 @@ describe("every agent read has a screen", () => {
       "projects.overdue_tasks",
       "projects.kpis_off_track",
       "projects.budget",
+      // Slice 11.9: the guide. The checklists sit on Home and the help pages open to every manager
+      // role; each step the checklists give is checked by the loaders Home's cards use.
+      "setup.progress",
+      "help.search",
     ]);
     const unclassified = liraCapabilities()
       .map((c) => c.name)
@@ -377,6 +383,68 @@ describe("links", () => {
     };
     await t.execute({}, { toolCallId: "x", messages: [] });
     expect(toolbox.links()).toEqual([]);
+  });
+});
+
+describe("record ids in links (slice 11.9 security review, Low 1)", () => {
+  const CLIENT = "00000000-0000-4000-8000-0000000000c1";
+  const UUID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/i;
+
+  it("cuts an href back to the path before its first id", () => {
+    expect(idFreeHref(`/app/clients/${CLIENT}/sites/new`)).toBe("/app/clients");
+    expect(idFreeHref(`/app/clients/${CLIENT}`)).toBe("/app/clients");
+    expect(idFreeHref("/app/people/import")).toBe("/app/people/import");
+  });
+
+  it("hides ids in every href at any depth, and says whether it changed anything", () => {
+    const raw = {
+      next: { link: { href: `/app/clients/${CLIENT}/contracts/new`, label: "Add a contract" } },
+      steps: [{ another_way: { href: "/app/people/new", label: "Add one person" } }],
+    };
+    const hidden = hideIdLinks(raw);
+    expect(hidden.changed).toBe(true);
+    expect(JSON.stringify(hidden.data)).not.toMatch(UUID);
+    expect(hideIdLinks({ links: [{ href: "/app/people", label: "People" }] }).changed).toBe(false);
+  });
+
+  it("gives the model no id from setup.progress, and keeps the exact link for the button", async () => {
+    const raw = {
+      mode: "full",
+      checklists: [
+        {
+          checklist: "setup",
+          next: {
+            title: "Add your first site",
+            link: { href: `/app/clients/${CLIENT}/sites/new`, label: "Add your first site" },
+          },
+          steps: [
+            {
+              title: "Add your first site",
+              link: { href: `/app/clients/${CLIENT}/sites/new`, label: "Add your first site" },
+            },
+          ],
+        },
+      ],
+      links: [{ href: `/app/clients/${CLIENT}/sites/new`, label: "Add your first site" }],
+    };
+    const cap = withRead("setup.progress", async () => raw);
+    const out = await runLiraRead(ctx("owner"), cap, {});
+    expect(out.ok).toBe(true);
+    if (!out.ok) return;
+    expect(JSON.stringify(out.data)).not.toMatch(UUID);
+    expect(out.buttons).toEqual([
+      { href: `/app/clients/${CLIENT}/sites/new`, label: "Add your first site" },
+    ]);
+
+    // Through the toolbox: the model's result has no `buttons`, and the panel still gets the button.
+    const toolbox = createLiraToolbox(ctx("owner"), async () => out);
+    const t = toolbox.tools[toolNameFor("setup.progress")] as unknown as {
+      execute: (input: unknown, opts: unknown) => Promise<unknown>;
+    };
+    const given = await t.execute({}, { toolCallId: "x", messages: [] });
+    expect(JSON.stringify(given)).not.toMatch(UUID);
+    expect(given).not.toHaveProperty("buttons");
+    expect(toolbox.links().map((l) => l.href)).toContain(`/app/clients/${CLIENT}/sites/new`);
   });
 });
 

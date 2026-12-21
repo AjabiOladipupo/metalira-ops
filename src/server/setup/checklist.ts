@@ -13,6 +13,7 @@ import {
   isRealSite,
   type Checklist,
   type ChecklistFacts,
+  type ChecklistInput,
   type ChecklistKey,
 } from "@/lib/setup/checklist";
 import { NO_FIXED_SITE_NAME } from "@/lib/no-fixed-site";
@@ -37,6 +38,11 @@ export interface ChecklistContext {
   userId: string;
   access: Access;
   modules: Modules;
+  /**
+   * Lira's `setup.progress` (slice 11.9) answers a person who asked, so a checklist they hid from
+   * Home still counts; the Home card leaves this off.
+   */
+  ignoreDismissed?: boolean;
 }
 
 /** The company's answers (the latest row), or null for a company that never answered. */
@@ -189,20 +195,41 @@ export async function loadChecklistFacts(
   return facts;
 }
 
+/** What the setup checklist's reads found, before it is built (slice 11.9 shares this with Home). */
+export type SetupRead =
+  /** Not an owner, super admin or admin. */
+  | { kind: "not_for_role" }
+  /** The company never answered the first-day questions (an older company keeps its setup). */
+  | { kind: "no_answers" }
+  /** The person hid it from Home. */
+  | { kind: "hidden" }
+  | { kind: "ok"; answers: SetupAnswers; input: ChecklistInput };
+
 /**
- * The checklist for this person, or null: not an owner, super admin or admin; the company never
- * answered the first-day questions (an older company keeps its setup as it was); the person hid
- * it; or every item is done. Throws when a read fails.
+ * Reads what the setup checklist needs, role and answers first so a person it isn't for pays for
+ * nothing more. Throws when a read fails.
  */
-export async function loadSetupChecklist(ctx: ChecklistContext): Promise<Checklist | null> {
-  if (!hasAnyPack(ctx.access, SETUP_CHECKLIST_ROLES)) return null;
+export async function readSetupChecklist(ctx: ChecklistContext): Promise<SetupRead> {
+  if (!hasAnyPack(ctx.access, SETUP_CHECKLIST_ROLES)) return { kind: "not_for_role" };
   const answers = await loadSetupAnswers(ctx.supabase, ctx.organisationId);
-  if (!answers) return null;
-  if (await hasDismissed(ctx.supabase, ctx.organisationId, ctx.userId)) return null;
+  if (!answers) return { kind: "no_answers" };
+  if (!ctx.ignoreDismissed && (await hasDismissed(ctx.supabase, ctx.organisationId, ctx.userId))) {
+    return { kind: "hidden" };
+  }
 
   const canOpen = (href: string) => canAccessHref(ctx.access, href, ctx.modules);
   // Read facts only for the items the answers give.
   const keys = checklistKeys(ctx.modules, answers);
   const facts = await loadChecklistFacts(ctx.supabase, ctx.organisationId, keys);
-  return buildChecklist({ answers, modules: ctx.modules, facts, canOpen });
+  return { kind: "ok", answers, input: { answers, modules: ctx.modules, facts, canOpen } };
+}
+
+/**
+ * The checklist for this person, or null: not an owner, super admin or admin; the company never
+ * answered the first-day questions (an older company keeps its setup); the person hid
+ * it; or every item is done. Throws when a read fails.
+ */
+export async function loadSetupChecklist(ctx: ChecklistContext): Promise<Checklist | null> {
+  const read = await readSetupChecklist(ctx);
+  return read.kind === "ok" ? buildChecklist(read.input) : null;
 }

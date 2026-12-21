@@ -98,6 +98,9 @@ export const LIRA_LINKS: Record<string, LiraLink> = {
   // reads they reuse and the nav), which the panel adds when the role may open them.
   "lira.brief": { href: "/app", label: "Home" },
   "lira.approvals_waiting": { href: "/app", label: "Home" },
+  // Slice 11.9: the guide. The checklists are on Home; each step's own screen is in the result.
+  "setup.progress": { href: "/app", label: "Home" },
+  "help.search": { href: "/app/help", label: "Help" },
   "billing.cash_pipeline": { href: "/app/collections", label: "Collections" },
   "billing.readiness": { href: "/app/settings/billing", label: "Billing settings" },
   "invoices.readiness": { href: "/app/unbilled", label: "Unbilled work" },

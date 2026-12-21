@@ -137,9 +137,17 @@ describe("every Lira tool and card names its area", () => {
     }
   });
 
-  it("keeps area-free reads to Home's composite reads, whose sections check their own", () => {
-    expect([...AREA_FREE_LIRA_READS].sort()).toEqual(["lira.approvals_waiting", "lira.brief"]);
-    for (const name of AREA_FREE_LIRA_READS) expect(LIRA_LINKS[name]?.href).toBe("/app");
+  it("keeps area-free reads to Home's composite reads and the guide's two, whose sections check their own", () => {
+    expect([...AREA_FREE_LIRA_READS].sort()).toEqual([
+      "help.search",
+      "lira.approvals_waiting",
+      "lira.brief",
+      "setup.progress",
+    ]);
+    // Home's reads open Home; the guide's help search opens Help (slice 11.9).
+    for (const name of AREA_FREE_LIRA_READS) {
+      expect(LIRA_LINKS[name]?.href).toBe(name === "help.search" ? "/app/help" : "/app");
+    }
   });
 
   it("tags every card by its spec's area (no card is area-free)", () => {

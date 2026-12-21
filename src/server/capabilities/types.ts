@@ -1,6 +1,7 @@
 import type { z } from "zod";
 
 import { accessFromRole, canSeeArea, type Access } from "@/lib/access";
+import type { AppMode } from "@/lib/app-mode";
 import { canReadPay } from "@/lib/pay-access";
 import type { LiraPick } from "@/lib/lira";
 import type { BusinessType, Modules } from "@/lib/modules";
@@ -80,6 +81,12 @@ export interface ReadViewer {
   access?: Access;
   modules: Modules;
   businessType: BusinessType;
+  /**
+   * Simple or Full (slice 11.8), for the reads that offer screens (slice 11.9's `setup.progress`
+   * and `help.search`); a read that finds it missing reads it from the company, and a company it
+   * can't read counts as Full (nothing hidden).
+   */
+  appMode?: AppMode;
 }
 
 /** The viewer's packs and areas: the session's access, or what the built-in `role` gives. */
