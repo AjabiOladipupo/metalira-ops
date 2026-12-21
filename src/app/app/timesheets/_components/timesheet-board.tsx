@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useActionState, useMemo, useRef, useState, useTransition } from "react";
 
+import { CorrectionExplainer } from "@/components/correction-explainer";
 import { EmptyState } from "@/components/empty-state";
 import { FormAlert } from "@/components/form";
 import { Illustration } from "@/components/illustration";
@@ -16,6 +17,7 @@ import {
 import { Status, type StatusTone } from "@/components/status";
 import { periodQuery } from "@/lib/timesheet-day-filters";
 import { Button } from "@/components/ui/button";
+import { adjustDayExplainer, reopenDayExplainer } from "@/lib/corrections/timesheets";
 import { formatDate } from "@/lib/dates";
 import { formatHoursTotal, formatShortDay, timeIn } from "@/lib/roster";
 import {
@@ -493,7 +495,21 @@ function Detail({
               This shift hasn&apos;t finished. Approve it once it ends.
             </p>
           ) : null}
-          {panel === "adjust" ? <AdjustForm day={day} zone={zone} /> : null}
+          {panel === "adjust" ? (
+            <>
+              <CorrectionExplainer
+                {...adjustDayExplainer({
+                  workerName: day.workerName,
+                  dateLabel: formatShortDay(day.workDate),
+                  workedMinutes: day.workedMinutes,
+                  otMinutes: day.otMinutes,
+                  clockIn: day.inPunch ? timeIn(day.inPunch.recordedAt, zone) : null,
+                  clockOut: day.outPunch ? timeIn(day.outPunch.recordedAt, zone) : null,
+                })}
+              />
+              <AdjustForm day={day} zone={zone} />
+            </>
+          ) : null}
           {panel === "reject" ? (
             <ReasonForm
               action={rejectTimesheetLineAction}
@@ -530,6 +546,18 @@ function Detail({
           >
             Reopen
           </Button>
+          {panel === "reopen" ? (
+            <CorrectionExplainer
+              {...reopenDayExplainer({
+                workerName: day.workerName,
+                dateLabel: formatShortDay(day.workDate),
+                status: day.status === "rejected" ? "rejected" : "approved",
+                workedMinutes: day.workedMinutes,
+                otMinutes: day.otMinutes,
+                hasWorkUnit: day.workUnitId !== null,
+              })}
+            />
+          ) : null}
           {panel === "reopen" ? (
             <ReasonForm
               action={reopenTimesheetLineAction}

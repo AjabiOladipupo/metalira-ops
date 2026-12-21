@@ -1,7 +1,9 @@
+import { CorrectionExplainer } from "@/components/correction-explainer";
 import { hasAnyPack, type Access } from "@/lib/access";
 import { lineLeft } from "@/lib/billing/credit-notes";
+import { creditNoteExplainer } from "@/lib/corrections/invoices";
 import { formatDate } from "@/lib/dates";
-import { formatNaira } from "@/lib/money";
+import { formatNaira, sumKobo } from "@/lib/money";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   listCreditNotes,
@@ -94,12 +96,33 @@ export async function CreditNotesSection({
       {canCredit && creditable && open.length > 0 ? (
         <details className="rounded-xl border border-line p-4" data-testid="credit-invoice">
           <summary className="cursor-pointer text-sm font-semibold">Credit this invoice</summary>
-          <p className="mt-2 mb-3 text-[13px] text-fg-muted">
-            A credit note reverses lines in full or in part, with their VAT and expected WHT. If the
-            client already paid, the part beyond what it still owes goes to its credit, and WHT it
-            deducted is kept. Ticking &quot;Bill its work again&quot; puts the line&apos;s Work
-            Units back in the unbilled queue.
-          </p>
+          <CorrectionExplainer
+            className="mt-3 mb-4"
+            {...creditNoteExplainer({
+              number: creditable.number,
+              clientName: creditable.clientName,
+              balance: creditable.balance
+                ? {
+                    totalKobo: creditable.balance.totalKobo,
+                    paidKobo: creditable.balance.paidKobo,
+                    creditedKobo: creditable.balance.creditedKobo,
+                    outstandingKobo: creditable.balance.outstandingKobo,
+                  }
+                : null,
+              openLineCount: open.length,
+              leftKobo:
+                creditable.invoice.depositAvailableKobo !== undefined
+                  ? null
+                  : sumKobo(open.map((l) => lineLeft(l))),
+              canBillAgain: open.some(
+                (l) =>
+                  l.kind !== "manual" &&
+                  l.kind !== "cost" &&
+                  l.kind !== "milestone" &&
+                  (creditable.standingSources.get(l.id) ?? 0) > 0,
+              ),
+            })}
+          />
           <CreditInvoiceForm
             invoiceId={invoiceId}
             canSend={hasContact}

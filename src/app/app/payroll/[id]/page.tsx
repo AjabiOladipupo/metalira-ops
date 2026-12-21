@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { CorrectionExplainer } from "@/components/correction-explainer";
 import { Illustration } from "@/components/illustration";
 import { PageHeader } from "@/components/page-header";
 import { Status } from "@/components/status";
@@ -21,6 +22,12 @@ import {
   type AnomalyFilters,
 } from "@/lib/payroll/anomaly-filters";
 import { TAX_ADVISER_LINE } from "@/lib/payroll/rule-set";
+import {
+  approveReversalExplainer,
+  correctPayslipExplainer,
+  returnRunExplainer,
+  reverseRunExplainer,
+} from "@/lib/corrections/payroll";
 import { negatedTotals } from "@/lib/payroll/reversal";
 import {
   OFF_CYCLE_REASONS,
@@ -201,9 +208,8 @@ function PeriodStep({ d, canPrepare, canDecide }: StepProps) {
       {run.status === "review" && canDecide && run.kind !== "reversal" ? (
         <div className="flex flex-col gap-2 rounded-xl border border-line p-5">
           <h3 className="m-0 type-h3">Return to HR</h3>
-          <p className="m-0 text-sm text-fg-muted">
-            Sends the run back as a draft with your reason. To approve it, open the Submit step.
-          </p>
+          <CorrectionExplainer {...returnExplainerFor(d)} />
+          <p className="m-0 text-sm text-fg-muted">To approve it instead, open the Submit step.</p>
           <ReturnRunForm runId={run.id} />
         </div>
       ) : null}
@@ -479,10 +485,18 @@ function EarningsStep({
       {draft && canPrepare && d.correctable.length > 0 ? (
         <div className="flex flex-col gap-3 rounded-xl border border-line p-5">
           <h3 className="m-0 type-h3">Correct a released payslip</h3>
-          <p className="m-0 text-sm text-fg-muted">
-            A released payslip never changes: the money has gone. Add the difference here, naming
-            the payslip it corrects.
-          </p>
+          <CorrectionExplainer
+            {...correctPayslipExplainer({
+              count: d.correctable.length,
+              newest: d.correctable[0]
+                ? {
+                    workerName: d.correctable[0].workerName,
+                    month: runMonth(d.correctable[0].periodEnd),
+                    netKobo: d.correctable[0].netKobo,
+                  }
+                : null,
+            })}
+          />
           <AddCorrectionForm
             runId={d.run.id}
             payslips={d.correctable.map((p) => ({
@@ -902,12 +916,17 @@ function ReversePanel({ d }: { d: RunDetail }) {
       <h3 id="reverse" className="m-0 type-h3">
         Reverse this run
       </h3>
+      <CorrectionExplainer
+        {...reverseRunExplainer({
+          month: runMonth(run.periodEnd),
+          period: formatLeaveRange(run.periodStart, run.periodEnd),
+          netKobo: run.totals.netKobo,
+          workerCount: run.totals.workerCount,
+          fileDownloaded: d.activeFileDownloaded,
+        })}
+      />
       <p className="m-0 text-sm text-fg-muted">
-        Before release only: the bank file hasn&apos;t paid anyone yet. A reversal copies every
-        payslip as a negative and waits for a second person in Finance. Once approved the run is
-        Reversed, its bank file and statutory remittances are voided, its adjustments are carried
-        into the period&apos;s next run, and {formatLeaveRange(run.periodStart, run.periodEnd)}{" "}
-        opens again so its days can be paid in a new run.
+        Before release only. A released run is corrected in a later run.
       </p>
       <ReverseRunForm runId={run.id} downloaded={d.activeFileDownloaded} />
     </section>
@@ -968,13 +987,17 @@ function ReversalStep({ d, canDecide }: { d: RunDetail; canDecide: boolean }) {
           <h3 id="approve-reversal" className="m-0 type-h3">
             Approve or decline
           </h3>
-          <p className="m-0 text-sm text-fg-muted">
-            Approving reverses {month} in one step: its bank file and statutory remittances are
-            voided, its timesheet days and leave become payable again, its adjustments (one-offs,
-            instalments and corrections) are carried into the period&apos;s next run, and the period
-            reopens for a new run. A remittance already paid stays on record for a refund or an
-            offset.
-          </p>
+          <CorrectionExplainer
+            {...approveReversalExplainer({
+              month,
+              requester,
+              reason: asked?.reason ?? null,
+              netKobo: run.totals.netKobo,
+              workerCount: run.totals.workerCount,
+              fileDownloaded: d.activeFileDownloaded,
+              ownPay: d.ownPay,
+            })}
+          />
           <ApproveReversalForm
             runId={run.id}
             downloaded={d.activeFileDownloaded}
@@ -1077,6 +1100,18 @@ function ReversalBanner({ d }: { d: RunDetail }) {
   return null;
 }
 
+/** Slice 11.13: the three lines above "Return to HR", from the run's own totals. */
+function returnExplainerFor(d: RunDetail) {
+  const { run } = d;
+  return returnRunExplainer({
+    month: runMonth(run.periodEnd),
+    netKobo: run.totals.netKobo,
+    workerCount: run.totals.workerCount,
+    preparer: d.names.get(run.preparedBy) ?? "the preparer",
+    submittedOn: run.submittedAt ? formatDateTime(run.submittedAt) : null,
+  });
+}
+
 /** What the approver checks: every acknowledged anomaly, then Approve or Return. */
 function ApprovalPanel({ d }: { d: RunDetail }) {
   const acked = d.anomalies.filter((a) => a.acknowledgedAt !== null);
@@ -1122,7 +1157,8 @@ function ApprovalPanel({ d }: { d: RunDetail }) {
       <ApproveRunForm runId={d.run.id} ownPay={d.ownPay} />
       <details className="rounded-lg border border-line px-3 py-2.5">
         <summary className="cursor-pointer text-sm font-medium">Return to HR instead</summary>
-        <div className="pt-3">
+        <div className="flex flex-col gap-3 pt-3">
+          <CorrectionExplainer {...returnExplainerFor(d)} />
           <ReturnRunForm runId={d.run.id} />
         </div>
       </details>

@@ -195,6 +195,17 @@ test("Finance reverses an approved run before release; a second person approves;
   await page.goto(`/app/payroll/${runId}?step=submit`);
   const panel = page.getByTestId("reverse-panel");
   await expect(panel).toBeVisible();
+  // Slice 11.13: three plain lines before the form, with the run's own amounts.
+  const explainer = panel.getByTestId("correction-explainer");
+  await expect(explainer.getByTestId("correction-happened")).toContainText(
+    "The October 2026 payroll is approved but not released: ₦104,740.00 net to",
+  );
+  await expect(explainer.getByTestId("correction-changes")).toContainText("net -₦104,740.00");
+  await expect(explainer.getByTestId("correction-changes")).toContainText("Reversed");
+  await expect(explainer.getByTestId("correction-next")).toContainText("Ask for the reversal");
+  await expect(explainer.getByTestId("correction-notes")).toContainText(
+    "a different person must approve it",
+  );
   const ask = page.getByRole("form", { name: "Reverse this run" });
   await ask.getByLabel("Reason").fill("Overtime at Apapa was approved twice");
   await ask.getByRole("button", { name: "Preview the reversal" }).click();
@@ -234,6 +245,15 @@ test("Finance reverses an approved run before release; a second person approves;
   );
   await ownerPage.goto(`${reversalPath}?step=submit`);
   const approval = ownerPage.getByRole("form", { name: "Approve the reversal" });
+  const approvalExplainer = ownerPage
+    .getByTestId("reversal-approval")
+    .getByTestId("correction-explainer");
+  await expect(approvalExplainer.getByTestId("correction-happened")).toContainText(
+    'asked to reverse the October 2026 payroll: "Overtime at Apapa was approved twice". The reversal is waiting for a decision: net -₦104,740.00',
+  );
+  await expect(approvalExplainer.getByTestId("correction-changes")).toContainText(
+    "Declining changes nothing",
+  );
   await approval.getByRole("button", { name: "Check and approve" }).click();
   await expect(approval.getByTestId("run-preview")).toContainText(
     "Approves the reversal of October 2026",
