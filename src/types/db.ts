@@ -7340,6 +7340,9 @@ isOneToOne: false
               "action": string,"actor_email": string,"actor_user_id": string,"after": Json,"before": Json,"created_at": string,"id": number,"reason": string,"subject_organisation_id": string,"target": string,"target_user_id": string
             }[]
                            },
+"platform_admin_activation":
+{ Args: { "p_company_id"?: string,"p_months"?: number }; Returns: Json
+                           },
 "platform_admin_add":
 { Args: { "p_email": string,"p_role": string }; Returns: Json
                            },
