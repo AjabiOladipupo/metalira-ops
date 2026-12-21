@@ -158,7 +158,7 @@ test("a company with only its own branches switches billing and projects off and
   // Home and the menu say nothing about clients or billing, wide and on a phone.
   await page.goto("/app");
   await expect(page.getByRole("heading", { level: 1 }).filter({ visible: true })).toBeVisible(NAV);
-  await expect(mainMenu(page)).toContainText("Roster", NAV);
+  await expect(mainMenu(page)).toContainText("Rota and attendance", NAV);
   await expect(mainMenu(page)).not.toContainText(BILLING_WORDS);
   await expect(mainMenu(page)).not.toContainText("Projects");
   await expect(page.getByRole("main")).not.toContainText(BILLING_WORDS);
@@ -170,7 +170,7 @@ test("a company with only its own branches switches billing and projects off and
   await expectNoHorizontalScroll(page);
   await expect(async () => {
     await page.getByRole("button", { name: "Open menu" }).click({ timeout: 3_000 });
-    await expect(mainMenu(page)).toContainText("Roster", { timeout: 3_000 });
+    await expect(mainMenu(page)).toContainText("Rota and attendance", { timeout: 3_000 });
   }).toPass({ timeout: 30_000 });
   await expect(mainMenu(page)).not.toContainText(BILLING_WORDS);
   await page.setViewportSize({ width: 1440, height: 1000 });
