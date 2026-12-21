@@ -48,6 +48,26 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "Approve timesheets"
   },
   {
+    "screen": "/app/people/details",
+    "slug": "ask-for-details",
+    "title": "Ask your people for their details"
+  },
+  {
+    "screen": "/app/people/details/[id]",
+    "slug": "ask-for-details",
+    "title": "Ask your people for their details"
+  },
+  {
+    "screen": "/app/people/new",
+    "slug": "ask-for-details",
+    "title": "Ask your people for their details"
+  },
+  {
+    "screen": "/app/people/[id]",
+    "slug": "ask-for-details",
+    "title": "Ask your people for their details"
+  },
+  {
     "screen": "/app/people/approvals",
     "slug": "bank-detail-changes",
     "title": "Bank-detail changes and why two people are needed"
