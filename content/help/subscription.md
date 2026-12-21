@@ -7,7 +7,7 @@ order: 2
 roles: owner, super_admin, finance
 industries: all
 screens: /app/settings/subscription
-updated: 2026-12-21
+updated: 2026-12-23
 ---
 Open [Settings > Subscription](/app/settings/subscription). Owners, super admins and Finance users can open it.
 
@@ -35,4 +35,4 @@ If your company uses up its Lira questions for the month, you can **Buy Lira que
 
 ## Leaving
 
-To close the account instead, see [Download your data or close the account](/app/help/data-export-and-closing).
+To stop paying at the end of what you have paid for, see [Cancel your plan](/app/help/cancel-your-plan). To close the account instead, see [Download your data or close the account](/app/help/data-export-and-closing).

@@ -579,14 +579,14 @@ isOneToOne: false
                   ]
                 },"company_subscriptions": {
                   Row: {
-                    "annual_end": string | null,"annual_start": string | null,"billing_anchor": string | null,"chosen_at": string | null,"chosen_by": string | null,"chosen_committed_workers": number | null,"chosen_cycle": string | null,"chosen_plan_code": string | null,"committed_workers": number | null,"created_at": string,"cycle": string,"discount_bps": number,"discount_reason": string | null,"id": string,"organisation_id": string,"period_end": string | null,"period_start": string | null,"plan_code": string,"status": string,"status_since": string,"trial_ends_on": string,"trial_extended_at": string | null,"trial_extended_by": string | null,"trial_started_on": string,"updated_at": string
+                    "annual_end": string | null,"annual_start": string | null,"billing_anchor": string | null,"cancel_applied_at": string | null,"cancel_changes": number,"cancel_changes_on": string | null,"cancel_effective_on": string | null,"cancel_requested_at": string | null,"cancel_requested_by": string | null,"chosen_at": string | null,"chosen_by": string | null,"chosen_committed_workers": number | null,"chosen_cycle": string | null,"chosen_plan_code": string | null,"committed_workers": number | null,"created_at": string,"cycle": string,"discount_bps": number,"discount_reason": string | null,"id": string,"organisation_id": string,"period_end": string | null,"period_start": string | null,"plan_code": string,"status": string,"status_since": string,"trial_ends_on": string,"trial_extended_at": string | null,"trial_extended_by": string | null,"trial_started_on": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "annual_end"?: string | null,"annual_start"?: string | null,"billing_anchor"?: string | null,"chosen_at"?: string | null,"chosen_by"?: string | null,"chosen_committed_workers"?: number | null,"chosen_cycle"?: string | null,"chosen_plan_code"?: string | null,"committed_workers"?: number | null,"created_at"?: string,"cycle"?: string,"discount_bps"?: number,"discount_reason"?: string | null,"id"?: string,"organisation_id": string,"period_end"?: string | null,"period_start"?: string | null,"plan_code"?: string,"status"?: string,"status_since"?: string,"trial_ends_on": string,"trial_extended_at"?: string | null,"trial_extended_by"?: string | null,"trial_started_on": string,"updated_at"?: string
+                    "annual_end"?: string | null,"annual_start"?: string | null,"billing_anchor"?: string | null,"cancel_applied_at"?: string | null,"cancel_changes"?: number,"cancel_changes_on"?: string | null,"cancel_effective_on"?: string | null,"cancel_requested_at"?: string | null,"cancel_requested_by"?: string | null,"chosen_at"?: string | null,"chosen_by"?: string | null,"chosen_committed_workers"?: number | null,"chosen_cycle"?: string | null,"chosen_plan_code"?: string | null,"committed_workers"?: number | null,"created_at"?: string,"cycle"?: string,"discount_bps"?: number,"discount_reason"?: string | null,"id"?: string,"organisation_id": string,"period_end"?: string | null,"period_start"?: string | null,"plan_code"?: string,"status"?: string,"status_since"?: string,"trial_ends_on": string,"trial_extended_at"?: string | null,"trial_extended_by"?: string | null,"trial_started_on": string,"updated_at"?: string
                   }
                   Update: {
-                    "annual_end"?: string | null,"annual_start"?: string | null,"billing_anchor"?: string | null,"chosen_at"?: string | null,"chosen_by"?: string | null,"chosen_committed_workers"?: number | null,"chosen_cycle"?: string | null,"chosen_plan_code"?: string | null,"committed_workers"?: number | null,"created_at"?: string,"cycle"?: string,"discount_bps"?: number,"discount_reason"?: string | null,"id"?: string,"organisation_id"?: string,"period_end"?: string | null,"period_start"?: string | null,"plan_code"?: string,"status"?: string,"status_since"?: string,"trial_ends_on"?: string,"trial_extended_at"?: string | null,"trial_extended_by"?: string | null,"trial_started_on"?: string,"updated_at"?: string
+                    "annual_end"?: string | null,"annual_start"?: string | null,"billing_anchor"?: string | null,"cancel_applied_at"?: string | null,"cancel_changes"?: number,"cancel_changes_on"?: string | null,"cancel_effective_on"?: string | null,"cancel_requested_at"?: string | null,"cancel_requested_by"?: string | null,"chosen_at"?: string | null,"chosen_by"?: string | null,"chosen_committed_workers"?: number | null,"chosen_cycle"?: string | null,"chosen_plan_code"?: string | null,"committed_workers"?: number | null,"created_at"?: string,"cycle"?: string,"discount_bps"?: number,"discount_reason"?: string | null,"id"?: string,"organisation_id"?: string,"period_end"?: string | null,"period_start"?: string | null,"plan_code"?: string,"status"?: string,"status_since"?: string,"trial_ends_on"?: string,"trial_extended_at"?: string | null,"trial_extended_by"?: string | null,"trial_started_on"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -6160,6 +6160,9 @@ isOneToOne: false
 "apply_project_template":
 { Args: { "p_organisation_id": string,"p_plan": Json,"p_project_id": string }; Returns: Json
                            },
+"apply_subscription_cancel":
+{ Args: { "p_expected_start": string,"p_organisation_id": string,"p_today": string }; Returns: boolean
+                           },
 "approve_clean_timesheet_lines":
 { Args: { "p_dry_run"?: boolean,"p_line_ids": (string)[],"p_organisation_id": string,"p_strict"?: boolean }; Returns: Json
                            },
@@ -6331,6 +6334,9 @@ isOneToOne: false
 "cancel_solo_bank_change_by_token":
 { Args: { "p_token_hash": string,"p_token_id": string }; Returns: string
                            },
+"cancel_subscription":
+{ Args: { "p_organisation_id": string }; Returns: string
+                           },
 "carry_payroll_instalment":
 { Args: { "p_organisation_id": string,"p_run_id": string,"p_series_id": string }; Returns: string
                            },
@@ -6361,6 +6367,12 @@ isOneToOne: false
               "annual_end": string | null,
 "annual_start": string | null,
 "billing_anchor": string | null,
+"cancel_applied_at": string | null,
+"cancel_changes": number,
+"cancel_changes_on": string | null,
+"cancel_effective_on": string | null,
+"cancel_requested_at": string | null,
+"cancel_requested_by": string | null,
 "chosen_at": string | null,
 "chosen_by": string | null,
 "chosen_committed_workers": number | null,
@@ -7090,7 +7102,7 @@ isOneToOne: false
                            },
 "my_subscription_status":
 { Args: { "p_organisation_id": string }; Returns: {
-              "plan_code": string,"status": string,"status_since": string,"trial_ends_on": string
+              "plan_cancelled": boolean,"plan_code": string,"status": string,"status_since": string,"trial_ends_on": string
             }[]
                            },
 "my_timesheet_days":
@@ -8249,6 +8261,9 @@ isOneToOne: false
                            },
 "unbilled_inputs":
 { Args: { "p_client_ids"?: (string)[],"p_organisation_id": string,"p_up_to": string }; Returns: Json
+                           },
+"undo_cancel_subscription":
+{ Args: { "p_organisation_id": string }; Returns: string
                            },
 "unlink_manager_clock_link":
 { Args: { "p_organisation_id": string,"p_worker_id": string }; Returns: undefined

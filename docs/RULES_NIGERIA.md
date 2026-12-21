@@ -388,6 +388,14 @@ Answers the owner received from the company's accountant on 1 Dec 2026 to the Ph
      registered) and on a free trial (built: nothing invoiced for the trial).
   4. **Metalira's own records:** how long Metalira keeps its own copy of the invoices and payments
      (`private.metalira_sales_ledger`, kept when a company's data is deleted under slice 9.2).
+  5. **Cancelling the plan (slice 11.16, owner decision 6, 21 Dec 2026; confirm with the accountant).** As built: "Cancel my plan"
+     stops renewal at the end of the paid period (the trial's end during a trial, the year's end on annual billing), with
+     **no refund, credit note or proration for a part period**, and no invoice is raised for the next period. Questions:
+     (a) is "no refund for a part period" acceptable for a monthly or annual subscription, including an annual plan paid in
+     advance; (b) the active-worker charge of the last month on a monthly plan is billed in arrears on the next invoice,
+     which is never raised after a cancel. As built (money review H1, Claude default under the owner's delegation): a final
+     invoice for that month's active workers is raised when the plan ends, due at once; confirm it is right to charge it
+     (and that no refund of the part period is given).
 
 ### VAT report (L2.12, accountant pack)
 - `vat-by-month.csv` in the accountant pack shows, per calendar month and for the year:

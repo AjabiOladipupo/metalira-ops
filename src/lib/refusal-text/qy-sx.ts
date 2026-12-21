@@ -1,6 +1,6 @@
 import type { RefusalEntries } from "./types";
 
-/** MLQY to MLSX: staff queries, rebill, rate cards, payroll discard, reminders, rosters, receipts, rotations, reversals, scope, staff IDs, stock, onboarding, remittances, sites, subscription, set-off. */
+/** MLQY to MLSY: staff queries, rebill, rate cards, payroll discard, reminders, rosters, receipts, rotations, reversals, scope, staff IDs, stock, onboarding, remittances, sites, subscription, set-off, cancelling the plan. */
 export const QY_SX: RefusalEntries = {
   MLQY0: [
     "A query is never deleted or edited, and a closed query takes no changes.",
@@ -595,5 +595,31 @@ export const QY_SX: RefusalEntries = {
     "The agreement scan isn't right or there have been too many today.",
     "",
     "Upload a PDF, PNG or JPEG, or try again tomorrow.",
+  ],
+  MLSY1: [
+    "There is no running plan to cancel.",
+    "",
+    "If the account is read-only, choose a plan to start again. To close the account instead, use Settings, Data and export.",
+  ],
+  MLSY2: [
+    "The plan is already cancelled.",
+    "",
+    "It runs to the date shown. To keep it, undo the cancel on Settings, Subscription.",
+  ],
+  MLSY3: [
+    "There is no cancel to undo: the plan was not cancelled, or it has already ended.",
+    "",
+    "To start again, choose a plan on Settings, Subscription.",
+  ],
+  MLSY4: [
+    "The plan is cancelled, so it can't be changed or started again yet.",
+    "An owner can undo the cancel on Settings, Subscription.",
+    "Undo the cancel first, then choose the plan.",
+  ],
+  MLSY5: ["The plan was cancelled and undone too many times today.", "", "Try again tomorrow."],
+  MLSY6: [
+    "The paid period (or the trial) ends today, so there is nothing to cancel yet. The plan renews this morning (07:30, Lagos time); cancelling after that means the new period runs its full month first, with no refund for it.",
+    "",
+    "Try again once the renewal has run.",
   ],
 };

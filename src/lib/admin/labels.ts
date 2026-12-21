@@ -56,7 +56,7 @@ export const CLIENT_INVOICE_LABELS: Record<string, string> = {
 
 export const SUBSCRIPTION_INVOICE_KIND_LABELS: Record<string, string> = {
   subscription: "Subscription",
-  extra_workers: "Workers above commitment",
+  extra_workers: "Workers (above commitment, or last month)",
   lira_pack: "Lira pack",
 };
 
