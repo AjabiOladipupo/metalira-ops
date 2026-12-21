@@ -114,3 +114,36 @@ export function refusalCodeOf(error: unknown): string | null {
   }
   return null;
 }
+
+/**
+ * A per-area map's words, read from the central map: `codes` names the refusals the area handles
+ * and `overrides` keeps a sentence that is more exact than the shared one for a code several
+ * areas raise (MLPT patrol rounds and project tasks, for example). A code that is neither known
+ * nor overridden is a mistake in the area's list, so it throws when the module loads.
+ */
+export function refusalTexts(
+  codes: readonly string[],
+  overrides: Readonly<Record<string, string>> = {},
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const code of codes) {
+    const text = overrides[code] ?? refusalText(code);
+    if (!text) throw new Error(`Refusal ${code} has no plain words in src/lib/refusals.ts.`);
+    out[code] = text;
+  }
+  return out;
+}
+
+/** The same for maps that also name the form field a refusal belongs under. */
+export function fieldedRefusals(
+  fields: Readonly<Record<string, string | null>>,
+  overrides: Readonly<Record<string, string>> = {},
+): Record<string, { message: string; field?: string }> {
+  const out: Record<string, { message: string; field?: string }> = {};
+  for (const [code, field] of Object.entries(fields)) {
+    const message = overrides[code] ?? refusalText(code);
+    if (!message) throw new Error(`Refusal ${code} has no plain words in src/lib/refusals.ts.`);
+    out[code] = field ? { message, field } : { message };
+  }
+  return out;
+}

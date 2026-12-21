@@ -12,6 +12,7 @@ import {
   type ProjectTools,
 } from "@/lib/projects";
 import { MILESTONE_SERVICE_TYPES } from "@/lib/project-milestones";
+import { refusalText } from "@/lib/refusals";
 import { MutationError, type MutationSpec } from "@/server/identity/mutate";
 import { fromReviewDbError, naira } from "@/server/projects/reviews";
 import { fromTaskDbError } from "@/server/projects/tasks";
@@ -81,6 +82,9 @@ export const setProjectToolsSpec: MutationSpec<
       }
       if (error.code === "MLAR1") throw new MutationError("forbidden", error.message);
       if (error.code === "22023") throw new MutationError("invalid", error.message);
+      // Slice 11.0: any other refusal of ours says why in the central map (src/lib/refusals.ts).
+      const plain = refusalText(error.code);
+      if (plain) throw new MutationError("invalid", plain);
       throw new Error(`Could not save the project tools (${error.code})`);
     }
     const row = (saved ?? {}) as { changed?: boolean };
@@ -141,6 +145,9 @@ export const markStageDoneSpec: MutationSpec<
       if (error.code === "23505") {
         throw new MutationError("invalid", "That was already saved. Refresh the page.");
       }
+      // Slice 11.0: any other refusal of ours says why in the central map (src/lib/refusals.ts).
+      const plain = refusalText(error.code);
+      if (plain) throw new MutationError("invalid", plain);
       throw new Error(`Could not mark the stage done (${error.code})`);
     }
     const row = (saved ?? {}) as { review_id?: string; billed?: boolean };

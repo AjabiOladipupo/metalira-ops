@@ -448,7 +448,7 @@ export const QY_SX: RefusalEntries = {
     "Nothing is recorded against it.",
   ],
   MLST1: [
-    "An outline is one line around the site, with no holes, and it crosses itself.",
+    "The outline crosses itself or has a hole. It must be one line around the site.",
     "",
     "Draw it again around the site.",
   ],

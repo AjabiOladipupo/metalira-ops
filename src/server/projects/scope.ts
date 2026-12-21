@@ -14,6 +14,7 @@ import {
   type ScopeStatement,
 } from "@/lib/project-scope";
 import { PROJECT_RUNNERS } from "@/lib/projects";
+import { refusalText } from "@/lib/refusals";
 import { MutationError, type MutationSpec } from "@/server/identity/mutate";
 import { simpleRefusal } from "@/server/projects/simple-refusal";
 import type { Database } from "@/types/db";
@@ -95,6 +96,9 @@ export function fromScopeDbError(error: { code: string; message: string }): neve
   if (error.code === "23505") {
     throw new MutationError("invalid", "That was already saved. Refresh the page.");
   }
+  // Slice 11.0: any other refusal of ours says why in the central map (src/lib/refusals.ts).
+  const plain = refusalText(error.code);
+  if (plain) throw new MutationError("invalid", plain);
   throw new Error(`Project scope write failed (${error.code})`);
 }
 

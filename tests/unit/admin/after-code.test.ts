@@ -87,7 +87,7 @@ describe("after the code step", () => {
     h.acceptError = { code: "MLPAF" };
     const result = await verify();
     expect(h.calls).toContain("platform_admin_invite_accept");
-    expect(result?.formError).toBe("That invite can no longer be used.");
+    expect(result?.formError).toMatch(/^That invite can no longer be used\. /);
     expect(h.deleted).toHaveLength(1);
   });
 });
