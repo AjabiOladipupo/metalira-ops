@@ -411,6 +411,36 @@ export const QY_SX: RefusalEntries = {
     "An owner or a super admin other than you.",
     "Ask one of them.",
   ],
+  MLSQ0: [
+    "The first-day questions and the setup checklist are used on screen, not through Lira.",
+    "",
+    "Open Home or the setup screen yourself.",
+  ],
+  MLSQ1: [
+    "Only an owner, a super admin or an admin can answer the setup questions or hide the checklist.",
+    "An owner, a super admin or an admin.",
+    "Ask one of them.",
+  ],
+  MLSQ2: [
+    "That isn't one of the industries.",
+    "",
+    "Choose Security, Cleaning, Facility management or Other.",
+  ],
+  MLSQ3: ["That isn't one of the staff sizes.", "", "Choose how many staff you have."],
+  MLSQ4: ["One of the yes or no questions is not answered.", "", "Answer both, then continue."],
+  MLSQ5: [
+    "The setup questions are answered once, on the first day.",
+    "",
+    "Change the parts of the app you use in Settings, Company, Modules.",
+  ],
+  MLSQ6: [
+    "Setup answers are kept as given.",
+    "",
+    "Change the parts of the app in Settings, Company, Modules instead.",
+  ],
+  MLSQ7: ["A hidden checklist stays hidden.", "", "Find each step in the menu or in Help."],
+  MLSQ8: ["The company name is missing.", "", "Enter your company name."],
+  MLSQ9: ["The head office state is missing.", "", "Choose the state your head office is in."],
   MLSR1: [
     "A payment is already recorded for this remittance.",
     "",

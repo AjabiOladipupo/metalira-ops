@@ -557,6 +557,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"company_setup_answers": {
+                  Row: {
+                    "created_at": string,"created_by": string,"id": string,"industry": string,"organisation_id": string,"runs_payroll": boolean,"sends_invoices": boolean,"staff_band": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by": string,"id"?: string,"industry": string,"organisation_id": string,"runs_payroll": boolean,"sends_invoices": boolean,"staff_band": string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string,"id"?: string,"industry"?: string,"organisation_id"?: string,"runs_payroll"?: boolean,"sends_invoices"?: boolean,"staff_band"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "company_setup_answers_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"company_subscriptions": {
                   Row: {
                     "annual_end": string | null,"annual_start": string | null,"billing_anchor": string | null,"cancel_applied_at": string | null,"cancel_changes": number,"cancel_changes_on": string | null,"cancel_effective_on": string | null,"cancel_requested_at": string | null,"cancel_requested_by": string | null,"chosen_at": string | null,"chosen_by": string | null,"chosen_committed_workers": number | null,"chosen_cycle": string | null,"chosen_plan_code": string | null,"committed_workers": number | null,"created_at": string,"cycle": string,"discount_bps": number,"discount_reason": string | null,"id": string,"organisation_id": string,"period_end": string | null,"period_start": string | null,"plan_code": string,"status": string,"status_since": string,"trial_ends_on": string,"trial_extended_at": string | null,"trial_extended_by": string | null,"trial_started_on": string,"updated_at": string
@@ -4331,6 +4351,26 @@ isOneToOne: false
       referencedColumns: ["organisation_id","id"]
     }
                   ]
+                },"setup_checklist_dismissals": {
+                  Row: {
+                    "dismissed_at": string,"id": string,"organisation_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "dismissed_at"?: string,"id"?: string,"organisation_id": string,"user_id": string
+                  }
+                  Update: {
+                    "dismissed_at"?: string,"id"?: string,"organisation_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "setup_checklist_dismissals_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"shift_assignments": {
                   Row: {
                     "assigned_at": string,"assigned_by": string | null,"created_at": string,"ends_at": string,"id": string,"organisation_id": string,"removed_at": string | null,"removed_by": string | null,"removed_reason": string | null,"shift_date": string,"shift_id": string,"site_id": string,"starts_at": string,"status": string,"worker_id": string
@@ -6690,6 +6730,9 @@ isOneToOne: false
 "discard_regular_run":
 { Args: { "p_organisation_id": string,"p_reason": string,"p_run_id": string }; Returns: Json
                            },
+"dismiss_setup_checklist":
+{ Args: { "p_organisation_id": string }; Returns: Json
+                           },
 "dispute_timesheet_line":
 { Args: { "p_line_id": string,"p_reason": string }; Returns: Json
                            },
@@ -7923,6 +7966,9 @@ isOneToOne: false
                            },
 "save_project_task":
 { Args: { "p_assignee_membership_id"?: string,"p_assignee_worker_id"?: string,"p_due_date"?: string,"p_expected_updated_at"?: string,"p_notes"?: string,"p_organisation_id": string,"p_phase_id"?: string,"p_priority"?: string,"p_project_id": string,"p_start_date"?: string,"p_status"?: string,"p_task_id"?: string,"p_title"?: string }; Returns: Json
+                           },
+"save_setup_answers":
+{ Args: { "p_company_name": string,"p_head_office_state": string,"p_industry": string,"p_organisation_id": string,"p_runs_payroll": boolean,"p_sends_invoices": boolean,"p_staff_band": string }; Returns: Json
                            },
 "save_stock_item":
 { Args: { "p_archived"?: boolean,"p_category_id"?: string,"p_clear_category"?: boolean,"p_is_equipment"?: boolean,"p_item_id"?: string,"p_name"?: string,"p_organisation_id": string,"p_reorder_level_milli"?: string,"p_unit"?: string }; Returns: Json

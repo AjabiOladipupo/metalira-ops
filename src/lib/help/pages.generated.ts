@@ -215,7 +215,7 @@ export const HELP_PAGES: readonly HelpPage[] = [
       "/app/settings/company"
     ],
     "updated": "2026-12-21",
-    "body": "Open [Settings > Company](/app/settings/company). Owners, super admins and admins can open it.\n\n## What to fill in first\n\n1. **Business details.** Your registered business name, trading name, CAC RC number, TIN, industry, head office state, address and phone. These print on payslips, invoices and receipts.\n2. **Logo.** Upload it once; it goes on your PDFs.\n3. **Pay cycle starts on** and **Pay day.** Payroll uses these for every run.\n4. **Invoices and payments** (only if you bill clients from Metalira): invoice email, the first invoice number, payment terms and VAT.\n\n## Your company code\n\nThe big code at the top of the page never changes. Workers type it with their staff ID and PIN to sign in on their phone.\n\n## Switch off what you don't use\n\nUnder **Modules** you can switch off parts of the app your business doesn't use. Nothing is deleted, and switching a part back on shows everything again.\n\n## Next\n\n- [Add a client site or an office](/app/help/add-a-site)\n- [Add your people](/app/help/add-people)"
+    "body": "Open [Settings > Company](/app/settings/company). Owners, super admins and admins can open it. Your first-day answers are in [Start here](/app/help/set-up-your-company); everything below can wait until you need it.\n\n## What to fill in first\n\n1. **Business details.** Your registered business name, trading name, CAC RC number, TIN, industry, head office state, address and phone. These print on payslips, invoices and receipts.\n2. **Logo.** Upload it once; it goes on your PDFs.\n3. **Pay cycle starts on** and **Pay day.** Payroll uses these for every run.\n4. **Invoices and payments** (only if you bill clients from Metalira): invoice email, the first invoice number, payment terms and VAT.\n\n## Your company code\n\nThe big code at the top of the page never changes. Workers type it with their staff ID and PIN to sign in on their phone.\n\n## Switch off what you don't use\n\nUnder **Modules** you can switch off parts of the app your business doesn't use. Nothing is deleted, and switching a part back on shows everything again.\n\n## Next\n\n- [Add a client site or an office](/app/help/add-a-site)\n- [Add your people](/app/help/add-people)"
   },
   {
     "slug": "credit-notes",
@@ -546,6 +546,27 @@ export const HELP_PAGES: readonly HelpPage[] = [
     ],
     "updated": "2026-12-21",
     "body": "Shifts come from posts. A client site's posts come from an active contract; an office's posts are added in the office's settings. With no posts yet, see [Clients and contracts](/app/help/clients-and-contracts).\n\n## Fill the week\n\n1. Open [Roster](/app/roster) and pick the site and the week.\n2. Each empty cell says **Not staffed**. Choose it and pick someone: people mapped to the site and free that day are suggested first. You can also **Search all employees**.\n3. Someone on leave shows **On leave** and isn't suggested.\n\nTo start from last week, choose **Copy last week**. Each person goes onto the same post on the same weekday; the page lists anyone who can't be copied. Nothing is published until you publish.\n\n## Publish it\n\n1. Choose **Publish roster**. The next page shows what changes: people on shifts, open shifts, workers added, and shifts taken off or changed.\n2. Check **Who is told**, then publish.\n\nEach worker gets one message in the worker app with their shifts that week, and an email when they have an address. If you change a published week, publish it again: only the people whose shifts changed are told.\n\n## After publishing\n\nWorkers see their shifts in the worker app and clock in on their phone. See [How clock-in works](/app/help/clock-in)."
+  },
+  {
+    "slug": "set-up-your-company",
+    "title": "Start here: set up your company",
+    "summary": "Four answers on your first day switch on the parts you need and give you a short checklist.",
+    "audience": "manager",
+    "group": "First steps",
+    "order": 0,
+    "roles": [
+      "owner",
+      "super_admin",
+      "admin"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/setup/start"
+    ],
+    "updated": "2026-12-22",
+    "body": "The first time you sign in, Metalira asks a few short questions. Nothing else is required that day: no plan, no tax details, no bank account.\n\n## What it asks\n\n1. **Company name and head office state.** The name shows in the app and on your documents. The state is where your head office is.\n2. **What kind of company it is.** Security, cleaning, facility management or other. This picks the starter examples for your company.\n3. **How many staff you have.** From just you up to more than 200.\n4. **Do you send invoices to clients from Metalira?**\n5. **Do you run payroll here?**\n\n## What your answers do\n\n- **Staff.** With any staff, People and Shifts (rosters and clock-in) are switched on. With none, they stay off.\n- **Payroll.** Yes switches Payroll on, which needs People. No leaves it off.\n- **Invoices.** Yes adds clients, a contract and a first invoice to your checklist when you have no staff to roster.\n- **Kind of company.** It is kept for the starter examples and sets your company's industry.\n\nNothing is deleted when you change your mind. Turn any part on or off later in [Settings > Company](/app/settings/company) under **Modules**. The questions are asked once.\n\n## Your checklist\n\nAfter the questions, Home shows a short checklist: your company details (already done), your first site, your people, a published roster and your first clock-in. A company with no staff gets its first client, a contract and an invoice instead.\n\nA step is ticked only when the company really has it, such as a site or a person added. Each step opens the real form. When every step is done the checklist goes by itself. Use **Hide this checklist** to remove it sooner; it stays hidden for you.\n\n## Where the rest of the setup went\n\nThe plan, the registered name, CAC number, tax ID, VAT, invoice numbers, payment terms and the bank account clients pay into are all in [Settings > Company](/app/settings/company). Set them when you need them, for example before you send your first invoice.\n\n## Next\n\n- [Add a client site or an office](/app/help/add-a-site)\n- [Add your people](/app/help/add-people)\n- [Set up your company details](/app/help/company-details)"
   },
   {
     "slug": "simple-or-full",

@@ -1,0 +1,170 @@
+// Slice 11.5: the first-day screen's and the checklist's specs: roles before the database, input
+// checks, what is written and what a refusal says.
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { describe, expect, it, vi } from "vitest";
+
+import type { ManagerRole } from "@/lib/roles";
+import { MutationError, runMutation, type MutationContext } from "@/server/identity/mutate";
+import { dismissSetupChecklistSpec, saveSetupAnswersSpec } from "@/server/setup/answers";
+import type { Database } from "@/types/db";
+
+vi.mock("next/headers", () => ({ cookies: vi.fn(), headers: vi.fn() }));
+
+const ORG = "a0000000-0000-4000-8000-000000000001";
+
+type RpcResult = { data: unknown; error: { code: string; message: string } | null };
+
+/** A Supabase client double: records the rpc call and every table it is asked for. */
+function fakeClient({
+  rpc = {
+    data: { business_type: "workforce", shifts: true, people: true, payroll: true },
+    error: null,
+  },
+}: { rpc?: RpcResult } = {}) {
+  const rpcFn = vi.fn().mockResolvedValue(rpc);
+  const from = vi.fn();
+  const client = { rpc: rpcFn, from };
+  return { client: client as unknown as SupabaseClient<Database>, rpc: rpcFn, from };
+}
+
+function ctx(role: ManagerRole, client: SupabaseClient<Database>): MutationContext {
+  return { supabase: client, userId: "user-1", organisationId: ORG, role };
+}
+
+const ANSWERS = {
+  companyName: "Adebayo Facility Services",
+  headOfficeState: "Lagos",
+  industry: "security",
+  staffBand: "11_50",
+  sendsInvoices: "yes",
+  runsPayroll: "no",
+};
+
+describe("the first-day answers", () => {
+  it.each(["hr", "finance", "ops_manager", "line_manager"] as ManagerRole[])(
+    "%s is refused before anything is read or written",
+    async (role) => {
+      const fake = fakeClient();
+      const error = await runMutation(ctx(role, fake.client), saveSetupAnswersSpec, ANSWERS).catch(
+        (e: unknown) => e,
+      );
+      expect(error).toBeInstanceOf(MutationError);
+      expect(error).toMatchObject({ code: "forbidden" });
+      expect(fake.from).not.toHaveBeenCalled();
+      expect(fake.rpc).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["owner", "super_admin", "admin"] as ManagerRole[])(
+    "%s saves the answers through save_setup_answers",
+    async (role) => {
+      const fake = fakeClient({
+        rpc: {
+          data: { business_type: "workforce", shifts: true, people: true, payroll: false },
+          error: null,
+        },
+      });
+      const result = await runMutation(ctx(role, fake.client), saveSetupAnswersSpec, ANSWERS);
+      expect(fake.rpc).toHaveBeenCalledWith("save_setup_answers", {
+        p_organisation_id: ORG,
+        p_company_name: "Adebayo Facility Services",
+        p_head_office_state: "Lagos",
+        p_industry: "security",
+        p_staff_band: "11_50",
+        p_sends_invoices: true,
+        p_runs_payroll: false,
+      });
+      // The database's answer is what the app reports, not a guess.
+      expect(result.plan).toEqual({
+        businessType: "workforce",
+        modules: { shifts: true, people: true, payroll: false },
+      });
+      // One call writes everything, name and head office state included: no separate update.
+      expect(fake.from).not.toHaveBeenCalled();
+    },
+  );
+
+  it("refuses answers that aren't one of the choices, naming the field, and writes nothing", async () => {
+    for (const [field, value, message] of [
+      ["industry", "mining", "Choose your industry"],
+      ["staffBand", "1000", "Choose how many staff you have"],
+      ["sendsInvoices", "", "Answer yes or no"],
+      ["runsPayroll", "maybe", "Answer yes or no"],
+      ["headOfficeState", "Atlantis", "Choose the head office state"],
+    ] as const) {
+      const fake = fakeClient();
+      const error = (await runMutation(ctx("owner", fake.client), saveSetupAnswersSpec, {
+        ...ANSWERS,
+        [field]: value,
+      }).catch((e: unknown) => e)) as MutationError;
+      expect(error, field).toBeInstanceOf(MutationError);
+      expect(error.code).toBe("invalid");
+      expect(error.fieldErrors[field], field).toBe(message);
+      expect(fake.rpc).not.toHaveBeenCalled();
+    }
+  });
+
+  it("refuses a company name with a web address", async () => {
+    const fake = fakeClient();
+    const error = (await runMutation(ctx("owner", fake.client), saveSetupAnswersSpec, {
+      ...ANSWERS,
+      companyName: "Visit www.example.test",
+    }).catch((e: unknown) => e)) as MutationError;
+    expect(error.code).toBe("invalid");
+    expect(error.fieldErrors.companyName).toMatch(/web address/);
+  });
+
+  it("says in plain words that the questions are answered once", async () => {
+    const fake = fakeClient({
+      rpc: {
+        data: null,
+        error: {
+          code: "MLSQ5",
+          message: "The setup questions are answered once, on the first day.",
+        },
+      },
+    });
+    const error = (await runMutation(
+      ctx("owner", fake.client),
+      saveSetupAnswersSpec,
+      ANSWERS,
+    ).catch((e: unknown) => e)) as MutationError;
+    expect(error).toBeInstanceOf(MutationError);
+    expect(error.code).toBe("invalid");
+    expect(error.message).toContain("answered once, on the first day");
+    expect(error.message).toContain("Settings");
+  });
+
+  it("is forbidden when the database says the role may not", async () => {
+    for (const code of ["42501", "MLSQ1"]) {
+      const fake = fakeClient({ rpc: { data: null, error: { code, message: "no" } } });
+      const error = (await runMutation(
+        ctx("admin", fake.client),
+        saveSetupAnswersSpec,
+        ANSWERS,
+      ).catch((e: unknown) => e)) as MutationError;
+      expect(error.code, code).toBe("forbidden");
+    }
+  });
+});
+
+describe("hiding the checklist", () => {
+  it.each(["hr", "finance", "ops_manager", "line_manager"] as ManagerRole[])(
+    "%s is refused",
+    async (role) => {
+      const fake = fakeClient();
+      const error = await runMutation(ctx(role, fake.client), dismissSetupChecklistSpec, {}).catch(
+        (e: unknown) => e,
+      );
+      expect(error).toMatchObject({ code: "forbidden" });
+      expect(fake.rpc).not.toHaveBeenCalled();
+    },
+  );
+
+  it("calls dismiss_setup_checklist for the active company", async () => {
+    const fake = fakeClient({ rpc: { data: { dismissed: true, already: false }, error: null } });
+    const result = await runMutation(ctx("owner", fake.client), dismissSetupChecklistSpec, {});
+    expect(fake.rpc).toHaveBeenCalledWith("dismiss_setup_checklist", { p_organisation_id: ORG });
+    expect(result).toEqual({ already: false });
+  });
+});
