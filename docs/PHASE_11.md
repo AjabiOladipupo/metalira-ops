@@ -207,6 +207,15 @@ How to check on the preview: sign up with a new company and confirm the screen (
 
 Security self-review (no independent reviewer was run here; the coordinator runs it): checked both new tables for RLS through `user_org_ids()` with no write grants for any role, definers in `private` with an empty `search_path` and schema-qualified calls, public wrappers `security invoker`, execute granted to `authenticated` only, role and Settings-area checks before any input is read, the Lira refusal, the company row locked before the once-only check (two answers at once give one win and one refusal), every write audited, the deletion bypass on every guard, no secret key anywhere in the checklist reads (they run as the person), counts only (no name, pay or personal number), a dismissal visible only to its person, and refusal words that reveal nothing about other records.
 
+11.5 security review (no High; M1, L1, L2, L3, L5 fixed; L4 accepted), 22 Dec 2026:
+- **M1** Home's checklist read a full exact count of workers, punches, invoices, contracts, clients and roster weeks on every load. Each now reads one row (`select id … limit 1`) and the checklist only learns whether one exists (`exists` in `src/server/setup/checklist.ts`; the facts are 0 or 1); the loader test double returns rows, not counts.
+- **L1** The invoices hint on the first-day screen overstated what the checklist adds. It now reads "Yes adds client and invoice steps to your checklist when you have no staff to roster." (`checklistKeys`: a client when there is no Shifts; a contract and invoice only when People is off).
+- **L2** A company part way through the old wizard could move from services to workforce without being told. `describeSetupPlan` now ends with the business type ("Your company is set up as a workforce business." or "... a services business."), shown under the questions as they are answered.
+- **L3** `tests/e2e/modules.spec.ts` has the old six-step wizard's services branch back (four steps and Ready, Pay day hidden, "Finish setup"), through its own addresses after the first-day redirect.
+- **L5** The static "With staff, People and Shifts are switched on" line now says so only when no module is locked, and otherwise adds "unless Metalira support has turned a part off for your company".
+- **L4 accepted:** an owner-pack member whose custom role hides Settings is bounced to the first-day screen and refused there; the old wizard did the same.
+- **Open PR #247 (11.8)** conflicts with this branch in `src/server/identity/company-data.ts` (the imports and the body of `pendingSetupHref`) and `src/lib/help/pages.generated.ts`; the coordinator resolves it after one of the two merges.
+
 #### 11.6 Industry starter kits (R11)
 - Chosen at sign-up, applied once, all editable afterwards: a security company gets a guard post example, day and night 12-hour shift patterns, a patrol checkpoint example and its incident kinds; a cleaning company gets morning and evening shifts and a cleaning task checklist; facility management gets a mix. Each kit has a one-page guide in Help.
 - Never seeds pay rates, tax or legal settings (no invented Nigerian rules).

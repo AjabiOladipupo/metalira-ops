@@ -115,11 +115,7 @@ export async function loadChecklistFacts(
   if (want("people")) {
     reads.push(
       exists(
-        supabase
-          .from("workers")
-          .select("id")
-          .eq("organisation_id", organisationId)
-          .limit(1),
+        supabase.from("workers").select("id").eq("organisation_id", organisationId).limit(1),
         "workers",
       ).then((n) => {
         facts.people = n;
@@ -143,11 +139,7 @@ export async function loadChecklistFacts(
   if (want("clock_in")) {
     reads.push(
       exists(
-        supabase
-          .from("punches")
-          .select("id")
-          .eq("organisation_id", organisationId)
-          .limit(1),
+        supabase.from("punches").select("id").eq("organisation_id", organisationId).limit(1),
         "clock-ins",
       ).then((n) => {
         facts.punches = n;
@@ -172,11 +164,7 @@ export async function loadChecklistFacts(
   if (want("contract")) {
     reads.push(
       exists(
-        supabase
-          .from("contracts")
-          .select("id")
-          .eq("organisation_id", organisationId)
-          .limit(1),
+        supabase.from("contracts").select("id").eq("organisation_id", organisationId).limit(1),
         "contracts",
       ).then((n) => {
         facts.contracts = n;
@@ -186,11 +174,7 @@ export async function loadChecklistFacts(
   if (want("invoice")) {
     reads.push(
       exists(
-        supabase
-          .from("invoices")
-          .select("id")
-          .eq("organisation_id", organisationId)
-          .limit(1),
+        supabase.from("invoices").select("id").eq("organisation_id", organisationId).limit(1),
         "invoices",
       ).then((n) => {
         facts.invoices = n;
