@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
+import { SEND_ROWS_WINDOW } from "@/lib/billing/chain";
 import type { ComputedDraft } from "@/lib/billing/drafts";
 import type { VatOffBasis } from "@/lib/billing/vat";
 import { settlementLabel, type Settlement } from "@/lib/billing/settlement";
@@ -504,6 +505,12 @@ export interface InvoiceSending {
   /** Who a send would go to now: the client's billing contacts, else its ops contacts. */
   recipients: { count: number; role: "billing" | "ops" } | null;
   sends: InvoiceSendView[];
+  /**
+   * The invoice email's own rows (kind invoice only, newest first, never more than
+   * `SEND_ROWS_WINDOW`), read on their own so later reminders and receipts can't push the invoice
+   * row out of `sends`' window. The next-step line reads this, not `sends`.
+   */
+  invoiceEmailRows: { kind: string; status: string }[];
 }
 
 const sendRow = z.object({
@@ -530,7 +537,7 @@ export async function loadInvoiceSending(
   organisationId: string,
   invoice: Pick<InvoiceDetail, "id" | "clientId">,
 ): Promise<InvoiceSending> {
-  const [doc, sends, contacts] = await Promise.all([
+  const [doc, sends, emailRows, contacts] = await Promise.all([
     supabase
       .from("invoice_documents")
       .select("id")
@@ -547,6 +554,15 @@ export async function loadInvoiceSending(
       .order("created_at", { ascending: false })
       .limit(50),
     supabase
+      .from("invoice_sends")
+      .select("kind, status")
+      .eq("organisation_id", organisationId)
+      .eq("invoice_id", invoice.id)
+      .eq("kind", "invoice")
+      .neq("status", "off")
+      .order("created_at", { ascending: false })
+      .limit(SEND_ROWS_WINDOW),
+    supabase
       .from("client_contacts")
       .select("id, role, status")
       .eq("organisation_id", organisationId)
@@ -554,6 +570,7 @@ export async function loadInvoiceSending(
   ]);
   if (doc.error) throw new DraftReadError(doc.error.code, doc.error.message);
   if (sends.error) throw new DraftReadError(sends.error.code, sends.error.message);
+  if (emailRows.error) throw new DraftReadError(emailRows.error.code, emailRows.error.message);
   if (contacts.error) throw new DraftReadError(contacts.error.code, contacts.error.message);
   const roleOf = new Map((contacts.data ?? []).map((c) => [c.id, c.role]));
   const active = (contacts.data ?? []).filter((c) => c.status === "active");
@@ -567,6 +584,7 @@ export async function loadInvoiceSending(
         : ops > 0
           ? { count: Math.min(ops, 10), role: "ops" }
           : null,
+    invoiceEmailRows: (emailRows.data ?? []).map((r) => ({ kind: r.kind, status: r.status })),
     sends: (sends.data ?? []).map((raw) => {
       const r = sendRow.parse(raw);
       return {

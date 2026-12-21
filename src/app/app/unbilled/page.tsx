@@ -21,6 +21,7 @@ import { getPageSession } from "@/server/identity/session";
 import { MILESTONE_BILLING_STOPPERS } from "@/server/projects/reviews";
 
 import { canOpenPages } from "../_shell/can-open";
+import { BusinessChain } from "../_shell/business-chain";
 import { RouteGate } from "../_shell/slots";
 import { UnbilledBoard, type BoardClient } from "./_components/unbilled-board";
 
@@ -99,6 +100,8 @@ async function UnbilledPage({
   // Slice 11.8: in Simple mode Ready to bill is the first tab of Invoices.
   const company = await getActiveCompany();
   const tabs = billingTabs(session.active.access, company?.modules, company?.appMode);
+
+  const opens = await canOpenPages("/app/timesheets", "/app/invoices");
 
   const clients: BoardClient[] = queue.clients.map((client) => {
     const first = client.contracts[0];
@@ -179,6 +182,7 @@ async function UnbilledPage({
 
   return (
     <div className="flex flex-col gap-5">
+      <BusinessChain current="ready" known={{ toDraft: queue.invoiceCount }} />
       <BillingTabs tabs={tabs} current="/app/unbilled" />
       <UnbilledBoard
         upTo={upTo}
@@ -188,7 +192,8 @@ async function UnbilledPage({
         reasonMissing={wantsToday && !reasonOk}
         choices={periodChoices(today)}
         canDraft={hasAnyPack(session.active.access, INVOICE_DRAFTERS)}
-        canOpenTimesheets={(await canOpenPages("/app/timesheets"))["/app/timesheets"]}
+        canOpenTimesheets={opens["/app/timesheets"]}
+        canOpenInvoices={opens["/app/invoices"]}
         openDrafts={queue.openDrafts}
         waitingCosts={queue.waitingCosts.slice(0, 50).map((c) => ({
           key: rebillKey(c),

@@ -128,6 +128,7 @@ function DraftForm({
   count,
   canDraft,
   openDrafts,
+  canOpenInvoices,
 }: {
   upTo: string;
   billToToday: boolean;
@@ -136,6 +137,7 @@ function DraftForm({
   count: number;
   canDraft: boolean;
   openDrafts: number;
+  canOpenInvoices: boolean;
 }) {
   const [state, formAction] = useActionState<InvoiceFormState, FormData>(createDraftsAction, null);
   const picked = clientIds.join(",");
@@ -181,11 +183,19 @@ function DraftForm({
         {openDrafts > 0 ? (
           <>
             {" "}
-            {openDrafts} {openDrafts === 1 ? "draft is" : "drafts are"} waiting:{" "}
-            <Link href="/app/invoices?filter=draft">open them</Link>.
+            {openDrafts} {openDrafts === 1 ? "draft is" : "drafts are"} waiting
+            {canOpenInvoices ? "." : " for someone who can open Invoices."}
           </>
         ) : null}
       </p>
+      {/* Slice 11.10: the next step after drafting. Nothing is posted or sent from here. */}
+      {openDrafts > 0 && canOpenInvoices ? (
+        <Button asChild className="h-11 w-full rounded-lg px-5">
+          <Link href="/app/invoices?filter=draft" data-testid="open-drafts">
+            Open the drafts ({openDrafts.toLocaleString("en-NG")})
+          </Link>
+        </Button>
+      ) : null}
     </form>
   );
 }
@@ -208,9 +218,12 @@ export function UnbilledBoard({
   returnedMilestones = [],
   canStopMilestones = false,
   canOpenTimesheets = false,
+  canOpenInvoices = false,
 }: {
   /** Slice 11.3: the person may open Timesheets, so the empty screen can point there. */
   canOpenTimesheets?: boolean;
+  /** Slice 11.10: the person may open Invoices, so "Open the drafts" is a button. */
+  canOpenInvoices?: boolean;
   canDraft?: boolean;
   openDrafts?: number;
   /** Slice 7.4: rebillable costs that can't be billed yet, each with why. */
@@ -355,9 +368,19 @@ export function UnbilledBoard({
       {clients.length === 0 ? (
         <EmptyState
           illustration={<Illustration name="no-invoices" size="empty" decorative />}
-          message={`Nothing to bill up to ${upToLabel}. Approved shifts and recorded jobs appear here once they are approved.`}
+          message={
+            openDrafts > 0
+              ? `Nothing more to bill up to ${upToLabel}. ${openDrafts.toLocaleString("en-NG")} ${openDrafts === 1 ? "draft is" : "drafts are"} waiting to be checked and posted.`
+              : `Nothing to bill up to ${upToLabel}. Approved shifts and recorded jobs appear here once they are approved.`
+          }
           action={
-            canOpenTimesheets ? (
+            openDrafts > 0 && canOpenInvoices ? (
+              <Button asChild className="h-11 rounded-lg px-5">
+                <Link href="/app/invoices?filter=draft" data-testid="open-drafts">
+                  Open the drafts ({openDrafts.toLocaleString("en-NG")})
+                </Link>
+              </Button>
+            ) : canOpenTimesheets ? (
               <Button asChild className="h-11 rounded-lg px-5">
                 <Link href="/app/timesheets">Approve timesheets</Link>
               </Button>
@@ -520,6 +543,7 @@ export function UnbilledBoard({
               count={summary.count}
               canDraft={canDraft}
               openDrafts={openDrafts}
+              canOpenInvoices={canOpenInvoices}
             />
           </aside>
         ) : null}
