@@ -3,11 +3,15 @@ import "server-only";
 import type { PostgrestError } from "@supabase/supabase-js";
 import { z } from "zod";
 
+import { parseRuleSet } from "@/lib/payroll/rule-set";
 import { ruleSetVersionSchema } from "@/lib/payroll/rule-set-form";
+import type { PayRuleEffectView } from "@/lib/payroll/rule-effect";
 import { hasAnyPack, type Access } from "@/lib/access";
 import type { ManagerRole, Role } from "@/lib/roles";
 import { MutationError, type MutationSpec } from "@/server/identity/mutate";
 import type { Json } from "@/types/db";
+
+import { previewPayRuleEffect } from "./rule-effect";
 
 import {
   previewRuleSetVersion,
@@ -90,6 +94,25 @@ export const previewRuleSetVersionSpec: MutationSpec<
     if (error) fromPayrollRulesDbError(error);
     return preview!;
   },
+};
+
+/**
+ * The money effect of "Add a version" (slice 11.12, Phase 11 R17): the last released regular
+ * payroll worked out by the engine under today's rules and with the proposed version, in memory.
+ * Read-only; the same roles as the preview.
+ */
+export const previewRuleSetEffectSpec: MutationSpec<
+  typeof ruleSetVersionSchema,
+  PayRuleEffectView
+> = {
+  area: "payroll",
+  module: "payroll",
+  schema: ruleSetVersionSchema,
+  roles: PAYROLL_RULES_WRITERS,
+  run: async (ctx) =>
+    previewPayRuleEffect(ctx, {
+      proposed: { ruleSet: parseRuleSet(ctx.data.name, ctx.data.rules, ctx.data.policy) },
+    }),
 };
 
 /** Adds a dated version of the payroll rules from tomorrow or later. */

@@ -13,7 +13,14 @@ import { describeRuleSetVersion } from "@/server/capabilities/payroll-previews";
 import type { CapabilityPreview } from "@/server/capabilities/types";
 
 import type { RuleSetVersionPreview } from "./rule-sets-data";
-import { addRuleSetVersionSpec, confirmRuleSetSpec, previewRuleSetVersionSpec } from "./rule-sets";
+import type { PayRuleEffectView } from "@/lib/payroll/rule-effect";
+
+import {
+  addRuleSetVersionSpec,
+  confirmRuleSetSpec,
+  previewRuleSetEffectSpec,
+  previewRuleSetVersionSpec,
+} from "./rule-sets";
 import { errorTag } from "./error-tag";
 
 /**
@@ -29,6 +36,8 @@ export type RuleSetFormState =
   | (NonNullable<CompanyFormState> & {
       /** The dry run's result, shown before "Save version". */
       preview?: CapabilityPreview & { unchanged: boolean };
+      /** Slice 11.12: what the proposal would have cost on the last released payroll. */
+      moneyEffect?: PayRuleEffectView;
     })
   | null;
 
@@ -52,6 +61,20 @@ function refusal(error: unknown, values?: Record<string, string>): RuleSetFormSt
   return { ok: false, status: 500, formError: FAILED, values };
 }
 
+async function moneyEffectOf(
+  fields: Record<string, string>,
+): Promise<PayRuleEffectView | undefined> {
+  try {
+    return await mutate(previewRuleSetEffectSpec, fields);
+  } catch (error) {
+    console.error(
+      "payroll_rules.effect_failed:",
+      errorTag(error instanceof MutationError ? error.cause : error),
+    );
+    return undefined;
+  }
+}
+
 /**
  * "Add a version": with `intent=preview` (the first press) it runs the dry run and returns the
  * figures that change; with `intent=save` (after the preview) it adds the version.
@@ -64,10 +87,13 @@ export async function addRuleSetVersionAction(
   if (fields.intent !== "save") {
     try {
       const result = await mutate(previewRuleSetVersionSpec, fields);
+      // The cost on the last released payroll (never blocks the preview; it says so if it fails).
+      const moneyEffect = result.unchanged ? undefined : await moneyEffectOf(fields);
       return {
         ok: true,
         status: 200,
         preview: { ...describeRuleSetVersion(result), unchanged: result.unchanged },
+        ...(moneyEffect ? { moneyEffect } : {}),
         values: fields,
       };
     } catch (error) {
