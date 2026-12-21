@@ -3,22 +3,14 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { HelpMarkdown } from "@/components/help/help-markdown";
-import { helpPage, HELP_PAGES } from "@/lib/help/pages";
+import { helpPage } from "@/lib/help/pages";
 import { requireWorkerPageSession } from "@/server/identity/worker-session";
 
 import { WorkerTopBar } from "../../../../_components/worker-top-bar";
 
-export function generateStaticParams() {
-  return HELP_PAGES.filter((p) => p.audience === "worker").map((p) => ({ slug: p.slug }));
-}
-
-export async function generateMetadata({
-  params,
-}: PageProps<"/m/help/guide/[slug]">): Promise<Metadata> {
-  const { slug } = await params;
-  const page = helpPage("worker", slug);
-  return { title: page ? page.title : "Help" };
-}
+// A static title: one built from the slug would await `params` ahead of a Suspense boundary,
+// which Cache Components refuses.
+export const metadata: Metadata = { title: "Help" };
 
 /** Signed out or not a worker goes where every worker screen sends them. Renders nothing. */
 async function SessionGate() {
@@ -31,7 +23,7 @@ async function SessionGate() {
  * company data and doesn't need Lira, so it reads the same whether worker Lira is on or off.
  * The worker session is still checked here, as on every worker screen.
  */
-export default async function Page({ params }: PageProps<"/m/help/guide/[slug]">) {
+async function Guide({ params }: { params: PageProps<"/m/help/guide/[slug]">["params"] }) {
   const { slug } = await params;
   const page = helpPage("worker", slug);
   if (!page) notFound();
@@ -50,5 +42,13 @@ export default async function Page({ params }: PageProps<"/m/help/guide/[slug]">
         <HelpMarkdown page={page} />
       </div>
     </main>
+  );
+}
+
+export default function Page(props: PageProps<"/m/help/guide/[slug]">) {
+  return (
+    <Suspense fallback={null}>
+      <Guide params={props.params} />
+    </Suspense>
   );
 }

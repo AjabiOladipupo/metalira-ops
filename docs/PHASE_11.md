@@ -81,7 +81,9 @@ Recommendation numbers (R1 to R21) are the report's. Every recommendation is cov
 
 ##### 11.4 security review
 
-No High or Medium. L1 fixed: `/m/help/guide/[slug]` now checks the worker session on the server (`requireWorkerPageSession()` in a Suspense-wrapped `SessionGate`, as the other worker screens do), with `generateStaticParams` and `notFound` unchanged. L2 fixed: the bank-detail, first-payroll and Lira help pages now say that HR or Finance access a super admin gave can't approve worker or company bank-detail changes, or approve or release payroll, until an owner confirms it (Settings > Team, Confirm), list super admin among worker bank-detail approvers, and say a custom role can have Lira switched off. L3 accepted, no change.
+No High or Medium. L1 fixed: `/m/help/guide/[slug]` now checks the worker session on the server (`requireWorkerPageSession()` in a Suspense-wrapped `SessionGate`, as the other worker screens do), with `notFound` unchanged. L2 fixed: the bank-detail, first-payroll and Lira help pages now say that HR or Finance access a super admin gave can't approve worker or company bank-detail changes, or approve or release payroll, until an owner confirms it (Settings > Team, Confirm), list super admin among worker bank-detail approvers, and say a custom role can have Lira switched off. L3 accepted, no change.
+
+CI e2e fix (21 Dec 2026): a full page load of `/app/help/<slug>` failed the production build's prerender ("uncached or runtime data ... outside Suspense", Cache Components) because the page awaited `params` in `generateMetadata` and the page body ahead of any Suspense boundary, after `generateStaticParams`. Both help slug pages now follow the repo's pattern: a synchronous `Page` that hands `params` to an inner async component inside Suspense (the manager one inside `RouteGate`), `generateStaticParams` and `generateMetadata` removed, a static title "Help". Claude default: the per-page browser title is gone; an unknown page shows the not-found screen, and the spec checks the screen, not the 404 status (the status line may be sent before the page reads its slug).
 
 ### Wave 2: the first day (migrations)
 

@@ -7,7 +7,6 @@ import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import {
   HELP_INDUSTRY_LABELS,
-  HELP_PAGES,
   HELP_ROLE_LABELS,
   helpPage,
   isHelpIndustry,
@@ -16,20 +15,12 @@ import {
 
 import { RouteGate } from "../../_shell/slots";
 
-export function generateStaticParams() {
-  return HELP_PAGES.filter((p) => p.audience === "manager").map((p) => ({ slug: p.slug }));
-}
-
-export async function generateMetadata({
-  params,
-}: PageProps<"/app/help/[slug]">): Promise<Metadata> {
-  const { slug } = await params;
-  const page = helpPage("manager", slug);
-  return { title: page ? `${page.title} · Help` : "Help" };
-}
+// A static title: a title built from the slug would await `params` ahead of the page's Suspense
+// boundary, which Cache Components refuses (the production build served a blocking-prerender error).
+export const metadata: Metadata = { title: "Help" };
 
 /** One help page (slice 11.4): its text from content/help/, drawn by the safe reader. */
-export default async function Page({ params }: PageProps<"/app/help/[slug]">) {
+async function HelpArticle({ params }: { params: PageProps<"/app/help/[slug]">["params"] }) {
   const { slug } = await params;
   const page = helpPage("manager", slug);
   if (!page) notFound();
@@ -40,7 +31,7 @@ export default async function Page({ params }: PageProps<"/app/help/[slug]">) {
   const screens = page.screens.filter((s) => !s.includes("["));
 
   return (
-    <RouteGate href="/app/help">
+    <>
       <PageHeader
         back={{ href: "/app/help", label: "help" }}
         title={page.title}
@@ -65,6 +56,14 @@ export default async function Page({ params }: PageProps<"/app/help/[slug]">) {
           ) : null}
         </div>
       </article>
+    </>
+  );
+}
+
+export default function Page(props: PageProps<"/app/help/[slug]">) {
+  return (
+    <RouteGate href="/app/help">
+      <HelpArticle params={props.params} />
     </RouteGate>
   );
 }

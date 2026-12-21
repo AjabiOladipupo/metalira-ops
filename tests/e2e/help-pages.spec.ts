@@ -68,9 +68,13 @@ test("help works at 390px and an unknown page is not found", async ({ page }) =>
   await expectNoHorizontalScroll(page);
 
   await page.goto("/app/help/lira");
+  await expect(page.getByRole("heading", { level: 1, name: "Lira, your assistant" })).toBeVisible();
   await expect(page.getByTestId("help-article")).toContainText("Confirm");
   await expectNoHorizontalScroll(page);
 
-  const missing = await page.goto("/app/help/no-such-page");
-  expect(missing?.status()).toBe(404);
+  // An unknown page shows the not-found screen. The page reads its slug inside a Suspense boundary
+  // (Cache Components), so the status line may already be sent: check what the person sees.
+  await page.goto("/app/help/no-such-page");
+  await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();
+  await expect(page.getByTestId("help-article")).toHaveCount(0);
 });
