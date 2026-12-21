@@ -1057,3 +1057,12 @@ Re-review of fbf1d3f (no High or Medium), two Lows fixed in the same migration a
   person field null. It is written to the platform log (no typed text, `refused` in `after`) and the
   company's log (no person), and counts against the 60 an hour; the desk shows the refusal's sentence.
   The look-up's keys gain `refused` (null otherwise).
+
+## What 11.15 added (first days)
+
+Slice 11.15 of Phase 11 (`docs/PHASE_11.md` "What 11.15 built"; migration `20261223110000_admin_activation.sql`). Read only, no table, nothing written.
+
+- `public.platform_admin_activation(p_company_id, p_months)`: with a company, its five "first" dates (first site that is not the Head office, first roster published, first clock-in, first invoice posted, first payroll released) for the customer page; with none, a funnel by sign-up month (companies signed up, how many reached each step at any time and within 7, 14 and 30 days of companies old enough) for the overview. Any active admin at aal2 reads it (the `read` capability, as the overview); Lira MLPA0; others MLPA1; the admin's own company MLPAC and an unknown one MLPAI in the single-company mode. Test-labelled companies are out of the funnel. Dates and counts only: no name, email, pay, bank or person.
+- Screens: "First days" on `/admin` and on `/admin/customers/<id>`.
+- **Working rule (owner's plan R20):** change the portal's and the app's menus rarely, and announce any menu change a week before, in Announcements (AP.4).
+
