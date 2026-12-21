@@ -2,6 +2,7 @@ import { Suspense } from "react";
 
 import { canSeeArea, hasAnyPack, roleLabel } from "@/lib/access";
 import { PlanCard } from "@/components/shell/app-sidebar";
+import { TodayBell, TodayBellFallback } from "@/components/shell/today-bell";
 import { NavLinks, NavSkeleton } from "@/components/shell/nav-links";
 import { OrgSwitcher } from "@/components/shell/org-switcher";
 import { SectionTabs } from "@/components/shell/section-tabs";
@@ -131,6 +132,20 @@ export function UserMenuSlot() {
   return (
     <Suspense fallback={<UserMenuFallback />}>
       <UserMenuInner />
+    </Suspense>
+  );
+}
+
+/**
+ * The top bar's bell (slice 11.1): plain everywhere; on Home it shows the number Home read
+ * (src/components/shell/today-bell.tsx). It never runs the Home reads itself.
+ */
+export function BellSlot() {
+  // usePathname() inside TodayBell must sit in a Suspense boundary (cacheComponents); the
+  // fallback is the same plain bell link, so nothing jumps.
+  return (
+    <Suspense fallback={<TodayBellFallback />}>
+      <TodayBell />
     </Suspense>
   );
 }

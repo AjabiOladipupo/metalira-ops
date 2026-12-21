@@ -34,6 +34,8 @@ const PAGE_MODULES = new Set([
   "src/server/lira/supervisor/status.ts",
   // Slice 9.6: whether a worker screen shows worker Lira, and which entry (render only).
   "src/server/lira/worker/status.ts",
+  // Slice 11.1: Home's "Needs you today" list and the bell (render only).
+  "src/server/home/page.ts",
 ]);
 
 const isServerActionModule = (text: string) => /^\s*["']use server["']/m.test(text);

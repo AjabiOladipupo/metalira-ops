@@ -8,7 +8,16 @@ import { NAV, findNavItem, homeCopy } from "@/lib/nav";
  * Home passes the company's `modules`, so its copy never points at a part that is switched off.
  * On Home the header sits on a glass panel with roster dots under a cursor glow (slice LP.2).
  */
-export function PlaceholderPage({ href, modules }: { href: string; modules?: Modules }) {
+export function PlaceholderPage({
+  href,
+  modules,
+  showEmpty = true,
+}: {
+  href: string;
+  modules?: Modules;
+  /** False on Home, which shows its own "Needs you today" list below the header (slice 11.1). */
+  showEmpty?: boolean;
+}) {
   const navItem = findNavItem(href);
   const item = href === "/app" && modules ? { ...navItem, ...homeCopy(modules) } : navItem;
   const group = NAV.find((g) => g.items.includes(navItem))?.label ?? undefined;
@@ -41,7 +50,7 @@ export function PlaceholderPage({ href, modules }: { href: string; modules?: Mod
       ) : (
         header
       )}
-      <EmptyState message={item.empty} />
+      {showEmpty ? <EmptyState message={item.empty} /> : null}
     </>
   );
 }

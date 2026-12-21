@@ -252,6 +252,26 @@ export function payrollReadiness(
 }
 
 /**
+ * Home's "N people not ready" (slice 11.1): distinct workers in the coming run with timesheet days
+ * still open, no bank details on file or no pay rate for the period, the three gaps that stop
+ * their pay. Missing RSA PIN, TIN or line manager don't stop a run, so they don't count here.
+ * Counted from the same inputs and facts as `payrollReadiness`.
+ */
+export function workersNotReady(
+  inputs: PayrollInputs,
+  facts: ReadonlyMap<string, WorkerRecordFacts>,
+): number {
+  let count = 0;
+  for (const w of inputs.workers) {
+    const f = facts.get(w.workerId);
+    if (w.openLineCount > 0 || !f?.bankOnFile || !rateForPeriod(w.payRates, inputs.period)) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+/**
  * Readiness's named lists: each at most `READINESS_LIST_CAP`, and at most `READINESS_TOTAL_CAP`
  * names across them, filled in order; every name left out is counted in its list's `more`.
  */

@@ -20,6 +20,7 @@ import {
   VARIANCE_LIST_CAP,
   VARIANCE_LIST_CAP_WITH_PAY,
   totalsChange,
+  workersNotReady,
   workersBelowFloor,
   zeroApprovedDayIds,
   type CountChange,
@@ -203,6 +204,23 @@ export async function loadPayrollReadiness(
   organisationId: string,
   date?: string,
 ): Promise<PayrollReadiness> {
+  return (await loadReadinessParts(supabase, organisationId, date)).readiness;
+}
+
+/**
+ * The readiness of the period holding `date` and how many of its workers aren't ready to be paid
+ * (`workersNotReady`), for Home's "Payroll due" row (slice 11.1). Counts only.
+ */
+export async function loadPayrollNotReady(
+  supabase: Client,
+  organisationId: string,
+  date: string,
+): Promise<{ readiness: PayrollReadiness; notReady: number }> {
+  const { readiness, inputs, facts } = await loadReadinessParts(supabase, organisationId, date);
+  return { readiness, notReady: workersNotReady(inputs, facts) };
+}
+
+async function loadReadinessParts(supabase: Client, organisationId: string, date?: string) {
   const inputs = await loadPayInputs(
     supabase,
     organisationId,
@@ -217,7 +235,7 @@ export async function loadPayrollReadiness(
     periodRun(supabase, organisationId, inputs.period.start),
   ]);
   const anomalies = run ? await openAnomalies(supabase, organisationId, run.id) : null;
-  return payrollReadiness(
+  const readiness = payrollReadiness(
     inputs,
     facts,
     run
@@ -226,6 +244,7 @@ export async function loadPayrollReadiness(
     anomalies,
     names,
   );
+  return { readiness, inputs, facts };
 }
 
 // ---------------------------------------------------------------------------

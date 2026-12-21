@@ -194,7 +194,7 @@ async function PayrollRulesPage({
         </p>
         <FigureList set={v.ruleSet} />
         <p className="m-0 text-[13px] text-fg-muted">
-          The pay cycle (20th to 19th, paid on the 25th) and the hourly-rate divisor are in{" "}
+          The pay cycle, the pay day and the hourly-rate divisor are in{" "}
           {hasAnyPack(ctx.access, ["owner", "super_admin", "admin"]) ? (
             <Link href="/app/settings/company" className="text-signal">
               company settings

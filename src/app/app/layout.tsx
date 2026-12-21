@@ -1,10 +1,12 @@
 import { Effects } from "@/components/effects/effects";
 import { AppSidebar } from "@/components/shell/app-sidebar";
+import { TodayBellProvider } from "@/components/shell/today-bell";
 import { TopBar } from "@/components/shell/top-bar";
 
 import {
   AccessGate,
   AnnouncementsSlot,
+  BellSlot,
   LiraSlot,
   OrgSwitcherSlot,
   PlanCardSlot,
@@ -25,27 +27,30 @@ import {
  */
 export default function AppLayout({ children }: LayoutProps<"/app">) {
   return (
-    <div className="fx-app fx-figures flex min-h-dvh [--app-bar-h:0px] lg:[--app-bar-h:4.5rem]">
-      <div aria-hidden="true" className="fx-backdrop" />
-      <AccessGate />
-      <AppSidebar nav={<RoleNav />} planCard={<PlanCardSlot />} />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <TopBar
-          menuNav={<RoleNav />}
-          orgSwitcher={<OrgSwitcherSlot />}
-          userMenu={<UserMenuSlot />}
-          planCard={<PlanCardSlot />}
-        />
-        {/* Bottom padding leaves room to scroll the last of a page clear of the Lira button. */}
-        <main className="fx-enter mx-auto flex w-full max-w-[1240px] flex-col gap-7 px-4 pt-7 pb-28 lg:px-8">
-          <AnnouncementsSlot />
-          <SectionTabsSlot />
-          {children}
-        </main>
+    <TodayBellProvider>
+      <div className="fx-app fx-figures flex min-h-dvh [--app-bar-h:0px] lg:[--app-bar-h:4.5rem]">
+        <div aria-hidden="true" className="fx-backdrop" />
+        <AccessGate />
+        <AppSidebar nav={<RoleNav />} planCard={<PlanCardSlot />} />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <TopBar
+            menuNav={<RoleNav />}
+            orgSwitcher={<OrgSwitcherSlot />}
+            userMenu={<UserMenuSlot />}
+            planCard={<PlanCardSlot />}
+            bell={<BellSlot />}
+          />
+          {/* Bottom padding leaves room to scroll the last of a page clear of the Lira button. */}
+          <main className="fx-enter mx-auto flex w-full max-w-[1240px] flex-col gap-7 px-4 pt-7 pb-28 lg:px-8">
+            <AnnouncementsSlot />
+            <SectionTabsSlot />
+            {children}
+          </main>
+        </div>
+        {/* Lira's floating button (bottom-left until dragged) and panel, for managers while Lira is offered. */}
+        <LiraSlot />
+        <Effects />
       </div>
-      {/* Lira's floating button (bottom-left until dragged) and panel, for managers while Lira is offered. */}
-      <LiraSlot />
-      <Effects />
-    </div>
+    </TodayBellProvider>
   );
 }
