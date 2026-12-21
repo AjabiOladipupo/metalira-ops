@@ -15,6 +15,7 @@ import {
   invoicesStepSchema,
   logoObjectPath,
   modulesSchema,
+  sectionsSchema,
   planStepSchema,
   requirePayDays,
 } from "./company";
@@ -172,7 +173,7 @@ export async function saveBusiness(ctx: BusinessContext, match?: OrganisationMat
 }
 
 export const saveInvoicesSpec = {
-  area: "settings",
+  area: ["settings", "billing"],
   schema: invoicesSchema,
   roles: COMPANY_ROLES,
   run: (ctx) => saveInvoices(ctx),
@@ -263,6 +264,49 @@ export const completeSetupSpec = {
     if (error) throw new Error(`Could not finish setup: ${error.message}`);
   },
 } satisfies MutationSpec<typeof noInput, void>;
+
+/**
+ * Settings > Company > Modules (slice 12.0): Clients and billing, and Projects, through
+ * set_company_sections (owner or admin, audited as company.sections_changed). The database refuses
+ * turning billing off while contracts are active or invoices unpaid (MLSW1) and a switch Metalira
+ * support locked (MLMO5); its sentences are written for the person.
+ */
+export const setSectionsSpec = {
+  area: "settings",
+  schema: sectionsSchema,
+  roles: COMPANY_ROLES,
+  run: async (ctx): Promise<ModulesResult> => {
+    const { data: row, error: readError } = await ctx.supabase
+      .from("organisations")
+      .select("billing_enabled, projects_enabled")
+      .eq("id", ctx.organisationId)
+      .maybeSingle();
+    if (readError) throw new Error(`Could not load the company: ${readError.message}`);
+    if (!row) throw new MutationError("forbidden", "Your role can't make this change.");
+    const turnsOff =
+      (row.billing_enabled && !ctx.data.billing) || (row.projects_enabled && !ctx.data.projects);
+    if (turnsOff && ctx.data.confirmed !== "yes") {
+      throw new MutationError("invalid", "Confirm before turning a part off.");
+    }
+    const { data, error } = await ctx.supabase.rpc("set_company_sections", {
+      p_organisation_id: ctx.organisationId,
+      p_billing_enabled: ctx.data.billing,
+      p_projects_enabled: ctx.data.projects,
+    });
+    if (error) {
+      if (error.code === "42501") {
+        throw new MutationError("forbidden", "Your role can't make this change.");
+      }
+      if (error.code === "MLSW1" || error.code === "MLMO5") {
+        throw new MutationError("invalid", error.message);
+      }
+      throw new Error(`Could not save the parts of the app: ${error.message}`);
+    }
+    const changed =
+      typeof data === "object" && data !== null && !Array.isArray(data) && data.changed === true;
+    return { organisationId: ctx.organisationId, changed };
+  },
+} satisfies MutationSpec<typeof sectionsSchema, ModulesResult>;
 
 export interface ModulesResult {
   organisationId: string;

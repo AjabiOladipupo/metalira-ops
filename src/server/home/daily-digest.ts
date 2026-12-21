@@ -4,8 +4,15 @@ import { createHash } from "node:crypto";
 import { createElement } from "react";
 import { z } from "zod";
 
-import { accessFromRole, canSeeArea, hasAnyPack, type Access, type AppArea } from "@/lib/access";
-import { companyAreasOff } from "@/lib/admin/modules";
+import {
+  accessFromRole,
+  billingOff,
+  canSeeArea,
+  hasAnyPack,
+  type Access,
+  type CompanyOff,
+} from "@/lib/access";
+import { companyOff } from "@/lib/admin/modules";
 import { appModeOf, shownIn, type AppMode } from "@/lib/app-mode";
 import { CERTIFICATE_EDITORS } from "@/lib/certificates/presets";
 import {
@@ -145,7 +152,7 @@ export interface DigestMember {
 }
 
 const COMPANY_COLUMNS =
-  "id, name, timezone, pay_cycle_start_day, shifts_enabled, people_enabled, payroll_enabled, projects_enabled, revenue_enabled, costs_enabled, stores_enabled, app_mode" as const;
+  "id, name, timezone, pay_cycle_start_day, shifts_enabled, people_enabled, payroll_enabled, billing_enabled, projects_enabled, revenue_enabled, costs_enabled, stores_enabled, modules_locked, app_mode" as const;
 
 type CompanyRow = {
   id: string;
@@ -155,10 +162,12 @@ type CompanyRow = {
   shifts_enabled: boolean;
   people_enabled: boolean;
   payroll_enabled: boolean;
+  billing_enabled: boolean;
   projects_enabled: boolean;
   revenue_enabled: boolean;
   costs_enabled: boolean;
   stores_enabled: boolean;
+  modules_locked: string[] | null;
   app_mode: string;
 };
 
@@ -178,14 +187,14 @@ function companyOf(row: CompanyRow): DigestCompany {
 }
 
 /** The areas a company has switched off, as the session builds a member's access with them. */
-function areasOff(row: CompanyRow): AppArea[] {
-  return companyAreasOff(row);
+function areasOff(row: CompanyRow): CompanyOff {
+  return companyOff(row);
 }
 
 async function readCompany(
   admin: Admin,
   organisationId: string,
-): Promise<{ company: DigestCompany; off: AppArea[] } | null> {
+): Promise<{ company: DigestCompany; off: CompanyOff } | null> {
   const { data, error } = await admin
     .from("organisations")
     .select(COMPANY_COLUMNS)
@@ -205,7 +214,7 @@ async function readCompany(
 export async function loadDigestMembers(
   admin: Admin,
   organisationId: string,
-  off: readonly AppArea[],
+  off: CompanyOff,
 ): Promise<DigestMember[]> {
   const { data, error } = await admin
     .from("memberships")
@@ -260,9 +269,9 @@ export async function loadDigestMembers(
                 liraEnabled: custom.liraEnabled,
               }
             : undefined,
-          [...off],
+          off,
         )
-      : accessFromRole(m.role, undefined, [...off]);
+      : accessFromRole(m.role, undefined, off);
     return [
       {
         userId: m.user_id,
@@ -656,6 +665,7 @@ export async function runDailyDigest(
               homeUrl: `${appUrl}/app`,
               settingsUrl: `${appUrl}/app/settings/account?company=${organisationId}#morning-email`,
               appUrl,
+              billing: !billingOff(member.access),
             }),
             tags: [{ name: "type", value: "daily_digest" }],
             idempotencyKey: `daily-digest/${ref}`,

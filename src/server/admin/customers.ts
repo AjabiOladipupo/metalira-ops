@@ -306,6 +306,7 @@ const customerSchema = z.object({
     people: z.boolean(),
     payroll: z.boolean(),
     lira: z.boolean(),
+    billing: z.boolean(),
     projects: z.boolean(),
     revenue: z.boolean(),
     costs: z.boolean(),

@@ -56,6 +56,33 @@ export function moduleName(id: ModuleId): string {
   return MODULES.find((m) => m.id === id)?.name ?? id;
 }
 
+/**
+ * Slice 12.0: two more parts a company may switch off itself (public.set_company_sections). Apart
+ * from MODULES because they are areas of the app rather than module gates, and nothing needs them.
+ */
+export const SECTIONS = [
+  {
+    id: "billing",
+    name: "Clients and billing",
+    body: "Clients, contracts, invoices, money in and revenue. Turn it off if you only run your own staff at your own branches.",
+  },
+  {
+    id: "projects",
+    name: "Projects",
+    body: "Projects with stages, tasks and budgets.",
+  },
+] as const;
+
+export type SectionId = (typeof SECTIONS)[number]["id"];
+
+export type Sections = Record<SectionId, boolean>;
+
+export const ALL_SECTIONS_ON: Sections = { billing: true, projects: true };
+
+export function sectionLabel(id: SectionId): string {
+  return SECTIONS.find((s) => s.id === id)?.name ?? id;
+}
+
 /** The switches a new company of this type starts with (and gets again if setup changes type). */
 export function defaultModules(type: BusinessType): Modules {
   const on = type === "workforce";
@@ -83,8 +110,7 @@ export function modulesTurnedOn(before: Modules, after: Modules): ModuleId[] {
   return MODULES.map((m) => m.id).filter((id) => !before[id] && after[id]);
 }
 
-function list(ids: ModuleId[]): string {
-  const names = ids.map(moduleName);
+function list(names: string[]): string {
   if (names.length <= 1) return names.join("");
   return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
@@ -93,9 +119,20 @@ function list(ids: ModuleId[]): string {
  * One sentence, numbers first, saying what a change of switches does: the Modules form's confirm
  * step and the capability preview both show it.
  */
-export function describeModulesChange(before: Modules, after: Modules): string {
-  const off = modulesTurnedOff(before, after);
-  const on = modulesTurnedOn(before, after);
+export function describeModulesChange(
+  before: Modules,
+  after: Modules,
+  sectionsBefore: Sections = ALL_SECTIONS_ON,
+  sectionsAfter: Sections = sectionsBefore,
+): string {
+  const off = [
+    ...modulesTurnedOff(before, after).map(moduleName),
+    ...SECTIONS.filter((s) => sectionsBefore[s.id] && !sectionsAfter[s.id]).map((s) => s.name),
+  ];
+  const on = [
+    ...modulesTurnedOn(before, after).map(moduleName),
+    ...SECTIONS.filter((s) => !sectionsBefore[s.id] && sectionsAfter[s.id]).map((s) => s.name),
+  ];
   if (off.length === 0 && on.length === 0) return "Nothing changes.";
   const parts: string[] = [];
   if (off.length > 0) {

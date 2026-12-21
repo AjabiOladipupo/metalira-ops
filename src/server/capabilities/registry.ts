@@ -297,6 +297,7 @@ import {
   saveInvoicesSpec,
   savePlanSpec,
   setModulesSpec,
+  setSectionsSpec,
   uploadLogoSpec,
 } from "@/server/identity/company-mutations";
 import { decideOwnerChangeSpec, requestOwnerChangeSpec } from "@/server/identity/owners";
@@ -1373,6 +1374,19 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("identity/company-actions", "saveModules"),
     preview: previewSetModules,
     agent: true,
+  },
+  // Slice 12.0 (docs/PHASE_12.md "What 12.0 built")
+  {
+    name: "company.set_sections",
+    description:
+      "Switches Clients and billing, and Projects, on or off for the company. Off hides and refuses the part everywhere and deletes nothing.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(setSectionsSpec),
+    changes: "one",
+    action: at("identity/company-actions", "saveSections"),
+    agent: false,
+    agentNote: "Switching a whole part of the company's app off stays on the screen.",
   },
   // Lira stage 1 (docs/LIRA_STAGE_1.md, lira/actions.ts)
   {

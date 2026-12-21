@@ -106,8 +106,10 @@ export const BILLING_AREAS = [
  *   Settings that only make sense with invoices (VAT, bank account verification).
  * - "statements": bank statements and salary matching. Money in's while billing is on; Payroll's
  *   while it is off (owner decision 10), for a role that shows both.
+ * - "accountant_pack": the pack of files for the accountant. Invoices' while billing is on;
+ *   Payroll's while it is off, when it holds the payroll files alone.
  */
-export type GateArea = AppArea | "billing" | "statements";
+export type GateArea = AppArea | "billing" | "statements" | "accountant_pack";
 
 export function isAppArea(value: unknown): value is AppArea {
   return typeof value === "string" && (APP_AREAS as readonly string[]).includes(value);
@@ -228,6 +230,10 @@ export function actsAsOwner(who: Access | Role): boolean {
  */
 export function canSeeArea(who: Access, area: GateArea): boolean {
   if (area === "billing") return !billingOff(who);
+  if (area === "accountant_pack") {
+    if (!billingOff(who)) return canSeeArea(who, "invoices");
+    return who.company!.payrollOn && canSeeArea(who, "payroll");
+  }
   if (area === "statements") {
     if (!billingOff(who)) return canSeeArea(who, "collections");
     const role = who.roleAreas ?? null;
@@ -258,7 +264,12 @@ export function sectionName(area: GateArea): "Clients and billing" | "Projects" 
 
 /** Whose switch hides `area` for the whole company, or null when it isn't the company's. */
 export function companyOffBy(who: Access, area: GateArea): "company" | "support" | null {
-  const real: AppArea = area === "billing" || area === "statements" ? "collections" : area;
+  const real: AppArea =
+    area === "billing" || area === "statements"
+      ? "collections"
+      : area === "accountant_pack"
+        ? "invoices"
+        : area;
   return who.company?.by.get(real) ?? null;
 }
 
@@ -277,7 +288,9 @@ export function areaHiddenMessage(area: GateArea, who?: Access): string {
       ? "Clients and billing"
       : area === "statements"
         ? AREA_LABELS.collections
-        : AREA_LABELS[area];
+        : area === "accountant_pack"
+          ? AREA_LABELS.invoices
+          : AREA_LABELS[area];
   if (by === "support") {
     return `${label} is switched off for your company by Metalira support. Contact Metalira support to turn it back on.`;
   }

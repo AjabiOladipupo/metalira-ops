@@ -1,4 +1,4 @@
-import { hasAnyPack } from "@/lib/access";
+import { billingOff, hasAnyPack } from "@/lib/access";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -163,7 +163,15 @@ async function MoneyOutPage({
   if (!session?.active) redirect(NO_ACCESS_PATH);
   const { organisationId, access } = session.active;
   const canEdit = hasAnyPack(access, PAYOUT_MATCHERS);
-  const header = (
+  // Slice 12.0: without Clients and billing the page is part of Pay staff.
+  const header = billingOff(access) ? (
+    <PageHeader
+      back={{ href: "/app/payroll", label: "Pay staff" }}
+      eyebrow="Pay staff"
+      title="Salary payments"
+      description="Salary debits on your bank statements, matched to the payroll bank files they paid. An exact match is made for you; the rest wait here for you to decide."
+    />
+  ) : (
     <PageHeader
       back={{ href: "/app/collections", label: "Money in" }}
       eyebrow="Money in"

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { billingOff } from "@/lib/access";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { Status, type StatusTone } from "@/components/status";
@@ -164,7 +165,15 @@ function Amount({ line }: { line: StatementLine }) {
 /** Slice 6.4c: a bank charge waiting is never matched, so it says what it is instead. */
 const BANK_CHARGE = { label: "Bank charge", tone: "partial" as StatusTone };
 
-function LinesTable({ lines, canEdit }: { lines: StatementLine[]; canEdit: boolean }) {
+function LinesTable({
+  lines,
+  canEdit,
+  billing,
+}: {
+  lines: StatementLine[];
+  canEdit: boolean;
+  billing: boolean;
+}) {
   return (
     <ul className="m-0 flex list-none flex-col gap-2 p-0" data-testid="statement-lines">
       {lines.map((line) => {
@@ -210,7 +219,7 @@ function LinesTable({ lines, canEdit }: { lines: StatementLine[]; canEdit: boole
                 <details className="text-sm">
                   <summary className="cursor-pointer font-medium text-signal">Ignore</summary>
                   <div className="mt-2">
-                    <IgnoreLineForm lineId={line.id} />
+                    <IgnoreLineForm lineId={line.id} billing={billing} />
                   </div>
                 </details>
               ) : null}
@@ -231,6 +240,8 @@ async function StatementsPage({
   if (!session?.active) redirect(NO_ACCESS_PATH);
   const { organisationId, access } = session.active;
   const canEdit = canImportStatements(access);
+  // Slice 12.0: without Clients and billing the page is part of Pay staff.
+  const noBilling = billingOff(access);
   const canOpenMoneyIn = (await canOpenPages("/app/collections"))["/app/collections"];
   const supabase = await createServerSupabase();
   const [accounts, imports, duplicates] = await Promise.all([
@@ -266,12 +277,21 @@ async function StatementsPage({
   return (
     <>
       <BusinessChain current="money_in" />
-      <PageHeader
-        back={{ href: "/app/collections", label: "Money in" }}
-        eyebrow="Money in"
-        title="Bank statements"
-        description="Import the statement you export from your company's own bank, as CSV or Excel. Every line is read and kept; nothing is matched to invoices yet."
-      />
+      {noBilling ? (
+        <PageHeader
+          back={{ href: "/app/payroll", label: "Pay staff" }}
+          eyebrow="Pay staff"
+          title="Bank statements"
+          description="Import the statement you export from your company's own bank, as CSV or Excel. Salaries it shows as paid are marked paid."
+        />
+      ) : (
+        <PageHeader
+          back={{ href: "/app/collections", label: "Money in" }}
+          eyebrow="Money in"
+          title="Bank statements"
+          description="Import the statement you export from your company's own bank, as CSV or Excel. Every line is read and kept; nothing is matched to invoices yet."
+        />
+      )}
 
       {canEdit ? (
         <section
@@ -384,9 +404,10 @@ async function StatementsPage({
               <span>
                 Bank charges ({charges.count}):{" "}
                 <span className="font-medium tabular-nums">{formatNaira(charges.totalKobo)}</span>.
-                Never matched to an invoice or a payroll file. A charge on money coming in is its
-                own debit line, so credits and debits here can each be more than your bank&apos;s
-                totals by those charges; the money in and out nets the same.
+                Never matched to {noBilling ? "a payroll file" : "an invoice or a payroll file"}. A
+                charge on money coming in is its own debit line, so credits and debits here can each
+                be more than your bank&apos;s totals by those charges; the money in and out nets the
+                same.
               </span>
               <nav aria-label="Filter the lines" className="flex gap-3">
                 {chargesOnly ? (
@@ -408,7 +429,7 @@ async function StatementsPage({
             </div>
           ) : null}
           {lines.lines.length > 0 ? (
-            <LinesTable lines={lines.lines} canEdit={canEdit} />
+            <LinesTable lines={lines.lines} canEdit={canEdit} billing={!noBilling} />
           ) : (
             <EmptyState
               message="This import added no lines: every line was already imported."
@@ -439,7 +460,7 @@ async function StatementsPage({
                 : "No statements imported yet. Ask the owner or Finance to import one."
             }
             noAction="The import form is above for those who may use it; the rest are told who can."
-            help="money-in"
+            help={noBilling ? undefined : "money-in"}
           />
         ) : (
           <ul className="m-0 flex list-none flex-col gap-3 p-0">

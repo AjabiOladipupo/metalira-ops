@@ -11,15 +11,18 @@ import { NAV, findNavItem, homeCopy } from "@/lib/nav";
 export function PlaceholderPage({
   href,
   modules,
+  billing = true,
   showEmpty = true,
 }: {
   href: string;
   modules?: Modules;
+  /** Home: false when the company has Clients and billing off (slice 12.0). */
+  billing?: boolean;
   /** False on Home, which shows its own "Needs you today" list below the header (slice 11.1). */
   showEmpty?: boolean;
 }) {
   const navItem = findNavItem(href);
-  const item = href === "/app" && modules ? { ...navItem, ...homeCopy(modules) } : navItem;
+  const item = href === "/app" && modules ? { ...navItem, ...homeCopy(modules, billing) } : navItem;
   const group = NAV.find((g) => g.items.includes(navItem))?.label ?? undefined;
 
   const header = (

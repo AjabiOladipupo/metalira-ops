@@ -1,5 +1,5 @@
 import { accessFromRole, type Access } from "@/lib/access";
-import { canAccessHref } from "@/lib/nav";
+import { canAccessHref, sectionSwitchedOff, switchedOffHref } from "@/lib/nav";
 import { NO_ACCESS_PATH, SIGN_IN_PATH, WORKER_HOME_PATH, safeNextPath } from "@/lib/auth/routes";
 import { isManagerRole, type ManagerRole, type Role } from "@/lib/roles";
 
@@ -84,7 +84,8 @@ export type AppAccess =
 /**
  * Where a request for `href` in the manager app goes. Signed out: sign-in. No manager
  * membership: workers to the worker app, everyone else (client approvers, or no organisation
- * at all) to the no-access page. A role the page does not list: no-access.
+ * at all) to the no-access page. A role the page does not list: no-access. A page the role lists,
+ * in a part the company itself switched off (slice 12.0): the page that says so.
  */
 export function appAccess(
   signedIn: boolean,
@@ -103,6 +104,9 @@ export function appAccess(
     const isWorker = memberships.some((m) => m.role === "worker");
     return { type: "redirect", to: isWorker ? WORKER_HOME_PATH : NO_ACCESS_PATH };
   }
-  if (!canAccessHref(active.access, href)) return { type: "redirect", to: NO_ACCESS_PATH };
+  if (!canAccessHref(active.access, href)) {
+    const off = sectionSwitchedOff(active.access, href);
+    return { type: "redirect", to: off ? switchedOffHref(off) : NO_ACCESS_PATH };
+  }
   return { type: "allow", active };
 }

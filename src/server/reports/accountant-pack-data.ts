@@ -2,7 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { canSeeArea, hasAnyPack, type Access } from "@/lib/access";
+import { billingOff, canSeeArea, hasAnyPack, type Access } from "@/lib/access";
 import { todayIn } from "@/lib/dates";
 import { vatCollected } from "@/lib/billing/withholding-evidence";
 import { toKobo, type Kobo } from "@/lib/money";
@@ -496,19 +496,29 @@ export async function loadAccountantPack(
   const payrollOn =
     company.payroll_enabled && hasAnyPack(access, PAYROLL_READERS) && canSeeArea(access, "payroll");
 
-  if (!sales) leftOut.push("Invoices and the VAT report: your role doesn't show Invoices.");
+  // Slice 12.0: one line for the whole part when the company has Clients and billing off.
+  const noBilling = billingOff(access);
+  if (noBilling) {
+    leftOut.push(
+      "Invoices, credit notes, payments, receipts and the VAT report: Clients and billing is switched off for the company.",
+    );
+  }
+  if (!sales && !noBilling) {
+    leftOut.push("Invoices and the VAT report: your role doesn't show Invoices.");
+  }
   // One line per file set left out (security review L3: receipts on their own).
-  if (!credits) {
+  if (!credits && !noBilling) {
     leftOut.push(
       "Credit notes (credit-notes.csv, and the credit-note and net columns of sales-by-month-and-client.csv) and the VAT report: your role doesn't read credit notes.",
     );
   }
-  if (!moneyIn) {
+  if (!moneyIn && !noBilling) {
     leftOut.push(
       "Payments (payments.csv, collections-by-month-and-client.csv) and the VAT report: your role doesn't read payments.",
     );
   }
-  if (!receiptsOn) leftOut.push("Receipts (receipts.csv): your role doesn't read receipts.");
+  if (!receiptsOn && !noBilling)
+    leftOut.push("Receipts (receipts.csv): your role doesn't read receipts.");
   if (!company.payroll_enabled) leftOut.push("Payroll: Payroll is off for the company.");
   else if (!payrollOn) leftOut.push("Payroll: your role doesn't show Payroll.");
 

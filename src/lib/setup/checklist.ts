@@ -84,6 +84,8 @@ export interface ChecklistInput {
   answers: SetupAnswers;
   modules: Modules;
   facts: ChecklistFacts;
+  /** Slice 12.0: false when the company has Clients and billing off. Left out, it is on. */
+  billing?: boolean;
   /** Whether this person may open a screen (the pages' own check, `canAccessHref`). */
   canOpen: (href: string) => boolean;
 }
@@ -92,7 +94,10 @@ export interface ChecklistInput {
 export function checklistKeys(
   modules: Modules,
   answers: Pick<SetupAnswers, "sendsInvoices">,
+  /** Slice 12.0: false when the company has Clients and billing off. */
+  billing = true,
 ): ChecklistKey[] {
+  const invoices = billing && answers.sendsInvoices;
   if (modules.people) {
     return [
       "company",
@@ -100,7 +105,7 @@ export function checklistKeys(
       "people",
       ...(modules.shifts
         ? (["roster", "clock_in"] as const)
-        : answers.sendsInvoices
+        : invoices
           ? (["client"] as const)
           : []),
     ];
@@ -108,12 +113,16 @@ export function checklistKeys(
   // No staff to manage: a services company starts from its clients.
   return [
     "company",
-    "client",
-    ...(answers.sendsInvoices ? (["contract", "invoice"] as const) : []),
+    ...(billing ? (["client"] as const) : []),
+    ...(invoices ? (["contract", "invoice"] as const) : []),
   ];
 }
 
-function describeItem(key: ChecklistKey, facts: ChecklistFacts): Omit<ChecklistItem, "done"> {
+function describeItem(
+  key: ChecklistKey,
+  facts: ChecklistFacts,
+  billing: boolean,
+): Omit<ChecklistItem, "done"> {
   switch (key) {
     case "company":
       return {
@@ -123,6 +132,14 @@ function describeItem(key: ChecklistKey, facts: ChecklistFacts): Omit<ChecklistI
         href: "/app/settings/company",
       };
     case "site":
+      if (!billing) {
+        return {
+          key,
+          title: "Add your first branch",
+          detail: "Where your staff work and clock in: its name, address and a pin on the map.",
+          href: "/app/settings/offices/new",
+        };
+      }
       return {
         key,
         title: "Add your first site",
@@ -210,8 +227,9 @@ function isDone(key: ChecklistKey, facts: ChecklistFacts): boolean {
  */
 export function checklistItems(input: ChecklistInput): ChecklistItem[] {
   const items: ChecklistItem[] = [];
-  for (const key of checklistKeys(input.modules, input.answers)) {
-    const item = describeItem(key, input.facts);
+  const billing = input.billing ?? true;
+  for (const key of checklistKeys(input.modules, input.answers, billing)) {
+    const item = describeItem(key, input.facts, billing);
     if (key !== "company" && !input.canOpen(item.href)) continue;
     const { alt, ...rest } = item;
     items.push({

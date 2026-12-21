@@ -111,8 +111,8 @@ export const accountantPackSpec: MutationSpec<
   schema: accountantPackInput,
   roles: ACCOUNTANT_PACK_MAKERS,
   // Sales are the pack's core; Collections and Payroll files are added only when the role shows
-  // them (accountant-pack-data.ts).
-  area: "invoices",
+  // them (accountant-pack-data.ts). Slice 12.0: with Clients and billing off it is payroll alone.
+  area: "accountant_pack",
   run: async (ctx) => {
     const { supabase, organisationId, data } = ctx;
     const access = accessOf(ctx);

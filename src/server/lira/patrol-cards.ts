@@ -88,7 +88,7 @@ async function findSite(ctx: Ctx, raw: Raw): Promise<SiteDetail | string> {
   const ref = findSiteRef(await loadSiteRefs(ctx), text(raw, "site"), text(raw, "client"));
   if (typeof ref === "string") return ref;
   const area = ref.clientId === null ? "settings" : "clients";
-  if (!canSeeArea(accessOf(ctx), area)) return areaHiddenMessage(area);
+  if (!canSeeArea(accessOf(ctx), area)) return areaHiddenMessage(area, accessOf(ctx));
   const site = await loadSiteDetailById(ctx, ref.id);
   return site ?? `No site called ${ref.name} was found.`;
 }

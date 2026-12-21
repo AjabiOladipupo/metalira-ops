@@ -16,6 +16,7 @@ import {
   saveInvoicesSpec,
   savePlanSpec,
   setModulesSpec,
+  setSectionsSpec,
   uploadLogoSpec,
 } from "./company-mutations";
 import { MutationError, mutate, type MutationSpec } from "./mutate";
@@ -141,6 +142,22 @@ export async function saveModules(
   let changed: boolean;
   try {
     ({ changed } = await mutate(setModulesSpec, values));
+  } catch (error) {
+    return refusal(error, values);
+  }
+  refreshApp();
+  return { ok: true, status: 200, message: changed ? "Saved" : "Nothing changed" };
+}
+
+/** Settings > Company > Modules: Clients and billing, and Projects (slice 12.0). */
+export async function saveSections(
+  _prev: CompanyFormState,
+  formData: FormData,
+): Promise<CompanyFormState> {
+  const values = formFields(formData);
+  let changed: boolean;
+  try {
+    ({ changed } = await mutate(setSectionsSpec, values));
   } catch (error) {
     return refusal(error, values);
   }

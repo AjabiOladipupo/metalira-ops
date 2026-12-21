@@ -213,6 +213,13 @@ export const modulesSchema = z.object({
   confirmed: z.enum(["yes"]).optional(),
 });
 
+/** Slice 12.0: the two part switches, saved together. */
+export const sectionsSchema = z.object({
+  billing: checkbox,
+  projects: checkbox,
+  confirmed: z.enum(["yes"]).optional(),
+});
+
 export type ModulesInput = z.output<typeof modulesSchema>;
 
 export type PlanStepInput = z.output<typeof planStepSchema>;
