@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { CorrectionExplainer } from "@/components/correction-explainer";
 import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
 import { Illustration } from "@/components/illustration";
@@ -11,6 +12,7 @@ import { OrTooManyRows } from "@/app/app/_components/too-many-rows";
 import { Status } from "@/components/status";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { MATCH_LEVEL_LABEL } from "@/lib/billing/matching";
+import { reverseAllocationExplainer } from "@/lib/corrections/payments";
 import { whtVarianceText } from "@/lib/billing/settlement";
 import { formatDate } from "@/lib/dates";
 import { formatNaira, koboToMajorString, type Kobo } from "@/lib/money";
@@ -272,7 +274,22 @@ function PaymentRow({
                 ) : (
                   <details className="text-sm">
                     <summary className="cursor-pointer font-medium text-signal">Reverse</summary>
-                    <div className="mt-2">
+                    <div className="mt-2 flex flex-col gap-3">
+                      <CorrectionExplainer
+                        {...reverseAllocationExplainer({
+                          invoiceNumber: number,
+                          paymentKobo: payment.amountKobo,
+                          amountKobo: a.amountKobo,
+                          whtKobo: a.whtKobo,
+                          vatWithheldKobo: a.vatWithheldKobo,
+                          invoice: b
+                            ? {
+                                paidInFull: b.settlement.status === "paid",
+                                outstandingKobo: b.outstandingKobo,
+                              }
+                            : null,
+                        })}
+                      />
                       <ReverseAllocationForm
                         allocationId={a.id}
                         label={`Reverse the allocation to ${number}`}
