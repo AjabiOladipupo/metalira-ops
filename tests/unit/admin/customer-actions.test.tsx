@@ -200,6 +200,12 @@ describe("refusals", () => {
     expect(
       companyActionMessage({ code: "MLSU4", message: "The Services plan has no workers." }),
     ).toBe("The Services plan has no workers.");
+    expect(
+      companyActionMessage({
+        code: "MLSY4",
+        message: "Undo the cancel before you choose a plan.",
+      }),
+    ).toBe("Undo the cancel before you choose a plan.");
     expect(companyActionMessage({ code: "XX000", message: "boom" })).toBe(ADMIN_SOMETHING_WRONG);
     expect(companyActionMessage({ code: "MLPAN" })).toContain("suspended or banned");
     expect(companyActionMessage(null)).toBe(ADMIN_SOMETHING_WRONG);

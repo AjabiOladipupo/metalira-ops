@@ -3,13 +3,17 @@
 import { useActionState, useState } from "react";
 
 import { Field, FormAlert, SubmitButton } from "@/components/form";
+import { Button } from "@/components/ui/button";
+import { NO_REFUND_LINE } from "@/lib/subscriptions/cancel";
 import { cn } from "@/lib/utils";
 import {
   buyLiraPackAction,
+  cancelPlanAction,
   choosePlanAction,
   extendTrialAction,
   payInvoiceAction,
   startPlanNowAction,
+  undoCancelAction,
 } from "@/server/billing/subscription-actions";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
 
@@ -173,6 +177,70 @@ export function StartPlanNowForm() {
       label="Start my plan now"
       pendingLabel="Starting…"
       ariaLabel="Start the paid plan now"
+    />
+  );
+}
+
+/**
+ * Slice 11.16: "Cancel my plan", with a confirm step that says what happens (the date, read-only
+ * after it, nothing deleted, no refund for part of a period). Owners only; the database checks.
+ */
+export function CancelPlanForm({ keepLine }: { keepLine: string }) {
+  const [asking, setAsking] = useState(false);
+  const [state, run] = useActionState<CompanyFormState, FormData>(() => cancelPlanAction(), null);
+  if (!asking) {
+    return (
+      <div className="flex flex-col gap-2">
+        <FormAlert message={state && !state.ok ? state.formError : undefined} />
+        <Button
+          type="button"
+          variant="outline"
+          className="h-11 w-auto self-start rounded-lg px-5"
+          onClick={() => setAsking(true)}
+        >
+          Cancel my plan
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <form action={run} aria-label="Cancel my plan" className="flex flex-col gap-3">
+      <div
+        role="alertdialog"
+        aria-label="Confirm cancelling the plan"
+        data-testid="cancel-plan-confirm"
+        className="flex flex-col gap-3 rounded-xl bg-surface p-4"
+      >
+        <p className="m-0 text-[15px] font-semibold">Cancel your plan?</p>
+        <p className="m-0 text-sm">{keepLine}</p>
+        <p className="m-0 text-sm text-fg-muted">{NO_REFUND_LINE}</p>
+        <FormAlert message={state && !state.ok ? state.formError : undefined} />
+        <div className="flex flex-wrap gap-3">
+          <SubmitButton pendingLabel="Cancelling…" className="w-auto px-5">
+            Yes, cancel my plan
+          </SubmitButton>
+          <Button
+            type="button"
+            variant="outline"
+            className="h-11 rounded-lg px-4"
+            onClick={() => setAsking(false)}
+          >
+            Keep my plan
+          </Button>
+        </div>
+      </div>
+    </form>
+  );
+}
+
+/** Slice 11.16: takes a pending cancel back, so the plan renews as before. */
+export function UndoCancelForm() {
+  return (
+    <OneButtonForm
+      action={undoCancelAction}
+      label="Undo cancel"
+      pendingLabel="Undoing…"
+      ariaLabel="Undo cancelling the plan"
     />
   );
 }

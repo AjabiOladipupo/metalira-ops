@@ -169,12 +169,16 @@ export function extraWorkerLines(input: {
   committedWorkers: number;
   activeWorkers: number;
   periodLabel: string;
+  /** A cancelled monthly plan's last month: no commitment, so the lines say "Active workers". */
+  final?: boolean;
 }): InvoiceLine[] {
   return workerLines(
     "extra_workers",
     workerBands(input.plan, input.committedWorkers, input.activeWorkers),
     1,
-    `Active workers above the ${countLabel(input.committedWorkers)} committed, ${input.periodLabel}`,
+    input.final
+      ? `Active workers, ${input.periodLabel}`
+      : `Active workers above the ${countLabel(input.committedWorkers)} committed, ${input.periodLabel}`,
   );
 }
 

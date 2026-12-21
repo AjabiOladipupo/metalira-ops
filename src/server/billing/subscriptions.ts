@@ -8,6 +8,7 @@ import { z } from "zod";
 import { addDays, lagosToday } from "@/lib/dates";
 import { toKobo, type Kobo } from "@/lib/money";
 import { ProviderRequestError } from "@/lib/payments";
+import { cancelState, type CancelState } from "@/lib/subscriptions/cancel";
 import { monthLabel } from "@/lib/subscriptions/periods";
 import {
   BILLING_CYCLES,
@@ -86,6 +87,8 @@ export interface SubscriptionView {
   periodEnd: string | null;
   annualEnd: string | null;
   discountBps: number;
+  /** A request to cancel the plan (slice 11.16): none, pending until the effective date, or ended. */
+  cancel: CancelState;
   plans: PlanVersion[];
   invoices: SubscriptionInvoiceView[];
   lira: { allowance: number; used: number; packQuestions: number } | null;
@@ -211,6 +214,11 @@ export async function loadSubscription(
     periodEnd: sub.period_end,
     annualEnd: sub.annual_end,
     discountBps: sub.discount_bps,
+    cancel: cancelState({
+      cancelRequestedAt: sub.cancel_requested_at,
+      cancelEffectiveOn: sub.cancel_effective_on,
+      cancelAppliedAt: sub.cancel_applied_at,
+    }),
     plans,
     invoices: (invoices.data ?? []).map((i) => {
       const paid = paidBy.get(i.id);
@@ -265,7 +273,13 @@ function refusal(code: string | undefined, message: string | undefined): Mutatio
   if (code === "42501" || code === "MLSU5" || code === "MLAR1") {
     return new MutationError("forbidden", message ?? "Your role can't change the subscription.");
   }
-  if (code === "MLSU4" || code === "MLSU6" || code === "MLSUA" || code === "MLSU9") {
+  if (
+    code === "MLSU4" ||
+    code === "MLSU6" ||
+    code === "MLSUA" ||
+    code === "MLSU9" ||
+    code === "MLSY4"
+  ) {
     return new MutationError("invalid", message ?? "That can't be done now.");
   }
   return new MutationError("failed", "That wasn't saved.");
@@ -371,6 +385,55 @@ export const startPlanNowSpec: MutationSpec<typeof startPlanNowInput, { startsOn
     after: { starts_on: result.startsOn },
   }),
 };
+
+export const cancelPlanInput = z.object({});
+
+/**
+ * Slice 11.16: "Cancel my plan". The plan stops at the end of the paid period (or the trial's end),
+ * with no refund for part periods and nothing deleted. An owner only, on screen, never Lira (the
+ * database refuses the Lira channel, MLSU5). Throws the database's own error so its code gets plain
+ * words (MLSY1 to MLSY6, src/lib/refusals.ts).
+ */
+export const cancelPlanSpec: MutationSpec<typeof cancelPlanInput, { effectiveOn: string }> = {
+  schema: cancelPlanInput,
+  roles: SUBSCRIPTION_OWNERS,
+  area: "settings",
+  run: async ({ supabase, organisationId }) => {
+    const { data, error } = await supabase.rpc("cancel_subscription", {
+      p_organisation_id: organisationId,
+    });
+    if (error) throw error;
+    if (!data) throw new MutationError("failed", "That wasn't saved.");
+    return { effectiveOn: data };
+  },
+  event: ({ result }) => ({
+    action: "subscription.cancel_requested",
+    entity: "company_subscriptions",
+    after: { effective_on: result.effectiveOn },
+  }),
+};
+
+export const undoCancelInput = z.object({});
+
+/** Slice 11.16: takes a pending cancel back, before it takes effect; renewal carries on. */
+export const undoCancelSpec: MutationSpec<typeof undoCancelInput, { effectiveOn: string | null }> =
+  {
+    schema: undoCancelInput,
+    roles: SUBSCRIPTION_OWNERS,
+    area: "settings",
+    run: async ({ supabase, organisationId }) => {
+      const { data, error } = await supabase.rpc("undo_cancel_subscription", {
+        p_organisation_id: organisationId,
+      });
+      if (error) throw error;
+      return { effectiveOn: data ?? null };
+    },
+    event: ({ result }) => ({
+      action: "subscription.cancel_undone",
+      entity: "company_subscriptions",
+      after: { was_effective_on: result.effectiveOn },
+    }),
+  };
 
 // ---------------------------------------------------------------------------------------------
 // Invoices the person asks for: a Lira pack
