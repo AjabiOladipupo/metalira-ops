@@ -3,14 +3,14 @@ import type { RefusalEntries } from "./types";
 /** MLAR to MLBV: bank files, assignments, bank-detail changes, statements, bulk people, verification. */
 export const AR_BV: RefusalEntries = {
   MLAR1: [
-    "Leave this run deducted was refunded by a later run, or this part of the app is hidden for your role.",
-    "An owner can show a hidden part in Settings, Team.",
-    "Reverse the later run first, or correct the leave in the next run.",
+    "This part of the app is hidden for your role or switched off for your company.",
+    "",
+    "An owner can show a hidden part in Settings, Team. If Metalira turned it off, contact Metalira support.",
   ],
   MLAR2: [
-    "A supplementary bank file is kept exactly as it was made, and it can only be made for a released run.",
+    "Either a supplementary bank file is kept exactly as it was made and is only made for a released run, or no one else can approve this run because the Finance members who could approve it have Payroll hidden.",
     "",
-    "Make a new supplementary file instead of changing this one.",
+    "For a supplementary file, make a new one for the released run instead of changing it. For an approval, ask an owner to show Payroll on a Finance role in Settings, Team.",
   ],
   MLAR3: [
     "Nobody left out of this run's bank file has bank details in force yet, so there is nothing to pay.",
@@ -111,9 +111,9 @@ export const AR_BV: RefusalEntries = {
     "Restore the client before you assign people to it.",
   ],
   MLBF1: [
-    "The last four digits don't match the account number on file.",
-    "",
-    "Check the account number on the person's page, then try again.",
+    "A worker's account number on file doesn't match its last four digits, can't be read, or isn't 10 digits.",
+    "HR.",
+    "Check and enter the account number again on the person's page, then make the file again.",
   ],
   MLBF2: [
     "Someone in this run has no bank details, and HR didn't acknowledge that on this run.",
@@ -234,7 +234,7 @@ export const AR_BV: RefusalEntries = {
   MLBGD: ["This version was decided already.", "", "Refresh the page to see the decision."],
   MLBK1: [
     "You raised this request, so you can't approve or reject it.",
-    "An owner, a super admin or someone in Finance other than you.",
+    "An owner, a super admin, HR or someone in Finance other than you.",
     "Ask one of them to decide it.",
   ],
   MLBK2: [

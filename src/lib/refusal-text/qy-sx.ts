@@ -497,9 +497,9 @@ export const QY_SX: RefusalEntries = {
     "Contact Metalira support.",
   ],
   MLSU9: [
-    "That subscription invoice can't be issued: one is open, wasn't found, or is already paid.",
+    "That subscription invoice can't be issued or paid right now: it wasn't found, is already paid or cancelled, another payment for it is in progress, or there have been too many payment attempts.",
     "An owner or Finance.",
-    "Pay or cancel the open Lira question invoices first.",
+    "Reload Settings, Subscription and check the invoice. Wait for a payment in progress to finish, or try again later.",
   ],
   MLSUA: [
     "Choose one of the plans, monthly or annual, and for annual the number of workers you commit to.",

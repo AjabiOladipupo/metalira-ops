@@ -66,6 +66,100 @@ export const REFUSALS: Readonly<Record<string, RefusalEntry>> = merge(
  */
 export const REFUSALS_NEVER_SHOWN: Readonly<Record<string, string>> = {};
 
+/**
+ * Refusals that are about who may act, not about the state of a record: a role or area the person
+ * doesn't have, a hold or a confirmation they still need, or the two-person rule (their own
+ * request, run or record). `mutate()` throws these as `forbidden` (so a route that answers 403 on
+ * `forbidden` keeps doing so) and every other known refusal as `invalid`; the words are the same.
+ * A permission code missing here only changes the status a caller sees, never the refusal.
+ */
+export const PERMISSION_REFUSALS: ReadonlySet<string> = new Set([
+  "MLAR1",
+  "MLAR8",
+  "MLAR9",
+  "MLBF8",
+  "MLBFA",
+  "MLBGB",
+  "MLBK1",
+  "MLBK2",
+  "MLBV4",
+  "MLBVA",
+  "MLCFA",
+  "MLCL1",
+  "MLCR6",
+  "MLCR8",
+  "MLCU4",
+  "MLDS1",
+  "MLDX3",
+  "MLFK1",
+  "MLFZ2",
+  "MLJS4",
+  "MLLG1",
+  "MLLQ6",
+  "MLMC1",
+  "MLMC6",
+  "MLMCC",
+  "MLMCE",
+  "MLMO5",
+  "MLMS9",
+  "MLMSA",
+  "MLMSB",
+  "MLMSI",
+  "MLOS2",
+  "MLOW1",
+  "MLOW2",
+  "MLPA1",
+  "MLPA4",
+  "MLPAA",
+  "MLPAC",
+  "MLPB7",
+  "MLPN3",
+  "MLPOW",
+  "MLPRE",
+  "MLQY2",
+  "MLQY4",
+  "MLRV4",
+  "MLSC4",
+  "MLSC5",
+  "MLSCA",
+  "MLSI1",
+  "MLSI2",
+  "MLSK4",
+  "MLSOA",
+  "MLSX8",
+  "MLTA1",
+  "MLTM6",
+  "MLTM7",
+  "MLTS1",
+  "MLWLA",
+  "MLYA7",
+]);
+
+/**
+ * Codes the database raises for more than one meaning (a trigger guard, a function and a later
+ * feature reusing the same code). Their words are deliberately neutral: they name every cause
+ * and never give a time, a person or a next step that fits only one of them. Where a screen
+ * knows which cause it hit, its spec keeps its own, more exact sentence. The value says which
+ * causes the words cover. A unit test keeps this list honest (each is raised in more than one
+ * place) and keeps every other code that differs between places on a reviewed baseline.
+ */
+export const OVERLOADED_REFUSALS: Readonly<Record<string, string>> = {
+  MLAR1: "a hidden area (role) and a module Metalira support switched off",
+  MLAR2: "supplementary bank files, and a run no one else can approve while Payroll is hidden",
+  MLCL1: "closing the company's account, and a client's tax settings",
+  MLIN5: "billing settings and the accountant's confirmation kept once, and incident daily limits",
+  MLOB1: "company bank account requests, and leaver presets and offboarding records",
+  MLOB3: "company bank account holds and email, and the redundancy points",
+  MLOB4: "company bank account requests, and notice details when ending employment",
+  MLOB5: "company bank account requests, and ending one's own employment",
+  MLOS2: "the several reasons a company bank account change can't be confirmed alone",
+  MLPRD: "every state a payroll run can be in",
+  MLPU6: "clock-in, checkpoint scans and crew clock-in notices",
+  MLSU9: "issuing and paying subscription invoices",
+  MLTA5: "reopening, disputing, adding to and leave in a posted pay period",
+  MLTM2: "an address that can't be invited as a manager or an owner",
+};
+
 function sentence(text: string): string {
   const trimmed = text.trim();
   if (!trimmed) return "";

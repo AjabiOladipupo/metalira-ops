@@ -92,9 +92,9 @@ export const CC_DX: RefusalEntries = {
     "Scan during your shift, or ask your supervisor.",
   ],
   MLCL1: [
-    "Only an owner can close or reopen the company's account.",
-    "An owner.",
-    "Ask an owner to do it.",
+    "Only an owner can close or reopen the company's account, and a client's two tax settings must both be chosen.",
+    "An owner closes or reopens the account.",
+    "Ask an owner to close or reopen it. For a client, choose both tax settings.",
   ],
   MLCL2: ["Your password is needed to confirm it's you.", "", "Enter your password again."],
   MLCL3: ["The account is already closed.", "", "Nothing more to do."],

@@ -121,7 +121,7 @@ export const FK_KP: RefusalEntries = {
   MLIN5: [
     "A limit or a one-time record was reached: the accountant's confirmation is recorded once and billing settings are kept, or you have reached the day's limit of incident reports.",
     "",
-    "Reload the page, or try again tomorrow and tell your supervisor directly.",
+    "Reload the page. If you reached the day's limit of incident reports, try again tomorrow.",
   ],
   MLIN6: [
     "The text or choice isn't allowed: reminder settings take on or off and low, medium or high, and an incident's text must be in plain words.",

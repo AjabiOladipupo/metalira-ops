@@ -24,9 +24,9 @@ export const TA_YA: RefusalEntries = {
     "Say what is wrong, without web addresses or long numbers.",
   ],
   MLTA5: [
-    "Payroll for this period is posted, so this day can't be reopened or added to.",
-    "A manager can correct it in a later run.",
-    "Speak to your manager.",
+    "Payroll for this period is posted, so this day or leave can't be reopened, added to or changed.",
+    "Payroll can correct it in a later run.",
+    "Ask payroll to correct it in the next run. If you are a worker, speak to your manager.",
   ],
   MLTA6: ["You have flagged this day 3 times.", "Your manager.", "Speak to your manager."],
   MLTA7: ["This day changed since you opened it.", "", "Check it again."],
@@ -89,11 +89,7 @@ export const TA_YA: RefusalEntries = {
     "",
     "Change their role from their row instead.",
   ],
-  MLTM2: [
-    "This address can't be invited as a manager: it is a worker's sign-in.",
-    "",
-    "Use a different email address.",
-  ],
+  MLTM2: ["This address can't be invited as a manager.", "", "Use a different email address."],
   MLTM3: ["This invite has already been used.", "", "Ask for a new one if needed."],
   MLTM4: ["This invite has expired.", "The person who invited you.", "Ask them to send a new one."],
   MLTM5: [

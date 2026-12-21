@@ -51,8 +51,8 @@ export const PA_PX: RefusalEntries = {
   ],
   MLPAF: [
     "That invite can no longer be used.",
-    "The admin who invited you.",
-    "Ask them for a new invite, or if you sent it, cancel it and add the person again.",
+    "",
+    "Ask an admin to cancel this invite and add the person again.",
   ],
   MLPAG: ["This invite was sent 5 times.", "", "Cancel it and add the person again."],
   MLPAH: ["You added 10 admins in the last 24 hours.", "", "Try again tomorrow."],
@@ -362,9 +362,9 @@ export const PA_PX: RefusalEntries = {
     "Recalculate the run and try again.",
   ],
   MLPRD: [
-    "The payroll run isn't in the right state for this, or its records are kept as written: only a draft run is recalculated, changed, submitted or has anomalies acknowledged, only a run waiting for approval is returned, checked or approved, and a posted or reversed run never changes.",
-    "HR can recalculate a draft. Finance can return a run waiting for approval.",
-    "Check the run's status and reload the page. Correct a posted run in a later run, or return it to HR.",
+    "The payroll run isn't in the right state for this, or its records are kept as written: a draft is recalculated, changed or submitted, a run waiting for approval is returned, checked or approved, and a posted or reversed run never changes.",
+    "",
+    "Reload the page and check the run's status. If the run was worked out before the payroll rules changed, return it to HR to recalculate. Correct a posted run in a later run.",
   ],
   MLPRE: [
     "You prepared or changed this run, so you can't approve it.",
@@ -471,9 +471,9 @@ export const PA_PX: RefusalEntries = {
     "Try again. In the open and with location switched on works best.",
   ],
   MLPU6: [
-    "You need to agree to share your location, or read the notice on My time, first.",
+    "You need to read the notice about location, or the notice on My time, first.",
     "",
-    "Read the notice, or ask your supervisor to clock you in.",
+    "Read the notice, then try again.",
   ],
   MLPU7: [
     "You aren't working at that site, or it isn't one of your company's.",

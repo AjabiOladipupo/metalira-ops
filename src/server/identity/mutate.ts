@@ -13,7 +13,7 @@ import {
 } from "@/lib/access";
 import type { SendableAuditChannel } from "@/lib/audit-channel";
 import { moduleName, type ModuleId } from "@/lib/modules";
-import { GENERIC_REFUSAL, refusalCodeOf, refusalText } from "@/lib/refusals";
+import { GENERIC_REFUSAL, PERMISSION_REFUSALS, refusalCodeOf, refusalText } from "@/lib/refusals";
 import { createServerSupabase } from "@/lib/supabase/server";
 import type { Role } from "@/lib/roles";
 import type { Database } from "@/types/db";
@@ -129,6 +129,16 @@ export function subscriptionRefusal(error: unknown): string | null {
   return null;
 }
 
+/**
+ * The error for a refusal with plain words: `forbidden` when it is about who may act (role, area,
+ * hold, two-person rule; `PERMISSION_REFUSALS`), so routes that answer 403 on it still do, and
+ * `invalid` for the rest. The words are the same either way.
+ */
+function plainRefusalError(code: string | null, plain: string, cause: unknown): MutationError {
+  const kind = code !== null && PERMISSION_REFUSALS.has(code) ? "forbidden" : "invalid";
+  return new MutationError(kind, plain, {}, { cause });
+}
+
 /** The parts of the app a spec's `area` names, none for null. */
 export function specAreas(area: AppArea | readonly AppArea[] | null): readonly AppArea[] {
   if (area === null) return [];
@@ -174,13 +184,15 @@ export async function runMutation<S extends z.ZodType, R>(
     // code keeps the generic sentence.
     if (error instanceof MutationError) {
       if (error.code === "failed" && error.message === GENERIC_REFUSAL) {
-        const plain = refusalText(refusalCodeOf(error));
-        if (plain) throw new MutationError("invalid", plain, {}, { cause: error.cause ?? error });
+        const code = refusalCodeOf(error);
+        const plain = refusalText(code);
+        if (plain) throw plainRefusalError(code, plain, error.cause ?? error);
       }
       throw error;
     }
-    const plain = refusalText(refusalCodeOf(error));
-    if (plain) throw new MutationError("invalid", plain, {}, { cause: error });
+    const code = refusalCodeOf(error);
+    const plain = refusalText(code);
+    if (plain) throw plainRefusalError(code, plain, error);
     throw new MutationError("failed", GENERIC_REFUSAL, {}, { cause: error });
   }
 

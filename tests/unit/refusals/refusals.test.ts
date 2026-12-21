@@ -3,7 +3,11 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import baseline from "./overload-baseline.json";
+
 import {
+  OVERLOADED_REFUSALS,
+  PERMISSION_REFUSALS,
   REFUSALS,
   REFUSALS_NEVER_SHOWN,
   plainRefusal,
@@ -30,6 +34,79 @@ function raisedCodes(sql: string): string[] {
   }
   for (const match of sql.matchAll(/'code'\s*,\s*'(ML[A-Z0-9]{3})'/g)) codes.add(match[1]!);
   return [...codes].sort();
+}
+
+interface Raise {
+  fn: string;
+  words: Set<string>;
+}
+
+/**
+ * Every place a code is raised: the function it sits in (nearest `create function` above it) and
+ * the words of its message. Messages built from several strings are joined; a message made at
+ * run time (`raise exception '%', ...`) has only its literal pieces, so it never looks different
+ * from itself.
+ */
+function raisesByCode(): Map<string, Raise[]> {
+  const out = new Map<string, Raise[]>();
+  for (const file of readdirSync(MIGRATIONS)
+    .filter((f) => f.endsWith(".sql"))
+    .sort()) {
+    const sql = readFileSync(path.join(MIGRATIONS, file), "utf8");
+    const fns = [...sql.matchAll(/create\s+(?:or\s+replace\s+)?function\s+([a-z_."]+)\s*\(/gi)].map(
+      (m) => ({
+        at: m.index ?? 0,
+        name: m[1]!.replace(/"/g, "").replace(/^(public|private)\./, ""),
+      }),
+    );
+    const raise =
+      /raise\s+exception\s+((?:'(?:[^']|'')*'\s*(?:\|\|\s*)?)+)(?:,[^;]*?)?\s*using\s+(?:[^;]*?)errcode\s*=\s*'(ML[A-Z0-9]{3})'/gis;
+    for (const m of sql.matchAll(raise)) {
+      let fn = `(outside a function: ${file})`;
+      for (const f of fns) {
+        if (f.at < (m.index ?? 0)) fn = f.name;
+        else break;
+      }
+      const words = new Set(
+        [...m[1]!.matchAll(/'((?:[^']|'')*)'/g)]
+          .map((x) => x[1]!)
+          .join("")
+          .toLowerCase()
+          .replace(/[^a-z ]+/g, " ")
+          .split(/\s+/)
+          .filter((w) => w.length > 3),
+      );
+      const list = out.get(m[2]!) ?? [];
+      list.push({ fn, words });
+      out.set(m[2]!, list);
+    }
+  }
+  return out;
+}
+
+function overlap(a: Set<string>, b: Set<string>): number {
+  let shared = 0;
+  for (const w of a) if (b.has(w)) shared += 1;
+  return shared / (a.size + b.size - shared || 1);
+}
+
+/**
+ * Codes raised from two different functions whose messages share almost no words: the ones that
+ * may mean different things in different features. A mechanical guess, not a proof.
+ */
+function overloadCandidates(): string[] {
+  const out: string[] = [];
+  for (const [code, raises] of raisesByCode()) {
+    let least = 1;
+    for (let i = 0; i < raises.length; i += 1) {
+      for (let j = i + 1; j < raises.length; j += 1) {
+        if (raises[i]!.fn !== raises[j]!.fn)
+          least = Math.min(least, overlap(raises[i]!.words, raises[j]!.words));
+      }
+    }
+    if (least < 0.3) out.push(code);
+  }
+  return out.sort();
 }
 
 describe("plain refusals (slice 11.0)", () => {
@@ -79,6 +156,43 @@ describe("plain refusals (slice 11.0)", () => {
         // Never a UUID or a long number: the words must not carry a record.
         expect(text, `${code} carries an id`).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/i);
       }
+    }
+  });
+
+  it("marks every code written for several meanings, and the marker is true", () => {
+    const places = raisesByCode();
+    const markers = Object.entries(OVERLOADED_REFUSALS);
+    expect(markers.length).toBeGreaterThan(5);
+    for (const [code, causes] of markers) {
+      expect(REFUSALS[code], `${code} has no entry`).toBeDefined();
+      expect(causes.length, `${code} names no causes`).toBeGreaterThan(10);
+      const here = places.get(code) ?? [];
+      expect(here.length, `${code} is raised in only one place`).toBeGreaterThan(1);
+    }
+  });
+
+  it("keeps a code that means different things in different functions on a decision", () => {
+    // A code raised from different functions with different messages either is marked
+    // overloaded (neutral words, above) or sits on the baseline of codes nobody has judged yet.
+    // The baseline only shrinks: a new such code must be reviewed and marked; a fixed one leaves.
+    const candidates = new Set(overloadCandidates());
+    const undecided = [...candidates].filter(
+      (code) => !(code in OVERLOADED_REFUSALS) && !baseline.unreviewed.includes(code),
+    );
+    expect(
+      undecided,
+      `Raised for different meanings: write neutral words and add to OVERLOADED_REFUSALS: ${undecided.join(", ")}`,
+    ).toEqual([]);
+    const gone = baseline.unreviewed.filter((code) => !candidates.has(code));
+    expect(
+      gone,
+      `No longer a candidate, remove from overload-baseline.json: ${gone.join(", ")}`,
+    ).toEqual([]);
+  });
+
+  it("lists permission refusals that exist", () => {
+    for (const code of PERMISSION_REFUSALS) {
+      expect(REFUSALS[code], `${code} has no entry`).toBeDefined();
     }
   });
 

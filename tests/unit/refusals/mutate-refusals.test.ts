@@ -44,10 +44,28 @@ describe("mutate() uses the plain refusal map (slice 11.0)", () => {
   it("says why, who can do it and what to do next for a known database code", async () => {
     const error = await refused({ code: "MLPRE", message: "raw database text" });
     expect(error).toBeInstanceOf(MutationError);
-    expect(error.code).toBe("invalid");
+    // The two-person rule is about who may act: it keeps `forbidden`, so a route that answers
+    // 403 on `forbidden` still does.
+    expect(error.code).toBe("forbidden");
     expect(error.message).toBe(refusalText("MLPRE"));
     expect(error.message).toMatch(/different person|prepared or changed/);
     expect(error.message).not.toMatch(/raw database/);
+  });
+
+  it("keeps forbidden for role, area and hold refusals and invalid for the rest", async () => {
+    for (const code of ["MLAR1", "MLCR6", "MLCR8", "MLPA1", "MLOS2", "MLBF8"]) {
+      const error = await refused({ code });
+      expect(error.code, code).toBe("forbidden");
+      expect(error.message, code).toBe(refusalText(code));
+    }
+    for (const code of ["MLINC", "MLBF2", "MLSU9"]) {
+      expect((await refused({ code })).code, code).toBe("invalid");
+    }
+    // A spec's own generic wrapper around a permission refusal keeps the status too.
+    const wrapped = await refused(
+      new MutationError("failed", "The change was not saved.", {}, { cause: { code: "MLCR6" } }),
+    );
+    expect(wrapped.code).toBe("forbidden");
   });
 
   it("finds the code down the cause chain", async () => {

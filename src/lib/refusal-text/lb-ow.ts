@@ -186,8 +186,8 @@ export const LB_OW: RefusalEntries = {
   ],
   MLMC5: ["This employee has left, so their record can't be linked.", "", "Nothing more to do."],
   MLMC6: [
-    "You can't link or unlink your own record.",
-    "Another owner, HR or admin.",
+    "You can't link or unlink your own record or login.",
+    "To link: another owner, super admin, HR or admin. To unlink: another owner or super admin.",
     "Ask one of them.",
   ],
   MLMC7: ["That employee or link wasn't found, or isn't waiting any more.", "", "Reload the page."],
@@ -361,25 +361,25 @@ export const LB_OW: RefusalEntries = {
     "Choose a real site.",
   ],
   MLOB1: [
-    "You can't approve this request or change this preset that way.",
-    "Someone else who can approve.",
-    "Ask them, or set a new preset from a later date.",
+    "Either you raised a company bank account request, so someone else must decide it, or a leaver preset that has started or an offboarding record can't be edited or removed.",
+    "",
+    "For a bank account request, ask someone else who can approve it. For a preset, set a new one from a later date.",
   ],
   MLOB2: ["A reason for leaving is needed.", "", "Choose why they are leaving."],
   MLOB3: [
-    "This account is on hold for 72 hours after approval, or the hold has ended and it is in use.",
+    "This can't go ahead yet: a company bank account is on hold, or its hold ended and it is in use, or its approval email wasn't sent, or the Labour Act s.20 points for a redundancy aren't right (they are needed for a redundancy and only for a redundancy).",
     "",
-    "Wait for the hold to end, or raise a new change.",
+    "For a bank account, wait for the hold to end or raise a new change, and if the email wasn't sent, stop the change and raise it again. For ending employment, tick the three s.20 points for a redundancy and leave them blank otherwise.",
   ],
   MLOB4: [
-    "This request has already been decided, or an account is retired only when an approved account replaces it.",
+    "Either a company bank account request was already decided, can't be edited or deleted, or the notice details for ending employment are wrong: a reason is needed when the notice or pay in lieu differs from the preset, and notice is 0 to 260 working days.",
     "",
-    "Reload the page.",
+    "Reload the page. For a bank account, raise a new request if you still need the change. For ending employment, give a plain-text reason of up to 500 characters and notice within that range.",
   ],
   MLOB5: [
-    "The person who raised this request no longer manages the company bank account, or you tried to end your own employment.",
+    "Either the person who raised a company bank account request no longer manages the company bank account, or you tried to end your own employment.",
     "Someone else.",
-    "Reject the request, or ask someone else.",
+    "For a bank request, reject it. To end your own employment, ask someone else to do it.",
   ],
   MLOB6: [
     "A preset starts from tomorrow at the earliest, and notice during probation is 1 to 30 working days.",
@@ -459,9 +459,9 @@ export const LB_OW: RefusalEntries = {
     "Enter your password again.",
   ],
   MLOS2: [
-    "You can't confirm this change alone.",
+    "You can't confirm this bank account change alone right now: you joined the company, changed your sign-in email, or reset your password in the last few days, or a change was made alone or cancelled by link, or an owner or finance user was removed, in the last 30 days, or the company has no account in use yet.",
     "Another owner, a super admin or someone in Finance.",
-    "Ask a second approver to confirm it.",
+    "Ask a second approver to confirm it, or wait for the hold or closure period to pass.",
   ],
   MLOS6: [
     "This link can't be used. It may have been used already or expired.",
