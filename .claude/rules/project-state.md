@@ -143,7 +143,11 @@ Keep it up to date: when the owner decides something durable, add it here in the
   Suspense (a Suspense fallback is outside its own boundary); e2e uses auto-waiting assertions and `visible: true` filters
   (a client navigation leaves the old page in the DOM); hand-edited `src/types/db.ts` must equal the generator's output (CI
   checks); a migration numbered before production's latest applied one may not apply: number new ones after it.
-  **Claude defaults under the owner's delegation, flagged for the owner (21 Dec 2026):** (1) rule-10 extension: a bank account
+  **Owner accepted every flagged default below (21 Dec 2026: "Yes to all, accept your defaults"); do not reopen them.** Still the
+  owner's own to do: ask the accountant about the final invoice for the last month's workers after a cancel, set
+  `DAILY_DIGEST_PLATFORM_CAP` on a paid email plan, label the pilot company "test" in the admin portal, and announce the new
+  menu a week before launch.
+  **Claude defaults under the owner's delegation (21 Dec 2026):** (1) rule-10 extension: a bank account
   sent through a details link needs three different people (the one who asked, the one who applied, the one who approves),
   and the live account-name check is required before apply; with name lookups off (production without live keys) a link's bank
   account can't be applied, ordinary typed bank changes are unchanged; do not relax for emailed links (a people editor can change
