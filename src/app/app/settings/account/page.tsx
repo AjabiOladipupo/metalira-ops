@@ -156,7 +156,7 @@ async function Account({
           }
           detail={
             dailyEmail
-              ? "On. Each morning we email you one list of what needs you, the same as Home, and nothing when nothing is waiting. It replaces the separate emails about leave, overdue tasks, certificates, low stock and probations. Approvals, security and incident emails still come when they happen."
+              ? "On. Each morning we email you one list of what needs you, the same as Home, and nothing when nothing is waiting. It replaces the separate emails about leave, overdue tasks, certificates, low stock and probations. An overdue task of yours is listed every morning until it is done (the separate reminder came the day after the deadline, then weekly); switch this off to go back to that. Approvals, security and incident emails still come when they happen."
               : "Off. No morning email. You get the separate emails about leave, overdue tasks, certificates, low stock and probations as before."
           }
         >

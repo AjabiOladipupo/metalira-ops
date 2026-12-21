@@ -23,9 +23,10 @@ vi.mock("@/server/email/send", () => ({
   }),
 }));
 
-import { todayIn } from "@/lib/dates";
+import { addDays, todayIn } from "@/lib/dates";
 import {
   createDigestCoverage,
+  digestPlatformCap,
   digestRef,
   runDailyDigest,
   usersCoveredByDigest,
@@ -212,6 +213,8 @@ describe("runDailyDigest", () => {
     // Two people emailed: each asked (nothing written), then recorded.
     expect(s.claimArgs.map((a) => a.p_record)).toEqual([false, true, false, true]);
     for (const args of s.claimArgs) expect(args).toMatchObject({ p_organisation_id: "org1" });
+    // Every claim carries the platform ceiling (40 unless the environment sets it).
+    for (const args of s.claimArgs) expect(args.p_platform_cap).toBe(40);
     // The digest never uses the shared claim.
     expect(s.admin.calls.rpc.some((c) => c.name === "claim_manager_email")).toBe(false);
     expect(s.claimed.size).toBe(2);
@@ -470,6 +473,34 @@ describe("usersCoveredByDigest, with the cron run's note", () => {
   });
 });
 
+describe("the platform ceiling on morning emails (re-review M-1)", () => {
+  it("is 40 by default, set by DAILY_DIGEST_PLATFORM_CAP, and never above 5,000", () => {
+    expect(digestPlatformCap({})).toBe(40);
+    expect(digestPlatformCap({ DAILY_DIGEST_PLATFORM_CAP: " 90 " })).toBe(90);
+    expect(digestPlatformCap({ DAILY_DIGEST_PLATFORM_CAP: "0" })).toBe(0);
+    expect(digestPlatformCap({ DAILY_DIGEST_PLATFORM_CAP: "999999" })).toBe(5000);
+    for (const bad of ["", "abc", "-5", "1e3", "4.5", "1234567"]) {
+      expect(digestPlatformCap({ DAILY_DIGEST_PLATFORM_CAP: bad })).toBe(40);
+    }
+  });
+
+  it("sends the environment's value with every claim, and sends nothing past a refused claim", async () => {
+    vi.stubEnv("DAILY_DIGEST_PLATFORM_CAP", "7");
+    try {
+      let granted = 1;
+      const s = scenario({ claim: (a) => a.p_record === true || granted-- > 0 });
+      const result = await runDailyDigest({ now: () => Date.UTC(2026, 11, 22, 6, 0) });
+      for (const args of s.claimArgs) expect(args.p_platform_cap).toBe(7);
+      // One company's two managers: the first is granted, the second finds the ceiling reached.
+      expect(result.emailed).toBe(1);
+      expect(result.skipped).toBeGreaterThanOrEqual(1);
+      expect(state.sent).toHaveLength(1);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
 describe("usersCoveredByDigest, for the line manager's leave email as it is made", () => {
   const today = todayIn("Africa/Lagos");
   const recorded = (user: string, day = today) => ({
@@ -483,6 +514,17 @@ describe("usersCoveredByDigest, for the line manager's leave email as it is made
     const covered = await usersCoveredByDigest("org1", ["u1", "u2", "u3"], "leave_step1");
     // u3 (HR) switched it off and has no record.
     expect([...covered].sort()).toEqual(["u1", "u2"]);
+  });
+
+  it("never spares a request whose leave starts within 2 days of today (company time zone)", async () => {
+    scenario({ emails: [recorded("u1"), recorded("u2")] });
+    const ask = (start?: string) =>
+      usersCoveredByDigest("org1", ["u1", "u2"], "leave_step1", undefined, undefined, start);
+    for (const offset of [-5, 0, 1, 2]) {
+      expect((await ask(addDays(today, offset))).size).toBe(0);
+    }
+    expect([...(await ask(addDays(today, 3)))].sort()).toEqual(["u1", "u2"]);
+    expect([...(await ask(addDays(today, 30)))].sort()).toEqual(["u1", "u2"]);
   });
 
   it("spares nobody before today's email has gone (no record)", async () => {

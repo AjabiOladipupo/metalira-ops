@@ -162,14 +162,12 @@ async function seed() {
     .single();
   if (worker.error) throw new Error(worker.error.message);
   const musa = worker.data.id;
-  const map = await admin
-    .from("worker_assignments")
-    .insert({
-      organisation_id: org,
-      worker_id: musa,
-      site_id: apapa,
-      effective_from: "2025-01-06",
-    });
+  const map = await admin.from("worker_assignments").insert({
+    organisation_id: org,
+    worker_id: musa,
+    site_id: apapa,
+    effective_from: "2025-01-06",
+  });
   if (map.error) throw new Error(map.error.message);
 
   // Musa on Gate A · Day, Tuesday to Thursday, through the guard (secret key). The other days

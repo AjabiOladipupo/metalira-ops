@@ -209,10 +209,18 @@ export async function notifyLeaveDeciders(
     const deciders = await recipients(admin, organisationId, facts, step);
     // Slice 11.14: the line manager's step-1 email is replaced by the morning email for a manager
     // who has it on and gets its leave row. HR's step 2 is the second approval and stays
-    // immediate, and so does the worker-supervisor's inbox notice above.
+    // immediate, and so does the worker-supervisor's inbox notice above. A request whose leave
+    // starts within 2 days (or already has) is never held for the morning email.
     const covered =
       step === "line_manager"
-        ? await usersCoveredByDigest(organisationId, deciders.users, "leave_step1", admin)
+        ? await usersCoveredByDigest(
+            organisationId,
+            deciders.users,
+            "leave_step1",
+            admin,
+            undefined,
+            facts.startDate,
+          )
         : new Set<string>();
     for (const userId of deciders.users) {
       if (covered.has(userId)) continue;

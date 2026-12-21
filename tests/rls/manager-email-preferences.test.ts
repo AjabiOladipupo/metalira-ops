@@ -15,7 +15,7 @@
  * - Review fixes: a suspended company gets `{}` (M2); the probations count follows the old
  *   reminder's recipients, probation by probation, among the managers the server says can see
  *   People (M3); claim_daily_digest_email is the secret key's only, asks without writing, records
- *   once a reference, has its own ceiling of 60 a company and is outside the shared caps (M1).
+ *   once a reference, has its own ceilings (60 a company, a platform ceiling across companies, M-1) and is outside the shared caps (M1).
  * - The spec: a manager switches it through `mutate()`'s checks; a worker's role is refused.
  */
 import { randomUUID } from "node:crypto";
@@ -610,11 +610,12 @@ describe("daily_digest_facts: probations follow the old reminder's recipients (r
 });
 
 describe("claim_daily_digest_email: the morning email's own claim (review M1)", () => {
-  const claim = (orgId: string, ref: string, record: boolean) =>
+  const claim = (orgId: string, ref: string, record: boolean, platformCap = 5000) =>
     admin.rpc("claim_daily_digest_email", {
       p_organisation_id: orgId,
       p_ref_id: ref,
       p_record: record,
+      p_platform_cap: platformCap,
     });
   const recorded = async (ref: string) =>
     (
@@ -626,7 +627,12 @@ describe("claim_daily_digest_email: the morning email's own claim (review M1)", 
 
   it("is for the secret key only", async () => {
     const owner = await createTenantUser(`mep-owner-${++counter}`, "Claim Co");
-    const args = { p_organisation_id: owner.orgId, p_ref_id: randomUUID(), p_record: false };
+    const args = {
+      p_organisation_id: owner.orgId,
+      p_ref_id: randomUUID(),
+      p_record: false,
+      p_platform_cap: 40,
+    };
     expect((await owner.client.rpc("claim_daily_digest_email", args)).error).not.toBeNull();
     expect((await anonClient().rpc("claim_daily_digest_email", args)).error).not.toBeNull();
   });
@@ -656,6 +662,57 @@ describe("claim_daily_digest_email: the morning email's own claim (review M1)", 
     // 60 recorded: the next is refused, another company's is not.
     expect((await claim(owner.orgId, randomUUID(), false)).data).toBe(false);
     expect((await claim(other.orgId, randomUUID(), false)).data).toBe(true);
+  });
+
+  it("has a platform ceiling across companies, clamped, and apart from the shared caps (re-review M-1)", async () => {
+    const one = await createTenantUser(`mep-owner-${++counter}`, "Platform Cap One Co");
+    const two = await createTenantUser(`mep-owner-${++counter}`, "Platform Cap Two Co");
+    const total = async () =>
+      Number(
+        (
+          await db.query<{ n: string }>(
+            `select coalesce(sum(recipients), 0)::text as n from public.manager_emails
+             where kind = 'daily_digest' and created_at > now() - interval '24 hours'`,
+          )
+        ).rows[0]!.n,
+      );
+    const before = await total();
+    // A ceiling of exactly what exists now plus two: two companies share it.
+    const cap = before + 2;
+    expect((await claim(one.orgId, randomUUID(), true, cap)).data).toBe(true);
+    expect((await claim(two.orgId, randomUUID(), true, cap)).data).toBe(true);
+    // The ceiling is reached: neither company gets another, though each is far below its own 60.
+    expect((await claim(one.orgId, randomUUID(), false, cap)).data).toBe(false);
+    expect((await claim(two.orgId, randomUUID(), true, cap)).data).toBe(false);
+    expect(await total()).toBe(cap);
+    // A zero ceiling refuses everything; a huge one is accepted (and clamped, below).
+    expect((await claim(one.orgId, randomUUID(), false, 0)).data).toBe(false);
+    expect((await claim(one.orgId, randomUUID(), false, 2_000_000_000)).data).toBe(true);
+    // The clamp: with 5000 digests recorded in 24 hours (rolled back after), even an enormous
+    // ceiling refuses, so a mis-set value can't switch the limit off.
+    await db.query("begin");
+    try {
+      await db.query(
+        `insert into public.manager_emails (organisation_id, kind, ref_id, recipients)
+         select $1, 'daily_digest', gen_random_uuid(), 1 from generate_series(1, 5000)`,
+        [two.orgId],
+      );
+      const clamped = await db.query<{ granted: boolean }>(
+        "select private.claim_daily_digest_email($1, gen_random_uuid(), false, 2000000000) as granted",
+        [one.orgId],
+      );
+      expect(clamped.rows[0]!.granted).toBe(false);
+    } finally {
+      await db.query("rollback");
+    }
+    // A null ceiling is refused outright.
+    const nullCap = await admin.rpc("claim_daily_digest_email", {
+      p_organisation_id: one.orgId,
+      p_ref_id: randomUUID(),
+      p_record: false,
+      p_platform_cap: null as unknown as number,
+    });
+    expect(nullCap.error).not.toBeNull();
   });
 
   it("is outside the shared caps in both directions", async () => {

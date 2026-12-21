@@ -21,7 +21,8 @@
 --    (restated from the project-notices migration, every line kept, one more kind left out), so
 --    the shared 30 and 80 a day that payroll, leave, worker and security emails depend on can
 --    neither starve the digest nor be used up by it. The claim is once for each reference (the
---    company, the day and the person) and has its own ceiling, 60 emails a company in 24 hours.
+--    company, the day and the person) and has its own ceilings: 60 emails a company and, across
+--    every company, the platform ceiling the server passes (default 40) in 24 hours.
 --    It is called in two steps so a claim is never burned without a send: `record` false only
 --    asks (nothing is written), the server sends, then `record` true writes the row. A row in
 --    manager_emails of kind 'daily_digest' therefore means the email went.
@@ -35,6 +36,8 @@
 -- M1 the claim above; M2 a suspended (held) company gets no morning email (`{}`); M3 the
 -- probation count follows the old reminder's recipients exactly (the server passes who can see
 -- People, see p_people_viewers).
+-- Re-review fix (same migration): M-1 a platform-wide ceiling on digests in 24 hours
+-- (p_platform_cap, clamped to 0 to 5000 in the function), apart from the shared caps.
 --
 -- Refusals: MLEM0 through Lira; MLEM1 not a manager of this company; MLEM2 the switch history is
 -- kept as it was; MLEM3 the switch needs a yes or no.
@@ -567,16 +570,22 @@ $$;
 revoke all on function private.emails_sent_24h(uuid) from public, anon, authenticated;
 grant execute on function private.emails_sent_24h(uuid) to service_role;
 
--- One morning email a reference (the company, the day and the person: the server makes it), and
--- at most 60 a company in any 24 hours (two days of 20 managers and then some, so yesterday's
--- emails can't starve today's). With p_record false it only answers whether a claim would be
+-- One morning email a reference (the company, the day and the person: the server makes it), at
+-- most 60 a company in any 24 hours (two days of 20 managers and then some, so yesterday's
+-- emails can't starve today's), and at most p_platform_cap across every company in any 24 hours
+-- (re-review M-1: the per-company ceiling alone never binds, so many small companies could burn
+-- the account's daily Resend quota and starve payroll, security, invite and worker emails). The
+-- server passes the platform ceiling from DAILY_DIGEST_PLATFORM_CAP (default 40, under Resend
+-- Free's 100 a day, kept apart from the shared 80); it is clamped here to 0 to 5000, so a mis-set
+-- value can't switch the limit off. With p_record false it only answers whether a claim would be
 -- granted and writes nothing; with p_record true it writes the row (the server does that after
 -- the email went, so a failed send never burns a claim). False when the reference was claimed
--- already or the ceiling would pass. Own lock, not the shared caps'.
+-- already or a ceiling would pass. Own lock, not the shared caps'.
 create function private.claim_daily_digest_email(
   p_organisation_id uuid,
   p_ref_id uuid,
-  p_record boolean
+  p_record boolean,
+  p_platform_cap integer
 )
 returns boolean
 language plpgsql
@@ -584,11 +593,15 @@ volatile
 security definer
 set search_path = ''
 as $$
+declare
+  v_platform_cap integer;
 begin
-  if p_organisation_id is null or p_ref_id is null or p_record is null then
-    raise exception 'Name the company, the reference and whether to record.'
+  if p_organisation_id is null or p_ref_id is null or p_record is null
+     or p_platform_cap is null then
+    raise exception 'Name the company, the reference, whether to record and the platform limit.'
       using errcode = '22023';
   end if;
+  v_platform_cap := least(greatest(p_platform_cap, 0), 5000);
   perform pg_advisory_xact_lock(hashtextextended('daily_digest_cap', 0));
   if not exists (select 1 from public.organisations o where o.id = p_organisation_id) then
     return false;
@@ -606,6 +619,13 @@ begin
   ), 0) + 1 > 60 then
     return false;
   end if;
+  if coalesce((
+    select sum(e.recipients) from public.manager_emails e
+    where e.kind = 'daily_digest'
+      and e.created_at > now() - interval '24 hours'
+  ), 0) + 1 > v_platform_cap then
+    return false;
+  end if;
   if p_record then
     insert into public.manager_emails (organisation_id, kind, ref_id, recipients)
     values (p_organisation_id, 'daily_digest', p_ref_id, 1);
@@ -614,14 +634,16 @@ begin
 end;
 $$;
 
-revoke all on function private.claim_daily_digest_email(uuid, uuid, boolean)
+revoke all on function private.claim_daily_digest_email(uuid, uuid, boolean, integer)
   from public, anon, authenticated;
-grant execute on function private.claim_daily_digest_email(uuid, uuid, boolean) to service_role;
+grant execute on function private.claim_daily_digest_email(uuid, uuid, boolean, integer)
+  to service_role;
 
 create function public.claim_daily_digest_email(
   p_organisation_id uuid,
   p_ref_id uuid,
-  p_record boolean
+  p_record boolean,
+  p_platform_cap integer
 )
 returns boolean
 language sql
@@ -629,9 +651,10 @@ volatile
 security invoker
 set search_path = ''
 as $$
-  select private.claim_daily_digest_email(p_organisation_id, p_ref_id, p_record)
+  select private.claim_daily_digest_email(p_organisation_id, p_ref_id, p_record, p_platform_cap)
 $$;
 
-revoke all on function public.claim_daily_digest_email(uuid, uuid, boolean)
+revoke all on function public.claim_daily_digest_email(uuid, uuid, boolean, integer)
   from public, anon, authenticated;
-grant execute on function public.claim_daily_digest_email(uuid, uuid, boolean) to service_role;
+grant execute on function public.claim_daily_digest_email(uuid, uuid, boolean, integer)
+  to service_role;

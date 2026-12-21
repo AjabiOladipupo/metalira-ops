@@ -19,7 +19,7 @@ vi.mock("@/server/email/send", () => ({
 }));
 vi.mock("@/server/workforce/notify", () => ({ notifyWorker: vi.fn(async () => undefined) }));
 
-import { todayIn } from "@/lib/dates";
+import { addDays, todayIn } from "@/lib/dates";
 import type { DigestCoverage } from "@/server/home/daily-digest";
 import { digestRef } from "@/server/home/daily-digest";
 import { runCertificateDigest } from "@/server/people/certificate-digest";
@@ -281,12 +281,14 @@ describe("overdue task reminder", () => {
 });
 
 describe("leave request emails", () => {
-  const request = (status: string): Row => ({
+  const today = todayIn("Africa/Lagos");
+  // Leave starting well ahead (a week), so the morning email may stand in for the separate one.
+  const request = (status: string, start = addDays(today, 7)): Row => ({
     id: REQ_ID,
     organisation_id: ORG_ID,
     worker_id: "w1",
-    start_date: "2026-12-28",
-    end_date: "2026-12-30",
+    start_date: start,
+    end_date: addDays(start, 2),
     days: 3,
     status,
     leave_types: { name: "Annual", counting: "working_days" },
@@ -299,7 +301,6 @@ describe("leave request emails", () => {
     organisations: { name: "Acme Ltd" },
   });
 
-  const today = todayIn("Africa/Lagos");
   const digestRow = (user: string, day: string): Row => ({
     organisation_id: ORG_ID,
     kind: "daily_digest",
@@ -354,6 +355,37 @@ describe("leave request emails", () => {
       { leave_requests: [request("pending_line_manager")] },
     );
     expect(await notifyLeaveDeciders(ORG_ID, REQ_ID, "line_manager")).toBe(1);
+  });
+
+  it("never spares the email for urgent leave: starting within 2 days, today or already started", async () => {
+    for (const offset of [2, 1, 0, -3]) {
+      state.sent = [];
+      setup(
+        [mem("u2", "line_manager"), mem("u3", "hr")],
+        [],
+        {},
+        {
+          leave_requests: [request("pending_line_manager", addDays(today, offset))],
+          manager_emails: [digestRow("u2", today)],
+        },
+      );
+      expect(await notifyLeaveDeciders(ORG_ID, REQ_ID, "line_manager")).toBe(1);
+      expect(state.sent.map((m) => m.to)).toEqual(["lm@example.test"]);
+    }
+  });
+
+  it("still spares it for leave starting 3 days ahead, the first day that can wait", async () => {
+    setup(
+      [mem("u2", "line_manager"), mem("u3", "hr")],
+      [],
+      {},
+      {
+        leave_requests: [request("pending_line_manager", addDays(today, 3))],
+        manager_emails: [digestRow("u2", today)],
+      },
+    );
+    expect(await notifyLeaveDeciders(ORG_ID, REQ_ID, "line_manager")).toBe(0);
+    expect(state.sent).toHaveLength(0);
   });
 
   it("keeps HR's step 2 email immediate even with the morning email on", async () => {

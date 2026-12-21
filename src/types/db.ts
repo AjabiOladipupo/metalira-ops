@@ -6429,7 +6429,7 @@ isOneToOne: false
 { Args: { "p_closure_id": string,"p_kind": string }; Returns: boolean
                            },
 "claim_daily_digest_email":
-{ Args: { "p_organisation_id": string,"p_record": boolean,"p_ref_id": string }; Returns: boolean
+{ Args: { "p_organisation_id": string,"p_platform_cap": number,"p_record": boolean,"p_ref_id": string }; Returns: boolean
                            },
 "claim_inbox_email":
 { Args: { "p_global_cap": number,"p_item_id": string,"p_org_cap": number }; Returns: boolean

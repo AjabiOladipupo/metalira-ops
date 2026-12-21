@@ -952,7 +952,9 @@ describe("the solo path (FP.3's rules)", () => {
     await joinedDaysAgo(a.owner.orgId, 3);
     await refusedWith(a.owner, va.verificationId, "too_new");
     await joinedDaysAgo(a.owner.orgId, 8);
-    await db.query("update auth.users set email_change_sent_at = now() where id = $1", [a.owner.id]);
+    await db.query("update auth.users set email_change_sent_at = now() where id = $1", [
+      a.owner.id,
+    ]);
     await refusedWith(a.owner, va.verificationId, "email_changed");
     await db.query("update auth.users set email_change_sent_at = null where id = $1", [a.owner.id]);
     await db.query(

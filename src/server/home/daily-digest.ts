@@ -54,8 +54,9 @@ import { approvalStanding, todayPlan, type ApprovalStanding } from "./today";
  * Claims (review M1): the digest has its own claim, `public.claim_daily_digest_email`, outside the
  * shared caps that payroll, leave, worker and security emails depend on (30 a company and 80
  * overall in 24 hours; the digest's rows are left out of that count). It grants one email for each
- * reference made from the company, the day and the person, and at most 60 a company in 24 hours
- * (`DIGEST_DAY_CEILING`, enforced in the database). It is asked first (nothing written), the email
+ * reference made from the company, the day and the person, at most 60 a company in 24 hours
+ * (`DIGEST_DAY_CEILING`) and at most `digestPlatformCap()` across all companies in 24 hours
+ * (re-review M-1), both enforced in the database. It is asked first (nothing written), the email
  * is sent, and only then is the claim recorded, so a failed send never burns a claim and a row in
  * `manager_emails` of kind `daily_digest` means the email went. A company with more managers than
  * 20 gets the digest for the first 20 by id; the rest keep their separate emails.
@@ -67,8 +68,10 @@ import { approvalStanding, todayPlan, type ApprovalStanding } from "./today";
  * failed, or when no note is passed (they all go as before). The line manager's step-1 leave
  * email, sent when the request is made, has no run to ask: it is spared only when today's digest
  * for that person was already recorded and their plan has the leave row (the request is then in
- * tomorrow's); before that it goes, and the morning email lists the request again. When in doubt
- * the old email is sent.
+ * tomorrow's); before that it goes, and the morning email lists the request again. Never for
+ * urgent leave (re-review, owner-facing default): a request whose leave starts within 2 days of
+ * today in the company's time zone, or already started, always gets the immediate email. When in
+ * doubt the old email is sent.
  *
  * Logs counts and error names only.
  */
@@ -84,6 +87,27 @@ export const DIGEST_MAX_PER_COMPANY = 20;
  * `DIGEST_MAX_PER_COMPANY`, so yesterday's emails can't starve today's.
  */
 export const DIGEST_DAY_CEILING = 60;
+
+/**
+ * The most morning emails all companies together get in any 24 hours (re-review M-1). Without it
+ * the per-company ceiling never binds (the run sends at most 20 a company), so many trial
+ * companies could use up the account's daily Resend quota (100 on Free) and starve payroll,
+ * security, invite and worker emails. Kept apart from the shared 80 so those are never starved
+ * by it; 40 by default (under Resend Free's 100), set with `DAILY_DIGEST_PLATFORM_CAP` when the
+ * plan grows. The database clamps whatever is passed to 0 to 5,000, so a wrong value can't
+ * switch the limit off.
+ */
+export const DEFAULT_DIGEST_PLATFORM_CAP = 40;
+export const MAX_DIGEST_PLATFORM_CAP = 5000;
+
+export function digestPlatformCap(env: Record<string, string | undefined> = process.env): number {
+  const raw = env.DAILY_DIGEST_PLATFORM_CAP?.trim();
+  if (!raw || !/^\d{1,6}$/.test(raw)) return DEFAULT_DIGEST_PLATFORM_CAP;
+  return Math.min(Number(raw), MAX_DIGEST_PLATFORM_CAP);
+}
+
+/** Leave starting this many days from today or sooner is urgent: its immediate email always goes. */
+export const URGENT_LEAVE_DAYS = 2;
 
 const MAX_COMPANIES = 2000;
 const PAGE = 500;
@@ -454,6 +478,8 @@ export async function usersCoveredByDigest(
   replaced: ReplacedEmail,
   admin: Admin = createAdminSupabase({ channel: "system" }),
   coverage?: DigestCoverage,
+  /** For `leave_step1`: the request's first day of leave (a request starting soon is never spared). */
+  leaveStartDate?: string,
 ): Promise<Set<string>> {
   if (userIds.length === 0) return new Set();
   const key = DIGEST_REPLACES[replaced];
@@ -465,6 +491,9 @@ export async function usersCoveredByDigest(
   try {
     const found = await readCompany(admin, organisationId);
     if (!found) return new Set();
+    if (leaveStartDate && leaveStartDate <= addDays(found.company.today, URGENT_LEAVE_DAYS)) {
+      return new Set();
+    }
     const recorded = await recordedToday(admin, organisationId, found.company.today, userIds);
     if (recorded.size === 0) return new Set();
     const members = await loadDigestMembers(admin, organisationId, found.off);
@@ -517,6 +546,7 @@ export async function runDailyDigest(
   const startedAt = options.startedAt ?? now();
   const deadline = startedAt + (options.budgetMs ?? DIGEST_BUDGET_MS);
   const coverage = options.coverage;
+  const platformCap = digestPlatformCap();
   const admin = createAdminSupabase({ channel: "system" });
   const result: DailyDigestResult = {
     companies: 0,
@@ -603,6 +633,7 @@ export async function runDailyDigest(
             p_organisation_id: organisationId,
             p_ref_id: ref,
             p_record: false,
+            p_platform_cap: platformCap,
           });
           if (ask.error) throw new Error(`Could not check the email limit (${ask.error.code})`);
           if (!ask.data) {
@@ -649,6 +680,7 @@ export async function runDailyDigest(
               p_organisation_id: organisationId,
               p_ref_id: ref,
               p_record: true,
+              p_platform_cap: platformCap,
             });
             if (recorded.error || !recorded.data) {
               console.error("home.daily_digest_record_failed:", recorded.error?.code ?? "refused");
