@@ -59,7 +59,13 @@ describe("buildToday", () => {
         workerInvites: 1,
         unbilled: { invoices: 2 },
         overdue: { kobo: 100_000n, count: 1, oldest: "1–30 days" },
-        payrollDue: { today: "2026-12-21", payDate: "2026-12-25", notReady: 0, runStatus: null },
+        payrollDue: {
+          today: "2026-12-21",
+          payDate: "2026-12-25",
+          workers: 4,
+          notReady: 0,
+          runStatus: null,
+        },
         certificates: 1,
         leave: 1,
         timesheets: { days: 4, lastPeriodDays: 0, href: "/app/timesheets" },
@@ -168,6 +174,7 @@ describe("payroll due", () => {
   const fact = (over: Partial<PayrollDueFact> = {}): PayrollDueFact => ({
     today: "2026-12-21",
     payDate: "2026-12-25",
+    workers: 12,
     notReady: 0,
     runStatus: null,
     ...over,
@@ -180,6 +187,9 @@ describe("payroll due", () => {
     expect(payrollDueShows(fact({ payDate: "2026-12-21" }))).toBe(true);
     expect(payrollDueShows(fact({ payDate: "2026-12-20" }))).toBe(false);
     expect(payrollDueShows(fact({ runStatus: "released" }))).toBe(false);
+    // Nobody to pay and no run: no row (a new company's Home stays clear).
+    expect(payrollDueShows(fact({ workers: 0 }))).toBe(false);
+    expect(payrollDueShows(fact({ workers: 0, runStatus: "draft" }))).toBe(true);
   });
 
   it("says the pay day, how far off it is and how many people aren't ready", () => {

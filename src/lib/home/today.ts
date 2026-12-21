@@ -30,6 +30,8 @@ export type TodayKey =
 export interface PayrollDueFact {
   today: string;
   payDate: string;
+  /** Workers in the coming run: with none and no run there is nothing to pay, so no row. */
+  workers: number;
   /** Distinct workers with open timesheet days, no bank details or no pay rate. */
   notReady: number;
   /** The period's regular run, if one is prepared. */
@@ -118,10 +120,14 @@ export function payCycleText(startDay: number, payDay: number): string {
   return `pay cycle ${ordinal(startDay)} to ${end}, paid on the ${ordinal(payDay)}`;
 }
 
-/** Whether the payroll due row shows: pay day within the window and the run not released yet. */
+/**
+ * Whether the payroll due row shows: pay day within the window, someone to pay (or a run
+ * already prepared) and the run not released yet.
+ */
 export function payrollDueShows(fact: PayrollDueFact): boolean {
   return (
     fact.runStatus !== "released" &&
+    (fact.workers > 0 || fact.runStatus !== null) &&
     fact.payDate >= fact.today &&
     fact.payDate <= addDays(fact.today, PAYROLL_DUE_WINDOW_DAYS)
   );

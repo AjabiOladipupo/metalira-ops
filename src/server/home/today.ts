@@ -302,13 +302,14 @@ async function payrollDueFact(
 ): Promise<PayrollDueFact | null> {
   const period = nextPayPeriod(today, payCycleStartDay, payDay);
   if (period.payDate > addDays(today, PAYROLL_DUE_WINDOW_DAYS)) {
-    return { today, payDate: period.payDate, notReady: 0, runStatus: null };
+    return { today, payDate: period.payDate, workers: 0, notReady: 0, runStatus: null };
   }
   const { readiness, notReady } = await loadPayrollNotReady(supabase, organisationId, period.start);
   const status = readiness.run?.status;
   return {
     today,
     payDate: readiness.payDate,
+    workers: readiness.workers,
     notReady,
     runStatus:
       status === "draft" || status === "review" || status === "approved" || status === "released"

@@ -60,13 +60,15 @@ test("the ageing tiles show the golden invoices by days past due; Finance pauses
   await signInViaUi(page, finance.email, finance.password);
   await expect(page).toHaveURL(/\/app(\/|$)/, NAV);
 
-  // Home: the Overdue invoices tile.
+  // Home: the Overdue invoices row of "Needs you today".
   await page.goto("/app");
-  const overdue = page.getByTestId("overdue-tile");
-  await expect(overdue).toBeVisible(NAV);
+  const overdue = page.getByTestId("today-overdue");
   if (bucket === "not_due") {
-    await expect(overdue).toContainText("Nothing overdue.");
+    // Slice 11.1: rows at zero don't show on Home.
+    await expect(page.getByTestId("needs-you-today")).toBeVisible(NAV);
+    await expect(overdue).toHaveCount(0);
   } else {
+    await expect(overdue).toBeVisible(NAV);
     await expect(overdue).toContainText(
       `${formatNaira(ALL, { whole: true })} · 3 invoices · oldest ${AGEING_BUCKET_LABEL[bucket]}`,
     );

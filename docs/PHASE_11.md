@@ -46,6 +46,27 @@ Recommendation numbers (R1 to R21) are the report's. Every recommendation is cov
 - Fixes the hard-coded pay cycle text on the Payroll page and in the menu.
 - No migration (reads under the person's own RLS). Screens at 390px and 1440px; e2e per role.
 
+**What 11.1 built** (branch `slice/11-1-today-home`, no migration).
+- `/app` Home is the "Needs you today" list (`src/components/home/needs-you-today.tsx`): each row is a count, a plain sentence and one button; nothing at zero; with nothing waiting, "All clear. Nothing needs you today." with the `all-covered` scene. Rows, in order: payroll to approve, bank-detail changes, company bank account change, timesheet days, leave, certificates waiting a check, payroll due, overdue invoices (the old tile's wording), ready to bill, worker app invites, manager invites, my overdue tasks. The "Clock in crew" link for line managers stays.
+- Pure assembly and wording in `src/lib/home/today.ts` (unit tests in `tests/unit/home/today.test.ts`); the reads in `src/server/home/today.ts`: all run as the signed-in person under their own RLS (no secret key), in parallel, counts only (no name, pay figure or personal number is read). `getTodayList()` is a React `cache`, so Home and the bell share one read a request. A read that fails shows "Couldn't check ..." and is never counted as zero.
+- Who sees a row (`todayPlan`): the row's screen must open for them by the same `canAccessHref` the pages use (role pack, module, CR.4 area), plus: approvals only for roles that approve (`PAYROLL_APPROVERS`, `BANK_CHANGE_APPROVERS`, `COMPANY_BANK_APPROVERS`) and not while an owner hasn't confirmed their HR or Finance access (MLCR6 for payroll, MLCR8 for bank changes; `approvalStanding`, fail closed if the membership can't be read); requests the person raised, their own bank details and their own certificates are left out, as Lira's approvals read does (it reuses `countPendingRequests` and `countPayRunsWaiting`); timesheet days only those the person may decide (owner, admin, ops manager: all but their own; others: their reportees, as `private.timesheet_can_decide`).
+- The bell in the top bar is now a 44px link to `/app#today` with the count (a badge, "9+" past nine; the label says it for a screen reader). It is a server slot behind Suspense, so the shell stays static; it shows a plain bell, never a wrong zero, while loading or if the read fails.
+- The Payroll page header reads the company's own pay cycle start day and pay day (`payCycleText`); the menu description is now "Prepare, approve and release your pay runs." and Settings > Payroll rules no longer states a fixed cycle. `nav.ts` changed only that one description line.
+- `workersNotReady` (`src/lib/payroll/checks.ts`) counts distinct people with open timesheet days, no bank details or no pay rate (the three gaps that stop pay); missing RSA PIN, TIN or line manager don't stop a run, so they aren't counted. `loadPayrollNotReady` shares the readiness read.
+- Tests: `tests/unit/home/today.test.ts` (27), `tests/e2e/home-today.spec.ts` (owner and line manager, 1440px and 390px, bell, no horizontal scroll); `tests/e2e/ageing.spec.ts` now expects the overdue row `today-overdue` (absent when nothing is overdue).
+
+Claude defaults under the owner's delegation (21 Dec 2026):
+1. Payroll due shows from 7 days before pay day (the next pay day by the company's cycle and pay day) to the day itself, only when the coming run has people or a run exists; the readiness read runs only inside that window, so Home stays quick the rest of the month. It hides once the run is released.
+2. Timesheet days count only days before today (today's shifts may still be running) in this pay period and the last; the button opens the older period first.
+3. The payroll approval count leaves out runs the person prepared, worked out or submitted; the database also refuses anyone who changed the run in review, so a rare run may show that they can't approve.
+4. Worker invites count open, unexpired invites for workers with no PIN yet; manager invites count open, unexpired ones.
+5. Lira's daily brief is unchanged: it already reads the same registry reads with its own safety rules, and rebuilding it on Home's list would change what it says.
+6. The bell links to the list rather than opening a popover (works without script, one source of truth). The count is read when the shell loads (a page load, or after any action that refreshes the layout), not live.
+
+How to check on the preview: as an owner of a new company Home says "All clear" and the bell says nothing waiting; invite a manager from Settings > Team and Home shows "1 manager invited hasn't joined yet." with "See your team", the bell shows 1 and opens the list from any page; sign in as a line manager: only their own rows (leave, timesheet days, tasks) and the crew link; Payroll shows the company's own cycle and pay day.
+
+Review: security review of the diff done (counts under RLS, gates by the page access check, MLCR6/MLCR8, no names): no High or Medium.
+
 #### 11.2 A shorter menu with plain names (R2, R7)
 - Aim: 5 to 8 top items per role. Proposed for an owner with everything on:
   Home, Rota and attendance (Roster, Live attendance, Timesheets as tabs), People (with Leave and My team as tabs), Pay staff, Clients and billing (Clients, Ready to bill, Invoices, Money in as tabs), Money overview (Revenue, Costs, Stores, Reports as tabs), Settings.
