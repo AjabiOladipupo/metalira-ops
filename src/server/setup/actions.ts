@@ -9,7 +9,12 @@ import type { CompanyFormState } from "@/server/identity/company-form-state";
 import { MutationError, mutate } from "@/server/identity/mutate";
 import { formFields } from "@/server/identity/schemas";
 
-import { dismissSetupChecklistSpec, saveSetupAnswersSpec } from "./answers";
+import {
+  dismissBillChecklistSpec,
+  dismissPayrollChecklistSpec,
+  dismissSetupChecklistSpec,
+  saveSetupAnswersSpec,
+} from "./answers";
 
 /**
  * Server Actions for the first-day screen and Home's setup checklist (slice 11.5). Each runs its
@@ -59,6 +64,28 @@ export async function saveSetupAnswers(
 export async function dismissSetupChecklist(): Promise<CompanyFormState> {
   try {
     await mutate(dismissSetupChecklistSpec, {});
+  } catch (error) {
+    return refusal(error);
+  }
+  revalidatePath("/app");
+  return { ok: true, status: 200, message: "Hidden" };
+}
+
+/** Home's "Get ready to bill": "Hide this checklist" (slice 11.7). */
+export async function dismissBillChecklist(): Promise<CompanyFormState> {
+  try {
+    await mutate(dismissBillChecklistSpec, {});
+  } catch (error) {
+    return refusal(error);
+  }
+  revalidatePath("/app");
+  return { ok: true, status: 200, message: "Hidden" };
+}
+
+/** Home's "Get ready for payroll": "Hide this checklist" (slice 11.7). */
+export async function dismissPayrollChecklist(): Promise<CompanyFormState> {
+  try {
+    await mutate(dismissPayrollChecklistSpec, {});
   } catch (error) {
     return refusal(error);
   }

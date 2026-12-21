@@ -3,6 +3,8 @@ import "server-only";
 import { z } from "zod";
 
 import { NIGERIAN_STATES } from "@/lib/company";
+import { PAY_EDITORS } from "@/lib/pay-access";
+import type { ManagerRole } from "@/lib/roles";
 import { SETUP_INDUSTRY_IDS, STAFF_BAND_IDS, type SetupPlan } from "@/lib/setup/answers";
 import { COMPANY_ROLES } from "@/server/identity/company-mutations";
 import { MutationError, type MutationSpec } from "@/server/identity/mutate";
@@ -78,6 +80,55 @@ export const dismissSetupChecklistSpec = {
   run: async ({ supabase, organisationId }): Promise<{ already: boolean }> => {
     const { data, error } = await supabase.rpc("dismiss_setup_checklist", {
       p_organisation_id: organisationId,
+    });
+    if (error) {
+      if (error.code === "42501") forbidden();
+      throw new Error(`Could not hide the checklist (${error.code})`, { cause: error });
+    }
+    return { already: (data as { already?: unknown } | null)?.already === true };
+  },
+} satisfies MutationSpec<typeof noInput, { already: boolean }>;
+
+const BILL_ROLES = [
+  "owner",
+  "super_admin",
+  "admin",
+  "finance",
+] as const satisfies readonly ManagerRole[];
+
+/**
+ * Home's "Get ready to bill" (slice 11.7): hidden for this person for good, by the people who set
+ * billing up (owner, super admin, admin, Finance; Invoices shown), here and in the database.
+ */
+export const dismissBillChecklistSpec = {
+  area: "invoices",
+  schema: noInput,
+  roles: BILL_ROLES,
+  run: async ({ supabase, organisationId }): Promise<{ already: boolean }> => {
+    const { data, error } = await supabase.rpc("dismiss_company_checklist", {
+      p_organisation_id: organisationId,
+      p_checklist_key: "bill",
+    });
+    if (error) {
+      if (error.code === "42501") forbidden();
+      throw new Error(`Could not hide the checklist (${error.code})`, { cause: error });
+    }
+    return { already: (data as { already?: unknown } | null)?.already === true };
+  },
+} satisfies MutationSpec<typeof noInput, { already: boolean }>;
+
+/**
+ * Home's "Get ready for payroll" (slice 11.7): hidden for this person for good, by the people who
+ * prepare payroll (owner, super admin, HR; Payroll shown).
+ */
+export const dismissPayrollChecklistSpec = {
+  area: "payroll",
+  schema: noInput,
+  roles: PAY_EDITORS,
+  run: async ({ supabase, organisationId }): Promise<{ already: boolean }> => {
+    const { data, error } = await supabase.rpc("dismiss_company_checklist", {
+      p_organisation_id: organisationId,
+      p_checklist_key: "payroll",
     });
     if (error) {
       if (error.code === "42501") forbidden();

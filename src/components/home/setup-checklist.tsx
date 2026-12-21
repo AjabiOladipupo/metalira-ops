@@ -2,11 +2,12 @@ import { Check } from "lucide-react";
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
-import type { Checklist } from "@/lib/setup/checklist";
+import type { CardChecklist } from "@/lib/setup/later-checklists";
 import { cn } from "@/lib/utils";
 
 /**
- * Home's setup checklist (slice 11.5, docs/PHASE_11.md "11.5"): a card above "Needs you today"
+ * A Home checklist card (slice 11.5, docs/PHASE_11.md "11.5"; reused by 11.7's "Get ready to bill"
+ * and "Get ready for payroll"): a card above "Needs you today"
  * for the people who set a company up. Each step opens the real form; a step is ticked only when
  * the company really has the thing (a count of rows, never a click). The card goes by itself when
  * every step is done, and a person may hide it for good.
@@ -14,29 +15,37 @@ import { cn } from "@/lib/utils";
 export function SetupChecklist({
   checklist,
   dismiss,
+  title = "Set up your company",
+  testId = "setup-checklist",
+  itemTestId = "setup-item",
 }: {
-  checklist: Checklist;
+  checklist: CardChecklist;
   /** The "Hide this checklist" control (a client component that calls the server action). */
   dismiss: React.ReactNode;
+  title?: string;
+  /** The card's test id; its count is `<testId>-count`. */
+  testId?: string;
+  /** Each item's test id is `<itemTestId>-<key>`. */
+  itemTestId?: string;
 }) {
   const { items, done, total, next, guide } = checklist;
   return (
     <section
-      aria-labelledby="setup-checklist-title"
-      data-testid="setup-checklist"
+      aria-labelledby={`${testId}-title`}
+      data-testid={testId}
       className="flex flex-col gap-4 rounded-xl border border-line p-4 sm:p-5"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 id="setup-checklist-title" className="m-0 type-h3">
-          Set up your company
+        <h2 id={`${testId}-title`} className="m-0 type-h3">
+          {title}
         </h2>
-        <p data-testid="setup-checklist-count" className="m-0 text-sm text-fg-muted tabular-nums">
+        <p data-testid={`${testId}-count`} className="m-0 text-sm text-fg-muted tabular-nums">
           {done} of {total} done
         </p>
       </div>
       <div
         role="progressbar"
-        aria-label="Setup progress"
+        aria-label={`${title}, progress`}
         aria-valuemin={0}
         aria-valuemax={total}
         aria-valuenow={done}
@@ -54,7 +63,7 @@ export function SetupChecklist({
           return (
             <li
               key={item.key}
-              data-testid={`setup-item-${item.key}`}
+              data-testid={`${itemTestId}-${item.key}`}
               data-done={item.done ? "true" : "false"}
               className={cn(
                 "flex flex-col gap-3 rounded-lg px-3 py-3 sm:flex-row sm:items-center sm:gap-4",
@@ -76,12 +85,23 @@ export function SetupChecklist({
                 <span className="flex min-w-0 flex-col gap-0.5">
                   <span className={cn("font-semibold", item.done ? "text-fg-muted" : null)}>
                     {item.title}
+                    {item.advisory ? (
+                      <span className="font-normal text-fg-muted"> (optional)</span>
+                    ) : null}
                     {item.done ? <span className="sr-only">, done</span> : null}
                   </span>
                   {item.done ? null : <span className="text-sm text-fg-muted">{item.detail}</span>}
+                  {item.note ? (
+                    <span
+                      data-testid={`${itemTestId}-${item.key}-note`}
+                      className="text-sm text-fg-muted"
+                    >
+                      {item.note}
+                    </span>
+                  ) : null}
                 </span>
               </div>
-              {item.done ? null : (
+              {item.done || !item.href ? null : (
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 sm:justify-end">
                   {item.alt ? (
                     <Link href={item.alt.href} className="text-sm">

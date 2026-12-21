@@ -2,6 +2,7 @@ import "server-only";
 
 import { invoiceReadiness, type InvoiceReadiness } from "@/lib/billing/invoice-readiness";
 import { defaultUpTo } from "@/lib/billing/unbilled";
+import { vatStatusDetail, vatStatusReady, type VatFacts } from "@/lib/setup/readiness";
 import type { LiraLink } from "@/lib/lira";
 import type { ReadContext } from "@/server/capabilities/types";
 import type { ClientRow } from "@/server/business/clients-data";
@@ -131,24 +132,21 @@ export async function billingReadiness(
   }
   if (settings.status !== "hidden") {
     const s = settings.status === "ok" ? settings.data : null;
-    // Registered or not are both a status; the gap is registered with no VAT rate in force.
-    const vatOk = s ? !s.vatRegistered || s.vatInForce !== null : null;
+    // Registered or not are both a status; the gap is registered with no VAT rate in force. The
+    // rule and the words are shared with Home's "Get ready to bill" (src/lib/setup/readiness.ts).
+    const vat: VatFacts | null = s
+      ? {
+          registered: s.vatRegistered,
+          registeredFrom: s.vatRegisteredFrom,
+          rateInForce: s.vatInForce !== null,
+          smallBusinessConfirmed: s.smallBusinessConfirmed,
+        }
+      : null;
     items.push({
       key: "vatStatus",
       label: "VAT status",
-      ok: vatOk,
-      detail: !s
-        ? "Couldn't read it."
-        : s.vatRegistered
-          ? s.vatInForce
-            ? `VAT registered${s.vatRegisteredFrom ? ` from ${s.vatRegisteredFrom}` : ""}; a VAT rate is in force.`
-            : "VAT registered, but no VAT rate is in force today."
-          : // AC.2: still ready (owner, 3 Dec 2026); the footer follows the declaration.
-            s.smallBusinessConfirmed === true
-            ? 'Not VAT registered: invoices carry no VAT and print "VAT Exempt – Small Business (NTA 2025)".'
-            : s.smallBusinessConfirmed === false
-              ? "Not VAT registered, but the small-business declaration doesn't meet every condition: the company appears to need VAT registration. Speak to the accountant."
-              : "Not VAT registered: invoices carry no VAT. Confirm the small-business conditions in Settings, or register for VAT.",
+      ok: vat ? vatStatusReady(vat) : null,
+      detail: vat ? vatStatusDetail(vat) : "Couldn't read it.",
       fix: screen(ctx, BILLING_SETTINGS),
     });
     items.push({

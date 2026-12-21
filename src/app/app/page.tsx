@@ -11,7 +11,7 @@ import { hasAnyPack } from "@/lib/access";
 import { getActiveCompany, pendingSetupHref } from "@/server/identity/company-data";
 import { getPageSession } from "@/server/identity/session";
 import { getTodayList } from "@/server/home/page";
-import { getSetupChecklist } from "@/server/setup/page";
+import { getBillChecklist, getPayrollChecklist, getSetupChecklist } from "@/server/setup/page";
 
 import { DismissChecklist } from "./_components/dismiss-checklist";
 import { RouteGate } from "./_shell/slots";
@@ -35,6 +35,38 @@ async function Today() {
 async function Checklist() {
   const checklist = await getSetupChecklist();
   return checklist ? <SetupChecklist checklist={checklist} dismiss={<DismissChecklist />} /> : null;
+}
+
+/**
+ * "Get ready to bill" (slice 11.7): appears once the company has a client and hasn't posted an
+ * invoice, until its steps are done or the person hides it. Its own boundary and a fail-soft
+ * loader: a failed read shows nothing, and Home never waits on it.
+ */
+async function BillChecklist() {
+  const checklist = await getBillChecklist();
+  return checklist ? (
+    <SetupChecklist
+      checklist={checklist}
+      title="Get ready to bill"
+      testId="bill-checklist"
+      itemTestId="bill-item"
+      dismiss={<DismissChecklist which="bill" />}
+    />
+  ) : null;
+}
+
+/** "Get ready for payroll" (slice 11.7): as the bill checklist, for the people who prepare payroll. */
+async function PayrollChecklist() {
+  const checklist = await getPayrollChecklist();
+  return checklist ? (
+    <SetupChecklist
+      checklist={checklist}
+      title="Get ready for payroll"
+      testId="payroll-checklist"
+      itemTestId="payroll-item"
+      dismiss={<DismissChecklist which="payroll" />}
+    />
+  ) : null;
 }
 
 /** Holds the list's place while its reads run. */
@@ -63,6 +95,12 @@ async function Home() {
       <PlaceholderPage href="/app" modules={company?.modules} showEmpty={false} />
       <Suspense fallback={null}>
         <Checklist />
+      </Suspense>
+      <Suspense fallback={null}>
+        <BillChecklist />
+      </Suspense>
+      <Suspense fallback={null}>
+        <PayrollChecklist />
       </Suspense>
       <Suspense fallback={<TodaySkeleton />}>
         <Today />
