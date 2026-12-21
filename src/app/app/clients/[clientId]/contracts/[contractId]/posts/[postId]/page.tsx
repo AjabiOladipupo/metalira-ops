@@ -80,7 +80,10 @@ async function PostPage({
         description="Every version is kept. A change is a new version from a date; days before it keep what was in force."
       >
         {newestFirst.length === 0 ? (
-          <EmptyState message="No requirements. This post closed before it opened." />
+          <EmptyState
+            message="No requirements. This post closed before it opened."
+            noAction="A closed post has nothing to add."
+          />
         ) : (
           <ol
             className="m-0 flex list-none flex-col gap-3 p-0"

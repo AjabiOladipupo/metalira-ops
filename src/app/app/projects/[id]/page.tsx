@@ -347,7 +347,10 @@ async function ProjectPage({
       ) : (
         <>
           {boardTasks.length === 0 && !(canRun && !closed) ? (
-            <EmptyState message="No tasks yet." />
+            <EmptyState
+              message="No tasks yet."
+              noAction="Shown only to roles that cannot add tasks."
+            />
           ) : null}
           <TaskWorkspace
             projectId={project.id}
@@ -477,6 +480,7 @@ function SimpleStages({
       {overview.phases.length === 0 ? (
         <EmptyState
           message={canRun ? "No stages yet. Add the first one below." : "No stages yet."}
+          noAction="A section of a project page: its add form follows, or the sentence says who adds."
         />
       ) : (
         <ul className="m-0 flex list-none flex-col gap-2 p-0" data-testid="simple-stages">
@@ -801,7 +805,10 @@ async function AdvancedPage({
         {costs === null ? (
           <p className="m-0 text-sm text-fg-muted">Costs aren&apos;t shown to your role.</p>
         ) : costs.length === 0 ? (
-          <EmptyState message="No costs on this project. Choose it when you log a cost." />
+          <EmptyState
+            message="No costs on this project. Choose it when you log a cost."
+            noAction="Costs are logged on the Costs page; the sentence says how."
+          />
         ) : (
           <ul className="m-0 flex list-none flex-col gap-2 p-0" data-testid="project-costs">
             {costs.map((c) => (
@@ -840,7 +847,10 @@ async function AdvancedPage({
         {movements === null ? (
           <p className="m-0 text-sm text-fg-muted">Stores aren&apos;t shown to your role.</p>
         ) : movements.length === 0 ? (
-          <EmptyState message="No materials issued to this project. Choose it when you issue stock." />
+          <EmptyState
+            message="No materials issued to this project. Choose it when you issue stock."
+            noAction="Stock is issued on the Stores page; the sentence says how."
+          />
         ) : (
           <ul className="m-0 flex list-none flex-col gap-2 p-0" data-testid="project-materials">
             {movements.map((m) => {

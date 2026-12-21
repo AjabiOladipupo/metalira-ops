@@ -173,7 +173,10 @@ async function TaskPage({
         }
       >
         {task.checklist.length === 0 ? (
-          <EmptyState message="No checklist for this task." />
+          <EmptyState
+            message="No checklist for this task."
+            noAction="A section of a project page: its add form follows, or the sentence says who adds."
+          />
         ) : (
           <ul className="m-0 flex list-none flex-col gap-1 p-0" data-testid="task-checklist">
             {task.checklist.map((item) => (

@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { EmptyState } from "@/components/empty-state";
 import { Status, type StatusTone } from "@/components/status";
+import { Button } from "@/components/ui/button";
 import { settlementLabel, whtVarianceText, type Settlement } from "@/lib/billing/settlement";
 import { addDays, formatDate } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
@@ -29,6 +30,7 @@ import {
   PauseRemindersForm,
   ResumeRemindersForm,
 } from "../../collections/_components/reminder-forms";
+import { canOpenPages } from "../../_shell/can-open";
 import type { ClientsPageContext } from "./context";
 
 /** Who reads a client's invoices and balances here (as on /app/invoices). */
@@ -63,10 +65,10 @@ export async function ClientInvoicesTab({
   clientId: string;
   deductsWht: "expected" | "not_deducted" | null;
 }) {
-  const balances = await loadInvoiceBalances(ctx.supabase, ctx.organisationId, {
-    today: ctx.today,
-    clientId,
-  });
+  const [balances, canBill] = await Promise.all([
+    loadInvoiceBalances(ctx.supabase, ctx.organisationId, { today: ctx.today, clientId }),
+    canOpenPages("/app/unbilled"),
+  ]);
   const readsCredit = hasAnyPack(ctx.access, CREDIT_READERS);
   const canApply = hasAnyPack(ctx.access, PAYMENT_EDITORS);
   const credit = readsCredit
@@ -153,7 +155,22 @@ export async function ClientInvoicesTab({
         </p>
       ) : null}
       {balances.length === 0 ? (
-        <EmptyState message="No posted invoices for this client yet." />
+        <EmptyState
+          message={
+            canBill["/app/unbilled"]
+              ? "No posted invoices for this client yet. Draft one from approved work in Ready to bill."
+              : "No posted invoices for this client yet."
+          }
+          action={
+            canBill["/app/unbilled"] ? (
+              <Button asChild className="h-11 rounded-lg px-5">
+                <Link href="/app/unbilled">Open Ready to bill</Link>
+              </Button>
+            ) : undefined
+          }
+          noAction="Roles that can't open Ready to bill see the sentence only."
+          help="bill-approved-work"
+        />
       ) : (
         <ul className="m-0 flex list-none flex-col gap-2 p-0">
           {balances

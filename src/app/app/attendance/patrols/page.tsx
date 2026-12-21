@@ -32,6 +32,7 @@ import { loadPatrolDay, loadPatrolSettings, loadPatrolSites } from "@/server/wor
 import { loadSiteRoundsNight, type SiteRoundsNight } from "@/server/workforce/patrol-rounds-data";
 import { PATROL_SCORERS } from "@/server/workforce/patrol-schedules";
 
+import { canOpenPages } from "../../_shell/can-open";
 import { RouteGate } from "../../_shell/slots";
 
 export const metadata: Metadata = { title: "Patrols" };
@@ -172,6 +173,7 @@ async function PatrolsPage({
   ]);
 
   if (sites.length === 0) {
+    const canClients = await canOpenPages("/app/clients");
     return (
       <div className="flex flex-col gap-5">
         <PageHeader
@@ -183,10 +185,14 @@ async function PatrolsPage({
           illustration={<Illustration name="roster-empty" size="empty" decorative />}
           message="No checkpoints yet. Add checkpoints to a site and print their QR codes for your patrol guards."
           action={
-            <Button asChild variant="outline">
-              <Link href="/app/clients">Open clients</Link>
-            </Button>
+            canClients["/app/clients"] ? (
+              <Button asChild variant="outline">
+                <Link href="/app/clients">Open clients</Link>
+              </Button>
+            ) : undefined
           }
+          noAction="Roles that can't open Clients see the sentence only."
+          help="patrols"
         />
       </div>
     );

@@ -91,6 +91,8 @@ async function ApplyRotations({
         <EmptyState
           illustration={<Illustration name="roster-empty" size="empty" decorative />}
           message={prepared.ok ? "Nothing to add." : prepared.reason}
+          noAction="The sentence says what is missing; the pickers above change the view."
+          help="publish-a-roster"
         />
       ) : !preview.pick ? (
         <p className="m-0 text-[15px] font-medium">{preview.summary}</p>

@@ -20,6 +20,7 @@ import { getActiveCompany } from "@/server/identity/company-data";
 import { getPageSession } from "@/server/identity/session";
 import { MILESTONE_BILLING_STOPPERS } from "@/server/projects/reviews";
 
+import { canOpenPages } from "../_shell/can-open";
 import { RouteGate } from "../_shell/slots";
 import { UnbilledBoard, type BoardClient } from "./_components/unbilled-board";
 
@@ -187,6 +188,7 @@ async function UnbilledPage({
         reasonMissing={wantsToday && !reasonOk}
         choices={periodChoices(today)}
         canDraft={hasAnyPack(session.active.access, INVOICE_DRAFTERS)}
+        canOpenTimesheets={(await canOpenPages("/app/timesheets"))["/app/timesheets"]}
         openDrafts={queue.openDrafts}
         waitingCosts={queue.waitingCosts.slice(0, 50).map((c) => ({
           key: rebillKey(c),

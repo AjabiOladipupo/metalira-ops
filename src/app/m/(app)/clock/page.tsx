@@ -9,6 +9,7 @@ import { currentShift, loadClockContext } from "@/server/workforce/clock-data";
 import { loadMyConsents } from "@/server/workforce/consents";
 
 import { ClockFlow, ClockTitle } from "../../_components/clock/clock-flow";
+import { PunchList } from "../../_components/clock/punch-list";
 import { ConsentScreen } from "../../_components/consent-screen";
 import { WorkerTopBar } from "../../_components/worker-top-bar";
 
@@ -84,6 +85,7 @@ async function Clock() {
         shiftSiteId={shift?.siteId ?? null}
         lastPunch={lastPunch}
       />
+      <PunchList lastPunch={lastPunch} />
     </>
   );
 }

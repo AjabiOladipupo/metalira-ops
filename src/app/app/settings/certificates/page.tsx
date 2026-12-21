@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
 import { EmptyState } from "@/components/empty-state";
 import { Illustration } from "@/components/illustration";
 import { PageHeader } from "@/components/page-header";
+import { Button } from "@/components/ui/button";
 import { CERTIFICATE_PRESETS } from "@/lib/certificates/presets";
 import { loadCertificateTypes } from "@/server/people/certificates-data";
 import { peoplePageContext } from "@/server/people/page-context";
@@ -40,6 +42,11 @@ async function CertificateTypes() {
         <EmptyState
           illustration={<Illustration name="import-people" size="empty" decorative />}
           message="No certificate types yet. Start from a list for your sector, or add your own below."
+          action={
+            <Button asChild className="h-11 rounded-lg px-5">
+              <Link href="#starter">Start from a list</Link>
+            </Button>
+          }
         />
       ) : (
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,420px),1fr))] gap-4">

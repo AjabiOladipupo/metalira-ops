@@ -207,7 +207,10 @@ export function UnbilledBoard({
   waitingMilestones = [],
   returnedMilestones = [],
   canStopMilestones = false,
+  canOpenTimesheets = false,
 }: {
+  /** Slice 11.3: the person may open Timesheets, so the empty screen can point there. */
+  canOpenTimesheets?: boolean;
   canDraft?: boolean;
   openDrafts?: number;
   /** Slice 7.4: rebillable costs that can't be billed yet, each with why. */
@@ -353,6 +356,15 @@ export function UnbilledBoard({
         <EmptyState
           illustration={<Illustration name="no-invoices" size="empty" decorative />}
           message={`Nothing to bill up to ${upToLabel}. Approved shifts and recorded jobs appear here once they are approved.`}
+          action={
+            canOpenTimesheets ? (
+              <Button asChild className="h-11 rounded-lg px-5">
+                <Link href="/app/timesheets">Approve timesheets</Link>
+              </Button>
+            ) : undefined
+          }
+          noAction="Roles that can't open Timesheets see the sentence only."
+          help="bill-approved-work"
         />
       ) : null}
       {clients.length === 0 ? pendingNote : null}

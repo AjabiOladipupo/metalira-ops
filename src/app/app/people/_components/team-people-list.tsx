@@ -121,7 +121,8 @@ export function TeamPeopleList({
         <PageHeader back={back} title="People" description="The people who report to you." />
         <EmptyState
           illustration={<Illustration name="import-people" decorative />}
-          message={TEAM_EMPTY}
+          message={`${TEAM_EMPTY} Ask HR to set you as someone's line manager.`}
+          noAction="Only HR sets line managers; the sentence says so."
         />
       </>
     );

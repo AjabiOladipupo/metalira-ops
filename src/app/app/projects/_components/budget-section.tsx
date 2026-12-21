@@ -268,6 +268,7 @@ export function ProjectBudgetSection({
               ? "No approved budget yet. Lines count once someone else approves them."
               : "No budget yet. Add the first line below."
           }
+          noAction="A section of a project page: its add form follows, or the sentence says who adds."
         />
       ) : (
         <div className="flex flex-col gap-2">

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { EmptyState } from "@/components/empty-state";
+import { Button } from "@/components/ui/button";
 import { Illustration } from "@/components/illustration";
 import { PageHeader } from "@/components/page-header";
 import { OrTooManyRows } from "@/app/app/_components/too-many-rows";
@@ -441,6 +442,12 @@ async function CollectionsPage({
         <EmptyState
           illustration={<Illustration name="all-collected" size="empty" decorative />}
           message="Nothing is outstanding. Import a bank statement to match new payments."
+          action={
+            <Button asChild className="h-11 rounded-lg px-5">
+              <Link href="/app/collections/statements">Import a bank statement</Link>
+            </Button>
+          }
+          help="money-in"
         />
       ) : (
         <>
@@ -467,9 +474,13 @@ async function CollectionsPage({
                 <EmptyState
                   illustration={<Illustration name="all-collected" size="empty" decorative />}
                   message="Nothing is outstanding and no credit is waiting."
+                  noAction="A tab of the queue above; the header imports a statement."
                 />
               ) : (
-                <EmptyState message="No credit is waiting for you." />
+                <EmptyState
+                  message="No credit is waiting for you."
+                  noAction="A tab of the queue above; the header imports a statement."
+                />
               )
             ) : (
               <ul className="m-0 flex list-none flex-col gap-3 p-0">
@@ -509,7 +520,10 @@ async function CollectionsPage({
 
           {tab === "matched" ? (
             payments.length === 0 ? (
-              <EmptyState message="No payment is matched yet." />
+              <EmptyState
+                message="No payment is matched yet."
+                noAction="A tab of the queue above; the header imports a statement."
+              />
             ) : (
               <ul className="m-0 flex list-none flex-col gap-3 p-0">
                 {payments.map((payment) => (
@@ -533,7 +547,10 @@ async function CollectionsPage({
 
           {tab === "unmatched" ? (
             unmatched.length === 0 ? (
-              <EmptyState message="Every credit is matched or waiting in Suggested." />
+              <EmptyState
+                message="Every credit is matched or waiting in Suggested."
+                noAction="A tab of the queue above; nothing is left to do here."
+              />
             ) : (
               <ul className="m-0 flex list-none flex-col gap-3 p-0">
                 {unmatched.map((line) => {

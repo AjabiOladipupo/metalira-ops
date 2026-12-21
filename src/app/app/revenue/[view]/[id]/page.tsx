@@ -317,7 +317,10 @@ async function Pnl({
         getRowId={(l) => l.key}
       />
       {parts.length === 0 ? (
-        <EmptyState message={`Nothing here in ${monthLabel(month)}.`} />
+        <EmptyState
+          message={`Nothing here in ${monthLabel(month)}.`}
+          noAction="A month with no figures; the month buttons above are the way on."
+        />
       ) : (
         (["revenue", "labour", "costs", "materials", "overhead"] as const)
           .filter((m) => !result.hidden.has(m))
