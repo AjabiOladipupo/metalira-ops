@@ -372,8 +372,8 @@ describe("daily_digest_facts: the same counts as the manager's own session", () 
         `insert into public.punches (
            organisation_id, worker_id, kind, recorded_by_user, client_event_id, device_time,
            recorded_at, received_at, time_source, clock_drift_seconds, geofence_result, flags, payload_hash
-         ) values ($1, $2, 'in', $3, $4, $5::timestamptz, $5::timestamptz, $5::timestamptz,
-           'elapsed', 0, 'unknown', array['no_shift'], md5($4::text))
+         ) values ($1, $2, 'in', $3, $4::uuid, $5::timestamptz, $5::timestamptz, $5::timestamptz,
+           'elapsed', 0, 'unknown', array['no_shift'], md5($4::uuid::text))
          returning id`,
         [owner.orgId, workerId, owner.id, randomUUID(), `${workDate}T07:00:00Z`],
       );
@@ -717,36 +717,45 @@ describe("claim_daily_digest_email: the morning email's own claim (review M1)", 
 
   it("is outside the shared caps in both directions", async () => {
     const owner = await createTenantUser(`mep-owner-${++counter}`, "Claim Shared Co");
-    const shared = async () =>
-      (
-        await db.query<{ company: number; overall: number }>(
-          "select company, overall from private.emails_sent_24h($1)",
-          [owner.orgId],
-        )
-      ).rows[0]!;
-    const before = await shared();
-    // Digest emails don't count against the shared caps...
-    await db.query(
-      `insert into public.manager_emails (organisation_id, kind, ref_id, recipients)
-       select $1, 'daily_digest', gen_random_uuid(), 1 from generate_series(1, 25)`,
-      [owner.orgId],
-    );
-    expect(await shared()).toEqual(before);
-    // ...and a company at the shared per-company cap still gets its morning email.
-    await db.query(
-      `insert into public.manager_emails (organisation_id, kind, ref_id, recipients)
-       select $1, 'leave_line_manager', gen_random_uuid(), 1 from generate_series(1, 30)`,
-      [owner.orgId],
-    );
-    const sharedClaim = await admin.rpc("claim_manager_email", {
-      p_organisation_id: owner.orgId,
-      p_kind: "leave_hr",
-      p_ref_id: randomUUID(),
-      p_recipients: 1,
-      p_org_cap: 30,
-      p_global_cap: 100000,
-    });
-    expect(sharedClaim.data).toBe(false);
-    expect((await claim(owner.orgId, randomUUID(), true)).data).toBe(true);
+    // Everything here runs in one transaction that is rolled back: the shared caps are counted
+    // across every company, so rows left behind would count against other test files' claims
+    // (the inbox caps test measures only inbox rows and a 30-row leave batch would break it).
+    await db.query("begin");
+    try {
+      const shared = async () =>
+        (
+          await db.query<{ company: number; overall: number }>(
+            "select company, overall from private.emails_sent_24h($1::uuid)",
+            [owner.orgId],
+          )
+        ).rows[0]!;
+      const before = await shared();
+      // Digest emails don't count against the shared caps...
+      await db.query(
+        `insert into public.manager_emails (organisation_id, kind, ref_id, recipients)
+         select $1::uuid, 'daily_digest', gen_random_uuid(), 1 from generate_series(1, 25)`,
+        [owner.orgId],
+      );
+      expect(await shared()).toEqual(before);
+      // ...and a company at the shared per-company cap still gets its morning email.
+      await db.query(
+        `insert into public.manager_emails (organisation_id, kind, ref_id, recipients)
+         select $1::uuid, 'leave_line_manager', gen_random_uuid(), 1 from generate_series(1, 30)`,
+        [owner.orgId],
+      );
+      const sharedClaim = await db.query<{ granted: boolean }>(
+        `select private.claim_manager_email($1::uuid, 'leave_hr', gen_random_uuid(), 1, 30, 100000)
+           as granted`,
+        [owner.orgId],
+      );
+      expect(sharedClaim.rows[0]!.granted).toBe(false);
+      const digest = await db.query<{ granted: boolean }>(
+        "select private.claim_daily_digest_email($1::uuid, gen_random_uuid(), true, 5000) as granted",
+        [owner.orgId],
+      );
+      expect(digest.rows[0]!.granted).toBe(true);
+    } finally {
+      await db.query("rollback");
+    }
   });
 });

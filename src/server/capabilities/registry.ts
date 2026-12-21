@@ -66,7 +66,12 @@ import {
   previewUpdateWorker,
 } from "./hr-card-previews";
 import { liraAddWorkerSpec } from "@/server/people/lira-add-worker";
-import { dismissSetupChecklistSpec, saveSetupAnswersSpec } from "@/server/setup/answers";
+import {
+  dismissBillChecklistSpec,
+  dismissPayrollChecklistSpec,
+  dismissSetupChecklistSpec,
+  saveSetupAnswersSpec,
+} from "@/server/setup/answers";
 import { setDailyEmailSpec } from "@/server/home/email-preference";
 import {
   LABOUR_COST_READERS,
@@ -1674,6 +1679,28 @@ export const CAPABILITIES: readonly Capability[] = [
     agent: false,
     agentNote:
       "An email setting is the person's own click on Settings > Your account (slice 11.14).",
+  },
+  {
+    name: "setup.dismiss_bill_checklist",
+    description: "Hides the Get ready to bill checklist on this person's Home for good.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(dismissBillChecklistSpec),
+    changes: "one",
+    action: at("setup/actions", "dismissBillChecklist"),
+    agent: false,
+    agentNote: "Hiding one's own checklist is the person's own click (slice 11.7).",
+  },
+  {
+    name: "setup.dismiss_payroll_checklist",
+    description: "Hides the Get ready for payroll checklist on this person's Home for good.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(dismissPayrollChecklistSpec),
+    changes: "one",
+    action: at("setup/actions", "dismissPayrollChecklist"),
+    agent: false,
+    agentNote: "Hiding one's own checklist is the person's own click (slice 11.7).",
   },
   {
     name: "company.upload_logo",

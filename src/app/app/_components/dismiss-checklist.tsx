@@ -4,15 +4,25 @@ import { useActionState } from "react";
 
 import { Button } from "@/components/ui/button";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
-import { dismissSetupChecklist } from "@/server/setup/actions";
+import {
+  dismissBillChecklist,
+  dismissPayrollChecklist,
+  dismissSetupChecklist,
+} from "@/server/setup/actions";
+
+const ACTIONS = {
+  setup: dismissSetupChecklist,
+  bill: dismissBillChecklist,
+  payroll: dismissPayrollChecklist,
+} as const;
 
 /**
- * "Hide this checklist" (slice 11.5): hides the card for this person for good. The card goes when
+ * "Hide this checklist" (slices 11.5 and 11.7; `which` says which Home checklist): hides the card for this person for good. The card goes when
  * the action revalidates Home; a refusal says so under the button.
  */
-export function DismissChecklist() {
+export function DismissChecklist({ which = "setup" }: { which?: keyof typeof ACTIONS }) {
   const [state, action, pending] = useActionState(
-    (): Promise<CompanyFormState> => dismissSetupChecklist(),
+    (): Promise<CompanyFormState> => ACTIONS[which](),
     null,
   );
   return (
