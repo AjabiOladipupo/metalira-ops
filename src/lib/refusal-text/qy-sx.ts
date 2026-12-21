@@ -441,6 +441,11 @@ export const QY_SX: RefusalEntries = {
   MLSQ7: ["A hidden checklist stays hidden.", "", "Find each step in the menu or in Help."],
   MLSQ8: ["The company name is missing.", "", "Enter your company name."],
   MLSQ9: ["The head office state is missing.", "", "Choose the state your head office is in."],
+  MLSQA: [
+    "Only the people who use this Home checklist can hide it.",
+    "Get ready to bill: an owner, a super admin, an admin or Finance. Get ready for payroll: an owner, a super admin or HR.",
+    "Ask one of them.",
+  ],
   MLSR1: [
     "A payment is already recorded for this remittance.",
     "",

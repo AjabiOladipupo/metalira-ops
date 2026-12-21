@@ -13,6 +13,8 @@
  *   owner included (MLSQ6, MLSQ7, truncate MLTRN); answers read by every member of the company
  *   and never another company's; a dismissal read only by the person who made it.
  * - dismiss_setup_checklist: the same roles, never through Lira; once for each person.
+ * - Slice 11.7 review: a custom role hiding Invoices or Payroll can't hide "bill" or "payroll"
+ *   (MLAR1), and the read guard follows the key (one branch each: Settings, Invoices, Payroll).
  * - Through the server's spec: the company's name and head office state, then the answers.
  */
 import type pg from "pg";
@@ -27,6 +29,7 @@ import {
 } from "@/lib/setup/answers";
 import { MutationError, runMutation } from "@/server/identity/mutate";
 import { saveSetupAnswersSpec } from "@/server/setup/answers";
+import { hasDismissed } from "@/server/setup/checklist";
 import type { Database } from "@/types/db";
 
 import {
@@ -557,6 +560,234 @@ describe("hiding the checklist", () => {
     await expect(db.query("truncate public.setup_checklist_dismissals")).rejects.toMatchObject({
       code: "MLTRN",
     });
+  });
+});
+
+const dismissKey = (user: TestUser, orgId: string, key: string) =>
+  user.client.rpc("dismiss_company_checklist", {
+    p_organisation_id: orgId,
+    p_checklist_key: key,
+  });
+
+describe("hiding Get ready to bill and Get ready for payroll (slice 11.7)", () => {
+  it("is refused to a role that doesn't use that checklist, and to another company's owner", async () => {
+    const owner = await freshOwner();
+    const other = await freshOwner();
+    for (const role of ["hr", "ops_manager", "line_manager"] as Role[]) {
+      const user = await member(owner.orgId, role);
+      expect((await dismissKey(user, owner.orgId, "bill")).error?.code, role).toBe("MLSQA");
+    }
+    for (const role of ["admin", "finance", "ops_manager", "line_manager"] as Role[]) {
+      const user = await member(owner.orgId, role);
+      expect((await dismissKey(user, owner.orgId, "payroll")).error?.code, role).toBe("MLSQA");
+    }
+    expect((await dismissKey(other, owner.orgId, "bill")).error?.code).toBe("MLSQA");
+    expect((await dismissKey(other, owner.orgId, "payroll")).error?.code).toBe("MLSQA");
+  });
+
+  it("lets owners, admins and Finance hide bill, and owners and HR hide payroll", async () => {
+    const owner = await freshOwner();
+    for (const role of ["admin", "finance"] as Role[]) {
+      const user = await member(owner.orgId, role);
+      expect((await dismissKey(user, owner.orgId, "bill")).data, role).toEqual({
+        dismissed: true,
+        already: false,
+      });
+    }
+    const hr = await member(owner.orgId, "hr");
+    expect((await dismissKey(hr, owner.orgId, "payroll")).data).toEqual({
+      dismissed: true,
+      already: false,
+    });
+    expect((await dismissKey(owner, owner.orgId, "bill")).data).toEqual({
+      dismissed: true,
+      already: false,
+    });
+    expect((await dismissKey(owner, owner.orgId, "payroll")).data).toEqual({
+      dismissed: true,
+      already: false,
+    });
+  });
+
+  it("each checklist is hidden on its own, once for each person, and audited", async () => {
+    const owner = await freshOwner();
+    expect((await dismissKey(owner, owner.orgId, "bill")).error).toBeNull();
+    expect((await dismissKey(owner, owner.orgId, "bill")).data).toEqual({
+      dismissed: true,
+      already: true,
+    });
+    // Hiding bill hides neither the setup checklist nor payroll.
+    const afterBill = await owner.client
+      .from("setup_checklist_dismissals" as never)
+      .select("checklist_key");
+    expect(afterBill.data).toEqual([{ checklist_key: "bill" }]);
+    expect((await dismiss(owner, owner.orgId)).data).toEqual({ dismissed: true, already: false });
+    expect((await dismissKey(owner, owner.orgId, "payroll")).data).toEqual({
+      dismissed: true,
+      already: false,
+    });
+    const { rows } = await db.query<{ checklist_key: string }>(
+      `select checklist_key from public.setup_checklist_dismissals
+       where organisation_id = $1 and user_id = $2 order by checklist_key`,
+      [owner.orgId, owner.id],
+    );
+    expect(rows.map((r) => r.checklist_key)).toEqual(["bill", "payroll", "setup"]);
+    expect(
+      (await actions(owner.orgId)).filter((a) => a === "setup_checklist_dismissals.insert"),
+    ).toHaveLength(3);
+  });
+
+  it("is read only by the person who hid it", async () => {
+    const owner = await freshOwner();
+    const companyAdmin = await member(owner.orgId, "admin");
+    expect((await dismissKey(owner, owner.orgId, "bill")).error).toBeNull();
+    const theirs = await companyAdmin.client
+      .from("setup_checklist_dismissals" as never)
+      .select("checklist_key");
+    expect(theirs.data ?? []).toEqual([]);
+  });
+
+  it("refuses a key that isn't bill or payroll (setup has its own function)", async () => {
+    const owner = await freshOwner();
+    for (const key of ["setup", "revenue", "", "BILL"]) {
+      expect((await dismissKey(owner, owner.orgId, key)).error?.code, key).toBe("22023");
+    }
+  });
+
+  it("the table only holds the three keys, one row for each person, company and key", async () => {
+    const owner = await freshOwner();
+    await expect(
+      db.query(
+        `insert into public.setup_checklist_dismissals (organisation_id, user_id, checklist_key)
+         values ($1, $2, 'revenue')`,
+        [owner.orgId, owner.id],
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+    await db.query(
+      `insert into public.setup_checklist_dismissals (organisation_id, user_id, checklist_key)
+       values ($1, $2, 'payroll')`,
+      [owner.orgId, owner.id],
+    );
+    await expect(
+      db.query(
+        `insert into public.setup_checklist_dismissals (organisation_id, user_id, checklist_key)
+         values ($1, $2, 'payroll')`,
+        [owner.orgId, owner.id],
+      ),
+    ).rejects.toMatchObject({ code: "23505" });
+    // The key can't be changed afterwards (insert-only).
+    await expect(
+      db.query(
+        "update public.setup_checklist_dismissals set checklist_key = 'bill' where organisation_id = $1",
+        [owner.orgId],
+      ),
+    ).rejects.toMatchObject({ code: "MLSQ7" });
+  });
+
+  /** A member whose custom role carries `packs` and shows every part of the app but `hidden`. */
+  async function customMember(
+    owner: TenantUser,
+    packs: Role[],
+    hidden: string[],
+    label: string,
+  ): Promise<TestUser> {
+    const { rows } = await db.query<{ area: string }>("select unnest(private.app_areas()) as area");
+    const areas = rows.map((r) => r.area).filter((a) => !hidden.includes(a));
+    const made = await owner.client.rpc("create_custom_role", {
+      p_organisation_id: owner.orgId,
+      p_name: `Role ${label}`,
+      p_packs: packs,
+      p_areas: areas,
+    });
+    expect(made.error).toBeNull();
+    const user = await createTestUser(`setup-custom-${label}-${++counter}`);
+    const { data: token, error } = await owner.client.rpc("create_membership_invite", {
+      p_organisation_id: owner.orgId,
+      p_email: user.email,
+      p_role: "custom",
+      p_custom_role_id: made.data!,
+    });
+    expect(error).toBeNull();
+    expect(
+      (await user.client.rpc("accept_membership_invite", { p_token: token! })).error,
+    ).toBeNull();
+    return user;
+  }
+
+  it("is refused to a custom role that hides Invoices (bill) or Payroll (payroll): MLAR1", async () => {
+    const owner = await freshOwner();
+    const noInvoices = await customMember(owner, ["finance"], ["invoices"], "noinv");
+    expect((await dismissKey(noInvoices, owner.orgId, "bill")).error?.code).toBe("MLAR1");
+    const noPayroll = await customMember(owner, ["hr"], ["payroll"], "nopay");
+    expect((await dismissKey(noPayroll, owner.orgId, "payroll")).error?.code).toBe("MLAR1");
+    // Showing the part again is all it takes: a role that shows both hides them without trouble.
+    const shows = await customMember(owner, ["finance"], [], "shows");
+    expect((await dismissKey(shows, owner.orgId, "bill")).data).toEqual({
+      dismissed: true,
+      already: false,
+    });
+  });
+
+  it("is read back only for a part the role still shows: the read guard follows the key", async () => {
+    const owner = await freshOwner();
+    // A custom role with Finance and HR packs showing Settings and Payroll but not Invoices.
+    const noInvoices = await customMember(owner, ["finance", "hr"], ["invoices"], "keyed");
+    // The rows exist (made as the table owner, as the person would have made them earlier).
+    for (const key of ["setup", "bill", "payroll"]) {
+      await db.query(
+        `insert into public.setup_checklist_dismissals (organisation_id, user_id, checklist_key)
+         values ($1, $2, $3)`,
+        [owner.orgId, noInvoices.id, key],
+      );
+    }
+    const seen = await noInvoices.client
+      .from("setup_checklist_dismissals" as never)
+      .select("checklist_key");
+    expect(
+      ((seen.data ?? []) as { checklist_key: string }[]).map((r) => r.checklist_key).sort(),
+    ).toEqual(["payroll", "setup"]);
+    // The server's own read answers the same way: hidden Invoices reads as "nothing hidden".
+    expect(await hasDismissed(noInvoices.client, owner.orgId, noInvoices.id, "bill")).toBe(false);
+    expect(await hasDismissed(noInvoices.client, owner.orgId, noInvoices.id, "payroll")).toBe(true);
+    expect(await hasDismissed(noInvoices.client, owner.orgId, noInvoices.id, "setup")).toBe(true);
+
+    // Hiding Settings hides only the setup row; hiding Payroll only the payroll row.
+    const noSettings = await customMember(owner, ["finance", "hr"], ["settings"], "nosettings");
+    const noPayroll = await customMember(owner, ["finance", "hr"], ["payroll"], "nopayroll");
+    for (const u of [noSettings, noPayroll]) {
+      for (const key of ["setup", "bill", "payroll"]) {
+        await db.query(
+          `insert into public.setup_checklist_dismissals (organisation_id, user_id, checklist_key)
+           values ($1, $2, $3)`,
+          [owner.orgId, u.id, key],
+        );
+      }
+    }
+    const keysOf = async (u: TestUser) =>
+      (
+        ((await u.client.from("setup_checklist_dismissals" as never).select("checklist_key"))
+          .data ?? []) as { checklist_key: string }[]
+      )
+        .map((r) => r.checklist_key)
+        .sort();
+    expect(await keysOf(noSettings)).toEqual(["bill", "payroll"]);
+    expect(await keysOf(noPayroll)).toEqual(["bill", "setup"]);
+  });
+
+  it("is never made through Lira", async () => {
+    const owner = await freshOwner();
+    await db.query("begin");
+    try {
+      const claims = await liveClaims(db, { sub: owner.id, role: "authenticated" });
+      await db.query("select set_config('request.jwt.claims', $1, true)", [claims]);
+      await db.query("select set_config('metalira.audit_channel', 'lira', true)");
+      await db.query("set local role authenticated");
+      await expect(
+        db.query("select public.dismiss_company_checklist($1, 'bill')", [owner.orgId]),
+      ).rejects.toMatchObject({ code: "MLSQ0" });
+    } finally {
+      await db.query("rollback");
+    }
   });
 });
 

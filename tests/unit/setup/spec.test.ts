@@ -5,7 +5,12 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { ManagerRole } from "@/lib/roles";
 import { MutationError, runMutation, type MutationContext } from "@/server/identity/mutate";
-import { dismissSetupChecklistSpec, saveSetupAnswersSpec } from "@/server/setup/answers";
+import {
+  dismissBillChecklistSpec,
+  dismissPayrollChecklistSpec,
+  dismissSetupChecklistSpec,
+  saveSetupAnswersSpec,
+} from "@/server/setup/answers";
 import type { Database } from "@/types/db";
 
 vi.mock("next/headers", () => ({ cookies: vi.fn(), headers: vi.fn() }));
@@ -166,5 +171,76 @@ describe("hiding the checklist", () => {
     const result = await runMutation(ctx("owner", fake.client), dismissSetupChecklistSpec, {});
     expect(fake.rpc).toHaveBeenCalledWith("dismiss_setup_checklist", { p_organisation_id: ORG });
     expect(result).toEqual({ already: false });
+  });
+});
+
+describe("hiding Get ready to bill and Get ready for payroll (slice 11.7)", () => {
+  it.each(["hr", "ops_manager", "line_manager"] as ManagerRole[])(
+    "%s may not hide Get ready to bill",
+    async (role) => {
+      const fake = fakeClient();
+      const error = await runMutation(ctx(role, fake.client), dismissBillChecklistSpec, {}).catch(
+        (e: unknown) => e,
+      );
+      expect(error).toMatchObject({ code: "forbidden" });
+      expect(fake.rpc).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["admin", "finance", "ops_manager", "line_manager"] as ManagerRole[])(
+    "%s may not hide Get ready for payroll",
+    async (role) => {
+      const fake = fakeClient();
+      const error = await runMutation(
+        ctx(role, fake.client),
+        dismissPayrollChecklistSpec,
+        {},
+      ).catch((e: unknown) => e);
+      expect(error).toMatchObject({ code: "forbidden" });
+      expect(fake.rpc).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["owner", "super_admin", "admin", "finance"] as ManagerRole[])(
+    "%s hides Get ready to bill through dismiss_company_checklist",
+    async (role) => {
+      const fake = fakeClient({ rpc: { data: { dismissed: true, already: false }, error: null } });
+      const result = await runMutation(ctx(role, fake.client), dismissBillChecklistSpec, {});
+      expect(fake.rpc).toHaveBeenCalledWith("dismiss_company_checklist", {
+        p_organisation_id: ORG,
+        p_checklist_key: "bill",
+      });
+      expect(result).toEqual({ already: false });
+    },
+  );
+
+  it.each(["owner", "super_admin", "hr"] as ManagerRole[])(
+    "%s hides Get ready for payroll through dismiss_company_checklist",
+    async (role) => {
+      const fake = fakeClient({ rpc: { data: { dismissed: true, already: true }, error: null } });
+      const result = await runMutation(ctx(role, fake.client), dismissPayrollChecklistSpec, {});
+      expect(fake.rpc).toHaveBeenCalledWith("dismiss_company_checklist", {
+        p_organisation_id: ORG,
+        p_checklist_key: "payroll",
+      });
+      expect(result).toEqual({ already: true });
+    },
+  );
+
+  it("each is its own part of the app: Invoices for bill, Payroll for payroll", () => {
+    expect(dismissBillChecklistSpec.area).toBe("invoices");
+    expect(dismissPayrollChecklistSpec.area).toBe("payroll");
+  });
+
+  it("is forbidden when the database says the role may not, in plain words", async () => {
+    for (const code of ["42501", "MLSQA"]) {
+      const fake = fakeClient({ rpc: { data: null, error: { code, message: "no" } } });
+      const error = (await runMutation(
+        ctx("owner", fake.client),
+        dismissBillChecklistSpec,
+        {},
+      ).catch((e: unknown) => e)) as MutationError;
+      expect(error.code, code).toBe("forbidden");
+    }
   });
 });
