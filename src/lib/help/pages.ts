@@ -122,7 +122,10 @@ export function findHelpPages(audience: HelpAudience, filters: HelpFilters = {})
 /** Pages grouped under the index headings, in order, empty groups left out. */
 export function groupHelpPages(pages: readonly HelpPage[]): { group: string; pages: HelpPage[] }[] {
   const known: readonly string[] = HELP_GROUPS;
-  const groups = [...HELP_GROUPS, ...new Set(pages.map((p) => p.group).filter((g) => !known.includes(g)))];
+  const groups = [
+    ...HELP_GROUPS,
+    ...new Set(pages.map((p) => p.group).filter((g) => !known.includes(g))),
+  ];
   return groups
     .map((group) => ({
       group,

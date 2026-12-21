@@ -31,10 +31,7 @@ const ROOT = join(__dirname, "..", "..", "..");
 const read = (p: string) => readFileSync(join(ROOT, p), "utf8");
 
 type Parsed = ReturnType<typeof readHelpPages>[number];
-const files: Parsed[] = readHelpPages(
-  (d: string) => readdirSync(join(ROOT, d)),
-  read,
-);
+const files: Parsed[] = readHelpPages((d: string) => readdirSync(join(ROOT, d)), read);
 
 const ALLOWED_KEYS = [
   "title",

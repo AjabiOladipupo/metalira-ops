@@ -74,7 +74,11 @@ function ChipRow({ label, children }: { label: string; children: React.ReactNode
  * filter by role and by industry (plain links, so every view is a URL), the pages grouped under
  * their headings. The pages hold no company data.
  */
-async function HelpIndex({ searchParams }: { searchParams: PageProps<"/app/help">["searchParams"] }) {
+async function HelpIndex({
+  searchParams,
+}: {
+  searchParams: PageProps<"/app/help">["searchParams"];
+}) {
   const params = await searchParams;
   const role = first(params.role);
   const industry = first(params.industry);

@@ -83,9 +83,7 @@ function HelpWithoutLira() {
       </Suspense>
       <div className="px-4 pt-3 pb-1">
         <WorkerTopBar back={{ href: "/m", label: workerMessages.back.home }} inbox>
-          <h1 className="m-0 font-display text-xl font-bold">
-            {workerMessages.soon.help.title}
-          </h1>
+          <h1 className="m-0 font-display text-xl font-bold">{workerMessages.soon.help.title}</h1>
         </WorkerTopBar>
       </div>
       <div className="flex flex-col gap-4 px-4 pt-2 pb-4">
