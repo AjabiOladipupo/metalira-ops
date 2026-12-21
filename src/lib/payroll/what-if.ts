@@ -1,0 +1,50 @@
+import type { HolidayRateVersion } from "./earnings";
+import type { PayrollInputs } from "./inputs";
+import type { RuleSet } from "./rule-set";
+
+/**
+ * A what-if for the payroll engine (slice 11.12, Phase 11 R17): "if this rule had applied to the
+ * last released period". Pure and isomorphic. `calculateRun` takes one in its options and works
+ * the period out in memory with the changes; nothing is read differently from the database and
+ * nothing is saved. The same engine runs twice (today's rules, then the proposal), so a
+ * difference is the rule's, never the engine's drift.
+ */
+export interface PayWhatIf {
+  /** Replaces the run's rule set (statutory figures and pay policy) for the whole period. */
+  ruleSet?: RuleSet;
+  /** Replaces every holiday pay multiplier with this one, in basis points (10000 = 1.0x). */
+  holidayMultiplierBps?: number;
+  /**
+   * Worked minutes by timesheet line id, for the attendance rule (a different late grace changes
+   * the minutes a late clock-in counts). Overtime minutes are never touched.
+   */
+  workedMinutes?: ReadonlyMap<string, number>;
+}
+
+/** A start date before any pay period, so a what-if version covers every day. */
+export const WHAT_IF_FROM = "2000-01-01";
+
+/** One holiday pay multiplier from before any period, in place of the company's dated ones. */
+export function whatIfHolidayRates(bps: number): (HolidayRateVersion & { id: string })[] {
+  return [{ id: "what-if", effectiveFrom: WHAT_IF_FROM, multiplierBps: bps }];
+}
+
+/** The inputs with the what-if's worked minutes on the days it names (cycle and arrears days). */
+export function applyWorkedMinutes(
+  inputs: PayrollInputs,
+  workedMinutes: ReadonlyMap<string, number> | undefined,
+): PayrollInputs {
+  if (!workedMinutes || workedMinutes.size === 0) return inputs;
+  const swap = <T extends { id: string; workedMinutes: number }>(day: T): T => {
+    const minutes = workedMinutes.get(day.id);
+    return minutes === undefined ? day : { ...day, workedMinutes: minutes };
+  };
+  return {
+    ...inputs,
+    workers: inputs.workers.map((w) => ({
+      ...w,
+      lines: w.lines.map(swap),
+      arrears: w.arrears.map(swap),
+    })),
+  };
+}

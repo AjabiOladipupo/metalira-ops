@@ -18,7 +18,13 @@ import {
 import type { YearToDate } from "@/lib/payroll/contract";
 import { parseTaxContext, type TaxContext, type YearSlip } from "@/lib/payroll/ytd";
 import { adjustmentsOnlyEarnings, correctionEarnings, offCycleItf } from "@/lib/payroll/off-cycle";
-import { NTA_2025_V2, parseRuleSet, type RuleSet } from "@/lib/payroll/rule-set";
+import {
+  NTA_2025_V2,
+  parseRuleSet,
+  ruleSetPolicyJson,
+  ruleSetRulesJson,
+  type RuleSet,
+} from "@/lib/payroll/rule-set";
 import {
   isOffCycleReason,
   offCyclePaysFullPeriod,
@@ -61,10 +67,16 @@ import {
   workerEarnings,
   workerTax,
 } from "@/lib/payroll/worker-calculation";
+import {
+  WHAT_IF_FROM,
+  applyWorkedMinutes,
+  whatIfHolidayRates,
+  type PayWhatIf,
+} from "@/lib/payroll/what-if";
 import { createAdminSupabase } from "@/server/supabase/admin";
 import type { Database, Json } from "@/types/db";
 
-import { checkBankDetails } from "./bank-checks";
+import { checkBankDetails, type BankCheckResult } from "./bank-checks";
 import { loadCarryLotSlips } from "./overpayment-carry";
 
 /**
@@ -128,6 +140,12 @@ export interface CalculateOptions {
    * saved. Never set for a run that is saved.
    */
   endDates?: ReadonlyMap<string, string>;
+  /**
+   * Slice 11.12: work the period out as if a rule had applied (a proposed rule set, holiday
+   * multiplier or worked minutes), in memory only. Never set for a run that is saved: the bank
+   * checks (which read the secret key) are skipped and the inputs hash is not meant to be kept.
+   */
+  whatIf?: PayWhatIf;
 }
 
 export interface RunCalculation {
@@ -152,6 +170,14 @@ interface Version {
   rules: Json;
   policy: Json;
 }
+
+/** What a what-if uses in place of the bank checks: nothing read, nothing to report. */
+const NO_BANK_CHECK: BankCheckResult = {
+  byWorker: new Map(),
+  shared: [],
+  sharedCheck: true,
+  fingerprint: {},
+};
 
 const inForce = (versions: readonly Version[], date: string) => versionInForce(versions, date);
 
@@ -959,7 +985,10 @@ export async function calculateRun(
   const excluded = [...new Set(onOffCycle.map((x) => x.workerId))].sort();
   // The code only: the message can name the period or the company.
   if (error) throw new Error(`Could not read pay inputs (${error.code})`);
-  const parsedInputs: PayrollInputs = parsePayrollInputs(raw);
+  const parsedInputs: PayrollInputs = applyWorkedMinutes(
+    parsePayrollInputs(raw),
+    options.whatIf?.workedMinutes,
+  );
   // Slice L2.14: a preview's last days, for workers whose ending isn't recorded yet.
   const endDates = target.runId ? undefined : options.endDates;
   const parsedRaw: PayrollInputs = endDates
@@ -1038,14 +1067,33 @@ export async function calculateRun(
         );
 
   // Decision 15: one rule set for the whole run, the version in force on the pay date.
-  const [versions, holidayRates] = await Promise.all([
+  const [storedVersions, storedHolidayRates] = await Promise.all([
     ruleSetVersions(supabase, organisationId),
     holidayRateVersions(supabase, organisationId),
   ]);
-  const runVersion = target.ruleSetId
-    ? (versions.find((v) => v.id === target.ruleSetId) ?? null)
-    : inForce(versions, target.payDate);
-  if (target.ruleSetId && !runVersion) throw new Error("The run's rule set wasn't found");
+  const storedVersion = target.ruleSetId
+    ? (storedVersions.find((v) => v.id === target.ruleSetId) ?? null)
+    : inForce(storedVersions, target.payDate);
+  if (target.ruleSetId && !storedVersion) throw new Error("The run's rule set wasn't found");
+  // Slice 11.12: a what-if puts one proposed version, and one holiday multiplier, over every day.
+  const whatIf = options.whatIf;
+  const whatIfSet = whatIf?.ruleSet;
+  const runVersion: Version | null = whatIfSet
+    ? {
+        id: storedVersion?.id ?? "what-if",
+        name: whatIfSet.name,
+        effectiveFrom: WHAT_IF_FROM,
+        effectiveTo: null,
+        set: whatIfSet,
+        rules: ruleSetRulesJson(whatIfSet.rules) as unknown as Json,
+        policy: ruleSetPolicyJson(whatIfSet.policy) as unknown as Json,
+      }
+    : storedVersion;
+  const versions: Version[] = runVersion && whatIfSet ? [runVersion] : storedVersions;
+  const holidayRates =
+    whatIf?.holidayMultiplierBps !== undefined
+      ? whatIfHolidayRates(whatIf.holidayMultiplierBps)
+      : storedHolidayRates;
   const rules = runVersion?.set ?? NTA_2025_V2;
   const ruleSetId = runVersion?.id ?? null;
   const removed = new Set(options.withoutAdjustmentIds ?? []);
@@ -1100,7 +1148,8 @@ export async function calculateRun(
   const [history, bank, openDays, carried, regulars, year, settledLater, taxContext] =
     await Promise.all([
       runHistory(supabase, organisationId, period.start, workerIds, target.runId),
-      checkBankDetails(organisationId, workerIds),
+      // A what-if never reads bank details (they need the secret key and don't change cost).
+      whatIf ? Promise.resolve(NO_BANK_CHECK) : checkBankDetails(organisationId, workerIds),
       options.workerIds || adjustmentsOnly
         ? Promise.resolve([])
         : openDaysBySite(supabase, organisationId, period, offCycle ? workerIds : null),

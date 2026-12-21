@@ -14,7 +14,10 @@ import { hasAnyPack, type Access } from "@/lib/access";
 import type { ManagerRole, Role } from "@/lib/roles";
 import type { CapabilityPreview } from "@/server/capabilities/types";
 import { MutationError, type MutationContext, type MutationSpec } from "@/server/identity/mutate";
+import type { PayRuleEffectView } from "@/lib/payroll/rule-effect";
 import type { Database } from "@/types/db";
+
+import { previewPayRuleEffect } from "./rule-effect";
 
 /**
  * The company's public-holiday pay multiplier (slice 5.9c; docs/RULES_NIGERIA.md adviser answer 24
@@ -171,6 +174,20 @@ export async function previewSetHolidayPay(
     ],
   };
 }
+
+/**
+ * The money effect of a holiday pay multiplier (slice 11.12, Phase 11 R17): the last released
+ * regular payroll worked out by the engine with the company's own holiday rates, then with this
+ * one over every day of the period. Read-only; the same roles as the preview.
+ */
+export const previewHolidayEffectSpec: MutationSpec<typeof holidayPaySchema, PayRuleEffectView> = {
+  area: "payroll",
+  module: "payroll",
+  schema: holidayPaySchema,
+  roles: HOLIDAY_PAY_EDITORS,
+  run: async (ctx) =>
+    previewPayRuleEffect(ctx, { proposed: { holidayMultiplierBps: ctx.data.multiplier } }),
+};
 
 export const setHolidayPaySpec: MutationSpec<
   typeof holidayPaySchema,
