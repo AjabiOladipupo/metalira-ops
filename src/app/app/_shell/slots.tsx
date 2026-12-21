@@ -36,7 +36,8 @@ async function roleGroups(): Promise<NavGroup[] | null> {
   // The company's module switches (slice 3.0) hide the parts it has turned off.
   // Slice MC.1: "My time" for a manager login linked to their own employee record.
   return withMyTime(
-    navForRole(session.active.access, company?.modules),
+    // Slice 11.8: Simple mode's shorter menu (hides only; every page still checks its own access).
+    navForRole(session.active.access, company?.modules, company?.appMode),
     Boolean(session.active.linkedWorkerId),
     company?.modules,
   );

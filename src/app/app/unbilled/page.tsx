@@ -2,6 +2,7 @@ import { hasAnyPack } from "@/lib/access";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
+import { BillingTabs } from "@/components/billing-tabs";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { MILESTONE_WAITING_LABELS, milestoneKey } from "@/lib/billing/milestones";
 import { formatMinutes } from "@/lib/billing/pricing";
@@ -9,11 +10,13 @@ import { rebillKey, REBILL_WAITING_LABELS } from "@/lib/billing/rebill";
 import { formatVatRate } from "@/lib/billing/vat";
 import { defaultUpTo, periodChoices, type HeldOutGroup } from "@/lib/billing/unbilled";
 import { formatDate } from "@/lib/dates";
+import { billingTabs } from "@/lib/nav";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { organisationToday } from "@/server/business/contracts-data";
 import { BILLING_FREQUENCY_LABELS } from "@/server/business/contract-schemas";
 import { INVOICE_DRAFTERS } from "@/server/business/invoicing/invoices";
 import { loadUnbilledQueue, UNBILLED_READERS } from "@/server/business/invoicing/unbilled";
+import { getActiveCompany } from "@/server/identity/company-data";
 import { getPageSession } from "@/server/identity/session";
 import { MILESTONE_BILLING_STOPPERS } from "@/server/projects/reviews";
 
@@ -93,6 +96,9 @@ async function UnbilledPage({
   else if (ISO_DATE.test(rawUpTo) && rawUpTo <= today) upTo = rawUpTo;
 
   const queue = await loadUnbilledQueue(supabase, organisationId, { upTo, billToToday });
+  // Slice 11.8: in Simple mode Ready to bill is the first tab of Invoices.
+  const company = await getActiveCompany();
+  const tabs = billingTabs(session.active.access, company?.modules, company?.appMode);
 
   const clients: BoardClient[] = queue.clients.map((client) => {
     const first = client.contracts[0];
@@ -172,45 +178,48 @@ async function UnbilledPage({
   });
 
   return (
-    <UnbilledBoard
-      upTo={upTo}
-      upToLabel={billToToday ? "today" : formatDate(upTo)}
-      billToToday={billToToday}
-      reason={wantsToday ? reason : ""}
-      reasonMissing={wantsToday && !reasonOk}
-      choices={periodChoices(today)}
-      canDraft={hasAnyPack(session.active.access, INVOICE_DRAFTERS)}
-      canOpenTimesheets={(await canOpenPages("/app/timesheets"))["/app/timesheets"]}
-      openDrafts={queue.openDrafts}
-      waitingCosts={queue.waitingCosts.slice(0, 50).map((c) => ({
-        key: rebillKey(c),
-        text: `${c.description} (${formatDate(c.itemDate)})`,
-        amountKobo: c.costKobo.toString(),
-        reason: c.waitingReason ? REBILL_WAITING_LABELS[c.waitingReason] : "",
-      }))}
-      waitingMilestones={queue.waitingMilestones.slice(0, 50).map((m) => ({
-        key: milestoneKey(m),
-        text: `${m.description} (approved ${formatDate(m.approvedOn)})`,
-        amountKobo: m.amountKobo.toString(),
-        reason: m.waitingReason ? MILESTONE_WAITING_LABELS[m.waitingReason] : "",
-        projectId: m.projectId,
-      }))}
-      returnedMilestones={queue.returnedMilestones.slice(0, 50).map((m) => ({
-        reviewId: m.reviewId,
-        projectId: m.projectId,
-        text: `${m.description} (approved ${formatDate(m.approvedOn)})`,
-        amountKobo: m.amountKobo.toString(),
-      }))}
-      canStopMilestones={hasAnyPack(session.active.access, MILESTONE_BILLING_STOPPERS)}
-      subtotalKobo={queue.subtotalKobo.toString()}
-      vatLabel={`VAT ${formatVatRate(queue.vatRateBps)}`}
-      clients={clients}
-      pending={{
-        days: queue.pending.days,
-        estimateKobo: queue.pending.estimateKobo.toString(),
-        unpricedDays: queue.pending.unpricedDays,
-      }}
-    />
+    <div className="flex flex-col gap-5">
+      <BillingTabs tabs={tabs} current="/app/unbilled" />
+      <UnbilledBoard
+        upTo={upTo}
+        upToLabel={billToToday ? "today" : formatDate(upTo)}
+        billToToday={billToToday}
+        reason={wantsToday ? reason : ""}
+        reasonMissing={wantsToday && !reasonOk}
+        choices={periodChoices(today)}
+        canDraft={hasAnyPack(session.active.access, INVOICE_DRAFTERS)}
+        canOpenTimesheets={(await canOpenPages("/app/timesheets"))["/app/timesheets"]}
+        openDrafts={queue.openDrafts}
+        waitingCosts={queue.waitingCosts.slice(0, 50).map((c) => ({
+          key: rebillKey(c),
+          text: `${c.description} (${formatDate(c.itemDate)})`,
+          amountKobo: c.costKobo.toString(),
+          reason: c.waitingReason ? REBILL_WAITING_LABELS[c.waitingReason] : "",
+        }))}
+        waitingMilestones={queue.waitingMilestones.slice(0, 50).map((m) => ({
+          key: milestoneKey(m),
+          text: `${m.description} (approved ${formatDate(m.approvedOn)})`,
+          amountKobo: m.amountKobo.toString(),
+          reason: m.waitingReason ? MILESTONE_WAITING_LABELS[m.waitingReason] : "",
+          projectId: m.projectId,
+        }))}
+        returnedMilestones={queue.returnedMilestones.slice(0, 50).map((m) => ({
+          reviewId: m.reviewId,
+          projectId: m.projectId,
+          text: `${m.description} (approved ${formatDate(m.approvedOn)})`,
+          amountKobo: m.amountKobo.toString(),
+        }))}
+        canStopMilestones={hasAnyPack(session.active.access, MILESTONE_BILLING_STOPPERS)}
+        subtotalKobo={queue.subtotalKobo.toString()}
+        vatLabel={`VAT ${formatVatRate(queue.vatRateBps)}`}
+        clients={clients}
+        pending={{
+          days: queue.pending.days,
+          estimateKobo: queue.pending.estimateKobo.toString(),
+          unpricedDays: queue.pending.unpricedDays,
+        }}
+      />
+    </div>
   );
 }
 

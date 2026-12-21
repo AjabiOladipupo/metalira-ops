@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-import { sectionTabs, type NavGroup } from "@/lib/nav";
+import { isItemPage, sectionTabs, type NavGroup } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 
 /**
@@ -25,7 +25,7 @@ export function SectionTabs({ groups }: { groups: NavGroup[] }) {
     >
       <ul className="m-0 flex w-max min-w-full list-none gap-5 border-b border-line p-0">
         {tabs.items.map((item) => {
-          const current = item.href === pathname;
+          const current = isItemPage(item, pathname);
           return (
             <li key={item.href} className="shrink-0">
               <Link

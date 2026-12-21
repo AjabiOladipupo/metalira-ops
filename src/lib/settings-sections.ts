@@ -2,6 +2,8 @@
  * The Settings index cards (slice 11.2). Isomorphic data: the page filters them per viewer.
  */
 
+import { shownIn, type AppMode } from "@/lib/app-mode";
+
 export type SettingsSection = { href: string; title: string; body: string };
 
 /**
@@ -136,16 +138,25 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
 /**
  * The headings and cards `opens` lets through (the page passes canAccessHref for the viewer and
  * the company's switches), with empty headings dropped.
+ *
+ * Slice 11.8: in Simple mode (`appMode`, default Full) Overhead is left out of the index: it
+ * shares costs across the sites of Money overview, which Simple hides. The other rarely used
+ * pages are already closed under "More settings" in both modes. A hidden page still opens by its
+ * link for anyone allowed.
  */
-export function visibleSettings(opens: (href: string) => boolean): {
+export function visibleSettings(
+  opens: (href: string) => boolean,
+  appMode: AppMode = "full",
+): {
   groups: { title: string; sections: SettingsSection[] }[];
   more: SettingsSection[];
 } {
+  const shows = (s: SettingsSection) => opens(s.href) && shownIn(appMode, s.href);
   return {
     groups: SETTINGS_GROUPS.map((g) => ({
       title: g.title,
-      sections: g.sections.filter((s) => opens(s.href)),
+      sections: g.sections.filter(shows),
     })).filter((g) => g.sections.length > 0),
-    more: SETTINGS_MORE.filter((s) => opens(s.href)),
+    more: SETTINGS_MORE.filter(shows),
   };
 }

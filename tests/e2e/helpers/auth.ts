@@ -92,6 +92,12 @@ export async function createOwner(
   if (signIn.error) throw new Error(`Could not sign in ${label}: ${signIn.error.message}`);
   const { data, error } = await client.rpc("create_organisation", { p_name: orgName });
   if (error || !data) throw new Error(`Could not create ${orgName}: ${error?.message}`);
+  // Slice 11.8: a new company starts on Simple mode (a shorter menu). The specs written before it
+  // were made for the whole menu, as the companies that already existed keep it: switch to Full,
+  // as an owner would in Settings, Company (so the audit rows carry the owner as actor, not a null
+  // actor from the secret key). tests/e2e/simple-mode.spec.ts covers Simple.
+  const full = await client.rpc("set_app_mode", { p_organisation_id: data, p_mode: "full" });
+  if (full.error) throw new Error(`Could not set ${orgName} to Full: ${full.error.message}`);
   if (setupDone) {
     const done = await client.rpc("complete_company_setup", { p_organisation_id: data });
     if (done.error) throw new Error(`Could not finish setup for ${orgName}: ${done.error.message}`);

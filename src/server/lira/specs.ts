@@ -9,6 +9,7 @@ import { isBusinessType } from "@/lib/modules";
 import { PEOPLE_IMPORTERS } from "@/lib/pay-access";
 import { canSeeArea, canUseLira, hasAnyPack } from "@/lib/access";
 import { isManagerRole, MANAGER_ROLES } from "@/lib/roles";
+import { readAppMode } from "@/server/identity/app-mode-read";
 import { accessOf, MutationError, type MutationSpec } from "@/server/identity/mutate";
 
 import { askModel } from "./ask";
@@ -127,6 +128,8 @@ export function makeAskLiraSpec(deps: AskDeps = productionDeps) {
         modules,
         // Fail closed: with no business type, the clock-in and post reads follow Shifts alone.
         businessType: isBusinessType(company?.business_type) ? company.business_type : "services",
+        // Slice 11.8: Simple mode leaves its hidden screens out of the links under an answer.
+        appMode: await readAppMode(ctx.supabase, ctx.organisationId),
       };
       const toolbox = createToolbox(toolCtx);
       // Cards (slice L2.2): one propose tool per change the person could make. Loaded here for the
@@ -149,6 +152,7 @@ export function makeAskLiraSpec(deps: AskDeps = productionDeps) {
             companyName: company?.name ?? "your company",
             today: lagosToday(),
             modules,
+            appMode: toolCtx.appMode,
             // Slice L2.5: only for a role that can import, with People on (CR.5: by packs, and a
             // role that shows People).
             attachedImport:
