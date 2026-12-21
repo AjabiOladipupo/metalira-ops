@@ -15,7 +15,7 @@ import { signOut, switchOrganisation } from "@/server/identity/actions";
 import { getActiveCompany, getActiveCompanyLogoUrl } from "@/server/identity/company-data";
 import { getPageSession, requireAppAccess } from "@/server/identity/session";
 import { subscriptionCard } from "@/server/billing/subscription-card";
-import { getTodayList } from "@/server/home/today";
+import { getTodayList } from "@/server/home/page";
 import { liraConnected } from "@/server/lira/config";
 import { liraTestModelActive } from "@/server/lira/test-model";
 import { loadMyAnnouncements, pausedFeatures } from "@/server/identity/platform-notices";

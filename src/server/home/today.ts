@@ -1,7 +1,6 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { cache } from "react";
 
 import { hasAnyPack, canSeeArea, type Access } from "@/lib/access";
 import { AGEING_BUCKET_LABEL, oldestOverdueBucket } from "@/lib/billing/ageing";
@@ -21,13 +20,10 @@ import type { Modules } from "@/lib/modules";
 import { canAccessHref } from "@/lib/nav";
 import { taskCounts } from "@/lib/project-tasks";
 import { periodFor } from "@/lib/timesheets/minutes";
-import { createServerSupabase } from "@/lib/supabase/server";
 import { loadAgeing } from "@/server/business/collections/ageing-data";
 import { AGEING_READERS } from "@/server/business/collections/reminders";
 import { organisationToday } from "@/server/business/contracts-data";
 import { loadUnbilledQueue } from "@/server/business/invoicing/unbilled";
-import { getActiveCompany } from "@/server/identity/company-data";
-import { getPageSession } from "@/server/identity/session";
 import {
   countPayRunsWaiting,
   countPendingRequests,
@@ -437,23 +433,3 @@ export async function loadTodayList(input: TodayInput): Promise<TodayList> {
     overdueTasks,
   });
 }
-
-/**
- * The signed-in manager's list for this request (React cache: Home and the bell share one
- * read), or null when signed out or managing no company.
- */
-export const getTodayList = cache(async (): Promise<TodayList | null> => {
-  const [session, company] = await Promise.all([getPageSession(), getActiveCompany()]);
-  const active = session?.active;
-  if (!session || !active || !company) return null;
-  const supabase = await createServerSupabase();
-  return loadTodayList({
-    supabase,
-    organisationId: active.organisationId,
-    userId: session.user.id,
-    access: active.access,
-    modules: company.modules,
-    payCycleStartDay: company.payCycleStartDay,
-    payDay: company.payDay,
-  });
-});

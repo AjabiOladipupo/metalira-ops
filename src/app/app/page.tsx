@@ -9,7 +9,7 @@ import { PlaceholderPage } from "@/components/shell/placeholder-page";
 import { hasAnyPack } from "@/lib/access";
 import { getActiveCompany, pendingSetupHref } from "@/server/identity/company-data";
 import { getPageSession } from "@/server/identity/session";
-import { getTodayList } from "@/server/home/today";
+import { getTodayList } from "@/server/home/page";
 
 import { RouteGate } from "./_shell/slots";
 
