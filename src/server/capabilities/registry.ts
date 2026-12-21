@@ -1379,7 +1379,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "company.set_sections",
     description:
-      "Switches Clients and billing, and Projects, on or off for the company. Off hides and refuses the part everywhere and deletes nothing.",
+      "Switches Clients and billing, and Projects, on or off for the company. Nothing is deleted.",
     kind: "write",
     audience: "manager",
     ...fromSpec(setSectionsSpec),

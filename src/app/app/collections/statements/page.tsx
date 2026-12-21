@@ -452,7 +452,17 @@ async function StatementsPage({
         <h2 id="imports-heading" className="m-0 type-h3">
           Imports
         </h2>
-        {imports.length === 0 ? (
+        {imports.length === 0 && noBilling ? (
+          <EmptyState
+            message={
+              canEdit
+                ? "No statements imported yet. Import the first one above to match your salaries."
+                : "No statements imported yet. Ask the owner or Finance to import one."
+            }
+            noAction="The import form is above for those who may use it; the rest are told who can."
+            help="switch-off-parts"
+          />
+        ) : imports.length === 0 ? (
           <EmptyState
             message={
               canEdit
@@ -460,7 +470,7 @@ async function StatementsPage({
                 : "No statements imported yet. Ask the owner or Finance to import one."
             }
             noAction="The import form is above for those who may use it; the rest are told who can."
-            help={noBilling ? undefined : "money-in"}
+            help="money-in"
           />
         ) : (
           <ul className="m-0 flex list-none flex-col gap-3 p-0">

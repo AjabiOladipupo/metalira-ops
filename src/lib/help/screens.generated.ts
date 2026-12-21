@@ -286,5 +286,10 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "screen": "/app/settings/subscription",
     "slug": "subscription",
     "title": "Your subscription"
+  },
+  {
+    "screen": "/app/switched-off",
+    "slug": "switch-off-parts",
+    "title": "Switch off clients and billing, or projects"
   }
 ];

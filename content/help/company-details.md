@@ -24,7 +24,7 @@ The big code at the top of the page never changes. Workers type it with their st
 
 ## Switch off what you don't use
 
-Under **Modules** you can switch off parts of the app your business doesn't use. Nothing is deleted, and switching a part back on shows everything again.
+Under **Modules** you can switch off parts of the app your business doesn't use. Nothing is deleted, and switching a part back on shows everything again. The two parts below them do the same for [clients and billing, and projects](/app/help/switch-off-parts).
 
 ## Next
 

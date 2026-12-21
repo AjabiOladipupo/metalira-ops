@@ -239,7 +239,7 @@ export const HELP_PAGES: readonly HelpPage[] = [
       "/app/settings/company"
     ],
     "updated": "2026-12-21",
-    "body": "Open [Settings > Company](/app/settings/company). Owners, super admins and admins can open it. Your first-day answers are in [Start here](/app/help/set-up-your-company); everything below can wait until you need it.\n\n## What to fill in first\n\n1. **Business details.** Your registered business name, trading name, CAC RC number, TIN, industry, head office state, address and phone. These print on payslips, invoices and receipts.\n2. **Logo.** Upload it once; it goes on your PDFs.\n3. **Pay cycle starts on** and **Pay day.** Payroll uses these for every run.\n4. **Invoices and payments** (only if you bill clients from Metalira): invoice email, the first invoice number, payment terms and VAT.\n\n## Your company code\n\nThe big code at the top of the page never changes. Workers type it with their staff ID and PIN to sign in on their phone.\n\n## Switch off what you don't use\n\nUnder **Modules** you can switch off parts of the app your business doesn't use. Nothing is deleted, and switching a part back on shows everything again.\n\n## Next\n\n- [Add a client site or an office](/app/help/add-a-site)\n- [Add your people](/app/help/add-people)"
+    "body": "Open [Settings > Company](/app/settings/company). Owners, super admins and admins can open it. Your first-day answers are in [Start here](/app/help/set-up-your-company); everything below can wait until you need it.\n\n## What to fill in first\n\n1. **Business details.** Your registered business name, trading name, CAC RC number, TIN, industry, head office state, address and phone. These print on payslips, invoices and receipts.\n2. **Logo.** Upload it once; it goes on your PDFs.\n3. **Pay cycle starts on** and **Pay day.** Payroll uses these for every run.\n4. **Invoices and payments** (only if you bill clients from Metalira): invoice email, the first invoice number, payment terms and VAT.\n\n## Your company code\n\nThe big code at the top of the page never changes. Workers type it with their staff ID and PIN to sign in on their phone.\n\n## Switch off what you don't use\n\nUnder **Modules** you can switch off parts of the app your business doesn't use. Nothing is deleted, and switching a part back on shows everything again. The two parts below them do the same for [clients and billing, and projects](/app/help/switch-off-parts).\n\n## Next\n\n- [Add a client site or an office](/app/help/add-a-site)\n- [Add your people](/app/help/add-people)"
   },
   {
     "slug": "credit-notes",
@@ -691,6 +691,27 @@ export const HELP_PAGES: readonly HelpPage[] = [
     ],
     "updated": "2026-12-23",
     "body": "Open [Settings > Subscription](/app/settings/subscription). Owners, super admins and Finance users can open it.\n\n## The trial\n\nA new company starts on a trial of the Complete plan. The page shows the trial's last day. Choose a plan before then.\n\n## Choose a plan\n\nPick a plan, then **Monthly** (the company fee for the month ahead and last month's active workers) or **Annual** (12 months for the price of 10, paid in advance). The plan starts when the trial ends, with its first invoice. To start straight away, choose **Start my plan now**.\n\nPrices are shown on the page, before VAT.\n\n## Paying\n\nMetalira's invoices to you are listed on the page. Choose **Pay** on an invoice to open the payment page, or download its PDF.\n\n## Read-only\n\nIf the trial ends without a plan, or an invoice stays unpaid, the account goes **read-only**: new work is paused until it is paid. **Nothing is deleted.** Paying the invoice opens everything again.\n\n## Extra Lira questions\n\nIf your company uses up its Lira questions for the month, you can **Buy Lira questions** here.\n\n## Leaving\n\nTo stop paying at the end of what you have paid for, see [Cancel your plan](/app/help/cancel-your-plan). To close the account instead, see [Download your data or close the account](/app/help/data-export-and-closing)."
+  },
+  {
+    "slug": "switch-off-parts",
+    "title": "Switch off clients and billing, or projects",
+    "summary": "Hide the parts of the app your company doesn't use. Nothing is deleted, and switching a part back on shows everything again.",
+    "audience": "manager",
+    "group": "First steps",
+    "order": 6,
+    "roles": [
+      "owner",
+      "super_admin",
+      "admin"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/switched-off"
+    ],
+    "updated": "2026-12-21",
+    "body": "Not every company bills clients or runs projects. An owner, a super admin or an admin can switch either part off in [Settings > Company](/app/settings/company), under **Modules**, with **Save parts of the app**.\n\n## What goes when Clients and billing is off\n\n- **Clients**, **Ready to bill**, **Invoices**, **Money in** and **Revenue** leave the menu, and their pages say the part is switched off.\n- Home, the morning email and Lira stop mentioning them.\n- Reminders to clients stop, and so do links they hold to accept a project stage.\n\n## What stays\n\n- Your offices and branches, with their posts, rosters, clock-in and timesheets.\n- Payroll, payslips and leave.\n- **Bank statements** and **Salary payments**, now under **Pay staff**, so you can still match salaries to your bank statement.\n- Reports, with the accountant pack for payroll.\n\n## What goes when Projects is off\n\n- **Projects** and **My tasks** leave the menu, and staff no longer see **Tasks** in the worker app.\n- Costs and stock already recorded against a project stay in your records.\n\n## If it says it can't be switched off yet\n\nClients and billing stays on while a contract is active or an invoice is unpaid. The message says how many. End the contracts, and collect or credit the invoices, then switch it off.\n\n## Switching back on\n\nTick the part again in the same place. Every client, invoice and project is there as you left it. If the switch says Metalira support turned it off, contact Metalira support.\n\n## Next\n\n- [Set up your company details](/app/help/company-details)\n- [Add a client site or an office](/app/help/add-a-site)"
   },
   {
     "slug": "worker-app-offline",
