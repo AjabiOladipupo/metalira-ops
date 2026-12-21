@@ -107,10 +107,8 @@ export function progressLink(
   href: string | undefined,
   mode: AppMode,
 ): LiraLink | null {
-  // The panel draws plain paths: a tab or section of a screen opens the screen.
-  const path = href?.split(/[?#]/)[0];
-  if (!path || !APP_PATH.test(path) || !shownIn(mode, path)) return null;
-  return { href: path, label: label.slice(0, 60) };
+  if (!href || !APP_PATH.test(href) || !shownIn(mode, href)) return null;
+  return { href, label: label.slice(0, 60) };
 }
 
 /** What a step says when its screen is one Simple mode hides, so "next" is never a dead end. */
@@ -121,14 +119,12 @@ export const NOTE_HIDDEN_ASK_OWNER =
 
 function stepOf(item: ProgressItem, mode: AppMode, canSwitchMode: boolean): ProgressStep {
   const alt = item.alt ? progressLink(item.alt.label, item.alt.href, mode) : null;
-  const link = progressLink(item.title, item.href, mode);
+  // The panel draws plain paths: a step that opens one tab or section opens its screen here.
+  const href = item.href?.split(/[?#]/)[0];
+  const link = progressLink(item.title, href, mode);
   // The screen exists and the role may open it, but Simple leaves it out: say so, in plain words.
   const hidden =
-    !item.done &&
-    !link &&
-    item.href !== undefined &&
-    APP_PATH.test(item.href) &&
-    !shownIn(mode, item.href);
+    !item.done && !link && href !== undefined && APP_PATH.test(href) && !shownIn(mode, href);
   const note = [
     item.note && item.hint && !item.done && !/[.!?]$/.test(item.note) ? `${item.note}.` : item.note,
     item.done ? undefined : item.hint,

@@ -19,6 +19,7 @@ const readiness = vi.hoisted(() => ({
   loadPayrollPeople: vi.fn(),
   loadPayrollPeopleCheap: vi.fn(),
   loadPayrollMembers: vi.fn(),
+  loadBankChangesOnTheWay: vi.fn(),
 }));
 vi.mock("@/server/setup/readiness", () => readiness);
 const clock = vi.hoisted(() => ({ today: "2026-12-21" }));
@@ -375,7 +376,7 @@ describe("loadPayrollChecklist", () => {
       "run",
     ]);
     expect(list?.items.find((i) => i.key === "approver")).toMatchObject({
-      title: "Ask an owner to add a second approver",
+      title: "Ask an owner to add a Finance person or a second owner",
       done: false,
     });
     expect(list?.items.find((i) => i.key === "approver")!.href).toBeUndefined();
@@ -392,7 +393,7 @@ describe("loadPayrollChecklist", () => {
     const fake = fakeClient({ company_setup_answers: { rows: [ANSWERS] } });
     readiness.loadPayrollMembers.mockResolvedValue([
       { userId: "o", packs: ["owner"], confirmed: false, payrollShown: true },
-      { userId: "h", packs: ["hr"], confirmed: false, payrollShown: true },
+      { userId: "f", packs: ["finance"], confirmed: true, payrollShown: true },
     ]);
     const list = await loadPayrollChecklist(ctx(fake.client, "hr"));
     expect(list?.items.find((i) => i.key === "approver")!.done).toBe(true);
@@ -420,11 +421,42 @@ describe("loadPayrollChecklist", () => {
     await expect(loadPayrollChecklist(ctx(fake.client))).rejects.toThrow();
   });
 
-  it("a second approver is found from the members", async () => {
+  it("an owner and HR can't release a run between them, so the step stays open", async () => {
     const fake = fakeClient({ company_setup_answers: { rows: [ANSWERS] } });
     readiness.loadPayrollMembers.mockResolvedValue([
       { userId: "o", packs: ["owner"], confirmed: false, payrollShown: true },
       { userId: "h", packs: ["hr"], confirmed: false, payrollShown: true },
+    ]);
+    const list = await loadPayrollChecklist(ctx(fake.client));
+    expect(list?.items.find((i) => i.key === "approver")).toMatchObject({
+      title: "Add a Finance person or a second owner",
+      done: false,
+    });
+  });
+
+  it("reads bank changes on the way only for a gap, and a failed read only drops the counts", async () => {
+    const fake = fakeClient({ company_setup_answers: { rows: [ANSWERS] } });
+    await loadPayrollChecklist(ctx(fake.client));
+    expect(readiness.loadBankChangesOnTheWay).not.toHaveBeenCalled();
+    readiness.loadPayrollPeople.mockResolvedValue({
+      ...NO_PEOPLE_GAPS,
+      missingBankDetails: peopleGap(2, { people: [] }, true),
+    });
+    readiness.loadBankChangesOnTheWay.mockResolvedValue({ waiting: 1, onHold: 0 });
+    const list = await loadPayrollChecklist(ctx(fake.client));
+    expect(list?.items.find((i) => i.key === "bank_details")!.hint).toContain("1 has details");
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    readiness.loadBankChangesOnTheWay.mockRejectedValue(new Error("x"));
+    const without = await loadPayrollChecklist(ctx(fake.client));
+    expect(without?.items.find((i) => i.key === "bank_details")!.hint).toContain("last safe day");
+    quiet.mockRestore();
+  });
+
+  it("a team that can finish a run is found from the members", async () => {
+    const fake = fakeClient({ company_setup_answers: { rows: [ANSWERS] } });
+    readiness.loadPayrollMembers.mockResolvedValue([
+      { userId: "o", packs: ["owner"], confirmed: false, payrollShown: true },
+      { userId: "f", packs: ["finance"], confirmed: true, payrollShown: true },
     ]);
     const list = await loadPayrollChecklist(ctx(fake.client));
     expect(list?.items.find((i) => i.key === "approver")!.done).toBe(true);

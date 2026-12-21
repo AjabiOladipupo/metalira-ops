@@ -35,6 +35,7 @@ const readiness = vi.hoisted(() => ({
   loadPayrollPeople: vi.fn(),
   loadPayrollPeopleCheap: vi.fn(),
   loadPayrollMembers: vi.fn(),
+  loadBankChangesOnTheWay: vi.fn(),
 }));
 vi.mock("@/server/setup/readiness", () => readiness);
 const clock = vi.hoisted(() => ({ today: "2026-12-21" }));
@@ -185,10 +186,12 @@ describe("setup.progress for an owner", () => {
       ["Company details", true],
       ["Add your first site", false],
       ["Add your people", false],
+      ["Say who you need and what you charge", false],
       ["Publish a roster", false],
+      ["Get workers onto the app", false],
       ["See your first clock-in", false],
     ]);
-    expect([setup.done, setup.total]).toEqual([1, 5]);
+    expect([setup.done, setup.total]).toEqual([1, 7]);
     expect(setup.next).toMatchObject({
       title: "Add your first site",
       link: { href: "/app/clients/new", label: "Add your first site" },

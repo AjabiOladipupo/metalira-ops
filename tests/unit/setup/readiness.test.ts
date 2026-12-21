@@ -10,7 +10,8 @@ import {
   bankVerificationLabel,
   daysBetweenDates,
   gapNamesText,
-  hasSecondApprover,
+  payrollTeam,
+  payrollTeamFix,
   payDayText,
   peopleGap,
   summariseBlockers,
@@ -211,44 +212,64 @@ const member = (
   ...over,
 });
 
-describe("a second approver", () => {
-  it("one owner alone is not enough", () => {
-    expect(hasSecondApprover([member("a", ["owner"])])).toBe(false);
+/** The release rules in the database, proved in tests/rls/payroll-team.test.ts. */
+describe("who can take a run to release", () => {
+  const owner = member("a", ["owner"]);
+  const owner2 = member("b", ["owner"]);
+  const hr = member("h", ["hr"]);
+  const finance = member("f", ["finance"], { confirmed: true });
+  const unconfirmed = member("f", ["finance"]);
+  const add = { ready: false, gap: "add_person", preparerMakesFile: false };
+
+  it("one owner, or an owner and HR, can't", () => {
+    expect(payrollTeam([owner])).toEqual(add);
+    // HR prepares and the owner approves, but nobody is left to make the file or to release it.
+    expect(payrollTeam([owner, hr])).toEqual(add);
+    expect(payrollTeam([owner, hr, member("h2", ["hr"])])).toEqual(add);
   });
 
-  it("two owners are", () => {
-    expect(hasSecondApprover([member("a", ["owner"]), member("b", ["owner"])])).toBe(true);
+  it("two owners, or an owner and Finance, can when the preparer makes the file", () => {
+    const both = { ready: true, gap: null, preparerMakesFile: true };
+    expect(payrollTeam([owner, owner2])).toEqual(both);
+    expect(payrollTeam([owner, finance])).toEqual(both);
+    expect(payrollTeam([owner, member("s", ["super_admin", "hr", "finance"])])).toEqual(both);
   });
 
-  it("HR to prepare and an owner to approve are", () => {
-    expect(hasSecondApprover([member("a", ["owner"]), member("b", ["hr"])])).toBe(true);
+  it("an owner, HR and Finance can, with the file made by someone else", () => {
+    expect(payrollTeam([owner, hr, finance])).toEqual({
+      ready: true,
+      gap: null,
+      preparerMakesFile: false,
+    });
   });
 
-  it("an owner to prepare and Finance to approve count only once an owner confirmed Finance", () => {
-    expect(hasSecondApprover([member("a", ["owner"]), member("b", ["finance"])])).toBe(false);
-    expect(
-      hasSecondApprover([member("a", ["owner"]), member("b", ["finance"], { confirmed: true })]),
-    ).toBe(true);
+  it("Finance waiting for an owner's confirmation can't release, and says so", () => {
+    expect(payrollTeam([owner, unconfirmed])).toMatchObject({
+      ready: false,
+      gap: "confirm_finance",
+    });
+    // With HR to prepare, the unconfirmed Finance person may still make the file.
+    expect(payrollTeam([owner, hr, unconfirmed])).toMatchObject({ ready: true });
   });
 
-  it("a super admin never waits for a confirmation", () => {
-    expect(
-      hasSecondApprover([member("a", ["owner"]), member("b", ["super_admin", "hr", "finance"])]),
-    ).toBe(true);
+  it("a role that hides Payroll counts for nothing, and says so", () => {
+    expect(payrollTeam([owner, { ...finance, payrollShown: false }])).toMatchObject({
+      ready: false,
+      gap: "show_payroll",
+    });
   });
 
-  it("HR alone, or two HR users, can't approve", () => {
-    expect(hasSecondApprover([member("a", ["hr"]), member("b", ["hr"])])).toBe(false);
+  it("roles outside payroll, or nobody, can't", () => {
+    expect(payrollTeam([])).toEqual(add);
+    expect(payrollTeam([owner, member("o", ["ops_manager"]), member("ad", ["admin"])])).toEqual(
+      add,
+    );
   });
 
-  it("a member whose custom role hides Payroll counts for neither side", () => {
-    expect(
-      hasSecondApprover([member("a", ["owner"]), member("b", ["owner"], { payrollShown: false })]),
-    ).toBe(false);
-  });
-
-  it("nobody is not enough", () => {
-    expect(hasSecondApprover([])).toBe(false);
+  it("says what to do in one sentence", () => {
+    expect(payrollTeamFix("add_person")).toBe("Add a Finance person or a second owner.");
+    expect(payrollTeamFix("confirm_finance")).toMatch(/^An owner needs to confirm/);
+    expect(payrollTeamFix("show_payroll")).toMatch(/^Show Payroll/);
   });
 });
 

@@ -234,6 +234,9 @@ describe("Get ready to bill: role filtering", () => {
 
 // ---------------------------------------------------------------------------------------------
 
+const CANT: PayrollFacts["team"] = { ready: false, gap: "add_person", preparerMakesFile: false };
+const CAN: PayrollFacts["team"] = { ready: true, gap: null, preparerMakesFile: true };
+
 const payrollFacts = (over: Partial<PayrollFacts> = {}): PayrollFacts => ({
   workers: true,
   anyPayRate: true,
@@ -249,7 +252,7 @@ const payrollFacts = (over: Partial<PayrollFacts> = {}): PayrollFacts => ({
     missingBankDetails: peopleGap(1, { people: [{ name: "Chi Eze" }] }, true),
     missingRsaPin: EMPTY_GAP,
   },
-  secondApprover: false,
+  team: CANT,
   ...over,
 });
 
@@ -342,9 +345,9 @@ describe("Get ready for payroll: the items", () => {
       missingRsaPin: peopleGap(2, { people: [{ name: "Ada Obi" }, { name: "Bola Musa" }] }, true),
     };
     // Everything that counts is done: the card goes even with PINs missing.
-    expect(payroll({ people: noPins, secondApprover: true, runPrepared: true })).toBeNull();
+    expect(payroll({ people: noPins, team: CAN, runPrepared: true })).toBeNull();
     // While the card is open the step still shows the gap, with names, but isn't counted.
-    const open = payroll({ people: noPins, secondApprover: true })!;
+    const open = payroll({ people: noPins, team: CAN })!;
     const pin = open.items.find((i) => i.key === "rsa_pins")!;
     expect(pin.advisory).toBe(true);
     expect(pin.done).toBe(false);
@@ -400,7 +403,7 @@ describe("Get ready for payroll: the items", () => {
         missingBankDetails: EMPTY_GAP,
         missingRsaPin: EMPTY_GAP,
       },
-      secondApprover: true,
+      team: CAN,
     })!;
     expect(states(list as never)).toEqual({
       pay_day: true,
@@ -421,7 +424,7 @@ describe("Get ready for payroll: the items", () => {
         missingBankDetails: EMPTY_GAP,
         missingRsaPin: EMPTY_GAP,
       },
-      secondApprover: true,
+      team: CAN,
       runPrepared: true,
     });
     expect(done).toBeNull();
@@ -463,12 +466,12 @@ describe("Get ready for payroll: role filtering", () => {
 
   it("HR can't open Team, so the second approver is a request with no link, ticked from the same fact", () => {
     const open = forRole("hr")!.items.find((i) => i.key === "approver")!;
-    expect(open.title).toBe("Ask an owner to add a second approver");
+    expect(open.title).toBe("Ask an owner to add a Finance person or a second owner");
     expect(open.href).toBeUndefined();
     expect(open.done).toBe(false);
     const access = accessFromRole("hr");
     const ticked = payroll(
-      { secondApprover: true },
+      { team: CAN },
       { canOpen: (href) => canAccessHref(access, href) },
     )!.items.find((i) => i.key === "approver")!;
     expect(ticked.done).toBe(true);
@@ -482,7 +485,7 @@ describe("Get ready for payroll: role filtering", () => {
           missingRsaPin: EMPTY_GAP,
         },
         runPrepared: true,
-        secondApprover: false,
+        team: CANT,
       },
       { canOpen: (href) => canAccessHref(access, href) },
     );
@@ -508,5 +511,101 @@ describe("Get ready for payroll: role filtering", () => {
 
   it("a role that can open none of the steps gets no card", () => {
     expect(payroll({}, { canOpen: () => false })).toBeNull();
+  });
+});
+
+describe("Get ready for payroll: who can finish a run (slice 13.1)", () => {
+  const approver = (team: PayrollFacts["team"]) =>
+    payroll({ team })!.items.find((i) => i.key === "approver")!;
+
+  it("says what to add, by what is missing", () => {
+    expect(approver(CANT)).toMatchObject({
+      title: "Add a Finance person or a second owner",
+      detail:
+        "Whoever prepares a run, or makes its bank file, can't release it. Add a Finance person or a second owner.",
+      href: "/app/settings/team",
+      done: false,
+    });
+    expect(approver({ ...CANT, gap: "confirm_finance" }).title).toBe("Confirm your Finance person");
+    expect(approver({ ...CANT, gap: "show_payroll" }).title).toBe(
+      "Show Payroll to your Finance person",
+    );
+  });
+
+  it("once it can, says who does what", () => {
+    expect(approver(CAN).note).toBe(
+      "One person prepares the run and makes the bank file. The other approves and releases it.",
+    );
+    expect(approver({ ...CAN, preparerMakesFile: false }).note).toMatch(/^Someone other than/);
+  });
+});
+
+describe("Get ready for payroll: links to the person and the last safe day (slice 13.1)", () => {
+  const people = (over: Partial<PayrollFacts["people"]> = {}): PayrollFacts["people"] => ({
+    workers: 4,
+    missingPayRate: peopleGap(1, { people: [{ id: "w-1", name: "Ada Obi" }] }, true),
+    missingBankDetails: peopleGap(
+      4,
+      {
+        people: [
+          { id: "w-2", name: "Bola Musa" },
+          { id: "w-3", name: "Chi Eze" },
+          { id: "w-4", name: "Dayo Ade" },
+          { id: "w-5", name: "Efe Oba" },
+        ],
+      },
+      true,
+    ),
+    missingRsaPin: peopleGap(1, { people: [{ id: "w-6", name: "Gbenga Ola" }] }, true),
+    ...over,
+  });
+  const item = (key: string, facts: Partial<PayrollFacts> = {}) =>
+    payroll({ people: people(), ...facts })!.items.find((i) => i.key === key)!;
+
+  it("opens each person at the section that fixes the gap", () => {
+    expect(item("pay_rates").people).toEqual({
+      links: [{ label: "Ada Obi", href: "/app/people/w-1#pay" }],
+      more: 0,
+    });
+    expect(item("bank_details").people).toEqual({
+      links: [
+        { label: "Bola Musa", href: "/app/people/w-2#bank" },
+        { label: "Chi Eze", href: "/app/people/w-3#bank" },
+        { label: "Dayo Ade", href: "/app/people/w-4#bank" },
+      ],
+      more: 1,
+    });
+    expect(item("rsa_pins").people!.links[0]!.href).toBe("/app/people/w-6/edit#tax");
+    // The plain screen stays on the item: Lira reads that one, never a worker's id.
+    expect(item("pay_rates").href).toBe("/app/people");
+  });
+
+  it("no links and no names for a role that can't see them", () => {
+    const hidden = peopleGap(1, { people: [{ id: "w-1", name: "Ada Obi" }] }, false);
+    expect(item("pay_rates", { people: people({ missingPayRate: hidden }) }).people).toBe(
+      undefined,
+    );
+  });
+
+  it("shows the last safe day, and what is waiting or on hold", () => {
+    const early = item("bank_details", {
+      today: "2026-12-18",
+      people: people({ bankChanges: { waiting: 2, onHold: 1 } }),
+    });
+    expect(early.hint).toBe(
+      "2 have details waiting for a second person to approve. 1 is approved and waiting out the 72 hours. Last safe day to approve bank details for the 25 Dec 2026 pay day: 21 Dec 2026. A second person approves, then they wait 72 hours.",
+    );
+    expect(early.alt).toEqual({
+      label: "Approve bank details",
+      href: "/app/people/approvals",
+    });
+    expect(item("bank_details", { today: "2026-12-24" }).hint).toContain("was 21 Dec 2026");
+    expect(item("bank_details").alt).toBeUndefined();
+  });
+
+  it("says nothing about the day once everyone has details", () => {
+    expect(
+      item("bank_details", { people: people({ missingBankDetails: EMPTY_GAP }) }).hint,
+    ).toBeUndefined();
   });
 });
