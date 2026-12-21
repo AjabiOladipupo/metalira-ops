@@ -31,12 +31,29 @@ export interface Access {
    */
   areas: ReadonlySet<AppArea> | null;
   /**
+   * Slice 12.0: the areas the whole company has off and whose switch each is (left out when
+   * everything is on), so a refusal can say who turns it back on.
+   */
+  company?: CompanyOff;
+  /** The areas the role itself shows, before the company's switches (set with `company`). */
+  roleAreas?: ReadonlySet<AppArea> | null;
+  /**
    * Whether their role lets them ask Lira (CR.5): true for built-in kinds, a custom role's own
    * `lira_enabled` (on by default). The company's Lira switch must be on as well.
    */
   lira: boolean;
   /** How their role reads on screen: the custom role's name, or the built-in label. */
   label: string;
+}
+
+/**
+ * What a company has switched off (slices AP.3 and 12.0): `by` says for each area whether the
+ * company did it (its own switch in Settings, Company) or Metalira support (a lock).
+ */
+export interface CompanyOff {
+  by: ReadonlyMap<AppArea, "company" | "support">;
+  /** Whether Payroll is on: bank statements belong to it while Clients and billing is off. */
+  payrollOn: boolean;
 }
 
 /** The packs a super admin holds (the database's private.super_admin_packs()). */
@@ -73,6 +90,24 @@ export const APP_AREAS = [
 ] as const;
 
 export type AppArea = (typeof APP_AREAS)[number];
+
+/** The areas Clients and billing is (the database's private.company_areas_off). */
+export const BILLING_AREAS = [
+  "clients",
+  "unbilled",
+  "invoices",
+  "collections",
+  "revenue",
+] as const satisfies readonly AppArea[];
+
+/**
+ * What a page, a change or a read may need besides an area (slice 12.0):
+ * - "billing": Clients and billing is on for the company, whatever the role shows. For parts of
+ *   Settings that only make sense with invoices (VAT, bank account verification).
+ * - "statements": bank statements and salary matching. Money in's while billing is on; Payroll's
+ *   while it is off (owner decision 10), for a role that shows both.
+ */
+export type GateArea = AppArea | "billing" | "statements";
 
 export function isAppArea(value: unknown): value is AppArea {
   return typeof value === "string" && (APP_AREAS as readonly string[]).includes(value);
@@ -121,23 +156,35 @@ export function accessFromRole(
     liraEnabled?: boolean;
   },
   /**
-   * Slice AP.3: the areas the whole company has switched off (Projects, Revenue, Costs, Stores,
-   * set by Metalira support). They are hidden whatever the role, as the database hides them.
+   * Slices AP.3 and 12.0: the areas the whole company has switched off. They are hidden whatever
+   * the role, as the database hides them. A bare list counts as Metalira support's.
    */
-  companyOff: readonly AppArea[] = [],
+  companyOff: readonly AppArea[] | CompanyOff = [],
 ): Access {
   const customRole = kind === "custom" && custom ? custom.role : null;
   const packs = new Set<Role>(kind === "custom" ? (custom?.packs ?? []) : packsForKind(kind));
   const roleAreas =
     kind === "custom" ? new Set<AppArea>((custom?.areas ?? []).filter(isAppArea)) : null;
+  const company: CompanyOff =
+    "by" in companyOff
+      ? companyOff
+      : { by: new Map(companyOff.map((a) => [a, "support" as const])), payrollOn: true };
   const areas =
-    companyOff.length === 0
+    company.by.size === 0
       ? roleAreas
       : new Set<AppArea>(
-          (roleAreas ? [...roleAreas] : APP_AREAS).filter((a) => !companyOff.includes(a)),
+          (roleAreas ? [...roleAreas] : APP_AREAS).filter((a) => !company.by.has(a)),
         );
   const lira = kind === "custom" ? custom?.liraEnabled === true : true;
-  return { kind, packs, customRole, areas, lira, label: customRole?.name ?? ROLE_LABELS[kind] };
+  return {
+    kind,
+    packs,
+    customRole,
+    areas,
+    ...(company.by.size > 0 ? { company, roleAreas } : {}),
+    lira,
+    label: customRole?.name ?? ROLE_LABELS[kind],
+  };
 }
 
 /** `access` itself, or the access a bare kind gives. */
@@ -179,18 +226,66 @@ export function actsAsOwner(who: Access | Role): boolean {
  * every area; a custom role only its own. Areas never grant: callers check packs as well.
  * Access only (CR.3 re-review L3).
  */
-export function canSeeArea(who: Access, area: AppArea): boolean {
+export function canSeeArea(who: Access, area: GateArea): boolean {
+  if (area === "billing") return !billingOff(who);
+  if (area === "statements") {
+    if (!billingOff(who)) return canSeeArea(who, "collections");
+    const role = who.roleAreas ?? null;
+    return (
+      who.company!.payrollOn &&
+      canSeeArea(who, "payroll") &&
+      (role === null || role.has("collections"))
+    );
+  }
   const { areas } = who;
   return areas === null || areas.has(area);
 }
 
-/** The refusal when a change or download is in an area the role hides (the database's MLAR1). */
-export function areaHiddenMessage(area: AppArea): string {
-  return `${AREA_LABELS[area]} is hidden for your role. Ask an owner to show it in Settings, Team.`;
+/** Whether the company has Clients and billing off (slice 12.0), by its own switch or a lock. */
+export function billingOff(who: Access): boolean {
+  return who.company?.by.has("invoices") ?? false;
+}
+
+/** Whether the company has Projects off. */
+export function projectsOff(who: Access): boolean {
+  return who.company?.by.has("projects") ?? false;
+}
+
+/** The company's own switch behind an area: "Clients and billing" or "Projects". */
+export function sectionName(area: GateArea): "Clients and billing" | "Projects" {
+  return area === "projects" ? "Projects" : "Clients and billing";
+}
+
+/** Whose switch hides `area` for the whole company, or null when it isn't the company's. */
+export function companyOffBy(who: Access, area: GateArea): "company" | "support" | null {
+  const real: AppArea = area === "billing" || area === "statements" ? "collections" : area;
+  return who.company?.by.get(real) ?? null;
+}
+
+/**
+ * The refusal when a change or download is in an area that is hidden (the database's MLAR1). Given
+ * who asked, it says whether their role hides it, the company switched it off, or Metalira support
+ * did.
+ */
+export function areaHiddenMessage(area: GateArea, who?: Access): string {
+  const by = who ? companyOffBy(who, area) : null;
+  if (by === "company") {
+    return `${sectionName(area)} is switched off for your company. An owner or an admin can switch it on in Settings, Company.`;
+  }
+  const label =
+    area === "billing"
+      ? "Clients and billing"
+      : area === "statements"
+        ? AREA_LABELS.collections
+        : AREA_LABELS[area];
+  if (by === "support") {
+    return `${label} is switched off for your company by Metalira support. Contact Metalira support to turn it back on.`;
+  }
+  return `${label} is hidden for your role. Ask an owner to show it in Settings, Team.`;
 }
 
 /** True when the member's role shows every one of `areas`. */
-export function canSeeAreas(who: Access, areas: readonly AppArea[]): boolean {
+export function canSeeAreas(who: Access, areas: readonly GateArea[]): boolean {
   return areas.every((area) => canSeeArea(who, area));
 }
 
