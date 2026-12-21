@@ -3,6 +3,7 @@
 import { Banknote, Clock, House, Plane, UserRound, type LucideIcon } from "lucide-react";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
+import { Suspense } from "react";
 
 import { workerMessages } from "@/lib/messages/worker";
 import { cn } from "@/lib/utils";
@@ -38,14 +39,10 @@ function ItemContent({ Icon, label }: { Icon: LucideIcon; label: string }) {
   );
 }
 
-/**
- * The worker app's bottom nav: five items, 20px icons, the active one in signal violet
- * (DESIGN_SYSTEM.md). Fixed to the bottom of the phone column, clear of the home indicator.
- * Frosted glass over a solid fallback (`fx-bar`, slice LP.2b).
- * Clock is left out when the company has Shifts off (slice 3.0), leaving four.
- */
-export function BottomNav({ shiftsEnabled = true }: { shiftsEnabled?: boolean }) {
-  const active = activeWorkerNav(usePathname());
+type NavBarProps = { shiftsEnabled: boolean; active: WorkerNavKey | null };
+
+/** The nav itself. Reads no URL data, so it can stand in for itself while the path streams in. */
+function NavBar({ shiftsEnabled, active }: NavBarProps) {
   const items = workerNavFor(shiftsEnabled);
   return (
     <nav
@@ -77,5 +74,28 @@ export function BottomNav({ shiftsEnabled = true }: { shiftsEnabled?: boolean })
         })}
       </ul>
     </nav>
+  );
+}
+
+/** Reads the path to light the active item. */
+function ActiveNavBar({ shiftsEnabled }: { shiftsEnabled: boolean }) {
+  return <NavBar shiftsEnabled={shiftsEnabled} active={activeWorkerNav(usePathname())} />;
+}
+
+/**
+ * The worker app's bottom nav: five items, 20px icons, the active one in signal violet
+ * (DESIGN_SYSTEM.md). Fixed to the bottom of the phone column, clear of the home indicator.
+ * Frosted glass over a solid fallback (`fx-bar`, slice LP.2b).
+ * Clock is left out when the company has Shifts off (slice 3.0), leaving four.
+ *
+ * The path is runtime data on a route with a dynamic segment (the worker guides, slice 11.4), so
+ * reading it sits in its own Suspense boundary: until it arrives the same bar shows with no item
+ * lit, and the route still prerenders.
+ */
+export function BottomNav({ shiftsEnabled = true }: { shiftsEnabled?: boolean }) {
+  return (
+    <Suspense fallback={<NavBar shiftsEnabled={shiftsEnabled} active={null} />}>
+      <ActiveNavBar shiftsEnabled={shiftsEnabled} />
+    </Suspense>
   );
 }
