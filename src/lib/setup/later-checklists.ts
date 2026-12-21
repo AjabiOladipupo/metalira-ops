@@ -4,6 +4,7 @@ import { PAY_EDITORS } from "@/lib/pay-access";
 import type { ManagerRole } from "@/lib/roles";
 
 import type { SetupAnswers } from "./answers";
+import type { StarterGuide } from "./starter-kits";
 import {
   bankVerificationLabel,
   bankVerified,
@@ -72,6 +73,11 @@ export interface CardChecklist {
   total: number;
   /** The first item not done yet. */
   next: CardItem;
+  /**
+   * The industry's example setup guide (slice 11.6): only the first-day setup card has one; the
+   * later cards leave it out. The shared card component reads it from either kind of checklist.
+   */
+  guide?: StarterGuide | null;
 }
 
 /**
