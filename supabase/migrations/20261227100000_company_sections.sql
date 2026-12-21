@@ -2314,3 +2314,174 @@ begin
   ) || v_ap3;
 end;
 $function$;
+
+-- Editing a client's project while Clients and billing is off keeps its contract and site.
+CREATE OR REPLACE FUNCTION private.save_project(p_organisation_id uuid, p_project_id uuid DEFAULT NULL::uuid, p_name text DEFAULT NULL::text, p_project_type text DEFAULT NULL::text, p_kind text DEFAULT NULL::text, p_client_id uuid DEFAULT NULL::uuid, p_contract_id uuid DEFAULT NULL::uuid, p_site_id uuid DEFAULT NULL::uuid, p_manager_membership_id uuid DEFAULT NULL::uuid, p_description text DEFAULT NULL::text, p_start_date date DEFAULT NULL::date, p_target_date date DEFAULT NULL::date, p_status text DEFAULT NULL::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_uid uuid := private.session_uid();
+  v_project public.projects%rowtype;
+  v_name text;
+  v_description text;
+  v_type text;
+  v_client uuid;
+  v_kind text;
+  v_status text;
+  v_manager uuid;
+  v_id uuid;
+  v_keep boolean := false; -- 12.0
+begin
+  perform private.assert_project_runner(p_organisation_id, v_uid);
+
+  if p_project_id is not null then
+    select p.* into v_project
+    from public.projects p
+    where p.organisation_id = p_organisation_id and p.id = p_project_id
+    for update;
+    if v_project.id is null then
+      raise exception 'That project wasn''t found.' using errcode = 'P0002';
+    end if;
+    if (p_project_type is not null and p_project_type is distinct from v_project.project_type)
+      or (p_client_id is not null and p_client_id is distinct from v_project.client_id) then
+      raise exception 'A project''s client and type never change. Start a new project instead.'
+        using errcode = 'MLPJ1';
+    end if;
+    v_type := v_project.project_type;
+    v_client := v_project.client_id;
+    -- 12.0: while Clients and billing is off nobody sees the project's contract or site, so an edit
+    -- keeps both as they were.
+    v_keep := v_client is not null and private.section_off(p_organisation_id, 'billing');
+    if v_keep then
+      p_contract_id := null;
+      p_site_id := null;
+    end if;
+  else
+    if p_name is null then
+      raise exception 'Name the project.' using errcode = '22023';
+    end if;
+    if p_project_type is null or p_project_type not in ('client', 'internal') then
+      raise exception 'Choose a client project or an internal one.' using errcode = '22023';
+    end if;
+    v_type := p_project_type;
+    v_client := p_client_id;
+    if v_type = 'client' then
+      if v_client is null or not exists (
+        select 1 from public.clients c
+        where c.organisation_id = p_organisation_id and c.id = v_client and c.status = 'active'
+      ) then
+        raise exception 'Choose one of your clients.' using errcode = 'MLPJ2';
+      end if;
+    elsif v_client is not null then
+      raise exception 'An internal project has no client.' using errcode = 'MLPJ2';
+    end if;
+  end if;
+
+  if p_name is not null then
+    v_name := private.cost_plain_text(p_name, 2, 120,
+      'Name the project in 2 to 120 characters of plain text, without web addresses or personal numbers.');
+  else
+    v_name := v_project.name;
+  end if;
+  if nullif(btrim(coalesce(p_description, '')), '') is null then
+    v_description := null;
+  else
+    v_description := private.cost_plain_text(p_description, 1, 1000,
+      'Describe the project in up to 1,000 characters of plain text, without web addresses or personal numbers.');
+  end if;
+
+  v_kind := coalesce(p_kind, v_project.kind, 'physical');
+  if v_kind not in ('physical', 'digital') then
+    raise exception 'Choose physical or digital.' using errcode = '22023';
+  end if;
+  v_status := coalesce(p_status, v_project.status, 'planning');
+  if v_status not in ('planning', 'active', 'on_hold', 'done', 'cancelled') then
+    raise exception 'Choose planning, active, on hold, done or cancelled.' using errcode = 'MLPJ6';
+  end if;
+
+  if p_contract_id is not null and (v_client is null or not exists (
+    select 1 from public.contracts c
+    where c.organisation_id = p_organisation_id and c.id = p_contract_id
+      and c.client_id = v_client
+  )) then
+    raise exception 'Choose one of the project''s client''s contracts.' using errcode = 'MLPJ2';
+  end if;
+  if p_site_id is not null then
+    if v_kind = 'digital' then
+      raise exception 'A digital project has no site. Choose physical to give it one.'
+        using errcode = 'MLPJ3';
+    end if;
+    if not exists (
+      select 1 from public.sites s
+      where s.organisation_id = p_organisation_id and s.id = p_site_id
+        and s.status = 'active' and not s.is_placeholder
+        and ((v_client is not null and s.kind = 'client' and s.client_id = v_client)
+          or (v_client is null and s.kind = 'office'))
+    ) then
+      raise exception '%', case when v_client is null
+        then 'An internal project''s site is one of your offices in use.'
+        else 'Choose one of the project''s client''s sites in use.' end
+        using errcode = 'MLPJ3';
+    end if;
+  end if;
+
+  if p_start_date is not null and p_start_date not between date '2000-01-01' and date '2100-12-31'
+    or p_target_date is not null and p_target_date not between date '2000-01-01' and date '2100-12-31' then
+    raise exception 'Use dates from 2000 to 2100.' using errcode = 'MLPJ6';
+  end if;
+  if p_start_date is not null and p_target_date is not null and p_target_date < p_start_date then
+    raise exception 'The target date is on or after the start date.' using errcode = 'MLPJ6';
+  end if;
+
+  if p_manager_membership_id is not null then
+    v_manager := p_manager_membership_id;
+  elsif p_project_id is not null then
+    v_manager := v_project.manager_membership_id;
+  else
+    select m.id into v_manager
+    from public.memberships m
+    where m.organisation_id = p_organisation_id and m.user_id = v_uid;
+  end if;
+  if v_manager is not null and (p_project_id is null
+      or v_manager is distinct from v_project.manager_membership_id)
+    and not private.project_manager_ok(p_organisation_id, v_manager) then
+    raise exception 'The project manager is someone in your company who runs projects.'
+      using errcode = 'MLPJ4';
+  end if;
+
+  begin
+    if p_project_id is null then
+      insert into public.projects (
+        organisation_id, client_id, name, project_type, kind, contract_id, site_id,
+        manager_membership_id, description, start_date, target_date, status
+      ) values (
+        p_organisation_id, v_client, v_name, v_type, v_kind, p_contract_id, p_site_id,
+        v_manager, v_description, p_start_date, p_target_date, v_status
+      )
+      returning id into v_id;
+    else
+      update public.projects p
+      set name = v_name,
+          kind = v_kind,
+          contract_id = case when v_keep then p.contract_id else p_contract_id end,
+          site_id = case when v_keep and v_kind = 'physical' then p.site_id else p_site_id end,
+          manager_membership_id = v_manager,
+          description = v_description,
+          start_date = p_start_date,
+          target_date = p_target_date,
+          status = v_status
+      where p.organisation_id = p_organisation_id and p.id = p_project_id
+      returning p.id into v_id;
+    end if;
+  exception when unique_violation then
+    raise exception '%', case when v_client is null
+      then 'An internal project already has that name.'
+      else 'That client already has a project with that name.' end
+      using errcode = 'MLPJ7';
+  end;
+  return jsonb_build_object('id', v_id);
+end;
+$function$;

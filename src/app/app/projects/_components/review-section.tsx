@@ -153,6 +153,7 @@ function ReviewRow({
 export function ProjectReviewSection({
   projectId,
   overview,
+  billing = true,
   canRun,
   canSetWht = false,
   closed,
@@ -161,6 +162,8 @@ export function ProjectReviewSection({
 }: {
   projectId: string;
   overview: PhaseReviewOverview | null;
+  /** Slice 12.0: false while Clients and billing is off, so no word about amounts. */
+  billing?: boolean;
   canRun: boolean;
   /** Slice 8.7 (review L2): owner, super admin or Finance set a WHT rate other than the usual. */
   canSetWht?: boolean;
@@ -182,11 +185,15 @@ export function ProjectReviewSection({
   }));
   return (
     <div className="flex flex-col gap-3" data-testid="phase-reviews">
-      <h3 className="m-0 text-base font-semibold">Stage checks and amounts</h3>
+      <h3 className="m-0 text-base font-semibold">
+        {billing ? "Stage checks and amounts" : "Stage checks"}
+      </h3>
       <p className="m-0 text-sm text-fg-muted">
         {overview.bills
           ? "A stage's amount is invoiced once a second person approves its check, at the contract's VAT and the WHT rate set here."
-          : "Stage amounts are invoiced, so they need a client project with a contract. Stages can still be checked."}
+          : !billing
+            ? "A second person approves each stage before it counts as done."
+            : "Stage amounts are invoiced, so they need a client project with a contract. Stages can still be checked."}
       </p>
       <ul className="m-0 flex list-none flex-col gap-4 p-0">
         {overview.phases.map((phase) => {

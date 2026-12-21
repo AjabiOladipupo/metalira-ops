@@ -118,6 +118,7 @@ function TextArea({
  */
 export function ProjectForm({
   project,
+  billing = true,
   clients,
   contracts,
   sites,
@@ -126,6 +127,8 @@ export function ProjectForm({
 }: {
   /** The project being edited; absent when adding one. */
   project?: ProjectFormValues;
+  /** Slice 12.0: off, a client's contract and site aren't shown, and the database keeps them. */
+  billing?: boolean;
   clients: readonly Option[];
   contracts: readonly ClientOption[];
   /** Client sites (clientId set) and offices (clientId null), in use and not placeholders. */
@@ -175,7 +178,7 @@ export function ProjectForm({
           placeholder="Lekki office fit-out"
           error={errors?.name}
         />
-        {editing ? (
+        {editing && !billing ? null : editing ? (
           <div className="flex flex-col gap-1.5 text-sm">
             <span className="text-[13px] font-medium">For</span>
             <span className="flex min-h-11 items-center">
@@ -216,7 +219,7 @@ export function ProjectForm({
           hint={PROJECT_KIND_HINTS[kind]}
           error={errors?.kind}
         />
-        {projectType === "client" ? (
+        {projectType === "client" && billing ? (
           <SelectField
             key={`contract-${theClient}`}
             label="Contract (optional)"
@@ -227,7 +230,7 @@ export function ProjectForm({
             error={errors?.contractId}
           />
         ) : null}
-        {kind === "physical" ? (
+        {kind === "physical" && (billing || projectType === "internal") ? (
           <SelectField
             key={`site-${projectType}-${theClient}`}
             label={projectType === "internal" ? "Office (optional)" : "Site (optional)"}

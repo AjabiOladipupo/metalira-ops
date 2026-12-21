@@ -1,5 +1,5 @@
 ---
-title: Switch off clients and billing, or projects
+title: Switch off parts of the app you don't use
 summary: Hide the parts of the app your company doesn't use. Nothing is deleted, and switching a part back on shows everything again.
 audience: manager
 group: First steps
@@ -31,11 +31,11 @@ Not every company bills clients or runs projects. An owner, a super admin or an 
 
 ## If it says it can't be switched off yet
 
-Clients and billing stays on while a contract is active or an invoice is unpaid. The message says how many. End the contracts, and collect or credit the invoices, then switch it off.
+Clients and billing stays on while a contract is active or an invoice is unpaid. The message says how many. End or collect them first, then switch it off.
 
 ## Switching back on
 
-Tick the part again in the same place. Every client, invoice and project is there as you left it. If the switch says Metalira support turned it off, contact Metalira support.
+Tick the part again in the same place. Everything is there as you left it. If the switch says Metalira support turned it off, contact Metalira support.
 
 ## Next
 

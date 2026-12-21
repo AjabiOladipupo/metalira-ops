@@ -22,11 +22,14 @@ import type { ClientOption, Option } from "./project-forms";
  * (you, unless you choose) and a description. Saves through the same `save_project` as before.
  */
 export function NewProjectForm({
+  billing = true,
   clients,
   contracts,
   sites,
   people,
 }: {
+  /** Slice 12.0: off, every new project is the company's own (internal). */
+  billing?: boolean;
   clients: readonly Option[];
   contracts: readonly ClientOption[];
   sites: readonly ClientOption[];
@@ -36,7 +39,7 @@ export function NewProjectForm({
   const values = state && !state.ok ? state.values : undefined;
   const errors = state && !state.ok ? state.fieldErrors : undefined;
   const [projectType, setProjectType] = useState<ProjectType>(
-    values?.projectType === "internal" ? "internal" : "client",
+    !billing || values?.projectType === "internal" ? "internal" : "client",
   );
   const [clientId, setClientId] = useState(values?.clientId ?? "");
   const [kind, setKind] = useState<ProjectKind>(
@@ -69,17 +72,21 @@ export function NewProjectForm({
         error={errors?.name}
       />
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] items-start gap-4">
-        <SelectField
-          label="For"
-          name="projectType"
-          value={projectType}
-          onChange={(e) => setProjectType(e.target.value as ProjectType)}
-          options={[
-            { value: "client", label: "A client" },
-            { value: "internal", label: "Our own company (internal)" },
-          ]}
-          error={errors?.projectType}
-        />
+        {billing ? (
+          <SelectField
+            label="For"
+            name="projectType"
+            value={projectType}
+            onChange={(e) => setProjectType(e.target.value as ProjectType)}
+            options={[
+              { value: "client", label: "A client" },
+              { value: "internal", label: "Our own company (internal)" },
+            ]}
+            error={errors?.projectType}
+          />
+        ) : (
+          <input type="hidden" name="projectType" value="internal" />
+        )}
         {projectType === "client" ? (
           <SelectField
             label="Client"

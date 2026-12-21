@@ -6,7 +6,7 @@ import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { Status, StatusDot } from "@/components/status";
 import { Button } from "@/components/ui/button";
-import { hasAnyPack } from "@/lib/access";
+import { billingOff, hasAnyPack } from "@/lib/access";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { formatDate, lagosToday } from "@/lib/dates";
 import {
@@ -54,6 +54,8 @@ async function Projects({
   if (!session?.active) redirect(NO_ACCESS_PATH);
   const { organisationId, access } = session.active;
   const canRun = hasAnyPack(access, PROJECT_RUNNERS);
+  // Slice 12.0: with Clients and billing off, projects are the company's own.
+  const billing = !billingOff(access);
   const supabase = await createServerSupabase();
   const today = lagosToday();
   const query = await searchParams;
@@ -77,11 +79,13 @@ async function Projects({
   return (
     <>
       <PageHeader
-        eyebrow="Clients and billing"
+        eyebrow={billing ? "Clients and billing" : "Projects"}
         title="Projects"
         description={
           projects.length === 0
-            ? "Plan work for a client or for the company, as tasks and stages."
+            ? billing
+              ? "Plan work for a client or for the company, as tasks and stages."
+              : "Plan the company's own work, as tasks and stages."
             : `${count(open)} open of ${count(projects.length)} ${projects.length === 1 ? "project" : "projects"}`
         }
         actions={
@@ -99,7 +103,9 @@ async function Projects({
         <EmptyState
           message={
             canRun
-              ? "No projects yet. Start one with a name and a client."
+              ? billing
+                ? "No projects yet. Start one with a name and a client."
+                : "No projects yet. Start one with a name."
               : "No projects yet. Ask an owner or an operations manager to start one."
           }
           action={
@@ -172,7 +178,8 @@ async function Projects({
                   const client =
                     p.projectType === "internal"
                       ? "Internal"
-                      : (choices.names.get(p.clientId ?? "") ?? "Client");
+                      : (choices.names.get(p.clientId ?? "") ??
+                        (billing ? "Client" : "Kept from before"));
                   const nextOverdue = next?.dueDate ? next.dueDate < today : false;
                   return (
                     <li
