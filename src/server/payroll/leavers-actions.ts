@@ -14,6 +14,7 @@ import { addFinalPayItemSpec, finalPayItemSchema, previewAddFinalPayItem } from 
 import {
   HOLIDAY_PAY_EDITORS,
   holidayPaySchema,
+  previewHolidayEffectSpec,
   previewSetHolidayPay,
   setHolidayPaySpec,
 } from "./holiday-pay";
@@ -121,6 +122,24 @@ export async function setHolidayPayAction(
   _prev: RunFormState,
   formData: FormData,
 ): Promise<RunFormState> {
+  const state = await holidayTwoStep(formData);
+  // Slice 11.12: the preview also says what the rate would have cost on the last released
+  // payroll (the payroll engine, in memory). It never blocks the preview.
+  if (formFields(formData).intent !== "save" && state?.ok && state.preview) {
+    try {
+      const moneyEffect = await mutate(previewHolidayEffectSpec, formFields(formData));
+      return { ...state, moneyEffect };
+    } catch (error) {
+      console.error(
+        "payroll_leavers.effect_failed:",
+        errorTag(error instanceof MutationError ? error.cause : error),
+      );
+    }
+  }
+  return state;
+}
+
+function holidayTwoStep(formData: FormData): Promise<RunFormState> {
   return twoStep(
     formData,
     previewHolidayPaySpec as MutationSpec<z.ZodType, CapabilityPreview>,

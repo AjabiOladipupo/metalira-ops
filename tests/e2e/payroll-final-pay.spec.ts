@@ -224,6 +224,10 @@ test("HR sets the public holiday pay rate from tomorrow; Finance only reads it",
   const preview = form.getByTestId("run-preview");
   await expect(preview).toContainText("extra pay of 1.5× the hourly rate", { timeout: 15_000 });
   await expect(preview).toContainText("1.0× → 1.5×");
+  // Slice 11.12: and what the rate would have cost on the last released payroll (none yet here).
+  await expect(form.getByTestId("pay-rule-effect")).toContainText(
+    "No payroll has been released yet",
+  );
   await form.getByRole("button", { name: "Save the rate" }).click();
   await expect(form.getByRole("status")).toContainText("Holiday pay rate saved", {
     timeout: 15_000,

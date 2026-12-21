@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
+import { PayRuleEffect } from "@/components/pay-rule-effect";
 import { DEDUCTION_BASIS_OPTIONS } from "@/lib/payroll/deduction-basis";
 import { OWN_PAY_LABEL } from "@/lib/payroll/own-pay";
 import type { CapabilityPreview } from "@/server/capabilities/types";
@@ -97,6 +98,9 @@ export function TwoStepForm({
         {children?.(state)}
       </div>
       {confirming && preview ? <PreviewCard preview={preview} /> : null}
+      {confirming && state?.ok && state.moneyEffect ? (
+        <PayRuleEffect view={state.moneyEffect} />
+      ) : null}
       <FormAlert message={state && !state.ok ? state.formError : undefined} />
       {state?.ok && state.message ? (
         <p role="status" className="m-0 text-sm font-medium">

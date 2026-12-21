@@ -67,6 +67,11 @@ test("HR sees the bands with the adviser line, previews and saves a version from
   await expect(form.getByRole("listitem").filter({ hasText: "NSITF" })).toContainText(
     "1% of monthly payroll → 1.5% of monthly payroll",
   );
+  // Slice 11.12: the preview also says what the version would have cost on the last released
+  // payroll. This company has released none yet, and says so plainly.
+  await expect(form.getByTestId("pay-rule-effect")).toContainText(
+    "No payroll has been released yet",
+  );
   await form.getByRole("button", { name: "Save version" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Version saved" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Scheduled" })).toBeVisible();
