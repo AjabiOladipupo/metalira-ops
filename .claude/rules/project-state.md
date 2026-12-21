@@ -128,6 +128,36 @@ Keep it up to date: when the owner decides something durable, add it here in the
   immediate); "Cancel my plan" stops at the end of the paid period, no part refunds (confirm with the accountant); no
   photo-of-rota reading (paid model calls); no paid setup session for now. No CLAUDE.md rule changes; Simple mode hides,
   never removes a check.
+  **Built and merged 21 Dec 2026 (all 16 slices, PRs #240 to #258; production checked after each migration):** 11.0 plain
+  refusals (central map `src/lib/refusals.ts`, a test fails if a raised ML code has no entry), 11.1 "Needs you today" Home and
+  the bell, 11.2 shorter menu (7 items for an owner) with section tabs and a grouped Settings index, 11.3 empty screens with a
+  button and a Help link (a test checks them), 11.4 help pages (`content/help/*.md`, `/app/help`, worker guides), 11.5 short
+  first-day screen and Home setup checklist (`company_setup_answers`), 11.6 starter kits as guidance only (nothing seeded: the
+  schema has no company-level shift template; a later slice could add one), 11.7 "Get ready to bill" and "Get ready for payroll"
+  cards, 11.8 company Simple mode (`organisations.app_mode`, new companies Simple, existing Full; the app falls back to Full if
+  the column read fails), 11.9 Lira `setup.progress` and `help.search` reads (manager audience only; no live model calls),
+  11.10 the business chain row and next buttons, 11.11 workers fill in their own details by link (`worker_detail_links`), 11.12
+  pay-rule effect preview (shares the report-download limit), 11.13 correction explainers, 11.14 one morning email
+  (`manager_email_preferences`, own claim path and platform ceiling), 11.15 activation funnel in the admin portal, 11.16
+  "Cancel my plan". Lessons for later slices: with cacheComponents on, anything reading the page address or `params` needs
+  Suspense (a Suspense fallback is outside its own boundary); e2e uses auto-waiting assertions and `visible: true` filters
+  (a client navigation leaves the old page in the DOM); hand-edited `src/types/db.ts` must equal the generator's output (CI
+  checks); a migration numbered before production's latest applied one may not apply: number new ones after it.
+  **Claude defaults under the owner's delegation, flagged for the owner (21 Dec 2026):** (1) rule-10 extension: a bank account
+  sent through a details link needs three different people (the one who asked, the one who applied, the one who approves),
+  and the live account-name check is required before apply; with name lookups off (production without live keys) a link's bank
+  account can't be applied, ordinary typed bank changes are unchanged; do not relax for emailed links (a people editor can change
+  an employee's email alone). (2) The morning email: a line manager's immediate leave email is skipped only for leave starting
+  3 or more days out and only after that person's digest went; overdue tasks now appear every morning until done; digests have
+  their own ceiling (`DAILY_DIGEST_PLATFORM_CAP`, default 40, clamp 5000, raise on a paid email plan), 20 managers a company,
+  digest runs first in the 06:00 job; pruning old `daily_digest` rows is a follow-up. (3) Cancel plan: owner only; no refund;
+  on monthly billing a final invoice covers the last month's active workers (accountant to confirm, `docs/RULES_NIGERIA.md`
+  "Metalira's own subscription" item 5); a cancelled company shows "Plan cancelled. Choose a plan to start again." (4) The
+  activation funnel counts every company not labelled test, so label the pilot company "test". (5) Not done: menu and report
+  names as owner questions ("What you'll pay staff this month"), the one-week customer announcement of the new menu (use the AP.4
+  announcements before launch), Lira's link labels and daily brief still say "Unbilled work" and "Collections".
+  The activation migration (`20261223110000`) did not apply automatically and was applied by hand in one transaction with its
+  `schema_migrations` row (21 Dec 2026), then its function bodies were compared with the file.
 - **Native app:** shelved (21 Nov 2026). The PWA stays. Don't propose native work unless the owner raises it.
 - **Mark paid outside the file** (payroll, date only): one person, no second approver.
 - **Workers' own certificate uploads wait for a check (owner, 4 Dec 2026, L2.16 review L3):** a certificate
