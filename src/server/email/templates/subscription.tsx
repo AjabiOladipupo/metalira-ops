@@ -13,8 +13,17 @@ export type SubscriptionNoticeKind =
   | "paid"
   | "plan_needs_change";
 
+/**
+ * Cancelling the plan (slice 11.16): sent straight to every owner when an owner cancels or undoes
+ * it. Not claimed once per company like the notices above (a plan can be cancelled, undone and
+ * cancelled again); the database allows 4 cancel changes a company a day, which bounds them.
+ */
+export type CancelNoticeKind = "cancel_requested" | "cancel_undone";
+
+export type SubscriptionEmailKind = SubscriptionNoticeKind | CancelNoticeKind;
+
 export type SubscriptionEmailProps = {
-  kind: SubscriptionNoticeKind;
+  kind: SubscriptionEmailKind;
   organisationName: string | null;
   /** "MLS-000012 for ₦49,000.00" style facts, already formatted. */
   invoiceNumber?: string;
@@ -23,13 +32,15 @@ export type SubscriptionEmailProps = {
   receiptNumber?: string;
   /** "13 Jan 2027": the trial's last day, or the day the company goes read-only. */
   date?: string;
+  /** long_read_only: the plan was cancelled, so there is no invoice to pay (slice 11.16). */
+  planCancelled?: boolean;
   /** Absolute URL of Settings > Subscription. */
   billingUrl: string;
   appUrl: string;
 };
 
 export function subscriptionSubject(
-  kind: SubscriptionNoticeKind,
+  kind: SubscriptionEmailKind,
   company: string | null,
   invoiceNumber?: string,
 ): string {
@@ -51,6 +62,10 @@ export function subscriptionSubject(
       return `${name}'s ${APP_NAME} account has been read-only for 12 months`;
     case "plan_needs_change":
       return `${name}: choose a plan with workers`;
+    case "cancel_requested":
+      return `${name}'s ${APP_NAME} plan is cancelled`;
+    case "cancel_undone":
+      return `${name}'s ${APP_NAME} plan carries on`;
     case "paid":
       return `Payment received: ${APP_NAME} receipt ${invoiceNumber ?? ""}`.replace("  ", " ");
   }
@@ -145,9 +160,11 @@ export function SubscriptionEmail(props: SubscriptionEmailProps) {
       heading = "Read-only for 12 months";
       body = (
         <EmailText>
-          {company}&apos;s account has been read-only for 12 months. Pay the open invoice, download
-          the full data export, or close the account on Settings &gt; Data and export. Nothing is
-          deleted unless an owner closes the account.
+          {company}&apos;s account has been read-only for 12 months.{" "}
+          {props.planCancelled
+            ? "Your plan was cancelled. Choose a plan to start again. You can also download the full data export, or close the account, on Settings > Data and export."
+            : "Pay the open invoice, download the full data export, or close the account on Settings > Data and export."}{" "}
+          Nothing is deleted unless an owner closes the account.
         </EmailText>
       );
       break;
@@ -158,6 +175,30 @@ export function SubscriptionEmail(props: SubscriptionEmailProps) {
           {company} chose the Services plan, which has no workers, but has active workers. The
           Services plan can&apos;t start. Choose Workforce, Operations or Complete, or end those
           workers&apos; employment first.
+        </EmailText>
+      );
+      break;
+    case "cancel_requested":
+      heading = "The plan is cancelled";
+      body = (
+        <>
+          <EmailText>
+            An owner cancelled {company}&apos;s plan. You keep everything until {props.date}. After
+            that the account is read-only until you choose a plan. Nothing is deleted.
+          </EmailText>
+          <EmailText muted>
+            No refund for part of a period. To keep the plan, an owner can undo the cancel on
+            Settings &gt; Subscription before then.
+          </EmailText>
+        </>
+      );
+      break;
+    case "cancel_undone":
+      heading = "The plan carries on";
+      body = (
+        <EmailText>
+          An owner took back the cancel for {company}&apos;s plan. It carries on and renews as
+          before.
         </EmailText>
       );
       break;
