@@ -127,6 +127,9 @@ Keep it up to date: when the owner decides something durable, add it here in the
   only; rota-driven pay per office, off by default; the extra 6th shift kept; the rotation deduction stays off at own
   premises; billing stays on for every existing company; salary matching stays when billing is off; categories are labels
   only; "not paid through Metalira" is allowed for owner or HR; no paid spend without the owner's yes.
+  **12.9 added (owner, 21 Dec 2026: "Yes, build and merge 12.9, flag missed shifts only"):** time and attendance on or off
+  by department, staff category, office or person, from a date; off is refused for daily and hourly paid people; a missed
+  shift is flagged, never deducted. Built after 12.3 and 12.4, before 12.7.
 - **Simple by default, Phase 11 (owner, 21 Dec 2026)**, plan in docs/PHASE_11.md from the research report on five
   workforce apps: 21 recommendations as 16 slices in three waves, all approved with merges ("Yes to all your
   recommendations, build and merge"). Owner's answers (all the recommended ones): new menu names ("Ready to bill",
