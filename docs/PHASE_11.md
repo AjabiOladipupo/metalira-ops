@@ -255,6 +255,39 @@ How to check on the preview: sign up a new company (it is Simple: no Money overv
 - Payroll reversal, credit note, timesheet reopen and invoice reversal screens open with three lines: what happened, what this changes (amounts first), the one next step. Uses 11.0's map.
 - No migration. Money review.
 
+##### What 11.13 built
+
+Branch `slice/11-13-corrections`. No migration, no new read, no write path, no new money maths: the screens already load every figure, and the builders only put them into words.
+
+- **`CorrectionExplainer`** (`src/components/correction-explainer.tsx`): a server-safe block of three labelled lines, "What happened", "What this changes", "The next step", then an optional "Before you start" list of refusals the page already knows about. It stacks at 390px (a `dl`, no table). Test ids: `correction-explainer`, `correction-happened`, `correction-changes`, `correction-next`, `correction-notes`.
+- **Pure builders** in `src/lib/corrections/` (`explainer.ts` the shape and `refusalNote(code)`, which reads 11.0's map and throws on an unknown code; `payroll.ts`, `invoices.ts`, `payments.ts`, `timesheets.ts`, `bank-changes.ts`). Each takes figures the page already has and returns `{ happened, changes, next, notes? }`. Amounts go through `formatNaira` to the kobo (no `whole`), so a line says exactly what the screen's own figure says.
+- **Where they open**
+  - Payroll run (`/app/payroll/[id]`): "Reverse this run" (approved, not released: the run's net, the negative copy, a second person in Finance, what is voided and carried, the period reopening; note: "Whoever asks can't also approve it.", and `MLRV5` when the bank file was downloaded); the second person's "Approve or decline" (who asked and why, net -₦X, what approving voids, that declining changes nothing; notes `MLRV5`, and `MLPOA` when the reversal holds the viewer's own pay; for the person who asked, or anyone else on the run's touchers list, the next step is "A different person approves this" with the `MLRV4` note, using the same `visibleTouchers` check as the approve preview); "Return to HR" in the Period step and inside "Return to HR instead" on the approval panel (net, who prepared it and is told, nothing posted or paid); "Correct a released payslip" (how many, the newest, that the released payslip never changes).
+  - Invoice (`/app/invoices/[id]`, "Credit this invoice"): the invoice's total, paid, still owed and earlier credit notes; "a credit note leaves INV-N unchanged and takes what you credit off what the client owes", what is left to credit before VAT, where the part beyond what is owed goes (client credit, WHT kept), bill again. There is no separate invoice reversal screen: a posted invoice is corrected only by a credit note (rule 5).
+  - Money in (`/app/collections`): "Reverse" on an allocation (its amount, WHT and VAT withheld as stored, the invoice's state, "owes that much more again", the receipt).
+  - Timesheets (day panel): "Reopen" (hours stay; the Work Unit is cancelled; one conditional note about a payroll run, see default 3) and "Adjust hours" (the day's minutes and punches now; originals stay). The bulk adjust and bulk reopen previews (TS.1, TS.3) are unchanged.
+  - Bank-detail changes: "Withdraw request" and "Stop" on a worker's change (people card, approvals) and on the company's account (Settings > Where clients pay): the new and the current account (masked), who approved, when it would have taken effect, "payouts / invoices keep using the current account", the history row.
+- **Kept as they were:** the long text above each form where it said something the lines don't (the two-person and hold paragraphs on the bank-account page, the approval panel's "check the control totals" paragraph, the reopen form's own note); every refusal, hold, preview and permission. Nothing is hidden or removed.
+- **Tests:** `tests/unit/corrections/builders.test.ts` (every builder with amounts to the kobo, singular and plural, the null and empty cases, the refusal notes equal to the map's words, no emoji or placeholder, no figure the caller didn't pass); e2e additions in `tests/e2e/payroll-reversal.spec.ts` (the run's net and the notes before asking, the approver's lines) and `tests/e2e/credit-notes.spec.ts` (the invoice's total and what it owes before the credit form), auto-waiting assertions; not run locally (no Playwright or Docker here).
+
+Claude defaults under the owner's delegation, 21 Dec 2026:
+1. The reversal's net is the run's stored net, shown negative once; the explanation never adds, subtracts or estimates (no "the invoice will owe ₦Y"): where a result depends on the data it says "owes that much more again" and leaves the figure to the existing preview.
+2. "Before you start" shows only refusals the page can already tell are coming (a downloaded bank file, the viewer's own pay, a day that may sit in a payroll run), worded by the central map; refusals it can't know (a second approver missing, a period already paid) stay with the refusal when it happens.
+3. The reopen day's note is conditional ("If this day is already in a payroll run, reopening is refused; Finance can return the run.", the words of `MLTA8`) because the day panel doesn't read whether a run holds the day; `MLTA5` (posted period) is not mentioned because Reopen never shows for a posted period. The timesheet builders carry the plain words and import no refusal map, so the client board's bundle doesn't take `@/lib/refusals`.
+4. No explainer on the bulk previews, the discard-draft panel, the credit-note send or the statement-line "ignore": each already shows its own preview, and they correct nothing posted.
+
+##### 11.13 money review (no High; M1 to M3, L1 to L4, L6, L7 fixed; L5 accepted)
+
+- M1: "Credit this invoice" shows no "left to credit" total for a deposit invoice (whatever the deposit read returns) or for a final invoice with any deposit-deduction line: the engine credits only what is left after the deposit there, so the line sum would overstate it.
+- M2: the "Approve or decline" explainer no longer sends the person who asked for the reversal to "Check and approve" (the database refuses them, `MLRV4`, rule 10): they see "A different person approves this" and the `MLRV4` note. The ask screen says "Whoever asks can't also approve it."
+- M3: the reopen note is conditional (default 3 above); `MLTA5` dropped.
+- L1: the timesheet builders import no refusal map, so the client board bundle stays small.
+- L3: the credit explainer says again that a credit note reverses a line with its VAT and any expected WHT, that cost and milestone lines return to Ready to bill after a full credit, and shows withholding (WHT, VAT withheld) apart from "paid" so paid plus owes isn't read as the total.
+- L4: the correct-a-payslip example reads "For example, you can correct <worker>'s <month> payslip". L6: a company bank change held without notice prints no past "until" date. L7: a ₦0 net reads ₦0.00, not -₦0.00.
+- L5 accepted: left as built.
+
+How to check on a preview: as Finance, open an approved, unreleased run, Submit step: the three lines show the run's net and the number of payslips; open a posted invoice, Credit this invoice: the lines show the invoice's total, paid and owed; open a decided timesheet day, Reopen; Money in, Reverse an allocation; a pending bank-detail change you raised, Withdraw request. At 390px the lines stack with no horizontal scroll. `pnpm test tests/unit/corrections`.
+
 #### 11.14 Fewer, better emails (R8)
 - One "Today at <company>" email at 06:00 per manager (counts and links, the same list as Home) replaces the separate leave, overdue task, certificate, low-stock and probation emails.
 - Stays immediate: anything that needs a second approver, security emails (sign-in lock, Google link, owner changes), incident high severity, and client-facing emails.

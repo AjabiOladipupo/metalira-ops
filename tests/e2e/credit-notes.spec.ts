@@ -73,6 +73,18 @@ test("crediting a Coastline line bills its work again; Greenfield's WHT awaits i
   await page.goto(coastlineUrl);
   await expect(page.getByTestId("invoice-outstanding")).toHaveText("₦642,312.50", NAV);
   await page.getByTestId("credit-invoice").getByText("Credit this invoice").click();
+  // Slice 11.13: what happened, what this changes and the next step, before the form.
+  const explainer = page.getByTestId("credit-invoice").getByTestId("correction-explainer");
+  await expect(explainer.getByTestId("correction-happened")).toContainText(
+    "INV-0412 is posted for ₦642,312.50.",
+  );
+  await expect(explainer.getByTestId("correction-happened")).toContainText(
+    "and still owes ₦642,312.50",
+  );
+  await expect(explainer.getByTestId("correction-changes")).toContainText(
+    "A credit note leaves INV-0412 unchanged and takes what you credit off what",
+  );
+  await expect(explainer.getByTestId("correction-next")).toContainText("Preview credit note");
   const form = page.getByRole("form", { name: "Credit this invoice" });
   const day = form.getByTestId("credit-line").filter({ hasText: "₦275,000.00 left" });
   await day.getByRole("checkbox", { name: /^Credit line/ }).check();

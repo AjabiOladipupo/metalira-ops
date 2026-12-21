@@ -27,6 +27,11 @@ import {
   type CompanyBankView,
   type CompanyBankViewer,
 } from "@/server/billing/company-bank";
+import { CorrectionExplainer } from "@/components/correction-explainer";
+import {
+  stopCompanyBankChangeExplainer,
+  withdrawCompanyBankChangeExplainer,
+} from "@/lib/corrections/bank-changes";
 import { sendCompanyBankNotices } from "@/server/billing/company-bank-notices";
 import { loadVerifications } from "@/server/billing/bank-verification";
 import { VERIFICATION_STATUS_LABEL } from "@/lib/bank-verification";
@@ -148,10 +153,13 @@ function AccountCard({
   heading,
   solo,
   newMember = false,
+  inUse = null,
 }: {
   account: CompanyBankView;
   viewer: CompanyBankViewer;
   heading: string;
+  /** Slice 11.13: the account invoices show now, for the withdraw and stop explanations. */
+  inUse?: CompanyBankView | null;
   /** FP.3: for the viewer's own pending request, whether they may confirm it alone. */
   solo?: { status: SoloBankStatus; unpaidCount: number } | null;
   /** The viewer became an approver, or the requester joined, less than 7 days ago: approving gives the 7-day hold. */
@@ -169,6 +177,17 @@ function AccountCard({
     : holdRunning && viewer.isApprover
       ? (["stop"] as const)
       : null;
+
+  const explainFacts = {
+    newAccount: `${account.bankName} ${maskAccount(account.last4)}`,
+    currentAccount: inUse ? `${inUse.bankName} ${maskAccount(inUse.last4)}` : null,
+    approvedBy: account.decidedByName,
+    // A change held without notice has no future date to print: leave "until ..." out then.
+    takesEffectOn:
+      account.appliesAfter && Date.parse(account.appliesAfter) > Date.parse(viewer.now)
+        ? formatDateTime(account.appliesAfter)
+        : null,
+  };
 
   return (
     <article
@@ -222,6 +241,9 @@ function AccountCard({
           {NEW_MEMBER_HOLD_NOTE}
         </p>
       ) : null}
+      {decisions?.[0] === "stop" ? (
+        <CorrectionExplainer {...stopCompanyBankChangeExplainer(explainFacts)} />
+      ) : null}
       {decisions ? <CompanyBankDecision accountId={account.id} decisions={decisions} /> : null}
       {own && solo?.status === "open" ? (
         <CompanyBankSoloConfirm accountId={account.id} unpaidCount={solo.unpaidCount} />
@@ -231,6 +253,7 @@ function AccountCard({
           {SOLO_BLOCKED[solo.status]}
         </p>
       ) : null}
+      {own ? <CorrectionExplainer {...withdrawCompanyBankChangeExplainer(explainFacts)} /> : null}
       {own ? <CompanyBankWithdraw accountId={account.id} /> : null}
     </article>
   );
@@ -394,6 +417,7 @@ async function CompanyBankPage({ searchParams }: { searchParams: Promise<{ from?
             heading="New account"
             solo={solo}
             newMember={newMember}
+            inUse={current}
           />
         </Section>
       ) : null}

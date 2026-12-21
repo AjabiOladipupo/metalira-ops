@@ -1,8 +1,13 @@
 import Link from "next/link";
 
+import { CorrectionExplainer } from "@/components/correction-explainer";
 import { NameCheckDetails } from "@/components/name-check";
 import { Status } from "@/components/status";
 import { bankByCode } from "@/lib/banks";
+import {
+  stopWorkerBankChangeExplainer,
+  withdrawWorkerBankChangeExplainer,
+} from "@/lib/corrections/bank-changes";
 import { formatDateTime } from "@/lib/dates";
 import { maskAccount } from "@/lib/mask";
 import type { BankChangeView, BankChangeViewer } from "@/server/people/bank-changes";
@@ -106,6 +111,16 @@ export function BankChangeCard({
   const decide = canDecide(change, viewer);
   const stoppable = viewer.isApprover && holdRunning(change, viewer);
   const ownRequest = change.status === "pending" && change.requestedBy === viewer.userId;
+  // Slice 11.13: the accounts are named masked, the same way the card shows them.
+  const facts = {
+    workerName: change.workerName,
+    newAccount: `${change.bankName} ${maskAccount(change.last4)}`,
+    currentAccount: change.previousLast4
+      ? `${change.previousBankName ?? "Bank"} ${maskAccount(change.previousLast4)}`
+      : null,
+    approvedBy: change.decidedByName,
+    takesEffectOn: change.appliesAfter ? formatDateTime(change.appliesAfter) : null,
+  };
 
   return (
     <article
@@ -210,9 +225,11 @@ export function BankChangeCard({
           <p className="m-0 text-sm text-fg-muted">
             You raised this request, so someone else approves it.
           </p>
+          <CorrectionExplainer {...withdrawWorkerBankChangeExplainer(facts)} />
           <BankChangeWithdraw changeId={change.id} />
         </div>
       ) : null}
+      {stoppable ? <CorrectionExplainer {...stopWorkerBankChangeExplainer(facts)} /> : null}
       {stoppable ? (
         <BankChangeDecision
           changeId={change.id}
