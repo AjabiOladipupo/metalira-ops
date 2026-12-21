@@ -36,6 +36,8 @@ const PAGE_MODULES = new Set([
   "src/server/lira/worker/status.ts",
   // Slice 11.1: Home's "Needs you today" list and the bell (render only).
   "src/server/home/page.ts",
+  // Slice 11.5: Home's setup checklist (render only).
+  "src/server/setup/page.ts",
 ]);
 
 const isServerActionModule = (text: string) => /^\s*["']use server["']/m.test(text);

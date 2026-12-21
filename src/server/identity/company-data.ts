@@ -4,7 +4,7 @@ import { cache } from "react";
 
 import { hasAnyPack } from "@/lib/access";
 import type { AppMode } from "@/lib/app-mode";
-import { resumeSetupSlug, setupStepHref } from "@/lib/company";
+import { SETUP_START_PATH } from "@/lib/company";
 import { isBusinessType, type BusinessType, type Modules } from "@/lib/modules";
 import { createServerSupabase } from "@/lib/supabase/server";
 
@@ -147,9 +147,10 @@ export const getActiveCompanyLogoUrl = cache(async (): Promise<string | null> =>
 });
 
 /**
- * Where to send the active manager instead of the dashboard: the setup step to resume, for an
- * owner or admin whose company has not finished setup; otherwise null. Points straight at the
- * step, so landing on /app takes one redirect, not two.
+ * Where to send the active manager instead of the dashboard: the first-day screen (slice 11.5),
+ * for an owner, super admin or admin whose company has not finished setup; otherwise null. A
+ * company that was part way through the old six-step wizard lands there too, with what it
+ * already chose filled in; its saved details stay as they are.
  */
 export async function pendingSetupHref(): Promise<string | null> {
   const session = await getPageSession();
@@ -157,5 +158,5 @@ export async function pendingSetupHref(): Promise<string | null> {
   if (!access || !hasAnyPack(access, ["owner", "super_admin", "admin"])) return null;
   const company = await getActiveCompany();
   if (!company || company.setupCompletedAt !== null) return null;
-  return setupStepHref(resumeSetupSlug(company.setupStep, false, company.businessType));
+  return SETUP_START_PATH;
 }

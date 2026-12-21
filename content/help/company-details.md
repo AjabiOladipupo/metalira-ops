@@ -9,7 +9,7 @@ industries: all
 screens: /app/settings/company
 updated: 2026-12-21
 ---
-Open [Settings > Company](/app/settings/company). Owners, super admins and admins can open it.
+Open [Settings > Company](/app/settings/company). Owners, super admins and admins can open it. Your first-day answers are in [Start here](/app/help/set-up-your-company); everything below can wait until you need it.
 
 ## What to fill in first
 

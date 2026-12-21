@@ -66,6 +66,7 @@ import {
   previewUpdateWorker,
 } from "./hr-card-previews";
 import { liraAddWorkerSpec } from "@/server/people/lira-add-worker";
+import { dismissSetupChecklistSpec, saveSetupAnswersSpec } from "@/server/setup/answers";
 import {
   LABOUR_COST_READERS,
   labourCostForRead,
@@ -1634,6 +1635,30 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("identity/company-actions", "finishSetup"),
     agent: false,
     agentNote: "Setup progress is the owner's own click.",
+  },
+  {
+    name: "setup.save_answers",
+    description:
+      "Saves the first-day setup answers, switches on the parts of the app they need and finishes setup.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(saveSetupAnswersSpec),
+    changes: "one",
+    action: at("setup/actions", "saveSetupAnswers"),
+    agent: false,
+    agentNote:
+      "The first-day questions are the owner's own answers on the setup screen, never a Lira card (slice 11.5).",
+  },
+  {
+    name: "setup.dismiss_checklist",
+    description: "Hides the setup checklist on this person's Home for good.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(dismissSetupChecklistSpec),
+    changes: "one",
+    action: at("setup/actions", "dismissSetupChecklist"),
+    agent: false,
+    agentNote: "Hiding one's own checklist is the person's own click (slice 11.5).",
   },
   {
     name: "company.upload_logo",

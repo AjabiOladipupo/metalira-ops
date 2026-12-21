@@ -43,14 +43,19 @@ const visible = (page: Page, testId: string) => page.getByTestId(testId).filter(
 
 const cont = (page: Page) => page.getByRole("button", { name: "Continue", exact: true });
 
-test("a new owner completes company setup and every save is audited", async ({ page }) => {
+test("the six-step wizard still completes company setup and every save is audited", async ({
+  page,
+}) => {
   // Six steps, a file upload and a dozen server round trips.
   test.setTimeout(120_000);
   const suffix = uniqueSuffix();
   const owner = await createOwner("setup", `Adebayo Facility ${suffix}`, { setupDone: false });
 
-  // Signing in sends an owner with no finished setup to the wizard.
+  // Signing in sends an owner with no finished setup to the first-day questions (slice 11.5;
+  // setup-checklist.spec.ts). The older six-step wizard keeps its own addresses and still works.
   await signInViaUi(page, owner.email, owner.password);
+  await expect(page).toHaveURL(/\/app\/setup\/start$/, { timeout: 15_000 });
+  await page.goto("/app/setup/plan");
   await expectStep(page, "plan", "Your plan", 0);
   await expect(page.getByText("Everything here can be changed later in Settings.")).toBeVisible();
 
@@ -144,9 +149,12 @@ test("a new owner completes company setup and every save is audited", async ({ p
     /\/app\/settings\/offices\/[0-9a-f-]{36}$/,
   );
 
-  // The wizard's own address resumes where setup stands: Ready, once complete.
+  // The setup address goes to Home once setup is complete, and so does the first-day screen.
   await page.goto("/app/setup");
-  await expect(page).toHaveURL(/\/app\/setup\/ready$/);
+  await expect(page).toHaveURL(/\/app$/);
+  await page.goto("/app/setup/start");
+  await expect(page).toHaveURL(/\/app$/);
+  await page.goto("/app/setup/ready");
 
   await page.getByRole("link", { name: "Go to the dashboard" }).click();
   await expect(page).toHaveURL(/\/app$/);
@@ -234,7 +242,12 @@ test("hr cannot open the setup wizard or company settings", async ({ page }) => 
   await expect(page).toHaveURL(/\/app$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Home");
 
-  for (const path of ["/app/setup", "/app/setup/business", "/app/settings/company"]) {
+  for (const path of [
+    "/app/setup",
+    "/app/setup/start",
+    "/app/setup/business",
+    "/app/settings/company",
+  ]) {
     await page.goto(path);
     await expect(page).toHaveURL(/\/no-access$/);
   }

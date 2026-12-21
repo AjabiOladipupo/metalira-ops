@@ -61,9 +61,9 @@ test("a new owner signs up, signs out, signs back in and sees only their own com
   await expect(page).toHaveURL(/\/set-password\?next=/, { timeout: 15_000 });
   await page.getByLabel("Choose a password").fill(password);
   await page.getByRole("button", { name: "Save password" }).click();
-  // A new owner has not set up the company yet, so the app opens the setup wizard.
-  await expect(page).toHaveURL(/\/app\/setup\/plan$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Your plan");
+  // A new owner has not set up the company yet, so the app opens the first-day questions.
+  await expect(page).toHaveURL(/\/app\/setup\/start$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Set up your company");
   await expect(switcher(page)).toHaveText(alphaName);
 
   // 3. Sign out; the app is closed again.
@@ -73,7 +73,7 @@ test("a new owner signs up, signs out, signs back in and sees only their own com
 
   // 4. Sign back in with the password.
   await signInViaUi(page, email, password);
-  await expect(page).toHaveURL(/\/app\/setup\/plan$/);
+  await expect(page).toHaveURL(/\/app\/setup\/start$/);
   await expect(switcher(page)).toHaveText(alphaName);
 
   // 5. Another owner, in another browser, sees only their own company, and Alpha never sees it.
