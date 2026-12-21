@@ -83,7 +83,7 @@ test("a new owner answers the questions and lands on Home with a five-step check
   await yesNo(page, "Do you send invoices to clients from Metalira?", "Yes");
   await yesNo(page, "Do you run payroll here?", "Yes");
   await expect(page.getByTestId("setup-plan-summary")).toHaveText(
-    "This turns on 3 parts: Shifts, People and Payroll.",
+    "This turns on 3 parts: Shifts, People and Payroll. Your company is set up as a workforce business.",
   );
   await expectNoHorizontalScroll(page);
   await cont(page).click();

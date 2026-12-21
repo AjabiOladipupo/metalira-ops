@@ -43,6 +43,55 @@ async function menuLabels(page: Page, testInfo: TestInfo): Promise<string[]> {
   return (await nav.getByRole("link").allInnerTexts()).map((l) => l.trim());
 }
 
+const cont = (page: Page) => page.getByRole("button", { name: "Continue", exact: true });
+const visible = (page: Page, testId: string) => page.getByTestId(testId).filter({ visible: true });
+
+test("the older wizard still shows the services branch: four steps, no Pay day", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const suffix = uniqueSuffix();
+  const owner = await createOwner("services-old", `Studio ${suffix}`, { setupDone: false });
+  await signInViaUi(page, owner.email, owner.password);
+  // Slice 11.5 sends a new owner to the first-day screen; the six-step wizard keeps its addresses.
+  await expect(page).toHaveURL(/\/app\/setup\/start$/, { timeout: 15_000 });
+  await page.goto("/app/setup/plan");
+  await page.getByRole("radio", { name: /^Business Clients/ }).check({ force: true });
+  await page.getByRole("spinbutton", { name: "Workers you expect each month" }).fill("1");
+  await cont(page).click();
+
+  // Step 2 asks what the business does; services hides the pay fields.
+  await expect(page).toHaveURL(/\/app\/setup\/business$/, { timeout: 15_000 });
+  await expect(page.getByRole("combobox", { name: "Pay day" })).toBeVisible();
+  await page
+    .getByRole("radio", { name: /^We deliver services or projects to clients/ })
+    .check({ force: true });
+  await expect(page.getByRole("combobox", { name: "Pay day" })).toHaveCount(0);
+  await page
+    .getByRole("textbox", { name: "Registered business name" })
+    .fill(`Studio ${suffix} Ltd`);
+  await page.getByRole("textbox", { name: "Trading name" }).fill(`Studio ${suffix}`);
+  await page
+    .getByRole("combobox", { name: "Industry" })
+    .selectOption({ label: "Digital services (design, software, marketing)" });
+  await page.getByRole("combobox", { name: "Head office state" }).selectOption("Lagos");
+  await cont(page).click();
+
+  await expect(page).toHaveURL(/\/app\/setup\/invoices$/, { timeout: 30_000 });
+  await expect(visible(page, "setup-progress")).toHaveText("2 of 4 done");
+  // The rail lists four steps and Ready: no Employees.
+  await expect(page.getByRole("list", { name: "Setup steps" }).getByRole("listitem")).toHaveCount(
+    5,
+  );
+  await page.getByRole("textbox", { name: "Invoice email" }).fill(`billing-${suffix}@example.test`);
+  await cont(page).click();
+
+  await expect(page).toHaveURL(/\/app\/setup\/clients$/, { timeout: 15_000 });
+  await expect(visible(page, "setup-progress")).toHaveText("3 of 4 done");
+  // The last step finishes setup.
+  await expect(page.getByRole("button", { name: "Finish setup" })).toBeVisible();
+});
+
 test("a services business has no Roster, People or Payroll", async ({ page }, testInfo) => {
   test.setTimeout(120_000);
   const suffix = uniqueSuffix();
@@ -63,7 +112,7 @@ test("a services business has no Roster, People or Payroll", async ({ page }, te
     .getByRole("radio", { name: "No" })
     .check({ force: true });
   await expect(page.getByTestId("setup-plan-summary")).toHaveText(
-    "This keeps People, Shifts and Payroll off. You can turn them on later.",
+    "This keeps People, Shifts and Payroll off. You can turn them on later. Your company is set up as a services business.",
   );
   await expectNoHorizontalScroll(page);
   await page.getByRole("button", { name: "Continue", exact: true }).click();

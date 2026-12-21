@@ -141,8 +141,12 @@ export function describeSetupPlan(plan: SetupPlan): string {
   )
     .filter(([, enabled]) => enabled)
     .map(([name]) => name);
+  const kind =
+    plan.businessType === "workforce"
+      ? " Your company is set up as a workforce business."
+      : " Your company is set up as a services business.";
   if (on.length === 0)
-    return "This keeps People, Shifts and Payroll off. You can turn them on later.";
+    return `This keeps People, Shifts and Payroll off. You can turn them on later.${kind}`;
   const list = on.length === 1 ? on[0] : `${on.slice(0, -1).join(", ")} and ${on[on.length - 1]}`;
-  return `This turns on ${on.length} ${on.length === 1 ? "part" : "parts"}: ${list}.`;
+  return `This turns on ${on.length} ${on.length === 1 ? "part" : "parts"}: ${list}.${kind}`;
 }

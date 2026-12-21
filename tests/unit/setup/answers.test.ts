@@ -161,20 +161,28 @@ describe("describeSetupPlan", () => {
   it("says what is switched on, numbers first", () => {
     expect(
       describeSetupPlan(planSetup({ industry: "security", staffBand: "11_50", runsPayroll: true })),
-    ).toBe("This turns on 3 parts: Shifts, People and Payroll.");
+    ).toBe("This turns on 3 parts: Shifts, People and Payroll. Your company is set up as a workforce business.");
     expect(
       describeSetupPlan(
         planSetup({ industry: "security", staffBand: "11_50", runsPayroll: false }),
       ),
-    ).toBe("This turns on 2 parts: Shifts and People.");
+    ).toBe("This turns on 2 parts: Shifts and People. Your company is set up as a workforce business.");
     expect(
       describeSetupPlan(planSetup({ industry: "other", staffBand: "none", runsPayroll: true })),
-    ).toBe("This turns on 2 parts: People and Payroll.");
+    ).toBe("This turns on 2 parts: People and Payroll. Your company is set up as a workforce business.");
+  });
+
+  it("names the business type, so a company moved from services to workforce sees it", () => {
+    expect(
+      describeSetupPlan(planSetup({ industry: "security", staffBand: "none", runsPayroll: false })),
+    ).toBe(
+      "This keeps People, Shifts and Payroll off. You can turn them on later. Your company is set up as a workforce business.",
+    );
   });
 
   it("says when everything stays off", () => {
     expect(
       describeSetupPlan(planSetup({ industry: "other", staffBand: "none", runsPayroll: false })),
-    ).toBe("This keeps People, Shifts and Payroll off. You can turn them on later.");
+    ).toBe("This keeps People, Shifts and Payroll off. You can turn them on later. Your company is set up as a services business.");
   });
 });

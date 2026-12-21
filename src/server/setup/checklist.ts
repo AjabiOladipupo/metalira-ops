@@ -78,16 +78,17 @@ async function hasDismissed(
   return (data ?? []).length > 0;
 }
 
-async function count(
-  query: PromiseLike<{ count: number | null; error: { code?: string } | null }>,
+/** 1 when the query returns a row, else 0: Home only needs to know whether anything exists. */
+async function exists(
+  query: PromiseLike<{ data: unknown[] | null; error: { code?: string } | null }>,
   what: string,
 ): Promise<number> {
-  const { count: n, error } = await query;
-  if (error) throw new Error(`Could not count ${what} (${error.code})`);
-  return n ?? 0;
+  const { data, error } = await query;
+  if (error) throw new Error(`Could not read ${what} (${error.code})`);
+  return (data ?? []).length > 0 ? 1 : 0;
 }
 
-/** Counts of what the company has, for the items in `keys` only. */
+/** Whether the company has each thing (1 or 0, never a full count), for the items in `keys` only. */
 export async function loadChecklistFacts(
   supabase: Client,
   organisationId: string,
@@ -113,11 +114,12 @@ export async function loadChecklistFacts(
   }
   if (want("people")) {
     reads.push(
-      count(
+      exists(
         supabase
           .from("workers")
-          .select("id", { count: "exact", head: true })
-          .eq("organisation_id", organisationId),
+          .select("id")
+          .eq("organisation_id", organisationId)
+          .limit(1),
         "workers",
       ).then((n) => {
         facts.people = n;
@@ -126,11 +128,12 @@ export async function loadChecklistFacts(
   }
   if (want("roster")) {
     reads.push(
-      count(
+      exists(
         supabase
           .from("roster_publications")
-          .select("id", { count: "exact", head: true })
-          .eq("organisation_id", organisationId),
+          .select("id")
+          .eq("organisation_id", organisationId)
+          .limit(1),
         "published rosters",
       ).then((n) => {
         facts.rosters = n;
@@ -139,11 +142,12 @@ export async function loadChecklistFacts(
   }
   if (want("clock_in")) {
     reads.push(
-      count(
+      exists(
         supabase
           .from("punches")
-          .select("id", { count: "exact", head: true })
-          .eq("organisation_id", organisationId),
+          .select("id")
+          .eq("organisation_id", organisationId)
+          .limit(1),
         "clock-ins",
       ).then((n) => {
         facts.punches = n;
@@ -153,29 +157,26 @@ export async function loadChecklistFacts(
   if (want("site", "client", "contract")) {
     reads.push(
       (async () => {
-        const {
-          data,
-          count: n,
-          error,
-        } = await supabase
+        const { data, error } = await supabase
           .from("clients")
-          .select("id", { count: "exact" })
+          .select("id")
           .eq("organisation_id", organisationId)
           .order("created_at", { ascending: true })
           .limit(1);
         if (error) throw new Error(`Could not read clients (${error.code})`);
-        facts.clients = n ?? 0;
+        facts.clients = (data ?? []).length;
         facts.firstClientId = data?.[0]?.id ?? null;
       })(),
     );
   }
   if (want("contract")) {
     reads.push(
-      count(
+      exists(
         supabase
           .from("contracts")
-          .select("id", { count: "exact", head: true })
-          .eq("organisation_id", organisationId),
+          .select("id")
+          .eq("organisation_id", organisationId)
+          .limit(1),
         "contracts",
       ).then((n) => {
         facts.contracts = n;
@@ -184,11 +185,12 @@ export async function loadChecklistFacts(
   }
   if (want("invoice")) {
     reads.push(
-      count(
+      exists(
         supabase
           .from("invoices")
-          .select("id", { count: "exact", head: true })
-          .eq("organisation_id", organisationId),
+          .select("id")
+          .eq("organisation_id", organisationId)
+          .limit(1),
         "invoices",
       ).then((n) => {
         facts.invoices = n;

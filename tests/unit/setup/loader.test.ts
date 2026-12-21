@@ -1,4 +1,4 @@
-// Slice 11.5: the checklist's reads, against a Supabase double. Counts only, as the person;
+// Slice 11.5: the checklist's reads, against a Supabase double. One row to see whether anything exists, as the person;
 // nothing is read for a role that doesn't set a company up, and a failed read throws (Home shows
 // nothing then).
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -14,7 +14,6 @@ const CLIENT = "c0000000-0000-4000-8000-000000000001";
 
 interface TableResult {
   rows?: unknown[];
-  count?: number | null;
   error?: { code: string } | null;
 }
 
@@ -23,7 +22,7 @@ function fakeClient(tables: Record<string, TableResult>) {
   const reads: string[] = [];
   const from = (table: string) => {
     reads.push(table);
-    const result = tables[table] ?? { rows: [], count: 0 };
+    const result = tables[table] ?? { rows: [] };
     const builder: Record<string, unknown> = {};
     for (const op of ["select", "eq", "neq", "order", "limit"]) builder[op] = () => builder;
     builder.maybeSingle = () =>
@@ -31,7 +30,6 @@ function fakeClient(tables: Record<string, TableResult>) {
     builder.then = (resolve: (value: unknown) => void) =>
       resolve({
         data: result.rows ?? [],
-        count: result.count ?? result.rows?.length ?? 0,
         error: result.error ?? null,
       });
     return builder;
@@ -89,16 +87,16 @@ describe("loadSetupChecklist", () => {
     expect(fake.reads).toEqual(["company_setup_answers", "setup_checklist_dismissals"]);
   });
 
-  it("ticks each item from its own count", async () => {
+  it("ticks each item from whether it has a row", async () => {
     const fake = fakeClient({
       company_setup_answers: { rows: [ANSWERS] },
       sites: {
         rows: [{ kind: "client", name: "Apapa Warehouse 3", address: null, geofence_set_at: null }],
       },
-      workers: { count: 12 },
-      roster_publications: { count: 0 },
-      punches: { count: 0 },
-      clients: { rows: [{ id: CLIENT }], count: 1 },
+      workers: { rows: [{ id: "w1" }] },
+      roster_publications: { rows: [] },
+      punches: { rows: [] },
+      clients: { rows: [{ id: CLIENT }] },
     });
     const list = (await loadSetupChecklist(context(fake.client)))!;
     expect(list.items.map((i) => [i.key, i.done])).toEqual([
@@ -117,9 +115,9 @@ describe("loadSetupChecklist", () => {
     const fake = fakeClient({
       company_setup_answers: { rows: [ANSWERS] },
       sites: { rows: [{ kind: "client", name: "Site", address: null, geofence_set_at: null }] },
-      workers: { count: 3 },
-      roster_publications: { count: 1 },
-      punches: { count: 4 },
+      workers: { rows: [{ id: "w1" }] },
+      roster_publications: { rows: [{ id: "r1" }] },
+      punches: { rows: [{ id: "p1" }] },
     });
     expect(await loadSetupChecklist(context(fake.client))).toBeNull();
   });

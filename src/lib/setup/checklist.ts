@@ -14,7 +14,7 @@ import type { SetupAnswers } from "./answers";
 export type ChecklistKey =
   "company" | "site" | "people" | "roster" | "clock_in" | "client" | "contract" | "invoice";
 
-/** Counts of what the company has so far. A site is a real one (never a placeholder). */
+/** What the company has so far (a number above 0 means it has one or more; Home reads one row, never a full count). A site is a real one (never a placeholder). */
 export interface ChecklistFacts {
   sites: number;
   people: number;
