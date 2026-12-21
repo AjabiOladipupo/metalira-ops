@@ -12,6 +12,7 @@ import { getPageSession } from "@/server/identity/session";
 import { incidentTimeZone } from "@/server/workforce/incidents";
 import { loadIncidentKinds, loadIncidentSites } from "@/server/workforce/incidents-data";
 
+import { canOpenPages } from "../../_shell/can-open";
 import { RouteGate } from "../../_shell/slots";
 import { LogIncidentForm } from "../incident-forms";
 
@@ -35,6 +36,7 @@ async function NewIncidentPage({
     loadIncidentKinds(supabase, organisationId),
   ]);
   const active = sites.filter((s) => s.status === "active");
+  const canClients = await canOpenPages("/app/clients");
   const requested = Array.isArray(query.site) ? query.site[0] : query.site;
   const defaultSiteId = active.some((s) => s.id === requested)
     ? requested!
@@ -53,10 +55,14 @@ async function NewIncidentPage({
         <EmptyState
           message="No sites to log at. Add a client site or an office first."
           action={
-            <Button asChild variant="outline">
-              <Link href="/app/clients">Open clients</Link>
-            </Button>
+            canClients["/app/clients"] ? (
+              <Button asChild variant="outline">
+                <Link href="/app/clients">Open clients</Link>
+              </Button>
+            ) : undefined
           }
+          noAction="Roles that can't open Clients see the sentence only."
+          help="add-a-site"
         />
       ) : (
         <LogIncidentForm

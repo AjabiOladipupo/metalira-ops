@@ -217,7 +217,10 @@ async function MoneyOutPage({
 
       {tab === "suggested" ? (
         data.suggested.length === 0 ? (
-          <EmptyState message="No salary debit is waiting for you." />
+          <EmptyState
+            message="No salary debit is waiting for you."
+            noAction="A tab of the queue above; imports happen on Bank statements."
+          />
         ) : (
           <ul className="m-0 flex list-none flex-col gap-3 p-0">
             {data.suggested.map(({ line, proposal }) => (
@@ -250,7 +253,10 @@ async function MoneyOutPage({
 
       {tab === "matched" ? (
         data.matched.length === 0 ? (
-          <EmptyState message="No salary debit is matched yet." />
+          <EmptyState
+            message="No salary debit is matched yet."
+            noAction="A tab of the queue above; imports happen on Bank statements."
+          />
         ) : (
           <ul className="m-0 flex list-none flex-col gap-3 p-0">
             {data.matched.map(({ line, group }) => (
@@ -291,7 +297,10 @@ async function MoneyOutPage({
 
       {tab === "unmatched" ? (
         data.unmatched.length === 0 ? (
-          <EmptyState message="Every debit is matched or waiting for you." />
+          <EmptyState
+            message="Every debit is matched or waiting for you."
+            noAction="A tab of the queue above; nothing is left to do here."
+          />
         ) : (
           <>
             <p className="m-0 text-sm text-fg-muted">

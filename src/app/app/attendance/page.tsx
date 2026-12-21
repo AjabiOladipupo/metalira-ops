@@ -11,6 +11,7 @@ import { canEditRoster } from "@/server/workforce/roster";
 import { INCIDENT_READERS } from "@/server/workforce/incidents";
 import { loadOpenIncidentCounts } from "@/server/workforce/incidents-data";
 
+import { canOpenPages } from "../_shell/can-open";
 import { RouteGate } from "../_shell/slots";
 import { LiveBoard } from "./_components/live-board";
 
@@ -42,6 +43,7 @@ async function AttendancePage() {
       initial={board}
       organisationId={organisationId}
       canReplace={canEditRoster(access)}
+      canOpenRoster={(await canOpenPages("/app/roster"))["/app/roster"]}
       incidents={incidents}
     />
   );

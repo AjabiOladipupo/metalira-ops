@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 
 import { EmptyState } from "@/components/empty-state";
 import { Illustration } from "@/components/illustration";
+import { Button } from "@/components/ui/button";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { formatPeriod } from "@/lib/billing/pricing";
 import { formatDate } from "@/lib/dates";
@@ -24,6 +25,7 @@ import {
 } from "@/server/business/invoicing/invoices-data";
 import { getPageSession } from "@/server/identity/session";
 
+import { canOpenPages } from "../_shell/can-open";
 import { RouteGate } from "../_shell/slots";
 import { InvoiceExportButton } from "./_components/invoice-export";
 import { StatusChip } from "./_components/status-chip";
@@ -73,6 +75,7 @@ async function InvoicesPage({
   // FP.5: deposit invoices are for services companies, drafted by invoice drafters.
   const canDeposit =
     hasAnyPack(access, INVOICE_DRAFTERS) && (await isServicesCompany(supabase, organisationId));
+  const canBill = await canOpenPages("/app/unbilled");
 
   return (
     <div className="flex flex-col gap-5">
@@ -131,9 +134,22 @@ async function InvoicesPage({
           illustration={<Illustration name="no-invoices" size="empty" decorative />}
           message={
             filter === "all"
-              ? "No invoices yet. Draft them from approved work on the unbilled queue."
-              : `No ${FILTER_LABELS[filter].toLowerCase()} invoices.`
+              ? "No invoices yet. Draft them from approved work in Ready to bill."
+              : `No ${FILTER_LABELS[filter].toLowerCase()} invoices. Show all invoices to see the rest.`
           }
+          action={
+            filter !== "all" ? (
+              <Button asChild variant="outline" className="h-11 rounded-lg px-5">
+                <Link href="/app/invoices">Show all invoices</Link>
+              </Button>
+            ) : canBill["/app/unbilled"] ? (
+              <Button asChild className="h-11 rounded-lg px-5">
+                <Link href="/app/unbilled">Open Ready to bill</Link>
+              </Button>
+            ) : undefined
+          }
+          noAction="Roles that can't open Ready to bill see the sentence only."
+          help="bill-approved-work"
         />
       ) : (
         <>

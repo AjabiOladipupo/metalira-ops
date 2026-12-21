@@ -6,12 +6,14 @@ import { hasOnlyPacks } from "@/lib/access";
 import { DataTable, type Column } from "@/components/data-table";
 import { EmptyState } from "@/components/empty-state";
 import { Illustration } from "@/components/illustration";
+import { AskLiraButton } from "@/components/lira/ask-lira-button";
 import { PageHeader } from "@/components/page-header";
 import { PageSizeSelect } from "@/components/page-size-select";
 import { PeopleFiltersForm } from "@/components/people-filters-form";
 import { Pagination } from "@/components/pagination";
 import { RowCheckbox, RowSelection, SelectAllCheckbox } from "@/components/row-selection";
 import { Status } from "@/components/status";
+import { Button } from "@/components/ui/button";
 import { WorkerAvatar } from "@/components/worker-avatar";
 import { canAccessHref, findNavItem } from "@/lib/nav";
 import {
@@ -43,6 +45,7 @@ import { peoplePageContext } from "@/server/people/page-context";
 import { countProbationsToDecide } from "@/server/people/probation";
 import { loadTeamPeople, teamFilterOptions } from "@/server/people/people-scope";
 
+import { liraReadyForPage } from "../_shell/lira-ready";
 import { RouteGate } from "../_shell/slots";
 import { BankApprovalsLink } from "./_components/bank-approvals-link";
 import { ProbationDueLink } from "./_components/probation-due-link";
@@ -252,6 +255,15 @@ async function PeopleList({
 
   if (directory.activeCount === 0 && directory.everyone.length === 0) {
     const item = findNavItem("/app/people");
+    // Shown only where "Import a file" is not (owners, super admins and HR import); the other
+    // people editors add people one by one, so the question is about one employee, not a file.
+    const askLira =
+      ctx.canEdit && !ctx.canEditPay && (await liraReadyForPage()) ? (
+        <AskLiraButton
+          label="Ask Lira to add an employee"
+          question="Help me add an employee: tell me which details you need, then add them."
+        />
+      ) : undefined;
     return (
       <>
         <PageHeader
@@ -262,7 +274,25 @@ async function PeopleList({
         />
         <EmptyState
           illustration={<Illustration name="import-people" decorative />}
-          message={item.empty}
+          message={ctx.canEdit ? item.empty : "No people yet. Ask an owner or HR to add people."}
+          action={
+            ctx.canEdit ? (
+              <Button asChild className="h-11 rounded-lg px-5">
+                <Link href="/app/people/new">Add an employee</Link>
+              </Button>
+            ) : undefined
+          }
+          secondary={
+            ctx.canEdit && ctx.canEditPay ? (
+              <Button asChild variant="outline" className="h-11 rounded-lg px-4">
+                <Link href="/app/people/import">Import a file</Link>
+              </Button>
+            ) : (
+              askLira
+            )
+          }
+          noAction="Roles that may not add people are told who can."
+          help="add-people"
         />
       </>
     );

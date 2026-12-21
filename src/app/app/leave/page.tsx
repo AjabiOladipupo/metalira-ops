@@ -9,6 +9,7 @@ import { KpiTile } from "@/components/kpi-tile";
 import { PageHeader } from "@/components/page-header";
 import { RowCheckbox, RowSelection, SelectAllCheckbox } from "@/components/row-selection";
 import { Status, type StatusTone } from "@/components/status";
+import { Button } from "@/components/ui/button";
 import { addDays } from "@/lib/dates";
 import { formatLeaveRange, STATUS_LABELS } from "@/lib/leave/requests";
 import { cn } from "@/lib/utils";
@@ -301,6 +302,15 @@ async function LeaveBoardPage({
           <EmptyState
             illustration={<Illustration name="leave-empty" decorative />}
             message="No leave requests yet. Workers ask from Leave in the worker app."
+            action={
+              canEditLeaveSetup(ctx.access) ? (
+                <Button asChild variant="outline" className="h-11 rounded-lg px-5">
+                  <Link href="/app/leave?tab=policies">See leave policies</Link>
+                </Button>
+              ) : undefined
+            }
+            noAction="Workers ask for leave in the worker app; there is nothing for you to set up here."
+            help="leave"
           />
         ) : (
           <div className="flex flex-col gap-3">

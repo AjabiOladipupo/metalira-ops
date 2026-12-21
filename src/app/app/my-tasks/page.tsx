@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
 import { EmptyState } from "@/components/empty-state";
 import { KpiTile } from "@/components/kpi-tile";
 import { PageHeader } from "@/components/page-header";
 import { Status } from "@/components/status";
+import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/dates";
 import {
   ASSIGNEE_TASK_STATUSES,
@@ -19,6 +21,7 @@ import { organisationToday } from "@/server/business/contracts-data";
 import { getPageSession } from "@/server/identity/session";
 import { loadMyTasks, type MyTaskView } from "@/server/projects/tasks";
 
+import { canOpenPages } from "../_shell/can-open";
 import { RouteGate } from "../_shell/slots";
 import { ChecklistTick, TaskStatusForm } from "../projects/_components/plan-forms";
 
@@ -89,9 +92,10 @@ async function MyTasksPage() {
   const active = session?.active;
   if (!active) return null;
   const supabase = await createServerSupabase();
-  const [tasks, today] = await Promise.all([
+  const [tasks, today, canProjects] = await Promise.all([
     loadMyTasks(supabase, active.organisationId),
     organisationToday(supabase, active.organisationId),
+    canOpenPages("/app/projects"),
   ]);
   const counts = taskCounts(tasks, today);
   const open = tasks.filter((t) => t.status !== "done");
@@ -113,7 +117,18 @@ async function MyTasksPage() {
         />
       </div>
       {open.length === 0 ? (
-        <EmptyState message="Nothing to do. Tasks given to you on a project show here." />
+        <EmptyState
+          message="Nothing to do. Tasks given to you on a project show here."
+          action={
+            canProjects["/app/projects"] ? (
+              <Button asChild variant="outline" className="h-11 rounded-lg px-5">
+                <Link href="/app/projects">Open projects</Link>
+              </Button>
+            ) : undefined
+          }
+          noAction="Tasks are given by a project manager; roles that can't open Projects see the sentence only."
+          help="project-tasks"
+        />
       ) : (
         <ul className="m-0 flex list-none flex-col gap-3 p-0" data-testid="my-tasks">
           {open.map((task) => (

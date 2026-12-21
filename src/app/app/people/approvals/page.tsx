@@ -141,6 +141,8 @@ async function Approvals() {
         <EmptyState
           illustration={<Illustration name="no-approvals" decorative />}
           message="No bank changes yet. Changes raised on an employee's page appear here for a second person to approve."
+          noAction="Changes start on an employee's page; there is nothing to start here."
+          help="bank-detail-changes"
         />
       ) : null}
 

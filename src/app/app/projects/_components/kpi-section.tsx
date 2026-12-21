@@ -223,7 +223,10 @@ export function ProjectKpiSection({
       }
     >
       {inUse.length === 0 ? (
-        <EmptyState message="No targets yet. Add one to track progress." />
+        <EmptyState
+          message="No targets yet. Add one to track progress."
+          noAction="A section of a project page: its add form follows, or the sentence says who adds."
+        />
       ) : (
         <div
           className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] gap-3"
@@ -326,7 +329,10 @@ export function ProjectRiskSection({
       }
     >
       {rows.length === 0 ? (
-        <EmptyState message="No risks or problems yet." />
+        <EmptyState
+          message="No risks or problems yet."
+          noAction="A section of a project page: its add form follows, or the sentence says who adds."
+        />
       ) : (
         <ul className="m-0 flex list-none flex-col gap-2 p-0" data-testid="project-risks">
           {rows.map((r) => {

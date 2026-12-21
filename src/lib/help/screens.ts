@@ -22,3 +22,12 @@ export function helpForPath(pathname: string): { slug: string; title: string } |
   }
   return best ? { slug: best.slug, title: best.title } : null;
 }
+
+/**
+ * The title of the manager help page `slug`, or null when no page by that name explains a screen
+ * (slice 11.3). Reads only the small screens file, so a client component may call it without
+ * shipping the pages' text.
+ */
+export function helpTitleForSlug(slug: string): string | null {
+  return HELP_SCREENS.find((row) => row.slug === slug)?.title ?? null;
+}
