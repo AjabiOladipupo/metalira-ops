@@ -11,7 +11,7 @@ updated: 2026-12-21
 ---
 ## Turning it on
 
-Lira is off until an owner turns it on in [Settings > Company](/app/settings/company), under **Lira**. While it is on, every manager sees Lira in the bottom-left corner of the screen.
+Lira is off until an owner turns it on in [Settings > Company](/app/settings/company), under **Lira**. While it is on, managers see Lira in the bottom-left corner of the screen. A custom role can have Lira switched off, so a manager on such a role won't see it.
 
 ## What Lira can do
 

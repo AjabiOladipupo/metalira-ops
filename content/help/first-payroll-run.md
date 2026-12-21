@@ -15,7 +15,7 @@ Metalira never holds or moves your money. It works out the pay and makes a bank 
 
 - **Pay day and pay cycle** are set in [Settings > Company](/app/settings/company). Overtime and other pay rules are in [Settings > Payroll rules](/app/settings/payroll).
 - **Approve the timesheets** for the period. Only approved days are paid. See [Approve timesheets](/app/help/approve-timesheets).
-- **A second person.** The person who prepares the run can't approve it. You need another owner, super admin or Finance user. See [Invite managers](/app/help/invite-managers).
+- **A second person.** The person who prepares the run can't approve it. You need another owner, super admin or Finance user. If a super admin gave someone Finance or HR access, an owner must confirm it first (see below). See [Invite managers](/app/help/invite-managers).
 
 ## 1. Prepare (owner, super admin or HR)
 
@@ -27,6 +27,8 @@ Metalira never holds or moves your money. It works out the pay and makes a bank 
 ## 2. Approve (a different person: owner, super admin or Finance)
 
 Open the run, check the totals, then **Approve the run**. If something is wrong, choose **Return to HR** with a reason.
+
+HR or Finance access that a super admin gave can't approve or release payroll until an owner confirms it. You will see "An owner needs to confirm your Finance access" and the approve and release buttons will refuse. Ask an owner to press **Confirm** next to your name in [Settings > Team](/app/settings/team). An owner's own grant counts at once.
 
 ## 3. Pay
 

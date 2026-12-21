@@ -79,6 +79,10 @@ Recommendation numbers (R1 to R21) are the report's. Every recommendation is cov
 - **Claude defaults (owner may change):** the worker pages are listed on the worker Help screen, not in the manager index; the index search matches title and summary; a page ends with "Open this screen" buttons only for screens with no `[id]`; "Checked against the app on <date>" shows the `updated` date.
 - **How to check on the preview:** open the avatar menu and choose Help; search "payroll"; open a page; open Payroll and press Help in its header; open Home (no Help link); open `/m/help` on a phone width and a guide.
 
+##### 11.4 security review
+
+No High or Medium. L1 fixed: `/m/help/guide/[slug]` now checks the worker session on the server (`requireWorkerPageSession()` in a Suspense-wrapped `SessionGate`, as the other worker screens do), with `generateStaticParams` and `notFound` unchanged. L2 fixed: the bank-detail, first-payroll and Lira help pages now say that HR or Finance access a super admin gave can't approve worker or company bank-detail changes, or approve or release payroll, until an owner confirms it (Settings > Team, Confirm), list super admin among worker bank-detail approvers, and say a custom role can have Lira switched off. L3 accepted, no change.
+
 ### Wave 2: the first day (migrations)
 
 #### 11.5 Sign-up questions and a setup checklist (R3, R10, R14, R16)
