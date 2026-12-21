@@ -34,6 +34,54 @@ then the detail.
 **Done when:** a database test shows the checklist's answer equals what the release functions allow for each team in the table: one owner; owner and
 HR; two owners; owner and Finance; owner, HR and Finance; owner and unconfirmed Finance. **Reviews:** security and money.
 
+**What 13.1 built** (branch `slice/13-1-checklists`, on top of 12.0; no migration, and no approval, release, bank-file or
+bank-detail rule changed: every screen explains earlier, the database still decides).
+
+- **One check for "can this team release a run?"**: `payrollTeam` in `src/lib/setup/readiness.ts`. It seats real members in the four parts of
+  a run (prepare, approve, make the bank file, release) by the database's rules, so nobody who prepared a run approves or releases it and nobody
+  who made its file releases it; unconfirmed Finance may make the file but not approve or release; a role that hides Payroll takes no part.
+  The payroll checklist, Home, Lira's `setup.progress`, the Pay staff page and the run's Submit step all use it. When it can't be done they
+  say what to do: "Add a Finance person or a second owner", "Confirm your Finance person" or "Show Payroll to your Finance person" (HR, who
+  can't open Team, sees "Ask an owner to…"). When it can, they say who does what.
+- **Proof**: `tests/rls/payroll-team.test.ts` tries every member of each team in every seat through the real functions (create, save,
+  acknowledge, submit, approve, make and download the file, release) and compares that with the check as each member reads it.
+
+  | Team | A run can be released | How |
+  | --- | --- | --- |
+  | One owner | No | Add a Finance person or a second owner |
+  | Owner and HR | No | Add a Finance person or a second owner |
+  | Two owners | Yes | One prepares and makes the file; the other approves and releases |
+  | Owner and Finance | Yes | The owner prepares and makes the file; Finance approves and releases |
+  | Owner, HR and Finance | Yes | HR prepares; the owner and Finance share the rest |
+  | Owner and unconfirmed Finance | No | An owner confirms the Finance person |
+  | Owner, HR and unconfirmed Finance (extra) | Yes | HR prepares, Finance makes the file, the owner approves and releases |
+  | Owner and a Finance role hiding Payroll (extra) | No | Show Payroll to that role |
+
+- **Setup checklist**: "Say who you need and what you charge" (between people and the roster) opens the first unfinished part of the draft contract,
+  from the activate page's own checks; "Get workers onto the app" (before the first clock-in) gives the number not invited. With Clients and
+  billing off the first reads "Say who you need", opens the office's posts and never mentions a contract, client or charge.
+- **Payroll problems**: each person missing a pay rate, bank details or an RSA PIN is a link to that section of their page (the first three, then
+  "and N more"), and each problem on a run has its link too, for those who can open People. Lira still gets names and plain screens only.
+- **Last safe day for bank details** (`src/lib/payroll/bank-cutoff.ts`): on the checklist, the run's problems and People > Approvals, from the
+  72-hour hold every worker's change has. Once it has passed, it says so, and whether today's approval can still make pay day.
+
+Claude defaults under the owner's delegation (21 Dec 2026):
+
+1. The last safe day is pay day less 4 calendar days, so details approved at any hour of it are in force before pay day begins. The 7-day hold is
+   only for the company's own account, so it is never used for a worker.
+2. "Get workers onto the app" counts active people with no PIN and no unused invite in date (an expired invite counts as not invited). It is done
+   when nobody is left, or at the first clock-in.
+3. "Say who you need" is done once the company has an open post or has ever published a roster, so closing posts later never brings it back.
+4. A contract's unfinished parts are named in this order: headcount, rates, then site, billing contact and dates.
+5. The team message names nobody, and never says which member is unconfirmed or whose role hides Payroll.
+6. The team notice on Pay staff and Submit shows only while a run can't be finished; if the check can't be read it shows nothing and blocks nothing.
+7. Submitting is still allowed while the team can't finish (as before): the run waits, and adding a person later finishes it.
+
+How to check on the preview: a company with one owner and one HR person shows the approver step open on Home and the notice on Pay staff; adding a
+Finance person ticks it. Own security and money check (21 Dec 2026): no new write, table, function or secret-key read; reads run under the viewer's own row-level
+security; names, person links and record ids only where People already opens, and never to Lira; no amount or account number added. Independent
+security and money reviews are still to run.
+
 ### 13.2 Pay run (medium)
 
 Opens at the step that needs this person; the seven steps sit under Check, Approve, Pay, Payslips; a tick means finished, not visited; the top

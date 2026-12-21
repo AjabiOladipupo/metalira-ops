@@ -6,8 +6,11 @@ import { activationFixLink } from "@/lib/activation";
 import { anomalyFixLinks, workerFixHref, type WorkerFix } from "@/lib/worker-fix-link";
 
 const name = (id: string) => (id === "w-1" ? "Ada Obi" : "Bola Musa");
-const link = (code: string, detail: Record<string, unknown> = {}, workerId: string | null = "w-1") =>
-  anomalyFixLinks({ code, workerId, detail }, name);
+const link = (
+  code: string,
+  detail: Record<string, unknown> = {},
+  workerId: string | null = "w-1",
+) => anomalyFixLinks({ code, workerId, detail }, name);
 
 describe("anomalyFixLinks", () => {
   it.each([
