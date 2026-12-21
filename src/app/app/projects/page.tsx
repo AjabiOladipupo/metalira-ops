@@ -77,7 +77,7 @@ async function Projects({
   return (
     <>
       <PageHeader
-        eyebrow="Business"
+        eyebrow="Clients and billing"
         title="Projects"
         description={
           projects.length === 0

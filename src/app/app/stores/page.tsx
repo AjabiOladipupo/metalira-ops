@@ -166,7 +166,7 @@ async function Stores({
   return (
     <>
       <PageHeader
-        eyebrow="Revenue"
+        eyebrow="Money overview"
         title="Stores"
         description={`${activeStores.length} ${activeStores.length === 1 ? "store" : "stores"}, ${formatNaira(totalValue)} in stock at average cost`}
       />

@@ -79,6 +79,16 @@ How to check: on a preview, as an owner, try to release a payroll run you prepar
 - URLs don't change; only the menu does. Announced to customers a week before (AP.4 announcements).
 - No migration.
 
+**What 11.2 built** (branch `slice/11-2-shorter-menu`; no migration; no access rule changed):
+- `src/lib/nav.ts`: `NAV` is seven sections (Home; Rota and attendance; People; Pay staff; Clients and billing; Money overview; Settings). `navForRole` filters exactly as before (packs, module, areas); Reports (`REPORTS_NAV_ITEM`) joins Money overview only where `canAccessHref` lets the viewer open it. `menuEntries` makes the menu: a section with two or more visible pages shows its own name and opens its first visible page; with one it links straight to that page under its own name; with none it is gone. `sectionTabs` and `activeMenuHref` drive the tabs and the lit entry. `pageAccess`, `EXTRA_PAGES` and every server check are untouched.
+- `SectionTabs` (`src/components/shell/section-tabs.tsx`, slot in the app layout): the section's pages the viewer may open, as tabs at the top of each tab's own page only (not detail pages, not Home, Pay staff or Settings); one row that scrolls sideways at 390px. The "Me" group for a linked manager works the same way (My time, My hours, My leave, My pay).
+- Renames, labels and page titles only (URLs unchanged): Ready to bill, Money in, Pay staff, Money overview, Rota and attendance; page eyebrows, back links, `AREA_LABELS` and the Lira refusal text follow.
+- Settings index (`src/lib/settings-sections.ts`): four headings (Your company, Money and billing, People rules, Your account and data) plus a closed "More settings" (Departments, Certificates, Rotation patterns, Probation, Leavers, Overhead). A card shows exactly when its page would open (same `canAccessHref`); an empty heading is gone.
+- Switched off disappears completely: the certificate digest (`src/server/people/certificate-digest.ts`) now skips a company with People off (TS caller; no migration needed). Home's copy already follows the modules (`homeCopy`).
+- Tests: `tests/unit/menu.test.ts` (menu, tabs and Settings per owner, admin, HR, Finance, ops manager, line manager, a custom role with areas hidden, modules off, linked manager), `tests/unit/nav.test.ts` and `tests/unit/certificates/digest-modules.test.ts`; e2e `shell`, `auth`, `modules`, `custom-role-areas`, `overhead` and others updated to the new names, nothing removed.
+- **Claude defaults (owner's delegation, 21 Dec 2026):** the tab row is not shown when one page is left (the menu names that page); Reports is a tab of Money overview for its own readers (owner, super admin, ops manager, Finance); Lira's link labels and daily-brief row names still say "Unbilled work" and "Collections" (they sit in recorded replays; change with the 11.9 Lira slice); report names as questions and the customer announcement a week before are left to the owner's release step.
+- Check it on the preview: sign in as an owner (7 items at 1440px and in the 390px drawer), open Clients and billing (five tabs, no page scroll at 390px), turn People off in Settings > Company (People, Rota and attendance's Timesheets and the Settings cards for people rules vanish), sign in as a line manager (4 items).
+
 #### 11.3 Empty screens and worker offline wording (R4, R9)
 - Every list page's empty screen gets one sentence (what goes here), one main button, and where it fits "Import a file" or "Ask Lira", plus a help link (from 11.4).
 - A test lists every page using the empty-screen component and fails if one has no action.
@@ -209,3 +219,6 @@ Recommended answer first; the owner chose it in every case.
 6. **Cancel my plan (11.16):** stop at the end of the paid period, no refunds for part periods (recommended; confirm with the accountant), or something else.
 7. **Photo of a paper rota (11.9):** leave out (recommended), or build it with a per-company cap, as it costs model calls.
 8. **Paid setup session** for larger customers (R19): not now (recommended), or offered on a plan.
+
+#### 11.2 security review (21 Dec 2026, no High or Medium)
+Compared old and new `navForRole` over 3,920 role, area, module and link combinations: no href lost, no access changed. L1 fixed: Reports shows only to a role that sees Clients or Invoices (no dead-end item). L2 accepted (pre-existing): the certificate digest slices 200 companies before the People-off skip; matters only past 200 companies with certificate activity. Lira's link labels and the daily brief still say "Unbilled work" and "Collections" until 11.9.

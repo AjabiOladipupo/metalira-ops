@@ -21,7 +21,7 @@ import { canOpenPages } from "../_shell/can-open";
 import { RouteGate } from "../_shell/slots";
 import { UnbilledBoard, type BoardClient } from "./_components/unbilled-board";
 
-export const metadata: Metadata = { title: "Unbilled work" };
+export const metadata: Metadata = { title: "Ready to bill" };
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const PLAIN = /^[^\p{Cc}<>]*$/u;

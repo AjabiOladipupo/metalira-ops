@@ -20,21 +20,32 @@ const labels = (role: Role) => navForRole(role).flatMap((g) => g.items.map((i) =
 
 describe("nav config", () => {
   it("lists the sidebar groups in the agreed order", () => {
+    // Slice 11.2: seven top items, the rest of each section as tabs.
     expect(NAV.map((g) => g.label)).toEqual([
       null,
-      "Workforce",
-      "Payroll",
-      "Business",
-      "Revenue",
+      "Rota and attendance",
+      "People",
+      "Pay staff",
+      "Clients and billing",
+      "Money overview",
       "Settings",
     ]);
-    expect(NAV.find((g) => g.label === "Workforce")?.items.map((i) => i.label)).toEqual([
+    expect(NAV.find((g) => g.label === "Rota and attendance")?.items.map((i) => i.label)).toEqual([
       "Roster",
       "Live attendance",
       "Timesheets",
+    ]);
+    expect(NAV.find((g) => g.label === "People")?.items.map((i) => i.label)).toEqual([
       "People",
       "My team",
       "Leave",
+    ]);
+    expect(NAV.find((g) => g.label === "Clients and billing")?.items.map((i) => i.label)).toEqual([
+      "Clients",
+      "Projects",
+      "Ready to bill",
+      "Invoices",
+      "Money in",
     ]);
   });
 
@@ -76,12 +87,14 @@ describe("nav config", () => {
 
 // The owner's role-to-nav decision, docs/PHASE_0.md "Roles and access".
 describe("nav by role", () => {
-  it("shows owner every item, and admin every item but Payroll run", () => {
+  it("shows owner every item, and admin every item but Pay staff", () => {
     const all = NAV_ITEMS.map((i) => i.label);
-    expect(labels("owner")).toEqual(all);
+    // Slice 11.2: Reports joins Money overview, before Settings, for those who may open it.
+    const withReports = [...all.slice(0, -1), "Reports", "Settings"];
+    expect(labels("owner")).toEqual(withReports);
     // Admins see no payroll (docs/PHASE_5.md decision 8 and "Roles and access", owner decision
-    // 23 Nov 2026; slice 5.2).
-    expect(labels("admin")).toEqual(all.filter((l) => l !== "Payroll run"));
+    // 23 Nov 2026; slice 5.2), and no Reports (owner, super admin, ops manager, Finance).
+    expect(labels("admin")).toEqual(all.filter((l) => l !== "Pay staff"));
     expect(all).toHaveLength(17);
   });
 
@@ -96,7 +109,7 @@ describe("nav by role", () => {
       // Slice U.5: any manager role may be named a line manager, so every one has My team.
       "My team",
       "Leave",
-      "Payroll run",
+      "Pay staff",
       "Settings",
     ]);
     expect(labels("finance")).toEqual([
@@ -106,18 +119,20 @@ describe("nav by role", () => {
       "Roster",
       "Timesheets",
       "My team",
-      "Payroll run",
+      "Pay staff",
       "Clients",
       // Slice 8.0: Finance reads projects.
       "Projects",
-      "Unbilled work",
+      "Ready to bill",
       "Invoices",
-      "Collections",
+      "Money in",
       "Revenue",
       // Slice 7.1: Finance logs costs.
       "Costs",
       // Slice 7.2: Finance reads the stores (and moves stock in one it keeps).
       "Stores",
+      // Slice 11.2: Reports for the accountant pack (Finance).
+      "Reports",
       "Settings",
     ]);
     expect(labels("ops_manager")).toEqual([
@@ -130,7 +145,7 @@ describe("nav by role", () => {
       "Leave",
       "Clients",
       "Projects",
-      "Unbilled work",
+      "Ready to bill",
       "Invoices",
       // Slice 7.5: margins, labour only as a site's total of 3 or more workers.
       "Revenue",
@@ -138,6 +153,8 @@ describe("nav by role", () => {
       "Costs",
       // Slice 7.2: the operations manager runs the stores (owner question 5, default).
       "Stores",
+      // Slice 11.2: Reports for the client service report (ops manager).
+      "Reports",
     ]);
     expect(labels("line_manager")).toEqual([
       "Home",
@@ -178,11 +195,17 @@ describe("nav by role", () => {
   });
 
   it("drops groups with no items for the role", () => {
-    expect(navForRole("line_manager").map((g) => g.label)).toEqual([null, "Workforce", "Revenue"]);
+    expect(navForRole("line_manager").map((g) => g.label)).toEqual([
+      null,
+      "Rota and attendance",
+      "People",
+      "Money overview",
+    ]);
     expect(navForRole("hr").map((g) => g.label)).toEqual([
       null,
-      "Workforce",
-      "Payroll",
+      "Rota and attendance",
+      "People",
+      "Pay staff",
       "Settings",
     ]);
   });
@@ -399,7 +422,7 @@ describe("module switches (slice 3.0)", () => {
   const ownerLabels = (modules: Modules) =>
     navForRole("owner", modules).flatMap((g) => g.items.map((i) => i.label));
 
-  it("maps each Workforce and Payroll page to its module", () => {
+  it("maps each Rota, People and Pay staff page to its module", () => {
     const modules = Object.fromEntries(NAV_ITEMS.map((i) => [i.label, i.module ?? null]));
     expect(modules).toMatchObject({
       Roster: "shifts",
@@ -408,7 +431,7 @@ describe("module switches (slice 3.0)", () => {
       "My team": "people",
       Leave: "people",
       Timesheets: "people",
-      "Payroll run": "payroll",
+      "Pay staff": "payroll",
       Home: null,
       Clients: null,
       Settings: null,
@@ -424,25 +447,25 @@ describe("module switches (slice 3.0)", () => {
     expect(labels).not.toContain("Roster");
     expect(labels).not.toContain("Live attendance");
     expect(labels).toContain("People");
-    expect(labels).toContain("Payroll run");
+    expect(labels).toContain("Pay staff");
   });
 
-  it("drops the Workforce and Payroll groups for a services business", () => {
+  it("drops the Rota, People and Pay staff sections for a services business", () => {
     expect(navForRole("owner", OFF).map((g) => g.label)).toEqual([
       null,
-      "Business",
-      "Revenue",
+      "Clients and billing",
+      "Money overview",
       "Settings",
     ]);
     // A line manager sees Home, and Stores (slice 7.2: a keeper's stores have no module).
-    expect(navForRole("line_manager", OFF).map((g) => g.label)).toEqual([null, "Revenue"]);
+    expect(navForRole("line_manager", OFF).map((g) => g.label)).toEqual([null, "Money overview"]);
   });
 
   it("keeps People pages and drops Payroll when only People is on", () => {
     expect(ownerLabels(PEOPLE_ONLY)).toEqual(
       expect.arrayContaining(["Timesheets", "People", "My team", "Leave"]),
     );
-    expect(ownerLabels(PEOPLE_ONLY)).not.toContain("Payroll run");
+    expect(ownerLabels(PEOPLE_ONLY)).not.toContain("Pay staff");
   });
 
   it("finds the module of a page and every page below it", () => {

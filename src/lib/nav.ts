@@ -28,6 +28,7 @@ export type NavIcon =
   | "costs"
   | "stores"
   | "settings"
+  | "reports"
   | "my_time";
 
 export type NavItem = {
@@ -53,9 +54,16 @@ export type NavItem = {
   area?: AppArea;
 };
 
+/**
+ * One top item of the menu (slice 11.2): a section whose pages show as tabs at the top of each
+ * of them. The menu shows the section's name and opens its first page the viewer may open; a
+ * section with one page left for the viewer shows that page's own name instead.
+ */
 export type NavGroup = {
   /** Null for the ungrouped Home item at the top. */
   label: string | null;
+  /** The section's icon in the menu, when it shows its own name. */
+  icon?: NavIcon;
   items: NavItem[];
 };
 
@@ -76,7 +84,9 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
-    label: "Workforce",
+    // Slice 11.2 (owner, 21 Dec 2026): "Workforce" became two plain sections.
+    label: "Rota and attendance",
+    icon: "roster",
     items: [
       {
         label: "Roster",
@@ -112,6 +122,12 @@ export const NAV: NavGroup[] = [
         description: "Hours worked, overtime and exceptions to approve.",
         empty: "No timesheets to approve.",
       },
+    ],
+  },
+  {
+    label: "People",
+    icon: "people",
+    items: [
       {
         label: "People",
         module: "people",
@@ -150,10 +166,11 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
-    label: "Payroll",
+    label: "Pay staff",
+    icon: "payroll",
     items: [
       {
-        label: "Payroll run",
+        label: "Pay staff",
         module: "payroll",
         href: "/app/payroll",
         // Slice 5.2: owner, hr and finance (admins see no payroll, PHASE_5 decision 8).
@@ -166,7 +183,8 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
-    label: "Business",
+    label: "Clients and billing",
+    icon: "clients",
     items: [
       {
         label: "Clients",
@@ -188,12 +206,12 @@ export const NAV: NavGroup[] = [
         empty: "No projects yet. Start one with a name and a client.",
       },
       {
-        label: "Unbilled work",
+        label: "Ready to bill",
         href: "/app/unbilled",
         roles: ["owner", "super_admin", "admin", "finance", "ops_manager"],
         icon: "unbilled",
         area: "unbilled",
-        description: "Approved work that is not on an invoice yet.",
+        description: "What work is done and approved, but not on an invoice yet?",
         empty: "No unbilled work.",
       },
       {
@@ -206,18 +224,20 @@ export const NAV: NavGroup[] = [
         empty: "No invoices yet.",
       },
       {
-        label: "Collections",
+        label: "Money in",
         href: "/app/collections",
         roles: ["owner", "super_admin", "admin", "finance"],
         icon: "collections",
         area: "collections",
-        description: "Invoices, payments received and what is overdue.",
+        description: "What do clients owe you, and what have they paid?",
         empty: "No invoices yet.",
       },
     ],
   },
   {
-    label: "Revenue",
+    // Slice 11.2: Reports joins this section for its own readers (REPORTS_NAV_ITEM, navForRole).
+    label: "Money overview",
+    icon: "revenue",
     items: [
       {
         label: "Revenue",
@@ -269,6 +289,25 @@ export const NAV: NavGroup[] = [
 ];
 
 export const NAV_ITEMS: NavItem[] = NAV.flatMap((group) => group.items);
+
+/**
+ * Slice 11.2: Reports in the menu, under Money overview. Not in NAV, so it never decides a page's
+ * roles, module or area: its page is an EXTRA_PAGES row, and the menu shows it exactly when that
+ * row lets the viewer open it (canAccessHref).
+ */
+export const REPORTS_NAV_ITEM: NavItem = {
+  label: "Reports",
+  href: "/app/reports",
+  icon: "reports",
+  roles: ["owner", "super_admin", "ops_manager", "finance"],
+  description: "What happened at a client's sites this month, and what does your accountant need?",
+  empty: "No reports to make yet.",
+};
+
+/** Pages outside NAV that the menu adds to a section, each shown only to those who may open it. */
+const SECTION_EXTRAS: Readonly<Record<string, readonly NavItem[]>> = {
+  "Money overview": [REPORTS_NAV_ITEM],
+};
 
 /**
  * Slice MC.1: "My time", for a manager login linked to their own employee record only (the
@@ -366,14 +405,79 @@ function moduleOn(item: NavItem, modules: Modules): boolean {
  */
 export function navForRole(who: Access | Role, modules: Modules = ALL_MODULES_ON): NavGroup[] {
   return NAV.map((group) => ({
-    label: group.label,
-    items: group.items.filter(
-      (item) =>
-        hasAnyPack(who, item.roles) &&
-        moduleOn(item, modules) &&
-        canSeeAreas(toAccess(who), item.area ? [item.area] : []),
-    ),
+    ...group,
+    items: [
+      ...group.items.filter(
+        (item) =>
+          hasAnyPack(who, item.roles) &&
+          moduleOn(item, modules) &&
+          canSeeAreas(toAccess(who), item.area ? [item.area] : []),
+      ),
+      // Slice 11.2: extra pages in a section only when the page itself would open (same rule).
+      ...(group.label ? (SECTION_EXTRAS[group.label] ?? []) : []).filter(
+        (item) =>
+          canAccessHref(who, item.href, modules) &&
+          // Reports makes a service report (Clients) or the accountant pack (Invoices): a role
+          // hiding both has nothing to make there, so no dead-end menu item (11.2 review L1).
+          (item.href !== REPORTS_NAV_ITEM.href ||
+            canSeeAreas(toAccess(who), ["clients"]) ||
+            canSeeAreas(toAccess(who), ["invoices"])),
+      ),
+    ],
   })).filter((group) => group.items.length > 0);
+}
+
+/** One top item of the menu: what it says, where it goes, and the pages it covers. */
+export type MenuEntry = {
+  label: string;
+  href: string;
+  icon: NavIcon;
+  /** The section's pages the viewer may open, in order; its tabs when there are two or more. */
+  items: NavItem[];
+};
+
+/**
+ * The menu's top items for groups already filtered for the viewer (navForRole, withMyTime):
+ * a section with two or more pages shows its own name and opens its first page; a section with
+ * one page left links straight to it under that page's name; a section with none is gone.
+ */
+export function menuEntries(groups: NavGroup[]): MenuEntry[] {
+  return groups.flatMap((group): MenuEntry[] => {
+    const [first] = group.items;
+    if (!first) return [];
+    if (group.items.length === 1 || group.label === null) {
+      return [{ label: first.label, href: first.href, icon: first.icon, items: group.items }];
+    }
+    return [
+      { label: group.label, href: first.href, icon: group.icon ?? first.icon, items: group.items },
+    ];
+  });
+}
+
+/**
+ * The href of the viewer's page that contains `pathname` (the longest match among the groups'
+ * pages), so the menu lights its section. Home covers what no other page does.
+ */
+export function activeMenuHref(groups: NavGroup[], pathname: string): string | undefined {
+  return groups
+    .flatMap((g) => g.items.map((i) => i.href))
+    .filter((href) => pathname === href || pathname.startsWith(`${href}/`))
+    .sort((a, b) => b.length - a.length)[0];
+}
+
+/**
+ * The tabs at the top of a section's page (slice 11.2): the section's pages the viewer may open,
+ * on the pages themselves only (not the pages below them), and only for sections of two or more.
+ */
+export function sectionTabs(
+  groups: NavGroup[],
+  pathname: string,
+): { label: string; items: NavItem[] } | null {
+  const group = groups.find(
+    (g) => g.items.length > 1 && g.items.some((item) => item.href === pathname),
+  );
+  if (!group) return null;
+  return { label: group.label ?? "Pages", items: group.items };
 }
 
 /**

@@ -311,7 +311,7 @@ async function RemittancesPage({
       noun={{ one: "remittance", many: "remittances" }}
     >
       <PageHeader
-        back={{ href: "/app/payroll", label: "Payroll run" }}
+        back={{ href: "/app/payroll", label: "Pay staff" }}
         eyebrow="Payroll"
         title="Statutory remittances"
         description={`${all.length} ${all.length === 1 ? "remittance" : "remittances"} · ${overdue} overdue${pastPenalty > 0 ? ` · ${pastPenalty} past the PAYE penalty date` : ""} · ${formatNaira(outstanding, { whole: true })} still to pay. You pay each authority from your own bank account; record each payment here with its receipt.`}
