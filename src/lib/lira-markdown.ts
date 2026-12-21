@@ -80,9 +80,12 @@ function isTableRule(line: string): boolean {
 
 const NO_LINKS: ReadonlySet<string> = new Set();
 
+/** A check that a link target is one of the app's own paths (Lira's: `/app/` only). */
+export type SafeHref = (href: string) => boolean;
+
 /** Only a path the server sent with this answer, exactly, with no query string. */
-function isAllowedLink(target: string, allowed: ReadonlySet<string>): boolean {
-  return allowed.has(target) && !target.includes("?") && isSafeLiraHref(target);
+function isAllowedLink(target: string, allowed: ReadonlySet<string>, isSafe: SafeHref): boolean {
+  return allowed.has(target) && !target.includes("?") && isSafe(target);
 }
 
 /** `**bold**`, `` `code` ``, `[label](target)` and `![alt](src)`, in one pass. */
@@ -92,6 +95,8 @@ const INLINE =
 export function parseInline(
   text: string,
   allowedLinks: ReadonlySet<string> = NO_LINKS,
+  /** Slice 11.4: the help pages also link the worker app's own `/m/` paths. */
+  isSafeHref: SafeHref = isSafeLiraHref,
 ): LiraInline[] {
   const out: LiraInline[] = [];
   const push = (node: LiraInline) => {
@@ -107,7 +112,7 @@ export function parseInline(
     if (label !== undefined) {
       // An image never loads anything: only its alt text is kept.
       if (bang) push({ type: "text", text: label });
-      else if (target && isAllowedLink(target, allowedLinks)) {
+      else if (target && isAllowedLink(target, allowedLinks, isSafeHref)) {
         push({ type: "link", href: target, text: label });
       } else push({ type: "text", text: label });
     } else if (bold1 ?? bold2) {
@@ -128,9 +133,10 @@ function cells(row: string): string[] {
 export function parseLiraMarkdown(
   source: string,
   allowedLinks: readonly string[] = [],
+  isSafeHref: SafeHref = isSafeLiraHref,
 ): LiraBlock[] {
   const allowed: ReadonlySet<string> = new Set(allowedLinks);
-  const inline = (t: string) => parseInline(t, allowed);
+  const inline = (t: string) => parseInline(t, allowed, isSafeHref);
   const text = source.slice(0, LIRA_MARKDOWN_MAX_CHARS).replace(/\r\n?/g, "\n");
   const lines = text.split("\n").map((l) => l.slice(0, MAX_LINE_CHARS));
   const blocks: LiraBlock[] = [];
