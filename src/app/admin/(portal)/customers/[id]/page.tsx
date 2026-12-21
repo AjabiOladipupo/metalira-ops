@@ -28,11 +28,13 @@ import { closureReasonLabel } from "@/lib/closure-reasons";
 import { formatDate, formatDateTime } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
 import { FEATURE_LABELS } from "@/lib/admin/features";
+import { loadCompanyActivation } from "@/server/admin/activation";
 import { loadCustomer, type AdminCustomer } from "@/server/admin/customers";
 import { ADMIN_PATHS } from "@/server/admin/paths";
 import { loadFeatureKills } from "@/server/admin/platform";
 import { requireAdmin } from "@/server/admin/session";
 
+import { CompanyActivation } from "../../_components/activation";
 import { FeatureSwitch } from "../../_components/platform-forms";
 import { ProblemsPanel } from "../../support/problems-panel";
 import {
@@ -257,6 +259,10 @@ function CustomerView({
           />
         </Card>
       </div>
+      <Suspense fallback={<div aria-hidden className="h-24 rounded-xl bg-surface" />}>
+        <CompanyActivationBlock organisationId={c.organisation_id} />
+      </Suspense>
+
       <section className="flex flex-col gap-3">
         <h2 className="m-0 type-h3">Subscription invoices</h2>
         {!c.amounts_shown ? (
@@ -562,6 +568,11 @@ async function CompanyFeatures({
       ))}
     </ul>
   );
+}
+
+async function CompanyActivationBlock({ organisationId }: { organisationId: string }) {
+  const input = await loadCompanyActivation(organisationId);
+  return input ? <CompanyActivation input={input} /> : null;
 }
 
 function closing(c: AdminCustomer): boolean {
