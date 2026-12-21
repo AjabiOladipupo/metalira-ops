@@ -2,7 +2,7 @@ import { Suspense } from "react";
 
 import { canSeeArea, hasAnyPack, roleLabel } from "@/lib/access";
 import { PlanCard } from "@/components/shell/app-sidebar";
-import { TodayBell } from "@/components/shell/today-bell";
+import { TodayBell, TodayBellFallback } from "@/components/shell/today-bell";
 import { NavLinks, NavSkeleton } from "@/components/shell/nav-links";
 import { OrgSwitcher } from "@/components/shell/org-switcher";
 import { OrgSwitcherSkeleton } from "@/components/shell/top-bar";
@@ -118,7 +118,13 @@ export function UserMenuSlot() {
  * (src/components/shell/today-bell.tsx). It never runs the Home reads itself.
  */
 export function BellSlot() {
-  return <TodayBell />;
+  // usePathname() inside TodayBell must sit in a Suspense boundary (cacheComponents); the
+  // fallback is the same plain bell link, so nothing jumps.
+  return (
+    <Suspense fallback={<TodayBellFallback />}>
+      <TodayBell />
+    </Suspense>
+  );
 }
 
 async function LiraSlotInner() {
