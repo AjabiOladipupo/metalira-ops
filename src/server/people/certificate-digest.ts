@@ -13,6 +13,7 @@ import {
   CertificateDigestEmail,
   certificateDigestSubject,
 } from "@/server/email/templates/certificate-digest";
+import { usersCoveredByDigest } from "@/server/home/daily-digest";
 import { recipientsSeeingArea } from "@/server/identity/area-members";
 import { createAdminSupabase } from "@/server/supabase/admin";
 
@@ -23,7 +24,9 @@ import { createAdminSupabase } from "@/server/supabase/admin";
  * (public.certificate_digest_counts, on the company's own date; the email also counts every
  * upload waiting for a check), one email to each manager who edits certificates (owner, super admin, admin, HR, ops
  * manager; up to 10, never a custom role hiding People), counts only, with a link to People >
- * Certificates. A company with People switched off gets none (slice 11.2).
+ * Certificates. A company with People switched off gets none (slice 11.2). A manager who has the
+ * morning email on (slice 11.14) and gets its certificates row gets no separate digest: that
+ * email carries the same totals each morning, so this one goes only to managers without it.
  *
  * Inside the shared caps: one public.claim_manager_email per company and day (kind
  * `certificate_digest`, a reference made from the company and its date), so a second run the same
@@ -62,9 +65,12 @@ async function managerAddresses(admin: Admin, organisationId: string): Promise<s
   const users = await recipientsSeeingArea(admin, organisationId, "people", [
     ...new Set((data ?? []).map((m) => m.user_id)),
   ]);
+  // Slice 11.14: managers the morning email goes to, with this news in it, don't get this one.
+  const covered = await usersCoveredByDigest(organisationId, users, "certificate_digest", admin);
   const addresses: string[] = [];
   for (const userId of users) {
     if (addresses.length >= MAX_RECIPIENTS) break;
+    if (covered.has(userId)) continue;
     const { data: user } = await admin.auth.admin.getUserById(userId);
     const to = user.user?.email;
     if (to && user.user?.email_confirmed_at && z.email().safeParse(to).success) {

@@ -8,11 +8,13 @@ import { canUnlinkGoogle, googleIdentitiesOf } from "@/lib/auth/google";
 import { NO_ACCESS_PATH, SIGN_IN_PATH } from "@/lib/auth/routes";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { GOOGLE_TEST_COOKIE, googleEnabled, hasTrustedPassword } from "@/server/identity/google";
+import { loadDailyEmail } from "@/server/home/email-preference";
 import { getPageSession } from "@/server/identity/session";
 
 import { RouteGate } from "../../_shell/slots";
 import {
   ChangePasswordForm,
+  DailyEmailForm,
   ReenableGoogleForm,
   SetPasswordButton,
   UnlinkGoogleButton,
@@ -50,8 +52,9 @@ function Way({
 
 /**
  * Settings > Your account (slice GS.1): the ways the signed-in manager signs in. Password (set or
- * change), Google (link or unlink; unlinking refused while no password stays) and email links.
- * Their own login only, for any manager role; nothing about the company.
+ * change), Google (link or unlink; unlinking refused while no password stays) and email links,
+ * plus their own morning-email switch (slice 11.14). Their own login only, for any manager role;
+ * nothing about the company.
  */
 async function Account({ googleResult }: { googleResult: string | null }) {
   const session = await getPageSession();
@@ -65,6 +68,7 @@ async function Account({ googleResult }: { googleResult: string | null }) {
   const googles = googleIdentitiesOf(user.identities);
   const enabled = googleEnabled((await cookies()).get(GOOGLE_TEST_COOKIE)?.value);
   const email = user.email ?? session.user.email;
+  const dailyEmail = await loadDailyEmail(supabase, session.active.organisationId);
   // Re-review M-R1: Google blocked for this login (a cancel by link, support's sign-out
   // everywhere, a password reset) until it is turned back on with the password.
   const { data: blockRows } = await supabase.rpc("my_google_sign_in_block");
@@ -121,6 +125,17 @@ async function Account({ googleResult }: { googleResult: string | null }) {
           title="Email link"
           status={`Always on. On the sign-in page, choose Email link and we email ${email} a link that signs you in once.`}
         />
+        <Way
+          id="morning-email"
+          title="Morning email"
+          status={
+            dailyEmail
+              ? "On. Each morning we email you one list of what needs you, the same as Home, and nothing when nothing is waiting. It replaces the separate emails about leave, overdue tasks, certificates, low stock and probations. Approvals, security and incident emails still come when they happen."
+              : "Off. No morning email. You get the separate emails about leave, overdue tasks, certificates, low stock and probations as before."
+          }
+        >
+          <DailyEmailForm on={dailyEmail} />
+        </Way>
       </div>
     </div>
   );

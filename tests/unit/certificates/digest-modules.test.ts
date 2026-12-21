@@ -81,6 +81,10 @@ vi.mock("@/server/email/send", () => ({
   },
 }));
 
+// Slice 11.14: which managers the morning email spares is its own concern (tests/unit/home); this
+// test is about the People switch, so nobody is spared.
+vi.mock("@/server/home/daily-digest", () => ({ usersCoveredByDigest: async () => new Set() }));
+
 vi.mock("@/server/email/config", () => ({ emailAppUrl: () => "https://ops.example.com" }));
 
 import { runCertificateDigest } from "@/server/people/certificate-digest";

@@ -1,0 +1,281 @@
+/**
+ * Slice 11.14: the five separate manager emails the morning email replaces (certificate digest,
+ * low stock, probation reminder, overdue task reminder, leave request to the line manager) skip
+ * a manager who has the morning email on and gets its row, and still go to everyone else. HR's
+ * leave step 2 and the leave-cover email are not replaced.
+ */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { fakeAdmin, type Row } from "./fake-admin";
+
+const state = vi.hoisted(() => ({ admin: null as unknown, sent: [] as { to: string }[] }));
+
+vi.mock("@/server/supabase/admin", () => ({ createAdminSupabase: () => state.admin }));
+vi.mock("@/server/email/send", () => ({
+  sendEmail: vi.fn(async (input: { to: string }) => {
+    state.sent.push(input);
+    return { status: "sent", id: "x" };
+  }),
+}));
+vi.mock("@/server/workforce/notify", () => ({ notifyWorker: vi.fn(async () => undefined) }));
+
+import { runCertificateDigest } from "@/server/people/certificate-digest";
+import { runLowStockDigest } from "@/server/materials/low-stock-digest";
+import { notifyLeaveDeciders } from "@/server/people/leave-notices";
+import { runProbationReminders } from "@/server/people/probation-reminders";
+import { runTaskReminders } from "@/server/projects/task-reminders";
+
+const ORG_ID = "00000000-0000-4000-8000-000000000001";
+const REQ_ID = "00000000-0000-4000-8000-0000000000aa";
+
+const ORG: Row = {
+  id: ORG_ID,
+  name: "Acme Ltd",
+  timezone: "Africa/Lagos",
+  pay_cycle_start_day: 20,
+  shifts_enabled: true,
+  people_enabled: true,
+  payroll_enabled: true,
+  projects_enabled: true,
+  revenue_enabled: true,
+  costs_enabled: true,
+  stores_enabled: true,
+  app_mode: "full",
+};
+
+const mem = (user_id: string, role: string, extra: Row = {}): Row => ({
+  id: `mem-${user_id}`,
+  user_id,
+  organisation_id: ORG_ID,
+  role,
+  packs: [role],
+  custom_role_id: null,
+  worker_id: null,
+  payroll_approver_confirmed_at: null,
+  ...extra,
+});
+
+const OFF = (user_id: string): Row => ({
+  id: `p-${user_id}`,
+  user_id,
+  organisation_id: ORG_ID,
+  daily_email: false,
+  set_at: "2026-12-01",
+});
+
+const USERS = {
+  u1: { email: "owner@example.test" },
+  u2: { email: "lm@example.test" },
+  u3: { email: "hr@example.test" },
+  u4: { email: "ops@example.test" },
+};
+
+function setup(
+  members: Row[],
+  prefs: Row[],
+  rpc: Parameters<typeof fakeAdmin>[0]["rpc"],
+  extraTables: Record<string, Row[]> = {},
+) {
+  const claims: Record<string, unknown>[] = [];
+  const admin = fakeAdmin({
+    tables: {
+      organisations: [ORG],
+      memberships: members,
+      custom_roles: [],
+      manager_email_preferences: prefs,
+      ...extraTables,
+    },
+    rpc: {
+      ...rpc,
+      claim_manager_email: (args) => {
+        claims.push(args);
+        return { data: true };
+      },
+    },
+    users: USERS,
+  });
+  state.admin = admin.client;
+  return { claims, admin };
+}
+
+beforeEach(() => {
+  state.sent = [];
+});
+
+describe("certificate digest", () => {
+  const row = {
+    organisation_id: ORG_ID,
+    today: "2026-12-22",
+    entering: 1,
+    expired_today: 0,
+    expiring: 3,
+    expired: 0,
+    waiting: 0,
+    waiting_new: 0,
+  };
+  const rpc = { certificate_digest_counts: () => ({ data: [row] }) };
+
+  it("skips a manager the morning email covers and still emails the rest", async () => {
+    // u1 (owner) has the morning email on; u3 (HR) switched it off.
+    setup([mem("u1", "owner"), mem("u3", "hr")], [OFF("u3")], rpc);
+    const result = await runCertificateDigest();
+    expect(state.sent.map((m) => m.to)).toEqual(["hr@example.test"]);
+    expect(result.emailed).toBe(1);
+  });
+
+  it("emails everyone, as before, when every manager has switched the morning email off", async () => {
+    setup([mem("u1", "owner"), mem("u3", "hr")], [OFF("u1"), OFF("u3")], rpc);
+    await runCertificateDigest();
+    expect(state.sent.map((m) => m.to).sort()).toEqual(["hr@example.test", "owner@example.test"]);
+  });
+
+  it("sends nothing, and claims nothing, when the morning email covers everyone", async () => {
+    const s = setup([mem("u1", "owner"), mem("u3", "hr")], [], rpc);
+    const result = await runCertificateDigest();
+    expect(state.sent).toHaveLength(0);
+    expect(s.claims).toHaveLength(0);
+    expect(result.skipped).toBe(1);
+  });
+});
+
+describe("low-stock digest", () => {
+  const rpc = {
+    low_stock_digest_rows: () => ({
+      data: [
+        {
+          organisation_id: ORG_ID,
+          today: "2026-12-22",
+          store_id: "s1",
+          store_name: "Main",
+          keeper_user_id: null,
+          item_name: "Gloves",
+        },
+      ],
+    }),
+  };
+
+  it("skips an operations manager the morning email covers", async () => {
+    setup([mem("u4", "ops_manager"), mem("u1", "owner")], [], rpc);
+    // The owner isn't an operations manager, so only u4 was ever a recipient.
+    await runLowStockDigest();
+    expect(state.sent).toHaveLength(0);
+  });
+
+  it("emails an operations manager who switched it off", async () => {
+    setup([mem("u4", "ops_manager")], [OFF("u4")], rpc);
+    await runLowStockDigest();
+    expect(state.sent.map((m) => m.to)).toEqual(["ops@example.test"]);
+  });
+});
+
+describe("probation reminder", () => {
+  const rpc = {
+    probation_reminders_due: () => ({
+      data: [
+        {
+          organisation_id: ORG_ID,
+          probation_id: "pb1",
+          worker_id: "w1",
+          first_name: "Ada",
+          last_name: "Obi",
+          staff_id: "S-1",
+          starts_on: "2026-09-22",
+          ends_on: "2026-12-30",
+        },
+      ],
+    }),
+  };
+
+  it("records the reminder but sends nothing when HR gets the morning email", async () => {
+    const s = setup([mem("u3", "hr"), mem("u1", "owner")], [], rpc);
+    const result = await runProbationReminders();
+    expect(state.sent).toHaveLength(0);
+    // One place claimed so the list of due reminders moves on.
+    expect(s.claims).toHaveLength(1);
+    expect(s.claims[0]).toMatchObject({ p_kind: "probation_due", p_recipients: 1 });
+    expect(result.emailed).toBe(0);
+  });
+
+  it("emails HR as before when they switched it off", async () => {
+    setup([mem("u3", "hr")], [OFF("u3")], rpc);
+    await runProbationReminders();
+    expect(state.sent.map((m) => m.to)).toEqual(["hr@example.test"]);
+  });
+});
+
+describe("overdue task reminder", () => {
+  const task = (assignee: string) => ({
+    reminder_id: `r-${assignee}`,
+    organisation_id: ORG_ID,
+    task_id: `t-${assignee}`,
+    title: "Order stock",
+    project_name: "Fit-out",
+    due_date: "2026-12-10",
+    assignee_membership_id: `mem-${assignee}`,
+    assignee_user_id: assignee,
+    assignee_worker_id: null,
+  });
+
+  it("skips a manager the morning email covers and emails one who switched it off", async () => {
+    setup([mem("u1", "owner"), mem("u3", "hr")], [OFF("u3")], {
+      claim_project_task_reminders: () => ({ data: [task("u1"), task("u3")] }),
+    });
+    const result = await runTaskReminders();
+    expect(state.sent.map((m) => m.to)).toEqual(["hr@example.test"]);
+    expect(result.managersEmailed).toBe(1);
+  });
+});
+
+describe("leave request emails", () => {
+  const request = (status: string): Row => ({
+    id: REQ_ID,
+    organisation_id: ORG_ID,
+    worker_id: "w1",
+    start_date: "2026-12-28",
+    end_date: "2026-12-30",
+    days: 3,
+    status,
+    leave_types: { name: "Annual", counting: "working_days" },
+    workers: {
+      first_name: "Ada",
+      last_name: "Obi",
+      line_manager_membership_id: "mem-u2",
+      line_manager_worker_id: null,
+    },
+    organisations: { name: "Acme Ltd" },
+  });
+
+  it("skips the line manager the morning email covers (step 1) and claims nothing", async () => {
+    const s = setup(
+      [mem("u2", "line_manager"), mem("u3", "hr")],
+      [],
+      {},
+      { leave_requests: [request("pending_line_manager")] },
+    );
+    expect(await notifyLeaveDeciders(ORG_ID, REQ_ID, "line_manager")).toBe(0);
+    expect(state.sent).toHaveLength(0);
+    expect(s.claims).toHaveLength(0);
+  });
+
+  it("emails the line manager as before when they switched the morning email off", async () => {
+    setup(
+      [mem("u2", "line_manager"), mem("u3", "hr")],
+      [OFF("u2")],
+      {},
+      { leave_requests: [request("pending_line_manager")] },
+    );
+    expect(await notifyLeaveDeciders(ORG_ID, REQ_ID, "line_manager")).toBe(1);
+    expect(state.sent.map((m) => m.to)).toEqual(["lm@example.test"]);
+  });
+
+  it("keeps HR's step 2 email immediate even with the morning email on", async () => {
+    setup(
+      [mem("u2", "line_manager"), mem("u3", "hr")],
+      [],
+      {},
+      { leave_requests: [request("pending_hr")] },
+    );
+    expect(await notifyLeaveDeciders(ORG_ID, REQ_ID, "hr")).toBe(1);
+    expect(state.sent.map((m) => m.to)).toEqual(["hr@example.test"]);
+  });
+});

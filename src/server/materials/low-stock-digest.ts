@@ -9,6 +9,7 @@ import { emailAppUrl } from "@/server/email/config";
 import { sendEmail } from "@/server/email/send";
 import { emailDisplayName } from "@/server/email/team";
 import { LowStockEmail, lowStockSubject } from "@/server/email/templates/low-stock";
+import { usersCoveredByDigest } from "@/server/home/daily-digest";
 import { recipientsSeeingArea } from "@/server/identity/area-members";
 import { createAdminSupabase } from "@/server/supabase/admin";
 
@@ -17,7 +18,9 @@ import { createAdminSupabase } from "@/server/supabase/admin";
  * after the certificate digest. For each company with an active item at or below its reorder
  * level in an active store (public.low_stock_digest_rows, on the company's own date), one email to
  * each operations manager (every store) and each store's keeper (their stores), up to 10 people,
- * never someone whose custom role hides Stores. Counts and item names only.
+ * never someone whose custom role hides Stores. Counts and item names only. A manager who has the
+ * morning email on (slice 11.14) and gets its low-stock row isn't emailed here: that email counts
+ * the same items each morning (not in Simple mode, where Stores is hidden: the old email stays).
  *
  * Inside the shared caps: one public.claim_manager_email per company and day (kind
  * `low_stock_digest`), so a second run the same day sends nothing. Logs counts and error names
@@ -82,6 +85,7 @@ async function recipients(
     ...managers,
     ...keepers.keys(),
   ]);
+  const covered = await usersCoveredByDigest(organisationId, visible, "low_stock_digest", admin);
   const out: { userId: string; to: string; storeIds: Set<string> | null; keeper: boolean }[] = [];
   let managersAdded = 0;
   // Keepers first, uncapped; then operations managers up to the cap.
@@ -89,6 +93,7 @@ async function recipients(
     (a, b) => Number(managers.has(a)) - Number(managers.has(b)) || a.localeCompare(b),
   );
   for (const userId of ordered) {
+    if (covered.has(userId)) continue;
     const isManager = managers.has(userId);
     if (isManager && managersAdded >= MAX_RECIPIENTS) continue;
     const { data: user } = await admin.auth.admin.getUserById(userId);

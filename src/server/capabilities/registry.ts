@@ -67,6 +67,7 @@ import {
 } from "./hr-card-previews";
 import { liraAddWorkerSpec } from "@/server/people/lira-add-worker";
 import { dismissSetupChecklistSpec, saveSetupAnswersSpec } from "@/server/setup/answers";
+import { setDailyEmailSpec } from "@/server/home/email-preference";
 import {
   LABOUR_COST_READERS,
   labourCostForRead,
@@ -1659,6 +1660,18 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("setup/actions", "dismissSetupChecklist"),
     agent: false,
     agentNote: "Hiding one's own checklist is the person's own click (slice 11.5).",
+  },
+  {
+    name: "account.set_daily_email",
+    description: "Switches the signed-in manager's own morning email on or off.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(setDailyEmailSpec),
+    changes: "one",
+    action: at("home/email-preference-actions", "setDailyEmailAction"),
+    agent: false,
+    agentNote:
+      "An email setting is the person's own click on Settings > Your account (slice 11.14).",
   },
   {
     name: "company.upload_logo",

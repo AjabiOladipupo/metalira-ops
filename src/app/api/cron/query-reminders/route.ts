@@ -3,6 +3,7 @@ import { runCertificateDigest } from "@/server/people/certificate-digest";
 import { runProbationReminders } from "@/server/people/probation-reminders";
 import { runQueryReminders } from "@/server/people/query-reminders";
 import { runLowStockDigest } from "@/server/materials/low-stock-digest";
+import { runDailyDigest } from "@/server/home/daily-digest";
 import { runTaskReminders } from "@/server/projects/task-reminders";
 import { cronRoute } from "@/server/ops/cron-runs";
 
@@ -60,7 +61,13 @@ async function handle(request: Request): Promise<Response> {
     );
     return null;
   });
-  return Response.json({ ...result, certificates, probation, lowStock, tasks });
+  // Slice 11.14: the manager's morning email, "Today at <company>", after the emails it replaces
+  // for managers who have it (they skip those); a failure never fails the rest.
+  const dailyDigest = await runDailyDigest({ startedAt }).catch((error: unknown) => {
+    console.error("home.daily_digest_run_failed:", error instanceof Error ? error.name : "unknown");
+    return null;
+  });
+  return Response.json({ ...result, certificates, probation, lowStock, tasks, dailyDigest });
 }
 
 /** Slice AP.4: the run is recorded for the admin portal's system health page. */
