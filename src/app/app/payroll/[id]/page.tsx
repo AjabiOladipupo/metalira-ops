@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { CorrectionExplainer } from "@/components/correction-explainer";
 import { Illustration } from "@/components/illustration";
 import { PageHeader } from "@/components/page-header";
 import { Status } from "@/components/status";
@@ -21,6 +22,12 @@ import {
   type AnomalyFilters,
 } from "@/lib/payroll/anomaly-filters";
 import { TAX_ADVISER_LINE } from "@/lib/payroll/rule-set";
+import {
+  approveReversalExplainer,
+  correctPayslipExplainer,
+  returnRunExplainer,
+  reverseRunExplainer,
+} from "@/lib/corrections/payroll";
 import { negatedTotals } from "@/lib/payroll/reversal";
 import {
   OFF_CYCLE_REASONS,
@@ -39,7 +46,7 @@ import { loadPayslipTrace, loadRunDetail, type RunDetail } from "@/server/payrol
 import { canMakeBankFile } from "@/server/payroll/payouts";
 import { payrollConfirmationPending } from "@/server/payroll/approver-confirmation";
 import { PAYROLL_CONFIRMATION_NOTE } from "@/lib/pay-access";
-import { canDecidePayroll, canPreparePayroll } from "@/server/payroll/runs";
+import { canDecidePayroll, canPreparePayroll, visibleTouchers } from "@/server/payroll/runs";
 import { peoplePageContext } from "@/server/people/page-context";
 
 import { RouteGate } from "../../_shell/slots";
@@ -201,9 +208,8 @@ function PeriodStep({ d, canPrepare, canDecide }: StepProps) {
       {run.status === "review" && canDecide && run.kind !== "reversal" ? (
         <div className="flex flex-col gap-2 rounded-xl border border-line p-5">
           <h3 className="m-0 type-h3">Return to HR</h3>
-          <p className="m-0 text-sm text-fg-muted">
-            Sends the run back as a draft with your reason. To approve it, open the Submit step.
-          </p>
+          <CorrectionExplainer {...returnExplainerFor(d)} />
+          <p className="m-0 text-sm text-fg-muted">To approve it instead, open the Submit step.</p>
           <ReturnRunForm runId={run.id} />
         </div>
       ) : null}
@@ -479,10 +485,18 @@ function EarningsStep({
       {draft && canPrepare && d.correctable.length > 0 ? (
         <div className="flex flex-col gap-3 rounded-xl border border-line p-5">
           <h3 className="m-0 type-h3">Correct a released payslip</h3>
-          <p className="m-0 text-sm text-fg-muted">
-            A released payslip never changes: the money has gone. Add the difference here, naming
-            the payslip it corrects.
-          </p>
+          <CorrectionExplainer
+            {...correctPayslipExplainer({
+              count: d.correctable.length,
+              newest: d.correctable[0]
+                ? {
+                    workerName: d.correctable[0].workerName,
+                    month: runMonth(d.correctable[0].periodEnd),
+                    netKobo: d.correctable[0].netKobo,
+                  }
+                : null,
+            })}
+          />
           <AddCorrectionForm
             runId={d.run.id}
             payslips={d.correctable.map((p) => ({
@@ -804,9 +818,11 @@ function GrossToNetStep({ d, explain }: StepProps & { explain: string | undefine
   );
 }
 
-function SubmitStep({ d, canPrepare, canDecide }: StepProps) {
+function SubmitStep({ d, canPrepare, canDecide, viewerTouchedReversal }: StepProps) {
   const { run } = d;
-  if (run.kind === "reversal") return <ReversalStep d={d} canDecide={canDecide} />;
+  if (run.kind === "reversal") {
+    return <ReversalStep d={d} canDecide={canDecide} viewerTouched={viewerTouchedReversal} />;
+  }
   const t = run.totals;
   const byState = new Map<string | null, Kobo>();
   const pfas = new Set<string>();
@@ -902,12 +918,17 @@ function ReversePanel({ d }: { d: RunDetail }) {
       <h3 id="reverse" className="m-0 type-h3">
         Reverse this run
       </h3>
+      <CorrectionExplainer
+        {...reverseRunExplainer({
+          month: runMonth(run.periodEnd),
+          period: formatLeaveRange(run.periodStart, run.periodEnd),
+          netKobo: run.totals.netKobo,
+          workerCount: run.totals.workerCount,
+          fileDownloaded: d.activeFileDownloaded,
+        })}
+      />
       <p className="m-0 text-sm text-fg-muted">
-        Before release only: the bank file hasn&apos;t paid anyone yet. A reversal copies every
-        payslip as a negative and waits for a second person in Finance. Once approved the run is
-        Reversed, its bank file and statutory remittances are voided, its adjustments are carried
-        into the period&apos;s next run, and {formatLeaveRange(run.periodStart, run.periodEnd)}{" "}
-        opens again so its days can be paid in a new run.
+        Before release only. A released run is corrected in a later run.
       </p>
       <ReverseRunForm runId={run.id} downloaded={d.activeFileDownloaded} />
     </section>
@@ -915,7 +936,15 @@ function ReversePanel({ d }: { d: RunDetail }) {
 }
 
 /** A reversal run's Submit step: its negative totals, why, and approve or decline. */
-function ReversalStep({ d, canDecide }: { d: RunDetail; canDecide: boolean }) {
+function ReversalStep({
+  d,
+  canDecide,
+  viewerTouched,
+}: {
+  d: RunDetail;
+  canDecide: boolean;
+  viewerTouched: boolean;
+}) {
   const { run, original } = d;
   const t = negatedTotals(run.totals);
   const asked = d.decisions.find((x) => x.decision === "submitted");
@@ -968,13 +997,18 @@ function ReversalStep({ d, canDecide }: { d: RunDetail; canDecide: boolean }) {
           <h3 id="approve-reversal" className="m-0 type-h3">
             Approve or decline
           </h3>
-          <p className="m-0 text-sm text-fg-muted">
-            Approving reverses {month} in one step: its bank file and statutory remittances are
-            voided, its timesheet days and leave become payable again, its adjustments (one-offs,
-            instalments and corrections) are carried into the period&apos;s next run, and the period
-            reopens for a new run. A remittance already paid stays on record for a refund or an
-            offset.
-          </p>
+          <CorrectionExplainer
+            {...approveReversalExplainer({
+              month,
+              requester,
+              reason: asked?.reason ?? null,
+              netKobo: run.totals.netKobo,
+              workerCount: run.totals.workerCount,
+              fileDownloaded: d.activeFileDownloaded,
+              ownPay: d.ownPay,
+              viewerTouched,
+            })}
+          />
           <ApproveReversalForm
             runId={run.id}
             downloaded={d.activeFileDownloaded}
@@ -1077,6 +1111,18 @@ function ReversalBanner({ d }: { d: RunDetail }) {
   return null;
 }
 
+/** Slice 11.13: the three lines above "Return to HR", from the run's own totals. */
+function returnExplainerFor(d: RunDetail) {
+  const { run } = d;
+  return returnRunExplainer({
+    month: runMonth(run.periodEnd),
+    netKobo: run.totals.netKobo,
+    workerCount: run.totals.workerCount,
+    preparer: d.names.get(run.preparedBy) ?? "the preparer",
+    submittedOn: run.submittedAt ? formatDateTime(run.submittedAt) : null,
+  });
+}
+
 /** What the approver checks: every acknowledged anomaly, then Approve or Return. */
 function ApprovalPanel({ d }: { d: RunDetail }) {
   const acked = d.anomalies.filter((a) => a.acknowledgedAt !== null);
@@ -1122,7 +1168,8 @@ function ApprovalPanel({ d }: { d: RunDetail }) {
       <ApproveRunForm runId={d.run.id} ownPay={d.ownPay} />
       <details className="rounded-lg border border-line px-3 py-2.5">
         <summary className="cursor-pointer text-sm font-medium">Return to HR instead</summary>
-        <div className="pt-3">
+        <div className="flex flex-col gap-3 pt-3">
+          <CorrectionExplainer {...returnExplainerFor(d)} />
           <ReturnRunForm runId={d.run.id} />
         </div>
       </details>
@@ -1277,6 +1324,11 @@ interface StepProps {
   d: RunDetail;
   canPrepare: boolean;
   canDecide: boolean;
+  /**
+   * Slice 11.13 (money review M2): the viewer asked for or touched this waiting reversal, so the
+   * database refuses their approval (MLRV4). Read with the same check the approve preview uses.
+   */
+  viewerTouchedReversal: boolean;
 }
 
 async function RunPage({
@@ -1302,6 +1354,14 @@ async function RunPage({
     // A reversal run is made whole by the database: nobody prepares, adjusts or submits it.
     canPrepare: canPreparePayroll(ctx.access) && !reversal,
     canDecide: canDecidePayroll(ctx.access) && !confirmationPending,
+    viewerTouchedReversal:
+      reversal && d.run.status === "review" && canDecidePayroll(ctx.access) && !confirmationPending
+        ? await visibleTouchers(ctx.supabase, ctx.organisationId, d.run).then(
+            (touchers) => touchers.has(ctx.userId),
+            // Only the explainer depends on it: the database still decides.
+            () => false,
+          )
+        : false,
   };
   const index = RUN_STEPS.findIndex((s) => s.id === step);
   const prev = RUN_STEPS[index - 1];
