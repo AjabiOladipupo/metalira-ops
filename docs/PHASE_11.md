@@ -1,0 +1,156 @@
+# Phase 11: Simple by default
+
+Plan, 21 Dec 2026, for the owner's approval. Nothing here is built yet.
+
+**Why:** the owner's concern (21 Dec 2026) that the app feels bulky, and new customers will get stuck and need him to walk them through it. The research report
+"Simple UX in workforce apps" (21 Dec 2026) studied Connecteam, Deputy, Homebase, Gusto and Jobber. Their common finding:
+they feel simple because they **show less at once**, not because they do less. The report ends with 21 recommendations.
+This plan turns all 21 into 16 slices in three waves.
+
+**Not changing:** no rule in CLAUDE.md is changed by this phase. Two-person approvals, holds, money rules and Lira's safety rules stay exactly as they are.
+Simple mode hides screens; it never removes a check. Every URL that exists today keeps working.
+
+## Where the app stands today (checked in the code, 21 Dec 2026)
+
+| Area | Today |
+|---|---|
+| Home | Up to 3 tiles (overdue invoices, my tasks, clock in crew), then a fixed sentence. No to-do list. |
+| Menu | An owner sees 16 items in 6 groups (20 with "Me"). Settings has 18 cards over 28 pages. Reports isn't in the menu at all. |
+| Sign-up | Name, company, email, then a 6-step wizard: plan, business details (12 fields), invoices and payments, clients, employees, ready. |
+| After setup | No checklist. "What's ready for payroll" and "what blocks an invoice" are worked out, but only Lira shows them. |
+| Refusals | About 638 database refusal codes. 24 files translate some of them; the rest show "The change was not saved." |
+| Empty screens | 46 pages use the empty-screen component; few have a button or a next step. |
+| Help | No help pages for managers. Workers' Help is Lira. |
+| Bell | The bell in the top bar does nothing. |
+| Emails | About 40 kinds of manager email, sent one per event. No daily summary. |
+| Payroll page | Says "Pay cycle 20th to 19th, paid on the 25th" for every company, whatever they set. |
+| Activation | Nothing measures how long a new company takes to its first roster, clock-in or invoice. |
+| Subscription | No "cancel my plan"; only "Close the account" under Data and export. |
+
+## The slices
+
+Recommendation numbers (R1 to R21) are the report's. Every recommendation is covered at least once.
+
+### Wave 1: what every customer sees (no or small migrations)
+
+#### 11.0 Plain refusals (R5)
+- One map, `src/lib/refusals.ts`: every ML code gives three plain parts: **why**, **who can do it**, **what to do next**. Example: "A second person must approve this payroll. Ask an owner or someone in Finance."
+- `mutate()` and the server actions use it instead of "The change was not saved." The 24 area maps fold into it.
+- A test reads every `MLxxx` code raised in `supabase/migrations` and fails if one has no entry, so new refusals can't ship without plain words.
+- No migration. Security review (wording must never reveal data the person can't see).
+
+#### 11.1 "Needs you today" Home (R1)
+- Home becomes a list of what needs this person now, each with a count and one button: timesheet days waiting, leave to decide, bank-detail and payroll approvals waiting for them, people invited but not joined, work ready to bill, overdue invoices, payroll due (with "N people not ready" from the existing payroll readiness check), certificates waiting a check, overdue tasks.
+- Only rows the person's role, modules and areas allow; nothing at zero. When nothing is waiting: "All clear. Nothing needs you today."
+- The bell shows the same count and opens the same list (it does nothing today). Lira's daily brief reads the same source.
+- Fixes the hard-coded pay cycle text on the Payroll page and in the menu.
+- No migration (reads under the person's own RLS). Screens at 390px and 1440px; e2e per role.
+
+#### 11.2 A shorter menu with plain names (R2, R7)
+- Aim: 5 to 8 top items per role. Proposed for an owner with everything on:
+  Home, Rota and attendance (Roster, Live attendance, Timesheets as tabs), People (with Leave and My team as tabs), Pay staff, Clients and billing (Clients, Ready to bill, Invoices, Money in as tabs), Money overview (Revenue, Costs, Stores, Reports as tabs), Settings.
+- Plain names, proposed (owner to choose, see decisions): "Unbilled work" to "Ready to bill"; "Collections" to "Money in"; "Payroll run" to "Pay staff"; "Revenue" to "Money overview"; report names as questions ("What you'll pay staff this month", "Money clients owe you").
+- Settings: the 18 cards grouped under 4 headings (Your company, Money and billing, People rules, Your account and data), with the rarely used ones under "More settings".
+- Anything switched off disappears completely: menu, Home, Settings, emails (the certificate digest doesn't check today) and Lira.
+- URLs don't change; only the menu does. Announced to customers a week before (AP.4 announcements).
+- No migration.
+
+#### 11.3 Empty screens and worker offline wording (R4, R9)
+- Every list page's empty screen gets one sentence (what goes here), one main button, and where it fits "Import a file" or "Ask Lira", plus a help link (from 11.4).
+- A test lists every page using the empty-screen component and fails if one has no action.
+- Worker app: the Clock screen shows each punch as "Saved on phone" or "Sent", not only the banner. Icon labels already exist and stay.
+- No migration.
+
+#### 11.4 Help pages (R19)
+- `/app/help` for managers: short task pages ("Publish your first roster", "Run payroll for the first time", "Send your first invoice"), grouped by role and by industry (security, cleaning, facility management). Search by title.
+- A "Help" link on each page header opens the page about that screen. Worker app: a few pages beside Ask Lira (clock-in, leave, payslips, offline).
+- Pages are files in the repo (`content/help/*.md`), so they change with the app and need no service.
+- Working rule from now on: any question the owner answers twice becomes a help page or an empty-screen sentence.
+- No migration.
+
+### Wave 2: the first day (migrations)
+
+#### 11.5 Sign-up questions and a setup checklist (R3, R10, R14, R16)
+- The wizard shrinks to one short screen after sign-up: company name, industry (Security, Cleaning, Facility management, Other), number of staff, "Do you send invoices to clients from Metalira?", "Do you run payroll here?". Every answer changes something: modules on, Simple mode, the starter kit, the checklist.
+- Then Home shows a checklist of 5 items, the first already ticked: Company details (done), Add your first site, Add your people (import a file first, or one by one), Publish a roster, See your first clock-in. Each item opens the real form. It hides itself when done; ticks come from real data, never from a click.
+- **The first win is a clock-in, not a payroll run.** VAT, invoice numbers, bank account and payroll rules move out of the first day into two later checklists (11.7).
+- Migration: `company_setup_answers` (insert-only, the answers and when), `setup_checklist_dismissals`. RLS, isolation test, audit, 9.2 deletion bypass on any DELETE trigger.
+- Existing companies keep their setup; they see the checklist only if they haven't finished it.
+
+#### 11.6 Industry starter kits (R11)
+- Chosen at sign-up, applied once, all editable afterwards: a security company gets a guard post example, day and night 12-hour shift patterns, a patrol checkpoint example and its incident kinds; a cleaning company gets morning and evening shifts and a cleaning task checklist; facility management gets a mix. Each kit has a one-page guide in Help.
+- Never seeds pay rates, tax or legal settings (no invented Nigerian rules).
+- Migration: `apply_starter_kit` (owner, super admin), audited, refused twice.
+
+#### 11.7 "Get ready to bill" and "Get ready for payroll" (R14, R16)
+- Two checklists that appear when the company first needs them (first client added; first payroll period nearing): bill: VAT status, invoice numbering, the bank account clients pay into (with its existing verification), first invoice. Payroll: pay day, pay rates, bank details and RSA PINs (who's missing, by name, from the existing readiness check), a second approver, first run.
+- They put on screen what only Lira shows today.
+- No new tables (built from existing readiness reads and 11.5's dismissals).
+
+#### 11.8 Company Simple mode (R12)
+- A company setting, Simple (default for new companies) or Full, switched by owners and super admins, like Project tools today.
+- Simple hides: Money overview (Revenue, Costs, Stores, Overhead), Unbilled work as its own item (it becomes the first tab of Invoices), and advanced settings (Rotation patterns, Overhead, Departments, Probation, Leavers, Certificates) under "More settings".
+- Hidden means hidden from the menu, Home and Lira's offers; the data, rules and permissions are untouched, and a direct link still works for those allowed (owner decision below).
+- Migration: `organisations.app_mode`, `set_app_mode` (audited).
+
+#### 11.9 Lira as the "what do I do next" guide (R6)
+- Two new reads: `setup.progress` (the checklists' state) and `help.search` (the help pages). Lira answers "what should I do next?" with the next unticked item and a button to the form.
+- Unit tests and recorded replays only. No live model calls without the owner's yes.
+- Photo of a paper rota read by Lira (R16, optional): **not in this plan unless the owner approves it**, because every photo is a paid model call.
+
+### Wave 3: money, people and running the business
+
+#### 11.10 Business as one chain (R13)
+- Clients and billing shows the chain at the top: Clients, Ready to bill, Invoices, Money in, with counts. Each step ends with the next button: after "Draft invoices" comes "Open the drafts"; after posting comes "Send"; a sent invoice shows "When the client pays, upload your bank statement".
+- No migration. Money review.
+
+#### 11.11 Workers fill in their own details (R15)
+- When adding a person the owner enters only name, phone, site and pay; the rest comes from the person through the existing self-onboarding link (U.4).
+- New: "Copy the link" so the owner can share it themselves when there's no email (Metalira still sends no SMS or WhatsApp, rule 8), and "Ask for missing details" for existing workers missing a bank account or RSA PIN.
+- Bank details still go to a second approver (rule 10). Security review.
+
+#### 11.12 Money effect before saving pay rules (R17)
+- Before saving an overtime, holiday or attendance rule: "With this rule, last month's released payroll would have cost ₦X more (N people)", worked out by the payroll engine on the last released period. Only for roles that see pay.
+- No migration. Money review.
+
+#### 11.13 Corrections that explain themselves (R18)
+- Payroll reversal, credit note, timesheet reopen and invoice reversal screens open with three lines: what happened, what this changes (amounts first), the one next step. Uses 11.0's map.
+- No migration. Money review.
+
+#### 11.14 Fewer, better emails (R8)
+- One "Today at <company>" email at 06:00 per manager (counts and links, the same list as Home) replaces the separate leave, overdue task, certificate, low-stock and probation emails.
+- Stays immediate: anything that needs a second approver, security emails (sign-in lock, Google link, owner changes), incident high severity, and client-facing emails.
+- Each manager can switch the daily email off in Settings > Your account.
+- Migration: `manager_email_preferences`. Inside the existing email caps.
+
+#### 11.15 Measuring the first days (R20)
+- In the admin portal, per company: days from sign-up to first site, first roster published, first clock-in, first invoice posted, first payroll released; a monthly funnel. Worked out from existing data; no tracking service, no personal data.
+- Working rule: change the menu rarely, and announce any change a week before.
+- Migration: one admin read (`platform_admin_activation`). Security review.
+
+#### 11.16 Plain billing and cancelling (R21)
+- Settings > Subscription: "Cancel my plan" (stops renewal at the end of the paid period; then read-only as today, nothing deleted), a plain trial-end line ("Your trial ends on 12 Jan. Then: read-only until you choose a plan. Nothing is deleted."), and a link to closing the account.
+- Migration: a cancel request on `company_subscriptions`. Money and security review.
+
+## Order
+
+| Wave | Slices | Can run in parallel |
+|---|---|---|
+| 1 | 11.0, 11.1, 11.2, 11.3, 11.4 | Yes, 11.0 first (others use it) |
+| 2 | 11.5, 11.6, 11.7, 11.8, 11.9 | 11.5 first; 11.9 after 11.4 and 11.7 |
+| 3 | 11.10 to 11.16 | Yes |
+
+Each slice: its own PR, CI green (check, rls, e2e), 390px and 1440px, the money or security review where marked, production check after any migration.
+
+## Owner decisions needed
+
+Recommended answer first.
+
+1. **Merge approval** for Phase 11 (build and merge each slice once CI is green and reviews are addressed)?
+2. **Menu names (11.2):** "Ready to bill", "Money in", "Pay staff", "Money overview", "Rota and attendance"? Or keep today's names?
+3. **Simple mode for existing companies (11.8):** new companies Simple, existing companies keep Full (recommended); or everyone Simple.
+4. **Hidden screens in Simple mode (11.8):** direct links still work for those allowed (recommended), or refused until Full is switched on.
+5. **Daily email (11.14):** replace the five per-event emails with the daily one (recommended), or send both.
+6. **Cancel my plan (11.16):** stop at the end of the paid period, no refunds for part periods (recommended; confirm with the accountant), or something else.
+7. **Photo of a paper rota (11.9):** leave out (recommended), or build it with a per-company cap, as it costs model calls.
+8. **Paid setup session** for larger customers (R19): not now (recommended), or offered on a plan.
