@@ -3,6 +3,7 @@ import { NO_FIXED_SITE_NAME } from "@/lib/no-fixed-site";
 import { HEAD_OFFICE_NAME } from "@/lib/office-sites";
 
 import type { SetupAnswers } from "./answers";
+import { starterGuideFor, type StarterGuide } from "./starter-kits";
 
 /**
  * Home's setup checklist (slice 11.5, docs/PHASE_11.md "11.5"): pure assembly, no I/O. The items
@@ -71,6 +72,12 @@ export interface Checklist {
   total: number;
   /** The first item not done yet. */
   next: ChecklistItem;
+  /**
+   * The industry's example setup (slice 11.6): a link to its one-page guide in Help, for a
+   * security, cleaning or facility management company whose role can open Help. It is not a step,
+   * so it is never counted or ticked, and it goes with the card.
+   */
+  guide: StarterGuide | null;
 }
 
 export interface ChecklistInput {
@@ -215,10 +222,12 @@ export function buildChecklist(input: ChecklistInput): Checklist | null {
   }
   const next = items.find((i) => !i.done);
   if (!next) return null;
+  const guide = starterGuideFor(input.answers.industry);
   return {
     items,
     done: items.filter((i) => i.done).length,
     total: items.length,
     next,
+    guide: guide && input.canOpen(guide.href) ? guide : null,
   };
 }
