@@ -13,6 +13,7 @@ import {
 } from "@/lib/access";
 import type { SendableAuditChannel } from "@/lib/audit-channel";
 import { moduleName, type ModuleId } from "@/lib/modules";
+import { GENERIC_REFUSAL, refusalCodeOf, refusalText } from "@/lib/refusals";
 import { createServerSupabase } from "@/lib/supabase/server";
 import type { Role } from "@/lib/roles";
 import type { Database } from "@/types/db";
@@ -167,8 +168,20 @@ export async function runMutation<S extends z.ZodType, R>(
     // Slice 9.4: a change the subscription pauses says why, whatever the spec made of it.
     const paused = subscriptionRefusal(error);
     if (paused) throw new MutationError("forbidden", paused, {}, { cause: error });
-    if (error instanceof MutationError) throw error;
-    throw new MutationError("failed", "The change was not saved.", {}, { cause: error });
+    // Slice 11.0: a refusal the database raised says why, who can do it and what to do next
+    // (src/lib/refusals.ts). A spec that already gave its own words keeps them; one that only
+    // wrapped the database's error in the generic sentence gets the plain words. An unknown
+    // code keeps the generic sentence.
+    if (error instanceof MutationError) {
+      if (error.code === "failed" && error.message === GENERIC_REFUSAL) {
+        const plain = refusalText(refusalCodeOf(error));
+        if (plain) throw new MutationError("invalid", plain, {}, { cause: error.cause ?? error });
+      }
+      throw error;
+    }
+    const plain = refusalText(refusalCodeOf(error));
+    if (plain) throw new MutationError("invalid", plain, {}, { cause: error });
+    throw new MutationError("failed", GENERIC_REFUSAL, {}, { cause: error });
   }
 
   const event = spec.event?.({ result, data });
