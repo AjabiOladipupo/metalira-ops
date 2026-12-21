@@ -212,12 +212,15 @@ describe("save_setup_answers: who and what", () => {
       await db.query("select set_config('request.jwt.claims', $1, true)", [claims]);
       await db.query("select set_config('metalira.audit_channel', 'lira', true)");
       await db.query("set local role authenticated");
+      // A refusal aborts the transaction, so each call gets its own savepoint.
+      await db.query("savepoint first_call");
       await expect(
         db.query(
           "select public.save_setup_answers($1, 'Adebayo Facility Services', 'Lagos', 'security', '11_50', true, true)",
           [owner.orgId],
         ),
       ).rejects.toMatchObject({ code: "MLSQ0" });
+      await db.query("rollback to savepoint first_call");
       await expect(
         db.query("select public.dismiss_setup_checklist($1)", [owner.orgId]),
       ).rejects.toMatchObject({ code: "MLSQ0" });
@@ -393,8 +396,9 @@ describe("save_setup_answers: who and what", () => {
       answer(owner, owner.orgId),
       answer(owner, owner.orgId, { p_industry: "cleaning" }),
     ]);
-    const codes = results.map((r) => r.error?.code ?? null).sort();
-    expect(codes).toEqual([null, "MLSQ5"]);
+    // Which call wins is not fixed: one succeeds and the other is refused.
+    const codes = results.map((r) => r.error?.code ?? "ok").sort();
+    expect(codes).toEqual(["MLSQ5", "ok"]);
     const { rows } = await db.query(
       "select 1 from public.company_setup_answers where organisation_id = $1",
       [owner.orgId],
