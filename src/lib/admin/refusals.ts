@@ -20,9 +20,10 @@ export const ADMIN_REFUSALS: Record<string, string> = Object.fromEntries(
 
 /**
  * Slice AP.3: the database's own sentences, written for people, shown as they are for these codes
- * (9.4's plan checks, Shifts still on the roster, a credit note's invoice).
+ * (9.4's plan checks, Shifts still on the roster, a credit note's invoice, a pending
+ * cancel that holds the plan, MLSY4).
  */
-const PASS_THROUGH = new Set(["MLSUA", "MLSU4", "MLMO3", "MLSU9"]);
+const PASS_THROUGH = new Set(["MLSUA", "MLSU4", "MLMO3", "MLSU9", "MLSY4"]);
 
 /** A company action's refusal: the portal's line, or the database's own sentence for a few codes. */
 export function companyActionMessage(error: { code?: string; message?: string } | null): string {
