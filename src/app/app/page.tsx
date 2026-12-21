@@ -5,12 +5,15 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { NeedsYouToday } from "@/components/home/needs-you-today";
+import { SetupChecklist } from "@/components/home/setup-checklist";
 import { PlaceholderPage } from "@/components/shell/placeholder-page";
 import { hasAnyPack } from "@/lib/access";
 import { getActiveCompany, pendingSetupHref } from "@/server/identity/company-data";
 import { getPageSession } from "@/server/identity/session";
 import { getTodayList } from "@/server/home/page";
+import { getSetupChecklist } from "@/server/setup/page";
 
+import { DismissChecklist } from "./_components/dismiss-checklist";
 import { RouteGate } from "./_shell/slots";
 
 export const metadata: Metadata = { title: "Home" };
@@ -25,6 +28,15 @@ async function Today() {
   return list ? <NeedsYouToday list={list} /> : null;
 }
 
+/**
+ * The setup checklist (slice 11.5): for the people who set a company up, until every step is done
+ * or they hide it. A failed read shows nothing: Home never waits on it or breaks on it.
+ */
+async function Checklist() {
+  const checklist = await getSetupChecklist();
+  return checklist ? <SetupChecklist checklist={checklist} dismiss={<DismissChecklist />} /> : null;
+}
+
 /** Holds the list's place while its reads run. */
 function TodaySkeleton() {
   return (
@@ -36,7 +48,7 @@ function TodaySkeleton() {
   );
 }
 
-/** An owner or admin whose company has not finished setup lands on the wizard instead. */
+/** An owner or admin whose company has not finished setup lands on the first-day screen instead. */
 async function Home() {
   const setupHref = await pendingSetupHref();
   if (setupHref) redirect(setupHref);
@@ -49,6 +61,9 @@ async function Home() {
   return (
     <>
       <PlaceholderPage href="/app" modules={company?.modules} showEmpty={false} />
+      <Suspense fallback={null}>
+        <Checklist />
+      </Suspense>
       <Suspense fallback={<TodaySkeleton />}>
         <Today />
       </Suspense>

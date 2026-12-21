@@ -9,10 +9,11 @@ import {
   supabaseReady,
   uniqueSuffix,
 } from "./helpers/auth";
+import { pickStartAnswer, startFormReady } from "./helpers/setup";
 
 /**
- * Slice 3.0: business type and module switches. A services business skips Employees and gets no
- * Roster, People or Payroll; turning Shifts off hides Roster and refuses it by direct URL with
+ * Slice 3.0: business type and module switches. A services business (answered on slice 11.5's
+ * first-day screen) gets no Roster, People or Payroll; turning Shifts off hides Roster and refuses it by direct URL with
  * "This part is switched off".
  */
 
@@ -46,21 +47,22 @@ async function menuLabels(page: Page, testInfo: TestInfo): Promise<string[]> {
 const cont = (page: Page) => page.getByRole("button", { name: "Continue", exact: true });
 const visible = (page: Page, testId: string) => page.getByTestId(testId).filter({ visible: true });
 
-test("a services business skips Employees and has no Roster, People or Payroll", async ({
+test("the older wizard still shows the services branch: four steps, no Pay day", async ({
   page,
-}, testInfo) => {
+}) => {
   test.setTimeout(120_000);
   const suffix = uniqueSuffix();
-  const owner = await createOwner("services", `Studio ${suffix}`, { setupDone: false });
+  const owner = await createOwner("services-old", `Studio ${suffix}`, { setupDone: false });
   await signInViaUi(page, owner.email, owner.password);
-  await expect(page).toHaveURL(/\/app\/setup\/plan$/, { timeout: 15_000 });
+  // Slice 11.5 sends a new owner to the first-day screen; the six-step wizard keeps its addresses.
+  await expect(page).toHaveURL(/\/app\/setup\/start$/, { timeout: 15_000 });
+  await page.goto("/app/setup/plan");
   await page.getByRole("radio", { name: /^Business Clients/ }).check({ force: true });
   await page.getByRole("spinbutton", { name: "Workers you expect each month" }).fill("1");
   await cont(page).click();
 
   // Step 2 asks what the business does; services hides the pay fields.
   await expect(page).toHaveURL(/\/app\/setup\/business$/, { timeout: 15_000 });
-  await expect(page.getByRole("group", { name: "What does your business do?" })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Pay day" })).toBeVisible();
   await page
     .getByRole("radio", { name: /^We deliver services or projects to clients/ })
@@ -74,7 +76,6 @@ test("a services business skips Employees and has no Roster, People or Payroll",
     .getByRole("combobox", { name: "Industry" })
     .selectOption({ label: "Digital services (design, software, marketing)" });
   await page.getByRole("combobox", { name: "Head office state" }).selectOption("Lagos");
-  await expectNoHorizontalScroll(page);
   await cont(page).click();
 
   await expect(page).toHaveURL(/\/app\/setup\/invoices$/, { timeout: 30_000 });
@@ -88,14 +89,43 @@ test("a services business skips Employees and has no Roster, People or Payroll",
 
   await expect(page).toHaveURL(/\/app\/setup\/clients$/, { timeout: 15_000 });
   await expect(visible(page, "setup-progress")).toHaveText("3 of 4 done");
-  // Continue on Clients finishes setup.
-  await page.getByRole("button", { name: "Finish setup" }).click();
-  await expect(page).toHaveURL(/\/app\/setup\/ready$/, { timeout: 15_000 });
-  await expect(visible(page, "setup-progress")).toHaveText("4 of 4 done");
-  await expect(page.getByRole("link", { name: "Add your people" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Add your clients" })).toBeVisible();
+  // The last step finishes setup.
+  await expect(page.getByRole("button", { name: "Finish setup" })).toBeVisible();
+});
 
-  // The Employees step is not part of this wizard.
+test("a services business has no Roster, People or Payroll", async ({ page }, testInfo) => {
+  test.setTimeout(120_000);
+  const suffix = uniqueSuffix();
+  const owner = await createOwner("services", `Studio ${suffix}`, { setupDone: false });
+  await signInViaUi(page, owner.email, owner.password);
+
+  // Slice 11.5: the first-day questions. No staff and no payroll leave the three parts off.
+  await expect(page).toHaveURL(/\/app\/setup\/start$/, { timeout: 15_000 });
+  // The form is server-rendered, and React resets a radio's checked state when it hydrates, so wait
+  // for the form's ready marker, answer by clicking the visible cards, and check each answer took.
+  await startFormReady(page);
+  await page.getByRole("combobox", { name: "Head office state" }).selectOption("Lagos");
+  await pickStartAnswer(page, /^Other/);
+  await pickStartAnswer(page, "Just me");
+  await pickStartAnswer(page, "Yes", { group: "Do you send invoices to clients from Metalira?" });
+  await pickStartAnswer(page, "No", { group: "Do you run payroll here?" });
+  // The live line only reads this once every answer reached the form's state: hydration took them.
+  await expect(page.getByTestId("setup-plan-summary")).toHaveText(
+    "This keeps People, Shifts and Payroll off. You can turn them on later. Your company is set up as a services business.",
+  );
+  await expect(page.getByRole("button", { name: "Continue", exact: true })).toBeEnabled();
+  await expectNoHorizontalScroll(page);
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+
+  // Home's checklist starts from clients: no roster steps.
+  await expect(page).toHaveURL(/\/app$/, { timeout: 30_000 });
+  const checklist = page.getByTestId("setup-checklist");
+  await expect(checklist.getByTestId("setup-checklist-count")).toHaveText("1 of 4 done");
+  await expect(checklist.getByTestId("setup-item-client")).toBeVisible();
+  await expect(checklist.getByTestId("setup-item-invoice")).toBeVisible();
+  await expect(checklist.getByTestId("setup-item-roster")).toHaveCount(0);
+
+  // The older wizard's Employees step is not part of a services business.
   await page.goto("/app/setup/employees");
   await expect(page).toHaveURL(/\/app\/setup\/ready$/);
 

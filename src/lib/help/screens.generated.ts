@@ -258,6 +258,11 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "Publish a roster"
   },
   {
+    "screen": "/app/setup/start",
+    "slug": "set-up-your-company",
+    "title": "Start here: set up your company"
+  },
+  {
     "screen": "/app/settings/subscription",
     "slug": "subscription",
     "title": "Your subscription"
