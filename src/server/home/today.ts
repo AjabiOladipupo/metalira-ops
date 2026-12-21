@@ -24,7 +24,6 @@ import { periodFor } from "@/lib/timesheets/minutes";
 import { loadAgeing } from "@/server/business/collections/ageing-data";
 import { AGEING_READERS } from "@/server/business/collections/reminders";
 import { organisationToday } from "@/server/business/contracts-data";
-import { loadUnbilledQueue } from "@/server/business/invoicing/unbilled";
 import {
   countPayRunsWaiting,
   countPendingRequests,
@@ -32,10 +31,10 @@ import {
   ownWorkerIds,
 } from "@/server/lira/reads/data";
 import { loadLeaveRequests } from "@/server/people/leave-data";
-import { loadPayrollNotReady } from "@/server/payroll/checks";
 import { PAYROLL_APPROVERS, canPreparePayroll } from "@/server/payroll/runs";
 import { BANK_CHANGE_APPROVERS } from "@/server/people/bank-changes";
 import { loadMyTasks } from "@/server/projects/tasks";
+import { payrollNotReadyOnce, unbilledOnce } from "@/server/setup/shared-reads";
 import { readAllPages } from "@/server/supabase/read-all";
 import { loadTimesheetSettings } from "@/server/workforce/timesheets-data";
 import type { Database } from "@/types/db";
@@ -320,6 +319,7 @@ async function managerInvitesFact(
 async function payrollDueFact(
   supabase: Client,
   organisationId: string,
+  userId: string,
   today: string,
   payCycleStartDay: number,
   payDay: number,
@@ -355,7 +355,13 @@ async function payrollDueFact(
   if (period.payDate > addDays(today, PAYROLL_DUE_WINDOW_DAYS)) {
     return { today, payDate: period.payDate, workers: 0, notReady: 0, runStatus: null, canPrepare };
   }
-  const { readiness, notReady } = await loadPayrollNotReady(supabase, organisationId, period.start);
+  // Shared for the request with "Get ready for payroll", which reads the same period (11.7 M1).
+  const { readiness, notReady } = await payrollNotReadyOnce(
+    supabase,
+    organisationId,
+    userId,
+    period.start,
+  );
   const status = readiness.run?.status;
   return {
     today,
@@ -387,12 +393,11 @@ async function overdueFact(
 async function unbilledFact(
   supabase: Client,
   organisationId: string,
+  userId: string,
   today: string,
 ): Promise<TodayFacts["unbilled"]> {
-  const queue = await loadUnbilledQueue(supabase, organisationId, {
-    upTo: defaultUpTo(today),
-    billToToday: false,
-  });
+  // Shared for the request with "Get ready to bill", which reads the same queue (11.7 M1).
+  const { queue } = await unbilledOnce(supabase, organisationId, userId, defaultUpTo(today));
   return { invoices: queue.invoiceCount };
 }
 
@@ -491,6 +496,7 @@ export async function loadTodayList(input: TodayInput): Promise<TodayList> {
       payrollDueFact(
         supabase,
         org,
+        userId,
         today,
         input.payCycleStartDay,
         input.payDay,
@@ -498,7 +504,7 @@ export async function loadTodayList(input: TodayInput): Promise<TodayList> {
       ),
     ),
     read("overdue", () => overdueFact(supabase, org, today)),
-    read("unbilled", () => unbilledFact(supabase, org, today)),
+    read("unbilled", () => unbilledFact(supabase, org, userId, today)),
     read("worker_invites", () => workerInvitesFact(supabase, org, now)),
     read("manager_invites", () => managerInvitesFact(supabase, org, now)),
     read("tasks", () => tasksFact(supabase, org, today)),

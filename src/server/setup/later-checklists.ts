@@ -4,7 +4,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { canSeeAreas, hasAnyPack, type Access } from "@/lib/access";
 import type { AppMode } from "@/lib/app-mode";
-import { nextPayPeriod } from "@/lib/home/today";
+import { addDays } from "@/lib/dates";
+import { PAYROLL_DUE_WINDOW_DAYS, nextPayPeriod } from "@/lib/home/today";
 import type { Modules } from "@/lib/modules";
 import { canAccessHref } from "@/lib/nav";
 import {
@@ -29,6 +30,7 @@ import {
   loadInvoiceState,
   loadPayrollMembers,
   loadPayrollPeople,
+  loadPayrollPeopleCheap,
   loadPayrollState,
   loadVatAndNumbering,
 } from "./readiness";
@@ -38,7 +40,9 @@ import {
  * the loaders. Each reads as the signed-in person under their own RLS (never the secret key),
  * checks the cheap conditions first (role, first-day answers, hidden, one-row facts) so a company
  * that doesn't need a card never pays for its larger reads, and then asks only for the steps the
- * person's role can open. Counts, one-or-zero facts and, for the payroll roles, names: no pay
+ * person's role can open. The two heaviest reads (the payroll readiness check and the unbilled
+ * queue) are shared with Home's "Needs you today" for the request, and the payroll one runs only
+ * once the pay day is near. Counts, one-or-zero facts and, for the payroll roles, names: no pay
  * figure, bank account or personal number. A read that fails throws, and the caller shows nothing.
  */
 
@@ -100,7 +104,7 @@ export async function loadBillChecklist(ctx: LaterChecklistContext): Promise<Car
   // leaves the steps as they are (logged by key only).
   if (!state.invoiceDrafted && canOpen("/app/unbilled")) {
     reads.push(
-      loadInvoiceBlockers(supabase, org)
+      loadInvoiceBlockers(supabase, org, ctx.userId)
         .then((b) => {
           facts.blockers = b;
         })
@@ -144,10 +148,17 @@ export async function loadPayrollChecklist(
   if (!payrollChecklistApplies(answers, modules, pre)) return null;
 
   // Names only for a person who can open People, where the same names are on screen; the check
-  // itself runs under their RLS. Counts always.
+  // itself runs under their RLS. Counts always. The full payroll readiness read (every worker's
+  // pay inputs) runs only once the pay day is inside Home's own window, where "Payroll due" reads
+  // it too and the two share one result for the request; before that, cheap counts answer (review
+  // M1, docs/PHASE_11.md "11.7 security review").
   const canOpen = (href: string) => canAccessHref(access, href, modules);
+  const showNames = canOpen("/app/people");
+  const near = period.payDate <= addDays(today, PAYROLL_DUE_WINDOW_DAYS);
   const [people, members] = await Promise.all([
-    loadPayrollPeople(supabase, org, period.start, canOpen("/app/people")),
+    near
+      ? loadPayrollPeople(supabase, org, ctx.userId, period.start, showNames)
+      : loadPayrollPeopleCheap(supabase, org, { start: period.start, end: period.end }, showNames),
     loadPayrollMembers(supabase, org),
   ]);
   const facts: PayrollFacts = {

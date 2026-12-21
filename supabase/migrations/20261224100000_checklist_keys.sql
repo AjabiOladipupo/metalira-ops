@@ -9,7 +9,8 @@
 --    includes the key). Still insert-only (MLSQ7), still read only by the person who made the row.
 -- 2. The restrictive read policy now follows the key: the setup checklist is a Settings row as
 --    before, "bill" is an Invoices row and "payroll" a Payroll row, so a custom role that hides
---    that part of the app doesn't read its own dismissal of a checklist it never sees.
+--    that part of the app doesn't read its own dismissal of a checklist it never sees. The
+--    policy is three constant branches, so it runs once for a statement, not once for a row.
 -- 3. private.dismiss_setup_checklist(org): restated with the new conflict target; otherwise as
 --    11.5 made it (owners, super admins and admins; Settings shown; never through Lira).
 -- 4. dismiss_company_checklist(org, key): hides 'bill' (owner, super admin, admin, Finance;
@@ -43,20 +44,25 @@ comment on column public.setup_checklist_dismissals.checklist_key is
 -- 2. The read policy follows the key
 -- ---------------------------------------------------------------------------------------------
 
+-- Three constant branches, one for each key, each an uncorrelated subquery, so the hidden-parts
+-- lookup runs once for the statement and not once for each row (security review L3).
 drop policy setup_checklist_dismissals_area on public.setup_checklist_dismissals;
 create policy setup_checklist_dismissals_area on public.setup_checklist_dismissals as restrictive
   for select to authenticated
   using (
-    organisation_id not in (
-      select private.hidden_all_area_org_ids(array[
-        case checklist_key
-          when 'bill' then 'invoices'
-          when 'payroll' then 'payroll'
-          else 'settings'
-        end
-      ])
-    )
+    (checklist_key = 'setup'
+      and organisation_id not in (select private.hidden_all_area_org_ids(array['settings'])))
+    or (checklist_key = 'bill'
+      and organisation_id not in (select private.hidden_all_area_org_ids(array['invoices'])))
+    or (checklist_key = 'payroll'
+      and organisation_id not in (select private.hidden_all_area_org_ids(array['payroll'])))
   );
+
+-- The CR.4 register row (private.area_tables) stays '{settings}': the data export reads its first
+-- area, and the hand-written policy above is the rule for who reads which key. The policy's
+-- comment says so for the next reader (security review L2).
+comment on policy setup_checklist_dismissals_area on public.setup_checklist_dismissals is
+  'CR.4 read guard, one branch for each key: setup follows Settings, bill follows Invoices, payroll follows Payroll. The private.area_tables row stays {settings} (the data export reads its first area).';
 
 -- ---------------------------------------------------------------------------------------------
 -- 3. dismiss_setup_checklist, with the new conflict target

@@ -8,7 +8,7 @@ import type { Database } from "@/types/db";
 const mocks = vi.hoisted(() => ({
   loadVerifications: vi.fn(),
   loadBillingSettingsSummary: vi.fn(),
-  loadPayrollReadiness: vi.fn(),
+  loadPayrollNotReady: vi.fn(),
   listClients: vi.fn(),
   loadUnbilledInputsAndQueue: vi.fn(),
 }));
@@ -18,7 +18,7 @@ vi.mock("@/server/billing/bank-verification", () => ({
 vi.mock("@/server/business/invoicing/billing-settings-data", () => ({
   loadBillingSettingsSummary: mocks.loadBillingSettingsSummary,
 }));
-vi.mock("@/server/payroll/checks", () => ({ loadPayrollReadiness: mocks.loadPayrollReadiness }));
+vi.mock("@/server/payroll/checks", () => ({ loadPayrollNotReady: mocks.loadPayrollNotReady }));
 vi.mock("@/server/business/clients-data", () => ({ listClients: mocks.listClients }));
 vi.mock("@/server/business/invoicing/unbilled", () => ({
   loadUnbilledInputsAndQueue: mocks.loadUnbilledInputsAndQueue,
@@ -38,6 +38,7 @@ import {
 } from "@/server/setup/readiness";
 
 const ORG = "a0000000-0000-4000-8000-000000000001";
+const USER = "b0000000-0000-4000-8000-000000000002";
 
 interface Call {
   table: string;
@@ -195,7 +196,7 @@ describe("loadInvoiceBlockers", () => {
       queue: { upTo: "2026-11-30", clients: [] },
     });
     mocks.listClients.mockResolvedValue([]);
-    expect(await loadInvoiceBlockers({} as never, ORG)).toEqual({
+    expect(await loadInvoiceBlockers({} as never, ORG, USER, new Map())).toEqual({
       invoicesReady: 0,
       clientsBlocked: 0,
       noBillingContact: 0,
@@ -213,7 +214,7 @@ describe("loadInvoiceBlockers", () => {
   it("throws when the queue can't be read", async () => {
     mocks.loadUnbilledInputsAndQueue.mockRejectedValue(new Error("x"));
     mocks.listClients.mockResolvedValue([]);
-    await expect(loadInvoiceBlockers({} as never, ORG)).rejects.toThrow();
+    await expect(loadInvoiceBlockers({} as never, ORG, USER, new Map())).rejects.toThrow();
   });
 });
 
@@ -274,9 +275,9 @@ describe("loadPayrollPeople", () => {
   };
 
   it("names the first three, with counts, for a role that sees names", async () => {
-    mocks.loadPayrollReadiness.mockResolvedValue(readiness);
-    const r = await loadPayrollPeople({} as never, ORG, "2026-11-20", true);
-    expect(mocks.loadPayrollReadiness).toHaveBeenCalledWith({}, ORG, "2026-11-20");
+    mocks.loadPayrollNotReady.mockResolvedValue({ readiness, notReady: 0 });
+    const r = await loadPayrollPeople({} as never, ORG, USER, "2026-11-20", true, new Map());
+    expect(mocks.loadPayrollNotReady).toHaveBeenCalledWith({}, ORG, "2026-11-20");
     expect(r.missingPayRate).toEqual({
       count: 4,
       names: ["Worker 1", "Worker 2", "Worker 3"],
@@ -287,15 +288,17 @@ describe("loadPayrollPeople", () => {
   });
 
   it("gives counts only without names, and never a staff ID", async () => {
-    mocks.loadPayrollReadiness.mockResolvedValue(readiness);
-    const r = await loadPayrollPeople({} as never, ORG, "2026-11-20", false);
+    mocks.loadPayrollNotReady.mockResolvedValue({ readiness, notReady: 0 });
+    const r = await loadPayrollPeople({} as never, ORG, USER, "2026-11-20", false, new Map());
     expect(r.missingPayRate).toEqual({ count: 4, names: [], more: 0 });
     expect(JSON.stringify(r)).not.toMatch(/Worker|S\d/);
   });
 
   it("throws when the check fails", async () => {
-    mocks.loadPayrollReadiness.mockRejectedValue(new Error("x"));
-    await expect(loadPayrollPeople({} as never, ORG, "2026-11-20", true)).rejects.toThrow();
+    mocks.loadPayrollNotReady.mockRejectedValue(new Error("x"));
+    await expect(
+      loadPayrollPeople({} as never, ORG, USER, "2026-11-20", true, new Map()),
+    ).rejects.toThrow();
   });
 });
 

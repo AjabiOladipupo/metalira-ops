@@ -54,9 +54,14 @@ export interface CardItem {
   detail: string;
   /** A line shown even when done: a verification state, a value, the people behind a gap. */
   note?: string;
-  /** The real form or screen the item opens. */
-  href: string;
+  /** The real form or screen the item opens; absent for a step the person can only ask someone else to do. */
+  href?: string;
   done: boolean;
+  /**
+   * Shown with its note but not counted: it never holds the card open and is left out of "N of M
+   * done" (a step that doesn't stop a run, such as an RSA PIN).
+   */
+  advisory?: boolean;
   /** A second way in, shown as a small link. */
   alt?: { label: string; href: string };
 }
@@ -69,10 +74,15 @@ export interface CardChecklist {
   next: CardItem;
 }
 
+/**
+ * The card's counts and next step come from the steps that count: an advisory step is shown (with
+ * its note) but a card whose every counting step is done goes, even while an advisory one is open.
+ */
 function assemble(items: CardItem[]): CardChecklist | null {
-  const next = items.find((i) => !i.done);
+  const counted = items.filter((i) => !i.advisory);
+  const next = counted.find((i) => !i.done);
   if (!next) return null;
-  return { items, done: items.filter((i) => i.done).length, total: items.length, next };
+  return { items, done: counted.filter((i) => i.done).length, total: counted.length, next };
 }
 
 // ---------------------------------------------------------------------------
@@ -130,7 +140,7 @@ export function buildBillChecklist(input: BillInput): CardChecklist | null {
 
   const items: CardItem[] = [];
   const add = (item: CardItem) => {
-    if (canOpen(item.href)) items.push(item);
+    if (item.href !== undefined && canOpen(item.href)) items.push(item);
   };
 
   if (facts.vat) {
@@ -259,7 +269,7 @@ export function buildPayrollChecklist(input: PayrollInput): CardChecklist | null
 
   const items: CardItem[] = [];
   const add = (item: CardItem) => {
-    if (canOpen(item.href)) items.push(item);
+    if (item.href !== undefined && canOpen(item.href)) items.push(item);
   };
   const gapItem = (
     key: PayrollItemKey,
@@ -267,6 +277,7 @@ export function buildPayrollChecklist(input: PayrollInput): CardChecklist | null
     what: string,
     detail: string,
     gap: PayrollPeopleFacts["missingPayRate"],
+    advisory = false,
   ) => {
     const names = gapNamesText(gap);
     add({
@@ -279,6 +290,7 @@ export function buildPayrollChecklist(input: PayrollInput): CardChecklist | null
       ...(gap.count > 0 && names ? { note: names } : {}),
       href: "/app/people",
       done: gap.count === 0,
+      ...(advisory ? { advisory: true } : {}),
     });
   };
 
@@ -309,17 +321,31 @@ export function buildPayrollChecklist(input: PayrollInput): CardChecklist | null
     "rsa_pins",
     "Add an RSA PIN for everyone",
     "no RSA PIN yet",
-    "Pension needs each person's RSA PIN.",
+    "Needed before payslips can be sent to the bank file; a worker without a PIN may stay open.",
     facts.people.missingRsaPin,
+    // A missing RSA PIN doesn't stop a run (the readiness check says so): shown, never required.
+    true,
   );
-  add({
-    key: "approver",
-    title: "Add a second person to approve payroll",
-    detail:
-      "The person who prepares a run can't approve it. Add an owner, a super admin or Finance.",
-    href: "/app/settings/team",
-    done: facts.secondApprover,
-  });
+  if (canOpen("/app/settings/team")) {
+    add({
+      key: "approver",
+      title: "Add a second person to approve payroll",
+      detail:
+        "The person who prepares a run can't approve it. Add an owner, a super admin or Finance.",
+      href: "/app/settings/team",
+      done: facts.secondApprover,
+    });
+  } else if (canOpen("/app/payroll")) {
+    // HR can't open Team: show the step as a request with no link, ticked from the same fact (no
+    // names), so the card can't finish while nobody else could approve a run.
+    items.push({
+      key: "approver",
+      title: "Ask an owner to add a second approver",
+      detail:
+        "The person who prepares a run can't approve it. An owner can add an owner, a super admin or Finance.",
+      done: facts.secondApprover,
+    });
+  }
   add({
     key: "run",
     title: "Prepare your first payroll run",

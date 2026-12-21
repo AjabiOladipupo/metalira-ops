@@ -221,7 +221,8 @@ describe("Get ready to bill: role filtering", () => {
     for (const role of roles) {
       const access = accessFromRole(role);
       for (const item of forRole(role)?.items ?? []) {
-        expect(canAccessHref(access, item.href), `${role} ${item.key}`).toBe(true);
+        // A step with no link is a request to someone else, with nothing to open.
+        if (item.href) expect(canAccessHref(access, item.href), `${role} ${item.key}`).toBe(true);
       }
     }
   });
@@ -327,8 +328,35 @@ describe("Get ready for payroll: the items", () => {
       approver: false,
       run: false,
     });
-    expect(list.done).toBe(2);
+    // The RSA PIN step is advisory: shown, never counted.
+    expect(list.done).toBe(1);
+    expect(list.total).toBe(5);
     expect(list.next.key).toBe("pay_rates");
+  });
+
+  it("the RSA PIN step is advisory: shown with its gap but never holds the card open", () => {
+    const noPins = {
+      workers: 4,
+      missingPayRate: EMPTY_GAP,
+      missingBankDetails: EMPTY_GAP,
+      missingRsaPin: peopleGap(2, { people: [{ name: "Ada Obi" }, { name: "Bola Musa" }] }, true),
+    };
+    // Everything that counts is done: the card goes even with PINs missing.
+    expect(payroll({ people: noPins, secondApprover: true, runPrepared: true })).toBeNull();
+    // While the card is open the step still shows the gap, with names, but isn't counted.
+    const open = payroll({ people: noPins, secondApprover: true })!;
+    const pin = open.items.find((i) => i.key === "rsa_pins")!;
+    expect(pin.advisory).toBe(true);
+    expect(pin.done).toBe(false);
+    expect(pin.note).toBe("Ada Obi, Bola Musa");
+    expect(pin.detail).toBe(
+      "2 people have no RSA PIN yet. Needed before payslips can be sent to the bank file; a worker without a PIN may stay open.",
+    );
+    expect(open.total).toBe(open.items.length - 1);
+    expect(open.done).toBe(open.items.filter((i) => i.done && !i.advisory).length);
+    expect(open.next.key).toBe("run");
+    // It is never the next step, whatever order it sits in.
+    expect(payroll({ people: noPins })!.next.key).not.toBe("rsa_pins");
   });
 
   it("shows the pay cycle as a note on the pay day step", () => {
@@ -425,11 +453,43 @@ describe("Get ready for payroll: role filtering", () => {
     expect(forRole("owner")!.items).toHaveLength(6);
   });
 
-  it("HR, who can't open company settings or Team, doesn't see those steps", () => {
+  it("HR, who can't open company settings, doesn't see the pay day step", () => {
     const keys = forRole("hr")!.items.map((i) => i.key);
     expect(keys).not.toContain("pay_day");
-    expect(keys).not.toContain("approver");
-    expect(keys).toEqual(expect.arrayContaining(["pay_rates", "bank_details", "rsa_pins", "run"]));
+    expect(keys).toEqual(
+      expect.arrayContaining(["pay_rates", "bank_details", "rsa_pins", "approver", "run"]),
+    );
+  });
+
+  it("HR can't open Team, so the second approver is a request with no link, ticked from the same fact", () => {
+    const open = forRole("hr")!.items.find((i) => i.key === "approver")!;
+    expect(open.title).toBe("Ask an owner to add a second approver");
+    expect(open.href).toBeUndefined();
+    expect(open.done).toBe(false);
+    const access = accessFromRole("hr");
+    const ticked = payroll(
+      { secondApprover: true },
+      { canOpen: (href) => canAccessHref(access, href) },
+    )!.items.find((i) => i.key === "approver")!;
+    expect(ticked.done).toBe(true);
+    // With the step open, HR's card can't be finished by everything else alone.
+    const everythingElse = payroll(
+      {
+        people: {
+          workers: 4,
+          missingPayRate: EMPTY_GAP,
+          missingBankDetails: EMPTY_GAP,
+          missingRsaPin: EMPTY_GAP,
+        },
+        runPrepared: true,
+        secondApprover: false,
+      },
+      { canOpen: (href) => canAccessHref(access, href) },
+    );
+    expect(everythingElse).not.toBeNull();
+    expect(everythingElse!.next.key).toBe("approver");
+    // Names nobody: the step says nothing about who the approvers are.
+    expect(JSON.stringify(open)).not.toMatch(/Ada|Bola|Chi/);
   });
 
   it("only the roles that prepare a run are in the card's role list", () => {
@@ -440,7 +500,8 @@ describe("Get ready for payroll: role filtering", () => {
     for (const role of ["owner", "super_admin", "hr", "admin", "finance"] as ManagerRole[]) {
       const access = accessFromRole(role);
       for (const item of forRole(role)?.items ?? []) {
-        expect(canAccessHref(access, item.href), `${role} ${item.key}`).toBe(true);
+        // A step with no link is a request to someone else, with nothing to open.
+        if (item.href) expect(canAccessHref(access, item.href), `${role} ${item.key}`).toBe(true);
       }
     }
   });

@@ -17,11 +17,13 @@ const readiness = vi.hoisted(() => ({
   loadInvoiceBlockers: vi.fn(),
   loadPayrollState: vi.fn(),
   loadPayrollPeople: vi.fn(),
+  loadPayrollPeopleCheap: vi.fn(),
   loadPayrollMembers: vi.fn(),
 }));
 vi.mock("@/server/setup/readiness", () => readiness);
+const clock = vi.hoisted(() => ({ today: "2026-12-21" }));
 vi.mock("@/server/business/contracts-data", () => ({
-  organisationToday: vi.fn().mockResolvedValue("2026-12-21"),
+  organisationToday: vi.fn(async () => clock.today),
 }));
 
 import { loadBillChecklist, loadPayrollChecklist } from "@/server/setup/later-checklists";
@@ -83,6 +85,7 @@ const NO_PEOPLE_GAPS = {
 };
 
 beforeEach(() => {
+  clock.today = "2026-12-21";
   for (const fn of Object.values(readiness)) fn.mockReset();
   readiness.loadInvoiceState.mockResolvedValue({
     clients: true,
@@ -115,6 +118,10 @@ beforeEach(() => {
     runPrepared: false,
   });
   readiness.loadPayrollPeople.mockResolvedValue({
+    ...NO_PEOPLE_GAPS,
+    missingPayRate: peopleGap(1, { people: [{ name: "Ada Obi" }] }, true),
+  });
+  readiness.loadPayrollPeopleCheap.mockResolvedValue({
     ...NO_PEOPLE_GAPS,
     missingPayRate: peopleGap(1, { people: [{ name: "Ada Obi" }] }, true),
   });
@@ -326,15 +333,69 @@ describe("loadPayrollChecklist", () => {
       "run",
     ]);
     // 21 Dec 2026, cycle from the 20th, paid on the 25th: the coming run is 20 Nov to 19 Dec.
-    expect(readiness.loadPayrollPeople).toHaveBeenCalledWith(fake.client, ORG, "2026-11-20", true);
+    expect(readiness.loadPayrollPeople).toHaveBeenCalledWith(
+      fake.client,
+      ORG,
+      "user-1",
+      "2026-11-20",
+      true,
+    );
     expect(list?.items.find((i) => i.key === "pay_rates")!.note).toBe("Ada Obi");
   });
 
-  it("HR gets names (they can open People) and no pay-day or approver step", async () => {
+  it("runs the full readiness check only once the pay day is inside Home's 7-day window", async () => {
+    const fake = fakeClient({ company_setup_answers: { rows: [ANSWERS] } });
+    // Pay day is 25 December: 18 December is the last day the window reaches it (7 days).
+    clock.today = "2026-12-18";
+    await loadPayrollChecklist(ctx(fake.client));
+    expect(readiness.loadPayrollPeople).toHaveBeenCalledTimes(1);
+    expect(readiness.loadPayrollPeopleCheap).not.toHaveBeenCalled();
+    readiness.loadPayrollPeople.mockClear();
+    // One day earlier the pay day is 8 days away: cheap counts only, for the same period.
+    clock.today = "2026-12-17";
+    const list = await loadPayrollChecklist(ctx(fake.client));
+    expect(readiness.loadPayrollPeople).not.toHaveBeenCalled();
+    expect(readiness.loadPayrollPeopleCheap).toHaveBeenCalledWith(
+      fake.client,
+      ORG,
+      { start: "2026-11-20", end: "2026-12-19" },
+      true,
+    );
+    expect(list?.items.find((i) => i.key === "pay_rates")!.note).toBe("Ada Obi");
+  });
+
+  it("HR gets names (they can open People), no pay-day step and a second approver as a request with no link", async () => {
     const fake = fakeClient({ company_setup_answers: { rows: [ANSWERS] } });
     const list = await loadPayrollChecklist(ctx(fake.client, "hr"));
-    expect(list?.items.map((i) => i.key)).toEqual(["pay_rates", "bank_details", "rsa_pins", "run"]);
-    expect(readiness.loadPayrollPeople).toHaveBeenCalledWith(fake.client, ORG, "2026-11-20", true);
+    expect(list?.items.map((i) => i.key)).toEqual([
+      "pay_rates",
+      "bank_details",
+      "rsa_pins",
+      "approver",
+      "run",
+    ]);
+    expect(list?.items.find((i) => i.key === "approver")).toMatchObject({
+      title: "Ask an owner to add a second approver",
+      done: false,
+    });
+    expect(list?.items.find((i) => i.key === "approver")!.href).toBeUndefined();
+    expect(readiness.loadPayrollPeople).toHaveBeenCalledWith(
+      fake.client,
+      ORG,
+      "user-1",
+      "2026-11-20",
+      true,
+    );
+  });
+
+  it("HR's request step ticks when the company has a second approver (no names read or shown)", async () => {
+    const fake = fakeClient({ company_setup_answers: { rows: [ANSWERS] } });
+    readiness.loadPayrollMembers.mockResolvedValue([
+      { userId: "o", packs: ["owner"], confirmed: false, payrollShown: true },
+      { userId: "h", packs: ["hr"], confirmed: false, payrollShown: true },
+    ]);
+    const list = await loadPayrollChecklist(ctx(fake.client, "hr"));
+    expect(list?.items.find((i) => i.key === "approver")!.done).toBe(true);
   });
 
   it("reads nothing for a custom role that hides Payroll or People", async () => {

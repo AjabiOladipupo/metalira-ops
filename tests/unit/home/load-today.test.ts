@@ -29,6 +29,7 @@ vi.mock("@/server/business/collections/ageing-data", () => ({
 }));
 vi.mock("@/server/business/invoicing/unbilled", () => ({
   loadUnbilledQueue: vi.fn(async () => ({ invoiceCount: 0 })),
+  loadUnbilledInputsAndQueue: vi.fn(async () => ({ inputs: {}, queue: { invoiceCount: 0 } })),
 }));
 vi.mock("@/server/lira/reads/data", () => ({
   countPayRunsWaiting: vi.fn(async () => 2),

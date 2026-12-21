@@ -85,6 +85,9 @@ export function SetupChecklist({
                 <span className="flex min-w-0 flex-col gap-0.5">
                   <span className={cn("font-semibold", item.done ? "text-fg-muted" : null)}>
                     {item.title}
+                    {item.advisory ? (
+                      <span className="font-normal text-fg-muted"> (optional)</span>
+                    ) : null}
                     {item.done ? <span className="sr-only">, done</span> : null}
                   </span>
                   {item.done ? null : <span className="text-sm text-fg-muted">{item.detail}</span>}
@@ -98,7 +101,7 @@ export function SetupChecklist({
                   ) : null}
                 </span>
               </div>
-              {item.done ? null : (
+              {item.done || !item.href ? null : (
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 sm:justify-end">
                   {item.alt ? (
                     <Link href={item.alt.href} className="text-sm">

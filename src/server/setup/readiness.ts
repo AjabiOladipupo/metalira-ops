@@ -6,8 +6,11 @@ import type { VerificationStatus } from "@/lib/bank-verification";
 import { invoiceReadiness } from "@/lib/billing/invoice-readiness";
 import { defaultUpTo } from "@/lib/billing/unbilled";
 import {
+  EMPTY_GAP,
+  GAP_NAMES_SHOWN,
   peopleGap,
   summariseBlockers,
+  type PeopleGap,
   type BankFacts,
   type InvoiceBlockers,
   type PayrollMember,
@@ -18,11 +21,12 @@ import { loadVerifications } from "@/server/billing/bank-verification";
 import { listClients } from "@/server/business/clients-data";
 import { organisationToday } from "@/server/business/contracts-data";
 import { loadBillingSettingsSummary } from "@/server/business/invoicing/billing-settings-data";
-import { loadUnbilledInputsAndQueue } from "@/server/business/invoicing/unbilled";
-import { loadPayrollReadiness } from "@/server/payroll/checks";
+import { liraPerson, type PayrollReadiness } from "@/lib/payroll/checks";
+import { readAllPages } from "@/server/supabase/read-all";
 import type { Database } from "@/types/db";
 
 import { exists } from "./checklist";
+import { payrollNotReadyOnce, unbilledOnce, type MemoStore } from "./shared-reads";
 
 /**
  * The readiness reads behind Home's "Get ready to bill" and "Get ready for payroll" (slice 11.7,
@@ -111,17 +115,18 @@ export async function loadBankFacts(
 /**
  * What stops the next invoice draft, as counts of clients (Lira's `invoices.readiness`, from the
  * same unbilled queue and `invoiceReadiness`). Needs the roles that read Unbilled and Clients.
+ * The unbilled queue is the one Home's "Ready to bill" row reads, shared for the request
+ * (`unbilledOnce`, review M1), so a Home load reads it once.
  */
 export async function loadInvoiceBlockers(
   supabase: Client,
   organisationId: string,
+  userId: string,
+  store?: MemoStore,
 ): Promise<InvoiceBlockers> {
   const today = await organisationToday(supabase, organisationId);
   const [{ inputs, queue }, clients] = await Promise.all([
-    loadUnbilledInputsAndQueue(supabase, organisationId, {
-      upTo: defaultUpTo(today),
-      billToToday: false,
-    }),
+    unbilledOnce(supabase, organisationId, userId, defaultUpTo(today), store),
     listClients(supabase, organisationId),
   ]);
   const contacts = new Map(clients.map((c) => [c.id, c.primaryBillingEmail !== null]));
@@ -172,18 +177,8 @@ export async function loadPayrollState(
   };
 }
 
-/**
- * The coming run's people and what each is missing, from the payroll readiness check Lira and
- * Home's "Payroll due" row use. Names come back only when `showNames` (a role that sees them on
- * screen); counts always. Nothing about pay, bank accounts or PINs but whether one is missing.
- */
-export async function loadPayrollPeople(
-  supabase: Client,
-  organisationId: string,
-  periodStart: string,
-  showNames: boolean,
-): Promise<PayrollPeopleFacts> {
-  const r = await loadPayrollReadiness(supabase, organisationId, periodStart);
+/** The people a payroll gap card shows, from a payroll readiness result (names only when allowed). */
+export function peopleFromReadiness(r: PayrollReadiness, showNames: boolean): PayrollPeopleFacts {
   return {
     workers: r.workers,
     missingPayRate: peopleGap(r.workersMissingPayRate, r.people?.missingPayRate, showNames),
@@ -193,6 +188,135 @@ export async function loadPayrollPeople(
       showNames,
     ),
     missingRsaPin: peopleGap(r.workersMissingRsaPin, r.people?.missingPensionNumber, showNames),
+  };
+}
+
+/**
+ * The coming run's people and what each is missing, from the payroll readiness check Lira and
+ * Home's "Payroll due" row use: the full read, shared for the request with that row
+ * (`payrollNotReadyOnce`, review M1). Used only once the pay day is inside Home's window
+ * (`PAYROLL_DUE_WINDOW_DAYS`), where "Payroll due" runs it anyway. Names come back only when
+ * `showNames` (a role that sees them on screen); counts always. Nothing about pay, bank accounts
+ * or PINs but whether one is missing.
+ */
+export async function loadPayrollPeople(
+  supabase: Client,
+  organisationId: string,
+  userId: string,
+  periodStart: string,
+  showNames: boolean,
+  store?: MemoStore,
+): Promise<PayrollPeopleFacts> {
+  const { readiness } = await payrollNotReadyOnce(
+    supabase,
+    organisationId,
+    userId,
+    periodStart,
+    store,
+  );
+  return peopleFromReadiness(readiness, showNames);
+}
+
+type PersonRow = { first_name: string; last_name: string; staff_id: string };
+
+/** The first few names of a gap, ordered by staff ID, cleaned as the readiness check cleans them. */
+function gapOf(count: number, rows: readonly PersonRow[], showNames: boolean): PeopleGap {
+  if (count <= 0) return EMPTY_GAP;
+  const people = showNames
+    ? rows.slice(0, GAP_NAMES_SHOWN).map((w) =>
+        liraPerson({
+          firstName: w.first_name,
+          lastName: w.last_name,
+          staffId: w.staff_id,
+        }),
+      )
+    : [];
+  return peopleGap(count, { people }, showNames);
+}
+
+/**
+ * Before the pay day is near: the same three gaps from cheap reads, with no payroll engine and no
+ * company-wide read of every worker's pay inputs (review M1). The people are those employed at any
+ * time in the coming period (as the engine picks them). A pay rate gap here is "no pay rate at all"
+ * (the engine's check also catches a rate that doesn't cover the period; that runs once the pay day
+ * is within the window); bank details are the stored last four digits being empty; an RSA PIN is the
+ * encrypted column being empty (neither value is read, only whether it is there). Counts are head
+ * counts; names are read only when `showNames` and only for a gap that has any, at most three.
+ */
+export async function loadPayrollPeopleCheap(
+  supabase: Client,
+  organisationId: string,
+  period: { start: string; end: string },
+  showNames: boolean,
+): Promise<PayrollPeopleFacts> {
+  const inPeriod = () =>
+    supabase
+      .from("workers")
+      .select("id", { count: "exact", head: true })
+      .eq("organisation_id", organisationId)
+      .lte("start_date", period.end)
+      .or(`end_date.is.null,end_date.gte.${period.start}`);
+  const fail = (what: string, code: string | undefined): never => {
+    throw new Error(`Could not read ${what} (${code})`);
+  };
+
+  const counted = async (
+    what: string,
+    column: "bank_account_last4" | "rsa_pin_enc",
+  ): Promise<PeopleGap> => {
+    const head = await inPeriod().is(column, null);
+    if (head.error) return fail(what, head.error.code);
+    const count = head.count ?? 0;
+    if (count <= 0 || !showNames) return gapOf(count, [], showNames);
+    const named = await supabase
+      .from("workers")
+      .select("first_name, last_name, staff_id")
+      .eq("organisation_id", organisationId)
+      .lte("start_date", period.end)
+      .or(`end_date.is.null,end_date.gte.${period.start}`)
+      .is(column, null)
+      .order("staff_id", { ascending: true })
+      .limit(GAP_NAMES_SHOWN);
+    if (named.error) return fail(what, named.error.code);
+    return gapOf(count, named.data ?? [], showNames);
+  };
+
+  const payRates = async (): Promise<{ workers: number; gap: PeopleGap }> => {
+    // One light row for each worker (and at most one rate id), the paging the API needs; no pay
+    // figure is selected.
+    const { data, error } = await readAllPages(
+      (after, limit) => {
+        let q = supabase
+          .from("workers")
+          .select("id, first_name, last_name, staff_id, pay_rates(id)")
+          .eq("organisation_id", organisationId)
+          .lte("start_date", period.end)
+          .or(`end_date.is.null,end_date.gte.${period.start}`);
+        if (after !== null) q = q.gt("id", after);
+        return q
+          .order("id", { ascending: true })
+          .limit(limit)
+          .limit(1, { referencedTable: "pay_rates" });
+      },
+      (row) => row.id,
+    );
+    if (error) return fail("pay rates", error.code);
+    const missing = data
+      .filter((w) => (w.pay_rates ?? []).length === 0)
+      .sort((a, b) => (a.staff_id < b.staff_id ? -1 : a.staff_id > b.staff_id ? 1 : 0));
+    return { workers: data.length, gap: gapOf(missing.length, missing, showNames) };
+  };
+
+  const [rates, bank, rsa] = await Promise.all([
+    payRates(),
+    counted("bank details", "bank_account_last4"),
+    counted("RSA PINs", "rsa_pin_enc"),
+  ]);
+  return {
+    workers: rates.workers,
+    missingPayRate: rates.gap,
+    missingBankDetails: bank,
+    missingRsaPin: rsa,
   };
 }
 
