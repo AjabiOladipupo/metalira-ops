@@ -170,9 +170,12 @@ test("a line manager sees four menu items and cannot open payroll by URL", async
   ]);
   if (mobile) await page.keyboard.press("Escape");
   await page.goto("/app/people");
-  expect(
-    await page.getByRole("navigation", { name: "People" }).getByRole("link").allInnerTexts(),
-  ).toEqual(["People", "My team", "Leave"]);
+  // The tabs stream in behind their own Suspense boundary: assert with auto-waiting.
+  await expect(page.getByRole("navigation", { name: "People" }).getByRole("link")).toHaveText([
+    "People",
+    "My team",
+    "Leave",
+  ]);
 
   await page.goto("/app/payroll");
   await expect(page).toHaveURL(/\/no-access$/);

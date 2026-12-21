@@ -183,6 +183,9 @@ test("a Finance invite becomes a Finance member once approved", async ({ browser
   await page.goto(`/sign-in?next=${encodeURIComponent(path)}`);
   await page.getByRole("textbox", { name: "Work email" }).fill(person.email);
   await page.getByRole("textbox", { name: "Password" }).fill(person.password);
+  // The form carries ?next= in a hidden field read on the client: wait for it, or a submit before
+  // hydration lands on /app instead of the invite (the flaky first attempt in CI).
+  await expect(page.locator('input[type="hidden"][name="next"]')).toHaveCount(1);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`${path}$`), { timeout: 15_000 });
   await expect(page.getByText("Onboarding · Finance")).toBeVisible();

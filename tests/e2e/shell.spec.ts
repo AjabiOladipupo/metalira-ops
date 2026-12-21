@@ -105,12 +105,9 @@ test("an owner's menu has 7 plain top items, the rest are tabs", async ({ page }
   // Money overview's tabs, Reports included (its own readers only).
   await page.goto("/app/revenue");
   const tabs = page.getByRole("navigation", { name: "Money overview" });
-  expect((await tabs.getByRole("link").allInnerTexts()).map((l) => l.trim())).toEqual([
-    "Revenue",
-    "Costs",
-    "Stores",
-    "Reports",
-  ]);
+  // The tabs stream in behind their own Suspense boundary: assert with auto-waiting, never
+  // allInnerTexts() (it reads once and found none in CI).
+  await expect(tabs.getByRole("link")).toHaveText(["Revenue", "Costs", "Stores", "Reports"]);
   await tabs.getByRole("link", { name: "Reports" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Reports");
   // Five tabs fit at 390px by scrolling the tab row, never the page.
