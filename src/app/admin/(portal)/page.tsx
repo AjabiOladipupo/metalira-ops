@@ -21,8 +21,10 @@ import {
   type AdminRevenue,
   type CustomerRow,
 } from "@/server/admin/customers";
+import { loadActivationFunnel } from "@/server/admin/activation";
 import { requireAdmin } from "@/server/admin/session";
 
+import { ActivationFunnel } from "./_components/activation";
 import { HealthBadge } from "./customers/_components/health-badge";
 
 export const metadata: Metadata = { title: "Overview" };
@@ -228,7 +230,11 @@ function RevenueSection({ revenue }: { revenue: AdminRevenue }) {
 
 async function OverviewInner() {
   await requireAdmin("read");
-  const [overview, customers] = await Promise.all([loadAdminOverview(), loadAtRiskCustomers()]);
+  const [overview, customers, activation] = await Promise.all([
+    loadAdminOverview(),
+    loadAtRiskCustomers(),
+    loadActivationFunnel(),
+  ]);
   const s = overview.statuses;
   const months = [...overview.signups_by_month].reverse();
   const maxSignups = Math.max(0, ...overview.signups_by_month.map((m) => m.count));
@@ -336,6 +342,14 @@ async function OverviewInner() {
           ]}
         />
       </Section>
+
+      {activation ? (
+        <ActivationFunnel cohorts={activation.cohorts} />
+      ) : (
+        <p className="m-0 text-sm text-fg-muted" data-testid="admin-activation-unavailable">
+          First days unavailable.
+        </p>
+      )}
 
       <Section
         title="Lira questions"
