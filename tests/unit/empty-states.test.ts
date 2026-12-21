@@ -37,6 +37,27 @@ const MUST_HAVE_HELP = [
   "src/app/app/my-tasks/page.tsx",
 ];
 
+/**
+ * List pages whose first empty screen is "no records yet": it must carry a main button (`action`),
+ * not just a stated reason. Where a role cannot take the step the button is `undefined` for that
+ * role, which still counts: the page has said what the step is. The first use in the file is the
+ * first-step screen on each of these.
+ */
+const FIRST_STEP_PAGES = [
+  "src/app/app/people/page.tsx",
+  "src/app/app/clients/page.tsx",
+  "src/app/app/invoices/page.tsx",
+  "src/app/app/unbilled/_components/unbilled-board.tsx",
+  "src/app/app/collections/page.tsx",
+  "src/app/app/payroll/page.tsx",
+  "src/app/app/projects/page.tsx",
+  "src/app/app/roster/page.tsx",
+  "src/app/app/timesheets/_components/timesheet-board.tsx",
+  "src/app/app/leave/page.tsx",
+  "src/app/app/costs/page.tsx",
+  "src/app/app/stores/page.tsx",
+];
+
 /** The index just past a quoted string starting at `i` (one line), or i + 1 when it is not one. */
 function skipQuoted(text: string, i: number): number {
   const quote = text[i]!;
@@ -69,6 +90,50 @@ function skipTemplate(text: string, i: number): number {
     }
   }
   return text.length;
+}
+
+/**
+ * Every string literal inside the `message` prop of an opening tag: the plain string, or each
+ * quoted or template string inside a `{...}` expression (ternaries, templates). Template
+ * placeholders are dropped. Empty when the tag has no `message=`.
+ */
+function messageLiterals(raw: string): string[] {
+  const at = /\bmessage=/.exec(raw);
+  if (!at) return [];
+  let i = at.index + at[0].length;
+  const out: string[] = [];
+  const literal = (from: number): number => {
+    const c = raw[from]!;
+    if (c === "`") {
+      const next = skipTemplate(raw, from);
+      out.push(raw.slice(from + 1, next - 1).replace(/\$\{[^}]*\}/g, ""));
+      return next;
+    }
+    const next = skipQuoted(raw, from);
+    if (next > from + 1) out.push(raw.slice(from + 1, next - 1));
+    return next;
+  };
+  const first = raw[i]!;
+  if (first === '"' || first === "'") {
+    literal(i);
+    return out;
+  }
+  if (first !== "{") return out;
+  let depth = 0;
+  while (i < raw.length) {
+    const c = raw[i]!;
+    if (c === '"' || c === "'" || c === "`") {
+      i = literal(i);
+      continue;
+    }
+    if (c === "{") depth++;
+    else if (c === "}") {
+      depth--;
+      if (depth === 0) break;
+    }
+    i++;
+  }
+  return out;
 }
 
 /** Every `<EmptyState` opening tag in `text`. */
@@ -196,9 +261,29 @@ describe("empty screens (slice 11.3)", () => {
     }
   });
 
+  it("gives the first-step list pages a main button, not only a reason", () => {
+    const missing: string[] = [];
+    for (const file of FIRST_STEP_PAGES) {
+      const first = uses.find((u) => u.file === file);
+      if (!first) missing.push(`${file}: no EmptyState`);
+      else if (!/\baction=/.test(first.top)) missing.push(`${file}:${first.line}`);
+    }
+    expect(missing).toEqual([]);
+  });
+
+  it("reads the message expressions, ternaries and templates included", () => {
+    const [a] = findUses(
+      "x.tsx",
+      '<EmptyState message={ok ? "No rows yet." : `Nothing for ${who}!`} action={<B>Go</B>} />',
+    );
+    expect(messageLiterals(a!.raw)).toEqual(["No rows yet.", "Nothing for !"]);
+    const [b] = findUses("x.tsx", '<EmptyState message="Plain sentence." noAction="Because x." />');
+    expect(messageLiterals(b!.raw)).toEqual(["Plain sentence."]);
+  });
+
   it("keeps the sentences plain: no emoji, no exclamation marks", () => {
     const loud = uses
-      .filter((u) => /message="[^"]*(!|\p{Extended_Pictographic})/u.test(u.raw))
+      .filter((u) => messageLiterals(u.raw).some((t) => /!|\p{Extended_Pictographic}/u.test(t)))
       .map((u) => `${u.file}:${u.line}`);
     expect(loud).toEqual([]);
   });

@@ -303,10 +303,13 @@ async function LeaveBoardPage({
             illustration={<Illustration name="leave-empty" decorative />}
             message="No leave requests yet. Workers ask from Leave in the worker app."
             action={
-              <Button asChild variant="outline" className="h-11 rounded-lg px-5">
-                <Link href="/app/leave?tab=policies">See leave policies</Link>
-              </Button>
+              canEditLeaveSetup(ctx.access) ? (
+                <Button asChild variant="outline" className="h-11 rounded-lg px-5">
+                  <Link href="/app/leave?tab=policies">See leave policies</Link>
+                </Button>
+              ) : undefined
             }
+            noAction="Workers ask for leave in the worker app; there is nothing for you to set up here."
             help="leave"
           />
         ) : (

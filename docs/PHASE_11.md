@@ -109,6 +109,16 @@ How to check: on a preview, as an owner, try to release a payroll run you prepar
 - **Security-review checklist run on this diff (no subagent available):** buttons to other screens go through `canOpenPages` or the flag the destination's form uses; messages name roles that can act, never a person or anything the reader can't see; the Help href is built from a literal slug checked against the screens file, never from input; no new action, route, table or query beyond reading the session and company already cached for the page; `can-open.ts` is render only (the page-session boundary test passes); the punch list reads only the signed-in worker's own phone queue and the server's last punch the page already read. No High or Medium found. The coordinator runs the independent review.
 - **How to check on the preview:** sign up a new company; open People (sentence, Add an employee, Import a file, Help), Clients, Invoices, Ready to bill, Payroll, Projects; sign in as an operations manager and open People (no button, says who can); in the worker app open Clock after a punch with the network off ("Saved on phone"), then on (it becomes "Sent").
 
+##### 11.3 security review (21 Dec 2026, no High or Medium)
+
+L1, L2, L3 and L6 fixed; L4 and L5 accepted.
+- **L1 fixed:** on Stores the "Record a purchase" button shows only when the "Record a movement" section is drawn (a store the person may move stock in and at least one active item). Otherwise a store manager sees "Add an item first" pointing to the Items section, and anyone else is told who adds the items (the Items section is drawn for managers only).
+- **L2 fixed:** the empty People screen offers "Ask Lira to add an employee" (one by one, `people.lira_add_worker`) to people editors who cannot import a file (admin, a custom Admin pack without HR). Owner, super admin and HR keep "Import a file".
+- **L3 fixed:** Leave's empty screen shows "See leave policies" only to roles that can edit leave setup (`canEditLeaveSetup`); others see the sentence and Help only (a written `noAction` reason).
+- **L6 fixed:** `tests/unit/empty-states.test.ts` now requires a main `action` (not only `noAction`) on the first empty screen of People, Clients, Invoices, Ready to bill, Money in, Payroll, Projects, Roster, Timesheets, Leave, Costs and Stores (an `undefined` for a role that cannot act still counts), and runs the no-exclamation-mark and no-emoji check on every string inside a `message` expression (ternaries and templates), not only plain strings.
+- **L4 accepted:** the punch list shows times in Africa/Lagos, as the existing clock flow does.
+- **L5 accepted:** "Sent" is the server's last punch whoever recorded it (a supervisor's crew punch included); a punch can show twice for a moment (queued and sent), and the list sorts device time with server time mixed.
+
 #### 11.4 Help pages (R19)
 - `/app/help` for managers: short task pages ("Publish your first roster", "Run payroll for the first time", "Send your first invoice"), grouped by role and by industry (security, cleaning, facility management). Search by title.
 - A "Help" link on each page header opens the page about that screen. Worker app: a few pages beside Ask Lira (clock-in, leave, payslips, offline).

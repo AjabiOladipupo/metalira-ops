@@ -162,6 +162,8 @@ async function Stores({
         .sort((a, b) => a.label.localeCompare(b.label))
     : [];
   const activeItems = items.filter((i) => i.status === "active");
+  // The "Record a movement" section below is drawn under exactly this condition.
+  const canRecord = movable.length > 0 && activeItems.length > 0;
 
   return (
     <>
@@ -267,12 +269,25 @@ async function Stores({
             </h2>
             {rows.length === 0 ? (
               <EmptyState
-                message="Nothing in stock yet. Record a purchase below."
-                action={
-                  <Button asChild className="h-11 rounded-lg px-5">
-                    <Link href="#record-movement">Record a purchase</Link>
-                  </Button>
+                message={
+                  canRecord
+                    ? "Nothing in stock yet. Record a purchase below."
+                    : isManager
+                      ? "Nothing in stock yet. Add an item first, then record a purchase."
+                      : "Nothing in stock yet. An owner or operations manager adds the items."
                 }
+                action={
+                  canRecord ? (
+                    <Button asChild className="h-11 rounded-lg px-5">
+                      <Link href="#record-movement">Record a purchase</Link>
+                    </Button>
+                  ) : isManager ? (
+                    <Button asChild className="h-11 rounded-lg px-5">
+                      <Link href="#item-setup">Add an item first</Link>
+                    </Button>
+                  ) : undefined
+                }
+                noAction="A person who is not a store manager is told who adds the items."
               />
             ) : (
               <div className="overflow-x-auto">
@@ -335,7 +350,7 @@ async function Stores({
         </>
       )}
 
-      {movable.length > 0 && activeItems.length > 0 ? (
+      {canRecord ? (
         <section aria-labelledby="record-movement" className="flex flex-col gap-3">
           <h2 id="record-movement" className="m-0 type-h3">
             Record a movement

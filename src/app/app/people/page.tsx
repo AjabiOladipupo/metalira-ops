@@ -255,11 +255,13 @@ async function PeopleList({
 
   if (directory.activeCount === 0 && directory.everyone.length === 0) {
     const item = findNavItem("/app/people");
+    // Shown only where "Import a file" is not (owners, super admins and HR import); the other
+    // people editors add people one by one, so the question is about one employee, not a file.
     const askLira =
-      ctx.canEdit && (await liraReadyForPage()) ? (
+      ctx.canEdit && !ctx.canEditPay && (await liraReadyForPage()) ? (
         <AskLiraButton
-          label="Ask Lira to add my people"
-          question="Help me add my people: tell me what the file needs, then add them from it."
+          label="Ask Lira to add an employee"
+          question="Help me add an employee: tell me which details you need, then add them."
         />
       ) : undefined;
     return (
