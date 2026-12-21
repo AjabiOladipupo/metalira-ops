@@ -54,7 +54,19 @@ for (const item of NAV_ITEMS) {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       BUILT_HEADING[item.href] ?? item.label,
     );
-    await expect(page.getByText(BUILT_EMPTY[item.href] ?? item.empty)).toBeVisible();
+    if (item.href === "/app") {
+      // Slice 11.1: Home's body is "Needs you today", not the placeholder's empty sentence. It shows
+      // either the calm "All clear" line or one row for each thing waiting (the shared owner's
+      // company may have some), and never the old empty sentence.
+      const today = page.getByTestId("needs-you-today");
+      await expect(today.getByRole("heading", { name: "Needs you today" })).toBeVisible();
+      await expect(
+        today.getByText("All clear. Nothing needs you today.").or(today.getByRole("list")),
+      ).toBeVisible();
+      await expect(page.getByText(item.empty)).toHaveCount(0);
+    } else {
+      await expect(page.getByText(BUILT_EMPTY[item.href] ?? item.empty)).toBeVisible();
+    }
     await expectNoHorizontalScroll(page);
   });
 }

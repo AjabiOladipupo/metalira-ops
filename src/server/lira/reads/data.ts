@@ -36,7 +36,7 @@ export function notInFilter(ids: readonly string[]): string | null {
 }
 
 /** The person's own worker records here, read as bank-changes.ts loadBankChangeViewer does. */
-async function ownWorkerIds(
+export async function ownWorkerIds(
   supabase: Client,
   organisationId: string,
   userId: string,

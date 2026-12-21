@@ -13,9 +13,11 @@ import {
 import { Status } from "@/components/status";
 import { Button } from "@/components/ui/button";
 import { addDays, formatDate } from "@/lib/dates";
+import { payCycleText } from "@/lib/home/today";
 import { formatLeaveRange } from "@/lib/leave/requests";
 import { formatNaira } from "@/lib/money";
 import { OFF_CYCLE_REASONS, REVERSAL_STATUS, RUN_STATUS, runMonth } from "@/lib/payroll/run-format";
+import { getActiveCompany } from "@/server/identity/company-data";
 import { loadCarriedDeductions } from "@/server/payroll/carried-data";
 import { listRuns } from "@/server/payroll/run-data";
 import { canPreparePayroll } from "@/server/payroll/runs";
@@ -29,7 +31,13 @@ export const metadata: Metadata = { title: "Pay staff" };
 
 async function PayrollRunsPage() {
   const ctx = await peoplePageContext();
-  const runs = await listRuns(ctx.supabase, ctx.organisationId);
+  const [runs, company] = await Promise.all([
+    listRuns(ctx.supabase, ctx.organisationId),
+    // A failed company read only drops the cycle text; the runs page never breaks for it.
+    getActiveCompany().catch(() => null),
+  ]);
+  // Slice 11.1: the company's own cycle and pay day (Settings > Company), not a fixed text.
+  const cycleText = company ? `${payCycleText(company.payCycleStartDay, company.payDay)}. ` : "";
   const canPrepare = canPreparePayroll(ctx.access);
   // The panel degrades to its error state; the run list never fails because of it.
   const carried = await loadCarriedDeductions(ctx.supabase, ctx.organisationId).catch(
@@ -113,7 +121,7 @@ async function PayrollRunsPage() {
         back={{ href: "/app", label: "dashboard" }}
         eyebrow="Payroll"
         title="Pay staff"
-        description={`${runs.length} ${runs.length === 1 ? "run" : "runs"} · pay cycle 20th to 19th, paid on the 25th. HR prepares; a different person in Finance approves.`}
+        description={`${runs.length} ${runs.length === 1 ? "run" : "runs"} · ${cycleText}HR prepares; a different person in Finance approves.`}
         actions={
           runs.some((r) => r.status === "approved" || r.status === "released") ? (
             <Button asChild variant="outline">

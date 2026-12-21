@@ -1,0 +1,334 @@
+import { addDays, formatDate } from "@/lib/dates";
+import { formatNaira } from "@/lib/money";
+import { ordinal } from "@/lib/company";
+import { periodFor } from "@/lib/timesheets/minutes";
+
+/**
+ * Home's "Needs you today" list (slice 11.1, docs/PHASE_11.md "11.1"): pure assembly, no I/O.
+ * src/server/home/today.ts reads the facts under the person's own RLS, only for the rows their
+ * role packs, the company's modules and their role's areas allow; a fact left out is a row the
+ * person may not see, `null` is a read that failed. Counts and a sentence each, never a name.
+ */
+
+/** Pay day shows on Home from this many days before it (Claude default, 21 Dec 2026). */
+export const PAYROLL_DUE_WINDOW_DAYS = 7;
+
+export type TodayKey =
+  | "pay_runs"
+  | "bank_changes"
+  | "company_bank"
+  | "timesheets"
+  | "leave"
+  | "certificates"
+  | "payroll_due"
+  | "overdue"
+  | "unbilled"
+  | "worker_invites"
+  | "manager_invites"
+  | "tasks";
+
+export interface PayrollDueFact {
+  today: string;
+  payDate: string;
+  /** Workers in the coming run: with none and no run there is nothing to pay, so no row. */
+  workers: number;
+  /** Distinct workers with open timesheet days, no bank details or no pay rate. */
+  notReady: number;
+  /** The period's regular run, if one is prepared. */
+  runStatus: "draft" | "review" | "approved" | "released" | null;
+  /** Whether this person may prepare the run (owner, super admin, HR): decides the button. */
+  canPrepare: boolean;
+}
+
+export interface TodayFacts {
+  payRuns?: number | null;
+  bankChanges?: number | null;
+  companyBank?: number | null;
+  timesheets?: { days: number; lastPeriodDays: number; href: string } | null;
+  leave?: number | null;
+  certificates?: number | null;
+  payrollDue?: PayrollDueFact | null;
+  overdue?: { kobo: bigint; count: number; oldest: string | null } | null;
+  unbilled?: { invoices: number } | null;
+  workerInvites?: number | null;
+  managerInvites?: number | null;
+  overdueTasks?: number | null;
+}
+
+export interface TodayRow {
+  key: TodayKey;
+  /** The number (or date) the row leads with. */
+  figure: string;
+  title: string;
+  sentence: string;
+  action: { label: string; href: string };
+}
+
+export interface TodayList {
+  rows: TodayRow[];
+  /** Rows whose read failed just now: shown as "Couldn't check", never counted. */
+  unavailable: { key: TodayKey; title: string }[];
+  /** Things that need the person: one a row (the number beside Home's heading and the bell). */
+  total: number;
+  /** True when the whole list couldn't be read (the company's today, the session): never "all clear". */
+  failed?: boolean;
+}
+
+/** A list that couldn't be read at all: Home says so and the bell stays plain. */
+export function failedToday(): TodayList {
+  return { rows: [], unavailable: [], total: 0, failed: true };
+}
+
+/** Whether nothing is waiting and every read worked: the only time Home says "All clear". */
+export function isAllClear(list: TodayList): boolean {
+  return !list.failed && list.rows.length === 0 && list.unavailable.length === 0;
+}
+
+const n = (count: number) => count.toLocaleString("en-NG");
+const plural = (count: number, one: string, many = `${one}s`) =>
+  `${n(count)} ${count === 1 ? one : many}`;
+
+/** "3 days ago", "yesterday" or "today" for a date already past (or today). */
+export function daysAgo(today: string, date: string): string {
+  const days = Math.round(
+    (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${date}T00:00:00Z`)) / 86_400_000,
+  );
+  if (days <= 0) return "today";
+  if (days === 1) return "yesterday";
+  return `${n(days)} days ago`;
+}
+
+/** "today", "tomorrow" or "in 4 days". */
+export function daysToGo(today: string, date: string): string {
+  const days = Math.round(
+    (Date.parse(`${date}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000,
+  );
+  if (days <= 0) return "today";
+  if (days === 1) return "tomorrow";
+  return `in ${days} days`;
+}
+
+/**
+ * The pay date of the period ending `periodEnd`: the company's pay day in that month, or the
+ * month's last day when it is shorter (as private.payroll_period_for works it out).
+ */
+export function payDateFor(periodEnd: string, payDay: number): string {
+  const [y, m] = periodEnd.split("-").map(Number) as [number, number];
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const day = Math.min(Math.max(1, payDay), last);
+  return `${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+/**
+ * The pay period whose default pay date is the next one on or after `today`: the period before
+ * today's (its pay day often falls after it ends), today's, or the next.
+ */
+export function nextPayPeriod(
+  today: string,
+  startDay: number,
+  payDay: number,
+): { start: string; end: string; payDate: string } {
+  const current = periodFor(today, startDay);
+  const previous = periodFor(addDays(current.start, -1), startDay);
+  const next = periodFor(addDays(current.end, 1), startDay);
+  for (const p of [previous, current, next]) {
+    const payDate = payDateFor(p.end, payDay);
+    if (payDate >= today) return { ...p, payDate };
+  }
+  return { ...next, payDate: payDateFor(next.end, payDay) };
+}
+
+/** "pay cycle 20th to 19th, paid on the 25th", from the company's own settings. */
+export function payCycleText(startDay: number, payDay: number): string {
+  const end = startDay === 1 ? "the end of the month" : ordinal(startDay - 1);
+  return `pay cycle ${ordinal(startDay)} to ${end}, paid on the ${ordinal(payDay)}`;
+}
+
+/**
+ * Whether the payroll due row shows: pay day within the window, someone to pay (or a run
+ * already prepared) and the run not released yet. A run whose pay day has passed and that isn't
+ * released (still in draft, review or approved) keeps showing: it is the most overdue thing.
+ */
+export function payrollDueShows(fact: PayrollDueFact): boolean {
+  if (fact.runStatus === "released") return false;
+  if (fact.payDate < fact.today) return fact.runStatus !== null;
+  return (
+    (fact.workers > 0 || fact.runStatus !== null) &&
+    fact.payDate <= addDays(fact.today, PAYROLL_DUE_WINDOW_DAYS)
+  );
+}
+
+function payrollDueRow(f: PayrollDueFact): TodayRow {
+  const past = f.payDate < f.today;
+  const when = past
+    ? `Pay day was ${formatDate(f.payDate)}, ${daysAgo(f.today, f.payDate)}.`
+    : `Pay day ${formatDate(f.payDate)}, ${daysToGo(f.today, f.payDate)}.`;
+  const ready =
+    f.notReady > 0
+      ? `${plural(f.notReady, "person", "people")} not ready.`
+      : f.runStatus === "review"
+        ? "The run is waiting for approval."
+        : f.runStatus === "approved"
+          ? "The run is approved, ready to release."
+          : f.runStatus === "draft"
+            ? "The run is in draft."
+            : "Everyone is ready.";
+  return {
+    key: "payroll_due",
+    figure: formatDate(f.payDate).replace(/ \d{4}$/, ""),
+    title: "Payroll due",
+    sentence: `${when} ${ready}`,
+    action: {
+      // Finance can't prepare a run: they are told it is due and open the same page.
+      label:
+        f.runStatus === null
+          ? f.canPrepare
+            ? "Prepare payroll"
+            : "Payroll is due"
+          : "Open payroll",
+      href: "/app/payroll",
+    },
+  };
+}
+
+const TITLES: Record<TodayKey, string> = {
+  pay_runs: "Payroll to approve",
+  bank_changes: "Bank-detail changes",
+  company_bank: "Company bank account",
+  timesheets: "Timesheets",
+  leave: "Leave",
+  certificates: "Certificates",
+  payroll_due: "Payroll due",
+  overdue: "Overdue invoices",
+  unbilled: "Ready to bill",
+  worker_invites: "Worker app invites",
+  manager_invites: "Manager invites",
+  tasks: "My tasks",
+};
+
+/** The rows in order: decisions waiting first, then pay day, money in, people, own tasks. */
+export function buildToday(facts: TodayFacts): TodayList {
+  const rows: TodayRow[] = [];
+  const unavailable: TodayList["unavailable"] = [];
+  const add = <T>(
+    key: TodayKey,
+    fact: T | null | undefined,
+    shows: (f: T) => boolean,
+    row: (f: T) => Omit<TodayRow, "key" | "title">,
+  ) => {
+    if (fact === undefined) return;
+    if (fact === null) {
+      unavailable.push({ key, title: TITLES[key] });
+      return;
+    }
+    if (!shows(fact)) return;
+    rows.push({ key, title: TITLES[key], ...row(fact) });
+  };
+  const count = (c: number) => c > 0;
+
+  add("pay_runs", facts.payRuns, count, (c) => ({
+    figure: n(c),
+    // Not "your": the count can include a run this person helped prepare and so can't approve
+    // (private.payroll_run_touchers); the payroll page says which they may approve.
+    sentence: `${plural(c, "payroll run")} waiting for approval.`,
+    action: { label: "Review payroll", href: "/app/payroll" },
+  }));
+  add("bank_changes", facts.bankChanges, count, (c) => ({
+    figure: n(c),
+    sentence: `${plural(c, "bank-detail change")} waiting for your approval.`,
+    action: { label: "Review changes", href: "/app/people/approvals" },
+  }));
+  add("company_bank", facts.companyBank, count, (c) => ({
+    figure: n(c),
+    sentence: `${plural(c, "change")} to the company bank account waiting for your approval.`,
+    action: { label: "Review the change", href: "/app/settings/bank-account" },
+  }));
+  add(
+    "timesheets",
+    facts.timesheets,
+    (t) => t.days > 0,
+    (t) => ({
+      figure: n(t.days),
+      sentence: `${plural(t.days, "timesheet day")} waiting for your decision${
+        t.lastPeriodDays > 0 ? `, ${n(t.lastPeriodDays)} from the last pay period` : ""
+      }.`,
+      action: { label: "Review days", href: t.href },
+    }),
+  );
+  add("leave", facts.leave, count, (c) => ({
+    figure: n(c),
+    sentence: `${plural(c, "leave request")} for you to decide.`,
+    action: { label: "Decide leave", href: "/app/leave" },
+  }));
+  add("certificates", facts.certificates, count, (c) => ({
+    figure: n(c),
+    sentence: `${plural(c, "certificate")} uploaded by workers waiting for a check.`,
+    action: { label: "Check certificates", href: "/app/people/certificates" },
+  }));
+  add("payroll_due", facts.payrollDue, payrollDueShows, payrollDueRow);
+  add(
+    "overdue",
+    facts.overdue,
+    (o) => o.count > 0,
+    (o) => ({
+      figure: n(o.count),
+      sentence: `${formatNaira(o.kobo, { whole: true })} · ${plural(o.count, "invoice")}${
+        o.oldest ? ` · oldest ${o.oldest}` : ""
+      }`,
+      action: { label: "See who owes", href: "/app/collections/ageing" },
+    }),
+  );
+  add(
+    "unbilled",
+    facts.unbilled,
+    (u) => u.invoices > 0,
+    (u) => ({
+      figure: n(u.invoices),
+      sentence: `${plural(u.invoices, "invoice")} ready to make from approved work.`,
+      action: { label: "Bill the work", href: "/app/unbilled" },
+    }),
+  );
+  add("worker_invites", facts.workerInvites, count, (c) => ({
+    figure: n(c),
+    sentence: `${plural(c, "worker")} ${c === 1 ? "hasn't" : "haven't"} used their app invite yet.`,
+    action: { label: "See invites", href: "/app/people/invites" },
+  }));
+  add("manager_invites", facts.managerInvites, count, (c) => ({
+    figure: n(c),
+    sentence: `${plural(c, "manager")} invited ${c === 1 ? "hasn't" : "haven't"} joined yet.`,
+    action: { label: "See your team", href: "/app/settings/team" },
+  }));
+  add("tasks", facts.overdueTasks, count, (c) => ({
+    figure: n(c),
+    sentence: `${n(c)} of your tasks ${c === 1 ? "is" : "are"} past the deadline.`,
+    action: { label: "Open my tasks", href: "/app/my-tasks" },
+  }));
+
+  return { rows, unavailable, total: rows.length };
+}
+
+/**
+ * What the bell shows for a list: a plain bell when the list is missing or any read failed
+ * (never "nothing waiting" on a guess), else the number. Used by Home, which has the list.
+ */
+export function bellState(list: TodayList | null): { label: string; badge: string | null } {
+  if (list === null) return { label: "Needs you today", badge: null };
+  if (list.failed || list.unavailable.length > 0) {
+    return { label: "Needs you today: couldn't check everything", badge: null };
+  }
+  return { label: bellLabel(list.total), badge: bellBadge(list.total) };
+}
+
+/** The bell's label: "3 things need you today", or nothing waiting. */
+export function bellLabel(total: number): string {
+  if (total === 0) return "Needs you today: nothing waiting";
+  return `Needs you today: ${plural(total, "thing")}`;
+}
+
+/** The bell's badge: the number, or "9+". */
+export function bellBadge(total: number): string | null {
+  if (total <= 0) return null;
+  return total > 9 ? "9+" : String(total);
+}
+
+export const ALL_CLEAR = "All clear. Nothing needs you today.";
