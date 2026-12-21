@@ -212,10 +212,7 @@ test("a supervisor clocks in the crew from inside the site, and is refused from 
   const { context, page } = await signIn(browser, testInfo, invite.data![0]!.token, OUTSIDE);
   // The supervisor's own location consent (rule 9), on the clock screen.
   await page.goto("/m/clock");
-  await page
-    .getByTestId("consent-location")
-    .getByRole("button", { name: "I have read this" })
-    .click();
+  await page.getByTestId("consent-location").getByRole("button", { name: "I have read this" }).click();
   await expect
     .poll(
       async () => {
@@ -335,10 +332,7 @@ test("a supervisor approves two crew days, rejects one with a reason and approve
     token_hash: link.data.properties!.hashed_token,
   });
   if (verified.error) throw new Error(verified.error.message);
-  const types = await c.admin
-    .from("leave_types")
-    .select("id, code")
-    .eq("organisation_id", c.owner.orgId);
+  const types = await c.admin.from("leave_types").select("id, code").eq("organisation_id", c.owner.orgId);
   const annual = types.data!.find((t) => t.code === "annual")!.id;
   const start = nextMonday(today);
   const leave = await amakaClient.rpc("request_leave", {
@@ -400,17 +394,7 @@ test("a supervisor approves two crew days, rejects one with a reason and approve
              clock_drift_seconds, geofence_result, flags, payload_hash, created_at)
            values ($1, $2, $3, $4, 'self', $5, $6, $7, $8, $9, $9, $9, 'elapsed', 0, 'inside', '{}',
              md5(gen_random_uuid()::text), $9)`,
-          [
-            randomUUID(),
-            c.owner.orgId,
-            d.worker,
-            kind,
-            randomUUID(),
-            randomUUID(),
-            assignment,
-            c.siteId,
-            when,
-          ],
+          [randomUUID(), c.owner.orgId, d.worker, kind, randomUUID(), randomUUID(), assignment, c.siteId, when],
         );
       }
     }
@@ -450,9 +434,10 @@ test("a supervisor approves two crew days, rejects one with a reason and approve
   await expect(reject).toContainText("Reject a crew day");
   await expect(reject).toContainText(reason);
   await reject.getByRole("button", { name: "Confirm" }).click();
-  await expect(reject.getByTestId("lira-card-state")).toHaveText("Rejected. The worker is told.", {
-    timeout: 20_000,
-  });
+  await expect(reject.getByTestId("lira-card-state")).toHaveText(
+    "Rejected. The worker is told.",
+    { timeout: 20_000 },
+  );
 
   // Approve Amaka's leave at step 1: HR decides next.
   const decide = await ask(
@@ -472,10 +457,7 @@ test("a supervisor approves two crew days, rejects one with a reason and approve
     .eq("organisation_id", c.owner.orgId);
   expect(lines.error).toBeNull();
   const status = (worker: string) =>
-    lines
-      .data!.filter((l) => l.worker_id === worker)
-      .map((l) => l.status)
-      .sort();
+    lines.data!.filter((l) => l.worker_id === worker).map((l) => l.status).sort();
   expect(status(musa)).toEqual(["approved", "approved"]);
   expect(status(amaka)).toEqual(["rejected"]);
   const request = await c.admin

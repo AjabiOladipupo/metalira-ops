@@ -121,10 +121,12 @@ const punch = (workerId = WORKER) => ({
 describe("manager clock-in links (slice MC.1)", () => {
   it("lets owner, super admin, admin and HR start and cancel, and nobody else", async () => {
     for (const role of ["owner", "super_admin", "admin", "hr"] as const) {
-      const rpc = vi.fn().mockResolvedValue({
-        data: { link_id: LINK, expires_at: "2026-12-19T08:00:00Z" },
-        error: null,
-      });
+      const rpc = vi
+        .fn()
+        .mockResolvedValue({
+          data: { link_id: LINK, expires_at: "2026-12-19T08:00:00Z" },
+          error: null,
+        });
       const result = await runMutation(
         context(role, { rpc, membership: null }),
         startManagerClockLinkSpec,
@@ -202,10 +204,12 @@ describe("manager clock-in links (slice MC.1)", () => {
   });
 
   it("lets any manager accept or decline their own link, whatever areas their role shows", async () => {
-    const rpc = vi.fn().mockResolvedValue({
-      data: { link_id: LINK, organisation_id: ORG, worker_id: WORKER },
-      error: null,
-    });
+    const rpc = vi
+      .fn()
+      .mockResolvedValue({
+        data: { link_id: LINK, organisation_id: ORG, worker_id: WORKER },
+        error: null,
+      });
     const result = await runMutation(
       context(NARROW, { rpc, membership: null }),
       acceptManagerClockLinkSpec,

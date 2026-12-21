@@ -46,9 +46,7 @@ async function seed(label: string) {
 }
 
 test.describe("reports", () => {
-  test("an owner downloads the service report and the accountant pack", async ({
-    page,
-  }, testInfo) => {
+  test("an owner downloads the service report and the accountant pack", async ({ page }, testInfo) => {
     const { owner, clientId } = await seed(`reports-${testInfo.project.name}`);
     await signInViaUi(page, owner.email, owner.password);
     await expect(page).toHaveURL(/\/app/, NAV);
