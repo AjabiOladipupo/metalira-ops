@@ -10,6 +10,7 @@ import {
 } from "@/lib/corrections/bank-changes";
 import { formatDateTime } from "@/lib/dates";
 import { maskAccount } from "@/lib/mask";
+import { bankChangeOriginSentences } from "@/lib/worker-details";
 import type { BankChangeView, BankChangeViewer } from "@/server/people/bank-changes";
 
 import { BankChangeDecision, BankChangeWithdraw } from "./bank-change-forms";
@@ -41,6 +42,8 @@ function canDecide(change: BankChangeView, viewer: BankChangeViewer): boolean {
     change.status === "pending" &&
     viewer.isApprover &&
     change.requestedBy !== viewer.userId &&
+    // Slice 11.11: the person who asked for the details this change came from can't approve it.
+    change.fromDetailsLink?.issuedBy !== viewer.userId &&
     !viewer.ownWorkerIds.includes(change.workerId)
   );
 }
@@ -111,6 +114,11 @@ export function BankChangeCard({
   const decide = canDecide(change, viewer);
   const stoppable = viewer.isApprover && holdRunning(change, viewer);
   const ownRequest = change.status === "pending" && change.requestedBy === viewer.userId;
+  const askedForIt =
+    change.status === "pending" &&
+    change.fromDetailsLink !== null &&
+    change.fromDetailsLink.issuedBy === viewer.userId &&
+    change.requestedBy !== viewer.userId;
   // Slice 11.13: the accounts are named masked, the same way the card shows them.
   const facts = {
     workerName: change.workerName,
@@ -206,6 +214,24 @@ export function BankChangeCard({
         ) : null}
       </dl>
 
+      {change.fromDetailsLink ? (
+        <div
+          className="flex flex-col gap-1 rounded-lg bg-surface px-3 py-2.5 text-sm"
+          data-testid="bank-change-origin"
+        >
+          <span className="type-label text-fg-muted">From a details link</span>
+          {bankChangeOriginSentences(
+            change.fromDetailsLink,
+            change.workerName,
+            change.accountName,
+          ).map((sentence) => (
+            <span key={sentence} className="break-words">
+              {sentence}
+            </span>
+          ))}
+        </div>
+      ) : null}
+
       {change.status === "pending" || change.nameCheck.status !== "not_checked" ? (
         <NameCheckDetails check={change.nameCheck} />
       ) : null}
@@ -228,6 +254,11 @@ export function BankChangeCard({
           <CorrectionExplainer {...withdrawWorkerBankChangeExplainer(facts)} />
           <BankChangeWithdraw changeId={change.id} />
         </div>
+      ) : null}
+      {askedForIt ? (
+        <p className="m-0 text-sm text-fg-muted">
+          You asked for these details, so someone else approves this change.
+        </p>
       ) : null}
       {stoppable ? <CorrectionExplainer {...stopWorkerBankChangeExplainer(facts)} /> : null}
       {stoppable ? (

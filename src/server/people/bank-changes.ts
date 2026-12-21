@@ -4,6 +4,7 @@ import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 
 import { BANK_APPROVAL_CONFIRMATION_MESSAGE } from "@/lib/pay-access";
 import { hasAnyPack, type Access } from "@/lib/access";
+import type { BankChangeOrigin } from "@/lib/worker-details";
 import type { ManagerRole, Role } from "@/lib/roles";
 import { PiiDecryptError, decryptPii, last4, sealPii, type PiiContext } from "@/server/crypto/pii";
 import {
@@ -98,6 +99,9 @@ function fromDbError(error: PostgrestError, field = "bankAccountNumber"): never 
       throw new MutationError("forbidden", error.message || "Your role can't make this change.");
     case "MLCR8":
       throw new MutationError("forbidden", BANK_APPROVAL_CONFIRMATION_MESSAGE);
+    // Slice 11.11, review M1: the person who asked for the details can't approve the change.
+    case "MLWDB":
+      throw new MutationError("forbidden", error.message, { decision: error.message });
     case "P0002":
     case "MLBK1":
     case "MLBK2":
@@ -429,6 +433,11 @@ export interface BankChangeView {
   requestedBy: string;
   requestedByName: string;
   raisedByWorker: boolean;
+  /**
+   * Slice 11.11, review M1: set when the change came from a details link the employee filled in.
+   * `issuedBy` is the person who asked for the details: they can't approve it.
+   */
+  fromDetailsLink: (BankChangeOrigin & { issuedBy: string }) | null;
   decidedByName: string | null;
   decisionNote: string | null;
   createdAt: string;
@@ -457,6 +466,44 @@ async function userNames(supabase: Client, ids: string[]): Promise<Map<string, s
   );
 }
 
+interface OriginRow {
+  change_id: string;
+  issued_by: string;
+  reviewed_by: string;
+  typed_account_name: string | null;
+}
+
+/** Where each change came from, for the changes that came from a details link (review M1). */
+async function loadOrigins(
+  supabase: Client,
+  organisationId: string,
+  changeIds: string[],
+): Promise<Map<string, OriginRow>> {
+  const out = new Map<string, OriginRow>();
+  if (changeIds.length === 0) return out;
+  const { data, error } = await supabase
+    .from("bank_change_link_origins")
+    .select("change_id, issued_by, reviewed_by, typed_account_name")
+    .eq("organisation_id", organisationId)
+    .in("change_id", changeIds);
+  if (error) throw new Error(`Could not read bank change origins: ${error.message}`);
+  for (const row of data ?? []) out.set(row.change_id, row);
+  return out;
+}
+
+function originView(
+  row: OriginRow | undefined,
+  nameOf: (id: string | null) => string | null,
+): BankChangeView["fromDetailsLink"] {
+  if (!row) return null;
+  return {
+    issuedBy: row.issued_by,
+    issuedByName: nameOf(row.issued_by) ?? FORMER_USER,
+    reviewedByName: nameOf(row.reviewed_by) ?? FORMER_USER,
+    typedAccountName: row.typed_account_name,
+  };
+}
+
 export interface BankChangeFilter {
   workerId?: string;
   statuses?: readonly BankChangeStatus[];
@@ -481,14 +528,19 @@ export async function loadBankChanges(
   if (error) throw new Error(`Could not read bank changes: ${error.message}`);
   const rows = data ?? [];
 
-  const names = await userNames(
+  const origins = await loadOrigins(
     supabase,
-    rows.flatMap((r) =>
+    organisationId,
+    rows.map((r) => r.id),
+  );
+  const names = await userNames(supabase, [
+    ...rows.flatMap((r) =>
       [r.requested_by, r.approved_by, r.rejected_by, r.cancelled_by].filter(
         (id): id is string => id !== null,
       ),
     ),
-  );
+    ...[...origins.values()].flatMap((o) => [o.issued_by, o.reviewed_by]),
+  ]);
   const nameOf = (id: string | null) => (id ? (names.get(id) ?? FORMER_USER) : null);
 
   return rows.map((r) => {
@@ -516,6 +568,7 @@ export async function loadBankChanges(
       requestedBy: r.requested_by,
       requestedByName: nameOf(r.requested_by) ?? FORMER_USER,
       raisedByWorker: r.raised_by_worker,
+      fromDetailsLink: originView(origins.get(r.id), nameOf),
       decidedByName: nameOf(r.approved_by ?? r.rejected_by ?? r.cancelled_by),
       decisionNote: r.decision_note,
       createdAt: r.created_at,

@@ -248,6 +248,7 @@ async function PeopleList({
         canImport={ctx.canEditPay}
         canInvite={canAccessHref(ctx.access, "/app/people/invites")}
         canOnboard={canAccessHref(ctx.access, "/app/people/onboarding")}
+        canDetails={canAccessHref(ctx.access, "/app/people/details")}
         canCertificates={canAccessHref(ctx.access, "/app/people/certificates")}
       />
     </>

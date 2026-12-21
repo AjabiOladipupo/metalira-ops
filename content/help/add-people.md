@@ -22,7 +22,7 @@ Bank details in an import wait for a second person to approve them in Bank-detai
 
 ## Add one person
 
-Open [Add employee](/app/people/new) (owners, super admins, admins and HR). Fill in their details and pay, then save.
+Open [Add employee](/app/people/new) (owners, super admins, admins and HR). Fill in their name, phone, job and pay, then save. Then ask them for their bank account, NIN, RSA PIN and the rest: they fill it in on their phone and you check it. See [Ask your people for their details](/app/help/ask-for-details).
 
 ## Map them to a site
 

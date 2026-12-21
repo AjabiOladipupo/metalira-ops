@@ -73,6 +73,7 @@ import { DEFAULT_PROBATION_NOTICE_DAYS } from "@/lib/offboarding/presets";
 import { probationNoticeDaysOn } from "@/server/people/offboarding";
 import { HrFileQueries } from "../_components/hr-file";
 import { CertificatesSection } from "../_components/certificates-section";
+import { DetailsSection } from "../_components/details-section";
 import { ClockLinkSection } from "../_components/clock-link-section";
 import { RotationSection } from "../_components/rotation-section";
 import { DataRequestSection } from "../_components/data-request-section";
@@ -279,6 +280,17 @@ function Profile({
           {worker.supervisorClockIn ? <Status tone="pending">Supervisor clock-in</Status> : null}
         </div>
       </div>
+
+      {/* Slice 11.11: the employee fills in their own details; what is missing starts ticked. */}
+      <Suspense fallback={<span aria-hidden className="block h-24 rounded-xl bg-surface" />}>
+        <DetailsSection
+          ctx={ctx}
+          workerId={worker.id}
+          hasEmail={Boolean(worker.email)}
+          active={active}
+          self={staffIdViewer.ownWorkerIds.includes(worker.id)}
+        />
+      </Suspense>
 
       {changeRequests.length > 0 ? (
         <Section

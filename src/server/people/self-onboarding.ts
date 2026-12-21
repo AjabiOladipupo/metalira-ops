@@ -359,7 +359,7 @@ export const cancelOnboardingSpec: MutationSpec<
  */
 export async function claimOnboardingEmail(
   organisationId: string,
-  kind: "self_onboarding" | "self_onboarding_approved",
+  kind: "self_onboarding" | "self_onboarding_approved" | "worker_details",
   refId: string,
 ): Promise<boolean> {
   if (!emailIsConfigured()) return true;

@@ -847,6 +847,9 @@ export const EXTRA_PAGES: readonly {
   { href: "/app/people/invites", roles: ["owner", "super_admin", "admin", "hr"] },
   // Self-onboarding invites and their review (slice U.4): the owner or HR.
   { href: "/app/people/onboarding", roles: ["owner", "super_admin", "hr"] },
+  // Slice 11.11: ask employees for their details by link and review what they send: the owner, a
+  // super admin or HR (People shown).
+  { href: "/app/people/details", roles: ["owner", "super_admin", "hr"], areas: ["people"] },
   // Bank-detail approvals (slice 1.7): finance approves too, without the People list.
   { href: "/app/people/approvals", roles: ["owner", "super_admin", "admin", "hr", "finance"] },
   // "Export CSV" from the People list (slice U.1, a route handler): every role that reads the
