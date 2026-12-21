@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import type { z } from "zod";
 
 import { SIGN_IN_PATH } from "@/lib/auth/routes";
-import { lagosToday } from "@/lib/dates";
+import { addDays, formatDate, lagosToday } from "@/lib/dates";
 import { errorSummary } from "@/lib/observability/scrub";
 import { loadPlanVersions } from "@/server/billing/subscriptions";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
@@ -14,13 +14,16 @@ import { formFields } from "@/server/identity/schemas";
 import { getSession } from "@/server/identity/session";
 import { createAdminSupabase } from "@/server/supabase/admin";
 
+import { sendCancelNotice } from "./subscription-cancel";
 import { runSubscriptionFor } from "./subscription-job";
 import {
   buyLiraPackSpec,
+  cancelPlanSpec,
   choosePlanSpec,
   extendTrialSpec,
   payInvoiceSpec,
   startPlanNowSpec,
+  undoCancelSpec,
 } from "./subscriptions";
 
 /**
@@ -117,6 +120,44 @@ export async function startPlanNowAction(): Promise<CompanyFormState> {
     status: 200,
     message: "Your plan starts now. Its first invoice is below once it is made.",
   };
+}
+
+/** Slice 11.16: "Cancel my plan". Stops at the end of the paid period; nothing is deleted. */
+export async function cancelPlanAction(): Promise<CompanyFormState> {
+  const outcome = await run(cancelPlanSpec, {});
+  if (!outcome.ok) return outcome.state;
+  const session = await getSession();
+  if (session?.active) {
+    await sendCancelNotice(
+      "cancel_requested",
+      session.active.organisationId,
+      outcome.result.effectiveOn,
+    );
+  }
+  revalidatePath(PATH);
+  revalidatePath("/app", "layout");
+  return {
+    ok: true,
+    status: 200,
+    message: `Your plan is cancelled. You keep everything until ${formatDate(addDays(outcome.result.effectiveOn, -1))}.`,
+  };
+}
+
+/** Slice 11.16: takes the cancel back before it takes effect; renewal carries on. */
+export async function undoCancelAction(): Promise<CompanyFormState> {
+  const outcome = await run(undoCancelSpec, {});
+  if (!outcome.ok) return outcome.state;
+  const session = await getSession();
+  if (session?.active) {
+    await sendCancelNotice(
+      "cancel_undone",
+      session.active.organisationId,
+      outcome.result.effectiveOn,
+    );
+  }
+  revalidatePath(PATH);
+  revalidatePath("/app", "layout");
+  return { ok: true, status: 200, message: "The cancel is undone. Your plan carries on." };
 }
 
 export async function buyLiraPackAction(): Promise<CompanyFormState> {

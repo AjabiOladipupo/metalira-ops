@@ -150,6 +150,23 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "## Where the work comes from\n\nEvery approved timesheet day at a client's site is priced from the contract's rate card and waits on [Unbilled](/app/unbilled): completed, approved, not yet on an invoice. A line saying there is no rate (for example \"No rate for Guard · Night\") needs the rate card fixed first.\n\n## Draft, post, send\n\n1. On [Unbilled](/app/unbilled), pick the clients and choose **Draft invoices**.\n2. Open each draft on [Invoices](/app/invoices). Check the lines, VAT and totals. If something changed since the draft was made, refresh it.\n3. **Post invoice**. An owner or Finance user posts. A posted invoice gets its number and is never edited again.\n4. **Send invoice** emails it to the client's billing contacts, or choose **Post and send** to do both. You can also download the PDF.\n\n## Getting paid\n\nThe invoice tells the client to pay by transfer into your own bank account, with the invoice number as the narration. Metalira never takes the money. When it arrives, see [Record money in from bank statements](/app/help/money-in).\n\nEach invoice shows whether payment reminders go to the client when it falls due; you can pause them for one invoice.\n\n## A mistake on a posted invoice\n\nDon't delete it: issue a credit note. See [Credit notes](/app/help/credit-notes)."
   },
   {
+    "slug": "cancel-your-plan",
+    "title": "Cancel your plan",
+    "summary": "Stop paying at the end of what you have paid for. You keep everything until then and nothing is deleted.",
+    "audience": "manager",
+    "group": "Lira and your account",
+    "order": 6,
+    "roles": [
+      "owner"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [],
+    "updated": "2026-12-23",
+    "body": "Only an owner cancels the plan. Open [Settings > Subscription](/app/settings/subscription) and find **Cancel my plan**.\n\n## What cancelling does\n\n- **You keep everything until the end of the period you have paid for.** The page shows the last day. On a trial that is the trial's last day. On annual billing it is the end of the year.\n- **After that your account is read-only** until you choose a plan again. **Nothing is deleted.** Workers keep clocking in, you can approve timesheets and leave, release payroll that was already approved, and download every export.\n- **No new plan invoice is made** for the next period. On monthly billing you get one last invoice for the workers who were active in your final month, due at once: workers are billed after the month, so that month would otherwise never be charged. On annual billing you get a last invoice, or one for each month not yet invoiced, for workers above your committed number. Paying those invoices doesn't lift read-only: that happens when you choose a plan and its period starts.\n- **No refund for part of a period.** You have the plan to the end of what you paid for.\n\n## Cancel it\n\n1. Choose **Cancel my plan**.\n2. Read the date and choose **Yes, cancel my plan**. Choose **Keep my plan** to go back.\n\nEvery owner is emailed.\n\n## Change your mind\n\nUntil the last day, choose **Undo cancel**. The plan carries on and renews as before. While a cancel is waiting you can't choose another plan: undo it first.\n\n## Start again later\n\nWhen the account is read-only, choose a plan on the same page and pay its first invoice (and your last invoice, if it is still open). Everything opens again once the new period starts.\n\n## Cancelling is not closing\n\nCancelling deletes nothing. To close the account, which starts the deletion of your company's data, see [Download your data or close the account](/app/help/data-export-and-closing)."
+  },
+  {
     "slug": "clients-and-contracts",
     "title": "Clients and contracts",
     "summary": "A client, its sites, and a contract with a rate card. Activating the contract makes the posts you roster.",
@@ -612,8 +629,8 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "screens": [
       "/app/settings/subscription"
     ],
-    "updated": "2026-12-21",
-    "body": "Open [Settings > Subscription](/app/settings/subscription). Owners, super admins and Finance users can open it.\n\n## The trial\n\nA new company starts on a trial of the Complete plan. The page shows the trial's last day. Choose a plan before then.\n\n## Choose a plan\n\nPick a plan, then **Monthly** (the company fee for the month ahead and last month's active workers) or **Annual** (12 months for the price of 10, paid in advance). The plan starts when the trial ends, with its first invoice. To start straight away, choose **Start my plan now**.\n\nPrices are shown on the page, before VAT.\n\n## Paying\n\nMetalira's invoices to you are listed on the page. Choose **Pay** on an invoice to open the payment page, or download its PDF.\n\n## Read-only\n\nIf the trial ends without a plan, or an invoice stays unpaid, the account goes **read-only**: new work is paused until it is paid. **Nothing is deleted.** Paying the invoice opens everything again.\n\n## Extra Lira questions\n\nIf your company uses up its Lira questions for the month, you can **Buy Lira questions** here.\n\n## Leaving\n\nTo close the account instead, see [Download your data or close the account](/app/help/data-export-and-closing)."
+    "updated": "2026-12-23",
+    "body": "Open [Settings > Subscription](/app/settings/subscription). Owners, super admins and Finance users can open it.\n\n## The trial\n\nA new company starts on a trial of the Complete plan. The page shows the trial's last day. Choose a plan before then.\n\n## Choose a plan\n\nPick a plan, then **Monthly** (the company fee for the month ahead and last month's active workers) or **Annual** (12 months for the price of 10, paid in advance). The plan starts when the trial ends, with its first invoice. To start straight away, choose **Start my plan now**.\n\nPrices are shown on the page, before VAT.\n\n## Paying\n\nMetalira's invoices to you are listed on the page. Choose **Pay** on an invoice to open the payment page, or download its PDF.\n\n## Read-only\n\nIf the trial ends without a plan, or an invoice stays unpaid, the account goes **read-only**: new work is paused until it is paid. **Nothing is deleted.** Paying the invoice opens everything again.\n\n## Extra Lira questions\n\nIf your company uses up its Lira questions for the month, you can **Buy Lira questions** here.\n\n## Leaving\n\nTo stop paying at the end of what you have paid for, see [Cancel your plan](/app/help/cancel-your-plan). To close the account instead, see [Download your data or close the account](/app/help/data-export-and-closing)."
   },
   {
     "slug": "worker-app-offline",

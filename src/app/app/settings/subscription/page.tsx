@@ -8,6 +8,16 @@ import { hasAnyPack } from "@/lib/access";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { addDays, formatDate, lagosToday } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
+import {
+  lastMonthWorkersLine,
+  NO_REFUND_LINE,
+  PLAN_CANCELLED_LINE,
+  cancelEffectiveDate,
+  cancelNotTodayLine,
+  keepUntilLine,
+  lastDayOfPlan,
+  trialEndLine,
+} from "@/lib/subscriptions/cancel";
 import { periodLabel } from "@/lib/subscriptions/periods";
 import {
   GRACE_DAYS,
@@ -26,10 +36,12 @@ import { getPageSession } from "@/server/identity/session";
 import { RouteGate } from "../../_shell/slots";
 import {
   BuyLiraPackForm,
+  CancelPlanForm,
   ChoosePlanForm,
   ExtendTrialForm,
   PayInvoiceForm,
   StartPlanNowForm,
+  UndoCancelForm,
   type PlanOption,
 } from "./_components/subscription-forms";
 
@@ -171,6 +183,24 @@ async function SubscriptionPage({
     null,
   );
   const trialLastDay = addDays(sub.trialEndsOn, -1);
+  // Slice 11.16: cancelling the plan. Pending until the paid period ends; owners only act on it.
+  const cancelPending = sub.cancel.kind === "pending";
+  const cancelOn =
+    isOwner && !cancelPending
+      ? cancelEffectiveDate(
+          {
+            status: sub.status,
+            trialEndsOn: sub.trialEndsOn,
+            periodStart: sub.periodStart,
+            periodEnd: sub.periodEnd,
+            cycle: sub.cycle,
+            annualEnd: sub.annualEnd,
+          },
+          today,
+        )
+      : null;
+  const planEnded =
+    sub.cancel.kind === "ended" && sub.periodStart === null && sub.status === "read_only";
   const estimate =
     current && sub.status !== "trialing" && sub.cycle === "monthly"
       ? monthlyPrice(current, sub.workersSoFar.length)
@@ -219,15 +249,25 @@ async function SubscriptionPage({
           data-testid="subscription-status"
         >
           <Status tone={sub.status === "active" || sub.status === "trialing" ? "done" : "action"}>
-            {STATUS_WORDS[sub.status] ?? sub.status}
+            {planEnded ? PLAN_CANCELLED_LINE : (STATUS_WORDS[sub.status] ?? sub.status)}
           </Status>
           {sub.status === "trialing" ? (
             <p className="m-0 text-sm">
               Everything on the Complete plan, up to {TRIAL.workerLimit} workers, until{" "}
               {formatDate(trialLastDay)}.{" "}
-              {sub.chosen
+              {sub.chosen && !cancelPending
                 ? `${planName(sub.chosen.planCode)} (${sub.chosen.cycle}) starts after the trial; its first invoice comes on ${formatDate(sub.trialEndsOn)}.`
-                : "Choose a plan before then. Without one the account goes read-only: nothing is deleted."}
+                : null}
+            </p>
+          ) : null}
+          {sub.status === "trialing" && !sub.chosen && !cancelPending ? (
+            <p className="m-0 text-sm" data-testid="trial-end-line">
+              {trialEndLine(sub.trialEndsOn)}
+            </p>
+          ) : null}
+          {cancelPending && sub.cancel.kind === "pending" ? (
+            <p className="m-0 text-sm" data-testid="cancel-pending">
+              Your plan is cancelled. {keepUntilLine(sub.cancel.effectiveOn)}
             </p>
           ) : null}
           {(sub.status === "past_due" || sub.status === "grace") && oldestDue ? (
@@ -239,16 +279,18 @@ async function SubscriptionPage({
           ) : null}
           {sub.status === "read_only" ? (
             <p className="m-0 text-sm">
-              {unpaid.length > 0
-                ? "An invoice is unpaid, so new work is paused until it is paid. "
-                : "The trial ended without a plan. Choose one below, then pay its first invoice. "}
+              {planEnded && sub.cancel.kind === "ended"
+                ? `You cancelled your plan and it ended on ${formatDate(lastDayOfPlan(sub.cancel.effectiveOn))}. ${unpaid.length > 0 ? "Your last invoice, for the workers of your final month, is unpaid: pay it, " : ""}${unpaid.length > 0 ? "choose" : "Choose"} a plan below, then pay its first invoice to start again. `
+                : unpaid.length > 0
+                  ? "An invoice is unpaid, so new work is paused until it is paid. "
+                  : "The trial ended without a plan. Choose one below, then pay its first invoice. "}
               Nothing is deleted. Workers keep clocking in; timesheets and leave can be approved;
               payroll already approved can be released; invoices already posted, statements and
               every export keep working. Paused: new payroll runs, invoices and credit notes, adding
               people, publishing rosters, Lira and client emails.
             </p>
           ) : null}
-          {sub.status === "active" && sub.periodEnd ? (
+          {sub.status === "active" && sub.periodEnd && !cancelPending ? (
             <p className="m-0 text-sm">
               Next invoice on {formatDate(sub.periodEnd)}
               {estimate !== null
@@ -263,14 +305,16 @@ async function SubscriptionPage({
           ) : null}
         </div>
         {isOwner && sub.status === "trialing" && !sub.trialExtended ? <ExtendTrialForm /> : null}
-        {isOwner && sub.status === "trialing" && sub.chosen ? <StartPlanNowForm /> : null}
+        {isOwner && sub.status === "trialing" && sub.chosen && !cancelPending ? (
+          <StartPlanNowForm />
+        ) : null}
       </section>
 
       <section aria-labelledby="plan" className="flex flex-col gap-3">
         <h2 id="plan" className="m-0 type-h2">
           Plan
         </h2>
-        {sub.chosen && sub.status !== "trialing" ? (
+        {sub.chosen && sub.status !== "trialing" && !cancelPending ? (
           <p className="m-0 text-sm">
             From the next invoice: {planName(sub.chosen.planCode)}, {sub.chosen.cycle}
             {sub.chosen.committedWorkers !== null
@@ -279,7 +323,11 @@ async function SubscriptionPage({
             .
           </p>
         ) : null}
-        {isOwner ? (
+        {isOwner && cancelPending ? (
+          <p className="m-0 text-sm" data-testid="plan-locked-by-cancel">
+            Your plan is cancelled. Undo the cancel below to choose or change a plan.
+          </p>
+        ) : isOwner ? (
           <ChoosePlanForm
             options={plansToday.map((p) => planOption(p, vat))}
             current={{
@@ -309,6 +357,55 @@ async function SubscriptionPage({
           changes the plan. Prices are reviewed each January with 60 days&apos; notice.
         </p>
       </section>
+
+      {isOwner ? (
+        <section aria-labelledby="cancel" className="flex flex-col gap-3">
+          <h2 id="cancel" className="m-0 type-h2">
+            Cancel my plan
+          </h2>
+          {sub.cancel.kind === "pending" ? (
+            <>
+              <p className="m-0 text-sm">
+                Your plan is cancelled. {keepUntilLine(sub.cancel.effectiveOn)} Changed your mind?
+                Undo it before then and the plan carries on as before.
+              </p>
+              <UndoCancelForm />
+            </>
+          ) : cancelOn ? (
+            <>
+              <p className="m-0 text-sm" data-testid="cancel-keep-line">
+                {keepUntilLine(cancelOn)}
+              </p>
+              <p className="m-0 text-[13px] text-fg-muted">{NO_REFUND_LINE}</p>
+              {sub.periodStart !== null ? (
+                <p className="m-0 text-[13px] text-fg-muted" data-testid="cancel-last-month">
+                  {lastMonthWorkersLine(sub.cycle)}
+                </p>
+              ) : null}
+              <CancelPlanForm keepLine={keepUntilLine(cancelOn)} />
+            </>
+          ) : ["trialing", "active", "past_due", "grace"].includes(sub.status) && !planEnded ? (
+            <p className="m-0 text-sm text-fg-muted" data-testid="cancel-renewing">
+              {cancelNotTodayLine({
+                periodStart: sub.periodStart,
+                hasChosenPlan: sub.chosen !== null,
+              })}
+            </p>
+          ) : (
+            <p className="m-0 text-sm text-fg-muted" data-testid="cancel-none">
+              There is no running plan to cancel.
+            </p>
+          )}
+          <p className="m-0 text-[13px] text-fg-muted">
+            Cancelling deletes nothing. To close the account instead, which starts the deletion of
+            your company&apos;s data, see{" "}
+            <Link href="/app/settings/data" className="text-signal">
+              Close the account
+            </Link>{" "}
+            under Data and export.
+          </p>
+        </section>
+      ) : null}
 
       <section aria-labelledby="workers" className="flex flex-col gap-3">
         <h2 id="workers" className="m-0 type-h2">
