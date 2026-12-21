@@ -414,8 +414,14 @@ export function navForRole(who: Access | Role, modules: Modules = ALL_MODULES_ON
           canSeeAreas(toAccess(who), item.area ? [item.area] : []),
       ),
       // Slice 11.2: extra pages in a section only when the page itself would open (same rule).
-      ...(group.label ? (SECTION_EXTRAS[group.label] ?? []) : []).filter((item) =>
-        canAccessHref(who, item.href, modules),
+      ...(group.label ? (SECTION_EXTRAS[group.label] ?? []) : []).filter(
+        (item) =>
+          canAccessHref(who, item.href, modules) &&
+          // Reports makes a service report (Clients) or the accountant pack (Invoices): a role
+          // hiding both has nothing to make there, so no dead-end menu item (11.2 review L1).
+          (item.href !== REPORTS_NAV_ITEM.href ||
+            canSeeAreas(toAccess(who), ["clients"]) ||
+            canSeeAreas(toAccess(who), ["invoices"])),
       ),
     ],
   })).filter((group) => group.items.length > 0);

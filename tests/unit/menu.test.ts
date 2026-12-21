@@ -207,6 +207,14 @@ describe("the menu's top items", () => {
     }
     expect(canAccessHref(custom(["finance"], ["clients"]), "/app/reports")).toBe(true);
   });
+
+  it("leaves Reports out of the menu for a role hiding both Clients and Invoices (11.2 review L1)", () => {
+    const hrefsOf = (who: ReturnType<typeof custom>) =>
+      navForRole(who).flatMap((g) => g.items.map((i) => i.href));
+    expect(hrefsOf(custom(["finance"], ["clients"]))).toContain("/app/reports");
+    expect(hrefsOf(custom(["finance"], ["invoices"]))).toContain("/app/reports");
+    expect(hrefsOf(custom(["finance"], ["collections"]))).not.toContain("/app/reports");
+  });
 });
 
 describe("section tabs", () => {

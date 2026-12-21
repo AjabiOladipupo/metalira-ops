@@ -164,3 +164,6 @@ Recommended answer first; the owner chose it in every case.
 6. **Cancel my plan (11.16):** stop at the end of the paid period, no refunds for part periods (recommended; confirm with the accountant), or something else.
 7. **Photo of a paper rota (11.9):** leave out (recommended), or build it with a per-company cap, as it costs model calls.
 8. **Paid setup session** for larger customers (R19): not now (recommended), or offered on a plan.
+
+#### 11.2 security review (21 Dec 2026, no High or Medium)
+Compared old and new `navForRole` over 3,920 role, area, module and link combinations: no href lost, no access changed. L1 fixed: Reports shows only to a role that sees Clients or Invoices (no dead-end item). L2 accepted (pre-existing): the certificate digest slices 200 companies before the People-off skip; matters only past 200 companies with certificate activity. Lira's link labels and the daily brief still say "Unbilled work" and "Collections" until 11.9.
