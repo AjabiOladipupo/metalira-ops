@@ -66,8 +66,15 @@ test("a Finance role that hides Payroll: its holder loses the Payroll pages and 
 
   // --- Bola: Invoices yes, Payroll no (sidebar and direct URL) --------------------------------
   const bolaPage = await signedInPage(browser, bola);
-  await expect(bolaPage.getByRole("link", { name: "Invoices" }).first()).toBeVisible();
-  await expect(bolaPage.getByRole("link", { name: "Payroll run" })).toHaveCount(0);
+  // Slice 11.2: Invoices is a tab of Clients and billing; Pay staff is the payroll menu item.
+  await expect(bolaPage.getByRole("link", { name: "Clients and billing" }).first()).toBeVisible();
+  await expect(bolaPage.getByRole("link", { name: "Pay staff" })).toHaveCount(0);
+  await bolaPage.goto("/app/clients");
+  await expect(
+    bolaPage.getByRole("navigation", { name: "Clients and billing" }).getByRole("link", {
+      name: "Invoices",
+    }),
+  ).toBeVisible();
   await bolaPage.goto("/app/payroll");
   await expect(bolaPage).toHaveURL(/\/no-access$/);
   await bolaPage.goto("/app/invoices");

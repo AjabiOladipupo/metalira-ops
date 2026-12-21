@@ -165,8 +165,8 @@ async function MoneyOutPage({
   const canEdit = hasAnyPack(access, PAYOUT_MATCHERS);
   const header = (
     <PageHeader
-      back={{ href: "/app/collections", label: "Collections" }}
-      eyebrow="Collections"
+      back={{ href: "/app/collections", label: "Money in" }}
+      eyebrow="Money in"
       title="Money out"
       description="Salary debits on your bank statements, matched to the payroll bank files they paid. An exact match is made for you; the rest wait here for you to decide."
     />

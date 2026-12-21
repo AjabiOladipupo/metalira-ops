@@ -29,7 +29,7 @@ const BUILT_EMPTY: Record<string, string> = {
   "/app/team": "No one reports to you yet. HR sets line managers on each person's page.",
   // Slice 6.1: the unbilled queue; a new company has no approved work.
   "/app/unbilled": "Approved shifts and recorded jobs appear here once they are approved.",
-  // Slice 6.5: Collections (money in); a new company has nothing outstanding.
+  // Slice 6.5: Money in (Collections until slice 11.2); a new company has nothing outstanding.
   "/app/collections": "Nothing is outstanding. Import a bank statement to match new payments.",
   // Slice 7.1: Costs; a new company has no cost categories yet.
   "/app/costs":
@@ -63,13 +63,67 @@ test("desktop sidebar marks the current page", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop-1440", "Sidebar is desktop only");
   await page.goto("/app/timesheets");
   const nav = page.getByRole("navigation", { name: "Main" });
-  await expect(nav.getByRole("link", { name: "Timesheets" })).toHaveAttribute(
+  // Slice 11.2: Timesheets is a tab of Rota and attendance, which the menu marks.
+  await expect(nav.getByRole("link", { name: "Rota and attendance" })).toHaveAttribute(
     "aria-current",
     "page",
   );
-  await nav.getByRole("link", { name: "Collections" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Collections");
+  await expect(
+    page.getByRole("navigation", { name: "Rota and attendance" }).getByRole("link", {
+      name: "Timesheets",
+    }),
+  ).toHaveAttribute("aria-current", "page");
+  // Money in (formerly Collections) is a tab of Clients and billing.
+  await nav.getByRole("link", { name: "Clients and billing" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Clients");
+  await page
+    .getByRole("navigation", { name: "Clients and billing" })
+    .getByRole("link", { name: "Money in" })
+    .click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Money in");
   await expect(page.getByRole("button", { name: "Open menu" })).toBeHidden();
+});
+
+test("an owner's menu has 7 plain top items, the rest are tabs", async ({ page }, testInfo) => {
+  await page.goto("/app");
+  if (testInfo.project.name === "mobile-390") {
+    await page.getByRole("button", { name: "Open menu" }).click();
+  }
+  const nav = page.getByRole("navigation", { name: "Main" }).filter({ visible: true });
+  await expect(nav.getByRole("link", { name: "Home", exact: true })).toBeVisible();
+  expect((await nav.getByRole("link").allInnerTexts()).map((l) => l.trim())).toEqual([
+    "Home",
+    "Rota and attendance",
+    "People",
+    "Pay staff",
+    "Clients and billing",
+    "Money overview",
+    "Settings",
+  ]);
+  if (testInfo.project.name === "mobile-390") await page.keyboard.press("Escape");
+
+  // Money overview's tabs, Reports included (its own readers only).
+  await page.goto("/app/revenue");
+  const tabs = page.getByRole("navigation", { name: "Money overview" });
+  expect((await tabs.getByRole("link").allInnerTexts()).map((l) => l.trim())).toEqual([
+    "Revenue",
+    "Costs",
+    "Stores",
+    "Reports",
+  ]);
+  await tabs.getByRole("link", { name: "Reports" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Reports");
+  // Five tabs fit at 390px by scrolling the tab row, never the page.
+  await page.goto("/app/unbilled");
+  await expect(
+    page.getByRole("navigation", { name: "Clients and billing" }).getByRole("link", {
+      name: "Ready to bill",
+    }),
+  ).toHaveAttribute("aria-current", "page");
+  await expectNoHorizontalScroll(page);
+  // A page below a section's page has no tabs.
+  await page.goto("/app/settings/company");
+  await expect(page.getByTestId("section-tabs")).toHaveCount(0);
 });
 
 test("mobile menu opens and navigates", async ({ page }, testInfo) => {
@@ -78,8 +132,8 @@ test("mobile menu opens and navigates", async ({ page }, testInfo) => {
   await page.getByRole("button", { name: "Open menu" }).click();
   const dialog = page.getByRole("dialog", { name: "Menu" });
   await expect(dialog).toBeVisible();
-  await dialog.getByRole("link", { name: "Payroll run" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Payroll run");
+  await dialog.getByRole("link", { name: "Pay staff" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pay staff");
   await expect(dialog).toBeHidden();
 });
 

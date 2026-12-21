@@ -1,0 +1,151 @@
+/**
+ * The Settings index cards (slice 11.2). Isomorphic data: the page filters them per viewer.
+ */
+
+export type SettingsSection = { href: string; title: string; body: string };
+
+/**
+ * Settings, grouped under four headings (slice 11.2), with the cards most companies rarely open
+ * under "More settings", closed until clicked. Each card shows exactly when its page would open
+ * for the viewer (canAccessHref: roles, areas and the company's module switches), as before; a
+ * heading with no card left is gone.
+ */
+export const SETTINGS_GROUPS: readonly { title: string; sections: readonly SettingsSection[] }[] = [
+  {
+    title: "Your company",
+    sections: [
+      {
+        href: "/app/settings/company",
+        title: "Company",
+        body: "Business details, logo, pay cycle, invoices, modules and plan.",
+      },
+      {
+        href: "/app/settings/team",
+        title: "Team",
+        body: "Invite managers, change their roles and remove access.",
+      },
+      {
+        href: "/app/settings/documents",
+        title: "Documents and PDFs",
+        body: "One style and three colours for invoices, receipts, credit notes, payslips and reports.",
+      },
+      {
+        href: "/app/settings/subscription",
+        title: "Subscription",
+        body: "Your Metalira plan, active workers, invoices and paying them, and Lira questions.",
+      },
+    ],
+  },
+  {
+    title: "Money and billing",
+    sections: [
+      {
+        href: "/app/settings/bank-account",
+        title: "Where clients pay",
+        body: "Your business bank account on invoices, with approvals and history.",
+      },
+      {
+        href: "/app/settings/bank-account/verification",
+        title: "Bank account verification",
+        body: "Show your business documents so invoices can say the account name was checked.",
+      },
+      {
+        href: "/app/settings/billing",
+        title: "Billing",
+        body: "VAT rate as dated versions, invoice numbers, reminders and your accountant's check.",
+      },
+      {
+        href: "/app/settings/payroll",
+        title: "Payroll rules",
+        body: "PAYE bands, reliefs, pension, NHF and levies, as dated versions.",
+      },
+    ],
+  },
+  {
+    title: "People rules",
+    sections: [
+      {
+        href: "/app/settings/leave",
+        title: "Leave",
+        body: "Leave types, days a year and pay, from a preset or your own.",
+      },
+      {
+        href: "/app/settings/holidays",
+        title: "Holidays",
+        body: "Public holidays and the working week that leave counts.",
+      },
+    ],
+  },
+  {
+    title: "Your account and data",
+    sections: [
+      {
+        href: "/app/settings/account",
+        title: "Your account",
+        body: "How you sign in: password, Google and email links.",
+      },
+      {
+        href: "/app/settings/data",
+        title: "Data and export",
+        body: "Download all the company's data, answer people's data requests, or close the account.",
+      },
+    ],
+  },
+];
+
+/** Cards most companies set once or never, closed under "More settings". */
+export const SETTINGS_MORE: readonly SettingsSection[] = [
+  {
+    href: "/app/settings/departments",
+    title: "Departments",
+    body: "Add and rename departments and set who heads each one.",
+  },
+  {
+    href: "/app/settings/certificates",
+    title: "Certificates",
+    body: "Licence and training types, how early to warn, and which post roles need each.",
+  },
+  {
+    href: "/app/settings/rotations",
+    title: "Rotation patterns",
+    body: "Working and off days in a repeating cycle, such as 5 on, 2 off.",
+  },
+  {
+    href: "/app/settings/probation",
+    title: "Probation",
+    body: "3 months from the start date, or none, for new employees.",
+  },
+  {
+    href: "/app/settings/leavers",
+    title: "Leavers",
+    body: "Notice by length of service (preset A) and the notice during probation.",
+  },
+  {
+    href: "/app/settings/overhead",
+    title: "Overhead",
+    body: "How overhead is shared across sites: approved hours, headcount or revenue.",
+  },
+];
+
+/** Every Settings card, in the order the page shows them (tests read it). */
+export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
+  ...SETTINGS_GROUPS.flatMap((g) => g.sections),
+  ...SETTINGS_MORE,
+];
+
+/**
+ * The headings and cards `opens` lets through (the page passes canAccessHref for the viewer and
+ * the company's switches), with empty headings dropped.
+ */
+export function visibleSettings(opens: (href: string) => boolean): {
+  groups: { title: string; sections: SettingsSection[] }[];
+  more: SettingsSection[];
+} {
+  return {
+    groups: SETTINGS_GROUPS.map((g) => ({
+      title: g.title,
+      sections: g.sections.filter((s) => opens(s.href)),
+    })).filter((g) => g.sections.length > 0),
+    more: SETTINGS_MORE.filter((s) => opens(s.href)),
+  };
+}

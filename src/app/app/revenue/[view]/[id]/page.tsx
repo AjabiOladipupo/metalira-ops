@@ -296,7 +296,7 @@ async function Pnl({
     <>
       <PageHeader
         back={{ href: back, label: "Revenue" }}
-        eyebrow="Revenue"
+        eyebrow="Money overview"
         title={title}
         description={`${monthLabel(month)}: posted invoices less labour, logged costs, materials and the overhead share.`}
         actions={

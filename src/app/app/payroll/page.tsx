@@ -25,7 +25,7 @@ import { RouteGate } from "../_shell/slots";
 import { CarriedPanel } from "./_components/carried-panel";
 import { CreateRunForm, OffCycleRunForm, type OffCycleWorkerOption } from "./_components/run-forms";
 
-export const metadata: Metadata = { title: "Payroll run" };
+export const metadata: Metadata = { title: "Pay staff" };
 
 async function PayrollRunsPage() {
   const ctx = await peoplePageContext();
@@ -112,7 +112,7 @@ async function PayrollRunsPage() {
       <PageHeader
         back={{ href: "/app", label: "dashboard" }}
         eyebrow="Payroll"
-        title="Payroll run"
+        title="Pay staff"
         description={`${runs.length} ${runs.length === 1 ? "run" : "runs"} · pay cycle 20th to 19th, paid on the 25th. HR prepares; a different person in Finance approves.`}
         actions={
           runs.some((r) => r.status === "approved" || r.status === "released") ? (

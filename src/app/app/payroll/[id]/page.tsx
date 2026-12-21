@@ -1419,7 +1419,7 @@ async function RunPage({
   return (
     <>
       <PageHeader
-        back={{ href: "/app/payroll", label: "Payroll run" }}
+        back={{ href: "/app/payroll", label: "Pay staff" }}
         eyebrow={`${formatLeaveRange(d.run.periodStart, d.run.periodEnd)} · pay date ${formatDate(d.run.payDate)}`}
         title={
           reversal

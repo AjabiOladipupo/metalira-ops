@@ -23,7 +23,7 @@ import { createAdminSupabase } from "@/server/supabase/admin";
  * (public.certificate_digest_counts, on the company's own date; the email also counts every
  * upload waiting for a check), one email to each manager who edits certificates (owner, super admin, admin, HR, ops
  * manager; up to 10, never a custom role hiding People), counts only, with a link to People >
- * Certificates.
+ * Certificates. A company with People switched off gets none (slice 11.2).
  *
  * Inside the shared caps: one public.claim_manager_email per company and day (kind
  * `certificate_digest`, a reference made from the company and its date), so a second run the same
@@ -85,6 +85,18 @@ export async function runCertificateDigest(): Promise<CertificateDigestResult> {
   for (const row of rows) {
     result.companies += 1;
     try {
+      // Slice 11.2: a company with People switched off has no certificates on screen, so no
+      // digest either (the list it links to is People > Certificates).
+      const { data: org, error: orgError } = await admin
+        .from("organisations")
+        .select("name, people_enabled")
+        .eq("id", row.organisation_id)
+        .maybeSingle();
+      if (orgError) throw new Error(`Could not read the company (${orgError.code})`);
+      if (!org || !org.people_enabled) {
+        result.skipped += 1;
+        continue;
+      }
       const addresses = await managerAddresses(admin, row.organisation_id);
       if (addresses.length === 0) {
         result.skipped += 1;
@@ -104,18 +116,13 @@ export async function runCertificateDigest(): Promise<CertificateDigestResult> {
         result.skipped += 1;
         continue;
       }
-      const { data: org } = await admin
-        .from("organisations")
-        .select("name")
-        .eq("id", row.organisation_id)
-        .maybeSingle();
       for (const [i, to] of addresses.entries()) {
         try {
           await sendEmail({
             to,
             subject: certificateDigestSubject(row.entering, row.expired_today, row.waiting_new),
             react: createElement(CertificateDigestEmail, {
-              organisationName: emailDisplayName(org?.name ?? null),
+              organisationName: emailDisplayName(org.name),
               entering: row.entering,
               expiredToday: row.expired_today,
               expiring: row.expiring,
