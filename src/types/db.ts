@@ -4353,14 +4353,14 @@ isOneToOne: false
                   ]
                 },"setup_checklist_dismissals": {
                   Row: {
-                    "dismissed_at": string,"id": string,"organisation_id": string,"user_id": string
+                    "checklist_key": string,"dismissed_at": string,"id": string,"organisation_id": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "dismissed_at"?: string,"id"?: string,"organisation_id": string,"user_id": string
+                    "checklist_key"?: string,"dismissed_at"?: string,"id"?: string,"organisation_id": string,"user_id": string
                   }
                   Update: {
-                    "dismissed_at"?: string,"id"?: string,"organisation_id"?: string,"user_id"?: string
+                    "checklist_key"?: string,"dismissed_at"?: string,"id"?: string,"organisation_id"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -6717,6 +6717,9 @@ isOneToOne: false
                            },
 "discard_regular_run":
 { Args: { "p_organisation_id": string,"p_reason": string,"p_run_id": string }; Returns: Json
+                           },
+"dismiss_company_checklist":
+{ Args: { "p_checklist_key": string,"p_organisation_id": string }; Returns: Json
                            },
 "dismiss_setup_checklist":
 { Args: { "p_organisation_id": string }; Returns: Json

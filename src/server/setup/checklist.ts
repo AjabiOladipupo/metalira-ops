@@ -63,23 +63,26 @@ export async function loadSetupAnswers(
   };
 }
 
-async function hasDismissed(
+/** Whether this person hid a Home checklist ('setup' is 11.5's, 'bill' and 'payroll' are 11.7's). */
+export async function hasDismissed(
   supabase: Client,
   organisationId: string,
   userId: string,
+  checklistKey: "setup" | "bill" | "payroll" = "setup",
 ): Promise<boolean> {
   const { data, error } = await supabase
     .from("setup_checklist_dismissals")
     .select("id")
     .eq("organisation_id", organisationId)
     .eq("user_id", userId)
+    .eq("checklist_key", checklistKey)
     .limit(1);
   if (error) throw new Error(`Could not read the checklist setting (${error.code})`);
   return (data ?? []).length > 0;
 }
 
 /** 1 when the query returns a row, else 0: Home only needs to know whether anything exists. */
-async function exists(
+export async function exists(
   query: PromiseLike<{ data: unknown[] | null; error: { code?: string } | null }>,
   what: string,
 ): Promise<number> {

@@ -13,6 +13,8 @@ Metalira never holds or moves your money. It works out the pay and makes a bank 
 
 ## Before you start
 
+Home shows a **Get ready for payroll** checklist for owners, super admins and HR until the first run is released. It ticks from your real records: the pay day, a pay rate, bank details and an RSA PIN for everyone (it names who is missing), a second person to approve, and the first run. Choose **Hide this checklist** on it if you don't want it.
+
 - **Pay day and pay cycle** are set in [Settings > Company](/app/settings/company). Overtime and other pay rules are in [Settings > Payroll rules](/app/settings/payroll).
 - **Approve the timesheets** for the period. Only approved days are paid. See [Approve timesheets](/app/help/approve-timesheets).
 - **A second person.** The person who prepares the run can't approve it. You need another owner, super admin or Finance user. If a super admin gave someone Finance or HR access, an owner must confirm it first (see below). See [Invite managers](/app/help/invite-managers).

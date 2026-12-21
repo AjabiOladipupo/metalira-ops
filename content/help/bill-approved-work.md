@@ -9,6 +9,8 @@ industries: all
 screens: /app/unbilled, /app/invoices, /app/invoices/[invoiceId]
 updated: 2026-12-21
 ---
+Once you have a client, Home shows a **Get ready to bill** checklist until your first invoice is posted: your VAT status, where invoice numbers start, the bank account clients pay into and whether it is verified, then your first invoice. It ticks from your real settings and records. Choose **Hide this checklist** on it if you don't want it.
+
 ## Where the work comes from
 
 Every approved timesheet day at a client's site is priced from the contract's rate card and waits on [Unbilled](/app/unbilled): completed, approved, not yet on an invoice. A line saying there is no rate (for example "No rate for Guard · Night") needs the rate card fixed first.

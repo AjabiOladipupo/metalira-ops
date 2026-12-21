@@ -66,7 +66,12 @@ import {
   previewUpdateWorker,
 } from "./hr-card-previews";
 import { liraAddWorkerSpec } from "@/server/people/lira-add-worker";
-import { dismissSetupChecklistSpec, saveSetupAnswersSpec } from "@/server/setup/answers";
+import {
+  dismissBillChecklistSpec,
+  dismissPayrollChecklistSpec,
+  dismissSetupChecklistSpec,
+  saveSetupAnswersSpec,
+} from "@/server/setup/answers";
 import {
   LABOUR_COST_READERS,
   labourCostForRead,
@@ -1659,6 +1664,28 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("setup/actions", "dismissSetupChecklist"),
     agent: false,
     agentNote: "Hiding one's own checklist is the person's own click (slice 11.5).",
+  },
+  {
+    name: "setup.dismiss_bill_checklist",
+    description: "Hides the Get ready to bill checklist on this person's Home for good.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(dismissBillChecklistSpec),
+    changes: "one",
+    action: at("setup/actions", "dismissBillChecklist"),
+    agent: false,
+    agentNote: "Hiding one's own checklist is the person's own click (slice 11.7).",
+  },
+  {
+    name: "setup.dismiss_payroll_checklist",
+    description: "Hides the Get ready for payroll checklist on this person's Home for good.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(dismissPayrollChecklistSpec),
+    changes: "one",
+    action: at("setup/actions", "dismissPayrollChecklist"),
+    agent: false,
+    agentNote: "Hiding one's own checklist is the person's own click (slice 11.7).",
   },
   {
     name: "company.upload_logo",
