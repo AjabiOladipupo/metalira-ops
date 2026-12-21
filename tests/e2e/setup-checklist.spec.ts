@@ -13,6 +13,7 @@ import {
   supabaseReady,
   uniqueSuffix,
 } from "./helpers/auth";
+import { pickStartAnswer, startFormReady } from "./helpers/setup";
 
 /**
  * Slice 11.5 (docs/PHASE_11.md "11.5"): the first-day questions after sign-up, then a five-step
@@ -30,11 +31,6 @@ async function expectNoHorizontalScroll(page: Page) {
 }
 
 const cont = (page: Page) => page.getByRole("button", { name: "Continue", exact: true });
-const yesNo = (page: Page, question: string, answer: "Yes" | "No") =>
-  page.getByRole("group", { name: question }).getByRole("radio", { name: answer }).check({
-    force: true,
-  });
-
 /** The answers a company would have given: a rostered security company that runs payroll. */
 async function seedAnswers(orgId: string, userId: string) {
   const db = await pgClient();
@@ -60,6 +56,7 @@ test("a new owner answers the questions and lands on Home with a five-step check
 
   // One short screen, not the six-step wizard.
   await expect(page).toHaveURL(/\/app\/setup\/start$/, { timeout: 15_000 });
+  await startFormReady(page);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Set up your company");
   await expect(page.getByRole("textbox", { name: "Company name" })).toHaveValue(
     `Start Co ${suffix}`,
@@ -78,10 +75,10 @@ test("a new owner answers the questions and lands on Home with a five-step check
   await expect(page).toHaveURL(/\/app\/setup\/start$/);
 
   await page.getByRole("combobox", { name: "Head office state" }).selectOption("Lagos");
-  await page.getByRole("radio", { name: /^Security/ }).check({ force: true });
-  await page.getByRole("radio", { name: "11 to 50" }).check({ force: true });
-  await yesNo(page, "Do you send invoices to clients from Metalira?", "Yes");
-  await yesNo(page, "Do you run payroll here?", "Yes");
+  await pickStartAnswer(page, /^Security/);
+  await pickStartAnswer(page, "11 to 50");
+  await pickStartAnswer(page, "Yes", { group: "Do you send invoices to clients from Metalira?" });
+  await pickStartAnswer(page, "Yes", { group: "Do you run payroll here?" });
   await expect(page.getByTestId("setup-plan-summary")).toHaveText(
     "This turns on 3 parts: Shifts, People and Payroll. Your company is set up as a workforce business.",
   );

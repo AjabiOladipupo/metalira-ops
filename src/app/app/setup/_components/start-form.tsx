@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useState, useSyncExternalStore } from "react";
 
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
 import { NIGERIAN_STATES } from "@/lib/company";
@@ -18,6 +18,17 @@ import { cn } from "@/lib/utils";
 import { saveSetupAnswers } from "@/server/setup/actions";
 
 import { fieldValue } from "../../_company/form-footer";
+
+const noopSubscribe = () => () => {};
+
+/** False on the server and while React hydrates, true once the page is interactive. */
+function useHydrated(): boolean {
+  return useSyncExternalStore(
+    noopSubscribe,
+    () => true,
+    () => false,
+  );
+}
 
 const STATE_OPTIONS = NIGERIAN_STATES.map((s) => ({ value: s, label: s }));
 
@@ -90,6 +101,7 @@ export function StartForm({
   locked: readonly string[];
 }) {
   const [state, action] = useActionState(saveSetupAnswers, null);
+  const hydrated = useHydrated();
   const errors = state && !state.ok ? state.fieldErrors : undefined;
   const defaults = {
     companyName: fieldValue(state, "companyName", company.name),
@@ -105,6 +117,8 @@ export function StartForm({
       key={JSON.stringify(defaults)}
       action={action}
       noValidate
+      data-testid="start-form"
+      data-ready={hydrated ? "true" : "false"}
       className="flex max-w-[680px] flex-col gap-8"
     >
       <StartFields defaults={defaults} errors={errors} locked={locked} />

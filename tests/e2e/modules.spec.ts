@@ -9,6 +9,7 @@ import {
   supabaseReady,
   uniqueSuffix,
 } from "./helpers/auth";
+import { pickStartAnswer, startFormReady } from "./helpers/setup";
 
 /**
  * Slice 3.0: business type and module switches. A services business (answered on slice 11.5's
@@ -100,25 +101,19 @@ test("a services business has no Roster, People or Payroll", async ({ page }, te
 
   // Slice 11.5: the first-day questions. No staff and no payroll leave the three parts off.
   await expect(page).toHaveURL(/\/app\/setup\/start$/, { timeout: 15_000 });
+  // The form is server-rendered, and React resets a radio's checked state when it hydrates, so wait
+  // for the form's ready marker, answer by clicking the visible cards, and check each answer took.
+  await startFormReady(page);
   await page.getByRole("combobox", { name: "Head office state" }).selectOption("Lagos");
-  // The form is server-rendered, and React resets a radio's checked state when it hydrates, so a
-  // click that lands first (the 390px run is slower to hydrate) is undone. Retry until it sticks.
-  await expect(async () => {
-    await page.getByRole("radio", { name: /^Other/ }).check({ force: true, timeout: 2_000 });
-    await expect(page.getByRole("radio", { name: /^Other/ })).toBeChecked({ timeout: 1_000 });
-  }).toPass({ timeout: 15_000 });
-  await page.getByRole("radio", { name: "Just me" }).check({ force: true });
-  await page
-    .getByRole("group", { name: "Do you send invoices to clients from Metalira?" })
-    .getByRole("radio", { name: "Yes" })
-    .check({ force: true });
-  await page
-    .getByRole("group", { name: "Do you run payroll here?" })
-    .getByRole("radio", { name: "No" })
-    .check({ force: true });
+  await pickStartAnswer(page, /^Other/);
+  await pickStartAnswer(page, "Just me");
+  await pickStartAnswer(page, "Yes", { group: "Do you send invoices to clients from Metalira?" });
+  await pickStartAnswer(page, "No", { group: "Do you run payroll here?" });
+  // The live line only reads this once every answer reached the form's state: hydration took them.
   await expect(page.getByTestId("setup-plan-summary")).toHaveText(
     "This keeps People, Shifts and Payroll off. You can turn them on later. Your company is set up as a services business.",
   );
+  await expect(page.getByRole("button", { name: "Continue", exact: true })).toBeEnabled();
   await expectNoHorizontalScroll(page);
   await page.getByRole("button", { name: "Continue", exact: true }).click();
 
