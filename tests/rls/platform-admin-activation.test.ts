@@ -192,8 +192,8 @@ async function addPunch(orgId: string, kind: "in" | "out", at: string): Promise<
       `insert into public.punches (
          organisation_id, worker_id, kind, recorded_by_user, client_event_id, device_time,
          recorded_at, time_source, clock_drift_seconds, geofence_result, flags, payload_hash
-       ) values ($1, $2, $3, $4, $5, $6::timestamptz, $6::timestamptz, 'elapsed', 0, 'unknown',
-         array['no_shift', 'no_location', 'no_selfie'], md5($5::text))`,
+       ) values ($1::uuid, $2::uuid, $3::text, $4::uuid, $5::uuid, $6::timestamptz, $6::timestamptz,
+         'elapsed', 0, 'unknown', array['no_shift', 'no_location', 'no_selfie'], md5($5::uuid::text))`,
       [orgId, randomUUID(), kind, randomUUID(), randomUUID(), at],
     );
   });
@@ -241,21 +241,40 @@ async function addInvoice(
 }
 
 async function addReleasedRun(orgId: string, at: string, periodStart: string): Promise<void> {
+  const [prepared, submitted, approved, released] = [
+    randomUUID(),
+    randomUUID(),
+    randomUUID(),
+    randomUUID(),
+  ];
+  // The payroll run guard (ENABLE ALWAYS) refuses a run written directly as released, so the
+  // table's user triggers are off for this one insert and put back exactly as they were in the
+  // same transaction (as tests/rls/margins.test.ts). Rule sets and people have no foreign keys here.
+  const triggers = `select tgrelid::regclass::text as t, tgname, tgenabled
+    from pg_trigger where not tgisinternal and tgrelid = 'public.payroll_runs'::regclass
+    order by 1, 2`;
+  const enable: Record<string, string> = {
+    A: "enable always",
+    O: "enable",
+    R: "enable replica",
+    D: "disable",
+  };
   await asOwner(async () => {
-    const [prepared, submitted, approved, released] = [
-      randomUUID(),
-      randomUUID(),
-      randomUUID(),
-      randomUUID(),
-    ];
+    const before = (await db.query<{ t: string; tgname: string; tgenabled: string }>(triggers))
+      .rows;
+    await db.query("alter table public.payroll_runs disable trigger user");
     await db.query(
       `insert into public.payroll_runs (organisation_id, status, period_start, period_end, pay_date,
          rule_set_id, prepared_by, submitted_at, submitted_by, approved_at, approved_by,
          released_at, released_by)
-       values ($1, 'released', $2::date, $2::date + 27, $2::date + 27, $3, $4, $5::timestamptz, $6,
-         $5::timestamptz, $7, $5::timestamptz, $8)`,
+       values ($1::uuid, 'released', $2::date, $2::date + 27, $2::date + 27, $3::uuid, $4::uuid,
+         $5::timestamptz, $6::uuid, $5::timestamptz, $7::uuid, $5::timestamptz, $8::uuid)`,
       [orgId, periodStart, randomUUID(), prepared, at, submitted, approved, released],
     );
+    for (const r of before) {
+      await db.query(`alter table ${r.t} ${enable[r.tgenabled]} trigger "${r.tgname}"`);
+    }
+    expect((await db.query(triggers)).rows).toEqual(before);
   });
 }
 
