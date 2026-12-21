@@ -20,7 +20,8 @@ import {
 } from "@/lib/nav";
 import { SETTINGS_MORE, SETTINGS_SECTIONS, visibleSettings } from "@/lib/settings-sections";
 import type { Role } from "@/lib/roles";
-import { SIMPLE_HIDDEN_ROWS, todayPlan } from "@/server/home/today";
+import { readAppMode } from "@/server/identity/app-mode-read";
+import { todayPlan } from "@/server/home/today";
 
 /**
  * Slice 11.8 (docs/PHASE_11.md "11.8"): company Simple mode. It only hides: nothing it leaves out
@@ -319,19 +320,72 @@ describe("Settings in Simple mode", () => {
 
 describe("Home in Simple mode", () => {
   const standing = { payrollConfirmationPending: false, bankApprovalPending: false };
-  const plan = (role: Role, mode: "simple" | "full" | undefined) =>
-    [...todayPlan(accessFromRole(role), ALL_MODULES_ON, standing, mode)].sort();
 
-  it("drops the certificates row and nothing else", () => {
-    expect([...SIMPLE_HIDDEN_ROWS]).toEqual(["certificates"]);
-    for (const role of ROLES) {
-      const full = plan(role, "full");
-      expect(plan(role, undefined), role).toEqual(full);
-      expect(plan(role, "simple"), role).toEqual(full.filter((k) => k !== "certificates"));
+  it("changes nothing: Simple only changes menus", () => {
+    // todayPlan takes no mode. The certificates row is the only Home prompt for a worker's
+    // upload waiting for a check (owner decision, 4 Dec 2026), so Simple keeps it.
+    const owner = [...todayPlan(accessFromRole("owner"), ALL_MODULES_ON, standing)];
+    expect(owner).toContain("certificates");
+    expect(owner).toContain("unbilled");
+  });
+});
+
+describe("reading the mode when the column isn't there yet", () => {
+  const client = (result: () => Promise<{ data: unknown; error: unknown }>) =>
+    ({
+      from: () => ({ select: () => ({ eq: () => ({ maybeSingle: result }) }) }),
+    }) as never;
+
+  it("reads simple and full", async () => {
+    expect(
+      await readAppMode(
+        client(async () => ({ data: { app_mode: "simple" }, error: null })),
+        ID,
+      ),
+    ).toBe("simple");
+    expect(
+      await readAppMode(
+        client(async () => ({ data: { app_mode: "full" }, error: null })),
+        ID,
+      ),
+    ).toBe("full");
+  });
+
+  it("reads Full when the select fails (the migration hasn't arrived), without throwing", async () => {
+    const missing = {
+      data: null,
+      error: { code: "42703", message: "column organisations.app_mode does not exist" },
+    };
+    expect(
+      await readAppMode(
+        client(async () => missing),
+        ID,
+      ),
+    ).toBe("full");
+  });
+
+  it("reads Full when the read throws, finds no row, or holds an unknown value", async () => {
+    expect(
+      await readAppMode(
+        client(async () => {
+          throw new Error("network");
+        }),
+        ID,
+      ),
+    ).toBe("full");
+    expect(
+      await readAppMode(
+        client(async () => ({ data: null, error: null })),
+        ID,
+      ),
+    ).toBe("full");
+    for (const value of ["SIMPLE", "", null, 1, "lite"]) {
+      expect(
+        await readAppMode(
+          client(async () => ({ data: { app_mode: value }, error: null })),
+          ID,
+        ),
+      ).toBe("full");
     }
-    expect(plan("owner", "full")).toContain("certificates");
-    expect(plan("owner", "simple")).not.toContain("certificates");
-    // Ready to bill's row stays: the page still opens, it is the Invoices tab.
-    expect(plan("owner", "simple")).toContain("unbilled");
   });
 });

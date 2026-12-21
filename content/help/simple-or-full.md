@@ -16,7 +16,6 @@ New companies start in **Keep it simple**. Companies that were here before keep 
 - **Money overview** (revenue, costs and stores) is left out of the menu. Reports moves under **Clients and billing**.
 - **Ready to bill** is not its own menu item. It is the first tab at the top of [Invoices](/app/invoices), next to Invoices.
 - In Settings, **Overhead** is left out. Departments, Certificates, Rotation patterns, Probation and Leavers stay closed under **More settings**.
-- Home leaves out the row about certificates workers uploaded.
 - Lira doesn't point you to the screens the menu leaves out, unless you ask about them.
 
 ## What it never changes

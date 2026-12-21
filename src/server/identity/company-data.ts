@@ -3,12 +3,13 @@ import "server-only";
 import { cache } from "react";
 
 import { hasAnyPack } from "@/lib/access";
-import { appModeOf, type AppMode } from "@/lib/app-mode";
+import type { AppMode } from "@/lib/app-mode";
 import { resumeSetupSlug, setupStepHref } from "@/lib/company";
 import { isBusinessType, type BusinessType, type Modules } from "@/lib/modules";
 import { createServerSupabase } from "@/lib/supabase/server";
 
 import { LOGO_SIGNED_URL_OPTIONS, ORG_ASSETS_BUCKET } from "./company";
+import { readAppMode } from "./app-mode-read";
 import { getPageSession } from "./session";
 
 /** What the setup wizard, company settings and the shell read about the active company. */
@@ -50,7 +51,16 @@ export interface Company {
 }
 
 const COLUMNS =
-  "id, name, legal_name, trading_name, rc_number, tin, industry, head_office_state, address, phone, logo_path, invoice_email, invoice_number_start, payment_terms_days, vat_registered, vat_registered_from, auto_email_receipts, plan, expected_workers, pay_cycle_start_day, pay_day, company_code, setup_step, setup_completed_at, business_type, shifts_enabled, people_enabled, payroll_enabled, lira_enabled, modules_locked, app_mode";
+  "id, name, legal_name, trading_name, rc_number, tin, industry, head_office_state, address, phone, logo_path, invoice_email, invoice_number_start, payment_terms_days, vat_registered, vat_registered_from, auto_email_receipts, plan, expected_workers, pay_cycle_start_day, pay_day, company_code, setup_step, setup_completed_at, business_type, shifts_enabled, people_enabled, payroll_enabled, lira_enabled, modules_locked";
+
+/**
+ * Slice 11.8: the company's mode, read apart from COLUMNS so the app tolerates the migration
+ * arriving after the deploy (see readAppMode). Cached per request and organisation, so it adds
+ * one small read however many call sites ask for the company.
+ */
+const getAppMode = cache(async (organisationId: string): Promise<AppMode> => {
+  return readAppMode(await createServerSupabase(), organisationId);
+});
 
 /**
  * An organisation's company details, read under RLS as the signed-in user (so only a member gets
@@ -60,11 +70,10 @@ const COLUMNS =
  */
 export const getCompany = cache(async (organisationId: string): Promise<Company | null> => {
   const supabase = await createServerSupabase();
-  const { data, error } = await supabase
-    .from("organisations")
-    .select(COLUMNS)
-    .eq("id", organisationId)
-    .maybeSingle();
+  const [{ data, error }, appMode] = await Promise.all([
+    supabase.from("organisations").select(COLUMNS).eq("id", organisationId).maybeSingle(),
+    getAppMode(organisationId),
+  ]);
   if (error) throw new Error(`Could not load the company: ${error.message}`);
   if (!data) return null;
 
@@ -101,7 +110,7 @@ export const getCompany = cache(async (organisationId: string): Promise<Company 
     },
     liraEnabled: data.lira_enabled,
     modulesLocked: data.modules_locked ?? [],
-    appMode: appModeOf(data.app_mode),
+    appMode,
   };
 });
 

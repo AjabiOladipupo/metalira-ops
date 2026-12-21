@@ -5,11 +5,11 @@ import { z } from "zod";
 
 import { lagosToday } from "@/lib/dates";
 import { askLiraSchema, LIRA_COPY, type AskLiraResult } from "@/lib/lira";
-import { appModeOf } from "@/lib/app-mode";
 import { isBusinessType } from "@/lib/modules";
 import { PEOPLE_IMPORTERS } from "@/lib/pay-access";
 import { canSeeArea, canUseLira, hasAnyPack } from "@/lib/access";
 import { isManagerRole, MANAGER_ROLES } from "@/lib/roles";
+import { readAppMode } from "@/server/identity/app-mode-read";
 import { accessOf, MutationError, type MutationSpec } from "@/server/identity/mutate";
 
 import { askModel } from "./ask";
@@ -109,7 +109,7 @@ export function makeAskLiraSpec(deps: AskDeps = productionDeps) {
 
       const { data: company } = await ctx.supabase
         .from("organisations")
-        .select("name, business_type, shifts_enabled, people_enabled, payroll_enabled, app_mode")
+        .select("name, business_type, shifts_enabled, people_enabled, payroll_enabled")
         .eq("id", ctx.organisationId)
         .maybeSingle();
       // Loaded here, not at the top: the tools read the capability registry, which imports
@@ -129,7 +129,7 @@ export function makeAskLiraSpec(deps: AskDeps = productionDeps) {
         // Fail closed: with no business type, the clock-in and post reads follow Shifts alone.
         businessType: isBusinessType(company?.business_type) ? company.business_type : "services",
         // Slice 11.8: Simple mode leaves its hidden screens out of the links under an answer.
-        appMode: appModeOf(company?.app_mode),
+        appMode: await readAppMode(ctx.supabase, ctx.organisationId),
       };
       const toolbox = createToolbox(toolCtx);
       // Cards (slice L2.2): one propose tool per change the person could make. Loaded here for the
