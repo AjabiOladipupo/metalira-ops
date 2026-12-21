@@ -59,7 +59,14 @@ export function HeadcountTab({
         : headcountRequired(contract.type)
           ? "No headcount yet. Add each post the client wants staffed, with its days, hours and people."
           : "No headcount yet. It's optional on this contract: add posts if you staff it on a plan.";
-    return <EmptyState message={message} action={addButton} />;
+    return (
+      <EmptyState
+        message={message}
+        action={addButton}
+        noAction="Roles that may not edit a draft contract, or a contract with no site yet, see the sentence only."
+        help="clients-and-contracts"
+      />
+    );
   }
 
   return (

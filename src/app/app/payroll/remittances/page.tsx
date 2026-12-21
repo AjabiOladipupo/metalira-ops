@@ -384,7 +384,11 @@ async function RemittancesPage({
       ) : null}
 
       {runs.length === 0 ? (
-        <EmptyState message="No posted payroll yet. Remittances appear here once a run is approved." />
+        <EmptyState
+          message="No posted payroll yet. Remittances appear here once a run is approved."
+          noAction="Remittances follow an approved run; there is nothing to start here."
+          help="first-payroll-run"
+        />
       ) : (
         runs.map((run) => {
           const heading = `run-${run.id}`;

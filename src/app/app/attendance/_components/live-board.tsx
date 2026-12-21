@@ -54,11 +54,14 @@ export function LiveBoard({
   initial,
   organisationId,
   canReplace,
+  canOpenRoster = false,
   incidents = null,
 }: {
   initial: Board;
   organisationId: string;
   canReplace: boolean;
+  /** Slice 11.3: the person may open the roster, so the empty screen can point there. */
+  canOpenRoster?: boolean;
   /** Open incidents (slice L2.17), for roles that read them; null hides the link. */
   incidents?: { open: number; openHigh: number } | null;
 }) {
@@ -217,7 +220,18 @@ export function LiveBoard({
           </label>
         </div>
         {list.length === 0 ? (
-          <EmptyState message={emptyMessage(tile, search, board.rows.length === 0)} />
+          <EmptyState
+            message={emptyMessage(tile, search, board.rows.length === 0)}
+            action={
+              board.rows.length === 0 && canOpenRoster ? (
+                <Button asChild className="h-11 rounded-lg px-5">
+                  <Link href="/app/roster">Open the roster</Link>
+                </Button>
+              ) : undefined
+            }
+            noAction="Once shifts are rostered, an empty tile or search just says so."
+            help="clock-in"
+          />
         ) : (
           // Slice U.2: tick rows to export them. Keyed by the tile, site and search, so another
           // view starts with nothing ticked.

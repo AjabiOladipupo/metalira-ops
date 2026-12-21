@@ -25,6 +25,7 @@ import { loadTimesheetReview, recentPeriods } from "@/server/workforce/timesheet
 import { TIMESHEET_CORRECTORS, TIMESHEET_READERS } from "@/server/workforce/timesheets";
 import { loadTimesheetSettings } from "@/server/workforce/timesheets-data";
 
+import { canOpenPages } from "../_shell/can-open";
 import { RouteGate } from "../_shell/slots";
 import { DayFilterFields } from "./_components/day-filter-fields";
 import { TimesheetBoard } from "./_components/timesheet-board";
@@ -97,6 +98,7 @@ async function TimesheetsPage({
       canCorrect={hasAnyPack(access, TIMESHEET_CORRECTORS)}
       canReopen={hasAnyPack(access, TIMESHEET_REOPENERS)}
       canSeeSelfie={hasAnyPack(access, SELFIE_READERS)}
+      canOpenRoster={(await canOpenPages("/app/roster"))["/app/roster"]}
     />
   );
 }

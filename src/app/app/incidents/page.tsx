@@ -178,6 +178,7 @@ async function IncidentsPage({
               <Link href={`${HREF}/new`}>Log an incident</Link>
             </Button>
           }
+          help="incidents"
         />
       ) : (
         <ul className="m-0 flex list-none flex-col gap-2 p-0" data-testid="incident-list">

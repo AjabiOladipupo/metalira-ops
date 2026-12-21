@@ -406,7 +406,10 @@ async function StatementsPage({
           {lines.lines.length > 0 ? (
             <LinesTable lines={lines.lines} canEdit={canEdit} />
           ) : (
-            <EmptyState message="This import added no lines: every line was already imported." />
+            <EmptyState
+              message="This import added no lines: every line was already imported."
+              noAction="Says why an import is empty; nothing to add."
+            />
           )}
           {pages > 1 ? (
             <nav aria-label="Statement line pages" className="flex items-center gap-4 text-sm">
@@ -425,7 +428,15 @@ async function StatementsPage({
           Imports
         </h2>
         {imports.length === 0 ? (
-          <EmptyState message="No statements imported yet." />
+          <EmptyState
+            message={
+              canEdit
+                ? "No statements imported yet. Import the first one above."
+                : "No statements imported yet. Ask the owner or Finance to import one."
+            }
+            noAction="The import form is above for those who may use it; the rest are told who can."
+            help="money-in"
+          />
         ) : (
           <ul className="m-0 flex list-none flex-col gap-3 p-0">
             {imports.map((imp) => (

@@ -27,6 +27,7 @@ import {
   type MarginsResult,
 } from "@/server/revenue/margins";
 
+import { canOpenPages } from "../_shell/can-open";
 import { RouteGate } from "../_shell/slots";
 import { figureText, marginColumns, markText } from "./_components/figures";
 
@@ -85,6 +86,7 @@ async function Revenue({
       view: to.view ?? view,
     }).toString()}`;
   const nothing = result.parts.length === 0;
+  const canInvoices = await canOpenPages("/app/invoices");
   // Tiles never push the page sideways at 390px: values wrap inside their tile.
   const tile = "min-w-0 [overflow-wrap:anywhere]";
   const mark = (f: typeof total.trueMargin) => (f.kobo === null ? undefined : markText(f));
@@ -144,7 +146,18 @@ async function Revenue({
       </div>
       <Notes result={result} />
       {nothing ? (
-        <EmptyState message={findNavItem("/app/revenue").empty} />
+        <EmptyState
+          message={findNavItem("/app/revenue").empty}
+          action={
+            canInvoices["/app/invoices"] ? (
+              <Button asChild className="h-11 rounded-lg px-5">
+                <Link href="/app/invoices">Open invoices</Link>
+              </Button>
+            ) : undefined
+          }
+          noAction="Roles that can't open Invoices see the sentence only."
+          help="bill-approved-work"
+        />
       ) : (
         <section aria-label="Margins this month" className="flex min-w-0 flex-col gap-3">
           <nav aria-label="Group by" className="flex flex-wrap gap-2">
@@ -164,7 +177,10 @@ async function Revenue({
               getRowId={(r) => r.key}
             />
           ) : (
-            <EmptyState message={`Nothing in ${monthLabel(month)} yet.`} />
+            <EmptyState
+              message={`Nothing in ${monthLabel(month)} yet.`}
+              noAction="A month with no figures; the Previous month button above is the way on."
+            />
           )}
         </section>
       )}

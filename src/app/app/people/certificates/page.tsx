@@ -15,6 +15,7 @@ import {
 } from "@/server/people/certificates-data";
 import { peoplePageContext } from "@/server/people/page-context";
 
+import { canOpenPages } from "../../_shell/can-open";
 import { RouteGate } from "../../_shell/slots";
 import { RemindButton } from "../_components/certificate-row-forms";
 
@@ -45,13 +46,14 @@ async function Expiring({
   const ctx = await peoplePageContext();
   const key = WINDOWS.find((w) => w.key === first(query.window))?.key ?? "this month";
   const window = windowFrom(key, ctx.today)!;
-  const [types, rows, waiting] = await Promise.all([
+  const [types, rows, waiting, canSetUp] = await Promise.all([
     loadCertificateTypes(ctx.supabase, ctx.organisationId),
     loadExpiringCertificates(ctx.supabase, ctx.organisationId, ctx.today, {
       to: window.to,
       expiredOnly: window.expiredOnly,
     }),
     loadWaitingCertificates(ctx.supabase, ctx.organisationId),
+    canOpenPages("/app/settings/certificates"),
   ]);
   const expired = rows.filter((r) => r.state === "expired").length;
   const none = window.expiredOnly ? "Nothing has expired" : `Nothing expires ${window.label}`;
@@ -118,15 +120,19 @@ async function Expiring({
           illustration={<Illustration name="import-people" size="empty" decorative />}
           message="No certificate types yet. Set them up, then add each person's on their page."
           action={
-            <Button asChild variant="outline">
-              <Link href="/app/settings/certificates">Set up certificates</Link>
-            </Button>
+            canSetUp["/app/settings/certificates"] ? (
+              <Button asChild className="h-11 rounded-lg px-5">
+                <Link href="/app/settings/certificates">Set up certificates</Link>
+              </Button>
+            ) : undefined
           }
+          noAction="Roles that can't open the certificate settings see the sentence only."
         />
       ) : rows.length === 0 ? (
         <EmptyState
           illustration={<Illustration name="all-covered" size="empty" decorative />}
           message={`${none}. Every certificate on file is in date.`}
+          noAction="Nothing is expiring, so there is nothing to do."
         />
       ) : (
         <>

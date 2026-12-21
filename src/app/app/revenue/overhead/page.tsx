@@ -178,7 +178,10 @@ async function Overhead({
           getRowId={(s) => s.siteId}
         />
       ) : (
-        <EmptyState message="No client site has approved hours or revenue this month." />
+        <EmptyState
+          message="No client site has approved hours or revenue this month."
+          noAction="A month with no figures; the month picker above is the way on."
+        />
       )}
       <p className="m-0 text-sm text-fg-muted">
         <Link href="/app/settings/overhead">Overhead rules</Link> decide how it is shared.

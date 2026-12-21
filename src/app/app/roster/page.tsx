@@ -97,6 +97,8 @@ async function RosterPage({
               </Button>
             )
           }
+          noAction="HR and line managers who can't add office posts are told who does."
+          help="publish-a-roster"
         />
       </div>
     );
@@ -240,6 +242,8 @@ async function RosterPage({
               ? "No posts are staffed at this office this week. Try another week, or add a post in the office's settings."
               : "No posts are staffed at this site this week. Try another week or site, or add a post to the contract."
           }
+          noAction="The week and site pickers above are the way on; the sentence says so."
+          help="publish-a-roster"
         />
       ) : (
         <RosterBoard

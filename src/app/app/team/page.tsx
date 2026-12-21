@@ -331,6 +331,7 @@ async function TeamPage({
         <EmptyState
           illustration={<Illustration name="import-people" decorative />}
           message="No one reports to you yet. HR sets line managers on each person's page."
+          noAction="Only HR sets line managers; the sentence says so."
         />
       </>
     );
