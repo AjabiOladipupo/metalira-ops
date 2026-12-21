@@ -919,10 +919,12 @@ import { closeCompanySpec, reopenCompanySpec } from "@/server/data-export/closur
 import { acceptDpaSpec } from "@/server/legal/dpa";
 import {
   buyLiraPackSpec,
+  cancelPlanSpec,
   choosePlanSpec,
   extendTrialSpec,
   payInvoiceSpec,
   startPlanNowSpec,
+  undoCancelSpec,
 } from "@/server/billing/subscriptions";
 import {
   addLabelSchema,
@@ -8567,6 +8569,30 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("billing/subscription-actions", "startPlanNowAction"),
     agent: false,
     agentNote: "Starting the paid plan is the owner's own decision, made on screen (slice 9.4).",
+  },
+  {
+    name: "subscription.cancel_plan",
+    description:
+      "An owner cancels the Metalira plan: it stops at the end of the paid period, nothing is deleted.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(cancelPlanSpec),
+    changes: "one",
+    action: at("billing/subscription-actions", "cancelPlanAction"),
+    agent: false,
+    agentNote:
+      "Cancelling the subscription is the owner's own decision, made on screen (slice 11.16).",
+  },
+  {
+    name: "subscription.undo_cancel",
+    description: "An owner takes back a cancel before it takes effect, so the plan carries on.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(undoCancelSpec),
+    changes: "one",
+    action: at("billing/subscription-actions", "undoCancelAction"),
+    agent: false,
+    agentNote: "Cancelling and undoing it is the owner's own decision, on screen (slice 11.16).",
   },
   {
     name: "subscription.buy_lira_pack",

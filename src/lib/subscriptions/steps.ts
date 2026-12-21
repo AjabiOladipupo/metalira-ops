@@ -11,6 +11,10 @@
  *   above the commitment are billed for that month (an extra-workers invoice); a plan or cycle
  *   chosen during the year applies when the year ends.
  * - A choice applies from the next period; nothing is prorated or refunded.
+ * - A pending cancel (slice 11.16) starts no period and raises no subscription invoice at or after
+ *   its effective date (`nextSubscriptionStep` returns null for such a step). `nextCancelStep` says
+ *   when the subscription ends instead: at the effective date, once the invoices for what the
+ *   company already used (an annual plan's last month of extra workers) are made.
  */
 
 import { addMonthsClamped, periodLabel } from "./periods";
@@ -32,6 +36,11 @@ export interface SubscriptionRow {
   annualStart: string | null;
   annualEnd: string | null;
   closed: boolean;
+  /**
+   * The effective date of a pending cancel request (slice 11.16): the first day without the plan.
+   * Null or left out when nothing is pending (including a cancel that was already applied).
+   */
+  cancelEffectiveOn?: string | null;
 }
 
 export type InvoiceToIssue =
@@ -94,8 +103,43 @@ function monthsAhead(anchor: string, start: string, months: number): string {
   throw new RangeError("monthsAhead: start is not on the grid");
 }
 
-/** The next step due on `today`, or null when nothing is due. */
+/**
+ * The next step due on `today`, or null when nothing is due. With a pending cancel, a step that
+ * would start a period on or after the effective date is not a step (nothing is invoiced).
+ */
 export function nextSubscriptionStep(row: SubscriptionRow, today: string): Step | null {
+  const step = nextStepIgnoringCancel(row, today);
+  if (step && row.cancelEffectiveOn && step.periodStart >= row.cancelEffectiveOn) return null;
+  return step;
+}
+
+export interface CancelStep {
+  /** The period the server read, so two runs never both end it (null during a trial). */
+  expectedPeriodStart: string | null;
+  /** Invoices for what the company already used (workers above an annual commitment). */
+  invoices: Step["invoices"];
+}
+
+/**
+ * Whether a pending cancel ends the subscription today: during a trial, at its end; in a paid
+ * plan, when the period that would start on or after the effective date is due. Only invoices for
+ * use inside the paid period are kept (the extra workers of an annual plan's last month); the
+ * next period's subscription invoice is never made.
+ */
+export function nextCancelStep(row: SubscriptionRow, today: string): CancelStep | null {
+  if (row.closed || !row.cancelEffectiveOn) return null;
+  if (row.periodStart === null || row.periodEnd === null || row.billingAnchor === null) {
+    return today >= row.cancelEffectiveOn ? { expectedPeriodStart: null, invoices: [] } : null;
+  }
+  const step = nextStepIgnoringCancel(row, today);
+  if (!step || step.periodStart < row.cancelEffectiveOn) return null;
+  return {
+    expectedPeriodStart: row.periodStart,
+    invoices: step.invoices.filter((i) => i.invoice.kind === "extra_workers"),
+  };
+}
+
+function nextStepIgnoringCancel(row: SubscriptionRow, today: string): Step | null {
   if (row.closed) return null;
 
   if (row.periodStart === null || row.periodEnd === null || row.billingAnchor === null) {

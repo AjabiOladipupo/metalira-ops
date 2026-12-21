@@ -26,6 +26,7 @@ import {
   type InvoiceLine,
 } from "@/lib/subscriptions/pricing";
 import {
+  nextCancelStep,
   nextSubscriptionStep,
   type InvoiceToIssue,
   type SubscriptionRow,
@@ -58,6 +59,12 @@ import { emailPaymentReceipt } from "./subscription-webhook";
  * 3. Emails every owner the notices due, each once (trial ending 7 days before, trial ended,
  *    invoice, reminders on days 3, 7 and 12, read-only, and after 12 months read-only one email
  *    asking to pay, export or close; owner decision Q6: never closed by itself).
+ *
+ * Slice 11.16, a cancelled plan: a company with a pending cancel request gets no invoice for a
+ * period that would start on or after the effective date (src/lib/subscriptions/steps.ts); at that
+ * date `apply_subscription_cancel` ends the subscription (read-only until a plan is chosen, nothing
+ * deleted, no refund). An annual plan's last month of extra workers is still invoiced: it is for
+ * use inside the paid year. Nothing here touches the provider or the webhook.
  * Logs error names only; never an amount or an address.
  */
 
@@ -91,6 +98,9 @@ function toStepRow(r: Row, closed: boolean): SubscriptionRow {
     annualStart: r.annual_start,
     annualEnd: r.annual_end,
     closed,
+    // Slice 11.16: only a request still pending (not yet applied) holds back the next period.
+    cancelEffectiveOn:
+      r.cancel_requested_at !== null && r.cancel_applied_at === null ? r.cancel_effective_on : null,
   };
 }
 
@@ -277,12 +287,14 @@ async function sendDueNotices(
 ): Promise<number> {
   const org = sub.organisation_id;
   let emailed = 0;
-  if (status === "trialing" && daysFrom(today, sub.trial_ends_on) <= 7) {
+  const cancelPending = sub.cancel_requested_at !== null && sub.cancel_applied_at === null;
+  // A company that cancelled doesn't need "choose a plan before then": it chose not to.
+  if (status === "trialing" && !cancelPending && daysFrom(today, sub.trial_ends_on) <= 7) {
     emailed += await sendSubscriptionNotice(admin, org, "trial_ending", {
       date: formatDate(addDays(sub.trial_ends_on, -1)),
     });
   }
-  if (status === "read_only" && sub.period_start === null) {
+  if (status === "read_only" && sub.period_start === null && sub.cancel_applied_at === null) {
     emailed += await sendSubscriptionNotice(admin, org, "trial_ended", {});
   }
   const { data: invoices, error } = await admin
@@ -397,6 +409,33 @@ async function runSteps(
       .is("cancelled_at", null)
       .maybeSingle();
     let stepRow = toStepRow(sub, closure !== null);
+    // Slice 11.16: a pending cancel ends the subscription at its effective date instead of
+    // starting the next period (no subscription invoice is made for it).
+    const ending = nextCancelStep(stepRow, today);
+    if (ending) {
+      for (const { planCode, invoice } of ending.invoices) {
+        if (
+          await issueStepInvoice(
+            admin,
+            versions,
+            organisationId,
+            planCode,
+            invoice,
+            sub.discount_bps,
+            today,
+          )
+        ) {
+          invoices += 1;
+        }
+      }
+      const applied = await admin.rpc("apply_subscription_cancel", {
+        p_organisation_id: organisationId,
+        p_expected_start: ending.expectedPeriodStart as string,
+        p_today: today,
+      });
+      if (applied.error) throw new Error(`Could not end the plan (${applied.error.code})`);
+      break;
+    }
     // Re-review M-A: Services never starts while the company has active workers. The owner's choice
     // stays for them to change (they are emailed once); a paid plan already running carries on.
     if (stepRow.chosenPlanCode === "services" && (await hasActiveWorkers(admin, organisationId))) {
