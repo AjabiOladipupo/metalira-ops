@@ -23,6 +23,8 @@ import {
 } from "@/server/business/collections/statements-data";
 import { getPageSession } from "@/server/identity/session";
 
+import { BusinessChain } from "../../_shell/business-chain";
+import { canOpenPages } from "../../_shell/can-open";
 import { RouteGate } from "../../_shell/slots";
 import { IgnoreLineForm, ResolveDuplicateForm } from "./_components/line-forms";
 import { StatementImport } from "./_components/statement-import";
@@ -229,6 +231,7 @@ async function StatementsPage({
   if (!session?.active) redirect(NO_ACCESS_PATH);
   const { organisationId, access } = session.active;
   const canEdit = canImportStatements(access);
+  const canOpenMoneyIn = (await canOpenPages("/app/collections"))["/app/collections"];
   const supabase = await createServerSupabase();
   const [accounts, imports, duplicates] = await Promise.all([
     loadStatementAccounts(supabase, organisationId),
@@ -262,6 +265,7 @@ async function StatementsPage({
 
   return (
     <>
+      <BusinessChain current="money_in" />
       <PageHeader
         back={{ href: "/app/collections", label: "Money in" }}
         eyebrow="Money in"
@@ -286,7 +290,7 @@ async function StatementsPage({
               . Statements belong to an account in use or replaced.
             </p>
           ) : (
-            <StatementImport accounts={accounts} />
+            <StatementImport accounts={accounts} canOpenMoneyIn={canOpenMoneyIn} />
           )}
         </section>
       ) : (
