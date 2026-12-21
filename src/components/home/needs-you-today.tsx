@@ -32,6 +32,7 @@ export function NeedsYouToday({ list }: { list: TodayList }) {
           <EmptyState
             illustration={<Illustration name="all-covered" decorative />}
             message={ALL_CLEAR}
+            noAction="Nothing is waiting, so there is nothing to do here until a row appears."
           />
         </div>
       ) : list.rows.length > 0 ? (
