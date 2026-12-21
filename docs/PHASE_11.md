@@ -1,6 +1,6 @@
 # Phase 11: Simple by default
 
-Plan, 21 Dec 2026, for the owner's approval. Nothing here is built yet.
+Plan, 21 Dec 2026. **Approved by the owner the same day with every recommended answer and merge approval** ("Yes to all your recommendations, build and merge").
 
 **Why:** the owner's concern (21 Dec 2026) that the app feels bulky, and new customers will get stuck and need him to walk them through it. The research report
 "Simple UX in workforce apps" (21 Dec 2026) studied Connecteam, Deputy, Homebase, Gusto and Jobber. Their common finding:
@@ -142,9 +142,9 @@ Recommendation numbers (R1 to R21) are the report's. Every recommendation is cov
 
 Each slice: its own PR, CI green (check, rls, e2e), 390px and 1440px, the money or security review where marked, production check after any migration.
 
-## Owner decisions needed
+## Owner decisions (answered 21 Dec 2026: the recommended answer to each)
 
-Recommended answer first.
+Recommended answer first; the owner chose it in every case.
 
 1. **Merge approval** for Phase 11 (build and merge each slice once CI is green and reviews are addressed)?
 2. **Menu names (11.2):** "Ready to bill", "Money in", "Pay staff", "Money overview", "Rota and attendance"? Or keep today's names?
