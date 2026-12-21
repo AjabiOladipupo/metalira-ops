@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 
 import { Field, FormAlert, SelectField } from "@/components/form";
+import { importNextStep } from "@/lib/billing/chain";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/dates";
 import {
@@ -384,8 +385,11 @@ const GRID = "grid grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] item
  */
 export function StatementImport({
   accounts,
+  canOpenMoneyIn = false,
 }: {
   accounts: { id: string; label: string; status: "active" | "retired" }[];
+  /** Slice 11.10: the person may open Money in, so the next step can be a button there. */
+  canOpenMoneyIn?: boolean;
 }) {
   const router = useRouter();
   const id = useId();
@@ -527,6 +531,8 @@ export function StatementImport({
 
   if (phase.kind === "done") {
     const r = phase.imported;
+    // Slice 11.10: the credits this statement left waiting in Suggested, with a button to them.
+    const next = importNextStep({ suggested: r.paymentsSuggested, canOpenMoneyIn });
     return (
       <div className="flex flex-col gap-3" data-testid="statement-imported">
         <p className="m-0 text-base font-semibold">
@@ -551,6 +557,16 @@ export function StatementImport({
               See money in
             </Link>
           </p>
+        ) : null}
+        {next ? (
+          <div className="flex flex-col gap-2" data-testid="statement-next">
+            <p className="m-0 text-sm">{next.text}</p>
+            <Button asChild className="h-11 w-fit rounded-lg px-5">
+              <Link href={next.href!} data-testid="review-suggested">
+                {next.label}
+              </Link>
+            </Button>
+          </div>
         ) : null}
         {r.payoutsMatched > 0 ? (
           <p className="m-0 text-sm" data-testid="payouts-matched">

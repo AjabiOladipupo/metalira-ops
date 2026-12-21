@@ -34,6 +34,7 @@ import { RouteGate } from "../../_shell/slots";
 import { DetailList, Section, plural } from "../../people/_components/display";
 import { AddContactForm, ClientStatusForm, ContactRowForm } from "../_components/contact-forms";
 import { clientsPageContext, type ClientsPageContext } from "../_components/context";
+import { ClientNextStep } from "../_components/client-next-step";
 import { ContractStatusChip } from "../_components/contract-status";
 import { CLIENT_INVOICE_READERS, ClientInvoicesTab } from "../_components/invoices-tab";
 import { TaxSettingsForm } from "../_components/tax-settings-form";
@@ -446,6 +447,7 @@ async function ClientPage({
   ]);
   if (!client) notFound();
   const activeContracts = contracts.filter((c) => c.status === "active").length;
+  const draftList = contracts.filter((c) => c.status === "draft");
 
   const activeSites = client.sites.filter((s) => s.status === "active").length;
   const status =
@@ -474,6 +476,16 @@ async function ClientPage({
         }`}
         actions={status}
       />
+      {/* The overview already says what billing details are missing, beside its Edit button. */}
+      {client.status === "active" && !(tab === "overview" && client.needsDetails) ? (
+        <ClientNextStep
+          ctx={ctx}
+          client={{ id: client.id, name: client.name, needsDetails: client.needsDetails }}
+          activeContracts={activeContracts}
+          draftContracts={draftList.length}
+          draftContractId={draftList.length === 1 ? (draftList[0]?.id ?? null) : null}
+        />
+      ) : null}
       <TabLinks clientId={client.id} current={tab} />
       {tab === "overview" ? (
         <Overview

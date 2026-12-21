@@ -19,6 +19,7 @@ import {
   type ClientRow,
 } from "@/server/business/clients-data";
 
+import { BusinessChain } from "../_shell/business-chain";
 import { RouteGate } from "../_shell/slots";
 import { clientsPageContext } from "./_components/context";
 
@@ -130,6 +131,7 @@ async function ClientsList({
   if (all.length === 0) {
     return (
       <>
+        <BusinessChain current="clients" known={{ clients: 0 }} />
         <PageHeader
           back={DASHBOARD}
           eyebrow="Clients and billing"
@@ -159,6 +161,7 @@ async function ClientsList({
 
   return (
     <>
+      <BusinessChain current="clients" known={{ clients: summary.active }} />
       <PageHeader
         back={DASHBOARD}
         eyebrow="Clients and billing"

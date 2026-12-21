@@ -29,6 +29,7 @@ import { getActiveCompany } from "@/server/identity/company-data";
 import { getPageSession } from "@/server/identity/session";
 
 import { canOpenPages } from "../_shell/can-open";
+import { BusinessChain } from "../_shell/business-chain";
 import { RouteGate } from "../_shell/slots";
 import { InvoiceExportButton } from "./_components/invoice-export";
 import { StatusChip } from "./_components/status-chip";
@@ -85,6 +86,7 @@ async function InvoicesPage({
 
   return (
     <div className="flex flex-col gap-5">
+      <BusinessChain current="invoices" />
       <BillingTabs tabs={tabs} current="/app/invoices" />
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col gap-1.5">

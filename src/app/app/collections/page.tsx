@@ -47,6 +47,7 @@ import {
 } from "@/server/business/invoicing/deposits-data";
 import { getPageSession } from "@/server/identity/session";
 
+import { BusinessChain } from "../_shell/business-chain";
 import { RouteGate } from "../_shell/slots";
 import {
   AcceptMatchForm,
@@ -343,20 +344,26 @@ async function CollectionsPage({
   const inForce = accountOptions.find((a) => a.status === "active");
 
   const header = (
-    <PageHeader
-      title="Money in"
-      description={`Money in: credits on your bank statements, matched to the invoices they pay.${inForce ? ` Paid into ${inForce.label}.` : ""} An exact match of amount and invoice number is recorded for you; the rest wait in Suggested for you to decide.`}
-      actions={
-        canEdit ? (
-          <Link
-            href="/app/collections/statements"
-            className="inline-flex h-11 items-center rounded-lg bg-action px-5 text-sm font-semibold text-on-action no-underline hover:opacity-85"
-          >
-            Import bank statement
-          </Link>
-        ) : null
-      }
-    />
+    <>
+      <BusinessChain
+        current="money_in"
+        known={{ open: balancesList.filter((b) => b.outstandingKobo > 0n).length }}
+      />
+      <PageHeader
+        title="Money in"
+        description={`Money in: credits on your bank statements, matched to the invoices they pay.${inForce ? ` Paid into ${inForce.label}.` : ""} An exact match of amount and invoice number is recorded for you; the rest wait in Suggested for you to decide.`}
+        actions={
+          canEdit ? (
+            <Link
+              href="/app/collections/statements"
+              className="inline-flex h-11 items-center rounded-lg bg-action px-5 text-sm font-semibold text-on-action no-underline hover:opacity-85"
+            >
+              Import bank statement
+            </Link>
+          ) : null
+        }
+      />
+    </>
   );
 
   if (!canEdit) {
