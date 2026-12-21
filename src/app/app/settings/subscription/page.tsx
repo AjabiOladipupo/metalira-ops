@@ -9,8 +9,11 @@ import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { addDays, formatDate, lagosToday } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
 import {
+  LAST_MONTH_WORKERS_LINE,
   NO_REFUND_LINE,
+  PLAN_CANCELLED_LINE,
   cancelEffectiveDate,
+  cancelNotTodayLine,
   keepUntilLine,
   lastDayOfPlan,
   trialEndLine,
@@ -196,7 +199,8 @@ async function SubscriptionPage({
           today,
         )
       : null;
-  const planEnded = sub.cancel.kind === "ended" && sub.periodStart === null;
+  const planEnded =
+    sub.cancel.kind === "ended" && sub.periodStart === null && sub.status === "read_only";
   const estimate =
     current && sub.status !== "trialing" && sub.cycle === "monthly"
       ? monthlyPrice(current, sub.workersSoFar.length)
@@ -245,7 +249,7 @@ async function SubscriptionPage({
           data-testid="subscription-status"
         >
           <Status tone={sub.status === "active" || sub.status === "trialing" ? "done" : "action"}>
-            {STATUS_WORDS[sub.status] ?? sub.status}
+            {planEnded ? PLAN_CANCELLED_LINE : (STATUS_WORDS[sub.status] ?? sub.status)}
           </Status>
           {sub.status === "trialing" ? (
             <p className="m-0 text-sm">
@@ -275,10 +279,10 @@ async function SubscriptionPage({
           ) : null}
           {sub.status === "read_only" ? (
             <p className="m-0 text-sm">
-              {unpaid.length > 0
-                ? "An invoice is unpaid, so new work is paused until it is paid. "
-                : planEnded && sub.cancel.kind === "ended"
-                  ? `You cancelled your plan and it ended on ${formatDate(lastDayOfPlan(sub.cancel.effectiveOn))}. Choose a plan below, then pay its first invoice to start again. `
+              {planEnded && sub.cancel.kind === "ended"
+                ? `You cancelled your plan and it ended on ${formatDate(lastDayOfPlan(sub.cancel.effectiveOn))}. ${unpaid.length > 0 ? "Your last invoice, for the workers of your final month, is unpaid: pay it, " : ""}${unpaid.length > 0 ? "choose" : "Choose"} a plan below, then pay its first invoice to start again. `
+                : unpaid.length > 0
+                  ? "An invoice is unpaid, so new work is paused until it is paid. "
                   : "The trial ended without a plan. Choose one below, then pay its first invoice. "}
               Nothing is deleted. Workers keep clocking in; timesheets and leave can be approved;
               payroll already approved can be released; invoices already posted, statements and
@@ -373,11 +377,19 @@ async function SubscriptionPage({
                 {keepUntilLine(cancelOn)}
               </p>
               <p className="m-0 text-[13px] text-fg-muted">{NO_REFUND_LINE}</p>
+              {sub.periodStart !== null && sub.cycle === "monthly" ? (
+                <p className="m-0 text-[13px] text-fg-muted" data-testid="cancel-last-month">
+                  {LAST_MONTH_WORKERS_LINE}
+                </p>
+              ) : null}
               <CancelPlanForm keepLine={keepUntilLine(cancelOn)} />
             </>
           ) : ["trialing", "active", "past_due", "grace"].includes(sub.status) && !planEnded ? (
             <p className="m-0 text-sm text-fg-muted" data-testid="cancel-renewing">
-              Your paid period ends today and is about to renew. You can cancel from tomorrow.
+              {cancelNotTodayLine({
+                periodStart: sub.periodStart,
+                hasChosenPlan: sub.chosen !== null,
+              })}
             </p>
           ) : (
             <p className="m-0 text-sm text-fg-muted" data-testid="cancel-none">

@@ -273,7 +273,13 @@ function refusal(code: string | undefined, message: string | undefined): Mutatio
   if (code === "42501" || code === "MLSU5" || code === "MLAR1") {
     return new MutationError("forbidden", message ?? "Your role can't change the subscription.");
   }
-  if (code === "MLSU4" || code === "MLSU6" || code === "MLSUA" || code === "MLSU9") {
+  if (
+    code === "MLSU4" ||
+    code === "MLSU6" ||
+    code === "MLSUA" ||
+    code === "MLSU9" ||
+    code === "MLSY4"
+  ) {
     return new MutationError("invalid", message ?? "That can't be done now.");
   }
   return new MutationError("failed", "That wasn't saved.");

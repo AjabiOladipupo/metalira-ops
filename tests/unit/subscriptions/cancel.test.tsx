@@ -5,9 +5,14 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { PLAN_VERSIONS_V1 } from "@/lib/subscriptions/plans";
+import { activeWorkerLines, extraWorkerLines, invoiceTotals } from "@/lib/subscriptions/pricing";
 import {
+  LAST_MONTH_WORKERS_LINE,
   NO_REFUND_LINE,
+  PLAN_CANCELLED_LINE,
   cancelEffectiveDate,
+  cancelNotTodayLine,
   cancelState,
   keepUntilLine,
   lastDayOfPlan,
@@ -184,10 +189,43 @@ describe("the daily job with a pending cancel", () => {
     expect(nextSubscriptionStep(monthlyRow, "2027-02-11")).not.toBeNull();
     expect(nextSubscriptionStep(row, "2027-02-11")).toBeNull();
     expect(nextCancelStep(row, "2027-02-10")).toBeNull();
-    expect(nextCancelStep(row, "2027-02-11")).toEqual({
-      expectedPeriodStart: "2027-01-11",
-      invoices: [],
-    });
+    // Workers are billed in arrears, so the ending month gets one final extra_workers invoice
+    // (money review H1); never a "subscription" invoice for the next period.
+    const ending = nextCancelStep(row, "2027-02-11");
+    expect(ending?.expectedPeriodStart).toBe("2027-01-11");
+    expect(ending?.invoices).toEqual([
+      {
+        planCode: "operations",
+        invoice: {
+          kind: "extra_workers",
+          cycle: "monthly",
+          periodStart: "2027-01-11",
+          periodEnd: "2027-02-11",
+          committedWorkers: 0,
+          label: "11 Jan 2027 to 10 Feb 2027",
+          final: true,
+        },
+      },
+    ]);
+  });
+
+  it("still ends a stale period: the effective date has come though the row is behind", () => {
+    const row: SubscriptionRow = {
+      ...annualRow,
+      periodStart: "2027-10-11",
+      periodEnd: "2027-11-11",
+      annualEnd: "2028-01-11",
+      cancelEffectiveOn: "2028-01-11",
+    };
+    expect(nextCancelStep(row, "2028-01-10")).toBeNull();
+    const ending = nextCancelStep(row, "2028-01-12");
+    expect(ending?.expectedPeriodStart).toBe("2027-10-11");
+    // Every month not yet invoiced, up to the year's end, none after.
+    expect(ending?.invoices.map((i) => [i.invoice.kind, i.invoice.periodStart])).toEqual([
+      ["extra_workers", "2027-10-11"],
+      ["extra_workers", "2027-11-11"],
+      ["extra_workers", "2027-12-11"],
+    ]);
   });
 
   it("changes nothing without a cancel: the same steps as before", () => {
@@ -271,5 +309,118 @@ describe("the owners' emails", () => {
     expect(subscriptionSubject("cancel_undone", "Coastline")).toBe(
       "Coastline's Metalira Ops plan carries on",
     );
+  });
+});
+
+describe("the final month's workers on a cancelled monthly plan (money review H1)", () => {
+  const operations = PLAN_VERSIONS_V1.find((p) => p.code === "operations")!;
+  const services = PLAN_VERSIONS_V1.find((p) => p.code === "services")!;
+
+  it("prices 100 workers on Operations to the kobo: ₦120,000 more than the ₦25,000 fee alone", () => {
+    const lines = extraWorkerLines({
+      plan: operations,
+      committedWorkers: 0,
+      activeWorkers: 100,
+      periodLabel: "11 Jan 2027 to 10 Feb 2027",
+      final: true,
+    });
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({
+      kind: "extra_workers",
+      quantity: 100,
+      unitKobo: 120_000n,
+      amountKobo: 12_000_000n,
+    });
+    expect(lines[0]?.description).toBe(
+      "Active workers, 11 Jan 2027 to 10 Feb 2027: 100 × ₦1,200.00 a month",
+    );
+    // The same bands as the arrears lines of any monthly invoice.
+    expect(lines.map((l) => l.amountKobo)).toEqual(
+      activeWorkerLines(operations, 100, "x").map((l) => l.amountKobo),
+    );
+    expect(invoiceTotals(lines, { discountBps: 0, vatRateBps: 0 }).totalKobo).toBe(12_000_000n);
+    // With VAT at 7.5%, rounded half up once: 900,000 kobo.
+    expect(invoiceTotals(lines, { discountBps: 0, vatRateBps: 750 })).toMatchObject({
+      vatKobo: 900_000n,
+      totalKobo: 12_900_000n,
+    });
+  });
+
+  it("uses the bands above 300 workers, and the lines add up to the kobo", () => {
+    const lines = extraWorkerLines({
+      plan: operations,
+      committedWorkers: 0,
+      activeWorkers: 350,
+      periodLabel: "p",
+      final: true,
+    });
+    // 300 at ₦1,200 and 50 at ₦960.
+    expect(lines.map((l) => l.amountKobo)).toEqual([36_000_000n, 4_800_000n]);
+  });
+
+  it("makes no lines, so no invoice, for zero workers or a plan without workers", () => {
+    expect(
+      extraWorkerLines({
+        plan: operations,
+        committedWorkers: 0,
+        activeWorkers: 0,
+        periodLabel: "p",
+        final: true,
+      }),
+    ).toEqual([]);
+    expect(
+      extraWorkerLines({
+        plan: services,
+        committedWorkers: 0,
+        activeWorkers: 10,
+        periodLabel: "p",
+        final: true,
+      }),
+    ).toEqual([]);
+  });
+
+  it("keeps the annual wording for an annual plan's extra workers", () => {
+    const lines = extraWorkerLines({
+      plan: operations,
+      committedWorkers: 5,
+      activeWorkers: 7,
+      periodLabel: "p",
+    });
+    expect(lines[0]?.description).toContain("above the 5 committed");
+  });
+
+  it("never lets the final invoice share a key with the period's opening invoice", () => {
+    const row: SubscriptionRow = { ...monthlyRow, cancelEffectiveOn: "2027-02-11" };
+    const normal = nextSubscriptionStep({ ...row, cancelEffectiveOn: null }, "2027-02-11");
+    const ending = nextCancelStep(row, "2027-02-11");
+    const finalInvoice = ending?.invoices[0]?.invoice;
+    // The issued-once key is (company, kind, period start): the kinds differ.
+    expect(finalInvoice?.kind).toBe("extra_workers");
+    expect(normal?.invoices.map((i) => i.invoice.kind)).toEqual(["subscription"]);
+  });
+});
+
+describe("the words about renewing and a cancelled plan", () => {
+  it("says cancelling tomorrow means one more full month with no refund", () => {
+    expect(cancelNotTodayLine({ periodStart: "2027-01-11", hasChosenPlan: false })).toContain(
+      "full month first: no refund",
+    );
+    expect(cancelNotTodayLine({ periodStart: null, hasChosenPlan: true })).toContain(
+      "its first month then runs in full: no refund",
+    );
+  });
+
+  it("doesn't call a trial ending today with no plan 'about to renew'", () => {
+    const line = cancelNotTodayLine({ periodStart: null, hasChosenPlan: false });
+    expect(line).not.toMatch(/renew/);
+    expect(line).toContain("nothing to cancel");
+  });
+
+  it("names a cancelled plan plainly", () => {
+    expect(PLAN_CANCELLED_LINE).toBe("Plan cancelled. Choose a plan to start again.");
+    for (const text of [PLAN_CANCELLED_LINE, LAST_MONTH_WORKERS_LINE]) {
+      expect(text).not.toMatch(/\p{Extended_Pictographic}/u);
+      expect(text).not.toContain("!");
+    }
   });
 });

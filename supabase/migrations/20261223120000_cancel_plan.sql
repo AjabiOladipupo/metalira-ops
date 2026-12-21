@@ -73,9 +73,17 @@ begin
   if old.cancel_requested_at is not null and old.cancel_applied_at is null
     and new.cancel_requested_at is not null and new.cancel_applied_at is null
   then
-    if new.chosen_plan_code is distinct from old.chosen_plan_code
-      or new.chosen_cycle is distinct from old.chosen_cycle
-      or new.chosen_committed_workers is distinct from old.chosen_committed_workers
+    -- A NEW CHOICE is refused. Both ways of choosing (the owner's and Metalira's admin portal)
+    -- stamp chosen_at; 9.4's start_subscription_period only clears chosen_* when the chosen plan
+    -- becomes the running one ("choice used up"), which is not a choice and never touches
+    -- chosen_at. Comparing chosen_* alone would stop an annual plan's month step every night
+    -- (security review M1).
+    if new.chosen_at is distinct from old.chosen_at
+      or new.chosen_by is distinct from old.chosen_by
+      or (new.chosen_plan_code is not null and new.chosen_plan_code is distinct from old.chosen_plan_code)
+      or (new.chosen_cycle is not null and new.chosen_cycle is distinct from old.chosen_cycle)
+      or (new.chosen_committed_workers is not null
+        and new.chosen_committed_workers is distinct from old.chosen_committed_workers)
     then
       raise exception 'Undo the cancel before you choose a plan.' using errcode = 'MLSY4';
     end if;
@@ -92,6 +100,16 @@ begin
     if new.period_start is null and new.trial_ends_on is distinct from old.trial_ends_on then
       new.cancel_effective_on := new.trial_ends_on;
     end if;
+  end if;
+  -- Security review L4: a cancel that has ended is forgotten once a new paid period starts, so the
+  -- next cancel starts clean and the screen never shows an old "ended" request beside a running plan.
+  -- The audit trigger keeps the before and after.
+  if old.cancel_applied_at is not null and old.period_start is null and new.period_start is not null
+  then
+    new.cancel_requested_at := null;
+    new.cancel_requested_by := null;
+    new.cancel_effective_on := null;
+    new.cancel_applied_at := null;
   end if;
   return new;
 end;
@@ -300,6 +318,45 @@ grant execute on function private.apply_subscription_cancel(uuid, date, date) to
 grant execute on function public.apply_subscription_cancel(uuid, date, date) to service_role;
 
 -- ---------------------------------------------------------------------------------------------
+-- 5a. The member's status read says whether the plan was cancelled and has ended
+-- ---------------------------------------------------------------------------------------------
+
+-- Review L5: after a cancel has ended the screens say "Plan cancelled. Choose a plan to start
+-- again." instead of the trial's words. One more column, nothing else changed (any member still
+-- reads status only).
+drop function public.my_subscription_status(uuid);
+drop function private.my_subscription_status(uuid);
+
+create function private.my_subscription_status(p_organisation_id uuid)
+returns table (status text, trial_ends_on date, plan_code text, status_since date, plan_cancelled boolean)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select s.status, s.trial_ends_on, s.plan_code, s.status_since,
+    (s.cancel_applied_at is not null and s.period_start is null)
+  from public.company_subscriptions s
+  where s.organisation_id = p_organisation_id
+    and p_organisation_id in (select private.user_org_ids())
+$$;
+
+create function public.my_subscription_status(p_organisation_id uuid)
+returns table (status text, trial_ends_on date, plan_code text, status_since date, plan_cancelled boolean)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select * from private.my_subscription_status(p_organisation_id)
+$$;
+
+revoke all on function private.my_subscription_status(uuid) from public, anon;
+revoke all on function public.my_subscription_status(uuid) from public, anon;
+grant execute on function private.my_subscription_status(uuid) to authenticated;
+grant execute on function public.my_subscription_status(uuid) to authenticated;
+
+-- ---------------------------------------------------------------------------------------------
 -- 5. The status, with one more branch (9.4's function otherwise line for line)
 -- ---------------------------------------------------------------------------------------------
 
@@ -332,9 +389,13 @@ begin
     where c.organisation_id = p_organisation_id and c.cancelled_at is null
   ) then
     v_status := 'cancelled';
-  elsif v_sub.cancel_applied_at is not null and v_sub.period_start is null then
+  elsif v_sub.cancel_applied_at is not null and v_sub.period_start is null
+    and p_today >= v_sub.trial_ends_on
+  then
     -- Slice 11.16: a plan that was cancelled and has ended is read-only until a plan is chosen,
-    -- even while a last invoice (an annual plan's final extra workers) is still open.
+    -- even while a last invoice (the final month's workers) is still open. A trial that Metalira
+    -- extended after the cancel ended it (trial_ends_on still ahead) is a trial again (security
+    -- review L3): that case falls through to the trial branch below.
     v_status := 'read_only';
   elsif v_due is not null and p_today >= v_due then
     v_status := case

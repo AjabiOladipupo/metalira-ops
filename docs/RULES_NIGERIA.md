@@ -393,7 +393,9 @@ Answers the owner received from the company's accountant on 1 Dec 2026 to the Ph
      **no refund, credit note or proration for a part period**, and no invoice is raised for the next period. Questions:
      (a) is "no refund for a part period" acceptable for a monthly or annual subscription, including an annual plan paid in
      advance; (b) the active-worker charge of the last month on a monthly plan is billed in arrears on the next invoice,
-     which is never raised after a cancel: should a final invoice be raised for it, or is it written off.
+     which is never raised after a cancel. As built (money review H1, Claude default under the owner's delegation): a final
+     invoice for that month's active workers is raised when the plan ends, due at once; confirm it is right to charge it
+     (and that no refund of the part period is given).
 
 ### VAT report (L2.12, accountant pack)
 - `vat-by-month.csv` in the accountant pack shows, per calendar month and for the year:

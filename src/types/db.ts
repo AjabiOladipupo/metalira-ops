@@ -7050,7 +7050,7 @@ isOneToOne: false
                            },
 "my_subscription_status":
 { Args: { "p_organisation_id": string }; Returns: {
-              "plan_code": string,"status": string,"status_since": string,"trial_ends_on": string
+              "plan_cancelled": boolean,"plan_code": string,"status": string,"status_since": string,"trial_ends_on": string
             }[]
                            },
 "my_timesheet_days":

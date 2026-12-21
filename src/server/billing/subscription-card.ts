@@ -47,6 +47,16 @@ export async function subscriptionCard(
         href,
       };
     case "read_only":
+      if (row.plan_cancelled) {
+        // Slice 11.16: a cancel that has ended. Not "until paid": there is nothing to pay yet.
+        return {
+          planName: "No plan",
+          caption: money
+            ? "Plan cancelled. Choose a plan to start again."
+            : "Plan cancelled. New work is paused. Ask an owner.",
+          href,
+        };
+      }
       return {
         planName: planName(row.plan_code),
         caption: money ? "Read-only until paid." : "New work is paused. Ask an owner.",

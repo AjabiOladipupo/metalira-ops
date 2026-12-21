@@ -15,6 +15,12 @@
  *   invoice already raised and paid keeps the period it paid for; an annual plan's last month of
  *   extra workers is still invoiced; undo before the date restores renewal; choosing a plan after
  *   it ended starts a new period.
+ * - Money review H1: on monthly billing the last month's active workers (billed in arrears) get a
+ *   final extra_workers invoice before the cancel applies; nothing for zero workers; the invoice
+ *   stays open; a re-chosen plan's first invoice doesn't need it.
+ * - Security review M1 (an annual plan whose chosen plan equals the running one advances month by
+ *   month under a pending cancel), L3 (a trial extended after the cancel ended is a trial again),
+ *   L4 (the old request is forgotten when a new period starts), L5 (`plan_cancelled`).
  * - At most 4 cancel changes a company a day (MLSY5).
  */
 import { randomUUID } from "node:crypto";
@@ -555,6 +561,84 @@ describe("a monthly plan", () => {
     expect(restarted).toMatchObject({ invoices: 1, status: "past_due" });
     expect(await sub(org.orgId)).toMatchObject({ plan_code: "workforce", period_start: today });
     expect((await invoices(org.orgId)).map((i) => i.ps)).toEqual([addDays(today, -1), today]);
+    // Review L4: the ended request is forgotten once a new paid period runs.
+    expect(await sub(org.orgId)).toMatchObject({
+      cancel_requested_at: null,
+      cancel_requested_by: null,
+      cancel_effective_on: null,
+      cancel_applied_at: null,
+    });
+    // ... so the next cancel starts clean (the new period's end, not the old request's date).
+    expect((await cancelRpc(org, org.orgId)).data).toBe((await sub(org.orgId)).period_end);
+  });
+
+  it("invoices the last month's active workers before it ends (money review H1)", async () => {
+    const org = await createTenantUser("cancel-final", "Cancel Final Ltd");
+    const chose = await org.client.rpc("choose_subscription_plan", {
+      p_organisation_id: org.orgId,
+      p_plan_code: "operations",
+      p_cycle: "monthly",
+      p_committed_workers: null as unknown as number,
+    });
+    expect(chose.error).toBeNull();
+    await setSub(org.orgId, {
+      trial_started_on: addDays(today, -31),
+      trial_ends_on: addDays(today, -1),
+      chosen_at: addDays(today, -5),
+    });
+    expect(await runSubscriptionFor(admin, versions, org.orgId, today)).toMatchObject({
+      invoices: 1,
+    });
+    const periodStart = (await sub(org.orgId)).period_start as string;
+    const periodEnd = (await sub(org.orgId)).period_end as string;
+    const [first] = await invoices(org.orgId);
+    await payInvoice(org.orgId, org.id, first!.id, first!.total_kobo);
+    // Two workers clock in during the paid month.
+    const workers = await addWorkers(org.orgId, 2, "FIN");
+    for (const w of workers) await addPunch(org.orgId, w, org.id, `${today}T00:30:00+01:00`);
+
+    expect((await cancelRpc(org, org.orgId)).data).toBe(periodEnd);
+    // Before the end: nothing more.
+    expect(
+      await runSubscriptionFor(admin, versions, org.orgId, addDays(periodEnd, -1)),
+    ).toMatchObject({ invoices: 0, status: "active" });
+    // On the effective date: one final invoice (2 workers × ₦1,200, no VAT in the test setup),
+    // then the subscription ends. The company is read-only and the invoice stays open.
+    const ended = await runSubscriptionFor(admin, versions, org.orgId, periodEnd);
+    expect(ended).toMatchObject({ invoices: 1, status: "read_only" });
+    const rows = await invoices(org.orgId);
+    expect(rows.map((r) => [r.kind, r.ps])).toEqual([
+      ["extra_workers", periodStart],
+      ["subscription", periodStart],
+    ]);
+    const final = rows.find((r) => r.kind === "extra_workers")!;
+    expect(final.total_kobo).toBe("240000");
+    const { rows: lines } = await db.query<{ kind: string; description: string }>(
+      "select kind, description from public.subscription_invoice_lines where invoice_id = $1",
+      [final.id],
+    );
+    expect(lines.map((l) => l.kind)).toEqual(["extra_workers"]);
+    expect(lines[0]!.description).toContain("Active workers");
+    expect(lines[0]!.description).not.toContain("committed");
+    expect((await sub(org.orgId)).cancel_applied_at).not.toBeNull();
+    // Idempotent: a later run makes nothing more.
+    expect(
+      await runSubscriptionFor(admin, versions, org.orgId, addDays(periodEnd, 1)),
+    ).toMatchObject({ invoices: 0, status: "read_only" });
+    expect(await invoices(org.orgId)).toHaveLength(2);
+    // It is still owed: the invoice stays open, so a re-chosen plan can't skip it.
+    const { rows: open } = await db.query("select private.subscription_invoice_open($1) as open", [
+      final.id,
+    ]);
+    expect(open[0].open).toBe(true);
+  });
+
+  it("makes no empty final invoice for a company with no active workers", async () => {
+    const org = await monthlyCompany("cancel-final-none");
+    expect((await cancelRpc(org, org.orgId)).error).toBeNull();
+    const ended = await runSubscriptionFor(admin, versions, org.orgId, addDays(today, 20));
+    expect(ended).toMatchObject({ invoices: 0, status: "read_only" });
+    expect(await invoices(org.orgId)).toEqual([]);
   });
 });
 
@@ -625,6 +709,86 @@ describe("an annual plan", () => {
       cancel_effective_on: yearEnd,
       cancel_applied_at: null,
     });
+  });
+});
+
+describe("an annual plan whose chosen plan equals the running one (security review M1)", () => {
+  it("advances month by month under a pending cancel, then ends at the year's end", async () => {
+    const org = await createTenantUser("cancel-annual-same", "Cancel Annual Same Ltd");
+    const periodEnd = addDays(today, 10);
+    const yearEnd = addDays(today, 40);
+    await setSub(org.orgId, {
+      status: "active",
+      plan_code: "operations",
+      cycle: "annual",
+      committed_workers: 0,
+      billing_anchor: addDays(today, -325),
+      annual_start: addDays(today, -325),
+      annual_end: yearEnd,
+      period_start: addDays(today, -20),
+      period_end: periodEnd,
+      trial_started_on: addDays(today, -400),
+      trial_ends_on: addDays(today, -325),
+      // The choice equals the plan running now: 9.4 clears it when the next month starts.
+      chosen_plan_code: "operations",
+      chosen_cycle: "annual",
+      chosen_committed_workers: 0,
+      chosen_at: new Date().toISOString(),
+    });
+    expect((await cancelRpc(org, org.orgId)).data).toBe(yearEnd);
+    const stepped = await runSubscriptionFor(admin, versions, org.orgId, periodEnd);
+    expect(stepped.status).toBe("active");
+    expect(await sub(org.orgId)).toMatchObject({
+      period_start: periodEnd,
+      chosen_plan_code: null,
+      cancel_effective_on: yearEnd,
+      cancel_applied_at: null,
+    });
+    // A real choice is still refused while the cancel is pending.
+    const chose = await org.client.rpc("choose_subscription_plan", {
+      p_organisation_id: org.orgId,
+      p_plan_code: "workforce",
+      p_cycle: "monthly",
+      p_committed_workers: null as unknown as number,
+    });
+    expect(chose.error?.code).toBe("MLSY4");
+    // The stale-period defence: the effective date has come though the row's period is behind.
+    const ended = await runSubscriptionFor(admin, versions, org.orgId, yearEnd);
+    expect(ended.status).toBe("read_only");
+    expect((await sub(org.orgId)).cancel_applied_at).not.toBeNull();
+  });
+});
+
+describe("a trial extended after the cancel ended it (security review L3)", () => {
+  it("is a trial again until its new end, then read-only", async () => {
+    const org = await createTenantUser("cancel-ext", "Cancel Extended Ltd");
+    const trialEnd = (await sub(org.orgId)).trial_ends_on as string;
+    expect((await cancelRpc(org, org.orgId)).error).toBeNull();
+    expect(await runSubscriptionFor(admin, versions, org.orgId, trialEnd)).toMatchObject({
+      status: "read_only",
+    });
+    const mine = await org.client.rpc("my_subscription_status", { p_organisation_id: org.orgId });
+    expect(mine.data?.[0]).toMatchObject({ status: "read_only", plan_cancelled: true });
+    // Metalira's admin portal extends the trial (a plain update here: the cancel has ended).
+    const longer = addDays(trialEnd, 10);
+    await setSub(org.orgId, { trial_ends_on: longer });
+    const refreshed = await admin.rpc("refresh_subscription_status", {
+      p_organisation_id: org.orgId,
+      p_today: trialEnd,
+    });
+    expect(refreshed.data).toBe("trialing");
+    const after = await admin.rpc("refresh_subscription_status", {
+      p_organisation_id: org.orgId,
+      p_today: longer,
+    });
+    expect(after.data).toBe("read_only");
+  });
+
+  it("says a cancelled, running company is not 'plan cancelled'", async () => {
+    const mine = await owner.client.rpc("my_subscription_status", {
+      p_organisation_id: owner.orgId,
+    });
+    expect(mine.data?.[0]?.plan_cancelled).toBe(false);
   });
 });
 

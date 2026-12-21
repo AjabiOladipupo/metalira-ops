@@ -52,6 +52,30 @@ export function trialEndLine(trialEndsOn: string): string {
 export const NO_REFUND_LINE =
   "No refund for part of a period: you keep the plan to the end of what you paid for.";
 
+/** Shown beside the cancel button on monthly billing (money review H1). */
+export const LAST_MONTH_WORKERS_LINE =
+  "Workers are billed in arrears, so the active workers of your last month are invoiced when the plan ends, at the same rates. That invoice is due at once.";
+
+/** The status words of an account whose cancel has ended. */
+export const PLAN_CANCELLED_LINE = "Plan cancelled. Choose a plan to start again.";
+
+/**
+ * Why a cancel is not offered today although a plan is running: the paid period (or the trial)
+ * ends today. Cancelling tomorrow means the next period runs in full first, with no refund
+ * (security review L3, money review L3).
+ */
+export function cancelNotTodayLine(facts: {
+  periodStart: string | null;
+  hasChosenPlan: boolean;
+}): string {
+  if (facts.periodStart !== null) {
+    return "Your paid period ends today and renews tonight. You can cancel from tomorrow, but the new period then runs its full month first: no refund for it.";
+  }
+  return facts.hasChosenPlan
+    ? "Your trial ends today and the plan you chose starts. You can cancel from tomorrow, but its first month then runs in full: no refund for it."
+    : "Your trial ends today. With no plan chosen the account becomes read-only until you choose one, so there is nothing to cancel.";
+}
+
 export type CancelState =
   | { kind: "none" }
   | { kind: "pending"; effectiveOn: string }

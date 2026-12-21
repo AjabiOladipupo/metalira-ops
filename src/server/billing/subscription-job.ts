@@ -63,8 +63,10 @@ import { emailPaymentReceipt } from "./subscription-webhook";
  * Slice 11.16, a cancelled plan: a company with a pending cancel request gets no invoice for a
  * period that would start on or after the effective date (src/lib/subscriptions/steps.ts); at that
  * date `apply_subscription_cancel` ends the subscription (read-only until a plan is chosen, nothing
- * deleted, no refund). An annual plan's last month of extra workers is still invoiced: it is for
- * use inside the paid year. Nothing here touches the provider or the webhook.
+ * deleted, no refund). The last month's active workers are still invoiced before it ends, because
+ * workers are billed in arrears and no later invoice will carry them: an annual plan's extra
+ * workers, and on monthly billing one final `extra_workers` invoice for the ending period (money
+ * review H1; none for zero workers). Nothing here touches the provider or the webhook.
  * Logs error names only; never an amount or an address.
  */
 
@@ -141,6 +143,7 @@ async function issueStepInvoice(
       committedWorkers: inv.committedWorkers,
       activeWorkers: counted.count,
       periodLabel: inv.label,
+      final: inv.final === true,
     });
     if (lines.length === 0) return false;
   } else {
