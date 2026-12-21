@@ -130,6 +130,11 @@ Keep it up to date: when the owner decides something durable, add it here in the
   **12.9 added (owner, 21 Dec 2026: "Yes, build and merge 12.9, flag missed shifts only"):** time and attendance on or off
   by department, staff category, office or person, from a date; off is refused for daily and hourly paid people; a missed
   shift is flagged, never deducted. Built after 12.3 and 12.4, before 12.7.
+- **Answer first, Phase 13 (owner, 21 Dec 2026: "Yes to all, build and merge")**, plan in docs/PHASE_13.md: payroll, money and
+  people screens lead with the next action; nothing removed; approval checks unchanged. Decisions: a rota may start before rates
+  are agreed (those days wait, never invoiced at ₦0); an owner or Finance may mark an invoice paid by hand (labelled, linked to the statement
+  later); Simple mode shows the short profit sum; the word is "Rota". 13.1 first, the rest after Phase 12 wave 1. Merge approval covers
+  all of Phase 13. The landing page change (LP.3, PR 263) is approved too and is published once 12.0 and 12.1 are live.
 - **Simple by default, Phase 11 (owner, 21 Dec 2026)**, plan in docs/PHASE_11.md from the research report on five
   workforce apps: 21 recommendations as 16 slices in three waves, all approved with merges ("Yes to all your
   recommendations, build and merge"). Owner's answers (all the recommended ones): new menu names ("Ready to bill",
