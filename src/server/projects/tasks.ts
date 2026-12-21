@@ -18,6 +18,7 @@ import {
 } from "@/lib/project-tasks";
 import { PROJECT_TEMPLATES, findTemplate, planFromTemplate } from "@/lib/project-templates";
 import { MANAGER_ROLES } from "@/lib/roles";
+import { refusalText } from "@/lib/refusals";
 import { MutationError, type MutationSpec } from "@/server/identity/mutate";
 import { simpleRefusal } from "@/server/projects/simple-refusal";
 import type { Database, Json } from "@/types/db";
@@ -111,6 +112,9 @@ export function fromTaskDbError(error: { code: string; message: string }): never
   if (error.code === "23505") {
     throw new MutationError("invalid", "That was already saved. Refresh the page.");
   }
+  // Slice 11.0: any other refusal of ours says why in the central map (src/lib/refusals.ts).
+  const plain = refusalText(error.code);
+  if (plain) throw new MutationError("invalid", plain);
   throw new Error(`Project task write failed (${error.code})`);
 }
 

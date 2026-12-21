@@ -5,6 +5,8 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { refusalText } from "@/lib/refusals";
+
 const TOKEN = "Qm9vdHN0cmFwVG9rZW5fZm9yX3Rlc3RzX29ubHlfNDM";
 
 const h = vi.hoisted(() => ({
@@ -87,7 +89,7 @@ describe("after the code step", () => {
     h.acceptError = { code: "MLPAF" };
     const result = await verify();
     expect(h.calls).toContain("platform_admin_invite_accept");
-    expect(result?.formError).toBe("That invite can no longer be used.");
+    expect(result?.formError).toBe(refusalText("MLPAF"));
     expect(h.deleted).toHaveLength(1);
   });
 });

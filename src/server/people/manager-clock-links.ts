@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { formatDate } from "@/lib/dates";
 import { INBOX_EMAIL_CAPS } from "@/lib/inbox";
+import { refusalTexts } from "@/lib/refusals";
 import { MANAGER_ROLES, type ManagerRole } from "@/lib/roles";
 import { emailAppUrl } from "@/server/email/config";
 import { sendEmail } from "@/server/email/send";
@@ -57,38 +58,33 @@ export const MANAGER_CLOCK_LINK_UNLINKERS = [
 
 const FAILED = "That wasn't saved. Try again in a minute.";
 
-/** The database's refusals as plain sentences (never its own message). */
-export const MANAGER_CLOCK_LINK_REFUSALS: Readonly<Record<string, string>> = {
-  MLMC1: "Your role can't change clock-in links.",
-  MLMC2: "No manager login in this company signs in with this employee's email.",
-  MLMC3: "This employee already has a login of their own.",
-  MLMC4: "That manager login is already linked, or has a link waiting.",
-  MLMC5: "This employee has left, so their record can't be linked.",
-  MLMC6: "You can't link or unlink your own login. Ask another owner, HR or admin.",
-  MLMC7: "This link isn't waiting any more. Refresh the page.",
-  MLMC8: "They clocked in or out today, or are still clocked in. Unlink tomorrow.",
-  MLMCA: "This record was asked to link 3 times today. Try again tomorrow.",
-  MLMCB: "This employee record is new or its email changed in the last 7 days. Link it after that.",
-  MLMCC: "The person who asked can't link logins any more. Ask HR to start it again.",
-  MLMCD: "Clock-in links are made on screen, not through Lira.",
-  MLMCE: "Only an owner can link or unlink an owner's or super admin's login.",
-  MLMCF: "That manager login's email changed in the last 7 days. Link it after that.",
+/** The database's refusals as plain sentences (never its own message), from src/lib/refusals.ts. */
+export const MANAGER_CLOCK_LINK_REFUSALS: Readonly<Record<string, string>> = refusalTexts([
+  "MLMC1",
+  "MLMC2",
+  "MLMC3",
+  "MLMC4",
+  "MLMC5",
+  "MLMC6",
+  "MLMC7",
+  "MLMC8",
+  "MLMCA",
+  "MLMCB",
+  "MLMCC",
+  "MLMCD",
+  "MLMCE",
+  "MLMCF",
   // Slice MC.3: the sole owner's one-step link to their own record.
-  MLMCG:
-    "Your company has more than one owner. Ask another owner to link your login on your employee page.",
-  MLMCH: "Enter your password again to link your own record.",
-  MLMCI:
-    "Your password was reset or changed, or you signed in with an emailed link, in the last 14 days. Link your record after that.",
+  "MLMCG",
+  "MLMCH",
+  "MLMCI",
   // Review fix L3 (5 Dec 2026): FP.3's other solo closures.
-  MLMCJ:
-    "An owner, super admin or finance user was removed or given another role in the last 30 days. Link your record after that.",
-  MLMCK:
-    "A bank account change was cancelled from an emailed link in the last 30 days. Link your record after that.",
-  MLMCL: "You became an owner of this company less than 7 days ago. Link your record after that.",
+  "MLMCJ",
+  "MLMCK",
+  "MLMCL",
   // Review fix L1: more than one record uses the owner's sign-in email.
-  MLMCM:
-    "More than one employee record uses the email you sign in with. Change the email on the one that isn't yours.",
-};
+  "MLMCM",
+]);
 
 function fromDbError(error: PostgrestError): never {
   const message = error.code ? MANAGER_CLOCK_LINK_REFUSALS[error.code] : undefined;
