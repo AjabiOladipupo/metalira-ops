@@ -1,6 +1,6 @@
 import { formatMinutes } from "@/lib/timesheets/minutes";
 
-import { refusalNote, type CorrectionExplainer } from "./explainer";
+import type { CorrectionExplainer } from "./explainer";
 
 /**
  * Slice 11.13: the three lines above a single timesheet day's "Reopen" and "Adjust hours". The
@@ -41,7 +41,12 @@ export function reopenDayExplainer(f: ReopenDayFacts): CorrectionExplainer {
       pay,
     ],
     next: "Write why, choose Reopen day, then approve, adjust or reject the day again.",
-    notes: [refusalNote("MLTA8"), refusalNote("MLTA5")],
+    // Plain words, not the central map's: this builder runs in the timesheet board's client
+    // bundle, which must not pull `@/lib/refusals` in. The day panel doesn't know whether a run
+    // holds the day, so the line is conditional (MLTA8); a posted period never shows Reopen.
+    notes: [
+      "If this day is already in a payroll run, reopening is refused; Finance can return the run.",
+    ],
   };
 }
 

@@ -55,18 +55,24 @@ describe("payroll", () => {
     expect(e.changes[1]).toContain("20 Sep to 19 Oct 2026 opens again");
     expect(e.changes[1]).toContain("payslips stay on record");
     expect(e.next).toContain("Ask for the reversal");
-    expect(e.notes).toEqual([refusalNote("MLRV4")]);
+    expect(e.notes).toEqual(["Whoever asks can't also approve it."]);
   });
 
   it("reverse: a downloaded bank file adds the upload warning from the map", () => {
     const e = reverseRunExplainer({ ...reverse, fileDownloaded: true });
-    expect(e.notes).toEqual([refusalNote("MLRV4"), refusalNote("MLRV5")]);
+    expect(e.notes).toEqual(["Whoever asks can't also approve it.", refusalNote("MLRV5")]);
   });
 
   it("reverse: one payslip is singular", () => {
     const e = reverseRunExplainer({ ...reverse, workerCount: 1, netKobo: k(100) });
     expect(e.happened).toContain("₦1.00 net to 1 worker.");
     expect(e.changes[0]).toContain("copies 1 payslip as negatives (net -₦1.00)");
+  });
+
+  it("reverse: a ₦0 net prints ₦0.00, never -₦0.00", () => {
+    const e = reverseRunExplainer({ ...reverse, workerCount: 1, netKobo: k(0) });
+    expect(e.changes[0]).toContain("(net ₦0.00)");
+    expect(e.changes[0]).not.toContain("-₦0.00");
   });
 
   it("approve reversal: names who asked and why, shows the negative net, keeps decline harmless", () => {
@@ -78,6 +84,7 @@ describe("payroll", () => {
       workerCount: 3,
       fileDownloaded: false,
       ownPay: false,
+      viewerTouched: false,
     });
     expect(e.happened).toBe(
       'Amaka Obi asked to reverse the October 2026 payroll: "Overtime at Apapa was approved twice". The reversal is waiting for a decision: net -₦500,000.50 across 3 payslips.',
@@ -85,6 +92,38 @@ describe("payroll", () => {
     expect(e.changes[0]).toContain("takes ₦500,000.50 off October 2026");
     expect(e.changes[1]).toContain("Declining changes nothing");
     expect(e.notes).toEqual([]);
+    expect(e.next).toContain("Choose Check and approve");
+  });
+
+  it("approve reversal: the person who asked is told a different person approves", () => {
+    const e = approveReversalExplainer({
+      month: "October 2026",
+      requester: "Amaka Obi",
+      reason: null,
+      netKobo: k("50000050"),
+      workerCount: 3,
+      fileDownloaded: false,
+      ownPay: false,
+      viewerTouched: true,
+    });
+    expect(e.next).toContain("A different person approves this");
+    expect(e.next).not.toContain("Check and approve");
+    expect(e.notes).toEqual([refusalNote("MLRV4")]);
+  });
+
+  it("approve reversal: a ₦0 net prints ₦0.00", () => {
+    const e = approveReversalExplainer({
+      month: "m",
+      requester: "A",
+      reason: null,
+      netKobo: k(0),
+      workerCount: 0,
+      fileDownloaded: false,
+      ownPay: false,
+      viewerTouched: false,
+    });
+    expect(e.happened).toContain("net ₦0.00 across");
+    expect(e.happened).not.toContain("-₦0.00");
   });
 
   it("approve reversal: no reason, own pay and a downloaded file add notes", () => {
@@ -96,6 +135,7 @@ describe("payroll", () => {
       workerCount: 0,
       fileDownloaded: true,
       ownPay: true,
+      viewerTouched: false,
     });
     expect(e.happened).toContain("October 2026 payroll. The reversal");
     expect(e.notes).toEqual([refusalNote("MLRV5"), refusalNote("MLPOA")]);
@@ -131,7 +171,7 @@ describe("payroll", () => {
       newest: { workerName: "Musa Ibrahim", month: "September 2026", netKobo: k("15000000") },
     });
     expect(e.happened).toBe(
-      "4 released payslips from earlier periods can be corrected in this draft. The newest is Musa Ibrahim's September 2026 payslip, net ₦150,000.00.",
+      "4 released payslips from earlier periods can be corrected in this draft. For example, you can correct Musa Ibrahim's September 2026 payslip (net ₦150,000.00).",
     );
     expect(e.changes[1]).toContain("stays exactly as it was");
     expect(correctPayslipExplainer({ count: 1, newest: null }).happened).toBe(
@@ -147,12 +187,14 @@ describe("credit note", () => {
     balance: {
       totalKobo: k("107500000"),
       paidKobo: k("40000000"),
+      withheldKobo: k(0),
       creditedKobo: k(0),
       outstandingKobo: k("67500000"),
     },
     openLineCount: 3,
     leftKobo: k("100000000"),
     canBillAgain: true,
+    hasCostOrMilestone: false,
   };
 
   it("leaves the invoice unchanged and takes the credit off what the client owes", () => {
@@ -161,12 +203,30 @@ describe("credit note", () => {
       "INV-12 is posted for ₦1,075,000.00. Harbour Freight has paid ₦400,000.00 and still owes ₦675,000.00.",
     );
     expect(e.changes[0]).toBe(
-      "A credit note leaves INV-12 unchanged and takes what you credit off what Harbour Freight owes. Up to ₦1,000,000.00 before VAT is left to credit, on 3 lines.",
+      "A credit note leaves INV-12 unchanged and takes what you credit off what Harbour Freight owes, reversing each line with its VAT and any expected WHT. Up to ₦1,000,000.00 before VAT is left to credit, on 3 lines.",
     );
     expect(e.changes[1]).toContain("lowers the ₦675,000.00 still owed");
     expect(e.changes[1]).toContain("WHT it already deducted is kept");
-    expect(e.changes[2]).toContain("Bill its work again");
+    expect(e.changes[2]).toContain("Bill its work again goes back to Ready to bill");
+    expect(e.changes[2]).not.toContain("cost or milestone");
     expect(e.next).toContain("Preview credit note");
+  });
+
+  it("withholding is shown apart from paid", () => {
+    const e = creditNoteExplainer({
+      ...base,
+      balance: { ...base.balance, withheldKobo: k("5000000") },
+    });
+    expect(e.happened).toContain(
+      "has paid ₦400,000.00 (not counting ₦50,000.00 it withheld as WHT or VAT) and still owes",
+    );
+  });
+
+  it("cost and milestone lines return to Ready to bill on their own", () => {
+    const e = creditNoteExplainer({ ...base, canBillAgain: false, hasCostOrMilestone: true });
+    expect(e.changes[2]).toBe(
+      "A cost or milestone line credited in full goes back to Ready to bill on its own.",
+    );
   });
 
   it("says what earlier credit notes took", () => {
@@ -192,7 +252,7 @@ describe("credit note", () => {
   it("a deposit invoice states no total left to credit", () => {
     const e = creditNoteExplainer({ ...base, leftKobo: null });
     expect(e.changes[0]).toBe(
-      "A credit note leaves INV-12 unchanged and takes what you credit off what Harbour Freight owes.",
+      "A credit note leaves INV-12 unchanged and takes what you credit off what Harbour Freight owes, reversing each line with its VAT and any expected WHT.",
     );
   });
 
@@ -258,7 +318,10 @@ describe("timesheets", () => {
     );
     expect(e.changes[0]).toContain("no hours change");
     expect(e.changes[1]).toContain("Work Unit is cancelled");
-    expect(e.notes).toEqual([refusalNote("MLTA8"), refusalNote("MLTA5")]);
+    expect(e.notes).toEqual([
+      "If this day is already in a payroll run, reopening is refused; Finance can return the run.",
+    ]);
+    expect(lines(e).join(" ")).not.toContain("posted");
   });
 
   it("reopen without a Work Unit, and a rejected day", () => {
@@ -353,6 +416,7 @@ describe("voice", () => {
       workerCount: 2,
       fileDownloaded: true,
       ownPay: true,
+      viewerTouched: true,
     }),
     returnRunExplainer({
       month: "m",
@@ -369,6 +433,7 @@ describe("voice", () => {
       openLineCount: 1,
       leftKobo: k(1),
       canBillAgain: true,
+      hasCostOrMilestone: true,
     }),
     reverseAllocationExplainer({
       invoiceNumber: "INV-1",
@@ -422,6 +487,7 @@ describe("voice", () => {
       openLineCount: 1,
       leftKobo: k("12345"),
       canBillAgain: false,
+      hasCostOrMilestone: false,
     });
     const amounts =
       lines(e)

@@ -204,7 +204,7 @@ test("Finance reverses an approved run before release; a second person approves;
   await expect(explainer.getByTestId("correction-changes")).toContainText("Reversed");
   await expect(explainer.getByTestId("correction-next")).toContainText("Ask for the reversal");
   await expect(explainer.getByTestId("correction-notes")).toContainText(
-    "a different person must approve it",
+    "Whoever asks can't also approve it.",
   );
   const ask = page.getByRole("form", { name: "Reverse this run" });
   await ask.getByLabel("Reason").fill("Overtime at Apapa was approved twice");

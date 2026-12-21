@@ -46,7 +46,7 @@ import { loadPayslipTrace, loadRunDetail, type RunDetail } from "@/server/payrol
 import { canMakeBankFile } from "@/server/payroll/payouts";
 import { payrollConfirmationPending } from "@/server/payroll/approver-confirmation";
 import { PAYROLL_CONFIRMATION_NOTE } from "@/lib/pay-access";
-import { canDecidePayroll, canPreparePayroll } from "@/server/payroll/runs";
+import { canDecidePayroll, canPreparePayroll, visibleTouchers } from "@/server/payroll/runs";
 import { peoplePageContext } from "@/server/people/page-context";
 
 import { RouteGate } from "../../_shell/slots";
@@ -818,9 +818,11 @@ function GrossToNetStep({ d, explain }: StepProps & { explain: string | undefine
   );
 }
 
-function SubmitStep({ d, canPrepare, canDecide }: StepProps) {
+function SubmitStep({ d, canPrepare, canDecide, viewerTouchedReversal }: StepProps) {
   const { run } = d;
-  if (run.kind === "reversal") return <ReversalStep d={d} canDecide={canDecide} />;
+  if (run.kind === "reversal") {
+    return <ReversalStep d={d} canDecide={canDecide} viewerTouched={viewerTouchedReversal} />;
+  }
   const t = run.totals;
   const byState = new Map<string | null, Kobo>();
   const pfas = new Set<string>();
@@ -934,7 +936,15 @@ function ReversePanel({ d }: { d: RunDetail }) {
 }
 
 /** A reversal run's Submit step: its negative totals, why, and approve or decline. */
-function ReversalStep({ d, canDecide }: { d: RunDetail; canDecide: boolean }) {
+function ReversalStep({
+  d,
+  canDecide,
+  viewerTouched,
+}: {
+  d: RunDetail;
+  canDecide: boolean;
+  viewerTouched: boolean;
+}) {
   const { run, original } = d;
   const t = negatedTotals(run.totals);
   const asked = d.decisions.find((x) => x.decision === "submitted");
@@ -996,6 +1006,7 @@ function ReversalStep({ d, canDecide }: { d: RunDetail; canDecide: boolean }) {
               workerCount: run.totals.workerCount,
               fileDownloaded: d.activeFileDownloaded,
               ownPay: d.ownPay,
+              viewerTouched,
             })}
           />
           <ApproveReversalForm
@@ -1313,6 +1324,11 @@ interface StepProps {
   d: RunDetail;
   canPrepare: boolean;
   canDecide: boolean;
+  /**
+   * Slice 11.13 (money review M2): the viewer asked for or touched this waiting reversal, so the
+   * database refuses their approval (MLRV4). Read with the same check the approve preview uses.
+   */
+  viewerTouchedReversal: boolean;
 }
 
 async function RunPage({
@@ -1338,6 +1354,14 @@ async function RunPage({
     // A reversal run is made whole by the database: nobody prepares, adjusts or submits it.
     canPrepare: canPreparePayroll(ctx.access) && !reversal,
     canDecide: canDecidePayroll(ctx.access) && !confirmationPending,
+    viewerTouchedReversal:
+      reversal && d.run.status === "review" && canDecidePayroll(ctx.access) && !confirmationPending
+        ? await visibleTouchers(ctx.supabase, ctx.organisationId, d.run).then(
+            (touchers) => touchers.has(ctx.userId),
+            // Only the explainer depends on it: the database still decides.
+            () => false,
+          )
+        : false,
   };
   const index = RUN_STEPS.findIndex((s) => s.id === step);
   const prev = RUN_STEPS[index - 1];

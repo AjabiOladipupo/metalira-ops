@@ -182,7 +182,11 @@ function AccountCard({
     newAccount: `${account.bankName} ${maskAccount(account.last4)}`,
     currentAccount: inUse ? `${inUse.bankName} ${maskAccount(inUse.last4)}` : null,
     approvedBy: account.decidedByName,
-    takesEffectOn: account.appliesAfter ? formatDateTime(account.appliesAfter) : null,
+    // A change held without notice has no future date to print: leave "until ..." out then.
+    takesEffectOn:
+      account.appliesAfter && Date.parse(account.appliesAfter) > Date.parse(viewer.now)
+        ? formatDateTime(account.appliesAfter)
+        : null,
   };
 
   return (

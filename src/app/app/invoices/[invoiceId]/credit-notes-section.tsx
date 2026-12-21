@@ -105,15 +105,22 @@ export async function CreditNotesSection({
                 ? {
                     totalKobo: creditable.balance.totalKobo,
                     paidKobo: creditable.balance.paidKobo,
+                    withheldKobo:
+                      creditable.balance.whtRecordedKobo + creditable.balance.vatWithheldKobo,
                     creditedKobo: creditable.balance.creditedKobo,
                     outstandingKobo: creditable.balance.outstandingKobo,
                   }
                 : null,
               openLineCount: open.length,
+              // Money review M1: a deposit invoice, or a final invoice with deposit deductions, is
+              // credited only up to what the engine allows after the deposit: no total shown.
               leftKobo:
-                creditable.invoice.depositAvailableKobo !== undefined
+                creditable.invoiceKind === "deposit" ||
+                creditable.invoice.depositAvailableKobo !== undefined ||
+                creditable.invoice.lines.some((l) => l.kind === "deposit_deduction")
                   ? null
                   : sumKobo(open.map((l) => lineLeft(l))),
+              hasCostOrMilestone: open.some((l) => l.kind === "cost" || l.kind === "milestone"),
               canBillAgain: open.some(
                 (l) =>
                   l.kind !== "manual" &&
