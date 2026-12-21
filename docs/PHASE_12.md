@@ -267,7 +267,45 @@ for them. Charity, retail and factory certificate lists as editable starting poi
 **Done when:** one real charity, one shop and one factory (or the owner playing each with fake data) get from sign-up to a clock-in and
 a draft pay run without help, and their sticking points are written down. Use those notes to re-order waves 2 to 6.
 
-**Reviews:** phase-wide money and security check of wave 1. **Size:** small. **Needs:** 12.0 to 12.7.
+**Reviews:** phase-wide money and security check of wave 1. **Size:** small. **Needs:** 12.0 to 12.7, and 12.9.
+
+### 12.9 Time and attendance by group (added by the owner, 21 Dec 2026)
+
+**Customer sees:** time and attendance switched on or off for a department, a staff category (12.3), an office or one person, from a
+chosen date. Example: a factory's floor staff clock in; its accounts team is on salary and never sees a clock-in screen.
+
+| | Attendance on | Attendance off |
+|---|---|---|
+| Worker app | Clock-in, shifts and hours, as today | None of these. Leave, payslips and the rest stay |
+| Managers | Rotas, late and no-show flags, timesheets, as today | No flags and no timesheets for these people; not offered for a rota |
+| Pay | As today | Monthly salary in full, with leave, joiners and leavers as today |
+
+**Today:** Shifts is one switch for the whole company. Monthly pay already doesn't depend on clocking in; daily pay needs approved days
+and hourly pay needs approved hours. So this slice adds the switch and shouldn't change how pay is worked out.
+
+**What changes**
+- Migration `..._attendance_groups.sql`: dated versions (group or person, on or off, from and to, who), insert-only history, RLS, audit.
+  One database function answers "does this person clock in on this date?" and everything reads it.
+- A person's own setting beats their groups'. Where groups disagree: category, then department, then office (Claude default).
+- Set by owner, super admin and HR, never on one's own record (Claude default). Never through Lira (Claude default).
+- Off is refused while anyone in the group is paid by the day or hour, naming them, because they would be paid ₦0. The same check runs when a pay rate
+  changes to daily or hourly, or a person moves into a group that is off.
+- Starts from today or later (Claude default). Shifts already on the rota after the start date are listed and must be removed first
+  (Claude default). Days already worked stay and are paid.
+- The company's Shifts switch still wins: off there means off for everyone. Crew clock-in, office clock-in, a linked manager's My time,
+  patrol scans, reminders, the morning email, Home counts and Lira all follow the same answer.
+- Existing companies: everyone stays on.
+
+**Missed shifts (owner, 21 Dec 2026): flag only.** A monthly-paid person with attendance on who misses a shift is flagged for HR; no pay
+is taken off automatically. The rotation deduction clause (L2.19) is unchanged. Automatic deductions would need the employment lawyer first.
+
+**Risks:** someone switched off by mistake stops being flagged; a daily-paid person reaches a group that is off and is paid nothing.
+
+**Tests and done when:** golden pay fixtures unchanged to the kobo; a switched-off monthly person is paid in full with no timesheet
+warnings; every route to "daily or hourly and off" is refused in the database; a start date mid-cycle; another company unaffected.
+
+**Reviews:** money and security. **Size:** medium to large. **Needs:** 12.3 and 12.4. Build before 12.7, which touches the same payroll read
+and whose merge is held.
 
 ## Waves 2 to 6
 
@@ -338,7 +376,7 @@ control, password manager, app builder, phone-store apps. Quotes for service bus
 |---|---|---|
 | 1 | 12.0 | Alone. It changes the access rules others sit on |
 | 2 | 12.1, 12.2, 12.3, 12.6 | Yes. 12.1 needs 12.0. 12.2 and 12.3 both touch invite approval: merge one, then update the other |
-| 3 | 12.4, then 12.7 | No. Both rewrite the payroll read |
+| 3 | 12.4, then 12.9, then 12.7 | No. All touch the payroll read. 12.7 is last because its merge is held |
 | 4 | 12.5 | After step 2; it touches many screens. Can run beside step 3 |
 | 5 | 12.8 | Last |
 | 6 | Waves 2 to 6 | In wave order, after the trial notes |
@@ -350,7 +388,7 @@ control, password manager, app builder, phone-store apps. Quotes for service bus
 
 ## Owner decisions (answered 21 Dec 2026: the recommended answer to each)
 
-Recommended answer first; the owner chose it in every case.
+Recommended answer first; the owner chose it in every case. Decision 14 was added later the same day.
 
 1. **Approve building and merging wave 1 only?** Yes: build and merge each slice once CI is green and reviews are addressed, and
    12.7 only after you have checked its worked examples. Example words: "Approve Phase 12 wave 1, build and merge."
@@ -375,3 +413,5 @@ Recommended answer first; the owner chose it in every case.
 12. **Allow "not paid through Metalira"?** Yes, owner or HR, shown by name on every run. Example: a charity volunteer.
 13. **Paid spend?** None without your own yes, with a cap each time. Wave 1 needs none: no live Lira test calls, no identity checks, no new
     paid service.
+14. **Time and attendance by group (12.9)?** Yes: "build and merge 12.9, flag missed shifts only". Example: a salaried clerk whose group is
+    off is never asked to clock in; a salaried guard who misses a shift is flagged, and HR decides.
