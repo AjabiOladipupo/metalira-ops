@@ -1,0 +1,216 @@
+import type { RefusalEntries } from "./types";
+
+/** MLTA to MLYA: timesheets, final pay, team, history guards, worker invites, worker Lira, payroll tax records. */
+export const TA_YA: RefusalEntries = {
+  MLTA0: [
+    "A timesheet decision, a Work Unit or an approval is kept as written.",
+    "",
+    "Reopen the day to cancel a Work Unit, or add a new decision.",
+  ],
+  MLTA1: [
+    "You can't decide your own timesheet.",
+    "Your line manager, or someone who approves timesheets.",
+    "Ask them.",
+  ],
+  MLTA2: [
+    "This day is already decided, is with your manager, or can't be reopened.",
+    "",
+    "Reload the page.",
+  ],
+  MLTA3: ["This shift hasn't finished yet.", "", "Decide it once the shift ends."],
+  MLTA4: [
+    "A reason is needed, in plain text.",
+    "",
+    "Say what is wrong, without web addresses or long numbers.",
+  ],
+  MLTA5: [
+    "Payroll for this period is posted, so this day or leave can't be reopened, added to or changed.",
+    "Payroll can correct it in a later run.",
+    "Ask payroll to correct it in the next run. If you are a worker, speak to your manager.",
+  ],
+  MLTA6: ["You have flagged this day 3 times.", "Your manager.", "Speak to your manager."],
+  MLTA7: ["This day changed since you opened it.", "", "Check it again."],
+  MLTA8: [
+    "This day is in a payroll run that is in review, approved or released, so it can't be reopened.",
+    "Finance can return the run.",
+    "Ask Finance to return the run, or correct it in a later run.",
+  ],
+  MLTAP: ["This is a preview. Nothing was saved yet.", "", "Check the preview, then confirm."],
+  MLTB1: [
+    "Final-pay items go only on a final-pay run that is a draft.",
+    "",
+    "Add the item to a final-pay draft.",
+  ],
+  MLTB2: ["That worker isn't on this final-pay run.", "", "Add the worker to the run first."],
+  MLTB3: [
+    "A holiday pay rate never changes, starts tomorrow or later, and each day has one.",
+    "",
+    "Add a new rate from tomorrow or later, on a day with none.",
+  ],
+  MLTB4: [
+    "The days or amount differ from the pre-filled figure.",
+    "",
+    "Give the reason for the change.",
+  ],
+  MLTB5: [
+    "A final-pay item's earnings don't match the item, or the pre-filled amount is out of date.",
+    "",
+    "Reload the page and try again.",
+  ],
+  MLTB6: [
+    "A final-pay item never changes, and goes only while its run is a draft.",
+    "",
+    "Remove it and add it again.",
+  ],
+  MLTB7: ["A version of the payroll rules never changes.", "", "Add a new version instead."],
+  MLTB8: [
+    "Final-pay items need the payroll rules with the tax adviser's year-to-date PAYE.",
+    "An owner or HR.",
+    "Add that version of the rules, recalculate, then submit.",
+  ],
+  MLTB9: [
+    "An earning is taxed. Only a redundancy payment's exempt part is not, as a final-pay item.",
+    "",
+    "Add it as a taxed earning.",
+  ],
+  MLTF1: ["This day changed since the card was made.", "", "Ask Lira again."],
+  MLTF2: [
+    "This day is in a posted pay period, so it can't be filled or approved.",
+    "",
+    "Correct it in a later run.",
+  ],
+  MLTF3: [
+    "That day can't be filled or approved this way: a day with no clock-in is a no-show, a day is filled only to its rostered minutes, and a clean day is approved as it is.",
+    "",
+    "Ask Lira to adjust that one day.",
+  ],
+  MLTM1: [
+    "This person is already a member of the company.",
+    "",
+    "Change their role from their row instead.",
+  ],
+  MLTM2: ["This address can't be invited as a manager.", "", "Use a different email address."],
+  MLTM3: ["This invite has already been used.", "", "Ask for a new one if needed."],
+  MLTM4: ["This invite has expired.", "The person who invited you.", "Ask them to send a new one."],
+  MLTM5: [
+    "This invite was cancelled.",
+    "The person who invited you.",
+    "Ask them to send a new one.",
+  ],
+  MLTM6: [
+    "You can't change your own role or remove yourself.",
+    "Another owner, super admin or admin.",
+    "Ask them, or step down to another role.",
+  ],
+  MLTM7: [
+    "Owners are changed with an owner request, which another owner approves.",
+    "An owner.",
+    "Raise an owner request.",
+  ],
+  MLTM8: ["Workers and client approvers are managed from People.", "", "Open People."],
+  MLTM9: ["Too many invites were sent in the last 24 hours.", "", "Try again tomorrow."],
+  MLTRN: ["This record is kept as history, so it can't be emptied.", "", "Nothing more to do."],
+  MLTS0: ["A timesheet is never changed or deleted.", "", "Add a correction instead."],
+  MLTS1: [
+    "You can't correct your own timesheet.",
+    "Your line manager, or someone who corrects timesheets.",
+    "Ask them.",
+  ],
+  MLTS2: ["This day is already decided.", "", "Reopen it to correct it."],
+  MLTS3: [
+    "Check the correction: give a time on the day of this shift, not in the future, or minutes worked from 0 to 1,440, or choose a clock-in or clock-out to set aside.",
+    "",
+    "Correct it and save again.",
+  ],
+  MLTS4: [
+    "A reason is needed, in plain text.",
+    "",
+    "Give a reason, without web addresses or long numbers.",
+  ],
+  MLTS5: [
+    "The clock-out must be after the clock-in.",
+    "",
+    "For a night shift, give a clock-out on the next day.",
+  ],
+  MLWI1: ["This invite link is not valid.", "HR.", "Ask HR to send a new invite."],
+  MLWI2: ["This invite has already been used.", "HR.", "Sign in, or ask HR to send a new invite."],
+  MLWI3: [
+    "This invite was replaced by a newer one, or is no longer valid.",
+    "HR.",
+    "Use the newest invite, or ask HR to send a new one.",
+  ],
+  MLWI4: ["This invite has expired.", "HR.", "Ask HR to send a new invite."],
+  MLWI5: ["This invite can't be used with this login.", "HR.", "Ask HR to send a new invite."],
+  MLWL0: [
+    "Lira for workers is switched on screen, not through Lira, and a worker's choice is their own.",
+    "",
+    "Use Settings, Company, Lira, or the worker's Me screen.",
+  ],
+  MLWL1: [
+    "Lira for workers is off for your company.",
+    "An owner can turn it on in Settings, Company, Lira.",
+    "Ask an owner.",
+  ],
+  MLWL2: ["You've asked 5 questions today.", "", "Try again tomorrow."],
+  MLWL3: ["You've asked 30 questions this month.", "", "Try again next month."],
+  MLWL4: ["Your company's workers have used today's Lira questions.", "", "Try again tomorrow."],
+  MLWL5: [
+    "Lira for workers isn't on your company's plan.",
+    "An owner can choose another plan on Settings, Subscription.",
+    "Ask an owner.",
+  ],
+  MLWL6: ["You switched Lira off.", "", "Turn it on in Me, then Lira."],
+  MLWL7: [
+    "The Lira notice hasn't been read yet.",
+    "",
+    "Read the Lira notice first, in Me, then Lira.",
+  ],
+  MLWL8: [
+    "Lira for workers isn't available yet.",
+    "",
+    "It opens once the notice and data agreement are approved.",
+  ],
+  MLWL9: ["This is kept as it was written.", "", "Add a new choice instead."],
+  MLWLA: ["Only an owner can switch Lira for workers.", "An owner.", "Ask an owner."],
+  MLWLB: [
+    "Only the worker can do this, signed in to the worker app.",
+    "",
+    "Sign in to the worker app.",
+  ],
+  MLWLC: ["That notice or choice isn't known.", "", "Reload the page."],
+  MLYA1: [
+    "This overpayment was paid too long ago to be deducted from wages (Labour Act s.5(5)).",
+    "",
+    "Recover it another way, outside payroll.",
+  ],
+  MLYA2: [
+    "A correction must name the opening balance or declaration of the same worker, tax year and relief.",
+    "",
+    "Choose the right record.",
+  ],
+  MLYA3: [
+    "Payroll in the app already paid this worker in a month the balance covers.",
+    "",
+    "Choose an earlier month.",
+  ],
+  MLYA4: [
+    "A later declaration replaced this one, or the proof is missing.",
+    "",
+    "Verify the later one instead, or add the proof (tenancy agreement, receipts, payment record or statement) first.",
+  ],
+  MLYA5: [
+    "These payroll records and agreement scans are kept as written.",
+    "",
+    "Add a new one instead.",
+  ],
+  MLYA6: [
+    "An opening balance covers this run's pay-date month.",
+    "HR.",
+    "Correct it to an earlier month, then recalculate.",
+  ],
+  MLYA7: [
+    "You declared this relief, so a different person must check its proof.",
+    "An owner, HR or Finance other than you.",
+    "Ask them.",
+  ],
+};

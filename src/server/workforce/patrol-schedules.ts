@@ -3,6 +3,7 @@ import "server-only";
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 
 import type { PatrolScheduleVersion } from "@/lib/patrols/rounds";
+import { refusalText } from "@/lib/refusals";
 import type { ManagerRole } from "@/lib/roles";
 import { MutationError, mutate, type MutationSpec } from "@/server/identity/mutate";
 import { assertSiteArea } from "@/server/sites/sites";
@@ -189,6 +190,9 @@ export function fromPatrolDbError(
     );
   }
   if (error.code === "23503") throw new MutationError("invalid", "That site wasn't found.");
+  // Slice 11.0: any other refusal of ours says why in the central map (src/lib/refusals.ts).
+  const plain = refusalText(error.code);
+  if (plain) throw new MutationError("invalid", plain);
   throw new Error(`Database refused the change (${error.code})`);
 }
 

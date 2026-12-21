@@ -15,6 +15,7 @@ import {
 import { PROJECT_RUNNERS } from "@/lib/projects";
 import type { Role } from "@/lib/roles";
 import { parsePercentBps, type ServiceType } from "@/lib/rate-cards";
+import { refusalText } from "@/lib/refusals";
 import { derivePiiSubkey } from "@/server/crypto/pii";
 import { emailAppUrl } from "@/server/email/config";
 import { MutationError, type MutationSpec } from "@/server/identity/mutate";
@@ -153,6 +154,9 @@ export function fromReviewDbError(error: { code: string; message: string }): nev
   if (error.code === "23505") {
     throw new MutationError("invalid", "That was already saved. Refresh the page.");
   }
+  // Slice 11.0: any other refusal of ours says why in the central map (src/lib/refusals.ts).
+  const plain = refusalText(error.code);
+  if (plain) throw new MutationError("invalid", plain);
   throw new Error(`Project review write failed (${error.code})`);
 }
 

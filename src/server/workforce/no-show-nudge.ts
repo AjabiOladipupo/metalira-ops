@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import type { BoardRow } from "@/lib/attendance-board";
 import { NO_SHOW_NUDGE_TITLE, noShowNudgeBody, nudgeTime } from "@/lib/no-show-nudge";
+import { refusalTexts } from "@/lib/refusals";
 import { MANAGER_ROLES } from "@/lib/roles";
 import type { CapabilityPreview, PreviewFn } from "@/server/capabilities/types";
 import { MutationError, type MutationContext, type MutationSpec } from "@/server/identity/mutate";
@@ -44,12 +45,8 @@ export const nudgeNoShowSchema = z.object({
 /** Plain refusals the database gives, by code. */
 const DB_REFUSALS: Record<string, string> = {
   "42501": "Only the worker's line manager can nudge them.",
-  MLNN1: "That nudge doesn't match its shift.",
-  MLNN2: "That shift isn't on your live attendance board now.",
-  MLNN3: "That week's roster isn't published, so the worker wasn't told about this shift.",
-  MLNN4: "That worker isn't a no-show on this shift now, or the shift is over.",
-  MLNN5: "That worker was already nudged about this shift. At most one nudge a shift.",
-  MLNN6: "That site's name can't go in a message. Call the worker instead.",
+  // Slice 11.0: the words are in src/lib/refusals.ts.
+  ...refusalTexts(["MLNN1", "MLNN2", "MLNN3", "MLNN4", "MLNN5", "MLNN6"]),
 };
 
 function fromNudgeDbError(error: { code?: string }): never {
