@@ -68,6 +68,17 @@ Recommendation numbers (R1 to R21) are the report's. Every recommendation is cov
 - Working rule from now on: any question the owner answers twice becomes a help page or an empty-screen sentence.
 - No migration.
 
+##### What 11.4 built
+
+- **Content:** `content/help/*.md`, 22 manager task pages and 4 worker pages, each with front matter (`title`, `summary`, `audience`, `group`, `order`, `roles`, `industries`, `screens`, `updated`). The text was written from the screens' own code (button names, who may do what, the two-person rules) and links only to `/app/` and `/m/` paths. Nothing is said about tax or law beyond a link to the screen. After editing, run `node scripts/help/sync-help.mjs`: it writes `src/lib/help/pages.generated.ts` (the pages) and `src/lib/help/screens.generated.ts` (only screen to page, small enough to ship to the browser). The unit test fails while they differ from the Markdown.
+- **Manager help:** `/app/help` (search by title, filter by role and by industry as plain links so every view is a URL, pages grouped under seven headings) and `/app/help/[slug]`. Readable by every manager role and by a custom role holding only the Projects pack (`EXTRA_PAGES`, no area, no module, so it stays open whatever is switched off). No top-level menu item: Help is in the user menu.
+- **Help link:** `HelpLink` (client, `usePathname`) in `PageHeader` beside the title, inside a Suspense boundary; `helpForPath` matches the path against each page's `screens` patterns (`[name]` matches one segment, a fixed segment wins). It shows nothing on a screen no page explains.
+- **Worker app:** `/m/help` keeps Ask Lira and every gate unchanged and adds a "Guides" list under it; `/m/help/guide/[slug]` shows a guide. With worker Lira off or unavailable the screen now shows the guides above the plain sentence it always had.
+- **Safe reader:** the guides use Lira's reader (`parseLiraMarkdown`, no HTML, images never load). `parseInline` and `parseLiraMarkdown` gained an optional link check (default unchanged) so a help page may link `/m/` paths too: `isSafeHelpHref` accepts only `/app/...` or `/m/...` of lower-case letters, digits and hyphens (no query, host, `..`, `//`); a worker page links only `/m/`. A link must also be written in the page (the allowed list is read from its own text).
+- **Tests:** `tests/unit/help/help-pages.test.ts` (front matter, every screen exists as a route in `src/app`, every link is safe and points at a real route or help page, no HTML, images or bare URLs, generated files current, search, filters, grouping, link matching, access) and `tests/e2e/help-pages.spec.ts` (not run locally; CI runs it).
+- **Claude defaults (owner may change):** the worker pages are listed on the worker Help screen, not in the manager index; the index search matches title and summary; a page ends with "Open this screen" buttons only for screens with no `[id]`; "Checked against the app on <date>" shows the `updated` date.
+- **How to check on the preview:** open the avatar menu and choose Help; search "payroll"; open a page; open Payroll and press Help in its header; open Home (no Help link); open `/m/help` on a phone width and a guide.
+
 ### Wave 2: the first day (migrations)
 
 #### 11.5 Sign-up questions and a setup checklist (R3, R10, R14, R16)

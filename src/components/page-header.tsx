@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+
 import { BackLink, type BackTarget } from "@/components/back-link";
 import { HelpLink } from "@/components/help/help-link";
 import { cn } from "@/lib/utils";
@@ -37,7 +39,9 @@ export function PageHeader({
         {/* Slice 11.4: "Help" beside the title on screens a help page explains (none elsewhere). */}
         <div className="flex min-w-0 items-start justify-between gap-2">
           <Heading className="m-0 min-w-0 type-h1">{title}</Heading>
-          <HelpLink className="-mr-2" />
+          <Suspense fallback={null}>
+            <HelpLink className="-mr-2" />
+          </Suspense>
         </div>
         {description ? <p className="m-0 type-body-lg text-fg-muted">{description}</p> : null}
       </div>

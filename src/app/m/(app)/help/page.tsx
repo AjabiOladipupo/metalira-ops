@@ -2,19 +2,46 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 
+import { findHelpPages } from "@/lib/help/pages";
 import { workerMessages } from "@/lib/messages/worker";
 import { isWorkerLiraTopic, workerLiraMessages as copy } from "@/lib/messages/worker-lira";
+import { requireWorkerPageSession } from "@/server/identity/worker-session";
 import { loadWorkerLiraStatus } from "@/server/lira/worker/status";
 
 import { WorkerLiraAsk } from "../../_components/lira/worker-lira-ask";
-import { SoonPage } from "../../_components/soon-page";
 import { WorkerTopBar } from "../../_components/worker-top-bar";
 
 export const metadata: Metadata = { title: "Help" };
 
+/** The worker guides (slice 11.4): short pages that read the same with Lira on or off. */
+function WorkerGuides() {
+  const guides = findHelpPages("worker");
+  return (
+    <section aria-label="Guides" className="flex flex-col gap-2" data-testid="worker-guides">
+      <h2 className="m-0 font-display text-base font-bold">Guides</h2>
+      <ul className="m-0 flex list-none flex-col gap-2 p-0">
+        {guides
+          .slice()
+          .sort((a, b) => a.order - b.order)
+          .map((g) => (
+            <li key={g.slug}>
+              <Link
+                href={`/m/help/guide/${g.slug}`}
+                className="flex min-h-14 flex-col justify-center rounded-xl border border-line px-4 py-2.5 text-foreground no-underline"
+              >
+                <span className="font-semibold">{g.title}</span>
+                <span className="text-[13px] text-fg-muted">{g.summary}</span>
+              </Link>
+            </li>
+          ))}
+      </ul>
+    </section>
+  );
+}
+
 async function HelpBody({ searchParams }: { searchParams: PageProps<"/m/help">["searchParams"] }) {
   const status = await loadWorkerLiraStatus().catch(() => null);
-  if (!status) return <SoonPage which="help" />;
+  if (!status) return <HelpWithoutLira />;
   const query = await searchParams;
   const topic = isWorkerLiraTopic(query.topic) ? query.topic : "help";
   return (
@@ -35,6 +62,37 @@ async function HelpBody({ searchParams }: { searchParams: PageProps<"/m/help">["
         ) : (
           <WorkerLiraAsk topic={topic} />
         )}
+        <WorkerGuides />
+      </div>
+    </main>
+  );
+}
+
+/** Signed out or not a worker goes where every worker screen sends them. Renders nothing. */
+async function SessionGate() {
+  await requireWorkerPageSession();
+  return null;
+}
+
+/** Worker Lira isn't available here: the guides and the plain sentence the screen always had. */
+function HelpWithoutLira() {
+  return (
+    <main className="flex flex-1 flex-col">
+      <Suspense fallback={null}>
+        <SessionGate />
+      </Suspense>
+      <div className="px-4 pt-3 pb-1">
+        <WorkerTopBar back={{ href: "/m", label: workerMessages.back.home }} inbox>
+          <h1 className="m-0 font-display text-xl font-bold">
+            {workerMessages.soon.help.title}
+          </h1>
+        </WorkerTopBar>
+      </div>
+      <div className="flex flex-col gap-4 px-4 pt-2 pb-4">
+        <WorkerGuides />
+        <p className="m-0 rounded-xl bg-surface px-4 py-3 text-[15px]">
+          {workerMessages.soon.help.body}
+        </p>
       </div>
     </main>
   );
