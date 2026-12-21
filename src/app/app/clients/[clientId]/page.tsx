@@ -34,6 +34,7 @@ import { RouteGate } from "../../_shell/slots";
 import { DetailList, Section, plural } from "../../people/_components/display";
 import { AddContactForm, ClientStatusForm, ContactRowForm } from "../_components/contact-forms";
 import { clientsPageContext, type ClientsPageContext } from "../_components/context";
+import { ClientNextStep } from "../_components/client-next-step";
 import { ContractStatusChip } from "../_components/contract-status";
 import { CLIENT_INVOICE_READERS, ClientInvoicesTab } from "../_components/invoices-tab";
 import { TaxSettingsForm } from "../_components/tax-settings-form";
@@ -474,6 +475,14 @@ async function ClientPage({
         }`}
         actions={status}
       />
+      {/* The overview already says what billing details are missing, beside its Edit button. */}
+      {client.status === "active" && !(tab === "overview" && client.needsDetails) ? (
+        <ClientNextStep
+          ctx={ctx}
+          client={{ id: client.id, name: client.name, needsDetails: client.needsDetails }}
+          activeContracts={activeContracts}
+        />
+      ) : null}
       <TabLinks clientId={client.id} current={tab} />
       {tab === "overview" ? (
         <Overview

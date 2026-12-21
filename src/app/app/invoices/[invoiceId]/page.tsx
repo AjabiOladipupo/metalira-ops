@@ -31,6 +31,8 @@ import { formatNaira, type Kobo } from "@/lib/money";
 import { SERVICE_TYPE_LABELS, serviceTypesFor } from "@/lib/rate-cards";
 import { SoloBankChangeBanner } from "@/components/solo-bank-change-banner";
 import { createServerSupabase } from "@/lib/supabase/server";
+import { invoiceSendState, postedInvoiceNext } from "@/lib/billing/chain";
+import { canImportStatements } from "@/server/business/collections/statements";
 import { RECEIPT_EDITORS, RECEIPT_READERS } from "@/server/business/collections/receipts";
 import {
   loadReceiptsForInvoice,
@@ -67,7 +69,9 @@ import {
 } from "../../collections/_components/reminder-forms";
 
 import { ReceiptList } from "../../collections/_components/receipt-list";
+import { canOpenPages } from "../../_shell/can-open";
 import { RouteGate } from "../../_shell/slots";
+import { PostedNextSteps } from "../_components/posted-next-steps";
 import {
   AddLineForm,
   DiscardDraftForm,
@@ -386,6 +390,19 @@ async function InvoicePage({
           ? `${posted} is posted. Email isn't set up here, so nothing went out.`
           : `${posted} is posted. It never changes: a correction is a credit note.`;
   const status = invoiceStatus(invoice, today);
+  // Slice 11.10: what follows a posted invoice that still owes something.
+  const canOpenMoneyIn = isPosted
+    ? (await canOpenPages("/app/collections"))["/app/collections"]
+    : false;
+  const postedNext = isPosted
+    ? postedInvoiceNext({
+        owing: invoice.balance ? invoice.balance.outstandingKobo > 0n : true,
+        sendState: invoiceSendState(sending?.sends ?? null),
+        canSend: canPost,
+        hasRecipient: Boolean(sending?.recipients),
+        canUploadStatement: canOpenMoneyIn && canImportStatements(access),
+      })
+    : null;
 
   return (
     <div className="flex flex-col gap-5">
@@ -415,6 +432,7 @@ async function InvoicePage({
           {postedNotice}
         </p>
       ) : null}
+      {postedNext ? <PostedNextSteps next={postedNext} /> : null}
       {invoice.lifecycle === "discarded" ? (
         <p role="status" className="m-0 text-sm">
           Discarded on {formatDate(invoice.discardedAt!.slice(0, 10))}: {invoice.discardReason}. Its
