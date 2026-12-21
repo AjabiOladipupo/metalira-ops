@@ -1,4 +1,5 @@
 import { BackLink, type BackTarget } from "@/components/back-link";
+import { HelpLink } from "@/components/help/help-link";
 import { cn } from "@/lib/utils";
 
 type PageHeaderProps = {
@@ -33,7 +34,11 @@ export function PageHeader({
       <div className="flex min-w-0 flex-[1_1_20rem] flex-col gap-1.5">
         {back ? <BackLink {...back} className="-mt-2" /> : null}
         {eyebrow ? <span className="type-label text-fg-muted">{eyebrow}</span> : null}
-        <Heading className="m-0 type-h1">{title}</Heading>
+        {/* Slice 11.4: "Help" beside the title on screens a help page explains (none elsewhere). */}
+        <div className="flex min-w-0 items-start justify-between gap-2">
+          <Heading className="m-0 min-w-0 type-h1">{title}</Heading>
+          <HelpLink className="-mr-2" />
+        </div>
         {description ? <p className="m-0 type-body-lg text-fg-muted">{description}</p> : null}
       </div>
       {actions ? (
