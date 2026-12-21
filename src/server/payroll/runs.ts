@@ -751,7 +751,7 @@ export async function previewReturn(
  * list (private.payroll_run_touchers, with every earlier recalculation from the audit log); this
  * only lets the preview say so before anything is worked out.
  */
-async function visibleTouchers(
+export async function visibleTouchers(
   supabase: Client,
   organisationId: string,
   run: PayrollRunRow,

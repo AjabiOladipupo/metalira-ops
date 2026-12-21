@@ -48,6 +48,8 @@ export interface CreditableInvoiceView {
   number: string;
   clientId: string;
   clientName: string;
+  /** The invoice's kind: a deposit invoice is credited only for what no final invoice deducts. */
+  invoiceKind: "regular" | "deposit";
   invoice: CreditableInvoice;
   /** Standing sources (Work Units and day ranges) per line, freed by "bill again". */
   standingSources: Map<string, number>;
@@ -195,6 +197,7 @@ export async function loadCreditableInvoice(
     number: h.number,
     clientId: h.client_id,
     clientName: h.clients?.name ?? "the client",
+    invoiceKind: h.kind,
     standingSources,
     whtKeptKobo: whtKept,
     vatKeptKobo: vatKept,
