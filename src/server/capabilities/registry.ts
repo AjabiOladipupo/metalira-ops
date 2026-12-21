@@ -1662,6 +1662,21 @@ export const CAPABILITIES: readonly Capability[] = [
     preview: previewSaveAttendance,
     agent: true,
   },
+  {
+    // Slice 11.12: the screen's two presses (preview the effect on the last released payroll,
+    // then the same save). Lira keeps `company.save_attendance` and its own card.
+    name: "company.save_attendance_screen",
+    description:
+      "The Attendance form in two presses: the effect on the last released payroll, then the save.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(saveAttendanceSpec),
+    changes: "one",
+    action: at("identity/attendance-actions", "saveAttendanceStep"),
+    agent: false,
+    agentNote:
+      "The screen's own two-press form; Lira's card is company.save_attendance, with its own preview.",
+  },
   // Role parity owner and admin: what Settings > Company and Settings > Team show, read for Lira.
   {
     name: "company.profile",
