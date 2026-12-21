@@ -24,8 +24,11 @@ export async function pickStartAnswer(
 ): Promise<void> {
   const scope = within ? page.getByRole("group", { name: within.group }) : page;
   const radio = scope.getByRole("radio", { name: answer });
+  // A `has` locator is queried from inside each label, so it must not repeat the group: use a bare
+  // radio locator there (the label is already inside the scope).
+  const insideLabel = page.getByRole("radio", { name: answer });
   await expect(async () => {
-    await scope.locator("label").filter({ has: radio }).click({ timeout: 5_000 });
+    await scope.locator("label").filter({ has: insideLabel }).click({ timeout: 5_000 });
     await expect(radio).toBeChecked({ timeout: 2_000 });
   }).toPass({ timeout: 30_000 });
 }
