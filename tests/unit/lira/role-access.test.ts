@@ -254,7 +254,7 @@ describe("Lira's reads for a custom role", () => {
     );
     expect(out).toEqual({
       ok: false,
-      refusal: "Collections is hidden for your role. Ask an owner to show it in Settings, Team.",
+      refusal: "Money in is hidden for your role. Ask an owner to show it in Settings, Team.",
     });
     expect(read).not.toHaveBeenCalled();
   });

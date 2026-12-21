@@ -40,6 +40,9 @@ test("an owner sets the overhead rule and sees the month's overhead", async ({ p
   await expect(form.getByTestId("cost-logged")).toBeVisible({ timeout: 15_000 });
 
   await page.goto("/app/settings");
+  // Slice 11.2: Overhead sits under "More settings", closed until clicked.
+  await expect(page.getByRole("link", { name: /Overhead/ })).toBeHidden();
+  await page.getByText("More settings").click();
   await page.getByRole("link", { name: /Overhead/ }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Overhead" })).toBeVisible();
   await expect(page.getByTestId("overhead-no-rules")).toBeVisible();
@@ -55,9 +58,7 @@ test("an owner sets the overhead rule and sees the month's overhead", async ({ p
 
   await page.getByRole("link", { name: "See the shares by site" }).click();
   await expect(page).toHaveURL(/\/app\/revenue\/overhead/);
-  await expect(page.getByTestId("overhead-unallocated")).toContainText(
-    "₦12,500.50 is not shared",
-  );
+  await expect(page.getByTestId("overhead-unallocated")).toContainText("₦12,500.50 is not shared");
   await expect(
     page.getByText("No client site has approved hours or revenue this month."),
   ).toBeVisible();

@@ -59,7 +59,7 @@ import { DepositFromCreditForm } from "../invoices/_components/deposit-forms";
 import { IgnoreLineForm } from "./statements/_components/line-forms";
 import { AgeingTiles } from "./_components/ageing-tiles";
 
-export const metadata: Metadata = { title: "Collections" };
+export const metadata: Metadata = { title: "Money in" };
 
 const PATH = "/app/collections";
 const TABS = ["suggested", "matched", "unmatched"] as const;
@@ -88,7 +88,10 @@ function SubNav() {
     { href: "/app/collections/wht", label: "WHT credit notes", current: false },
   ];
   return (
-    <nav aria-label="Collections" className="flex flex-wrap gap-x-5 gap-y-2 border-b border-line">
+    <nav
+      aria-label="Money in and out"
+      className="flex flex-wrap gap-x-5 gap-y-2 border-b border-line"
+    >
       {links.map((l) => (
         <Link
           key={l.href}
@@ -323,7 +326,7 @@ async function CollectionsPage({
 
   const header = (
     <PageHeader
-      title="Collections"
+      title="Money in"
       description={`Money in: credits on your bank statements, matched to the invoices they pay.${inForce ? ` Paid into ${inForce.label}.` : ""} An exact match of amount and invoice number is recorded for you; the rest wait in Suggested for you to decide.`}
       actions={
         canEdit ? (

@@ -97,7 +97,7 @@ async function Overhead({
   return (
     <>
       <PageHeader
-        eyebrow="Revenue"
+        eyebrow="Money overview"
         title="Overhead"
         description={`${monthLabel(month)}: ${formatNaira(m.poolKobo)} shared by ${OVERHEAD_BASIS_LABELS[basis].toLowerCase()} unless a category says otherwise.`}
         actions={

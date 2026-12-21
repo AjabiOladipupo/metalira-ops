@@ -195,7 +195,7 @@ async function Costs({ searchParams }: { searchParams: PageProps<"/app/costs">["
   return (
     <>
       <PageHeader
-        eyebrow="Revenue"
+        eyebrow="Money overview"
         title="Costs"
         description={`${monthLabel(month)}: ${money(total)} across ${shown.length} ${shown.length === 1 ? "cost" : "costs"}`}
         actions={

@@ -49,7 +49,7 @@ test("the October statement pays INV-0412 by itself; INV-0414 is accepted with â
   await signInViaUi(page, finance.email, finance.password);
   await expect(page).toHaveURL(/\/app(\/|$)/, NAV);
   await page.goto("/app/collections");
-  await expect(page.getByRole("heading", { level: 1, name: "Collections" })).toBeVisible(NAV);
+  await expect(page.getByRole("heading", { level: 1, name: "Money in" })).toBeVisible(NAV);
   await expect(page.getByTestId("tile-outstanding")).toContainText("3 invoices");
   await page.getByRole("link", { name: "Import bank statement" }).click();
   await expect(page).toHaveURL(/\/app\/collections\/statements$/, NAV);

@@ -7,6 +7,7 @@ import {
   ClipboardCheck,
   Clock,
   Coins,
+  FileDown,
   FileText,
   FolderKanban,
   Receipt,
@@ -40,5 +41,6 @@ export const NAV_ICONS: Record<NavIcon, LucideIcon> = {
   costs: Coins,
   stores: Warehouse,
   settings: Settings,
+  reports: FileDown,
   my_time: Clock,
 };

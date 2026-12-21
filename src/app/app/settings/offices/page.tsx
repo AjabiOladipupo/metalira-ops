@@ -32,7 +32,7 @@ async function Offices() {
             ? { href: "/app/roster", label: "Roster" }
             : { href: "/app/clients", label: "Clients" }
         }
-        eyebrow="Business"
+        eyebrow="Settings"
         title="Your offices"
         description="Where staff who don't work at a client's site are mapped. They clock in here, and their pay is overhead, never a client's labour cost."
       />

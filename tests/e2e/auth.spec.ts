@@ -109,7 +109,7 @@ test("sign-in returns to the page the user asked for", async ({ page }) => {
   await page.getByRole("textbox", { name: "Password" }).fill(owner.password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL(/\/app\/collections$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Collections");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Money in");
 });
 
 test("an emailed sign-in link signs the owner in", async ({ page }) => {
@@ -134,7 +134,7 @@ test("an emailed sign-in link returns to the page the user asked for", async ({ 
   await expect(page).toHaveURL(/\/check-email\?sent=link$/);
   await followEmailLink(page, await latestEmailTo(owner.email));
   await expect(page).toHaveURL(/\/app\/collections$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Collections");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Money in");
 });
 
 test("asking for a link for an unknown email looks the same as a known one", async ({ page }) => {
@@ -145,7 +145,7 @@ test("asking for a link for an unknown email looks the same as a known one", asy
   await expect(page).toHaveURL(/\/check-email\?sent=link$/);
 });
 
-test("a line manager sees eight nav items and cannot open payroll by URL", async ({
+test("a line manager sees four menu items and cannot open payroll by URL", async ({
   page,
   isMobile,
 }, testInfo) => {
@@ -156,17 +156,25 @@ test("a line manager sees eight nav items and cannot open payroll by URL", async
   await signInViaUi(page, manager.email, manager.password);
   await expect(page).toHaveURL(/\/app$/);
   const mobile = isMobile || testInfo.project.name === "mobile-390";
+  // Slice 11.2: sections in the menu, their pages as tabs.
   expect(await navLinkNames(page, mobile)).toEqual([
     "Home",
-    // Slice HO.2: a line manager rosters their team at their offices.
-    "Roster",
-    "Live attendance",
-    "Timesheets",
+    // Slice HO.2: a line manager rosters their team at their offices (Roster, Live attendance,
+    // Timesheets).
+    "Rota and attendance",
+    // People, My team, Leave.
+    "People",
+    // Slice 7.2: a store's keeper may be a line manager; keepers see only the stores they keep.
+    // The only page of Money overview they open, so the menu names it.
+    "Stores",
+  ]);
+  if (mobile) await page.keyboard.press("Escape");
+  await page.goto("/app/people");
+  // The tabs stream in behind their own Suspense boundary: assert with auto-waiting.
+  await expect(page.getByRole("navigation", { name: "People" }).getByRole("link")).toHaveText([
     "People",
     "My team",
     "Leave",
-    // Slice 7.2: a store's keeper may be a line manager; keepers see only the stores they keep.
-    "Stores",
   ]);
 
   await page.goto("/app/payroll");
