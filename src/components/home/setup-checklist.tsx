@@ -19,7 +19,7 @@ export function SetupChecklist({
   /** The "Hide this checklist" control (a client component that calls the server action). */
   dismiss: React.ReactNode;
 }) {
-  const { items, done, total, next } = checklist;
+  const { items, done, total, next, guide } = checklist;
   return (
     <section
       aria-labelledby="setup-checklist-title"
@@ -104,6 +104,19 @@ export function SetupChecklist({
           );
         })}
       </ol>
+
+      {guide ? (
+        <div
+          data-testid="setup-guide"
+          className="flex flex-col gap-1 rounded-lg border border-line px-3 py-3"
+        >
+          <p className="m-0 font-semibold">An example setup for your company</p>
+          <p className="m-0 text-sm text-fg-muted">{guide.summary}</p>
+          <Link href={guide.href} className="w-fit text-sm">
+            {guide.title}
+          </Link>
+        </div>
+      ) : null}
 
       {dismiss}
     </section>
