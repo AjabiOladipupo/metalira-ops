@@ -213,7 +213,7 @@ export async function EmployeesStep({ batchId }: { batchId?: string }) {
       current="employees"
       company={company}
       title="Bring in your employees"
-      description="One row per employee, with who they report to and which client and project they work on."
+      description="One row per employee, with who they report to and where they work."
     >
       <ImportWorkspace path="/app/setup/employees" batchId={batchId} />
       <StepForm
@@ -271,7 +271,9 @@ export async function ReadyStep() {
             {company.companyCode}
           </strong>
           .
-          {company.invoiceEmail ? ` Replies to your invoices go to ${company.invoiceEmail}.` : null}
+          {company.sections.billing && company.invoiceEmail
+            ? ` Replies to your invoices go to ${company.invoiceEmail}.`
+            : null}
         </p>
         {pinHeadOffice ? (
           <div
@@ -300,11 +302,11 @@ export async function ReadyStep() {
             <Button asChild variant="outline" className="h-11 rounded-lg px-4">
               <Link href="/app/people">Add your people</Link>
             </Button>
-          ) : (
+          ) : company.sections.billing ? (
             <Button asChild variant="outline" className="h-11 rounded-lg px-4">
               <Link href="/app/clients">Add your clients</Link>
             </Button>
-          )}
+          ) : null}
           <Button asChild variant="outline" className="h-11 rounded-lg px-4">
             <Link href="/app/settings/company">Company settings</Link>
           </Button>

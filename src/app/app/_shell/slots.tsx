@@ -176,7 +176,9 @@ async function LiraSlotInner() {
     hasAnyPack(access, PEOPLE_IMPORTERS) &&
     canSeeArea(access, "people") &&
     (company?.modules.people ?? false);
-  return status ? <LiraPanel status={status} canImport={canImport} /> : null;
+  return status ? (
+    <LiraPanel status={status} canImport={canImport} billing={company?.sections.billing ?? true} />
+  ) : null;
 }
 
 /**

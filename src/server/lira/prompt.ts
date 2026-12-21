@@ -2,7 +2,7 @@ import "server-only";
 
 import type { AppMode } from "@/lib/app-mode";
 import { MODULES, type Modules } from "@/lib/modules";
-import { APP_AREAS, AREA_LABELS, type Access } from "@/lib/access";
+import { APP_AREAS, AREA_LABELS, companyOffBy, type Access } from "@/lib/access";
 import { ROLE_LABELS, type ManagerRole } from "@/lib/roles";
 
 /**
@@ -35,7 +35,18 @@ export function liraInstructions({
   /** Simple or Full (slice 11.8): Simple adds one line about the screens its menu leaves out. */
   appMode?: AppMode;
 }): string {
-  const off = modules ? MODULES.filter((m) => !modules[m.id]).map((m) => m.name) : [];
+  const off: string[] = modules ? MODULES.filter((m) => !modules[m.id]).map((m) => m.name) : [];
+  // Slice 12.0: the parts the company switched off itself; a part Metalira support locked is said
+  // apart, since nobody at the company can turn it on.
+  const locked: string[] = [];
+  for (const [area, name] of [
+    ["invoices", "Clients and billing"],
+    ["projects", "Projects"],
+  ] as const) {
+    const by = access ? companyOffBy(access, area) : null;
+    if (by === "company") off.push(name);
+    if (by === "support") locked.push(name);
+  }
   // CR.5: a custom role reads as the built-in roles it works as, and the parts it hides.
   const custom = access?.customRole ? access : null;
   const roleText = custom
@@ -43,7 +54,9 @@ export function liraInstructions({
     : ROLE_LABELS[role];
   const hidden =
     custom && custom.areas
-      ? APP_AREAS.filter((a) => !custom.areas!.has(a)).map((a) => AREA_LABELS[a])
+      ? APP_AREAS.filter((a) => !custom.areas!.has(a) && !companyOffBy(custom, a)).map(
+          (a) => AREA_LABELS[a],
+        )
       : [];
   return [
     `You are Lira, the ops assistant inside Metalira Ops, a workforce and business app for Nigerian service companies. You are helping a manager at ${oneLine(companyName)} whose role is ${roleText}. Today is ${today} (Lagos time).`,
@@ -70,6 +83,11 @@ export function liraInstructions({
     ...(off.length > 0
       ? [
           `- Switched off for this company: ${off.join(", ")}. If asked about ${off.length === 1 ? "it" : "them"}, say that part of the app is switched off and that an owner or admin can turn it on in Settings > Company > Modules.`,
+        ]
+      : []),
+    ...(locked.length > 0
+      ? [
+          `- Switched off for this company by Metalira support: ${locked.join(", ")}. If asked, say so and that Metalira support can turn it back on.`,
         ]
       : []),
     ...(appMode === "simple"
