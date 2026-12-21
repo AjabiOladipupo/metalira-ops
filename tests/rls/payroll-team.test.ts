@@ -80,8 +80,7 @@ const RULE_CODES = new Set([
   "MLAR1",
   "MLAR2",
   "MLCR6",
-  "MLPRA",
-  "MLPRB",
+  "MLPRE",
   "MLBF8",
   "MLBFA",
 ]);
