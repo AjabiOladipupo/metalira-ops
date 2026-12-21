@@ -306,9 +306,9 @@ describe("bulk_end_employment_preview", () => {
         `insert into public.leave_requests
            (organisation_id, worker_id, leave_type_id, leave_year, start_date, end_date, days, status)
          values
-           ($1, $2, $3, 2026, $4::date, $4::date, 1, 'approved'),
-           ($1, $2, $3, 2026, $5::date, $5::date, 1, 'pending_hr'),
-           ($1, $2, $3, 2026, $5::date, $5::date, 1, 'declined')`,
+           ($1, $2, $3, extract(year from $4::date)::int, $4::date, $4::date, 1, 'approved'),
+           ($1, $2, $3, extract(year from $5::date)::int, $5::date, $5::date, 1, 'pending_hr'),
+           ($1, $2, $3, extract(year from $5::date)::int, $5::date, $5::date, 1, 'declined')`,
         [owner.orgId, id, leaveTypeId, IN_5, IN_10],
       );
       await db.query("commit");
