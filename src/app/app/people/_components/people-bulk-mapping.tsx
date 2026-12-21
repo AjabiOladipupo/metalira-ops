@@ -33,6 +33,7 @@ export function BulkMappingSheet({
   selection,
   sites,
   projects,
+  showProjects = true,
   onDone,
 }: {
   open: boolean;
@@ -40,6 +41,8 @@ export function BulkMappingSheet({
   selection: SelectionInput;
   sites: readonly BulkMappingTarget[];
   projects: readonly BulkMappingTarget[];
+  /** Slice 12.0: false while Clients and billing, or Projects, is off: sites only. */
+  showProjects?: boolean;
   onDone: (message: string) => void;
 }) {
   const router = useRouter();
@@ -72,13 +75,13 @@ export function BulkMappingSheet({
         if (!o) reset();
         onOpenChange(o);
       }}
-      title="Map to site and project"
-      description={`One site and its projects for everyone selected, up to ${BULK_MAP_LIMIT} at a time. Department and line manager stay as they are.`}
+      title={showProjects ? "Map to site and project" : "Map to a site"}
+      description={`One site${showProjects ? " and its projects" : ""} for everyone selected, up to ${BULK_MAP_LIMIT} at a time. Department and line manager stay as they are.`}
     >
       {preview === null ? (
         <form
           noValidate
-          aria-label="Choose a site and projects"
+          aria-label={showProjects ? "Choose a site and projects" : "Choose a site"}
           className="flex flex-col gap-4"
           onSubmit={(event) => {
             event.preventDefault();
@@ -115,48 +118,54 @@ export function BulkMappingSheet({
             }}
             hint={
               sites.length === 0
-                ? "No sites yet. Sites come in with your employee import, or with your clients."
+                ? showProjects
+                  ? "No sites yet. Sites come in with your employee import, or with your clients."
+                  : "No sites yet. Add your branch in Settings, Offices."
                 : undefined
             }
           />
 
-          <fieldset className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0">
-            <legend className="mb-1.5 text-[13px] font-medium">Projects (optional)</legend>
-            {!siteId ? (
-              <p className="m-0 text-xs text-fg-muted">Choose a site to see its projects.</p>
-            ) : atOffice ? (
-              <p className="m-0 text-xs text-fg-muted" data-testid="bulk-map-office-note">
-                An office has no projects. People here are overhead, not a client&apos;s labour
-                cost.
-              </p>
-            ) : siteProjects.length === 0 ? (
-              <p className="m-0 text-xs text-fg-muted">This site&apos;s client has no projects.</p>
-            ) : (
-              <div className="flex max-h-56 flex-col overflow-y-auto">
-                {siteProjects.map((project) => (
-                  <label
-                    key={project.value}
-                    className="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm lg:min-h-9"
-                  >
-                    <input
-                      type="checkbox"
-                      value={project.value}
-                      checked={projectIds.includes(project.value)}
-                      onChange={() =>
-                        setProjectIds((ids) =>
-                          ids.includes(project.value)
-                            ? ids.filter((id) => id !== project.value)
-                            : [...ids, project.value],
-                        )
-                      }
-                      className="size-[18px] shrink-0 accent-foreground"
-                    />
-                    <span className="min-w-0 break-words">{project.label}</span>
-                  </label>
-                ))}
-              </div>
-            )}
-          </fieldset>
+          {showProjects ? (
+            <fieldset className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0">
+              <legend className="mb-1.5 text-[13px] font-medium">Projects (optional)</legend>
+              {!siteId ? (
+                <p className="m-0 text-xs text-fg-muted">Choose a site to see its projects.</p>
+              ) : atOffice ? (
+                <p className="m-0 text-xs text-fg-muted" data-testid="bulk-map-office-note">
+                  An office has no projects. People here are overhead, not a client&apos;s labour
+                  cost.
+                </p>
+              ) : siteProjects.length === 0 ? (
+                <p className="m-0 text-xs text-fg-muted">
+                  This site&apos;s client has no projects.
+                </p>
+              ) : (
+                <div className="flex max-h-56 flex-col overflow-y-auto">
+                  {siteProjects.map((project) => (
+                    <label
+                      key={project.value}
+                      className="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm lg:min-h-9"
+                    >
+                      <input
+                        type="checkbox"
+                        value={project.value}
+                        checked={projectIds.includes(project.value)}
+                        onChange={() =>
+                          setProjectIds((ids) =>
+                            ids.includes(project.value)
+                              ? ids.filter((id) => id !== project.value)
+                              : [...ids, project.value],
+                          )
+                        }
+                        className="size-[18px] shrink-0 accent-foreground"
+                      />
+                      <span className="min-w-0 break-words">{project.label}</span>
+                    </label>
+                  ))}
+                </div>
+              )}
+            </fieldset>
+          ) : null}
 
           <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
             <legend className="mb-1.5 text-[13px] font-medium">Their other assignments</legend>

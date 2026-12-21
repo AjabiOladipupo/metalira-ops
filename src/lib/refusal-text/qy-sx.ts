@@ -622,4 +622,9 @@ export const QY_SX: RefusalEntries = {
     "",
     "Try again once the renewal has run.",
   ],
+  MLSW1: [
+    "Clients and billing can't be switched off while contracts are active or invoices are unpaid.",
+    "",
+    "End the contracts, then collect or credit the invoices first.",
+  ],
 };

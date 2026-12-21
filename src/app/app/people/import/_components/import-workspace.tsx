@@ -60,6 +60,9 @@ export async function ImportWorkspace({
             32 columns: identity, job, department, line manager ID, client, project, site, shift,
             pay, bank, tax, pension and next of kin. The first 15 are enough to start; pay and bank
             columns are needed before the first payroll.{" "}
+            {company && !company.sections.billing
+              ? "Leave client, project and site empty: put people at their branch from the People list. "
+              : ""}
             {bankSavedDirectly
               ? "While you finish setup, bank details in your import are saved straight away. After setup, each one waits for a second person to approve it."
               : "Bank details wait for a second person to approve them in Bank-detail approvals."}

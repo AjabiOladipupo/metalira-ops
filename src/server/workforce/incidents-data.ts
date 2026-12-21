@@ -11,6 +11,7 @@ import {
   type IncidentSource,
   type IncidentStatus,
 } from "@/lib/incidents";
+import { clientSitesOffered } from "@/server/sites/billing-scope";
 import type { Database } from "@/types/db";
 
 import { incidentTimeZone } from "./incidents";
@@ -284,13 +285,13 @@ export async function loadIncidentSites(
   supabase: Client,
   organisationId: string,
 ): Promise<IncidentSiteOption[]> {
-  const { data, error } = await supabase
+  let query = supabase
     .from("sites")
     .select("id, name, kind, status, client_id, is_placeholder, clients ( name )")
     .eq("organisation_id", organisationId)
-    .eq("is_placeholder", false)
-    .order("name")
-    .limit(500);
+    .eq("is_placeholder", false);
+  if (!(await clientSitesOffered(supabase, organisationId))) query = query.eq("kind", "office");
+  const { data, error } = await query.order("name").limit(500);
   if (error) throw new Error(`Could not read sites (${error.code})`);
   return (data ?? []).map((s) => ({
     id: s.id,

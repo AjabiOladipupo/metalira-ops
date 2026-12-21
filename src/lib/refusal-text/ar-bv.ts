@@ -5,7 +5,7 @@ export const AR_BV: RefusalEntries = {
   MLAR1: [
     "This part of the app is hidden for your role or switched off for your company.",
     "",
-    "An owner can show a hidden part in Settings, Team. If Metalira turned it off, contact Metalira support.",
+    "An owner can show a hidden part in Settings, Team, or an owner or an admin can switch a part on in Settings, Company. If Metalira turned it off, contact Metalira support.",
   ],
   MLAR2: [
     "Either a supplementary bank file is kept exactly as it was made and is only made for a released run, or no one else can approve this run because the Finance members who could approve it have Payroll hidden.",

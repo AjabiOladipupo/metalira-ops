@@ -151,7 +151,8 @@ export const PERMISSION_REFUSALS: ReadonlySet<string> = new Set([
  * place) and keeps every other code that differs between places on a reviewed baseline.
  */
 export const OVERLOADED_REFUSALS: Readonly<Record<string, string>> = {
-  MLAR1: "a hidden area (role) and a module Metalira support switched off",
+  MLAR1:
+    "a hidden area (role), a part the company switched off, and a module Metalira support switched off",
   MLAR2: "supplementary bank files, and a run no one else can approve while Payroll is hidden",
   MLCL1: "closing the company's account, and a client's tax settings",
   MLIN5: "billing settings and the accountant's confirmation kept once, and incident daily limits",

@@ -676,7 +676,27 @@ create trigger project_milestones_section_new before insert on public.project_mi
 create trigger project_phase_review_decisions_section_new before insert on public.project_phase_review_decisions
   for each row execute function private.section_new_row_guard('projects');
 
+-- A cost, a stock movement or an incident may still name a branch while a part is off, never a client,
+-- a contract or a project. Reversing an earlier cost is left open: the history must stay correct.
+create trigger cost_entries_section_new_billing before insert on public.cost_entries
+  for each row when (new.reverses_id is null
+    and (new.client_id is not null or new.contract_id is not null or new.rebillable))
+  execute function private.section_new_row_guard('billing');
+create trigger cost_entries_section_new_projects before insert on public.cost_entries
+  for each row when (new.reverses_id is null and new.project_id is not null)
+  execute function private.section_new_row_guard('projects');
+create trigger stock_movements_section_new before insert on public.stock_movements
+  for each row when (new.project_id is not null)
+  execute function private.section_new_row_guard('projects');
+create trigger incidents_section_share before update of client_visible on public.incidents
+  for each row when (new.client_visible and not old.client_visible)
+  execute function private.section_new_row_guard('billing');
+
 alter table public.clients enable always trigger clients_section_new;
+alter table public.cost_entries enable always trigger cost_entries_section_new_billing;
+alter table public.cost_entries enable always trigger cost_entries_section_new_projects;
+alter table public.stock_movements enable always trigger stock_movements_section_new;
+alter table public.incidents enable always trigger incidents_section_share;
 alter table public.contracts enable always trigger contracts_section_new;
 alter table public.contracts enable always trigger contracts_section_start;
 alter table public.invoices enable always trigger invoices_section_new;

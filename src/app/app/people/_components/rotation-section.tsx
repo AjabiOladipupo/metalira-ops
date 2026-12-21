@@ -2,7 +2,7 @@ import {
   SetWorkerRotationForm,
   StopWorkerRotationForm,
 } from "../../settings/rotations/rotation-forms";
-import { canSeeArea, hasAnyPack } from "@/lib/access";
+import { billingOff, canSeeArea, hasAnyPack } from "@/lib/access";
 import { addDays, formatDate } from "@/lib/dates";
 import { cycleSummary } from "@/lib/roster/rotation";
 import { getActiveCompany } from "@/server/identity/company-data";
@@ -104,7 +104,9 @@ export async function RotationSection({
           </p>
         ) : posts.length === 0 ? (
           <p className="m-0 text-sm text-fg-muted">
-            Rotations run at clients&apos; sites. Add an open post at a client&apos;s site first.
+            {billingOff(ctx.access)
+              ? "Rotations don't run at offices yet. Plan their weeks on the Roster and copy them forward."
+              : "Rotations run at clients' sites. Add an open post at a client's site first."}
           </p>
         ) : (
           <SetWorkerRotationForm

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { PeopleFiltersForm } from "@/components/people-filters-form";
-import { hasAnyPack } from "@/lib/access";
+import { billingOff, hasAnyPack } from "@/lib/access";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { isFiltered, parsePeopleFilters, peopleFilterParams } from "@/lib/people-filters";
 import {
@@ -98,6 +98,7 @@ async function TimesheetsPage({
       canCorrect={hasAnyPack(access, TIMESHEET_CORRECTORS)}
       canReopen={hasAnyPack(access, TIMESHEET_REOPENERS)}
       canSeeSelfie={hasAnyPack(access, SELFIE_READERS)}
+      billing={!billingOff(access)}
       canOpenRoster={(await canOpenPages("/app/roster"))["/app/roster"]}
     />
   );

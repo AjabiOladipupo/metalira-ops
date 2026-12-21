@@ -95,6 +95,7 @@ export function LogIncidentForm({
   now,
   timeZoneLabel,
   defaultSiteId,
+  billing = true,
 }: {
   sites: { id: string; label: string }[];
   kinds: { id: string; name: string }[];
@@ -102,6 +103,8 @@ export function LogIncidentForm({
   now: string;
   timeZoneLabel: string;
   defaultSiteId: string | null;
+  /** Slice 12.0: false while Clients and billing is off, so nothing here mentions a client. */
+  billing?: boolean;
 }) {
   const [state, action] = useActionState(logIncidentAction, null);
   const v = state?.values ?? {};
@@ -161,7 +164,7 @@ export function LogIncidentForm({
         max={DESCRIPTION_MAX}
         rows={6}
         defaultValue={v.description}
-        hint="Plain words. No phone, account or ID numbers. Not shared with the client until you share a summary."
+        hint={`Plain words. No phone, account or ID numbers.${billing ? " Not shared with the client until you share a summary." : ""}`}
         error={e.description}
       />
       <FormAlert message={state?.formError} />

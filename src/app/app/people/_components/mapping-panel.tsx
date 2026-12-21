@@ -32,6 +32,11 @@ export interface MappingOptions {
   /** Offices first (slice 6.11); an office takes no projects. */
   sites: SiteOption[];
   projects: Option[];
+  /**
+   * Slice 12.0: false while the company has Clients and billing, or Projects, off. People are then
+   * mapped to a branch only, and nothing here mentions clients or projects.
+   */
+  showProjects?: boolean;
 }
 
 /** Below this width the panel is a bottom sheet; from it, the right-hand column. */
@@ -84,8 +89,8 @@ export function MappingPanel({
       >
         <h2 className="m-0 type-h3">Mapping</h2>
         <p className="m-0 text-sm text-fg-muted">
-          Choose an employee&apos;s mapping status to set their department, line manager, site and
-          projects.
+          Choose an employee&apos;s mapping status to set their department, line manager
+          {options.showProjects === false ? " and site" : ", site and projects"}.
         </p>
       </aside>
     );
@@ -213,7 +218,9 @@ function MappingForm({
         onChange={(e) => edit(setSiteId)(e.currentTarget.value)}
         hint={
           options.sites.length === 0
-            ? "No sites yet. Sites come in with your employee import, or with your clients."
+            ? options.showProjects === false
+              ? "No sites yet. Add your branch in Settings, Offices."
+              : "No sites yet. Sites come in with your employee import, or with your clients."
             : worker.siteIds.length > 1
               ? `On ${worker.siteIds.length} sites now. Saving keeps only the one chosen here.`
               : undefined
@@ -221,39 +228,41 @@ function MappingForm({
         error={errors?.siteId}
       />
 
-      <fieldset className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0">
-        <legend className="mb-1.5 text-[13px] font-medium">Projects</legend>
-        {atOffice ? (
-          <p className="m-0 text-xs text-fg-muted" data-testid="mapping-office-note">
-            An office has no projects. People here are overhead, not a client&apos;s labour cost.
-            {worker.projectIds.length > 0 ? " Saving takes them off their projects." : ""}
-          </p>
-        ) : options.projects.length === 0 ? (
-          <p className="m-0 text-xs text-fg-muted">No projects yet.</p>
-        ) : (
-          <div className="flex max-h-64 flex-col overflow-y-auto">
-            {options.projects.map((project) => (
-              <label
-                key={project.value}
-                className="flex min-h-9 cursor-pointer items-center gap-2.5 text-sm"
-              >
-                <input
-                  type="checkbox"
-                  name="projectIds"
-                  value={project.value}
-                  checked={projectIds.includes(project.value)}
-                  onChange={() => toggleProject(project.value)}
-                  className="size-[18px] shrink-0 accent-foreground"
-                />
-                <span className="min-w-0 break-words">{project.label}</span>
-              </label>
-            ))}
-          </div>
-        )}
-        {errors?.projectIds ? (
-          <p className="m-0 text-xs font-medium text-foreground">{errors.projectIds}</p>
-        ) : null}
-      </fieldset>
+      {options.showProjects === false ? null : (
+        <fieldset className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0">
+          <legend className="mb-1.5 text-[13px] font-medium">Projects</legend>
+          {atOffice ? (
+            <p className="m-0 text-xs text-fg-muted" data-testid="mapping-office-note">
+              An office has no projects. People here are overhead, not a client&apos;s labour cost.
+              {worker.projectIds.length > 0 ? " Saving takes them off their projects." : ""}
+            </p>
+          ) : options.projects.length === 0 ? (
+            <p className="m-0 text-xs text-fg-muted">No projects yet.</p>
+          ) : (
+            <div className="flex max-h-64 flex-col overflow-y-auto">
+              {options.projects.map((project) => (
+                <label
+                  key={project.value}
+                  className="flex min-h-9 cursor-pointer items-center gap-2.5 text-sm"
+                >
+                  <input
+                    type="checkbox"
+                    name="projectIds"
+                    value={project.value}
+                    checked={projectIds.includes(project.value)}
+                    onChange={() => toggleProject(project.value)}
+                    className="size-[18px] shrink-0 accent-foreground"
+                  />
+                  <span className="min-w-0 break-words">{project.label}</span>
+                </label>
+              ))}
+            </div>
+          )}
+          {errors?.projectIds ? (
+            <p className="m-0 text-xs font-medium text-foreground">{errors.projectIds}</p>
+          ) : null}
+        </fieldset>
+      )}
 
       <p className="m-0 text-[13px] text-fg-muted">
         Changes apply from the next shift. The line manager is told by email, and the employee sees

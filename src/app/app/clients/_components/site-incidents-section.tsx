@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import { StatusDot } from "@/components/status";
-import { canSeeArea, hasAnyPack, type Access } from "@/lib/access";
+import { billingOff, canSeeArea, hasAnyPack, type Access } from "@/lib/access";
 import { SEVERITY_LABELS, formatIncidentWhen } from "@/lib/incidents";
 import { getActiveCompany } from "@/server/identity/company-data";
 import type { SiteDetail } from "@/server/sites/sites-data";
@@ -37,7 +37,7 @@ export async function SiteIncidentsSection({
     <Section
       id="site-incidents"
       title="Incidents"
-      description="Reported by guards in the worker app or logged by managers. Shared with the client only as a summary you write."
+      description={`Reported in the worker app or logged by managers.${billingOff(ctx.access) ? "" : " Shared with the client only as a summary you write."}`}
     >
       {rows.length === 0 ? (
         <p className="m-0 text-sm text-fg-muted">No incidents here yet.</p>

@@ -7,7 +7,7 @@ import { KpiTile } from "@/components/kpi-tile";
 import { PageHeader } from "@/components/page-header";
 import { Status } from "@/components/status";
 import { Button } from "@/components/ui/button";
-import { hasAnyPack } from "@/lib/access";
+import { billingOff, hasAnyPack } from "@/lib/access";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { formatDate, lagosToday } from "@/lib/dates";
 import {
@@ -104,6 +104,8 @@ async function Stores({
   const siteName = new Map((sites.data ?? []).map((s) => [s.id, s.name]));
   const siteOptions: Option[] = (sites.data ?? [])
     .filter((s) => !s.is_placeholder && s.status !== "archived")
+    // Slice 12.0: only branches while Clients and billing is off.
+    .filter((s) => s.kind === "office" || !billingOff(access))
     .map((s) => ({ value: s.id, label: s.kind === "office" ? `${s.name} (office)` : s.name }));
   const keeperOptions: Option[] = (team?.data ?? [])
     .filter((m) =>
