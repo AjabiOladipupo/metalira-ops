@@ -81,6 +81,11 @@ Keep it up to date: when the owner decides something durable, add it here in the
   onboarding (slot table in `docs/DESIGN_SYSTEM.md`). Landing at `/` and role pages under `/for/*`.
   Never show prices or payment-provider names on marketing pages.
 - **Landing page LP.1 (owner, 16 Dec 2026):** shaded 3D figures, white/grey glow and glass, soft shadows, all marketing pages only; Lira presented as live.
+- **Any organisation on the landing page, LP.3 (owner, 21 Dec 2026):** the landing page now says the platform is for any
+  organisation (charities, shops, factories, offices, professional firms, as well as security, cleaning and facility
+  management), as a workforce and business operations platform that includes HR; people and pay first, clients and
+  invoices for those that bill. Never name schools, clinics or hospitals. Marketing copy claims only what is live on
+  `main`; add Phase 12 features to it as they merge. Built on `slice/lp-3-any-organisation`; the owner looks before it merges.
 - **GS.1 Sign in with Google (owner, 16 Dec 2026)**, built in GS.1 (docs/GOOGLE_SIGN_IN.md):
   1. Who: managers and owners only. Owners, super admins, admins, HR, Finance, ops managers, line managers,
      custom roles and new company sign-up get "Continue with Google". Workers and supervisors in the worker
