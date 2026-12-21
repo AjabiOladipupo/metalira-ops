@@ -98,8 +98,19 @@ async function Projects({
       {projects.length === 0 ? (
         <EmptyState
           message={
-            canRun ? "No projects yet. Start one with a name and a client." : "No projects yet."
+            canRun
+              ? "No projects yet. Start one with a name and a client."
+              : "No projects yet. Ask an owner or an operations manager to start one."
           }
+          action={
+            canRun ? (
+              <Button asChild className="h-11 rounded-lg px-5">
+                <Link href="/app/projects/new">Start a project</Link>
+              </Button>
+            ) : undefined
+          }
+          noAction="Roles that may not run projects are told who can."
+          help="project-tasks"
         />
       ) : (
         <>

@@ -76,6 +76,8 @@ async function AgeingPage() {
         <EmptyState
           illustration={<Illustration name="all-collected" size="empty" decorative />}
           message="Nothing is outstanding."
+          noAction="Nothing is owed, so there is nothing to do here."
+          help="money-in"
         />
       ) : (
         <ul className="m-0 flex list-none flex-col gap-3 p-0" data-testid="ageing-clients">

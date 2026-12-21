@@ -250,6 +250,8 @@ function RatesTab({
       <EmptyState
         message="No rate card yet. Add what the client pays per shift, hour, visit, month or job."
         action={actions}
+        noAction="Roles that may not edit contracts see the sentence only."
+        help="clients-and-contracts"
       />
     );
   }
@@ -499,6 +501,8 @@ function PostsTab({
       <EmptyState
         message="No posts. Activation creates one post per headcount row."
         action={addPost}
+        noAction="Roles that may not add posts, or a contract that is not live, see the sentence only."
+        help="clients-and-contracts"
       />
     );
   }
@@ -613,7 +617,11 @@ function DocumentsTab({
   return (
     <div className="flex flex-col gap-6">
       {active.length === 0 ? (
-        <EmptyState message="No documents yet. Upload the signed contract, the SLA and anything else agreed with the client." />
+        <EmptyState
+          message="No documents yet. Upload the signed contract, the SLA and anything else agreed with the client."
+          noAction="The upload form is on this tab, below."
+          help="clients-and-contracts"
+        />
       ) : (
         <div className="flex flex-col gap-3">
           <p className="m-0 text-sm text-fg-muted" data-testid="documents-count">
@@ -742,6 +750,8 @@ function JobsTab({
       <EmptyState
         message="No jobs recorded yet. A recorded job is billable at once, at the job rate in force on the day it was done."
         action={record}
+        noAction="Only services companies with a live contract may record jobs."
+        help="clients-and-contracts"
       />
     );
   }

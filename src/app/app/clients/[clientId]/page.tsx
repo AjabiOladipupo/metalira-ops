@@ -240,7 +240,18 @@ async function Sites({
       </Button>
     ) : null;
   if (sites.length === 0) {
-    return <EmptyState message="No sites yet. Add the places your people work." action={addSite} />;
+    return (
+      <EmptyState
+        message={
+          addSite
+            ? "No sites yet. Add the places your people work."
+            : "No sites yet. Ask an owner or an operations manager to add the places your people work."
+        }
+        action={addSite}
+        noAction="Roles that may not add sites are told who can."
+        help="add-a-site"
+      />
+    );
   }
   const summary = summariseSites(sites);
   return (
@@ -368,8 +379,14 @@ function Contracts({
   if (contracts.length === 0) {
     return (
       <EmptyState
-        message="No contracts yet. Add what you do for this client and on what terms."
+        message={
+          add
+            ? "No contracts yet. Add what you do for this client and on what terms."
+            : "No contracts yet. Ask an owner or an operations manager to add what you do for this client."
+        }
         action={add}
+        noAction="Roles that may not add contracts are told who can."
+        help="clients-and-contracts"
       />
     );
   }

@@ -178,6 +178,14 @@ async function Stores({
               ? "No stores yet. Add one at a site or office below."
               : "No stores you keep yet. An owner or operations manager names a store's keeper."
           }
+          action={
+            isManager ? (
+              <Button asChild className="h-11 rounded-lg px-5">
+                <Link href="#store-setup">Add a store</Link>
+              </Button>
+            ) : undefined
+          }
+          noAction="A person who is not a store manager is told who names a keeper."
         />
       ) : (
         <>
@@ -258,7 +266,14 @@ async function Stores({
               On hand
             </h2>
             {rows.length === 0 ? (
-              <EmptyState message="Nothing in stock yet. Record a purchase below." />
+              <EmptyState
+                message="Nothing in stock yet. Record a purchase below."
+                action={
+                  <Button asChild className="h-11 rounded-lg px-5">
+                    <Link href="#record-movement">Record a purchase</Link>
+                  </Button>
+                }
+              />
             ) : (
               <div className="overflow-x-auto">
                 <table

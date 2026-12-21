@@ -81,7 +81,10 @@ export function TimelineView({
   const timeline = buildTimeline(rows, today);
   if (!timeline) {
     return (
-      <EmptyState message="Nothing is dated yet. Give stages or tasks a start date or a due date to see them here." />
+      <EmptyState
+        message="Nothing is dated yet. Give stages or tasks a start date or a due date to see them here."
+        noAction="A section of a project page: its add form follows, or the sentence says who adds."
+      />
     );
   }
   return (
@@ -174,6 +177,7 @@ export function StagesList({
               ? "No stages yet. Add one below, or start from a template."
               : "No stages yet."
           }
+          noAction="A section of a project page: its add form follows, or the sentence says who adds."
         />
       ) : (
         <ul className="m-0 flex list-none flex-col gap-2 p-0">

@@ -138,8 +138,14 @@ async function ClientsList({
         />
         <EmptyState
           illustration={<Illustration name="no-clients" decorative />}
-          message={item.empty}
+          message={
+            ctx.canEdit
+              ? item.empty
+              : "No clients yet. Ask an owner or an operations manager to add the first one."
+          }
           action={addAction}
+          noAction="Roles that may not add clients are told who can."
+          help="clients-and-contracts"
         />
       </>
     );

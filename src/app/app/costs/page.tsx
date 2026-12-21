@@ -331,6 +331,20 @@ async function Costs({ searchParams }: { searchParams: PageProps<"/app/costs">["
                 ? "No costs match these filters this month."
                 : `No costs count in ${monthLabel(month)}.`
             }
+            action={
+              filtersOn > 0 ? (
+                <Button asChild variant="outline" className="h-11 rounded-lg px-5">
+                  <Link href={`/app/costs?month=${month.slice(0, 7)}`}>
+                    Show every cost this month
+                  </Link>
+                </Button>
+              ) : canWrite ? (
+                <Button asChild className="h-11 rounded-lg px-5">
+                  <Link href="#log-cost">Log a cost</Link>
+                </Button>
+              ) : undefined
+            }
+            noAction="Roles that may not log costs see the sentence only."
           />
         ) : (
           <ul className="m-0 flex list-none flex-col gap-2 p-0" data-testid="cost-entries">

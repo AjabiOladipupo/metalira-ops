@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
 import { EmptyState } from "@/components/empty-state";
 import { Illustration } from "@/components/illustration";
 import { PageHeader } from "@/components/page-header";
+import { Button } from "@/components/ui/button";
 import { AddPatternForm, AddPresetPatternForm, ArchivePatternForm } from "./rotation-forms";
 import { hasAnyPack } from "@/lib/access";
 import { cycleSummary, DEFAULT_ROTATION_PRESET, ROTATION_PRESETS } from "@/lib/roster/rotation";
@@ -97,6 +99,16 @@ async function RotationPatterns() {
         <EmptyState
           illustration={<Illustration name="roster-empty" size="empty" decorative />}
           message={`No patterns yet. Start with ${DEFAULT_ROTATION_PRESET.name}: 5 working days and 2 off days in each 7 days.`}
+          action={
+            canEdit ? (
+              <Button asChild className="h-11 rounded-lg px-5">
+                <Link href={presets.length > 0 ? "#presets" : "#own"}>
+                  {presets.length > 0 ? "Start from a preset" : "Add a pattern"}
+                </Link>
+              </Button>
+            ) : undefined
+          }
+          noAction="HR reads patterns only; the sentence tells them where it starts."
         />
       ) : (
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,360px),1fr))] gap-4">

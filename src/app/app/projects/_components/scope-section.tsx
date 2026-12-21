@@ -91,7 +91,10 @@ export function ProjectScopeSection({
       ) : canRun && !cancelled ? (
         <ScopeForm projectId={projectId} />
       ) : (
-        <EmptyState message="The work isn't written down yet." />
+        <EmptyState
+          message="The work isn't written down yet."
+          noAction="Shown only to roles that cannot write the scope."
+        />
       )}
 
       {current && canRun && !cancelled ? (

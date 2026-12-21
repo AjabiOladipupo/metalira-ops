@@ -21,6 +21,7 @@ import { listRuns } from "@/server/payroll/run-data";
 import { canPreparePayroll } from "@/server/payroll/runs";
 import { peoplePageContext } from "@/server/people/page-context";
 
+import { canOpenPages } from "../_shell/can-open";
 import { RouteGate } from "../_shell/slots";
 import { CarriedPanel } from "./_components/carried-panel";
 import { CreateRunForm, OffCycleRunForm, type OffCycleWorkerOption } from "./_components/run-forms";
@@ -107,6 +108,8 @@ async function PayrollRunsPage() {
     }
   }
 
+  const canTimesheets = await canOpenPages("/app/timesheets");
+
   return (
     <>
       <PageHeader
@@ -170,7 +173,22 @@ async function PayrollRunsPage() {
       ) : null}
 
       {runs.length === 0 ? (
-        <EmptyState message="No payroll runs yet. Approve timesheets to prepare the first run." />
+        <EmptyState
+          message="No payroll runs yet. Approve timesheets to prepare the first run."
+          action={
+            canPrepare && periods.length > 0 ? (
+              <Button asChild className="h-11 rounded-lg px-5">
+                <Link href="#prepare">Prepare the first run</Link>
+              </Button>
+            ) : canTimesheets["/app/timesheets"] ? (
+              <Button asChild className="h-11 rounded-lg px-5">
+                <Link href="/app/timesheets">Approve timesheets</Link>
+              </Button>
+            ) : undefined
+          }
+          noAction="Roles that can neither prepare a run nor open Timesheets see the sentence only."
+          help="first-payroll-run"
+        />
       ) : (
         // Slice U.2: tick runs to export them (totals in naira; owner, hr and finance only).
         <RowSelection

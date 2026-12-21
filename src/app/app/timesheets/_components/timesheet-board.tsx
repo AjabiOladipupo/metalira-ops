@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useActionState, useMemo, useRef, useState, useTransition } from "react";
 
@@ -138,7 +139,10 @@ export function TimesheetBoard({
   filtered = false,
   filterQuery = "",
   filtersForm = null,
+  canOpenRoster = false,
 }: {
+  /** Slice 11.3: the person may open the roster, so the empty screen can point there. */
+  canOpenRoster?: boolean;
   review: TimesheetReview;
   periods: string[];
   canCorrect: boolean;
@@ -220,14 +224,36 @@ export function TimesheetBoard({
       {filtersForm}
 
       {days.length === 0 && filtered ? (
-        <EmptyState message="No days in this period match these filters." />
+        <EmptyState
+          message="No days in this period match these filters."
+          action={
+            <Button asChild variant="outline" className="h-11 rounded-lg px-5">
+              <Link href={`/app/timesheets?period=${review.period.start}`}>
+                Show every day in this period
+              </Link>
+            </Button>
+          }
+          help="approve-timesheets"
+        />
       ) : days.length === 0 ? (
-        <EmptyState message="No one has worked a shift in this period yet. Days appear here once shifts start." />
+        <EmptyState
+          message="No one has worked a shift in this period yet. Days appear here once shifts start."
+          action={
+            canOpenRoster ? (
+              <Button asChild className="h-11 rounded-lg px-5">
+                <Link href="/app/roster">Open the roster</Link>
+              </Button>
+            ) : undefined
+          }
+          noAction="Roles that can't open the roster see the sentence only."
+          help="approve-timesheets"
+        />
       ) : (canCorrect ? toDecide : openForAll) === 0 &&
         days.every((d) => d.status !== "pending") ? (
         <EmptyState
           illustration={<Illustration name="all-covered" size="empty" decorative />}
           message={`Every day in this period is decided: ${days.filter((d) => d.status === "approved").length} approved.`}
+          noAction="Nothing is waiting, so there is nothing to do."
         />
       ) : null}
 
