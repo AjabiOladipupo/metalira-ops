@@ -84,7 +84,7 @@ export interface CardChecklist {
  * The card's counts and next step come from the steps that count: an advisory step is shown (with
  * its note) but a card whose every counting step is done goes, even while an advisory one is open.
  */
-function assemble(items: CardItem[]): CardChecklist | null {
+export function assembleChecklist(items: CardItem[]): CardChecklist | null {
   const counted = items.filter((i) => !i.advisory);
   const next = counted.find((i) => !i.done);
   if (!next) return null;
@@ -141,6 +141,16 @@ export function billChecklistApplies(
  * (Ready to bill is a tab there, slice 11.8); in Full they open Ready to bill.
  */
 export function buildBillChecklist(input: BillInput): CardChecklist | null {
+  const items = billChecklistItems(input);
+  return items ? assembleChecklist(items) : null;
+}
+
+/**
+ * The bill checklist's steps with their ticks, or null when the checklist doesn't apply to this
+ * company. Unlike {@link buildBillChecklist} it keeps a list whose every step is done (slice 11.9:
+ * Lira says "that part is done" rather than nothing).
+ */
+export function billChecklistItems(input: BillInput): CardItem[] | null {
   const { facts, canOpen } = input;
   if (!billChecklistApplies(input.answers, facts)) return null;
 
@@ -203,7 +213,7 @@ export function buildBillChecklist(input: BillInput): CardChecklist | null {
     href: "/app/invoices",
     done: facts.invoicePosted,
   });
-  return assemble(items);
+  return items;
 }
 
 // ---------------------------------------------------------------------------
@@ -270,6 +280,12 @@ export function payrollChecklistApplies(
  * then the first run. Ticks come from counts and rows read as the person.
  */
 export function buildPayrollChecklist(input: PayrollInput): CardChecklist | null {
+  const items = payrollChecklistItems(input);
+  return items ? assembleChecklist(items) : null;
+}
+
+/** The payroll checklist's steps with their ticks, or null when it doesn't apply (slice 11.9). */
+export function payrollChecklistItems(input: PayrollInput): CardItem[] | null {
   const { facts, canOpen } = input;
   if (!payrollChecklistApplies(input.answers, input.modules, facts)) return null;
 
@@ -359,5 +375,5 @@ export function buildPayrollChecklist(input: PayrollInput): CardChecklist | null
     href: "/app/payroll",
     done: facts.runPrepared,
   });
-  return assemble(items);
+  return items;
 }

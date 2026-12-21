@@ -2344,6 +2344,10 @@ The owner answered the open questions above on 3 Dec 2026. Where an answer diffe
 16. **Order:** the four product features (certificates, incidents, probation, rotations) are built before the cards (L2.13–L2.15). The waves below are updated.
 17. **No clock-in (L2.7, 3 Dec 2026):** "a day with no clock-in count as a no-show and stay for the line manager to check and adjust, or the line manager can also prompt lira to adjust it." The fill-and-approve card never fills it; the adjust-day card adjusts one named day on request (see "What L2.7 built").
 
+## The guide reads (slice 11.9, Phase 11)
+
+Two manager reads, no cards: `setup.progress` (where the company stands on the setup, billing and payroll checklists Home shows, built by the same loaders as Home's cards under the person's own RLS, with only the steps the person's role may open) and `help.search` (up to five help pages for a plain question, titles and summaries only, by a deterministic scorer in `src/lib/help/search.ts`). Both are area-free, told who is asking and linked to Home and Help; the prompt asks Lira to offer the first step not done with its button and to point to a help page rather than explain at length. Supervisor and worker Lira are not offered them. What was built, the Claude defaults and the checks are in `docs/PHASE_11.md` "What 11.9 built"; the recorded rows are `fixtures/lira/guide.md`.
+
 ## Safety rules
 
 - **Runs as the signed-in user.** Every tool call uses the user's own Supabase client, so RLS, column grants and the role checks in `mutate()` apply exactly as on the screens. Lira never uses the secret key.

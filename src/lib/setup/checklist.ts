@@ -204,11 +204,11 @@ function isDone(key: ChecklistKey, facts: ChecklistFacts): boolean {
 }
 
 /**
- * The checklist for a person, or null when there is nothing to show: every item is done, or the
- * person can open none of the steps after the first. Items the person's role can't open are left
- * out (so an item nobody they know of could tick never holds the card open).
+ * The items a person sees, in order, with their ticks: the company's items from its answers and
+ * modules, those the person's role can't open left out (so an item nobody they know of could tick
+ * never holds the card open). Shared by the Home card and Lira's `setup.progress` (slice 11.9).
  */
-export function buildChecklist(input: ChecklistInput): Checklist | null {
+export function checklistItems(input: ChecklistInput): ChecklistItem[] {
   const items: ChecklistItem[] = [];
   for (const key of checklistKeys(input.modules, input.answers)) {
     const item = describeItem(key, input.facts);
@@ -220,6 +220,15 @@ export function buildChecklist(input: ChecklistInput): Checklist | null {
       done: isDone(key, input.facts),
     });
   }
+  return items;
+}
+
+/**
+ * The checklist for a person, or null when there is nothing to show: every item is done, or the
+ * person can open none of the steps after the first.
+ */
+export function buildChecklist(input: ChecklistInput): Checklist | null {
+  const items = checklistItems(input);
   const next = items.find((i) => !i.done);
   if (!next) return null;
   const guide = starterGuideFor(input.answers.industry);

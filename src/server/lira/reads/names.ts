@@ -20,6 +20,10 @@ export const COMPOSITE_READS: ReadonlySet<string> = new Set([
   // The overtime leak is told who is asking only to say when the person's role can't read credit
   // notes (owner's decision, 4 Dec 2026: credited without bill again counts as leaked).
   "billing.overtime_leak",
+  // Slice 11.9 (docs/PHASE_11.md "11.9"): the guide's reads know who is asking, so each step and
+  // each help page is the person's own, and they return `links` for the panel's buttons.
+  "setup.progress",
+  "help.search",
 ]);
 
 /**

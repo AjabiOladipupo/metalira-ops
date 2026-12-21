@@ -233,6 +233,8 @@ export async function runLiraRead(
               access,
               modules: ctx.modules,
               businessType: ctx.businessType,
+              // Slice 11.9: the reads that offer screens leave out what Simple hides.
+              ...(ctx.appMode ? { appMode: ctx.appMode } : {}),
             },
           }
         : { supabase: ctx.supabase, organisationId: ctx.organisationId },

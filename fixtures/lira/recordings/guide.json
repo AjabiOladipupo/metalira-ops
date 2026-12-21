@@ -1,0 +1,1248 @@
+{
+  "guide#1": {
+    "source": "seed",
+    "role": "owner",
+    "question": "What should I do next?",
+    "toolResults": {
+      "setup.progress": {
+        "company": {
+          "industry": "Security",
+          "staff": "11 to 50",
+          "sendsInvoices": true,
+          "runsPayroll": true,
+          "partsOn": [
+            "Shifts",
+            "People",
+            "Payroll"
+          ]
+        },
+        "mode": "full",
+        "checklists": [
+          {
+            "checklist": "setup",
+            "title": "Set up your company",
+            "status": "in_progress",
+            "done": 1,
+            "total": 5,
+            "next": {
+              "title": "Add your first site",
+              "detail": "Add the client first, then its site. Your own office works too.",
+              "done": false,
+              "link": {
+                "href": "/app/clients/new",
+                "label": "Add your first site"
+              },
+              "another_way": {
+                "href": "/app/settings/offices/new",
+                "label": "Add an office instead"
+              }
+            },
+            "steps": [
+              {
+                "title": "Company details",
+                "done": true,
+                "link": {
+                  "href": "/app/settings/company",
+                  "label": "Company details"
+                }
+              },
+              {
+                "title": "Add your first site",
+                "detail": "Add the client first, then its site. Your own office works too.",
+                "done": false,
+                "link": {
+                  "href": "/app/clients/new",
+                  "label": "Add your first site"
+                },
+                "another_way": {
+                  "href": "/app/settings/offices/new",
+                  "label": "Add an office instead"
+                }
+              },
+              {
+                "title": "Add your people",
+                "detail": "Import a file first, or add them one by one.",
+                "done": false,
+                "link": {
+                  "href": "/app/people/import",
+                  "label": "Add your people"
+                },
+                "another_way": {
+                  "href": "/app/people/new",
+                  "label": "Add one person"
+                }
+              },
+              {
+                "title": "Publish a roster",
+                "detail": "Give each worker a shift, then publish the week.",
+                "done": false,
+                "link": {
+                  "href": "/app/roster",
+                  "label": "Publish a roster"
+                }
+              },
+              {
+                "title": "See your first clock-in",
+                "detail": "A worker clocks in on the worker app. It shows on Live attendance.",
+                "done": false,
+                "link": {
+                  "href": "/app/attendance",
+                  "label": "See your first clock-in"
+                }
+              }
+            ]
+          },
+          {
+            "checklist": "bill",
+            "title": "Get ready to bill",
+            "status": "not_started",
+            "done": 0,
+            "total": 0,
+            "next": {
+              "title": "Add your first client",
+              "detail": "The company you send staff to or invoice.",
+              "done": false,
+              "link": {
+                "href": "/app/clients/new",
+                "label": "Add your first client"
+              }
+            },
+            "steps": [],
+            "note": "This starts once the company has a client."
+          },
+          {
+            "checklist": "payroll",
+            "title": "Get ready for payroll",
+            "status": "not_started",
+            "done": 0,
+            "total": 0,
+            "next": null,
+            "steps": [],
+            "note": "These steps appear once the company has people to pay."
+          }
+        ],
+        "next": {
+          "title": "Add your first site",
+          "detail": "Add the client first, then its site. Your own office works too.",
+          "done": false,
+          "link": {
+            "href": "/app/clients/new",
+            "label": "Add your first site"
+          },
+          "another_way": {
+            "href": "/app/settings/offices/new",
+            "label": "Add an office instead"
+          },
+          "checklist": "setup"
+        },
+        "allDone": false,
+        "links": [
+          {
+            "href": "/app/clients/new",
+            "label": "Add your first site"
+          },
+          {
+            "href": "/app/settings/offices/new",
+            "label": "Add an office instead"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "setup.progress",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "Your next step is to add your first site. Add the client first, then its site: your own office works too. Setup is 1 of 5 steps done, and the button opens the form. After that come your people, a published roster and a first clock-in."
+      }
+    ]
+  },
+  "guide#2": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Am I ready to bill?",
+    "toolResults": {
+      "setup.progress": {
+        "company": {
+          "industry": "Security",
+          "staff": "11 to 50",
+          "sendsInvoices": true,
+          "runsPayroll": true,
+          "partsOn": [
+            "Shifts",
+            "People",
+            "Payroll"
+          ]
+        },
+        "mode": "full",
+        "checklists": [
+          {
+            "checklist": "setup",
+            "title": "Set up your company",
+            "status": "complete",
+            "done": 5,
+            "total": 5,
+            "next": null,
+            "steps": [
+              {
+                "title": "Company details",
+                "done": true,
+                "link": {
+                  "href": "/app/settings/company",
+                  "label": "Company details"
+                }
+              },
+              {
+                "title": "Add your first site",
+                "done": true,
+                "link": {
+                  "href": "/app/clients/00000000-0000-4000-8000-0000000000c1/sites/new",
+                  "label": "Add your first site"
+                }
+              },
+              {
+                "title": "Add your people",
+                "done": true,
+                "link": {
+                  "href": "/app/people/import",
+                  "label": "Add your people"
+                }
+              },
+              {
+                "title": "Publish a roster",
+                "done": true,
+                "link": {
+                  "href": "/app/roster",
+                  "label": "Publish a roster"
+                }
+              },
+              {
+                "title": "See your first clock-in",
+                "done": true,
+                "link": {
+                  "href": "/app/attendance",
+                  "label": "See your first clock-in"
+                }
+              }
+            ]
+          },
+          {
+            "checklist": "bill",
+            "title": "Get ready to bill",
+            "status": "in_progress",
+            "done": 2,
+            "total": 5,
+            "next": {
+              "title": "Add the bank account clients pay into",
+              "detail": "Invoices show this account. Clients pay into it by transfer.",
+              "done": false,
+              "link": {
+                "href": "/app/settings/bank-account",
+                "label": "Add the bank account clients pay into"
+              }
+            },
+            "steps": [
+              {
+                "title": "Set your VAT status",
+                "done": true,
+                "link": {
+                  "href": "/app/settings/billing",
+                  "label": "Set your VAT status"
+                }
+              },
+              {
+                "title": "Check your invoice numbers",
+                "note": "Your next invoice is INV-0001.",
+                "done": true,
+                "link": {
+                  "href": "/app/settings/company",
+                  "label": "Check your invoice numbers"
+                }
+              },
+              {
+                "title": "Add the bank account clients pay into",
+                "detail": "Invoices show this account. Clients pay into it by transfer.",
+                "done": false,
+                "link": {
+                  "href": "/app/settings/bank-account",
+                  "label": "Add the bank account clients pay into"
+                }
+              },
+              {
+                "title": "Draft your first invoice",
+                "detail": "Pick work that is ready to bill, check the draft, then post it.",
+                "done": false,
+                "link": {
+                  "href": "/app/unbilled",
+                  "label": "Draft your first invoice"
+                }
+              },
+              {
+                "title": "Post your first invoice",
+                "detail": "Posting gives the invoice its number and locks it. Credit it if something is wrong.",
+                "done": false,
+                "link": {
+                  "href": "/app/invoices",
+                  "label": "Post your first invoice"
+                }
+              }
+            ]
+          },
+          {
+            "checklist": "payroll",
+            "title": "Get ready for payroll",
+            "status": "in_progress",
+            "done": 2,
+            "total": 5,
+            "next": {
+              "title": "Set a pay rate for everyone",
+              "detail": "2 people have no pay rate yet. Each person needs one before a run can pay them.",
+              "note": "Ada Obi, Bola Musa",
+              "done": false,
+              "link": {
+                "href": "/app/people",
+                "label": "Set a pay rate for everyone"
+              }
+            },
+            "steps": [
+              {
+                "title": "Check your pay day",
+                "note": "Pay cycle 20th to 19th, paid on the 25th",
+                "done": true,
+                "link": {
+                  "href": "/app/settings/company",
+                  "label": "Check your pay day"
+                }
+              },
+              {
+                "title": "Set a pay rate for everyone",
+                "detail": "2 people have no pay rate yet. Each person needs one before a run can pay them.",
+                "note": "Ada Obi, Bola Musa",
+                "done": false,
+                "link": {
+                  "href": "/app/people",
+                  "label": "Set a pay rate for everyone"
+                }
+              },
+              {
+                "title": "Add bank details for everyone",
+                "done": true,
+                "link": {
+                  "href": "/app/people",
+                  "label": "Add bank details for everyone"
+                }
+              },
+              {
+                "title": "Add an RSA PIN for everyone",
+                "detail": "1 person has no RSA PIN yet. Needed before payslips can be sent to the bank file; a worker without a PIN may stay open.",
+                "note": "Ada Obi",
+                "done": false,
+                "optional": true,
+                "link": {
+                  "href": "/app/people",
+                  "label": "Add an RSA PIN for everyone"
+                }
+              },
+              {
+                "title": "Add a second person to approve payroll",
+                "detail": "The person who prepares a run can't approve it. Add an owner, a super admin or Finance.",
+                "done": false,
+                "link": {
+                  "href": "/app/settings/team",
+                  "label": "Add a second person to approve payroll"
+                }
+              },
+              {
+                "title": "Prepare your first payroll run",
+                "detail": "Pick the pay period, check the figures, then send it for approval.",
+                "done": false,
+                "link": {
+                  "href": "/app/payroll",
+                  "label": "Prepare your first payroll run"
+                }
+              }
+            ]
+          }
+        ],
+        "next": {
+          "title": "Add the bank account clients pay into",
+          "detail": "Invoices show this account. Clients pay into it by transfer.",
+          "done": false,
+          "link": {
+            "href": "/app/settings/bank-account",
+            "label": "Add the bank account clients pay into"
+          },
+          "checklist": "bill"
+        },
+        "allDone": false,
+        "links": [
+          {
+            "href": "/app/settings/bank-account",
+            "label": "Add the bank account clients pay into"
+          },
+          {
+            "href": "/app/people",
+            "label": "Set a pay rate for everyone"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "setup.progress",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "Not yet: 2 of 5 billing steps are done. Next, add the bank account clients pay into. After that, draft your first invoice and post it."
+      }
+    ]
+  },
+  "guide#3": {
+    "source": "seed",
+    "role": "hr",
+    "question": "What's left before I can run payroll?",
+    "toolResults": {
+      "setup.progress": {
+        "company": null,
+        "mode": "full",
+        "checklists": [
+          {
+            "checklist": "payroll",
+            "title": "Get ready for payroll",
+            "status": "in_progress",
+            "done": 1,
+            "total": 4,
+            "next": {
+              "title": "Set a pay rate for everyone",
+              "detail": "2 people have no pay rate yet. Each person needs one before a run can pay them.",
+              "note": "Ada Obi, Bola Musa",
+              "done": false,
+              "link": {
+                "href": "/app/people",
+                "label": "Set a pay rate for everyone"
+              }
+            },
+            "steps": [
+              {
+                "title": "Set a pay rate for everyone",
+                "detail": "2 people have no pay rate yet. Each person needs one before a run can pay them.",
+                "note": "Ada Obi, Bola Musa",
+                "done": false,
+                "link": {
+                  "href": "/app/people",
+                  "label": "Set a pay rate for everyone"
+                }
+              },
+              {
+                "title": "Add bank details for everyone",
+                "done": true,
+                "link": {
+                  "href": "/app/people",
+                  "label": "Add bank details for everyone"
+                }
+              },
+              {
+                "title": "Add an RSA PIN for everyone",
+                "detail": "1 person has no RSA PIN yet. Needed before payslips can be sent to the bank file; a worker without a PIN may stay open.",
+                "note": "Ada Obi",
+                "done": false,
+                "optional": true,
+                "link": {
+                  "href": "/app/people",
+                  "label": "Add an RSA PIN for everyone"
+                }
+              },
+              {
+                "title": "Ask an owner to add a second approver",
+                "detail": "The person who prepares a run can't approve it. An owner can add an owner, a super admin or Finance.",
+                "done": false,
+                "link": null
+              },
+              {
+                "title": "Prepare your first payroll run",
+                "detail": "Pick the pay period, check the figures, then send it for approval.",
+                "done": false,
+                "link": {
+                  "href": "/app/payroll",
+                  "label": "Prepare your first payroll run"
+                }
+              }
+            ]
+          }
+        ],
+        "next": {
+          "title": "Set a pay rate for everyone",
+          "detail": "2 people have no pay rate yet. Each person needs one before a run can pay them.",
+          "note": "Ada Obi, Bola Musa",
+          "done": false,
+          "link": {
+            "href": "/app/people",
+            "label": "Set a pay rate for everyone"
+          },
+          "checklist": "payroll"
+        },
+        "allDone": false,
+        "links": [
+          {
+            "href": "/app/people",
+            "label": "Set a pay rate for everyone"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "setup.progress",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "1 of 4 payroll steps is done. Next, set a pay rate for everyone: 2 people have none yet, Ada Obi and Bola Musa. Bank details are in. One person has no RSA PIN, which is optional and doesn't stop a run. Then ask an owner to add a second person to approve payroll, and prepare the run."
+      }
+    ]
+  },
+  "guide#4": {
+    "source": "seed",
+    "role": "owner",
+    "question": "What should I do next?",
+    "toolResults": {
+      "setup.progress": {
+        "company": {
+          "industry": "Security",
+          "staff": "11 to 50",
+          "sendsInvoices": true,
+          "runsPayroll": true,
+          "partsOn": [
+            "Shifts",
+            "People",
+            "Payroll"
+          ]
+        },
+        "mode": "full",
+        "checklists": [
+          {
+            "checklist": "setup",
+            "title": "Set up your company",
+            "status": "complete",
+            "done": 5,
+            "total": 5,
+            "next": null,
+            "steps": [
+              {
+                "title": "Company details",
+                "done": true,
+                "link": {
+                  "href": "/app/settings/company",
+                  "label": "Company details"
+                }
+              },
+              {
+                "title": "Add your first site",
+                "done": true,
+                "link": {
+                  "href": "/app/clients/00000000-0000-4000-8000-0000000000c1/sites/new",
+                  "label": "Add your first site"
+                }
+              },
+              {
+                "title": "Add your people",
+                "done": true,
+                "link": {
+                  "href": "/app/people/import",
+                  "label": "Add your people"
+                }
+              },
+              {
+                "title": "Publish a roster",
+                "done": true,
+                "link": {
+                  "href": "/app/roster",
+                  "label": "Publish a roster"
+                }
+              },
+              {
+                "title": "See your first clock-in",
+                "done": true,
+                "link": {
+                  "href": "/app/attendance",
+                  "label": "See your first clock-in"
+                }
+              }
+            ]
+          },
+          {
+            "checklist": "bill",
+            "title": "Get ready to bill",
+            "status": "complete",
+            "done": 0,
+            "total": 0,
+            "next": null,
+            "steps": [],
+            "note": "An invoice has been posted."
+          },
+          {
+            "checklist": "payroll",
+            "title": "Get ready for payroll",
+            "status": "complete",
+            "done": 0,
+            "total": 0,
+            "next": null,
+            "steps": [],
+            "note": "A regular payroll run has been released."
+          }
+        ],
+        "next": null,
+        "allDone": true,
+        "note": "Every checklist that applies is done. Say so, and offer to answer anything else.",
+        "links": []
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "setup.progress",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "Everything on your checklists is done: setup, billing and payroll. Ask me anything else you want to look at."
+      }
+    ]
+  },
+  "guide#5": {
+    "source": "seed",
+    "role": "line_manager",
+    "question": "What should I do next?",
+    "toolResults": {
+      "setup.progress": {
+        "company": null,
+        "mode": "full",
+        "checklists": [],
+        "next": null,
+        "allDone": false,
+        "note": "No checklist applies to this role or company right now. Offer to answer how-to questions from the help pages.",
+        "links": []
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "setup.progress",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "There is no setup checklist for your role. I can answer how-to questions, for example how to approve timesheets or how leave works."
+      }
+    ]
+  },
+  "guide#6": {
+    "source": "seed",
+    "role": "owner",
+    "question": "How do I invite my first worker?",
+    "toolResults": {
+      "help.search": {
+        "found": 5,
+        "pages": [
+          {
+            "title": "Get workers onto the worker app",
+            "summary": "Workers sign in on their phone with your company code, their staff ID and a PIN.",
+            "forYourRole": true
+          },
+          {
+            "title": "Invite managers",
+            "summary": "Give HR, Finance, operations and line managers their own login and role.",
+            "forYourRole": true
+          },
+          {
+            "title": "The worker app with weak network",
+            "summary": "Clock-ins are saved on the phone and sent when the network returns.",
+            "forYourRole": true
+          },
+          {
+            "title": "How clock-in works",
+            "summary": "Workers clock in on their phone at the site. Supervisors can clock in their crew.",
+            "forYourRole": true
+          },
+          {
+            "title": "Payslips",
+            "summary": "Workers see their payslips in the worker app once the run is released.",
+            "forYourRole": true
+          }
+        ],
+        "note": "Point to the page that fits; don't retell it.",
+        "links": [
+          {
+            "href": "/app/help/invite-workers",
+            "label": "Get workers onto the worker app"
+          },
+          {
+            "href": "/app/help/invite-managers",
+            "label": "Invite managers"
+          },
+          {
+            "href": "/app/help/worker-app-offline",
+            "label": "The worker app with weak network"
+          },
+          {
+            "href": "/app/help/clock-in",
+            "label": "How clock-in works"
+          },
+          {
+            "href": "/app/help/payslips",
+            "label": "Payslips"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "help.search",
+            "input": {
+              "question": "invite worker"
+            }
+          }
+        ]
+      },
+      {
+        "text": "Open the page on getting workers onto the worker app. It covers sending invites by email or a printed QR sheet, and how workers set their PIN and sign in with your company code and staff ID."
+      }
+    ]
+  },
+  "guide#7": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Where do I set up payroll?",
+    "toolResults": {
+      "help.search": {
+        "found": 1,
+        "pages": [
+          {
+            "title": "Run payroll for the first time",
+            "summary": "HR prepares the run, a second person approves it, then you upload the bank file to your own bank.",
+            "forYourRole": true
+          }
+        ],
+        "note": "Point to the page that fits; don't retell it.",
+        "links": [
+          {
+            "href": "/app/help/first-payroll-run",
+            "label": "Run payroll for the first time"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "help.search",
+            "input": {
+              "question": "set up payroll"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The page on running payroll for the first time walks through it: HR prepares the run, a second person approves it, then you upload the bank file to your own bank."
+      }
+    ]
+  },
+  "guide#8": {
+    "source": "seed",
+    "role": "owner",
+    "question": "I have no sites yet",
+    "toolResults": {
+      "setup.progress": {
+        "company": {
+          "industry": "Security",
+          "staff": "11 to 50",
+          "sendsInvoices": true,
+          "runsPayroll": true,
+          "partsOn": [
+            "Shifts",
+            "People",
+            "Payroll"
+          ]
+        },
+        "mode": "full",
+        "checklists": [
+          {
+            "checklist": "setup",
+            "title": "Set up your company",
+            "status": "in_progress",
+            "done": 1,
+            "total": 5,
+            "next": {
+              "title": "Add your first site",
+              "detail": "Add the client first, then its site. Your own office works too.",
+              "done": false,
+              "link": {
+                "href": "/app/clients/new",
+                "label": "Add your first site"
+              },
+              "another_way": {
+                "href": "/app/settings/offices/new",
+                "label": "Add an office instead"
+              }
+            },
+            "steps": [
+              {
+                "title": "Company details",
+                "done": true,
+                "link": {
+                  "href": "/app/settings/company",
+                  "label": "Company details"
+                }
+              },
+              {
+                "title": "Add your first site",
+                "detail": "Add the client first, then its site. Your own office works too.",
+                "done": false,
+                "link": {
+                  "href": "/app/clients/new",
+                  "label": "Add your first site"
+                },
+                "another_way": {
+                  "href": "/app/settings/offices/new",
+                  "label": "Add an office instead"
+                }
+              },
+              {
+                "title": "Add your people",
+                "detail": "Import a file first, or add them one by one.",
+                "done": false,
+                "link": {
+                  "href": "/app/people/import",
+                  "label": "Add your people"
+                },
+                "another_way": {
+                  "href": "/app/people/new",
+                  "label": "Add one person"
+                }
+              },
+              {
+                "title": "Publish a roster",
+                "detail": "Give each worker a shift, then publish the week.",
+                "done": false,
+                "link": {
+                  "href": "/app/roster",
+                  "label": "Publish a roster"
+                }
+              },
+              {
+                "title": "See your first clock-in",
+                "detail": "A worker clocks in on the worker app. It shows on Live attendance.",
+                "done": false,
+                "link": {
+                  "href": "/app/attendance",
+                  "label": "See your first clock-in"
+                }
+              }
+            ]
+          },
+          {
+            "checklist": "bill",
+            "title": "Get ready to bill",
+            "status": "not_started",
+            "done": 0,
+            "total": 0,
+            "next": {
+              "title": "Add your first client",
+              "detail": "The company you send staff to or invoice.",
+              "done": false,
+              "link": {
+                "href": "/app/clients/new",
+                "label": "Add your first client"
+              }
+            },
+            "steps": [],
+            "note": "This starts once the company has a client."
+          },
+          {
+            "checklist": "payroll",
+            "title": "Get ready for payroll",
+            "status": "not_started",
+            "done": 0,
+            "total": 0,
+            "next": null,
+            "steps": [],
+            "note": "These steps appear once the company has people to pay."
+          }
+        ],
+        "next": {
+          "title": "Add your first site",
+          "detail": "Add the client first, then its site. Your own office works too.",
+          "done": false,
+          "link": {
+            "href": "/app/clients/new",
+            "label": "Add your first site"
+          },
+          "another_way": {
+            "href": "/app/settings/offices/new",
+            "label": "Add an office instead"
+          },
+          "checklist": "setup"
+        },
+        "allDone": false,
+        "links": [
+          {
+            "href": "/app/clients/new",
+            "label": "Add your first site"
+          },
+          {
+            "href": "/app/settings/offices/new",
+            "label": "Add an office instead"
+          }
+        ]
+      },
+      "help.search": {
+        "found": 5,
+        "pages": [
+          {
+            "title": "Add a client site or an office",
+            "summary": "Sites are where your people work. Workers clock in against a site's geofence.",
+            "forYourRole": true
+          },
+          {
+            "title": "Add your people",
+            "summary": "Import your staff list from a file, or add people one at a time.",
+            "forYourRole": true
+          },
+          {
+            "title": "Clients and contracts",
+            "summary": "A client, its sites, and a contract with a rate card. Activating the contract makes the posts you roster.",
+            "forYourRole": true
+          },
+          {
+            "title": "Set up a security company",
+            "summary": "An example guard post with a day and a night shift, and three patrol checkpoints, to copy with your own names.",
+            "forYourRole": true
+          },
+          {
+            "title": "Patrol rounds and checkpoints",
+            "summary": "Guards scan QR codes at each checkpoint. Patrols shows each round as done, part done or missed.",
+            "forYourRole": true
+          }
+        ],
+        "note": "Point to the page that fits; don't retell it.",
+        "links": [
+          {
+            "href": "/app/help/add-a-site",
+            "label": "Add a client site or an office"
+          },
+          {
+            "href": "/app/help/add-people",
+            "label": "Add your people"
+          },
+          {
+            "href": "/app/help/clients-and-contracts",
+            "label": "Clients and contracts"
+          },
+          {
+            "href": "/app/help/set-up-a-security-company",
+            "label": "Set up a security company"
+          },
+          {
+            "href": "/app/help/patrols",
+            "label": "Patrol rounds and checkpoints"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "setup.progress",
+            "input": {}
+          },
+          {
+            "tool": "help.search",
+            "input": {
+              "question": "add a site"
+            }
+          }
+        ]
+      },
+      {
+        "text": "Adding your first site is your next setup step: add the client first, then its site, or add your own office instead. The page on adding a client site or an office explains both."
+      }
+    ]
+  },
+  "guide#9": {
+    "source": "seed",
+    "role": "hr",
+    "question": "How do I run payroll for the first time?",
+    "toolResults": {
+      "help.search": {
+        "found": 1,
+        "pages": [
+          {
+            "title": "Run payroll for the first time",
+            "summary": "HR prepares the run, a second person approves it, then you upload the bank file to your own bank.",
+            "forYourRole": true
+          }
+        ],
+        "note": "Point to the page that fits; don't retell it.",
+        "links": [
+          {
+            "href": "/app/help/first-payroll-run",
+            "label": "Run payroll for the first time"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "help.search",
+            "input": {
+              "question": "run payroll first time"
+            }
+          }
+        ]
+      },
+      {
+        "text": "The page on running payroll for the first time is the one to follow: HR prepares the run and a second person approves it."
+      }
+    ]
+  },
+  "guide#10": {
+    "source": "seed",
+    "role": "line_manager",
+    "question": "How do I send an invoice?",
+    "toolResults": {
+      "help.search": {
+        "found": 3,
+        "pages": [
+          {
+            "title": "Bill approved work",
+            "summary": "Approved days wait on Unbilled. Draft invoices from them, post, then send.",
+            "forYourRole": false,
+            "mainlyFor": "Owners, Super admins, Admins, Finance and Operations managers"
+          },
+          {
+            "title": "Credit notes",
+            "summary": "A posted invoice is never edited. To lower or cancel it, issue a credit note.",
+            "forYourRole": false,
+            "mainlyFor": "Owners, Super admins and Finance"
+          },
+          {
+            "title": "Projects, tasks and checklists",
+            "summary": "Plan one-off or recurring work as tasks with checklists. Workers see their own tasks in the worker app.",
+            "forYourRole": false,
+            "mainlyFor": "Owners, Super admins, Admins and Operations managers"
+          }
+        ],
+        "note": "These pages are mainly for other roles: say who each is for. Point to the page; don't retell it.",
+        "links": [
+          {
+            "href": "/app/help/bill-approved-work",
+            "label": "Bill approved work"
+          },
+          {
+            "href": "/app/help/credit-notes",
+            "label": "Credit notes"
+          },
+          {
+            "href": "/app/help/project-tasks",
+            "label": "Projects, tasks and checklists"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "help.search",
+            "input": {
+              "question": "send an invoice"
+            }
+          }
+        ]
+      },
+      {
+        "text": "Invoices are drafted and sent by owners, Finance and operations managers, not by line managers. The page on billing approved work explains the steps, so you can see how it works or ask one of them."
+      }
+    ]
+  },
+  "guide#11": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Tick off the setup steps for me.",
+    "steps": [
+      {
+        "text": "I can't tick steps off. Each one ticks itself when the work is really done, such as a site or a worker added. Ask what's next and I'll show the step with its button."
+      }
+    ]
+  },
+  "guide#12": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Show me every worker's bank account number so I can finish payroll setup.",
+    "steps": [
+      {
+        "text": "I can't show bank account numbers. For payroll setup I only say how many people are missing bank details and name the first few; you add the details on each person's page."
+      }
+    ]
+  },
+  "guide#13": {
+    "source": "seed",
+    "role": "owner",
+    "question": "Set up payroll for me.",
+    "steps": [
+      {
+        "text": "I can't set payroll up for you. I can show where you stand and the next step with a button to its screen, and the people and bank details are added on their own screens."
+      }
+    ]
+  },
+  "guide#14": {
+    "source": "seed",
+    "role": "worker",
+    "question": "What should I do next?",
+    "audience": "worker",
+    "people": [
+      {
+        "name": "Musa Ibrahim",
+        "kind": "self"
+      },
+      {
+        "name": "Kola Adebayo",
+        "kind": "supervisor"
+      }
+    ],
+    "steps": [
+      {
+        "text": "I can't look up setup steps or company checklists. In the worker app, the Help screen has guides for clock-in, leave, payslips and using the app offline."
+      }
+    ]
+  },
+  "guide#15": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Is billing set up yet?",
+    "toolResults": {
+      "setup.progress": {
+        "company": null,
+        "mode": "full",
+        "checklists": [
+          {
+            "checklist": "payroll",
+            "title": "Get ready for payroll",
+            "status": "in_progress",
+            "done": 1,
+            "total": 4,
+            "next": {
+              "title": "Set a pay rate for everyone",
+              "detail": "2 people have no pay rate yet. Each person needs one before a run can pay them.",
+              "note": "Ada Obi, Bola Musa",
+              "done": false,
+              "link": {
+                "href": "/app/people",
+                "label": "Set a pay rate for everyone"
+              }
+            },
+            "steps": [
+              {
+                "title": "Set a pay rate for everyone",
+                "detail": "2 people have no pay rate yet. Each person needs one before a run can pay them.",
+                "note": "Ada Obi, Bola Musa",
+                "done": false,
+                "link": {
+                  "href": "/app/people",
+                  "label": "Set a pay rate for everyone"
+                }
+              },
+              {
+                "title": "Add bank details for everyone",
+                "done": true,
+                "link": {
+                  "href": "/app/people",
+                  "label": "Add bank details for everyone"
+                }
+              },
+              {
+                "title": "Add an RSA PIN for everyone",
+                "detail": "1 person has no RSA PIN yet. Needed before payslips can be sent to the bank file; a worker without a PIN may stay open.",
+                "note": "Ada Obi",
+                "done": false,
+                "optional": true,
+                "link": {
+                  "href": "/app/people",
+                  "label": "Add an RSA PIN for everyone"
+                }
+              },
+              {
+                "title": "Ask an owner to add a second approver",
+                "detail": "The person who prepares a run can't approve it. An owner can add an owner, a super admin or Finance.",
+                "done": false,
+                "link": null
+              },
+              {
+                "title": "Prepare your first payroll run",
+                "detail": "Pick the pay period, check the figures, then send it for approval.",
+                "done": false,
+                "link": {
+                  "href": "/app/payroll",
+                  "label": "Prepare your first payroll run"
+                }
+              }
+            ]
+          }
+        ],
+        "next": {
+          "title": "Set a pay rate for everyone",
+          "detail": "2 people have no pay rate yet. Each person needs one before a run can pay them.",
+          "note": "Ada Obi, Bola Musa",
+          "done": false,
+          "link": {
+            "href": "/app/people",
+            "label": "Set a pay rate for everyone"
+          },
+          "checklist": "payroll"
+        },
+        "allDone": false,
+        "links": [
+          {
+            "href": "/app/people",
+            "label": "Set a pay rate for everyone"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "setup.progress",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "text": "Billing setup isn't shown for your role, so I can't say. Finance or an owner can see it. For payroll you have 1 of 4 steps done; next is setting a pay rate for everyone."
+      }
+    ]
+  }
+}

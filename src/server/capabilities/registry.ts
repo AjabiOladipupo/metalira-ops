@@ -165,6 +165,7 @@ import {
 import { stockLowRead } from "@/server/lira/reads/stock";
 import { UNLOGGED_READERS, unloggedInput, workUnloggedRead } from "@/server/lira/reads/unlogged";
 import { billingReadiness, invoicesReadiness } from "@/server/lira/reads/readiness";
+import { helpSearchInput, helpSearchRead, setupProgressRead } from "@/server/lira/reads/guide";
 import { loadAgeingSummary } from "@/server/business/collections/ageing-data";
 import {
   AGEING_READERS,
@@ -1416,6 +1417,32 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "none",
     action: null,
     read: (ctx) => liraBrief(ctx),
+    agent: true,
+  },
+  {
+    name: "setup.progress",
+    description:
+      "Setup checklist progress and the next step. Use for 'what should I do next?' or 'am I ready to bill or run payroll?'.",
+    kind: "read",
+    audience: "manager",
+    roles: MANAGER_ROLES,
+    input: null,
+    changes: "none",
+    action: null,
+    read: (ctx) => setupProgressRead(ctx),
+    agent: true,
+  },
+  {
+    name: "help.search",
+    description:
+      "Finds help pages. Use for 'how do I ...' or 'where do I set up ...' questions, then point to the page.",
+    kind: "read",
+    audience: "manager",
+    roles: MANAGER_ROLES,
+    input: helpSearchInput,
+    changes: "none",
+    action: null,
+    read: (ctx, input) => helpSearchRead(ctx, helpSearchInput.parse(input ?? {})),
     agent: true,
   },
   {

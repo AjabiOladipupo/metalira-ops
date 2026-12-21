@@ -167,6 +167,10 @@ describe("every agent read has a screen", () => {
       "projects.overdue_tasks",
       "projects.kpis_off_track",
       "projects.budget",
+      // Slice 11.9: the guide. The checklists sit on Home and the help pages open to every manager
+      // role; each step the checklists give is checked by the loaders Home's cards use.
+      "setup.progress",
+      "help.search",
     ]);
     const unclassified = liraCapabilities()
       .map((c) => c.name)

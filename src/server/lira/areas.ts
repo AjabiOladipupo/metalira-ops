@@ -149,13 +149,17 @@ export const LIRA_READ_AREAS: Readonly<Record<string, readonly AppArea[]>> = {
 };
 
 /**
- * Lira reads that belong to no area: Home's composite reads ("what needs me", the daily brief).
- * They open Home, and every section inside checks the area of the read it reuses, so a hidden
- * part is left out, never summarised.
+ * Lira reads that belong to no area: Home's composite reads ("what needs me", the daily brief)
+ * and, from slice 11.9, the guide's two. They open Home or Help, and every section inside checks
+ * the area of what it reuses (`setup.progress` runs the same loaders as Home's checklist cards,
+ * which leave out a step the role can't open; `help.search` returns only page titles and
+ * summaries, open to every manager role), so a hidden part is left out, never summarised.
  */
 export const AREA_FREE_LIRA_READS: ReadonlySet<string> = new Set([
   "lira.brief",
   "lira.approvals_waiting",
+  "setup.progress",
+  "help.search",
 ]);
 
 /**
