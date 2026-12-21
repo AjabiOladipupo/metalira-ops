@@ -16,11 +16,10 @@ import {
   type DigestFacts,
 } from "@/lib/daily-digest";
 import { buildToday, type TodayFacts } from "@/lib/home/today";
-import { INBOX_EMAIL_CAPS } from "@/lib/inbox";
 import { ALL_MODULES_ON, type Modules } from "@/lib/modules";
 import type { Role } from "@/lib/roles";
 import {
-  DIGEST_CAPS,
+  DIGEST_DAY_CEILING,
   DIGEST_MAX_PER_COMPANY,
   digestFacts,
   digestPlan,
@@ -384,10 +383,19 @@ describe("digestRecipients", () => {
   });
 });
 
-describe("caps", () => {
-  it("keeps the digest below the shared ceilings so approvals always have room", () => {
-    expect(DIGEST_CAPS.perCompany).toBeLessThanOrEqual(INBOX_EMAIL_CAPS.perCompany - 10);
-    expect(DIGEST_CAPS.overall).toBeLessThanOrEqual(INBOX_EMAIL_CAPS.overall - 20);
+describe("the digest's own ceiling", () => {
+  it("is more than two days of the per-company list, so yesterday's emails can't starve today's", () => {
+    expect(DIGEST_DAY_CEILING).toBeGreaterThanOrEqual(2 * DIGEST_MAX_PER_COMPANY);
+  });
+});
+
+describe("digestSubject", () => {
+  it("names the company, and leaves a name so long the subject would be refused out (review L2)", () => {
+    expect(digestSubject(2, "Acme Ltd")).toBe("Today at Acme Ltd: 2 things need you");
+    expect(digestSubject(1, null)).toBe("Today: 1 thing needs you");
+    const long = "A".repeat(300);
+    expect(digestSubject(3, long)).toBe("Today: 3 things need you");
+    expect(digestSubject(3, "B".repeat(150)).length).toBeLessThanOrEqual(200);
   });
 });
 
@@ -425,7 +433,7 @@ describe("the email", () => {
           label: r.action.label,
         })),
         homeUrl: "https://ops.example.test/app",
-        settingsUrl: "https://ops.example.test/app/settings/account",
+        settingsUrl: "https://ops.example.test/app/settings/account?company=org-1#morning-email",
         appUrl: "https://ops.example.test",
       }),
     );
@@ -434,8 +442,8 @@ describe("the email", () => {
     expect(text).toContain("2 Leave");
     expect(html).toContain("https://ops.example.test/app/leave");
     expect(html).toContain("https://ops.example.test/app/stores");
-    expect(text).toContain("Stop this email");
-    expect(text).toContain("https://ops.example.test/app/settings/account");
+    expect(text).toContain("Stop this email for Acme Ltd");
+    expect(text).toContain("https://ops.example.test/app/settings/account?company=org-1");
     expect(text).not.toMatch(/₦/);
   });
 });

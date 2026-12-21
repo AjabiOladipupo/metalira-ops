@@ -16,10 +16,25 @@
 --    the company's modules allow, with the same check as Home). Counts only: no name, amount,
 --    personal number or file is read. Nothing signs in as the person.
 --
+-- 4. claim_daily_digest_email(org, ref, record): the morning email's own claim (review M1), modelled
+--    on claim_project_notice_email. 'daily_digest' rows are left out of private.emails_sent_24h
+--    (restated from the project-notices migration, every line kept, one more kind left out), so
+--    the shared 30 and 80 a day that payroll, leave, worker and security emails depend on can
+--    neither starve the digest nor be used up by it. The claim is once for each reference (the
+--    company, the day and the person) and has its own ceiling, 60 emails a company in 24 hours.
+--    It is called in two steps so a claim is never burned without a send: `record` false only
+--    asks (nothing is written), the server sends, then `record` true writes the row. A row in
+--    manager_emails of kind 'daily_digest' therefore means the email went.
+--
 -- The table: RLS through private.user_org_ids() and the person's own id, no write grants (only
 -- the definer writes), audited on insert, truncate guard, and 9.2's deletion bypass on the
 -- guard (written by hand). No CR.4 area: a person's own email setting belongs to no part of the
 -- app a custom role can hide.
+--
+-- Review fixes (slice 11.14 security review, same migration, nothing of it in production yet):
+-- M1 the claim above; M2 a suspended (held) company gets no morning email (`{}`); M3 the
+-- probation count follows the old reminder's recipients exactly (the server passes who can see
+-- People, see p_people_viewers).
 --
 -- Refusals: MLEM0 through Lira; MLEM1 not a manager of this company; MLEM2 the switch history is
 -- kept as it was; MLEM3 the switch needs a yes or no.
@@ -190,9 +205,13 @@ grant execute on function public.set_daily_email(uuid, boolean) to authenticated
 --                    the project (private.project_task_manager_ok), projects not cancelled
 --   low_stock        items at or below their reorder level in active stores: every store for an
 --                    operations manager, their own stores for a store keeper
---   probations       undecided probations ending within 14 days or past, for the company's HR
---                    (else its owners and super admins), never the employee's own
--- Returns {} for someone who isn't a manager of that company and for a banned company.
+--   probations       undecided probations ending within 14 days or past, counted for the person
+--                    where they are one of that probation's old-reminder recipients: among the
+--                    managers who can see People (p_people_viewers) and aren't the employee, the
+--                    HR (holding hr, not super admin) of that probation, else the owners and
+--                    super admins
+-- Returns {} for someone who isn't a manager of that company and for a company under any hold
+-- (suspended or banned).
 
 create function private.daily_digest_facts(
   p_organisation_id uuid,
@@ -202,7 +221,8 @@ create function private.daily_digest_facts(
   p_prev_from date,
   p_prev_to date,
   p_cur_from date,
-  p_cur_to date
+  p_cur_to date,
+  p_people_viewers uuid[] default null
 )
 returns jsonb
 language plpgsql
@@ -218,8 +238,6 @@ declare
   v_out jsonb := '{}'::jsonb;
   v_n integer;
   v_n2 integer;
-  v_hr_exists boolean;
-  v_probation_mine boolean;
 begin
   if coalesce(auth.role(), '') <> 'service_role' or auth.uid() is not null then
     raise exception 'Only the server sends the morning email.' using errcode = '42501';
@@ -233,7 +251,8 @@ begin
     and m.user_id = p_user_id
     and m.packs && private.manager_packs()
   limit 1;
-  if v_m.id is null or private.company_banned(p_organisation_id) then
+  -- A suspended or banned company (any hold) sends nothing (review M2).
+  if v_m.id is null or private.company_hold(p_organisation_id) is not null then
     return '{}'::jsonb;
   end if;
   v_today := private.org_today(p_organisation_id);
@@ -442,20 +461,11 @@ begin
   end if;
 
   if 'probations' = any (v_keys) then
-    -- The company's HR (holding hr and not super admin), else its owners and super admins.
-    select exists (
-      select 1 from public.memberships h
-      where h.organisation_id = p_organisation_id
-        and h.packs::text[] && array['hr']
-        and not (h.packs::text[] && array['super_admin'])
-    ) into v_hr_exists;
+    -- The old reminder's recipients, probation by probation (review M3): among the managers who
+    -- can see People (p_people_viewers: the server's list) and aren't the employee themselves,
+    -- the company's HR (holding hr and not super admin), else its owners and super admins.
     v_n := 0;
-    v_probation_mine := case
-      when v_hr_exists
-        then v_m.packs::text[] && array['hr'] and not (v_m.packs::text[] && array['super_admin'])
-      else v_m.packs::text[] && array['owner', 'super_admin']
-    end;
-    if v_probation_mine then
+    if v_m.user_id = any (coalesce(p_people_viewers, '{}'::uuid[])) then
       select count(*)::integer into v_n
       from public.worker_probations p
       join public.workers w on w.organisation_id = p.organisation_id and w.id = p.worker_id
@@ -464,12 +474,24 @@ begin
         and w.status = 'active'
         and o.people_enabled
         and p.ends_on <= v_today + 14
-        and (v_m.worker_id is null or p.worker_id <> v_m.worker_id)
+        and v_m.worker_id is distinct from p.worker_id
         and not exists (
           select 1 from public.probation_decisions d
           where d.organisation_id = p.organisation_id and d.probation_id = p.id
             and d.decision in ('confirmed', 'ended')
-        );
+        )
+        and case
+          when exists (
+            select 1 from public.memberships h
+            where h.organisation_id = p_organisation_id
+              and h.user_id = any (coalesce(p_people_viewers, '{}'::uuid[]))
+              and h.packs::text[] && array['hr']
+              and not (h.packs::text[] && array['super_admin'])
+              and h.worker_id is distinct from p.worker_id
+          )
+            then v_m.packs::text[] && array['hr'] and not (v_m.packs::text[] && array['super_admin'])
+          else v_m.packs::text[] && array['owner', 'super_admin']
+        end;
     end if;
     v_out := v_out || jsonb_build_object('probations', v_n);
   end if;
@@ -478,9 +500,9 @@ begin
 end;
 $$;
 
-revoke all on function private.daily_digest_facts(uuid, uuid, text[], boolean, date, date, date, date)
+revoke all on function private.daily_digest_facts(uuid, uuid, text[], boolean, date, date, date, date, uuid[])
   from public, anon, authenticated;
-grant execute on function private.daily_digest_facts(uuid, uuid, text[], boolean, date, date, date, date)
+grant execute on function private.daily_digest_facts(uuid, uuid, text[], boolean, date, date, date, date, uuid[])
   to service_role;
 
 create function public.daily_digest_facts(
@@ -491,7 +513,8 @@ create function public.daily_digest_facts(
   p_prev_from date,
   p_prev_to date,
   p_cur_from date,
-  p_cur_to date
+  p_cur_to date,
+  p_people_viewers uuid[] default null
 )
 returns jsonb
 language sql
@@ -501,11 +524,114 @@ set search_path = ''
 as $$
   select private.daily_digest_facts(
     p_organisation_id, p_user_id, p_keys, p_decides_all,
-    p_prev_from, p_prev_to, p_cur_from, p_cur_to
+    p_prev_from, p_prev_to, p_cur_from, p_cur_to, p_people_viewers
   )
 $$;
 
-revoke all on function public.daily_digest_facts(uuid, uuid, text[], boolean, date, date, date, date)
+revoke all on function public.daily_digest_facts(uuid, uuid, text[], boolean, date, date, date, date, uuid[])
   from public, anon, authenticated;
-grant execute on function public.daily_digest_facts(uuid, uuid, text[], boolean, date, date, date, date)
+grant execute on function public.daily_digest_facts(uuid, uuid, text[], boolean, date, date, date, date, uuid[])
   to service_role;
+
+-- ---------------------------------------------------------------------------------------------
+-- 4. The morning email's own claim (review M1)
+-- ---------------------------------------------------------------------------------------------
+
+-- Restated from the project-notices migration (20261212120000) keeping every line, with one more
+-- kind left out: the morning email never counts against the shared caps.
+create or replace function private.emails_sent_24h(p_organisation_id uuid)
+returns table (company integer, overall integer)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with sent as (
+    select i.organisation_id, 1 as n
+    from public.inbox_items i
+    where i.emailed_at > now() - interval '24 hours'
+    union all
+    select e.organisation_id, e.recipients
+    from public.manager_emails e
+    where e.created_at > now() - interval '24 hours'
+      and e.kind <> 'incident_high'
+      and e.kind not in ('project_scope_raised', 'project_scope_decided', 'project_kpi_red')
+      and e.kind <> 'daily_digest'
+  )
+  select
+    coalesce(sum(n) filter (where organisation_id = p_organisation_id), 0)::integer,
+    coalesce(sum(n), 0)::integer
+  from sent
+$$;
+
+revoke all on function private.emails_sent_24h(uuid) from public, anon, authenticated;
+grant execute on function private.emails_sent_24h(uuid) to service_role;
+
+-- One morning email a reference (the company, the day and the person: the server makes it), and
+-- at most 60 a company in any 24 hours (two days of 20 managers and then some, so yesterday's
+-- emails can't starve today's). With p_record false it only answers whether a claim would be
+-- granted and writes nothing; with p_record true it writes the row (the server does that after
+-- the email went, so a failed send never burns a claim). False when the reference was claimed
+-- already or the ceiling would pass. Own lock, not the shared caps'.
+create function private.claim_daily_digest_email(
+  p_organisation_id uuid,
+  p_ref_id uuid,
+  p_record boolean
+)
+returns boolean
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+begin
+  if p_organisation_id is null or p_ref_id is null or p_record is null then
+    raise exception 'Name the company, the reference and whether to record.'
+      using errcode = '22023';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('daily_digest_cap', 0));
+  if not exists (select 1 from public.organisations o where o.id = p_organisation_id) then
+    return false;
+  end if;
+  if exists (
+    select 1 from public.manager_emails e where e.kind = 'daily_digest' and e.ref_id = p_ref_id
+  ) then
+    return false;
+  end if;
+  if coalesce((
+    select sum(e.recipients) from public.manager_emails e
+    where e.organisation_id = p_organisation_id
+      and e.kind = 'daily_digest'
+      and e.created_at > now() - interval '24 hours'
+  ), 0) + 1 > 60 then
+    return false;
+  end if;
+  if p_record then
+    insert into public.manager_emails (organisation_id, kind, ref_id, recipients)
+    values (p_organisation_id, 'daily_digest', p_ref_id, 1);
+  end if;
+  return true;
+end;
+$$;
+
+revoke all on function private.claim_daily_digest_email(uuid, uuid, boolean)
+  from public, anon, authenticated;
+grant execute on function private.claim_daily_digest_email(uuid, uuid, boolean) to service_role;
+
+create function public.claim_daily_digest_email(
+  p_organisation_id uuid,
+  p_ref_id uuid,
+  p_record boolean
+)
+returns boolean
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  select private.claim_daily_digest_email(p_organisation_id, p_ref_id, p_record)
+$$;
+
+revoke all on function public.claim_daily_digest_email(uuid, uuid, boolean)
+  from public, anon, authenticated;
+grant execute on function public.claim_daily_digest_email(uuid, uuid, boolean) to service_role;

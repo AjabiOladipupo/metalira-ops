@@ -10,7 +10,7 @@ import { emailAppUrl } from "@/server/email/config";
 import { sendEmail } from "@/server/email/send";
 import { emailDisplayName } from "@/server/email/team";
 import { ProbationDueEmail, probationDueSubject } from "@/server/email/templates/probation-due";
-import { usersCoveredByDigest } from "@/server/home/daily-digest";
+import { usersCoveredByDigest, type DigestCoverage } from "@/server/home/daily-digest";
 import { recipientsSeeingArea } from "@/server/identity/area-members";
 import { createAdminSupabase } from "@/server/supabase/admin";
 
@@ -51,6 +51,7 @@ async function addressesFor(
   admin: Admin,
   organisationId: string,
   workerId: string,
+  coverage?: DigestCoverage,
 ): Promise<{ addresses: string[]; spared: number }> {
   const { data, error } = await admin
     .from("memberships")
@@ -75,7 +76,13 @@ async function addressesFor(
     members.filter((m) => seeing.has(m.userId)),
     workerId,
   );
-  const covered = await usersCoveredByDigest(organisationId, users, "probation_due", admin);
+  const covered = await usersCoveredByDigest(
+    organisationId,
+    users,
+    "probation_due",
+    admin,
+    coverage,
+  );
   const addresses: string[] = [];
   for (const userId of users) {
     if (covered.has(userId)) continue;
@@ -88,7 +95,9 @@ async function addressesFor(
   return { addresses, spared: covered.size };
 }
 
-export async function runProbationReminders(): Promise<ProbationReminderResult> {
+export async function runProbationReminders(
+  options: { coverage?: DigestCoverage } = {},
+): Promise<ProbationReminderResult> {
   const admin = createAdminSupabase({ channel: "system" });
   const result: ProbationReminderResult = { due: 0, emailed: 0, skipped: 0, failed: 0 };
   const { data, error } = await admin.rpc("probation_reminders_due", { p_limit: PASS });
@@ -99,7 +108,12 @@ export async function runProbationReminders(): Promise<ProbationReminderResult> 
   for (const row of data ?? []) {
     result.due += 1;
     try {
-      const { addresses, spared } = await addressesFor(admin, row.organisation_id, row.worker_id);
+      const { addresses, spared } = await addressesFor(
+        admin,
+        row.organisation_id,
+        row.worker_id,
+        options.coverage,
+      );
       if (addresses.length === 0 && spared === 0) {
         result.skipped += 1;
         continue;

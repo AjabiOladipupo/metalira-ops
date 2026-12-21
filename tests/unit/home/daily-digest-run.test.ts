@@ -7,17 +7,29 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fakeAdmin, type FakeAdminOptions, type Row } from "./fake-admin";
 
-const state = vi.hoisted(() => ({ admin: null as unknown, sent: [] as unknown[] }));
+const state = vi.hoisted(() => ({
+  admin: null as unknown,
+  sent: [] as unknown[],
+  sendStatus: "sent" as "sent" | "skipped" | "throws",
+}));
 
 vi.mock("@/server/supabase/admin", () => ({ createAdminSupabase: () => state.admin }));
 vi.mock("@/server/email/send", () => ({
   sendEmail: vi.fn(async (input: unknown) => {
+    if (state.sendStatus === "throws") throw new Error("Resend is down");
+    if (state.sendStatus === "skipped") return { status: "skipped", reason: "no_api_key" };
     state.sent.push(input);
     return { status: "sent", id: "x" };
   }),
 }));
 
-import { runDailyDigest, usersCoveredByDigest } from "@/server/home/daily-digest";
+import { todayIn } from "@/lib/dates";
+import {
+  createDigestCoverage,
+  digestRef,
+  runDailyDigest,
+  usersCoveredByDigest,
+} from "@/server/home/daily-digest";
 
 const ORG: Row = {
   id: "org1",
@@ -44,7 +56,9 @@ const member = (user_id: string, role: string, packs = [role]): Row => ({
 });
 
 interface Scenario {
+  /** References recorded (the claim rows of kind daily_digest). */
   claimed: Set<string>;
+  /** Every call to the digest's own claim. */
   claimArgs: Record<string, unknown>[];
   admin: ReturnType<typeof fakeAdmin>;
 }
@@ -52,17 +66,24 @@ interface Scenario {
 function scenario(
   over: {
     counts?: (userId: string, keys: string[]) => Record<string, number> | "error";
+    /** Whether the database would grant a claim (the ceiling). */
     claim?: (args: Record<string, unknown>) => boolean;
+    hold?: string | null;
     prefs?: Row[];
     members?: Row[];
     users?: FakeAdminOptions["users"];
     orgs?: Row[];
+    roles?: Row[];
+    /** Morning emails already recorded. */
+    emails?: Row[];
   } = {},
 ): Scenario {
   const claimed = new Set<string>();
   const claimArgs: Record<string, unknown>[] = [];
+  const emails: Row[] = [...(over.emails ?? [])];
   const admin = fakeAdmin({
     tables: {
+      manager_emails: emails,
       organisations: over.orgs ?? [ORG],
       memberships: over.members ?? [
         member("u1", "owner"),
@@ -70,7 +91,7 @@ function scenario(
         member("u3", "hr"),
         member("u9", "worker"),
       ],
-      custom_roles: [],
+      custom_roles: over.roles ?? [],
       manager_email_preferences: over.prefs ?? [
         {
           id: "p1",
@@ -88,14 +109,22 @@ function scenario(
         if (result === "error") return { data: null, error: { code: "XX000" } };
         return { data: result };
       },
-      claim_manager_email: (args) => {
+      claim_daily_digest_email: (args) => {
         claimArgs.push(args);
         const ref = String(args.p_ref_id);
         if (claimed.has(ref)) return { data: false };
         if (over.claim && !over.claim(args)) return { data: false };
-        claimed.add(ref);
+        if (args.p_record === true) {
+          claimed.add(ref);
+          emails.push({
+            organisation_id: args.p_organisation_id,
+            kind: "daily_digest",
+            ref_id: ref,
+          });
+        }
         return { data: true };
       },
+      company_hold_of: () => ({ data: over.hold ?? null }),
     },
     users: over.users ?? {
       u1: { email: "owner@example.test" },
@@ -126,6 +155,7 @@ const defaultCounts = (userId: string, keys: string[]) => {
 
 beforeEach(() => {
   state.sent = [];
+  state.sendStatus = "sent";
 });
 
 describe("runDailyDigest", () => {
@@ -152,7 +182,8 @@ describe("runDailyDigest", () => {
       expect(m.tags).toEqual([{ name: "type", value: "daily_digest" }]);
     }
     expect(result).toMatchObject({ emailed: 2, failed: 0, outOfTime: false });
-    expect(s.claimArgs).toHaveLength(2);
+    // Each email asked for its place and recorded it.
+    expect(s.claimArgs).toHaveLength(4);
   });
 
   it("asks only for the counts a person's role allows", async () => {
@@ -175,26 +206,102 @@ describe("runDailyDigest", () => {
     ).toBe(false);
   });
 
-  it("claims one place a person under the digest's own ceilings, inside the shared caps", async () => {
+  it("asks for a place, then records it after the email went, one a person, outside the shared caps", async () => {
     const s = scenario();
     await runDailyDigest({ now: () => Date.UTC(2026, 11, 22, 6, 0) });
-    for (const args of s.claimArgs) {
-      expect(args).toMatchObject({
-        p_organisation_id: "org1",
-        p_kind: "daily_digest",
-        p_recipients: 1,
-        p_org_cap: 20,
-        p_global_cap: 60,
-      });
-    }
+    // Two people emailed: each asked (nothing written), then recorded.
+    expect(s.claimArgs.map((a) => a.p_record)).toEqual([false, true, false, true]);
+    for (const args of s.claimArgs) expect(args).toMatchObject({ p_organisation_id: "org1" });
+    // The digest never uses the shared claim.
+    expect(s.admin.calls.rpc.some((c) => c.name === "claim_manager_email")).toBe(false);
+    expect(s.claimed.size).toBe(2);
   });
 
-  it("sends nothing when the caps refuse the claim", async () => {
-    scenario({ claim: () => false });
+  it("sends nothing when the database refuses the claim (its own ceiling)", async () => {
+    const s = scenario({ claim: () => false });
     const result = await runDailyDigest({ now: () => Date.UTC(2026, 11, 22, 6, 0) });
     expect(state.sent).toHaveLength(0);
     expect(result.emailed).toBe(0);
     expect(result.skipped).toBe(2);
+    expect(s.claimed.size).toBe(0);
+  });
+
+  it("is not starved by earlier claims or the shared caps: 12 managers all get it", async () => {
+    // 12 managers, each with a recorded claim from yesterday; the shared caps are not asked.
+    const members = Array.from({ length: 12 }, (_, i) =>
+      member(`m${String(i).padStart(2, "0")}`, "owner"),
+    );
+    const users = Object.fromEntries(
+      members.map((m) => [String(m.user_id), { email: `${String(m.user_id)}@example.test` }]),
+    );
+    const s = scenario({
+      members,
+      prefs: [],
+      users,
+      counts: (_u, keys) => Object.fromEntries(keys.map((k) => [k, k === "leave" ? 1 : 0])),
+    });
+    await runDailyDigest({ now: () => Date.UTC(2026, 11, 22, 6, 0) });
+    expect(state.sent).toHaveLength(12);
+    expect(s.admin.calls.rpc.some((c) => c.name === "claim_manager_email")).toBe(false);
+  });
+
+  it("records nothing, and notes nothing, when the send fails: the claim isn't burned", async () => {
+    state.sendStatus = "throws";
+    const coverage = createDigestCoverage();
+    const s = scenario();
+    const result = await runDailyDigest({ now: () => Date.UTC(2026, 11, 22, 6, 0), coverage });
+    expect(result.emailed).toBe(0);
+    expect(result.failed).toBe(2);
+    expect(s.claimed.size).toBe(0);
+    expect(coverage.size).toBe(0);
+    // The same day's second run can still send.
+    state.sendStatus = "sent";
+    state.admin = s.admin.client;
+    const again = await runDailyDigest({ now: () => Date.UTC(2026, 11, 22, 6, 0), coverage });
+    expect(again.emailed).toBe(2);
+    expect(s.claimed.size).toBe(2);
+  });
+
+  it("counts a skipped send (no mail service) as not sent and notes nothing", async () => {
+    state.sendStatus = "skipped";
+    const coverage = createDigestCoverage();
+    const s = scenario();
+    const result = await runDailyDigest({ now: () => Date.UTC(2026, 11, 22, 6, 0), coverage });
+    expect(result.emailed).toBe(0);
+    expect(s.claimed.size).toBe(0);
+    expect(coverage.size).toBe(0);
+  });
+
+  it("notes the rows each email carried, for the old senders that run after it", async () => {
+    scenario();
+    const coverage = createDigestCoverage();
+    await runDailyDigest({ now: () => Date.UTC(2026, 11, 22, 6, 0), coverage });
+    const company = coverage.get("org1")!;
+    expect([...company.keys()].sort()).toEqual(["u1", "u2"]);
+    // The owner's email had leave and low stock; the line manager's had timesheet days only.
+    expect([...company.get("u1")!].sort()).toEqual(["leave", "low_stock"]);
+    expect([...company.get("u2")!]).toEqual(["timesheets"]);
+  });
+
+  it("checks the time limit for each manager, not only each company (review L1)", async () => {
+    const members = Array.from({ length: 12 }, (_, i) =>
+      member(`m${String(i).padStart(2, "0")}`, "owner"),
+    );
+    const users = Object.fromEntries(
+      members.map((m) => [String(m.user_id), { email: `${String(m.user_id)}@example.test` }]),
+    );
+    scenario({
+      members,
+      prefs: [],
+      users,
+      counts: (_u, keys) => Object.fromEntries(keys.map((k) => [k, k === "leave" ? 1 : 0])),
+    });
+    const start = Date.UTC(2026, 11, 22, 6, 0);
+    // Time stands still until the first email has gone, then jumps past the limit.
+    const now = () => (state.sent.length === 0 ? start : start + 60_000);
+    const result = await runDailyDigest({ startedAt: start, budgetMs: 20_000, now });
+    expect(state.sent).toHaveLength(1);
+    expect(result.outOfTime).toBe(true);
   });
 
   it("sends nothing the second time the same day", async () => {
@@ -206,6 +313,50 @@ describe("runDailyDigest", () => {
     const again = await runDailyDigest({ now });
     expect(state.sent).toHaveLength(0);
     expect(again.emailed).toBe(0);
+  });
+
+  it("sends nothing to a suspended or banned company, and doesn't count it", async () => {
+    const s = scenario({ hold: "suspend" });
+    const result = await runDailyDigest({ now: () => Date.UTC(2026, 11, 22, 6, 0) });
+    expect(state.sent).toHaveLength(0);
+    expect(result.companies).toBe(0);
+    expect(s.admin.calls.rpc.some((c) => c.name === "daily_digest_facts")).toBe(false);
+  });
+
+  it("stops a company, sending nothing, when the hold check can't be read", async () => {
+    scenario();
+    const broken = state.admin as { rpc: (n: string, a: unknown) => Promise<unknown> };
+    const original = broken.rpc.bind(broken);
+    broken.rpc = async (name, args) =>
+      name === "company_hold_of" ? { data: null, error: { code: "XX000" } } : original(name, args);
+    const result = await runDailyDigest({ now: () => Date.UTC(2026, 11, 22, 6, 0) });
+    expect(state.sent).toHaveLength(0);
+    expect(result.failed).toBe(1);
+  });
+
+  it("passes the managers who can see People, so the probations count follows the old pick", async () => {
+    const s = scenario({
+      members: [
+        member("u1", "owner"),
+        { ...member("u3", "custom", ["hr"]), custom_role_id: "cr1" },
+      ],
+      prefs: [],
+      // u3's custom role hides People (its areas leave it out).
+      roles: [
+        {
+          id: "cr1",
+          name: "Payroll only",
+          areas: ["payroll"],
+          lira_enabled: false,
+          organisation_id: "org1",
+        },
+      ],
+    });
+    await runDailyDigest({ now: () => Date.UTC(2026, 11, 22, 6, 0) });
+    const call = s.admin.calls.rpc.find(
+      (c) => c.name === "daily_digest_facts" && c.args.p_user_id === "u1",
+    )!;
+    expect(call.args.p_people_viewers).toEqual(["u1"]);
   });
 
   it("sends nothing when nothing is waiting", async () => {
@@ -262,36 +413,98 @@ describe("runDailyDigest", () => {
   });
 });
 
-describe("usersCoveredByDigest", () => {
-  it("spares the managers who get the email with that row, and nobody else", async () => {
-    scenario();
-    const covered = await usersCoveredByDigest("org1", ["u1", "u2", "u3"], "leave_step1");
-    // u3 switched it off, u2 and u1 have the leave row.
-    expect([...covered].sort()).toEqual(["u1", "u2"]);
-  });
+const note = (notes: Record<string, string[]>) =>
+  new Map([
+    ["org1", new Map(Object.entries(notes).map(([u, keys]) => [u, new Set(keys)]))],
+  ]) as ReturnType<typeof createDigestCoverage>;
 
-  it("doesn't spare a manager whose digest has no row for that email", async () => {
+describe("usersCoveredByDigest, with the cron run's note", () => {
+  it("spares the managers whose email carried that row, and nobody else", async () => {
     scenario();
-    // A line manager has no certificate row; the owner does.
-    const covered = await usersCoveredByDigest("org1", ["u1", "u2"], "certificate_digest");
+    const covered = await usersCoveredByDigest(
+      "org1",
+      ["u1", "u2", "u3"],
+      "certificate_digest",
+      undefined,
+      note({ u1: ["cert_expiring"], u2: ["timesheets"] }),
+    );
     expect([...covered]).toEqual(["u1"]);
   });
 
-  it("doesn't spare the low-stock email in Simple mode, where the row isn't carried", async () => {
-    scenario({ orgs: [{ ...ORG, app_mode: "simple" }] });
-    expect((await usersCoveredByDigest("org1", ["u1"], "low_stock_digest")).size).toBe(0);
+  it("spares nobody with an empty note (the morning run failed, or ran out of time)", async () => {
+    scenario();
+    const empty = createDigestCoverage();
+    for (const kind of [
+      "leave_step1",
+      "task_overdue",
+      "certificate_digest",
+      "low_stock_digest",
+      "probation_due",
+    ] as const) {
+      expect((await usersCoveredByDigest("org1", ["u1"], kind, undefined, empty)).size).toBe(0);
+    }
   });
 
-  it("spares nobody when the company has more managers than the digest can email", async () => {
-    const members = Array.from({ length: 25 }, (_, i) =>
-      member(`m${String(i).padStart(2, "0")}`, "owner"),
+  it("spares a probation email only when the person's email carried a probations row (review M3)", async () => {
+    scenario();
+    const covered = await usersCoveredByDigest(
+      "org1",
+      ["u1", "u3"],
+      "probation_due",
+      undefined,
+      note({ u1: ["leave", "tasks"], u3: ["probations"] }),
     );
-    scenario({ members, prefs: [] });
-    const all = members.map((m) => String(m.user_id));
-    const covered = await usersCoveredByDigest("org1", all, "leave_step1");
-    expect(covered.size).toBe(20);
-    expect(covered.has("m00")).toBe(true);
-    expect(covered.has("m24")).toBe(false);
+    expect([...covered]).toEqual(["u3"]);
+  });
+
+  it("reads nothing from the database", async () => {
+    state.admin = null;
+    const covered = await usersCoveredByDigest(
+      "org1",
+      ["u1"],
+      "task_overdue",
+      undefined,
+      note({ u1: ["tasks"] }),
+    );
+    expect([...covered]).toEqual(["u1"]);
+  });
+});
+
+describe("usersCoveredByDigest, for the line manager's leave email as it is made", () => {
+  const today = todayIn("Africa/Lagos");
+  const recorded = (user: string, day = today) => ({
+    organisation_id: "org1",
+    kind: "daily_digest",
+    ref_id: digestRef("org1", day, user),
+  });
+
+  it("spares the manager whose email for today is recorded and whose plan has the leave row", async () => {
+    scenario({ emails: [recorded("u1"), recorded("u2")] });
+    const covered = await usersCoveredByDigest("org1", ["u1", "u2", "u3"], "leave_step1");
+    // u3 (HR) switched it off and has no record.
+    expect([...covered].sort()).toEqual(["u1", "u2"]);
+  });
+
+  it("spares nobody before today's email has gone (no record)", async () => {
+    scenario();
+    expect((await usersCoveredByDigest("org1", ["u1", "u2"], "leave_step1")).size).toBe(0);
+  });
+
+  it("spares nobody for a record from another day", async () => {
+    scenario({ emails: [recorded("u1", "2020-01-01")] });
+    expect((await usersCoveredByDigest("org1", ["u1"], "leave_step1")).size).toBe(0);
+  });
+
+  it("never spares the other four emails without the run's note", async () => {
+    scenario({ emails: [recorded("u1")] });
+    for (const kind of [
+      "task_overdue",
+      "certificate_digest",
+      "low_stock_digest",
+      "probation_due",
+    ] as const) {
+      expect((await usersCoveredByDigest("org1", ["u1"], kind)).size).toBe(0);
+    }
   });
 
   it("fails open: a read that fails spares nobody", async () => {

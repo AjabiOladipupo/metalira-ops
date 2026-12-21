@@ -1,6 +1,6 @@
 /**
  * Slice 11.14 (docs/PHASE_11.md "11.14"), against the real database (migration
- * 20261223100000_manager_email_preferences):
+ * 20261224110000_manager_email_preferences):
  * - manager_email_preferences: a person reads only their own rows, nobody writes the table
  *   directly (only set_daily_email), the history is insert-only for everyone (the table owner
  *   included, MLEM2) and can't be truncated, and every row is audited.
@@ -12,6 +12,10 @@
  *   equal what the manager reads under their own session (timesheet days for an owner, who
  *   decides everyone's but their own, and for a line manager, who decides their reportees'; leave
  *   at step 1).
+ * - Review fixes: a suspended company gets `{}` (M2); the probations count follows the old
+ *   reminder's recipients, probation by probation, among the managers the server says can see
+ *   People (M3); claim_daily_digest_email is the secret key's only, asks without writing, records
+ *   once a reference, has its own ceiling of 60 a company and is outside the shared caps (M1).
  * - The spec: a manager switches it through `mutate()`'s checks; a worker's role is refused.
  */
 import { randomUUID } from "node:crypto";
@@ -19,6 +23,8 @@ import { randomUUID } from "node:crypto";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { addDays, lagosToday } from "@/lib/dates";
+import { probationEndDate } from "@/lib/probation";
 import { MutationError, runMutation } from "@/server/identity/mutate";
 import { setDailyEmailSpec } from "@/server/home/email-preference";
 import type { Database } from "@/types/db";
@@ -315,9 +321,9 @@ describe("daily_digest_facts: who may call it and for whom", () => {
     expect((await owner.client.rpc("daily_digest_facts", args)).error).not.toBeNull();
     expect((await anonClient().rpc("daily_digest_facts", args)).error).not.toBeNull();
     const { rows: priv } = await db.query<{ authed: boolean; anon: boolean; service: boolean }>(
-      `select has_function_privilege('authenticated', 'private.daily_digest_facts(uuid, uuid, text[], boolean, date, date, date, date)', 'execute') as authed,
-              has_function_privilege('anon', 'private.daily_digest_facts(uuid, uuid, text[], boolean, date, date, date, date)', 'execute') as anon,
-              has_function_privilege('service_role', 'private.daily_digest_facts(uuid, uuid, text[], boolean, date, date, date, date)', 'execute') as service`,
+      `select has_function_privilege('authenticated', 'private.daily_digest_facts(uuid, uuid, text[], boolean, date, date, date, date, uuid[])', 'execute') as authed,
+              has_function_privilege('anon', 'private.daily_digest_facts(uuid, uuid, text[], boolean, date, date, date, date, uuid[])', 'execute') as anon,
+              has_function_privilege('service_role', 'private.daily_digest_facts(uuid, uuid, text[], boolean, date, date, date, date, uuid[])', 'execute') as service`,
     );
     expect(priv[0]).toEqual({ authed: false, anon: false, service: true });
     expect((await facts(owner.orgId, owner.id)).error).toBeNull();
@@ -501,5 +507,189 @@ describe("daily_digest_facts: the same counts as the manager's own session", () 
     // manager; the ops manager the unmanaged worker's, never their own; HR decides step 2 only,
     // and none is waiting.
     expect(counts).toEqual({ owner: 2, ops: 1, "line manager": 1, hr: 0 });
+  });
+});
+
+describe("daily_digest_facts: a company on hold gets nothing (review M2)", () => {
+  it("answers {} while suspended and counts again when lifted", async () => {
+    const owner = await createTenantUser(`mep-owner-${++counter}`, "Held Co");
+    const placer = await createTestUser(`mep-placer-${++counter}`);
+    const before = await facts(owner.orgId, owner.id, { p_keys: ["manager_invites"] });
+    expect(before.data).toEqual({ manager_invites: 0 });
+    const hold = await db.query<{ id: string }>(
+      `insert into private.platform_company_holds (subject_organisation_id, kind, reason, placed_by)
+       values ($1, 'suspend', 'Test hold', $2) returning id`,
+      [owner.orgId, placer.id],
+    );
+    try {
+      expect((await facts(owner.orgId, owner.id, { p_keys: ["manager_invites"] })).data).toEqual(
+        {},
+      );
+    } finally {
+      await db.query(
+        `update private.platform_company_holds set lifted_at = now(), lifted_by = $2, lift_reason = 'Test clean-up'
+         where id = $1`,
+        [hold.rows[0]!.id, placer.id],
+      );
+    }
+    expect((await facts(owner.orgId, owner.id, { p_keys: ["manager_invites"] })).data).toEqual({
+      manager_invites: 0,
+    });
+  });
+});
+
+describe("daily_digest_facts: probations follow the old reminder's recipients (review M3)", () => {
+  let owner: TenantUser;
+  let hr: TestUser;
+  let hrWorker: string;
+  let ordinary: string;
+
+  const lapsedStart = addDays(lagosToday(), -95);
+
+  async function probationFor(orgId: string, workerId: string) {
+    const policy = await admin
+      .from("probation_policies")
+      .select("id")
+      .eq("organisation_id", orgId)
+      .eq("preset", "three_months")
+      .single();
+    const seeded = await admin.from("worker_probations").insert({
+      organisation_id: orgId,
+      worker_id: workerId,
+      policy_id: policy.data!.id,
+      months: 3,
+      starts_on: lapsedStart,
+      ends_on: probationEndDate(lapsedStart, 3),
+    });
+    expect(seeded.error).toBeNull();
+  }
+
+  const count = async (userId: string, viewers: string[]) =>
+    (
+      (
+        await facts(owner.orgId, userId, {
+          p_keys: ["probations"],
+          p_people_viewers: viewers,
+        })
+      ).data as Record<string, number>
+    ).probations;
+
+  beforeAll(async () => {
+    owner = await createTenantUser(`mep-owner-${++counter}`, "Probation Co");
+    const set = await owner.client.rpc("set_probation_policy", {
+      p_organisation_id: owner.orgId,
+      p_preset: "three_months",
+      p_effective_from: lagosToday(),
+    });
+    expect(set.error).toBeNull();
+    hrWorker = await worker(owner.orgId, { start_date: lapsedStart });
+    hr = await member(owner.orgId, "hr", hrWorker);
+    ordinary = await worker(owner.orgId, { start_date: lapsedStart });
+    await probationFor(owner.orgId, hrWorker);
+    await probationFor(owner.orgId, ordinary);
+  }, 120_000);
+
+  it("counts a probation for HR, and for the owner only where HR is the employee", async () => {
+    // Both can see People: HR gets the ordinary worker's probation (not their own); with the
+    // only HR being the employee, the owner gets that one and not the ordinary worker's.
+    expect(await count(hr.id, [owner.id, hr.id])).toBe(1);
+    expect(await count(owner.id, [owner.id, hr.id])).toBe(1);
+  });
+
+  it("counts everything for the owner when the HR can't see People (their role hides it)", async () => {
+    // The server leaves HR out of the viewers: the old pick went to the owners.
+    expect(await count(hr.id, [owner.id])).toBe(0);
+    expect(await count(owner.id, [owner.id])).toBe(2);
+  });
+
+  it("counts nothing for a manager the server didn't list, and nothing without a list", async () => {
+    expect(await count(owner.id, [])).toBe(0);
+    const none = await facts(owner.orgId, owner.id, { p_keys: ["probations"] });
+    expect(none.data).toEqual({ probations: 0 });
+  });
+});
+
+describe("claim_daily_digest_email: the morning email's own claim (review M1)", () => {
+  const claim = (orgId: string, ref: string, record: boolean) =>
+    admin.rpc("claim_daily_digest_email", {
+      p_organisation_id: orgId,
+      p_ref_id: ref,
+      p_record: record,
+    });
+  const recorded = async (ref: string) =>
+    (
+      await db.query<{ n: string }>(
+        "select count(*)::text as n from public.manager_emails where kind = 'daily_digest' and ref_id = $1",
+        [ref],
+      )
+    ).rows[0]!.n;
+
+  it("is for the secret key only", async () => {
+    const owner = await createTenantUser(`mep-owner-${++counter}`, "Claim Co");
+    const args = { p_organisation_id: owner.orgId, p_ref_id: randomUUID(), p_record: false };
+    expect((await owner.client.rpc("claim_daily_digest_email", args)).error).not.toBeNull();
+    expect((await anonClient().rpc("claim_daily_digest_email", args)).error).not.toBeNull();
+  });
+
+  it("asks without writing, records once, and refuses a reference used already", async () => {
+    const owner = await createTenantUser(`mep-owner-${++counter}`, "Claim Once Co");
+    const ref = randomUUID();
+    expect((await claim(owner.orgId, ref, false)).data).toBe(true);
+    expect(await recorded(ref)).toBe("0");
+    expect((await claim(owner.orgId, ref, true)).data).toBe(true);
+    expect(await recorded(ref)).toBe("1");
+    expect((await claim(owner.orgId, ref, false)).data).toBe(false);
+    expect((await claim(owner.orgId, ref, true)).data).toBe(false);
+    expect(await recorded(ref)).toBe("1");
+  });
+
+  it("refuses an unknown company and has a ceiling of 60 a company in 24 hours", async () => {
+    const owner = await createTenantUser(`mep-owner-${++counter}`, "Claim Cap Co");
+    const other = await createTenantUser(`mep-owner-${++counter}`, "Claim Cap Other Co");
+    expect((await claim(randomUUID(), randomUUID(), false)).data).toBe(false);
+    await db.query(
+      `insert into public.manager_emails (organisation_id, kind, ref_id, recipients)
+       select $1, 'daily_digest', gen_random_uuid(), 1 from generate_series(1, 59)`,
+      [owner.orgId],
+    );
+    expect((await claim(owner.orgId, randomUUID(), true)).data).toBe(true);
+    // 60 recorded: the next is refused, another company's is not.
+    expect((await claim(owner.orgId, randomUUID(), false)).data).toBe(false);
+    expect((await claim(other.orgId, randomUUID(), false)).data).toBe(true);
+  });
+
+  it("is outside the shared caps in both directions", async () => {
+    const owner = await createTenantUser(`mep-owner-${++counter}`, "Claim Shared Co");
+    const shared = async () =>
+      (
+        await db.query<{ company: number; overall: number }>(
+          "select company, overall from private.emails_sent_24h($1)",
+          [owner.orgId],
+        )
+      ).rows[0]!;
+    const before = await shared();
+    // Digest emails don't count against the shared caps...
+    await db.query(
+      `insert into public.manager_emails (organisation_id, kind, ref_id, recipients)
+       select $1, 'daily_digest', gen_random_uuid(), 1 from generate_series(1, 25)`,
+      [owner.orgId],
+    );
+    expect(await shared()).toEqual(before);
+    // ...and a company at the shared per-company cap still gets its morning email.
+    await db.query(
+      `insert into public.manager_emails (organisation_id, kind, ref_id, recipients)
+       select $1, 'leave_line_manager', gen_random_uuid(), 1 from generate_series(1, 30)`,
+      [owner.orgId],
+    );
+    const sharedClaim = await admin.rpc("claim_manager_email", {
+      p_organisation_id: owner.orgId,
+      p_kind: "leave_hr",
+      p_ref_id: randomUUID(),
+      p_recipients: 1,
+      p_org_cap: 30,
+      p_global_cap: 100000,
+    });
+    expect(sharedClaim.data).toBe(false);
+    expect((await claim(owner.orgId, randomUUID(), true)).data).toBe(true);
   });
 });

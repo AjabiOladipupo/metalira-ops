@@ -19,6 +19,9 @@ vi.mock("@/server/email/send", () => ({
 }));
 vi.mock("@/server/workforce/notify", () => ({ notifyWorker: vi.fn(async () => undefined) }));
 
+import { todayIn } from "@/lib/dates";
+import type { DigestCoverage } from "@/server/home/daily-digest";
+import { digestRef } from "@/server/home/daily-digest";
 import { runCertificateDigest } from "@/server/people/certificate-digest";
 import { runLowStockDigest } from "@/server/materials/low-stock-digest";
 import { notifyLeaveDeciders } from "@/server/people/leave-notices";
@@ -102,6 +105,12 @@ beforeEach(() => {
   state.sent = [];
 });
 
+/** What the morning run noted it carried: `{ u1: ["cert_expiring"] }`. */
+const covering = (notes: Record<string, string[]>): DigestCoverage =>
+  new Map([
+    [ORG_ID, new Map(Object.entries(notes).map(([u, keys]) => [u, new Set(keys)]))],
+  ]) as DigestCoverage;
+
 describe("certificate digest", () => {
   const row = {
     organisation_id: ORG_ID,
@@ -115,23 +124,41 @@ describe("certificate digest", () => {
   };
   const rpc = { certificate_digest_counts: () => ({ data: [row] }) };
 
-  it("skips a manager the morning email covers and still emails the rest", async () => {
-    // u1 (owner) has the morning email on; u3 (HR) switched it off.
+  it("skips a manager the morning email really reached with this news, and emails the rest", async () => {
+    // u1 (owner) got the morning email with the certificates row; u3 (HR) switched it off.
     setup([mem("u1", "owner"), mem("u3", "hr")], [OFF("u3")], rpc);
-    const result = await runCertificateDigest();
+    const result = await runCertificateDigest({ coverage: covering({ u1: ["cert_expiring"] }) });
     expect(state.sent.map((m) => m.to)).toEqual(["hr@example.test"]);
     expect(result.emailed).toBe(1);
   });
 
   it("emails everyone, as before, when every manager has switched the morning email off", async () => {
     setup([mem("u1", "owner"), mem("u3", "hr")], [OFF("u1"), OFF("u3")], rpc);
-    await runCertificateDigest();
+    await runCertificateDigest({ coverage: covering({}) });
     expect(state.sent.map((m) => m.to).sort()).toEqual(["hr@example.test", "owner@example.test"]);
   });
 
-  it("sends nothing, and claims nothing, when the morning email covers everyone", async () => {
+  it("emails everyone, as before, when the morning run noted nothing (it failed or ran out of time)", async () => {
+    setup([mem("u1", "owner"), mem("u3", "hr")], [], rpc);
+    await runCertificateDigest({ coverage: covering({}) });
+    expect(state.sent.map((m) => m.to).sort()).toEqual(["hr@example.test", "owner@example.test"]);
+    state.sent = [];
+    // And with no note passed at all.
+    await runCertificateDigest();
+    expect(state.sent).toHaveLength(2);
+  });
+
+  it("emails a manager whose morning email went without a certificates row", async () => {
+    setup([mem("u1", "owner")], [], rpc);
+    await runCertificateDigest({ coverage: covering({ u1: ["leave"] }) });
+    expect(state.sent.map((m) => m.to)).toEqual(["owner@example.test"]);
+  });
+
+  it("sends nothing, and claims nothing, when the morning email reached everyone with it", async () => {
     const s = setup([mem("u1", "owner"), mem("u3", "hr")], [], rpc);
-    const result = await runCertificateDigest();
+    const result = await runCertificateDigest({
+      coverage: covering({ u1: ["cert_expiring"], u3: ["cert_expiring", "leave"] }),
+    });
     expect(state.sent).toHaveLength(0);
     expect(s.claims).toHaveLength(0);
     expect(result.skipped).toBe(1);
@@ -157,13 +184,13 @@ describe("low-stock digest", () => {
   it("skips an operations manager the morning email covers", async () => {
     setup([mem("u4", "ops_manager"), mem("u1", "owner")], [], rpc);
     // The owner isn't an operations manager, so only u4 was ever a recipient.
-    await runLowStockDigest();
+    await runLowStockDigest({ coverage: covering({ u4: ["low_stock"] }) });
     expect(state.sent).toHaveLength(0);
   });
 
   it("emails an operations manager who switched it off", async () => {
     setup([mem("u4", "ops_manager")], [OFF("u4")], rpc);
-    await runLowStockDigest();
+    await runLowStockDigest({ coverage: covering({}) });
     expect(state.sent.map((m) => m.to)).toEqual(["ops@example.test"]);
   });
 });
@@ -186,9 +213,9 @@ describe("probation reminder", () => {
     }),
   };
 
-  it("records the reminder but sends nothing when HR gets the morning email", async () => {
+  it("records the reminder but sends nothing when HR's morning email carried a probations row", async () => {
     const s = setup([mem("u3", "hr"), mem("u1", "owner")], [], rpc);
-    const result = await runProbationReminders();
+    const result = await runProbationReminders({ coverage: covering({ u3: ["probations"] }) });
     expect(state.sent).toHaveLength(0);
     // One place claimed so the list of due reminders moves on.
     expect(s.claims).toHaveLength(1);
@@ -198,8 +225,35 @@ describe("probation reminder", () => {
 
   it("emails HR as before when they switched it off", async () => {
     setup([mem("u3", "hr")], [OFF("u3")], rpc);
-    await runProbationReminders();
+    await runProbationReminders({ coverage: covering({}) });
     expect(state.sent.map((m) => m.to)).toEqual(["hr@example.test"]);
+  });
+
+  it("still emails HR when their morning email went without a probations row (review M3)", async () => {
+    setup([mem("u3", "hr")], [], rpc);
+    await runProbationReminders({ coverage: covering({ u3: ["leave", "tasks"] }) });
+    expect(state.sent.map((m) => m.to)).toEqual(["hr@example.test"]);
+  });
+
+  it("emails the owner when HR gets the morning email but the employee is that HR's own record", async () => {
+    // The only HR is the employee: the old pick goes to the owner, and the owner's morning email
+    // (counted per probation by the database) carries it only if the owner has the row.
+    const members = [mem("u3", "hr", { worker_id: "w1" }), mem("u1", "owner")];
+    setup(members, [], rpc);
+    await runProbationReminders({ coverage: covering({ u3: ["probations"] }) });
+    expect(state.sent.map((m) => m.to)).toEqual(["owner@example.test"]);
+  });
+
+  it("emails the owner when the only HR has a custom role that hides People", async () => {
+    const members = [
+      mem("u3", "custom", { packs: ["hr"], custom_role_id: "cr1" }),
+      mem("u1", "owner"),
+    ];
+    setup(members, [], rpc, {
+      custom_roles: [{ id: "cr1", organisation_id: ORG_ID, areas: ["payroll"] }],
+    });
+    await runProbationReminders({ coverage: covering({ u3: ["probations"] }) });
+    expect(state.sent.map((m) => m.to)).toEqual(["owner@example.test"]);
   });
 });
 
@@ -220,7 +274,7 @@ describe("overdue task reminder", () => {
     setup([mem("u1", "owner"), mem("u3", "hr")], [OFF("u3")], {
       claim_project_task_reminders: () => ({ data: [task("u1"), task("u3")] }),
     });
-    const result = await runTaskReminders();
+    const result = await runTaskReminders({ coverage: covering({ u1: ["tasks"] }) });
     expect(state.sent.map((m) => m.to)).toEqual(["hr@example.test"]);
     expect(result.managersEmailed).toBe(1);
   });
@@ -245,27 +299,61 @@ describe("leave request emails", () => {
     organisations: { name: "Acme Ltd" },
   });
 
-  it("skips the line manager the morning email covers (step 1) and claims nothing", async () => {
+  const today = todayIn("Africa/Lagos");
+  const digestRow = (user: string, day: string): Row => ({
+    organisation_id: ORG_ID,
+    kind: "daily_digest",
+    ref_id: digestRef(ORG_ID, day, user),
+  });
+
+  it("skips the line manager whose morning email for today is already recorded (step 1)", async () => {
     const s = setup(
       [mem("u2", "line_manager"), mem("u3", "hr")],
       [],
       {},
-      { leave_requests: [request("pending_line_manager")] },
+      {
+        leave_requests: [request("pending_line_manager")],
+        manager_emails: [digestRow("u2", today)],
+      },
     );
     expect(await notifyLeaveDeciders(ORG_ID, REQ_ID, "line_manager")).toBe(0);
     expect(state.sent).toHaveLength(0);
     expect(s.claims).toHaveLength(0);
   });
 
-  it("emails the line manager as before when they switched the morning email off", async () => {
+  it("emails the line manager when today's morning email hasn't gone yet (when in doubt, send)", async () => {
     setup(
       [mem("u2", "line_manager"), mem("u3", "hr")],
-      [OFF("u2")],
+      [],
+      {},
+      { leave_requests: [request("pending_line_manager")], manager_emails: [] },
+    );
+    expect(await notifyLeaveDeciders(ORG_ID, REQ_ID, "line_manager")).toBe(1);
+    expect(state.sent.map((m) => m.to)).toEqual(["lm@example.test"]);
+  });
+
+  it("emails the line manager when only an earlier day's morning email is recorded", async () => {
+    setup(
+      [mem("u2", "line_manager"), mem("u3", "hr")],
+      [],
+      {},
+      {
+        leave_requests: [request("pending_line_manager")],
+        manager_emails: [digestRow("u2", "2020-01-01")],
+      },
+    );
+    expect(await notifyLeaveDeciders(ORG_ID, REQ_ID, "line_manager")).toBe(1);
+  });
+
+  it("emails the line manager when the record can't be read (fails open)", async () => {
+    // No manager_emails table in the stand-in: the read throws.
+    setup(
+      [mem("u2", "line_manager"), mem("u3", "hr")],
+      [],
       {},
       { leave_requests: [request("pending_line_manager")] },
     );
     expect(await notifyLeaveDeciders(ORG_ID, REQ_ID, "line_manager")).toBe(1);
-    expect(state.sent.map((m) => m.to)).toEqual(["lm@example.test"]);
   });
 
   it("keeps HR's step 2 email immediate even with the morning email on", async () => {
@@ -273,7 +361,7 @@ describe("leave request emails", () => {
       [mem("u2", "line_manager"), mem("u3", "hr")],
       [],
       {},
-      { leave_requests: [request("pending_hr")] },
+      { leave_requests: [request("pending_hr")], manager_emails: [digestRow("u2", today)] },
     );
     expect(await notifyLeaveDeciders(ORG_ID, REQ_ID, "hr")).toBe(1);
     expect(state.sent.map((m) => m.to)).toEqual(["hr@example.test"]);

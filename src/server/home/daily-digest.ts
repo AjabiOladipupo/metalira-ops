@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { createElement } from "react";
 import { z } from "zod";
 
-import { accessFromRole, hasAnyPack, type Access, type AppArea } from "@/lib/access";
+import { accessFromRole, canSeeArea, hasAnyPack, type Access, type AppArea } from "@/lib/access";
 import { companyAreasOff } from "@/lib/admin/modules";
 import { appModeOf, shownIn, type AppMode } from "@/lib/app-mode";
 import { CERTIFICATE_EDITORS } from "@/lib/certificates/presets";
@@ -18,7 +18,6 @@ import {
   type ReplacedEmail,
 } from "@/lib/daily-digest";
 import { addDays, todayIn } from "@/lib/dates";
-import { INBOX_EMAIL_CAPS } from "@/lib/inbox";
 import { canAccessHref } from "@/lib/nav";
 import type { Modules } from "@/lib/modules";
 import { isRole } from "@/lib/roles";
@@ -52,33 +51,48 @@ import { approvalStanding, todayPlan, type ApprovalStanding } from "./today";
  * keys it wants, so a count the person's plan doesn't include isn't worked out. Nothing signs in
  * as the person; no name, amount or personal number is read.
  *
- * Caps: one `public.claim_manager_email` a person and day (kind `daily_digest`, a reference made
- * from the company, the day and the person), passed the digest's own ceilings (`DIGEST_CAPS`: 20
- * a company and 60 overall in 24 hours, counted with every other manager and worker email). They
- * sit below the shared ceilings (30 and 80), so the morning emails can never use the last 10
- * and 20 places a day: approval, security and incident emails always have room. A company with
- * more managers than that gets the digest for the first 20 by id; the rest keep their separate
- * emails (a manager is spared an email only when the digest really goes to them, see
- * `usersCoveredByDigest`).
+ * Claims (review M1): the digest has its own claim, `public.claim_daily_digest_email`, outside the
+ * shared caps that payroll, leave, worker and security emails depend on (30 a company and 80
+ * overall in 24 hours; the digest's rows are left out of that count). It grants one email for each
+ * reference made from the company, the day and the person, and at most 60 a company in 24 hours
+ * (`DIGEST_DAY_CEILING`, enforced in the database). It is asked first (nothing written), the email
+ * is sent, and only then is the claim recorded, so a failed send never burns a claim and a row in
+ * `manager_emails` of kind `daily_digest` means the email went. A company with more managers than
+ * 20 gets the digest for the first 20 by id; the rest keep their separate emails.
+ *
+ * Sparing the old emails (review M1, M3): the morning run goes first in the daily cron and notes,
+ * for each manager whose email really went (a send that returned `sent`), which rows it carried
+ * (`DigestCoverage`). The five replaced emails are spared only for a manager and row in that note:
+ * nothing is spared for one who wasn't emailed, whose row had nothing in it, whose send or claim
+ * failed, or when no note is passed (they all go as before). The line manager's step-1 leave
+ * email, sent when the request is made, has no run to ask: it is spared only when today's digest
+ * for that person was already recorded and their plan has the leave row (the request is then in
+ * tomorrow's); before that it goes, and the morning email lists the request again. When in doubt
+ * the old email is sent.
  *
  * Logs counts and error names only.
  */
 
 type Admin = ReturnType<typeof createAdminSupabase>;
 
-/** The digest's own ceilings inside the shared email caps: they leave 10 and 20 for the rest. */
-export const DIGEST_CAPS = { perCompany: 20, overall: 60 } as const satisfies Record<
-  keyof typeof INBOX_EMAIL_CAPS,
-  number
->;
+/** Managers emailed in one company in a day. */
+export const DIGEST_MAX_PER_COMPANY = 20;
 
-/** Managers emailed in one company in a day (the same as the per-company ceiling). */
-export const DIGEST_MAX_PER_COMPANY = DIGEST_CAPS.perCompany;
+/**
+ * The most morning emails a company gets in any 24 hours, enforced by `claim_daily_digest_email`
+ * (a mirror of the number there, for the docs and tests). It is more than two days of
+ * `DIGEST_MAX_PER_COMPANY`, so yesterday's emails can't starve today's.
+ */
+export const DIGEST_DAY_CEILING = 60;
 
 const MAX_COMPANIES = 2000;
 const PAGE = 500;
-/** No new company is started this long after the cron run began (the route allows 60 s). */
-export const DIGEST_BUDGET_MS = 50_000;
+/**
+ * No new company or manager is started this long after the cron run began. The morning run goes
+ * first (the old senders need to know what it sent), so it leaves the rest of the route's 60 s
+ * to them; a manager it didn't reach keeps the separate emails.
+ */
+export const DIGEST_BUDGET_MS = 20_000;
 
 /** A stable reference for one manager's email on one day (a version-8 style UUID). */
 export function digestRef(organisationId: string, today: string, userId: string): string {
@@ -341,6 +355,7 @@ async function readCounts(
   company: DigestCompany,
   member: DigestMember,
   plan: DigestPlan,
+  peopleViewers: readonly string[],
 ): Promise<{ counts: Record<string, number>; previousPeriodStart: string }> {
   const current = periodFor(company.today, company.payCycleStartDay);
   const previous = periodFor(addDays(current.start, -1), company.payCycleStartDay);
@@ -354,6 +369,7 @@ async function readCounts(
     p_prev_to: previous.end < yesterday ? previous.end : yesterday,
     p_cur_from: current.start,
     p_cur_to: yesterday,
+    p_people_viewers: [...peopleViewers],
   });
   if (error) throw new Error(`Could not count for the morning email (${error.code})`);
   const parsed = countsSchema.safeParse(data);
@@ -378,26 +394,83 @@ export function digestRecipients(
 }
 
 /**
+ * The rows each manager's morning email carried, per company, for emails that really went in this
+ * cron run. The old senders in the same run read it to decide whom to spare.
+ */
+export type DigestCoverage = Map<string, Map<string, Set<DigestKey>>>;
+
+export function createDigestCoverage(): DigestCoverage {
+  return new Map();
+}
+
+function noteCoverage(
+  coverage: DigestCoverage,
+  organisationId: string,
+  userId: string,
+  keys: readonly DigestKey[],
+) {
+  const company = coverage.get(organisationId) ?? new Map<string, Set<DigestKey>>();
+  company.set(userId, new Set(keys));
+  coverage.set(organisationId, company);
+}
+
+/** Of `userIds`, the managers with a recorded morning email for today (the claim rows). */
+async function recordedToday(
+  admin: Admin,
+  organisationId: string,
+  today: string,
+  userIds: readonly string[],
+): Promise<Set<string>> {
+  const byRef = new Map(userIds.map((u) => [digestRef(organisationId, today, u), u] as const));
+  if (byRef.size === 0) return new Set();
+  const { data, error } = await admin
+    .from("manager_emails")
+    .select("ref_id")
+    .eq("organisation_id", organisationId)
+    .eq("kind", "daily_digest")
+    .in("ref_id", [...byRef.keys()]);
+  if (error) throw new Error(`Could not read the morning emails (${error.code})`);
+  return new Set(
+    (data ?? []).flatMap((r) => {
+      const user = byRef.get(r.ref_id);
+      return user ? [user] : [];
+    }),
+  );
+}
+
+/**
  * Of `userIds` (managers of one company about to get a separate email of kind `replaced`), the
- * ones the morning email really goes to and carries that email's news for: the email is skipped
- * for them. Everyone else keeps the separate email. Fails open: a read that fails spares nobody.
+ * ones this email is skipped for, because the morning email really went to them with that email's
+ * news in it. Everyone else keeps the separate email. Never spares on a guess: a read that fails,
+ * a person not emailed, a row that wasn't in the email, or a send that failed all spare nobody.
+ *
+ * With `coverage` (the cron run's note of what the digest carried), that note decides, for any
+ * kind. Without it, only the line manager's step-1 leave email can be spared, from today's
+ * recorded claims (see the file's header); every other kind is sent.
  */
 export async function usersCoveredByDigest(
   organisationId: string,
   userIds: readonly string[],
   replaced: ReplacedEmail,
   admin: Admin = createAdminSupabase({ channel: "system" }),
+  coverage?: DigestCoverage,
 ): Promise<Set<string>> {
   if (userIds.length === 0) return new Set();
+  const key = DIGEST_REPLACES[replaced];
+  if (coverage) {
+    const company = coverage.get(organisationId);
+    return new Set(userIds.filter((u) => company?.get(u)?.has(key) === true));
+  }
+  if (replaced !== "leave_step1") return new Set();
   try {
     const found = await readCompany(admin, organisationId);
     if (!found) return new Set();
+    const recorded = await recordedToday(admin, organisationId, found.company.today, userIds);
+    if (recorded.size === 0) return new Set();
     const members = await loadDigestMembers(admin, organisationId, found.off);
-    const key = DIGEST_REPLACES[replaced];
-    const wanted = new Set(userIds);
     return new Set(
       digestRecipients(members, found.company)
-        .filter((r) => wanted.has(r.member.userId) && r.plan.keys.has(key))
+        .filter((r) => recorded.has(r.member.userId) && r.plan.keys.has(key))
         .map((r) => r.member.userId),
     );
   } catch (error) {
@@ -432,11 +505,18 @@ export function orderCompanies(ids: readonly string[], day: string): string[] {
 }
 
 export async function runDailyDigest(
-  options: { startedAt?: number; now?: () => number; budgetMs?: number } = {},
+  options: {
+    startedAt?: number;
+    now?: () => number;
+    budgetMs?: number;
+    /** Filled with what each email that went carried, for the old senders that run after. */
+    coverage?: DigestCoverage;
+  } = {},
 ): Promise<DailyDigestResult> {
   const now = options.now ?? Date.now;
   const startedAt = options.startedAt ?? now();
   const deadline = startedAt + (options.budgetMs ?? DIGEST_BUDGET_MS);
+  const coverage = options.coverage;
   const admin = createAdminSupabase({ channel: "system" });
   const result: DailyDigestResult = {
     companies: 0,
@@ -469,15 +549,36 @@ export async function runDailyDigest(
       const found = await readCompany(admin, organisationId);
       if (!found) continue;
       const { company } = found;
+      // A suspended or banned company gets no morning email (review M2). A failed read stops
+      // this company: the email is never sent on a guess.
+      const hold = await admin.rpc("company_hold_of", { p_organisation_id: organisationId });
+      if (hold.error) throw new Error(`Could not check the company (${hold.error.code})`);
+      if (hold.data) continue;
       const members = await loadDigestMembers(admin, organisationId, found.off);
       const recipients = digestRecipients(members, company);
       if (recipients.length === 0) continue;
       result.companies += 1;
+      // Who can see People, for the probations row (the old reminder's own filter).
+      const peopleViewers = members
+        .filter((m) => canSeeArea(m.access, "people"))
+        .map((m) => m.userId);
 
       for (const { member, plan } of recipients) {
+        // The time limit is checked for each manager, not only each company (review L1): one
+        // large company can't run past the route's limit. Who is left keeps the separate emails.
+        if (now() >= deadline) {
+          result.outOfTime = true;
+          break;
+        }
         try {
-          const { counts, previousPeriodStart } = await readCounts(admin, company, member, plan);
-          // `{}` is a person who isn't a manager of the company (any more) or a banned company.
+          const { counts, previousPeriodStart } = await readCounts(
+            admin,
+            company,
+            member,
+            plan,
+            peopleViewers,
+          );
+          // `{}` is a person who isn't a manager of the company (any more) or a company on hold.
           if (Object.keys(counts).length === 0) {
             result.skipped += 1;
             continue;
@@ -497,21 +598,19 @@ export async function runDailyDigest(
             continue;
           }
           const ref = digestRef(organisationId, company.today, member.userId);
-          const claim = await admin.rpc("claim_manager_email", {
+          // Ask first, send, then record (review M1): a failed send never burns the claim.
+          const ask = await admin.rpc("claim_daily_digest_email", {
             p_organisation_id: organisationId,
-            p_kind: "daily_digest",
             p_ref_id: ref,
-            p_recipients: 1,
-            p_org_cap: DIGEST_CAPS.perCompany,
-            p_global_cap: DIGEST_CAPS.overall,
+            p_record: false,
           });
-          if (claim.error) throw new Error(`Could not check the email caps (${claim.error.code})`);
-          if (!claim.data) {
+          if (ask.error) throw new Error(`Could not check the email limit (${ask.error.code})`);
+          if (!ask.data) {
             result.skipped += 1;
             continue;
           }
           const name = emailDisplayName(company.name);
-          await sendEmail({
+          const sent = await sendEmail({
             to,
             subject: digestSubject(list.rows.length, name),
             react: createElement(DailyDigestEmail, {
@@ -524,13 +623,42 @@ export async function runDailyDigest(
                 label: r.action.label,
               })),
               homeUrl: `${appUrl}/app`,
-              settingsUrl: `${appUrl}/app/settings/account`,
+              settingsUrl: `${appUrl}/app/settings/account?company=${organisationId}#morning-email`,
               appUrl,
             }),
             tags: [{ name: "type", value: "daily_digest" }],
             idempotencyKey: `daily-digest/${ref}`,
           });
+          // Only an email that went counts and spares the old ones (a skipped send, with no mail
+          // service set up, did not go).
+          if (sent.status !== "sent") {
+            result.skipped += 1;
+            continue;
+          }
           result.emailed += 1;
+          if (coverage) {
+            noteCoverage(
+              coverage,
+              organisationId,
+              member.userId,
+              list.rows.map((r) => r.key),
+            );
+          }
+          try {
+            const recorded = await admin.rpc("claim_daily_digest_email", {
+              p_organisation_id: organisationId,
+              p_ref_id: ref,
+              p_record: true,
+            });
+            if (recorded.error || !recorded.data) {
+              console.error("home.daily_digest_record_failed:", recorded.error?.code ?? "refused");
+            }
+          } catch (recordError) {
+            console.error(
+              "home.daily_digest_record_failed:",
+              recordError instanceof Error ? recordError.name : "unknown",
+            );
+          }
         } catch (personError) {
           result.failed += 1;
           console.error(

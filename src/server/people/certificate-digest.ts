@@ -13,7 +13,7 @@ import {
   CertificateDigestEmail,
   certificateDigestSubject,
 } from "@/server/email/templates/certificate-digest";
-import { usersCoveredByDigest } from "@/server/home/daily-digest";
+import { usersCoveredByDigest, type DigestCoverage } from "@/server/home/daily-digest";
 import { recipientsSeeingArea } from "@/server/identity/area-members";
 import { createAdminSupabase } from "@/server/supabase/admin";
 
@@ -55,7 +55,11 @@ export function digestRef(organisationId: string, today: string): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
-async function managerAddresses(admin: Admin, organisationId: string): Promise<string[]> {
+async function managerAddresses(
+  admin: Admin,
+  organisationId: string,
+  coverage?: DigestCoverage,
+): Promise<string[]> {
   const { data, error } = await admin
     .from("memberships")
     .select("user_id")
@@ -66,7 +70,13 @@ async function managerAddresses(admin: Admin, organisationId: string): Promise<s
     ...new Set((data ?? []).map((m) => m.user_id)),
   ]);
   // Slice 11.14: managers the morning email goes to, with this news in it, don't get this one.
-  const covered = await usersCoveredByDigest(organisationId, users, "certificate_digest", admin);
+  const covered = await usersCoveredByDigest(
+    organisationId,
+    users,
+    "certificate_digest",
+    admin,
+    coverage,
+  );
   const addresses: string[] = [];
   for (const userId of users) {
     if (addresses.length >= MAX_RECIPIENTS) break;
@@ -80,7 +90,9 @@ async function managerAddresses(admin: Admin, organisationId: string): Promise<s
   return addresses;
 }
 
-export async function runCertificateDigest(): Promise<CertificateDigestResult> {
+export async function runCertificateDigest(
+  options: { coverage?: DigestCoverage } = {},
+): Promise<CertificateDigestResult> {
   const admin = createAdminSupabase({ channel: "system" });
   const result: CertificateDigestResult = { companies: 0, emailed: 0, skipped: 0, failed: 0 };
   const { data, error } = await admin.rpc("certificate_digest_counts");
@@ -103,7 +115,7 @@ export async function runCertificateDigest(): Promise<CertificateDigestResult> {
         result.skipped += 1;
         continue;
       }
-      const addresses = await managerAddresses(admin, row.organisation_id);
+      const addresses = await managerAddresses(admin, row.organisation_id, options.coverage);
       if (addresses.length === 0) {
         result.skipped += 1;
         continue;

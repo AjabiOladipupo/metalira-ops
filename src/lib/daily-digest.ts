@@ -143,8 +143,16 @@ export function buildDigest(facts: DigestFacts): DigestList {
   return { rows, unavailable, total: rows.length };
 }
 
-/** The email's subject: "Today at Acme: 3 things need you", or without a company name. */
+/** The longest subject the email sender accepts (src/server/email/send.ts). */
+const SUBJECT_MAX = 200;
+
+/**
+ * The email's subject: "Today at Acme: 3 things need you", or without a company name. A name so
+ * long the subject would pass the sender's limit is left out, so a long name never stops the
+ * email (review L2).
+ */
 export function digestSubject(total: number, company: string | null): string {
   const things = `${n(total)} ${total === 1 ? "thing needs" : "things need"} you`;
-  return company ? `Today at ${company}: ${things}` : `Today: ${things}`;
+  const subject = company ? `Today at ${company}: ${things}` : `Today: ${things}`;
+  return subject.length <= SUBJECT_MAX ? subject : `Today: ${things}`;
 }

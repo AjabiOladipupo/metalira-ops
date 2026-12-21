@@ -9,7 +9,7 @@ import { emailAppUrl } from "@/server/email/config";
 import { sendEmail } from "@/server/email/send";
 import { emailDisplayName } from "@/server/email/team";
 import { TasksOverdueEmail, tasksOverdueSubject } from "@/server/email/templates/tasks-overdue";
-import { usersCoveredByDigest } from "@/server/home/daily-digest";
+import { usersCoveredByDigest, type DigestCoverage } from "@/server/home/daily-digest";
 import { createAdminSupabase } from "@/server/supabase/admin";
 import { notifyWorker } from "@/server/workforce/notify";
 
@@ -117,13 +117,25 @@ export interface TaskReminderResult {
   outOfTime: boolean;
 }
 
-async function emailManager(admin: Admin, group: TaskReminderGroup, appUrl: string) {
+async function emailManager(
+  admin: Admin,
+  group: TaskReminderGroup,
+  appUrl: string,
+  coverage?: DigestCoverage,
+) {
   if (!group.userId) return "skipped" as const;
   const first = group.rows[0];
   if (!first) return "skipped" as const;
   if (
-    (await usersCoveredByDigest(group.organisationId, [group.userId], "task_overdue", admin)).size >
-    0
+    (
+      await usersCoveredByDigest(
+        group.organisationId,
+        [group.userId],
+        "task_overdue",
+        admin,
+        coverage,
+      )
+    ).size > 0
   ) {
     return "skipped" as const;
   }
@@ -203,7 +215,7 @@ export async function runWithinBudget<T>(
 }
 
 export async function runTaskReminders(
-  options: { startedAt?: number; now?: () => number } = {},
+  options: { startedAt?: number; now?: () => number; coverage?: DigestCoverage } = {},
 ): Promise<TaskReminderResult> {
   const now = options.now ?? Date.now;
   const startedAt = options.startedAt ?? now();
@@ -236,7 +248,7 @@ export async function runTaskReminders(
         if (group.workerId) {
           await notifyWorker(group.organisationId, group.workerId, workerTasksNotice(group.rows));
           result.workersTold += 1;
-        } else if ((await emailManager(admin, group, appUrl)) === "sent") {
+        } else if ((await emailManager(admin, group, appUrl, options.coverage)) === "sent") {
           result.managersEmailed += 1;
         } else {
           result.skipped += 1;

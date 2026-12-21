@@ -6428,6 +6428,9 @@ isOneToOne: false
 "claim_company_closure_notice":
 { Args: { "p_closure_id": string,"p_kind": string }; Returns: boolean
                            },
+"claim_daily_digest_email":
+{ Args: { "p_organisation_id": string,"p_record": boolean,"p_ref_id": string }; Returns: boolean
+                           },
 "claim_inbox_email":
 { Args: { "p_global_cap": number,"p_item_id": string,"p_org_cap": number }; Returns: boolean
                            },
@@ -6659,7 +6662,7 @@ isOneToOne: false
 { Args: { "p_organisation_id": string }; Returns: Json
                            },
 "daily_digest_facts":
-{ Args: { "p_cur_from": string,"p_cur_to": string,"p_decides_all": boolean,"p_keys": (string)[],"p_organisation_id": string,"p_prev_from": string,"p_prev_to": string,"p_user_id": string }; Returns: Json
+{ Args: { "p_cur_from": string,"p_cur_to": string,"p_decides_all": boolean,"p_keys": (string)[],"p_organisation_id": string,"p_people_viewers"?: (string)[],"p_prev_from": string,"p_prev_to": string,"p_user_id": string }; Returns: Json
                            },
 "data_export_catalog":
 { Args: Record<PropertyKey, never>; Returns: {

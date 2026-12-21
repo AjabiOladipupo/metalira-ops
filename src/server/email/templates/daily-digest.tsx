@@ -8,7 +8,7 @@ export type DailyDigestEmailProps = {
   rows: { figure: string; title: string; sentence: string; href: string; label: string }[];
   /** Absolute URL of Home. */
   homeUrl: string;
-  /** Absolute URL of Settings > Your account, where the email is switched off. */
+  /** Absolute URL of Settings > Your account (with this company's id), where the email is switched off. */
   settingsUrl: string;
   appUrl: string;
 };
@@ -49,7 +49,7 @@ export function DailyDigestEmail({
       <EmailButton href={homeUrl}>Open Home</EmailButton>
       <EmailText muted>
         Home also shows payroll due, overdue invoices and work ready to bill, when they apply to
-        you. <EmailLink href={settingsUrl}>Stop this email</EmailLink>
+        you. <EmailLink href={settingsUrl}>Stop this email for {company}</EmailLink>
       </EmailText>
     </EmailLayout>
   );

@@ -9,7 +9,7 @@ import { emailAppUrl } from "@/server/email/config";
 import { sendEmail } from "@/server/email/send";
 import { emailDisplayName } from "@/server/email/team";
 import { LowStockEmail, lowStockSubject } from "@/server/email/templates/low-stock";
-import { usersCoveredByDigest } from "@/server/home/daily-digest";
+import { usersCoveredByDigest, type DigestCoverage } from "@/server/home/daily-digest";
 import { recipientsSeeingArea } from "@/server/identity/area-members";
 import { createAdminSupabase } from "@/server/supabase/admin";
 
@@ -66,6 +66,7 @@ async function recipients(
   admin: Admin,
   organisationId: string,
   rows: readonly Row[],
+  coverage?: DigestCoverage,
 ): Promise<{ userId: string; to: string; storeIds: Set<string> | null; keeper: boolean }[]> {
   const { data, error } = await admin
     .from("memberships")
@@ -85,7 +86,13 @@ async function recipients(
     ...managers,
     ...keepers.keys(),
   ]);
-  const covered = await usersCoveredByDigest(organisationId, visible, "low_stock_digest", admin);
+  const covered = await usersCoveredByDigest(
+    organisationId,
+    visible,
+    "low_stock_digest",
+    admin,
+    coverage,
+  );
   const out: { userId: string; to: string; storeIds: Set<string> | null; keeper: boolean }[] = [];
   let managersAdded = 0;
   // Keepers first, uncapped; then operations managers up to the cap.
@@ -122,7 +129,9 @@ function storesFor(rows: readonly Row[], storeIds: Set<string> | null) {
   return [...byStore.values()];
 }
 
-export async function runLowStockDigest(): Promise<LowStockDigestResult> {
+export async function runLowStockDigest(
+  options: { coverage?: DigestCoverage } = {},
+): Promise<LowStockDigestResult> {
   const admin = createAdminSupabase({ channel: "system" });
   const result: LowStockDigestResult = { companies: 0, emailed: 0, skipped: 0, failed: 0 };
   const { data, error } = await admin.rpc("low_stock_digest_rows");
@@ -138,7 +147,7 @@ export async function runLowStockDigest(): Promise<LowStockDigestResult> {
   for (const [organisationId, rows] of [...byOrg.entries()].slice(0, MAX_COMPANIES)) {
     result.companies += 1;
     try {
-      const people = await recipients(admin, organisationId, rows);
+      const people = await recipients(admin, organisationId, rows, options.coverage);
       if (people.length === 0) {
         result.skipped += 1;
         continue;
