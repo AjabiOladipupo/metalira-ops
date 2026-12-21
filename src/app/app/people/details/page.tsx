@@ -4,13 +4,18 @@ import Link from "next/link";
 import { PageHeader } from "@/components/page-header";
 import { Status, type StatusTone } from "@/components/status";
 import {
+  bankStepPeople,
   DETAIL_LINK_STATUS_LABELS,
   sectionsSentence,
   type DetailLinkListStatus,
 } from "@/lib/worker-details";
 import { lagosDate } from "@/lib/worker-invites";
 import { peoplePageContext } from "@/server/people/page-context";
-import { loadDetailLinks, loadWorkersMissingDetails } from "@/server/people/detail-links";
+import {
+  loadBankStepMembers,
+  loadDetailLinks,
+  loadWorkersMissingDetails,
+} from "@/server/people/detail-links";
 
 import { RouteGate } from "../../_shell/slots";
 import { AskDetailsForm, CancelLinkForm } from "../_components/details-forms";
@@ -29,6 +34,7 @@ async function Details() {
   const ctx = await peoplePageContext();
   const links = await loadDetailLinks(ctx.supabase, ctx.organisationId);
   const missing = await loadWorkersMissingDetails(ctx.supabase, ctx.organisationId, links);
+  const members = await loadBankStepMembers(ctx.supabase, ctx.organisationId);
   const waiting = links.filter((l) => l.status === "submitted");
   return (
     <>
@@ -131,6 +137,9 @@ async function Details() {
                           ...(row.missingBank ? (["bank"] as const) : []),
                         ]}
                         asking={row.link?.status === "sent"}
+                        bankStepOk={
+                          members ? bankStepPeople(ctx.userId, row.workerId, members).enough : null
+                        }
                         idPrefix={`row-${row.workerId}`}
                       />
                     </div>

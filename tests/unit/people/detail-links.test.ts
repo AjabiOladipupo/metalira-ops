@@ -10,10 +10,13 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  BANK_DISCARD_SENTENCE,
+  BANK_STEP_WARNING,
   CHECK_LABELS,
   DETAIL_SECTIONS,
   DETAIL_SECTION_HINTS,
   bankChangeOriginSentences,
+  bankStepPeople,
   detailLinkListStatus,
   detailsLinkPath,
   isDetailsToken,
@@ -21,6 +24,7 @@ import {
   payrollGaps,
   sectionsPhrase,
   sectionsSentence,
+  type BankStepMember,
   type DetailsOnFile,
 } from "@/lib/worker-details";
 import { decryptPii } from "@/server/crypto/pii";
@@ -422,5 +426,99 @@ describe("applying (the reviewer's input)", () => {
       detailLinkApplySchema.safeParse({ linkId, nameCheckReason: "The number is 0123456789" })
         .success,
     ).toBe(false);
+  });
+});
+
+describe("who can fill a bank account's three steps (review L1)", () => {
+  const member = (userId: string, packs: string[], extra: Partial<BankStepMember> = {}) =>
+    ({
+      userId,
+      packs,
+      confirmed: true,
+      areas: null,
+      workerId: null,
+      ...extra,
+    }) satisfies BankStepMember;
+  const worker = "worker-1";
+
+  it("owner and HR only: the asker plus one other is not enough", () => {
+    const count = bankStepPeople("owner-1", worker, [
+      member("owner-1", ["owner"]),
+      member("hr-1", ["hr"]),
+    ]);
+    expect(count).toMatchObject({ others: 1, enough: false });
+  });
+
+  it("owner, HR and unconfirmed Finance: Finance can't approve, so it is not enough", () => {
+    const count = bankStepPeople("owner-1", worker, [
+      member("owner-1", ["owner"]),
+      member("hr-1", ["hr"], { confirmed: false }),
+      member("fin-1", ["finance"], { confirmed: false }),
+    ]);
+    expect(count.approvers).toBe(0);
+    expect(count.enough).toBe(false);
+  });
+
+  it("owner and two HR (confirmed): enough", () => {
+    const count = bankStepPeople("owner-1", worker, [
+      member("owner-1", ["owner"]),
+      member("hr-1", ["hr"]),
+      member("hr-2", ["hr"]),
+    ]);
+    expect(count).toMatchObject({ appliers: 2, approvers: 2, others: 2, enough: true });
+  });
+
+  it("owner, one HR and one confirmed Finance: enough (Finance approves, HR applies)", () => {
+    expect(
+      bankStepPeople("owner-1", worker, [
+        member("owner-1", ["owner"]),
+        member("hr-1", ["hr"]),
+        member("fin-1", ["finance"]),
+      ]).enough,
+    ).toBe(true);
+  });
+
+  it("two Finance and the asker: nobody but the asker could apply", () => {
+    const count = bankStepPeople("owner-1", worker, [
+      member("owner-1", ["owner"]),
+      member("fin-1", ["finance"]),
+      member("fin-2", ["finance"]),
+    ]);
+    expect(count).toMatchObject({ appliers: 0, others: 2, enough: false });
+  });
+
+  it("a single person who could both apply and approve is one person, not two", () => {
+    expect(
+      bankStepPeople("hr-1", worker, [member("hr-1", ["hr"]), member("owner-1", ["owner"])]).enough,
+    ).toBe(false);
+  });
+
+  it("the employee's own login, and a role hiding People, don't count", () => {
+    const count = bankStepPeople("owner-1", worker, [
+      member("owner-1", ["owner"]),
+      member("hr-1", ["hr"], { workerId: worker }),
+      member("hr-2", ["hr"], { areas: ["payroll"] }),
+      member("hr-3", ["hr"], { areas: ["people"] }),
+    ]);
+    expect(count.others).toBe(1);
+    expect(count.enough).toBe(false);
+  });
+
+  it("owners and super admins count even when nobody has confirmed anything", () => {
+    expect(
+      bankStepPeople("hr-1", worker, [
+        member("hr-1", ["hr"], { confirmed: false }),
+        member("owner-1", ["owner"], { confirmed: false }),
+        member("sa-1", ["super_admin"], { confirmed: false }),
+      ]).enough,
+    ).toBe(true);
+  });
+
+  it("the warning and the discard sentence say what to do, in plain words", () => {
+    expect(BANK_STEP_WARNING).toBe(
+      "Your company has fewer than three people who could ask, apply and approve a bank account. Ask for everything except the bank account here, then add the bank account in People, Change bank details, where two people are enough.",
+    );
+    expect(BANK_DISCARD_SENTENCE).toContain("discarded");
+    expect(BANK_DISCARD_SENTENCE).toContain("type them again");
   });
 });

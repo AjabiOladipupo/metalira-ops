@@ -260,7 +260,7 @@ export async function applyDetailsAction(
     message: applied.bankPending
       ? "Details applied. The bank account waits for a second person, not you and not the person who asked for the details, to approve it in People, Approvals."
       : applied.bankLeftOut
-        ? "Details applied, without the bank account. Ask for it again when it can be checked."
+        ? "Details applied, without the bank account. The bank details they entered were discarded, so ask them to type them again, or add the bank account in People, Change bank details."
         : "Details applied.",
   };
 }

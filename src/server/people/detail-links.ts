@@ -5,6 +5,7 @@ import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 import { ONBOARDING_STAFF } from "@/lib/self-onboarding";
 import {
   detailLinkListStatus,
+  type BankStepMember,
   isCheckKind,
   isDetailSection,
   type DetailCheckKind,
@@ -593,4 +594,32 @@ export async function loadWorkersMissingDetails(
       link: open.get(w.id) ? { id: open.get(w.id)!.id, status: open.get(w.id)!.status } : null,
     })),
   };
+}
+
+/**
+ * The company's managers as far as a bank account's three steps go (review L1), read under the
+ * signed-in person's own RLS. Null when the read fails: the form then shows no warning and the
+ * database still refuses what can't be done. Counted in `bankStepPeople`; nothing here returns a
+ * name.
+ */
+export async function loadBankStepMembers(
+  supabase: Client,
+  organisationId: string,
+): Promise<BankStepMember[] | null> {
+  const [members, roles] = await Promise.all([
+    supabase
+      .from("memberships")
+      .select("user_id, custom_role_id, packs, payroll_approver_confirmed_at, worker_id")
+      .eq("organisation_id", organisationId),
+    supabase.from("custom_roles").select("id, areas").eq("organisation_id", organisationId),
+  ]);
+  if (members.error || roles.error) return null;
+  const areasOf = new Map((roles.data ?? []).map((r) => [r.id, r.areas]));
+  return (members.data ?? []).map((m) => ({
+    userId: m.user_id,
+    packs: m.packs ?? [],
+    confirmed: m.payroll_approver_confirmed_at !== null,
+    areas: m.custom_role_id ? (areasOf.get(m.custom_role_id) ?? []) : null,
+    workerId: m.worker_id,
+  }));
 }

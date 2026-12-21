@@ -1085,7 +1085,8 @@ begin
     jsonb_build_object(
       'worker_id', v_w.id, 'sections', to_jsonb(v_l.sections),
       'bank_pending', v_bank,
-      'bank_left_out', v_l.bank_account_enc is not null and not v_bank
+      'bank_left_out', v_l.bank_account_enc is not null and not v_bank,
+      'change_id', v_change
     )
   );
   return query select v_w.id, v_bank;

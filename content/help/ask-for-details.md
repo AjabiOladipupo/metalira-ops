@@ -35,11 +35,11 @@ Nothing changes until you apply. Details nobody reviews within 14 days are clear
 
 A bank account they send is handled with extra care, because it decides where pay goes:
 
-1. The person who asked for the details can't apply the bank account. Another owner, super admin or HR does. You can apply everything else with **Apply without the bank account**.
+1. The person who asked for the details can't apply the bank account. Another owner, super admin or HR does. You can apply everything else with **Apply without the bank account**. That discards the bank details the employee entered, so they will need to type them again.
 2. Before applying, the person reviewing presses **Check the account name**. The bank's name for the account must match the employee's name, or be close with a reason. A different name can't be applied.
 3. The bank account becomes a request that a third person approves in People, Approvals. They see who asked, who applied, the name the employee typed and the bank's name. It waits 72 hours before payroll uses it.
 
-So the person who asked, the person who applied and the person who approves are three different people. See [Bank-detail changes](/app/help/bank-detail-changes).
+So the person who asked, the person who applied and the person who approves are three different people. If your company has fewer than three people who can do those steps, the Bank account box is switched off on the ask form. Ask for everything except the bank account by link, then add the bank account in People, Change bank details, where two people are enough. See [Bank-detail changes](/app/help/bank-detail-changes).
 
 ## Missing a bank account or RSA PIN
 

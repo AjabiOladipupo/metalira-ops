@@ -1,8 +1,17 @@
 import Link from "next/link";
 
 import { canAccessHref } from "@/lib/nav";
-import { missingSections, sectionsPhrase, DETAIL_SECTION_LABELS } from "@/lib/worker-details";
-import { loadDetailsOnFile, loadOpenDetailLink } from "@/server/people/detail-links";
+import {
+  bankStepPeople,
+  missingSections,
+  sectionsPhrase,
+  DETAIL_SECTION_LABELS,
+} from "@/lib/worker-details";
+import {
+  loadBankStepMembers,
+  loadDetailsOnFile,
+  loadOpenDetailLink,
+} from "@/server/people/detail-links";
 import { lagosDate } from "@/lib/worker-invites";
 import type { PeoplePageContext } from "@/server/people/page-context";
 
@@ -32,11 +41,14 @@ export async function DetailsSection({
   justAdded?: boolean;
 }) {
   if (!active || self || !canAccessHref(ctx.access, "/app/people/details")) return null;
-  const [onFile, open] = await Promise.all([
+  const [onFile, open, members] = await Promise.all([
     loadDetailsOnFile(ctx.supabase, ctx.organisationId, workerId),
     loadOpenDetailLink(ctx.supabase, ctx.organisationId, workerId),
+    loadBankStepMembers(ctx.supabase, ctx.organisationId),
   ]);
   if (!onFile) return null;
+  // Review L1: a failed read shows no warning; the database still refuses.
+  const bankStepOk = members ? bankStepPeople(ctx.userId, workerId, members).enough : null;
   const missing = missingSections(onFile);
   const waitingForReview = open?.status === "submitted";
   const linkOut = open?.status === "sent";
@@ -83,6 +95,7 @@ export async function DetailsSection({
             hasEmail={hasEmail}
             ticked={missing}
             asking={linkOut}
+            bankStepOk={bankStepOk}
             idPrefix={`ask-${workerId}`}
           />
         </>

@@ -135,6 +135,12 @@ test("owner asks for missing details and copies the link; the employee sends the
   test.setTimeout(180_000);
   const suffix = uniqueSuffix();
   const owner = await createOwner("sd-owner", `Lekki Details ${suffix}`);
+  // Three people can fill a bank account's three steps (ask, apply, approve), so the Bank section
+  // starts ticked (review L1).
+  const helper = await createAccount("sd-hr", "Ngozi Okoro");
+  await addMembership(owner.orgId, helper.userId, "hr");
+  const secondOwner = await createAccount("sd-owner2", "Another Owner");
+  await addMembership(owner.orgId, secondOwner.userId, "owner");
   const phoneOnFile = "08035550142";
   const { id: workerId, lastName } = await addEmployee(owner.orgId, suffix, phoneOnFile);
 
@@ -304,4 +310,25 @@ test("adding an employee asks for the ordinary fields and points at the link for
   await rest.getByText("Enter bank, tax, pension and next of kin now instead").click();
   await expect(form.getByLabel("NIN", { exact: true })).toBeVisible();
   await expectNoHorizontalScroll(page);
+});
+
+test("a company with fewer than three people who could handle a bank account says so and leaves the Bank section off", async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const suffix = uniqueSuffix();
+  const owner = await createOwner("sd3-owner", `Ikoyi Details ${suffix}`);
+  const { id: workerId } = await addEmployee(owner.orgId, suffix, "08035550166");
+  const page = await signedInPage(browser, owner);
+  await page.goto(`/app/people/${workerId}`);
+  const form = page
+    .getByRole("region", { name: "Ask for their details" })
+    .getByRole("form", { name: "Ask for details" });
+  await expect(form.getByTestId("details-bank-step-warning")).toContainText(
+    "fewer than three people who could ask, apply and approve a bank account",
+  );
+  await expect(form.getByRole("checkbox", { name: /Bank account/ })).toBeDisabled();
+  await expect(form.getByRole("checkbox", { name: /Bank account/ })).not.toBeChecked();
+  await expect(form.getByRole("checkbox", { name: /Pension/ })).toBeChecked();
+  await expect(form.getByTestId("details-bank-discard-note")).toContainText("discarded");
 });

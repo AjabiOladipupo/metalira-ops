@@ -161,3 +161,71 @@ export function isDetailsToken(value: unknown): value is string {
 /** The links a company may ask for in 24 hours, and for one person (the database's own caps). */
 export const DETAIL_LINKS_PER_COMPANY_DAY = 100;
 export const DETAIL_LINKS_PER_PERSON_DAY = 5;
+
+/**
+ * Said when the Ask form's Bank section is ticked and the company can't fill the three steps
+ * (review L1). Plain words, no names.
+ */
+export const BANK_STEP_WARNING =
+  "Your company has fewer than three people who could ask, apply and approve a bank account. Ask for everything except the bank account here, then add the bank account in People, Change bank details, where two people are enough.";
+
+/** What happens to the bank details when the rest is applied without them. */
+export const BANK_DISCARD_SENTENCE =
+  "If the bank account is left out, the bank details the employee entered are discarded and they will need to type them again.";
+
+/** A person in the company, as far as the bank account's three steps go. */
+export interface BankStepMember {
+  userId: string;
+  packs: readonly string[];
+  /** An owner has confirmed their HR or Finance (CR.2, MLCR8). */
+  confirmed: boolean;
+  /** The custom role's areas; null for the built-in roles, which show every part. */
+  areas: readonly string[] | null;
+  /** The employee record this login is linked to, if any. */
+  workerId: string | null;
+}
+
+export interface BankStepCount {
+  /** People other than the asker who could apply the account (owner, super admin, HR; People shown). */
+  appliers: number;
+  /** People other than the asker who could approve it (the same, plus Finance, confirmed). */
+  approvers: number;
+  /** Distinct people other than the asker who could do either. */
+  others: number;
+  /** Three different people can ask, apply and approve: the asker plus an applier and an approver. */
+  enough: boolean;
+}
+
+/**
+ * Whether three different people can do a bank account's three steps for one link (slice 11.11,
+ * security review L1): the one who asks (`askerUserId`), one who applies it (owner, super admin or
+ * HR with People shown) and one who approves the bank change (owner, super admin, or HR or
+ * Finance an owner has confirmed; People shown). The employee's own login does neither, and the
+ * asker does neither (MLWDA, MLWDB). Counts only, never names. The database decides; this only
+ * tells the person asking, before they send a link that can't be finished, so it never loosens
+ * anything.
+ */
+export function bankStepPeople(
+  askerUserId: string,
+  workerId: string,
+  members: readonly BankStepMember[],
+): BankStepCount {
+  const sees = (m: BankStepMember) => m.areas === null || m.areas.includes("people");
+  const applies = new Set<string>();
+  const approves = new Set<string>();
+  for (const m of members) {
+    if (m.userId === askerUserId || m.workerId === workerId || !sees(m)) continue;
+    const top = m.packs.includes("owner") || m.packs.includes("super_admin");
+    if (top || m.packs.includes("hr")) applies.add(m.userId);
+    if (top || ((m.packs.includes("hr") || m.packs.includes("finance")) && m.confirmed)) {
+      approves.add(m.userId);
+    }
+  }
+  const others = new Set([...applies, ...approves]).size;
+  return {
+    appliers: applies.size,
+    approvers: approves.size,
+    others,
+    enough: applies.size >= 1 && approves.size >= 1 && others >= 2,
+  };
+}

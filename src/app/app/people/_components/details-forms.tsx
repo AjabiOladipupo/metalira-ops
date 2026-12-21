@@ -8,6 +8,8 @@ import { NameCheckStatus, TestLookupBadge } from "@/components/name-check";
 import { Button } from "@/components/ui/button";
 import { NEAR_REASON_MIN } from "@/lib/bank-name-match";
 import {
+  BANK_DISCARD_SENTENCE,
+  BANK_STEP_WARNING,
   DETAIL_SECTIONS,
   DETAIL_SECTION_HINTS,
   DETAIL_SECTION_LABELS,
@@ -110,6 +112,7 @@ export function AskDetailsForm({
   hasEmail,
   ticked,
   asking,
+  bankStepOk,
   idPrefix,
 }: {
   workerId: string;
@@ -118,6 +121,12 @@ export function AskDetailsForm({
   ticked: readonly DetailSection[];
   /** A link is already out: a new one replaces it. */
   asking?: boolean;
+  /**
+   * Three different people can ask, apply and approve a bank account (review L1). False: the
+   * Bank section is unticked and disabled, with a warning. Null: not known (the read failed), no
+   * warning; the database still refuses what can't be done.
+   */
+  bankStepOk?: boolean | null;
   /** Keeps ids unique when several forms share a page. */
   idPrefix: string;
 }) {
@@ -127,22 +136,39 @@ export function AskDetailsForm({
       <input type="hidden" name="workerId" value={workerId} />
       <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
         <legend className="mb-1 text-[13px] font-medium">What to ask for</legend>
-        {DETAIL_SECTIONS.map((section) => (
-          <label key={section} className="flex items-start gap-2.5 text-sm">
-            <input
-              type="checkbox"
-              name="sections"
-              value={section}
-              defaultChecked={ticked.includes(section)}
-              className="mt-0.5 size-[18px] shrink-0 accent-foreground"
-            />
-            <span className="flex flex-col gap-0.5">
-              {DETAIL_SECTION_LABELS[section]}
-              <span className="text-xs text-fg-muted">{DETAIL_SECTION_HINTS[section]}</span>
-            </span>
-          </label>
-        ))}
+        {DETAIL_SECTIONS.map((section) => {
+          const blocked = section === "bank" && bankStepOk === false;
+          return (
+            <label key={section} className="flex items-start gap-2.5 text-sm">
+              <input
+                type="checkbox"
+                name="sections"
+                value={section}
+                defaultChecked={!blocked && ticked.includes(section)}
+                disabled={blocked}
+                aria-describedby={blocked ? `${idPrefix}-bank-warning` : undefined}
+                className="mt-0.5 size-[18px] shrink-0 accent-foreground"
+              />
+              <span className="flex flex-col gap-0.5">
+                {DETAIL_SECTION_LABELS[section]}
+                <span className="text-xs text-fg-muted">{DETAIL_SECTION_HINTS[section]}</span>
+                {blocked ? (
+                  <span
+                    id={`${idPrefix}-bank-warning`}
+                    className="text-xs font-medium"
+                    data-testid="details-bank-step-warning"
+                  >
+                    {BANK_STEP_WARNING}
+                  </span>
+                ) : null}
+              </span>
+            </label>
+          );
+        })}
       </fieldset>
+      <p className="m-0 text-xs text-fg-muted" data-testid="details-bank-discard-note">
+        {BANK_DISCARD_SENTENCE}
+      </p>
       <div className="flex flex-wrap items-center gap-2">
         <SendButton value="email" pending="Sending…" primary disabled={!hasEmail}>
           {asking ? "Email a new link" : "Email the link"}
@@ -357,6 +383,12 @@ export function ApplyDetailsForm({
             <p className="m-0 text-sm font-medium" data-testid="details-asked-by-you">
               You asked for these details, so someone else applies the bank account and a third
               person approves it. You can apply the rest now, without the bank account.
+            </p>
+          ) : null}
+          {hasBank ? (
+            <p className="m-0 text-sm text-fg-muted" data-testid="details-bank-discard">
+              {BANK_DISCARD_SENTENCE} Choosing &quot;Apply without the bank account&quot; discards
+              them now.
             </p>
           ) : null}
           {needsCheck ? (

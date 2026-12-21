@@ -875,6 +875,31 @@ describe("a bank account from a link (security review of PR #257)", () => {
     expect(audit?.after).toMatchObject({ bank_pending: false, bank_left_out: true });
   });
 
+  it("L2: the applied audit row names the bank change it raised", async () => {
+    const { id, workerId } = await waiting(owner);
+    expect((await apply(hr, id)).error).toBeNull();
+    const change = (await changeOf(workerId))[0]!;
+    const { data: audit } = await admin
+      .from("audit_log")
+      .select("after")
+      .eq("entity_id", id)
+      .eq("action", "onboarding.details_applied")
+      .single();
+    expect(audit?.after).toMatchObject({ bank_pending: true, change_id: change.id });
+    // Applied without the bank account: no change was raised, so no id is recorded.
+    const left = await waiting(owner);
+    expect(
+      (await apply(owner, left.id, owner.orgId, undefined, { skipBank: true })).error,
+    ).toBeNull();
+    const { data: leftAudit } = await admin
+      .from("audit_log")
+      .select("after")
+      .eq("entity_id", left.id)
+      .eq("action", "onboarding.details_applied")
+      .single();
+    expect((leftAudit?.after as { change_id?: unknown }).change_id ?? null).toBeNull();
+  });
+
   it("M1: the person who asked for the details can't approve the bank change it led to", async () => {
     const { id, workerId } = await waiting(owner);
     expect((await apply(hr, id)).error).toBeNull();
