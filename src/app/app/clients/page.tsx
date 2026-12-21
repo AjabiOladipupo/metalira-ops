@@ -132,7 +132,7 @@ async function ClientsList({
       <>
         <PageHeader
           back={DASHBOARD}
-          eyebrow="Business"
+          eyebrow="Clients and billing"
           title={item.label}
           description={item.description}
         />
@@ -155,7 +155,7 @@ async function ClientsList({
     <>
       <PageHeader
         back={DASHBOARD}
-        eyebrow="Business"
+        eyebrow="Clients and billing"
         title={`${plural(summary.active, "client", "clients")} · ${details}`}
         description={`${plural(summary.sites, "site", "sites")} across active clients${
           summary.sitesWithoutGeofence

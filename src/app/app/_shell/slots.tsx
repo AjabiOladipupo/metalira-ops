@@ -5,12 +5,13 @@ import { PlanCard } from "@/components/shell/app-sidebar";
 import { TodayBell, TodayBellFallback } from "@/components/shell/today-bell";
 import { NavLinks, NavSkeleton } from "@/components/shell/nav-links";
 import { OrgSwitcher } from "@/components/shell/org-switcher";
+import { SectionTabs } from "@/components/shell/section-tabs";
 import { OrgSwitcherSkeleton } from "@/components/shell/top-bar";
 import { SwitchedOffPage } from "@/components/shell/switched-off-page";
 import { UserMenu, UserMenuFallback } from "@/components/shell/user-menu";
 import { liraButtonStatus } from "@/lib/lira";
 import { PEOPLE_IMPORTERS } from "@/lib/pay-access";
-import { moduleForHref, navForRole, withMyTime } from "@/lib/nav";
+import { moduleForHref, navForRole, withMyTime, type NavGroup } from "@/lib/nav";
 import { signOut, switchOrganisation } from "@/server/identity/actions";
 import { getActiveCompany, getActiveCompanyLogoUrl } from "@/server/identity/company-data";
 import { getPageSession, requireAppAccess } from "@/server/identity/session";
@@ -28,23 +29,45 @@ import { LiraPanel } from "./lira-panel";
  * getPageSession() is cached per request, so they share one lookup.
  */
 
-async function RoleNavInner() {
+/** The viewer's menu sections, or null with no active company. */
+async function roleGroups(): Promise<NavGroup[] | null> {
   const [session, company] = await Promise.all([getPageSession(), getActiveCompany()]);
   if (!session?.active) return null;
   // The company's module switches (slice 3.0) hide the parts it has turned off.
   // Slice MC.1: "My time" for a manager login linked to their own employee record.
-  const groups = withMyTime(
+  return withMyTime(
     navForRole(session.active.access, company?.modules),
     Boolean(session.active.linkedWorkerId),
     company?.modules,
   );
-  return <NavLinks groups={groups} />;
+}
+
+async function RoleNavInner() {
+  const groups = await roleGroups();
+  return groups ? <NavLinks groups={groups} /> : null;
 }
 
 export function RoleNav() {
   return (
     <Suspense fallback={<NavSkeleton />}>
       <RoleNavInner />
+    </Suspense>
+  );
+}
+
+async function SectionTabsInner() {
+  const groups = await roleGroups();
+  return groups ? <SectionTabs groups={groups} /> : null;
+}
+
+/**
+ * Slice 11.2: the tabs at the top of a section's pages (Roster, Live attendance, Timesheets…),
+ * from the same role-filtered sections as the menu. Shows nothing on other pages.
+ */
+export function SectionTabsSlot() {
+  return (
+    <Suspense fallback={null}>
+      <SectionTabsInner />
     </Suspense>
   );
 }

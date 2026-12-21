@@ -91,7 +91,7 @@ test("HR prepares the October run, sees the golden figures and Explain, and subm
   await expect(page).toHaveURL(/\/app(\/|$)/, { timeout: 15_000 });
 
   await page.goto("/app/payroll");
-  await expect(page.getByRole("heading", { level: 1, name: "Payroll run" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Pay staff" })).toBeVisible();
   const create = page.getByRole("form", { name: "Prepare a payroll run" });
   await create.getByLabel("Pay period").selectOption("2026-09-20");
   await create.getByRole("button", { name: "Preview the run" }).click();

@@ -256,7 +256,6 @@ async function PeopleList({
       <>
         <PageHeader
           back={DASHBOARD}
-          eyebrow="Workforce"
           title={item.label}
           description={item.description}
           actions={actions}

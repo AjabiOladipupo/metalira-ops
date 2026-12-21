@@ -66,8 +66,8 @@ async function AgeingPage() {
   return (
     <>
       <PageHeader
-        back={{ href: "/app/collections", label: "Collections" }}
-        eyebrow="Collections"
+        back={{ href: "/app/collections", label: "Money in" }}
+        eyebrow="Money in"
         title="Ageing"
         description={`What each client owes by days past the due date, on ${formatDate(today)}. Reminders go by email from the daily job; pause them for a client on its Invoices tab.`}
       />

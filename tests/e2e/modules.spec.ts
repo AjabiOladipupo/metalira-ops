@@ -101,8 +101,16 @@ test("a services business skips Employees and has no Roster, People or Payroll",
 
   await page.goto("/app");
   const labels = await menuLabels(page, testInfo);
-  expect(labels).toEqual(expect.arrayContaining(["Home", "Clients", "Settings"]));
-  for (const hidden of ["Roster", "Live attendance", "People", "Timesheets", "Payroll run"]) {
+  // Slice 11.2: the menu shows sections; Clients is a tab of Clients and billing.
+  expect(labels).toEqual(expect.arrayContaining(["Home", "Clients and billing", "Settings"]));
+  for (const hidden of [
+    "Rota and attendance",
+    "Roster",
+    "Live attendance",
+    "People",
+    "Timesheets",
+    "Pay staff",
+  ]) {
     expect(labels, hidden).not.toContain(hidden);
   }
   // Home never points at the parts that are off.
@@ -129,7 +137,13 @@ test("turning Shifts off hides Roster and shows the switched-off page by direct 
 
   await signInViaUi(page, owner.email, owner.password);
   await expect(page).toHaveURL(/\/app$/, { timeout: 15_000 });
-  expect(await menuLabels(page, testInfo)).toContain("Roster");
+  expect(await menuLabels(page, testInfo)).toContain("Rota and attendance");
+  await page.goto("/app/timesheets");
+  await expect(
+    page.getByRole("navigation", { name: "Rota and attendance" }).getByRole("link", {
+      name: "Roster",
+    }),
+  ).toBeVisible();
 
   await page.goto("/app/settings/company#modules");
   const section = page.getByRole("region", { name: "Modules" });
@@ -160,7 +174,11 @@ test("turning Shifts off hides Roster and shows the switched-off page by direct 
   expect(labels).not.toContain("Roster");
   expect(labels).not.toContain("Live attendance");
   expect(labels).toContain("People");
-  expect(labels).toContain("Payroll run");
+  expect(labels).toContain("Pay staff");
+  // Rota and attendance keeps Timesheets (People), without the Shifts tabs.
+  expect(labels).toContain("Timesheets");
+  await page.goto("/app/timesheets");
+  await expect(page.getByTestId("section-tabs")).toHaveCount(0);
 
   await page.goto("/app/roster");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("This part is switched off");

@@ -76,7 +76,7 @@ test("the ageing tiles show the golden invoices by days past due; Finance pauses
 
   // Collections: the four overdue tiles, then Not due yet and the outstanding total.
   await page.goto("/app/collections");
-  await expect(page.getByRole("heading", { level: 1, name: "Collections" })).toBeVisible(NAV);
+  await expect(page.getByRole("heading", { level: 1, name: "Money in" })).toBeVisible(NAV);
   await expect(page.getByTestId("tile-outstanding")).toContainText("3 invoices");
   for (const b of ["d1_30", "d31_60", "d61_90", "over_90"] as const) {
     await expect(page.getByTestId(`tile-${b}`)).toContainText(

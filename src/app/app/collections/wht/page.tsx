@@ -100,8 +100,8 @@ async function WhtPage() {
   return (
     <>
       <PageHeader
-        back={{ href: "/app/collections", label: "Collections" }}
-        eyebrow="Collections"
+        back={{ href: "/app/collections", label: "Money in" }}
+        eyebrow="Money in"
         title="WHT credit notes"
         description="WHT your clients deducted from their payments. Each payment waits here until you record the client's WHT credit note: you need them for company income tax. Clients that withhold VAT send proof of it, tracked below."
       />

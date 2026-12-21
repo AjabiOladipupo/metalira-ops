@@ -263,8 +263,8 @@ async function StatementsPage({
   return (
     <>
       <PageHeader
-        back={{ href: "/app/collections", label: "Collections" }}
-        eyebrow="Collections"
+        back={{ href: "/app/collections", label: "Money in" }}
+        eyebrow="Money in"
         title="Bank statements"
         description="Import the statement you export from your company's own bank, as CSV or Excel. Every line is read and kept; nothing is matched to invoices yet."
       />
