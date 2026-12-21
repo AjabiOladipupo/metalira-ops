@@ -817,6 +817,10 @@ export const EXTRA_PAGES: readonly {
   // Slice GS.1: Settings > Your account, the ways a manager signs in (password, Google, email
   // link). Every manager role, no area: it is the person's own login, never the company's.
   { href: "/app/settings/account", roles: MANAGERS, areas: [] },
+  // Slice 11.4: the help pages (content/help/), short task pages with no company data in them.
+  // Every manager role and a custom role holding only the Projects pack, no area and no module,
+  // so they stay readable whatever is switched off.
+  { href: "/app/help", roles: [...MANAGERS, "projects"], areas: [] },
   // A worker's page (slice 1.11): line managers open their own reportees to unlock phone
   // sign-in; RLS shows them no one else. Last, so the named People pages above win the tie.
   {

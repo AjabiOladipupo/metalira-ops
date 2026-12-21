@@ -1,6 +1,6 @@
 "use client";
 
-import { KeyRound, LogOut, User } from "lucide-react";
+import { CircleHelp, KeyRound, LogOut, User } from "lucide-react";
 import Link from "next/link";
 import { useTransition } from "react";
 
@@ -29,7 +29,7 @@ export interface UserMenuProps {
   signOutAction: () => Promise<void>;
 }
 
-/** Avatar initials opening: who is signed in, their role, the theme choice and sign out. */
+/** Avatar initials opening: who is signed in, their role, help, the theme choice and sign out. */
 export function UserMenu({ name, email, roleLabel, signOutAction }: UserMenuProps) {
   const [pending, startTransition] = useTransition();
   return (
@@ -55,6 +55,13 @@ export function UserMenu({ name, email, roleLabel, signOutAction }: UserMenuProp
           <Link href="/app/settings/account">
             <KeyRound strokeWidth={1.75} />
             Your account
+          </Link>
+        </DropdownMenuItem>
+        {/* Slice 11.4: short task pages for every screen, readable by any manager. */}
+        <DropdownMenuItem asChild className="text-foreground no-underline">
+          <Link href="/app/help" data-testid="user-menu-help">
+            <CircleHelp strokeWidth={1.75} />
+            Help
           </Link>
         </DropdownMenuItem>
         <DropdownMenuSeparator />

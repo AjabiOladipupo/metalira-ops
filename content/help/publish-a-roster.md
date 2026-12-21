@@ -1,0 +1,31 @@
+---
+title: Publish a roster
+summary: Put people on shifts for a week, then publish so they see them and can clock in.
+audience: manager
+group: Rota and attendance
+order: 1
+roles: owner, super_admin, admin, ops_manager, hr, line_manager
+industries: all
+screens: /app/roster, /app/roster/publish, /app/roster/copy
+updated: 2026-12-21
+---
+Shifts come from posts. A client site's posts come from an active contract; an office's posts are added in the office's settings. With no posts yet, see [Clients and contracts](/app/help/clients-and-contracts).
+
+## Fill the week
+
+1. Open [Roster](/app/roster) and pick the site and the week.
+2. Each empty cell says **Not staffed**. Choose it and pick someone: people mapped to the site and free that day are suggested first. You can also **Search all employees**.
+3. Someone on leave shows **On leave** and isn't suggested.
+
+To start from last week, choose **Copy last week**. Each person goes onto the same post on the same weekday; the page lists anyone who can't be copied. Nothing is published until you publish.
+
+## Publish it
+
+1. Choose **Publish roster**. The next page shows what changes: people on shifts, open shifts, workers added, and shifts taken off or changed.
+2. Check **Who is told**, then publish.
+
+Each worker gets one message in the worker app with their shifts that week, and an email when they have an address. If you change a published week, publish it again: only the people whose shifts changed are told.
+
+## After publishing
+
+Workers see their shifts in the worker app and clock in on their phone. See [How clock-in works](/app/help/clock-in).
