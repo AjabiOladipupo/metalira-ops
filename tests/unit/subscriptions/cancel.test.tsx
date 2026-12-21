@@ -5,10 +5,13 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { refusalText } from "@/lib/refusals";
 import { PLAN_VERSIONS_V1 } from "@/lib/subscriptions/plans";
 import { activeWorkerLines, extraWorkerLines, invoiceTotals } from "@/lib/subscriptions/pricing";
 import {
+  ANNUAL_LAST_MONTH_WORKERS_LINE,
   LAST_MONTH_WORKERS_LINE,
+  lastMonthWorkersLine,
   NO_REFUND_LINE,
   PLAN_CANCELLED_LINE,
   cancelEffectiveDate,
@@ -228,6 +231,23 @@ describe("the daily job with a pending cancel", () => {
     ]);
   });
 
+  it("makes exactly one final invoice for a stale monthly row (a monthly period cannot roll)", () => {
+    const row: SubscriptionRow = {
+      ...monthlyRow,
+      periodStart: "2027-01-11",
+      periodEnd: "2027-02-11",
+      cancelEffectiveOn: "2027-06-11",
+    };
+    const ending = nextCancelStep(row, "2027-06-12");
+    expect(ending?.expectedPeriodStart).toBe("2027-01-11");
+    expect(ending?.invoices).toHaveLength(1);
+    expect(ending?.invoices[0]?.invoice).toMatchObject({
+      kind: "extra_workers",
+      periodStart: "2027-01-11",
+      final: true,
+    });
+  });
+
   it("changes nothing without a cancel: the same steps as before", () => {
     expect(nextCancelStep(monthlyRow, "2027-02-11")).toBeNull();
     expect(nextCancelStep({ ...monthlyRow, cancelEffectiveOn: null }, "2027-02-11")).toBeNull();
@@ -293,6 +313,31 @@ describe("the owners' emails", () => {
     expect(subscriptionSubject("cancel_requested", "Coastline")).toBe(
       "Coastline's Metalira Ops plan is cancelled",
     );
+  });
+
+  it("tells a cancelled company with no open invoice to choose a plan, not to pay one", async () => {
+    const { text } = await renderEmail(
+      <SubscriptionEmail
+        kind="long_read_only"
+        organisationName="Coastline"
+        planCancelled
+        billingUrl="https://ops.metaliratech.com/app/settings/subscription"
+        appUrl="https://ops.metaliratech.com"
+      />,
+    );
+    expect(text.replace(/\s+/g, " ")).toContain(
+      "Your plan was cancelled. Choose a plan to start again.",
+    );
+    expect(text).not.toContain("Pay the open invoice");
+    const { text: other } = await renderEmail(
+      <SubscriptionEmail
+        kind="long_read_only"
+        organisationName="Coastline"
+        billingUrl="https://ops.metaliratech.com/app/settings/subscription"
+        appUrl="https://ops.metaliratech.com"
+      />,
+    );
+    expect(other.replace(/\s+/g, " ")).toContain("Pay the open invoice");
   });
 
   it("says the plan carries on when the cancel is undone", async () => {
@@ -410,6 +455,24 @@ describe("the words about renewing and a cancelled plan", () => {
     );
   });
 
+  it("says the renewal runs this morning, never tonight", () => {
+    for (const line of [
+      cancelNotTodayLine({ periodStart: "2027-01-11", hasChosenPlan: false }),
+      cancelNotTodayLine({ periodStart: null, hasChosenPlan: true }),
+    ]) {
+      expect(line).toContain("this morning");
+      expect(line).not.toMatch(/tonight|tomorrow/);
+    }
+    expect(refusalText("MLSY6")).not.toMatch(/tonight|tomorrow/);
+    expect(refusalText("MLSY6")).toContain("this morning");
+  });
+
+  it("names the annual last-month invoices where they apply", () => {
+    expect(lastMonthWorkersLine("monthly")).toBe(LAST_MONTH_WORKERS_LINE);
+    expect(lastMonthWorkersLine("annual")).toBe(ANNUAL_LAST_MONTH_WORKERS_LINE);
+    expect(ANNUAL_LAST_MONTH_WORKERS_LINE).toContain("not yet invoiced");
+  });
+
   it("doesn't call a trial ending today with no plan 'about to renew'", () => {
     const line = cancelNotTodayLine({ periodStart: null, hasChosenPlan: false });
     expect(line).not.toMatch(/renew/);
@@ -418,7 +481,11 @@ describe("the words about renewing and a cancelled plan", () => {
 
   it("names a cancelled plan plainly", () => {
     expect(PLAN_CANCELLED_LINE).toBe("Plan cancelled. Choose a plan to start again.");
-    for (const text of [PLAN_CANCELLED_LINE, LAST_MONTH_WORKERS_LINE]) {
+    for (const text of [
+      PLAN_CANCELLED_LINE,
+      LAST_MONTH_WORKERS_LINE,
+      ANNUAL_LAST_MONTH_WORKERS_LINE,
+    ]) {
       expect(text).not.toMatch(/\p{Extended_Pictographic}/u);
       expect(text).not.toContain("!");
     }

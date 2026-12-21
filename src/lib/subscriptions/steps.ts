@@ -162,7 +162,9 @@ export function nextCancelStep(row: SubscriptionRow, today: string): CancelStep 
         ...(row.cycle === "monthly" ? { final: true as const } : {}),
       },
     });
-    if (end >= row.cancelEffectiveOn) break;
+    // A monthly period cannot roll while a cancel is pending: one final invoice, even from a
+    // stale row (re-review L5). Annual: the months not yet invoiced, up to the year's end.
+    if (row.cycle === "monthly" || end >= row.cancelEffectiveOn) break;
     start = end;
     end = nextEnd(row.billingAnchor, start);
   }

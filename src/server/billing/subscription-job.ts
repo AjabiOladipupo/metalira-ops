@@ -222,6 +222,7 @@ export async function sendSubscriptionNotice(
     dueDate?: string;
     receiptNumber?: string;
     date?: string;
+    planCancelled?: boolean;
   },
 ): Promise<number> {
   const addresses = await subscriptionOwnerAddresses(admin, organisationId);
@@ -259,6 +260,7 @@ export async function sendSubscriptionNotice(
           dueDate: facts.dueDate,
           receiptNumber: facts.receiptNumber,
           date: facts.date,
+          planCancelled: facts.planCancelled,
           billingUrl: `${appUrl}/app/settings/subscription`,
           appUrl,
         }),
@@ -343,7 +345,9 @@ async function sendDueNotices(
     }
   }
   if (status === "read_only" && daysFrom(sub.status_since, today) >= LONG_READ_ONLY_DAYS) {
-    emailed += await sendSubscriptionNotice(admin, org, "long_read_only", {});
+    emailed += await sendSubscriptionNotice(admin, org, "long_read_only", {
+      planCancelled: sub.cancel_applied_at !== null,
+    });
   }
   return emailed;
 }

@@ -32,6 +32,8 @@ export type SubscriptionEmailProps = {
   receiptNumber?: string;
   /** "13 Jan 2027": the trial's last day, or the day the company goes read-only. */
   date?: string;
+  /** long_read_only: the plan was cancelled, so there is no invoice to pay (slice 11.16). */
+  planCancelled?: boolean;
   /** Absolute URL of Settings > Subscription. */
   billingUrl: string;
   appUrl: string;
@@ -158,9 +160,11 @@ export function SubscriptionEmail(props: SubscriptionEmailProps) {
       heading = "Read-only for 12 months";
       body = (
         <EmailText>
-          {company}&apos;s account has been read-only for 12 months. Pay the open invoice, download
-          the full data export, or close the account on Settings &gt; Data and export. Nothing is
-          deleted unless an owner closes the account.
+          {company}&apos;s account has been read-only for 12 months.{" "}
+          {props.planCancelled
+            ? "Your plan was cancelled. Choose a plan to start again. You can also download the full data export, or close the account, on Settings > Data and export."
+            : "Pay the open invoice, download the full data export, or close the account on Settings > Data and export."}{" "}
+          Nothing is deleted unless an owner closes the account.
         </EmailText>
       );
       break;

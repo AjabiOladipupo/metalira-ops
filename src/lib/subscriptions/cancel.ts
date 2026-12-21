@@ -56,23 +56,33 @@ export const NO_REFUND_LINE =
 export const LAST_MONTH_WORKERS_LINE =
   "Workers are billed in arrears, so the active workers of your last month are invoiced when the plan ends, at the same rates. That invoice is due at once.";
 
+/** The annual version (re-review L3): the months of extra workers not yet invoiced. */
+export const ANNUAL_LAST_MONTH_WORKERS_LINE =
+  "Workers above your committed number are billed in arrears each month, so the months not yet invoiced, the last one included, are invoiced when the plan ends, at the same rates. Those invoices are due at once.";
+
+/** The last-month workers sentence for a billing cycle. */
+export function lastMonthWorkersLine(cycle: "monthly" | "annual"): string {
+  return cycle === "annual" ? ANNUAL_LAST_MONTH_WORKERS_LINE : LAST_MONTH_WORKERS_LINE;
+}
+
 /** The status words of an account whose cancel has ended. */
 export const PLAN_CANCELLED_LINE = "Plan cancelled. Choose a plan to start again.";
 
 /**
  * Why a cancel is not offered today although a plan is running: the paid period (or the trial)
- * ends today. Cancelling tomorrow means the next period runs in full first, with no refund
- * (security review L3, money review L3).
+ * ends today. The daily job renews it in the morning (07:30, Lagos time); cancelling after it has
+ * run means the next period runs in full first, with no refund (security review L3, money review
+ * L3, re-review L2).
  */
 export function cancelNotTodayLine(facts: {
   periodStart: string | null;
   hasChosenPlan: boolean;
 }): string {
   if (facts.periodStart !== null) {
-    return "Your paid period ends today and renews tonight. You can cancel from tomorrow, but the new period then runs its full month first: no refund for it.";
+    return "Your paid period ends today and renews this morning. You can cancel once it has renewed, but the new period then runs its full month first: no refund for it.";
   }
   return facts.hasChosenPlan
-    ? "Your trial ends today and the plan you chose starts. You can cancel from tomorrow, but its first month then runs in full: no refund for it."
+    ? "Your trial ends today and the plan you chose starts this morning. You can cancel once it has started, but its first month then runs in full: no refund for it."
     : "Your trial ends today. With no plan chosen the account becomes read-only until you choose one, so there is nothing to cancel.";
 }
 

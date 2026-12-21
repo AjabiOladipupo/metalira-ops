@@ -344,6 +344,15 @@ Edited in place in `20261223120000_cancel_plan.sql` (it has never reached produc
 - **Low L5 and money L3 (wording), fixed.** After a cancel has ended the status badge, the read-only text and the sidebar card say "Plan cancelled. Choose a plan to start again." (the member status read `my_subscription_status` gained `plan_cancelled`, dropped and recreated in this migration; `src/types/db.ts` edited by hand). The read-only text also mentions an unpaid final invoice. "Your paid period ends today" now says cancelling tomorrow means the new period runs its full month first with no refund; a trial ending today says it differently (with a plan chosen: its first month then runs in full; with none: nothing to cancel) instead of "about to renew". `MLSY6`'s words follow.
 - **Low L1 (security), accepted and documented.** The owners' emails are sent from the server action after the change, not from the database; a failed send never undoes the cancel and the 4 changes a day cap bounds them (the database change is the record, the audit row proves it).
 - **Password freshness for cancel: not required (accepted).** Cancelling deletes nothing and an owner can undo it before it applies or choose a plan after.
+- **Re-review of PR #252 (no High or Medium; Lows L1 to L7, 21 Dec 2026).**
+  - **L1, fixed.** `MLSY4` is in the admin portal's `PASS_THROUGH`, so Metalira support sees "Undo the cancel before you choose a plan." instead of "Something went wrong on our side."
+  - **L2, fixed.** The daily subscription job runs at 07:30 Lagos time (`30 6 * * *` UTC), so the screen and `MLSY6` say the plan "renews this morning", not tonight: on the last day, cancelling works only once the job has run, and then the new period runs one more full month with no refund.
+  - **L3, fixed.** The help page no longer says the account stays read-only until the final invoice is paid: read-only holds until a plan is chosen and a period starts, and paying the final invoice does not lift it. It now also says annual plans get a last-month extra-workers invoice (or one for each month not yet invoiced), and the page shows `ANNUAL_LAST_MONTH_WORKERS_LINE` on annual billing.
+  - **L4, fixed.** The `long_read_only` email says "Your plan was cancelled. Choose a plan to start again." when `cancel_applied_at` is set (a `planCancelled` flag through the notice path), not "Pay the open invoice".
+  - **L5, fixed.** `nextCancelStep` stops after the first iteration on monthly billing (a monthly period cannot roll while a cancel is pending), so a stale monthly row makes exactly one final invoice; unit test added.
+  - **L6, accepted.** Workers between the effective date and a later re-choose are not billed: the company is read-only in that gap and no period runs.
+  - **L7, accepted.** A very narrow retry case after a credited final invoice is left as it is.
+
 - Not run here: the RLS and e2e files (no Docker); CI runs them. The changed SQL was reasoned through, not executed.
 
 ## Order

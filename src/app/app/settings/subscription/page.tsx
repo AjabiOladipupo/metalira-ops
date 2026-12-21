@@ -9,7 +9,7 @@ import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { addDays, formatDate, lagosToday } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
 import {
-  LAST_MONTH_WORKERS_LINE,
+  lastMonthWorkersLine,
   NO_REFUND_LINE,
   PLAN_CANCELLED_LINE,
   cancelEffectiveDate,
@@ -377,9 +377,9 @@ async function SubscriptionPage({
                 {keepUntilLine(cancelOn)}
               </p>
               <p className="m-0 text-[13px] text-fg-muted">{NO_REFUND_LINE}</p>
-              {sub.periodStart !== null && sub.cycle === "monthly" ? (
+              {sub.periodStart !== null ? (
                 <p className="m-0 text-[13px] text-fg-muted" data-testid="cancel-last-month">
-                  {LAST_MONTH_WORKERS_LINE}
+                  {lastMonthWorkersLine(sub.cycle)}
                 </p>
               ) : null}
               <CancelPlanForm keepLine={keepUntilLine(cancelOn)} />

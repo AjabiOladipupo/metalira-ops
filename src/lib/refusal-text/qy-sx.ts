@@ -583,8 +583,8 @@ export const QY_SX: RefusalEntries = {
   ],
   MLSY5: ["The plan was cancelled and undone too many times today.", "", "Try again tomorrow."],
   MLSY6: [
-    "The paid period (or the trial) ends today, so there is nothing to cancel yet. If a plan renews tonight, cancelling tomorrow means the new period runs its full month first, with no refund for it.",
+    "The paid period (or the trial) ends today, so there is nothing to cancel yet. The plan renews this morning (07:30, Lagos time); cancelling after that means the new period runs its full month first, with no refund for it.",
     "",
-    "Try again tomorrow, after the renewal is made.",
+    "Try again once the renewal has run.",
   ],
 };
