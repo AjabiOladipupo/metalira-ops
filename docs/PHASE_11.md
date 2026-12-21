@@ -305,6 +305,13 @@ Security checklist (own review; the independent review runs separately):
 - No raw SQL from input: `p_months` is clamped, `p_company_id` is a uuid; nothing is concatenated.
 - Index creation takes a short lock on `roster_publications` and `invoices` when the migration runs (small tables; apply at a quiet time).
 
+**11.15 security review (no High/Medium; fail-soft, placement fixed; logging and index lock accepted).**
+- **Fail soft (Low-Medium, fixed).** `loadActivationFunnel` and `loadCompanyActivation` (`src/server/admin/activation.ts`) never throw: any RPC error, an unexpected shape or an exception returns null and logs only the error code. So if Vercel deploys before the migration reaches production (the function is not found), `/admin` shows its other blocks and one line, "First days unavailable.", and the customer page shows no First days card. A refused or unknown company (MLPAC, MLPAI) returns null without a log line. Unit test with a throwing, an erroring and a wrong-shaped rpc double: `tests/unit/admin/activation-load.test.ts`.
+- **Placement (Low, fixed).** The customer page's "First days" card now sits in the read-only part of the page (after Activity and before Subscription invoices), not inside the actions, so a read-only admin sees it and it is not under "Actions".
+- **Owner, tell them:** the pilot or own company skews the funnel until an admin labels it **test** (Labels on the customer page); test-labelled companies are left out of the funnel.
+- **Accepted, no change:** no `customer.activation_viewed` logging (the funnel is aggregate counts and the single-company read returns dates only; `customer.viewed` covers the customer page; reviewer's recommendation accepted). The plain `create index` takes a SHARE lock on `roster_publications` and `invoices` while it builds; acceptable at the current data size (apply at a quiet time).
+- **Merge order note:** the migration applies to production when the PR merges; the app now tolerates the gap between the deploy and the migration.
+
 How to check on the preview: sign in to `/admin` (owner or read-only admin), the **First days** block is under the sign-ups table: one row per sign-up month and "All months", five steps across, "None yet" where no company is old enough. Open a customer: the **First days** card lists the date and "n days" for each step. Open your own company's page: the card is not shown (the page refuses it, MLPAC). `pnpm test tests/unit/admin/activation.test.ts`; the RLS and e2e files run in CI.
 
 #### 11.16 Plain billing and cancelling (R21)

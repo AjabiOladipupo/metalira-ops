@@ -259,6 +259,10 @@ function CustomerView({
           />
         </Card>
       </div>
+      <Suspense fallback={<div aria-hidden className="h-24 rounded-xl bg-surface" />}>
+        <CompanyActivationBlock organisationId={c.organisation_id} />
+      </Suspense>
+
       <section className="flex flex-col gap-3">
         <h2 className="m-0 type-h3">Subscription invoices</h2>
         {!c.amounts_shown ? (
@@ -398,10 +402,6 @@ function CustomerActions({ c, role }: { c: AdminCustomer; role: AdminRole }) {
           <ModuleActions organisationId={id} modules={modules} locked={c.modules_locked} />
         </Card>
       ) : null}
-
-      <Suspense fallback={<div aria-hidden className="h-24 rounded-xl bg-surface" />}>
-        <CompanyActivationBlock organisationId={id} />
-      </Suspense>
 
       <Card title="Features">
         <Suspense fallback={<div aria-hidden className="h-16 rounded-lg bg-surface" />}>

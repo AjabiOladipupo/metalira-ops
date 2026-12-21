@@ -47,27 +47,59 @@ const companySchema = z.object({
   first_payroll_at: instant.nullable(),
 });
 
-/** The overview's funnel: the last 12 sign-up months (the database caps a request at 24). */
+/**
+ * The overview's funnel: the last 12 sign-up months (the database caps a request at 24). Fails soft:
+ * null when the read fails or the answer is not the expected shape (for example the function is not
+ * in the database yet), so the rest of the page still shows. Only the error code is logged.
+ */
 export async function loadActivationFunnel(
   months = 12,
-): Promise<{ today: string; cohorts: CohortInput[] }> {
-  const supabase = await createServerSupabase();
-  const { data, error } = await supabase.rpc("platform_admin_activation", { p_months: months });
-  if (error) throw new Error(`Could not load the activation funnel: ${error.code}`);
-  return funnelSchema.parse(data);
+): Promise<{ today: string; cohorts: CohortInput[] } | null> {
+  try {
+    const supabase = await createServerSupabase();
+    const { data, error } = await supabase.rpc("platform_admin_activation", { p_months: months });
+    if (error) {
+      console.error("admin activation funnel unavailable", error.code ?? "unknown");
+      return null;
+    }
+    const parsed = funnelSchema.safeParse(data);
+    if (!parsed.success) {
+      console.error("admin activation funnel unavailable", "shape");
+      return null;
+    }
+    return parsed.data;
+  } catch {
+    console.error("admin activation funnel unavailable", "exception");
+    return null;
+  }
 }
 
-/** One company's five dates. Null when the company can't be read (refused or unknown). */
+/**
+ * One company's five dates. Null when the company can't be read (refused, unknown, not in the
+ * database yet or an unexpected answer); never throws. Only the error code is logged.
+ */
 export async function loadCompanyActivation(
   organisationId: string,
 ): Promise<CompanyActivationInput | null> {
-  const supabase = await createServerSupabase();
-  const { data, error } = await supabase.rpc("platform_admin_activation", {
-    p_company_id: organisationId,
-  });
-  if (error) {
-    if (error.code === "MLPAC" || error.code === "MLPAI") return null;
-    throw new Error(`Could not load the activation dates: ${error.code}`);
+  try {
+    const supabase = await createServerSupabase();
+    const { data, error } = await supabase.rpc("platform_admin_activation", {
+      p_company_id: organisationId,
+    });
+    if (error) {
+      if (error.code !== "MLPAC" && error.code !== "MLPAI") {
+        console.error("admin company activation unavailable", error.code ?? "unknown");
+      }
+      return null;
+    }
+    const parsed = companySchema.safeParse(data);
+    if (!parsed.success) {
+      console.error("admin company activation unavailable", "shape");
+      return null;
+    }
+    return parsed.data;
+  } catch {
+    console.error("admin company activation unavailable", "exception");
+    return null;
   }
-  return companySchema.parse(data);
 }

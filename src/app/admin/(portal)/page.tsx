@@ -343,7 +343,13 @@ async function OverviewInner() {
         />
       </Section>
 
-      <ActivationFunnel cohorts={activation.cohorts} />
+      {activation ? (
+        <ActivationFunnel cohorts={activation.cohorts} />
+      ) : (
+        <p className="m-0 text-sm text-fg-muted" data-testid="admin-activation-unavailable">
+          First days unavailable.
+        </p>
+      )}
 
       <Section
         title="Lira questions"
