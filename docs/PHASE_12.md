@@ -1,0 +1,377 @@
+# Phase 12: any organisation
+
+Plan, 21 Dec 2026. **Wave 1 approved by the owner the same day** ("Approve wave 1, build and merge, hold 12.7 until I check"),
+with the recommended answer to all 13 decisions at the end. **12.7 is built but not merged until the owner has checked its
+worked examples.** Waves 2 to 6 are not approved.
+
+**Why:** the owner wants Metalira Ops to be "the Rippling of Nigeria", for any type of organisation. Today it assumes a company
+that sends staff to guard or clean someone else's building. A shop, factory or charity would meet 4 problems on day one:
+client billing screens it can't switch off, invite links that offer only Guard, Cleaner or Supervisor as frontline jobs,
+words like "site" and "client" everywhere, and extra pay it may not owe when staff work a changing rota at its own premises.
+
+Schools, clinics and hospitals are not target organisations (owner, 21 Dec 2026). Wave 1 (9 slices) removes those problems. Waves 2 to 6 (28 slices) add what Rippling has and Metalira doesn't.
+
+## Not changing
+
+- **No holding money.** Payroll stays a bank file the customer uploads. Clients pay into the customer's own account.
+- **Two-person rule** on payroll release and bank changes. Nothing in this phase can remove it.
+- Money stays whole kobo. Pay rates and rules are dated versions. History is added to, never rewritten. Posted documents are never edited.
+- Notices stay email or in-app. No SMS, no WhatsApp.
+- NIN, BVN, bank and pension numbers stay encrypted and masked.
+- **Phase 11 simplicity.** Every new module has a switch, is off by default, and while off it is absent from the menu, Home, emails and Lira.
+- Naira and Nigeria only.
+- No invented tax or labour-law rules. Anything unconfirmed is marked "confirm with an adviser".
+
+## Where the app stands today (checked in the code on `main`, 21 Dec 2026)
+
+| Area | Today | Where |
+|---|---|---|
+| Company switches | An owner or admin can switch 3 parts: Shifts, People, Payroll | `src/lib/modules.ts`, migration `20261120100000` |
+| Other switches | Projects, Revenue, Costs and Stores can be switched off, but only by Metalira support | `src/lib/admin/modules.ts`, migration `20261213120000` |
+| Clients and billing | Clients, Ready to bill, Invoices and Money in have no switch at all | `src/lib/nav.ts` |
+| First-day questions | Kind of company offers 4: Security, Cleaning, Facility management, Other | `src/lib/setup/answers.ts`, migration `20261222100000` |
+| "Do you send invoices?" = No | Only changes the Home checklist. The billing menu stays | `src/lib/setup/checklist.ts` |
+| First checklist step | "Add your first site" sends a company with no client to "Add the client first" | `src/lib/setup/checklist.ts` |
+| Invite a person | One of 7 fixed roles. Frontline: Guard, Cleaner, Supervisor. The role sets the job title. Form starts on Guard | `src/lib/self-onboarding.ts`, migration `20261122300000` |
+| Lira invites | Guards, cleaners and supervisors only | `src/server/lira/invite-payroll-cards.ts` |
+| Employment types | 4: permanent, contract, casual, daily | migration `20261116103000` |
+| Unpaid people | Everyone employed is in the pay run. Someone with no pay rate blocks it | `src/lib/payroll/run.ts` (`no_pay_rate`) |
+| Own premises | "Offices" (head office and branches) with geofence, posts, rotas and clock-in | `src/lib/office-sites.ts`, Settings > Offices |
+| Pay at own premises | Working days are the person's usual days, not the rota | `src/lib/payroll/inputs.ts`, `docs/PHASE_6.md` "HO.2" |
+| Departments | A flat list, each with a head | Settings > Departments |
+| Words | "site" appears on 709 lines in 87 screen files, "client" on 863 lines in 215 (rough, includes code names) | `src/app/app/` |
+| Sample setups and help | Security, cleaning and facility only | `src/lib/setup/starter-kits.ts`, `content/help/` |
+
+## Corrections to the research
+
+1. **Branches already exist.** They are "offices", with geofence, rotas and clock-in. What is missing is the word and department levels.
+2. **Some switches exist** (Projects, Revenue, Costs, Stores), but the customer can't use them. A custom role can also hide parts for some staff.
+3. **"No invoices" is not "no clients".** A guarding firm that invoices outside Metalira still needs clients and their sites to build rotas.
+4. **Rota pay is narrower than reported, and errs the other way.** A salaried person employed all month gets the same base salary either way.
+   Daily and hourly staff are paid by days and hours. Overtime, lateness and leave counting already use the rota.
+   The difference: a shift on a day outside the person's usual days counts as an **off day** and pays one extra shift on top of salary.
+   A weekend rota today can therefore pay more than intended. A fixed pattern (say Wed to Sun) already works if each person's usual days are set.
+5. **Missed: unpaid people block payroll.** A charity volunteer or an unpaid board member stops the run.
+6. **Missed: switching billing off has side effects.** As built, it would also hide Reports (with the accountant pack's payroll
+   figures) and the matching of salary debits from a bank statement.
+7. **Job titles can already be changed** on the person page after approval. The limit is on the invite.
+8. **Charity, retail and factory certificate lists don't exist yet** (`src/lib/certificates/presets.ts`).
+9. **More employment types is not just a longer list.** Probation, daily-worker exemptions and payslip checks read the type.
+
+## Wave 1: any organisation can use it
+
+Every slice: its own pull request; row-level security, isolation test and audit row for any new table; the deletion bypass and data export
+entry new tables need; plain words for every new refusal; help page; Lira follows the switch; CI green; 390px and 1440px.
+
+### 12.0 Switch off Clients and billing, and Projects
+
+**Customer sees:** Settings > Company > Modules has 2 more switches: "Clients and billing" and "Projects". A shop chain turns billing off and
+the menu loses Clients, Ready to bill, Invoices, Money in and Revenue. Home, emails and Lira stop mentioning them. Rotas, clock-in,
+leave and payroll work at its branches as before. Nothing is deleted.
+
+**What changes**
+- Migration `..._company_sections.sql`: `organisations.billing_enabled` (default true). New function `set_company_sections(org, billing, projects)`
+  for owner and admin, audited. A switch Metalira support locked stays locked (`modules_locked` gains `billing`).
+- Reuse the existing area machinery: `private.company_areas_off` returns the billing areas when off. Restate `private.hidden_area_org_ids`
+  and `private.area_write_guard`, which keep their own lists of switches. The database then refuses reads and writes, not only the screens.
+- Refuse switching off while there are active contracts or unpaid posted invoices: "3 invoices are unpaid. Collect or credit them first."
+- Client reminder emails (`/api/cron/billing`, `reminder_candidates`) also check the switch.
+- App: `src/lib/modules.ts`, `src/lib/admin/modules.ts`, `src/server/identity/session.ts`, `src/server/home/daily-digest.ts`,
+  modules form, admin portal module list. Refusal wording for "switched off by your company" (today it says "Contact Metalira support").
+- Reports: stays in the menu for payroll. The accountant pack works with payroll alone and leaves out invoice files.
+- Salary debit matching: stays available under "Pay staff" when billing is off. This needs the statement upload and "Money out"
+  screens to remain while client-payment screens go. The money review checks this split first.
+- Settings cards for billing, the collection bank account and its verification are hidden. PDF styles stay (payslips).
+- Home checklist: with billing off, the first step is "Add your first branch" and opens the office form.
+- Existing companies: nothing changes. Both switches stay on.
+
+**Risks:** hiding the clients area must not hide offices (site rows are readable through Settings, and a test proves it). The subscription's
+plan table is not tied to these switches, so a company could pay for billing it has switched off; show the right plan on Subscription.
+
+**Tests and done when:** unit (menu per role and switch); database (every billing table refuses with billing off, offices and payroll still
+work, another company unaffected, locked switch); e2e (a new organisation with billing off builds a branch, rota, clock-in and pay run;
+an existing company's menu is unchanged). Done when that e2e passes and no billing word shows on Home, the menu or the morning email.
+
+**Reviews:** security and money. **Size:** large. **Needs:** nothing. Goes first.
+
+### 12.1 Organisation types and the first day
+
+**Customer sees:** "What kind of organisation are you?" with Charity or NGO, Shop or retail, Factory, Office or professional,
+Security, Cleaning, Facility management, Other. Then "Do you work for client organisations?" with 3 answers:
+we invoice them from Metalira; we have their sites but invoice elsewhere; no.
+
+**What changes**
+- Migration `..._organisation_types.sql`: widen the two database checks (`company_setup_answers.industry`, `organisations.industry`);
+  add `company_setup_answers.has_clients`; restate `private.setup_answers_plan` and `save_setup_answers` so "no" switches billing off
+  and Projects off.
+- App: `src/lib/setup/answers.ts` (twin of the database function), `src/lib/company.ts` industry list, start form, checklist, help filters.
+- Change "Nigerian service companies" in Lira's instructions (`src/server/lira/prompt.ts`) and `docs/PRODUCT.md` (decision 3).
+- Existing companies are not asked again. They can change their type in Settings > Company; that changes no switch.
+
+**Risks:** a wrong answer hides billing. The switch in Settings undoes it, and the first-day screen says so.
+
+**Tests and done when:** every answer combination gives the same result in app and database; e2e for a shop (no billing) and a security
+firm (unchanged). Done when a shop reaches its first branch without seeing the word "client".
+
+**Reviews:** standard. **Size:** medium. **Needs:** 12.0.
+
+### 12.2 Any job title on invites
+
+**Customer sees:** People > Onboard asks "Manager app or phone app?", then a job title typed freely: "Cashier", "Machine operator",
+"Store keeper". Crew supervisor stays a choice. Nothing starts on "Guard".
+
+**What changes**
+- Migration `..._invite_job_titles.sql`: `onboarding_invites.job_title` (same text checks as a person's job title, no web links);
+  a new frontline role value `staff`; the invite can't change its title after sending; restate the create, resend and approve functions
+  and `private.onboarding_job_title`.
+- App: `src/lib/self-onboarding.ts`, onboarding forms, invite email, Lira's invite card and `LIRA_INVITE_ROLES`, help page.
+- Who may invite managers doesn't change: HR still can't.
+- Old invites with guard or cleaner keep working. No backfill.
+
+**Risks:** a typed title appears in an email to a new person, so the text checks matter.
+
+**Tests and done when:** HR invites "Cashier" and approves; HR still can't invite a manager; links in a title are refused.
+
+**Reviews:** security. **Size:** small. **Needs:** nothing.
+
+### 12.3 Staff categories
+
+**Customer sees:** an optional "Category" on each person: full time, part time, intern, corps member, volunteer, consultant, board.
+The screen says: "This label doesn't change pay, tax, leave or probation."
+
+**What changes**
+- Migration `..._worker_categories.sql`: `workers.category` (fixed list). The 4 employment types stay and still drive the rules.
+- Add to the person form, people import and export, list filters, invite approval.
+- Write adviser questions into `docs/RULES_NIGERIA.md`: tax, pension, NSITF, ITF, minimum wage and leave for interns, corps members,
+  volunteers, consultants and part-time staff. Today part-time monthly pay is compared with the full minimum wage.
+
+**Risks:** someone assumes "intern" means no pension. The on-screen sentence addresses it.
+
+**Tests and done when:** a test shows a pay run is identical before and after adding categories. **Reviews:** standard.
+**Size:** small. **Needs:** nothing.
+
+### 12.4 People not paid through payroll
+
+**Customer sees:** on a person, "Not paid through Metalira", from a pay cycle, with a reason. The pay run lists them by name
+("2 people not paid here") so the approver sees who was left out. Example: a volunteer no longer blocks the run.
+
+**What changes**
+- Migration `..._pay_exclusions.sql`: `worker_pay_exclusions` (person, from and to as pay cycle starts, reason, who). Owner and HR only,
+  never on one's own record. Restate `private.payroll_run_inputs`; approval re-checks it has not changed since the run was worked out.
+- App: person page, run page, payroll readiness, Home counts, worker pay estimate.
+- Warn, don't hide, when a person has approved days or approved leave in the cycle.
+- Existing companies: nobody is excluded.
+
+**Risks:** someone is left unpaid by mistake, or removed from pay dishonestly. The named list on the run, the two-person approval and the
+audit row are the controls.
+
+**Tests and done when:** database and unit tests for start, end, own record, a late change before approval; golden pay fixtures unchanged.
+
+**Reviews:** money and security. **Size:** medium. **Needs:** nothing, but don't build at the same time as 12.7 (same function).
+
+### 12.5 Your own words
+
+**Customer sees:** Settings > Company > Words. "What do you call your premises?" Office, Branch, Outlet, Plant, Facility.
+"What do you call your people?" Employees, Staff, Workers. A retailer then reads "Add your first outlet".
+
+**What changes**
+- Migration `..._place_words.sql`: `organisations.place_word` and `people_word`, from fixed lists (not free text, because these words
+  reach emails and Lira). Owner and admin.
+- One helper for the words. First version covers menu, page titles, buttons, empty screens, Home, checklist, main phone-app screens
+  and Lira's instructions.
+- Not in the first version: refusal messages, help pages, emails, PDFs, legal notices.
+- Client organisations keep "site" and "client". Organisations with no clients see their premises word instead of "site".
+- Existing companies keep today's words.
+
+**Risks:** a half-renamed app looks careless. A screen-by-screen check list is part of the pull request.
+
+**Tests and done when:** unit tests for the helper; a test that fails when a covered screen writes the word directly; e2e as a shop.
+
+**Reviews:** standard. **Size:** large. **Needs:** 12.0, 12.1. Build after 12.2 and 12.6 to avoid clashes.
+
+### 12.6 Department levels
+
+**Customer sees:** a department can sit under another (Operations > Warehouse > Dispatch), 3 levels at most. Filtering by "Operations"
+includes everything under it. People lists show department and branch side by side.
+
+**What changes**
+- Migration `..._department_levels.sql`: `departments.parent_id`, same company only, no loops.
+- Settings > Departments as a tree; People and Timesheets filters; bulk actions; export; Lira's team filter.
+- No new permissions. A department head gains no access. Limiting a manager to one branch is wave 4.
+
+**Tests and done when:** loops and a fourth level are refused; filters include sub-departments.
+
+**Reviews:** standard. **Size:** medium. **Needs:** nothing.
+
+### 12.7 Rotas at your own premises drive pay (the riskiest slice)
+
+**Customer sees:** on each office, "How do working days count here?" **Usual days** (today, the default) or **The rota**.
+
+Example. A shop assistant's usual days are Monday to Friday; this week their rota is Wednesday to Sunday.
+- Usual days (today): Saturday and Sunday are off days, so each pays one extra shift on top of salary.
+- The rota: Wednesday to Sunday are their normal days, with no extra. If they also come in on Monday, that is extra.
+
+**Design options**
+
+| Option | What it does | Verdict |
+|---|---|---|
+| A | A switch on each office, dated, from the next pay cycle, off by default | **Recommended.** A factory can have its floor on rota and its admin block on usual days |
+| B | One switch for the whole company | Simpler, but can't mix |
+| C | Treat offices like client sites for everyone | No. It changes existing companies' pay |
+| D | A switch on each person | No. Too much to keep right |
+
+**Effect when "The rota" is on** (the same rules client-site staff have today)
+
+| Item | What happens |
+|---|---|
+| Full-month salary | No change |
+| Joiners and leavers | Salary is shared over rota days, not usual days |
+| Unpaid leave | Deducted per rota day. This also matches how leave is already counted |
+| Off day worked | Extra shift pay when the day is not on the rota |
+| 6th shift in a week | Extra off-day pay when shift days pass the company's 5, even if the rota averages out |
+| Public holiday | No change: unworked rostered holiday keeps full pay; worked pays holiday rate |
+| Overtime | No change: only past the end of the shift |
+| Daily and hourly staff | No change: paid by days and hours |
+| Days after the person's last rostered shift | Fall back to usual days, so the run warns when the rota stops before the cycle ends |
+| Rotation deduction (unapproved days off) | **Stays off at offices in this version**, even with the company's contract clause confirmed |
+
+**Not confirmed, needs an adviser before a real company switches it on:** rest days and limits on hours for long or night shifts;
+whether the extra 6th-shift rule suits 12-hour rotas; the fixed 8-hour off-day payment for someone on 12-hour shifts; the rotation
+deduction at own premises (it is lawful only with a contract clause, and was confirmed for rotations, not for offices).
+
+**What changes**
+- Migration `..._office_rota_pay.sql`: `office_pay_rules` (office, follows rota, from a pay cycle start, who), insert-only.
+  `set_office_pay_rule` for owner and HR; refused for a cycle with a run in review, approved or released.
+- Restate `private.on_office_day`, `private.payroll_run_inputs` and `private.payroll_rotation_days`. The inputs must carry 2 lists:
+  office days paid on usual days, and all office days (so the rotation deduction stays off). Today one list does both jobs
+  (`src/lib/payroll/earnings.ts`, `rotationAbsence`); changing only one function would switch the deduction on by accident.
+- Screens: the office page; before saving, show the money difference on the last posted cycle (reuse slice 11.12); run page warnings;
+  payslip trace; worker pay estimate follows. Lira can explain it but not change it.
+- Existing companies and new offices: off. No pay changes until someone switches it.
+
+**Risks:** wrong pay. Arrears that cross the switch date and people who move between a client site and an office are the hard cases.
+
+**Tests and done when:** every existing payroll fixture gives the same kobo with the switch off. New fixtures: joiner, leaver, unpaid
+leave on a weekend, off day worked, 6 shifts, holiday, arrears across the switch, a mover, rotation not deducted. Done when those pass,
+the money review is addressed and the owner has checked the worked examples.
+
+**Reviews:** money (required) and security. **Size:** large. **Needs:** 12.4 merged first (same function).
+
+### 12.8 Starter guides and a real trial
+
+**Customer sees:** one-page example setups for a charity, a shop and a factory, with invented names. Guidance only, nothing is created
+for them. Charity, retail and factory certificate lists as editable starting points, saying nothing about what law requires.
+
+**What changes:** `src/lib/setup/starter-kits.ts`, 3 pages in `content/help/`, `src/lib/certificates/presets.ts`. No migration.
+
+**Done when:** one real charity, one shop and one factory (or the owner playing each with fake data) get from sign-up to a clock-in and
+a draft pay run without help, and their sticking points are written down. Use those notes to re-order waves 2 to 6.
+
+**Reviews:** phase-wide money and security check of wave 1. **Size:** small. **Needs:** 12.0 to 12.7.
+
+## Waves 2 to 6
+
+Each gets its own detailed plan and approval. Sizes are rough. Lira support is part of each slice.
+
+### Wave 2: the staff file everyone needs
+
+- **2.1 Staff documents** (medium). A private file per person with expiry dates. Table `worker_documents`, private bucket, person page.
+  Needs nothing. Gate: privacy assessment update; how long to keep them (adviser).
+- **2.2 Offer letters, e-signature and policies** (large). Templates, staff sign or accept in the app. Tables for templates, sent documents,
+  signatures. Needs 2.1. Gate: whether e-signatures are valid for employment contracts (lawyer).
+- **2.3 Joiner and leaver checklists** (medium). Task lists created when someone joins or leaves. Needs 2.1.
+- **2.4 Equipment register** (medium). Laptops, phones, radios, keys given and returned. Separate from the materials store. Needs 2.3
+  for exit checks. Gate: nothing is deducted from pay without a signed agreement (already built).
+- **2.5 Custom fields and org chart** (medium). Your own fields on a person; a chart from line managers. Needs 12.6.
+- **2.6 Two-step sign-in and change history** (medium). Optional second step for managers; a screen over the existing audit log. Security review.
+
+### Wave 3: pay and time for more kinds of work
+
+One slice at a time, each with a money review.
+
+- **3.1 Flexible allowances and pay grades** (large). Named pay items and grade and step tables instead of 4 fixed parts. Changes the pay
+  engine. Gate: which items count for pension and tax (accountant).
+- **3.2 Weekly pay** (large). A second pay cycle. Gate: PAYE and deductions for weekly pay (adviser).
+- **3.3 Expense claims** (medium). Claim with receipt, approve, pay with salary or bank file. Gate: tax treatment (accountant).
+- **3.4 Contractor payments and cost splitting** (large). Pay contractors by bank file; split a person's cost across grants or projects.
+  Needs 3.1. Gate: withholding tax (accountant).
+- **3.5 Breaks, leave and overtime settings** (large). Break records, half days, accrual, overtime rules. Gate: lawyer.
+- **3.6 Shift swaps, open shifts and shared tablet** (medium). Workers offer and claim shifts; clock in on one device with a PIN.
+  Needs 12.7 for own premises. Privacy assessment update.
+- **3.7 HMO register and regulator-ready schedules** (medium). Who is on which plan; files in each pension manager's layout.
+  Gate: health data rules and contribution rules (adviser); real sample files. Enrolment itself stays with the insurer (partner).
+
+### Wave 4: customers set their own rules
+
+- **4.1 Search and manager inbox** (medium). One search box and one list of things to act on. Extends "Needs you today".
+- **4.2 Approval settings** (large). Add steps to leave, expenses and others. Can add a step, never remove the two-person rule. Security review.
+- **4.3 Groups by rule and access by branch** (large). "Everyone at the Ikeja outlet"; a manager limited to one branch. Changes row-level
+  security widely. Needs 12.6. Security review.
+- **4.4 Report builder** (large). Pick columns and filters, save and download; personal numbers never available. Needs waves 2 and 3.
+- **4.5 Ready-made automations** (medium). A few switches such as "remind before a document expires". Email and in-app only.
+
+### Wave 5: talent
+
+- **5.1 Performance and goals** (large). Review rounds and forms. Gate: privacy assessment update.
+- **5.2 Training** (medium). Assign courses and record completion; extends certificates. No course library.
+- **5.3 Pay reviews and headcount plan** (medium). Propose new dated pay rates; planned against actual posts. Needs 3.1. Money review.
+- **5.4 Recruiting** (large). Openings, applicants, pipeline, then invite. Public form, so security review and applicant privacy notice.
+- **5.5 Surveys** (small). Short staff surveys, anonymous above a minimum group size.
+
+### Wave 6: connect and spend
+
+Build when paying customers ask by name.
+
+- **6.1 Accounting export, then connection** (medium, then large). Journal file first; a direct link needs the accounting firm's programme (partner).
+- **6.2 Purchase requests** (medium). Request and approve; no payment.
+- **6.3 Supplier bills** (large). Record, approve, bank file. Needs 6.2. Two-person approval of the file and of supplier bank changes. Money review.
+- **6.4 Google and Microsoft staff accounts** (large). Create and remove accounts with the customer's own login. Gate: Google and
+  Microsoft app approval (partner).
+- **6.5 Connection for other software** (large). Read-only keys first. Security review.
+
+Left out, as before: company cards, holding money, travel booking, employer of record (refer to a firm that does it), device
+control, password manager, app builder, phone-store apps. Quotes for service businesses stay a separate planned item.
+
+## Order
+
+| Step | Slices | Run in parallel? |
+|---|---|---|
+| 1 | 12.0 | Alone. It changes the access rules others sit on |
+| 2 | 12.1, 12.2, 12.3, 12.6 | Yes. 12.1 needs 12.0. 12.2 and 12.3 both touch invite approval: merge one, then update the other |
+| 3 | 12.4, then 12.7 | No. Both rewrite the payroll read |
+| 4 | 12.5 | After step 2; it touches many screens. Can run beside step 3 |
+| 5 | 12.8 | Last |
+| 6 | Waves 2 to 6 | In wave order, after the trial notes |
+
+- Database changes must sort after `20261224110000`, the latest applied. Give each its number just before merge, so none merges out of order.
+- One merge at a time. Merging a database change updates production, so it merges only with CI green and reviews addressed.
+- Run alongside: the launch items still open (lawyer's approval of legal documents, live billing keys, backup restore drill).
+- The draft worker privacy notice mentions guards and cleaners. Give the lawyer the wider wording with the next revision.
+
+## Owner decisions (answered 21 Dec 2026: the recommended answer to each)
+
+Recommended answer first; the owner chose it in every case.
+
+1. **Approve building and merging wave 1 only?** Yes: build and merge each slice once CI is green and reviews are addressed, and
+   12.7 only after you have checked its worked examples. Example words: "Approve Phase 12 wave 1, build and merge."
+2. **Which organisation types first?** Charities, shops, factories, if you can reach one real one of each. Example: ask a shop
+   manager you know to try sign-up after 12.1.
+3. **Change what the product says it is?** Yes. `docs/PRODUCT.md` goes from "Nigerian SMEs with 10–500 shift-based workers" to
+   "Nigerian organisations with 10–500 staff". Marketing pages change later, after the trial.
+4. **Own words: fixed lists or anything typed?** Fixed lists. Example: you pick "Outlet"; nobody can type a sentence that then shows up
+   in an email.
+5. **Industry examples: guidance only?** Yes. Example: a factory reads "add a Night shift post" and adds it itself; nothing is made for it.
+6. **Pay by rota at your own premises?** Per office, off by default, for existing and new companies. A factory switches its floor
+   to "The rota"; its admin office stays on usual days.
+7. **The extra 6th shift under rota pay?** Keep it, as client-site staff have today. Example: a 6th shift in a week pays one extra shift.
+   Ask your accountant about 12-hour rotas.
+8. **Rotation deduction at own premises?** Keep it off until the lawyer says yes. Example: a machine operator who misses a rota day is
+   not automatically docked.
+9. **Existing companies and the billing switch?** Leave it on for all of them and never switch it automatically, even if they have no
+   invoices. Example: your pilot company sees no change.
+10. **Salary matching when billing is off?** Keep it, under "Pay staff". Example: a shop uploads its bank statement and sees salaries
+    marked paid. The cheaper choice is to drop it and mark pay by hand.
+11. **Categories as labels only?** Yes, until an adviser answers. Example: marking someone "intern" leaves their tax as it was.
+12. **Allow "not paid through Metalira"?** Yes, owner or HR, shown by name on every run. Example: a charity volunteer.
+13. **Paid spend?** None without your own yes, with a cap each time. Wave 1 needs none: no live Lira test calls, no identity checks, no new
+    paid service.
