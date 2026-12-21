@@ -13,6 +13,7 @@ import {
 } from "@/lib/access";
 import type { SendableAuditChannel } from "@/lib/audit-channel";
 import { moduleName, type ModuleId } from "@/lib/modules";
+import { GENERIC_REFUSAL, PERMISSION_REFUSALS, refusalCodeOf, refusalText } from "@/lib/refusals";
 import { createServerSupabase } from "@/lib/supabase/server";
 import type { Role } from "@/lib/roles";
 import type { Database } from "@/types/db";
@@ -128,6 +129,16 @@ export function subscriptionRefusal(error: unknown): string | null {
   return null;
 }
 
+/**
+ * The error for a refusal with plain words: `forbidden` when it is about who may act (role, area,
+ * hold, two-person rule; `PERMISSION_REFUSALS`), so routes that answer 403 on it still do, and
+ * `invalid` for the rest. The words are the same either way.
+ */
+function plainRefusalError(code: string | null, plain: string, cause: unknown): MutationError {
+  const kind = code !== null && PERMISSION_REFUSALS.has(code) ? "forbidden" : "invalid";
+  return new MutationError(kind, plain, {}, { cause });
+}
+
 /** The parts of the app a spec's `area` names, none for null. */
 export function specAreas(area: AppArea | readonly AppArea[] | null): readonly AppArea[] {
   if (area === null) return [];
@@ -167,8 +178,22 @@ export async function runMutation<S extends z.ZodType, R>(
     // Slice 9.4: a change the subscription pauses says why, whatever the spec made of it.
     const paused = subscriptionRefusal(error);
     if (paused) throw new MutationError("forbidden", paused, {}, { cause: error });
-    if (error instanceof MutationError) throw error;
-    throw new MutationError("failed", "The change was not saved.", {}, { cause: error });
+    // Slice 11.0: a refusal the database raised says why, who can do it and what to do next
+    // (src/lib/refusals.ts). A spec that already gave its own words keeps them; one that only
+    // wrapped the database's error in the generic sentence gets the plain words. An unknown
+    // code keeps the generic sentence.
+    if (error instanceof MutationError) {
+      if (error.code === "failed" && error.message === GENERIC_REFUSAL) {
+        const code = refusalCodeOf(error);
+        const plain = refusalText(code);
+        if (plain) throw plainRefusalError(code, plain, error.cause ?? error);
+      }
+      throw error;
+    }
+    const code = refusalCodeOf(error);
+    const plain = refusalText(code);
+    if (plain) throw plainRefusalError(code, plain, error);
+    throw new MutationError("failed", GENERIC_REFUSAL, {}, { cause: error });
   }
 
   const event = spec.event?.({ result, data });

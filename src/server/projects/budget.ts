@@ -12,6 +12,7 @@ import {
   type BudgetLineVersion,
 } from "@/lib/project-budget";
 import { PROJECT_RUNNERS } from "@/lib/projects";
+import { refusalText } from "@/lib/refusals";
 import { MutationError, type MutationSpec } from "@/server/identity/mutate";
 import { simpleRefusal } from "@/server/projects/simple-refusal";
 import type { Database } from "@/types/db";
@@ -109,6 +110,9 @@ export function fromBudgetDbError(error: { code: string; message: string }): nev
   if (error.code === "23505") {
     throw new MutationError("invalid", "That was already saved. Refresh the page.");
   }
+  // Slice 11.0: any other refusal of ours says why in the central map (src/lib/refusals.ts).
+  const plain = refusalText(error.code);
+  if (plain) throw new MutationError("invalid", plain);
   throw new Error(`Project budget write failed (${error.code})`);
 }
 
@@ -256,6 +260,9 @@ export function fromBudgetDecisionError(error: { code: string; message: string }
   if (error.code === "23505") {
     throw new MutationError("invalid", "That was already decided. Refresh the page.");
   }
+  // Slice 11.0: any other refusal of ours says why in the central map (src/lib/refusals.ts).
+  const plain = refusalText(error.code);
+  if (plain) throw new MutationError("invalid", plain);
   throw new Error(`Project budget decision failed (${error.code})`);
 }
 
