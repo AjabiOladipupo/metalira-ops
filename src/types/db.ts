@@ -6228,7 +6228,7 @@ isOneToOne: false
 { Args: { "p_expected_start": string,"p_organisation_id": string,"p_today": string }; Returns: boolean
                            },
 "apply_worker_details":
-{ Args: { "p_bank_account_digest": string,"p_bank_account_enc": string,"p_bank_lookup_id"?: string,"p_link_id": string,"p_name_check"?: string,"p_name_check_reason"?: string,"p_nin_enc": string,"p_organisation_id": string,"p_rsa_pin_enc": string,"p_skip_bank"?: boolean }; Returns: {
+{ Args: { "p_bank_account_digest"?: string,"p_bank_account_enc"?: string,"p_bank_lookup_id"?: string,"p_link_id": string,"p_name_check"?: string,"p_name_check_reason"?: string,"p_nin_enc"?: string,"p_organisation_id": string,"p_rsa_pin_enc"?: string,"p_skip_bank"?: boolean }; Returns: {
               "applied_worker_id": string,"bank_pending": boolean
             }[]
                            },
