@@ -644,6 +644,44 @@ describe("Clients and billing", () => {
     ]);
   });
 
+  it("keeps a client project's contract and site when it is edited while they can't be seen", async () => {
+    const { rows: c } = await db.query<{ id: string }>(
+      "select id::text from public.contracts where organisation_id = $1 and client_id = $2",
+      [owner.orgId, clientId],
+    );
+    const project = randomUUID();
+    await db.query("begin");
+    try {
+      // Made before the part went off: the new-row guard is always on, so it steps aside here.
+      await db.query("alter table public.projects disable trigger projects_section_new_client");
+      await db.query(
+        `insert into public.projects (id, organisation_id, name, project_type, kind, client_id, contract_id, site_id)
+         values ($1, $2, 'Gate house', 'client', 'physical', $3, $4, $5)`,
+        [project, owner.orgId, clientId, c[0]!.id, clientSite],
+      );
+      await db.query(
+        "alter table public.projects enable always trigger projects_section_new_client",
+      );
+      await db.query("commit");
+    } catch (error) {
+      await db.query("rollback");
+      throw error;
+    }
+    const saved = await owner.client.rpc("save_project", {
+      p_organisation_id: owner.orgId,
+      p_project_id: project,
+      p_name: "Gate house, phase 2",
+    });
+    expect(saved.error).toBeNull();
+    const { rows } = await db.query(
+      "select name, contract_id::text, site_id::text from public.projects where id = $1",
+      [project],
+    );
+    expect(rows).toEqual([
+      { name: "Gate house, phase 2", contract_id: c[0]!.id, site_id: clientSite },
+    ]);
+  });
+
   it("shows everything again when switched back on", async () => {
     const on = await setSections(owner.client, owner.orgId, true, true);
     expect(on.error).toBeNull();

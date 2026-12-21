@@ -466,8 +466,9 @@ begin
   loop
     execute format(
       'create policy %I on public.%I as restrictive for select to authenticated using (
-         organisation_id not in (select private.section_off_org_ids(%L::text[])))',
-      v_table || '_section', v_table, v_sections);
+         organisation_id not in (select private.section_off_org_ids(array[%s])))',
+      v_table || '_section', v_table,
+      (select string_agg(quote_literal(x), ', ') from unnest(v_sections) as x));
   end loop;
 end;
 $policies$;
