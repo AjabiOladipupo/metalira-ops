@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { hasAnyPack, type Access } from "@/lib/access";
 import { liraDownloadIn, type LiraDownload, type LiraLink } from "@/lib/lira";
+import { shownIn, type AppMode } from "@/lib/app-mode";
 import type { BusinessType, ModuleId, Modules } from "@/lib/modules";
 import { canAccessHref, moduleForHref } from "@/lib/nav";
 import { ROLE_LABELS, type ManagerRole } from "@/lib/roles";
@@ -44,6 +45,12 @@ export interface LiraCompany {
   modules: Modules;
   /** What the company does (src/lib/modules.ts). */
   businessType: BusinessType;
+  /**
+   * Simple or Full (slice 11.8). In Simple, the links under an answer leave out the screens the
+   * menu hides (Money overview, Overhead). Only the offer changes: a read stays allowed by role
+   * and area exactly as before. Left out (tests, the eval harness), nothing is left out.
+   */
+  appMode?: AppMode;
 }
 
 export interface LiraToolContext extends Omit<MutationContext, "role">, LiraCompany {
@@ -296,6 +303,8 @@ export function createLiraToolbox(
       const add = (link: LiraLink | undefined) => {
         if (!link || seen.has(link.href)) return;
         if (!canAccessHref(access, link.href, ctx.modules)) return;
+        // Slice 11.8: Simple mode doesn't point to the screens its menu leaves out.
+        if (!shownIn(ctx.appMode ?? "full", link.href)) return;
         seen.add(link.href);
         links.push(link);
       };

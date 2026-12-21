@@ -101,7 +101,12 @@ test("a services business has no Roster, People or Payroll", async ({ page }, te
   // Slice 11.5: the first-day questions. No staff and no payroll leave the three parts off.
   await expect(page).toHaveURL(/\/app\/setup\/start$/, { timeout: 15_000 });
   await page.getByRole("combobox", { name: "Head office state" }).selectOption("Lagos");
-  await page.getByRole("radio", { name: /^Other/ }).check({ force: true });
+  // The form is server-rendered, and React resets a radio's checked state when it hydrates, so a
+  // click that lands first (the 390px run is slower to hydrate) is undone. Retry until it sticks.
+  await expect(async () => {
+    await page.getByRole("radio", { name: /^Other/ }).check({ force: true, timeout: 2_000 });
+    await expect(page.getByRole("radio", { name: /^Other/ })).toBeChecked({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
   await page.getByRole("radio", { name: "Just me" }).check({ force: true });
   await page
     .getByRole("group", { name: "Do you send invoices to clients from Metalira?" })

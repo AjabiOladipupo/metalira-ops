@@ -380,6 +380,11 @@ export const QY_SX: RefusalEntries = {
     "",
     "Reverse its cost entry on Costs instead of returning it.",
   ],
+  MLSM0: [
+    "Simple or Full is changed in Settings, not through Lira.",
+    "An owner or a super admin.",
+    "Open Settings, Company and choose Keep it simple or Show everything.",
+  ],
   MLSO1: [
     "This address already belongs to someone in the company.",
     "",

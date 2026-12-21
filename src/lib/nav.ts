@@ -1,4 +1,5 @@
 import { canSeeAreas, hasAnyPack, toAccess, type Access, type AppArea } from "@/lib/access";
+import { hiddenInSimple, type AppMode } from "@/lib/app-mode";
 import { ALL_MODULES_ON, type ModuleId, type Modules } from "@/lib/modules";
 import { MANAGER_ROLES, type Role } from "@/lib/roles";
 
@@ -52,6 +53,11 @@ export type NavItem = {
    * everyone sees it.
    */
   area?: AppArea;
+  /**
+   * Pages that share this item's tab (slice 11.8): in Simple mode "Ready to bill" has no tab of
+   * its own, so Invoices covers it. The tab lights on any of them; their URLs still work.
+   */
+  covers?: readonly string[];
 };
 
 /**
@@ -310,6 +316,17 @@ const SECTION_EXTRAS: Readonly<Record<string, readonly NavItem[]>> = {
 };
 
 /**
+ * The same, in Simple mode (slice 11.8): Money overview is left out of the menu, so Reports stays
+ * reachable under Clients and billing.
+ */
+const SIMPLE_SECTION_EXTRAS: Readonly<Record<string, readonly NavItem[]>> = {
+  "Clients and billing": [REPORTS_NAV_ITEM],
+};
+
+const READY_TO_BILL_HREF = "/app/unbilled";
+const INVOICES_HREF = "/app/invoices";
+
+/**
  * Slice MC.1: "My time", for a manager login linked to their own employee record only (the
  * sidebar adds it with `withMyTime`). Not in NAV, so it never decides a page's roles or area: its
  * pages are EXTRA_PAGES rows.
@@ -402,29 +419,82 @@ function moduleOn(item: NavItem, modules: Modules): boolean {
 /**
  * The sidebar for `who` (an access, or a bare role) in a company with `modules` on: items any
  * of their packs may open whose module is on, with empty groups dropped.
+ *
+ * Slice 11.8: `appMode` (default "full", so every existing caller is unchanged). In "simple" the
+ * menu leaves out Money overview (Revenue, Costs, Stores), moves Reports under Clients and
+ * billing, and folds "Ready to bill" into the Invoices tab for anyone who can open both. It
+ * only hides: `canAccessHref`, `pageAccess` and every page's own check are untouched, so a direct
+ * link still opens for anyone allowed.
  */
-export function navForRole(who: Access | Role, modules: Modules = ALL_MODULES_ON): NavGroup[] {
-  return NAV.map((group) => ({
-    ...group,
-    items: [
-      ...group.items.filter(
-        (item) =>
-          hasAnyPack(who, item.roles) &&
-          moduleOn(item, modules) &&
-          canSeeAreas(toAccess(who), item.area ? [item.area] : []),
-      ),
-      // Slice 11.2: extra pages in a section only when the page itself would open (same rule).
-      ...(group.label ? (SECTION_EXTRAS[group.label] ?? []) : []).filter(
-        (item) =>
-          canAccessHref(who, item.href, modules) &&
-          // Reports makes a service report (Clients) or the accountant pack (Invoices): a role
-          // hiding both has nothing to make there, so no dead-end menu item (11.2 review L1).
-          (item.href !== REPORTS_NAV_ITEM.href ||
-            canSeeAreas(toAccess(who), ["clients"]) ||
-            canSeeAreas(toAccess(who), ["invoices"])),
-      ),
-    ],
-  })).filter((group) => group.items.length > 0);
+export function navForRole(
+  who: Access | Role,
+  modules: Modules = ALL_MODULES_ON,
+  appMode: AppMode = "full",
+): NavGroup[] {
+  const simple = appMode === "simple";
+  const extras = simple ? SIMPLE_SECTION_EXTRAS : SECTION_EXTRAS;
+  return NAV.map((group) => {
+    let items = group.items.filter(
+      (item) =>
+        hasAnyPack(who, item.roles) &&
+        moduleOn(item, modules) &&
+        canSeeAreas(toAccess(who), item.area ? [item.area] : []) &&
+        !(simple && hiddenInSimple(item.href)),
+    );
+    if (simple && items.some((item) => item.href === INVOICES_HREF)) {
+      // Ready to bill becomes a tab inside Invoices, only where the viewer can open Invoices
+      // (a role showing Ready to bill but hiding Invoices keeps its own item).
+      items = items
+        .filter((item) => item.href !== READY_TO_BILL_HREF)
+        .map((item) =>
+          item.href === INVOICES_HREF ? { ...item, covers: [READY_TO_BILL_HREF] } : item,
+        );
+    }
+    return {
+      ...group,
+      items: [
+        ...items,
+        // Slice 11.2: extra pages in a section only when the page itself would open (same rule).
+        ...(group.label ? (extras[group.label] ?? []) : []).filter(
+          (item) =>
+            canAccessHref(who, item.href, modules) &&
+            // Reports makes a service report (Clients) or the accountant pack (Invoices): a role
+            // hiding both has nothing to make there, so no dead-end menu item (11.2 review L1).
+            (item.href !== REPORTS_NAV_ITEM.href ||
+              canSeeAreas(toAccess(who), ["clients"]) ||
+              canSeeAreas(toAccess(who), ["invoices"])),
+        ),
+      ],
+    };
+  }).filter((group) => group.items.length > 0);
+}
+
+/**
+ * The two pages Simple mode joins as one Invoices tab (slice 11.8), as a small row of links at
+ * the top of each: "Ready to bill" first, then "Invoices". Null unless the company is Simple and
+ * the viewer may open both pages (anyone else sees the menu as it is).
+ */
+export function billingTabs(
+  who: Access | Role,
+  modules: Modules = ALL_MODULES_ON,
+  appMode: AppMode = "full",
+): { label: string; href: string }[] | null {
+  if (appMode !== "simple") return null;
+  if (
+    !canAccessHref(who, READY_TO_BILL_HREF, modules) ||
+    !canAccessHref(who, INVOICES_HREF, modules)
+  ) {
+    return null;
+  }
+  return [
+    { label: "Ready to bill", href: READY_TO_BILL_HREF },
+    { label: "Invoices", href: INVOICES_HREF },
+  ];
+}
+
+/** True when `pathname` is this item's page or a page that shares its tab (`covers`). */
+export function isItemPage(item: NavItem, pathname: string): boolean {
+  return item.href === pathname || (item.covers ?? []).includes(pathname);
 }
 
 /** One top item of the menu: what it says, where it goes, and the pages it covers. */
@@ -460,9 +530,13 @@ export function menuEntries(groups: NavGroup[]): MenuEntry[] {
  */
 export function activeMenuHref(groups: NavGroup[], pathname: string): string | undefined {
   return groups
-    .flatMap((g) => g.items.map((i) => i.href))
-    .filter((href) => pathname === href || pathname.startsWith(`${href}/`))
-    .sort((a, b) => b.length - a.length)[0];
+    .flatMap((g) =>
+      g.items.flatMap((i) =>
+        [i.href, ...(i.covers ?? [])].map((h): [string, string] => [h, i.href]),
+      ),
+    )
+    .filter(([href]) => pathname === href || pathname.startsWith(`${href}/`))
+    .sort((a, b) => b[0].length - a[0].length)[0]?.[1];
 }
 
 /**
@@ -474,7 +548,7 @@ export function sectionTabs(
   pathname: string,
 ): { label: string; items: NavItem[] } | null {
   const group = groups.find(
-    (g) => g.items.length > 1 && g.items.some((item) => item.href === pathname),
+    (g) => g.items.length > 1 && g.items.some((item) => isItemPage(item, pathname)),
   );
   if (!group) return null;
   return { label: group.label ?? "Pages", items: group.items };

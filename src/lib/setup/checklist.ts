@@ -170,7 +170,7 @@ function describeItem(key: ChecklistKey, facts: ChecklistFacts): Omit<ChecklistI
         key,
         title: "Create your first invoice",
         detail: "Draft one from work ready to bill, check it, then post it.",
-        href: "/app/unbilled",
+        href: "/app/invoices",
       };
   }
 }

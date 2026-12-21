@@ -234,11 +234,16 @@ test("ticks come from real rows, and hiding the checklist stays hidden", async (
     .eq("organisation_id", owner.orgId);
   expect(hidden.data).toEqual([{ user_id: owner.userId }]);
 
-  // Hiding is the owner's own: the admin still sees theirs.
+  // Hiding is the owner's own: the admin still sees theirs. An admin can't open the people
+  // import (owner, super admin and HR only), so "Add your people" is left out of their card
+  // and the count is out of 4: company details and the site are done.
   await page.context().clearCookies();
   await signInViaUi(page, companyAdmin.email, companyAdmin.password);
   await expect(page).toHaveURL(/\/app$/, { timeout: 15_000 });
-  await expect(page.getByTestId("setup-checklist-count")).toHaveText("3 of 5 done");
+  const adminChecklist = page.getByTestId("setup-checklist");
+  await expect(adminChecklist.getByTestId("setup-checklist-count")).toHaveText("2 of 4 done");
+  await expect(adminChecklist.getByTestId("setup-item-people")).toHaveCount(0);
+  await expect(adminChecklist.getByTestId("setup-item-site")).toHaveAttribute("data-done", "true");
 });
 
 test("a company with no staff starts from clients, and HR never sees the checklist", async ({

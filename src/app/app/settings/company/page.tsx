@@ -23,11 +23,13 @@ import { workerLiraWaitingMessage } from "@/lib/worker-lira";
 import { countPeopleAtSites, listOffices } from "@/server/sites/sites-data";
 import { loadProjectTools } from "@/server/projects/simple";
 import { PROJECT_TOOLS_SETTERS } from "@/lib/projects";
+import { APP_MODE_SETTERS } from "@/lib/app-mode";
 
 import { AttendanceForm } from "../../_company/attendance-form";
 import { DataProtection } from "../../_company/data-protection";
 import { BusinessForm } from "../../_company/business-form";
 import { InvoicesForm } from "../../_company/invoices-form";
+import { AppModeForm } from "../../_company/app-mode-form";
 import { LiraForm } from "../../_company/lira-form";
 import { ProjectToolsForm } from "../../_company/project-tools-form";
 import { WorkerLiraForm } from "../../_company/worker-lira-form";
@@ -166,6 +168,17 @@ async function CompanySettings() {
           key={JSON.stringify(company.modules)}
           modules={company.modules}
           locked={company.modulesLocked}
+        />
+      </Section>
+
+      <Section
+        id="app-mode"
+        title="How much of the app to show"
+        description="Keep it simple gives a shorter menu: Money overview is left out and Ready to bill sits inside Invoices. Show everything is the full menu. Nothing is deleted, locked or switched off, and a page you open by its link still works."
+      >
+        <AppModeForm
+          mode={company.appMode}
+          canSwitch={hasAnyPack(session.active.access, APP_MODE_SETTERS)}
         />
       </Section>
 

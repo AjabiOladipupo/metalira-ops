@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { BillingTabs } from "@/components/billing-tabs";
 import { EmptyState } from "@/components/empty-state";
 import { Illustration } from "@/components/illustration";
 import { Button } from "@/components/ui/button";
@@ -23,6 +24,8 @@ import {
   listInvoices,
   type InvoiceFilter,
 } from "@/server/business/invoicing/invoices-data";
+import { billingTabs } from "@/lib/nav";
+import { getActiveCompany } from "@/server/identity/company-data";
 import { getPageSession } from "@/server/identity/session";
 
 import { canOpenPages } from "../_shell/can-open";
@@ -62,6 +65,9 @@ async function InvoicesPage({
   const { organisationId, access } = session.active;
   const supabase = await createServerSupabase();
   const today = await organisationToday(supabase, organisationId);
+  // Slice 11.8: in Simple mode Ready to bill is the first tab of this page.
+  const company = await getActiveCompany();
+  const tabs = billingTabs(access, company?.modules, company?.appMode);
   const rawFilter = one(query.filter);
   const filter: InvoiceFilter = (INVOICE_FILTERS as readonly string[]).includes(rawFilter)
     ? (rawFilter as InvoiceFilter)
@@ -79,6 +85,7 @@ async function InvoicesPage({
 
   return (
     <div className="flex flex-col gap-5">
+      <BillingTabs tabs={tabs} current="/app/invoices" />
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col gap-1.5">
           <h1 className="m-0 type-h1">Invoices</h1>

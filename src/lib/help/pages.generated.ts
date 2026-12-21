@@ -552,6 +552,25 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "The first time you sign in, Metalira asks a few short questions. Nothing else is required that day: no plan, no tax details, no bank account.\n\n## What it asks\n\n1. **Company name and head office state.** The name shows in the app and on your documents. The state is where your head office is.\n2. **What kind of company it is.** Security, cleaning, facility management or other. This picks the starter examples for your company.\n3. **How many staff you have.** From just you up to more than 200.\n4. **Do you send invoices to clients from Metalira?**\n5. **Do you run payroll here?**\n\n## What your answers do\n\n- **Staff.** With any staff, People and Shifts (rosters and clock-in) are switched on. With none, they stay off.\n- **Payroll.** Yes switches Payroll on, which needs People. No leaves it off.\n- **Invoices.** Yes adds clients, a contract and a first invoice to your checklist when you have no staff to roster.\n- **Kind of company.** It is kept for the starter examples and sets your company's industry.\n\nNothing is deleted when you change your mind. Turn any part on or off later in [Settings > Company](/app/settings/company) under **Modules**. The questions are asked once.\n\n## Your checklist\n\nAfter the questions, Home shows a short checklist: your company details (already done), your first site, your people, a published roster and your first clock-in. A company with no staff gets its first client, a contract and an invoice instead.\n\nA step is ticked only when the company really has it, such as a site or a person added. Each step opens the real form. When every step is done the checklist goes by itself. Use **Hide this checklist** to remove it sooner; it stays hidden for you.\n\n## Where the rest of the setup went\n\nThe plan, the registered name, CAC number, tax ID, VAT, invoice numbers, payment terms and the bank account clients pay into are all in [Settings > Company](/app/settings/company). Set them when you need them, for example before you send your first invoice.\n\n## Next\n\n- [Add a client site or an office](/app/help/add-a-site)\n- [Add your people](/app/help/add-people)\n- [Set up your company details](/app/help/company-details)"
   },
   {
+    "slug": "simple-or-full",
+    "title": "Keep the menu simple, or show everything",
+    "summary": "Simple mode gives a shorter menu. Nothing is deleted or locked, and you can switch back at any time.",
+    "audience": "manager",
+    "group": "Lira and your account",
+    "order": 5,
+    "roles": [
+      "owner",
+      "super_admin",
+      "admin"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [],
+    "updated": "2026-12-21",
+    "body": "New companies start in **Keep it simple**. Companies that were here before keep **Show everything**. An owner or a super admin can change it at any time in [Settings > Company](/app/settings/company), under **How much of the app to show**. Admins can read it but not change it.\n\n## What Keep it simple changes\n\n- **Money overview** (revenue, costs and stores) is left out of the menu. Reports moves under **Clients and billing**.\n- **Ready to bill** is not its own menu item. It is the first tab at the top of [Invoices](/app/invoices), next to Invoices.\n- In Settings, **Overhead** is left out. Departments, Certificates, Rotation patterns, Probation and Leavers stay closed under **More settings**.\n- Lira doesn't point you to the screens the menu leaves out, unless you ask about them.\n\n## What it never changes\n\n- Nothing is deleted, locked or switched off. Your records, rules and approvals are all still there.\n- Every check stays: a second person still approves payroll and bank-detail changes, and every refusal still applies.\n- A page you open by its link still works, if your role may open it. For example, [Ready to bill](/app/unbilled) still opens.\n- Who can see what is the same. Simple mode only changes what is offered.\n\n## Switching back\n\nChoose **Show everything** in the same place. The whole menu comes back straight away.\n\n## Next\n\n- [Set up your company details](/app/help/company-details)\n- [Bill approved work](/app/help/bill-approved-work)"
+  },
+  {
     "slug": "subscription",
     "title": "Your subscription",
     "summary": "The trial, choosing a plan, paying Metalira's invoices, and what read-only means.",

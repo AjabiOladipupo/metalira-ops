@@ -188,7 +188,7 @@ describe("where each item opens", () => {
     expect(services.items.find((i) => i.key === "contract")?.href).toBe(
       `/app/clients/${CLIENT}/contracts/new`,
     );
-    expect(services.items.find((i) => i.key === "invoice")?.href).toBe("/app/unbilled");
+    expect(services.items.find((i) => i.key === "invoice")?.href).toBe("/app/invoices");
   });
 
   it("drops a second way in the role can't open", () => {
