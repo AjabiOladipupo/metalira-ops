@@ -11,6 +11,10 @@ import { formatLeaveRange } from "@/lib/leave/requests";
 import { formatNaira, sumKobo, toKobo, type Kobo } from "@/lib/money";
 import { noticeInLieuWarning } from "@/lib/offboarding/probation-ending";
 import { describeAnomaly } from "@/lib/payroll/anomaly-text";
+import { bankCutoffText } from "@/lib/payroll/bank-cutoff";
+import { payrollTeamHow, type PayrollTeam } from "@/lib/setup/readiness";
+import { BANK_CUTOFF_ANOMALIES, anomalyFixLinks } from "@/lib/worker-fix-link";
+import { loadPayrollTeam } from "@/server/setup/readiness";
 import {
   ANOMALY_KIND_FILTERS,
   ANOMALY_KIND_LABEL,
@@ -63,6 +67,8 @@ import {
   SubmitRunForm,
 } from "../_components/run-forms";
 import { PayStep } from "../_components/pay-step";
+import { PayrollTeamNotice } from "../_components/team-notice";
+import { canOpenPages } from "../../_shell/can-open";
 import { AnomalyFilterForm } from "../_components/anomaly-filter-form";
 import { AddFinalPayItemForm, type FinalPayWorker } from "../_components/final-pay-form";
 import { finalPayDue } from "@/lib/payroll/final-pay";
@@ -513,17 +519,22 @@ function EarningsStep({
 function AnomaliesStep({
   d,
   canPrepare,
+  canOpenPeople,
+  today,
   filters,
 }: StepProps & {
   filters: AnomalyFilters;
 }) {
+  const nameOf = (id: string) => d.names.get(id) ?? "A worker";
   const items = d.anomalies.map((a) => ({
+    // Slice 13.1: straight to the person and the section that fixes it, for those who open People.
+    fixes: canOpenPeople ? anomalyFixLinks(a, nameOf) : [],
     id: a.id,
     code: a.code,
     severity: a.severity,
     acknowledged: a.acknowledgedAt !== null,
     workerName: a.workerName,
-    ...describeAnomaly(a.code, a.detail, a.workerName, (id) => d.names.get(id) ?? "A worker"),
+    ...describeAnomaly(a.code, a.detail, a.workerName, nameOf),
   }));
   const blocking = items.filter((a) => a.severity === "blocking").length;
   const open = items.filter((a) => a.severity === "warning" && !a.acknowledged).length;
@@ -535,6 +546,11 @@ function AnomaliesStep({
     filters.type !== NO_ANOMALY_FILTERS.type ||
     filters.who !== NO_ANOMALY_FILTERS.who;
   const canAcknowledge = canPrepare && d.run.status === "draft" && !d.run.discardedAt;
+  const beforeFile = !d.run.discardedAt && ["draft", "review", "approved"].includes(d.run.status);
+  const cutoff =
+    beforeFile && items.some((a) => BANK_CUTOFF_ANOMALIES.has(a.code))
+      ? bankCutoffText(today, d.run.payDate)
+      : null;
   return (
     <section aria-labelledby="anomalies" className="flex flex-col gap-3">
       <h2 id="anomalies" className="m-0 type-h2">
@@ -546,6 +562,11 @@ function AnomaliesStep({
         Acknowledge each one before submitting; blocking ones are fixed and recalculated. Finance
         sees the same list when approving.
       </p>
+      {cutoff ? (
+        <p className="m-0 text-sm" data-testid="bank-cutoff">
+          {cutoff}
+        </p>
+      ) : null}
       {items.length > 0 ? (
         <AnomalyFilterForm
           action={`/app/payroll/${d.run.id}`}
@@ -818,7 +839,14 @@ function GrossToNetStep({ d, explain }: StepProps & { explain: string | undefine
   );
 }
 
-function SubmitStep({ d, canPrepare, canDecide, viewerTouchedReversal }: StepProps) {
+function SubmitStep({
+  d,
+  canPrepare,
+  canDecide,
+  viewerTouchedReversal,
+  team,
+  canOpenTeam,
+}: StepProps) {
   const { run } = d;
   if (run.kind === "reversal") {
     return <ReversalStep d={d} canDecide={canDecide} viewerTouched={viewerTouchedReversal} />;
@@ -877,9 +905,11 @@ function SubmitStep({ d, canPrepare, canDecide, viewerTouchedReversal }: StepPro
       </dl>
       <AdviserLine d={d} />
       <p className="m-0 text-sm text-fg-muted">
-        Prepared by {preparer}. A different person in Finance must approve before any payment file
-        is released. Metalira never holds the money: the company pays from its own bank account.
+        Prepared by {preparer}. A different person must approve it before any payment file is
+        released. {team?.ready ? `${payrollTeamHow(team)} ` : ""}Metalira never holds the money: the
+        company pays from its own bank account.
       </p>
+      <PayrollTeamNotice team={team} canOpenTeam={canOpenTeam} />
       {run.status === "draft" && canPrepare && !run.discardedAt ? (
         <SubmitRunForm runId={run.id} />
       ) : null}
@@ -1329,6 +1359,11 @@ interface StepProps {
    * database refuses their approval (MLRV4). Read with the same check the approve preview uses.
    */
   viewerTouchedReversal: boolean;
+  /** Slice 13.1: whether the team can take a run to release; read for the Submit step only. */
+  team: PayrollTeam | null;
+  canOpenPeople: boolean;
+  canOpenTeam: boolean;
+  today: string;
 }
 
 async function RunPage({
@@ -1349,8 +1384,19 @@ async function RunPage({
   const confirmationPending =
     canDecidePayroll(ctx.access) &&
     (await payrollConfirmationPending(ctx.supabase, ctx.organisationId, ctx.userId));
+  const opens = await canOpenPages("/app/people", "/app/settings/team");
   const props: StepProps = {
     d,
+    team:
+      step === "submit" &&
+      !reversal &&
+      !d.run.discardedAt &&
+      ["draft", "review", "approved"].includes(d.run.status)
+        ? await loadPayrollTeam(ctx.supabase, ctx.organisationId)
+        : null,
+    canOpenPeople: opens["/app/people"],
+    canOpenTeam: opens["/app/settings/team"],
+    today: ctx.today,
     // A reversal run is made whole by the database: nobody prepares, adjusts or submits it.
     canPrepare: canPreparePayroll(ctx.access) && !reversal,
     canDecide: canDecidePayroll(ctx.access) && !confirmationPending,

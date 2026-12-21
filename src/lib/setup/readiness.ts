@@ -141,6 +141,11 @@ export interface PeopleGap {
   names: string[];
   /** People beyond `names` and the count. */
   more: number;
+  /**
+   * The same people as `names`, in the same order, by worker id, so the card can open each one's
+   * page. For Home's links only: never passed to Lira (`setup.progress` doesn't read it).
+   */
+  ids?: string[];
 }
 
 export const EMPTY_GAP: PeopleGap = { count: 0, names: [], more: 0 };
@@ -151,14 +156,20 @@ export const GAP_NAMES_SHOWN = 3;
 /** A gap from a count and the named people a readiness check returned (names cut to the card's limit). */
 export function peopleGap(
   count: number,
-  list: { people: readonly { name: string }[] } | undefined,
+  /** `id` opens the person's page (Home's links); left out where nothing links. */
+  list: { people: readonly { name: string; id?: string }[] } | undefined,
   showNames: boolean,
 ): PeopleGap {
   if (count <= 0) return EMPTY_GAP;
-  const names = showNames
-    ? (list?.people ?? []).slice(0, Math.min(GAP_NAMES_SHOWN, count)).map((p) => p.name)
-    : [];
-  return { count, names, more: showNames ? Math.max(0, count - names.length) : 0 };
+  const people = showNames ? (list?.people ?? []).slice(0, Math.min(GAP_NAMES_SHOWN, count)) : [];
+  const names = people.map((p) => p.name);
+  const ids = people.flatMap((p) => (p.id ? [p.id] : []));
+  return {
+    count,
+    names,
+    more: showNames ? Math.max(0, count - names.length) : 0,
+    ...(ids.length > 0 && ids.length === names.length ? { ids } : {}),
+  };
 }
 
 /** "Ada Obi, Bola Musa, Chi Eze and 2 more"; empty when there are no names to show. */
@@ -174,6 +185,11 @@ export interface PayrollPeopleFacts {
   missingPayRate: PeopleGap;
   missingBankDetails: PeopleGap;
   missingRsaPin: PeopleGap;
+  /**
+   * Of the people with no bank details, those whose details are entered and on their way. Left out
+   * when it wasn't read.
+   */
+  bankChanges?: { waiting: number; onHold: number };
 }
 
 /** A member of the company, as far as payroll approval goes. */
@@ -204,14 +220,92 @@ export function canApproveRun(m: PayrollMember): boolean {
 }
 
 /**
- * A second approver exists: at least two different people, one who can prepare a run and one who
- * can approve it (the person who prepared a run never approves it, rule 10). One owner alone is
- * not enough; an owner and HR, or an owner and a confirmed Finance user, is.
+ * Who may make and download the bank file (`private.require_payout_maker`): owner, super admin or
+ * Finance with Payroll shown. Confirmation is not asked for here, only to approve and release.
  */
-export function hasSecondApprover(members: readonly PayrollMember[]): boolean {
-  const preparers = members.filter(canPrepareRun);
-  const approvers = members.filter(canApproveRun);
-  return preparers.some((p) => approvers.some((a) => a.userId !== p.userId));
+export function canMakeBankFile(m: PayrollMember): boolean {
+  return (
+    m.payrollShown && ["owner", "super_admin", "finance"].some((pack) => m.packs.includes(pack))
+  );
+}
+
+/** What stops a team finishing a run, in the order it is easiest to put right. */
+export type PayrollTeamGap =
+  /** Finance is there, but an owner hasn't confirmed the access a super admin gave (MLCR6). */
+  | "confirm_finance"
+  /** The person is there, but their custom role hides Payroll. */
+  | "show_payroll"
+  /** Not enough people. */
+  | "add_person";
+
+export interface PayrollTeam {
+  /** One run can go all the way: prepared, approved, its bank file made, and released. */
+  ready: boolean;
+  gap: PayrollTeamGap | null;
+  /**
+   * The only way through is for whoever prepares the run to make the bank file too, so the other
+   * person is free to release it (an owner and Finance, or two owners).
+   */
+  preparerMakesFile: boolean;
+}
+
+/**
+ * The people a run needs, by the release rules in the database (`payroll_run_touchers`, MLBF8;
+ * the bank file's maker, MLBFA; MLCR6 and hidden Payroll): one person prepares; someone else, who
+ * has touched nothing on the run, approves and releases; and the bank file is made by anyone who
+ * may make it except the person releasing. The approver isn't a toucher, so one person may both
+ * approve and release. The same shape as `private.runs_without_approver`, for a run not started.
+ */
+function finishers(members: readonly PayrollMember[]): { ready: boolean; separate: boolean } {
+  let ready = false;
+  for (const preparer of members.filter(canPrepareRun)) {
+    for (const releaser of members.filter(canApproveRun)) {
+      if (releaser.userId === preparer.userId) continue;
+      for (const maker of members.filter(canMakeBankFile)) {
+        if (maker.userId === releaser.userId) continue;
+        ready = true;
+        if (maker.userId !== preparer.userId) return { ready, separate: true };
+      }
+    }
+  }
+  return { ready, separate: false };
+}
+
+/** Whether this company's people can take a payroll run all the way to release, and if not, why. */
+export function payrollTeam(members: readonly PayrollMember[]): PayrollTeam {
+  const now = finishers(members);
+  if (now.ready) return { ready: true, gap: null, preparerMakesFile: !now.separate };
+  const passesIf = (change: Partial<PayrollMember>) =>
+    finishers(members.map((m) => ({ ...m, ...change }))).ready;
+  const gap: PayrollTeamGap = passesIf({ confirmed: true })
+    ? "confirm_finance"
+    : passesIf({ payrollShown: true })
+      ? "show_payroll"
+      : "add_person";
+  return { ready: false, gap, preparerMakesFile: false };
+}
+
+/** What to do about a team that can't finish a run: one sentence, no names. */
+export function payrollTeamFix(gap: PayrollTeamGap): string {
+  switch (gap) {
+    case "confirm_finance":
+      return "An owner needs to confirm the Finance person in Settings > Team, or add a second owner.";
+    case "show_payroll":
+      return "Show Payroll on the Finance person's role in Settings > Team, or add a second owner.";
+    case "add_person":
+      return "Add a Finance person or a second owner.";
+  }
+}
+
+/** Why it takes a second person, in the words every screen uses. */
+export const PAYROLL_TEAM_RULE =
+  "Whoever prepares a run, or makes its bank file, can't release it.";
+
+/** How this team gets a run out, once it can: who has to do what. */
+export function payrollTeamHow(team: PayrollTeam): string {
+  return team.preparerMakesFile
+    ? "One person prepares the run and makes the bank file. The other approves and releases it."
+    : "Someone other than the person who prepares the run, or makes its bank file, approves and releases it.";
 }
 
 /** "Pay cycle 20th to 19th, paid on the 25th", for the pay day step. */

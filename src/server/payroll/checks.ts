@@ -20,7 +20,9 @@ import {
   VARIANCE_LIST_CAP,
   VARIANCE_LIST_CAP_WITH_PAY,
   totalsChange,
+  payGapPeople,
   workersNotReady,
+  type PayGapPeople,
   workersBelowFloor,
   zeroApprovedDayIds,
   type CountChange,
@@ -36,6 +38,7 @@ import {
 } from "@/lib/payroll/checks";
 import { diffRuleSets, parseRuleSet, type FigureChange } from "@/lib/payroll/rule-set";
 import { sharedGroups } from "@/lib/payroll/run";
+import { GAP_NAMES_SHOWN } from "@/lib/setup/readiness";
 import { organisationToday } from "@/server/business/contracts-data";
 import { decryptPii, PiiDecryptError, PiiKeyError } from "@/server/crypto/pii";
 import type { Database } from "@/types/db";
@@ -209,15 +212,24 @@ export async function loadPayrollReadiness(
 
 /**
  * The readiness of the period holding `date` and how many of its workers aren't ready to be paid
- * (`workersNotReady`), for Home's "Payroll due" row (slice 11.1). Counts only.
+ * (`workersNotReady`), for Home's "Payroll due" row (slice 11.1), with the first people behind each gap for
+ * Home's links (slice 13.1).
  */
 export async function loadPayrollNotReady(
   supabase: Client,
   organisationId: string,
   date: string,
-): Promise<{ readiness: PayrollReadiness; notReady: number }> {
-  const { readiness, inputs, facts } = await loadReadinessParts(supabase, organisationId, date);
-  return { readiness, notReady: workersNotReady(inputs, facts) };
+): Promise<{ readiness: PayrollReadiness; notReady: number; gaps: PayGapPeople }> {
+  const { readiness, inputs, facts, names } = await loadReadinessParts(
+    supabase,
+    organisationId,
+    date,
+  );
+  return {
+    readiness,
+    notReady: workersNotReady(inputs, facts),
+    gaps: payGapPeople(inputs, facts, names, GAP_NAMES_SHOWN),
+  };
 }
 
 async function loadReadinessParts(supabase: Client, organisationId: string, date?: string) {
@@ -244,7 +256,7 @@ async function loadReadinessParts(supabase: Client, organisationId: string, date
     anomalies,
     names,
   );
-  return { readiness, inputs, facts };
+  return { readiness, inputs, facts, names };
 }
 
 // ---------------------------------------------------------------------------

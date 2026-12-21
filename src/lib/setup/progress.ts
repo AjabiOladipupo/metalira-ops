@@ -90,6 +90,8 @@ export interface ProgressItem {
   title: string;
   detail: string;
   note?: string;
+  /** A line for a step still open (the last safe day for bank details). */
+  hint?: string;
   href?: string;
   done: boolean;
   advisory?: boolean;
@@ -105,8 +107,10 @@ export function progressLink(
   href: string | undefined,
   mode: AppMode,
 ): LiraLink | null {
-  if (!href || !APP_PATH.test(href) || !shownIn(mode, href)) return null;
-  return { href, label: label.slice(0, 60) };
+  // The panel draws plain paths: a tab or section of a screen opens the screen.
+  const path = href?.split(/[?#]/)[0];
+  if (!path || !APP_PATH.test(path) || !shownIn(mode, path)) return null;
+  return { href: path, label: label.slice(0, 60) };
 }
 
 /** What a step says when its screen is one Simple mode hides, so "next" is never a dead end. */
@@ -125,11 +129,13 @@ function stepOf(item: ProgressItem, mode: AppMode, canSwitchMode: boolean): Prog
     item.href !== undefined &&
     APP_PATH.test(item.href) &&
     !shownIn(mode, item.href);
-  const note = hidden
-    ? [item.note, canSwitchMode ? NOTE_HIDDEN_CAN_SWITCH : NOTE_HIDDEN_ASK_OWNER]
-        .filter(Boolean)
-        .join(" ")
-    : item.note;
+  const note = [
+    item.note && item.hint && !item.done && !/[.!?]$/.test(item.note) ? `${item.note}.` : item.note,
+    item.done ? undefined : item.hint,
+    hidden ? (canSwitchMode ? NOTE_HIDDEN_CAN_SWITCH : NOTE_HIDDEN_ASK_OWNER) : undefined,
+  ]
+    .filter(Boolean)
+    .join(" ");
   return {
     title: item.title,
     ...(item.done ? {} : { detail: item.detail }),

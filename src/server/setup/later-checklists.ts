@@ -21,12 +21,13 @@ import {
   type CardItem,
   type PayrollFacts,
 } from "@/lib/setup/later-checklists";
-import { hasSecondApprover } from "@/lib/setup/readiness";
+import { payrollTeam } from "@/lib/setup/readiness";
 import { organisationToday } from "@/server/business/contracts-data";
 import type { Database } from "@/types/db";
 
 import { hasDismissed, loadSetupAnswers } from "./checklist";
 import {
+  loadBankChangesOnTheWay,
   loadBankFacts,
   loadInvoiceBlockers,
   loadInvoiceState,
@@ -217,6 +218,14 @@ export async function readPayrollChecklist(ctx: LaterChecklistContext): Promise<
       : loadPayrollPeopleCheap(supabase, org, { start: period.start, end: period.end }, showNames),
     loadPayrollMembers(supabase, org),
   ]);
+  // Details entered but not in force yet. A hint, not a tick: a failed read drops it (logged by name).
+  const bankChanges =
+    people.missingBankDetails.count > 0
+      ? await loadBankChangesOnTheWay(supabase, org, period).catch((e: unknown) => {
+          console.error(`setup.bank_changes_failed: ${e instanceof Error ? e.name : "unknown"}`);
+          return null;
+        })
+      : null;
   const facts: PayrollFacts = {
     workers: state.workers,
     anyPayRate: state.anyPayRate,
@@ -226,8 +235,8 @@ export async function readPayrollChecklist(ctx: LaterChecklistContext): Promise<
     nextPayDate: period.payDate,
     payCycleStartDay: ctx.payCycleStartDay,
     payDay: ctx.payDay,
-    people,
-    secondApprover: hasSecondApprover(members),
+    people: { ...people, ...(bankChanges ? { bankChanges } : {}) },
+    team: payrollTeam(members),
   };
   const items = payrollChecklistItems({ answers, modules, facts, canOpen });
   return items ? { kind: "items", items } : { kind: "not_yet" };

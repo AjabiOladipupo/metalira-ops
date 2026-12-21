@@ -4,7 +4,10 @@ import { after } from "next/server";
 import { EmptyState } from "@/components/empty-state";
 import { Illustration } from "@/components/illustration";
 import { PageHeader } from "@/components/page-header";
+import { nextPayPeriod } from "@/lib/home/today";
 import { canAccessHref } from "@/lib/nav";
+import { bankCutoffText } from "@/lib/payroll/bank-cutoff";
+import { getActiveCompany } from "@/server/identity/company-data";
 import { sendAppliedBankChangeNotices } from "@/server/people/bank-change-notices";
 import {
   applyDueBankChanges,
@@ -61,7 +64,7 @@ async function Approvals() {
   await applyDueBankChanges(ctx.supabase, ctx.organisationId);
   after(() => sendAppliedBankChangeNotices(ctx.organisationId));
 
-  const [changes, viewer, corrections] = await Promise.all([
+  const [changes, viewer, corrections, company] = await Promise.all([
     loadBankChanges(ctx.supabase, ctx.organisationId, { limit: 100 }),
     loadBankChangeViewer(
       ctx.supabase,
@@ -74,12 +77,23 @@ async function Approvals() {
     isStaffIdCorrector(ctx.access)
       ? loadStaffIdCorrections(ctx.supabase, ctx.organisationId, { status: "pending" })
       : Promise.resolve([]),
+    // A failed company read only drops the pay day line.
+    getActiveCompany().catch(() => null),
   ]);
   const pending = changes.filter((c) => c.status === "pending");
   const onHold = changes.filter((c) => c.status === "approved");
   const decided = changes
     .filter((c) => c.status !== "pending" && c.status !== "approved")
     .slice(0, 20);
+
+  // Slice 13.1: the last day an approval still reaches the coming pay day's bank file.
+  const cutoff =
+    pending.length > 0 && company?.modules.payroll
+      ? bankCutoffText(
+          ctx.today,
+          nextPayPeriod(ctx.today, company.payCycleStartDay, company.payDay).payDate,
+        )
+      : null;
 
   const title =
     pending.length === 0
@@ -105,6 +119,12 @@ async function Approvals() {
           }`}
         />
       </div>
+
+      {cutoff ? (
+        <p className="m-0 text-sm" data-testid="bank-cutoff">
+          {cutoff}
+        </p>
+      ) : null}
 
       {corrections.length > 0 ? (
         <section

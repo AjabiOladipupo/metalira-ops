@@ -14,14 +14,21 @@ import {
   type BankFacts,
   type InvoiceBlockers,
   type PayrollMember,
+  payrollTeam,
   type PayrollPeopleFacts,
+  type PayrollTeam,
   type VatFacts,
 } from "@/lib/setup/readiness";
 import { loadVerifications } from "@/server/billing/bank-verification";
 import { listClients } from "@/server/business/clients-data";
 import { organisationToday } from "@/server/business/contracts-data";
 import { loadBillingSettingsSummary } from "@/server/business/invoicing/billing-settings-data";
-import { liraPerson, type PayrollReadiness } from "@/lib/payroll/checks";
+import {
+  liraPerson,
+  type PayGapPeople,
+  type PayGapPerson,
+  type PayrollReadiness,
+} from "@/lib/payroll/checks";
 import { readAllPages } from "@/server/supabase/read-all";
 import type { Database } from "@/types/db";
 
@@ -178,16 +185,33 @@ export async function loadPayrollState(
 }
 
 /** The people a payroll gap card shows, from a payroll readiness result (names only when allowed). */
-export function peopleFromReadiness(r: PayrollReadiness, showNames: boolean): PayrollPeopleFacts {
+export function peopleFromReadiness(
+  r: PayrollReadiness,
+  showNames: boolean,
+  /** The same people with the ids that open their pages (slice 13.1), when they were read. */
+  gaps?: PayGapPeople,
+): PayrollPeopleFacts {
+  const list = (
+    withIds: PayGapPerson[] | undefined,
+    named: { people: { name: string }[] } | undefined,
+  ) => (withIds ? { people: withIds } : named);
   return {
     workers: r.workers,
-    missingPayRate: peopleGap(r.workersMissingPayRate, r.people?.missingPayRate, showNames),
-    missingBankDetails: peopleGap(
-      r.workersMissingBankDetails,
-      r.people?.missingBankDetails,
+    missingPayRate: peopleGap(
+      r.workersMissingPayRate,
+      list(gaps?.missingPayRate, r.people?.missingPayRate),
       showNames,
     ),
-    missingRsaPin: peopleGap(r.workersMissingRsaPin, r.people?.missingPensionNumber, showNames),
+    missingBankDetails: peopleGap(
+      r.workersMissingBankDetails,
+      list(gaps?.missingBankDetails, r.people?.missingBankDetails),
+      showNames,
+    ),
+    missingRsaPin: peopleGap(
+      r.workersMissingRsaPin,
+      list(gaps?.missingRsaPin, r.people?.missingPensionNumber),
+      showNames,
+    ),
   };
 }
 
@@ -207,29 +231,55 @@ export async function loadPayrollPeople(
   showNames: boolean,
   store?: MemoStore,
 ): Promise<PayrollPeopleFacts> {
-  const { readiness } = await payrollNotReadyOnce(
+  const { readiness, gaps } = await payrollNotReadyOnce(
     supabase,
     organisationId,
     userId,
     periodStart,
     store,
   );
-  return peopleFromReadiness(readiness, showNames);
+  return peopleFromReadiness(readiness, showNames, gaps);
 }
 
-type PersonRow = { first_name: string; last_name: string; staff_id: string };
+/**
+ * Of the people in the coming period with no bank details in force, how many have details entered
+ * that are waiting for a second person, and how many are approved and waiting out the 72 hours
+ * (slice 13.1). Counts only.
+ */
+export async function loadBankChangesOnTheWay(
+  supabase: Client,
+  organisationId: string,
+  period: { start: string; end: string },
+): Promise<{ waiting: number; onHold: number }> {
+  const { data, error } = await supabase
+    .from("bank_detail_changes")
+    .select("worker_id, status, workers!inner(bank_account_last4, start_date, end_date)")
+    .eq("organisation_id", organisationId)
+    .in("status", ["pending", "approved"])
+    .is("workers.bank_account_last4", null)
+    .lte("workers.start_date", period.end)
+    .or(`end_date.is.null,end_date.gte.${period.start}`, { referencedTable: "workers" })
+    .limit(1000);
+  if (error) throw new Error(`Could not read bank changes (${error.code})`);
+  const of = (status: "pending" | "approved") =>
+    new Set((data ?? []).filter((c) => c.status === status).map((c) => c.worker_id)).size;
+  return { waiting: of("pending"), onHold: of("approved") };
+}
+
+type PersonRow = { id: string; first_name: string; last_name: string; staff_id: string };
 
 /** The first few names of a gap, ordered by staff ID, cleaned as the readiness check cleans them. */
 function gapOf(count: number, rows: readonly PersonRow[], showNames: boolean): PeopleGap {
   if (count <= 0) return EMPTY_GAP;
   const people = showNames
-    ? rows.slice(0, GAP_NAMES_SHOWN).map((w) =>
-        liraPerson({
+    ? rows.slice(0, GAP_NAMES_SHOWN).map((w) => ({
+        id: w.id,
+        ...liraPerson({
           firstName: w.first_name,
           lastName: w.last_name,
           staffId: w.staff_id,
         }),
-      )
+      }))
     : [];
   return peopleGap(count, { people }, showNames);
 }
@@ -270,7 +320,7 @@ export async function loadPayrollPeopleCheap(
     if (count <= 0 || !showNames) return gapOf(count, [], showNames);
     const named = await supabase
       .from("workers")
-      .select("first_name, last_name, staff_id")
+      .select("id, first_name, last_name, staff_id")
       .eq("organisation_id", organisationId)
       .lte("start_date", period.end)
       .or(`end_date.is.null,end_date.gte.${period.start}`)
@@ -345,4 +395,20 @@ export async function loadPayrollMembers(
       ? (areasOf.get(m.custom_role_id) ?? []).includes("payroll")
       : true,
   }));
+}
+
+/**
+ * Whether the company's people can take a payroll run to release, for the Payroll screens (slice
+ * 13.1): the checklist's own check. It only explains, so a failed read shows nothing (null).
+ */
+export async function loadPayrollTeam(
+  supabase: Client,
+  organisationId: string,
+): Promise<PayrollTeam | null> {
+  try {
+    return payrollTeam(await loadPayrollMembers(supabase, organisationId));
+  } catch (e) {
+    console.error(`payroll.team_check_failed: ${e instanceof Error ? e.name : "unknown"}`);
+    return null;
+  }
 }
