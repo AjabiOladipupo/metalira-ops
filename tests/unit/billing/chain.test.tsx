@@ -3,14 +3,17 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { accessFromRole } from "@/lib/access";
+import { accessFromRole, hasAnyPack } from "@/lib/access";
+import { INVOICE_DRAFTERS } from "@/server/business/invoicing/invoices";
 import {
   buildChain,
   CHAIN_HREFS,
   chainFolded,
   clientNextStep,
   importNextStep,
+  invoiceOwing,
   invoiceSendState,
+  SEND_ROWS_WINDOW,
   postedInvoiceNext,
   type ChainCounts,
   type ChainKey,
@@ -48,7 +51,7 @@ describe("buildChain", () => {
     ]);
     expect(steps.map((s) => s.count)).toEqual([4, 3, 7, 6]);
     expect(step(steps, "clients")?.hint).toBe("active clients");
-    expect(step(steps, "ready")?.hint).toBe("invoices to draft");
+    expect(step(steps, "ready")?.hint).toBe("invoices ready to draft (all clients)");
     expect(step(steps, "invoices")?.hint).toBe("2 drafts, 5 unpaid");
     expect(step(steps, "money_in")?.hint).toBe("payments to match");
   });
@@ -72,7 +75,7 @@ describe("buildChain", () => {
     expect(onInvoices.map((s) => s.label)).toEqual(["Clients", "Invoices", "Money in"]);
     // Ready to bill's 3 are inside the Invoices step: 3 to draft, 2 drafts, 5 unpaid.
     expect(step(onInvoices, "invoices")?.count).toBe(10);
-    expect(step(onInvoices, "invoices")?.hint).toBe("3 to draft, 2 drafts, 5 unpaid");
+    expect(step(onInvoices, "invoices")?.hint).toBe("3 to draft (all clients), 2 drafts, 5 unpaid");
     const onReady = buildChain({
       current: "ready",
       appMode: "simple",
@@ -121,7 +124,7 @@ describe("buildChain", () => {
     });
     expect(step(empty, "invoices")).toMatchObject({ count: 0, hint: "none open" });
     expect(step(empty, "clients")?.hint).toBe("active client");
-    expect(step(empty, "ready")?.hint).toBe("invoice to draft");
+    expect(step(empty, "ready")?.hint).toBe("invoice ready to draft (all clients)");
     expect(step(empty, "money_in")?.hint).toBe("payment to match");
   });
 
@@ -193,11 +196,14 @@ describe("clientNextStep", () => {
     archived: false,
     needsDetails: false,
     activeContracts: 1,
+    draftContracts: 0,
+    draftContractId: null as string | null,
     toDraft: 2,
     clientId: "c1",
     canEditClient: true,
     canEditContracts: true,
     canOpenReadyToBill: true,
+    canDraft: true,
   };
 
   it("an archived client has no next step", () => {
@@ -224,6 +230,49 @@ describe("clientNextStep", () => {
     ).toBeNull();
   });
 
+  it("a draft contract is finished, never added again", () => {
+    const one = clientNextStep({
+      ...base,
+      activeContracts: 0,
+      draftContracts: 1,
+      draftContractId: "k1",
+    });
+    expect(one?.label).toBe("Finish and activate the contract");
+    expect(one?.href).toBe("/app/clients/c1/contracts/k1/activate");
+    expect(one?.text).not.toContain("No active contract");
+    const many = clientNextStep({ ...base, activeContracts: 0, draftContracts: 2 });
+    expect(many?.label).toBe("Finish and activate the contract");
+    expect(many?.href).toBe("/app/clients/c1?tab=contracts");
+    const noRole = clientNextStep({
+      ...base,
+      activeContracts: 0,
+      draftContracts: 1,
+      draftContractId: "k1",
+      canEditContracts: false,
+    });
+    expect(noRole?.label).toBeNull();
+    expect(noRole?.href).toBeNull();
+    expect(noRole?.text).toContain("activate");
+    // No contract at all, or only ended ones, still invites adding one.
+    expect(clientNextStep({ ...base, activeContracts: 0 })?.label).toBe("Add a contract");
+    // An active contract beside a draft goes on to billing.
+    expect(clientNextStep({ ...base, draftContracts: 1, draftContractId: "k1" })?.label).toBe(
+      "Create invoice",
+    );
+  });
+
+  it("only a role that can draft sees Create invoice; others get Ready to bill", () => {
+    const viewer = clientNextStep({ ...base, canDraft: false });
+    expect(viewer?.label).toBe("Ready to bill");
+    expect(viewer?.href).toBe("/app/unbilled");
+    expect(viewer?.text).toContain("2 invoices are ready to bill");
+    expect(JSON.stringify(viewer)).not.toContain("Create invoice");
+    expect(JSON.stringify(viewer)).not.toContain("ready to draft");
+    expect(clientNextStep({ ...base, canDraft: false, toDraft: 0 })?.text).toContain(
+      "Nothing is ready",
+    );
+  });
+
   it("then Create invoice with the count, or Ready to bill when nothing waits", () => {
     expect(clientNextStep(base)).toMatchObject({ label: "Create invoice", href: "/app/unbilled" });
     expect(clientNextStep(base)?.text).toContain("2 invoices are ready to draft");
@@ -242,6 +291,29 @@ describe("clientNextStep", () => {
   });
 });
 
+describe("who may draft", () => {
+  it("INVOICE_DRAFTERS leaves admin out, though admin reads Ready to bill", () => {
+    const next = (role: Role) =>
+      clientNextStep({
+        archived: false,
+        needsDetails: false,
+        activeContracts: 1,
+        draftContracts: 0,
+        draftContractId: null,
+        toDraft: 3,
+        clientId: "c1",
+        canEditClient: false,
+        canEditContracts: false,
+        canOpenReadyToBill: true,
+        canDraft: hasAnyPack(accessFromRole(role), INVOICE_DRAFTERS),
+      })?.label;
+    expect(next("owner")).toBe("Create invoice");
+    expect(next("finance")).toBe("Create invoice");
+    expect(next("ops_manager")).toBe("Create invoice");
+    expect(next("admin")).toBe("Ready to bill");
+  });
+});
+
 describe("invoiceSendState", () => {
   it("reads only the invoice's own email rows", () => {
     expect(invoiceSendState(null)).toBe("unknown");
@@ -249,14 +321,70 @@ describe("invoiceSendState", () => {
     expect(invoiceSendState([{ kind: "reminder", status: "sent" }])).toBe("not_sent");
     expect(invoiceSendState([{ kind: "invoice", status: "pending" }])).toBe("sending");
     expect(invoiceSendState([{ kind: "invoice", status: "failed" }])).toBe("failed");
-    expect(invoiceSendState([{ kind: "invoice", status: "not_configured" }])).toBe("failed");
-    expect(invoiceSendState([{ kind: "invoice", status: "refused_cap" }])).toBe("failed");
+    expect(invoiceSendState([{ kind: "invoice", status: "not_configured" }])).toBe(
+      "not_configured",
+    );
+    expect(invoiceSendState([{ kind: "invoice", status: "refused_cap" }])).toBe("refused");
     expect(
       invoiceSendState([
         { kind: "invoice", status: "failed" },
         { kind: "invoice", status: "sent" },
       ]),
     ).toBe("sent");
+  });
+});
+
+describe("invoiceOwing", () => {
+  it("fails closed: an unknown balance is not owing, so no panel is drawn", () => {
+    expect(invoiceOwing(null)).toBe(false);
+    expect(invoiceOwing(undefined)).toBe(false);
+    expect(invoiceOwing(0n)).toBe(false);
+    expect(invoiceOwing(1n)).toBe(true);
+    expect(
+      postedInvoiceNext({
+        owing: invoiceOwing(null),
+        sendState: "not_sent",
+        canSend: true,
+        hasRecipient: true,
+        canUploadStatement: true,
+      }),
+    ).toBeNull();
+  });
+});
+
+describe("invoiceSendState, long histories", () => {
+  it("a full window with no invoice row is unknown, never 'not emailed yet'", () => {
+    const reminders = Array.from({ length: SEND_ROWS_WINDOW }, () => ({
+      kind: "reminder",
+      status: "sent",
+    }));
+    expect(invoiceSendState(reminders)).toBe("unknown");
+    expect(invoiceSendState(reminders.slice(1))).toBe("not_sent");
+    // An invoice row inside the window still decides.
+    expect(invoiceSendState([{ kind: "invoice", status: "sent" }, ...reminders])).toBe("sent");
+  });
+
+  it("a full window of invoice rows with none sent or pending is unknown", () => {
+    const failed = Array.from({ length: SEND_ROWS_WINDOW }, () => ({
+      kind: "invoice",
+      status: "failed",
+    }));
+    expect(invoiceSendState(failed)).toBe("unknown");
+  });
+
+  it("the newest row says why it didn't go; a pending row wins over a later failure", () => {
+    expect(
+      invoiceSendState([
+        { kind: "invoice", status: "refused_cap" },
+        { kind: "invoice", status: "failed" },
+      ]),
+    ).toBe("refused");
+    expect(
+      invoiceSendState([
+        { kind: "invoice", status: "failed" },
+        { kind: "invoice", status: "pending" },
+      ]),
+    ).toBe("sending");
   });
 });
 
@@ -307,6 +435,22 @@ describe("postedInvoiceNext", () => {
     expect(postedInvoiceNext({ ...base, canUploadStatement: false })?.statement).toBeNull();
   });
 
+  it("not set up and limit-refused sends: neutral words, no Send again", () => {
+    const off = postedInvoiceNext({ ...base, sendState: "not_configured" })!;
+    expect(off.sendText).toContain("Email isn't set up here");
+    expect(off.send).toBeNull();
+    expect(off.sendText).not.toContain("didn't go");
+    const cap = postedInvoiceNext({ ...base, sendState: "refused" })!;
+    expect(cap.sendText).toContain("sending limit");
+    expect(cap.send).toBeNull();
+  });
+
+  it("a send that stays pending says so without a button", () => {
+    const next = postedInvoiceNext({ ...base, sendState: "sending" })!;
+    expect(next.sendText).toContain("contact support");
+    expect(next.send).toBeNull();
+  });
+
   it("unknown send state says nothing about the email", () => {
     const next = postedInvoiceNext({ ...base, sendState: "unknown" })!;
     expect(next.sendText).toBe("");
@@ -344,7 +488,7 @@ describe("components", () => {
     expect(html).toContain('href="/app/unbilled"');
     expect(html).toContain('aria-current="step"');
     expect(html.match(/aria-current="step"/g)).toHaveLength(1);
-    expect(html).toContain("invoices to draft");
+    expect(html).toContain("invoices ready to draft (all clients)");
     expect(html).toContain("2 drafts, 5 unpaid");
   });
 

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { hasAnyPack } from "@/lib/access";
+import { INVOICE_DRAFTERS } from "@/server/business/invoicing/invoices";
 import { Button } from "@/components/ui/button";
 import { clientNextStep } from "@/lib/billing/chain";
 import { defaultUpTo } from "@/lib/billing/unbilled";
@@ -10,15 +11,22 @@ import { loadUnbilledQueue, UNBILLED_READERS } from "@/server/business/invoicing
 import { canOpenPages } from "../../_shell/can-open";
 import type { ClientsPageContext } from "./context";
 
+interface ClientNextStepProps {
+  ctx: ClientsPageContext;
+  client: { id: string; name: string; needsDetails: boolean };
+  activeContracts: number;
+  /** Contracts started but not activated; the id when there is exactly one. */
+  draftContracts: number;
+  draftContractId: string | null;
+}
+
 async function NextStepInner({
   ctx,
   client,
   activeContracts,
-}: {
-  ctx: ClientsPageContext;
-  client: { id: string; name: string; needsDetails: boolean };
-  activeContracts: number;
-}) {
+  draftContracts,
+  draftContractId,
+}: ClientNextStepProps) {
   const canOpenReadyToBill =
     hasAnyPack(ctx.access, UNBILLED_READERS) &&
     (await canOpenPages("/app/unbilled"))["/app/unbilled"];
@@ -41,11 +49,14 @@ async function NextStepInner({
     archived: false,
     needsDetails: client.needsDetails,
     activeContracts,
+    draftContracts,
+    draftContractId,
     toDraft,
     clientId: client.id,
     canEditClient: ctx.canEdit,
     canEditContracts: ctx.canEditContracts,
     canOpenReadyToBill,
+    canDraft: hasAnyPack(ctx.access, INVOICE_DRAFTERS),
   });
   if (!next) return null;
   return (
@@ -71,11 +82,7 @@ async function NextStepInner({
  * bill with the number of invoices waiting for this client. Streams in on its own, so the client
  * page doesn't wait for the price of the queue.
  */
-export function ClientNextStep(props: {
-  ctx: ClientsPageContext;
-  client: { id: string; name: string; needsDetails: boolean };
-  activeContracts: number;
-}) {
+export function ClientNextStep(props: ClientNextStepProps) {
   return (
     <Suspense fallback={null}>
       <NextStepInner {...props} />

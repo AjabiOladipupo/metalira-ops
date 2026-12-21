@@ -68,12 +68,15 @@ test("Finance follows the chain from the clients to the bank statement", async (
   await expect(page.getByTestId("chain-clients-count")).toContainText(
     `${activeClients} active client`,
   );
-  await expect(page.getByTestId("chain-ready-count")).toContainText("3 invoices to draft", NAV);
+  await expect(page.getByTestId("chain-ready-count")).toContainText(
+    "3 invoices ready to draft",
+    NAV,
+  );
 
   // Ready to bill: the step's number is the one on the button.
   await page.goto("/app/unbilled?upTo=2026-10-31");
   await expect(page.getByTestId("chain-ready")).toHaveAttribute("aria-current", "step", NAV);
-  await expect(page.getByTestId("chain-ready-count")).toContainText("3 invoices to draft");
+  await expect(page.getByTestId("chain-ready-count")).toContainText("3 invoices ready to draft");
   await page.getByRole("button", { name: "Draft 3 invoices" }).click();
   await page.getByRole("button", { name: "Confirm: draft 3 invoices" }).click();
   await expect(page).toHaveURL(/\/app\/invoices\?drafted=3/, NAV);
@@ -82,7 +85,7 @@ test("Finance follows the chain from the clients to the bank statement", async (
   await expect(page.getByTestId("chain-invoices")).toHaveAttribute("aria-current", "step", NAV);
   await expect(page.getByTestId("chain-invoices-count")).toContainText("3 drafts", NAV);
   await expect(page.getByTestId("chain-invoices-count")).not.toContainText("unpaid");
-  await expect(page.getByTestId("chain-ready-count")).toContainText("0 invoices to draft");
+  await expect(page.getByTestId("chain-ready-count")).toContainText("0 invoices ready to draft");
 
   // Post Coastline's draft (posted, not emailed): the next steps say exactly that.
   await page

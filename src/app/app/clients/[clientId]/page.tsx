@@ -447,6 +447,7 @@ async function ClientPage({
   ]);
   if (!client) notFound();
   const activeContracts = contracts.filter((c) => c.status === "active").length;
+  const draftList = contracts.filter((c) => c.status === "draft");
 
   const activeSites = client.sites.filter((s) => s.status === "active").length;
   const status =
@@ -481,6 +482,8 @@ async function ClientPage({
           ctx={ctx}
           client={{ id: client.id, name: client.name, needsDetails: client.needsDetails }}
           activeContracts={activeContracts}
+          draftContracts={draftList.length}
+          draftContractId={draftList.length === 1 ? (draftList[0]?.id ?? null) : null}
         />
       ) : null}
       <TabLinks clientId={client.id} current={tab} />

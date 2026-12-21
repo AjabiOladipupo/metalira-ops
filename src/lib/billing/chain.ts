@@ -86,7 +86,7 @@ function invoicesPart(counts: ChainCounts, folded: boolean): Pick<ChainStep, "co
   const ready = folded ? (toDraft ?? 0) : 0;
   const count = ready + drafts + open;
   const parts = [
-    folded && ready > 0 ? `${ready.toLocaleString("en-NG")} to draft` : "",
+    folded && ready > 0 ? `${ready.toLocaleString("en-NG")} to draft (all clients)` : "",
     drafts > 0 ? plural(drafts, "draft", "drafts") : "",
     open > 0 ? `${open.toLocaleString("en-NG")} unpaid` : "",
   ].filter(Boolean);
@@ -111,7 +111,11 @@ function stepCount(
         ? { count: null, hint: "" }
         : {
             count: counts.toDraft,
-            hint: counts.toDraft === 1 ? "invoice to draft" : "invoices to draft",
+            // Every client's drafts, not the ticked ones: the screen's own button counts the ticked.
+            hint:
+              counts.toDraft === 1
+                ? "invoice ready to draft (all clients)"
+                : "invoices ready to draft (all clients)",
           };
     case "invoices":
       return invoicesPart(counts, folded);
@@ -163,12 +167,18 @@ export interface ClientNextInput {
   archived: boolean;
   needsDetails: boolean;
   activeContracts: number;
+  /** Contracts started but not activated yet (status draft). */
+  draftContracts: number;
+  /** The draft contract's id when there is exactly one; its activate page is the next step. */
+  draftContractId: string | null;
   /** Invoices Ready to bill would draft for this client; null when unknown. */
   toDraft: number | null;
   clientId: string;
   canEditClient: boolean;
   canEditContracts: boolean;
   canOpenReadyToBill: boolean;
+  /** The person may draft invoices (INVOICE_DRAFTERS): only then is the button "Create invoice". */
+  canDraft: boolean;
 }
 
 /**
@@ -190,6 +200,23 @@ export function clientNextStep(input: ClientNextInput): NextAction | null {
           text: "This client needs billing details before it can be invoiced. Ask an owner or an operations manager to add them.",
         };
   }
+  if (input.activeContracts === 0 && input.draftContracts > 0) {
+    // A contract was started: finish it, never invite a second one.
+    return input.canEditContracts
+      ? {
+          label: "Finish and activate the contract",
+          href:
+            input.draftContracts === 1 && input.draftContractId
+              ? `/app/clients/${input.clientId}/contracts/${input.draftContractId}/activate`
+              : `/app/clients/${input.clientId}?tab=contracts`,
+          text: "A contract is started but not active yet. Activate it so work can be billed.",
+        }
+      : {
+          label: null,
+          href: null,
+          text: "A contract is started but not active yet. Ask an owner or an operations manager to activate it.",
+        };
+  }
   if (input.activeContracts === 0) {
     return input.canEditContracts
       ? {
@@ -204,26 +231,47 @@ export function clientNextStep(input: ClientNextInput): NextAction | null {
         };
   }
   if (!input.canOpenReadyToBill) return null;
-  if (input.toDraft !== null && input.toDraft > 0) {
+  if (input.canDraft && input.toDraft !== null && input.toDraft > 0) {
     return {
       label: "Create invoice",
       href: CHAIN_HREFS.ready,
       text: `${plural(input.toDraft, "invoice is", "invoices are")} ready to draft for this client. Drafts stay editable until you post them.`,
     };
   }
+  // Neutral wording for a role that can see the queue but not draft from it (no "Create invoice").
   return {
     label: "Ready to bill",
     href: CHAIN_HREFS.ready,
     text:
       input.toDraft === 0
         ? "Nothing is ready to bill for this client yet. Approved work shows in Ready to bill."
-        : "See what is ready to bill for this client in Ready to bill.",
+        : input.toDraft !== null && input.toDraft > 0
+          ? `${plural(input.toDraft, "invoice is", "invoices are")} ready to bill for this client. See them in Ready to bill.`
+          : "See what is ready to bill for this client in Ready to bill.",
   };
 }
 
-export type InvoiceSendState = "not_sent" | "sending" | "sent" | "failed" | "unknown";
+export type InvoiceSendState =
+  | "not_sent"
+  | "sending"
+  | "sent"
+  | "failed"
+  /** Email isn't set up for the company: nothing went out and sending again goes nowhere. */
+  | "not_configured"
+  /** A sending limit refused it: sending again is refused the same way until the limit clears. */
+  | "refused"
+  | "unknown";
 
-/** The state of the invoice email from its send rows (kind invoice only). */
+/** `loadInvoiceSending` reads at most this many invoice-kind rows; a full window can hide an older one. */
+export const SEND_ROWS_WINDOW = 50;
+
+/**
+ * The state of the invoice email from its send rows, newest first, kind invoice only (other kinds
+ * are filtered here as well, so a long run of reminders can't push the invoice row out: the page
+ * reads this kind alone). A sent row wins; any pending row means it is being sent; otherwise the
+ * newest row says why it didn't go. A full window with no sent or pending row is unknown, never
+ * "not emailed yet", so the page never invites a duplicate send on a guess.
+ */
 export function invoiceSendState(
   sends: readonly { kind: string; status: string }[] | null,
 ): InvoiceSendState {
@@ -231,8 +279,17 @@ export function invoiceSendState(
   const mine = sends.filter((s) => s.kind === "invoice");
   if (mine.some((s) => s.status === "sent")) return "sent";
   if (mine.some((s) => s.status === "pending")) return "sending";
-  if (mine.length > 0) return "failed";
-  return "not_sent";
+  if (mine.length >= SEND_ROWS_WINDOW) return "unknown";
+  const newest = mine[0];
+  if (!newest) return sends.length >= SEND_ROWS_WINDOW ? "unknown" : "not_sent";
+  if (newest.status === "not_configured") return "not_configured";
+  if (newest.status === "refused_cap") return "refused";
+  return "failed";
+}
+
+/** Something is owing only when the balance is known and above ₦0; an unknown balance is never "owing". */
+export function invoiceOwing(outstandingKobo: bigint | null | undefined): boolean {
+  return typeof outstandingKobo === "bigint" && outstandingKobo > 0n;
 }
 
 export interface PostedInvoiceNextInput {
@@ -270,12 +327,16 @@ export function postedInvoiceNext(input: PostedInvoiceNextInput): PostedInvoiceN
     input.sendState === "sent"
       ? "Emailed to the client."
       : input.sendState === "sending"
-        ? "The email to the client is being sent."
+        ? "The email to the client is being sent. If this stays, contact support."
         : input.sendState === "failed"
           ? "The email to the client didn't go."
-          : input.sendState === "not_sent"
-            ? "Not emailed to the client yet."
-            : "";
+          : input.sendState === "not_configured"
+            ? "Email isn't set up here, so nothing went out. The list below says what was tried."
+            : input.sendState === "refused"
+              ? "The email wasn't sent because a sending limit was reached. The list below says which."
+              : input.sendState === "not_sent"
+                ? "Not emailed to the client yet."
+                : "";
   const canSendNow = input.canSend && input.hasRecipient;
   const send =
     canSendNow && (input.sendState === "not_sent" || input.sendState === "failed")

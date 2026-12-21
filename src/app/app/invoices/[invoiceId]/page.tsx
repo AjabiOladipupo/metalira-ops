@@ -31,7 +31,7 @@ import { formatNaira, type Kobo } from "@/lib/money";
 import { SERVICE_TYPE_LABELS, serviceTypesFor } from "@/lib/rate-cards";
 import { SoloBankChangeBanner } from "@/components/solo-bank-change-banner";
 import { createServerSupabase } from "@/lib/supabase/server";
-import { invoiceSendState, postedInvoiceNext } from "@/lib/billing/chain";
+import { invoiceOwing, invoiceSendState, postedInvoiceNext } from "@/lib/billing/chain";
 import { canImportStatements } from "@/server/business/collections/statements";
 import { RECEIPT_EDITORS, RECEIPT_READERS } from "@/server/business/collections/receipts";
 import {
@@ -396,8 +396,9 @@ async function InvoicePage({
     : false;
   const postedNext = isPosted
     ? postedInvoiceNext({
-        owing: invoice.balance ? invoice.balance.outstandingKobo > 0n : true,
-        sendState: invoiceSendState(sending?.sends ?? null),
+        // Fails closed: with no balance read there is no panel, never a prompt about an unknown debt.
+        owing: invoiceOwing(invoice.balance?.outstandingKobo),
+        sendState: invoiceSendState(sending?.invoiceEmailRows ?? null),
         canSend: canPost,
         hasRecipient: Boolean(sending?.recipients),
         canUploadStatement: canOpenMoneyIn && canImportStatements(access),
