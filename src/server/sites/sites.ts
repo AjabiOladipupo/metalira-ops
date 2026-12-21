@@ -6,6 +6,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { areaHiddenMessage, canSeeArea, toAccess, type Access } from "@/lib/access";
 import { pointEwkt, polygonEwkt } from "@/lib/geofence";
+import { fieldedRefusals, refusalText } from "@/lib/refusals";
 import type { Role } from "@/lib/roles";
 import { CLIENT_EDITORS } from "@/server/business/clients";
 import { MutationError, mutate, type MutationSpec } from "@/server/identity/mutate";
@@ -81,26 +82,21 @@ const DUPLICATE_SITE = "This client already has a site with this name.";
 const DUPLICATE_OFFICE = "You already have an office with this name.";
 const DUPLICATE_CHECKPOINT = "This site already has a checkpoint with this name.";
 
-const DB_REFUSALS: Record<string, { message: string; field?: string }> = {
-  MLST1: {
-    message: "The outline crosses itself. Draw it again around the site.",
-    field: "outline",
-  },
-  MLST2: { message: "An outline can have 200 corners or fewer.", field: "outline" },
-  MLST3: { message: "An outline can cover 4 square kilometres or less.", field: "outline" },
-  MLST4: { message: "The geofence must be in Nigeria.", field: "lat" },
-  MLST5: { message: "A site can't move to another client." },
+/** Slice 11.0: the words are in src/lib/refusals.ts; this names the field each belongs under. */
+const DB_REFUSALS = fieldedRefusals({
+  MLST1: "outline",
+  MLST2: "outline",
+  MLST3: "outline",
+  MLST4: "lat",
+  MLST5: null,
   // Slice 6.11: a site never changes between a client's site and an office.
-  MLHO1: { message: "A client's site can't become an office, or an office a client's site." },
-  MLCP1: { message: "A retired checkpoint can't be changed. Add a new one." },
-  MLCP2: { message: "This site is archived. Restore it to add checkpoints." },
-  MLCP3: { message: "A checkpoint can't move to another site." },
-  MLCP4: { message: "The checkpoint must be in Nigeria." },
-  MLCP5: {
-    message: "A site can have 200 checkpoints or fewer. Retire some first.",
-    field: "name",
-  },
-};
+  MLHO1: null,
+  MLCP1: null,
+  MLCP2: null,
+  MLCP3: null,
+  MLCP4: null,
+  MLCP5: "name",
+});
 
 /** Database refusals in plain English, under the field they belong to. */
 export function fromSiteDbError(error: PostgrestError): never {
@@ -131,6 +127,9 @@ export function fromSiteDbError(error: PostgrestError): never {
   if (error.code === "23514") {
     throw new MutationError("invalid", "Check the highlighted fields.");
   }
+  // Slice 11.0: any other refusal of ours says why in the central map (src/lib/refusals.ts).
+  const plain = refusalText(error.code);
+  if (plain) throw new MutationError("invalid", plain);
   throw new Error(`Database refused the change (${error.code}): ${error.message}`);
 }
 

@@ -25,6 +25,7 @@ import {
   selfIntersects,
   type LatLng,
 } from "@/lib/geofence";
+import { refusalText } from "@/lib/refusals";
 import { runMutation, type MutationContext } from "@/server/identity/mutate";
 import { addCheckpointSchema, createSiteSchema, setGeofenceSchema } from "@/server/sites/schemas";
 import { rotateCheckpointQrSpec } from "@/server/sites/sites";
@@ -339,7 +340,10 @@ describe("QR checkpoint codes", () => {
       runMutation(context("owner", rpc), rotateCheckpointQrSpec, { checkpointId: CHECKPOINT }),
     ).rejects.toMatchObject({
       code: "invalid",
-      message: "A retired checkpoint can't be changed. Add a new one.",
+      message: refusalText("MLCP1"),
     });
+    expect(refusalText("MLCP1")).toMatch(
+      /^A retired checkpoint can't be changed\. .*Add a new checkpoint\.$/,
+    );
   });
 });

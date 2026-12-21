@@ -3,6 +3,7 @@ import "server-only";
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
+import { refusalText } from "@/lib/refusals";
 import { needsNightPost, parseCycle, type RotationVersion } from "@/lib/roster/rotation";
 import { MutationError, mutate, type MutationSpec } from "@/server/identity/mutate";
 import type { Database } from "@/types/db";
@@ -113,6 +114,9 @@ export function fromRotationDbError(
   }
   if (error.code === "23514") throw new MutationError("invalid", "Check the rotation's details.");
   if (error.code === "23503") throw new MutationError("invalid", "That record wasn't found.");
+  // Slice 11.0: any other refusal of ours says why in the central map (src/lib/refusals.ts).
+  const plain = refusalText(error.code);
+  if (plain) throw new MutationError("invalid", plain);
   throw new Error(`Database refused the change (${error.code})`);
 }
 

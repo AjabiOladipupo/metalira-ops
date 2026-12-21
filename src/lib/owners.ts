@@ -1,4 +1,5 @@
 import { type Access, isOwner } from "@/lib/access";
+import { refusalTexts } from "@/lib/refusals";
 import type { Role } from "@/lib/roles";
 import { isTeamRole } from "@/lib/team";
 
@@ -91,17 +92,15 @@ export const OWNER_REFUSAL_MESSAGES: Record<OwnerRefusal, string> = {
 };
 
 /** Refusals from request_owner_change and decide_owner_change, in plain English. */
-export const OWNER_DB_MESSAGES: Record<string, string> = {
-  MLOW1: OWNER_REFUSAL_MESSAGES.last_owner,
-  MLOW2: "You asked for this change, so another owner must approve or reject it.",
-  MLOW3: OWNER_REFUSAL_MESSAGES.not_eligible,
-  MLOW4: "This request has already been decided. Refresh the page.",
-  MLOW5:
-    "This request is out of date: the owner who asked is no longer an owner, or the person changed. Reject it.",
-  MLOW6:
-    "The company has two or more owners now, so this owner invite needs another owner's approval. Cancel it and ask again.",
-  MLOW7: "A request for this person is already waiting for approval.",
-};
+export const OWNER_DB_MESSAGES: Record<string, string> = refusalTexts([
+  "MLOW1",
+  "MLOW2",
+  "MLOW3",
+  "MLOW4",
+  "MLOW5",
+  "MLOW6",
+  "MLOW7",
+]);
 
 /** One sentence per change, for the Team page and the owner emails. */
 export function describeOwnerChange(change: {

@@ -15,6 +15,7 @@ import {
   type TeamRole,
 } from "@/lib/team";
 import { OWNER_DB_MESSAGES } from "@/lib/owners";
+import { refusalText } from "@/lib/refusals";
 import type { Database } from "@/types/db";
 
 import { MutationError, type MutationSpec } from "./mutate";
@@ -224,6 +225,9 @@ export function teamDbError(error: PostgrestError, what: string): MutationError 
     const text = error.message.trim();
     return new MutationError("invalid", `${text.charAt(0).toUpperCase()}${text.slice(1)}.`);
   }
+  // Slice 11.0: any other refusal of ours says why in the central map (src/lib/refusals.ts).
+  const plain = refusalText(error.code);
+  if (plain) return new MutationError("invalid", plain);
   return new MutationError("failed", `${what} failed (${error.code}).`);
 }
 

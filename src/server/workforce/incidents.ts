@@ -31,6 +31,7 @@ import {
 } from "@/lib/messages/consent";
 import { stripImageMetadata } from "@/lib/image-metadata";
 import { sniffSelfie, SELFIE_MIME } from "@/lib/punches/image-bytes";
+import { refusalText } from "@/lib/refusals";
 import type { ManagerRole } from "@/lib/roles";
 import { MutationError, mutate, type MutationSpec } from "@/server/identity/mutate";
 import type { OwnContext } from "@/server/people/own-requests";
@@ -401,6 +402,9 @@ export function fromIncidentDbError(
   }
   if (error.code === "23514") throw new MutationError("invalid", "Check the highlighted fields.");
   if (error.code === "23503") throw new MutationError("invalid", "That wasn't found.");
+  // Slice 11.0: any other refusal of ours says why in the central map (src/lib/refusals.ts).
+  const plain = refusalText(error.code);
+  if (plain) throw new MutationError("invalid", plain);
   throw new Error(`Database refused the change (${error.code})`);
 }
 
