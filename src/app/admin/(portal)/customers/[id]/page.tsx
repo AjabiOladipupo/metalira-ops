@@ -28,11 +28,13 @@ import { closureReasonLabel } from "@/lib/closure-reasons";
 import { formatDate, formatDateTime } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
 import { FEATURE_LABELS } from "@/lib/admin/features";
+import { loadCompanyActivation } from "@/server/admin/activation";
 import { loadCustomer, type AdminCustomer } from "@/server/admin/customers";
 import { ADMIN_PATHS } from "@/server/admin/paths";
 import { loadFeatureKills } from "@/server/admin/platform";
 import { requireAdmin } from "@/server/admin/session";
 
+import { CompanyActivation } from "../../_components/activation";
 import { FeatureSwitch } from "../../_components/platform-forms";
 import { ProblemsPanel } from "../../support/problems-panel";
 import {
@@ -397,6 +399,10 @@ function CustomerActions({ c, role }: { c: AdminCustomer; role: AdminRole }) {
         </Card>
       ) : null}
 
+      <Suspense fallback={<div aria-hidden className="h-24 rounded-xl bg-surface" />}>
+        <CompanyActivationBlock organisationId={id} />
+      </Suspense>
+
       <Card title="Features">
         <Suspense fallback={<div aria-hidden className="h-16 rounded-lg bg-surface" />}>
           <CompanyFeatures
@@ -562,6 +568,11 @@ async function CompanyFeatures({
       ))}
     </ul>
   );
+}
+
+async function CompanyActivationBlock({ organisationId }: { organisationId: string }) {
+  const input = await loadCompanyActivation(organisationId);
+  return input ? <CompanyActivation input={input} /> : null;
 }
 
 function closing(c: AdminCustomer): boolean {
