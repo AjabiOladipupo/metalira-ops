@@ -446,4 +446,42 @@ describe("the email", () => {
     expect(text).toContain("https://ops.example.test/app/settings/account?company=org-1");
     expect(text).not.toMatch(/₦/);
   });
+
+  it("has no word about clients or invoices while Clients and billing is off (slice 12.0)", async () => {
+    const every: DigestFacts = {
+      home: {
+        payRuns: 1,
+        bankChanges: 1,
+        companyBank: 1,
+        timesheets: { days: 4, lastPeriodDays: 0, href: "/app/timesheets" },
+        leave: 2,
+        certificates: 1,
+        workerInvites: 3,
+        managerInvites: 1,
+        overdueTasks: 1,
+      },
+      certExpiring: { expiring: 1, expired: 1 },
+      lowStock: 3,
+      probations: 1,
+    };
+    const props = (billing: boolean) => ({
+      organisationName: "Suya Kitchens",
+      rows: buildDigest(every).rows.map((r) => ({
+        figure: r.figure,
+        title: r.title,
+        sentence: r.sentence,
+        href: `https://ops.example.test${r.action.href}`,
+        label: r.action.label,
+      })),
+      homeUrl: "https://ops.example.test/app",
+      settingsUrl: "https://ops.example.test/app/settings/account",
+      appUrl: "https://ops.example.test",
+      billing,
+    });
+    const words = /\b(clients?|invoices?|bill|billing|unbilled|money in|revenue|contracts?)\b/i;
+    const off = await renderEmail(createElement(DailyDigestEmail, props(false)));
+    expect(off.text).not.toMatch(words);
+    const on = await renderEmail(createElement(DailyDigestEmail, props(true)));
+    expect(on.text).toMatch(words);
+  });
 });
