@@ -1,4 +1,4 @@
-import { BadgeCheck, MailPlus, Send, Upload, UserPlus } from "lucide-react";
+import { BadgeCheck, ClipboardCheck, MailPlus, Send, Upload, UserPlus } from "lucide-react";
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,9 @@ import { Button } from "@/components/ui/button";
  * employees, except that Import is owner and HR only (the file carries pay; owner decision,
  * 23 Nov 2026); Invite to roles that may open the invites page (the same check its RouteGate makes).
  * Onboard (slice U.4) opens self-onboarding invites for the owner and HR. Certificates (slice
- * L2.16) opens who has a certificate or licence expiring.
+ * L2.16) opens who has a certificate or licence expiring. Details (slice 11.11) opens the details
+ * employees were asked for, to review what they sent and to ask for what is missing (owner,
+ * super admin and HR).
  * The pages and actions check the role again.
  */
 export function PeopleActions({
@@ -18,14 +20,16 @@ export function PeopleActions({
   canInvite,
   canOnboard = false,
   canCertificates = false,
+  canDetails = false,
 }: {
   canEdit: boolean;
   canImport: boolean;
   canInvite: boolean;
   canOnboard?: boolean;
   canCertificates?: boolean;
+  canDetails?: boolean;
 }) {
-  if (!canEdit && !canInvite && !canOnboard && !canCertificates) return null;
+  if (!canEdit && !canInvite && !canOnboard && !canCertificates && !canDetails) return null;
   return (
     <>
       {canCertificates ? (
@@ -49,6 +53,14 @@ export function PeopleActions({
           <Link href="/app/people/onboarding">
             <MailPlus strokeWidth={1.75} aria-hidden />
             Onboard
+          </Link>
+        </Button>
+      ) : null}
+      {canDetails ? (
+        <Button asChild variant="outline" className="h-10 rounded-lg">
+          <Link href="/app/people/details">
+            <ClipboardCheck strokeWidth={1.75} aria-hidden />
+            Details
           </Link>
         </Button>
       ) : null}

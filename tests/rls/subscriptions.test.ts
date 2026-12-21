@@ -419,6 +419,11 @@ describe("read-only", () => {
       "memberships_subscription",
       "payroll_runs_subscription",
       "roster_publications_subscription",
+      // 11.11: a new self-details link, a link made again, a submission and an apply are paused
+      // while read-only or suspended (review L3); cancelling and expiring are not.
+      "worker_detail_links_subscription",
+      "worker_detail_links_subscription_resend",
+      "worker_detail_links_subscription_step",
       "workers_subscription",
       "workers_subscription_reactivate",
     ]);

@@ -100,6 +100,53 @@ function Checkbox({
 }
 
 /**
+ * Slice 11.11: adding an employee takes the ordinary fields (name, phone, job, pay). The rest
+ * (bank, NIN, pension, next of kin) is best given by the employee: after adding, the employee's
+ * page offers "Ask for their details", which sends them a link to fill it in on their phone.
+ */
+function AskLaterNote() {
+  return (
+    <p
+      className="m-0 rounded-xl bg-surface px-4 py-3 text-sm sm:px-5"
+      data-testid="ask-details-later"
+    >
+      You only need the name, phone, job and pay here. After you add them, ask them for their bank
+      account, NIN, pension and next of kin: they fill it in on their phone and you check it. A
+      second person approves the bank account.
+    </p>
+  );
+}
+
+/**
+ * The parts the employee is better placed to give, closed by default when adding (still sent with
+ * the form when opened and filled, and open again after a refusal that touches them). When
+ * editing they are shown as before.
+ */
+function Extras({
+  collapsed,
+  open,
+  children,
+}: {
+  collapsed: boolean;
+  open: boolean;
+  children: React.ReactNode;
+}) {
+  if (!collapsed) return <>{children}</>;
+  return (
+    <details
+      className="flex flex-col gap-7 border-t border-line pt-4"
+      open={open}
+      data-testid="enter-details-now"
+    >
+      <summary className="min-h-11 cursor-pointer py-2 type-h3">
+        Enter bank, tax, pension and next of kin now instead
+      </summary>
+      <div className="flex flex-col gap-7 pt-2">{children}</div>
+    </details>
+  );
+}
+
+/**
  * Add or edit an employee. Adding takes everything, including the first pay rate and bank
  * details (held for a second approver, slice 1.7). Editing leaves out the staff ID (fixed once saved), bank details (a second person
  * approves changes, slice 1.7) and pay (changed as a new dated version on the profile). Personal
@@ -155,6 +202,34 @@ export function WorkerForm({
     nextOfKinPhone: fieldValue(state, "nextOfKinPhone", worker?.nextOfKinPhone),
     supervisorClockIn: checked("supervisorClockIn", worker?.supervisorClockIn ?? false),
   };
+
+  // The closed part opens again when something typed in it came back, or a field in it has an error.
+  const EXTRA_KEYS = [
+    "bankCode",
+    "tin",
+    "taxState",
+    "pfaName",
+    "annualRentDeclared",
+    "nextOfKinName",
+    "nextOfKinPhone",
+    "nhfOptIn",
+  ];
+  const EXTRA_ERRORS = [
+    "bankAccountNumber",
+    "bankCode",
+    "nin",
+    "tin",
+    "rsaPin",
+    "pfaName",
+    "taxState",
+    "annualRentDeclared",
+    "nextOfKinName",
+    "nextOfKinPhone",
+    "nameCheckReason",
+  ];
+  const openExtras =
+    EXTRA_KEYS.some((key) => Boolean(typed?.[key])) ||
+    EXTRA_ERRORS.some((key) => Boolean(errors?.[key]));
 
   const [payType, setPayType] = useState(defaults.payType);
   const formRef = useRef<HTMLFormElement>(null);
@@ -307,118 +382,122 @@ export function WorkerForm({
         </Fieldset>
       ) : null}
 
-      {mode === "create" ? (
-        <Fieldset
-          legend="Bank details"
-          note="Choose the bank and enter the account number, and the bank gives the account name. Or leave them blank and add them later. Someone other than you approves them, and payouts use them 72 hours after approval."
-        >
-          <BankAccountFields
-            lookup={(input) => {
-              const form = formRef.current ? new FormData(formRef.current) : null;
-              const text = (key: string) => {
-                const value = form?.get(key);
-                return typeof value === "string" ? value : "";
-              };
-              return lookupWorkerBankAccountAction({
-                ...input,
-                firstName: text("firstName"),
-                lastName: text("lastName"),
-              });
-            }}
-            defaultBankCode={defaults.bankCode}
-            defaultReason={defaults.nameCheckReason}
-            errors={errors}
-            whose="the employee's"
+      {mode === "create" ? <AskLaterNote /> : null}
+
+      <Extras collapsed={mode === "create"} open={openExtras}>
+        {mode === "create" ? (
+          <Fieldset
+            legend="Bank details"
+            note="Choose the bank and enter the account number, and the bank gives the account name. Or leave them blank and add them later. Someone other than you approves them, and payouts use them 72 hours after approval."
+          >
+            <BankAccountFields
+              lookup={(input) => {
+                const form = formRef.current ? new FormData(formRef.current) : null;
+                const text = (key: string) => {
+                  const value = form?.get(key);
+                  return typeof value === "string" ? value : "";
+                };
+                return lookupWorkerBankAccountAction({
+                  ...input,
+                  firstName: text("firstName"),
+                  lastName: text("lastName"),
+                });
+              }}
+              defaultBankCode={defaults.bankCode}
+              defaultReason={defaults.nameCheckReason}
+              errors={errors}
+              whose="the employee's"
+            />
+          </Fieldset>
+        ) : (
+          <Fieldset
+            legend="Bank details"
+            note="Bank details change through a request on the employee page, which a second person approves. They can't be edited here."
+          >
+            {null}
+          </Fieldset>
+        )}
+
+        <Fieldset legend="Tax and pension">
+          <div className={GRID}>
+            <Field
+              label="NIN"
+              name="nin"
+              inputMode="numeric"
+              autoComplete="off"
+              placeholder="11 digits"
+              maxLength={15}
+              hint={
+                worker
+                  ? `${ninStatus(worker.ninOnFile)}. ${worker.ninOnFile ? "Leave blank to keep it." : "11 digits."}`
+                  : "Optional. 11 digits."
+              }
+              error={errors?.nin}
+            />
+            <Field label="TIN" name="tin" defaultValue={defaults.tin} error={errors?.tin} />
+            <SelectField
+              label="Tax state"
+              name="taxState"
+              placeholder="Not set"
+              options={STATE_OPTIONS}
+              defaultValue={defaults.taxState}
+              error={errors?.taxState}
+            />
+            <Field
+              label="Pension fund (PFA)"
+              name="pfaName"
+              defaultValue={defaults.pfaName}
+              error={errors?.pfaName}
+            />
+            <Field
+              label="RSA PIN"
+              name="rsaPin"
+              autoComplete="off"
+              placeholder="PEN100012344421"
+              maxLength={40}
+              hint={
+                worker?.rsaPinOnFile
+                  ? `On file (${maskRsaPin(worker.rsaPinLast4) || "saved"}). Leave blank to keep it.`
+                  : "Optional."
+              }
+              error={errors?.rsaPin}
+            />
+            <Field
+              label="Annual rent declared"
+              name="annualRentDeclared"
+              inputMode="decimal"
+              placeholder="0.00"
+              hint="In naira, for rent relief."
+              defaultValue={defaults.annualRentDeclared}
+              error={errors?.annualRentDeclared}
+            />
+          </div>
+          <Checkbox
+            name="nhfOptIn"
+            label="Contributes to the National Housing Fund"
+            defaultChecked={defaults.nhfOptIn}
           />
         </Fieldset>
-      ) : (
-        <Fieldset
-          legend="Bank details"
-          note="Bank details change through a request on the employee page, which a second person approves. They can't be edited here."
-        >
-          {null}
+
+        <Fieldset legend="Next of kin">
+          <div className={GRID}>
+            <Field
+              label="Next of kin name"
+              name="nextOfKinName"
+              defaultValue={defaults.nextOfKinName}
+              error={errors?.nextOfKinName}
+            />
+            <Field
+              label="Next of kin phone"
+              name="nextOfKinPhone"
+              type="tel"
+              inputMode="tel"
+              defaultValue={defaults.nextOfKinPhone}
+              error={errors?.nextOfKinPhone}
+            />
+          </div>
         </Fieldset>
-      )}
-
-      <Fieldset legend="Tax and pension">
-        <div className={GRID}>
-          <Field
-            label="NIN"
-            name="nin"
-            inputMode="numeric"
-            autoComplete="off"
-            placeholder="11 digits"
-            maxLength={15}
-            hint={
-              worker
-                ? `${ninStatus(worker.ninOnFile)}. ${worker.ninOnFile ? "Leave blank to keep it." : "11 digits."}`
-                : "Optional. 11 digits."
-            }
-            error={errors?.nin}
-          />
-          <Field label="TIN" name="tin" defaultValue={defaults.tin} error={errors?.tin} />
-          <SelectField
-            label="Tax state"
-            name="taxState"
-            placeholder="Not set"
-            options={STATE_OPTIONS}
-            defaultValue={defaults.taxState}
-            error={errors?.taxState}
-          />
-          <Field
-            label="Pension fund (PFA)"
-            name="pfaName"
-            defaultValue={defaults.pfaName}
-            error={errors?.pfaName}
-          />
-          <Field
-            label="RSA PIN"
-            name="rsaPin"
-            autoComplete="off"
-            placeholder="PEN100012344421"
-            maxLength={40}
-            hint={
-              worker?.rsaPinOnFile
-                ? `On file (${maskRsaPin(worker.rsaPinLast4) || "saved"}). Leave blank to keep it.`
-                : "Optional."
-            }
-            error={errors?.rsaPin}
-          />
-          <Field
-            label="Annual rent declared"
-            name="annualRentDeclared"
-            inputMode="decimal"
-            placeholder="0.00"
-            hint="In naira, for rent relief."
-            defaultValue={defaults.annualRentDeclared}
-            error={errors?.annualRentDeclared}
-          />
-        </div>
-        <Checkbox
-          name="nhfOptIn"
-          label="Contributes to the National Housing Fund"
-          defaultChecked={defaults.nhfOptIn}
-        />
-      </Fieldset>
-
-      <Fieldset legend="Next of kin">
-        <div className={GRID}>
-          <Field
-            label="Next of kin name"
-            name="nextOfKinName"
-            defaultValue={defaults.nextOfKinName}
-            error={errors?.nextOfKinName}
-          />
-          <Field
-            label="Next of kin phone"
-            name="nextOfKinPhone"
-            type="tel"
-            inputMode="tel"
-            defaultValue={defaults.nextOfKinPhone}
-            error={errors?.nextOfKinPhone}
-          />
-        </div>
-      </Fieldset>
+      </Extras>
 
       <div className="flex flex-col gap-4 border-t border-line pt-5">
         <FormAlert message={state && !state.ok ? state.formError : undefined} />

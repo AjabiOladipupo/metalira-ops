@@ -1,5 +1,7 @@
 # Slice U.4: self-onboarding invites
 
+> Slice 11.11 adds a sibling for people who already exist: a details link asks one employee for some sections of their details, can be copied when there is no email, and is reviewed before anything changes. See docs/PHASE_11.md "What 11.11 built". U.4 itself is unchanged.
+
 Owner request (25 Nov 2026, for the 20-person pilot from Mon 30 Nov): "Once I input their email and
 choose the role they will play, it sends an invite to their email to onboard them. They fill in
 their own (mock) details for their role. They can't change their role."

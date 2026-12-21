@@ -96,6 +96,9 @@ test("HR adds an employee and changes pay; other roles see masked, read-only vie
   await form.getByLabel("Pay type", { exact: true }).selectOption("monthly");
   await form.getByLabel("Basic monthly", { exact: true }).fill("150,000");
   await form.getByLabel("Housing monthly", { exact: true }).fill("50000");
+  // Slice 11.11: bank, tax, pension and next of kin are closed by default (the employee is asked
+  // for them by link afterwards); open them to enter them here.
+  await form.getByText("Enter bank, tax, pension and next of kin now instead").click();
   // Slice 2.3b: pick the bank; the bank gives the account name for the number.
   const looked = await enterBankAccount(form, {
     search: "gtb",

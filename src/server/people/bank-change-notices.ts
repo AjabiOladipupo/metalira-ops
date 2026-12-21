@@ -127,12 +127,21 @@ export async function notifyApproversOfBankChange(
       .eq("organisation_id", organisationId)
       .overlaps("packs", [...BANK_CHANGE_APPROVERS]);
     if (error) throw new Error(`Could not read approvers: ${error.code}`);
+    // A change that came from a details link (slice 11.11, review M1): the person who asked for the
+    // details can't approve it either, so they aren't asked to.
+    const { data: origin } = await admin
+      .from("bank_change_link_origins")
+      .select("issued_by")
+      .eq("organisation_id", organisationId)
+      .eq("change_id", changeId)
+      .maybeSingle();
     // Only someone whose approval would count (CR.3): HR and Finance holders an owner hasn't
     // confirmed yet can't approve, so they aren't asked to.
     const confirmed = (members ?? []).filter(
       (m) =>
         isConfirmedBankApprover(m) &&
         m.user_id !== change.requested_by &&
+        m.user_id !== origin?.issued_by &&
         m.worker_id !== change.worker_id,
     );
     // CR.4: a role that hides People can't open the approval, so it isn't asked to.
