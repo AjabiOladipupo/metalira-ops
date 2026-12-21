@@ -40,7 +40,7 @@ export const FEATURE_EFFECTS: Record<PlatformFeature, string> = {
   imports:
     "No new employee file upload and no import commit. People can still be added one by one.",
   self_onboarding:
-    "No new self-onboarding invite, no resend and no submission. Invites already sent stay open until resumed.",
+    "No new self-onboarding invite or details link, no resend and no submission. Invites and links already sent stay open until resumed.",
 };
 
 /** The customer's sentence when a paused feature refuses (MLFK1). */

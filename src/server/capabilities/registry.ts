@@ -349,6 +349,11 @@ import {
   inviteOnboardingSpec,
   resendOnboardingSpec,
 } from "@/server/people/self-onboarding";
+import {
+  applyDetailsSpec,
+  cancelDetailLinkSpec,
+  createDetailLinkSpec,
+} from "@/server/people/detail-links";
 import { lookupWorkerBankSchema } from "@/server/people/bank-lookups";
 import { CHANGE_REQUEST_HANDLERS, resolveChangeRequestSpec } from "@/server/people/change-requests";
 import { createDepartmentSpec, updateDepartmentSpec } from "@/server/people/departments";
@@ -1076,6 +1081,9 @@ const BULK_REOPEN =
   "Reopens many approved timesheet days at once (slice TS.3, owner, 12 Dec 2026): a person confirms the preview on the screen; never a Lira card.";
 const ONBOARDING =
   "Grants access or adds an employee with personal data (slice U.4): kept to the owner and HR.";
+/** Slice 11.11: links that let an employee send personal data; never Lira (docs/PHASE_11.md). */
+const DETAIL_LINKS =
+  "Asks an employee for personal data by link and applies what they send: the owner, a super admin and HR, on screen only (slice 11.11).";
 const PERSONAL =
   "Takes personal data (NIN, bank, RSA PIN) as input: the agent sees masked values only.";
 
@@ -2297,6 +2305,55 @@ export const CAPABILITIES: readonly Capability[] = [
     input: null,
     changes: "none",
     action: at("people/self-onboarding-public-actions", "emailOnboardingLinkAction"),
+    agent: false,
+    agentNote: AUTH,
+  },
+  // -------------------------------------------------------------------------
+  // Details links (people/detail-links-actions.ts, detail-links-public-actions.ts; slice 11.11)
+  // -------------------------------------------------------------------------
+  {
+    name: "people.ask_details",
+    description: "Asks an employee for some of their details by an emailed or copied link.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(createDetailLinkSpec),
+    changes: "one",
+    action: at("people/detail-links-actions", "askForDetailsAction"),
+    agent: false,
+    agentNote: DETAIL_LINKS,
+  },
+  {
+    name: "people.cancel_details_link",
+    description: "Cancels a details link and clears anything the employee sent.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(cancelDetailLinkSpec),
+    changes: "one",
+    action: at("people/detail-links-actions", "cancelDetailLinkAction"),
+    agent: false,
+    agentNote: DETAIL_LINKS,
+  },
+  {
+    name: "people.apply_details",
+    description:
+      "Applies the details an employee sent to their record; the bank waits for approval.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(applyDetailsSpec),
+    changes: "many",
+    action: at("people/detail-links-actions", "applyDetailsAction"),
+    agent: false,
+    agentNote: DETAIL_LINKS,
+  },
+  {
+    name: "people.submit_details",
+    description: "Sends an employee's own details from their details link.",
+    kind: "write",
+    audience: "public",
+    roles: [],
+    input: null,
+    changes: "one",
+    action: at("people/detail-links-public-actions", "submitWorkerDetailsAction"),
     agent: false,
     agentNote: AUTH,
   },

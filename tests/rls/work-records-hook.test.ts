@@ -100,6 +100,8 @@ const NOT_WORK_RECORDS: Record<string, string> = {
     "business costs a company logs (slice 7.1), optionally tagged to a worker; nothing worked or paid",
   onboarding_invites:
     "self-onboarding invites (slice U.4); points at the worker approval created, records no work",
+  worker_detail_links:
+    "details links (slice 11.11): an employee fills in some of their own details; points at the employee, records no work",
 };
 
 let db: pg.Client;

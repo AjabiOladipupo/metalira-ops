@@ -1,0 +1,42 @@
+---
+title: Ask your people for their details
+summary: Send each person a link to fill in their own bank account, RSA PIN and other details. You check what they send.
+audience: manager
+group: People and leave
+order: 3
+roles: owner, super_admin, hr
+industries: all
+screens: /app/people/details, /app/people/details/[id], /app/people/new, /app/people/[id]
+updated: 2026-12-23
+---
+When you add someone, you only need their name, phone, job and pay. The rest (bank account, NIN, RSA PIN, pension fund, date of birth, address and next of kin) is best given by the person themselves, on their phone.
+
+## Ask one person
+
+1. Open the person from [People](/app/people).
+2. In **Ask for their details**, the things still missing are ticked. Untick what you don't need.
+3. Choose **Email the link** (the person has an email address on file) or **Copy a link**.
+
+Metalira doesn't send text messages or WhatsApp messages. With **Copy a link**, the link is shown to you once. Paste it into your own message to them. It can't be shown again: if you lose it, ask again and the old link stops working.
+
+## What the person does
+
+They open the link on their phone and type the phone number your company holds for them (or their staff ID, when the phone number is shared or missing). That shows the link is theirs. Then they fill in only what you asked for. The link works once, for 7 days. After five wrong answers it stops working.
+
+## What you do next
+
+1. Open [Details](/app/people/details) from People. People who sent details are under **Waiting for your review**.
+2. Check what they sent. Numbers show only their last four digits.
+3. Choose **Apply details**. Only what they gave replaces what is on file. Anything they left blank stays as it was.
+
+Nothing changes until you apply. Details nobody reviews within 14 days are cleared.
+
+## Bank accounts need a second person
+
+A bank account they send does not take effect when you apply it. It becomes a request that someone else approves in People, Approvals, and it waits 72 hours before payroll uses it. You can't approve a bank account you applied. See [Bank-detail changes](/app/help/bank-detail-changes).
+
+## Missing a bank account or RSA PIN
+
+[Details](/app/people/details) also lists the active people who have no bank account or RSA PIN on file, with a button to ask each one.
+
+Only the owner, super admins and HR can ask for details, and nobody can ask for their own. Lira never does this for you.

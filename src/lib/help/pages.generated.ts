@@ -50,7 +50,7 @@ export const HELP_PAGES: readonly HelpPage[] = [
       "/app/people/import"
     ],
     "updated": "2026-12-21",
-    "body": "## Import a file (fastest for more than a few people)\n\nOwners, super admins and HR can import.\n\n1. Open [Import employees](/app/people/import).\n2. **Fill the template**: download it and put one row per employee, with who they report to and which client and project they work on.\n3. **Upload it** as CSV or Excel (.xlsx), up to 5 MB.\n4. Fix any **Rows that need attention** in your file and upload it again, or import the rows that are ready.\n\nBank details in an import wait for a second person to approve them in Bank-detail approvals. See [Bank-detail changes](/app/help/bank-detail-changes).\n\n## Add one person\n\nOpen [Add employee](/app/people/new) (owners, super admins, admins and HR). Fill in their details and pay, then save.\n\n## Map them to a site\n\nA worker can be rostered at a site only when they are mapped to it. On the person's page, choose **Map to site and project**. An import maps people for you.\n\n## Next\n\n[Get workers onto the worker app](/app/help/invite-workers)."
+    "body": "## Import a file (fastest for more than a few people)\n\nOwners, super admins and HR can import.\n\n1. Open [Import employees](/app/people/import).\n2. **Fill the template**: download it and put one row per employee, with who they report to and which client and project they work on.\n3. **Upload it** as CSV or Excel (.xlsx), up to 5 MB.\n4. Fix any **Rows that need attention** in your file and upload it again, or import the rows that are ready.\n\nBank details in an import wait for a second person to approve them in Bank-detail approvals. See [Bank-detail changes](/app/help/bank-detail-changes).\n\n## Add one person\n\nOpen [Add employee](/app/people/new) (owners, super admins, admins and HR). Fill in their name, phone, job and pay, then save. Then ask them for their bank account, NIN, RSA PIN and the rest: they fill it in on their phone and you check it. See [Ask your people for their details](/app/help/ask-for-details).\n\n## Map them to a site\n\nA worker can be rostered at a site only when they are mapped to it. On the person's page, choose **Map to site and project**. An import maps people for you.\n\n## Next\n\n[Get workers onto the worker app](/app/help/invite-workers)."
   },
   {
     "slug": "approve-timesheets",
@@ -75,6 +75,30 @@ export const HELP_PAGES: readonly HelpPage[] = [
     ],
     "updated": "2026-12-21",
     "body": "Every shift worked becomes a day on [Timesheets](/app/timesheets). Nothing is paid or billed until the day is approved.\n\n## The quick way\n\nDays that match the roster with nothing to check are **clean**. Choose **Approve N clean** at the top to approve them all at once.\n\n## Days that need a look\n\nThe list shows disputed days first, then days that need review (with why), then flagged days. Open a day to see the clock-in and clock-out, the distance from the site and the selfie. Then:\n\n- **Approve** it as it is.\n- **Adjust hours** when a time is wrong, for example a missing clock-out. You give a reason; the punches stay as they were.\n- **Reject** it with a reason. The worker is told by inbox and email.\n\nTo work on many days at once, tick them and choose what to do with the selected days.\n\n## Who decides\n\nA line manager decides the days of the people who report to them. Nobody decides their own days.\n\n## Changed your mind?\n\n**Reopen** an approved or rejected day. It goes back to needing a decision. Some days can't be reopened, for example once a payroll run holds their pay; the screen says why."
+  },
+  {
+    "slug": "ask-for-details",
+    "title": "Ask your people for their details",
+    "summary": "Send each person a link to fill in their own bank account, RSA PIN and other details. You check what they send.",
+    "audience": "manager",
+    "group": "People and leave",
+    "order": 3,
+    "roles": [
+      "owner",
+      "super_admin",
+      "hr"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/people/details",
+      "/app/people/details/[id]",
+      "/app/people/new",
+      "/app/people/[id]"
+    ],
+    "updated": "2026-12-23",
+    "body": "When you add someone, you only need their name, phone, job and pay. The rest (bank account, NIN, RSA PIN, pension fund, date of birth, address and next of kin) is best given by the person themselves, on their phone.\n\n## Ask one person\n\n1. Open the person from [People](/app/people).\n2. In **Ask for their details**, the things still missing are ticked. Untick what you don't need.\n3. Choose **Email the link** (the person has an email address on file) or **Copy a link**.\n\nMetalira doesn't send text messages or WhatsApp messages. With **Copy a link**, the link is shown to you once. Paste it into your own message to them. It can't be shown again: if you lose it, ask again and the old link stops working.\n\n## What the person does\n\nThey open the link on their phone and type the phone number your company holds for them (or their staff ID, when the phone number is shared or missing). That shows the link is theirs. Then they fill in only what you asked for. The link works once, for 7 days. After five wrong answers it stops working.\n\n## What you do next\n\n1. Open [Details](/app/people/details) from People. People who sent details are under **Waiting for your review**.\n2. Check what they sent. Numbers show only their last four digits.\n3. Choose **Apply details**. Only what they gave replaces what is on file. Anything they left blank stays as it was.\n\nNothing changes until you apply. Details nobody reviews within 14 days are cleared.\n\n## Bank accounts need a second person\n\nA bank account they send does not take effect when you apply it. It becomes a request that someone else approves in People, Approvals, and it waits 72 hours before payroll uses it. You can't approve a bank account you applied. See [Bank-detail changes](/app/help/bank-detail-changes).\n\n## Missing a bank account or RSA PIN\n\n[Details](/app/people/details) also lists the active people who have no bank account or RSA PIN on file, with a button to ask each one.\n\nOnly the owner, super admins and HR can ask for details, and nobody can ask for their own. Lira never does this for you."
   },
   {
     "slug": "bank-detail-changes",
