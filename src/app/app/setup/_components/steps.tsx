@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import {
   hasSetupStep,
   previousSetupStep,
+  SETUP_START_PATH,
   resumeSetupSlug,
   setupStepHref,
   type SetupSlug,
@@ -58,9 +59,13 @@ function resumeHref(company: Company): string {
   );
 }
 
+/**
+ * /app/setup (slice 11.5): the first-day screen until setup is done, then Home. The older steps
+ * keep their own addresses.
+ */
 export async function ResumeSetup(): Promise<never> {
   const company = await requireCompany();
-  redirect(resumeHref(company));
+  redirect(company.setupCompletedAt === null ? SETUP_START_PATH : "/app");
 }
 
 export async function PlanStep() {

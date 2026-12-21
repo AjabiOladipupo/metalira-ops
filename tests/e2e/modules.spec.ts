@@ -11,8 +11,8 @@ import {
 } from "./helpers/auth";
 
 /**
- * Slice 3.0: business type and module switches. A services business skips Employees and gets no
- * Roster, People or Payroll; turning Shifts off hides Roster and refuses it by direct URL with
+ * Slice 3.0: business type and module switches. A services business (answered on slice 11.5's
+ * first-day screen) gets no Roster, People or Payroll; turning Shifts off hides Roster and refuses it by direct URL with
  * "This part is switched off".
  */
 
@@ -43,59 +43,40 @@ async function menuLabels(page: Page, testInfo: TestInfo): Promise<string[]> {
   return (await nav.getByRole("link").allInnerTexts()).map((l) => l.trim());
 }
 
-const cont = (page: Page) => page.getByRole("button", { name: "Continue", exact: true });
-const visible = (page: Page, testId: string) => page.getByTestId(testId).filter({ visible: true });
-
-test("a services business skips Employees and has no Roster, People or Payroll", async ({
-  page,
-}, testInfo) => {
+test("a services business has no Roster, People or Payroll", async ({ page }, testInfo) => {
   test.setTimeout(120_000);
   const suffix = uniqueSuffix();
   const owner = await createOwner("services", `Studio ${suffix}`, { setupDone: false });
   await signInViaUi(page, owner.email, owner.password);
-  await expect(page).toHaveURL(/\/app\/setup\/plan$/, { timeout: 15_000 });
-  await page.getByRole("radio", { name: /^Business Clients/ }).check({ force: true });
-  await page.getByRole("spinbutton", { name: "Workers you expect each month" }).fill("1");
-  await cont(page).click();
 
-  // Step 2 asks what the business does; services hides the pay fields.
-  await expect(page).toHaveURL(/\/app\/setup\/business$/, { timeout: 15_000 });
-  await expect(page.getByRole("group", { name: "What does your business do?" })).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "Pay day" })).toBeVisible();
-  await page
-    .getByRole("radio", { name: /^We deliver services or projects to clients/ })
-    .check({ force: true });
-  await expect(page.getByRole("combobox", { name: "Pay day" })).toHaveCount(0);
-  await page
-    .getByRole("textbox", { name: "Registered business name" })
-    .fill(`Studio ${suffix} Ltd`);
-  await page.getByRole("textbox", { name: "Trading name" }).fill(`Studio ${suffix}`);
-  await page
-    .getByRole("combobox", { name: "Industry" })
-    .selectOption({ label: "Digital services (design, software, marketing)" });
+  // Slice 11.5: the first-day questions. No staff and no payroll leave the three parts off.
+  await expect(page).toHaveURL(/\/app\/setup\/start$/, { timeout: 15_000 });
   await page.getByRole("combobox", { name: "Head office state" }).selectOption("Lagos");
-  await expectNoHorizontalScroll(page);
-  await cont(page).click();
-
-  await expect(page).toHaveURL(/\/app\/setup\/invoices$/, { timeout: 30_000 });
-  await expect(visible(page, "setup-progress")).toHaveText("2 of 4 done");
-  // The rail lists four steps and Ready: no Employees.
-  await expect(page.getByRole("list", { name: "Setup steps" }).getByRole("listitem")).toHaveCount(
-    5,
+  await page.getByRole("radio", { name: /^Other/ }).check({ force: true });
+  await page.getByRole("radio", { name: "Just me" }).check({ force: true });
+  await page
+    .getByRole("group", { name: "Do you send invoices to clients from Metalira?" })
+    .getByRole("radio", { name: "Yes" })
+    .check({ force: true });
+  await page
+    .getByRole("group", { name: "Do you run payroll here?" })
+    .getByRole("radio", { name: "No" })
+    .check({ force: true });
+  await expect(page.getByTestId("setup-plan-summary")).toHaveText(
+    "This keeps People, Shifts and Payroll off. You can turn them on later.",
   );
-  await page.getByRole("textbox", { name: "Invoice email" }).fill(`billing-${suffix}@example.test`);
-  await cont(page).click();
+  await expectNoHorizontalScroll(page);
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
 
-  await expect(page).toHaveURL(/\/app\/setup\/clients$/, { timeout: 15_000 });
-  await expect(visible(page, "setup-progress")).toHaveText("3 of 4 done");
-  // Continue on Clients finishes setup.
-  await page.getByRole("button", { name: "Finish setup" }).click();
-  await expect(page).toHaveURL(/\/app\/setup\/ready$/, { timeout: 15_000 });
-  await expect(visible(page, "setup-progress")).toHaveText("4 of 4 done");
-  await expect(page.getByRole("link", { name: "Add your people" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Add your clients" })).toBeVisible();
+  // Home's checklist starts from clients: no roster steps.
+  await expect(page).toHaveURL(/\/app$/, { timeout: 30_000 });
+  const checklist = page.getByTestId("setup-checklist");
+  await expect(checklist.getByTestId("setup-checklist-count")).toHaveText("1 of 4 done");
+  await expect(checklist.getByTestId("setup-item-client")).toBeVisible();
+  await expect(checklist.getByTestId("setup-item-invoice")).toBeVisible();
+  await expect(checklist.getByTestId("setup-item-roster")).toHaveCount(0);
 
-  // The Employees step is not part of this wizard.
+  // The older wizard's Employees step is not part of a services business.
   await page.goto("/app/setup/employees");
   await expect(page).toHaveURL(/\/app\/setup\/ready$/);
 

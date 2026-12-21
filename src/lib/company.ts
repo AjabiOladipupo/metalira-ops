@@ -137,6 +137,13 @@ export type SetupSlug = SetupStep["slug"];
 
 export const SETUP_PATH = "/app/setup";
 
+/**
+ * The first-day screen (slice 11.5): one short screen of questions after sign-up. The six-step
+ * wizard below it stays reachable by its own addresses (and Settings holds the same forms), but a
+ * new owner no longer has to go through it.
+ */
+export const SETUP_START_PATH = "/app/setup/start";
+
 export function setupStepHref(slug: SetupSlug): string {
   return `${SETUP_PATH}/${slug}`;
 }

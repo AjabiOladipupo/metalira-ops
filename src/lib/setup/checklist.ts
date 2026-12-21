@@ -1,0 +1,224 @@
+import type { Modules } from "@/lib/modules";
+import { NO_FIXED_SITE_NAME } from "@/lib/no-fixed-site";
+import { HEAD_OFFICE_NAME } from "@/lib/office-sites";
+
+import type { SetupAnswers } from "./answers";
+
+/**
+ * Home's setup checklist (slice 11.5, docs/PHASE_11.md "11.5"): pure assembly, no I/O. The items
+ * depend on the first-day answers and the company's modules; every tick comes from a count of real
+ * rows read under the person's own RLS (src/server/setup/checklist.ts), never from a click. The
+ * card hides itself once every item is done, and a person may hide it for good.
+ */
+
+export type ChecklistKey =
+  "company" | "site" | "people" | "roster" | "clock_in" | "client" | "contract" | "invoice";
+
+/** Counts of what the company has so far. A site is a real one (never a placeholder). */
+export interface ChecklistFacts {
+  sites: number;
+  people: number;
+  /** Published roster weeks. */
+  rosters: number;
+  punches: number;
+  clients: number;
+  contracts: number;
+  invoices: number;
+  /** The company's first client, so the next form can open for it; null when there is none. */
+  firstClientId: string | null;
+}
+
+/** True for a site that counts as the company's own work: not the hidden "No fixed site" and not a Head office nobody has filled in. */
+export function isRealSite(site: {
+  kind: string;
+  name: string;
+  address: string | null;
+  geofence_set_at: string | null;
+}): boolean {
+  if (site.name === NO_FIXED_SITE_NAME) return false;
+  if (site.kind === "office" && site.name === HEAD_OFFICE_NAME) {
+    return site.address !== null && site.geofence_set_at !== null;
+  }
+  return true;
+}
+
+export const EMPTY_FACTS: ChecklistFacts = {
+  sites: 0,
+  people: 0,
+  rosters: 0,
+  punches: 0,
+  clients: 0,
+  contracts: 0,
+  invoices: 0,
+  firstClientId: null,
+};
+
+export interface ChecklistItem {
+  key: ChecklistKey;
+  title: string;
+  /** One plain sentence under the title. */
+  detail: string;
+  /** The real form or screen the item opens. */
+  href: string;
+  done: boolean;
+  /** A second way in, shown as a small link ("Add one person"). */
+  alt?: { label: string; href: string };
+}
+
+export interface Checklist {
+  items: ChecklistItem[];
+  done: number;
+  total: number;
+  /** The first item not done yet. */
+  next: ChecklistItem;
+}
+
+export interface ChecklistInput {
+  answers: SetupAnswers;
+  modules: Modules;
+  facts: ChecklistFacts;
+  /** Whether this person may open a screen (the pages' own check, `canAccessHref`). */
+  canOpen: (href: string) => boolean;
+}
+
+/** Which items a company gets, in order, from its modules and answers. */
+export function checklistKeys(
+  modules: Modules,
+  answers: Pick<SetupAnswers, "sendsInvoices">,
+): ChecklistKey[] {
+  if (modules.people) {
+    return [
+      "company",
+      "site",
+      "people",
+      ...(modules.shifts
+        ? (["roster", "clock_in"] as const)
+        : answers.sendsInvoices
+          ? (["client"] as const)
+          : []),
+    ];
+  }
+  // No staff to manage: a services company starts from its clients.
+  return [
+    "company",
+    "client",
+    ...(answers.sendsInvoices ? (["contract", "invoice"] as const) : []),
+  ];
+}
+
+function describeItem(key: ChecklistKey, facts: ChecklistFacts): Omit<ChecklistItem, "done"> {
+  switch (key) {
+    case "company":
+      return {
+        key,
+        title: "Company details",
+        detail: "Your name and head office state, done at sign-up.",
+        href: "/app/settings/company",
+      };
+    case "site":
+      return {
+        key,
+        title: "Add your first site",
+        detail: facts.firstClientId
+          ? "A site for your client, where workers clock in."
+          : "Add the client first, then its site. Your own office works too.",
+        href: facts.firstClientId
+          ? `/app/clients/${facts.firstClientId}/sites/new`
+          : "/app/clients/new",
+        alt: { label: "Add an office instead", href: "/app/settings/offices/new" },
+      };
+    case "people":
+      return {
+        key,
+        title: "Add your people",
+        detail: "Import a file first, or add them one by one.",
+        href: "/app/people/import",
+        alt: { label: "Add one person", href: "/app/people/new" },
+      };
+    case "roster":
+      return {
+        key,
+        title: "Publish a roster",
+        detail: "Give each worker a shift, then publish the week.",
+        href: "/app/roster",
+      };
+    case "clock_in":
+      return {
+        key,
+        title: "See your first clock-in",
+        detail: "A worker clocks in on the worker app. It shows on Live attendance.",
+        href: "/app/attendance",
+      };
+    case "client":
+      return {
+        key,
+        title: "Add your first client",
+        detail: "The company you send staff to or invoice.",
+        href: "/app/clients/new",
+      };
+    case "contract":
+      return {
+        key,
+        title: "Add a contract",
+        detail: "Rates and dates, so the work can be billed.",
+        href: facts.firstClientId
+          ? `/app/clients/${facts.firstClientId}/contracts/new`
+          : "/app/clients/new",
+      };
+    case "invoice":
+      return {
+        key,
+        title: "Create your first invoice",
+        detail: "Draft one from work ready to bill, check it, then post it.",
+        href: "/app/unbilled",
+      };
+  }
+}
+
+function isDone(key: ChecklistKey, facts: ChecklistFacts): boolean {
+  switch (key) {
+    case "company":
+      return true;
+    case "site":
+      return facts.sites > 0;
+    case "people":
+      return facts.people > 0;
+    case "roster":
+      return facts.rosters > 0;
+    case "clock_in":
+      return facts.punches > 0;
+    case "client":
+      return facts.clients > 0;
+    case "contract":
+      return facts.contracts > 0;
+    case "invoice":
+      return facts.invoices > 0;
+  }
+}
+
+/**
+ * The checklist for a person, or null when there is nothing to show: every item is done, or the
+ * person can open none of the steps after the first. Items the person's role can't open are left
+ * out (so an item nobody they know of could tick never holds the card open).
+ */
+export function buildChecklist(input: ChecklistInput): Checklist | null {
+  const items: ChecklistItem[] = [];
+  for (const key of checklistKeys(input.modules, input.answers)) {
+    const item = describeItem(key, input.facts);
+    if (key !== "company" && !input.canOpen(item.href)) continue;
+    const { alt, ...rest } = item;
+    items.push({
+      ...rest,
+      ...(alt && input.canOpen(alt.href) ? { alt } : {}),
+      done: isDone(key, input.facts),
+    });
+  }
+  const next = items.find((i) => !i.done);
+  if (!next) return null;
+  return {
+    items,
+    done: items.filter((i) => i.done).length,
+    total: items.length,
+    next,
+  };
+}
