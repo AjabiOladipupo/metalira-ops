@@ -102,6 +102,8 @@ const NOT_WORK_RECORDS: Record<string, string> = {
     "self-onboarding invites (slice U.4); points at the worker approval created, records no work",
   worker_detail_links:
     "details links (slice 11.11): an employee fills in some of their own details; points at the employee, records no work",
+  bank_change_link_origins:
+    "where a bank-detail change that came from a details link came from (slice 11.11); points at the employee, records no work",
 };
 
 let db: pg.Client;

@@ -178,6 +178,21 @@ export const TA_YA: RefusalEntries = {
     "",
     "Reload the page and review them again, or cancel the link and ask again.",
   ],
+  MLWDA: [
+    "You asked for these details, so someone else applies the bank account.",
+    "Another owner, super admin or HR.",
+    "Ask them to review the link, or apply the rest without the bank account.",
+  ],
+  MLWDB: [
+    "You asked for these details, so someone else approves the bank change they led to.",
+    "An owner, super admin, HR or Finance who didn't ask for the details or apply them.",
+    "Ask one of them to approve it.",
+  ],
+  MLWDC: [
+    "The bank account name has to be checked with the bank before the bank account is applied.",
+    "",
+    "Check the account name on this page first. It must match the employee's name, or be close with a reason. Or apply the rest without the bank account.",
+  ],
   MLWI1: ["This invite link is not valid.", "HR.", "Ask HR to send a new invite."],
   MLWI2: ["This invite has already been used.", "HR.", "Sign in, or ask HR to send a new invite."],
   MLWI3: [

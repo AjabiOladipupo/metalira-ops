@@ -2,7 +2,11 @@ import { z } from "zod";
 
 import { hasPersonalNumber, PERSONAL_NUMBER_MESSAGE } from "@/lib/personal-number";
 import { DETAIL_SECTIONS } from "@/lib/worker-details";
-import { bankCodeSchema } from "@/server/billing/bank-check-schema";
+import {
+  bankCodeSchema,
+  bankLookupIdSchema,
+  nameCheckReasonSchema,
+} from "@/server/billing/bank-check-schema";
 
 import {
   formBoolean,
@@ -56,8 +60,17 @@ export type DetailLinkCreateInput = z.input<typeof detailLinkCreateSchema>;
 
 export const detailLinkIdSchema = z.object({ linkId: z.uuid("Choose a link") });
 
-/** Applying what came back: nothing is chosen, everything the person sent is applied as shown. */
-export const detailLinkApplySchema = detailLinkIdSchema;
+/**
+ * Applying what came back: everything the person sent is applied as shown. A bank account needs
+ * the reviewer's own check with the bank first (`bankLookupId`, and a reason when the bank's name
+ * is only close); `skipBank` applies everything else and keeps no bank details (review M2).
+ */
+export const detailLinkApplySchema = z.object({
+  linkId: z.uuid("Choose a link"),
+  bankLookupId: optionalField(bankLookupIdSchema),
+  nameCheckReason: nameCheckReasonSchema,
+  skipBank: formBoolean.default(false),
+});
 
 // ---------------------------------------------------------------------------
 // What the person sends (public page)

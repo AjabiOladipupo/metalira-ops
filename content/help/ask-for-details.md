@@ -31,12 +31,18 @@ They open the link on their phone and type the phone number your company holds f
 
 Nothing changes until you apply. Details nobody reviews within 14 days are cleared.
 
-## Bank accounts need a second person
+## Bank accounts need two more people
 
-A bank account they send does not take effect when you apply it. It becomes a request that someone else approves in People, Approvals, and it waits 72 hours before payroll uses it. You can't approve a bank account you applied. See [Bank-detail changes](/app/help/bank-detail-changes).
+A bank account they send is handled with extra care, because it decides where pay goes:
+
+1. The person who asked for the details can't apply the bank account. Another owner, super admin or HR does. You can apply everything else with **Apply without the bank account**.
+2. Before applying, the person reviewing presses **Check the account name**. The bank's name for the account must match the employee's name, or be close with a reason. A different name can't be applied.
+3. The bank account becomes a request that a third person approves in People, Approvals. They see who asked, who applied, the name the employee typed and the bank's name. It waits 72 hours before payroll uses it.
+
+So the person who asked, the person who applied and the person who approves are three different people. See [Bank-detail changes](/app/help/bank-detail-changes).
 
 ## Missing a bank account or RSA PIN
 
 [Details](/app/people/details) also lists the active people who have no bank account or RSA PIN on file, with a button to ask each one.
 
-Only the owner, super admins and HR can ask for details, and nobody can ask for their own. Lira never does this for you.
+Only the owner, super admins and HR can ask for details, and nobody can ask for their own. If your company is paused, links can't be asked for or applied until it is back on. Lira never does this for you.

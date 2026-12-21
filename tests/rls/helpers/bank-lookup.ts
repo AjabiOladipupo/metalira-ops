@@ -39,10 +39,12 @@ export async function makeLookup(
     source?: "bank" | "sandbox" | "test";
     viaServer?: boolean;
     clientIp?: string;
+    /** The keyed digest of the number, when a request must carry the same one. */
+    digest?: string;
   },
 ): Promise<MadeLookup & { usable: boolean }> {
   const bankCode = args.bankCode ?? "058";
-  const digest = randomDigest();
+  const digest = args.digest ?? randomDigest();
   const source = args.source ?? "test";
   const accountName = args.accountName ?? "BANK TEST LIMITED";
   if (!args.viaServer) {

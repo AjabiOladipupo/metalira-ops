@@ -25,11 +25,28 @@
 --      submit_worker_details        secret key only (the public page)
 --      expire_worker_detail_links   secret key only (the daily job)
 -- 3. Bank details the person gives never take effect here: applying raises an ordinary pending
---    bank-detail request (not checked with the bank, so the approver gives a note, MLBLC), raised
---    by the person who applied. A second person approves it, 72 hours later it applies (rule 10,
---    unchanged). Applying is refused while another bank change for that person is waiting.
+--    bank-detail request raised by the person who applied, and a second person approves it, 72
+--    hours later it applies (rule 10, unchanged). Applying is refused while another bank change
+--    for that person is waiting. Security review (PR #257), so a link can't be used to get round
+--    the two-person rule:
+--      * M1: the issuer, the reviewer who applies and the approver of a bank change that came from
+--        a details link are three different people. Whoever holds a copied link can open it as the
+--        employee (the check is a phone number the company's managers can read), so the issuer
+--        never applies the bank section (MLWDA) and never approves the change it led to (MLWDB: a
+--        BEFORE UPDATE trigger on bank_detail_changes, enabled always, reading the provenance
+--        row in bank_change_link_origins). The approval screen shows who asked, who applied and
+--        the name the employee typed against the employee's name.
+--      * M2: the reviewer checks the account name with the bank before applying (the same lookup
+--        an ordinary bank change needs, bound to the reviewer, the employee and the number); the
+--        request carries the lookup and its `match` or `near` result (near with a reason of 10
+--        characters or more). Without a lookup the bank section can't be applied (MLWDC); the
+--        reviewer may apply everything else and leave the bank out (p_skip_bank), which keeps no
+--        bank details at all.
 -- 4. Pausing self-onboarding for a company (admin portal, AP.4) also pauses new links, new
---    submissions and a link made again, through the same guard U.4 uses.
+--    submissions and a link made again, through the same guard U.4 uses. Metalira support's
+--    suspension and the 9.4 read-only pause (MLSU1) pause them too, through 9.4's own guard
+--    function, as for a new worker: a new link, a submission and an apply are refused; cancelling
+--    never is.
 --
 -- Audit rows (entity worker_detail_links, ids, sections and delivery only; never a value):
 -- onboarding.details_requested, onboarding.details_submitted, onboarding.details_applied,
@@ -47,6 +64,9 @@
 --   MLWD7 one's own record
 --   MLWD8 a link is kept as written (never deleted, identity fixed, forward only)
 --   MLWD9 the numbers sent don't match what was reviewed
+--   MLWDA the person who asked for the details can't apply their bank account
+--   MLWDB the person who asked for the details can't approve the bank change they led to
+--   MLWDC the bank account name must be checked with the bank before it is applied
 --   22023 bad input; P0002 not found in this company
 
 -- ---------------------------------------------------------------------------------------------
@@ -243,6 +263,21 @@ create trigger worker_detail_links_feature_kill_resend before update of token_ha
   when (old.token_hash is distinct from new.token_hash)
   execute function private.feature_kill_guard('self_onboarding');
 
+-- Suspended by Metalira support (AP.3) or read-only for an unpaid subscription (9.4): the same
+-- guard that pauses a new worker pauses a new link, a link made again, a submission and an apply
+-- (review L3). It fires only on those writes, so cancelling, expiring and the failed-answer count
+-- go on. The functions check the same first (worker_details_paused), for a plain refusal.
+create trigger worker_detail_links_subscription before insert on public.worker_detail_links
+  for each row execute function private.subscription_write_guard();
+create trigger worker_detail_links_subscription_resend before update of token_hash on public.worker_detail_links
+  for each row
+  when (old.token_hash is distinct from new.token_hash)
+  execute function private.subscription_write_guard();
+create trigger worker_detail_links_subscription_step before update of status on public.worker_detail_links
+  for each row
+  when (new.status in ('submitted', 'applied') and old.status is distinct from new.status)
+  execute function private.subscription_write_guard();
+
 -- No row audit trigger: it would copy personal data. The functions write the audit rows.
 
 alter table public.worker_detail_links enable row level security;
@@ -263,6 +298,116 @@ values ('worker_detail_links', '{people}', null, null, false, null);
 create policy worker_detail_links_area on public.worker_detail_links as restrictive
   for select to authenticated
   using (organisation_id not in (select private.hidden_all_area_org_ids(array['people'])));
+
+-- ---------------------------------------------------------------------------------------------
+-- 1b. Where a bank change came from (review M1)
+-- ---------------------------------------------------------------------------------------------
+
+-- One row for each bank-detail change raised by applying a details link: who asked for the
+-- details (the issuer, who may hold the copied link), who applied them (the reviewer, who is the
+-- change's requester) and the name on the account as the employee typed it. Written only by
+-- apply_worker_details; insert-only. The approval screen shows it, and a trigger on
+-- bank_detail_changes refuses the issuer's approval, so the issuer, the reviewer and the approver
+-- are three different people.
+create table public.bank_change_link_origins (
+  change_id uuid primary key,
+  organisation_id uuid not null references public.organisations (id),
+  worker_id uuid not null,
+  link_id uuid not null,
+  issued_by uuid not null,
+  reviewed_by uuid not null,
+  -- The name on the account as the employee typed it (the bank's own name is on the change).
+  typed_account_name text,
+  created_at timestamptz not null default now(),
+  constraint bank_change_link_origins_change_fkey foreign key (organisation_id, change_id)
+    references public.bank_detail_changes (organisation_id, id),
+  constraint bank_change_link_origins_link_fkey foreign key (organisation_id, link_id)
+    references public.worker_detail_links (organisation_id, id),
+  constraint bank_change_link_origins_worker_fkey foreign key (organisation_id, worker_id)
+    references public.workers (organisation_id, id),
+  constraint bank_change_link_origins_people_differ check (issued_by <> reviewed_by)
+);
+
+create index bank_change_link_origins_org_idx on public.bank_change_link_origins (organisation_id);
+
+comment on table public.bank_change_link_origins is
+  'Provenance of a bank-detail change that came from a details link (slice 11.11, review M1): who asked for the details, who applied them, and the account name the employee typed. Insert-only, written by apply_worker_details. The issuer can''t approve the change (MLWDB).';
+
+create function private.bank_change_link_origins_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  raise exception 'A details link is kept as written: it is never deleted, and it only moves forward.' using errcode = 'MLWD8';
+end;
+$$;
+
+revoke all on function private.bank_change_link_origins_guard() from public, anon, authenticated;
+
+create trigger bank_change_link_origins_no_update before update on public.bank_change_link_origins
+  for each row execute function private.bank_change_link_origins_guard();
+-- 9.2's deletion bypass, written by hand, as for the links.
+create trigger bank_change_link_origins_no_delete before delete on public.bank_change_link_origins
+  for each row
+  when (not private.deleting_company_row(old.organisation_id))
+  execute function private.bank_change_link_origins_guard();
+create trigger bank_change_link_origins_no_truncate before truncate on public.bank_change_link_origins
+  for each statement execute function private.append_only_no_truncate();
+alter table public.bank_change_link_origins enable always trigger bank_change_link_origins_no_update;
+alter table public.bank_change_link_origins enable always trigger bank_change_link_origins_no_delete;
+alter table public.bank_change_link_origins enable always trigger bank_change_link_origins_no_truncate;
+
+alter table public.bank_change_link_origins enable row level security;
+
+revoke all on table public.bank_change_link_origins from anon, authenticated, service_role;
+revoke truncate on table public.bank_change_link_origins from public;
+grant select on table public.bank_change_link_origins to authenticated, service_role;
+
+-- The people who see the approvals list (bank_detail_changes_select), within People.
+create policy bank_change_link_origins_select on public.bank_change_link_origins
+  for select to authenticated
+  using (organisation_id in (select private.role_org_ids(array['owner', 'admin', 'hr', 'finance'])));
+
+insert into private.area_tables (table_name, read_areas, write_areas, own_column, own_write, split)
+values ('bank_change_link_origins', '{people}', null, null, false, null);
+
+create policy bank_change_link_origins_area on public.bank_change_link_origins as restrictive
+  for select to authenticated
+  using (organisation_id not in (select private.hidden_all_area_org_ids(array['people'])));
+
+-- Review M1: the person who asked for the details can't approve the bank change they led to. The
+-- issuer may hold the copied link and open it as the employee (the check is a phone number the
+-- company's managers can read), so without this the issuer, one unwitting reviewer and the issuer
+-- again as "the second person" would defeat rule 10. Fires only on a move from pending to
+-- approved, for every role (enabled always); the original approval trigger is not touched.
+create function private.bank_detail_changes_link_origin_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if old.status = 'pending' and new.status = 'approved' and exists (
+    select 1 from public.bank_change_link_origins o
+    where o.change_id = old.id and o.issued_by = auth.uid()
+  ) then
+    raise exception 'You asked for these details, so someone else must approve the bank change they led to.'
+      using errcode = 'MLWDB';
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function private.bank_detail_changes_link_origin_guard() from public, anon, authenticated;
+
+create trigger bank_detail_changes_link_origin_guard
+  before update on public.bank_detail_changes
+  for each row
+  when (old.status = 'pending' and new.status = 'approved')
+  execute function private.bank_detail_changes_link_origin_guard();
+alter table public.bank_detail_changes enable always trigger bank_detail_changes_link_origin_guard;
 
 -- ---------------------------------------------------------------------------------------------
 -- 2. Helpers
@@ -308,6 +453,24 @@ as $$
 $$;
 
 revoke all on function private.worker_details_norm_phone(text) from public, anon, authenticated;
+
+-- Whether the company is paused: suspended or banned by Metalira support (AP.3), or read-only for
+-- an unpaid subscription (9.4). The same two things 9.4's guard checks for a new worker.
+create function private.worker_details_paused(p_organisation_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select private.company_hold(p_organisation_id) is not null
+    or exists (
+      select 1 from public.company_subscriptions cs
+      where cs.organisation_id = p_organisation_id and cs.status = 'read_only'
+    )
+$$;
+
+revoke all on function private.worker_details_paused(uuid) from public, anon, authenticated;
 
 -- Audit row: ids, sections and delivery only, never a value.
 create function private.worker_details_audit(
@@ -379,6 +542,10 @@ declare
   v_exp timestamptz;
   v_replaced boolean := false;
 begin
+  if private.worker_details_paused(p_organisation_id) then
+    raise exception 'Paused until the subscription is paid, or paused by Metalira support. Clock-in, approvals, payroll already approved and exports keep working.'
+      using errcode = 'MLSU1';
+  end if;
   select coalesce(array_agg(distinct s order by s), '{}'::text[]) into v_sections
   from unnest(coalesce(p_sections, '{}'::text[])) s;
   if cardinality(v_sections) = 0
@@ -574,7 +741,8 @@ begin
   select l.* into v_l
   from public.worker_detail_links l
   where l.token_hash = encode(extensions.digest(p_token, 'sha256'), 'hex');
-  if not found or private.company_banned(v_l.organisation_id) then
+  -- A paused company (suspended, banned or read-only) shows the same as an unknown link.
+  if not found or private.worker_details_paused(v_l.organisation_id) then
     return;
   end if;
   v_state := case
@@ -648,7 +816,7 @@ begin
   from public.worker_detail_links l
   where l.token_hash = encode(extensions.digest(p_token, 'sha256'), 'hex')
   for update;
-  if not found or private.company_banned(v_l.organisation_id) then
+  if not found or private.worker_details_paused(v_l.organisation_id) then
     raise exception 'This link can''t be used.' using errcode = 'MLWD5';
   end if;
   if v_l.status <> 'sent' or v_l.expires_at <= now() then
@@ -775,16 +943,36 @@ grant execute on function public.submit_worker_details(text, text, jsonb) to ser
 -- The reviewer applies what the person sent to the employee's record: the sections asked for, the
 -- things they gave (a blank leaves what is on file). The personal numbers come in encrypted again
 -- for the worker's row (the server decrypts them from this row and encrypts them for the
--- employee); the database sees them only as bytes and checks they match what was sent. The bank
--- details become an ordinary pending bank-detail request raised by the reviewer, so a second
--- person approves it (rule 10). One transaction: a refusal anywhere leaves everything as it was.
+-- employee); the database sees them only as bytes and checks they match what was sent. Trust note
+-- (review L2): the database can't read the ciphertext, so the server is trusted to hand back the
+-- same number encrypted for the employee's row; only the last four digits and the bank's keyed
+-- digest are checked here, and a reviewer who could write other bytes could do the same with the
+-- employee's ordinary edit form.
+--
+-- The bank details become an ordinary pending bank-detail request raised by the reviewer, so a
+-- second person approves it (rule 10), with the three-person rule of review M1 and the bank's
+-- account name check of review M2:
+--   * the person who asked for the details (issued_by) never applies the bank section (MLWDA);
+--     they may apply everything else with p_skip_bank, which keeps no bank details at all;
+--   * the request names the reviewer's own bank lookup (made on the server before this call, bound
+--     to the reviewer, the employee, the bank and the number) and its result `match` or `near`
+--     (near with a reason of 10 characters or more); without one the bank section isn't applied
+--     (MLWDC). The server compared the bank's name with the employee's name; the database takes
+--     the account name from the lookup, as for any bank change (bank_detail_changes_lookup);
+--   * a provenance row records the issuer, the reviewer and the name the employee typed, and the
+--     issuer can't approve the change (MLWDB, the trigger above).
+-- One transaction: a refusal anywhere leaves everything as it was.
 create function private.apply_worker_details(
   p_organisation_id uuid,
   p_link_id uuid,
   p_nin_enc bytea,
   p_rsa_pin_enc bytea,
   p_bank_account_enc bytea,
-  p_bank_account_digest text
+  p_bank_account_digest text,
+  p_bank_lookup_id uuid default null,
+  p_name_check text default null,
+  p_name_check_reason text default null,
+  p_skip_bank boolean default false
 )
 returns table (applied_worker_id uuid, bank_pending boolean)
 language plpgsql
@@ -796,6 +984,9 @@ declare
   v_uid uuid := private.worker_details_assert_staff(p_organisation_id);
   v_l public.worker_detail_links%rowtype;
   v_w public.workers%rowtype;
+  v_bank boolean;
+  v_reason text := nullif(btrim(coalesce(p_name_check_reason, '')), '');
+  v_change uuid;
 begin
   select l.* into v_l
   from public.worker_detail_links l
@@ -821,13 +1012,31 @@ begin
     raise exception 'This is your own record, so someone else reviews your details.'
       using errcode = 'MLWD7';
   end if;
+  if private.worker_details_paused(p_organisation_id) then
+    raise exception 'Paused until the subscription is paid, or paused by Metalira support. Clock-in, approvals, payroll already approved and exports keep working.'
+      using errcode = 'MLSU1';
+  end if;
+
+  -- The bank section is applied unless the reviewer leaves it out.
+  v_bank := v_l.bank_account_enc is not null and not coalesce(p_skip_bank, false);
+  if v_bank and v_uid = v_l.issued_by then
+    raise exception 'You asked for these details, so someone else applies the bank account. Ask another owner, super admin or HR, or apply the rest without the bank account.'
+      using errcode = 'MLWDA';
+  end if;
   if (v_l.nin_enc is null) <> (p_nin_enc is null)
     or (v_l.rsa_pin_enc is null) <> (p_rsa_pin_enc is null)
-    or (v_l.bank_account_enc is null) <> (p_bank_account_enc is null)
-    or (v_l.bank_account_enc is not null
-      and p_bank_account_digest is distinct from v_l.bank_account_digest) then
+    or v_bank <> (p_bank_account_enc is not null)
+    or (v_bank and p_bank_account_digest is distinct from v_l.bank_account_digest) then
     raise exception 'The personal numbers sent don''t match what was reviewed. Reload and try again.'
       using errcode = 'MLWD9';
+  end if;
+  if v_bank and (
+    p_bank_lookup_id is null
+    or p_name_check is null or p_name_check not in ('match', 'near')
+    or (p_name_check = 'near' and (v_reason is null or char_length(v_reason) < 10))
+  ) then
+    raise exception 'Check the account name with the bank before applying. The bank''s name must match the employee''s, or be close with a reason.'
+      using errcode = 'MLWDC';
   end if;
 
   -- The employee's own columns, only what was given. A row audit trigger on workers records which
@@ -846,15 +1055,26 @@ begin
   where w.organisation_id = p_organisation_id and w.id = v_w.id;
 
   -- Rule 10: a pending request raised by the reviewer (the bank-detail trigger sets it from the
-  -- session), not checked with the bank, so a second person decides it and gives a note.
-  if v_l.bank_account_enc is not null then
+  -- session), checked with the bank, so a second person, never the one who asked for the details,
+  -- decides it.
+  if v_bank then
     insert into public.bank_detail_changes (
       organisation_id, worker_id, bank_name, account_name, bank_account_enc,
-      bank_account_last4, reason, bank_code
+      bank_account_last4, reason, bank_code, bank_lookup_id, bank_account_digest, name_check,
+      name_check_reason
     )
     values (
       p_organisation_id, v_w.id, v_l.bank_name, v_l.account_name, p_bank_account_enc,
-      v_l.bank_account_last4, 'Bank details the employee gave through a details link', v_l.bank_code
+      v_l.bank_account_last4, 'Bank details the employee gave through a details link', v_l.bank_code,
+      p_bank_lookup_id, v_l.bank_account_digest, p_name_check::public.bank_name_check,
+      case when p_name_check = 'near' then v_reason end
+    )
+    returning id into v_change;
+    insert into public.bank_change_link_origins (
+      change_id, organisation_id, worker_id, link_id, issued_by, reviewed_by, typed_account_name
+    )
+    values (
+      v_change, p_organisation_id, v_w.id, v_l.id, v_l.issued_by, v_uid, v_l.account_name
     );
   end if;
 
@@ -864,15 +1084,16 @@ begin
     p_organisation_id, v_uid, 'onboarding.details_applied', v_l.id,
     jsonb_build_object(
       'worker_id', v_w.id, 'sections', to_jsonb(v_l.sections),
-      'bank_pending', v_l.bank_account_enc is not null
+      'bank_pending', v_bank,
+      'bank_left_out', v_l.bank_account_enc is not null and not v_bank
     )
   );
-  return query select v_w.id, v_l.bank_account_enc is not null;
+  return query select v_w.id, v_bank;
 end;
 $$;
 
-revoke all on function private.apply_worker_details(uuid, uuid, bytea, bytea, bytea, text) from public, anon;
-grant execute on function private.apply_worker_details(uuid, uuid, bytea, bytea, bytea, text) to authenticated;
+revoke all on function private.apply_worker_details(uuid, uuid, bytea, bytea, bytea, text, uuid, text, text, boolean) from public, anon;
+grant execute on function private.apply_worker_details(uuid, uuid, bytea, bytea, bytea, text, uuid, text, text, boolean) to authenticated;
 
 create function public.apply_worker_details(
   p_organisation_id uuid,
@@ -880,7 +1101,11 @@ create function public.apply_worker_details(
   p_nin_enc bytea,
   p_rsa_pin_enc bytea,
   p_bank_account_enc bytea,
-  p_bank_account_digest text
+  p_bank_account_digest text,
+  p_bank_lookup_id uuid default null,
+  p_name_check text default null,
+  p_name_check_reason text default null,
+  p_skip_bank boolean default false
 )
 returns table (applied_worker_id uuid, bank_pending boolean)
 language sql
@@ -889,12 +1114,13 @@ security invoker
 set search_path = ''
 as $$
   select * from private.apply_worker_details(
-    p_organisation_id, p_link_id, p_nin_enc, p_rsa_pin_enc, p_bank_account_enc, p_bank_account_digest
+    p_organisation_id, p_link_id, p_nin_enc, p_rsa_pin_enc, p_bank_account_enc, p_bank_account_digest,
+    p_bank_lookup_id, p_name_check, p_name_check_reason, p_skip_bank
   )
 $$;
 
-revoke all on function public.apply_worker_details(uuid, uuid, bytea, bytea, bytea, text) from public, anon;
-grant execute on function public.apply_worker_details(uuid, uuid, bytea, bytea, bytea, text) to authenticated;
+revoke all on function public.apply_worker_details(uuid, uuid, bytea, bytea, bytea, text, uuid, text, text, boolean) from public, anon;
+grant execute on function public.apply_worker_details(uuid, uuid, bytea, bytea, bytea, text, uuid, text, text, boolean) to authenticated;
 
 -- ---------------------------------------------------------------------------------------------
 -- 7. The daily sweep

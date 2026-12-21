@@ -350,10 +350,12 @@ import {
   resendOnboardingSpec,
 } from "@/server/people/self-onboarding";
 import {
+  DETAIL_LINK_STAFF,
   applyDetailsSpec,
   cancelDetailLinkSpec,
   createDetailLinkSpec,
 } from "@/server/people/detail-links";
+import { detailLinkIdSchema } from "@/server/people/detail-links-schemas";
 import { lookupWorkerBankSchema } from "@/server/people/bank-lookups";
 import { CHANGE_REQUEST_HANDLERS, resolveChangeRequestSpec } from "@/server/people/change-requests";
 import { createDepartmentSpec, updateDepartmentSpec } from "@/server/people/departments";
@@ -2344,6 +2346,19 @@ export const CAPABILITIES: readonly Capability[] = [
     ...fromSpec(applyDetailsSpec),
     changes: "many",
     action: at("people/detail-links-actions", "applyDetailsAction"),
+    agent: false,
+    agentNote: DETAIL_LINKS,
+  },
+  {
+    name: "people.check_details_bank",
+    description:
+      "Checks the account name of the bank account in a details link with the bank network, before it is applied.",
+    kind: "read",
+    audience: "manager",
+    roles: [...DETAIL_LINK_STAFF],
+    input: detailLinkIdSchema,
+    changes: "none",
+    action: at("people/detail-links-actions", "checkDetailsBankAction"),
     agent: false,
     agentNote: DETAIL_LINKS,
   },

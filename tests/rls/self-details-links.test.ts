@@ -15,6 +15,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { makeLookup } from "./helpers/bank-lookup";
 import {
   adminClient,
   anonClient,
@@ -133,18 +134,62 @@ async function linkRow(id: string) {
   return data!;
 }
 
-/** The numbers the server would hand back encrypted for the worker's row, as bytes. */
-async function apply(by: TestUser, linkId: string, orgId = owner.orgId, digestOverride?: string) {
+interface ApplyOptions {
+  /** Applies without the bank account. */
+  skipBank?: boolean;
+  /** The lookup to name: "auto" makes the reviewer's own (the default), "none" names none. */
+  lookup?: "auto" | "none" | string;
+  nameCheck?: string;
+  reason?: string;
+  /** What the bank says the account's name is (the lookup's). */
+  bankName?: string;
+}
+
+/**
+ * The numbers the server would hand back encrypted for the worker's row, as bytes. A link with a
+ * bank account carries the reviewer's own account name lookup, as the server makes it before it
+ * applies (review M2): a test lookup for this reviewer, the employee, the bank and the number.
+ */
+async function apply(
+  by: TestUser,
+  linkId: string,
+  orgId = owner.orgId,
+  digestOverride?: string,
+  opts: ApplyOptions = {},
+) {
   const row = await linkRow(linkId);
+  const withBank = row.bank_account_enc !== null && !opts.skipBank;
+  let lookupId: string | undefined;
+  if (withBank && (opts.lookup ?? "auto") !== "none") {
+    lookupId =
+      opts.lookup && opts.lookup !== "auto"
+        ? opts.lookup
+        : (
+            await makeLookup(admin, {
+              orgId: row.organisation_id,
+              userId: by.id,
+              purpose: "worker_bank",
+              workerId: row.worker_id,
+              last4: row.bank_account_last4 as string,
+              bankCode: row.bank_code as string,
+              digest: row.bank_account_digest as string,
+              accountName: opts.bankName ?? "ADA DETAILS",
+            })
+          ).id;
+  }
   return by.client.rpc("apply_worker_details", {
     p_organisation_id: orgId,
     p_link_id: linkId,
     p_nin_enc: row.nin_enc ? fakeEnc() : undefined,
     p_rsa_pin_enc: row.rsa_pin_enc ? fakeEnc() : undefined,
-    p_bank_account_enc: row.bank_account_enc ? fakeEnc() : undefined,
-    p_bank_account_digest: row.bank_account_enc
+    p_bank_account_enc: withBank ? fakeEnc() : undefined,
+    p_bank_account_digest: withBank
       ? (digestOverride ?? (row.bank_account_digest as string))
       : undefined,
+    p_bank_lookup_id: lookupId,
+    p_name_check: lookupId ? (opts.nameCheck ?? "match") : undefined,
+    p_name_check_reason: opts.reason,
+    p_skip_bank: opts.skipBank ?? false,
   });
 }
 
@@ -496,6 +541,19 @@ describe("the public page", () => {
       "worker_detail_links_feature_kill_resend",
       "worker_detail_links_feature_kill_submit",
     ]);
+    // Metalira support's suspension and the read-only pause (9.4's guard) stop a new link, a link
+    // made again, a submission and an apply (review L3).
+    const paused = await db.query(
+      `select tgname from pg_trigger
+       where tgrelid = 'public.worker_detail_links'::regclass and not tgisinternal
+         and tgname like 'worker_detail_links_subscription%'
+       order by tgname`,
+    );
+    expect(paused.rows.map((r) => r.tgname)).toEqual([
+      "worker_detail_links_subscription",
+      "worker_detail_links_subscription_resend",
+      "worker_detail_links_subscription_step",
+    ]);
   });
 });
 
@@ -596,8 +654,9 @@ describe("review and apply", () => {
   });
 
   it("raises the bank account as a pending request by the reviewer, for a second person (rule 10)", async () => {
+    // The owner asked; HR applies (the person who asked never applies the bank account).
     const { id, workerId } = await submitted(["bank"]);
-    const applied = await apply(owner, id);
+    const applied = await apply(hr, id);
     expect(applied.error).toBeNull();
     expect(applied.data![0]!.bank_pending).toBe(true);
     const { data: worker } = await admin
@@ -608,19 +667,22 @@ describe("review and apply", () => {
     expect(worker?.bank_account_enc).toBeNull();
     const { data: change } = await admin
       .from("bank_detail_changes")
-      .select("id, status, requested_by, name_check, bank_name, bank_account_last4")
+      .select("id, status, requested_by, name_check, bank_name, bank_account_last4, account_name")
       .eq("worker_id", workerId)
       .single();
+    // Checked with the bank (review M2): the bank's name, not the one typed.
     expect(change).toMatchObject({
       status: "pending",
-      requested_by: owner.id,
-      name_check: "not_checked",
+      requested_by: hr.id,
+      name_check: "match",
       bank_account_last4: "6789",
+      account_name: "ADA DETAILS",
     });
+    const note = { decision_note: "Checked the bank letter in person" };
     // The reviewer can't approve it.
-    const self = await owner.client
+    const self = await hr.client
       .from("bank_detail_changes")
-      .update({ status: "approved", decision_note: "Checked the bank letter in person" })
+      .update({ status: "approved", ...note })
       .eq("id", change!.id)
       .select("id");
     expect(self.error !== null || (self.data ?? []).length === 0).toBe(true);
@@ -628,10 +690,10 @@ describe("review and apply", () => {
       (await admin.from("bank_detail_changes").select("status").eq("id", change!.id).single()).data
         ?.status,
     ).toBe("pending");
-    // A different person can.
-    const second = await hr.client
+    // A third person can: not the reviewer, not the one who asked for the details.
+    const second = await finance.client
       .from("bank_detail_changes")
-      .update({ status: "approved", decision_note: "Checked the bank letter in person" })
+      .update({ status: "approved", ...note })
       .eq("id", change!.id)
       .select("status")
       .single();
@@ -641,13 +703,13 @@ describe("review and apply", () => {
 
   it("is refused while another bank change for the person waits, and changes nothing", async () => {
     const first = await submitted(["bank"]);
-    expect((await apply(owner, first.id)).error).toBeNull();
+    expect((await apply(hr, first.id)).error).toBeNull();
     // A second link for the same person, with details and a bank again.
     const number = (await admin.from("workers").select("phone").eq("id", first.workerId).single())
       .data!.phone!;
     const again = await askOk(owner, first.workerId, ["bank", "pension"]);
     expect((await submit(again.token, number)).data).toBe("ok");
-    const blocked = await apply(owner, again.id);
+    const blocked = await apply(hr, again.id);
     expect(blocked.error?.code).toBe("23505");
     const row = await linkRow(again.id);
     expect(row.status).toBe("submitted");
@@ -662,10 +724,10 @@ describe("review and apply", () => {
   it("refuses numbers that don't match what was sent", async () => {
     const { id } = await submitted(["tax", "bank"]);
     // A bank digest that isn't the one sent.
-    expect((await apply(owner, id, owner.orgId, digest())).error?.code).toBe("MLWD9");
+    expect((await apply(hr, id, owner.orgId, digest())).error?.code).toBe("MLWD9");
     // A NIN given when none was sent, and none given when one was sent.
     const row = await linkRow(id);
-    const noNin = await owner.client.rpc("apply_worker_details", {
+    const noNin = await hr.client.rpc("apply_worker_details", {
       p_organisation_id: owner.orgId,
       p_link_id: id,
       p_nin_enc: undefined,
@@ -741,6 +803,386 @@ describe("review and apply", () => {
   });
 });
 
+describe("a bank account from a link (security review of PR #257)", () => {
+  /** A link asked for by `by`, filled in by the employee, with a bank account in it. */
+  async function waiting(
+    by: TestUser,
+    sections: string[] = ["bank", "pension"],
+    sent: Record<string, unknown> = details(),
+  ) {
+    const number = phone();
+    const w = await addWorker({ phone: number });
+    const { id, token } = await askOk(by, w.id, sections);
+    expect((await submit(token, number, sent)).data).toBe("ok");
+    return { id, workerId: w.id };
+  }
+
+  async function changeOf(workerId: string) {
+    const { data, error } = await admin
+      .from("bank_detail_changes")
+      .select(
+        "id, status, requested_by, name_check, name_check_reason, account_name, bank_lookup_id",
+      )
+      .eq("worker_id", workerId);
+    expect(error).toBeNull();
+    return data!;
+  }
+
+  it("M1: the person who asked for the details can't apply the bank account", async () => {
+    const { id, workerId } = await waiting(owner);
+    const refused = await apply(owner, id);
+    expect(refused.error?.code).toBe("MLWDA");
+    // Nothing happened: the link still waits, nothing was raised, nothing was put on the record.
+    expect((await linkRow(id)).status).toBe("submitted");
+    expect(await changeOf(workerId)).toEqual([]);
+    const { data: w } = await admin.from("workers").select("pfa_name").eq("id", workerId).single();
+    expect(w?.pfa_name).toBeNull();
+    // Whoever holds the copied link, the last person who asked is the issuer: HR asks again later
+    // and the owner may then apply (a different issuer is a different pairing).
+    const byHr = await waiting(hr);
+    expect((await apply(hr, byHr.id)).error?.code).toBe("MLWDA");
+    expect((await apply(owner, byHr.id)).error).toBeNull();
+    expect((await changeOf(byHr.workerId))[0]).toMatchObject({
+      status: "pending",
+      requested_by: owner.id,
+    });
+  });
+
+  it("M1: the issuer can apply everything else, leaving the bank account out", async () => {
+    const { id, workerId } = await waiting(owner);
+    const applied = await apply(owner, id, owner.orgId, undefined, { skipBank: true });
+    expect(applied.error).toBeNull();
+    expect(applied.data![0]).toMatchObject({ applied_worker_id: workerId, bank_pending: false });
+    const { data: w } = await admin
+      .from("workers")
+      .select("pfa_name, bank_account_enc")
+      .eq("id", workerId)
+      .single();
+    expect(w).toMatchObject({ pfa_name: "Stanbic IBTC Pension", bank_account_enc: null });
+    expect(await changeOf(workerId)).toEqual([]);
+    // The bank details are gone with the rest of what was sent.
+    expect(await linkRow(id)).toMatchObject({
+      status: "applied",
+      bank_account_enc: null,
+      bank_account_digest: null,
+    });
+    const { data: audit } = await admin
+      .from("audit_log")
+      .select("after")
+      .eq("entity_id", id)
+      .eq("action", "onboarding.details_applied")
+      .single();
+    expect(audit?.after).toMatchObject({ bank_pending: false, bank_left_out: true });
+  });
+
+  it("M1: the person who asked for the details can't approve the bank change it led to", async () => {
+    const { id, workerId } = await waiting(owner);
+    expect((await apply(hr, id)).error).toBeNull();
+    const change = (await changeOf(workerId))[0]!;
+    const approve = (by: TestUser) =>
+      by.client
+        .from("bank_detail_changes")
+        .update({ status: "approved", decision_note: "Checked the bank letter in person" })
+        .eq("id", change.id)
+        .select("status");
+    // The issuer: refused with its own words, for every role they hold.
+    expect((await approve(owner)).error?.code).toBe("MLWDB");
+    // The reviewer raised it: the ordinary rule.
+    expect((await approve(hr)).error?.code).toBe("MLBK1");
+    expect((await changeOf(workerId))[0]!.status).toBe("pending");
+    // A third person, and only then, approves it.
+    const third = await approve(finance);
+    expect(third.error).toBeNull();
+    expect(third.data![0]!.status).toBe("approved");
+  });
+
+  it("M1: the issuer may still reject it, and the rule touches no other bank change", async () => {
+    const { id, workerId } = await waiting(owner);
+    expect((await apply(hr, id)).error).toBeNull();
+    const change = (await changeOf(workerId))[0]!;
+    const rejected = await owner.client
+      .from("bank_detail_changes")
+      .update({ status: "rejected", decision_note: "Not the account I expected" })
+      .eq("id", change.id)
+      .select("status")
+      .single();
+    expect(rejected.error).toBeNull();
+    // An ordinary request the owner didn't raise is approved by the owner as always: HR raises, the
+    // owner (who issued a link for another person) approves.
+    const w = await addWorker({ phone: phone() });
+    const lookup = await makeLookup(admin, {
+      orgId: owner.orgId,
+      userId: hr.id,
+      purpose: "worker_bank",
+      workerId: w.id,
+      last4: "4321",
+      accountName: "ADA DETAILS",
+    });
+    const raised = await hr.client
+      .from("bank_detail_changes")
+      .insert({
+        organisation_id: owner.orgId,
+        worker_id: w.id,
+        bank_name: "GTBank (Guaranty Trust Bank)",
+        account_name: "x",
+        bank_account_enc: fakeEnc(),
+        bank_account_last4: "4321",
+        bank_code: lookup.bankCode,
+        bank_lookup_id: lookup.id,
+        bank_account_digest: lookup.digest,
+        name_check: "match",
+      })
+      .select("id")
+      .single();
+    expect(raised.error).toBeNull();
+    const approved = await owner.client
+      .from("bank_detail_changes")
+      .update({ status: "approved", decision_note: "Checked the bank letter in person" })
+      .eq("id", raised.data!.id)
+      .select("status")
+      .single();
+    expect(approved.error).toBeNull();
+  });
+
+  it("M1: records who asked, who applied and what the employee typed, for the approvers", async () => {
+    const { id, workerId } = await waiting(owner);
+    expect((await apply(hr, id)).error).toBeNull();
+    const change = (await changeOf(workerId))[0]!;
+    const { data: origin } = await admin
+      .from("bank_change_link_origins")
+      .select("*")
+      .eq("change_id", change.id)
+      .single();
+    expect(origin).toMatchObject({
+      organisation_id: owner.orgId,
+      worker_id: workerId,
+      link_id: id,
+      issued_by: owner.id,
+      reviewed_by: hr.id,
+      typed_account_name: "Ada Details",
+    });
+    // The people who see the approvals list read it; another company and nobody else does.
+    for (const by of [owner, hr, finance, adminUser]) {
+      const { data } = await by.client
+        .from("bank_change_link_origins")
+        .select("change_id")
+        .eq("change_id", change.id);
+      expect(data, by.email).toHaveLength(1);
+    }
+    const { data: foreign } = await other.client
+      .from("bank_change_link_origins")
+      .select("change_id")
+      .eq("change_id", change.id);
+    expect(foreign ?? []).toHaveLength(0);
+    // No signed-in writes, and insert-only even for the database owner.
+    const forged = await owner.client.from("bank_change_link_origins").insert({
+      change_id: randomUUID(),
+      organisation_id: owner.orgId,
+      worker_id: workerId,
+      link_id: id,
+      issued_by: finance.id,
+      reviewed_by: hr.id,
+    });
+    expect(forged.error?.code).toBe("42501");
+    await expect(
+      db.query("update public.bank_change_link_origins set issued_by = $2 where change_id = $1", [
+        change.id,
+        finance.id,
+      ]),
+    ).rejects.toMatchObject({ code: "MLWD8" });
+    await expect(
+      db.query("delete from public.bank_change_link_origins where change_id = $1", [change.id]),
+    ).rejects.toMatchObject({ code: "MLWD8" });
+    await expect(db.query("truncate public.bank_change_link_origins")).rejects.toThrow();
+  });
+
+  it("M2: the bank account can't be applied without a check with the bank", async () => {
+    const { id, workerId } = await waiting(owner);
+    // No lookup at all.
+    expect((await apply(hr, id, owner.orgId, undefined, { lookup: "none" })).error?.code).toBe(
+      "MLWDC",
+    );
+    // A result that isn't a match or a close match.
+    for (const nameCheck of ["no_match", "not_checked", "yes"]) {
+      expect(
+        (await apply(hr, id, owner.orgId, undefined, { nameCheck })).error?.code,
+        nameCheck,
+      ).toBe("MLWDC");
+    }
+    // A close match needs a reason of 10 characters or more.
+    for (const reason of [undefined, "   ", "too short"]) {
+      expect(
+        (await apply(hr, id, owner.orgId, undefined, { nameCheck: "near", reason })).error?.code,
+        String(reason),
+      ).toBe("MLWDC");
+    }
+    expect((await linkRow(id)).status).toBe("submitted");
+    expect(await changeOf(workerId)).toEqual([]);
+  });
+
+  it("M2: the lookup must be the reviewer's own, for this employee, bank and number", async () => {
+    const { id, workerId } = await waiting(owner);
+    const row = await linkRow(id);
+    const lookup = (
+      who: { id: string },
+      over: { workerId?: string; last4?: string; digest?: string } = {},
+    ) =>
+      makeLookup(admin, {
+        orgId: owner.orgId,
+        userId: who.id,
+        purpose: "worker_bank",
+        workerId: over.workerId ?? workerId,
+        last4: over.last4 ?? (row.bank_account_last4 as string),
+        bankCode: row.bank_code as string,
+        digest: over.digest ?? (row.bank_account_digest as string),
+        accountName: "ADA DETAILS",
+      });
+    // Someone else's lookup (the owner's), another employee's, another number's.
+    const theirs = await lookup(owner);
+    expect((await apply(hr, id, owner.orgId, undefined, { lookup: theirs.id })).error?.code).toBe(
+      "MLBL3",
+    );
+    const another = await lookup(hr, { workerId: (await addWorker()).id });
+    expect((await apply(hr, id, owner.orgId, undefined, { lookup: another.id })).error?.code).toBe(
+      "MLBL3",
+    );
+    const wrong = await lookup(hr, { last4: "1111" });
+    expect((await apply(hr, id, owner.orgId, undefined, { lookup: wrong.id })).error?.code).toBe(
+      "MLBL6",
+    );
+    expect(await changeOf(workerId)).toEqual([]);
+    // Its own works, and is meant for this employee alone.
+    const mine = await lookup(hr);
+    expect((await apply(hr, id, owner.orgId, undefined, { lookup: mine.id })).error).toBeNull();
+    const again = await waiting(owner, ["bank"]);
+    expect(
+      (await apply(hr, again.id, owner.orgId, undefined, { lookup: mine.id })).error?.code,
+    ).toBe("MLBL3");
+  });
+
+  it("M2: the request carries the lookup and its result: the bank's name, and the reason for a close match", async () => {
+    const matched = await waiting(owner, ["bank"]);
+    expect(
+      (await apply(hr, matched.id, owner.orgId, undefined, { bankName: "OKAFOR ADA" })).error,
+    ).toBeNull();
+    expect((await changeOf(matched.workerId))[0]).toMatchObject({
+      name_check: "match",
+      name_check_reason: null,
+      account_name: "OKAFOR ADA",
+    });
+    const close = await waiting(owner, ["bank"]);
+    const applied = await apply(hr, close.id, owner.orgId, undefined, {
+      nameCheck: "near",
+      reason: "  The employee uses her married name  ",
+    });
+    expect(applied.error).toBeNull();
+    const change = (await changeOf(close.workerId))[0]!;
+    expect(change).toMatchObject({
+      name_check: "near",
+      name_check_reason: "The employee uses her married name",
+    });
+    expect(change.bank_lookup_id).not.toBeNull();
+  });
+
+  it("L3: a paused company can't ask for, receive or apply details; cancelling still works", async () => {
+    const paused = await createTenantUser("sd-paused", "Paused Details Org");
+    const w = await addWorker({ phone: phone() }, paused.orgId);
+    const sent = await paused.client.rpc("create_worker_details_link", {
+      p_organisation_id: paused.orgId,
+      p_worker_id: w.id,
+      p_sections: ["pension"],
+      p_delivery: "copy",
+    });
+    expect(sent.error).toBeNull();
+    const first = sent.data![0]!;
+    // A second employee, added before the pause (a paused company adds no workers).
+    const w2 = await addWorker({ phone: phone() }, paused.orgId);
+    const hold = await db.query<{ id: string }>(
+      `insert into private.platform_company_holds (subject_organisation_id, kind, reason, placed_by)
+       values ($1, 'suspend', 'Details link test', $2) returning id`,
+      [paused.orgId, paused.id],
+    );
+    try {
+      // Nothing new: not a link, not a link made again.
+      for (const worker of [w2.id, w.id]) {
+        const again = await paused.client.rpc("create_worker_details_link", {
+          p_organisation_id: paused.orgId,
+          p_worker_id: worker,
+          p_sections: ["pension"],
+          p_delivery: "copy",
+        });
+        expect(again.error?.code, worker).toBe("MLSU1");
+      }
+      // The employee's page shows the same as a link that can't be used.
+      const looked = await admin.rpc("worker_details_lookup", { p_token: first.token });
+      expect(looked.data ?? []).toEqual([]);
+      const submitted = await submit(first.token, await linkPhone(w.id), {
+        pfa_name: "Stanbic IBTC Pension",
+      });
+      expect(submitted.error?.code).toBe("MLWD5");
+      // Cancelling is never paused.
+      const cancelled = await paused.client.rpc("cancel_worker_details_link", {
+        p_organisation_id: paused.orgId,
+        p_link_id: first.link_id,
+      });
+      expect(cancelled.error).toBeNull();
+    } finally {
+      await db.query(
+        `update private.platform_company_holds set lifted_at = now(), lifted_by = $2,
+           lift_reason = 'Test clean-up' where id = $1`,
+        [hold.rows[0]!.id, paused.id],
+      );
+    }
+    // Lifted: the same request goes through.
+    const back = await paused.client.rpc("create_worker_details_link", {
+      p_organisation_id: paused.orgId,
+      p_worker_id: w.id,
+      p_sections: ["pension"],
+      p_delivery: "copy",
+    });
+    expect(back.error).toBeNull();
+  });
+
+  it("L3: applying a submission is paused too, and goes through once the pause is lifted", async () => {
+    const paused = await createTenantUser("sd-paused-apply", "Paused Apply Org");
+    const number = phone();
+    const w = await addWorker({ phone: number }, paused.orgId);
+    const made = await paused.client.rpc("create_worker_details_link", {
+      p_organisation_id: paused.orgId,
+      p_worker_id: w.id,
+      p_sections: ["pension"],
+      p_delivery: "copy",
+    });
+    expect(made.error).toBeNull();
+    expect((await submit(made.data![0]!.token, number, { pfa_name: "Stanbic" })).data).toBe("ok");
+    const hold = await db.query<{ id: string }>(
+      `insert into private.platform_company_holds (subject_organisation_id, kind, reason, placed_by)
+       values ($1, 'suspend', 'Details link test', $2) returning id`,
+      [paused.orgId, paused.id],
+    );
+    const applyIt = () =>
+      paused.client.rpc("apply_worker_details", {
+        p_organisation_id: paused.orgId,
+        p_link_id: made.data![0]!.link_id,
+      });
+    try {
+      expect((await applyIt()).error?.code).toBe("MLSU1");
+    } finally {
+      await db.query(
+        `update private.platform_company_holds set lifted_at = now(), lifted_by = $2,
+           lift_reason = 'Test clean-up' where id = $1`,
+        [hold.rows[0]!.id, paused.id],
+      );
+    }
+    expect((await applyIt()).error).toBeNull();
+  });
+});
+
+async function linkPhone(workerId: string): Promise<string> {
+  const { data } = await admin.from("workers").select("phone").eq("id", workerId).single();
+  return data!.phone!;
+}
+
 describe("what is kept", () => {
   it("holds what was sent only while it waits: a link has no data in any other state", async () => {
     const { rows } = await db.query<{ n: number }>(
@@ -780,7 +1222,7 @@ describe("what is kept", () => {
     const w = await addWorker({ phone: number });
     const { id, token } = await askOk(owner, w.id, ["bank"]);
     expect((await submit(token, number)).data).toBe("ok");
-    expect((await apply(owner, id)).error).toBeNull();
+    expect((await apply(hr, id)).error).toBeNull();
     const { data } = await admin
       .from("audit_log")
       .select("action, actor_id, after")
@@ -797,6 +1239,9 @@ describe("what is kept", () => {
     expect(data![0]!.actor_id).toBe(owner.id);
     const text = JSON.stringify(data);
     for (const secret of [token, number, "6789", "GTBank"]) expect(text).not.toContain(secret);
+    // The audit row of the apply names the reviewer and whether a bank change was raised.
+    expect(data![2]!.actor_id).toBe(hr.id);
+    expect(data![2]!.after).toMatchObject({ bank_pending: true, bank_left_out: false });
   });
 
   it("keeps onboarding.* audit names for the functions", async () => {

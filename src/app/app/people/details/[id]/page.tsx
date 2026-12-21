@@ -103,7 +103,9 @@ async function Review({ params }: { params: PageProps<"/app/people/details/[id]"
         title={review.workerName}
         description={`${review.staffId} · ${DETAIL_LINK_STATUS_LABELS[review.status]} · ${review.sections
           .map((s) => DETAIL_SECTION_LABELS[s].toLowerCase())
-          .join(", ")}`}
+          .join(
+            ", ",
+          )} · asked for by ${review.issuedBy === ctx.userId ? "you" : review.issuedByName}`}
       />
       {waiting ? (
         <section aria-labelledby="sent-details" className="flex flex-col gap-2">
@@ -125,6 +127,9 @@ async function Review({ params }: { params: PageProps<"/app/people/details/[id]"
           linkId={review.id}
           hasBank={review.bankAccountLast4 !== null}
           closed={!waiting}
+          askedByYou={review.issuedBy === ctx.userId}
+          workerName={review.workerName}
+          typedName={review.accountName}
         />
       ) : null}
       {waiting && review.workerActive ? (

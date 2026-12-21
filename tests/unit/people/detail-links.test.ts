@@ -10,7 +10,10 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  CHECK_LABELS,
   DETAIL_SECTIONS,
+  DETAIL_SECTION_HINTS,
+  bankChangeOriginSentences,
   detailLinkListStatus,
   detailsLinkPath,
   isDetailsToken,
@@ -22,7 +25,11 @@ import {
 } from "@/lib/worker-details";
 import { decryptPii } from "@/server/crypto/pii";
 import { buildDetailsSubmission } from "@/server/people/detail-links-public";
-import { detailLinkCreateSchema, workerDetailsSchema } from "@/server/people/detail-links-schemas";
+import {
+  detailLinkApplySchema,
+  detailLinkCreateSchema,
+  workerDetailsSchema,
+} from "@/server/people/detail-links-schemas";
 
 const TODAY = "2026-12-21";
 const NOTHING: DetailsOnFile = {
@@ -338,5 +345,82 @@ describe("the submission sent to the database", () => {
     expect(
       buildDetailsSubmission(randomUUID(), randomUUID(), ["bank"], details()).nhf_opt_in,
     ).toBeNull();
+  });
+});
+
+describe("the bank account from a link (security review of PR #257)", () => {
+  it("L1: the staff ID hint gives no example of what a staff ID looks like", () => {
+    expect(CHECK_LABELS.staff_id.hint).not.toMatch(/EMP|[A-Z]{2,}-?\d/);
+    expect(CHECK_LABELS.staff_id.hint).toBe("The staff ID your employer gave you.");
+  });
+
+  it("says the bank account is applied by someone other than the person who asked for it", () => {
+    expect(DETAIL_SECTION_HINTS.bank).toContain("Someone other than you applies it");
+    expect(DETAIL_SECTION_HINTS.bank).toContain("a third person approves it");
+  });
+
+  it("M1: shows the approver who asked, who applied and the names side by side", () => {
+    const [who, names] = bankChangeOriginSentences(
+      { issuedByName: "Tolu Bello", reviewedByName: "Hauwa Musa", typedAccountName: "Ada Okafor" },
+      "Ada Okafor-Eze",
+      "OKAFOR ADA",
+    );
+    expect(who).toBe(
+      "Asked for by Tolu Bello; applied by Hauwa Musa. Neither of them can approve it.",
+    );
+    expect(names).toBe(
+      "The employee typed the account name Ada Okafor. The bank says OKAFOR ADA. The employee is Ada Okafor-Eze.",
+    );
+  });
+
+  it("M1: still shows the bank's name when nothing was typed", () => {
+    const [, names] = bankChangeOriginSentences(
+      { issuedByName: "A", reviewedByName: "B", typedAccountName: null },
+      "Ada Okafor",
+      "OKAFOR ADA",
+    );
+    expect(names).toBe("The bank says the account name is OKAFOR ADA. The employee is Ada Okafor.");
+  });
+});
+
+describe("applying (the reviewer's input)", () => {
+  const linkId = randomUUID();
+
+  it("takes just a link by default: nothing is chosen, nothing is skipped", () => {
+    const parsed = detailLinkApplySchema.parse({ linkId });
+    expect(parsed).toEqual({ linkId, bankLookupId: null, nameCheckReason: null, skipBank: false });
+  });
+
+  it("takes the reviewer's bank check, a reason for a close match and the skip choice", () => {
+    const lookup = randomUUID();
+    const parsed = detailLinkApplySchema.parse({
+      linkId,
+      bankLookupId: lookup,
+      nameCheckReason: "  She uses her married name  ",
+      skipBank: "true",
+    });
+    expect(parsed).toEqual({
+      linkId,
+      bankLookupId: lookup,
+      nameCheckReason: "She uses her married name",
+      skipBank: true,
+    });
+    // A form sends empty strings for fields that weren't filled in.
+    expect(
+      detailLinkApplySchema.parse({ linkId, bankLookupId: "", nameCheckReason: "" }),
+    ).toMatchObject({
+      bankLookupId: null,
+      nameCheckReason: null,
+    });
+  });
+
+  it("refuses a lookup that isn't an id, and an account number written in the reason", () => {
+    expect(detailLinkApplySchema.safeParse({ linkId, bankLookupId: "not-an-id" }).success).toBe(
+      false,
+    );
+    expect(
+      detailLinkApplySchema.safeParse({ linkId, nameCheckReason: "The number is 0123456789" })
+        .success,
+    ).toBe(false);
   });
 });

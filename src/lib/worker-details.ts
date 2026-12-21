@@ -24,7 +24,7 @@ export const DETAIL_SECTION_HINTS: Record<DetailSection, string> = {
   personal: "Date of birth, home address and emergency contact.",
   tax: "NIN, the state they pay tax in and the National Housing Fund.",
   pension: "Pension fund (PFA) and RSA PIN.",
-  bank: "Bank and account number. A second person approves it before it is used.",
+  bank: "Bank and account number. Someone other than you applies it after the bank's name check, and a third person approves it before it is used.",
 };
 
 /** What the company already holds, as far as the sections go. Presence only, never a value. */
@@ -103,6 +103,32 @@ export const DETAIL_LINK_STATUS_LABELS: Record<DetailLinkListStatus, string> = {
   expired: "Expired",
 };
 
+/**
+ * Where a bank change that came from a details link came from, for the approver (review M1): who
+ * asked for the details, who applied them, the name the employee typed against the employee's
+ * name, and the name the bank gave. The issuer, the reviewer and the approver are three people.
+ */
+export interface BankChangeOrigin {
+  issuedByName: string;
+  reviewedByName: string;
+  /** The name on the account as the employee typed it. */
+  typedAccountName: string | null;
+}
+
+export function bankChangeOriginSentences(
+  origin: BankChangeOrigin,
+  workerName: string,
+  bankAccountName: string,
+): string[] {
+  const typed = origin.typedAccountName?.trim();
+  return [
+    `Asked for by ${origin.issuedByName}; applied by ${origin.reviewedByName}. Neither of them can approve it.`,
+    typed
+      ? `The employee typed the account name ${typed}. The bank says ${bankAccountName}. The employee is ${workerName}.`
+      : `The bank says the account name is ${bankAccountName}. The employee is ${workerName}.`,
+  ];
+}
+
 /** What the person types to show the link is theirs. */
 export type DetailCheckKind = "phone" | "staff_id";
 
@@ -117,7 +143,7 @@ export const CHECK_LABELS: Record<DetailCheckKind, { label: string; hint: string
   },
   staff_id: {
     label: "Your staff ID",
-    hint: "The staff ID your employer gave you, like EMP-0001.",
+    hint: "The staff ID your employer gave you.",
   },
 };
 

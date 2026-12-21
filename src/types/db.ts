@@ -51,6 +51,44 @@ isOneToOne: false
       referencedColumns: ["organisation_id","id"]
     }
                   ]
+                },"bank_change_link_origins": {
+                  Row: {
+                    "change_id": string,"created_at": string,"issued_by": string,"link_id": string,"organisation_id": string,"reviewed_by": string,"typed_account_name": string | null,"worker_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "change_id": string,"created_at"?: string,"issued_by": string,"link_id": string,"organisation_id": string,"reviewed_by": string,"typed_account_name"?: string | null,"worker_id": string
+                  }
+                  Update: {
+                    "change_id"?: string,"created_at"?: string,"issued_by"?: string,"link_id"?: string,"organisation_id"?: string,"reviewed_by"?: string,"typed_account_name"?: string | null,"worker_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "bank_change_link_origins_change_fkey"
+      columns: ["organisation_id","change_id"]
+isOneToOne: false
+      referencedRelation: "bank_detail_changes"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "bank_change_link_origins_link_fkey"
+      columns: ["organisation_id","link_id"]
+isOneToOne: false
+      referencedRelation: "worker_detail_links"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "bank_change_link_origins_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "bank_change_link_origins_worker_fkey"
+      columns: ["organisation_id","worker_id"]
+isOneToOne: false
+      referencedRelation: "workers"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
                 },"bank_detail_changes": {
                   Row: {
                     "account_name": string,"applied_at": string | null,"applied_notified_at": string | null,"applies_after": string | null,"approved_by": string | null,"bank_account_digest": string | null,"bank_account_enc": string,"bank_account_last4": string,"bank_code": string | null,"bank_lookup_id": string | null,"bank_name": string,"cancelled_at": string | null,"cancelled_by": string | null,"created_at": string,"decided_at": string | null,"decision_note": string | null,"id": string,"name_check": Database["public"]['Enums']["bank_name_check"] | null,"name_check_expected": string | null,"name_check_reason": string | null,"name_check_source": string | null,"organisation_id": string,"previous_account_name": string | null,"previous_bank_account_enc": string | null,"previous_bank_account_last4": string | null,"previous_bank_code": string | null,"previous_bank_name": string | null,"raised_by_worker": boolean,"reason": string | null,"rejected_by": string | null,"requested_by": string,"status": Database["public"]['Enums']["bank_detail_change_status"],"updated_at": string,"worker_id": string
@@ -6190,7 +6228,7 @@ isOneToOne: false
 { Args: { "p_expected_start": string,"p_organisation_id": string,"p_today": string }; Returns: boolean
                            },
 "apply_worker_details":
-{ Args: { "p_bank_account_digest"?: string,"p_bank_account_enc"?: string,"p_link_id": string,"p_nin_enc"?: string,"p_organisation_id": string,"p_rsa_pin_enc"?: string }; Returns: {
+{ Args: { "p_bank_account_digest"?: string,"p_bank_account_enc"?: string,"p_bank_lookup_id"?: string,"p_link_id": string,"p_name_check"?: string,"p_name_check_reason"?: string,"p_nin_enc"?: string,"p_organisation_id": string,"p_rsa_pin_enc"?: string,"p_skip_bank"?: boolean }; Returns: {
               "applied_worker_id": string,"bank_pending": boolean
             }[]
                            },

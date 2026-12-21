@@ -1,20 +1,24 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useState, useTransition } from "react";
 import { useFormStatus } from "react-dom";
 
 import { FormAlert } from "@/components/form";
+import { NameCheckStatus, TestLookupBadge } from "@/components/name-check";
 import { Button } from "@/components/ui/button";
+import { NEAR_REASON_MIN } from "@/lib/bank-name-match";
 import {
   DETAIL_SECTIONS,
   DETAIL_SECTION_HINTS,
   DETAIL_SECTION_LABELS,
   type DetailSection,
 } from "@/lib/worker-details";
+import type { BankLookupView } from "@/server/billing/bank-lookup";
 import {
   applyDetailsAction,
   askForDetailsAction,
   cancelDetailLinkAction,
+  checkDetailsBankAction,
 } from "@/server/people/detail-links-actions";
 import type { DetailLinkActionState } from "@/server/people/detail-links-state";
 
@@ -191,24 +195,155 @@ export function CancelLinkForm({ linkId, workerId }: { linkId: string; workerId:
 }
 
 /**
- * Applies what the person sent: the employee's record changes, and a bank account waits. Mounted
- * for an applied link too (`closed`), so the outcome sentence survives the refresh after applying;
- * a closed link with nothing to say shows nothing.
+ * The bank section's check (review M2): "Check the account name" asks the bank, as the person
+ * reviewing, and shows the bank's name beside the employee's. A match, or a close match with a
+ * reason, unlocks "Apply details"; a different name never does. The number is never shown here.
+ */
+function BankCheck({
+  linkId,
+  workerName,
+  typedName,
+  onChange,
+  reason,
+  setReason,
+}: {
+  linkId: string;
+  workerName: string;
+  typedName: string | null;
+  onChange: (result: Extract<BankLookupView, { ok: true }> | null) => void;
+  reason: string;
+  setReason: (value: string) => void;
+}) {
+  const [view, setView] = useState<BankLookupView | null>(null);
+  const [pending, startTransition] = useTransition();
+  const done = view?.ok ? view : null;
+
+  function check() {
+    startTransition(async () => {
+      let result: BankLookupView;
+      try {
+        result = await checkDetailsBankAction(linkId);
+      } catch {
+        result = { ok: false, message: "The account couldn't be checked. Try again in a minute." };
+      }
+      setView(result);
+      onChange(result.ok ? result : null);
+    });
+  }
+
+  return (
+    <div className="flex flex-col gap-3" data-testid="details-bank-check">
+      <div className="flex flex-wrap items-center gap-3">
+        <Button
+          type="button"
+          variant="outline"
+          className="h-11 rounded-lg px-4 text-sm"
+          disabled={pending}
+          onClick={check}
+        >
+          {pending ? "Checking…" : done ? "Check again" : "Check the account name"}
+        </Button>
+        <span className="text-sm text-fg-muted">
+          The bank&apos;s name for the account must match {workerName}.
+        </span>
+      </div>
+      {view && !view.ok ? (
+        <p className="m-0 text-sm font-medium" role="alert" data-testid="details-bank-error">
+          {view.message}
+        </p>
+      ) : null}
+      {done ? (
+        <div
+          className="flex flex-col gap-2 rounded-lg border border-line bg-background px-3 py-3"
+          data-testid="details-bank-result"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="type-label text-fg-muted">Account name from the bank</span>
+            {done.test ? <TestLookupBadge /> : null}
+          </div>
+          <p className="m-0 text-[15px] font-semibold break-words">{done.accountName}</p>
+          <p className="m-0 text-sm break-words text-fg-muted">
+            Employee: {workerName}
+            {typedName ? `. They typed ${typedName}.` : ""}
+          </p>
+          <NameCheckStatus status={done.result} />
+          {done.blocked ? (
+            <p className="m-0 text-sm" role="alert">
+              {done.blocked}
+            </p>
+          ) : null}
+          {done.result === "no_match" ? (
+            <p className="m-0 text-sm" role="alert">
+              This account belongs to someone else, so it can&apos;t be applied. Apply the rest
+              without the bank account, or cancel the link and ask again.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+      {done?.result === "near" ? (
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={`${linkId}-reason`} className="text-[13px] font-medium">
+            Why is this the right account?
+          </label>
+          <input
+            id={`${linkId}-reason`}
+            name="nameCheckReason"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            maxLength={500}
+            className="h-11 w-full rounded-lg border border-line bg-background px-3 text-[15px]"
+          />
+          <p className="m-0 text-xs text-fg-muted">
+            The names are close but not the same. At least {NEAR_REASON_MIN} characters; the
+            approver sees it.
+          </p>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Applies what the person sent: the employee's record changes, and a bank account waits for a
+ * second person. Mounted for an applied link too (`closed`), so the outcome sentence survives the
+ * refresh after applying; a closed link with nothing to say shows nothing.
+ *
+ * A bank account needs two things first (security review of PR #257): the account name checked
+ * with the bank, and someone other than the person who asked for the details applying it. The
+ * person who asked for them can apply everything else ("Apply without the bank account"), and so
+ * can anyone when the bank can't be checked.
  */
 export function ApplyDetailsForm({
   linkId,
   hasBank,
   closed,
+  askedByYou,
+  workerName,
+  typedName,
 }: {
   linkId: string;
   hasBank: boolean;
   closed: boolean;
+  /** You asked for these details: the database refuses you the bank account (MLWDA). */
+  askedByYou: boolean;
+  workerName: string;
+  /** The account name the employee typed. */
+  typedName: string | null;
 }) {
   const [state, action] = useActionState(applyDetailsAction, null);
+  const [checked, setChecked] = useState<Extract<BankLookupView, { ok: true }> | null>(null);
+  const [reason, setReason] = useState("");
   if (closed && !state) return null;
+  const usable =
+    checked !== null &&
+    checked.lookupId !== "" &&
+    (checked.result === "match" ||
+      (checked.result === "near" && reason.trim().length >= NEAR_REASON_MIN));
+  const needsCheck = hasBank && !askedByYou;
   return (
     <form action={action} className="flex flex-col gap-3 rounded-xl bg-surface p-4 sm:p-5">
       <input type="hidden" name="linkId" value={linkId} />
+      <input type="hidden" name="bankLookupId" value={usable ? (checked?.lookupId ?? "") : ""} />
       {closed ? null : (
         <>
           <h2 className="m-0 type-h3">Apply these details</h2>
@@ -218,23 +353,66 @@ export function ApplyDetailsForm({
               ? " Their bank account does not take effect yet: a second person approves it in People, Approvals, and it waits 72 hours."
               : ""}
           </p>
+          {hasBank && askedByYou ? (
+            <p className="m-0 text-sm font-medium" data-testid="details-asked-by-you">
+              You asked for these details, so someone else applies the bank account and a third
+              person approves it. You can apply the rest now, without the bank account.
+            </p>
+          ) : null}
+          {needsCheck ? (
+            <BankCheck
+              linkId={linkId}
+              workerName={workerName}
+              typedName={typedName}
+              onChange={setChecked}
+              reason={reason}
+              setReason={setReason}
+            />
+          ) : null}
         </>
       )}
       <Outcome state={state} />
       {closed ? null : (
         <div className="flex flex-wrap gap-2">
-          <ApplyButton />
+          {hasBank && askedByYou ? null : <ApplyButton disabled={needsCheck && !usable} />}
+          {hasBank ? (
+            <ApplyButton
+              skipBank
+              primary={askedByYou}
+              label="Apply without the bank account"
+              pending="Applying…"
+            />
+          ) : null}
         </div>
       )}
     </form>
   );
 }
 
-function ApplyButton() {
+function ApplyButton({
+  disabled,
+  skipBank,
+  primary = true,
+  label = "Apply details",
+  pending = "Applying…",
+}: {
+  disabled?: boolean;
+  skipBank?: boolean;
+  primary?: boolean;
+  label?: string;
+  pending?: string;
+}) {
   const status = useFormStatus();
   return (
-    <Button type="submit" className="h-11 rounded-lg px-5 text-sm" disabled={status.pending}>
-      {status.pending ? "Applying…" : "Apply details"}
+    <Button
+      type="submit"
+      name={skipBank ? "skipBank" : undefined}
+      value={skipBank ? "true" : undefined}
+      variant={primary ? "default" : "outline"}
+      className="h-11 rounded-lg px-5 text-sm"
+      disabled={status.pending || disabled}
+    >
+      {status.pending ? pending : label}
     </Button>
   );
 }

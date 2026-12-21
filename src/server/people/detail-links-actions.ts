@@ -5,11 +5,14 @@ import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
+import { z } from "zod";
 
+import { areaHiddenMessage, canSeeArea, hasAnyPack } from "@/lib/access";
 import { SIGN_IN_PATH } from "@/lib/auth/routes";
 import { errorSummary } from "@/lib/observability/scrub";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { detailsLinkPath, sectionsPhrase } from "@/lib/worker-details";
+import { LOOKUP_MESSAGES, type BankLookupView } from "@/server/billing/bank-lookup";
 import { sendWorkerDetailsEmail } from "@/server/email/worker-details";
 import { getCompany } from "@/server/identity/company-data";
 import { MutationError, mutate } from "@/server/identity/mutate";
@@ -19,9 +22,11 @@ import { getSession } from "@/server/identity/session";
 
 import { notifyApproversOfNewWorkerBankDetails } from "./bank-change-notices";
 import {
+  DETAIL_LINK_STAFF,
   applyDetailsSpec,
   cancelDetailLinkSpec,
   createDetailLinkSpec,
+  lookupDetailsBank,
   type AppliedDetails,
   type IssuedDetailLink,
 } from "./detail-links";
@@ -205,6 +210,35 @@ export async function cancelDetailLinkAction(
   return { ok: true, message: "Link cancelled. It no longer works." };
 }
 
+/**
+ * "Check the account name" before applying a bank account (review M2): the server looks the
+ * account up with the bank as the person reviewing, and answers with the bank's name and how it
+ * compares with the employee's name, never the number. Owner, super admin or HR with People shown.
+ */
+export async function checkDetailsBankAction(linkId: string): Promise<BankLookupView> {
+  const fail = (message: string): BankLookupView => ({ ok: false, message });
+  const parsed = z.uuid().safeParse(linkId);
+  if (!parsed.success) return fail("That link wasn't found. Refresh and try again.");
+  const session = await getSession();
+  if (!session?.active) return fail("Sign in again to check bank details.");
+  const access = session.active.access;
+  if (!hasAnyPack(access, DETAIL_LINK_STAFF)) {
+    return fail("Only the owner, a super admin or HR can check a bank account here.");
+  }
+  if (!canSeeArea(access, "people")) return fail(areaHiddenMessage("people"));
+  try {
+    const supabase = await createServerSupabase();
+    return await lookupDetailsBank(supabase, {
+      organisationId: session.active.organisationId,
+      userId: session.user.id,
+      linkId: parsed.data,
+    });
+  } catch (error) {
+    logFailure("details_link.bank_check_failed", error);
+    return fail(LOOKUP_MESSAGES.failed);
+  }
+}
+
 /** Applies what the employee sent to their record. Bank details wait for a second person. */
 export async function applyDetailsAction(
   _prev: DetailLinkActionState,
@@ -224,7 +258,9 @@ export async function applyDetailsAction(
   return {
     ok: true,
     message: applied.bankPending
-      ? "Details applied. The bank account waits for a second person to approve it in People, Approvals."
-      : "Details applied.",
+      ? "Details applied. The bank account waits for a second person, not you and not the person who asked for the details, to approve it in People, Approvals."
+      : applied.bankLeftOut
+        ? "Details applied, without the bank account. Ask for it again when it can be checked."
+        : "Details applied.",
   };
 }

@@ -153,7 +153,10 @@ export async function submitDetails(
     if (data === "locked") return { ok: false, kind: "locked" };
     return { ok: false, kind: "refused", message: NOT_USABLE };
   }
-  if (error.code === "MLWD5") return { ok: false, kind: "refused", message: NOT_USABLE };
+  // A paused company (suspended or read-only) is the same as a link that can't be used.
+  if (error.code === "MLWD5" || error.code === "MLSU1") {
+    return { ok: false, kind: "refused", message: NOT_USABLE };
+  }
   // The database's own plain sentences for what was left out.
   if (error.code === "22023") return { ok: false, kind: "refused", message: error.message };
   console.error("details_link.submit_failed:", error.code);
