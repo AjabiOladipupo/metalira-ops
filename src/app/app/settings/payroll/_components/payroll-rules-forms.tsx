@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 
 import { Field, FormAlert, SubmitButton } from "@/components/form";
+import { PayRuleEffect } from "@/components/pay-rule-effect";
 import { Button } from "@/components/ui/button";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
 import {
@@ -261,6 +262,7 @@ export function AddVersionForm({
               ))}
             </ul>
           ) : null}
+          {state?.ok && state.moneyEffect ? <PayRuleEffect view={state.moneyEffect} /> : null}
           {editedAfter === state ? (
             <p className="m-0 text-sm text-fg-muted">
               You changed a figure. Preview again before saving.

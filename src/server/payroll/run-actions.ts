@@ -6,6 +6,7 @@ import { after } from "next/server";
 import type { z } from "zod";
 
 import { SIGN_IN_PATH } from "@/lib/auth/routes";
+import type { PayRuleEffectView } from "@/lib/payroll/rule-effect";
 import type { CapabilityPreview } from "@/server/capabilities/types";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
 import { MutationError, mutate, type MutationSpec } from "@/server/identity/mutate";
@@ -64,6 +65,8 @@ const PAYROLL_PATH = "/app/payroll";
 export type RunFormState =
   | (NonNullable<CompanyFormState> & {
       preview?: CapabilityPreview;
+      /** Slice 11.12: what a pay rule would have cost on the last released payroll. */
+      moneyEffect?: PayRuleEffectView;
     })
   | null;
 
