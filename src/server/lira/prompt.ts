@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { AppMode } from "@/lib/app-mode";
 import { MODULES, type Modules } from "@/lib/modules";
 import { APP_AREAS, AREA_LABELS, type Access } from "@/lib/access";
 import { ROLE_LABELS, type ManagerRole } from "@/lib/roles";
@@ -16,6 +17,7 @@ export function liraInstructions({
   today,
   modules,
   attachedImport,
+  appMode,
 }: {
   role: ManagerRole;
   /**
@@ -30,6 +32,8 @@ export function liraInstructions({
   modules?: Modules;
   /** The import id of an employee file the person attached in the panel (slice L2.5). */
   attachedImport?: string;
+  /** Simple or Full (slice 11.8): Simple adds one line about the screens its menu leaves out. */
+  appMode?: AppMode;
 }): string {
   const off = modules ? MODULES.filter((m) => !modules[m.id]).map((m) => m.name) : [];
   // CR.5: a custom role reads as the built-in roles it works as, and the parts it hides.
@@ -65,6 +69,11 @@ export function liraInstructions({
     ...(off.length > 0
       ? [
           `- Switched off for this company: ${off.join(", ")}. If asked about ${off.length === 1 ? "it" : "them"}, say that part of the app is switched off and that an owner or admin can turn it on in Settings > Company > Modules.`,
+        ]
+      : []),
+    ...(appMode === "simple"
+      ? [
+          "- This company keeps its menu simple: Money overview (revenue, costs, stores) and Overhead are left out of the menu. Answer questions about them when asked, but don't suggest them yourself, and never say they are switched off.",
         ]
       : []),
     ...(hidden.length > 0

@@ -531,6 +531,25 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "Shifts come from posts. A client site's posts come from an active contract; an office's posts are added in the office's settings. With no posts yet, see [Clients and contracts](/app/help/clients-and-contracts).\n\n## Fill the week\n\n1. Open [Roster](/app/roster) and pick the site and the week.\n2. Each empty cell says **Not staffed**. Choose it and pick someone: people mapped to the site and free that day are suggested first. You can also **Search all employees**.\n3. Someone on leave shows **On leave** and isn't suggested.\n\nTo start from last week, choose **Copy last week**. Each person goes onto the same post on the same weekday; the page lists anyone who can't be copied. Nothing is published until you publish.\n\n## Publish it\n\n1. Choose **Publish roster**. The next page shows what changes: people on shifts, open shifts, workers added, and shifts taken off or changed.\n2. Check **Who is told**, then publish.\n\nEach worker gets one message in the worker app with their shifts that week, and an email when they have an address. If you change a published week, publish it again: only the people whose shifts changed are told.\n\n## After publishing\n\nWorkers see their shifts in the worker app and clock in on their phone. See [How clock-in works](/app/help/clock-in)."
   },
   {
+    "slug": "simple-or-full",
+    "title": "Keep the menu simple, or show everything",
+    "summary": "Simple mode gives a shorter menu. Nothing is deleted or locked, and you can switch back at any time.",
+    "audience": "manager",
+    "group": "Lira and your account",
+    "order": 5,
+    "roles": [
+      "owner",
+      "super_admin",
+      "admin"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [],
+    "updated": "2026-12-21",
+    "body": "New companies start in **Keep it simple**. Companies that were here before keep **Show everything**. An owner or a super admin can change it at any time in [Settings > Company](/app/settings/company), under **How much of the app to show**. Admins can read it but not change it.\n\n## What Keep it simple changes\n\n- **Money overview** (revenue, costs and stores) is left out of the menu. Reports moves under **Clients and billing**.\n- **Ready to bill** is not its own menu item. It is the first tab at the top of [Invoices](/app/invoices), next to Invoices.\n- In Settings, **Overhead** is left out. Departments, Certificates, Rotation patterns, Probation and Leavers stay closed under **More settings**.\n- Home leaves out the row about certificates workers uploaded.\n- Lira doesn't point you to the screens the menu leaves out, unless you ask about them.\n\n## What it never changes\n\n- Nothing is deleted, locked or switched off. Your records, rules and approvals are all still there.\n- Every check stays: a second person still approves payroll and bank-detail changes, and every refusal still applies.\n- A page you open by its link still works, if your role may open it. For example, [Ready to bill](/app/unbilled) still opens.\n- Who can see what is the same. Simple mode only changes what is offered.\n\n## Switching back\n\nChoose **Show everything** in the same place. The whole menu comes back straight away.\n\n## Next\n\n- [Set up your company details](/app/help/company-details)\n- [Bill approved work](/app/help/bill-approved-work)"
+  },
+  {
     "slug": "subscription",
     "title": "Your subscription",
     "summary": "The trial, choosing a plan, paying Metalira's invoices, and what read-only means.",

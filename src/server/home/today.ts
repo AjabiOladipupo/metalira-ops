@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { hasAnyPack, canSeeArea, type Access } from "@/lib/access";
+import type { AppMode } from "@/lib/app-mode";
 import { AGEING_BUCKET_LABEL, oldestOverdueBucket } from "@/lib/billing/ageing";
 import { defaultUpTo } from "@/lib/billing/unbilled";
 import { COMPANY_BANK_APPROVERS } from "@/lib/company-bank";
@@ -81,6 +82,12 @@ export function approvalStanding(
   };
 }
 
+/**
+ * Home rows Simple mode leaves out (slice 11.8): certificates uploaded by workers waiting for a
+ * check belong to the advanced Certificates setup, which Simple keeps under More settings.
+ */
+export const SIMPLE_HIDDEN_ROWS: ReadonlySet<TodayKey> = new Set<TodayKey>(["certificates"]);
+
 const ROW_PAGES: Record<TodayKey, string> = {
   pay_runs: "/app/payroll",
   bank_changes: "/app/people/approvals",
@@ -106,11 +113,15 @@ export function todayPlan(
   access: Access,
   modules: Modules,
   standing: ApprovalStanding,
+  appMode: AppMode = "full",
 ): ReadonlySet<TodayKey> {
   const keys = new Set<TodayKey>();
   const opens = (key: TodayKey) => canAccessHref(access, ROW_PAGES[key], modules);
   for (const key of Object.keys(ROW_PAGES) as TodayKey[]) {
     if (!opens(key)) continue;
+    // Slice 11.8: Simple mode leaves its advanced rows off Home (hides only; the screen and its
+    // permissions are unchanged).
+    if (appMode === "simple" && SIMPLE_HIDDEN_ROWS.has(key)) continue;
     switch (key) {
       case "pay_runs":
         if (!hasAnyPack(access, PAYROLL_APPROVERS) || standing.payrollConfirmationPending) continue;
@@ -409,6 +420,8 @@ export interface TodayInput {
   modules: Modules;
   payCycleStartDay: number;
   payDay: number;
+  /** Slice 11.8: Simple leaves its advanced rows off (default Full). */
+  appMode?: AppMode;
 }
 
 /** The person's membership standing for approvals, from their own row. */
@@ -441,7 +454,7 @@ const NOT_CONFIRMED: ApprovalStanding = {
  * today) is `failedToday()`, so Home never reads a failure as "all clear".
  */
 export async function loadTodayList(input: TodayInput): Promise<TodayList> {
-  const { supabase, organisationId: org, userId, access, modules } = input;
+  const { supabase, organisationId: org, userId, access, modules, appMode } = input;
   let today: string;
   try {
     today = await organisationToday(supabase, org);
@@ -453,15 +466,17 @@ export async function loadTodayList(input: TodayInput): Promise<TodayList> {
   const standing = await guarded("pay_runs", () => loadStanding(supabase, org, userId));
   // A failed standing read hides the approval rows as rows (fail closed) but the page says it
   // couldn't check them: the rows this person would otherwise have are shown as unavailable.
-  const plan = todayPlan(access, modules, standing ?? NOT_CONFIRMED);
+  const plan = todayPlan(access, modules, standing ?? NOT_CONFIRMED, appMode);
   const approvalsUnchecked: ReadonlySet<TodayKey> = standing
     ? new Set()
     : new Set(
         [
-          ...todayPlan(access, modules, {
-            payrollConfirmationPending: false,
-            bankApprovalPending: false,
-          }),
+          ...todayPlan(
+            access,
+            modules,
+            { payrollConfirmationPending: false, bankApprovalPending: false },
+            appMode,
+          ),
         ].filter((key) => (APPROVAL_KEYS as readonly TodayKey[]).includes(key)),
       );
   const read = <T>(key: TodayKey, run: () => Promise<T>): Promise<T | null | undefined> =>

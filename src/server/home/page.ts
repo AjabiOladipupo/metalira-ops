@@ -39,6 +39,7 @@ export const getTodayList = cache(async (): Promise<TodayList | null> => {
       modules: company.modules,
       payCycleStartDay: company.payCycleStartDay,
       payDay: company.payDay,
+      appMode: company.appMode,
     });
   } catch (e) {
     console.error(`home.today_read_failed: load ${e instanceof Error ? e.name : "unknown"}`);

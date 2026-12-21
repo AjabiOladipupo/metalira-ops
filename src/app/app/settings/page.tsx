@@ -52,6 +52,7 @@ async function SettingsSections() {
   // Payroll rules belong to Payroll: hidden when the company has it off.
   const { groups, more } = visibleSettings(
     (href) => access !== undefined && canAccessHref(access, href, company?.modules),
+    company?.appMode,
   );
   if (groups.length === 0 && more.length === 0) return null;
   return (

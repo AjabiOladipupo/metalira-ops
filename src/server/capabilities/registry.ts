@@ -894,6 +894,7 @@ import {
   setMilestoneSpec,
   stopMilestoneBillingSpec,
 } from "@/server/projects/reviews";
+import { setAppModeSpec } from "@/server/identity/app-mode";
 import { addStageSpec, markStageDoneSpec, setProjectToolsSpec } from "@/server/projects/simple";
 import {
   decideScopeChangeSpec,
@@ -4365,6 +4366,19 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("projects/simple-actions", "setProjectToolsAction"),
     agent: false,
     agentNote: "Project tools are changed in Settings by an owner or a super admin.",
+  },
+  // Slice 11.8: Simple or Full for the whole company (menu, Home, Settings and Lira's links only).
+  {
+    name: "company.set_app_mode",
+    description:
+      "Sets the company to Keep it simple or Show everything (owner or super admin). It deletes nothing.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(setAppModeSpec),
+    changes: "one",
+    action: at("identity/app-mode-actions", "setAppModeAction"),
+    agent: false,
+    agentNote: "Simple or Full is changed in Settings, Company by an owner or a super admin.",
   },
   {
     name: "projects.mark_stage_done",
