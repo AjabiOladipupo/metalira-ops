@@ -11,6 +11,7 @@ import { emailAppUrl } from "@/server/email/config";
 import { sendEmail } from "@/server/email/send";
 import { emailDisplayName } from "@/server/email/team";
 import { LeaveRequestEmail, leaveRequestSubject } from "@/server/email/templates/leave-request";
+import { usersCoveredByDigest } from "@/server/home/daily-digest";
 import { createAdminSupabase } from "@/server/supabase/admin";
 import { notifyWorker } from "@/server/workforce/notify";
 
@@ -18,7 +19,8 @@ import { notifyWorker } from "@/server/workforce/notify";
  * Leave notices (slice 4.4). Rule 8: email or the in-app inbox only.
  *
  * - Managers have no inbox yet, so the line manager is emailed a new request and HR is emailed
- *   when step 1 approves. One claim per request and step (public.claim_manager_email), counted
+ *   when step 1 approves (slice 11.14: a line manager with the morning email gets the request
+ *   there instead; HR's email stays immediate). One claim per request and step (public.claim_manager_email), counted
  *   against the shared caps with the worker inbox emails (30 per company, 80 overall a day). Past
  *   a cap nothing is sent; the request still shows on /app/leave.
  * - The worker gets an inbox item, and an email within the caps, at each decision and when HR
@@ -205,7 +207,23 @@ export async function notifyLeaveDeciders(
 
     const addresses: string[] = [];
     const deciders = await recipients(admin, organisationId, facts, step);
+    // Slice 11.14: the line manager's step-1 email is replaced by the morning email for a manager
+    // who has it on and gets its leave row. HR's step 2 is the second approval and stays
+    // immediate, and so does the worker-supervisor's inbox notice above. A request whose leave
+    // starts within 2 days (or already has) is never held for the morning email.
+    const covered =
+      step === "line_manager"
+        ? await usersCoveredByDigest(
+            organisationId,
+            deciders.users,
+            "leave_step1",
+            admin,
+            undefined,
+            facts.startDate,
+          )
+        : new Set<string>();
     for (const userId of deciders.users) {
+      if (covered.has(userId)) continue;
       const { data: user } = await admin.auth.admin.getUserById(userId);
       const to = user.user?.email;
       if (to && user.user?.email_confirmed_at && z.email().safeParse(to).success)

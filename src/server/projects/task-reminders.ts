@@ -9,6 +9,7 @@ import { emailAppUrl } from "@/server/email/config";
 import { sendEmail } from "@/server/email/send";
 import { emailDisplayName } from "@/server/email/team";
 import { TasksOverdueEmail, tasksOverdueSubject } from "@/server/email/templates/tasks-overdue";
+import { usersCoveredByDigest, type DigestCoverage } from "@/server/home/daily-digest";
 import { createAdminSupabase } from "@/server/supabase/admin";
 import { notifyWorker } from "@/server/workforce/notify";
 
@@ -23,7 +24,9 @@ import { notifyWorker } from "@/server/workforce/notify";
  * - a worker: one inbox item linking to /m/tasks, and an email within notifyWorker's caps;
  * - a manager: one email within the shared manager caps (public.claim_manager_email, kind
  *   `project_task_overdue`, referenced by their first reminder row). Managers have no inbox yet
- *   (docs/PHASE_4.md), so in the app they see the overdue count on My tasks and Home.
+ *   (docs/PHASE_4.md), so in the app they see the overdue count on My tasks and Home. A manager
+ *   who has the morning email on and gets its tasks row (slice 11.14) isn't emailed here: that
+ *   email counts their overdue tasks every morning. The reminder rows are still recorded.
  *
  * Claims go in batches of TASK_REMINDER_BATCH people, taken in turns across companies, each with
  * all their due tasks (review L4). A batch is sent in full before the next is claimed, and no
@@ -114,10 +117,28 @@ export interface TaskReminderResult {
   outOfTime: boolean;
 }
 
-async function emailManager(admin: Admin, group: TaskReminderGroup, appUrl: string) {
+async function emailManager(
+  admin: Admin,
+  group: TaskReminderGroup,
+  appUrl: string,
+  coverage?: DigestCoverage,
+) {
   if (!group.userId) return "skipped" as const;
   const first = group.rows[0];
   if (!first) return "skipped" as const;
+  if (
+    (
+      await usersCoveredByDigest(
+        group.organisationId,
+        [group.userId],
+        "task_overdue",
+        admin,
+        coverage,
+      )
+    ).size > 0
+  ) {
+    return "skipped" as const;
+  }
   const { data: user } = await admin.auth.admin.getUserById(group.userId);
   const to = user.user?.email;
   if (!to || !user.user?.email_confirmed_at || !z.email().safeParse(to).success) {
@@ -194,7 +215,7 @@ export async function runWithinBudget<T>(
 }
 
 export async function runTaskReminders(
-  options: { startedAt?: number; now?: () => number } = {},
+  options: { startedAt?: number; now?: () => number; coverage?: DigestCoverage } = {},
 ): Promise<TaskReminderResult> {
   const now = options.now ?? Date.now;
   const startedAt = options.startedAt ?? now();
@@ -227,7 +248,7 @@ export async function runTaskReminders(
         if (group.workerId) {
           await notifyWorker(group.organisationId, group.workerId, workerTasksNotice(group.rows));
           result.workersTold += 1;
-        } else if ((await emailManager(admin, group, appUrl)) === "sent") {
+        } else if ((await emailManager(admin, group, appUrl, options.coverage)) === "sent") {
           result.managersEmailed += 1;
         } else {
           result.skipped += 1;

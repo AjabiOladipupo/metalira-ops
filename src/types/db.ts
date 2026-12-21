@@ -1911,6 +1911,26 @@ isOneToOne: false
       referencedColumns: ["organisation_id","id"]
     }
                   ]
+                },"manager_email_preferences": {
+                  Row: {
+                    "daily_email": boolean,"id": string,"organisation_id": string,"set_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "daily_email"?: boolean,"id"?: string,"organisation_id": string,"set_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "daily_email"?: boolean,"id"?: string,"organisation_id"?: string,"set_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "manager_email_preferences_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"manager_emails": {
                   Row: {
                     "created_at": string,"id": string,"kind": string,"organisation_id": string,"recipients": number,"ref_id": string
@@ -6480,6 +6500,9 @@ isOneToOne: false
 "claim_company_closure_notice":
 { Args: { "p_closure_id": string,"p_kind": string }; Returns: boolean
                            },
+"claim_daily_digest_email":
+{ Args: { "p_organisation_id": string,"p_platform_cap": number,"p_record": boolean,"p_ref_id": string }; Returns: boolean
+                           },
 "claim_inbox_email":
 { Args: { "p_global_cap": number,"p_item_id": string,"p_org_cap": number }; Returns: boolean
                            },
@@ -6714,6 +6737,9 @@ isOneToOne: false
                            },
 "crew_today":
 { Args: { "p_organisation_id": string }; Returns: Json
+                           },
+"daily_digest_facts":
+{ Args: { "p_cur_from": string,"p_cur_to": string,"p_decides_all": boolean,"p_keys": (string)[],"p_organisation_id": string,"p_people_viewers"?: (string)[],"p_prev_from": string,"p_prev_to": string,"p_user_id": string }; Returns: Json
                            },
 "data_export_catalog":
 { Args: Record<PropertyKey, never>; Returns: {
@@ -8113,6 +8139,9 @@ isOneToOne: false
                            },
 "set_contract_vat_treatment":
 { Args: { "p_contract_id": string,"p_organisation_id": string,"p_reason": string,"p_reference": string,"p_treatment": string }; Returns: undefined
+                           },
+"set_daily_email":
+{ Args: { "p_on": boolean,"p_organisation_id": string }; Returns: Json
                            },
 "set_holiday_pay_multiplier":
 { Args: { "p_effective_from": string,"p_multiplier_bps": number,"p_organisation_id": string,"p_reason": string }; Returns: Json
