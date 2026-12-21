@@ -109,15 +109,34 @@ export function progressLink(
   return { href, label: label.slice(0, 60) };
 }
 
-function stepOf(item: ProgressItem, mode: AppMode): ProgressStep {
+/** What a step says when its screen is one Simple mode hides, so "next" is never a dead end. */
+export const NOTE_HIDDEN_CAN_SWITCH =
+  "This step is in a screen your company keeps hidden in Simple mode. Switch to Show everything in Settings > Company to use it.";
+export const NOTE_HIDDEN_ASK_OWNER =
+  "This step is in a screen your company keeps hidden in Simple mode. Ask an owner.";
+
+function stepOf(item: ProgressItem, mode: AppMode, canSwitchMode: boolean): ProgressStep {
   const alt = item.alt ? progressLink(item.alt.label, item.alt.href, mode) : null;
+  const link = progressLink(item.title, item.href, mode);
+  // The screen exists and the role may open it, but Simple leaves it out: say so, in plain words.
+  const hidden =
+    !item.done &&
+    !link &&
+    item.href !== undefined &&
+    APP_PATH.test(item.href) &&
+    !shownIn(mode, item.href);
+  const note = hidden
+    ? [item.note, canSwitchMode ? NOTE_HIDDEN_CAN_SWITCH : NOTE_HIDDEN_ASK_OWNER]
+        .filter(Boolean)
+        .join(" ")
+    : item.note;
   return {
     title: item.title,
     ...(item.done ? {} : { detail: item.detail }),
-    ...(item.note ? { note: item.note } : {}),
+    ...(note ? { note } : {}),
     done: item.done,
     ...(item.advisory ? { optional: true as const } : {}),
-    link: progressLink(item.title, item.href, mode),
+    link,
     ...(alt && !item.done ? { another_way: alt } : {}),
   };
 }
@@ -127,8 +146,10 @@ export function sectionFromItems(
   checklist: ProgressChecklist,
   items: readonly ProgressItem[],
   mode: AppMode,
+  /** Whether the person may switch the company to Show everything (owner or super admin). */
+  canSwitchMode = false,
 ): ProgressSection {
-  const steps = items.map((i) => stepOf(i, mode));
+  const steps = items.map((i) => stepOf(i, mode, canSwitchMode));
   const counted = items
     .map((item, index) => ({ item, step: steps[index]! }))
     .filter((x) => !x.item.advisory);

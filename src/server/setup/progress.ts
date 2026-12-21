@@ -2,7 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { hasAnyPack, type Access } from "@/lib/access";
+import { actsAsOwner, canSeeArea, hasAnyPack, type Access } from "@/lib/access";
 import type { AppMode } from "@/lib/app-mode";
 import type { Modules } from "@/lib/modules";
 import { canAccessHref } from "@/lib/nav";
@@ -72,6 +72,7 @@ function unavailable(checklist: ProgressSection["checklist"], e: unknown): Progr
 export async function loadSetupProgress(ctx: ProgressContext): Promise<SetupProgress> {
   const { supabase, organisationId, userId, access, modules, appMode } = ctx;
   const canOpen = (href: string) => canAccessHref(access, href, modules);
+  const canSwitch = actsAsOwner(access);
   let company: SetupProgress["company"] = null;
 
   const setup = async (): Promise<ProgressSection | null> => {
@@ -85,8 +86,9 @@ export async function loadSetupProgress(ctx: ProgressContext): Promise<SetupProg
         ignoreDismissed: true,
       });
       if (read.kind !== "ok") return null;
-      company = companyFacts(read.answers, modules);
-      return sectionFromItems("setup", checklistItems(read.input), appMode);
+      // The first-day answers are Settings' own facts: only a role that shows Settings gets them.
+      company = canSeeArea(access, "settings") ? companyFacts(read.answers, modules) : null;
+      return sectionFromItems("setup", checklistItems(read.input), appMode, canSwitch);
     } catch (e) {
       return unavailable("setup", e);
     }
@@ -105,7 +107,7 @@ export async function loadSetupProgress(ctx: ProgressContext): Promise<SetupProg
       });
       switch (read.kind) {
         case "items":
-          return sectionFromItems("bill", read.items, appMode);
+          return sectionFromItems("bill", read.items, appMode, canSwitch);
         case "complete":
           return idleSection("bill", "complete", "An invoice has been posted.");
         case "no_client": {
@@ -152,7 +154,7 @@ export async function loadSetupProgress(ctx: ProgressContext): Promise<SetupProg
       });
       switch (read.kind) {
         case "items":
-          return sectionFromItems("payroll", read.items, appMode);
+          return sectionFromItems("payroll", read.items, appMode, canSwitch);
         case "complete":
           return idleSection("payroll", "complete", "A regular payroll run has been released.");
         case "no_people":

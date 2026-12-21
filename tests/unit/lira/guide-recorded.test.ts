@@ -11,8 +11,9 @@ import type { ManagerRole } from "@/lib/roles";
 import { helpSearchRead, setupProgressRead } from "@/server/lira/reads/guide";
 import { loadFixtureCases } from "@/server/lira/eval/fixtures";
 import { grade, loadRecordings, runRecorded } from "@/server/lira/eval/replay";
+import { hideIdLinks, linksIn } from "@/server/lira/tools";
 
-import { SCENARIOS, applyScenario, readContext, type Scenario } from "./guide-fixture";
+import { CLIENT, SCENARIOS, applyScenario, readContext, type Scenario } from "./guide-fixture";
 
 // The first replay loads the whole capability registry.
 vi.setConfig({ testTimeout: 60_000 });
@@ -34,6 +35,7 @@ vi.mock("@/server/business/contracts-data", () => ({
 
 const cases = loadFixtureCases().filter((c) => c.file === "guide.md");
 const recordings = loadRecordings();
+const UUID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/i;
 const json = (x: unknown) => JSON.parse(JSON.stringify(x)) as unknown;
 
 /** Which sample company each row's `setup.progress` result is for. */
@@ -142,6 +144,38 @@ describe("what the model is given", () => {
       expect(given, row.id).not.toMatch(/\d{8,}|₦|kobo|staff_?id|"bank|\bnin\b|\bbvn\b/i);
       expect(given, row.id).not.toContain("[hidden]");
     }
+  });
+
+  it("gives the model no record id anywhere in what it sees", async () => {
+    for (const row of cases) {
+      const run = await runRecorded(recordings.get(row.id)!);
+      for (const { output } of run.toolOutputs) {
+        if (output.ok) expect(JSON.stringify(output.data), row.id).not.toMatch(UUID);
+      }
+    }
+  });
+
+  it("hides ids from setup.progress in every sample company and role, and keeps the button's exact link", async () => {
+    // A company with a client and no site yet: the next step is that client's site form.
+    const clientNoSite: Scenario = {
+      ...SCENARIOS.new,
+      tables: { ...SCENARIOS.new.tables, clients: [{ id: CLIENT }] },
+    };
+    for (const scenario of [...Object.values(SCENARIOS), clientNoSite]) {
+      for (const role of ["owner", "admin", "hr", "finance"] as const) {
+        applyScenario(readiness, scenario);
+        const raw = await setupProgressRead(readContext(role, scenario));
+        const hidden = hideIdLinks(raw);
+        expect(JSON.stringify(hidden.data), role).not.toMatch(UUID);
+        // The exact links, for the button, are the ones the read returned.
+        expect(linksIn(raw).length, role).toBe(raw.links.length);
+      }
+    }
+    applyScenario(readiness, clientNoSite);
+    const raw = await setupProgressRead(readContext("owner", clientNoSite));
+    expect(raw.next?.link?.href).toBe(`/app/clients/${CLIENT}/sites/new`);
+    expect(hideIdLinks(raw).changed).toBe(true);
+    expect(linksIn(raw).map((l) => l.href)).toContain(`/app/clients/${CLIENT}/sites/new`);
   });
 
   it("shows a button for each next step, and only the screens the role may open", async () => {

@@ -9,6 +9,8 @@ import { accessFromRole, type Access } from "@/lib/access";
 import type { AppMode } from "@/lib/app-mode";
 import { EMPTY_GAP, peopleGap } from "@/lib/setup/readiness";
 import {
+  NOTE_HIDDEN_ASK_OWNER,
+  NOTE_HIDDEN_CAN_SWITCH,
   NOTE_NONE,
   NOTE_WAITING,
   NOTE_NO_CLIENT,
@@ -431,6 +433,45 @@ describe("setup.progress in Simple mode", () => {
       label: "Revenue",
     });
     expect(progressLink("Home", "/app", "simple")).toEqual({ href: "/app", label: "Home" });
+  });
+});
+
+describe("setup.progress, first-day answers and hidden screens (11.9 review)", () => {
+  const custom = (areas: string[]): Access => ({
+    ...accessFromRole("admin"),
+    packs: new Set(["admin"]) as never,
+    areas: new Set(areas) as never,
+  });
+
+  it("gives the company's first-day answers only to a role that shows Settings", async () => {
+    const shown = await run("admin", { access: custom(["settings", "clients", "people"]) })
+      .progress;
+    expect(shown.company).toMatchObject({ industry: "Security" });
+    const hidden = await run("admin", { access: custom(["clients", "people"]) }).progress;
+    expect(hidden.company).toBeNull();
+    // The steps themselves are unchanged by the hidden area.
+    expect(kinds(hidden)).toEqual(kinds(shown));
+  });
+
+  it("says a step's screen is hidden in Simple mode, never a next step with no word, and who can switch", () => {
+    const items: ProgressItem[] = [
+      { title: "See margins", detail: "Look.", href: "/app/revenue", done: false },
+    ];
+    const asOwner = sectionFromItems("bill", items, "simple", true);
+    expect(asOwner.next?.link).toBeNull();
+    expect(asOwner.next?.note).toBe(NOTE_HIDDEN_CAN_SWITCH);
+    expect(asOwner.next?.note).toContain("Show everything in Settings > Company");
+    const asAdmin = sectionFromItems("bill", items, "simple", false);
+    expect(asAdmin.next?.note).toBe(NOTE_HIDDEN_ASK_OWNER);
+    // A count the card shows stays, with the sentence after it.
+    const withNote = sectionFromItems("bill", [{ ...items[0]!, note: "2 to do" }], "simple", false);
+    expect(withNote.next?.note).toBe(`2 to do ${NOTE_HIDDEN_ASK_OWNER}`);
+    // Full mode and a done or link-less (ask an owner) step get no such sentence.
+    expect(sectionFromItems("bill", items, "full", true).next?.note).toBeUndefined();
+    const noHref = sectionFromItems("bill", [{ ...items[0]!, href: undefined }], "simple", true);
+    expect(noHref.next?.note).toBeUndefined();
+    const done = sectionFromItems("bill", [{ ...items[0]!, done: true }], "simple", true);
+    expect(done.steps[0]).not.toHaveProperty("note");
   });
 });
 

@@ -75,7 +75,44 @@ export interface LiraToolbox {
  * carries its signed link in `download`, which the toolbox takes out before the model sees it.
  */
 export type ToolOutput =
-  { ok: true; data: unknown; download?: LiraDownload } | { ok: false; refusal: string };
+  | { ok: true; data: unknown; download?: LiraDownload; buttons?: LiraLink[] }
+  | { ok: false; refusal: string };
+
+const UUID_SEGMENT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** `href` cut back to the path before its first record id (a UUID segment); unchanged without one. */
+export function idFreeHref(href: string): string {
+  const parts = href.split("/");
+  const at = parts.findIndex((part) => UUID_SEGMENT.test(part));
+  return at < 0 ? href : parts.slice(0, at).join("/") || "/app";
+}
+
+/**
+ * The model never needs a record id (slice 11.9 security review, Low 1): a link such as the first
+ * client's "Add a site" form carries one in its path. Every `href` in a result is cut back to the
+ * id-free path before the model sees it; `changed` says whether any was, so the caller keeps the
+ * exact links for the panel's buttons (`linksIn` of the raw result) and gives the model the rest.
+ */
+export function hideIdLinks(data: unknown): { data: unknown; changed: boolean } {
+  let changed = false;
+  const walk = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(walk);
+    if (!value || typeof value !== "object") return value;
+    const out: Record<string, unknown> = {};
+    for (const [key, v] of Object.entries(value)) {
+      if (key === "href" && typeof v === "string") {
+        const clean = idFreeHref(v);
+        if (clean !== v) changed = true;
+        out[key] = clean;
+      } else {
+        out[key] = walk(v);
+      }
+    }
+    return out;
+  };
+  const result = walk(data);
+  return { data: result, changed };
+}
 
 /**
  * Splits a download read's result (L2.12): the checked link, and the rest for the model. A link
@@ -247,6 +284,14 @@ export async function runLiraRead(
         ? { ok: true, data: cleanResult(split.data), download: split.download }
         : { ok: true, data: cleanResult(split.data) };
     }
+    if (COMPOSITE_READS.has(capability.name)) {
+      // Slice 11.9 Low 1: record ids stay out of what the model sees; the exact links go to the
+      // panel's buttons through `buttons`, which the toolbox takes out.
+      const hidden = hideIdLinks(data);
+      if (hidden.changed) {
+        return { ok: true, data: cleanResult(hidden.data), buttons: linksIn(data) };
+      }
+    }
     return { ok: true, data: cleanResult(data) };
   } catch (error) {
     if (error instanceof MutationError && error.code !== "failed") {
@@ -283,7 +328,7 @@ export function createLiraToolbox(
         const output = await run(capability, input);
         if (output.ok && !used.includes(capability.name)) used.push(capability.name);
         if (output.ok && COMPOSITE_READS.has(capability.name)) {
-          sectionLinks.set(capability.name, linksIn(output.data));
+          sectionLinks.set(capability.name, output.buttons ?? linksIn(output.data));
         }
         if (output.ok && DOWNLOAD_READS.has(capability.name)) {
           // L2.12: keep the signed link for the panel; the model gets the rest.
@@ -293,6 +338,9 @@ export function createLiraToolbox(
           }
           return { ok: true, data: output.data } satisfies ToolOutput;
         }
+        // The exact links are for the panel only: the model gets the data.
+        if (output.ok && output.buttons)
+          return { ok: true, data: output.data } satisfies ToolOutput;
         return output;
       },
     });
