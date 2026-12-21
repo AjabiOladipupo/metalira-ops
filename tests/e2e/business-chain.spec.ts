@@ -28,6 +28,10 @@ test.skip(
 
 const NAV = { timeout: 20_000 };
 
+// Client-side navigation keeps the page just left in the DOM, hidden (cacheComponents), with its own
+// chain: so every locator for a screen's own element must match the visible one only.
+const visible = (page: Page, testId: string) => page.getByTestId(testId).filter({ visible: true });
+
 async function expectNoHorizontalScroll(page: Page) {
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -62,30 +66,27 @@ test("Finance follows the chain from the clients to the bank statement", async (
 
   // Clients: four steps, this one current, the clients counted as the heading counts them.
   await page.goto("/app/clients");
-  const chain = page.getByTestId("chain-steps");
+  const chain = visible(page, "chain-steps");
   await expect(chain.getByRole("link")).toHaveCount(4, NAV);
-  await expect(page.getByTestId("chain-clients")).toHaveAttribute("aria-current", "step");
-  await expect(page.getByTestId("chain-clients-count")).toContainText(
+  await expect(visible(page, "chain-clients")).toHaveAttribute("aria-current", "step");
+  await expect(visible(page, "chain-clients-count")).toContainText(
     `${activeClients} active client`,
   );
-  await expect(page.getByTestId("chain-ready-count")).toContainText(
-    "3 invoices ready to draft",
-    NAV,
-  );
+  await expect(visible(page, "chain-ready-count")).toContainText("3 invoices ready to draft", NAV);
 
   // Ready to bill: the step's number is the one on the button.
   await page.goto("/app/unbilled?upTo=2026-10-31");
-  await expect(page.getByTestId("chain-ready")).toHaveAttribute("aria-current", "step", NAV);
-  await expect(page.getByTestId("chain-ready-count")).toContainText("3 invoices ready to draft");
+  await expect(visible(page, "chain-ready")).toHaveAttribute("aria-current", "step", NAV);
+  await expect(visible(page, "chain-ready-count")).toContainText("3 invoices ready to draft");
   await page.getByRole("button", { name: "Draft 3 invoices" }).click();
   await page.getByRole("button", { name: "Confirm: draft 3 invoices" }).click();
   await expect(page).toHaveURL(/\/app\/invoices\?drafted=3/, NAV);
 
   // Invoices: the drafts are the Drafts filter's, nothing is unpaid yet.
-  await expect(page.getByTestId("chain-invoices")).toHaveAttribute("aria-current", "step", NAV);
-  await expect(page.getByTestId("chain-invoices-count")).toContainText("3 drafts", NAV);
-  await expect(page.getByTestId("chain-invoices-count")).not.toContainText("unpaid");
-  await expect(page.getByTestId("chain-ready-count")).toContainText("0 invoices ready to draft");
+  await expect(visible(page, "chain-invoices")).toHaveAttribute("aria-current", "step", NAV);
+  await expect(visible(page, "chain-invoices-count")).toContainText("3 drafts", NAV);
+  await expect(visible(page, "chain-invoices-count")).not.toContainText("unpaid");
+  await expect(visible(page, "chain-ready-count")).toContainText("0 invoices ready to draft");
 
   // Post Coastline's draft (posted, not emailed): the next steps say exactly that.
   await page
@@ -111,17 +112,17 @@ test("Finance follows the chain from the clients to the bank statement", async (
   // The statement button opens Bank statements, with the chain on Money in.
   await page.getByTestId("next-statement").click();
   await expect(page).toHaveURL(/\/app\/collections\/statements/, NAV);
-  await expect(page.getByTestId("chain-money_in")).toHaveAttribute("aria-current", "step", NAV);
+  await expect(visible(page, "chain-money_in")).toHaveAttribute("aria-current", "step", NAV);
 
   // Back on Invoices: two drafts and one unpaid (the posted invoice, nothing paid against it).
   await page.goto("/app/invoices");
-  await expect(page.getByTestId("chain-invoices-count")).toContainText("2 drafts, 1 unpaid", NAV);
+  await expect(visible(page, "chain-invoices-count")).toContainText("2 drafts, 1 unpaid", NAV);
   await page.getByRole("link", { name: "Drafts", exact: true }).click();
-  await expect(page.getByTestId("invoice-row")).toHaveCount(2, NAV);
+  await expect(visible(page, "invoice-row")).toHaveCount(2, NAV);
 
   // Money in: nothing waiting yet; the count is the queue's.
   await page.goto("/app/collections");
-  await expect(page.getByTestId("chain-money_in-count")).toContainText("0 payments to match", NAV);
+  await expect(visible(page, "chain-money_in-count")).toContainText("0 payments to match", NAV);
 
   // A client's page names its next step.
   await page.goto(`/app/clients/${seed.coastline.clientId}?tab=contracts`);
@@ -130,11 +131,11 @@ test("Finance follows the chain from the clients to the bank statement", async (
   // A phone: the chain scrolls inside itself, the page does not.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/app/invoices");
-  await expect(page.getByTestId("chain-steps")).toBeVisible(NAV);
-  await expect(page.getByTestId("chain-invoices-count")).toBeVisible();
+  await expect(visible(page, "chain-steps")).toBeVisible(NAV);
+  await expect(visible(page, "chain-invoices-count")).toBeVisible();
   await expectNoHorizontalScroll(page);
   await page.goto("/app/unbilled?upTo=2026-10-31");
-  await expect(page.getByTestId("chain-steps")).toBeVisible(NAV);
+  await expect(visible(page, "chain-steps")).toBeVisible(NAV);
   await expectNoHorizontalScroll(page);
 });
 
@@ -157,17 +158,17 @@ test("a Simple company folds Ready to bill into Invoices in the chain", async ({
   await signInViaUi(page, owner.email, owner.password);
   await expect(page).toHaveURL(/\/app(\/|$)/, NAV);
   await page.goto("/app/invoices");
-  await expect(page.getByTestId("chain-steps").getByRole("link")).toHaveCount(3, NAV);
-  await expect(page.getByTestId("chain-ready")).toHaveCount(0);
+  await expect(visible(page, "chain-steps").getByRole("link")).toHaveCount(3, NAV);
+  await expect(visible(page, "chain-ready")).toHaveCount(0);
   // The three invoices waiting to be drafted are inside the Invoices step.
-  await expect(page.getByTestId("chain-invoices-count")).toContainText("3 to draft", NAV);
+  await expect(visible(page, "chain-invoices-count")).toContainText("3 to draft", NAV);
   await expect(page.getByTestId("billing-tabs")).toBeVisible();
   // Ready to bill lights the same step.
   await page.goto("/app/unbilled?upTo=2026-10-31");
-  await expect(page.getByTestId("chain-invoices")).toHaveAttribute("aria-current", "step", NAV);
+  await expect(visible(page, "chain-invoices")).toHaveAttribute("aria-current", "step", NAV);
   await expectNoHorizontalScroll(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/app/invoices");
-  await expect(page.getByTestId("chain-steps")).toBeVisible(NAV);
+  await expect(visible(page, "chain-steps")).toBeVisible(NAV);
   await expectNoHorizontalScroll(page);
 });
