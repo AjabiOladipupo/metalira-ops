@@ -180,7 +180,10 @@ describe("forms", () => {
 
   it("the module list matches the database's", () => {
     // Slice 12.0 added Clients and billing to the list the database locks and switches.
-    const sections = readFileSync("supabase/migrations/20261227100000_company_sections.sql", "utf8");
+    const sections = readFileSync(
+      "supabase/migrations/20261227100000_company_sections.sql",
+      "utf8",
+    );
     expect(sections).toContain(
       "p_module not in ('shifts', 'people', 'payroll', 'lira', 'billing', 'projects', 'revenue', 'costs', 'stores')",
     );

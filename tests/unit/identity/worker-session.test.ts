@@ -125,7 +125,11 @@ describe("resolveWorkerSession", () => {
       data: [
         {
           ...linkedRow,
-          organisations: { name: "Coastline Guards", shifts_enabled: true, projects_enabled: false },
+          organisations: {
+            name: "Coastline Guards",
+            shifts_enabled: true,
+            projects_enabled: false,
+          },
         },
       ],
       error: null,
