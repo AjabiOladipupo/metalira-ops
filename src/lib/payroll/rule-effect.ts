@@ -67,15 +67,15 @@ export function periodText(period: { start: string; end: string }): string {
 }
 
 /**
- * The line shown before saving: "With this rule, the last released payroll (period) would have
- * cost ₦X more (N people)." Amounts first in the sentence's figures, never rounded.
+ * The line shown before saving: "If this rule had been in force for the whole of the last
+ * released payroll (period), it would have cost ₦X more (N people)." Never rounded.
  */
 export function effectHeadline(
   comparison: Pick<CostComparison, "totalDeltaKobo" | "changed">,
   period: { start: string; end: string },
 ): string {
   const n = comparison.changed.length;
-  const lead = `With this rule, the last released payroll (${periodText(period)}) would have`;
+  const lead = `If this rule had been in force for the whole of the last released payroll (${periodText(period)}), it would have`;
   const delta = comparison.totalDeltaKobo;
   if (n === 0) return `${lead} cost the same. No one's pay changes.`;
   if (delta === 0n) {
@@ -113,6 +113,14 @@ export type PayRuleEffectView =
       /** Rows past the cap that are not listed. */
       moreRows: number;
     };
+
+/** Under the figure: what the comparison covers (money review L3). */
+export const REGULAR_ONLY_NOTE =
+  "Regular payroll only (final pay and other off-cycle runs are not included).";
+
+/** When the last run used an older rule version than today's (money review M1). */
+export const EARLIER_RULES_NOTE =
+  "Last payroll used an earlier version of the rules; both figures here use today's rules.";
 
 export const NO_RELEASED_RUN =
   "No payroll has been released yet, so there is nothing to compare. The cost shows here after your first released run.";

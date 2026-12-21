@@ -64,17 +64,17 @@ describe("effectHeadline", () => {
 
   it("says more, with the amount and the people", () => {
     expect(head(375_000n, 1)).toBe(
-      "With this rule, the last released payroll (20 Sep 2026 to 19 Oct 2026) would have cost ₦3,750.00 more (1 person).",
+      "If this rule had been in force for the whole of the last released payroll (20 Sep 2026 to 19 Oct 2026), it would have cost ₦3,750.00 more (1 person).",
     );
   });
   it("says less", () => {
     expect(head(-12_050n, 3)).toBe(
-      "With this rule, the last released payroll (20 Sep 2026 to 19 Oct 2026) would have cost ₦120.50 less (3 people).",
+      "If this rule had been in force for the whole of the last released payroll (20 Sep 2026 to 19 Oct 2026), it would have cost ₦120.50 less (3 people).",
     );
   });
   it("says the same when no one's pay changes", () => {
     expect(head(0n, 0)).toBe(
-      "With this rule, the last released payroll (20 Sep 2026 to 19 Oct 2026) would have cost the same. No one's pay changes.",
+      "If this rule had been in force for the whole of the last released payroll (20 Sep 2026 to 19 Oct 2026), it would have cost the same. No one's pay changes.",
     );
   });
   it("says so when changes cancel out", () => {

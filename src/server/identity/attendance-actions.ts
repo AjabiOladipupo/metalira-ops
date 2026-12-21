@@ -56,7 +56,9 @@ export type AttendanceFormState =
 /**
  * Settings -> Company -> Attendance in two presses (slice 11.12, Phase 11 R17): the first
  * (`intent` not "save") shows what the minutes would have done to the last released payroll
- * period, writing nothing; the second saves exactly as `saveAttendance` does.
+ * period, writing nothing; the second saves exactly as `saveAttendance` does. The two presses are
+ * a convenience, not a gate: a hand-made request with `intent=save` saves without a preview, as
+ * the old form did, through the same specification (roles, Zod, audit).
  */
 export async function saveAttendanceStep(
   prev: CompanyFormState,

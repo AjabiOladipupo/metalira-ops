@@ -1,5 +1,5 @@
 import type { AttendanceEffectView } from "@/lib/attendance-effect";
-import type { PayRuleEffectView } from "@/lib/payroll/rule-effect";
+import { REGULAR_ONLY_NOTE, type PayRuleEffectView } from "@/lib/payroll/rule-effect";
 
 /**
  * What a pay rule would have cost, shown with the preview before the rule is saved (slice 11.12,
@@ -27,6 +27,9 @@ export function PayRuleEffect({ view }: { view: PayRuleEffectView }) {
     >
       <p className="m-0 text-sm font-semibold" data-testid="pay-rule-effect-headline">
         {view.headline}
+      </p>
+      <p className="m-0 text-[13px] text-fg-muted" data-testid="pay-rule-effect-scope">
+        {REGULAR_ONLY_NOTE}
       </p>
       {view.notes.map((note) => (
         <p key={note} className="m-0 text-[13px] text-fg-muted">

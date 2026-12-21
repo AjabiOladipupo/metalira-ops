@@ -35,7 +35,7 @@ const attendance = await import("@/server/identity/attendance-settings");
 const VIEW: PayRuleEffectView = {
   kind: "effect",
   headline:
-    "With this rule, the last released payroll (a to b) would have cost ₦1.00 more (1 person).",
+    "If this rule had been in force for the whole of the last released payroll (a to b), it would have cost ₦1.00 more (1 person).",
   notes: [],
   peopleAffected: 1,
   peopleInRun: 3,

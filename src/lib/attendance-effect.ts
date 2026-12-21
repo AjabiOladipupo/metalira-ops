@@ -152,6 +152,9 @@ export const NO_SHOW_NOTE =
 export const NO_PAY_EFFECT =
   "No effect on pay; changes which days are flagged. A late day is flagged for a person to check, never deducted.";
 
+/** Said to a role that doesn't show the Timesheets area: no day is read, so none is claimed. */
+export const NO_TIMESHEETS_NOTE = "You can't see timesheets, so the effect on days can't be shown.";
+
 /** What the attendance preview shows: sentences about flags, then the engine's answer on pay. */
 export interface AttendanceEffectView {
   sentences: string[];

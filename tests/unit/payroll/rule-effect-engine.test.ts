@@ -13,7 +13,7 @@ import { randomUUID } from "node:crypto";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addDays } from "@/lib/dates";
+import { addDays, lagosToday } from "@/lib/dates";
 import { allocateKobo, formatNaira, parseNairaToKobo } from "@/lib/money";
 import {
   NTA_2025_V2,
@@ -172,6 +172,12 @@ interface Company {
     corrections: Row[];
   };
   inputsFail?: boolean;
+  /** The per-person preview limit is used up. */
+  limited?: boolean;
+  /** The company's rule versions, when more than the one made from `ruleSet`. */
+  versions?: Row[];
+  /** The rule set the last released run used (default: RULESET). */
+  runRuleSetId?: string;
 }
 
 const company = (over: Partial<Company> = {}): Company => ({
@@ -188,6 +194,7 @@ function client(c: Company) {
   const answer = (table: string, columns: string): Row[] => {
     calls.push(table);
     if (table === "tax_rule_sets") {
+      if (c.versions) return c.versions;
       return [
         {
           id: RULESET,
@@ -211,7 +218,7 @@ function client(c: Company) {
               period_start: PERIOD.start,
               period_end: PERIOD.end,
               pay_date: PERIOD.pay_date,
-              rule_set_id: RULESET,
+              rule_set_id: c.runRuleSetId ?? RULESET,
               employer_cost_kobo: c.releasedCostKobo,
             },
           ]
@@ -251,6 +258,7 @@ function client(c: Company) {
   };
   const workerIds = c.workers.map((w) => w.worker_id as string);
   const rpcs: Record<string, () => unknown> = {
+    report_download_allowed: () => !c.limited,
     payroll_run_inputs: () => {
       if (c.inputsFail) throw new Error("boom");
       return {
@@ -332,6 +340,16 @@ const withMultiplier = (bps: number): RuleSet => ({
   policy: { ...NTA_2025_V2.policy, overtimeMultiplierBps: bps },
 });
 
+const OLD_RULESET = "00000000-0000-4000-8000-0000000000cc";
+const versionRow = (id: string, set: RuleSet, from: string, to: string | null): Row => ({
+  id,
+  name: set.name,
+  effective_from: from,
+  effective_to: to,
+  rules: ruleSetRulesJson(set.rules),
+  policy: ruleSetPolicyJson(set.policy),
+});
+
 const hr = (c: Company) => ({
   supabase: client(c).supabase,
   organisationId: ORG,
@@ -368,7 +386,7 @@ describe("an overtime multiplier", () => {
     });
     if (view.kind !== "effect") throw new Error(`expected an effect, got ${view.kind}`);
     expect(view.headline).toBe(
-      `With this rule, the last released payroll (20 Sep 2026 to 19 Oct 2026) would have cost ${formatNaira(total(expected))} more (2 people).`,
+      `If this rule had been in force for the whole of the last released payroll (20 Sep 2026 to 19 Oct 2026), it would have cost ${formatNaira(total(expected))} more (2 people).`,
     );
     expect(view.peopleAffected).toBe(2);
     expect(view.peopleInRun).toBe(5);
@@ -390,7 +408,7 @@ describe("an overtime multiplier", () => {
     });
     if (view.kind !== "effect") throw new Error("expected an effect");
     expect(view.headline).toBe(
-      `With this rule, the last released payroll (20 Sep 2026 to 19 Oct 2026) would have cost ${formatNaira(-total(expected))} less (2 people).`,
+      `If this rule had been in force for the whole of the last released payroll (20 Sep 2026 to 19 Oct 2026), it would have cost ${formatNaira(-total(expected))} less (2 people).`,
     );
     expect(view.rows?.every((r) => r.change.startsWith("-"))).toBe(true);
   });
@@ -426,6 +444,62 @@ describe("a holiday multiplier", () => {
     expect(view.rows?.[0]).toMatchObject({ name: "Bola Holiday" });
     const total = view.rows!.reduce((n, r) => n + BigInt(r.change.replace(/[^\d]/g, "")), 0n);
     expect(total).toBe(delta);
+  });
+});
+
+describe("the rules in force today are the 'before' side (money review M1)", () => {
+  it("uses today's version, not the version the last run used, and says so", async () => {
+    // The last run used an old version with overtime at 1.5x; today's version is the starting
+    // one. An overtime proposal must be compared on today's rules only.
+    const versions = [
+      versionRow(OLD_RULESET, withMultiplier(15_000), "2025-01-01", addDays(lagosToday(), -2)),
+      versionRow(RULESET, NTA_2025_V2, addDays(lagosToday(), -1), null),
+    ];
+    const proposal = { ruleSet: withMultiplier(17_500) };
+    const plain = await previewPayRuleEffect(hr(company()), { proposed: proposal });
+    const later = await previewPayRuleEffect(hr(company({ versions, runRuleSetId: OLD_RULESET })), {
+      proposed: proposal,
+    });
+    if (plain.kind !== "effect" || later.kind !== "effect") throw new Error("expected an effect");
+    expect(later.headline).toBe(plain.headline);
+    expect(later.rows).toEqual(plain.rows);
+    expect(later.peopleAffected).toBe(plain.peopleAffected);
+    expect(later.notes).toEqual([
+      "Last payroll used an earlier version of the rules; both figures here use today's rules.",
+    ]);
+  });
+
+  it("stays silent about versions when the last run used today's, and the drift note still works", async () => {
+    const view = await previewPayRuleEffect(hr(company()), {
+      proposed: { holidayMultiplierBps: 15_000 },
+    });
+    if (view.kind !== "effect") throw new Error("expected an effect");
+    expect(view.notes.join(" ")).not.toContain("earlier version");
+  });
+});
+
+describe("the per-person limit on previews (money review M2)", () => {
+  it("refuses a pay preview over the limit before any payroll is read", async () => {
+    const c = company({ limited: true });
+    const { supabase, calls } = client(c);
+    const view = await previewPayRuleEffect(
+      { supabase, organisationId: ORG, role: "hr" },
+      { proposed: { holidayMultiplierBps: 15_000 } },
+    );
+    expect(view.kind).toBe("failed");
+    expect(view).toMatchObject({ message: expect.stringContaining("a lot of previews") });
+    expect(calls).toEqual([]);
+  });
+
+  it("refuses an attendance preview over the limit before any day is read", async () => {
+    const { supabase, calls } = client(company({ limited: true }));
+    const view = await previewAttendanceEffect(
+      { supabase, organisationId: ORG, role: "hr" },
+      { lateGraceMinutes: 10, noShowAfterMinutes: 60 },
+      { lateGraceMinutes: 0, noShowAfterMinutes: 60 },
+    );
+    expect(view.pay).toMatchObject({ kind: "failed" });
+    expect(calls).not.toContain("timesheet_lines");
   });
 });
 
@@ -660,5 +734,114 @@ describe("the attendance minutes", () => {
     expect(view.sentences).toEqual([
       "No day in 20 Sep 2026 to 19 Oct 2026 would change between late and on time (1 day checked).",
     ]);
+  });
+
+  it("counts an attendance preview once, even though it prices the days too", async () => {
+    const spy = vi.fn();
+    const base = client(company({ attendance: attendance() }));
+    const inner = base.supabase as unknown as {
+      from: unknown;
+      rpc: (name: string, ...rest: unknown[]) => unknown;
+    };
+    const supabase = {
+      from: inner.from,
+      rpc: (name: string, ...rest: unknown[]) => {
+        if (name === "report_download_allowed") spy();
+        return inner.rpc(name, ...rest);
+      },
+    } as never;
+    const view = await previewAttendanceEffect(
+      { supabase, organisationId: ORG, role: "hr" },
+      { lateGraceMinutes: 10, noShowAfterMinutes: 60 },
+      { lateGraceMinutes: 0, noShowAfterMinutes: 60 },
+    );
+    expect(view.pay?.kind).toBe("effect");
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses, never truncates, when there are too many days to read (money review M2)", async () => {
+    const full = Array.from({ length: 1000 }, (_, i) => ({
+      id: randomUUID(),
+      worker_id: ids.hourly,
+      status: "approved",
+      shift_assignment_id: randomUUID(),
+      in_punch_id: randomUUID(),
+      worked_minutes: 360,
+      exceptions: [],
+      n: i,
+    }));
+    const c = company({
+      attendance: { lines: full, punches: [], assignments: [], corrections: [] },
+    });
+    const { supabase, calls } = client(c);
+    const view = await previewAttendanceEffect(
+      { supabase, organisationId: ORG, role: "hr" },
+      { lateGraceMinutes: 10, noShowAfterMinutes: 60 },
+      { lateGraceMinutes: 0, noShowAfterMinutes: 60 },
+    );
+    expect(view.pay).toEqual({
+      kind: "failed",
+      message: expect.stringContaining("too many days in this period to preview"),
+    });
+    // No flag count is claimed from part of the days.
+    expect(view.sentences).toEqual([]);
+    expect(calls).not.toContain("timesheet_corrections");
+  });
+
+  it("reads the corrections, clock-ins and shifts of many days in parallel batches, all of them", async () => {
+    // 120 days: three correction slices of 50, one slice each of punches and shifts.
+    const many = Array.from({ length: 120 }, (_, i) => {
+      const assignment = randomUUID();
+      const punch = randomUUID();
+      return {
+        line: {
+          id: randomUUID(),
+          worker_id: ids.hourly,
+          status: "approved",
+          shift_assignment_id: assignment,
+          in_punch_id: punch,
+          worked_minutes: 360,
+          exceptions: [],
+        },
+        assignment: { id: assignment, starts_at: new Date(dayMs(i)).toISOString() },
+        punch: { id: punch, recorded_at: new Date(dayMs(i) + 5 * minute).toISOString() },
+      };
+    });
+    const c = company({
+      attendance: {
+        lines: many.map((m) => m.line),
+        punches: many.map((m) => m.punch),
+        assignments: many.map((m) => m.assignment),
+        corrections: [],
+      },
+    });
+    const { supabase, calls } = client(c);
+    const view = await previewAttendanceEffect(
+      { supabase, organisationId: ORG, role: "admin" },
+      { lateGraceMinutes: 10, noShowAfterMinutes: 60 },
+      { lateGraceMinutes: 0, noShowAfterMinutes: 60 },
+    );
+    expect(view.sentences[0]).toContain("120 days would count as late");
+    expect(calls.filter((t) => t === "timesheet_corrections")).toHaveLength(3);
+  });
+
+  it("a role without the Timesheets area is told it can't see days, never 'no day would change' (money review L4)", async () => {
+    const { accessFromRole } = await import("@/lib/access");
+    const access = accessFromRole("custom", {
+      role: { id: "r1", name: "Pay only" },
+      packs: ["finance", "admin"],
+      areas: ["payroll", "settings"],
+    });
+    const { supabase, calls } = client(company({ attendance: attendance() }));
+    const view = await previewAttendanceEffect(
+      { supabase, organisationId: ORG, role: "custom" as never, access },
+      { lateGraceMinutes: 10, noShowAfterMinutes: 60 },
+      { lateGraceMinutes: 0, noShowAfterMinutes: 60 },
+    );
+    expect(view.sentences).toEqual([
+      "You can't see timesheets, so the effect on days can't be shown.",
+    ]);
+    expect(view.pay).toBeNull();
+    expect(calls).toEqual([]);
   });
 });
