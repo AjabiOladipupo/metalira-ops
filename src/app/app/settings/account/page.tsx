@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
+import { z } from "zod";
 
 import { FormAlert } from "@/components/form";
 import { PageHeader } from "@/components/page-header";
@@ -8,11 +9,13 @@ import { canUnlinkGoogle, googleIdentitiesOf } from "@/lib/auth/google";
 import { NO_ACCESS_PATH, SIGN_IN_PATH } from "@/lib/auth/routes";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { GOOGLE_TEST_COOKIE, googleEnabled, hasTrustedPassword } from "@/server/identity/google";
+import { loadDailyEmail } from "@/server/home/email-preference";
 import { getPageSession } from "@/server/identity/session";
 
 import { RouteGate } from "../../_shell/slots";
 import {
   ChangePasswordForm,
+  DailyEmailForm,
   ReenableGoogleForm,
   SetPasswordButton,
   UnlinkGoogleButton,
@@ -24,11 +27,14 @@ function Way({
   id,
   title,
   status,
+  detail = "",
   children,
 }: {
   id: string;
   title: string;
   status: string;
+  /** More of the status, shown after it. */
+  detail?: string;
   children?: React.ReactNode;
 }) {
   return (
@@ -41,7 +47,7 @@ function Way({
         <h3 id={id} className="m-0 type-h3">
           {title}
         </h3>
-        <p className="m-0 max-w-2xl text-sm text-fg-muted">{status}</p>
+        <p className="m-0 max-w-2xl text-sm text-fg-muted">{`${status}${detail}`}</p>
       </div>
       {children}
     </section>
@@ -50,10 +56,18 @@ function Way({
 
 /**
  * Settings > Your account (slice GS.1): the ways the signed-in manager signs in. Password (set or
- * change), Google (link or unlink; unlinking refused while no password stays) and email links.
- * Their own login only, for any manager role; nothing about the company.
+ * change), Google (link or unlink; unlinking refused while no password stays) and email links,
+ * plus their own morning-email switch (slice 11.14). Their own login only, for any manager role;
+ * nothing about the company.
  */
-async function Account({ googleResult }: { googleResult: string | null }) {
+async function Account({
+  googleResult,
+  companyId,
+}: {
+  googleResult: string | null;
+  /** The company a morning email's "Stop this email" link was about (11.14 review L3). */
+  companyId: string | null;
+}) {
   const session = await getPageSession();
   if (!session) redirect(SIGN_IN_PATH);
   if (!session.active) redirect(NO_ACCESS_PATH);
@@ -65,6 +79,17 @@ async function Account({ googleResult }: { googleResult: string | null }) {
   const googles = googleIdentitiesOf(user.identities);
   const enabled = googleEnabled((await cookies()).get(GOOGLE_TEST_COOKIE)?.value);
   const email = user.email ?? session.user.email;
+  const dailyEmail = await loadDailyEmail(supabase, session.active.organisationId);
+  // The morning email is one a company: the section names the company it is about, and a link
+  // from another company's email says to switch first (the switch is the company menu's).
+  const companyName = session.active.organisationName;
+  const linked = companyId
+    ? session.managerMemberships.find((m) => m.organisationId === companyId)
+    : undefined;
+  const otherCompany =
+    linked && linked.organisationId !== session.active.organisationId
+      ? linked.organisationName
+      : null;
   // Re-review M-R1: Google blocked for this login (a cancel by link, support's sign-out
   // everywhere, a password reset) until it is turned back on with the password.
   const { data: blockRows } = await supabase.rpc("my_google_sign_in_block");
@@ -121,6 +146,22 @@ async function Account({ googleResult }: { googleResult: string | null }) {
           title="Email link"
           status={`Always on. On the sign-in page, choose Email link and we email ${email} a link that signs you in once.`}
         />
+        <Way
+          id="morning-email"
+          title={`Morning email at ${companyName}`}
+          status={
+            otherCompany
+              ? `The email you opened was about ${otherCompany}. You're working in ${companyName} now, and this switch is for ${companyName}. To change it for ${otherCompany}, switch company from the menu first, then come back here. `
+              : ""
+          }
+          detail={
+            dailyEmail
+              ? "On. Each morning we email you one list of what needs you, the same as Home, and nothing when nothing is waiting. It replaces the separate emails about leave, overdue tasks, certificates, low stock and probations. An overdue task of yours is listed every morning until it is done (the separate reminder came the day after the deadline, then weekly); switch this off to go back to that. Approvals, security and incident emails still come when they happen."
+              : "Off. No morning email. You get the separate emails about leave, overdue tasks, certificates, low stock and probations as before."
+          }
+        >
+          <DailyEmailForm on={dailyEmail} />
+        </Way>
       </div>
     </div>
   );
@@ -135,7 +176,14 @@ export default function Page({ searchParams }: PageProps<"/app/settings/account"
         description="How you sign in to Metalira Ops."
       />
       {searchParams.then((params) => (
-        <Account googleResult={typeof params.google === "string" ? params.google : null} />
+        <Account
+          googleResult={typeof params.google === "string" ? params.google : null}
+          companyId={
+            typeof params.company === "string" && z.uuid().safeParse(params.company).success
+              ? params.company
+              : null
+          }
+        />
       ))}
     </RouteGate>
   );

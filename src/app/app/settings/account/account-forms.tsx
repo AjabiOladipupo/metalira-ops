@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 
 import { Field, FormAlert, SubmitButton } from "@/components/form";
+import { setDailyEmailAction } from "@/server/home/email-preference-actions";
 import {
   changePasswordAction,
   reenableGoogleAction,
@@ -111,6 +112,28 @@ export function ReenableGoogleForm() {
       <SubmitButton pendingLabel="Turning on…" className="w-auto self-start px-5">
         Turn Google back on
       </SubmitButton>
+    </form>
+  );
+}
+
+/**
+ * The morning email's switch (slice 11.14): one button that sets the other state, so the form
+ * works without script. `on` is what the database holds now; the action refreshes the page.
+ */
+export function DailyEmailForm({ on }: { on: boolean }) {
+  const [state, action] = useActionState(setDailyEmailAction, null);
+  return (
+    <form action={action} className="flex flex-col gap-3" aria-label="Morning email">
+      <input type="hidden" name="on" value={on ? "off" : "on"} />
+      <SubmitButton pendingLabel="Saving…" className="w-auto self-start px-5">
+        {on ? "Stop the morning email" : "Send me the morning email"}
+      </SubmitButton>
+      {state && !state.ok ? <FormAlert message={state.formError ?? "That was not saved."} /> : null}
+      {state?.ok && state.message ? (
+        <p role="status" className="m-0 text-sm">
+          {state.message}
+        </p>
+      ) : null}
     </form>
   );
 }

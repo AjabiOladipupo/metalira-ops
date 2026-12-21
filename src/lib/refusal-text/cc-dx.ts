@@ -1,6 +1,6 @@
 import type { RefusalEntries } from "./types";
 
-/** MLCC to MLDX: contacts, contracts, certificates, closure, costs, custom roles, credit notes, holidays, deposits, PDF styles, data export. */
+/** MLCC to MLEM: contacts, contracts, certificates, closure, costs, custom roles, credit notes, holidays, deposits, PDF styles, data export, the morning email. */
 export const CC_DX: RefusalEntries = {
   MLCC1: [
     "A contact can't move to another client.",
@@ -439,4 +439,16 @@ export const CC_DX: RefusalEntries = {
     "Try again later.",
   ],
   MLDX6: ["This export has expired.", "", "Start it again."],
+  MLEM0: [
+    "Your morning email is switched on or off on screen, not through Lira.",
+    "",
+    "Open Settings, Your account.",
+  ],
+  MLEM1: [
+    "Only a manager of this company has the morning email.",
+    "A manager of this company.",
+    "Ask an owner to add you as a manager.",
+  ],
+  MLEM2: ["The email setting is kept as it was set.", "", "Switch it again to change it."],
+  MLEM3: ["Choose on or off.", "", "Pick one and try again."],
 };

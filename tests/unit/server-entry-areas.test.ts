@@ -256,7 +256,7 @@ describe("server entry points check areas (CR.4)", () => {
  */
 const AREA_NULL_SPECS: Record<
   string,
-  "worker app" | "lira ask" | "per site" | "own clock-in" | "own record"
+  "worker app" | "lira ask" | "per site" | "own clock-in" | "own record" | "own setting"
 > = {
   "src/server/capabilities/crew-card-previews.ts liraClockInSpec": "worker app",
   "src/server/capabilities/crew-card-previews.ts approveDaysSpec": "worker app",
@@ -299,6 +299,10 @@ const AREA_NULL_SPECS: Record<
   "src/server/workforce/my-self-service.ts cancelMyLeaveSpec": "own record",
   "src/server/workforce/my-self-service.ts withdrawMyNoticeSpec": "own record",
   "src/server/workforce/my-self-service.ts downloadMyOwnPayslipSpec": "own record",
+  // Slice 11.14: a manager's own morning-email switch belongs to no part of the app, so a custom
+  // role that hides parts of it never loses the way to stop an email; the database checks the
+  // caller is a manager of that company and writes only their own row.
+  "src/server/home/email-preference.ts setDailyEmailSpec": "own setting",
 };
 
 describe("specs that name no area (CR.4, security re-review L5)", () => {

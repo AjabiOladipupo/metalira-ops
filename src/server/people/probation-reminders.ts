@@ -10,6 +10,7 @@ import { emailAppUrl } from "@/server/email/config";
 import { sendEmail } from "@/server/email/send";
 import { emailDisplayName } from "@/server/email/team";
 import { ProbationDueEmail, probationDueSubject } from "@/server/email/templates/probation-due";
+import { usersCoveredByDigest, type DigestCoverage } from "@/server/home/daily-digest";
 import { recipientsSeeingArea } from "@/server/identity/area-members";
 import { createAdminSupabase } from "@/server/supabase/admin";
 
@@ -23,6 +24,11 @@ import { pickProbationRecipients } from "./probation-recipients";
  * (public.probation_reminders_due), one email to the company's HR (else its owners and super
  * admins), at most 5, never a custom role hiding People and never the employee themselves. The
  * email also gives the Labour Act s.7 written statement's date (3 months from the start).
+ *
+ * Slice 11.14: a manager who has the morning email on and gets its probations row isn't emailed
+ * here (that email lists the probations to decide each morning). The reminder is still recorded
+ * once (a claim for the rest, or for one place when everyone is spared), so the list of due
+ * reminders moves on.
  *
  * Managers have no inbox yet (docs/PHASE_4.md), so the in-app notice is the "to decide" badge on
  * People and the Probation page. Inside the shared caps: one public.claim_manager_email per
@@ -41,7 +47,12 @@ export interface ProbationReminderResult {
   failed: number;
 }
 
-async function addressesFor(admin: Admin, organisationId: string, workerId: string) {
+async function addressesFor(
+  admin: Admin,
+  organisationId: string,
+  workerId: string,
+  coverage?: DigestCoverage,
+): Promise<{ addresses: string[]; spared: number }> {
   const { data, error } = await admin
     .from("memberships")
     .select("user_id, packs, worker_id")
@@ -65,18 +76,28 @@ async function addressesFor(admin: Admin, organisationId: string, workerId: stri
     members.filter((m) => seeing.has(m.userId)),
     workerId,
   );
+  const covered = await usersCoveredByDigest(
+    organisationId,
+    users,
+    "probation_due",
+    admin,
+    coverage,
+  );
   const addresses: string[] = [];
   for (const userId of users) {
+    if (covered.has(userId)) continue;
     const { data: user } = await admin.auth.admin.getUserById(userId);
     const to = user.user?.email;
     if (to && user.user?.email_confirmed_at && z.email().safeParse(to).success) {
       if (!addresses.some((a) => a.toLowerCase() === to.toLowerCase())) addresses.push(to);
     }
   }
-  return addresses;
+  return { addresses, spared: covered.size };
 }
 
-export async function runProbationReminders(): Promise<ProbationReminderResult> {
+export async function runProbationReminders(
+  options: { coverage?: DigestCoverage } = {},
+): Promise<ProbationReminderResult> {
   const admin = createAdminSupabase({ channel: "system" });
   const result: ProbationReminderResult = { due: 0, emailed: 0, skipped: 0, failed: 0 };
   const { data, error } = await admin.rpc("probation_reminders_due", { p_limit: PASS });
@@ -87,8 +108,13 @@ export async function runProbationReminders(): Promise<ProbationReminderResult> 
   for (const row of data ?? []) {
     result.due += 1;
     try {
-      const addresses = await addressesFor(admin, row.organisation_id, row.worker_id);
-      if (addresses.length === 0) {
+      const { addresses, spared } = await addressesFor(
+        admin,
+        row.organisation_id,
+        row.worker_id,
+        options.coverage,
+      );
+      if (addresses.length === 0 && spared === 0) {
         result.skipped += 1;
         continue;
       }
@@ -96,12 +122,12 @@ export async function runProbationReminders(): Promise<ProbationReminderResult> 
         p_organisation_id: row.organisation_id,
         p_kind: "probation_due",
         p_ref_id: row.probation_id,
-        p_recipients: addresses.length,
+        p_recipients: Math.max(1, addresses.length),
         p_org_cap: INBOX_EMAIL_CAPS.perCompany,
         p_global_cap: INBOX_EMAIL_CAPS.overall,
       });
       if (claim.error) throw new Error(`Could not check the email caps (${claim.error.code})`);
-      if (!claim.data) {
+      if (!claim.data || addresses.length === 0) {
         result.skipped += 1;
         continue;
       }
