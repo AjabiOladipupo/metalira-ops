@@ -75,15 +75,7 @@ const TEAMS: { name: string; extra: Seat[]; expected: PayrollTeam }[] = [
 ];
 
 /** The payroll rules' own refusals: wrong role or area, not confirmed, or already in another seat. */
-const RULE_CODES = new Set([
-  "42501",
-  "MLAR1",
-  "MLAR2",
-  "MLCR6",
-  "MLPRE",
-  "MLBF8",
-  "MLBFA",
-]);
+const RULE_CODES = new Set(["42501", "MLAR1", "MLAR2", "MLCR6", "MLPRE", "MLBF8", "MLBFA"]);
 
 let admin: Client;
 let db: pg.Client;

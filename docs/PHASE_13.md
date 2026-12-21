@@ -44,7 +44,7 @@ bank-detail rule changed: every screen explains earlier, the database still deci
   say what to do: "Add a Finance person or a second owner", "Confirm your Finance person" or "Show Payroll to your Finance person" (HR, who
   can't open Team, sees "Ask an owner to…"). When it can, they say who does what.
 - **Proof**: `tests/rls/payroll-team.test.ts` tries every member of each team in every seat through the real functions (create, save,
-  acknowledge, submit, approve, make and download the file, release) and compares that with the check as each member reads it.
+  acknowledge, submit, approve, make and download the file, release) and compares that with the check as each member reads it (all eight pass, 21 Dec 2026).
 
   | Team | A run can be released | How |
   | --- | --- | --- |
