@@ -33,7 +33,8 @@ async function PayrollRunsPage() {
   const ctx = await peoplePageContext();
   const [runs, company] = await Promise.all([
     listRuns(ctx.supabase, ctx.organisationId),
-    getActiveCompany(),
+    // A failed company read only drops the cycle text; the runs page never breaks for it.
+    getActiveCompany().catch(() => null),
   ]);
   // Slice 11.1: the company's own cycle and pay day (Settings > Company), not a fixed text.
   const cycleText = company ? `${payCycleText(company.payCycleStartDay, company.payDay)}. ` : "";

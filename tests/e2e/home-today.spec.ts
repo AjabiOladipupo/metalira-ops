@@ -87,6 +87,13 @@ for (const width of [1440, 390] as const) {
 
     // The bell opens the same list from another page.
     await page.goto("/app/people");
+    // Off Home the bell is plain: only Home reads the list, so there is no number to go stale.
+    await expect(page.getByTestId("today-bell")).toHaveAttribute(
+      "aria-label",
+      "Needs you today",
+      NAV,
+    );
+    await expect(page.getByTestId("today-bell-count")).toHaveCount(0);
     await page.getByTestId("today-bell").click();
     await expect(page).toHaveURL(/\/app#today$/, NAV);
     await expect(page.getByTestId("today-manager_invites")).toBeVisible(NAV);

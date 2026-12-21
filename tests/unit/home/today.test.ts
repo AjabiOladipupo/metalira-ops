@@ -10,8 +10,12 @@ import {
   PAYROLL_DUE_WINDOW_DAYS,
   bellBadge,
   bellLabel,
+  bellState,
   buildToday,
+  daysAgo,
   daysToGo,
+  failedToday,
+  isAllClear,
   nextPayPeriod,
   payCycleText,
   payDateFor,
@@ -65,6 +69,7 @@ describe("buildToday", () => {
           workers: 4,
           notReady: 0,
           runStatus: null,
+          canPrepare: true,
         },
         certificates: 1,
         leave: 1,
@@ -104,7 +109,7 @@ describe("buildToday", () => {
     const by = Object.fromEntries(rows.map((r) => [r.key, r]));
     expect(by.pay_runs).toMatchObject({
       figure: "1",
-      sentence: "1 payroll run waiting for your approval.",
+      sentence: "1 payroll run waiting for approval.",
       action: { label: "Review payroll", href: "/app/payroll" },
     });
     expect(by.leave).toMatchObject({
@@ -177,6 +182,7 @@ describe("payroll due", () => {
     workers: 12,
     notReady: 0,
     runStatus: null,
+    canPrepare: true,
     ...over,
   });
 
@@ -211,6 +217,30 @@ describe("payroll due", () => {
     expect(row({}).sentence).toContain("Everyone is ready.");
     expect(row({ runStatus: "review" }).sentence).toContain("waiting for approval");
     expect(row({ runStatus: "approved" }).sentence).toContain("ready to release");
+  });
+
+  it("keeps showing a past-due run that isn't released, and drops it once released", () => {
+    const late = (over: Partial<PayrollDueFact>) =>
+      fact({ payDate: "2026-12-18", workers: 0, ...over });
+    for (const runStatus of ["draft", "review", "approved"] as const) {
+      expect(payrollDueShows(late({ runStatus }))).toBe(true);
+    }
+    expect(payrollDueShows(late({ runStatus: "released" }))).toBe(false);
+    // A past pay day with no run at all is not a row (nothing was prepared; nothing to chase).
+    expect(payrollDueShows(late({ runStatus: null }))).toBe(false);
+    const { rows } = buildToday({ payrollDue: late({ runStatus: "approved" }) });
+    expect(rows[0]?.sentence).toBe(
+      "Pay day was 18 Dec 2026, 3 days ago. The run is approved, ready to release.",
+    );
+    expect(daysAgo("2026-12-21", "2026-12-20")).toBe("yesterday");
+  });
+
+  it("says Prepare payroll only to someone who can prepare; Finance is told it is due", () => {
+    const label = (canPrepare: boolean, runStatus: PayrollDueFact["runStatus"] = null) =>
+      buildToday({ payrollDue: fact({ canPrepare, runStatus }) }).rows[0]!.action;
+    expect(label(true).label).toBe("Prepare payroll");
+    expect(label(false)).toEqual({ label: "Payroll is due", href: "/app/payroll" });
+    expect(label(false, "draft").label).toBe("Open payroll");
   });
 
   it("counts days to go", () => {
@@ -259,6 +289,33 @@ describe("the bell", () => {
     expect(bellBadge(0)).toBeNull();
     expect(bellBadge(4)).toBe("4");
     expect(bellBadge(12)).toBe("9+");
+  });
+
+  it("is plain, never 'nothing waiting', when the list is missing or any read failed", () => {
+    expect(bellState(buildToday({ leave: 2 }))).toEqual({
+      label: "Needs you today: 1 thing",
+      badge: "1",
+    });
+    expect(bellState(buildToday({ leave: 0 }))).toEqual({
+      label: "Needs you today: nothing waiting",
+      badge: null,
+    });
+    for (const list of [null, failedToday(), buildToday({ leave: 0, certificates: null })]) {
+      const state = bellState(list);
+      expect(state.badge).toBeNull();
+      expect(state.label).not.toMatch(/nothing waiting/i);
+    }
+    // Rows and a failure together: still plain (a partial number would be wrong).
+    expect(bellState(buildToday({ leave: 3, certificates: null })).badge).toBeNull();
+  });
+});
+
+describe("all clear", () => {
+  it("is only when nothing waits and every read worked", () => {
+    expect(isAllClear(buildToday({ leave: 0 }))).toBe(true);
+    expect(isAllClear(buildToday({ leave: 1 }))).toBe(false);
+    expect(isAllClear(buildToday({ leave: 0, certificates: null }))).toBe(false);
+    expect(isAllClear(failedToday())).toBe(false);
   });
 });
 

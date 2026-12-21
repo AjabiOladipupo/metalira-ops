@@ -15,7 +15,6 @@ import { signOut, switchOrganisation } from "@/server/identity/actions";
 import { getActiveCompany, getActiveCompanyLogoUrl } from "@/server/identity/company-data";
 import { getPageSession, requireAppAccess } from "@/server/identity/session";
 import { subscriptionCard } from "@/server/billing/subscription-card";
-import { getTodayList } from "@/server/home/page";
 import { liraConnected } from "@/server/lira/config";
 import { liraTestModelActive } from "@/server/lira/test-model";
 import { loadMyAnnouncements, pausedFeatures } from "@/server/identity/platform-notices";
@@ -114,19 +113,12 @@ export function UserMenuSlot() {
   );
 }
 
-async function BellInner() {
-  // One read a request, shared with Home; a failed read leaves a plain bell, never a wrong zero.
-  const list = await getTodayList().catch(() => null);
-  return <TodayBell total={list ? list.total : null} />;
-}
-
-/** The top bar's bell: how many things need this person today (slice 11.1). */
+/**
+ * The top bar's bell (slice 11.1): plain everywhere; on Home it shows the number Home read
+ * (src/components/shell/today-bell.tsx). It never runs the Home reads itself.
+ */
 export function BellSlot() {
-  return (
-    <Suspense fallback={<TodayBell total={null} />}>
-      <BellInner />
-    </Suspense>
-  );
+  return <TodayBell />;
 }
 
 async function LiraSlotInner() {

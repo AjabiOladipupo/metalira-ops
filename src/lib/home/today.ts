@@ -36,6 +36,8 @@ export interface PayrollDueFact {
   notReady: number;
   /** The period's regular run, if one is prepared. */
   runStatus: "draft" | "review" | "approved" | "released" | null;
+  /** Whether this person may prepare the run (owner, super admin, HR): decides the button. */
+  canPrepare: boolean;
 }
 
 export interface TodayFacts {
@@ -66,13 +68,35 @@ export interface TodayList {
   rows: TodayRow[];
   /** Rows whose read failed just now: shown as "Couldn't check", never counted. */
   unavailable: { key: TodayKey; title: string }[];
-  /** Things that need the person: one a row (the bell's number). */
+  /** Things that need the person: one a row (the number beside Home's heading and the bell). */
   total: number;
+  /** True when the whole list couldn't be read (the company's today, the session): never "all clear". */
+  failed?: boolean;
+}
+
+/** A list that couldn't be read at all: Home says so and the bell stays plain. */
+export function failedToday(): TodayList {
+  return { rows: [], unavailable: [], total: 0, failed: true };
+}
+
+/** Whether nothing is waiting and every read worked: the only time Home says "All clear". */
+export function isAllClear(list: TodayList): boolean {
+  return !list.failed && list.rows.length === 0 && list.unavailable.length === 0;
 }
 
 const n = (count: number) => count.toLocaleString("en-NG");
 const plural = (count: number, one: string, many = `${one}s`) =>
   `${n(count)} ${count === 1 ? one : many}`;
+
+/** "3 days ago", "yesterday" or "today" for a date already past (or today). */
+export function daysAgo(today: string, date: string): string {
+  const days = Math.round(
+    (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${date}T00:00:00Z`)) / 86_400_000,
+  );
+  if (days <= 0) return "today";
+  if (days === 1) return "yesterday";
+  return `${n(days)} days ago`;
+}
 
 /** "today", "tomorrow" or "in 4 days". */
 export function daysToGo(today: string, date: string): string {
@@ -122,19 +146,23 @@ export function payCycleText(startDay: number, payDay: number): string {
 
 /**
  * Whether the payroll due row shows: pay day within the window, someone to pay (or a run
- * already prepared) and the run not released yet.
+ * already prepared) and the run not released yet. A run whose pay day has passed and that isn't
+ * released (still in draft, review or approved) keeps showing: it is the most overdue thing.
  */
 export function payrollDueShows(fact: PayrollDueFact): boolean {
+  if (fact.runStatus === "released") return false;
+  if (fact.payDate < fact.today) return fact.runStatus !== null;
   return (
-    fact.runStatus !== "released" &&
     (fact.workers > 0 || fact.runStatus !== null) &&
-    fact.payDate >= fact.today &&
     fact.payDate <= addDays(fact.today, PAYROLL_DUE_WINDOW_DAYS)
   );
 }
 
 function payrollDueRow(f: PayrollDueFact): TodayRow {
-  const when = `Pay day ${formatDate(f.payDate)}, ${daysToGo(f.today, f.payDate)}.`;
+  const past = f.payDate < f.today;
+  const when = past
+    ? `Pay day was ${formatDate(f.payDate)}, ${daysAgo(f.today, f.payDate)}.`
+    : `Pay day ${formatDate(f.payDate)}, ${daysToGo(f.today, f.payDate)}.`;
   const ready =
     f.notReady > 0
       ? `${plural(f.notReady, "person", "people")} not ready.`
@@ -151,7 +179,13 @@ function payrollDueRow(f: PayrollDueFact): TodayRow {
     title: "Payroll due",
     sentence: `${when} ${ready}`,
     action: {
-      label: f.runStatus === null ? "Prepare payroll" : "Open payroll",
+      // Finance can't prepare a run: they are told it is due and open the same page.
+      label:
+        f.runStatus === null
+          ? f.canPrepare
+            ? "Prepare payroll"
+            : "Payroll is due"
+          : "Open payroll",
       href: "/app/payroll",
     },
   };
@@ -194,7 +228,9 @@ export function buildToday(facts: TodayFacts): TodayList {
 
   add("pay_runs", facts.payRuns, count, (c) => ({
     figure: n(c),
-    sentence: `${plural(c, "payroll run")} waiting for your approval.`,
+    // Not "your": the count can include a run this person helped prepare and so can't approve
+    // (private.payroll_run_touchers); the payroll page says which they may approve.
+    sentence: `${plural(c, "payroll run")} waiting for approval.`,
     action: { label: "Review payroll", href: "/app/payroll" },
   }));
   add("bank_changes", facts.bankChanges, count, (c) => ({
@@ -269,6 +305,18 @@ export function buildToday(facts: TodayFacts): TodayList {
   }));
 
   return { rows, unavailable, total: rows.length };
+}
+
+/**
+ * What the bell shows for a list: a plain bell when the list is missing or any read failed
+ * (never "nothing waiting" on a guess), else the number. Used by Home, which has the list.
+ */
+export function bellState(list: TodayList | null): { label: string; badge: string | null } {
+  if (list === null) return { label: "Needs you today", badge: null };
+  if (list.failed || list.unavailable.length > 0) {
+    return { label: "Needs you today: couldn't check everything", badge: null };
+  }
+  return { label: bellLabel(list.total), badge: bellBadge(list.total) };
 }
 
 /** The bell's label: "3 things need you today", or nothing waiting. */
