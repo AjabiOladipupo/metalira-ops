@@ -831,6 +831,7 @@ describe("files, history and copies", () => {
         "people.id_card_left",
         "people.id_card_photo_removed",
         "people.id_card_replaced",
+        "people.id_cards_downloaded",
         "people.id_card_renewed",
       ]),
     );
