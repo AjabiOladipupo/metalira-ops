@@ -77,8 +77,7 @@ export function UserMenu({ name, email, roleLabel, photo, signOutAction }: UserM
         <DropdownMenuItem
           disabled={pending}
           onSelect={() => {
-            companyTab.leave();
-            startTransition(() => signOutAction());
+            startTransition(() => companyTab.leave(signOutAction));
           }}
         >
           <LogOut strokeWidth={1.75} />

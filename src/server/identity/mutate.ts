@@ -12,6 +12,7 @@ import {
   type GateArea,
 } from "@/lib/access";
 import type { SendableAuditChannel } from "@/lib/audit-channel";
+import { WRONG_COMPANY } from "@/lib/company-check";
 import { moduleName, type ModuleId } from "@/lib/modules";
 import { GENERIC_REFUSAL, PERMISSION_REFUSALS, refusalCodeOf, refusalText } from "@/lib/refusals";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -19,7 +20,6 @@ import type { Role } from "@/lib/roles";
 import type { Database } from "@/types/db";
 
 import { logAuditEvent, type AuditEvent } from "./audit";
-import { MutationError, type MutationErrorCode } from "./mutation-error";
 import { getSession } from "./session";
 
 /**
@@ -38,7 +38,23 @@ import { getSession } from "./session";
  * (private definer behind a public invoker wrapper), because supabase-js has no transactions.
  */
 
-export { MutationError, type MutationErrorCode };
+export type MutationErrorCode = "unauthenticated" | "forbidden" | "invalid" | "failed";
+
+export class MutationError extends Error {
+  override name = "MutationError";
+  constructor(
+    readonly code: MutationErrorCode,
+    message: string,
+    readonly fieldErrors: Partial<Record<string, string>> = {},
+    options?: { cause?: unknown; forModel?: string },
+  ) {
+    super(message, options);
+    this.forModel = options?.forModel;
+  }
+
+  /** What Lira's model is told instead, when the message names people it shouldn't be sent. */
+  readonly forModel: string | undefined;
+}
 
 export interface MutationContext {
   supabase: SupabaseClient<Database>;
@@ -230,6 +246,7 @@ export async function mutate<S extends z.ZodType, R>(
 ): Promise<R> {
   const session = await getSession();
   if (!session) throw new MutationError("unauthenticated", "Sign in to make changes.");
+  if (session.madeForAnotherCompany) throw new MutationError("forbidden", WRONG_COMPANY);
   if (!session.active) throw new MutationError("forbidden", "Your role can't make this change.");
 
   const supabase = await createServerSupabase({ channel: spec.channel });

@@ -72,8 +72,7 @@ export function OrgSwitcher({
     const formData = new FormData();
     formData.set("organisationId", id);
     // Slice 13.14: leaving on purpose, so an out-of-date tab lets this one through.
-    companyTab.leave();
-    startTransition(() => switchAction(formData));
+    startTransition(() => companyTab.leave(() => switchAction(formData)));
   }
 
   return (

@@ -5,6 +5,7 @@
  * shows the Auth server's refusal and the database's (session_trusted) against the real stack.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 
 const server = vi.hoisted(() => ({
   client: null as unknown,
@@ -102,12 +103,24 @@ describe("getSession and a request made for another company (slice 13.15)", () =
     return getSession();
   };
 
-  it("refuses it in plain words, whatever the action", async () => {
-    await expect(sessionFor(B)).rejects.toMatchObject({
+  it("gives it no company, so nothing can be saved in the active one", async () => {
+    const session = await sessionFor(B);
+    expect(session?.active).toBeNull();
+    expect(session?.madeForAnotherCompany).toBe(true);
+  });
+
+  it("makes every mutate() refuse it in plain words, before the change", async () => {
+    await sessionFor(B);
+    const { mutate } = await import("@/server/identity/mutate");
+    const run = vi.fn();
+    await expect(
+      mutate({ roles: ["owner"], area: null, schema: z.object({}), run }, {}),
+    ).rejects.toMatchObject({
       name: "MutationError",
       code: "forbidden",
       message: expect.stringContaining("Nothing was saved."),
     });
+    expect(run).not.toHaveBeenCalled();
   });
 
   it("runs one made for the active company, and one that names none", async () => {

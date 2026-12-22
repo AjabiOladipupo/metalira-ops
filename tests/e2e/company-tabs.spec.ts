@@ -1,7 +1,7 @@
 /**
- * Slice 13.14 in the browser: one person, two companies, two tabs. The tab that wasn't switched
- * never mixes the two, and a save pressed on it goes to the company it shows, or nowhere.
- * (The rules: tests/unit/company-tab.test.ts.)
+ * Slices 13.14 and 13.15 in the browser: one person, two companies, two tabs. The tab that wasn't
+ * switched never mixes the two, and nothing pressed on it is saved, whether the page or only the
+ * server stops it. (The rules: tests/unit/company-tab.test.ts and company-check.test.ts.)
  */
 import { expect, test, type Page } from "@playwright/test";
 
@@ -22,7 +22,10 @@ const switcher = (page: Page) => page.getByTestId("org-switcher").filter({ visib
 const note = (page: Page) => page.getByTestId("company-note").filter({ visible: true });
 
 /** Two tabs on company A; the second then switches to B. */
-async function twoTabs(page: Page): Promise<{ a: TestOwner; b: TestOwner; second: Page }> {
+async function twoTabs(
+  page: Page,
+  first = "/app/settings/departments",
+): Promise<{ a: TestOwner; b: TestOwner; second: Page }> {
   const s = uniqueSuffix();
   const a = await createOwner("tabs-a", `Alpha Guards ${s}`);
   const b = await createOwner("tabs-b", `Beta Clean ${s}`);
@@ -30,7 +33,7 @@ async function twoTabs(page: Page): Promise<{ a: TestOwner; b: TestOwner; second
   await signInViaUi(page, a.email, a.password);
   await expect(page).toHaveURL(/\/app(\/|$)/, { timeout: 15_000 });
   await expect(switcher(page)).toContainText(a.orgName);
-  await page.goto("/app/settings/departments");
+  await page.goto(first);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   const second = await page.context().newPage();
   await second.goto("/app");
@@ -56,28 +59,34 @@ async function departmentsNamed(name: string): Promise<string[]> {
   return (data ?? []).map((d) => d.organisation_id);
 }
 
-test("a save on the tab left behind waits, keeps what was typed, and goes to its own company", async ({
+const newDepartment = (page: Page) =>
+  page.getByRole("textbox", { name: "New department" }).filter({ visible: true }).first();
+const save = (page: Page) => page.getByRole("button", { name: "Add department" }).click();
+const stop = (page: Page) => page.getByTestId("company-stop");
+
+test("a form on the tab left behind is stopped, keeps what was typed, and saves nothing by itself", async ({
   page,
 }) => {
   test.setTimeout(90_000);
   const { a, b, second } = await twoTabs(page);
   const name = `Night patrol ${uniqueSuffix()}`;
-  const field = page.getByRole("textbox", { name: "New department" }).first();
-  await field.fill(name);
+  await newDepartment(page).fill(name);
   await use(page);
   await expect(note(page)).toContainText(`This page is for ${a.orgName}`);
   await expect(note(page)).toContainText(`You're now in ${b.orgName}`);
-  await expect(field).toHaveValue(name);
 
-  await page.getByRole("button", { name: "Add department" }).click();
-  const stop = page.getByTestId("company-stop");
-  await expect(stop).toContainText(`Switch back to ${a.orgName} to save this`);
+  await save(page);
+  await expect(stop(page)).toContainText("Nothing was saved");
+  await stop(page)
+    .getByRole("button", { name: `Switch back to ${a.orgName}` })
+    .click();
+  await expect(stop(page)).toBeHidden();
+  await expect(note(page)).toContainText("Nothing was saved yet: check it and press save again.");
+  await expect(newDepartment(page)).toHaveValue(name);
   expect(await departmentsNamed(name)).toEqual([]);
-  await stop.getByRole("button", { name: `Switch back to ${a.orgName}` }).click();
-  await expect(stop).toBeHidden();
+
+  await save(page);
   await expect.poll(() => departmentsNamed(name)).toEqual([a.orgId]);
-  await expect(switcher(page)).toContainText(a.orgName);
-  await expect(note(page)).toHaveCount(0);
 
   // Now the other tab is the one behind.
   await use(second);
@@ -87,104 +96,93 @@ test("a save on the tab left behind waits, keeps what was typed, and goes to its
   await expect(note(second)).toHaveCount(0);
 });
 
-test("a choice made before the readable copy existed is covered from the next page", async ({
-  page,
-}) => {
+test("a button's action is refused by the server, and Sign out still works", async ({ page }) => {
   test.setTimeout(90_000);
-  const { b, second } = await twoTabs(page);
-  const context = page.context();
-  await context.clearCookies({ name: "mo_org_open" });
-  await second.goto("/app/settings");
-  await expect(switcher(second)).toContainText(b.orgName);
-  expect((await context.cookies()).find((c) => c.name === "mo_org_open")?.value).toBe(b.orgId);
-  await use(page);
-  await expect(note(page)).toContainText(`You're now in ${b.orgName}`);
-});
-
-test("a save the person gives up on is never sent", async ({ page }) => {
-  test.setTimeout(90_000);
-  const { a, b } = await twoTabs(page);
-  const name = `Day patrol ${uniqueSuffix()}`;
-  await page.getByRole("textbox", { name: "New department" }).first().fill(name);
-  await page.getByRole("button", { name: "Add department" }).click();
-  const stop = page.getByTestId("company-stop");
-  await expect(stop).toContainText(`This page is for ${a.orgName}`);
-  await stop.getByRole("button", { name: `Go to ${b.orgName}` }).click();
-  await expect(switcher(page)).toContainText(b.orgName, { timeout: 15_000 });
-  expect(await departmentsNamed(name)).toEqual([]);
-});
-
-test("minutes later, switching back doesn't save by itself", async ({ page }) => {
-  test.setTimeout(90_000);
-  await page.clock.install();
-  const { a } = await twoTabs(page);
-  const name = `Late patrol ${uniqueSuffix()}`;
-  const field = page.getByRole("textbox", { name: "New department" }).first();
-  await field.fill(name);
-  await page.getByRole("button", { name: "Add department" }).click();
-  const stop = page.getByTestId("company-stop");
-  await expect(stop).toBeVisible();
-  await page.clock.fastForward("05:00");
-  await stop.getByRole("button", { name: `Switch back to ${a.orgName}` }).click();
-  await expect(note(page)).toContainText("Not saved yet: press save again.");
-  await expect(field).toHaveValue(name);
-  expect(await departmentsNamed(name)).toEqual([]);
-  await page.getByRole("button", { name: "Add department" }).click();
-  await expect.poll(() => departmentsNamed(name)).toEqual([a.orgId]);
-});
-
-/** The browser's own check is made blind: its cookie says A while the server has B. */
-const blind = (page: Page, a: TestOwner) =>
-  page.context().addCookies([{ name: "mo_org_open", value: a.orgId, url: page.url() }]);
-
-test("the server stops it when the tab couldn't tell, and the save goes on once", async ({
-  page,
-}) => {
-  test.setTimeout(90_000);
-  const { a, b } = await twoTabs(page);
-  await blind(page, a);
-  const name = `Server stop ${uniqueSuffix()}`;
-  await page.getByRole("textbox", { name: "New department" }).first().fill(name);
-  await page.getByRole("button", { name: "Add department" }).click();
-  const stop = page.getByTestId("company-stop");
-  await expect(stop).toContainText(`You're now in ${b.orgName}`);
-  expect(await departmentsNamed(name)).toEqual([]);
-  await stop.getByRole("button", { name: `Switch back to ${a.orgName}` }).click();
-  await expect(stop).toBeHidden();
-  await expect.poll(() => departmentsNamed(name)).toEqual([a.orgId]);
-});
-
-test("the action itself refuses when neither the tab nor the proxy did", async ({ page }) => {
-  test.setTimeout(90_000);
-  const { a } = await twoTabs(page);
-  await blind(page, a);
-  await page.route("**/app/settings/departments", async (route) => {
-    const request = route.request();
-    await route.continue(
-      request.method() === "POST"
-        ? { headers: { ...request.headers(), "x-mo-company-ask-session": "1" } }
-        : {},
-    );
-  });
-  const name = `Action stop ${uniqueSuffix()}`;
-  await page.getByRole("textbox", { name: "New department" }).first().fill(name);
-  await page.getByRole("button", { name: "Add department" }).click();
-  await expect(page.getByText("Nothing was saved. Reload the page")).toBeVisible();
-  expect(await departmentsNamed(name)).toEqual([]);
-});
-
-test("following a link, then Back, never mixes the two companies", async ({ page }) => {
-  test.setTimeout(90_000);
-  const { a, b } = await twoTabs(page);
-  const both = async () => {
-    await expect(switcher(page)).toContainText(b.orgName, { timeout: 15_000 });
-    await expect(page.locator("main")).not.toContainText(`This page is for ${a.orgName}`);
+  const { a, b } = await twoTabs(page, "/app/settings/company");
+  const modes = async () => {
+    const { data } = await adminClient()
+      .from("organisations")
+      .select("app_mode")
+      .in("id", [a.orgId, b.orgId]);
+    return (data ?? []).map((o) => o.app_mode);
   };
+  expect(await modes()).toEqual(["full", "full"]);
+  await page.getByTestId("app-mode-simple").click();
+  await expect(stop(page)).toContainText("Nothing was saved");
+  await page.keyboard.press("Escape");
+  await expect(stop(page)).toBeHidden();
+  await expect(page.getByText("This page is for another company")).toBeVisible();
+  await expect(page.getByTestId("app-mode-full")).toHaveAttribute("aria-checked", "true");
+  expect(await modes()).toEqual(["full", "full"]);
+
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/sign-in/, { timeout: 15_000 });
+});
+
+test("the server alone refuses when the page can't tell", async ({ page }) => {
+  test.setTimeout(90_000);
+  // The browser part is bypassed: this tab never sees the readable cookie.
+  await page.addInitScript(() => {
+    const own = Object.getOwnPropertyDescriptor(Document.prototype, "cookie")!;
+    Object.defineProperty(document, "cookie", {
+      configurable: true,
+      get: () =>
+        (own.get!.call(document) as string)
+          .split("; ")
+          .filter((c) => !c.startsWith("mo_org_open="))
+          .join("; "),
+      set: (value: string) => own.set!.call(document, value),
+    });
+  });
+  await twoTabs(page);
+  const name = `Server stop ${uniqueSuffix()}`;
+  await newDepartment(page).fill(name);
+  await save(page);
+  await expect(page.getByText("This page is for another company")).toBeVisible();
+  await expect(stop(page)).toHaveCount(0);
+  expect(await departmentsNamed(name)).toEqual([]);
+});
+
+test("a company joined in another tab counts as another company", async ({ page }) => {
+  test.setTimeout(90_000);
+  const { a } = await twoTabs(page);
+  const c = await createOwner("tabs-c", `Coastal Care ${uniqueSuffix()}`);
+  await addMembership(c.orgId, a.userId, "owner");
+  await page
+    .context()
+    .addCookies(
+      ["mo_org", "mo_org_open"].map((name) => ({ name, value: c.orgId, url: page.url() })),
+    );
+  // This tab has never heard of C: it is drawn again once, for C, and says so.
+  await use(page);
+  await expect(switcher(page)).toContainText(c.orgName, { timeout: 15_000 });
+  await expect(note(page)).toContainText(`You switched to ${c.orgName}`);
+});
+
+test("following a link, then Back, then two quick switches never mix the companies", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const { a, b, second } = await twoTabs(page);
   await page.locator('main a[href="/app/settings"]').filter({ visible: true }).first().click();
   await expect(page).toHaveURL(/\/app\/settings$/);
-  await both();
+  await expect(switcher(page)).toContainText(b.orgName, { timeout: 15_000 });
   await expect(note(page)).toContainText(`You switched to ${b.orgName}`);
   await page.goBack();
   await expect(page).toHaveURL(/\/app\/settings\/departments$/);
-  await both();
+  await expect(switcher(page)).toContainText(b.orgName, { timeout: 15_000 });
+  await expect(page.locator("main")).not.toContainText(`This page is for ${a.orgName}`);
+
+  // The other tab goes to A and straight back to B: this tab is right again, and saves to B.
+  await switchTo(second, a);
+  await use(page);
+  await expect(note(page)).toContainText(`This page is for ${b.orgName}`);
+  await switchTo(second, b);
+  await use(page);
+  await expect(page.locator("main")).not.toContainText("nothing can be saved here");
+  const name = `Quick switch ${uniqueSuffix()}`;
+  await newDepartment(page).fill(name);
+  await save(page);
+  await expect.poll(() => departmentsNamed(name)).toEqual([b.orgId]);
 });

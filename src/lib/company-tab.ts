@@ -5,10 +5,9 @@
  * browser is in now (the readable twin of the httpOnly choice). `RouteGate` and the company
  * switcher slot mark theirs; `CompanyWatch` in the /app layout acts on the answer.
  *
- * This is a help for the person, not a permission check: every read and write still runs under
- * the server's own choice of company, its role checks and row-level security.
+ * This is a help for the person. What stops a save made for another company is the server
+ * (slice 13.15, src/lib/company-check.ts), from the company the page says it is for.
  */
-
 import { NO_COMPANY } from "./company-check";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -26,7 +25,7 @@ export interface TabMarks {
   page: string | null;
   /** From the cookie; null when no choice was ever made. */
   current: string | null;
-  /** The person's own companies. */
+  /** The person's own companies, as they were when the top bar was drawn. */
   companies: readonly TabCompany[];
 }
 
@@ -34,39 +33,47 @@ export type TabState =
   | { kind: "same" }
   /** The two halves of the tab were drawn for different companies: draw both again. */
   | { kind: "mixed"; key: string }
-  /** The whole tab shows `shows`, but the browser has moved on to `now`. */
-  | { kind: "stale"; shows: TabCompany; now: TabCompany };
+  /**
+   * The whole tab shows `shows`, but the browser has moved on to `now`. Null when this tab doesn't
+   * know that company: joined since, or one the person was removed from.
+   */
+  | { kind: "stale"; key: string; shows: TabCompany; now: TabCompany | null };
 
 export function tabState({ shell, page, current, companies }: TabMarks): TabState {
   if (shell === null || page === null) return { kind: "same" };
   if (shell !== page) return { kind: "mixed", key: `${shell}|${page}` };
   if (current === null || current === page) return { kind: "same" };
-  const shows = companies.find((c) => c.id === page);
-  // A choice the person can't open (removed from it since) isn't where the server puts them.
-  const now = companies.find((c) => c.id === current);
-  return shows && now ? { kind: "stale", shows, now } : { kind: "same" };
+  return {
+    kind: "stale",
+    key: `${page}>${current}`,
+    shows: companies.find((c) => c.id === page) ?? { id: page, name: "another company" },
+    now: companies.find((c) => c.id === current) ?? null,
+  };
 }
 
 export function readOpenCompany(cookie: string): string | null {
   for (const part of cookie.split(";")) {
     const [name, value] = part.trim().split("=");
-    if (name === OPEN_COMPANY_COOKIE && value) return decodeURIComponent(value);
+    if (name === OPEN_COMPANY_COOKIE && value && UUID.test(value)) return value.toLowerCase();
   }
   return null;
 }
 
 /**
- * What the readable twin must be set to on this page read, or null: someone who chose a company
- * before 13.14 has only the httpOnly choice, so the proxy copies it once.
+ * What the readable twin must become on this page read, so it always says what the httpOnly choice
+ * says: an id to set, null to remove it, undefined when it is right already.
  */
-export function twinToSet(chosen: string | undefined, twin: string | undefined): string | null {
-  return twin === undefined && chosen !== undefined && UUID.test(chosen) ? chosen : null;
+export function twinToSet(
+  chosen: string | undefined,
+  twin: string | undefined,
+): string | null | undefined {
+  const right = chosen !== undefined && UUID.test(chosen) ? chosen : undefined;
+  if (twin === right) return undefined;
+  return right ?? null;
 }
 
 let marks: Omit<TabMarks, "current"> = { shell: null, page: null, companies: [] };
-/** What the server said the browser is in, when the readable copy says otherwise (13.15). */
-let told: { now: string; cookie: string | null } | null = null;
-/** Off while the person is leaving on purpose (switching company, signing out). */
+/** On while the person is leaving on purpose (switching company, signing out). */
 let leaving = false;
 let version = 0;
 const listeners = new Set<() => void>();
@@ -95,37 +102,36 @@ export const companyTab = {
     marks = { ...marks, [part]: null };
     changed();
   },
-  /** The server refused: it has the browser in `now`. False when the person isn't in it. */
-  serverSays(now: string): boolean {
-    if (!marks.companies.some((c) => c.id === now)) return false;
-    told = { now, cookie: readOpenCompany(document.cookie) };
-    changed();
-    return companyTab.state().kind === "stale";
-  },
-  /** Back in the page's company. */
-  back(): void {
-    told = null;
-    changed();
-  },
-  /** The company a save from this page is for (13.15); null when the page doesn't say. */
-  madeFor: (): string | null => (leaving ? NO_COMPANY : marks.page),
-  leave(): void {
+  /**
+   * Runs a change of company or a sign-out: the page being left says nothing meanwhile. If it
+   * didn't happen, the page counts again.
+   */
+  async leave(action: () => Promise<void>): Promise<void> {
+    const before = readOpenCompany(document.cookie);
     leaving = true;
     changed();
+    try {
+      await action();
+    } finally {
+      // It happened when the choice changed: the new page's marks (or the sign-in page) follow.
+      if (readOpenCompany(document.cookie) === before) {
+        leaving = false;
+        changed();
+      }
+    }
   },
+  /** The company a save from this page is for (13.15); null while the page doesn't say. */
+  madeFor: (): string | null => (leaving ? NO_COMPANY : marks.page),
   /** The company the page shows, by name. */
   shown: (): TabCompany | null => marks.companies.find((c) => c.id === marks.page) ?? null,
   state(): TabState {
     if (leaving || typeof document === "undefined") return { kind: "same" };
-    const cookie = readOpenCompany(document.cookie);
-    // The server's word holds until the readable copy changes: then another choice was made.
-    if (told && told.cookie !== cookie) told = null;
-    return tabState({ ...marks, current: told?.now ?? cookie });
+    return tabState({ ...marks, current: readOpenCompany(document.cookie) });
   },
 };
 
-/** True while this tab shows a company the browser has left: background reads wait. */
-export const tabIsStale = (): boolean => companyTab.state().kind === "stale";
+/** True while this page isn't for the company the browser is in: nothing is saved from it. */
+export const tabIsBehind = (): boolean => companyTab.state().kind !== "same";
 
 /**
  * Whether a request could save something: anything but a read, to this app. Server Actions, the

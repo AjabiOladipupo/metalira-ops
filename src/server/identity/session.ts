@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { cache } from "react";
 
-import { COMPANY_HEADER, WRONG_COMPANY, companyVerdict } from "@/lib/company-check";
+import { COMPANY_HEADER, companyVerdict } from "@/lib/company-check";
 import { getSupabasePublicEnv } from "@/lib/supabase/env";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { accessFromRole } from "@/lib/access";
@@ -23,7 +23,6 @@ import {
   type Membership,
 } from "./active-org";
 import { claimsUser } from "./claims";
-import { MutationError } from "./mutation-error";
 
 export interface SessionUser {
   id: string;
@@ -39,6 +38,8 @@ export interface Session {
   managerMemberships: ManagerMembership[];
   /** The organisation the manager is working in, or null when they manage none. */
   active: ManagerMembership | null;
+  /** The request was made on a page of another company (slice 13.15): `active` is null. */
+  madeForAnotherCompany?: true;
 }
 
 function supabaseConfigured(): boolean {
@@ -172,9 +173,9 @@ async function loadSession(
  * Auth server, so a revoked session is not trusted here even if its JWT has not expired.
  * Every Server Action, Route Handler and write uses this one.
  *
- * Slice 13.15: it throws when the request says it was made for another company than the active
- * one, so no action can save on a page's behalf in a company the page wasn't drawn for. This is
- * the check that decides; the proxy's is only an earlier, friendlier one.
+ * Slice 13.15: a request that says it was made for another company than the active one gets no
+ * active company (`madeForAnotherCompany`), so nothing is saved, whichever action it is: each
+ * already refuses someone with none. This is the check that decides; the page's note is a help.
  *
  * Reads cookies: call it inside a <Suspense> boundary, a Server Function or a Route Handler.
  */
@@ -192,7 +193,7 @@ export const getSession = cache(async (): Promise<Session | null> => {
   const session = await loadSession(supabase, { id: data.user.id, email: data.user.email ?? "" });
   const madeFor = (await headers()).get(COMPANY_HEADER);
   if (companyVerdict(madeFor, session.active?.organisationId) === "differs") {
-    throw new MutationError("forbidden", WRONG_COMPANY);
+    return { ...session, active: null, madeForAnotherCompany: true };
   }
   return session;
 });

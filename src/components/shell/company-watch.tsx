@@ -12,12 +12,8 @@ import {
 } from "react";
 
 import { Button } from "@/components/ui/button";
-import {
-  COMPANY_ASK_SESSION_HEADER,
-  COMPANY_HEADER,
-  COMPANY_NOW_HEADER,
-} from "@/lib/company-check";
-import { companyTab, mightSave, type TabCompany } from "@/lib/company-tab";
+import { COMPANY_HEADER } from "@/lib/company-check";
+import { companyTab, mightSave, tabIsBehind, type TabCompany } from "@/lib/company-tab";
 
 /** Says which company a part of the page was drawn for. Draws nothing. */
 export function CompanyMark({
@@ -36,20 +32,19 @@ export function CompanyMark({
   return null;
 }
 
-/** How long after pressing save it may still go on by itself, once back in the company. */
-const SEND_WITHIN_MS = 3 * 60 * 1000;
-
 /** A search or filter form only opens an address, like a link: it saves nothing. */
 function onlyOpensAPage(form: HTMLFormElement): boolean {
   return form.method === "get" && (form.getAttribute("action") ?? "").startsWith("/");
 }
 
 /**
- * One company per tab (slice 13.14). In the /app layout, so it covers every page:
+ * One company per tab (slices 13.14 and 13.15). In the /app layout, so it covers every page:
  * - the top bar and the page drawn for different companies: both are drawn again, once;
- * - the tab shows a company the browser has left: a note, and nothing is saved until the person
- *   chooses. A save pressed there is stopped, so what was typed stays; it goes on once they switch
- *   back, if that is within a few minutes, and otherwise they press it again.
+ * - the tab shows a company the browser has left: a note, and a form pressed there is stopped
+ *   before it starts, so what was typed stays. The person switches back and presses save again;
+ *   nothing is kept back and nothing is ever sent by itself;
+ * - everything else that saves (a button's action, an export) goes out saying which company the
+ *   page is for, and the server refuses it when that isn't the active one.
  */
 export function CompanyWatch() {
   const router = useRouter();
@@ -61,27 +56,25 @@ export function CompanyWatch() {
   const [tried, setTried] = useState<string | null>(null);
   /** The page the "You switched" note belongs to. */
   const [movedOn, setMovedOn] = useState<string | null>(null);
-  const [asking, setAsking] = useState(false);
+  /** Something was pressed on a page that isn't for the current company. */
+  const [askedOn, setAskedOn] = useState<string | null>(null);
+  /** The page (address) where a save was stopped and still has to be pressed again. */
+  const [again, setAgain] = useState<string | null>(null);
   const [switching, setSwitching] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  /** The form whose save was stopped before it went anywhere. */
-  const stopped = useRef<{ form: HTMLFormElement; by: HTMLElement | null; at: number } | null>(
-    null,
-  );
-  /** Saves that aren't forms (a button's own action), held before they are sent. */
-  const waiting = useRef<{ go: () => void; at: number }[]>([]);
-  /** A held save waited too long to be sent without the person pressing it again. */
-  const [late, setLate] = useState(false);
-  /** The company to press save again for, once back in it. */
-  const [again, setAgain] = useState<string | null>(null);
-  const send = useRef<typeof fetch | null>(null);
+  const plainFetch = useRef<typeof fetch | null>(null);
 
   const state = mounted ? companyTab.state() : ({ kind: "same" } as const);
-  const mixed = state.kind === "mixed" ? state.key : null;
+  // Drawn again once when the halves differ, or when this tab doesn't know the current company.
+  const redraw =
+    state.kind === "mixed" || (state.kind === "stale" && state.now === null) ? state.key : null;
 
   useEffect(() => {
     const mount = setTimeout(() => setMounted(true));
-    const look = () => companyTab.look();
+    const look = () => {
+      companyTab.look();
+      if (!tabIsBehind()) setAskedOn(null);
+    };
     // Browsers that tell every tab when a cookie changes; the rest look when the tab is used.
     const store = (window as { cookieStore?: EventTarget }).cookieStore;
     store?.addEventListener("change", look);
@@ -97,105 +90,75 @@ export function CompanyWatch() {
     };
   }, []);
 
-  // A form is stopped before it is sent, so it stays as it is and can be pressed again.
   useEffect(() => {
-    const stop = (event: SubmitEvent) => {
-      const form = event.target;
-      if (!(form instanceof HTMLFormElement) || onlyOpensAPage(form)) return;
-      if (companyTab.state().kind !== "stale") return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      stopped.current = { form, by: event.submitter, at: Date.now() };
-      setAsking(true);
+    const stopped = () => {
+      const now = companyTab.state();
+      setAskedOn(now.kind === "stale" ? now.key : null);
+      setAgain(window.location.pathname);
       companyTab.look();
     };
-    window.addEventListener("submit", stop, { capture: true });
-    return () => window.removeEventListener("submit", stop, { capture: true });
-  }, []);
-
-  // Everything else that saves goes through fetch (Server Actions, exports): one gate holds it.
-  useEffect(() => {
-    const original = window.fetch;
-    const gate: typeof fetch = async (input, init) => {
-      const request = input instanceof Request ? input : null;
-      const url = request?.url ?? String(input);
-      const method = init?.method ?? request?.method ?? "GET";
-      if (!mightSave(method, url, window.location.origin)) return original(input, init);
-      const answered = () =>
-        new Promise<void>((resolve) => {
-          waiting.current.push({ go: resolve, at: Date.now() });
-          setAsking(true);
-          companyTab.look();
-        });
-      if (companyTab.state().kind === "stale") await answered();
-      // Slice 13.15: says which company the page is for; the server refuses when it is another.
-      const sendIt = (extra?: string) => {
-        const headers = new Headers(init?.headers ?? request?.headers);
-        const company = companyTab.madeFor();
-        if (company) headers.set(COMPANY_HEADER, company);
-        if (extra) headers.set(extra, "1");
-        // A Request's body can be read once, so a copy goes and the request stays.
-        return original(request ? request.clone() : input, { ...init, headers });
-      };
-      const response = await sendIt();
-      const now = response.status === 409 ? response.headers.get(COMPANY_NOW_HEADER) : null;
-      // The proxy answered before anything ran, so sending it again can't save it twice.
-      if (now === null) return response;
-      if (!companyTab.serverSays(now)) return sendIt(COMPANY_ASK_SESSION_HEADER);
-      await answered();
-      return sendIt();
+    const onSubmit = (event: SubmitEvent) => {
+      const form = event.target;
+      if (!(form instanceof HTMLFormElement) || onlyOpensAPage(form) || !tabIsBehind()) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      stopped();
     };
-    send.current = original;
+    const original = window.fetch;
+    const gate: typeof fetch = (input, init) => {
+      const request = input instanceof Request ? input : null;
+      const method = init?.method ?? request?.method ?? "GET";
+      if (!mightSave(method, request?.url ?? String(input), window.location.origin)) {
+        return original(input, init);
+      }
+      // Never held: Next sends actions one after another, so a held one would block the rest.
+      if (tabIsBehind()) stopped();
+      const company = companyTab.madeFor();
+      if (!company) return original(input, init);
+      const headers = new Headers(init?.headers ?? request?.headers);
+      headers.set(COMPANY_HEADER, company);
+      return original(input, { ...init, headers });
+    };
+    plainFetch.current = original;
     window.fetch = gate;
+    window.addEventListener("submit", onSubmit, { capture: true });
     return () => {
       if (window.fetch === gate) window.fetch = original;
+      window.removeEventListener("submit", onSubmit, { capture: true });
     };
   }, []);
 
   useEffect(() => {
-    if (mixed === null || mixed === tried) return;
+    if (redraw === null || redraw === tried) return;
     const timer = setTimeout(() => {
-      setTried(mixed);
+      setTried(redraw);
       setMovedOn(pathname);
       startRefresh(() => router.refresh());
     });
     return () => clearTimeout(timer);
-  }, [mixed, tried, pathname, router]);
+  }, [redraw, tried, pathname, router]);
 
-  const switchBack = useCallback(async (to: TabCompany) => {
+  const switchTo = useCallback(async (to: TabCompany) => {
     setSwitching(true);
     setProblem(null);
     try {
-      const response = await send.current!("/app/switch-company", {
+      const response = await plainFetch.current!("/app/switch-company", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ organisationId: to.id }),
+        // Signed out, this address answers with the sign-in page: that isn't a switch.
+        redirect: "error",
       });
-      if (!response.ok) {
-        setProblem(
-          response.status === 403
-            ? `You can no longer open ${to.name}.`
-            : `Couldn't switch back to ${to.name}. Try again.`,
-        );
+      if (response.status === 204) {
+        setAskedOn(null);
+        companyTab.look();
         return;
       }
-      // Only what was pressed just now goes on by itself; after a while the person presses again,
-      // so nothing is saved that they have forgotten. A reload drops both lists.
-      const fresh = (at: number) => Date.now() - at < SEND_WITHIN_MS;
-      if (!waiting.current.every((w) => fresh(w.at))) {
-        setLate(true);
-        return;
-      }
-      setAsking(false);
-      companyTab.back();
-      for (const { go } of waiting.current.splice(0)) go();
-      const form = stopped.current;
-      stopped.current = null;
-      if (form && fresh(form.at) && form.form.isConnected) {
-        form.form.requestSubmit(form.by?.isConnected ? form.by : null);
-      } else if (form) {
-        setAgain(to.name);
-      }
+      setProblem(
+        response.status === 403
+          ? `You can no longer open ${to.name}.`
+          : `Couldn't switch back to ${to.name}. Try again.`,
+      );
     } catch {
       setProblem(`Couldn't switch back to ${to.name}. Check your connection and try again.`);
     } finally {
@@ -203,12 +166,15 @@ export function CompanyWatch() {
     }
   }, []);
 
+  if (redraw !== null && (redraw !== tried || refreshing)) return null;
+
   if (state.kind === "mixed") {
     // One try didn't bring them together: the person decides, no loop.
-    if (state.key !== tried || refreshing) return null;
     return (
       <Note>
-        <span>This page and the top bar show different companies.</span>
+        <span>
+          This page and the top bar show different companies, so nothing can be saved here.
+        </span>
         <Button size="sm" onClick={() => window.location.reload()}>
           Reload
         </Button>
@@ -218,61 +184,70 @@ export function CompanyWatch() {
 
   if (state.kind === "stale") {
     const { shows, now } = state;
+    const asking = askedOn === state.key;
+    const back = now ? `Switch back to ${shows.name}` : `Keep working in ${shows.name}`;
+    const elsewhere = now ? (
+      <>
+        You&apos;re now in <strong>{now.name}</strong>
+      </>
+    ) : (
+      <>Your browser is set to a company you can&apos;t open</>
+    );
     const buttons = (
       <>
-        <Button disabled={switching} onClick={() => void switchBack(shows)}>
-          {switching ? "Switching…" : `Switch back to ${shows.name}`}
+        <Button disabled={switching} onClick={() => void switchTo(shows)}>
+          {switching ? "Switching…" : back}
         </Button>
-        <Button variant="outline" disabled={switching} onClick={goHome}>
-          Go to {now.name}
-        </Button>
+        {now ? (
+          <Button variant="outline" disabled={switching} onClick={goHome}>
+            Go to {now.name}
+          </Button>
+        ) : null}
       </>
     );
     return (
       <>
         <Note>
           <span>
-            This page is for <strong>{shows.name}</strong>. You&apos;re now in{" "}
-            <strong>{now.name}</strong>, so nothing can be saved here.
+            This page is for <strong>{shows.name}</strong>. {elsewhere}, so nothing can be saved
+            here.
           </span>
           {asking ? null : <span className="flex flex-wrap gap-2">{buttons}</span>}
           {problem && !asking ? <span role="alert">{problem}</span> : null}
         </Note>
-        {asking ? (
-          <Stop title={`This page is for ${shows.name}`}>
-            <p className="m-0 text-sm text-fg-muted">
-              You&apos;re now in {now.name}. Switch back to {shows.name} to save this. What you
-              typed is kept, unless you go to {now.name}.
-            </p>
-            {problem ? (
-              <p role="alert" className="m-0 text-sm font-medium">
-                {problem}
-              </p>
-            ) : null}
-            <div className="flex flex-col gap-2 sm:flex-row">{buttons}</div>
-          </Stop>
-        ) : null}
+        <AlertDialog.Root open={asking} onOpenChange={() => setAskedOn(null)}>
+          <AlertDialog.Portal>
+            <AlertDialog.Overlay className="fixed inset-0 z-[70] bg-black/40" />
+            <AlertDialog.Content
+              data-testid="company-stop"
+              className="fixed top-1/2 left-1/2 z-[70] flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 flex-col gap-4 rounded-xl border border-line bg-popover p-6 text-popover-foreground shadow-lg"
+            >
+              <AlertDialog.Title className="m-0 type-h3">Nothing was saved</AlertDialog.Title>
+              <AlertDialog.Description className="m-0 text-sm text-fg-muted">
+                This page is for {shows.name}. {elsewhere}. {back} and press save again.
+                {now ? ` What you typed stays, unless you go to ${now.name}.` : null}
+              </AlertDialog.Description>
+              {problem ? (
+                <p role="alert" className="m-0 text-sm font-medium">
+                  {problem}
+                </p>
+              ) : null}
+              <div className="flex flex-col gap-2 sm:flex-row">{buttons}</div>
+            </AlertDialog.Content>
+          </AlertDialog.Portal>
+        </AlertDialog.Root>
       </>
     );
   }
 
-  if (late) {
-    // The held request can't be given back to its button, so the page starts again.
-    return (
-      <Stop title="Not saved: too much time has passed">
-        <p className="m-0 text-sm text-fg-muted">
-          You&apos;re back in the right company. Reload this page, then make the change again.
-        </p>
-        <Button onClick={() => window.location.reload()}>Reload</Button>
-      </Stop>
-    );
-  }
-
-  if (again !== null) {
+  const here = companyTab.shown();
+  if (!here || refreshing) return null;
+  if (again === pathname) {
     return (
       <Note>
         <span>
-          You&apos;re back in <strong>{again}</strong>. Not saved yet: press save again.
+          This page is for <strong>{here.name}</strong>. Nothing was saved yet: check it and press
+          save again.
         </span>
         <Button size="sm" variant="outline" onClick={() => setAgain(null)}>
           Close
@@ -280,9 +255,7 @@ export function CompanyWatch() {
       </Note>
     );
   }
-
-  const here = companyTab.shown();
-  return movedOn === pathname && !refreshing && here ? (
+  return movedOn === pathname ? (
     <Note>
       <span>
         You switched to <strong>{here.name}</strong>. This page now shows {here.name}.
@@ -294,33 +267,10 @@ export function CompanyWatch() {
   ) : null;
 }
 
-/**
- * Home, not this address: a record of one company isn't in the other. A full page load on purpose:
- * it drops a save still waiting on this page.
- */
+/** Home, not this address: a record of one company isn't in the other. */
 function goHome() {
-  // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- as above
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full load on purpose
   window.location.assign("/app");
-}
-
-/** A save is waiting, so it needs one of the answers: no close button, and Escape does nothing. */
-function Stop({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <AlertDialog.Root open>
-      <AlertDialog.Portal>
-        <AlertDialog.Overlay className="fixed inset-0 z-[70] bg-black/40" />
-        <AlertDialog.Content
-          data-testid="company-stop"
-          aria-describedby={undefined}
-          onEscapeKeyDown={(e) => e.preventDefault()}
-          className="fixed top-1/2 left-1/2 z-[70] flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 flex-col gap-4 rounded-xl border border-line bg-popover p-6 text-popover-foreground shadow-lg"
-        >
-          <AlertDialog.Title className="m-0 type-h3">{title}</AlertDialog.Title>
-          {children}
-        </AlertDialog.Content>
-      </AlertDialog.Portal>
-    </AlertDialog.Root>
-  );
 }
 
 /** Stays in view while scrolling, under the sticky top bar. */
