@@ -2,17 +2,17 @@ import { expect, type Page, test } from "@playwright/test";
 
 const PAGES = [
   // The landing hero is the shaded 3D crew (slice LP.1), not an ink scene.
-  { path: "/", heading: "Every shift, accounted for.", scene: null },
-  { path: "/for/owners", heading: "Know what each site earns after payroll.", scene: "role-owner" },
+  { path: "/", heading: "Your people, pay and business in one place.", scene: null },
+  { path: "/for/owners", heading: "Know what your people cost and what their work earns.", scene: "role-owner" },
   { path: "/for/hr", heading: "One record for every worker.", scene: "role-hr" },
   {
     path: "/for/finance",
-    heading: "Payroll and invoices from the same approved hours.",
+    heading: "Payroll you can explain, invoices you can trace.",
     scene: "role-finance",
   },
   {
     path: "/for/operations",
-    heading: "Every post covered, every shift seen.",
+    heading: "Every shift covered, every clock-in seen.",
     scene: "role-operations",
   },
   {
@@ -83,6 +83,27 @@ test("the landing says it is open to freelancers, and /for/freelancers fits a ph
   expect(text).not.toMatch(/₦\s?\d|NGN\s?\d/);
 });
 
+test("the landing speaks to any organisation, and names no school or hospital (slice LP.3)", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const section = page.locator("#organisations");
+  await section.scrollIntoViewIfNeeded();
+  await expect(section.getByRole("heading", { level: 2 })).toHaveText(
+    "Built for the way your people work",
+  );
+  await expect(section.getByRole("heading", { level: 3 })).toHaveText([
+    "Charities and NGOs",
+    "Shops and retail",
+    "Factories and warehouses",
+    "Offices and professional firms",
+    "Security, cleaning and facilities",
+    "Staffing and field teams",
+  ]);
+  await expect(page.getByRole("main")).not.toContainText(/school|clinic|hospital/i);
+  expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+});
+
 test("the Lira section presents Lira as live, with the four abilities, and fits the page", async ({
   page,
 }, testInfo) => {
@@ -150,10 +171,10 @@ test("manager role pages carry a Lira card; the workers page does not", async ({
   await expect(page.getByRole("main")).not.toContainText("Lira");
 });
 
-test("every Start setup and Set up your business link goes to sign-up", async ({ page }) => {
+test("every Start setup and Set up your organisation link goes to sign-up", async ({ page }) => {
   for (const { path } of PAGES) {
     await page.goto(path);
-    const ctas = page.getByRole("link", { name: /^(start setup|set up your business)$/i });
+    const ctas = page.getByRole("link", { name: /^(start setup|set up your organisation)$/i });
     const count = await ctas.count();
     expect(count, path).toBeGreaterThan(0);
     for (let i = 0; i < count; i++) {
@@ -170,7 +191,7 @@ test("the pilot section shows no prices and the header links to it", async ({ pa
   const pilot = page.locator("#pilot");
   await expect(pilot.getByText("Pilot", { exact: true })).toBeVisible();
   await expect(pilot.getByRole("heading", { level: 2 })).toHaveText(
-    "Pay for the workers who clocked in",
+    "Pay for the people who worked",
   );
   await expect(pilot).toContainText("Free during the pilot.");
   expect(await pilot.innerText()).not.toMatch(/₦\s?\d|NGN\s?\d|\d+\s?naira/i);

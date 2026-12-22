@@ -18,17 +18,17 @@ import { StickyStart } from "@/components/marketing/sticky-start";
 import { WeekStrip } from "@/components/marketing/week-strip";
 
 export const metadata: Metadata = {
-  title: { absolute: "Metalira Ops · Every shift, accounted for" },
+  title: { absolute: "Metalira Ops · Your people, pay and business in one place" },
   description:
-    "Rosters, clock-ins, payroll and client invoices in one record for Nigerian businesses that run shift-based teams. See what each site earns after the people who staffed it are paid.",
+    "A workforce and business operations platform for Nigerian organisations. Staff records, attendance, leave and payroll in one record, with contracts, invoices, collections and margins if you bill clients.",
   alternates: { canonical: "/" },
 };
 
 const WORKFORCE = [
-  "Employees mapped to departments, line managers, clients and projects",
-  "Rosters built against each site's headcount",
+  "Staff records with departments, line managers and certificates",
+  "Leave, probation and employment dates in one place",
+  "Rosters for your own branches or for client sites",
   "Clock-in with location and selfie, even offline",
-  "Leave, overtime and line-manager approvals",
   "Payroll with 2026 PAYE, pension, NSITF and ITF, plus bank files",
 ];
 
@@ -38,6 +38,38 @@ const BUSINESS = [
   "Invoices drafted from approved hours, with 7.5% VAT",
   "Clients pay by transfer into your business bank account",
   "Payments matched from your bank statement, receipts sent automatically",
+];
+
+/**
+ * Who the platform is for (slice LP.3, owner 21 Dec 2026: any organisation, not only shift-based
+ * ones). Each line says only what is live today. Schools, clinics and hospitals are not target
+ * organisations and are never named (tests/unit/marketing-copy.test.ts).
+ */
+const ORGANISATIONS = [
+  {
+    title: "Charities and NGOs",
+    body: "Records for programme and field staff, leave with two-step approval, and monthly payroll with payslips.",
+  },
+  {
+    title: "Shops and retail",
+    body: "A roster for each branch, clock-in on the worker's own phone, and payroll for everyone together.",
+  },
+  {
+    title: "Factories and warehouses",
+    body: "Day and night shifts, overtime your line managers approve, and pay for monthly, daily and hourly workers.",
+  },
+  {
+    title: "Offices and professional firms",
+    body: "Staff files, leave and payroll. If you bill clients, contracts and invoices with VAT and WHT worked out.",
+  },
+  {
+    title: "Security, cleaning and facilities",
+    body: "Rosters against each contract's headcount, clock-in at client sites, and invoices from approved hours.",
+  },
+  {
+    title: "Staffing and field teams",
+    body: "Each person mapped to a client, a site and a line manager, so their hours reach the right invoice.",
+  },
 ];
 
 const REVENUE = [
@@ -68,20 +100,20 @@ const PROMISES = [
 
 const STEPS = [
   {
-    title: "Add your business",
-    body: "Name, logo, TIN, the email invoices go out from, and your business bank account.",
+    title: "Add your organisation",
+    body: "Name, logo, TIN and address. Add your business bank account if you send invoices.",
   },
   {
     title: "Import your people",
-    body: "Fill our template with staff, line managers, clients and projects. Upload it once.",
+    body: "Fill our template with staff, departments and line managers. Upload it once.",
   },
   {
     title: "Clock in and approve",
     body: "Staff clock in on their phones; line managers approve hours and leave.",
   },
   {
-    title: "Pay and get paid",
-    body: "Run payroll to a bank file, send invoices built from approved hours, match payments from your bank statement.",
+    title: "Pay, and get paid",
+    body: "Run payroll to a bank file. If you bill clients, send invoices from approved hours and match payments from your bank statement.",
   },
 ];
 
@@ -90,7 +122,7 @@ const FREELANCERS = [
   "Clients, contracts and dated rate cards",
   "Invoices with 7.5% VAT and the WHT each client deducts",
   "Payments matched from your bank statement",
-  "No rosters, staff or payroll until you need them",
+  "Turn on staff, rosters and payroll when you hire",
 ];
 
 const PILOT = [
@@ -101,7 +133,7 @@ const PILOT = [
 
 /** What the worker app does on the phone (slice LP.1), beside the clock-in demo. */
 const WORKER_APP = [
-  "Clock in at the site with location and a selfie",
+  "Clock in at a branch or site with location and a selfie",
   "No data? The clock-in waits on the phone and sends later",
   "Shifts, leave, payslips and messages in one place",
   "Sign in with a company code, staff ID and PIN, no email needed",
@@ -109,6 +141,14 @@ const WORKER_APP = [
 
 /** Short answers, each grounded in what the product does today (docs/PRODUCT.md). */
 const FAQ = [
+  {
+    q: "Do I need clients to use it?",
+    a: "No. Many organisations only need staff records, attendance, leave and payroll. Clients, contracts and invoices are there for organisations that bill for their work.",
+  },
+  {
+    q: "Can office staff and shift workers share one account?",
+    a: "Yes. Head office, branches and client sites sit in one record. Each has its own location and roster, and everyone is paid in the same payroll.",
+  },
   {
     q: "Who holds my money?",
     a: "You do. Clients pay invoices by transfer into your own business bank account, and payroll is a bank file you upload to your own bank. Metalira never holds or moves your money.",
@@ -123,7 +163,7 @@ const FAQ = [
   },
   {
     q: "Can I bring my staff from a spreadsheet?",
-    a: "Yes. Fill our template with staff, line managers, clients and sites, and upload it once.",
+    a: "Yes. Fill our template with staff, departments and line managers, plus clients and sites if you have them, and upload it once.",
   },
   {
     q: "What does Lira do without me?",
@@ -151,18 +191,19 @@ export default function LandingPage() {
         <Container className="grid items-center gap-10 pt-10 pb-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,540px)] lg:gap-12 lg:pt-16 lg:pb-20">
           <div className="flex flex-col gap-5 lg:gap-[22px]">
             <span className="type-label text-fg-muted">
-              For Nigerian businesses that run shift-based teams
+              Workforce and business operations for any organisation
             </span>
             <h1 id="hero-title" className="m-0 type-mkt-h2 sm:type-mkt-h1 lg:type-display">
-              Every shift, accounted for.
+              Your people, pay and business in one place.
             </h1>
             <p className="m-0 max-w-[560px] text-[17px] leading-normal text-fg-muted sm:type-lead">
-              Rosters, clock-ins, payroll and client invoices in one record. See what each site
-              earns after the people who staffed it are paid.
+              Staff records, attendance, leave and payroll for Nigerian organisations. If you bill
+              clients, add contracts, invoices and collections, and see what each site earns after
+              pay.
             </p>
             <div data-sticky-start-hide className="flex flex-wrap gap-3">
               <CtaLink href="/sign-up" className="shadow-soft">
-                Set up your business
+                Set up your organisation
               </CtaLink>
               <CtaLink href="#how-it-works" variant="outline">
                 How it works
@@ -180,8 +221,8 @@ export default function LandingPage() {
         <SectionHeading
           id="product-title"
           eyebrow="Product"
-          title="Two tools. One record of what work earned."
-          intro="Use either tool alone. Turn on both and every hour worked is tied to a client, an invoice and a payment."
+          title="People and pay first. Clients and invoices when you bill."
+          intro="Use either tool alone. Use both and every hour worked is tied to a client, an invoice and a payment."
         />
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           <article data-tilt className="glass flex flex-col gap-3.5 rounded-xl p-6">
@@ -198,7 +239,7 @@ export default function LandingPage() {
           >
             <h3 className="m-0 font-display text-[25px] leading-tight font-bold">Revenue Layer</h3>
             <p className="m-0 text-[15px] leading-[1.55] opacity-80">
-              Turns on when you use both tools.
+              What you see when you use both tools.
             </p>
             <DotList items={REVENUE} hollow />
           </article>
@@ -213,11 +254,32 @@ export default function LandingPage() {
         </ul>
       </Section>
 
-      <Section id="week" aria-labelledby="week-title">
+      <Section id="organisations" aria-labelledby="organisations-title">
+        <SectionHeading
+          id="organisations-title"
+          eyebrow="Any organisation"
+          title="Built for the way your people work"
+          intro="In an office, on a shop floor, in a factory or at a client's site, everyone sits in the same record."
+        />
+        <ul className="m-0 grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-3">
+          {ORGANISATIONS.map((organisation) => (
+            <li
+              key={organisation.title}
+              data-tilt
+              className="glass flex flex-col gap-2.5 rounded-xl p-[22px]"
+            >
+              <h3 className="m-0 text-[17px] font-semibold">{organisation.title}</h3>
+              <p className="m-0 text-[15px] leading-normal text-fg-muted">{organisation.body}</p>
+            </li>
+          ))}
+        </ul>
+      </Section>
+
+      <Section id="week" aria-labelledby="week-title" className="pt-0 lg:pt-0">
         <SectionHeading
           id="week-title"
           eyebrow="How a week runs"
-          title="From the roster to the invoice, one record"
+          title="From the roster to payday, one record"
           intro="Each step uses what the one before it recorded. Nobody types the same hours twice."
         />
         <WeekStrip />
@@ -230,7 +292,7 @@ export default function LandingPage() {
               id="worker-title"
               eyebrow="The worker app"
               title="Clock in from a cheap phone, even with no data"
-              intro="Workers open the app at the site, tap Clock in and get on with the shift. Their line manager sees it on the timesheet."
+              intro="Workers open the app at the branch, factory or site, tap Clock in and get on with the day. Their line manager sees it on the timesheet."
             />
             <DotList items={WORKER_APP} className="text-base" />
             <CtaLink href="/for/workers" variant="outline" className="self-start">
@@ -251,7 +313,7 @@ export default function LandingPage() {
               id="freelancers-title"
               eyebrow="Working on your own"
               title="Also open to freelancers and sole proprietors"
-              intro="Choose “We deliver services or projects to clients” when you set up, and Metalira Ops starts with Business Ops only: no rosters, staff or payroll until you hire."
+              intro="Tell us it is just you when you set up, and Metalira Ops starts with Business Ops only: no rosters, staff or payroll until you hire."
             />
             <CtaLink href="/for/freelancers" variant="outline" className="self-start">
               For freelancers
@@ -309,8 +371,8 @@ export default function LandingPage() {
             <SectionHeading
               id="pilot-title"
               eyebrow="Pilot"
-              title="Pay for the workers who clocked in"
-              intro="Pricing is per worker who clocked in at least once that month. Free during the pilot."
+              title="Pay for the people who worked"
+              intro="Pricing follows the number of people who clocked in, had a timesheet or were paid that month. Free during the pilot."
             />
             <CtaLink href="/sign-up" className="self-start">
               Start setup
@@ -349,10 +411,10 @@ export default function LandingPage() {
         className="lg:flex-row lg:items-center lg:justify-between"
       >
         <h2 id="final-cta" className="m-0 max-w-[640px] type-mkt-h3 lg:type-mkt-h2">
-          Bring last month&apos;s staff list. Leave with a payroll and an invoice run.
+          Bring last month&apos;s staff list. Leave with your first payroll.
         </h2>
         <CtaLink href="/sign-up" className="self-start lg:self-auto">
-          Set up your business
+          Set up your organisation
         </CtaLink>
       </Section>
 
