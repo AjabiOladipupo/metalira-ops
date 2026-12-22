@@ -118,13 +118,6 @@ export function TwoStepForm({
       {confirming && state?.ok && state.moneyEffect ? (
         <PayRuleEffect view={state.moneyEffect} />
       ) : null}
-      {confirming && preview?.mustTick ? (
-        // Ticking it is part of confirming, not a change that asks for a fresh preview.
-        <label className="flex items-start gap-2.5 text-sm" onChange={(e) => e.stopPropagation()}>
-          <input type="checkbox" name={preview.mustTick.name} required className="mt-0.5 size-5" />
-          {preview.mustTick.label}
-        </label>
-      ) : null}
       <FormAlert message={state && !state.ok ? state.formError : undefined} />
       {state?.ok && state.message ? (
         <p role="status" className="m-0 text-sm font-medium">

@@ -157,8 +157,16 @@ describe("a move at the end of the cycle", () => {
     expect((await person("Femi", usual, co.shop, [shiftDay])).next).toEqual([]);
     expect((await person("Grace", co.shop, usual, [shiftDay])).next).toEqual([]);
     expect((await person("Hassan", site, usual, [shiftDay])).next).toEqual([]);
-    // Staying at the shop needs none: its own last shift says it.
-    expect((await person("Ify", co.shop, co.shop, [shiftDay])).next).toEqual([]);
+    // Staying at the shop needs none: its own last shift says it. The same place given again on
+    // the day after reads that same shift, so the days off come out the same.
+    const stays = await assistant(co, "Ify");
+    await based(co, stays, co.shop, EARLY);
+    await rostered(co, stays, co.shop, [addDays(last.end, -2), shiftDay]);
+    const kept = await readOf(co, stays, last);
+    expect(kept.next).toEqual([]);
+    const again = await person("Kemi", co.shop, co.shop, [shiftDay]);
+    for (const d of [addDays(last.end, -2), addDays(last.end, -1), last.end])
+      expect(again.working(d), d).toBe(kept.working(d));
   }, 60_000);
 
   it("refuses the approval when that shift was planned after the figures", async () => {

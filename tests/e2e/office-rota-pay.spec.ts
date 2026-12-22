@@ -20,10 +20,16 @@ import {
 test.skip(!supabaseReady, NEEDS_SUPABASE);
 
 async function expectNoHorizontalScroll(page: Page) {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  );
-  expect(overflow).toBeLessThanOrEqual(0);
+  // Names what sticks out, so a failure says where to look.
+  const wide = await page.evaluate(() => {
+    const width = document.documentElement.clientWidth;
+    if (document.documentElement.scrollWidth <= width) return [];
+    return [...document.querySelectorAll("body *")]
+      .filter((el) => el.getBoundingClientRect().right > width + 1)
+      .map((el) => `${el.tagName} ${el.className} ${(el.textContent ?? "").slice(0, 60)}`)
+      .slice(-5);
+  });
+  expect(wide).toEqual([]);
 }
 
 test("a place counts working days by the rota, and the pay run says so", async ({
