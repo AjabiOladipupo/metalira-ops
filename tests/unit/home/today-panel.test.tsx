@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 import { TodayPanel } from "@/components/shell/today-panel";
-import { readToday } from "@/lib/home/read-today";
+import { OTHER_COMPANY, readToday } from "@/lib/home/read-today";
 import { ALL_CLEAR, buildToday, failedToday, type TodayList } from "@/lib/home/today";
 import { sayWith } from "@/lib/words";
 
@@ -72,11 +72,36 @@ describe("reading the list for the panel", () => {
   it("returns the list the server read, asked for afresh", async () => {
     const list = buildToday({ managerInvites: 1 });
     const fetcher = answers(list);
-    expect(await readToday(undefined, fetcher)).toEqual(list);
+    expect(await readToday("org", undefined, fetcher)).toEqual(list);
     expect(fetcher).toHaveBeenCalledWith(
-      "/app/today",
+      "/app/today?company=org",
       expect.objectContaining({ cache: "no-store" }),
     );
+  });
+
+  it("asks nothing until the page's company is known, then names it", async () => {
+    const fetcher = answers({ rows: [], unavailable: [], total: 0 });
+    let arrive: (id: string) => void = () => undefined;
+    const reading = readToday(new Promise((resolve) => (arrive = resolve)), undefined, fetcher);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(fetcher).not.toHaveBeenCalled();
+    arrive("org");
+    expect((await reading) as TodayList).toMatchObject({ rows: [], unavailable: [] });
+    expect(fetcher).toHaveBeenCalledExactlyOnceWith("/app/today?company=org", expect.anything());
+  });
+
+  it("stops waiting for a company that never comes, and asks nothing", async () => {
+    const fetcher = answers({ rows: [], unavailable: [], total: 0 });
+    const controller = new AbortController();
+    const reading = readToday(new Promise(() => undefined), controller.signal, fetcher);
+    controller.abort();
+    expect(await reading).toEqual(failedToday());
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("says when the active company is no longer the page's", async () => {
+    const fetcher = answers(null, { status: 409 });
+    expect(await readToday("org", undefined, fetcher)).toBe(OTHER_COMPANY);
   });
 
   it("counts a refusal, another page, an odd answer or no connection as failed", async () => {
@@ -91,6 +116,6 @@ describe("reading the list for the panel", () => {
       page,
       offline,
     ])
-      expect(await readToday(undefined, fetcher)).toEqual(failedToday());
+      expect(await readToday("org", undefined, fetcher)).toEqual(failedToday());
   });
 });

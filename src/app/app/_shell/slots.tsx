@@ -2,7 +2,7 @@ import { Suspense } from "react";
 
 import { canSeeArea, hasAnyPack, roleLabel } from "@/lib/access";
 import { PlanCard } from "@/components/shell/app-sidebar";
-import { TodayBell, TodayBellFallback } from "@/components/shell/today-bell";
+import { ShellCompany, TodayBell, TodayBellFallback } from "@/components/shell/today-bell";
 import { NavLinks, NavSkeleton } from "@/components/shell/nav-links";
 import { OrgSwitcher } from "@/components/shell/org-switcher";
 import { SectionTabs } from "@/components/shell/section-tabs";
@@ -161,6 +161,12 @@ export function UserMenuSlot() {
   );
 }
 
+/** The bell's company, streamed in after the bell itself (never waited for to draw it). */
+async function ShellCompanyInner() {
+  const active = (await getPageSession())?.active;
+  return active ? <ShellCompany organisationId={active.organisationId} /> : null;
+}
+
 /**
  * The top bar's bell (slice 11.1): plain everywhere; on Home it shows the number Home read. A tap
  * opens the "Needs you today" panel (src/components/shell/today-bell.tsx), which reads the list
@@ -168,11 +174,17 @@ export function UserMenuSlot() {
  */
 export function BellSlot() {
   // usePathname() inside TodayBell must sit in a Suspense boundary (cacheComponents); the
-  // fallback is the same plain bell link, so nothing jumps.
+  // fallback is the same plain bell link, so nothing jumps. The session is read in a boundary of
+  // its own, so the bell never waits for it: a tap before then opens the panel, still checking.
   return (
-    <Suspense fallback={<TodayBellFallback />}>
-      <TodayBell />
-    </Suspense>
+    <>
+      <Suspense fallback={<TodayBellFallback />}>
+        <TodayBell />
+      </Suspense>
+      <Suspense fallback={null}>
+        <ShellCompanyInner />
+      </Suspense>
+    </>
   );
 }
 
