@@ -375,6 +375,12 @@ test("the owner makes a supplementary file for a left-out worker; Finance confir
   await expect(page.getByTestId("supplementary-count")).toHaveText("1", { timeout: 30_000 });
   await page.reload();
   await expect(page.getByTestId("supplementary-total")).toHaveText("₦109,400");
+  await page
+    .getByTestId("supplementary-sha")
+    .locator("xpath=ancestor::details")
+    .getByText("File details")
+    .click();
+  await expect(page.getByTestId("supplementary-sha")).toBeVisible();
   await expect(page.getByTestId("supplementary-sha")).toHaveText(/^[0-9a-f]{64}$/);
   await expect(page.getByTestId("supplementary-row")).toContainText("•••• 7891");
   await expect(page.locator("body")).not.toContainText(ADA_NUMBER);
