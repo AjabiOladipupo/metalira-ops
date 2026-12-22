@@ -1,0 +1,108 @@
+import { canSeeArea, hasAnyPack } from "@/lib/access";
+import { formatDate } from "@/lib/dates";
+import { formatLeaveRange } from "@/lib/leave/requests";
+import {
+  PAY_EXCLUSION_WRITERS,
+  loadPayExclusionView,
+  type PayExclusionVersion,
+} from "@/server/payroll/pay-exclusions";
+import type { PeoplePageContext } from "@/server/people/page-context";
+
+import { Section } from "./display";
+import { PayExclusionForm } from "./tax-relief-forms";
+
+function versionText(v: PayExclusionVersion): string {
+  return `${v.excluded ? "Not paid here" : "Paid here again"} from ${formatDate(v.effectiveFrom)}: ${v.reason}`;
+}
+
+/**
+ * The person page's "Paid through Metalira" section (slice 12.4): whether pay runs include this
+ * person, from which pay cycle and why, for the roles that read payroll. The owner, a super admin
+ * or HR changes it, never on their own record.
+ */
+export async function PayExclusionSection({
+  ctx,
+  workerId,
+  own,
+  leftBefore,
+}: {
+  ctx: PeoplePageContext;
+  workerId: string;
+  /** The viewer's own employee record. */
+  own: boolean;
+  /** Their last working day, when they have one. */
+  leftBefore: string | null;
+}) {
+  if (!canSeeArea(ctx.access, "payroll")) return null;
+  const view = await loadPayExclusionView(ctx.supabase, ctx.organisationId, workerId, ctx.today);
+  const { current, next, versions, cycle } = view;
+  const out = current?.excluded === true;
+  // The last word decides what a new change says; a change set for later can be taken back.
+  const lastSaysOut = next ? next.excluded : out;
+  const canEdit = hasAnyPack(ctx.access, PAY_EXCLUSION_WRITERS);
+  const cycles = view.cycles.filter((c) => leftBefore === null || c.start <= leftBefore);
+  return (
+    <Section
+      id="paid-here"
+      title={out ? "Not paid through Metalira" : "Paid through Metalira"}
+      description={
+        out
+          ? "The company pays this person outside Metalira. Every pay run lists them by name with the reason."
+          : "Pay runs include this person."
+      }
+    >
+      <div className="flex flex-col gap-1 text-sm" data-testid="pay-exclusion-state">
+        {out && current ? (
+          <p className="m-0">
+            <span className="font-semibold">Not paid here</span> since the pay cycle starting{" "}
+            {formatDate(current.effectiveFrom)}: {current.reason}
+          </p>
+        ) : (
+          <p className="m-0">
+            Paid here in the pay cycle {formatLeaveRange(cycle.start, cycle.end)}.
+          </p>
+        )}
+        {next ? <p className="m-0">Later: {versionText(next)}</p> : null}
+      </div>
+      {versions.length > 0 ? (
+        <details className="text-sm">
+          <summary className="cursor-pointer text-fg-muted">History · {versions.length}</summary>
+          <ul className="m-0 mt-2 flex list-none flex-col gap-1 p-0 text-[13px] text-fg-muted">
+            {versions.map((v) => (
+              <li key={v.id}>
+                {versionText(v)}. {v.byName ?? "A manager"}, {formatDate(v.createdAt.slice(0, 10))}
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+      {!canEdit ? null : own ? (
+        <p className="m-0 text-sm text-fg-muted">
+          Someone else changes this for you: nobody changes their own pay.
+        </p>
+      ) : cycles.length > 0 ? (
+        <details className="text-sm">
+          <summary className="cursor-pointer font-medium">
+            {lastSaysOut ? "Pay them here again" : "Stop paying them here"}
+          </summary>
+          <div className="mt-3">
+            <PayExclusionForm
+              key={`${lastSaysOut}-${versions[0]?.id ?? ""}`}
+              workerId={workerId}
+              excluded={!lastSaysOut}
+              cycles={cycles.map((c) => ({
+                value: c.start,
+                label: formatLeaveRange(c.start, c.end),
+              }))}
+              defaultCycle={
+                cycles.some((c) => c.start === cycle.start)
+                  ? cycle.start
+                  : (cycles.at(-1)?.start ?? cycle.start)
+              }
+            />
+          </div>
+        </details>
+      ) : null}
+    </Section>
+  );
+}

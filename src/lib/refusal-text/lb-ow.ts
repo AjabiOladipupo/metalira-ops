@@ -354,6 +354,38 @@ export const LB_OW: RefusalEntries = {
     "Call them if they still haven't come.",
   ],
   MLNN6: ["That site's name can't go in a message.", "", "Call the worker instead."],
+  MLNP0: [
+    "Who is paid outside Metalira is set on their page, not through Lira.",
+    "An owner, a super admin or HR changes it.",
+    "Open the person's page.",
+  ],
+  MLNP1: ["Who is paid outside Metalira is kept as it was written.", "", "Add a change instead."],
+  MLNP2: [
+    "The pay cycle, or the reason, isn't right for this change.",
+    "",
+    "Choose a pay cycle by its first day, up to a year back or ahead, and give a short reason.",
+  ],
+  MLNP3: [
+    "The payroll run for that pay cycle, or a later one, is already submitted, approved or released.",
+    "",
+    "Choose a later pay cycle, or return the run to draft first.",
+  ],
+  MLNP4: ["They're already paid here in that pay cycle.", "", "Nothing more to do."],
+  MLNP5: [
+    "An off-cycle run from that pay cycle on already holds them.",
+    "",
+    "Discard that run first, or choose a later pay cycle.",
+  ],
+  MLNP6: [
+    "The draft run holds items for them.",
+    "",
+    "Remove the items on the run first, then try again.",
+  ],
+  MLNP7: [
+    "Someone on this run isn't paid through Metalira in this pay cycle.",
+    "An owner, a super admin or HR can say they're paid here again.",
+    "Recalculate the run, or leave that person out.",
+  ],
   MLNS1: ["The No fixed site placeholder never changes.", "", "Nothing more to do."],
   MLNS2: [
     "There's no fixed site here, so it takes no posts, people or clock-ins.",

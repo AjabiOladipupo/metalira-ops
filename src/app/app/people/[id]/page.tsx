@@ -67,6 +67,7 @@ import { BankChangeRequestForm, CheckBankDetails } from "../_components/bank-cha
 import { CancelPayButton } from "../_components/cancel-pay-button";
 import { ChangeRequestCard } from "../_components/change-request-card";
 import { DetailList, NotSet, Section } from "../_components/display";
+import { PayExclusionSection } from "../_components/pay-exclusion-section";
 import { TaxReliefsSection } from "../_components/tax-reliefs";
 import { EndEmploymentForm } from "../_components/end-employment-form";
 import { DEFAULT_PROBATION_NOTICE_DAYS } from "@/lib/offboarding/presets";
@@ -454,6 +455,20 @@ function Profile({
                 />
               ) : null}
             </Section>
+          ) : null}
+
+          {/* Slice 12.4: whether pay runs include them (owner, hr, finance with Payroll shown). */}
+          {canSeePay ? (
+            <Suspense
+              fallback={<p className="m-0 text-sm text-fg-muted">Loading pay run details…</p>}
+            >
+              <PayExclusionSection
+                ctx={ctx}
+                workerId={worker.id}
+                own={staffIdViewer.ownWorkerIds.includes(worker.id)}
+                leftBefore={worker.endDate}
+              />
+            </Suspense>
           ) : null}
 
           {/* Slice 5.9a: opening balance, reliefs with proof, NHF number (owner, hr, finance). */}

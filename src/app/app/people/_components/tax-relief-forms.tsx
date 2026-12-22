@@ -14,6 +14,7 @@ import {
   recordReliefProofAction,
   reliefProofLinkAction,
   setItfTurnoverAction,
+  setPayExclusionAction,
   setRotationClauseAction,
   setAnnualWorkingDaysAction,
   setNhfNumberAction,
@@ -708,6 +709,59 @@ export function ImportOpeningForm({ taxYear }: { taxYear: number }) {
             error={err(state, "reason")}
           />
         </>
+      )}
+    </PreviewSaveForm>
+  );
+}
+
+/**
+ * A person's page: "Not paid through Metalira" from a pay cycle, or paid here again (slice 12.4).
+ * The preview shows any approved days, leave or earlier pay the change leaves for the company to
+ * settle itself.
+ */
+export function PayExclusionForm({
+  workerId,
+  excluded,
+  cycles,
+  defaultCycle,
+}: {
+  workerId: string;
+  /** What the change says: true stops pay here, false starts it again. */
+  excluded: boolean;
+  cycles: { value: string; label: string }[];
+  defaultCycle: string;
+}) {
+  return (
+    <PreviewSaveForm
+      action={setPayExclusionAction}
+      label={excluded ? "Not paid through Metalira" : "Paid here again"}
+      hidden={{ workerId, excluded: String(excluded) }}
+      previewLabel={excluded ? "Check: not paid here" : "Check: paid here again"}
+      saveLabel="Confirm and save"
+    >
+      {(state) => (
+        <div className={GRID}>
+          <SelectField
+            label="From the pay cycle"
+            name="effectiveFrom"
+            options={cycles}
+            defaultValue={val(state, "effectiveFrom", defaultCycle)}
+            error={err(state, "effectiveFrom")}
+          />
+          <Field
+            label="Reason"
+            name="reason"
+            required
+            maxLength={300}
+            hint={
+              excluded
+                ? "For example, paid by the head office. Shown on every pay run."
+                : "For example, moved to this company's payroll."
+            }
+            defaultValue={val(state, "reason")}
+            error={err(state, "reason")}
+          />
+        </div>
       )}
     </PreviewSaveForm>
   );

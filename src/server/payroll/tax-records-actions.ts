@@ -37,6 +37,7 @@ import {
   type StartedProof,
 } from "./tax-records";
 import { previewRotationClause, rotationClauseSchema, rotationClauseSpec } from "./rotation-clause";
+import { payExclusionSchema, payExclusionSpec, previewPayExclusion } from "./pay-exclusions";
 import {
   annualWorkingDaysSchema,
   annualWorkingDaysSpec,
@@ -317,4 +318,26 @@ export async function reliefProofLinkAction(input: { proofId: string }): Promise
   } catch (error) {
     return failure(error);
   }
+}
+
+/**
+ * A person's page: "Not paid through Metalira" from a pay cycle, or paid here again (slice 12.4).
+ * The owner, a super admin or HR, never on their own record.
+ */
+export async function setPayExclusionAction(
+  _prev: TaxFormState,
+  formData: FormData,
+): Promise<TaxFormState> {
+  return previewThenSave(
+    formData,
+    previewSpec(payExclusionSchema, previewPayExclusion),
+    payExclusionSpec,
+    (values) => ({
+      message:
+        values.excluded === "true"
+          ? "Saved. Pay runs leave them out from that pay cycle and list them by name."
+          : "Saved. They're paid here again from that pay cycle.",
+      paths: [`/app/people/${values.workerId ?? ""}`, "/app/payroll", "/app"],
+    }),
+  );
 }

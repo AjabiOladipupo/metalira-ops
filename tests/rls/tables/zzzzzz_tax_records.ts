@@ -33,6 +33,12 @@ const base = (table: string) => ({
     firstId(admin, table, side.orgId),
 });
 
+/** The same day of the next month (a pay cycle starts on day 1 to 28). */
+function addMonth(date: string): string {
+  const [y, m, d] = date.split("-").map(Number) as [number, number, number];
+  return new Date(Date.UTC(y, m, d)).toISOString().slice(0, 10);
+}
+
 export const tables: TableSpec[] = [
   {
     ...base("payroll_opening_balances"),
@@ -190,5 +196,36 @@ export const tables: TableSpec[] = [
       created_by: randomUUID(),
     }),
     patch: { confirmed: false },
+  },
+  // Slice 12.4: people not paid through payroll.
+  {
+    ...base("worker_pay_exclusions"),
+    seed: async ({ admin, side }) => {
+      const { workerId } = await addPayrollWorker(admin, side.orgId);
+      const { data, error: periodError } = await side.client.rpc("payroll_period", {
+        p_organisation_id: side.orgId,
+        p_date: new Date().toISOString().slice(0, 10),
+      });
+      if (periodError || !data?.[0]) throw new Error(`payroll_period: ${periodError?.message}`);
+      const { error } = await side.client.rpc("set_worker_pay_exclusion", {
+        p_organisation_id: side.orgId,
+        p_worker_id: workerId,
+        p_excluded: true,
+        // The next cycle, so no other seed's run is in the way.
+        p_effective_from: addMonth(data[0].period_start),
+        p_reason: "Isolation seed",
+      });
+      if (error) throw new Error(`worker_pay_exclusions: ${error.message}`);
+    },
+    attackInsert: ({ victim }) => ({
+      organisation_id: victim.orgId,
+      worker_id: randomUUID(),
+      version: 1,
+      excluded: true,
+      effective_from: "2026-01-20",
+      reason: "Attack",
+      created_by: randomUUID(),
+    }),
+    patch: { reason: "Attack" },
   },
 ];

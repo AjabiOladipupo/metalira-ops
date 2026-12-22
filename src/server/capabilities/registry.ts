@@ -708,6 +708,7 @@ import {
   startProofSpec,
   verifyReliefSpec,
 } from "@/server/payroll/tax-records";
+import { payExclusionSpec } from "@/server/payroll/pay-exclusions";
 import { rotationClauseSpec } from "@/server/payroll/rotation-clause";
 import { annualWorkingDaysSpec } from "@/server/payroll/annual-working-days";
 import {
@@ -840,6 +841,7 @@ import {
   previewImportOpeningBalances,
   previewRecordOpeningBalance,
   previewSetItfTurnover,
+  previewSetPayExclusion,
   previewSetRotationClause,
   previewSetAnnualWorkingDays,
   previewSetNhfNumber,
@@ -8324,6 +8326,20 @@ export const CAPABILITIES: readonly Capability[] = [
     agent: false,
     agentNote:
       "Whether the employment contracts or handbook state the deduction is the owner's or HR's statement, made on the screen with the documents in hand (slice L2.19, employment lawyer 4 Dec 2026).",
+  },
+  {
+    name: "payroll.set_pay_exclusion",
+    description:
+      "Says a person isn't paid through Metalira from a pay cycle, with a reason, or is paid here again.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(payExclusionSpec),
+    changes: "one",
+    action: at("payroll/tax-records-actions", "setPayExclusionAction"),
+    preview: previewSetPayExclusion,
+    agent: false,
+    agentNote:
+      "Who the company pays outside Metalira is the owner's or HR's own statement, made on the person's page; the database refuses it through Lira (slice 12.4).",
   },
   {
     name: "payroll.set_annual_working_days",

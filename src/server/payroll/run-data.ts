@@ -3,10 +3,13 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { toKobo, type Kobo } from "@/lib/money";
+import type { LeftOutPerson } from "@/lib/payroll/left-out";
 import type { StoredTrace } from "@/lib/payroll/trace";
 import type { RunTotals } from "@/lib/payroll/run";
 import { isOffCycleReason, type OffCycleReason } from "@/lib/payroll/run-format";
 import type { Database } from "@/types/db";
+
+import { loadLeftOut } from "./pay-exclusions";
 
 /**
  * Reads for the payroll run screens (slice 5.2), under RLS as the signed-in member: owner, hr
@@ -281,6 +284,8 @@ export interface RunDetail {
   /** An off-cycle run's chosen workers (slice 5.7b); empty for a regular run. */
   offCycleWorkers: RunWorker[];
   names: Map<string, string>;
+  /** Slice 12.4: people this regular run leaves out (paid outside Metalira), by name. */
+  leftOut: LeftOutPerson[];
   /** Reversal runs that name this run (slice 5.7a), newest first. */
   reversals: { id: string; status: RunStatus; createdAt: string }[];
   /** For a reversal run: the run it reverses. */
@@ -354,65 +359,69 @@ export async function loadRunDetail(
   if (reversalRows.error) {
     throw new Error(`Could not read the payroll run (${reversalRows.error.code})`);
   }
-  const [ruleSet, slips, anomalies, adjustments, decisions, itemRows, chosen] = await Promise.all([
-    supabase
-      .from("tax_rule_sets")
-      .select("name, effective_from, adviser_confirmed_at")
-      .eq("organisation_id", organisationId)
-      .eq("id", run.ruleSetId)
-      .maybeSingle(),
-    supabase
-      .from("payslips")
-      .select(
-        "id, worker_id, employment_type, tax_state, pfa_name, gross_kobo::text, paye_kobo::text, pension_employee_kobo::text, pension_employer_kobo::text, nhf_kobo::text, other_deductions_kobo::text, net_kobo::text, nsitf_kobo::text, itf_kobo::text, employer_cost_kobo::text, carried_forward_kobo::text",
-      )
-      .eq("organisation_id", organisationId)
-      .eq("run_id", runId)
-      .limit(5000),
-    supabase
-      .from("payroll_anomalies")
-      .select("id, worker_id, code, severity, detail, acknowledged_at, acknowledged_by")
-      .eq("organisation_id", organisationId)
-      .eq("run_id", runId)
-      .order("created_at")
-      .limit(5000),
-    supabase
-      .from("payroll_adjustments")
-      .select(
-        "id, worker_id, kind, label, amount_kobo::text, pensionable, taxable, instalment_number, instalment_count, reason, created_by, created_at, final_pay_item_id",
-      )
-      .eq("organisation_id", organisationId)
-      .eq("run_id", runId)
-      .order("created_at"),
-    supabase
-      .from("payroll_run_decisions")
-      .select("id, decision, reason, actor_id, created_at")
-      .eq("organisation_id", organisationId)
-      .eq("run_id", runId)
-      .order("created_at", { ascending: false }),
-    supabase
-      .from("payslip_lines")
-      .select("payslip_id, code, label, amount_kobo::text, position")
-      .eq("organisation_id", organisationId)
-      .eq("run_id", runId)
-      .in("code", [
-        "daily_pay",
-        "hourly_pay",
-        "overtime",
-        "off_day",
-        "public_holiday",
-        "arrears",
-        "leave_deduction",
-      ])
-      .order("position")
-      .limit(5000),
-    supabase
-      .from("payroll_run_workers")
-      .select("worker_id")
-      .eq("organisation_id", organisationId)
-      .eq("run_id", runId)
-      .limit(500),
-  ]);
+  const [ruleSet, slips, anomalies, adjustments, decisions, itemRows, chosen, leftOut] =
+    await Promise.all([
+      supabase
+        .from("tax_rule_sets")
+        .select("name, effective_from, adviser_confirmed_at")
+        .eq("organisation_id", organisationId)
+        .eq("id", run.ruleSetId)
+        .maybeSingle(),
+      supabase
+        .from("payslips")
+        .select(
+          "id, worker_id, employment_type, tax_state, pfa_name, gross_kobo::text, paye_kobo::text, pension_employee_kobo::text, pension_employer_kobo::text, nhf_kobo::text, other_deductions_kobo::text, net_kobo::text, nsitf_kobo::text, itf_kobo::text, employer_cost_kobo::text, carried_forward_kobo::text",
+        )
+        .eq("organisation_id", organisationId)
+        .eq("run_id", runId)
+        .limit(5000),
+      supabase
+        .from("payroll_anomalies")
+        .select("id, worker_id, code, severity, detail, acknowledged_at, acknowledged_by")
+        .eq("organisation_id", organisationId)
+        .eq("run_id", runId)
+        .order("created_at")
+        .limit(5000),
+      supabase
+        .from("payroll_adjustments")
+        .select(
+          "id, worker_id, kind, label, amount_kobo::text, pensionable, taxable, instalment_number, instalment_count, reason, created_by, created_at, final_pay_item_id",
+        )
+        .eq("organisation_id", organisationId)
+        .eq("run_id", runId)
+        .order("created_at"),
+      supabase
+        .from("payroll_run_decisions")
+        .select("id, decision, reason, actor_id, created_at")
+        .eq("organisation_id", organisationId)
+        .eq("run_id", runId)
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("payslip_lines")
+        .select("payslip_id, code, label, amount_kobo::text, position")
+        .eq("organisation_id", organisationId)
+        .eq("run_id", runId)
+        .in("code", [
+          "daily_pay",
+          "hourly_pay",
+          "overtime",
+          "off_day",
+          "public_holiday",
+          "arrears",
+          "leave_deduction",
+        ])
+        .order("position")
+        .limit(5000),
+      supabase
+        .from("payroll_run_workers")
+        .select("worker_id")
+        .eq("organisation_id", organisationId)
+        .eq("run_id", runId)
+        .limit(500),
+      run.kind === "regular"
+        ? loadLeftOut(supabase, organisationId, run.periodStart, run.id)
+        : Promise.resolve([]),
+    ]);
   for (const r of [slips, anomalies, adjustments, decisions, itemRows, chosen]) {
     if (r.error) throw new Error(`Could not read the payroll run (${r.error.code})`);
   }
@@ -516,6 +525,7 @@ export async function loadRunDetail(
 
   return {
     run,
+    leftOut,
     ruleSet: ruleSet.data
       ? {
           name: ruleSet.data.name,
