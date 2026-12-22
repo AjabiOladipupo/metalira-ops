@@ -35,6 +35,7 @@ import { ProjectToolsForm } from "../../_company/project-tools-form";
 import { WorkerLiraForm } from "../../_company/worker-lira-form";
 import { LogoForm } from "../../_company/logo-form";
 import { ModulesForm } from "../../_company/modules-form";
+import { SectionsForm } from "../../_company/sections-form";
 import { PlanForm } from "../../_company/plan-form";
 import { RouteGate } from "../../_shell/slots";
 import { clientsPageContext } from "../../clients/_components/context";
@@ -126,7 +127,11 @@ async function CompanySettings() {
       <Section
         id="business-details"
         title="Business details"
-        description="This goes on payslips, invoices and receipts."
+        description={
+          company.sections.billing
+            ? "This goes on payslips, invoices and receipts."
+            : "This goes on payslips."
+        }
       >
         <LogoForm
           logoUrl={logoUrl}
@@ -146,18 +151,25 @@ async function CompanySettings() {
       <Section
         id="head-office"
         title="Head office"
-        description="Where staff who don't work at a client's site are mapped: HR, finance, operations and admin. They clock in here, and their pay is overhead, never a client's labour cost."
+        description={
+          company.sections.billing
+            ? "Where staff who don't work at a client's site are mapped: HR, finance, operations and admin. They clock in here, and their pay is overhead, never a client's labour cost."
+            : "Your head office and branches: where your staff work and clock in."
+        }
       >
         <OfficesCard offices={offices} mapped={mapped} canEdit={ctx.canEdit} />
       </Section>
 
-      <Section
-        id="invoices-payments"
-        title="Invoices and payments"
-        description="Invoices go out from Metalira with your company's name; replies and a copy come to your invoice email. Clients pay into accounts you own."
-      >
-        <InvoicesForm mode="settings" company={company} rails={rails} />
-      </Section>
+      {/* Slice 12.0: nothing about invoices while Clients and billing is off. */}
+      {company.sections.billing ? (
+        <Section
+          id="invoices-payments"
+          title="Invoices and payments"
+          description="Invoices go out from Metalira with your company's name; replies and a copy come to your invoice email. Clients pay into accounts you own."
+        >
+          <InvoicesForm mode="settings" company={company} rails={rails} />
+        </Section>
+      ) : null}
 
       <Section
         id="modules"
@@ -169,12 +181,17 @@ async function CompanySettings() {
           modules={company.modules}
           locked={company.modulesLocked}
         />
+        <SectionsForm
+          key={`sections-${JSON.stringify(company.sections)}`}
+          sections={company.sections}
+          locked={company.modulesLocked}
+        />
       </Section>
 
       <Section
         id="app-mode"
         title="How much of the app to show"
-        description="Keep it simple gives a shorter menu: Money overview is left out and Ready to bill sits inside Invoices. Show everything is the full menu. Nothing is deleted, locked or switched off, and a page you open by its link still works."
+        description={`Keep it simple gives a shorter menu: Money overview is left out${company.sections.billing ? " and Ready to bill sits inside Invoices" : ""}. Show everything is the full menu. Nothing is deleted, locked or switched off, and a page you open by its link still works.`}
       >
         <AppModeForm
           mode={company.appMode}
@@ -182,16 +199,18 @@ async function CompanySettings() {
         />
       </Section>
 
-      <Section
-        id="project-tools"
-        title="Project tools"
-        description="Simple keeps a project to tasks, stages and billing. Advanced adds targets, risks, budgets and two-person stage checks. Nothing is deleted when you switch."
-      >
-        <ProjectToolsForm
-          mode={projectTools}
-          canSwitch={hasAnyPack(session.active.access, PROJECT_TOOLS_SETTERS)}
-        />
-      </Section>
+      {company.sections.projects ? (
+        <Section
+          id="project-tools"
+          title="Project tools"
+          description={`Simple keeps a project to tasks${company.sections.billing ? ", stages and billing" : " and stages"}. Advanced adds targets, risks, budgets and two-person stage checks. Nothing is deleted when you switch.`}
+        >
+          <ProjectToolsForm
+            mode={projectTools}
+            canSwitch={hasAnyPack(session.active.access, PROJECT_TOOLS_SETTERS)}
+          />
+        </Section>
+      ) : null}
 
       {/* Late and no-show rules belong to Shifts: hidden while it is switched off (slice 3.0). */}
       {attendance && company.modules.shifts ? (

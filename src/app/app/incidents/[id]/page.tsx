@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation";
 
 import { PageHeader } from "@/components/page-header";
 import { StatusDot } from "@/components/status";
-import { hasAnyPack } from "@/lib/access";
+import { billingOff, hasAnyPack } from "@/lib/access";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import {
   NOTE_KIND_LABELS,
@@ -70,7 +70,8 @@ async function IncidentPage({ params }: { params: PageProps<"/app/incidents/[id]
   ]);
   if (!incident) notFound();
   const manager = hasAnyPack(access, INCIDENT_MANAGERS);
-  const sharer = hasAnyPack(access, INCIDENT_SHARERS) && incident.siteKind === "client";
+  const sharer =
+    hasAnyPack(access, INCIDENT_SHARERS) && incident.siteKind === "client" && !billingOff(access);
   const when = (at: string) => formatIncidentWhen(at, timeZone);
   const corrected =
     incident.severity !== incident.reportedSeverity ||
@@ -140,14 +141,18 @@ async function IncidentPage({ params }: { params: PageProps<"/app/incidents/[id]
                   </dd>
                 </>
               ) : null}
-              <dt className="text-fg-muted">Client</dt>
-              <dd className="m-0" data-testid="incident-shared">
-                {incident.siteKind === "office"
-                  ? "An office: never shared"
-                  : incident.clientVisible
-                    ? "Shared with a summary"
-                    : "Not shared"}
-              </dd>
+              {billingOff(access) ? null : (
+                <>
+                  <dt className="text-fg-muted">Client</dt>
+                  <dd className="m-0" data-testid="incident-shared">
+                    {incident.siteKind === "office"
+                      ? "An office: never shared"
+                      : incident.clientVisible
+                        ? "Shared with a summary"
+                        : "Not shared"}
+                  </dd>
+                </>
+              )}
             </dl>
             <p
               className="m-0 text-[15px] break-words whitespace-pre-wrap"

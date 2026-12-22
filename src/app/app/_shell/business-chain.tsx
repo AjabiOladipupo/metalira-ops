@@ -2,7 +2,7 @@ import "server-only";
 
 import { Suspense } from "react";
 
-import { hasAnyPack } from "@/lib/access";
+import { billingOff, hasAnyPack } from "@/lib/access";
 import { ChainSteps } from "@/components/billing/chain-steps";
 import { buildChain, CHAIN_HREFS, type ChainCounts, type ChainKey } from "@/lib/billing/chain";
 import { defaultUpTo } from "@/lib/billing/unbilled";
@@ -40,6 +40,8 @@ async function ChainInner({ current, known }: { current: ChainKey; known?: Parti
   const active = session?.active;
   if (!active) return null;
   const { access, organisationId } = active;
+  // Slice 12.0: no clients, invoices or money in to move between.
+  if (billingOff(access)) return null;
   const appMode = company?.appMode ?? "full";
   const canOpen = Object.fromEntries(
     KEYS.map((key) => [key, canAccessHref(access, CHAIN_HREFS[key], company?.modules)]),

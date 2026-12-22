@@ -15,7 +15,8 @@ export interface MyProfileInput {
   /** Whether a line manager is set, and their name when the worker may see it. */
   lineManager: { isSet: boolean; name: string | null };
   siteNames: readonly string[];
-  projectNames: readonly string[];
+  /** Null while the company has Projects off (slice 12.0): no Project row. */
+  projectNames: readonly string[] | null;
   startDate: string;
   employmentType: EmploymentType;
   bankName: string | null;
@@ -69,7 +70,9 @@ export function myProfileSections(p: MyProfileInput): ProfileSection[] {
           testId: "me-line-manager",
         },
         { label: copy.site, value: list(p.siteNames), testId: "me-site" },
-        { label: copy.project, value: list(p.projectNames), testId: "me-project" },
+        ...(p.projectNames === null
+          ? []
+          : [{ label: copy.project, value: list(p.projectNames), testId: "me-project" }]),
         {
           label: copy.started,
           value: copy.startedValue(formatDate(p.startDate), copy.employmentTypes[p.employmentType]),

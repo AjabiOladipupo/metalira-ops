@@ -9,7 +9,7 @@ import {
   canSeeArea,
   hasAnyPack,
   type Access,
-  type AppArea,
+  type GateArea,
 } from "@/lib/access";
 import type { SendableAuditChannel } from "@/lib/audit-channel";
 import { moduleName, type ModuleId } from "@/lib/modules";
@@ -90,7 +90,7 @@ export interface MutationSpec<S extends z.ZodType, R> {
    * so every new change says where it lives. A list names a change that needs several parts at
    * once (paying payslips from a bank statement needs Collections and Payroll).
    */
-  area: AppArea | readonly AppArea[] | null;
+  area: GateArea | readonly GateArea[] | null;
   /** Makes the change. Scope every query to `organisationId`. */
   run: (args: MutationContext & { data: z.output<S> }) => Promise<R>;
   /** Optional app-level audit entry, written after `run()` succeeds. Not for row changes. */
@@ -140,7 +140,7 @@ function plainRefusalError(code: string | null, plain: string, cause: unknown): 
 }
 
 /** The parts of the app a spec's `area` names, none for null. */
-export function specAreas(area: AppArea | readonly AppArea[] | null): readonly AppArea[] {
+export function specAreas(area: GateArea | readonly GateArea[] | null): readonly GateArea[] {
   if (area === null) return [];
   return typeof area === "string" ? [area] : area;
 }
@@ -157,7 +157,7 @@ export async function runMutation<S extends z.ZodType, R>(
   }
   const hidden = specAreas(spec.area).find((area) => !canSeeArea(access, area));
   if (hidden) {
-    throw new MutationError("forbidden", areaHiddenMessage(hidden));
+    throw new MutationError("forbidden", areaHiddenMessage(hidden, access));
   }
 
   const parsed = spec.schema.safeParse(input);

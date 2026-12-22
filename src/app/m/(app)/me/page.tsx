@@ -209,14 +209,14 @@ async function MeHeader() {
 
 /** The Profile tab's rows, requests, "Request a change" and sign out. */
 async function ProfilePanel() {
-  const { me } = await loadMe();
+  const { session, me } = await loadMe();
   if (!me) return null;
   const { profile } = me;
   const sections = myProfileSections({
     departmentName: profile.departmentName,
     lineManager: { isSet: me.hasLineManager, name: profile.lineManagerName },
     siteNames: profile.siteNames,
-    projectNames: profile.projectNames,
+    projectNames: session.projectsEnabled ? profile.projectNames : null,
     startDate: profile.startDate,
     employmentType: profile.employmentType,
     bankName: profile.bankName,
@@ -238,19 +238,21 @@ async function ProfilePanel() {
         <Rows key={section.id} section={section} />
       ))}
       <Requests bankChanges={me.bankChanges} requests={me.requests} />
-      <Link
-        href="/m/tasks"
-        data-testid="me-tasks-link"
-        className="flex items-center gap-3 rounded-xl border border-line px-4 py-3 text-foreground no-underline hover:bg-surface hover:text-foreground"
-      >
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="text-[15px] font-semibold">Tasks</span>
-          <span className="text-sm text-fg-muted">
-            Project tasks that are yours, and marking them done
+      {session.projectsEnabled ? (
+        <Link
+          href="/m/tasks"
+          data-testid="me-tasks-link"
+          className="flex items-center gap-3 rounded-xl border border-line px-4 py-3 text-foreground no-underline hover:bg-surface hover:text-foreground"
+        >
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="text-[15px] font-semibold">Tasks</span>
+            <span className="text-sm text-fg-muted">
+              Project tasks that are yours, and marking them done
+            </span>
           </span>
-        </span>
-        <ChevronRight strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" aria-hidden />
-      </Link>
+          <ChevronRight strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" aria-hidden />
+        </Link>
+      ) : null}
       <Link
         href="/m/me/certificates"
         data-testid="me-certificates-link"

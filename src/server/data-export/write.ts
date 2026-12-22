@@ -12,6 +12,7 @@ import type { ReadmeFile } from "./readme";
 import {
   TableReadError,
   tablePages,
+  type OffTables,
   type ExportTable,
   type PageFilter,
   type RowStats,
@@ -78,6 +79,8 @@ export interface TableEntry {
   /** Rows to leave out (FU.1's withheld reports). */
   keep?: (row: Record<string, unknown>) => boolean;
   shouldStop: () => boolean;
+  /** Tables of switched-off parts, read through the export's own definer (slice 12.0). */
+  off?: OffTables;
 }
 
 /**
@@ -88,9 +91,14 @@ export interface TableEntry {
 export async function writeTableEntry(entry: TableEntry): Promise<ReadmeFile> {
   const stats: RowStats = { rows: 0, first: null, last: null };
   const keep = entry.keep ?? (() => true);
-  const iterator = tablePages(entry.supabase, entry.table, entry.filters, stats, entry.shouldStop)[
-    Symbol.asyncIterator
-  ]();
+  const iterator = tablePages(
+    entry.supabase,
+    entry.table,
+    entry.filters,
+    stats,
+    entry.shouldStop,
+    entry.off,
+  )[Symbol.asyncIterator]();
   let first: IteratorResult<Record<string, unknown>[]>;
   try {
     first = await iterator.next();

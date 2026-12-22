@@ -3,7 +3,7 @@ import Link from "next/link";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
-import { moduleName, type ModuleId } from "@/lib/modules";
+import { moduleName, sectionLabel, type ModuleId, type SectionId } from "@/lib/modules";
 
 /** Where owners and admins turn parts of the app on and off (slice 3.0). */
 export const MODULES_SETTINGS_HREF = "/app/settings/company#modules";
@@ -13,8 +13,16 @@ export const MODULES_SETTINGS_HREF = "/app/settings/company#modules";
  * reached from an old link or a typed URL. Nothing is deleted while a part is off. Owners and
  * admins get a link to the switches; other roles are told who can turn it on.
  */
-export function SwitchedOffPage({ module, canManage }: { module: ModuleId; canManage: boolean }) {
-  const name = moduleName(module);
+export function SwitchedOffPage({
+  module,
+  canManage,
+}: {
+  /** A module (slice 3.0), or Clients and billing or Projects (slice 12.0). */
+  module: ModuleId | SectionId;
+  canManage: boolean;
+}) {
+  const name =
+    module === "billing" || module === "projects" ? sectionLabel(module) : moduleName(module);
   return (
     <>
       <PageHeader

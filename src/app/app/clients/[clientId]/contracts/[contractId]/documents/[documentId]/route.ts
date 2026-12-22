@@ -29,7 +29,7 @@ export async function GET(
   }
   // Slice CR.4: contract documents are part of Clients.
   if (!canSeeArea(session.active.access, "clients")) {
-    return plain(areaHiddenMessage("clients"), 403);
+    return plain(areaHiddenMessage("clients", session.active.access), 403);
   }
   const { clientId, contractId, documentId } = await params;
   const download = new URL(request.url).searchParams.get("download") === "1";

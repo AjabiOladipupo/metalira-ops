@@ -147,8 +147,11 @@ describe("role parity owner and admin: the cards", () => {
       expect(c.kind, name).toBe("write");
       expect(LIRA_CARDS[name], name).toBe(OWNER_CARDS[name]);
       expect([...c.roles].sort(), name).toEqual(["admin", "owner", "super_admin"]);
-      // Area tags: every card is Settings, from its spec.
-      expect(OWNER_CARDS[name]!.spec.area, name).toBe("settings");
+      // Area tags: every card is Settings, from its spec. The invoice details also need Clients and
+      // billing on (slice 12.0).
+      expect(OWNER_CARDS[name]!.spec.area, name).toEqual(
+        name === "company.save_invoices" ? ["settings", "billing"] : "settings",
+      );
     }
   });
 

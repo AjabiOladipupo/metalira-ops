@@ -53,6 +53,7 @@ async function SettingsSections() {
   const { groups, more } = visibleSettings(
     (href) => access !== undefined && canAccessHref(access, href, company?.modules),
     company?.appMode,
+    company?.sections.billing,
   );
   if (groups.length === 0 && more.length === 0) return null;
   return (

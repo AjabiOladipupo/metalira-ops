@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 
-import { isOwner } from "@/lib/access";
+import { billingOff, isOwner } from "@/lib/access";
 import { NameCheckDetails } from "@/components/name-check";
 import { PageHeader } from "@/components/page-header";
 import { SoloBankChangeBanner } from "@/components/solo-bank-change-banner";
@@ -291,6 +291,8 @@ async function CompanyBankPage({ searchParams }: { searchParams: Promise<{ from?
   ]);
   if (!session?.active || !company) redirect(NO_ACCESS_PATH);
   const { organisationId, access } = session.active;
+  // Slice 12.0: nothing here mentions clients or their invoices while that part is off.
+  const billing = !billingOff(access);
   const supabase = await createServerSupabase();
 
   // Accounts whose hold has ended take effect before anything is shown (pg_cron does this too).
@@ -350,27 +352,32 @@ async function CompanyBankPage({ searchParams }: { searchParams: Promise<{ from?
             : { href: "/app/settings", label: "Settings" }
         }
         eyebrow="Settings"
-        title="Where clients pay"
+        title={billing ? "Where clients pay" : "Company bank account"}
         description={
-          current
-            ? `Invoices ask clients to pay into ${current.label}.`
-            : "No bank account yet. Add the business account clients should pay into."
+          !billing
+            ? "The account your salaries are paid from. Bank statements you upload are for this account."
+            : current
+              ? `Invoices ask clients to pay into ${current.label}.`
+              : "No bank account yet. Add the business account clients should pay into."
         }
       />
 
       <SoloBankChangeBanner organisationId={organisationId} />
 
       <p className="m-0 max-w-2xl text-sm text-fg-muted">
-        Your own business account. Clients pay invoices into it by transfer and you match payments
-        from bank statements; Metalira never holds or moves the money. A new or changed account
-        needs an owner or finance user other than the requester to approve it, then waits 72 hours
-        before invoices show it. An owner with nobody else to approve can confirm it alone after
-        signing in again; it then waits 7 days, and we email a link to cancel it. It also waits 7
-        days, with the same link to every owner, when the person who asked or approved joined less
-        than 7 days before.
+        Your own business account.{" "}
+        {billing
+          ? "Clients pay invoices into it by transfer and you match payments from bank statements;"
+          : "You match salaries from its bank statements;"}{" "}
+        Metalira never holds or moves the money. A new or changed account needs an owner or finance
+        user other than the requester to approve it, then waits 72 hours before{" "}
+        {billing ? "invoices show it" : "it is used"}. An owner with nobody else to approve can
+        confirm it alone after signing in again; it then waits 7 days, and we email a link to cancel
+        it. It also waits 7 days, with the same link to every owner, when the person who asked or
+        approved joined less than 7 days before.
       </p>
 
-      {current ? (
+      {current && billing ? (
         <p className="m-0 text-sm" data-testid="company-bank-verification">
           <span className="text-fg-muted">Verification: </span>
           {VERIFICATION_STATUS_LABEL[verification?.latest?.status ?? "none"]}.{" "}

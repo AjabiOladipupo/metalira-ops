@@ -25,6 +25,7 @@ import {
   type PayType,
 } from "@/lib/people";
 import type { Kobo } from "@/lib/money";
+import { clientSitesOffered } from "@/server/sites/billing-scope";
 import type { Database } from "@/types/db";
 
 import { listPayRates, koboFromText, type PayRateVersion } from "./pay-rates";
@@ -599,7 +600,8 @@ export async function loadMappingTargets(
 }
 
 async function loadTargetRows(supabase: Client, organisationId: string, keep: readonly string[]) {
-  const [clients, sites, projects] = await Promise.all([
+  const [clientSites, clients, sites, projects] = await Promise.all([
+    clientSitesOffered(supabase, organisationId),
     readAll<{ id: string; name: string; status: string }>("clients", (from, to) =>
       supabase
         .from("clients")
@@ -632,6 +634,8 @@ async function loadTargetRows(supabase: Client, organisationId: string, keep: re
   const open = (row: { id: string; client_id: string | null; status?: string }) =>
     kept.has(row.id) ||
     (row.status !== "archived" &&
+      // Slice 12.0: only branches while Clients and billing is off.
+      (row.client_id === null || clientSites) &&
       (row.client_id === null || clientOf.get(row.client_id)?.status !== "archived"));
   const byLabel = (a: Option, b: Option) =>
     a.label.localeCompare(b.label, "en", { sensitivity: "base" });

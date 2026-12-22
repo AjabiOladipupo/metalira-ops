@@ -94,6 +94,139 @@ an existing company's menu is unchanged). Done when that e2e passes and no billi
 
 **Reviews:** security and money. **Size:** large. **Needs:** nothing. Goes first.
 
+##### What 12.0 built
+
+Branch `slice/12-0-company-sections`, migration `20261227100000_company_sections.sql`.
+
+- **The switches.** Settings > Company > Modules has "Clients and billing" and "Projects", saved apart from the module switches so a
+  refusal never holds the others up. Turning one off asks first. `set_company_sections(org, billing, projects)`: owner and admin (super
+  admin through their packs), a trusted session, one audit row (`company.sections_changed`), nothing written when nothing changes.
+  `organisations.billing_enabled` is new and on for every company; Projects uses AP.3's `projects_enabled`. No row is ever deleted.
+- **Refused while money is open (MLSW1).** "Clients and billing can't be switched off yet. 2 contracts are active. End them first.
+  3 invoices are unpaid. Collect or credit them first." The company row is locked first, and a contract starting or an invoice being
+  posted takes a share lock on it, so neither slips past the count. Metalira support is held to the same rule. Projects has no condition.
+- **Warned about the rest (money review M1).** Before Clients and billing goes off, the confirmation counts everything else that waits:
+  approved work not billed (and how much of it has no rate yet), timesheet days still waiting for approval on clients' posts, with Ready
+  to bill's own estimate, draft invoices, paid deposits not yet taken off a final invoice, signed-off stages, costs to charge (at cost,
+  before markup), client credit, unmatched statement credits, WHT and VAT proofs, receipts not emailed, a bank verification. All of it stays saved but isn't billed or chased while the part is off. A person
+  ticks that they saw it, and the figures are checked again at Confirm (MLSW2).
+- **Locks.** `modules_locked` gains `billing`. A part Metalira support locked can't be switched on by the company (MLMO5), and its
+  refusals say "by Metalira support". A part the company switched off has its own words: "Clients and billing is switched off for your
+  company. An owner or an admin can switch it on in Settings, Company." A custom role's hidden area keeps its own words.
+- **How it is enforced.** `private.company_areas_off` returns the five billing areas (Clients, Ready to bill, Invoices, Money in,
+  Revenue) or Projects when off, so every CR.4 check refuses them. Tables another area also opens needed more: `private.section_tables`
+  lists each part's tables, each has a restrictive read policy, `area_write_guard` refuses signed-in writes (MLAR1), and
+  `section_new_row_guard` refuses new rows from every writer, the secret key included. Definer reads check it one by one.
+- **Offices keep working.** A client's site belongs to billing, an office to nobody, decided row by row. Posts, rosters, clock-in,
+  timesheets and payroll at offices are unchanged.
+- **Bank statements and salary matching** (decision 10) belong to Money in while billing is on and to Payroll while it is off. With
+  billing off they sit under "Pay staff" as "Bank statements" and "Salary payments"; money in is kept on the statement and never
+  matched to a client.
+- **Editing a client's project while billing is off** keeps its contract and site (`save_project`), since the person can't see either.
+
+**Inventory: every place the switches reach.** B is Clients and billing, P is Projects.
+
+| Place | What happens while the part is off |
+| --- | --- |
+| Tables | B: `clients`, `client_contacts`, `contracts` and its sites, changes, documents and rebill terms, `rate_cards` and lines, `invoices` and lines, sources, documents and sends, `credit_notes` and lines and documents, `payments`, `payment_allocations`, `match_proposals`, `client_credit_*`, `credit_refund_matches`, `receipts` and lines, documents and cancellations, `reminder_pauses`, `wht_credit_note*`, `vat_withholding_proof*`, `billing_settings`, `small_business_declarations`, `bank_verification*`, client `sites` (writes), project milestones. P: `projects` and every `project_*` table. No reads, no changes. `private.section_tables` is the list; a test compares it with `private.area_tables`, so a new billing table can't be missed |
+| New rows by the secret key or a daily job (the restore drill pauses these checks, so a backup still restores) | Clients, contracts (new or starting), invoices (new or posted), credit notes, payments, bank verifications, projects, milestones, stage decisions; a cost tagged to a client or contract or rebilled (B) or to a project (P); a stock movement for a project; an incident shared with a client |
+| Definer reads | Ready to bill, draft inputs, invoice balances, client billing, invoice and receipt files, rate card dates, stage billing, contract welcome, crew day clients, rosterable sites, a worker's project names and tasks |
+| Menu, section tabs, business chain | The items go. With billing off "Clients and billing" becomes "Projects", or goes if that is off too |
+| Direct links and old bookmarks | "This part is switched off", with who can turn it on; owners and admins get the button. A role that could never open the page still gets "no access" |
+| Home | Description, empty sentence, Today rows, bell and chain without billing or projects |
+| First steps | "Add your first branch" opens the office form; no client, contract or invoice step. The older wizard's client and invoice steps show the switched-off page |
+| Settings | Billing and Bank account verification go; "Company bank account", "Money" and "Offices and posts" reworded; PDF styles stay; Subscription preselects the Workforce plan during a trial |
+| Data exports | The company export and a person's copy still hold the rows and files of a part that is off; the README says so |
+| People | Mapping offers branches and offices only, no project, and keeps the projects people are on while either part is off (only a move to an office ends them); the import holds a row naming a client, project or client site and offers to import without it |
+| Roster, live attendance, patrols, incidents, timesheets | Only offices in the pickers; no "not billed" or client line; no "share with the client" |
+| Costs, Stores | Costs go to a branch or a person, never rebilled; no project choice with P off. Stock already sent to a client's site or a project can still be returned, up to what is out there |
+| Projects with B off | New projects are internal; an older client project keeps its tasks and stages, without client, contract, amount or "bill"; a stage with an amount says it will be billed if the part is switched on, without the figure |
+| Reports | Client service report goes; the accountant pack has the payroll files alone, says what it left out, and follows Payroll |
+| Lira | Reads and cards of the part aren't offered and are refused at Confirm; told apart from a part Metalira support locked |
+| Emails and daily jobs | No invoice reminders or receipts, no project task reminders or project notices; the morning email drops its line about invoices and its task row |
+| Signed-out client links | The stage accept link answers its usual refusal. Contract welcome isn't sent |
+| Files and routes | Invoice, receipt, credit note, contract document, service report and accountant pack routes check the area and give the words above |
+| Worker app | Tasks and the Project row go with P off |
+| Admin portal | Clients and billing is a module support can add or remove, on a customer and when provisioning |
+| Help | New page "Switch off parts of the app you don't use" |
+
+**Left as they are, on purpose**
+- Names of client sites stay readable on past shifts and timesheets, and past shifts there stay in the roster's history.
+- A person's old mapping to a client site stays until someone changes it. New ones are refused (MLAS4).
+- An old cost can still be reversed while billing is off.
+- A receipt that wasn't emailed before billing went off isn't emailed later, even once it is back on. The confirmation says so.
+- Owners still get the security emails about a bank verification started before billing was switched off.
+- Custom roles keep their ticks, so switching a part back on brings each role back as it was.
+- Help pages stay readable for everyone.
+
+**Claude defaults, for the owner to confirm**
+1. The company bank account page stays while billing is off, as "Company bank account". The plan said to hide it, but payroll matching
+   needs the account the statements belong to. Verification is hidden.
+2. Projects can be switched off at any time, open projects included.
+3. The switch is on screen only, not a Lira card.
+4. Metalira support can't switch billing off either while contracts or unpaid invoices stand.
+5. Revenue goes with Clients and billing. Costs and Stores stay, and have no switch of their own for the company.
+6. With billing off, a custom role needs both Money in and Payroll ticked to see bank statements.
+7. The import holds rows that name a client, project or client site rather than dropping the names silently.
+8. The Workforce plan is preselected during a trial when billing is off. Nobody's plan changes.
+9. With billing off, every new project is the company's own.
+
+##### Review fixes
+
+Two independent reviews of PR #266 (22 Dec 2026): no High, 6 Medium. All fixed in the same migration.
+
+- **S-M1, ending a solo bank confirmation.** With billing off, an approver joining failed, because the database's own `reverted` decision
+  was refused. `area_write_guard` now lets through only that row: written by a trigger, `reverted`, nobody named as deciding. A signed-in
+  person still can't write one. The emailed cancel link and the daily jobs were checked and work while billing is off. No other trigger
+  writes to a part's table from outside it.
+- **S-M2, the company export.** It now holds the rows and files of a part the company or Metalira support switched off, read through
+  `data_export_off_tables` and `data_export_rows`. They answer only the person who began that export, for 20 minutes, and only for tables
+  of a part that is off. What a custom role hides stays hidden. The README and Settings > Data and export say what is in and out. A part
+  switched while the export runs makes it "not complete".
+- **S-M3, a person's copy.** Their project tasks come with Projects off, the same way. If anything can't be read the copy says "not
+  complete" and the request stays open.
+- **M-M1, money still waiting.** The warning above. `billing_waiting` (owner and admin) gives the counts, with naira only where the role
+  already sees it; approved work is priced by the billing engine, the figure on Ready to bill. The audit row keeps the counts.
+- **M-M2, projects on a mapping.** With either part off, saving someone's mapping (one person, bulk replace, Lira's cards) keeps their
+  projects. A move to an office still ends them. Naming a new project is refused (MLAS5). The import only adds to new people.
+- **M-M3, stock coming back.** Returns from a client's site or a project work while the part is off, up to what is still out there
+  (MLSKC for a site, MLPJC for a project), in the form, the function and the table's own trigger. Nothing new goes out.
+- **Lows.** Statement credits are compared with invoices again when billing comes back on; a stage says it has an amount without the
+  figure; a cost says "Kept from before" instead of "Client: Not found"; `small_business_turnover` is refused while billing is off;
+  `crew_today` names no client; `set_company_sections` refuses Lira (MLDX0).
+- **Tests.** `tests/rls/company-sections-review.test.ts` (waiting figures, round trip of balances, unbilled work, stages and costs,
+  exports, mapping, stock, stage link, statements for custom roles, two-connection races), `tests/rls/company-sections-payroll.test.ts`
+  (the real payroll engine pays the same to the kobo with both parts on and off, labour cost included), and cases in the bank
+  verification, admin portal, small-business VAT and supervisor files.
+
+**Second review of PR #266 (22 Dec 2026): no High, 1 Medium. Fixed in the same migration.**
+
+- **M1-a, days waiting for approval.** The warning left out timesheet days still waiting for approval on posts that bill. They are now a
+  line of their own (`pending_days`, exactly `unbilled_inputs`' conditions), part of the figures checked at Confirm, with Ready to bill's
+  estimate for roles that read that page. A company whose last contract ended with only such days waiting has to tick too.
+- **Money 1 to 3.** "n have no rate yet" beside a figure that leaves work out; paid deposits not yet deducted (`deposit_facts`); costs say
+  "at cost, before markup".
+- **Money 4, Metalira support.** Removing billing tells support what still waited and writes it in the platform log and the company's
+  audit log, as counts. Switching it back on compares the statement credits with the invoices again; that read now uses the secret key
+  (`match_inputs`, the server only) whoever switches it on, and shows them nothing.
+- **Money 6, tests.** The posting race runs with every other invoice paid; a return's value is checked with a part off; two returns at
+  once (MLSKC).
+- **Security L-A.** `data_export_rows` keeps the row rules of three select policies: the hidden "No fixed site" link in `contract_sites`,
+  and uploads somebody else started in `bank_verification_uploads` and `cost_evidence_uploads`. The other tables' policies were read one
+  by one and have none that applies to an owner's export. A test reads every table both ways and compares the rows.
+- **Security L-B, L-C and Money 5.** The audit row keeps counts only. The price of the work no longer goes to the database at all; the
+  server still prices it again at Confirm and refuses a figure that changed.
+
+**Claude defaults from the fixes, for the owner to confirm**
+10. The audit row and the platform log keep the counts of what waited, never naira, because people who don't see a figure on screen read
+    those logs.
+11. When billing comes back on, credits are only suggested against invoices, never confirmed.
+12. HR's copy of a person's data includes their project tasks though HR doesn't open Projects; it leaves out costs, and the README says so.
+13. While billing is off, a return counts what is out per item and site across all stores.
+14. Nobody can be newly put on a project while either part is off.
+
+**Known gap.** Rotation patterns don't run at offices (since L2.19). A company with only its own branches can't use them yet.
+
 ### 12.1 Organisation types and the first day
 
 **Customer sees:** "What kind of organisation are you?" with Charity or NGO, Shop or retail, Factory, Office or professional,

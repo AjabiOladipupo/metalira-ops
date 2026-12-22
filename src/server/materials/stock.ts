@@ -104,7 +104,7 @@ const naira = z
 /** Database refusals in plain English. */
 export function fromStockDbError(error: { code: string; message: string }): never {
   if (
-    /^MLSK[1-9AB]$/.test(error.code) ||
+    /^MLSK[1-9A-C]$/.test(error.code) ||
     /^MLCS[1-9A]$/.test(error.code) ||
     /^MLPJ[1-9A-C]$/.test(error.code) ||
     error.code === "22023" ||
@@ -449,6 +449,35 @@ export async function loadOnHand(supabase: Client, organisationId: string): Prom
     valueKobo: toKobo(r.value_kobo),
     lastMovedOn: r.last_moved_on,
   }));
+}
+
+/**
+ * Slice 12.0 (money review M3): the client sites and projects whose part is switched off and that
+ * still hold stock issued to them, for the return form. Nobody who can't move stock sees any.
+ */
+export async function loadReturnOptions(
+  supabase: Client,
+  organisationId: string,
+): Promise<{
+  sites: { value: string; label: string }[];
+  projects: { value: string; label: string }[];
+}> {
+  const { data, error } = await supabase.rpc("stock_return_options", {
+    p_organisation_id: organisationId,
+  });
+  if (error) {
+    if (error.code === "42501" || error.code === "MLAR1") return { sites: [], projects: [] };
+    throw new Error(`Could not read what can come back (${error.code})`);
+  }
+  const sites = new Map<string, string>();
+  const projects = new Map<string, string>();
+  for (const r of data ?? []) {
+    sites.set(r.site_id, r.site_name);
+    // Null from the database when no project of a switched-off part is named, despite the type.
+    if (r.project_id) projects.set(r.project_id, r.project_name);
+  }
+  const options = (m: Map<string, string>) => [...m].map(([value, label]) => ({ value, label }));
+  return { sites: options(sites), projects: options(projects) };
 }
 
 export async function loadRecentMovements(

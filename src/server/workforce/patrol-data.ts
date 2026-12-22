@@ -13,6 +13,7 @@ import {
 } from "@/lib/patrols";
 import type { ManagerRole } from "@/lib/roles";
 import { loadVisibleWorkerNames } from "@/server/people/team";
+import { clientSitesOffered } from "@/server/sites/billing-scope";
 import type { Database } from "@/types/db";
 
 /**
@@ -79,11 +80,13 @@ export async function loadPatrolSites(
   const counts = new Map<string, number>();
   for (const p of points ?? []) counts.set(p.site_id, (counts.get(p.site_id) ?? 0) + 1);
   if (counts.size === 0) return [];
-  const { data: sites, error: siteError } = await supabase
+  let query = supabase
     .from("sites")
     .select("id, name, status")
     .eq("organisation_id", organisationId)
     .in("id", [...counts.keys()]);
+  if (!(await clientSitesOffered(supabase, organisationId))) query = query.eq("kind", "office");
+  const { data: sites, error: siteError } = await query;
   if (siteError) throw new Error(`Could not read sites (${siteError.code})`);
   return (sites ?? [])
     .map((s) => ({

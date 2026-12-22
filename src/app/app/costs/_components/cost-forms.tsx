@@ -42,6 +42,7 @@ export function LogCostForm({
   overheadCategoryIds,
   tags,
   projects = [],
+  billing = true,
   today,
 }: {
   categories: readonly Option[];
@@ -50,6 +51,8 @@ export function LogCostForm({
   tags: Record<Exclude<CostTagKind, "overhead">, readonly Option[]>;
   /** Slice 8.0: projects a cost may be tagged to (never cancelled), as well as what it is for. */
   projects?: readonly Option[];
+  /** Slice 12.0: false while Clients and billing is off: no client or contract, nothing rebilled. */
+  billing?: boolean;
   today: string;
 }) {
   const router = useRouter();
@@ -218,9 +221,11 @@ export function LogCostForm({
           name="tagKind"
           value={tagKind}
           onChange={(e) => setTagKind(e.target.value as CostTagKind)}
-          options={COST_TAG_KINDS.filter((k) =>
-            categoryKind === null ? true : (k === "overhead") === (categoryKind === "overhead"),
-          ).map((k) => ({ value: k, label: COST_TAG_LABELS[k] }))}
+          options={COST_TAG_KINDS.filter((k) => billing || (k !== "client" && k !== "contract"))
+            .filter((k) =>
+              categoryKind === null ? true : (k === "overhead") === (categoryKind === "overhead"),
+            )
+            .map((k) => ({ value: k, label: COST_TAG_LABELS[k] }))}
           error={fieldError("tagKind")}
         />
         {tagKind === "overhead" ? null : (
@@ -265,7 +270,7 @@ export function LogCostForm({
           error={fieldError("file")}
         />
       </div>
-      {tagKind === "overhead" ? null : (
+      {tagKind === "overhead" || !billing ? null : (
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" name="rebillable" className="size-4" />
           Rebill to the client

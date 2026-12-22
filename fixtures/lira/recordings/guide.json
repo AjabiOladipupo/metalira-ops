@@ -1033,13 +1033,19 @@
     "question": "How do I send an invoice?",
     "toolResults": {
       "help.search": {
-        "found": 3,
+        "found": 4,
         "pages": [
           {
             "title": "Bill approved work",
             "summary": "Approved days wait on Unbilled. Draft invoices from them, post, then send.",
             "forYourRole": false,
             "mainlyFor": "Owners, Super admins, Admins, Finance and Operations managers"
+          },
+          {
+            "title": "Switch off parts of the app you don't use",
+            "summary": "Hide the parts of the app your company doesn't use. Nothing is deleted, and switching a part back on shows everything again.",
+            "mainlyFor": "Owners, Super admins and Admins",
+            "forYourRole": false
           },
           {
             "title": "Credit notes",
@@ -1059,6 +1065,10 @@
           {
             "href": "/app/help/bill-approved-work",
             "label": "Bill approved work"
+          },
+          {
+            "href": "/app/help/switch-off-parts",
+            "label": "Switch off parts of the app you don't use"
           },
           {
             "href": "/app/help/credit-notes",

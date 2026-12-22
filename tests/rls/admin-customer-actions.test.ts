@@ -29,6 +29,7 @@ import {
   type TenantUser,
   type TestUser,
 } from "./helpers/supabase";
+import { seedGoldenUnbilled } from "./helpers/unbilled";
 
 let db: pg.Client;
 let ownerA: TenantUser; // an owner admin who also owns a customer company (MLPAC)
@@ -422,6 +423,65 @@ describe("provisioning a company", () => {
 });
 
 describe("modules", () => {
+  it("can't switch billing off under a running contract (MLSW1, slice 12.0)", async () => {
+    const t = await company("billing-on");
+    const contract = randomUUID();
+    await db.query("begin");
+    await db.query("set local session_replication_role = replica");
+    await db.query(
+      `insert into public.contracts (id, organisation_id, client_id, reference, name, type,
+         start_date, vat_applies, status)
+       values ($1, $2, gen_random_uuid(), 'AP3-1', 'Guarding', 'manned_post', '2026-01-01', false, 'active')`,
+      [contract, t.orgId],
+    );
+    await db.query("commit");
+    const off = () =>
+      code(ownerB, "select public.platform_admin_set_module($1, 'billing', false, $2)", [
+        t.orgId,
+        REASON,
+      ]);
+    expect(await off()).toBe("MLSW1");
+    expect((await org(t.orgId)).billing_enabled).toBe(true);
+    await db.query("begin");
+    await db.query("set local session_replication_role = replica");
+    await db.query(
+      "update public.contracts set status = 'ended', end_date = current_date where id = $1",
+      [contract],
+    );
+    await db.query("commit");
+    // What still waits is told and logged as counts, never naira.
+    await seedGoldenUnbilled(t.orgId, { withPending: true });
+    await db.query("begin");
+    await db.query("set local session_replication_role = replica");
+    await db.query(
+      "update public.contracts set status = 'ended', end_date = current_date where organisation_id = $1",
+      [t.orgId],
+    );
+    await db.query("commit");
+    const waiting = [
+      { item: "work", count: 96 },
+      { item: "pending_days", count: 1 },
+    ];
+    const removed = await as<{ r: { waiting: unknown } }>(
+      ownerB,
+      "select public.platform_admin_set_module($1, 'billing', false, $2) as r",
+      [t.orgId, REASON],
+    );
+    expect(removed.rows[0]!.r.waiting).toEqual(waiting);
+    const { rows: logs } = await db.query<{ after: { waiting: unknown } }>(
+      `select after from private.platform_admin_actions
+         where subject_organisation_id = $1 and action = 'company.module_removed'
+       union all
+       select after from public.audit_log
+         where organisation_id = $1 and action = 'metalira_support.module_removed'`,
+      [t.orgId],
+    );
+    expect(logs.map((l) => l.after.waiting)).toEqual([waiting, waiting]);
+    expect(JSON.stringify([removed.rows, logs])).not.toMatch(/kobo/);
+    expect((await org(t.orgId)).billing_enabled).toBe(false);
+    expect((await org(t.orgId)).modules_locked).toEqual(["billing"]);
+  });
+
   it("removing turns a module off and locks it; adding turns it on again", async () => {
     const t = await company("modules");
     const id = t.orgId;

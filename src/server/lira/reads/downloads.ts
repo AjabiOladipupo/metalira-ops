@@ -179,7 +179,7 @@ export async function accountantPackLink(
 ) {
   const ctx = withViewer(readCtx);
   const access = viewerAccess(ctx.viewer);
-  if (!hasAnyPack(access, ACCOUNTANT_PACK_MAKERS) || !canSeeArea(access, "invoices")) {
+  if (!hasAnyPack(access, ACCOUNTANT_PACK_MAKERS) || !canSeeArea(access, "accountant_pack")) {
     throw new MutationError("forbidden", "Only an owner or Finance makes the accountant pack.");
   }
   const { year: asked } = accountantPackLinkInput.parse(input ?? {});

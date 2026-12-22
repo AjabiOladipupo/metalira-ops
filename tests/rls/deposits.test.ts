@@ -396,6 +396,13 @@ describe("only what the client has paid is deducted (money review M2)", () => {
         deductible_kobo: "9302325",
       }),
     ]);
+    // Slice 12.0: the paid part still to deduct is said before Clients and billing is switched off.
+    const waiting = await owner.client.rpc("billing_waiting", { p_organisation_id: owner.orgId });
+    expect((waiting.data as { items: unknown[] }).items).toContainEqual({
+      item: "deposits",
+      count: 1,
+      kobo: "9302325",
+    });
     expect(await deduct("100,000")).toMatch(/Only ₦93,023\.25 of INV-0412 is paid/);
     expect(await figuresCode(9_302_326n)).toBe("MLDP7");
     expect(await figuresCode(9_302_325n)).toBeUndefined();

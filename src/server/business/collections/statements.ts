@@ -26,7 +26,7 @@ import {
   type ParsedStatement,
 } from "@/lib/billing/statement-parse";
 import { formatNaira } from "@/lib/money";
-import { canSeeArea, hasAnyPack, toAccess, type Access } from "@/lib/access";
+import { billingOff, canSeeArea, hasAnyPack, toAccess, type Access } from "@/lib/access";
 import type { ManagerRole, Role } from "@/lib/roles";
 import { MutationError, type MutationContext, type MutationSpec } from "@/server/identity/mutate";
 import { createAdminSupabase } from "@/server/supabase/admin";
@@ -321,7 +321,7 @@ export const startStatementUploadSpec: MutationSpec<
   typeof startStatementUploadSchema,
   StartedStatementUpload
 > = {
-  area: "collections",
+  area: "statements",
   schema: startStatementUploadSchema,
   roles: STATEMENT_EDITORS,
   run: async ({ supabase, organisationId, data }) => {
@@ -375,7 +375,7 @@ export interface StatementFileView {
 export const PREVIEW_ROWS = 15;
 
 export const readStatementSpec: MutationSpec<typeof statementFileSchema, StatementFileView> = {
-  area: "collections",
+  area: "statements",
   schema: statementFileSchema,
   roles: STATEMENT_EDITORS,
   run: async ({ supabase, organisationId, data }) => {
@@ -540,7 +540,7 @@ export async function previewStatement(
 }
 
 export const previewStatementSpec: MutationSpec<typeof previewStatementSchema, StatementPreview> = {
-  area: "collections",
+  area: "statements",
   schema: previewStatementSchema,
   roles: STATEMENT_EDITORS,
   run: (ctx) => previewStatement(ctx, ctx.data),
@@ -573,7 +573,7 @@ export function shouldAutoMatchPayouts(access: Access): boolean {
 }
 
 export const importStatementSpec: MutationSpec<typeof importStatementSchema, ImportedStatement> = {
-  area: "collections",
+  area: "statements",
   schema: importStatementSchema,
   roles: STATEMENT_EDITORS,
   run: async ({ supabase, organisationId, userId, role, access, data }) => {
@@ -640,7 +640,10 @@ export const importStatementSpec: MutationSpec<typeof importStatementSchema, Imp
       : { checked: 0, matched: 0 };
     // Slice 6.5: credits are scored against open invoices; an exact match (amount and invoice
     // number) is confirmed as a payment with nobody touching it; the rest wait in Suggested.
-    const credits = await matchStatementCredits(supabase, organisationId, r.import_id);
+    // Slice 12.0: with Clients and billing off there is no invoice to match; money in stays a line.
+    const credits = billingOff(access ?? toAccess(role))
+      ? { confirmed: 0, suggested: 0 }
+      : await matchStatementCredits(supabase, organisationId, r.import_id);
     return {
       importId: r.import_id,
       payoutsMatched: payouts.matched,
@@ -661,7 +664,7 @@ export const importStatementSpec: MutationSpec<typeof importStatementSchema, Imp
 
 export const resolveDuplicateSpec: MutationSpec<typeof resolveDuplicateSchema, { lineId: string }> =
   {
-    area: "collections",
+    area: "statements",
     schema: resolveDuplicateSchema,
     roles: STATEMENT_EDITORS,
     run: async ({ supabase, organisationId, data }) => {
@@ -677,7 +680,7 @@ export const resolveDuplicateSpec: MutationSpec<typeof resolveDuplicateSchema, {
   };
 
 export const ignoreLineSpec: MutationSpec<typeof ignoreLineSchema, { lineId: string }> = {
-  area: "collections",
+  area: "statements",
   schema: ignoreLineSchema,
   roles: STATEMENT_EDITORS,
   run: async ({ supabase, organisationId, data }) => {

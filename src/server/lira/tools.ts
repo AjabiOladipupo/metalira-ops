@@ -237,7 +237,7 @@ export async function runLiraRead(
     };
   }
   const hidden = hiddenReadArea(capability.name, access);
-  if (hidden) return { ok: false, refusal: liraAreaRefusal(hidden) };
+  if (hidden) return { ok: false, refusal: liraAreaRefusal(hidden, access) };
   const availability = liraToolAvailability(capability, ctx);
   if (availability === "no_screen") return { ok: false, refusal: "Lira can't use that." };
   if (availability === "switched_off") {

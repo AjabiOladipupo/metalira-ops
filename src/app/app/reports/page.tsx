@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
-import { canSeeArea, hasAnyPack } from "@/lib/access";
+import { billingOff, canSeeArea, hasAnyPack } from "@/lib/access";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { todayIn } from "@/lib/dates";
 import { MONTH_PATTERN, monthLabel, previousMonth } from "@/lib/reports/service-report";
@@ -93,7 +93,9 @@ async function ReportsPage({
   const params = await searchParams;
 
   const makesReport = hasAnyPack(access, SERVICE_REPORT_MAKERS) && canSeeArea(access, "clients");
-  const makesPack = hasAnyPack(access, ACCOUNTANT_PACK_MAKERS) && canSeeArea(access, "invoices");
+  const makesPack =
+    hasAnyPack(access, ACCOUNTANT_PACK_MAKERS) && canSeeArea(access, "accountant_pack");
+  const noBilling = billingOff(access);
 
   let clients: { id: string; name: string; status: string }[] = [];
   if (makesReport) {
@@ -208,8 +210,9 @@ async function ReportsPage({
                 Accountant pack
               </h2>
               <p className="m-0 text-sm text-fg-muted">
-                A ZIP of spreadsheets for one year: invoices, credit notes, payments, receipts, WHT
-                and VAT by month and client, payroll by month and per worker, and remittances.
+                {noBilling
+                  ? "A ZIP of spreadsheets for one year: payroll by month and per worker, and remittances."
+                  : "A ZIP of spreadsheets for one year: invoices, credit notes, payments, receipts, WHT and VAT by month and client, payroll by month and per worker, and remittances."}
               </p>
             </div>
             <form
@@ -244,8 +247,9 @@ async function ReportsPage({
       </div>
       {!makesReport && !makesPack ? (
         <p className="m-0 text-sm text-fg-muted">
-          Your role doesn&apos;t show the parts these reports come from. Ask an owner to show them
-          in Settings, Team.
+          {noBilling
+            ? "There are no reports for your role while Clients and billing is switched off."
+            : "Your role doesn't show the parts these reports come from. Ask an owner to show them in Settings, Team."}
         </p>
       ) : null}
     </>

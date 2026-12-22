@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { hasAnyPack, hasOnlyPacks } from "@/lib/access";
+import { billingOff, hasAnyPack, hasOnlyPacks } from "@/lib/access";
 import { PageHeader } from "@/components/page-header";
 import { Status } from "@/components/status";
 import { Button } from "@/components/ui/button";
@@ -150,12 +150,13 @@ async function OfficePage({
       <Section
         id="posts"
         title="Posts"
-        description="Desks and roles staffed here, with their days and hours. Roster them like any post; office shifts are never billed."
+        description={`Desks and roles staffed here, with their days and hours. Roster them like any post${billingOff(ctx.access) ? "." : "; office shifts are never billed."}`}
       >
         <OfficePosts
           siteId={site.id}
           today={ctx.today}
           canEdit={canEditPosts}
+          billing={!billingOff(ctx.access)}
           posts={posts.map((post) => ({
             id: post.id,
             name: post.name,

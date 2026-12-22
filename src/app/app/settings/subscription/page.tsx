@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 
 import { PageHeader } from "@/components/page-header";
 import { Status } from "@/components/status";
-import { hasAnyPack } from "@/lib/access";
+import { billingOff, hasAnyPack } from "@/lib/access";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { addDays, formatDate, lagosToday } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
@@ -152,6 +152,8 @@ async function SubscriptionPage({
   const [session, query] = await Promise.all([getPageSession(), searchParams]);
   if (!session?.active) redirect(NO_ACCESS_PATH);
   const { organisationId, access } = session.active;
+  // Slice 12.0: nothing here mentions clients or their invoices while that part is off.
+  const billing = !billingOff(access);
   const supabase = await createServerSupabase();
   const sub = await loadSubscription(supabase, organisationId);
   const today = lagosToday();
@@ -332,7 +334,13 @@ async function SubscriptionPage({
             options={plansToday.map((p) => planOption(p, vat))}
             current={{
               planCode:
-                sub.chosen?.planCode ?? (sub.status === "trialing" ? "operations" : sub.planCode),
+                sub.chosen?.planCode ??
+                (sub.status === "trialing"
+                  ? // Slice 12.0: Operations adds clients and invoices; without them Workforce fits.
+                    billing
+                    ? "operations"
+                    : "workforce"
+                  : sub.planCode),
               cycle: sub.chosen?.cycle ?? sub.cycle,
               committedWorkers: sub.chosen?.committedWorkers ?? sub.committedWorkers,
             }}
@@ -474,11 +482,17 @@ async function SubscriptionPage({
           From Meta Lira Technology LTD
           {sub.seller.tin ? `, TIN ${sub.seller.tin}` : ", TIN to be added"}. Paid by card or bank
           transfer through Metalira&apos;s payment page; your company&apos;s own bank account is
-          never used for this. See also{" "}
-          <Link href="/app/settings/billing" className="text-signal">
-            Billing
-          </Link>{" "}
-          for your own invoices to clients.
+          never used for this.
+          {billing ? (
+            <>
+              {" "}
+              See also{" "}
+              <Link href="/app/settings/billing" className="text-signal">
+                Billing
+              </Link>{" "}
+              for your own invoices to clients.
+            </>
+          ) : null}
         </p>
       </section>
     </>

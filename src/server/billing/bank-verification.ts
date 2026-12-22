@@ -146,7 +146,7 @@ export const startVerificationUploadSpec: MutationSpec<
   typeof startVerificationUploadSchema,
   StartedVerificationUpload
 > = {
-  area: "settings",
+  area: ["settings", "billing"],
   schema: startVerificationUploadSchema,
   roles: BANK_VERIFICATION_MEMBERS,
   run: async ({ supabase, organisationId, data }) => {
@@ -256,7 +256,7 @@ export const submitVerificationSpec: MutationSpec<
   typeof submitVerificationSchema,
   SubmittedVerification
 > = {
-  area: "settings",
+  area: ["settings", "billing"],
   schema: submitVerificationSchema,
   roles: BANK_VERIFICATION_MEMBERS,
   run: async ({ supabase, organisationId, userId, data }) => {
@@ -444,7 +444,7 @@ export const decideVerificationSpec: MutationSpec<
   typeof decideVerificationSchema,
   DecidedVerification
 > = {
-  area: "settings",
+  area: ["settings", "billing"],
   schema: decideVerificationSchema,
   roles: BANK_VERIFICATION_APPROVERS,
   run: async ({ supabase, organisationId, data }) => {
@@ -474,7 +474,7 @@ export const withdrawVerificationSpec: MutationSpec<
   typeof withdrawVerificationSchema,
   { verificationId: string }
 > = {
-  area: "settings",
+  area: ["settings", "billing"],
   schema: withdrawVerificationSchema,
   roles: BANK_VERIFICATION_MEMBERS,
   run: async ({ supabase, organisationId, data }) => {
@@ -500,7 +500,7 @@ export const confirmSoloVerificationSpec: MutationSpec<
   typeof confirmSoloVerificationSchema,
   DecidedVerification & { holdEndsAt: string }
 > = {
-  area: "settings",
+  area: ["settings", "billing"],
   schema: confirmSoloVerificationSchema,
   roles: ["owner"],
   run: async ({ supabase, organisationId, data }) => {
@@ -535,7 +535,7 @@ export const verificationFileLinkSpec: MutationSpec<
   typeof verificationFileSchema,
   { path: string; fileName: string }
 > = {
-  area: "settings",
+  area: ["settings", "billing"],
   schema: verificationFileSchema,
   roles: BANK_VERIFICATION_MEMBERS,
   run: async ({ supabase, organisationId, data }) => {

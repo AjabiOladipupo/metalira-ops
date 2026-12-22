@@ -11,6 +11,8 @@ export type DailyDigestEmailProps = {
   /** Absolute URL of Settings > Your account (with this company's id), where the email is switched off. */
   settingsUrl: string;
   appUrl: string;
+  /** False when the company has Clients and billing off (slice 12.0): nothing about invoices. */
+  billing?: boolean;
 };
 
 export { digestSubject as dailyDigestSubject };
@@ -26,6 +28,7 @@ export function DailyDigestEmail({
   homeUrl,
   settingsUrl,
   appUrl,
+  billing = true,
 }: DailyDigestEmailProps) {
   const company = organisationName ?? "your company";
   const summary = `${rows.length} ${rows.length === 1 ? "thing needs" : "things need"} you today.`;
@@ -48,8 +51,10 @@ export function DailyDigestEmail({
       ))}
       <EmailButton href={homeUrl}>Open Home</EmailButton>
       <EmailText muted>
-        Home also shows payroll due, overdue invoices and work ready to bill, when they apply to
-        you. <EmailLink href={settingsUrl}>Stop this email for {company}</EmailLink>
+        {billing
+          ? "Home also shows payroll due, overdue invoices and work ready to bill, when they apply to you."
+          : "Home also shows payroll due, when it applies to you."}{" "}
+        <EmailLink href={settingsUrl}>Stop this email for {company}</EmailLink>
       </EmailText>
     </EmailLayout>
   );

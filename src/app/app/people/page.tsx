@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
 
-import { hasOnlyPacks } from "@/lib/access";
+import { billingOff, hasOnlyPacks, projectsOff } from "@/lib/access";
 import { DataTable, type Column } from "@/components/data-table";
 import { EmptyState } from "@/components/empty-state";
 import { Illustration } from "@/components/illustration";
@@ -84,7 +84,10 @@ const SELECT_COLUMN: Column<PeopleRow> = {
  * The table columns. For people who can change mappings, the status opens the mapping panel for
  * that employee (`?map=<id>`, keeping the search and filters).
  */
-function columns(mapHref: ((row: PeopleRow) => string) | null): Column<PeopleRow>[] {
+function columns(
+  mapHref: ((row: PeopleRow) => string) | null,
+  showProjects: boolean,
+): Column<PeopleRow>[] {
   return [
     SELECT_COLUMN,
     {
@@ -113,12 +116,17 @@ function columns(mapHref: ((row: PeopleRow) => string) | null): Column<PeopleRow
       header: "Site",
       cell: (row) => (row.siteNames.length ? row.siteNames.join(", ") : <NotSet />),
     },
-    {
-      key: "projects",
-      header: "Projects",
-      className: "min-w-40 whitespace-normal",
-      cell: (row) => (row.projectNames.length ? row.projectNames.join(", ") : <NotSet />),
-    },
+    ...(showProjects
+      ? [
+          {
+            key: "projects",
+            header: "Projects",
+            className: "min-w-40 whitespace-normal",
+            cell: (row: PeopleRow) =>
+              row.projectNames.length ? row.projectNames.join(", ") : <NotSet />,
+          },
+        ]
+      : []),
     {
       key: "mapping",
       header: "Mapping",
@@ -328,6 +336,8 @@ async function PeopleList({
   const pages = pageWindow(directory.rows.length, requestedPage, size);
   const pageRows = directory.rows.slice(pages.from, pages.to);
   const here: PeopleParams = { filters, size: sizeInLinks, page: pages.page };
+  // Slice 12.0: people map to projects of their site's client, so both parts must be on.
+  const showProjects = !billingOff(ctx.access) && !projectsOff(ctx.access);
   const mapHref = ctx.canEdit ? (row: PeopleRow) => peopleHref({ ...here, map: row.id }) : null;
   const departmentOptions = directory.departments.map((d) => ({ value: d.id, label: d.name }));
 
@@ -337,7 +347,7 @@ async function PeopleList({
         back={DASHBOARD}
         eyebrow="People and mapping"
         title={`${plural(directory.activeCount, "employee", "employees")} · ${unmapped}`}
-        description="Every employee needs a department, a line manager and a site. Line managers approve their reportees' leave and timesheets; projects decide whose hours count toward which client."
+        description={`Every employee needs a department, a line manager and a site. Line managers approve their reportees' leave and timesheets${showProjects ? "; projects decide whose hours count toward which client" : ""}.`}
         actions={actions}
       />
 
@@ -381,11 +391,12 @@ async function PeopleList({
               departments={bulkOptions?.departments ?? []}
               sites={bulkTargets?.sites ?? []}
               projects={bulkTargets?.projects ?? []}
+              showProjects={showProjects}
               today={ctx.today}
             />
             <DataTable
               caption="Employees"
-              columns={columns(mapHref)}
+              columns={columns(mapHref, showProjects)}
               rows={pageRows}
               getRowId={(row) => row.id}
               selectedIds={picked ? [picked.id] : []}
@@ -424,7 +435,7 @@ async function PeopleList({
                 <WorkerAvatar workerId={panelRow.id} name={panelRow.name} size={48} />
               ) : undefined
             }
-            options={{ ...formOptions, ...targets }}
+            options={{ ...formOptions, ...targets, showProjects }}
             open={picked !== null}
             closeHref={peopleHref(here)}
           />

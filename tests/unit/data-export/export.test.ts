@@ -13,8 +13,6 @@
  *   that name them.
  * - The closure job deletes nothing without the flag.
  */
-import { inflateRawSync } from "node:zlib";
-
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -44,6 +42,8 @@ import { storageNameOk, streamFrom, uniquePath, writeTableEntry } from "@/server
 import { isSafeZipPath, safeZipPath, ZipStreamWriter } from "@/server/data-export/zip-stream";
 import type { Database } from "@/types/db";
 
+import { collector, unzip } from "../../helpers/unzip";
+
 import { fakeSupabase } from "./fake-supabase";
 
 type Client = SupabaseClient<Database>;
@@ -52,52 +52,6 @@ const asClient = (c: unknown) => c as Client;
 const ORG = "11111111-1111-4111-8111-111111111111";
 const USER = "22222222-2222-4222-8222-222222222222";
 const WORKER = "33333333-3333-4333-8333-333333333333";
-
-/** Reads a ZIP back through its central directory; checks each CRC and size. */
-function unzip(bytes: Uint8Array): Map<string, Buffer> {
-  const buf = Buffer.from(bytes);
-  const endAt = buf.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
-  expect(endAt).toBeGreaterThan(0);
-  const count = buf.readUInt16LE(endAt + 10);
-  let at = buf.readUInt32LE(endAt + 16);
-  const out = new Map<string, Buffer>();
-  for (let i = 0; i < count; i++) {
-    expect(buf.readUInt32LE(at)).toBe(0x02014b50);
-    const flags = buf.readUInt16LE(at + 8);
-    const method = buf.readUInt16LE(at + 10);
-    const crc = buf.readUInt32LE(at + 16);
-    const packedSize = buf.readUInt32LE(at + 20);
-    const size = buf.readUInt32LE(at + 24);
-    const nameLen = buf.readUInt16LE(at + 28);
-    const local = buf.readUInt32LE(at + 42);
-    const name = buf.subarray(at + 46, at + 46 + nameLen).toString("ascii");
-    expect(flags & 0x0008).toBe(0x0008);
-    expect(buf.readUInt32LE(local)).toBe(0x04034b50);
-    const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
-    const packed = buf.subarray(start, start + packedSize);
-    const raw = method === 8 ? inflateRawSync(packed) : Buffer.from(packed);
-    expect(raw.length).toBe(size);
-    expect(crc32Update(0, raw)).toBe(crc);
-    // The data descriptor follows the data, with the same CRC and sizes.
-    const d = start + packedSize;
-    expect(buf.readUInt32LE(d)).toBe(0x08074b50);
-    expect(buf.readUInt32LE(d + 4)).toBe(crc);
-    expect(buf.readUInt32LE(d + 12)).toBe(size);
-    out.set(name, raw);
-    at += 46 + nameLen;
-  }
-  return out;
-}
-
-function collector() {
-  const chunks: Uint8Array[] = [];
-  return {
-    sink: (chunk: Uint8Array) => {
-      chunks.push(chunk);
-    },
-    bytes: () => new Uint8Array(Buffer.concat(chunks)),
-  };
-}
 
 describe("CSV", () => {
   it("opens formulas as text, even after spaces", () => {
@@ -391,6 +345,23 @@ describe("README", () => {
       incomplete: null,
     });
     expect(text).toContain("Covers everything from 2026-01-05");
+    // Slice 12.0: a part the company switched off is still here, and the README says so.
+    expect(text).not.toContain("Switched off in the app");
+    const off = buildReadme({
+      kind: "company",
+      companyName: "Acme Guards",
+      madeAt: "2026-12-11T10:00:00.000Z",
+      madeBy: "Ada Owner",
+      since: "2026-01-05T09:00:00+00:00",
+      withFiles: true,
+      skippedBuckets: [],
+      files: [],
+      attachments: null,
+      incomplete: null,
+      switchedOff: ["Clients and billing", "Projects"],
+    });
+    expect(off).toContain("Switched off in the app, and still in this export");
+    expect(off).toContain("- Clients and billing, Projects.");
     expect(text).toContain("stay encrypted");
     expect(text).toContain("No files");
     expect(text).not.toContain("NOT COMPLETE");

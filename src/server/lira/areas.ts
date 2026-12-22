@@ -1,6 +1,6 @@
 import "server-only";
 
-import { areaHiddenMessage, canSeeArea, type Access, type AppArea } from "@/lib/access";
+import { areaHiddenMessage, canSeeArea, type Access, type GateArea } from "@/lib/access";
 import { specAreas, type MutationSpec } from "@/server/identity/mutate";
 
 /**
@@ -23,10 +23,10 @@ import { specAreas, type MutationSpec } from "@/server/identity/mutate";
  */
 
 /** Every Lira read and the areas the role must show to use it. */
-export const LIRA_READ_AREAS: Readonly<Record<string, readonly AppArea[]>> = {
+export const LIRA_READ_AREAS: Readonly<Record<string, readonly GateArea[]>> = {
   // Composite reads (L2.3): the screen they open; each section checks its own read as well.
   "billing.cash_pipeline": ["collections"],
-  "billing.readiness": ["settings"],
+  "billing.readiness": ["settings", "billing"],
   "invoices.readiness": ["unbilled"],
   "collections.call_list": ["collections"],
   "coverage.vs_contract": ["roster"],
@@ -37,7 +37,7 @@ export const LIRA_READ_AREAS: Readonly<Record<string, readonly AppArea[]>> = {
   "rate_cards.propose_uplift": ["clients"],
   "clients.health": ["clients"],
   "reports.service_report_link": ["clients"],
-  "reports.accountant_pack_link": ["invoices"],
+  "reports.accountant_pack_link": ["accountant_pack"],
   // Approved Work Units against invoice lines: Unbilled work and Invoices.
   "billing.overtime_leak": ["unbilled", "invoices"],
   "wht.summary": ["collections"],
@@ -62,14 +62,16 @@ export const LIRA_READ_AREAS: Readonly<Record<string, readonly AppArea[]>> = {
   "leave.setup_summary": ["settings"],
   "calendar.holidays": ["settings"],
   "calendar.official_holidays": ["settings"],
-  "billing.settings_summary": ["settings"],
+  // Slice 12.0: VAT and numbering only mean something with invoices.
+  "billing.settings_summary": ["settings", "billing"],
   // Role parity owner and admin: Settings > Company and Settings > Team.
   "company.profile": ["settings"],
   "company.managers": ["settings"],
 
-  "statements.summary": ["collections"],
+  // Slice 12.0: bank statements stay with Payroll while Clients and billing is off.
+  "statements.summary": ["statements"],
   // Payout debits match payslips: Collections and Payroll, as paying payslips does (CR.4 default 6).
-  "payout_matches.summary": ["collections", "payroll"],
+  "payout_matches.summary": ["statements", "payroll"],
   "payments.summary": ["collections"],
   "credit_notes.summary": ["collections"],
   "ageing.summary": ["collections"],
@@ -166,7 +168,7 @@ export const AREA_FREE_LIRA_READS: ReadonlySet<string> = new Set([
  * The areas a Lira read needs, or null when it is not tagged at all. An untagged read that is not
  * area-free is hidden from every custom role (fail closed); the unit test keeps the list whole.
  */
-export function liraReadAreas(name: string): readonly AppArea[] | null {
+export function liraReadAreas(name: string): readonly GateArea[] | null {
   if (AREA_FREE_LIRA_READS.has(name)) return [];
   return Object.hasOwn(LIRA_READ_AREAS, name) ? (LIRA_READ_AREAS[name] ?? null) : null;
 }
@@ -175,7 +177,7 @@ export function liraReadAreas(name: string): readonly AppArea[] | null {
  * The first area of read `name` the person's role hides, or null when they see them all. A read
  * with no tag counts as hidden for a role that narrows areas, never for built-in roles.
  */
-export function hiddenReadArea(name: string, access: Access): AppArea | "untagged" | null {
+export function hiddenReadArea(name: string, access: Access): GateArea | "untagged" | null {
   if (access.areas === null) return null;
   const areas = liraReadAreas(name);
   if (areas === null) return "untagged";
@@ -187,7 +189,7 @@ export function hiddenCardArea(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   spec: Pick<MutationSpec<any, any>, "area">,
   access: Access,
-): AppArea | null {
+): GateArea | null {
   return specAreas(spec.area).find((area) => !canSeeArea(access, area)) ?? null;
 }
 
@@ -200,10 +202,10 @@ export function hiddenCardConfigArea(
   config: {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     spec: Pick<MutationSpec<any, any>, "area">;
-    anyArea?: readonly AppArea[];
+    anyArea?: readonly GateArea[];
   },
   access: Access,
-): AppArea | null {
+): GateArea | null {
   if (config.spec.area === null && config.anyArea && config.anyArea.length > 0) {
     return config.anyArea.some((area) => canSeeArea(access, area)) ? null : config.anyArea[0]!;
   }
@@ -211,8 +213,10 @@ export function hiddenCardConfigArea(
 }
 
 /** What Lira says when a tool's part of the app is hidden for the person's role. */
-export function liraAreaRefusal(hidden: AppArea | "untagged"): string {
-  return hidden === "untagged" ? "Lira can't use that for your role." : areaHiddenMessage(hidden);
+export function liraAreaRefusal(hidden: GateArea | "untagged", access?: Access): string {
+  return hidden === "untagged"
+    ? "Lira can't use that for your role."
+    : areaHiddenMessage(hidden, access);
 }
 
 /**

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 import { PageHeader } from "@/components/page-header";
-import { hasOnlyPacks } from "@/lib/access";
+import { billingOff, hasOnlyPacks } from "@/lib/access";
 import { countPeopleAtSites, listOffices } from "@/server/sites/sites-data";
 
 import { RouteGate } from "../../_shell/slots";
@@ -17,6 +17,7 @@ export const metadata: Metadata = { title: "Your offices" };
  */
 async function Offices() {
   const ctx = await clientsPageContext();
+  const billing = !billingOff(ctx.access);
   const offices = await listOffices(ctx.supabase, ctx.organisationId);
   const mapped = await countPeopleAtSites(
     ctx.supabase,
@@ -28,13 +29,17 @@ async function Offices() {
     <>
       <PageHeader
         back={
-          hasOnlyPacks(ctx.access, ["hr"])
+          hasOnlyPacks(ctx.access, ["hr"]) || !billing
             ? { href: "/app/roster", label: "Roster" }
             : { href: "/app/clients", label: "Clients" }
         }
         eyebrow="Settings"
         title="Your offices"
-        description="Where staff who don't work at a client's site are mapped. They clock in here, and their pay is overhead, never a client's labour cost."
+        description={
+          billing
+            ? "Where staff who don't work at a client's site are mapped. They clock in here, and their pay is overhead, never a client's labour cost."
+            : "Your branches and offices. Map people to one, add posts and they clock in here."
+        }
       />
       <OfficesCard offices={offices} mapped={mapped} canEdit={ctx.canEdit} />
     </>

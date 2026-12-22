@@ -47,6 +47,7 @@ export function PeopleBulkActions({
   departments,
   sites = [],
   projects = [],
+  showProjects = true,
   today,
 }: {
   canManage: boolean;
@@ -56,6 +57,8 @@ export function PeopleBulkActions({
   /** For "Map to site and project"; left out where people can't be mapped. */
   sites?: readonly BulkMappingTarget[];
   projects?: readonly BulkMappingTarget[];
+  /** Slice 12.0: false while Clients and billing, or Projects, is off. */
+  showProjects?: boolean;
   today: string;
 }) {
   const [open, setOpen] = useState<null | "end" | "line_manager" | "department" | "map">(null);
@@ -105,7 +108,7 @@ export function PeopleBulkActions({
                     className="h-11 rounded-lg lg:h-9"
                     onClick={() => setOpen("map")}
                   >
-                    Map to site and project
+                    {showProjects ? "Map to site and project" : "Map to a site"}
                   </Button>
                 </>
               ) : null}
@@ -141,6 +144,7 @@ export function PeopleBulkActions({
                     selection={selection}
                     sites={sites}
                     projects={projects}
+                    showProjects={showProjects}
                     onDone={done}
                   />
                 </>

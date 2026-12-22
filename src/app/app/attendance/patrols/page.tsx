@@ -25,7 +25,7 @@ import {
 } from "@/lib/patrols/rounds";
 import { formatDistance } from "@/lib/punches/clock";
 import { timeIn } from "@/lib/roster";
-import { hasAnyPack } from "@/lib/access";
+import { billingOff, hasAnyPack } from "@/lib/access";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getPageSession } from "@/server/identity/session";
 import { loadPatrolDay, loadPatrolSettings, loadPatrolSites } from "@/server/workforce/patrol-data";
@@ -173,7 +173,9 @@ async function PatrolsPage({
   ]);
 
   if (sites.length === 0) {
-    const canClients = await canOpenPages("/app/clients");
+    // Slice 12.0: checkpoints are added at a branch while Clients and billing is off.
+    const canOpen = await canOpenPages("/app/clients", "/app/settings/offices");
+    const officesOnly = billingOff(session.active.access);
     return (
       <div className="flex flex-col gap-5">
         <PageHeader
@@ -185,7 +187,13 @@ async function PatrolsPage({
           illustration={<Illustration name="roster-empty" size="empty" decorative />}
           message="No checkpoints yet. Add checkpoints to a site and print their QR codes for your patrol guards."
           action={
-            canClients["/app/clients"] ? (
+            officesOnly ? (
+              canOpen["/app/settings/offices"] ? (
+                <Button asChild variant="outline">
+                  <Link href="/app/settings/offices">Open offices</Link>
+                </Button>
+              ) : undefined
+            ) : canOpen["/app/clients"] ? (
               <Button asChild variant="outline">
                 <Link href="/app/clients">Open clients</Link>
               </Button>
