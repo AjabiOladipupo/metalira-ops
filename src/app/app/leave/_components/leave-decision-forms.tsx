@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/components/words";
 import { useActionState, useId } from "react";
 
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
@@ -57,6 +58,7 @@ export function DecideLeaveForm({
   needsCertificate: boolean;
   certificateSeen: boolean;
 }) {
+  const say = useSay();
   const [state, action] = useActionState<CompanyFormState, FormData>(
     step === "line_manager" ? decideLeaveLineManagerAction : decideLeaveHrAction,
     null,
@@ -86,13 +88,13 @@ export function DecideLeaveForm({
                 ? "Ticked at the earlier step."
                 : step === "hr"
                   ? "Needed before HR approves."
-                  : "Tick it if the worker showed you the certificate."}
+                  : say("Tick it if the {worker} showed you the certificate.")}
             </span>
           </span>
         </label>
       ) : null}
       <NoteField
-        label="Note to the worker"
+        label={say("Note to the {worker}")}
         error={errors?.note}
         hint="Optional when approving; needed when declining."
       />
@@ -138,6 +140,7 @@ function SubmitButtonNamed({
 
 /** HR cancels a live request with a reason; approved leave gives its days back. */
 export function CancelLeaveForm({ requestId, approved }: { requestId: string; approved: boolean }) {
+  const say = useSay();
   const [state, action] = useActionState<CompanyFormState, FormData>(cancelLeaveAction, null);
   if (state?.ok) return <Done state={state} />;
   const errors = state && !state.ok ? state.fieldErrors : undefined;
@@ -149,7 +152,11 @@ export function CancelLeaveForm({ requestId, approved }: { requestId: string; ap
         name="reason"
         required
         maxLength={500}
-        hint={approved ? "The days go back into the worker's balance." : "The worker is told why."}
+        hint={
+          approved
+            ? say("The days go back into the {worker}'s balance.")
+            : say("The {worker} is told why.")
+        }
         error={errors?.reason}
       />
       <FormAlert message={state && !state.ok ? state.formError : undefined} />

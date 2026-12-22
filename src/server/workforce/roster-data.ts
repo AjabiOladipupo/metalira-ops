@@ -20,6 +20,7 @@ import {
 } from "@/lib/roster-suggestions";
 import { loadRequiredShifts } from "@/server/business/activation-data";
 import { loadTeamMembers } from "@/server/people/team";
+import type { Say } from "@/lib/words";
 import type { Database } from "@/types/db";
 
 import { fromRosterDbError, toCopyWeekResult, type CopyWeekResult } from "./roster";
@@ -571,6 +572,8 @@ export function trayCards(
   candidates: RosterCandidates,
   settings: RosterSettings,
   today: string,
+  /** The company's own words (slice 12.5). */
+  say: Say,
   limit = 40,
 ): TrayCard[] {
   return week.uncovered
@@ -593,6 +596,7 @@ export function trayCards(
           weeklyStandardMinutes: settings.weeklyStandardMinutes,
           timeZone: settings.timeZone,
           leave: candidates.leave,
+          say,
         },
       ),
     }));

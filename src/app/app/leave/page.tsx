@@ -1,3 +1,4 @@
+import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -85,7 +86,8 @@ function TabLink({ tab, current, label }: { tab: Tab; current: Tab; label: strin
   );
 }
 
-function RequestsTable({ rows, canDecide }: { rows: LeaveRequestRow[]; canDecide: boolean }) {
+async function RequestsTable({ rows, canDecide }: { rows: LeaveRequestRow[]; canDecide: boolean }) {
+  const say = await pageSay();
   const columns: Column<LeaveRequestRow>[] = [
     // Slice U.2: tick requests to approve them together or export them.
     {
@@ -101,7 +103,7 @@ function RequestsTable({ rows, canDecide }: { rows: LeaveRequestRow[]; canDecide
     },
     {
       key: "worker",
-      header: "Employee",
+      header: say("{Employee}"),
       cell: (r) => (
         <span className="flex flex-col gap-0.5">
           <span className="font-semibold">{r.workerName}</span>
@@ -162,7 +164,8 @@ function RequestsTable({ rows, canDecide }: { rows: LeaveRequestRow[]; canDecide
 
 const DAY_LETTERS = ["M", "T", "W", "T", "F", "S", "S"];
 
-function CalendarGrid({ rows, today }: { rows: LeaveRequestRow[]; today: string }) {
+async function CalendarGrid({ rows, today }: { rows: LeaveRequestRow[]; today: string }) {
+  const say = await pageSay();
   const days = Array.from({ length: 14 }, (_, i) => addDays(today, i));
   const byWorker = new Map<string, LeaveRequestRow[]>();
   for (const r of rows) byWorker.set(r.workerId, [...(byWorker.get(r.workerId) ?? []), r]);
@@ -187,7 +190,7 @@ function CalendarGrid({ rows, today }: { rows: LeaveRequestRow[]; today: string 
               scope="col"
               className="sticky left-0 bg-background px-3 py-2 text-left font-semibold"
             >
-              Employee
+              {say("{Employee}")}
             </th>
             {days.map((d) => {
               const weekday = (new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7;
@@ -247,6 +250,7 @@ async function LeaveBoardPage({
 }: {
   searchParams: PageProps<"/app/leave">["searchParams"];
 }) {
+  const say = await pageSay();
   const [ctx, query] = await Promise.all([peoplePageContext(), searchParams]);
   const raw = first(query.tab);
   const tab: Tab = raw === "calendar" || raw === "policies" ? raw : "requests";
@@ -301,7 +305,7 @@ async function LeaveBoardPage({
         board.requests.length === 0 ? (
           <EmptyState
             illustration={<Illustration name="leave-empty" decorative />}
-            message="No leave requests yet. Workers ask from Leave in the worker app."
+            message={say("No leave requests yet. {Workers} ask from Leave in the worker app.")}
             action={
               canEditLeaveSetup(ctx.access) ? (
                 <Button asChild variant="outline" className="h-11 rounded-lg px-5">
@@ -309,7 +313,9 @@ async function LeaveBoardPage({
                 </Button>
               ) : undefined
             }
-            noAction="Workers ask for leave in the worker app; there is nothing for you to set up here."
+            noAction={say(
+              "{Workers} ask for leave in the worker app; there is nothing for you to set up here.",
+            )}
             help="leave"
           />
         ) : (

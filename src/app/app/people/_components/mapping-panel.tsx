@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/components/words";
 import { useRouter } from "next/navigation";
 import { useActionState, useId, useState, useSyncExternalStore } from "react";
 
@@ -78,6 +79,7 @@ export function MappingPanel({
   open: boolean;
   closeHref: string;
 }) {
+  const say = useSay();
   const isDesktop = useIsDesktop();
   const router = useRouter();
 
@@ -89,8 +91,8 @@ export function MappingPanel({
       >
         <h2 className="m-0 type-h3">Mapping</h2>
         <p className="m-0 text-sm text-fg-muted">
-          Choose an employee&apos;s mapping status to set their department, line manager
-          {options.showProjects === false ? " and site" : ", site and projects"}.
+          {say("Choose {an employee}'s mapping status to set their department, line manager")}
+          {options.showProjects === false ? say(" and {site}") : say(", {site} and projects")}.
         </p>
       </aside>
     );
@@ -133,6 +135,7 @@ function MappingForm({
   avatar?: React.ReactNode;
   inSheet?: boolean;
 }) {
+  const say = useSay();
   const [state, action] = useActionState(saveMappingAction, null);
   // Controlled, so a refused save keeps what was chosen (React resets uncontrolled forms).
   const [departmentId, setDepartmentId] = useState(worker.departmentId ?? "");
@@ -210,7 +213,7 @@ function MappingForm({
         error={errors?.lineManager}
       />
       <SelectField
-        label="Site"
+        label={say("{Site}")}
         name="siteId"
         placeholder="Not set"
         options={options.sites}
@@ -219,10 +222,12 @@ function MappingForm({
         hint={
           options.sites.length === 0
             ? options.showProjects === false
-              ? "No sites yet. Add your branch in Settings, Offices."
-              : "No sites yet. Sites come in with your employee import, or with your clients."
+              ? say("No {sites} yet. Add your {branch} in Settings, {Offices}.")
+              : say(
+                  "No {sites} yet. {Sites} come in with your {employee|adj} import, or with your clients.",
+                )
             : worker.siteIds.length > 1
-              ? `On ${worker.siteIds.length} sites now. Saving keeps only the one chosen here.`
+              ? say`On ${worker.siteIds.length} {sites} now. Saving keeps only the one chosen here.`
               : undefined
         }
         error={errors?.siteId}
@@ -233,7 +238,9 @@ function MappingForm({
           <legend className="mb-1.5 text-[13px] font-medium">Projects</legend>
           {atOffice ? (
             <p className="m-0 text-xs text-fg-muted" data-testid="mapping-office-note">
-              An office has no projects. People here are overhead, not a client&apos;s labour cost.
+              {say(
+                "{An office} has no projects. People here are overhead, not a client's labour cost.",
+              )}
               {worker.projectIds.length > 0 ? " Saving takes them off their projects." : ""}
             </p>
           ) : options.projects.length === 0 ? (
@@ -265,8 +272,9 @@ function MappingForm({
       )}
 
       <p className="m-0 text-[13px] text-fg-muted">
-        Changes apply from the next shift. The line manager is told by email, and the employee sees
-        the change in their profile.
+        {say(
+          "Changes apply from the next shift. The line manager is told by email, and the {employee} sees the change in their profile.",
+        )}
         {worker.changesFrom && !(state?.ok && !edited)
           ? ` Changes already saved start on ${formatDate(worker.changesFrom)}.`
           : ""}

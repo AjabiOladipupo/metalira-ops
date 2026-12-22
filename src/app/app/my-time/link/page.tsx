@@ -1,3 +1,4 @@
+import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 
 import { PageHeader } from "@/components/page-header";
@@ -19,6 +20,7 @@ const PATH = "/app/my-time/link";
  * in from My time; their role and what they can do stay the same. Declining closes the link.
  */
 async function LinkPage() {
+  const say = await pageSay();
   const session = await getPageSession();
   if (!session?.active) return null;
   const supabase = await createServerSupabase();
@@ -28,11 +30,11 @@ async function LinkPage() {
     <>
       <PageHeader
         title="Link your login"
-        description="Clock in with your manager login, as the employee you are."
+        description={say("Clock in with your manager login, as the {employee} you are.")}
       />
       {links.length === 0 ? (
         <p className="m-0 text-sm text-fg-muted" data-testid="clock-links-empty">
-          No links waiting for you. HR starts one from your employee record.
+          {say("No links waiting for you. HR starts one from your {employee|adj} record.")}
         </p>
       ) : (
         <ul className="m-0 flex list-none flex-col gap-3 p-0">
@@ -54,9 +56,9 @@ async function LinkPage() {
                 </span>
               </div>
               <p className="m-0 text-sm">
-                Accept if this is your own employee record. You then see your shifts and clock in
-                and out from My time. Your role and what you can do stay the same, and you never
-                approve your own timesheet or leave.
+                {say(
+                  "Accept if this is your own {employee|adj} record. You then see your shifts and clock in and out from My time. Your role and what you can do stay the same, and you never approve your own timesheet or leave.",
+                )}
               </p>
               <AcceptClockLinkForms linkId={link.id} />
             </li>

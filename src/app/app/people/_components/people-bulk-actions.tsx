@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/components/words";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
@@ -61,6 +62,7 @@ export function PeopleBulkActions({
   showProjects?: boolean;
   today: string;
 }) {
+  const say = useSay();
   const [open, setOpen] = useState<null | "end" | "line_manager" | "department" | "map">(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -108,7 +110,7 @@ export function PeopleBulkActions({
                     className="h-11 rounded-lg lg:h-9"
                     onClick={() => setOpen("map")}
                   >
-                    {showProjects ? "Map to site and project" : "Map to a site"}
+                    {showProjects ? say("Map to {site} and project") : say("Map to {a site}")}
                   </Button>
                 </>
               ) : null}
@@ -239,6 +241,7 @@ function EndEmploymentSheet({
   today: string;
   onDone: (message: string) => void;
 }) {
+  const say = useSay();
   const router = useRouter();
   const [endDate, setEndDate] = useState(today);
   const [reason, setReason] = useState("");
@@ -328,7 +331,7 @@ function EndEmploymentSheet({
                 className="flex flex-col gap-0.5 border-b border-line py-2.5 last:border-b-0"
               >
                 <span className="text-sm font-semibold">
-                  {p.name ?? "Unknown employee"}
+                  {p.name ?? say("Unknown {employee}")}
                   {p.staffId ? (
                     <span className="font-normal text-fg-muted"> · {p.staffId}</span>
                   ) : null}

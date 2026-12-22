@@ -1,3 +1,5 @@
+import { pageWords } from "@/server/identity/company-words";
+import { sayWith, suggestedWords, WORD_SETTERS } from "@/lib/words";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -36,6 +38,7 @@ import { WorkerLiraForm } from "../../_company/worker-lira-form";
 import { LogoForm } from "../../_company/logo-form";
 import { ModulesForm } from "../../_company/modules-form";
 import { SectionsForm } from "../../_company/sections-form";
+import { WordsForm } from "../../_company/words-form";
 import { PlanForm } from "../../_company/plan-form";
 import { RouteGate } from "../../_shell/slots";
 import { clientsPageContext } from "../../clients/_components/context";
@@ -74,6 +77,8 @@ function lagosMonthStart(): string {
 
 /** The setup wizard's forms on one page, each saved on its own. Owner and admin only. */
 async function CompanySettings() {
+  const words = await pageWords();
+  const say = sayWith(words);
   const [company, logoUrl, session] = await Promise.all([
     getActiveCompany(),
     getActiveCompanyLogoUrl(),
@@ -120,7 +125,9 @@ async function CompanySettings() {
           </span>
         </div>
         <p className="m-0 max-w-md text-sm text-fg-muted">
-          Workers type this with their staff ID and PIN to sign in on their phone. It never changes.
+          {say(
+            "{Workers} type this with their staff ID and PIN to sign in on their phone. It never changes.",
+          )}
         </p>
       </div>
 
@@ -153,8 +160,10 @@ async function CompanySettings() {
         title="Head office"
         description={
           company.sections.billing
-            ? "Where staff who don't work at a client's site are mapped: HR, finance, operations and admin. They clock in here, and their pay is overhead, never a client's labour cost."
-            : "Your head office and branches: where your staff work and clock in."
+            ? say(
+                "Where {staff} who don't work at a client's site are mapped: HR, finance, operations and admin. They clock in here, and their pay is overhead, never a client's labour cost.",
+              )
+            : say("Your head office and {branches}: where your {staff} work and clock in.")
         }
       >
         <OfficesCard offices={offices} mapped={mapped} canEdit={ctx.canEdit} />
@@ -185,6 +194,24 @@ async function CompanySettings() {
           key={`sections-${JSON.stringify(company.sections)}`}
           sections={company.sections}
           locked={company.modulesLocked}
+        />
+      </Section>
+
+      {/* Slice 12.5: own words, from fixed lists. */}
+      <Section
+        id="words"
+        title="Words"
+        description={
+          company.sections.billing
+            ? "What your screens and Lira call your own premises and your people. A client's site is still called a site. Emails, PDFs, help pages and notices keep the app's words."
+            : "What your screens and Lira call your premises and your people. Emails, PDFs, help pages and notices keep the app's words."
+        }
+      >
+        <WordsForm
+          key={company.id}
+          words={{ place: words.place, people: words.people }}
+          suggestion={company.sections.billing ? null : suggestedWords(company.industry)}
+          canChange={hasAnyPack(session.active.access, WORD_SETTERS)}
         />
       </Section>
 

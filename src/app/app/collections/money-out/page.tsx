@@ -1,3 +1,5 @@
+import type { Say } from "@/lib/words";
+import { pageSay } from "@/server/identity/company-words";
 import { billingOff, hasAnyPack } from "@/lib/access";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -80,13 +82,14 @@ function groupLabel(
   g: PayoutMatchGroup,
   runs: Map<string, { periodEnd: string; kind: string }>,
   itemNames: Map<string, string>,
+  say: Say,
 ): string {
   const run = runs.get(g.runId);
   const period = run
     ? `${MONTHS[Number(run.periodEnd.slice(5, 7)) - 1]} ${run.periodEnd.slice(0, 4)}${run.kind === "off_cycle" ? " off-cycle" : ""}`
     : "a";
-  const workers = `${g.items} ${g.items === 1 ? "worker" : "workers"}`;
-  const name = g.items === 1 ? (itemNames.get(g.itemIds[0] ?? "") ?? "A worker") : null;
+  const workers = `${g.items} ${g.items === 1 ? say("{worker}") : say("{workers}")}`;
+  const name = g.items === 1 ? (itemNames.get(g.itemIds[0] ?? "") ?? say("{A worker}")) : null;
   switch (g.basis) {
     case "batch_total":
       return `The ${period} bank file · ${workers}`;
@@ -159,6 +162,7 @@ async function MoneyOutPage({
 }: {
   searchParams: PageProps<"/app/collections/money-out">["searchParams"];
 }) {
+  const say = await pageSay();
   const [session, query] = await Promise.all([getPageSession(), searchParams]);
   if (!session?.active) redirect(NO_ACCESS_PATH);
   const { organisationId, access } = session.active;
@@ -166,8 +170,8 @@ async function MoneyOutPage({
   // Slice 12.0: without Clients and billing the page is part of Pay staff.
   const header = billingOff(access) ? (
     <PageHeader
-      back={{ href: "/app/payroll", label: "Pay staff" }}
-      eyebrow="Pay staff"
+      back={{ href: "/app/payroll", label: say("Pay {staff}") }}
+      eyebrow={say("Pay {staff}")}
       title="Salary payments"
       description="Salary debits on your bank statements, matched to the payroll bank files they paid. An exact match is made for you; the rest wait here for you to decide."
     />
@@ -184,8 +188,9 @@ async function MoneyOutPage({
       <>
         {header}
         <p className="m-0 text-sm text-fg-muted" data-testid="summary-only">
-          Statement lines name workers and accounts: the owner and Finance see them here. The Pay
-          step of each payroll run shows whether its bank file was matched.
+          {say(
+            "Statement lines name {workers} and accounts: the owner and Finance see them here. The Pay step of each payroll run shows whether its bank file was matched.",
+          )}
         </p>
       </>
     );
@@ -279,7 +284,7 @@ async function MoneyOutPage({
                     <p className="m-0 flex flex-wrap items-center gap-2 text-sm">
                       <Status tone="done">Matched</Status>
                       <span className="font-semibold" data-testid="matched-to">
-                        {groupLabel(group, data.runs, data.itemNames)}
+                        {groupLabel(group, data.runs, data.itemNames, say)}
                       </span>
                     </p>
                     <p className="m-0 text-xs text-fg-muted">

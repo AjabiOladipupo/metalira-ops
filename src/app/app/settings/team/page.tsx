@@ -1,3 +1,4 @@
+import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 
 import { PageHeader } from "@/components/page-header";
@@ -39,6 +40,7 @@ const HREF = "/app/settings/team";
 
 /** Managers, pending invites, owner changes and the invite form. Owners and admins. */
 async function TeamSettings() {
+  const say = await pageSay();
   const session = await requireAppAccess(HREF);
   const { organisationId, role, access } = session.active;
   const supabase = await createServerSupabase();
@@ -83,7 +85,7 @@ async function TeamSettings() {
         back={{ href: "/app/settings", label: "Settings" }}
         eyebrow="Settings"
         title="Team"
-        description={`${plural(team.members.length, "manager")} · ${plural(team.invites.length, "pending invite")} · workers sign in on their phones and are managed in People.`}
+        description={say`${plural(team.members.length, "manager")} · ${plural(team.invites.length, "pending invite")} · {workers} sign in on their phones and are managed in People.`}
       />
       <InviteForm options={options} />
 

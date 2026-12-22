@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/components/words";
 import { useActionState, useEffect, useId, useState } from "react";
 
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
@@ -208,6 +209,7 @@ export function QueryCard({
   canAct: boolean;
   isRaiser: boolean;
 }) {
+  const say = useSay();
   const open = isQueryOpen(query.status);
   const statusTone = tone(query, today);
   const status = queryStatusLabel(query, today);
@@ -239,7 +241,7 @@ export function QueryCard({
           {query.replies.map((reply) => (
             <li key={reply.id} className="flex flex-col gap-0.5" data-testid="hr-query-reply">
               <span className="text-xs text-fg-muted">
-                {reply.authorRole === "worker" ? "Employee's reply" : "Follow-up"} ·{" "}
+                {reply.authorRole === "worker" ? say("{Employee}'s reply") : "Follow-up"} ·{" "}
                 {reply.authorName} · {formatDateTime(reply.createdAt)}
               </span>
               <p className="m-0 text-sm break-words whitespace-pre-line">{reply.body}</p>
@@ -266,7 +268,7 @@ export function QueryCard({
             summary="Add follow-up"
             field="body"
             label="Follow-up"
-            hint="The employee sees it with the query and can reply again."
+            hint={say("The {employee} sees it with the query and can reply again.")}
             submit="Add follow-up"
           />
           <QueryActionForm
@@ -275,7 +277,7 @@ export function QueryCard({
             summary="Close query"
             field="outcome"
             label="Outcome"
-            hint="What was decided. The employee sees it, and it stays on the HR file."
+            hint={say("What was decided. The {employee} sees it, and it stays on the HR file.")}
             submit="Close query"
           />
           {isRaiser ? (
@@ -321,6 +323,7 @@ export function RaiseQueryForm({
   /** What to say about Lira's draft link (prefilled, expired, refused), or nothing. */
   draftNotice?: string | null;
 }) {
+  const say = useSay();
   const [state, action] = useActionState(raiseQueryAction, null);
   const errors = state && !state.ok ? state.fieldErrors : undefined;
   const typed = state && !state.ok ? state.values : undefined;
@@ -355,7 +358,7 @@ export function RaiseQueryForm({
       >
         {workers ? (
           <SelectField
-            label="Employee"
+            label={say("{Employee}")}
             name="workerId"
             options={workers.map((w) => ({ value: w.id, label: w.name }))}
             defaultValue={typed?.workerId ?? workerId}
@@ -397,8 +400,9 @@ export function RaiseQueryForm({
           error={errors?.replyBy}
         />
         <p className="m-0 text-[13px] text-fg-muted">
-          The employee gets it in their app and can reply there. The query and reply go on their HR
-          file.
+          {say(
+            "The {employee} gets it in their app and can reply there. The query and reply go on their HR file.",
+          )}
         </p>
         <FormAlert message={state && !state.ok ? state.formError : undefined} />
         <SubmitButton pendingLabel="Sending…">Send query</SubmitButton>

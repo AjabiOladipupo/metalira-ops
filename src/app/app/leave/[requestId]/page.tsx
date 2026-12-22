@@ -1,3 +1,4 @@
+import { pageSay } from "@/server/identity/company-words";
 import { hasAnyPack } from "@/lib/access";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -54,6 +55,7 @@ function StepLine({
 }
 
 async function RequestPage({ params }: { params: PageProps<"/app/leave/[requestId]">["params"] }) {
+  const say = await pageSay();
   const [{ requestId }, ctx] = await Promise.all([params, peoplePageContext()]);
   if (!UUID.test(requestId)) notFound();
   const request = await loadLeaveRequest(ctx.supabase, ctx.organisationId, requestId);
@@ -172,8 +174,9 @@ async function RequestPage({ params }: { params: PageProps<"/app/leave/[requestI
               <div className="flex flex-col gap-0.5 sm:col-span-2">
                 <dt className="type-label text-fg-muted">Pay</dt>
                 <dd className="m-0 text-sm">
-                  The worker&apos;s service is below what this leave&apos;s pay needs. The leave is
-                  allowed; payroll treats it as unpaid.
+                  {say(
+                    "The {worker}'s service is below what this leave's pay needs. The leave is allowed; payroll treats it as unpaid.",
+                  )}
                 </dd>
               </div>
             ) : null}

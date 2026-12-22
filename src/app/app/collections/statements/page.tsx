@@ -1,3 +1,4 @@
+import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -236,6 +237,7 @@ async function StatementsPage({
 }: {
   searchParams: PageProps<"/app/collections/statements">["searchParams"];
 }) {
+  const say = await pageSay();
   const [session, query] = await Promise.all([getPageSession(), searchParams]);
   if (!session?.active) redirect(NO_ACCESS_PATH);
   const { organisationId, access } = session.active;
@@ -279,8 +281,8 @@ async function StatementsPage({
       <BusinessChain current="money_in" />
       {noBilling ? (
         <PageHeader
-          back={{ href: "/app/payroll", label: "Pay staff" }}
-          eyebrow="Pay staff"
+          back={{ href: "/app/payroll", label: say("Pay {staff}") }}
+          eyebrow={say("Pay {staff}")}
           title="Bank statements"
           description="Import the statement you export from your company's own bank, as CSV or Excel. Salaries it shows as paid are marked paid."
         />

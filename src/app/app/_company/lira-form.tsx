@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/components/words";
 import { useState, useTransition } from "react";
 
 import { FormAlert } from "@/components/form";
@@ -24,6 +25,7 @@ export function LiraForm({
   /** This month's questions and tokens, for owner and admin. */
   usage: { questions: number; tokens: number } | null;
 }) {
+  const say = useSay();
   const [on, setOn] = useState(enabled);
   const [error, setError] = useState<string | undefined>();
   const [pending, startTransition] = useTransition();
@@ -48,8 +50,10 @@ export function LiraForm({
           nothing changes until the person presses Confirm.
         </li>
         <li>
-          {LIRA_TRANSFER_NOTICE} {LIRA_TRANSFER_NEVER} Turning Lira on is your company&apos;s
-          choice, and your company tells its staff (the worker app&apos;s notice says so).
+          {LIRA_TRANSFER_NOTICE} {LIRA_TRANSFER_NEVER}{" "}
+          {say(
+            " Turning Lira on is your company's choice, and your company tells its {staff} (the worker app's notice says so).",
+          )}
         </li>
       </ul>
 

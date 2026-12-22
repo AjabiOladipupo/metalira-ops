@@ -1,5 +1,6 @@
 "use client";
 
+import { InWords } from "@/components/words";
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 
 import { FormAlert, SubmitButton } from "@/components/form";
@@ -106,7 +107,9 @@ export function SectionsForm({
               />
               <span className="flex flex-col gap-0.5">
                 <span className="text-base font-semibold">{s.name}</span>
-                <span className="text-sm text-fg-muted">{s.body}</span>
+                <span className="text-sm text-fg-muted">
+                  <InWords text={s.body} />
+                </span>
                 {locked.includes(s.id) ? (
                   <span className="text-sm font-medium">
                     Turned off by Metalira support. Contact support to turn it back on.

@@ -1,5 +1,8 @@
 "use client";
 
+import { useWorkerMessages } from "@/app/m/_components/worker-words";
+import type { Say } from "@/lib/words";
+import { useSay } from "@/components/words";
 import { Check } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
@@ -24,8 +27,6 @@ import { cn } from "@/lib/utils";
 import { recordMyPunchAction, uploadMySelfieAction } from "@/server/workforce/my-time-actions";
 
 import { SelfieCamera } from "../../m/_components/clock/selfie-camera";
-
-const copy = workerMessages.clock;
 
 /** What My time read on the server for the linked record (public.my_clock_context). */
 export interface MyClockProps {
@@ -56,18 +57,18 @@ type Stage =
   | { name: "done"; at: number; kind: "in" | "out"; note: string };
 
 /** The fixed refusal codes as sentences for a manager at a computer or phone, online. */
-export const MY_CLOCK_REFUSALS: Partial<Record<PunchErrorCode, string>> = {
-  not_worker: "Your login isn't linked to an employee record any more. Ask HR.",
-  left: copy.left,
+export const myClockRefusals = (say: Say): Partial<Record<PunchErrorCode, string>> => ({
+  not_worker: say("Your login isn't linked to {an employee|adj} record any more. Ask HR."),
+  left: workerMessages.clock.left,
   shifts_off: "Clock-in is switched off for your company.",
   no_consent: "Read the location notice above before you clock in.",
   rate_limited: "Too many punches in a short time. Wait a few minutes and try again.",
   invalid: "That punch couldn't be checked. Refresh the page and try again.",
-  bad_site: "That site can't take a clock-in. Refresh the page and try again.",
+  bad_site: say("That {site} can't take a clock-in. Refresh the page and try again."),
   conflict: "That punch was already recorded.",
   wrong_session: "You signed in to another company. Refresh the page.",
   signed_out: "Sign in again, then clock in.",
-};
+});
 
 function locate(): Promise<{ fix: Fix } | { failure: "denied" | "timeout" }> {
   return new Promise((resolve) => {
@@ -98,6 +99,8 @@ function locate(): Promise<{ fix: Fix } | { failure: "denied" | "timeout" }> {
  * outside, the time and the flags; this screen only previews.
  */
 export function MyClock(props: MyClockProps) {
+  const copy = useWorkerMessages().clock;
+  const say = useSay();
   const router = useRouter();
   const kind: "in" | "out" = props.clockedIn ? "out" : "in";
   const withSelfie = kind === "in" && props.withSelfie;
@@ -159,7 +162,7 @@ export function MyClock(props: MyClockProps) {
         timing: { sent_device_time: Date.now(), elapsed_since_event_ms: 0 },
       });
       if (!result.ok) {
-        setFailed(MY_CLOCK_REFUSALS[result.code] ?? copy.failed);
+        setFailed(myClockRefusals(say)[result.code] ?? copy.failed);
         return;
       }
       let photoNote: string | null = null;
@@ -214,7 +217,7 @@ export function MyClock(props: MyClockProps) {
       {stage.name === "idle" ? (
         <div className="flex flex-col gap-3">
           <p className="m-0 text-sm text-fg-muted">
-            Your device asks for your location once, to check you are at your site.
+            {say("Your device asks for your location once, to check you are at your {site}.")}
           </p>
           <div>
             <Button type="button" onClick={() => void findLocation()} className={big}>

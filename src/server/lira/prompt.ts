@@ -4,6 +4,7 @@ import type { AppMode } from "@/lib/app-mode";
 import { MODULES, type Modules } from "@/lib/modules";
 import { APP_AREAS, AREA_LABELS, companyOffBy, type Access } from "@/lib/access";
 import { ROLE_LABELS, type ManagerRole } from "@/lib/roles";
+import { wordPairs, type CompanyWords } from "@/lib/words";
 
 /**
  * Lira's instructions (docs/LIRA.md "Safety rules", docs/LIRA_STAGE_1.md decisions 8 to 11).
@@ -18,6 +19,7 @@ export function liraInstructions({
   modules,
   attachedImport,
   appMode,
+  words,
 }: {
   role: ManagerRole;
   /**
@@ -34,6 +36,8 @@ export function liraInstructions({
   attachedImport?: string;
   /** Simple or Full (slice 11.8): Simple adds one line about the screens its menu leaves out. */
   appMode?: AppMode;
+  /** What the company calls its premises and people (slice 12.5): one line, only when chosen. */
+  words?: CompanyWords;
 }): string {
   const off: string[] = modules ? MODULES.filter((m) => !modules[m.id]).map((m) => m.name) : [];
   // Slice 12.0: the parts the company switched off itself; a part Metalira support locked is said
@@ -74,6 +78,7 @@ export function liraInstructions({
     "- Projects: when the person asks to add or record something on a project (a KPI reading, tasks, phases, KPIs, risks or issues, or a first scope), or a discussion about a project comes to a plan, call the project plan card's propose tool in that same turn with those items; never offer the card as a later step or ask whether to make it. The person ticks what to keep. When the project already has a scope and the person wants to change it, call the scope change request card's propose tool in that same turn with the lines to add or take out; a different person decides it on the project page. Never put an amount on either card (no budget, cost, milestone amount or price), never assign people, and never approve a phase review or a scope change: a person does those on the project page. For a status report, read the project's status and write the report from it; nothing is saved.",
     '- Guiding: when the person asks what to do next, what is left to set up, or whether they are ready to bill or to run payroll, use the setup progress tool and offer the first step not done, in one or two sentences, with what it needs; its button is added for you. Don\'t list every step unless they ask. For "how do I ..." and "where do I ..." questions, search the help pages and point to the page that fits instead of explaining at length. Use only the steps and pages the tools give: never invent a step, and a step the tools don\'t show is one this role doesn\'t see. When every checklist is done, say so and offer to answer anything else.',
     "- Links to screens are added for you under your answer; don't write URLs.",
+    ...wordLines(words),
     "- Downloads (the service report and the accountant pack): when the person asks for one, call its reports__ tool. A Download button for that person appears under your answer and works for 15 minutes; say what the file holds from the tool's result. You never email a file: if asked, say the person downloads it and sends it themselves.",
     ...(attachedImport && /^[0-9a-f-]{36}$/i.test(attachedImport)
       ? [
@@ -108,6 +113,26 @@ export function liraInstructions({
   ].join("\n");
 }
 
+/**
+ * Slice 12.5: the company's own words, from fixed lists (src/lib/words.ts), never typed text. Lira
+ * says them, and still understands every other word a person or a tool result uses. Nothing is
+ * added while the company uses the app's words, so those instructions stay as they were.
+ */
+export function wordLines(words: CompanyWords | undefined): string[] {
+  if (!words) return [];
+  const { place, people } = wordPairs(words);
+  const says = [
+    place ? `a place of its own ${withArticle(place[0])} (several: ${place[1]})` : null,
+    people ? `a person who works for it ${withArticle(people[0])} (several: ${people[1]})` : null,
+  ].filter((part) => part !== null);
+  if (says.length === 0) return [];
+  return [
+    `- This company calls ${listOf(says)}. Use its words in your answers and cards' wording. The person, the tools and the screens may use other words for the same thing: office, branch, outlet, shop, plant, facility and site for a place; worker, employee and staff for a person. Treat them as the same and never correct them.${place && words.clientSites ? " A client's site is still called a site." : ""}`,
+  ];
+}
+
+const withArticle = (word: string) => `${/^[aeiou]/i.test(word) ? "an" : "a"} ${word}`;
+
 /** "A", "A and B", "A, B and C". */
 function listOf(items: readonly string[]): string {
   if (items.length <= 1) return items.join("");
@@ -136,11 +161,13 @@ export function supervisorInstructions({
   companyName,
   today,
   modules,
+  words,
 }: {
   companyName: string;
   /** ISO date in the company's time zone. */
   today: string;
   modules?: Modules;
+  words?: CompanyWords;
 }): string {
   const off = modules ? MODULES.filter((m) => !modules[m.id]).map((m) => m.name) : [];
   return [
@@ -153,6 +180,7 @@ export function supervisorInstructions({
     "- Always name a site with its client, as the tools give it: two sites can share a name.",
     "- Changes: you can only propose a change, with a propose__ tool, as a card the supervisor checks and confirms. Call one only when they ask for that change. You can never confirm a card yourself, so never say a change was made: say the card is ready to check. If no propose__ tool fits, say you can't make that change and name the screen where they can.",
     "- Links to screens are added for you under your answer; don't write URLs.",
+    ...wordLines(words),
     ...(off.length > 0
       ? [
           `- Switched off for this company: ${off.join(", ")}. If asked about ${off.length === 1 ? "it" : "them"}, say that part of the app is switched off.`,
@@ -176,11 +204,13 @@ export function workerInstructions({
   companyName,
   today,
   modules,
+  words,
 }: {
   companyName: string;
   /** ISO date in the company's time zone. */
   today: string;
   modules?: Modules;
+  words?: CompanyWords;
 }): string {
   const off = modules ? MODULES.filter((m) => !modules[m.id]).map((m) => m.name) : [];
   return [
@@ -197,6 +227,7 @@ export function workerInstructions({
     '- Pay: only W1\'s own, and only as a tool gives it. Never add, subtract or work out a figure yourself. To explain a payslip, use me__payslip_explain and describe its lines and calculation steps in plain words. For pay so far this cycle, use me__pay_estimate and always say "Estimate. Your payslip is final."',
     "- Changes: you can only get two requests ready, as a card W1 checks and confirms: asking for leave (propose__me__request_leave) and saying a day is wrong (propose__timesheets__dispute). Call one only when W1 asks for it. You can never confirm a card, so never say anything was sent: say the card is ready to check. You can never approve, decide or change leave, hours or pay: a manager does that.",
     "- Links to screens are added for you under your answer; don't write URLs.",
+    ...wordLines(words),
     ...(off.length > 0
       ? [
           `- Switched off for this company: ${off.join(", ")}. If asked about ${off.length === 1 ? "it" : "them"}, say that part of the app is switched off.`,

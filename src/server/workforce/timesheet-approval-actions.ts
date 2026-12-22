@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 
 import { SIGN_IN_PATH, WORKER_SIGN_IN_PATH } from "@/lib/auth/routes";
 import { formatMinutes } from "@/lib/timesheets/minutes";
+import { noteInWords } from "@/server/identity/action-words";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
 import { MutationError, mutate } from "@/server/identity/mutate";
 import { formFields } from "@/server/identity/schemas";
@@ -96,7 +97,7 @@ export async function rejectTimesheetLineAction(
     return refusal(error, fields);
   }
   revalidatePath(TIMESHEETS_PATH);
-  return { ok: true, status: 200, message: "Rejected · the worker is told" };
+  return { ok: true, status: 200, message: await noteInWords("Rejected · the {worker} is told") };
 }
 
 /** Reopen a decided day, with a reason; its Work Unit is cancelled and a late punch counts. */

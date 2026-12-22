@@ -1,3 +1,5 @@
+import { labelInWords } from "@/lib/label-words";
+import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -130,6 +132,7 @@ async function loadNames(
  * operations manager) the Log a cost form, Reverse and the categories. Admins read only.
  */
 async function Costs({ searchParams }: { searchParams: PageProps<"/app/costs">["searchParams"] }) {
+  const say = await pageSay();
   const session = await getPageSession();
   if (!session?.active) redirect(NO_ACCESS_PATH);
   const { organisationId, access } = session.active;
@@ -188,7 +191,7 @@ async function Costs({ searchParams }: { searchParams: PageProps<"/app/costs">["
   const tagLabel = (l: CostLine) =>
     l.tagKind === "overhead"
       ? "Overhead"
-      : `${COST_TAG_LABELS[l.tagKind]}: ${tagName(l.tagKind, l.tagId)}`;
+      : `${labelInWords(COST_TAG_LABELS[l.tagKind], say)}: ${tagName(l.tagKind, l.tagId)}`;
   const byTag = totalsBy(lines, tagLabel).sort((a, b) => a.key.localeCompare(b.key));
 
   const activeCategories = categories.filter((c) => c.status === "active");
@@ -265,7 +268,7 @@ async function Costs({ searchParams }: { searchParams: PageProps<"/app/costs">["
             <option value="">Any</option>
             {tagKinds.map((k) => (
               <option key={k} value={k}>
-                {COST_TAG_LABELS[k]}
+                {labelInWords(COST_TAG_LABELS[k], say)}
               </option>
             ))}
           </select>
@@ -311,7 +314,7 @@ async function Costs({ searchParams }: { searchParams: PageProps<"/app/costs">["
         {canAccessHref(access, "/app/revenue/overhead") ? (
           <p className="m-0 text-sm">
             <Link href={`/app/revenue/overhead?month=${month.slice(0, 7)}`}>
-              Overhead shares by site
+              {say("Overhead shares by {site}")}
             </Link>
           </p>
         ) : null}
@@ -375,7 +378,7 @@ async function Costs({ searchParams }: { searchParams: PageProps<"/app/costs">["
                       {categoryName.get(e.categoryId) ?? "Not found"} ·{" "}
                       {e.tagKind === "overhead"
                         ? "Overhead"
-                        : `${COST_TAG_LABELS[e.tagKind]}: ${tagName(e.tagKind, e.tagId)}`}
+                        : `${labelInWords(COST_TAG_LABELS[e.tagKind], say)}: ${tagName(e.tagKind, e.tagId)}`}
                       {billing && e.rebillable ? " · Rebillable" : ""}
                     </span>
                     {e.projectId && projectName.has(e.projectId) ? (
@@ -448,8 +451,9 @@ async function Costs({ searchParams }: { searchParams: PageProps<"/app/costs">["
             Categories
           </h2>
           <p className="m-0 text-sm text-fg-muted">
-            Direct costs belong to a site{billing ? ", contract, client" : ""} or person; overhead
-            is the company&apos;s own. Archive a category you no longer use; its costs stay.
+            {say("Direct costs belong to {a site}")}
+            {billing ? ", contract, client" : ""} or person; overhead is the company&apos;s own.
+            Archive a category you no longer use; its costs stay.
           </p>
           {categories.length > 0 ? (
             <ul className="m-0 flex list-none flex-col gap-2 p-0">

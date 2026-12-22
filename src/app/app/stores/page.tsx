@@ -1,3 +1,5 @@
+import { labelInWords } from "@/lib/label-words";
+import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -64,6 +66,7 @@ async function Stores({
 }: {
   searchParams: PageProps<"/app/stores">["searchParams"];
 }) {
+  const say = await pageSay();
   const session = await getPageSession();
   if (!session?.active) redirect(NO_ACCESS_PATH);
   const { organisationId, access } = session.active;
@@ -116,7 +119,7 @@ async function Stores({
     .filter((s) => !s.is_placeholder && s.status !== "archived")
     // Slice 12.0: only branches while Clients and billing is off.
     .filter((s) => s.kind === "office" || !billingOff(access))
-    .map((s) => ({ value: s.id, label: s.kind === "office" ? `${s.name} (office)` : s.name }));
+    .map((s) => ({ value: s.id, label: s.kind === "office" ? say`${s.name} ({office})` : s.name }));
   const keeperOptions: Option[] = (team?.data ?? [])
     .filter((m) =>
       m.packs.some((p) =>
@@ -189,7 +192,7 @@ async function Stores({
         <EmptyState
           message={
             isManager
-              ? "No stores yet. Add one at a site or office below."
+              ? say("No stores yet. Add one at {a site or office} below.")
               : "No stores you keep yet. An owner or operations manager names a store's keeper."
           }
           action={
@@ -419,7 +422,7 @@ async function Stores({
                 >
                   <div className="flex min-w-0 flex-col gap-1">
                     <span className="font-semibold">
-                      {STOCK_MOVEMENT_LABELS[m.kind]}: {i?.name ?? "Not found"} ·{" "}
+                      {labelInWords(STOCK_MOVEMENT_LABELS[m.kind], say)}: {i?.name ?? "Not found"} ·{" "}
                       {qty(m.qtyMilli, i?.unit)}
                     </span>
                     <span className="text-sm text-fg-muted">

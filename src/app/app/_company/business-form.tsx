@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/components/words";
 import { useActionState, useState } from "react";
 
 import { Field, SelectField } from "@/components/form";
@@ -57,6 +58,7 @@ export function BusinessForm({
   company: BusinessDetails;
   backHref?: string;
 }) {
+  const say = useSay();
   const [state, action] = useActionState(saveBusiness, null);
   const errors = state && !state.ok ? state.fieldErrors : undefined;
   const defaults = {
@@ -164,7 +166,7 @@ export function BusinessForm({
           error={errors?.headOfficeState}
         />
         <Field
-          label="Office address"
+          label={say("{Office} address")}
           name="address"
           autoComplete="street-address"
           defaultValue={defaults.address}

@@ -1,3 +1,4 @@
+import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -20,6 +21,7 @@ async function OfficeCheckpointSheet({
 }: {
   params: PageProps<"/app/settings/offices/[siteId]/checkpoints/print">["params"];
 }) {
+  const say = await pageSay();
   const { siteId } = await params;
   const ctx = await clientsPageContext();
   const site = await loadOfficeSite(ctx.supabase, ctx.organisationId, siteId);
@@ -36,7 +38,7 @@ async function OfficeCheckpointSheet({
     <>
       <PageHeader
         back={{ href: back, label: site.name }}
-        eyebrow="Your office"
+        eyebrow={say("Your {office}")}
         title="Checkpoint QR sheet"
         description={`${cards.length.toLocaleString("en-NG")} ${
           cards.length === 1 ? "code" : "codes"
@@ -45,7 +47,7 @@ async function OfficeCheckpointSheet({
       />
       {cards.length === 0 ? (
         <EmptyState
-          message="No checkpoints to print yet. Add them on the office page."
+          message={say("No checkpoints to print yet. Add them on the {office} page.")}
           action={
             <Button asChild variant="outline" className="h-11 px-4">
               <Link href={back}>Back to {site.name}</Link>

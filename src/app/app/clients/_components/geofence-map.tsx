@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/components/words";
 import "leaflet/dist/leaflet.css";
 
 import L from "leaflet";
@@ -56,6 +57,7 @@ export default function GeofenceMap({
   outline,
   onPick,
 }: GeofenceMapProps) {
+  const say = useSay();
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const shapes = useRef<L.LayerGroup | null>(null);
@@ -144,8 +146,8 @@ export default function GeofenceMap({
       aria-label={
         onPick
           ? mode === "circle"
-            ? "Map. Tap the site to move the pin."
-            : "Map. Tap each corner of the site in turn."
+            ? say("Map. Tap the {site} to move the pin.")
+            : say("Map. Tap each corner of the {site} in turn.")
           : "Map of the geofence"
       }
       className="z-0 h-[320px] w-full overflow-hidden rounded-xl border border-line md:h-[420px]"

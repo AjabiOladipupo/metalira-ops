@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/components/words";
 import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
 
@@ -152,6 +153,7 @@ export function SoleOwnerLinkForm({
    */
   warning: { rule: string; nobody: string | null };
 }) {
+  const say = useSay();
   const [state, action] = useActionState<CompanyFormState, FormData>(
     linkOwnRecordSoleOwnerAction,
     null,
@@ -167,13 +169,13 @@ export function SoleOwnerLinkForm({
   return (
     <form
       action={action}
-      aria-label="Link my own employee record"
+      aria-label={say("Link my own {employee|adj} record")}
       data-testid="sole-owner-link"
       className="flex min-w-0 flex-col gap-3 rounded-lg border border-line p-3 sm:p-4"
     >
       <input type="hidden" name="workerId" value={workerId} />
       <div className="flex flex-col gap-1">
-        <span className="text-[15px] font-medium">Link my own employee record</span>
+        <span className="text-[15px] font-medium">{say("Link my own {employee|adj} record")}</span>
         <p className="m-0 text-sm text-fg-muted">
           You are the company&apos;s only owner, so nobody else can link your login. Enter your
           password to link it to {recordLabel}. You then clock in from My time and see your own
@@ -204,7 +206,9 @@ export function SoleOwnerLinkForm({
       />
       <FormAlert message={state && !state.ok && !errors?.password ? state.formError : undefined} />
       <div className="max-w-sm">
-        <SubmitButton pendingLabel="Linking…">Link my own employee record</SubmitButton>
+        <SubmitButton pendingLabel="Linking…">
+          {say("Link my own {employee|adj} record")}
+        </SubmitButton>
       </div>
     </form>
   );

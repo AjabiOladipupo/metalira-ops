@@ -1,3 +1,4 @@
+import type { Say } from "@/lib/words";
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -407,6 +408,8 @@ async function tasksFact(supabase: Client, organisationId: string, today: string
 }
 
 export interface TodayInput {
+  /** The company's own words (slice 12.5); left out, the app's. */
+  say?: Say;
   supabase: Client;
   organisationId: string;
   userId: string;
@@ -510,18 +513,21 @@ export async function loadTodayList(input: TodayInput): Promise<TodayList> {
     read("tasks", () => tasksFact(supabase, org, today)),
   ]);
 
-  return buildToday({
-    payRuns: approvalsUnchecked.has("pay_runs") ? null : payRuns,
-    bankChanges: approvalsUnchecked.has("bank_changes") ? null : bankChanges,
-    companyBank: approvalsUnchecked.has("company_bank") ? null : companyBank,
-    timesheets,
-    leave,
-    certificates,
-    payrollDue,
-    overdue,
-    unbilled,
-    workerInvites,
-    managerInvites,
-    overdueTasks,
-  });
+  return buildToday(
+    {
+      payRuns: approvalsUnchecked.has("pay_runs") ? null : payRuns,
+      bankChanges: approvalsUnchecked.has("bank_changes") ? null : bankChanges,
+      companyBank: approvalsUnchecked.has("company_bank") ? null : companyBank,
+      timesheets,
+      leave,
+      certificates,
+      payrollDue,
+      overdue,
+      unbilled,
+      workerInvites,
+      managerInvites,
+      overdueTasks,
+    },
+    input.say,
+  );
 }

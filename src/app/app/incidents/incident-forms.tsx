@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/components/words";
 import { useActionState, useEffect, useId, useRef, useState } from "react";
 
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
@@ -106,16 +107,17 @@ export function LogIncidentForm({
   /** Slice 12.0: false while Clients and billing is off, so nothing here mentions a client. */
   billing?: boolean;
 }) {
+  const say = useSay();
   const [state, action] = useActionState(logIncidentAction, null);
   const v = state?.values ?? {};
   const e = state?.fieldErrors ?? {};
   return (
     <form action={action} className="flex max-w-xl flex-col gap-4" data-testid="log-incident-form">
       <SelectField
-        label="Site"
+        label={say("{Site}")}
         name="siteId"
         defaultValue={v.siteId ?? defaultSiteId ?? ""}
-        placeholder="Choose a site"
+        placeholder={say("Choose {a site}")}
         options={sites.map((s) => ({ value: s.id, label: s.label }))}
         error={e.siteId}
         required
@@ -191,6 +193,7 @@ export function NoteForm({
   currentKindId?: string;
   defaultSummary?: string | null;
 }) {
+  const say = useSay();
   const [state, action] = useActionState(addIncidentNoteAction, null);
   const formRef = useRef<HTMLFormElement>(null);
   const e = state?.fieldErrors ?? {};
@@ -268,7 +271,9 @@ export function NoteForm({
           max={CLIENT_SUMMARY_MAX}
           rows={4}
           defaultValue={defaultSummary ?? undefined}
-          hint="The client sees only this summary, the site, kind, severity and dates: never the report, the notes, the photos or who reported it."
+          hint={say(
+            "The client sees only this summary, the {site}, kind, severity and dates: never the report, the notes, the photos or who reported it.",
+          )}
           error={e.body}
         />
       ) : null}

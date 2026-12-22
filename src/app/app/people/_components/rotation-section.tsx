@@ -1,3 +1,4 @@
+import { pageSay } from "@/server/identity/company-words";
 import {
   SetWorkerRotationForm,
   StopWorkerRotationForm,
@@ -38,6 +39,7 @@ export async function RotationSection({
   workerId: string;
   workerActive: boolean;
 }) {
+  const say = await pageSay();
   if (
     !hasAnyPack(ctx.access, ROTATION_READERS) ||
     !canSeeArea(ctx.access, "roster") ||
@@ -105,7 +107,9 @@ export async function RotationSection({
         ) : posts.length === 0 ? (
           <p className="m-0 text-sm text-fg-muted">
             {billingOff(ctx.access)
-              ? "Rotations don't run at offices yet. Plan their weeks on the Roster and copy them forward."
+              ? say(
+                  "Rotations don't run at {offices} yet. Plan their weeks on the Roster and copy them forward.",
+                )
               : "Rotations run at clients' sites. Add an open post at a client's site first."}
           </p>
         ) : (

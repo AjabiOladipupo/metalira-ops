@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/components/words";
 import { useActionState, useId, useState } from "react";
 
 import { FormAlert, SubmitButton } from "@/components/form";
@@ -28,6 +29,7 @@ function Done({ message, testId }: { message: string; testId: string }) {
 
 /** Approve, or Reject with a reason, under one crew day on /m/team. */
 export function CrewDayActions({ lineId, running }: { lineId: string; running: boolean }) {
+  const say = useSay();
   const [approved, approve] = useActionState<WorkerActionState, FormData>(
     approveCrewDayAction,
     null,
@@ -53,7 +55,7 @@ export function CrewDayActions({ lineId, running }: { lineId: string; running: b
             Why isn&apos;t this day right?
           </label>
           <textarea id={id} name="reason" rows={3} required maxLength={500} className={TEXTAREA} />
-          <p className="m-0 text-xs text-fg-muted">The worker sees this reason.</p>
+          <p className="m-0 text-xs text-fg-muted">{say("The {worker} sees this reason.")}</p>
         </div>
         <FormAlert message={rejected && !rejected.ok ? rejected.message : undefined} />
         <div className="flex gap-2">
@@ -104,6 +106,7 @@ export function CrewLeaveActions({
   requestId: string;
   needsCertificate: boolean;
 }) {
+  const say = useSay();
   const [state, action] = useActionState<WorkerActionState, FormData>(decideCrewLeaveAction, null);
   const [declining, setDeclining] = useState(false);
   const noteId = useId();
@@ -132,7 +135,7 @@ export function CrewLeaveActions({
             maxLength={500}
             className={TEXTAREA}
           />
-          <p className="m-0 text-xs text-fg-muted">The worker sees this note.</p>
+          <p className="m-0 text-xs text-fg-muted">{say("The {worker} sees this note.")}</p>
         </div>
       ) : null}
       <FormAlert message={state && !state.ok ? state.message : undefined} />

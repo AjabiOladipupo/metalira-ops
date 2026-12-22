@@ -1,3 +1,4 @@
+import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 
 import { PageHeader } from "@/components/page-header";
@@ -56,6 +57,7 @@ function DepartmentTree({
 
 /** Add, rename, set the head of and arrange departments. Owner, admin and hr. */
 async function Departments() {
+  const say = await pageSay();
   const ctx = await peoplePageContext();
   const [directory, heads] = await Promise.all([
     loadPeopleDirectory(ctx.supabase, ctx.organisationId, ctx.today),
@@ -69,13 +71,14 @@ async function Departments() {
         back={{ href: "/app/settings", label: "Settings" }}
         eyebrow="Settings"
         title="Departments"
-        description={`${departments.length} ${departments.length === 1 ? "department" : "departments"} · every employee belongs to one. Each can have a head and sit under another, 3 levels at most.`}
+        description={say`${departments.length} ${departments.length === 1 ? "department" : "departments"} · every {employee} belongs to one. Each can have a head and sit under another, 3 levels at most.`}
       />
       <AddDepartmentForm heads={heads} parents={parentChoices(departments, null)} />
       {departments.length === 0 ? (
         <p className="m-0 text-sm text-fg-muted">
-          No departments yet. Add one above, or import a staff list and its departments come in with
-          it.
+          {say(
+            "No departments yet. Add one above, or import {a staff|adj} list and its departments come in with it.",
+          )}
         </p>
       ) : (
         <DepartmentTree departments={departments} heads={heads} />

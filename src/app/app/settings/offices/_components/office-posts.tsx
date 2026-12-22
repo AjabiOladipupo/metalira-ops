@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/components/words";
 import { useActionState, useState } from "react";
 
 import { Field, FormAlert, SubmitButton } from "@/components/form";
@@ -278,11 +279,12 @@ export function OfficePosts({
   /** Slice 12.0: false while Clients and billing is off, when "not billed" says nothing. */
   billing?: boolean;
 }) {
+  const say = useSay();
   return (
     <div className="flex flex-col gap-4" data-testid="office-posts">
       {posts.length === 0 ? (
         <p className="m-0 text-sm text-fg-muted">
-          No posts yet. Staff here clock in without a shift until you add one.
+          {say("No posts yet. {Staff} here clock in without a shift until you add one.")}
         </p>
       ) : (
         <ul className="m-0 flex list-none flex-col divide-y divide-line p-0">

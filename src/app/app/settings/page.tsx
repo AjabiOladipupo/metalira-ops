@@ -5,9 +5,14 @@ import Link from "next/link";
 import { PageHeader } from "@/components/page-header";
 import { isOwner } from "@/lib/access";
 import { canAccessHref, findNavItem } from "@/lib/nav";
-import { visibleSettings, type SettingsSection as Section } from "@/lib/settings-sections";
+import {
+  sectionInWords,
+  visibleSettings,
+  type SettingsSection as Section,
+} from "@/lib/settings-sections";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getActiveCompany } from "@/server/identity/company-data";
+import { pageSay } from "@/server/identity/company-words";
 import { getPageSession } from "@/server/identity/session";
 import { CUSTOMER_DPA } from "@/lib/legal/documents";
 import { legalDocumentApproved } from "@/server/legal/approved";
@@ -47,7 +52,12 @@ function SectionCards({ sections }: { sections: readonly Section[] }) {
  * and billing: also finance; departments, leave and holidays: also hr; payroll rules: owner, hr and finance).
  */
 async function SettingsSections() {
-  const [session, company] = await Promise.all([getPageSession(), getActiveCompany()]);
+  const [session, company, say] = await Promise.all([
+    getPageSession(),
+    getActiveCompany(),
+    pageSay(),
+  ]);
+  const inWords = (sections: readonly Section[]) => sections.map((s) => sectionInWords(s, say));
   const access = session?.active?.access;
   // Payroll rules belong to Payroll: hidden when the company has it off.
   const { groups, more } = visibleSettings(
@@ -61,7 +71,7 @@ async function SettingsSections() {
       {groups.map((group) => (
         <section key={group.title} aria-label={group.title} className="flex flex-col gap-3">
           <h2 className="m-0 type-h3">{group.title}</h2>
-          <SectionCards sections={group.sections} />
+          <SectionCards sections={inWords(group.sections)} />
         </section>
       ))}
       {more.length > 0 ? (
@@ -76,7 +86,7 @@ async function SettingsSections() {
             <span className="text-sm font-normal text-fg-muted">{more.length}</span>
           </summary>
           <div className="pt-3">
-            <SectionCards sections={more} />
+            <SectionCards sections={inWords(more)} />
           </div>
         </details>
       ) : null}

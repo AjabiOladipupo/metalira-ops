@@ -1,5 +1,6 @@
 import "server-only";
 
+import { readCompanyWords } from "@/server/identity/read-company-words";
 import type { LanguageModel } from "ai";
 import { z } from "zod";
 
@@ -153,6 +154,7 @@ export function makeAskLiraSpec(deps: AskDeps = productionDeps) {
             today: lagosToday(),
             modules,
             appMode: toolCtx.appMode,
+            words: await readCompanyWords(ctx.supabase, ctx.organisationId),
             // Slice L2.5: only for a role that can import, with People on (CR.5: by packs, and a
             // role that shows People).
             attachedImport:

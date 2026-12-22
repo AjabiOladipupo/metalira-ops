@@ -1,6 +1,8 @@
 /**
  * Display helpers for payroll runs (slice 5.2). Pure.
  */
+import { labelInWords } from "@/lib/label-words";
+import { plainSay, type Say } from "@/lib/words";
 
 const MONTHS = [
   "January",
@@ -101,13 +103,16 @@ export function offCyclePaysFullPeriod(reason: OffCycleReason | null): boolean {
 }
 
 /** "October 2026", or "October 2026 off-cycle: Final pay for a leaver". */
-export function runTitle(run: {
-  kind: string;
-  periodEnd: string;
-  offCycleReason: OffCycleReason | null;
-}): string {
+export function runTitle(
+  run: {
+    kind: string;
+    periodEnd: string;
+    offCycleReason: OffCycleReason | null;
+  },
+  say: Say = plainSay,
+): string {
   const month = runMonth(run.periodEnd);
   return run.kind === "off_cycle" && run.offCycleReason
-    ? `${month} off-cycle: ${OFF_CYCLE_REASONS[run.offCycleReason].label}`
+    ? `${month} off-cycle: ${labelInWords(OFF_CYCLE_REASONS[run.offCycleReason].label, say)}`
     : month;
 }

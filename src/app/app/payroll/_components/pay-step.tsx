@@ -1,3 +1,5 @@
+import type { Say } from "@/lib/words";
+import { pageSay } from "@/server/identity/company-words";
 import { Status } from "@/components/status";
 import { PAYROLL_CONFIRMATION_NOTE } from "@/lib/pay-access";
 import { matchedNote } from "@/lib/billing/payout-matching";
@@ -22,7 +24,7 @@ const THN = "px-3 py-2.5 text-right font-semibold whitespace-nowrap";
 const TD = "px-3 py-3 whitespace-nowrap";
 const TDN = "px-3 py-3 text-right tabular-nums whitespace-nowrap";
 
-const workers = (n: number) => `${n} ${n === 1 ? "worker" : "workers"}`;
+const workers = (say: Say, n: number) => `${n} ${n === 1 ? say("{worker}") : say("{workers}")}`;
 
 /**
  * The run's Pay step (slice 5.4, the Payroll board's "payment file"): make the bank file with its
@@ -39,6 +41,7 @@ export async function PayStep({
   /** Finance a super admin gave, not yet confirmed by an owner: no release (3 Dec 2026). */
   confirmationPending?: boolean;
 }) {
+  const say = await pageSay();
   const { run } = d;
   const posted = run.status === "approved" || run.status === "released";
   if (run.kind === "reversal" || run.status === "reversed") {
@@ -108,7 +111,7 @@ export async function PayStep({
           {released ? "Paid and released" : active ? "Bank file ready" : "Make the bank file"}
         </h2>
         <span className="text-[13px] text-fg-muted">
-          Net pay {naira(run.totals.netKobo)} to {workers(run.totals.workerCount)}
+          Net pay {naira(run.totals.netKobo)} to {workers(say, run.totals.workerCount)}
         </span>
       </div>
       <p className="m-0 max-w-3xl text-[15px] text-fg-muted">
@@ -121,7 +124,7 @@ export async function PayStep({
         <div className="flex flex-col gap-3" data-testid="bank-file">
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] gap-3">
             <div className="flex flex-col gap-1.5 rounded-xl border border-line p-4">
-              <span className="type-label text-fg-muted">Workers in the file</span>
+              <span className="type-label text-fg-muted">{say("{Workers} in the file")}</span>
               <span className="font-heading text-xl font-medium" data-testid="bank-file-count">
                 {active.itemCount}
               </span>
@@ -180,10 +183,13 @@ export async function PayStep({
           {canMake ? <DownloadBankFileButton batchId={active.id} released={released} /> : null}
 
           <div className="relative overflow-x-auto rounded-xl border border-line">
-            <table className="w-full border-collapse text-sm" aria-label="Workers in the bank file">
+            <table
+              className="w-full border-collapse text-sm"
+              aria-label={say("{Workers} in the bank file")}
+            >
               <thead className="bg-surface">
                 <tr>
-                  <th className={TH}>Worker</th>
+                  <th className={TH}>{say("{Worker}")}</th>
                   <th className={TH}>Bank</th>
                   <th className={TH}>Account</th>
                   <th className={THN}>Amount</th>
@@ -279,7 +285,9 @@ export async function PayStep({
           <p className="m-0 text-sm text-fg-muted">
             {active
               ? "Only if something changed: the current file is voided with your reason and can't be downloaded again."
-              : "Pays each worker's net pay to the bank details in force now. Workers HR left out for missing details or a bank change in its hold are listed as not in this file."}
+              : say(
+                  "Pays each {worker}'s net pay to the bank details in force now. {Workers} HR left out for missing details or a bank change in its hold are listed as not in this file.",
+                )}
           </p>
           <MakeBankFileForm
             runId={run.id}
@@ -297,9 +305,9 @@ export async function PayStep({
         >
           <h3 className="m-0 type-h3">After you upload it</h3>
           <p className="m-0 text-sm text-fg-muted">
-            Confirm the file went to the bank. This releases the run: workers can see their
-            payslips, and the file can&apos;t be replaced. Someone who prepared or changed the run,
-            or made this file, can&apos;t release it, and the file must have been downloaded.
+            {say(
+              "Confirm the file went to the bank. This releases the run: {workers} can see their payslips, and the file can't be replaced. Someone who prepared or changed the run, or made this file, can't release it, and the file must have been downloaded.",
+            )}
           </p>
           {confirmationPending ? (
             <p className="m-0 text-sm" data-testid="release-confirmation-pending">
@@ -327,7 +335,7 @@ export async function PayStep({
             {voided.map((b) => (
               <li key={b.id} className="rounded-lg border border-line px-3 py-2.5 text-sm">
                 <span className="block">
-                  {workers(b.itemCount)} · {naira(b.totalKobo)} · made by {person(b.madeBy)},{" "}
+                  {workers(say, b.itemCount)} · {naira(b.totalKobo)} · made by {person(b.madeBy)},{" "}
                   {formatDateTime(b.createdAt)}
                 </span>
                 <span className="block text-fg-muted">

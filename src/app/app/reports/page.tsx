@@ -1,3 +1,4 @@
+import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import { Download } from "lucide-react";
 import { redirect } from "next/navigation";
@@ -70,6 +71,7 @@ async function ReportsPage({
 }: {
   searchParams: PageProps<"/app/reports">["searchParams"];
 }) {
+  const say = await pageSay();
   const session = await getPageSession();
   const active = session?.active;
   if (
@@ -144,8 +146,9 @@ async function ReportsPage({
                 Client service report
               </h2>
               <p className="m-0 text-sm text-fg-muted">
-                A PDF for one client and month: shift coverage, attendance, patrol rounds, staff on
-                site by name, invoices and payments.
+                {say(
+                  "A PDF for one client and month: shift coverage, attendance, patrol rounds, {staff} on site by name, invoices and payments.",
+                )}
               </p>
             </div>
             {clients.length === 0 ? (
@@ -211,8 +214,12 @@ async function ReportsPage({
               </h2>
               <p className="m-0 text-sm text-fg-muted">
                 {noBilling
-                  ? "A ZIP of spreadsheets for one year: payroll by month and per worker, and remittances."
-                  : "A ZIP of spreadsheets for one year: invoices, credit notes, payments, receipts, WHT and VAT by month and client, payroll by month and per worker, and remittances."}
+                  ? say(
+                      "A ZIP of spreadsheets for one year: payroll by month and per {worker}, and remittances.",
+                    )
+                  : say(
+                      "A ZIP of spreadsheets for one year: invoices, credit notes, payments, receipts, WHT and VAT by month and client, payroll by month and per {worker}, and remittances.",
+                    )}
               </p>
             </div>
             <form

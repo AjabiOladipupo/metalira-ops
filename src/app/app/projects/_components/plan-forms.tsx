@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/components/words";
 import { Check, ChevronDown, ChevronUp, Square } from "lucide-react";
 import { useActionState } from "react";
 
@@ -66,6 +67,7 @@ export interface PhaseFormValues {
 
 /** "Add a phase" (last in the order), or edit one. */
 export function PhaseForm({ projectId, phase }: { projectId: string; phase?: PhaseFormValues }) {
+  const say = useSay();
   const [state, formAction] = useActionState<CompanyFormState, FormData>(savePhaseAction, null);
   const values = state && !state.ok ? state.values : undefined;
   const errors = state && !state.ok ? state.fieldErrors : undefined;
@@ -87,7 +89,7 @@ export function PhaseForm({ projectId, phase }: { projectId: string; phase?: Pha
           required
           maxLength={120}
           defaultValue={pick("name")}
-          placeholder="Site survey"
+          placeholder={say("{Site} survey")}
           error={errors?.name}
         />
         <Field
@@ -241,6 +243,7 @@ export function TaskForm({
   workers: readonly Option[];
   defaultPhaseId?: string;
 }) {
+  const say = useSay();
   const [state, formAction] = useActionState<CompanyFormState, FormData>(saveTaskAction, null);
   const values = state && !state.ok ? state.values : undefined;
   const errors = state && !state.ok ? state.fieldErrors : undefined;
@@ -263,7 +266,7 @@ export function TaskForm({
           required
           maxLength={160}
           defaultValue={pick("title")}
-          placeholder="Walk the site with the client"
+          placeholder={say("Walk the {site} with the client")}
           error={errors?.title}
         />
         <SelectField
@@ -296,7 +299,7 @@ export function TaskForm({
               </optgroup>
             ) : null}
             {workers.length > 0 ? (
-              <optgroup label="Workers">
+              <optgroup label={say("{Workers}")}>
                 {workers.map((o) => (
                   <option key={o.value} value={o.value}>
                     {o.label}
