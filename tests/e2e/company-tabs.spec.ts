@@ -15,6 +15,7 @@ import {
   uniqueSuffix,
   type TestOwner,
 } from "./helpers/auth";
+import { hideOpenCompany } from "./helpers/company-tab";
 
 test.skip(!supabaseReady, NEEDS_SUPABASE);
 
@@ -75,6 +76,18 @@ test("a form on the tab left behind is stopped, keeps what was typed, and saves 
   await expect(note(page)).toContainText(`This page is for ${a.orgName}`);
   await expect(note(page)).toContainText(`You're now in ${b.orgName}`);
 
+  // The bell would read the other company's list, or draw this page again for it: it asks nothing.
+  const asked: string[] = [];
+  page.on("request", (r) => {
+    if (new URL(r.url()).pathname === "/app/today") asked.push(r.url());
+  });
+  await page.getByTestId("today-bell").click();
+  await expect(page.getByTestId("bell-panel")).toContainText("Try again");
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("bell-panel")).toHaveCount(0);
+  await expect(switcher(page)).toContainText(a.orgName);
+  expect(asked).toEqual([]);
+
   await save(page);
   await expect(stop(page)).toContainText("Nothing was saved");
   await stop(page)
@@ -122,19 +135,7 @@ test("a button's action is refused by the server, and Sign out still works", asy
 
 test("the server alone refuses when the page can't tell", async ({ page }) => {
   test.setTimeout(90_000);
-  // The browser part is bypassed: this tab never sees the readable cookie.
-  await page.addInitScript(() => {
-    const own = Object.getOwnPropertyDescriptor(Document.prototype, "cookie")!;
-    Object.defineProperty(document, "cookie", {
-      configurable: true,
-      get: () =>
-        (own.get!.call(document) as string)
-          .split("; ")
-          .filter((c) => !c.startsWith("mo_org_open="))
-          .join("; "),
-      set: (value: string) => own.set!.call(document, value),
-    });
-  });
+  await hideOpenCompany(page);
   await twoTabs(page);
   const name = `Server stop ${uniqueSuffix()}`;
   await newDepartment(page).fill(name);
