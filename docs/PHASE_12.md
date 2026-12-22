@@ -305,6 +305,19 @@ Claude defaults under the owner's delegation, 22 Dec 2026:
 **How to check it:** People > Onboard as the owner: nothing is chosen; invite a Cashier, open the link, send details, approve; the person
 shows as Cashier. Type "Cashier paypal.co" as the title: refused, and what was typed stays. As HR: no manager app.
 
+##### Review fixes
+
+Independent security review of PR #269 (22 Dec 2026): no High or Medium, 3 Lows, fixed in the same migration.
+
+- **L1, the email.** The typed title is no longer in our own sentence or the preview line. It has its own line: Job title (typed by the
+  company): "Cashier". The join page does the same. Our own role names (HR, Supervisor) stay in the sentence. Titles with BVN, NIN, PIN,
+  OTP, password or passcode as a whole word are refused, and so are web addresses split by spaces or spelled out ("paypal. com",
+  "paypal.c om", "paypal dot com") with the endings com, net, org, ng, co, io, ly, biz or xyz. "Asst. co-ordinator" passes; "Asst. co
+  manager" doesn't. App, site, info and it aren't on the list, because "Asst. site engineer" is an ordinary title.
+- **L2, which app.** Lira's resend card has the App row, and every sentence about a typed title says the app: "Approved as HR (phone app)."
+- **L3, look-alikes.** Letters past Latin-1 are listed one by one: Yoruba, Igbo and Hausa letters, macron vowels, n and m with tones, and the
+  French ligature. Dotless i, the capital iota and the rest are refused. New cases are in the shared fixture.
+
 ### 12.3 Staff categories
 
 **Customer sees:** an optional "Category" on each person: full time, part time, intern, corps member, volunteer, consultant, board.

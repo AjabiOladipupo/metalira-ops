@@ -1,6 +1,11 @@
 import "server-only";
 
-import { isOnboardingRole, onboardingApp, onboardingLabel } from "@/lib/self-onboarding";
+import {
+  isOnboardingRole,
+  onboardingApp,
+  onboardingLabel,
+  onboardingSentenceLabel,
+} from "@/lib/self-onboarding";
 import type {
   approveOnboardingSchema,
   onboardingInviteIdSchema,
@@ -41,14 +46,17 @@ export const previewApproveOnboarding: PreviewFn<typeof approveOnboardingSchema>
       after: `Account ending ${invite.bank_account_last4}, waiting for a second approver`,
     });
   }
-  return { summary: `Approves ${name} as ${role}.`, changes };
+  return {
+    summary: `Approves ${name} as ${onboardingSentenceLabel(invite.role, invite.job_title)}.`,
+    changes,
+  };
 };
 
 /** Inviting (security review L9): who gets the link, with which fixed role. */
 export const previewInviteOnboarding: PreviewFn<typeof onboardingInviteSchema> = ({ data }) => {
   const role = onboardingLabel(data.role, data.jobTitle);
   return {
-    summary: `Emails ${data.email} a link to fill in their details as ${role}. It works for 7 days.`,
+    summary: `Emails ${data.email} a link to fill in their details as ${onboardingSentenceLabel(data.role, data.jobTitle)}. It works for 7 days.`,
     changes: [
       { label: "Role (fixed)", after: role },
       { label: "App", after: onboardingApp(data.role) },

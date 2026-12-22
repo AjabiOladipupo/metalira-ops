@@ -18,6 +18,7 @@ import {
   ONBOARDING_ROLES,
   onboardingApp,
   onboardingLabel,
+  onboardingSentenceLabel,
   rolesFor,
 } from "@/lib/self-onboarding";
 import { cleanInviteJobTitle, inviteJobTitleProblem } from "@/lib/invite-job-title";
@@ -230,6 +231,8 @@ describe("a typed job title (slice 12.2; the database runs the same fixture)", (
 
   it("names the invite by its title, and says which app so a title is never read as a role", () => {
     expect(onboardingLabel("staff", "Finance")).toBe("Finance");
+    expect(onboardingSentenceLabel("staff", "Finance")).toBe("Finance (phone app)");
+    expect(onboardingSentenceLabel("finance", null)).toBe("Finance");
     expect(onboardingApp("staff")).toBe("Phone app");
     expect(onboardingApp("finance")).toBe("Manager app");
     expect(isManagerOnboardingRole("staff")).toBe(false);

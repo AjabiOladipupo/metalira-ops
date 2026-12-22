@@ -332,7 +332,7 @@ describe("invites: the phone app only (decision 5, slice 12.2)", () => {
       { label: "App", after: "Phone app" },
     ]);
     expect(out.summary).not.toContain("ada@example.ng");
-    expect(out.summary).toContain("as Cashier");
+    expect(out.summary).toContain("as Cashier (phone app)");
   });
 
   it("needs the job title, and refuses a link in one, before any card", async () => {
@@ -392,6 +392,24 @@ describe("invites: the phone app only (decision 5, slice 12.2)", () => {
     expect(m.email.mock.calls[0]![3]).toBe(`https://app.example/onboard/${"t".repeat(64)}`);
     expect(JSON.stringify(out)).not.toContain("t".repeat(64));
   });
+
+  it("says HR (phone app) for a staff invite titled HR, on the card and once sent", async () => {
+    const input = { email: "ada@example.ng", role: "staff", jobTitle: "HR" };
+    const proposed = await proposeCard(
+      ctx("hr"),
+      findCapability("onboarding.invite")!,
+      input,
+      fakeStore().store,
+    );
+    expect(proposed.ok && proposed.summary).toContain("as HR (phone app).");
+    expect(proposed.ok && proposed.card.summary).toContain("as HR (phone app).");
+    const { store } = takes("onboarding.invite", input);
+    const out = await confirmCard(session("hr"), TOKEN, { store, run: runAs("hr", fakeDb({})) });
+    expect(out).toMatchObject({
+      ok: true,
+      message: "Invite sent as HR (phone app). The link works for 7 days.",
+    });
+  });
 });
 
 describe("resending an onboarding invite (decision 18)", () => {
@@ -401,15 +419,18 @@ describe("resending an onboarding invite (decision 18)", () => {
     ],
   });
 
-  it("names a typed job title on the card (slice 12.2)", async () => {
+  it("says which app, so a title of HR is never read as the HR role (security review L2)", async () => {
     const { out } = await proposeAndTake(
       "onboarding.resend",
       "hr",
       { email: "ada@example.ng" },
-      fakeDb(invites("staff", "sent", "Store keeper")),
+      fakeDb(invites("staff", "sent", "HR")),
     );
     if (!out.ok) return;
-    expect(out.card.changes[0]).toEqual({ label: "Role (fixed)", after: "Store keeper" });
+    expect(out.card.changes.slice(0, 2)).toEqual([
+      { label: "Role (fixed)", after: "HR" },
+      { label: "App", after: "Phone app" },
+    ]);
   });
 
   it("finds the open invite by the address given, and names its role on the card", async () => {

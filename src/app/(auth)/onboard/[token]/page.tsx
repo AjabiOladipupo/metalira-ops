@@ -85,11 +85,15 @@ async function Onboard({ token }: { token: string }) {
 
   // Only the company and the role are shown; the address stays on the server.
   const role = onboardingLabel(invite.role, invite.jobTitle);
+  const invited =
+    invite.role === "staff"
+      ? `You are invited to the phone app. Job title (typed by the company): "${role}".`
+      : `You are invited as ${role}.`;
   const intro = (
     <Heading
       eyebrow={`Onboarding · ${role}`}
       title={`Join ${invite.organisationName}`}
-      body={`You are invited as ${role}. Fill in your own details; HR checks them before you start. The role is set by your company.`}
+      body={`${invited} Fill in your own details; HR checks them before you start. The role is set by your company.`}
     />
   );
 

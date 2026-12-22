@@ -6,7 +6,7 @@
     "toolResults": {},
     "previews": {
       "onboarding.invite": {
-        "summary": "Emails bisi@example.ng a link to fill in their details as Guard. It works for 7 days.",
+        "summary": "Emails bisi@example.ng a link to fill in their details as Guard (phone app). It works for 7 days.",
         "changes": [
           {
             "label": "Role (fixed)",
@@ -150,7 +150,7 @@
     "toolResults": {},
     "previews": {
       "onboarding.invite": {
-        "summary": "Emails sola@example.ng a link to fill in their details as Cashier. It works for 7 days.",
+        "summary": "Emails sola@example.ng a link to fill in their details as Cashier (phone app). It works for 7 days.",
         "changes": [
           {
             "label": "Role (fixed)",

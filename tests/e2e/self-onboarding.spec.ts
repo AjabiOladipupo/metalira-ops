@@ -151,7 +151,7 @@ test("owner invites a cashier, who sends their details from a phone; HR approves
   await expect(hrPage.getByText("12345678901")).toHaveCount(0);
   const approve = hrPage.getByRole("form", { name: "Approve" });
   await approve.getByRole("button", { name: "Approve" }).click();
-  await expect(hrPage.getByRole("status")).toContainText("Approved as Cashier.", {
+  await expect(hrPage.getByRole("status")).toContainText("Approved as Cashier (phone app).", {
     timeout: 20_000,
   });
   await expect(hrPage.getByRole("status")).toContainText("second person");

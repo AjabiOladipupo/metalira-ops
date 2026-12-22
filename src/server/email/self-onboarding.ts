@@ -31,20 +31,29 @@ function lagosDate(at: Date): string {
   }).format(at);
 }
 
-/**
- * The role's name, or the job title the inviter typed (slice 12.2), which reaches someone new: the
- * same rules as the form and the database, checked again (no link, look-alike or long number).
- */
+/** One of our own role names, never typed text. */
 const roleLabel = z
   .string()
-  .refine((label) => inviteJobTitleProblem(label) === null, "Not a plain job title");
+  .min(1)
+  .max(40)
+  .regex(/^[A-Za-z ]+$/);
+
+/**
+ * The job title the inviter typed (slice 12.2), which reaches someone new: the same rules as the
+ * form and the database, checked again (no link, look-alike, secret word or long number).
+ */
+const typedJobTitle = z
+  .string()
+  .refine((title) => inviteJobTitleProblem(title) === null, "Not a plain job title");
 
 const inviteSchema = z.object({
   to: z.email(),
   inviteId: z.uuid(),
   organisationName: emailSafeName,
   inviterName: emailSafeName.nullable(),
-  roleLabel,
+  /** Null when the company typed a job title instead. */
+  roleLabel: roleLabel.nullable(),
+  jobTitle: typedJobTitle.nullable(),
   inviteUrl: z.url({ protocol: /^https?$/ }),
   expiresAt: z.date(),
 });
@@ -62,6 +71,7 @@ export async function sendSelfOnboardingInviteEmail(
       organisationName,
       inviterName: emailDisplayName(e.inviterName),
       roleLabel: e.roleLabel,
+      jobTitle: e.jobTitle,
       email: e.to,
       inviteUrl: e.inviteUrl,
       expiresOn: lagosDate(e.expiresAt),

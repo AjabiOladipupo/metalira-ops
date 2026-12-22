@@ -5,8 +5,9 @@
 --    invites already sent keep working and nothing is backfilled; the screens stop offering them.
 -- 2. onboarding_invites.job_title: the typed title, on `staff` invites and on no other. It reaches
 --    a new person in an email from our domain, so private.invite_job_title_ok adds to a person's
---    own job title rules: 60 characters, Latin letters only (look-alike and invisible characters
---    refused), nothing that reads as a web address, at most 4 digits. src/lib/invite-job-title.ts
+--    own job title rules: 60 characters, a short list of Latin letters (look-alike and invisible
+--    characters refused), nothing that reads as a web address, no BVN, NIN, PIN, OTP or password, at
+--    most 4 digits. src/lib/invite-job-title.ts
 --    is the same rule; fixtures/people/invite-job-titles.json is run against both.
 -- 3. The title is fixed once sent (the invite guard, every role), and approval puts it on the
 --    employee record. It is text only: no function reads it to decide a role or a permission.
@@ -52,13 +53,18 @@ as $$
   select p_title is null or (
     char_length(p_title) between 1 and 60
     and p_title is not distinct from private.invite_job_title_clean(p_title)
-    -- Latin letters (with Yoruba, Igbo and Hausa ones), their loose marks, digits, plain marks.
-    and p_title ~ '^[A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u01BF\u01C4-\u024F\u0253\u0254\u0256\u0257\u025B\u1E00-\u1EFF\u0300\u0301\u0304\u03230-9 &/,''().-]+$'
-    and p_title ~ '^[A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u01BF\u01C4-\u024F\u0253\u0254\u0256\u0257\u025B\u1E00-\u1EFF0-9]'
-    and p_title ~ '[A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u01BF\u01C4-\u024F\u0253\u0254\u0256\u0257\u025B\u1E00-\u1EFF]'
+    -- Only the letters titles and names need: basic Latin and Latin-1, Yoruba, Igbo and Hausa ones,
+    -- the French ligature; never a look-alike such as dotless i. Loose marks, digits, plain marks.
+    and p_title ~ '^[A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u00FF\u0100\u0101\u0112\u0113\u012A\u012B\u014C\u014D\u016A\u016B\u0143\u0144\u01F8\u01F9\u1E3E\u1E3F\u0152\u0153\u0178\u0181\u0253\u018A\u0257\u0198\u0199\u01B3\u01B4\u1E44\u1E45\u1E62\u1E63\u1EB8\u1EB9\u1ECA-\u1ECD\u1EE4\u1EE5\u0300\u0301\u0304\u03230-9 &/,''().-]+$'
+    and p_title ~ '^[A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u00FF\u0100\u0101\u0112\u0113\u012A\u012B\u014C\u014D\u016A\u016B\u0143\u0144\u01F8\u01F9\u1E3E\u1E3F\u0152\u0153\u0178\u0181\u0253\u018A\u0257\u0198\u0199\u01B3\u01B4\u1E44\u1E45\u1E62\u1E63\u1EB8\u1EB9\u1ECA-\u1ECD\u1EE4\u1EE50-9]'
+    and p_title ~ '[A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u00FF\u0100\u0101\u0112\u0113\u012A\u012B\u014C\u014D\u016A\u016B\u0143\u0144\u01F8\u01F9\u1E3E\u1E3F\u0152\u0153\u0178\u0181\u0253\u018A\u0257\u0198\u0199\u01B3\u01B4\u1E44\u1E45\u1E62\u1E63\u1EB8\u1EB9\u1ECA-\u1ECD\u1EE4\u1EE5]'
     and p_title !~ '[\u0300\u0301\u0304\u0323]{2}'
     -- A dot with no space after it reads as an address ("paypal.co", "10.0").
-    and p_title !~ '\.([A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u01BF\u01C4-\u024F\u0253\u0254\u0256\u0257\u025B\u1E00-\u1EFF\u0300\u0301\u0304\u0323]{2}|[0-9])'
+    and p_title !~ '\.([A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u00FF\u0100\u0101\u0112\u0113\u012A\u012B\u014C\u014D\u016A\u016B\u0143\u0144\u01F8\u01F9\u1E3E\u1E3F\u0152\u0153\u0178\u0181\u0253\u018A\u0257\u0198\u0199\u01B3\u01B4\u1E44\u1E45\u1E62\u1E63\u1EB8\u1EB9\u1ECA-\u1ECD\u1EE4\u1EE5\u0300\u0301\u0304\u0323]{2}|[0-9])'
+    -- The same split by spaces ("paypal. com", "paypal.c om", "paypal dot com").
+    and p_title !~* '(\.| dot ) *(c *o *m|n *e *t|o *r *g|n *g|i *o|l *y|b *i *z|x *y *z|c *o(?!-))(?![A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u00FF\u0100\u0101\u0112\u0113\u012A\u012B\u014C\u014D\u016A\u016B\u0143\u0144\u01F8\u01F9\u1E3E\u1E3F\u0152\u0153\u0178\u0181\u0253\u018A\u0257\u0198\u0199\u01B3\u01B4\u1E44\u1E45\u1E62\u1E63\u1EB8\u1EB9\u1ECA-\u1ECD\u1EE4\u1EE5\u0300\u0301\u0304\u03230-9])'
+    -- Never a word that asks for a secret.
+    and p_title !~* '(^|[^A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u00FF\u0100\u0101\u0112\u0113\u012A\u012B\u014C\u014D\u016A\u016B\u0143\u0144\u01F8\u01F9\u1E3E\u1E3F\u0152\u0153\u0178\u0181\u0253\u018A\u0257\u0198\u0199\u01B3\u01B4\u1E44\u1E45\u1E62\u1E63\u1EB8\u1EB9\u1ECA-\u1ECD\u1EE4\u1EE5\u0300\u0301\u0304\u03230-9])(b[ .-]?v[ .-]?n|o[ .-]?t[ .-]?p|n[.-]?i[.-]?n|p[.-]?i[.-]?n|password|passcode)s?(?![A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u00FF\u0100\u0101\u0112\u0113\u012A\u012B\u014C\u014D\u016A\u016B\u0143\u0144\u01F8\u01F9\u1E3E\u1E3F\u0152\u0153\u0178\u0181\u0253\u018A\u0257\u0198\u0199\u01B3\u01B4\u1E44\u1E45\u1E62\u1E63\u1EB8\u1EB9\u1ECA-\u1ECD\u1EE4\u1EE5\u0300\u0301\u0304\u03230-9])'
     -- The rules of workers.job_title, so an approved title always fits there.
     and p_title !~* '(://|www\.)'
     -- At most 4 digits: no phone, account or other long number.

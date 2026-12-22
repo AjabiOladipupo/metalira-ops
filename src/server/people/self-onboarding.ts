@@ -13,7 +13,7 @@ import {
   isOnboardingRole,
   MANAGERS_OWNER_ONLY,
   ONBOARDING_STAFF,
-  onboardingLabel,
+  ONBOARDING_ROLE_LABELS,
   listStatus,
   type OnboardingListStatus,
   type OnboardingRole,
@@ -408,7 +408,8 @@ export async function emailOnboardingInvite(
       inviteId: invite.inviteId,
       organisationName: company.name,
       inviterName,
-      roleLabel: onboardingLabel(invite.role, invite.jobTitle),
+      roleLabel: invite.role === "staff" ? null : ONBOARDING_ROLE_LABELS[invite.role],
+      jobTitle: invite.jobTitle,
       inviteUrl: url,
       expiresAt: invite.expiresAt,
     });

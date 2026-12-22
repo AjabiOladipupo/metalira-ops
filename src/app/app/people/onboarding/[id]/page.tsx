@@ -8,6 +8,7 @@ import {
   ONBOARDING_STATUS_LABELS,
   onboardingApp,
   onboardingLabel,
+  onboardingSentenceLabel,
 } from "@/lib/self-onboarding";
 import { peoplePageContext } from "@/server/people/page-context";
 import { loadOnboardingReview } from "@/server/people/self-onboarding";
@@ -102,7 +103,11 @@ async function Review({ params }: { params: PageProps<"/app/people/onboarding/[i
       {(review.status === "submitted" || review.status === "approved") &&
       canOnboardRole(ctx.access, review.role) ? (
         <ApproveOnboardingForm
-          approvedAs={review.status === "approved" ? role : null}
+          approvedAs={
+            review.status === "approved"
+              ? onboardingSentenceLabel(review.role, review.jobTitle)
+              : null
+          }
           inviteId={review.id}
           onPayroll={review.onPayroll}
           canSetPay={ctx.canEditPay}

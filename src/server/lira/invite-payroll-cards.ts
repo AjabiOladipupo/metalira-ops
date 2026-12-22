@@ -8,7 +8,13 @@ import { z } from "zod";
 import { bulkSummary } from "@/lib/bulk-approve";
 import type { RunTotals } from "@/lib/payroll/run";
 import { isManagerRole } from "@/lib/roles";
-import { isOnboardingRole, onboardingLabel, onboardingPath } from "@/lib/self-onboarding";
+import {
+  isOnboardingRole,
+  onboardingApp,
+  onboardingLabel,
+  onboardingPath,
+  onboardingSentenceLabel,
+} from "@/lib/self-onboarding";
 import type { CapabilityPreview } from "@/server/capabilities/types";
 import { LIST_BULK_LIMIT } from "@/server/identity/bulk-selection";
 import { MutationError, type MutationContext } from "@/server/identity/mutate";
@@ -88,8 +94,9 @@ function sha256Hex(text: string): string {
   return createHash("sha256").update(text, "utf8").digest("hex");
 }
 
+/** For a sentence: a typed title says which app (security review L2). */
 function roleLabel(role: unknown, jobTitle?: string | null): string {
-  return isOnboardingRole(role) ? onboardingLabel(role, jobTitle ?? null) : "Worker";
+  return isOnboardingRole(role) ? onboardingSentenceLabel(role, jobTitle ?? null) : "Worker";
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -194,7 +201,13 @@ async function findWorkerInvite(ctx: ReadCtx, raw: Raw): Promise<Raw | string> {
 async function inviteRoleRow(ctx: ReadCtx, data: { inviteId: string }): Promise<CardContext> {
   const row = await readInvite(ctx, data.inviteId);
   if (!row) throw new MutationError("invalid", INVITE_GONE);
-  return { rows: [{ label: "Role (fixed)", after: roleLabel(row.role, row.job_title) }] };
+  if (!isOnboardingRole(row.role)) throw new MutationError("invalid", INVITE_GONE);
+  return {
+    rows: [
+      { label: "Role (fixed)", after: onboardingLabel(row.role, row.job_title) },
+      { label: "App", after: onboardingApp(row.role) },
+    ],
+  };
 }
 
 const INVITE_CARD: CardConfig = {

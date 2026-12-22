@@ -61,6 +61,15 @@ export function onboardingLabel(role: OnboardingRole, jobTitle: string | null): 
   return role === "staff" && jobTitle ? jobTitle : ONBOARDING_ROLE_LABELS[role];
 }
 
+/**
+ * The same inside a sentence: a typed title also says which app, so "HR" the title is never read
+ * as the HR role ("Approved as HR (phone app).").
+ */
+export function onboardingSentenceLabel(role: OnboardingRole, jobTitle: string | null): string {
+  const label = onboardingLabel(role, jobTitle);
+  return role === "staff" ? `${label} (phone app)` : label;
+}
+
 export const ONBOARDING_MANAGER_HINTS: Record<OnboardingManagerRole, string> = {
   hr: "People, leave, pay rates and payroll.",
   finance: "Payroll, invoices and collections.",

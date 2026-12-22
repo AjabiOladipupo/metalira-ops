@@ -113,9 +113,12 @@ test("HR invites a cashier through a card; a manager invite gets no card", async
     `propose onboarding.invite ${JSON.stringify({ email, role: "staff", jobTitle: "Cashier" })}`,
   );
   const card = panel.getByTestId("lira-card");
-  await expect(card).toContainText(`Emails ${email} a link to fill in their details as Cashier.`, {
-    timeout: 20_000,
-  });
+  await expect(card).toContainText(
+    `Emails ${email} a link to fill in their details as Cashier (phone app).`,
+    {
+      timeout: 20_000,
+    },
+  );
   await expect(card).toContainText("Role (fixed)");
 
   const admin = adminClient();
@@ -126,7 +129,7 @@ test("HR invites a cashier through a card; a manager invite gets no card", async
   expect(before.data).toEqual([]);
 
   await card.getByRole("button", { name: "Confirm" }).click();
-  await expect(card.getByTestId("lira-card-state")).toContainText("as Cashier", {
+  await expect(card.getByTestId("lira-card-state")).toContainText("as Cashier (phone app)", {
     timeout: 20_000,
   });
 
