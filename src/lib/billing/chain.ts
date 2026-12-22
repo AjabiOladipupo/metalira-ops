@@ -90,7 +90,11 @@ function invoicesPart(counts: ChainCounts, folded: boolean): Pick<ChainStep, "co
     drafts > 0 ? plural(drafts, "draft", "drafts") : "",
     open > 0 ? `${open.toLocaleString("en-NG")} unpaid` : "",
   ].filter(Boolean);
-  return { count, hint: parts.length > 0 ? parts.join(", ") : "none open" };
+  // The number is already shown before these words: "2 unpaid", "7 in all: 2 drafts, 5 unpaid",
+  // "0 open".
+  if (parts.length === 0) return { count, hint: "open" };
+  if (parts.length === 1) return { count, hint: parts[0]!.replace(/^\S+ /, "") };
+  return { count, hint: `in all: ${parts.join(", ")}` };
 }
 
 function stepCount(

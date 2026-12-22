@@ -84,20 +84,8 @@ const AREA_FREE: Record<string, string> = {
   "src/server/lira/supervisor/actions.ts approveCrewDaysAction": "worker app",
   // Slice 14.0: a chat belongs to the people in it, not to a part of the app a role shows or hides;
   // the database checks the caller is in the chat, or may message the person, on every call.
-  "src/server/chat/actions.ts chatStateAction": "team chat",
-  "src/server/chat/actions.ts listChatsAction": "team chat",
-  "src/server/chat/actions.ts openChatAction": "team chat",
-  "src/server/chat/actions.ts readMessagesAction": "team chat",
-  "src/server/chat/actions.ts findPeopleAction": "team chat",
-  "src/server/chat/actions.ts startDirectAction": "team chat",
-  "src/server/chat/actions.ts createGroupAction": "team chat",
-  "src/server/chat/actions.ts addPeopleAction": "team chat",
-  "src/server/chat/actions.ts removePersonAction": "team chat",
-  "src/server/chat/actions.ts leaveChatAction": "team chat",
-  "src/server/chat/actions.ts sendMessageAction": "team chat",
-  "src/server/chat/actions.ts editMessageAction": "team chat",
-  "src/server/chat/actions.ts removeMessageAction": "team chat",
-  "src/server/chat/actions.ts markReadAction": "team chat",
+  "src/app/app/chat/api/[op]/route.ts POST": "team chat",
+  "src/app/m/(app)/chat/api/[op]/route.ts POST": "team chat",
   // Always refuses: only Lira's card runs it, and its spec names Roster.
   "src/server/workforce/roster-actions.ts fillGapsAction": "always refuses",
   // Role parity HR (security review L1 of PR #147): only the card adds; the action refuses.

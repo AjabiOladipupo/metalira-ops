@@ -318,6 +318,11 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "Switch off parts of the app you don't use"
   },
   {
+    "screen": "/app/chat",
+    "slug": "team-chat",
+    "title": "Team chat"
+  },
+  {
     "screen": "/app/settings/attendance",
     "slug": "who-clocks-in",
     "title": "Choose who clocks in"
