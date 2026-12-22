@@ -218,6 +218,21 @@ export const sectionsSchema = z.object({
   billing: checkbox,
   projects: checkbox,
   confirmed: z.enum(["yes"]).optional(),
+  /** What still waited in billing when the person confirmed (money review M1), and their tick. */
+  waitingSeen: z
+    .string()
+    .regex(/^[0-9a-f]{32}$/)
+    .optional(),
+  workKobo: z
+    .string()
+    .regex(/^\d{1,15}$/)
+    .optional(),
+  /** The estimate shown for days waiting for approval. */
+  pendingKobo: z
+    .string()
+    .regex(/^\d{1,15}$/)
+    .optional(),
+  waitingAccepted: checkbox,
 });
 
 export type ModulesInput = z.output<typeof modulesSchema>;

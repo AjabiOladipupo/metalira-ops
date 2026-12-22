@@ -181,10 +181,14 @@ async function Costs({ searchParams }: { searchParams: PageProps<"/app/costs">["
   const byCategory = totalsBy(lines, (l) => l.categoryId).sort((a, b) =>
     (categoryName.get(a.key) ?? "").localeCompare(categoryName.get(b.key) ?? ""),
   );
+  // Slice 12.0: clients and contracts aren't named while Clients and billing is off.
+  const tagName = (kind: string, id: string | null) =>
+    names.get(id ?? "") ??
+    (!billing && (kind === "client" || kind === "contract") ? "Kept from before" : "Not found");
   const tagLabel = (l: CostLine) =>
     l.tagKind === "overhead"
       ? "Overhead"
-      : `${COST_TAG_LABELS[l.tagKind]}: ${names.get(l.tagId ?? "") ?? "Not found"}`;
+      : `${COST_TAG_LABELS[l.tagKind]}: ${tagName(l.tagKind, l.tagId)}`;
   const byTag = totalsBy(lines, tagLabel).sort((a, b) => a.key.localeCompare(b.key));
 
   const activeCategories = categories.filter((c) => c.status === "active");
@@ -371,7 +375,7 @@ async function Costs({ searchParams }: { searchParams: PageProps<"/app/costs">["
                       {categoryName.get(e.categoryId) ?? "Not found"} ·{" "}
                       {e.tagKind === "overhead"
                         ? "Overhead"
-                        : `${COST_TAG_LABELS[e.tagKind]}: ${names.get(e.tagId ?? "") ?? "Not found"}`}
+                        : `${COST_TAG_LABELS[e.tagKind]}: ${tagName(e.tagKind, e.tagId)}`}
                       {billing && e.rebillable ? " · Rebillable" : ""}
                     </span>
                     {e.projectId && projectName.has(e.projectId) ? (

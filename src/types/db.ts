@@ -6360,6 +6360,9 @@ isOneToOne: false
 "billable_milestone_inputs":
 { Args: { "p_contract_id"?: string,"p_invoice_id"?: string,"p_organisation_id": string,"p_up_to"?: string }; Returns: Json
                            },
+"billing_waiting":
+{ Args: { "p_organisation_id": string }; Returns: Json
+                           },
 "bulk_adjust_timesheet_lines":
 { Args: { "p_approve"?: boolean,"p_clock_in"?: string,"p_clock_out"?: string,"p_dry_run"?: boolean,"p_line_ids": (string)[],"p_minutes"?: number,"p_mode": string,"p_organisation_id": string,"p_ot_minutes"?: number,"p_reason": string,"p_run_id"?: string }; Returns: Json
                            },
@@ -6746,6 +6749,14 @@ isOneToOne: false
               "area": string,"columns": Json,"key_columns": (string)[],"table_name": string,"worker_columns": (string)[]
             }[]
                            },
+"data_export_off_tables":
+{ Args: { "p_export_id": string,"p_kind": string }; Returns: {
+              "part": string,"table_name": string
+            }[]
+                           },
+"data_export_rows":
+{ Args: { "p_after"?: string,"p_export_id": string,"p_kind": string,"p_limit"?: number,"p_offset"?: number,"p_table": string,"p_worker_column"?: string }; Returns: Json[]
+                           },
 "data_export_storage_objects":
 { Args: { "p_after_bucket"?: string,"p_after_name"?: string,"p_export_id": string,"p_limit"?: number }; Returns: {
               "bucket": string,"name": string,"size_bytes": number
@@ -7123,6 +7134,9 @@ isOneToOne: false
                            },
 "match_credit_refund":
 { Args: { "p_line_id": string,"p_organisation_id": string,"p_refund_id": string }; Returns: string
+                           },
+"match_inputs":
+{ Args: { "p_organisation_id": string }; Returns: Json
                            },
 "membership_invite_lookup":
 { Args: { "p_token": string }; Returns: {
@@ -8135,7 +8149,7 @@ isOneToOne: false
 { Args: { "p_organisation_id": string,"p_payroll_enabled": boolean,"p_people_enabled": boolean,"p_shifts_enabled": boolean }; Returns: Json
                            },
 "set_company_sections":
-{ Args: { "p_billing_enabled": boolean,"p_organisation_id": string,"p_projects_enabled": boolean }; Returns: Json
+{ Args: { "p_billing_enabled": boolean,"p_organisation_id": string,"p_projects_enabled": boolean,"p_waiting_seen"?: string }; Returns: Json
                            },
 "set_contract_rebill_terms":
 { Args: { "p_contract_id": string,"p_effective_from": string,"p_markup_bps": number,"p_organisation_id": string,"p_reason": string,"p_rebill_materials": boolean }; Returns: Json
@@ -8290,6 +8304,11 @@ isOneToOne: false
 "stock_on_hand":
 { Args: { "p_organisation_id": string }; Returns: {
               "item_id": string,"last_moved_on": string,"qty_milli": number,"store_id": string,"value_kobo": number
+            }[]
+                           },
+"stock_return_options":
+{ Args: { "p_organisation_id": string }; Returns: {
+              "project_id": string,"project_name": string,"site_id": string,"site_name": string
             }[]
                            },
 "stop_patrol_schedule":

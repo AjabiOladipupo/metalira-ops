@@ -18,6 +18,7 @@ import {
   loadClientCredit,
   loadInvoiceBalances,
   loadMatchClients,
+  loadMatchInputsAsSystem,
   loadOpenInvoices,
   loadPayments,
   loadWaitingCredits,
@@ -279,18 +280,25 @@ function proposalJson(lineId: string, p: MatchProposal) {
 export async function refreshMatchProposals(
   supabase: Client,
   organisationId: string,
-  options: { beforeAutoConfirm?: boolean } = {},
+  options: {
+    beforeAutoConfirm?: boolean;
+    /** `supabase` is the secret-key client (slice 12.0, billing switched on again). */
+    asSystem?: boolean;
+  } = {},
 ): Promise<Map<string, MatchProposal>> {
   const today = lagosToday();
   // Suspected duplicates count as waiting credits, as the SQL rule counts them (money review L5),
   // but only new lines get a proposal.
-  const [all, clients] = await Promise.all([
+  const [all, system, own] = await Promise.all([
     loadWaitingCredits(supabase, organisationId, { includeSuspected: true }),
-    loadMatchClients(supabase, organisationId),
+    options.asSystem ? loadMatchInputsAsSystem(supabase, organisationId) : null,
+    options.asSystem ? [] : loadMatchClients(supabase, organisationId),
   ]);
+  const clients = system?.clients ?? own;
   const lines = all.filter((l) => l.status === "new");
   if (lines.length === 0) return new Map();
-  const invoices = await loadOpenInvoices(supabase, organisationId, today, clients);
+  const invoices =
+    system?.invoices ?? (await loadOpenInvoices(supabase, organisationId, today, clients));
   const scored = proposeCredits(
     all.map((l) => ({ id: l.id, amountKobo: l.amountKobo, narration: l.narration })),
     invoices,
@@ -320,6 +328,24 @@ export async function refreshMatchProposals(
   });
   if (error) throw new Error(`Could not store the match proposals (${error.code})`);
   return proposals;
+}
+
+/**
+ * After Clients and billing is switched on again, by the company or by Metalira support (slice 12.0):
+ * every waiting statement credit is compared with the open invoices as they are now, so Suggested
+ * isn't out of date. Nothing is confirmed: a person accepts each. It reads with the secret key, because
+ * an admin doesn't read statement lines and support reads nothing of a company's, and nothing of it is
+ * returned. A failure is logged by name and changes nothing.
+ */
+export async function refreshProposalsAfterSwitchOn(organisationId: string): Promise<void> {
+  try {
+    await refreshMatchProposals(createAdminSupabase(), organisationId, { asSystem: true });
+  } catch (error) {
+    console.error(
+      "payment_matching.switch_on_failed:",
+      error instanceof Error ? error.name : "unknown",
+    );
+  }
 }
 
 export interface CreditMatchResult {

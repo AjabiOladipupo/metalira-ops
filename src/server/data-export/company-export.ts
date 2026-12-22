@@ -15,8 +15,9 @@ import { logAuditEvent } from "@/server/identity/audit";
 import {
   APP_AREAS,
   AREA_LABELS,
-  canSeeArea,
   hasAnyPack,
+  isAppArea,
+  roleShowsArea,
   type Access,
   type AppArea,
 } from "@/lib/access";
@@ -25,7 +26,13 @@ import type { Database } from "@/types/db";
 
 import { csvPieces } from "./csv";
 import { buildReadme, type ReadmeFile } from "./readme";
-import { loadCatalog, type ExportTable } from "./tables";
+import {
+  loadCatalog,
+  loadOffTables,
+  partsChanged,
+  type ExportTable,
+  type OffTables,
+} from "./tables";
 import {
   EXPORT_SECONDS,
   EXPORT_ZIP_BYTES_CAP,
@@ -41,7 +48,8 @@ import { safeZipPath, ZipStreamWriter, type ZipSink } from "./zip-stream";
  * company's documents and photos from Storage, and a README.txt, built on click and streamed.
  *
  * - Every table is read as the person, under their own row-level security (rule 2): an export
- *   never holds a row their role can't read. Storage files are read on the server with the secret
+ *   never holds a row their role can't read. The tables of a part the company or Metalira support
+ *   switched off read empty that way, so they come through `data_export_rows` (slice 12.0). Storage files are read on the server with the secret
  *   key, but only the objects `data_export_storage_objects` lists for this export (the database
  *   checks the export was begun by this person in the last 20 minutes, in their company).
  * - Personal numbers stay encrypted (rule 9): an `_enc` column says "Encrypted" where a value is
@@ -79,14 +87,25 @@ export interface StorageObject {
   sizeBytes: number;
 }
 
+/** The parts of `off`, in the words the README and the Data and export page use. */
+export function offPartNames(off: OffTables): string[] {
+  const names = new Set<string>();
+  for (const part of off.parts.values()) {
+    if (part === "billing") names.add("Clients and billing");
+    else if (isAppArea(part)) names.add(AREA_LABELS[part]);
+  }
+  return [...names].sort((a, b) => a.localeCompare(b));
+}
+
 /**
  * What a role hiding parts of the app leaves out of an export (review fix M1), in words for the
  * README: the tables of those parts read empty under row-level security, and their files are not
- * listed. One line per hidden part.
+ * listed. One line per hidden part. A part the company or Metalira support switched off isn't one of
+ * them: an export carries it (slice 12.0, `loadOffTables`).
  */
 export function hiddenAreaLines(access: Access, areas: readonly AppArea[]): string[] {
   return areas
-    .filter((area) => !canSeeArea(access, area))
+    .filter((area) => !roleShowsArea(access, area))
     .map(
       (area) =>
         `${AREA_LABELS[area]}: your role doesn't show it, so its records and files aren't in this export.`,
@@ -96,6 +115,8 @@ export function hiddenAreaLines(access: Access, areas: readonly AppArea[]): stri
 export interface CompanyExportPlan {
   /** Review fix M1: what the role left out, for the README. */
   leftOut: string[];
+  /** Slice 12.0: the switched-off parts, read through the export's own definer. */
+  off?: OffTables;
   exportId: string;
   withFiles: boolean;
   companyName: string;
@@ -198,6 +219,7 @@ export const companyExportSpec: MutationSpec<typeof companyExportInput, CompanyE
     });
     if (begun.error || !begun.data) throw beginRefusal(begun.error?.code, begun.error?.message);
     const exportId = begun.data;
+    const off = await loadOffTables(supabase, exportId, "company");
 
     const { data: org, error: orgError } = await supabase
       .from("organisations")
@@ -231,6 +253,7 @@ export const companyExportSpec: MutationSpec<typeof companyExportInput, CompanyE
               "Incident reports that name you, and their photos: the app never shows a report to the person it names.",
             ]),
       ],
+      off,
       exportId,
       withFiles: data.withFiles,
       companyName: org.name,
@@ -346,6 +369,7 @@ export async function writeCompanyExport(
       filters: [{ column: "organisation_id", value: ctx.organisationId }],
       cell: encrypted,
       shouldStop,
+      off: ctx.plan.off,
     });
     if (file.rows === 0 && !file.note) checked.push(table.name);
     else files.push(file);
@@ -397,6 +421,10 @@ export async function writeCompanyExport(
       last: null,
     });
   }
+  if (incomplete === null && (await partsChanged(ctx.supabase, ctx.plan.off))) {
+    incomplete =
+      "A part of the app was switched off while this export was being made, so some of its records may be missing. Export again.";
+  }
   const readme = buildReadme({
     kind: "company",
     companyName: ctx.plan.companyName,
@@ -411,6 +439,7 @@ export async function writeCompanyExport(
       : null,
     incomplete,
     leftOut: ctx.plan.leftOut,
+    switchedOff: ctx.plan.off ? offPartNames(ctx.plan.off) : [],
   });
   await zip.addEntry(uniquePath(taken, "README.txt"), [readme], { compress: true });
   await zip.finish();

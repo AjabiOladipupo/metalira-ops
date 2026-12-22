@@ -2,6 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 
+import type { BillingWaiting } from "@/lib/billing-waiting";
 import { modulesProblem, modulesTurnedOff, type Modules } from "@/lib/modules";
 import type { ManagerRole } from "@/lib/roles";
 import { createAdminSupabase } from "@/server/supabase/admin";
@@ -19,7 +20,8 @@ import {
   planStepSchema,
   requirePayDays,
 } from "./company";
-import { MutationError, type MutationContext, type MutationSpec } from "./mutate";
+import { loadBillingWaiting } from "./billing-waiting";
+import { MutationError, accessOf, type MutationContext, type MutationSpec } from "./mutate";
 
 /**
  * The company setup and settings changes, as `mutate()` specs. Owner and admin only, here and in
@@ -265,6 +267,14 @@ export const completeSetupSpec = {
   },
 } satisfies MutationSpec<typeof noInput, void>;
 
+/** Slice 12.0 (money review M1): what still waits in billing, shown before the switch. A read. */
+export const waitingBeforeSwitchOffSpec = {
+  area: "settings",
+  schema: noInput,
+  roles: COMPANY_ROLES,
+  run: (ctx) => loadBillingWaiting(ctx.supabase, ctx.organisationId, accessOf(ctx)),
+} satisfies MutationSpec<typeof noInput, BillingWaiting>;
+
 /**
  * Settings > Company > Modules (slice 12.0): Clients and billing, and Projects, through
  * set_company_sections (owner or admin, audited as company.sections_changed). The database refuses
@@ -275,7 +285,7 @@ export const setSectionsSpec = {
   area: "settings",
   schema: sectionsSchema,
   roles: COMPANY_ROLES,
-  run: async (ctx): Promise<ModulesResult> => {
+  run: async (ctx): Promise<SectionsResult> => {
     const { data: row, error: readError } = await ctx.supabase
       .from("organisations")
       .select("billing_enabled, projects_enabled")
@@ -288,14 +298,46 @@ export const setSectionsSpec = {
     if (turnsOff && ctx.data.confirmed !== "yes") {
       throw new MutationError("invalid", "Confirm before turning a part off.");
     }
+    // Money review M1: what still waits is read again now. The database checks its own figures under
+    // its lock (MLSW2); the naira of approved work and of days waiting for approval is the billing
+    // engine's, so it is checked here.
+    let waitingSeen: string | undefined;
+    if (row.billing_enabled && !ctx.data.billing) {
+      const waiting = await loadBillingWaiting(ctx.supabase, ctx.organisationId, accessOf(ctx));
+      if (waiting.items.length > 0) {
+        if (!ctx.data.waitingAccepted) {
+          throw new MutationError(
+            "invalid",
+            "Some work or money is still waiting in Clients and billing. Check it, then tick to confirm.",
+            { waiting: "Tick to confirm." },
+          );
+        }
+        if (
+          ctx.data.waitingSeen !== waiting.digest ||
+          (ctx.data.workKobo ?? null) !== waiting.workKobo ||
+          (ctx.data.pendingKobo ?? null) !== waiting.pendingKobo
+        ) {
+          throw new MutationError(
+            "invalid",
+            "What is waiting in Clients and billing has changed. Check the figures again.",
+            { waiting: "Changed" },
+          );
+        }
+        waitingSeen = waiting.digest;
+      }
+    }
     const { data, error } = await ctx.supabase.rpc("set_company_sections", {
       p_organisation_id: ctx.organisationId,
       p_billing_enabled: ctx.data.billing,
       p_projects_enabled: ctx.data.projects,
+      p_waiting_seen: waitingSeen,
     });
     if (error) {
       if (error.code === "42501") {
         throw new MutationError("forbidden", "Your role can't make this change.");
+      }
+      if (error.code === "MLSW2") {
+        throw new MutationError("invalid", error.message, { waiting: "Changed" });
       }
       if (error.code === "MLSW1" || error.code === "MLMO5") {
         throw new MutationError("invalid", error.message);
@@ -304,9 +346,18 @@ export const setSectionsSpec = {
     }
     const changed =
       typeof data === "object" && data !== null && !Array.isArray(data) && data.changed === true;
-    return { organisationId: ctx.organisationId, changed };
+    return {
+      organisationId: ctx.organisationId,
+      changed,
+      billingBackOn: changed && !row.billing_enabled && ctx.data.billing,
+    };
   },
-} satisfies MutationSpec<typeof sectionsSchema, ModulesResult>;
+} satisfies MutationSpec<typeof sectionsSchema, SectionsResult>;
+
+export interface SectionsResult extends ModulesResult {
+  /** Clients and billing was just switched on again. */
+  billingBackOn: boolean;
+}
 
 export interface ModulesResult {
   organisationId: string;

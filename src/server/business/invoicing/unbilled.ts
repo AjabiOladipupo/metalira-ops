@@ -218,7 +218,7 @@ export async function loadUnbilledQueue(
 export async function loadUnbilledInputsAndQueue(
   supabase: Client,
   organisationId: string,
-  options: { upTo: string; billToToday: boolean; clientIds?: string[] },
+  options: { upTo: string; billToToday: boolean; clientIds?: string[]; workOnly?: boolean },
 ): Promise<{ inputs: UnbilledInputs; queue: UnbilledQueue }> {
   const [{ data, error }, rebill, milestones] = await Promise.all([
     supabase.rpc("unbilled_inputs", {
@@ -243,6 +243,15 @@ export async function loadUnbilledInputsAndQueue(
     throw new UnbilledReadError(milestones.code, milestones.message);
   }
   const parsed = parseUnbilledInputs(data);
+  // Slice 12.0: the work alone, for what waits when Clients and billing is switched off (the costs
+  // and the stage amounts are counted apart there).
+  if (options.workOnly) {
+    const inputs = { ...parsed, rebill: { costs: [], terms: rebill.terms }, milestones: [] };
+    return {
+      inputs,
+      queue: buildUnbilledQueue(inputs, { upTo: options.upTo, billToToday: options.billToToday }),
+    };
+  }
   const inputs: UnbilledInputs = {
     ...parsed,
     rebill: {

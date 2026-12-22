@@ -380,6 +380,11 @@ export const QY_SX: RefusalEntries = {
     "",
     "Reverse its cost entry on Costs instead of returning it.",
   ],
+  MLSKC: [
+    "More would come back than is still out at that site.",
+    "Clients and billing is switched off, so stock only comes back up to what was sent there.",
+    "Enter a smaller quantity.",
+  ],
   MLSM0: [
     "Simple or Full is changed in Settings, not through Lira.",
     "An owner or a super admin.",
@@ -626,5 +631,10 @@ export const QY_SX: RefusalEntries = {
     "Clients and billing can't be switched off while contracts are active or invoices are unpaid.",
     "",
     "End the contracts, then collect or credit the invoices first.",
+  ],
+  MLSW2: [
+    "What is waiting in Clients and billing wasn't confirmed, or has changed.",
+    "Work, invoices or money there stays saved but isn't billed or chased while it is off.",
+    "Read the list again, then turn it off.",
   ],
 };

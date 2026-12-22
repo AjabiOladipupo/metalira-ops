@@ -653,6 +653,22 @@ describe("crew_today and crew_day_clients", () => {
     expect(today.crew.map((m) => m.worker_id).sort()).toEqual(a.crew.map((w) => w.id).sort());
     expect(today.crew.every((m) => m.shift?.client_name === "Coastline Logistics")).toBe(true);
     expect(JSON.stringify(data)).not.toContain(b.crew[0]!.id);
+    // Slice 12.0 review: with Clients and billing off the client isn't named, and the shift stays.
+    const setBilling = async (on: boolean) => {
+      await db.query("begin");
+      await db.query("set local session_replication_role = replica");
+      await db.query("update public.organisations set billing_enabled = $2 where id = $1", [
+        owner.orgId,
+        on,
+      ]);
+      await db.query("commit");
+    };
+    await setBilling(false);
+    const off = await a.supervisor.client.rpc("crew_today", { p_organisation_id: owner.orgId });
+    await setBilling(true);
+    expect(off.error).toBeNull();
+    expect((off.data as typeof today).my_shift).toMatchObject({ site_id: site, client_name: null });
+    expect(JSON.stringify(off.data)).not.toContain("Coastline Logistics");
     // No location and no pay in the answer.
     expect(JSON.stringify(data)).not.toMatch(
       /latitude|longitude|"lat"|"lng"|"centre"|kobo|bank|account/i,

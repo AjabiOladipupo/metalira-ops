@@ -8,6 +8,7 @@ import { AskLiraButton } from "@/components/lira/ask-lira-button";
 import { PageHeader } from "@/components/page-header";
 import { Status } from "@/components/status";
 import { billingOff, hasAnyPack } from "@/lib/access";
+import { STAGE_AMOUNT_KEPT } from "@/lib/modules";
 import { workerAvatarUri } from "@/lib/avatar";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { formatDate, lagosToday } from "@/lib/dates";
@@ -435,6 +436,7 @@ async function ProjectPage({
       organisationId={organisationId}
       project={project}
       billing={billing}
+      stageBilling={stageBilling}
       canRun={canRun}
       canSetWht={hasAnyPack(access, MILESTONE_WHT_SETTERS)}
       canReadCosts={canReadCosts}
@@ -474,6 +476,7 @@ const STAGE_BILLING_WORDS: Record<StageBillingState, string> = {
   billed: "Invoiced",
   returned: "Credited, back on Unbilled",
   stopped: "Credited, not billed again",
+  kept: STAGE_AMOUNT_KEPT,
 };
 
 /**
@@ -556,6 +559,7 @@ function SimpleStages({
                         </>
                       ) : null}
                       {approved && bills && !m ? " · Not billed" : null}
+                      {where === "kept" ? STAGE_AMOUNT_KEPT : null}
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center gap-3">
@@ -685,6 +689,7 @@ async function AdvancedPage({
   reviews,
   budget,
   people,
+  stageBilling,
 }: {
   header: React.ReactNode;
   costLine: React.ReactNode;
@@ -701,6 +706,7 @@ async function AdvancedPage({
   reviews: PhaseReviewOverview | null;
   budget: Awaited<ReturnType<typeof loadProjectBudget>>;
   people: Awaited<ReturnType<typeof loadProjectPeople>>;
+  stageBilling: Map<string, StageBillingState>;
 }) {
   const closed = project.status === "cancelled";
   const [
@@ -775,6 +781,7 @@ async function AdvancedPage({
           projectId={project.id}
           overview={reviews}
           billing={billing}
+          kept={new Set([...stageBilling].filter(([, s]) => s === "kept").map(([id]) => id))}
           canRun={canRun}
           canSetWht={canSetWht}
           closed={closed}

@@ -247,6 +247,12 @@ export function canSeeArea(who: Access, area: GateArea): boolean {
   return areas === null || areas.has(area);
 }
 
+/** Whether the member's own role shows `area`, whatever the company switched off (slice 12.0). */
+export function roleShowsArea(who: Access, area: AppArea): boolean {
+  const shown = who.company ? (who.roleAreas ?? null) : who.areas;
+  return shown === null || shown.has(area);
+}
+
 /** Whether the company has Clients and billing off (slice 12.0), by its own switch or a lock. */
 export function billingOff(who: Access): boolean {
   return who.company?.by.has("invoices") ?? false;
@@ -260,6 +266,20 @@ export function projectsOff(who: Access): boolean {
 /** The company's own switch behind an area: "Clients and billing" or "Projects". */
 export function sectionName(area: GateArea): "Clients and billing" | "Projects" {
   return area === "projects" ? "Projects" : "Clients and billing";
+}
+
+/** The parts switched off for the company, by its own switch or a lock, in the words of Settings. */
+export function companyOffParts(who: Access): string[] {
+  const names = new Set<string>();
+  const billing: readonly AppArea[] = ["clients", "unbilled", "invoices", "collections"];
+  for (const area of who.company?.by.keys() ?? []) {
+    if (billing.includes(area) || (area === "revenue" && billingOff(who))) {
+      names.add("Clients and billing");
+    } else {
+      names.add(AREA_LABELS[area]);
+    }
+  }
+  return [...names].sort((a, b) => a.localeCompare(b));
 }
 
 /** Whose switch hides `area` for the whole company, or null when it isn't the company's. */
