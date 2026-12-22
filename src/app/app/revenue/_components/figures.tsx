@@ -14,9 +14,12 @@ export function figureText(f: Figure): string {
   return f.kobo === null ? NOT_SHOWN : formatNaira(f.kobo);
 }
 
-/** The Actual or Estimate mark (labour not yet paid by a released run is an estimate). */
+/**
+ * The mark: Estimate while pay may still change (pay-state.ts), "Approved days only" for a reader
+ * who can't see waiting days, else Actual.
+ */
 export function markText(f: Figure): string {
-  return f.estimate ? "Estimate" : "Actual";
+  return f.estimate ? "Estimate" : f.approvedOnly ? "Approved days only" : "Actual";
 }
 
 /** A figure in a table cell, with its Actual or Estimate mark when `marked`. */

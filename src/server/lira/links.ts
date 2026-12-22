@@ -119,9 +119,9 @@ export const LIRA_LINKS: Record<string, LiraLink> = {
   "payments.short_explain": { href: "/app/collections", label: "Collections" },
   "work.unlogged": { href: "/app/unbilled", label: "Unbilled work" },
   // Slice 7.6: business analysis over 7.5's margins, and low stock.
-  "revenue.margins": { href: "/app/revenue", label: "Revenue" },
-  "revenue.trend": { href: "/app/revenue", label: "Revenue" },
-  "revenue.losers": { href: "/app/revenue", label: "Revenue" },
+  "revenue.margins": { href: "/app/revenue", label: "Money overview" },
+  "revenue.trend": { href: "/app/revenue", label: "Money overview" },
+  "revenue.losers": { href: "/app/revenue", label: "Money overview" },
   "stock.low": { href: "/app/stores", label: "Stores" },
   // Slice 8.6: Lira's project reads open Projects.
   "projects.status": { href: "/app/projects", label: "Projects" },

@@ -99,6 +99,13 @@ Review: security review of the diff done (counts under RLS, gates by the page ac
 - L4 Home doesn't crash if a read throws (see M1); the Payroll page's company read failing drops only the cycle text (the old behaviour).
 - L1 payroll runs waiting for approval may include a run the person can't approve (`private.payroll_run_touchers` bars adjustment authors and anomaly acknowledgers). There is no cheap exact RPC, so the row is worded "waiting for approval" without "your" (known limit).
 
+**Bell panel** (22 Dec 2026, branch `slice/bell-panel`, no migration; the owner reported "nothing happens when it clicks": the bell was only a link to `/app#today`, so on Home a tap changed nothing). This replaces default 6 above.
+- A tap on the bell opens a "Needs you today" panel over any `/app` page: the same rows as Home (number, title, sentence, the row's own link), each row one tap target that opens its screen and closes the panel. One pop-over at both widths: it fills a phone's width under the bar and is 26rem wide on a desktop (`src/components/shell/today-panel.tsx`, `src/components/ui/popover.tsx`).
+- States: checking, all clear, rows plus "Couldn't check ..." with Try again, nothing could be read with Try again. "All clear" shows only when every read worked.
+- On Home the panel shows the list Home read (Try again reads the page again, so the badge, the panel and the page agree). Elsewhere the list is read when the panel opens, from `GET /app/today` (`src/app/app/today/route.ts`): Home's own read (`src/server/home/list.ts`), as the signed-in person with the verified session under their own RLS, in the company's words, `no-store`. Pages still pay nothing until the tap (security review M2 stands), and the bell has no number off Home.
+- Focus moves into the panel and back to the bell; Escape, a tap outside and any page change close it; Space and Enter open it; `aria-expanded` says which. Without script, or in a new tab, it is still a link to `/app#today`.
+- How to check: with an invite waiting, tap the bell on Home and on People, at 390px and 1440px. Tests: `tests/unit/home/today-panel.test.tsx`, `tests/e2e/home-today.spec.ts`.
+
 #### 11.2 A shorter menu with plain names (R2, R7)
 - Aim: 5 to 8 top items per role. Proposed for an owner with everything on:
   Home, Rota and attendance (Roster, Live attendance, Timesheets as tabs), People (with Leave and My team as tabs), Pay staff, Clients and billing (Clients, Ready to bill, Invoices, Money in as tabs), Money overview (Revenue, Costs, Stores, Reports as tabs), Settings.
@@ -295,6 +302,8 @@ Security self-review (no independent reviewer was run here; the coordinator runs
 - Simple hides: Money overview (Revenue, Costs, Stores, Overhead), Unbilled work as its own item (it becomes the first tab of Invoices), and advanced settings (Rotation patterns, Overhead, Departments, Probation, Leavers, Certificates) under "More settings".
 - Hidden means hidden from the menu, Settings and Lira's offers; the data, rules and permissions are untouched, and a direct link still works for those allowed (owner decision below).
 - Migration: `organisations.app_mode`, `set_app_mode` (audited).
+
+> **Changed by slice 13.4 (owner, 21 Dec 2026: "Simple mode shows the short profit sum: yes").** Money overview (`/app/revenue` and its P&Ls) now shows in Simple, as one page with no tabs. Simple still leaves out Costs, Stores and Overhead, and Reports stays under Clients and billing. Where the text below says Money overview leaves the menu, read Costs and Stores.
 
 ##### What 11.8 built
 

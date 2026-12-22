@@ -132,6 +132,64 @@ Opens with one sum: billed, less wages, less other direct costs, less share of o
 tables under "Show full breakdown". Says "Estimate" when pay isn't released, and stops the sum where a role can't see further. **Simple mode
 shows the sum** (changes a Phase 11 choice). Costs and Stores put the daily form first and set-up in its own tab. **Reviews:** money.
 
+#### What 13.4 built
+
+Branch `slice/13-4-money-overview`. No migration, no new read, no change to who sees what: slice 7.5's `loadMargins` gives the figures and
+`src/lib/revenue/overview.ts` arranges them.
+
+- **The page** (`/app/revenue`, now titled "Money overview" like the menu): one sentence with the answer and the sites losing money by name;
+  filters month, site, client and group (by site, client or contract), with Previous, This and Next month; cards Left over, Billed, Wages and
+  Other costs; Left over by month (6 months) and by site; "Every site" as a table, a list on a phone; how each figure is counted. "Show full
+  breakdown" holds the four margin tiles and both 7.5 tables as they were (`?full=1` opens it). Every P&L link stays.
+- **The sum.** Left over is the true margin, Wages the loaded labour, Other costs the direct costs, materials and overhead share. Every
+  figure is a `marginRow` of the same parts, so cards, charts, table and breakdown agree to the kobo (checked on the October fixture).
+- **Filters only narrow.** The site and client ids must be ones the person can read; a site of another client is dropped. What a filter
+  leaves out because it has no site (or client) is said under the cards with its amounts and a link: "Not included, because it isn't tied to
+  a site: wages ₦180,000.37."
+- **Hidden parts.** A null part stops Wages, Left over, the trend's month and the row; the sentence says why. If only overheads are hidden the
+  sentence and card give the amount before overheads (7.5's contribution margin, already shown). For the operations manager 7.5's small-group
+  and `dominant` rules hold under every filter, because a filter adds up parts that already carry them (`tests/rls/margins.test.ts`, against
+  the database). Scales, the order of rows and the count of sites losing money use shown amounts only.
+- **When a month is final** (money review M1; `src/lib/revenue/pay-state.ts`). A month is an Estimate until it is over, no day in it is waiting
+  for approval, nobody's pay failed to price and some pay is recorded (when someone was there to pay). The sentence, the cards ("Wages so far",
+  "None yet"), the trend's ring, the table, the full breakdown and the P&L page say so, each figure from its own flag (M2). Waiting days are one
+  yes or no a month, read under the person's own row-level security, so on a 20th to 19th cycle a month whose run is released still says
+  Estimate while its last days wait.
+  **Limits:** Finance and roles hiding Timesheets can't read waiting days, so an ended month says "counting approved days only" for them and
+  their mark is "Approved days only", never Actual. The check is for the whole company, also under a filter (overheads are shared by everyone's
+  hours). A day nobody has opened a timesheet for yet isn't counted.
+  **Who counts** (re-check N1): only people employed in that month and paid through payroll here for at least one of its days. People "not paid
+  through payroll" (12.4) don't hold a month open, with no pay or with days that can't be priced; the note about pay that couldn't be
+  estimated still counts them. Limits: an operations manager can't read who is left out of payroll, so such a person still counts for them
+  when a month has no pay at all; a day of theirs still waiting for approval, or days settled outside after a return, keep the month an Estimate.
+  **Lira** (N2): its three revenue reads mark the same months "(estimate)" and give the page's reason in their notes.
+- **Shared parts** for 13.9 to 13.13: `src/components/dashboard/`, `src/lib/charts.ts`, `formatNairaShort`; docs/DESIGN_SYSTEM.md "Dashboards".
+- **Simple mode** shows Money overview as one page (docs/PHASE_11.md 11.8); Costs, Stores and Overhead stay out of its menu. The switch's hint,
+  help page, Lira's prompt line and link follow.
+- **Costs and Stores**: "Log a cost" and "Record a movement" come first; categories, stores and items are in a "Set up" tab, for those who may
+  change them.
+- **Clients and billing off** (12.0): `/app/revenue` stays refused as before; Costs and Stores work. Words (12.5) go through `say`.
+
+Claude defaults under the owner's delegation, 22 Dec 2026:
+1. The mock-up's "Compare with last month" is a line on the Billed card, not a switch; its place in the bar is the grouping.
+2. Cards show exact figures with kobo, not ₦10.1m, so the sum can be checked by eye. The sentence and charts use the short form.
+3. "Losing money" is judged on what is left over after overheads.
+4. "Not tied to a site" is a row and a bar of its own, never counted as a site losing money.
+5. At most 8 bars, always keeping the biggest losses.
+6. A red `loss` colour, from the mock-up, for a dashboard's losses only, always with "▼" and words.
+7. Two sites with the same name show their client's name after it.
+8. In Simple, Reports stays under Clients and billing.
+9. An undecided no-show counts as a day waiting, so its month stays an Estimate until someone decides it.
+10. An ended month with invoices or costs but no pay at all is an Estimate when someone was employed and paid here in it; else it is final.
+
+**Review fixes (money review, no High; M1, M2, L1 to L6, 22 Dec 2026):** L1 the notes also show on an empty page; L2 an amount under ₦1 is exact
+in the sentence; L3 shares say "under 1%", "over 99%" or "just over 100%"; L4 a role seeing part of the other costs is told that part when a
+filter leaves it out; L5 a line under the trend names the months that leave something out; L6 wages left out say "(estimate)".
+
+How to check on the preview: open Money overview (this month says Estimate; a past month with every day approved and paid doesn't) at 390px and 1440px, pick a site, then "Clear filters"; group by client; open "Show full
+breakdown". As an operations manager with a site of 2 people, its wages say "Not shown" with and without the filter. In Settings > Company
+choose Keep it simple: Money overview stays, Costs and Stores leave the menu. Open Costs and Stores: the form is first, "Set up" is a tab.
+
 ### 13.5 People (medium)
 
 One "Add or invite" menu for Onboard, Details and Invite, with a line under each. A site on the Add person form. "Not set: site, manager"

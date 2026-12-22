@@ -686,5 +686,81 @@
     "text": "I can't make that card: a cost is logged once it is spent, today or earlier, never ahead. Ask me again on the day, or log a planned cost on the Costs page."
    }
   ]
+ },
+ "revenue#14": {
+  "source": "seed",
+  "role": "owner",
+  "question": "What did we keep last month, by site?",
+  "toolResults": {
+   "revenue.margins": {
+    "month": "November 2026",
+    "by": "site",
+    "monthNotOver": false,
+    "total": {
+     "revenue": "₦7,700,000.00",
+     "labour": "₦5,950,000.00 (estimate)",
+     "directCosts": "₦750,000.00",
+     "materials": "₦320,000.00",
+     "overheadShare": "₦800,000.00 (estimate)",
+     "labourMargin": "₦1,750,000.00 (estimate)",
+     "contributionMargin": "₦680,000.00 (estimate)",
+     "trueMargin": "-₦120,000.00 (estimate)"
+    },
+    "rows": [
+     {
+      "name": "Tin Can Gate (Harbour Freight)",
+      "revenue": "₦4,500,000.00",
+      "labour": "₦3,200,000.00 (estimate)",
+      "directCosts": "₦300,000.00",
+      "materials": "₦50,000.00",
+      "overheadShare": "₦400,000.00 (estimate)",
+      "labourMargin": "₦1,300,000.00 (estimate)",
+      "contributionMargin": "₦950,000.00 (estimate)",
+      "trueMargin": "₦550,000.00 (estimate)"
+     },
+     {
+      "name": "Apapa Warehouse 1 (Greenfield Foods)",
+      "revenue": "₦2,000,000.00",
+      "labour": "₦1,400,000.00 (estimate)",
+      "directCosts": "₦450,000.00",
+      "materials": "₦250,000.00",
+      "overheadShare": "₦250,000.00 (estimate)",
+      "labourMargin": "₦600,000.00 (estimate)",
+      "contributionMargin": "-₦100,000.00 (estimate)",
+      "trueMargin": "-₦350,000.00 (estimate)"
+     },
+     {
+      "name": "Tin Can Yard (Harbour Freight)",
+      "revenue": "₦1,200,000.00",
+      "labour": "₦1,350,000.00 (estimate)",
+      "directCosts": "₦0.00",
+      "materials": "₦20,000.00",
+      "overheadShare": "₦150,000.00 (estimate)",
+      "labourMargin": "-₦150,000.00 (estimate)",
+      "contributionMargin": "-₦170,000.00 (estimate)",
+      "trueMargin": "-₦320,000.00 (estimate)"
+     }
+    ],
+    "more": 0,
+    "notes": [
+     "November 2026 is an estimate. Some days aren't approved yet."
+    ]
+   }
+  },
+  "steps": [
+   {
+    "toolCalls": [
+     {
+      "tool": "revenue.margins",
+      "input": {
+       "month": "2026-11"
+      }
+     }
+    ]
+   },
+   {
+    "text": "November 2026 isn't final: some days aren't approved yet, so wages can still grow. So far, true margin by site:\n\n- **Tin Can Gate (Harbour Freight)**: ₦550,000.00 (estimate).\n- **Apapa Warehouse 1 (Greenfield Foods)**: -₦350,000.00 (estimate).\n- **Tin Can Yard (Harbour Freight)**: -₦320,000.00 (estimate).\n\nAcross the company the true margin is **-₦120,000.00** (estimate) after the overhead share."
+   }
+  ]
  }
 }
