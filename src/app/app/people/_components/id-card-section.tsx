@@ -25,11 +25,10 @@ const day = (at: string) => formatDate(lagosToday(new Date(at)));
 function historyLine(card: CardHistoryRow): string {
   const { stop } = card;
   if (!stop) {
-    return card.works
-      ? "works"
-      : `ran to ${formatDate(card.validUntil)}`;
+    return card.works ? "works" : `ran to ${formatDate(card.validUntil)}`;
   }
-  const until = card.works && stop.keepUntil ? `, and works until ${formatDate(stop.keepUntil)}` : "";
+  const until =
+    card.works && stop.keepUntil ? `, and works until ${formatDate(stop.keepUntil)}` : "";
   return `${STOP_LABELS[stop.kind]} on ${day(stop.at)}${stop.reason ? ` (${stop.reason})` : ""}${until}`;
 }
 
@@ -53,14 +52,17 @@ export async function IdCardSection({
   if (!on && history.length === 0) return null;
   const person = people[0] ?? null;
   const current = history.find((c) => c.works && c.id === person?.cardId) ?? null;
+  const maker = hasAnyPack(access, ID_CARD_MAKERS);
   const [faces, links] = await Promise.all([
-    current ? loadCardFaces(supabase, organisationId, [current.id]) : [],
+    current
+      ? loadCardFaces(supabase, organisationId, [current.id], maker ? "with codes" : "no codes")
+      : [],
     person?.photoPath ? signPhotoLinks(supabase, [person.photoPath]) : new Map<string, string>(),
   ]);
   const face = faces[0]?.face ?? null;
   const url = person?.photoPath ? links.get(person.photoPath) : undefined;
   const photo = person?.photoId && url ? { id: person.photoId, url } : null;
-  const canMake = on && person !== null && hasAnyPack(access, ID_CARD_MAKERS);
+  const canMake = on && person !== null && maker;
   const soon = current !== null && current.validUntil <= addDays(today, 30);
   // Their own profile picture needs any reading; HR's own picture needs one after any removal.
   const noticeNeeded = person !== null && (!person.notice || (!photo && person.noticeAgain));
@@ -95,7 +97,9 @@ export async function IdCardSection({
       ) : null}
       {face && !face.code ? (
         <p className="m-0 text-sm">
-          This card still works, but its code can&apos;t be printed again. Replace it to print one.
+          {maker
+            ? "This card still works, but its code can't be printed again. Replace it to print one."
+            : "The code to scan is left out here. An owner, a super admin or HR sees it."}
         </p>
       ) : null}
       {current && person?.detailsChanged ? (
@@ -105,7 +109,9 @@ export async function IdCardSection({
         </p>
       ) : null}
       {current && person?.pictureChanged ? (
-        <p className="m-0 text-sm">Their profile picture changed since. The card keeps the old one.</p>
+        <p className="m-0 text-sm">
+          Their profile picture changed since. The card keeps the old one.
+        </p>
       ) : null}
 
       {canMake && person ? (
@@ -150,8 +156,13 @@ export async function IdCardSection({
           <MakeCardForm workerId={workerId} name={name} photo={photo} />
         )
       ) : null}
-      {current && hasAnyPack(access, ID_CARD_MAKERS) ? (
-        <StopCardForm key={current.id} cardId={current.id} name={name} />
+      {current && maker ? (
+        <StopCardForm
+          key={current.id}
+          cardId={current.id}
+          name={name}
+          older={history.some((c) => c.works && c.id !== current.id)}
+        />
       ) : null}
 
       {history.length > 0 ? (
@@ -159,7 +170,10 @@ export async function IdCardSection({
           <summary className="flex min-h-11 w-fit cursor-pointer items-center text-sm font-medium underline underline-offset-4">
             Card history ({history.length})
           </summary>
-          <ol className="m-0 flex list-none flex-col gap-2 p-0 pt-1 text-sm" data-testid="id-card-history">
+          <ol
+            className="m-0 flex list-none flex-col gap-2 p-0 pt-1 text-sm"
+            data-testid="id-card-history"
+          >
             {history.map((card) => (
               <li key={card.id}>
                 <span className="font-semibold">{cardOrdinal(card.number)} card</span>, issued{" "}

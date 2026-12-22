@@ -222,12 +222,14 @@ export interface PrintableCard {
 /**
  * The faces of these cards, in the order asked. `supabase` is the reader's own client: a card it
  * can't read is left out, so the ids may come from anywhere. The code's hash and the pictures are
- * then read by the server.
+ * then read by the server. `codes`: a working code is given only to the person themselves and to
+ * someone who may make cards; an admin sees the card without it (security review L3).
  */
 export async function loadCardFaces(
   supabase: Client,
   organisationId: string,
   cardIds: readonly string[],
+  codes: "with codes" | "no codes",
   company?: CardCompany,
 ): Promise<PrintableCard[]> {
   if (cardIds.length === 0) return [];
@@ -254,7 +256,7 @@ export async function loadCardFaces(
   const cards = new Map(
     await Promise.all(
       rows.data.map(async (card): Promise<[string, PrintableCard]> => {
-        const code = issuedCode(card);
+        const code = codes === "with codes" ? issuedCode(card) : null;
         return [
           card.id,
           {
@@ -392,7 +394,7 @@ export async function loadMyIdCard(
   if (!row) return null;
   const [cards, company] = await Promise.all([
     row.enabled && row.card_id && row.works
-      ? loadCardFaces(supabase, organisationId, [row.card_id])
+      ? loadCardFaces(supabase, organisationId, [row.card_id], "with codes")
       : [],
     supabase.from("organisations").select("timezone").eq("id", organisationId).maybeSingle(),
   ]);
@@ -442,7 +444,8 @@ export async function removeMyIdCardPicture(ctx: PhotoContext): Promise<void> {
  * - `new`: one HR just took, for the card only, checked and cleaned as profile pictures are;
  * - `same`: a copy of the one on the card being replaced, when HR took that one.
  */
-type CardPicture = { from: "profile"; photoId: string } | { from: "new"; file: Blob } | { from: "same" };
+type CardPicture =
+  { from: "profile"; photoId: string } | { from: "new"; file: Blob } | { from: "same" };
 
 interface NewCard {
   workerId: string;
@@ -561,7 +564,10 @@ const pictureFields = {
   confirmed: z.literal("on", { error: CONFIRM }),
 };
 
-function pictureOf(data: { photoId?: string | undefined; photo?: unknown }, same = false): CardPicture {
+function pictureOf(
+  data: { photoId?: string | undefined; photo?: unknown },
+  same = false,
+): CardPicture {
   if (data.photoId) return { from: "profile", photoId: data.photoId };
   if (data.photo instanceof Blob && data.photo.size > 0) return { from: "new", file: data.photo };
   if (same) return { from: "same" };
@@ -667,7 +673,10 @@ export const makeIdCardsSchema = z.object({
     .array(z.object({ workerId: z.uuid(), photoId: z.uuid() }))
     .min(1, "Tick the people whose pictures you have checked.")
     .max(CARDS_AT_ONCE, `Make up to ${CARDS_AT_ONCE} at a time.`)
-    .refine((rows) => new Set(rows.map((r) => r.workerId)).size === rows.length, "Tick each person once."),
+    .refine(
+      (rows) => new Set(rows.map((r) => r.workerId)).size === rows.length,
+      "Tick each person once.",
+    ),
 });
 
 export interface MadeCards {

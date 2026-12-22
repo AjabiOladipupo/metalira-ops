@@ -29,11 +29,11 @@ The same page lists who isn't ready and why. An owner, a super admin or HR makes
 
 Open the person's page, then **ID card**.
 
-- **Lost, or stop this card:** it stops at once.
+- **Lost, or stop this card:** it stops at once. An older card still in its 14 days stops too.
 - **Renew or replace:** makes a new one. Tick **Keep the old card working for 14 days** if you need time to hand it over.
 
-A card works for one year and stops when the person leaves. A new job title or name doesn't change a card: replace it.
+A card works for one year and stops after the person's last day. Blocking their sign-in doesn't stop it: stop the card too. A new job title or name doesn't change a card: replace it.
 
 ## What a scan shows
 
-The picture, name, job title, staff ID, your company and the card's last day. A card that doesn't work says only that it isn't valid.
+The picture, name, job title, staff ID, your company, its phone number and the card's last day. A card that doesn't work says only that it isn't valid.

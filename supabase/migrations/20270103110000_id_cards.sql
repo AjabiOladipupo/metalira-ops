@@ -18,9 +18,9 @@
 -- 5. private.id_card_works(): the one answer to "does this card work today", from today's
 --    records: the switch, Metalira support's hold, a closing company, the card's dates and
 --    events, and the person's last day. Used by the phone, the person page and the public check.
--- 6. private.id_card_check(): the public page's one read (server secret key only). It counts the
---    address's tries, answers nothing but "invalid" for every card that doesn't work, known or
---    not, and keeps no record of who scanned what.
+-- 6. private.id_card_check(): the public page's one read (server secret key only). It always
+--    answers a card that works; every other code gets "invalid", known or not, and 30 of those an
+--    hour from one address. It keeps no record of who scanned what.
 -- 7. Pictures: a copy in its own private bucket, written by the server only. The daily job
 --    deletes the copy of a stopped card, 30 days later for someone who left or an expired card.
 -- 8. The profile picture notice gains draft 0.2, which says an ID card uses a copy.
@@ -795,8 +795,13 @@ begin
     end if;
   elsif v_face is null then
     raise exception 'They have no profile picture yet.' using errcode = 'MLID4';
-  elsif v_face is distinct from p_photo_id then
-    raise exception 'Their picture changed after you looked at it. Look again.' using errcode = 'MLIDB';
+  else
+    -- Held to the end, so a picture taken down at the same moment stops this card too.
+    perform 1 from public.profile_photos p
+    where p.id = p_photo_id and p.id = v_face and p.status = 'current' for share;
+    if not found then
+      raise exception 'Their picture changed after you looked at it. Look again.' using errcode = 'MLIDB';
+    end if;
   end if;
   select (o.metadata ->> 'size')::bigint, o.metadata ->> 'mimetype' into v_size, v_type
   from storage.objects o where o.bucket_id = 'id-card-photos' and o.name = v_path;
@@ -845,7 +850,8 @@ begin
     and not exists (
       select 1 from public.id_card_events e
       where e.organisation_id = c.organisation_id and e.card_id = c.id and e.keep_until is null
-    );
+    )
+  on conflict (card_id) where keep_until is null do nothing;
   if v_current is not null then
     insert into public.id_card_events
       (organisation_id, card_id, worker_id, kind, keep_until, reason, actor_id)
@@ -891,11 +897,12 @@ begin
   from public.id_cards c
   where c.organisation_id = p_organisation_id and c.worker_id = v_card.worker_id
     and (c.id = v_card.id or p_kind = 'photo_removed'
-      or (p_kind = 'ended' and c.card_number < v_card.card_number))
+      or (p_kind in ('lost', 'ended') and c.card_number < v_card.card_number))
     and not exists (
       select 1 from public.id_card_events e
       where e.organisation_id = c.organisation_id and e.card_id = c.id and e.keep_until is null
-    );
+    )
+  on conflict (card_id) where keep_until is null do nothing;
 end;
 $$;
 
@@ -925,7 +932,8 @@ begin
     and not exists (
       select 1 from public.id_card_events e
       where e.organisation_id = c.organisation_id and e.card_id = c.id and e.keep_until is null
-    );
+    )
+  on conflict (card_id) where keep_until is null do nothing;
 end;
 $$;
 
@@ -946,7 +954,8 @@ begin
     and not exists (
       select 1 from public.id_card_events e
       where e.organisation_id = c.organisation_id and e.card_id = c.id and e.keep_until is null
-    );
+    )
+  on conflict (card_id) where keep_until is null do nothing;
   return null;
 end;
 $$;
@@ -956,7 +965,8 @@ create trigger workers_id_cards_left after update of status on public.workers
   execute function private.id_cards_when_left();
 
 -- A profile picture taken down, by the person or by the company, stops the cards made from that
--- person's pictures. A picture that is only changed doesn't.
+-- person's pictures. A picture that is only changed doesn't. Like leaving, it never waits for or
+-- fails on a stop written at the same moment: that card has stopped already.
 create function private.id_cards_when_photo_removed()
 returns trigger
 language plpgsql
@@ -979,7 +989,8 @@ begin
     and not exists (
       select 1 from public.id_card_events e
       where e.organisation_id = c.organisation_id and e.card_id = c.id and e.keep_until is null
-    );
+    )
+  on conflict (card_id) where keep_until is null do nothing;
   return null;
 end;
 $$;
@@ -1028,20 +1039,22 @@ as $$
   where me.worker_id is not null
 $$;
 
--- Tries at the public page, by a keyed hash of the address or by card. Kept one day.
+-- Codes tried at the public page that don't work, by a keyed hash of the address. Kept one day.
+-- A card that works is never written down.
 create table private.id_card_tries (
   id bigint generated always as identity primary key,
-  key text not null constraint id_card_tries_key check (key ~ '^(view|miss|card):[0-9a-f-]{32,64}$'),
+  key text not null constraint id_card_tries_key check (key ~ '^miss:[0-9a-f]{64}$'),
   at timestamptz not null default now()
 );
 create index id_card_tries_key_idx on private.id_card_tries (key, at);
 create index id_card_tries_at_idx on private.id_card_tries (at);
 revoke all on table private.id_card_tries from public, anon, authenticated, service_role;
 
--- The public page's one read (server secret key only). `state`: limited (300 views or 30 misses
--- an hour from one address, or 120 an hour of one card), invalid, or valid with what the card
--- shows. Invalid is the one answer for a code nobody has, and for a card that doesn't work for any
--- reason; nothing else is returned with it.
+-- The public page's one read (server secret key only). The card is looked up first, so one that
+-- works is always answered, whatever anyone else at that address did (security review M1, M2).
+-- `state`: valid with what the card shows; invalid, the one answer for a code nobody has and for
+-- a card that doesn't work for any reason; limited after 30 of those in an hour from one address.
+-- Nothing else is returned with the last two.
 create function private.id_card_check(p_code_hash bytea, p_address_key text)
 returns table (
   state text, organisation_name text, organisation_phone text, organisation_logo_path text,
@@ -1054,7 +1067,7 @@ set search_path = ''
 as $$
 declare
   v_card uuid;
-  v_since timestamptz := now() - interval '1 hour';
+  v_misses integer;
 begin
   if coalesce(auth.role(), '') <> 'service_role' or auth.uid() is not null then
     raise exception 'Only the server does this.' using errcode = '42501';
@@ -1062,49 +1075,37 @@ begin
   if p_address_key is null or p_address_key !~ '^[0-9a-f]{64}$' then
     raise exception 'Give the address key.' using errcode = '22023';
   end if;
-  perform pg_advisory_xact_lock(hashtextextended('id_card_tries:' || p_address_key, 0));
-  delete from private.id_card_tries t where t.at < now() - interval '1 day';
-  if (select count(*) from private.id_card_tries t
-      where t.key = 'view:' || p_address_key and t.at > v_since) >= 300
-    or (select count(*) from private.id_card_tries t
-      where t.key = 'miss:' || p_address_key and t.at > v_since) >= 30 then
-    return query select 'limited', null::text, null::text, null::text, null::text, null::text,
-      null::text, null::date, null::text, null::text;
-    return;
-  end if;
-  insert into private.id_card_tries (key) values ('view:' || p_address_key);
   select c.id into v_card from public.id_cards c where c.code_hash = p_code_hash;
-  if v_card is null or not coalesce(private.id_card_works(v_card), false) then
+  if v_card is not null and private.id_card_works(v_card) then
+    return query
+    select 'valid', coalesce(o.trading_name, o.name), o.phone, o.logo_path, c.full_name,
+      c.job_title, c.staff_id, c.valid_until, c.photo_path, o.timezone
+    from public.id_cards c join public.organisations o on o.id = c.organisation_id
+    where c.id = v_card;
+    return;
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('id_card_tries:' || p_address_key, 0));
+  select count(*) into v_misses from private.id_card_tries t
+  where t.key = 'miss:' || p_address_key and t.at > now() - interval '1 hour';
+  if v_misses < 30 then
     insert into private.id_card_tries (key) values ('miss:' || p_address_key);
-    return query select 'invalid', null::text, null::text, null::text, null::text, null::text,
-      null::text, null::date, null::text, null::text;
-    return;
   end if;
-  if (select count(*) from private.id_card_tries t
-      where t.key = 'card:' || v_card::text and t.at > v_since) >= 120 then
-    return query select 'limited', null::text, null::text, null::text, null::text, null::text,
-      null::text, null::date, null::text, null::text;
-    return;
-  end if;
-  insert into private.id_card_tries (key) values ('card:' || v_card::text);
-  return query
-  select 'valid', coalesce(o.trading_name, o.name), o.phone, o.logo_path, c.full_name, c.job_title,
-    c.staff_id, c.valid_until, c.photo_path, o.timezone
-  from public.id_cards c join public.organisations o on o.id = c.organisation_id
-  where c.id = v_card;
+  return query select case when v_misses < 30 then 'invalid' else 'limited' end, null::text,
+    null::text, null::text, null::text, null::text, null::text, null::date, null::text, null::text;
 end;
 $$;
 
 -- ---------------------------------------------------------------------------------------------
--- 7. The daily job (secret key): copies of pictures to delete
+-- 7. The daily job (secret key): copies of pictures to delete, and old tries
 -- ---------------------------------------------------------------------------------------------
 
 -- A stopped card's copy now; 30 days after someone left or a card ran out; and a copy whose card
--- was never made, after an hour. Only files that are still there.
+-- was never made, after an hour. Only files that are still there. It also forgets the public
+-- page's tries once they are a day old.
 create function private.id_card_files_to_delete(p_limit integer)
 returns table (photo_path text)
 language plpgsql
-stable
+volatile
 security definer
 set search_path = ''
 as $$
@@ -1112,6 +1113,7 @@ begin
   if coalesce(auth.role(), '') <> 'service_role' or auth.uid() is not null then
     raise exception 'Only the server does this.' using errcode = '42501';
   end if;
+  delete from private.id_card_tries t where t.at < now() - interval '1 day';
   return query
   select o.name from storage.objects o
   left join public.id_cards c on c.photo_path = o.name
@@ -1235,7 +1237,7 @@ $$;
 
 create function public.id_card_files_to_delete(p_limit integer default 500)
 returns table (photo_path text)
-language sql stable security invoker set search_path = '' as $$
+language sql volatile security invoker set search_path = '' as $$
   select * from private.id_card_files_to_delete(p_limit)
 $$;
 

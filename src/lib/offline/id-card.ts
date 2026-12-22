@@ -1,14 +1,15 @@
 import Dexie, { type EntityTable } from "dexie";
 
-import type { IdCardFace } from "@/lib/id-cards";
+import { checkedLately, type IdCardFace } from "@/lib/id-cards";
 
 import type { QueueOwner } from "./types";
 
 /**
  * The last ID card this phone showed, so it opens with no network (docs/ID_CARDS.md "The card on
  * the phone"). One database for each employee and company, as the punch queue has, so nobody sees
- * the last person's card on a shared phone; it goes at sign-out, when somebody else signs in, and
- * when the server says the card has stopped.
+ * the last person's card on a shared phone; it goes at sign-out, when somebody else signs in, when the
+ * app finds nobody signed in, and when the server says the card has stopped. It is shown for a day
+ * after the server last checked it.
  */
 
 const PREFIX = "metalira-id-card";
@@ -46,20 +47,24 @@ export async function saveIdCard(owner: QueueOwner, card: Omit<SavedIdCard, "id"
   await withDb(owner, (db) => db.cards.put({ id: "card", ...card }));
 }
 
-/** The saved card, unless its last day has passed. */
-export async function savedIdCard(owner: QueueOwner, today: string): Promise<SavedIdCard | null> {
+/** The saved card, while it was checked in the last day and its own last day hasn't passed. */
+export async function savedIdCard(
+  owner: QueueOwner,
+  today: string,
+  now = Date.now(),
+): Promise<SavedIdCard | null> {
   if (!(await Dexie.exists(nameOf(owner)))) return null;
   const card = await withDb(owner, (db) => db.cards.get("card"));
-  return card && card.validUntil >= today ? card : null;
+  return card && card.validUntil >= today && checkedLately(card.checkedAt, now) ? card : null;
 }
 
 export async function forgetIdCard(owner: QueueOwner): Promise<void> {
   await Dexie.delete(nameOf(owner));
 }
 
-/** Everyone's but this person's. */
-export async function forgetOtherIdCards(owner: QueueOwner): Promise<void> {
-  const keep = nameOf(owner);
+/** Everyone's but this person's; with nobody signed in, everyone's. */
+export async function forgetOtherIdCards(owner: QueueOwner | null): Promise<void> {
+  const keep = owner ? nameOf(owner) : null;
   for (const name of await Dexie.getDatabaseNames()) {
     if (name.startsWith(`${PREFIX}:`) && name !== keep) await Dexie.delete(name);
   }

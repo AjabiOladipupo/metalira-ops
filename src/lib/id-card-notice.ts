@@ -12,7 +12,7 @@ export const ID_CARD_NOTICE = {
   title: "Before you have an ID card",
   points: [
     "Your card shows your picture, name, job title, department, staff ID and company. It's so people you meet at work can check that you work here.",
-    "Anyone who scans the code on your card sees your picture, name, job title, staff ID, company and the date the card runs to. They don't need to sign in.",
+    "Anyone who scans the code on your card sees your picture, name, job title, staff ID and company, your company's phone number, and the date the card runs to. They don't need to sign in.",
     "The card never shows your phone number, home address, date of birth, NIN, bank details or where you are. Your company isn't told who scanned it.",
     "The card uses a copy of your profile picture. If you don't have one, HR can take a picture of you for the card only. It never becomes your profile picture, and it's never used to clock you in or to match faces.",
     "You can have the picture removed, in the app or by asking HR. The card then stops working. Changing your profile picture later doesn't change the card.",
