@@ -218,7 +218,8 @@ function EmployeeFields({ v, e, required }: { v: Values; e: Values; required: bo
           defaultChecked={v.selfieConsent === "true"}
         />
         <p className="m-0 text-xs text-fg-muted">
-          Tick each notice once you have read it. If you would rather not clock in with your phone, your supervisor clocks you in instead.
+          Tick each notice once you have read it. If you would rather not clock in with your phone,
+          your supervisor clocks you in instead.
         </p>
       </Section>
     </>
@@ -230,7 +231,7 @@ function errorsOf(state: OnboardingActionState) {
   return { v: failed?.values ?? {}, e: failed?.fieldErrors ?? {}, formError: failed?.formError };
 }
 
-/** A guard, cleaner or supervisor: everything on one form, no account. */
+/** Phone app staff or a crew supervisor: everything on one form, no account. */
 export function WorkerOnboardForm({ token }: { token: string }) {
   const [state, action] = useActionState(submitWorkerOnboardingAction, null);
   const { v, e, formError } = errorsOf(state);

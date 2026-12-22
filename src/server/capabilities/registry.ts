@@ -2092,8 +2092,8 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "many",
     action: at("identity/worker-invite-bulk-actions", "inviteBulkAction"),
     preview: previewInviteBulk,
-    // docs/LIRA.md stage 2 decision 18 (slice L2.6): Lira's card resends only, to the guards,
-    // cleaners and supervisors who haven't joined; cancelling stays on the screen.
+    // docs/LIRA.md stage 2 decision 18 (slice L2.6): Lira's card resends only, to the
+    // workers who haven't joined, managers excepted; cancelling stays on the screen.
     agent: true,
   },
   {
@@ -2336,15 +2336,16 @@ export const CAPABILITIES: readonly Capability[] = [
   // -------------------------------------------------------------------------
   {
     name: "onboarding.invite",
-    description: "Emails someone a link to fill in their own details, with one fixed role.",
+    description:
+      "Emails someone a link to fill in their own details, with one fixed role or typed job title.",
     kind: "write",
     audience: "manager",
     ...fromSpec(inviteOnboardingSpec),
     changes: "one",
     action: at("people/self-onboarding-actions", "inviteToOnboardAction"),
     preview: previewInviteOnboarding,
-    // docs/LIRA.md stage 2 decision 5 (slice L2.6): Guard, Cleaner and Supervisor only, checked by
-    // Lira's card when it is made and again at Confirm; manager invites stay with people.
+    // docs/LIRA.md stage 2 decision 5 (slice L2.6): phone app invites only (a job title or crew
+    // supervisor, slice 12.2), checked by Lira's card when it is made and again at Confirm; manager invites stay with people.
     agent: true,
   },
   {
