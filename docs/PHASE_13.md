@@ -245,6 +245,40 @@ made-up figures: `docs/design/dashboards/money-overview-desktop.png` and `money-
 13.4 keeps its approved sum: the four cards are that sum (billed, less wages, less other costs, is what is left over), and Simple mode shows it.
 Small groups: a department or site filter on pay must never let a role that sees only totals work out one person's pay (7.5's rule).
 
+#### What 13.10 built
+
+No migration, no new permission, no pay figure. `/app/timesheets` has the dashboard format on top of everything it had.
+- **Figures:** `src/lib/timesheets/dashboard.ts` works out present, late, missed and waiting for approval once, from the days the list shows
+  after every filter; the sentence, cards, charts and the "By site" table all read that one answer. The days come from
+  `timesheet_review_days`, so each reader counts exactly the people whose days they already see (a line manager only their own people,
+  and the page says so). The count of days waiting is the headline's own.
+- **Present** is a clock-in, a clock-out or hours set by a correction. **Late** days are among the days present. **Missed** is a shift with the
+  No-show flag, whatever was decided about it: a flag to check, never a decision. A night shift counts on the day it starts.
+- **Not missed:** a shift with no clock-in for someone on approved leave, on a public holiday, or who doesn't clock in that day (12.9). They are
+  counted apart under the cards, by reason. `src/server/workforce/attendance-reasons.ts` reads them under the reader's own access. What the
+  reader can't read, or a read that failed, is said in words; nothing is guessed.
+- **Filters:** Dates (Today, Yesterday, Last 7 days, and the pay periods), Site (where the day was worked, `at` in the address) and Department.
+  Every filter from before is under "More filters"; its site filter is still where people are mapped and says so. Old links work unchanged.
+- **Table:** "Every day" is the list with its bulk tools and the day's detail, unchanged; "By site" adds up to the cards.
+- **Not shown:** a role that shows Timesheets can read the people on them, so the filters work for it. If a person's record still can't be read and a filter needs it, the cards and charts say "Not shown", and
+  days that can't be checked are counted in a note.
+- **Every day is read:** one answer from the database stops at 1,000 rows, so a large company's list was cut short without a word. The period is
+  now read a week at a time.
+
+**Review fixes (security review of `e05f395`, 22 Dec 2026: no High; two Medium, two Low):** M1 approved leave is looked up for every day the
+refresh keeps (decided, disputed, reopened or corrected), not only decided and corrected ones; M2 approve, adjust, reopen and export work from the
+same whole list as the screen, and "Approve N clean" goes in requests of 500 and says how many went if one is refused; L1 when the figures are
+hidden the heading is "Timesheets" with no Approve button; L2 Lira's fill-and-approve card reads the whole range too.
+
+**Claude defaults under the owner's delegation, 22 Dec 2026:** (1) the figures are on Timesheets; Live attendance (today, refreshed every 30
+seconds) stays as it is, one tab away; (2) a shift that has started with nobody clocked in is missed as soon as the timesheet flags it; (3) missed stays
+missed after a decision, so rejecting a no-show doesn't improve the figure; (4) an ops manager can't read leave, so where a day was decided
+or corrected before the leave was approved the page says it may still count as missed; (5) "Missed by site" is the site chart, because it is what needs action, and
+every site's days, present and late are under "By site".
+
+**Known gap:** `private.timesheet_can_decide` runs twice for every day in `timesheet_review_days` and is most of the page's wait in a company
+with many people. Working it out once a person needs a migration.
+
 ## Order
 
 13.1 first, on top of 12.0. The rest after Phase 12 wave 1, because they change the same screens: 13.2, 13.3, 13.4, 13.5, 13.6, then 13.7

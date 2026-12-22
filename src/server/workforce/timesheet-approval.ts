@@ -6,6 +6,7 @@ import { z } from "zod";
 import { formatDate } from "@/lib/dates";
 import type { ManagerRole } from "@/lib/roles";
 import type { CleanRefusal } from "@/lib/timesheets/approval";
+import { CLEAN_BATCH_MAX } from "@/lib/timesheets/clean-chunks";
 import { correctionReasonOk, formatMinutes } from "@/lib/timesheets/minutes";
 import { MutationError, type MutationSpec } from "@/server/identity/mutate";
 import type { OwnContext } from "@/server/people/own-requests";
@@ -48,8 +49,8 @@ export const TIMESHEET_REOPENERS: readonly ManagerRole[] = [
   "ops_manager",
 ];
 
-/** At most this many days in one "Approve N clean". */
-export const CLEAN_BATCH_MAX = 500;
+/** At most this many days in one request of "Approve N clean". */
+export { CLEAN_BATCH_MAX };
 
 const reasonField = (required: boolean) => {
   const text = z
