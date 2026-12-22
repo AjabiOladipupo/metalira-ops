@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import { pageSay, titleInWords } from "@/server/identity/company-words";
 import Link from "next/link";
 
 import { EmptyState } from "@/components/empty-state";
@@ -30,9 +30,10 @@ import { CarriedPanel } from "./_components/carried-panel";
 import { CreateRunForm, OffCycleRunForm, type OffCycleWorkerOption } from "./_components/run-forms";
 import { PayrollApproverTaxNote, PayrollTeamNotice } from "./_components/team-notice";
 
-export const metadata: Metadata = { title: "Pay staff" };
+export const generateMetadata = titleInWords("Pay {staff}");
 
 async function PayrollRunsPage() {
+  const say = await pageSay();
   const ctx = await peoplePageContext();
   const [runs, company] = await Promise.all([
     listRuns(ctx.supabase, ctx.organisationId),
@@ -128,7 +129,7 @@ async function PayrollRunsPage() {
       <PageHeader
         back={{ href: "/app", label: "dashboard" }}
         eyebrow="Payroll"
-        title="Pay staff"
+        title={say("Pay {staff}")}
         description={`${runs.length} ${runs.length === 1 ? "run" : "runs"} · ${cycleText}One person prepares; a different person approves and releases.`}
         actions={
           runs.some((r) => r.status === "approved" || r.status === "released") ? (
@@ -168,8 +169,9 @@ async function PayrollRunsPage() {
           <summary className="cursor-pointer list-none type-h3 marker:hidden">
             New off-cycle run
             <span className="mt-1 block font-sans text-sm font-normal text-fg-muted">
-              A leaver&apos;s final pay, a worker the regular run missed, a correction or a one-off
-              payment. It has its own payslips and bank file, and a different person approves it.
+              {say(
+                "A leaver's final pay, {a worker} the regular run missed, a correction or a one-off payment. It has its own payslips and bank file, and a different person approves it.",
+              )}
             </span>
           </summary>
           <div className="mt-4">
@@ -226,7 +228,7 @@ async function PayrollRunsPage() {
                     Pay date
                   </th>
                   <th scope="col" className="px-4 py-2.5 text-right font-semibold">
-                    Workers
+                    {say("{Workers}")}
                   </th>
                   <th
                     scope="col"

@@ -1,3 +1,4 @@
+import { pageSay } from "@/server/identity/company-words";
 import Link from "next/link";
 
 import { EmptyState } from "@/components/empty-state";
@@ -31,7 +32,7 @@ function plural(n: number, one: string, many: string): string {
  * preview from src/lib/headcount.ts; nothing is stored. Rows change only while the contract is a
  * draft.
  */
-export function HeadcountTab({
+export async function HeadcountTab({
   contract,
   lines,
   today,
@@ -42,6 +43,7 @@ export function HeadcountTab({
   today: string;
   canEdit: boolean;
 }) {
+  const say = await pageSay();
   const base = `/app/clients/${contract.clientId}/contracts/${contract.id}`;
   const editable = canEdit && contract.status === "draft" && contract.sites.length > 0;
   const week = contractWeek(contract, lines, today);
@@ -58,7 +60,9 @@ export function HeadcountTab({
         ? "No headcount yet. Add a site to the contract first, then the posts at it."
         : headcountRequired(contract.type)
           ? "No headcount yet. Add each post the client wants staffed, with its days, hours and people."
-          : "No headcount yet. It's optional on this contract: add posts if you staff it on a plan.";
+          : say(
+              "No headcount yet. It's optional on this contract: add posts if you {staff} it on a plan.",
+            );
     return (
       <EmptyState
         message={message}

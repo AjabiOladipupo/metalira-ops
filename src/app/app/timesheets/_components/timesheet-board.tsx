@@ -1,5 +1,7 @@
 "use client";
 
+import type { Say } from "@/lib/words";
+import { useSay } from "@/components/words";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useActionState, useMemo, useRef, useState, useTransition } from "react";
@@ -71,11 +73,11 @@ const STATUS_TONE: Record<ReviewDay["status"], StatusTone> = {
   rejected: "pending",
 };
 
-function where(day: ReviewDay, billing: boolean): string {
-  if (!day.hasShift) return `${day.siteName ?? "No site"} · no shift`;
+function where(day: ReviewDay, billing: boolean, say: Say): string {
+  if (!day.hasShift) return `${day.siteName ?? say("No {site}")} · no shift`;
   // Slice HO.2: an office shift is paid like any shift and never billed.
   if (day.office) {
-    return [day.siteName, day.postName, billing ? "Office · not billed" : null]
+    return [day.siteName, day.postName, billing ? say("{Office} · not billed") : null]
       .filter(Boolean)
       .join(" · ");
   }
@@ -98,10 +100,10 @@ function reviewPunch(p: ReviewPunch | null) {
 }
 
 /** The sentence under the flag in the detail panel. */
-function why(day: ReviewDay): string {
+function why(day: ReviewDay, say: Say): string {
   const parts: string[] = [];
   if (day.status === "disputed" && day.lastDecisionReason) {
-    parts.push(`The worker says: "${day.lastDecisionReason}".`);
+    parts.push(say`The {worker} says: "${day.lastDecisionReason}".`);
   }
   if (day.exceptions.includes("late_punch_after_decision")) {
     parts.push("A punch arrived after this day was decided. Reopen it to count the punch.");
@@ -161,6 +163,7 @@ export function TimesheetBoard({
   filterQuery?: string;
   filtersForm?: React.ReactNode;
 }) {
+  const say = useSay();
   const router = useRouter();
   const zone = review.timeZone;
   const days = review.days;
@@ -328,7 +331,7 @@ export function TimesheetBoard({
                         <span className="flex min-w-0 flex-1 flex-col gap-1">
                           <span className="truncate font-semibold">{day.workerName}</span>
                           <span className="text-[13px] break-words text-fg-muted">
-                            {where(day, billing)} · {formatShortDay(day.workDate)}
+                            {where(day, billing, say)} · {formatShortDay(day.workDate)}
                           </span>
                           {day.needsReview ? (
                             <span className="text-[13px] font-medium" data-testid="review-why">
@@ -403,6 +406,7 @@ function Detail({
   canSeeSelfie: boolean;
   billing: boolean;
 }) {
+  const say = useSay();
   const [panel, setPanel] = useState<Panel>("none");
   const [approveState, approve] = useActionState<CompanyFormState, FormData>(
     approveTimesheetLineAction,
@@ -425,12 +429,12 @@ function Detail({
         </span>
         <h2 className="m-0 type-h2 break-words">{day.workerName}</h2>
         <span className="text-sm break-words text-fg-muted">
-          {where(day, billing)} · {formatShortDay(day.workDate)} · {shift}
+          {where(day, billing, say)} · {formatShortDay(day.workDate)} · {shift}
         </span>
       </div>
       <p className="m-0 text-[15px]" data-testid="detail-why">
         {flag ? <b>{flag}. </b> : null}
-        {why(day)}
+        {why(day, say)}
       </p>
       <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
         <dt className="text-fg-muted">Worked</dt>
@@ -526,7 +530,7 @@ function Detail({
               lineId={day.id}
               label="Why is this day rejected?"
               submit="Reject day"
-              note="The worker is told by inbox and email."
+              note={say("The {worker} is told by inbox and email.")}
             />
           ) : null}
           <p className="m-0 text-[13px] text-fg-muted">

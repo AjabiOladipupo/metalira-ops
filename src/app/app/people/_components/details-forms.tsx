@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/components/words";
 import { useActionState, useState, useTransition } from "react";
 import { useFormStatus } from "react-dom";
 
@@ -240,6 +241,7 @@ function BankCheck({
   reason: string;
   setReason: (value: string) => void;
 }) {
+  const say = useSay();
   const [view, setView] = useState<BankLookupView | null>(null);
   const [pending, startTransition] = useTransition();
   const done = view?.ok ? view : null;
@@ -289,7 +291,8 @@ function BankCheck({
           </div>
           <p className="m-0 text-[15px] font-semibold break-words">{done.accountName}</p>
           <p className="m-0 text-sm break-words text-fg-muted">
-            Employee: {workerName}
+            {say("{Employee}: ")}
+            {workerName}
             {typedName ? `. They typed ${typedName}.` : ""}
           </p>
           <NameCheckStatus status={done.result} />

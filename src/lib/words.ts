@@ -77,6 +77,7 @@ export const FORMS: Readonly<
   offices: { kind: "own", form: "many" },
   branch: { kind: "own", form: "one" },
   branches: { kind: "own", form: "many" },
+  "branch office": { kind: "own", form: "one" },
   site: { kind: "site", form: "one" },
   sites: { kind: "site", form: "many" },
   worker: { kind: "people", form: "one" },

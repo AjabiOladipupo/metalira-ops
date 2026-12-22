@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/components/words";
 import { useActionState, useState, useSyncExternalStore } from "react";
 import { useFormStatus } from "react-dom";
 
@@ -123,6 +124,7 @@ function WhoFields({
   errors: Partial<Record<string, string>>;
   canInviteManagers: boolean;
 }) {
+  const say = useSay();
   const [app, setApp] = useState(canInviteManagers ? (values.app ?? "") : "phone");
   const [kind, setKind] = useState(values.role === "supervisor" ? "supervisor" : "staff");
   const [managerRole, setManagerRole] = useState<string>(
@@ -228,7 +230,9 @@ function WhoFields({
               defaultChecked={values.onPayroll === "true"}
               className="mt-0.5 size-4"
             />
-            <span>Also paid through payroll (they can add employee details too)</span>
+            <span>
+              {say("Also paid through payroll (they can add {employee|adj} details too)")}
+            </span>
           </label>
         </>
       ) : null}

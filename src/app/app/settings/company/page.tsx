@@ -1,3 +1,4 @@
+import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -74,6 +75,7 @@ function lagosMonthStart(): string {
 
 /** The setup wizard's forms on one page, each saved on its own. Owner and admin only. */
 async function CompanySettings() {
+  const say = await pageSay();
   const [company, logoUrl, session] = await Promise.all([
     getActiveCompany(),
     getActiveCompanyLogoUrl(),
@@ -120,7 +122,9 @@ async function CompanySettings() {
           </span>
         </div>
         <p className="m-0 max-w-md text-sm text-fg-muted">
-          Workers type this with their staff ID and PIN to sign in on their phone. It never changes.
+          {say(
+            "{Workers} type this with their staff ID and PIN to sign in on their phone. It never changes.",
+          )}
         </p>
       </div>
 
@@ -153,8 +157,10 @@ async function CompanySettings() {
         title="Head office"
         description={
           company.sections.billing
-            ? "Where staff who don't work at a client's site are mapped: HR, finance, operations and admin. They clock in here, and their pay is overhead, never a client's labour cost."
-            : "Your head office and branches: where your staff work and clock in."
+            ? say(
+                "Where {staff} who don't work at a client's site are mapped: HR, finance, operations and admin. They clock in here, and their pay is overhead, never a client's labour cost.",
+              )
+            : say("Your head office and {branches}: where your {staff} work and clock in.")
         }
       >
         <OfficesCard offices={offices} mapped={mapped} canEdit={ctx.canEdit} />

@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/components/words";
 import { useState } from "react";
 
 import { Field, SelectField } from "@/components/form";
@@ -87,6 +88,7 @@ function computed(type: FinalPayItemType, days: string, p: FinalPayPrefill | nul
 // form after its action to the inputs' default attributes, and a controlled select has none, so
 // it would fall back to its first option and the confirm press would send a different worker.
 function Fields({ state, workers }: { state: RunFormState; workers: FinalPayWorker[] }) {
+  const say = useSay();
   const errors = state && !state.ok ? state.fieldErrors : undefined;
   const [workerId, setWorkerId] = useState(
     valueOf(state, "workerId", workers.length === 1 ? (workers[0]?.id ?? "") : ""),
@@ -147,10 +149,10 @@ function Fields({ state, workers }: { state: RunFormState; workers: FinalPayWork
       ) : null}
       <div className={GRID}>
         <SelectField
-          label="Worker"
+          label={say("{Worker}")}
           name="workerId"
           required
-          placeholder="Choose a worker"
+          placeholder={say("Choose {a worker}")}
           defaultValue={workerId}
           onChange={(e) => {
             const id = e.target.value;
@@ -202,7 +204,7 @@ function Fields({ state, workers }: { state: RunFormState; workers: FinalPayWork
               type === "leave_in_lieu"
                 ? prefill
                   ? `Pre-filled: ${leavePrefillText(prefill.leave)}`
-                  : "Choose the worker first."
+                  : say("Choose the {worker} first.")
                 : "Working days: 1 week is 5, 1 month is 20."
             }
             error={errors?.days}
@@ -247,7 +249,7 @@ function Fields({ state, workers }: { state: RunFormState; workers: FinalPayWork
             onChange={(e) => setSettlement(e.target.checked)}
             className="size-4 accent-foreground"
           />
-          Part of a redundancy or loss-of-office settlement (shares the exemption)
+          {say("Part of a redundancy or loss-of-{office} settlement (shares the exemption)")}
         </label>
       ) : null}
       {needsChange ? (
@@ -270,7 +272,7 @@ function Fields({ state, workers }: { state: RunFormState; workers: FinalPayWork
           maxLength={500}
           placeholder="Notice extended by agreement after the first final pay"
           defaultValue={valueOf(state, "furtherReason")}
-          hint={`This worker already has ${rule.label.toLowerCase()} on another final-pay run. Add it again only if it isn't the same item.`}
+          hint={say`This {worker} already has ${rule.label.toLowerCase()} on another final-pay run. Add it again only if it isn't the same item.`}
           error={errors?.furtherReason}
         />
       ) : null}

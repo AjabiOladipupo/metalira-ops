@@ -1,3 +1,4 @@
+import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -73,6 +74,7 @@ function PatternCard({ pattern, canEdit }: { pattern: RotationPattern; canEdit: 
  * people to it from a date. The default is 5 on, 2 off (owner decision 13, 3 Dec 2026).
  */
 async function RotationPatterns() {
+  const say = await pageSay();
   const ctx = await peoplePageContext();
   const patterns = await loadRotationPatterns(ctx.supabase, ctx.organisationId, ctx.today);
   const canEdit = hasAnyPack(ctx.access, ROTATION_WRITERS);
@@ -87,13 +89,12 @@ async function RotationPatterns() {
         back={{ href: "/app/settings", label: "Settings" }}
         eyebrow="Settings"
         title="Rotation patterns"
-        description={`${open.length} ${open.length === 1 ? "pattern" : "patterns"} · set one on a worker's page, then apply it on Roster > Rotations.`}
+        description={say`${open.length} ${open.length === 1 ? "pattern" : "patterns"} · set one on {a worker}'s page, then apply it on Roster > Rotations.`}
       />
       <p className="m-0 max-w-prose text-sm text-fg-muted">
-        Monthly pay covers worked days, approved off days and approved leave. A rotation day not
-        worked and not approved is deducted at monthly gross × days ÷ rostered working days in the
-        cycle, shown in the run before it is submitted. Owner&apos;s rule; confirm with an adviser.
-        Offices keep their usual days.
+        {say(
+          "Monthly pay covers worked days, approved off days and approved leave. A rotation day not worked and not approved is deducted at monthly gross × days ÷ rostered working days in the cycle, shown in the run before it is submitted. Owner's rule; confirm with an adviser. {Offices} keep their usual days.",
+        )}
       </p>
       {open.length === 0 ? (
         <EmptyState

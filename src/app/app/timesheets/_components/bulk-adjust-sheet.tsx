@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/components/words";
 import { useState, useTransition } from "react";
 
 import { ItemList, type BulkItem } from "@/components/bulk-preview-sheet";
@@ -123,6 +124,7 @@ export function BulkAdjustSheet({
   ids: readonly string[];
   onDone: (message: string) => void;
 }) {
+  const say = useSay();
   const [open, setOpen] = useState(false);
   const [values, setValues] = useState<Values>(START);
   const [current, setCurrent] = useState<Plan | null>(null);
@@ -326,7 +328,7 @@ export function BulkAdjustSheet({
             </label>
 
             <p className="m-0 text-[13px] text-fg-muted">
-              Each worker is told their hours were corrected, by inbox and email.
+              {say("Each {worker} is told their hours were corrected, by inbox and email.")}
             </p>
 
             <FormAlert message={error ?? undefined} />

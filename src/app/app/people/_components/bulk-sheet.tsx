@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/components/words";
 import {
   Sheet,
   SheetContent,
@@ -16,12 +17,13 @@ export type SelectionInput =
   { kind: "ids"; ids: string[] } | { kind: "filters"; filters: Record<string, string> };
 
 export function Problems({ problems }: { problems: readonly BulkProblem[] }) {
+  const say = useSay();
   if (problems.length === 0) return null;
   return (
     <ul aria-label="People who can't be changed" className="m-0 flex list-none flex-col gap-1 p-0">
       {problems.map((p) => (
         <li key={p.workerId} className="text-sm">
-          <span className="font-semibold">{p.name ?? "Unknown employee"}</span>
+          <span className="font-semibold">{p.name ?? say("Unknown {employee}")}</span>
           {p.staffId ? <span className="text-fg-muted"> · {p.staffId}</span> : null}
           <span>: {p.reason}</span>
         </li>

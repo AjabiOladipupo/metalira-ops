@@ -1,3 +1,5 @@
+import type { Say } from "@/lib/words";
+import { pageSay } from "@/server/identity/company-words";
 import Link from "next/link";
 
 import { DataTable, type Column } from "@/components/data-table";
@@ -43,16 +45,16 @@ export function matchesQuery(m: TeamMember, query: string): boolean {
 /** A reportee as the list shows them: with their department's path, as the filters read it. */
 type TeamRow = TeamMember & Pick<ScopedPerson, "departmentPath">;
 
-const COLUMNS: Column<TeamRow>[] = [
+const columns = (say: Say): Column<TeamRow>[] => [
   {
     key: "select",
-    header: <SelectAllCheckbox label="Select all employees on this page" />,
+    header: <SelectAllCheckbox label={say("Select all {employees} on this page")} />,
     className: "w-12 pr-0",
     cell: (m) => <RowCheckbox rowId={m.id} label={`Select ${fullName(m)}`} />,
   },
   {
     key: "employee",
-    header: "Employee",
+    header: say("{Employee}"),
     cell: (m) => (
       <Link
         href={`/app/people/${m.id}`}
@@ -77,7 +79,7 @@ const COLUMNS: Column<TeamRow>[] = [
   },
   {
     key: "site",
-    header: "Site",
+    header: say("{Site}"),
     cell: (m) => (m.siteNames.length ? m.siteNames.join(", ") : <NotSet />),
   },
   {
@@ -108,7 +110,7 @@ const COLUMNS: Column<TeamRow>[] = [
  * change nothing here, and every write action still refuses them. The filters (slice U.1) work
  * on those reportees only, and the only bulk action is Export, of their reportees.
  */
-export function TeamPeopleList({
+export async function TeamPeopleList({
   members,
   people,
   options,
@@ -124,6 +126,7 @@ export function TeamPeopleList({
   requestedPage: number;
   today: string;
 }) {
+  const say = await pageSay();
   const back = { href: "/app", label: "dashboard" };
   if (members.length === 0) {
     return (
@@ -162,9 +165,11 @@ export function TeamPeopleList({
         back={back}
         eyebrow="Your team"
         title={`${plural(members.length, "person reports", "people report")} to you · ${active.toLocaleString("en-NG")} active`}
-        description="Only the people who report to you are listed. Open someone to see their sites or unlock their phone sign-in."
+        description={say(
+          "Only the people who report to you are listed. Open someone to see their {sites} or unlock their phone sign-in.",
+        )}
       />
-      <section aria-label="Employees" className="flex min-w-0 flex-col gap-3">
+      <section aria-label={say("{Employees}")} className="flex min-w-0 flex-col gap-3">
         <PeopleSearch query={filters.q} keep={Object.fromEntries(peopleFilterParams(filters))} />
         <PeopleFiltersForm filters={filters} options={options} departments={departments} />
         <p role="status" className="m-0 text-sm text-fg-muted empty:sr-only">
@@ -184,19 +189,20 @@ export function TeamPeopleList({
             today={today}
           />
           <DataTable
-            caption="Employees"
-            columns={COLUMNS}
+            caption={say("{Employees}")}
+            columns={columns(say)}
             rows={pageRows}
             getRowId={(m) => m.id}
             empty={
               <p className="m-0 px-4 py-8 text-center text-sm text-fg-muted">
-                No employees match. <Link href="/app/people">Show everyone</Link>
+                {say("No {employees} match. ")}
+                <Link href="/app/people">Show everyone</Link>
               </p>
             }
           />
         </RowSelection>
         {rows.length > 0 ? (
-          <Pagination label="Employee pages" pages={pages} hrefFor={hrefFor} />
+          <Pagination label={say("{Employee|adj} pages")} pages={pages} hrefFor={hrefFor} />
         ) : null}
       </section>
     </>

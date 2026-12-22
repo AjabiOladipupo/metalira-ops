@@ -1,3 +1,5 @@
+import type { Say } from "@/lib/words";
+import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
@@ -75,12 +77,12 @@ function MappingStatus({ row }: { row: PeopleRow }) {
 }
 
 /** The row-select column (slice U.1): the header box ticks the page, each row has its own. */
-const SELECT_COLUMN: Column<PeopleRow> = {
+const selectColumn = (say: Say): Column<PeopleRow> => ({
   key: "select",
-  header: <SelectAllCheckbox label="Select all employees on this page" />,
+  header: <SelectAllCheckbox label={say("Select all {employees} on this page")} />,
   className: "w-12 pr-0",
   cell: (row) => <RowCheckbox rowId={row.id} label={`Select ${row.name}`} />,
-};
+});
 
 /**
  * The table columns. For people who can change mappings, the status opens the mapping panel for
@@ -89,12 +91,13 @@ const SELECT_COLUMN: Column<PeopleRow> = {
 function columns(
   mapHref: ((row: PeopleRow) => string) | null,
   showProjects: boolean,
+  say: Say,
 ): Column<PeopleRow>[] {
   return [
-    SELECT_COLUMN,
+    selectColumn(say),
     {
       key: "employee",
-      header: "Employee",
+      header: say("{Employee}"),
       cell: (row) => (
         <Link
           href={`/app/people/${row.id}`}
@@ -119,7 +122,7 @@ function columns(
     },
     {
       key: "site",
-      header: "Site",
+      header: say("{Site}"),
       cell: (row) => (row.siteNames.length ? row.siteNames.join(", ") : <NotSet />),
     },
     { key: "manager", header: "Line manager", cell: (row) => row.lineManagerName ?? <NotSet /> },
@@ -205,6 +208,7 @@ async function PeopleList({
 }: {
   searchParams: PageProps<"/app/people">["searchParams"];
 }) {
+  const say = await pageSay();
   const params = await searchParams;
   const filters = parsePeopleFilters(params);
   const mapId = firstParam(params.map).slice(0, 64);
@@ -276,8 +280,10 @@ async function PeopleList({
     const askLira =
       ctx.canEdit && !ctx.canEditPay && (await liraReadyForPage()) ? (
         <AskLiraButton
-          label="Ask Lira to add an employee"
-          question="Help me add an employee: tell me which details you need, then add them."
+          label={say("Ask Lira to add {an employee}")}
+          question={say(
+            "Help me add {an employee}: tell me which details you need, then add them.",
+          )}
         />
       ) : undefined;
     return (
@@ -294,7 +300,7 @@ async function PeopleList({
           action={
             ctx.canEdit ? (
               <Button asChild className="h-11 rounded-lg px-5">
-                <Link href="/app/people/new">Add an employee</Link>
+                <Link href="/app/people/new">{say("Add {an employee}")}</Link>
               </Button>
             ) : undefined
           }
@@ -353,7 +359,7 @@ async function PeopleList({
         back={DASHBOARD}
         eyebrow="People and mapping"
         title={`${plural(directory.activeCount, "employee", "employees")} · ${unmapped}`}
-        description={`Every employee needs a department, a line manager and a site. Line managers approve their reportees' leave and timesheets${showProjects ? "; projects decide whose hours count toward which client" : ""}.`}
+        description={say`Every {employee} needs a department, a line manager and {a site}. Line managers approve their reportees' leave and timesheets${showProjects ? "; projects decide whose hours count toward which client" : ""}.`}
         actions={actions}
       />
 
@@ -367,7 +373,7 @@ async function PeopleList({
 
       <div className="flex min-w-0 flex-col gap-5 lg:flex-row lg:flex-wrap lg:items-start">
         <section
-          aria-label="Employees"
+          aria-label={say("{Employees}")}
           className="flex min-w-0 flex-col gap-3 lg:flex-[999_1_560px]"
         >
           <PeopleSearch query={filters.q} keep={keptParams(filters, sizeInLinks)} />
@@ -401,21 +407,22 @@ async function PeopleList({
               today={ctx.today}
             />
             <DataTable
-              caption="Employees"
-              columns={columns(mapHref, showProjects)}
+              caption={say("{Employees}")}
+              columns={columns(mapHref, showProjects, say)}
               rows={pageRows}
               getRowId={(row) => row.id}
               selectedIds={picked ? [picked.id] : []}
               empty={
                 <p className="m-0 px-4 py-8 text-center text-sm text-fg-muted">
-                  No employees match. <Link href="/app/people">Show everyone</Link>
+                  {say("No {employees} match. ")}
+                  <Link href="/app/people">Show everyone</Link>
                 </p>
               }
             />
           </RowSelection>
           {directory.rows.length > 0 ? (
             <Pagination
-              label="Employee pages"
+              label={say("{Employee|adj} pages")}
               pages={pages}
               hrefFor={(page) => peopleHref({ ...here, page })}
               sizePicker={

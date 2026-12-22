@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Metadata } from "next";
 import { cache } from "react";
 
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -69,4 +70,12 @@ export async function pageSay(): Promise<Say> {
 export async function workerPageWords(): Promise<CompanyWords> {
   const lookup = await lookupWorkerPageSession();
   return lookup.type === "worker" ? companyWords(lookup.session.organisationId) : DEFAULT_WORDS;
+}
+
+/**
+ * A manager page's browser title in the company's words, for `export const generateMetadata`:
+ * `titleInWords("Add {employee}")`. For pages whose content already waits for the session.
+ */
+export function titleInWords(title: string): () => Promise<Metadata> {
+  return async () => ({ title: (await pageSay())(title) });
 }

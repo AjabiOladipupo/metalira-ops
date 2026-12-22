@@ -1,5 +1,7 @@
 "use client";
 
+import type { Say } from "@/lib/words";
+import { useSay } from "@/components/words";
 import { useState, useTransition } from "react";
 
 import { ItemList, type BulkItem } from "@/components/bulk-preview-sheet";
@@ -43,12 +45,12 @@ function hours(worked: number, ot: number): string {
     : formatMinutes(worked);
 }
 
-function plan(value: BulkReopenResult): Plan {
+function plan(value: BulkReopenResult, say: Say): Plan {
   return {
     passing: value.done.map((d) => ({
       id: d.lineId,
       title: d.workerName ?? "Unnamed",
-      detail: `${formatShortDay(d.workDate)} · ${d.siteName ?? "No site"} · ${d.was === "rejected" ? "rejected" : `${hours(d.before.workedMinutes, d.before.otMinutes)} approved`}${d.workUnit ? " · Work Unit cancelled" : ""}`,
+      detail: `${formatShortDay(d.workDate)} · ${d.siteName ?? say("No {site}")} · ${d.was === "rejected" ? "rejected" : `${hours(d.before.workedMinutes, d.before.otMinutes)} approved`}${d.workUnit ? " · Work Unit cancelled" : ""}`,
     })),
     skipped: value.skipped.map((s) => ({
       id: s.lineId,
@@ -111,6 +113,7 @@ export function BulkReopenSheet({
   ids: readonly string[];
   onDone: (message: string) => void;
 }) {
+  const say = useSay();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [current, setCurrent] = useState<Plan | null>(null);
@@ -131,7 +134,7 @@ export function BulkReopenSheet({
         setReasonError(result.fieldErrors?.reason);
         return;
       }
-      setCurrent(plan(result.value));
+      setCurrent(plan(result.value, say));
     });
 
   const close = () => {
@@ -208,8 +211,8 @@ export function BulkReopenSheet({
                     >
                       {decidedText(current.digest)}
                     </p>
-                    <Counts label="By worker" rows={current.digest.byWorker} />
-                    <Counts label="By site" rows={current.digest.bySite} />
+                    <Counts label={say("By {worker}")} rows={current.digest.byWorker} />
+                    <Counts label={say("By {site}")} rows={current.digest.bySite} />
                     <p className="m-0 text-sm min-[420px]:col-span-2">
                       {current.digest.workUnits > 0
                         ? `${daysText(current.digest.workUnits)} with a Work Unit: each is cancelled; approving again makes a new one.`
@@ -264,7 +267,7 @@ export function BulkReopenSheet({
                         setError(result.message);
                         if (result.changed) {
                           const again = await previewBulkReopenTimesheetAction(input());
-                          setCurrent(again.ok ? plan(again.value) : null);
+                          setCurrent(again.ok ? plan(again.value, say) : null);
                           if (!again.ok) setError(again.message);
                         }
                         return;

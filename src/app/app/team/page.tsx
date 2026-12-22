@@ -1,3 +1,5 @@
+import type { Say } from "@/lib/words";
+import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -65,7 +67,7 @@ function TabLink({ tab, current, label }: { tab: Tab; current: Tab; label: strin
 }
 
 /** "1 on site · 2 late · 3 timesheet days to decide", numbers first; the quiet case says so. */
-function summaryLine(summary: MyTeamSummary): string {
+function summaryLine(summary: MyTeamSummary, say: Say): string {
   const parts: string[] = [];
   if (summary.onSite > 0) parts.push(`${summary.onSite} on site`);
   if (summary.late > 0) parts.push(`${summary.late} late`);
@@ -77,17 +79,18 @@ function summaryLine(summary: MyTeamSummary): string {
   }
   if (summary.openShifts > 0) {
     parts.push(
-      `${summary.openShifts} open ${summary.openShifts === 1 ? "shift" : "shifts"} at your sites`,
+      say`${summary.openShifts} open ${summary.openShifts === 1 ? "shift" : "shifts"} at your {sites}`,
     );
   }
   return parts.length > 0 ? parts.join(" · ") : "Nothing needs you right now";
 }
 
-function ReporteesTable({ board }: { board: TeamBoard }) {
+async function ReporteesTable({ board }: { board: TeamBoard }) {
+  const say = await pageSay();
   const columns: Column<TeamRow>[] = [
     {
       key: "employee",
-      header: "Employee",
+      header: say("{Employee}"),
       cell: (r) => (
         <Link
           href={`/app/people/${r.member.id}`}
@@ -319,6 +322,7 @@ async function TeamPage({
       ? board.rows.find((r) => r.member.id === assignId)
       : undefined;
   const queryFor = first(query.query);
+  const say = await pageSay();
   const leaveCount = board.leave.filter((r) => r.status === "pending_line_manager").length;
 
   if (board.rows.length === 0) {
@@ -339,7 +343,7 @@ async function TeamPage({
 
   const description = [
     board.siteNames.length > 0 ? board.siteNames.join(", ") : null,
-    summaryLine(board.summary),
+    summaryLine(board.summary, say),
   ]
     .filter(Boolean)
     .join(" · ");

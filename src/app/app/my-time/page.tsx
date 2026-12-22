@@ -1,3 +1,4 @@
+import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -52,6 +53,7 @@ function Card({
  * any link waiting for them.
  */
 async function MyTimePage() {
+  const say = await pageSay();
   const session = await getPageSession();
   const active = session?.active;
   if (!session || !active) return null;
@@ -73,8 +75,8 @@ async function MyTimePage() {
         <Card title="Your login isn't linked" testId="my-time-unlinked">
           <p className="m-0 text-sm">
             {solo
-              ? `If you are also an employee of ${active.organisationName}, link your owner login to your employee record. Then you see your shifts and clock in here.`
-              : `If you are also an employee of ${active.organisationName}, ask HR to link your manager login to your employee record. Then you see your shifts and clock in here.`}
+              ? say`If you are also {an employee} of ${active.organisationName}, link your owner login to your {employee|adj} record. Then you see your shifts and clock in here.`
+              : say`If you are also {an employee} of ${active.organisationName}, ask HR to link your manager login to your {employee|adj} record. Then you see your shifts and clock in here.`}
           </p>
           {solo ? <SoleOwnerLinkPanel option={solo} /> : null}
           {waiting.length > 0 ? (
@@ -134,7 +136,7 @@ async function MyTimePage() {
                   {p.kind === "in" ? "Clocked in" : "Clocked out"} at{" "}
                   {timeIn(p.recordedAt, timeZone)}
                   {p.geofence === "outside" || p.geofence === "near"
-                    ? " · outside the site, sent for review"
+                    ? say(" · outside the {site}, sent for review")
                     : ""}
                 </li>
               ))}

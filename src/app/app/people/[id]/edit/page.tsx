@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import { pageSay, titleInWords } from "@/server/identity/company-words";
 import { notFound, redirect } from "next/navigation";
 
 import { PageHeader } from "@/components/page-header";
@@ -12,11 +12,12 @@ import { peoplePageContext } from "@/server/people/page-context";
 import { RouteGate } from "../../../_shell/slots";
 import { WorkerForm } from "../../_components/worker-form";
 
-export const metadata: Metadata = { title: "Edit employee" };
+export const generateMetadata = titleInWords("Edit {employee}");
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function EditWorker({ params }: { params: PageProps<"/app/people/[id]/edit">["params"] }) {
+  const say = await pageSay();
   const { id } = await params;
   if (!UUID.test(id)) notFound();
   const ctx = await peoplePageContext();
@@ -33,7 +34,7 @@ async function EditWorker({ params }: { params: PageProps<"/app/people/[id]/edit
     <>
       <PageHeader
         back={{ href: `/app/people/${worker.id}`, label: worker.name }}
-        eyebrow="Edit employee"
+        eyebrow={say("Edit {employee}")}
         title={worker.name}
         description={`${worker.jobTitle ? `${worker.jobTitle} · ` : ""}${worker.staffId}`}
       />

@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/components/words";
 import { useRouter } from "next/navigation";
 
 /**
@@ -15,11 +16,12 @@ export function SiteSelect({
   value: string;
   week: string;
 }) {
+  const say = useSay();
   const router = useRouter();
   const grouped = groups.length > 1;
   return (
     <label className="flex max-w-full min-w-0">
-      <span className="sr-only">Site</span>
+      <span className="sr-only">{say("{Site}")}</span>
       <select
         value={value}
         onChange={(e) => router.push(`/app/roster?site=${e.target.value}&week=${week}`)}

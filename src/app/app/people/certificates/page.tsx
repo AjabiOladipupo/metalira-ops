@@ -1,3 +1,4 @@
+import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -42,6 +43,7 @@ async function Expiring({
 }: {
   searchParams: PageProps<"/app/people/certificates">["searchParams"];
 }) {
+  const say = await pageSay();
   const query = await searchParams;
   const ctx = await peoplePageContext();
   const key = WINDOWS.find((w) => w.key === first(query.window))?.key ?? "this month";
@@ -93,8 +95,9 @@ async function Expiring({
             {waiting.total} waiting for a check
           </h2>
           <p className="m-0 text-sm text-fg-muted">
-            Uploaded by the workers themselves. Open each on the person&apos;s page to look at it
-            and confirm or reject it; until then, the certificate before stays in use.
+            {say(
+              "Uploaded by the {workers} themselves. Open each on the person's page to look at it and confirm or reject it; until then, the certificate before stays in use.",
+            )}
           </p>
           <ul className="m-0 flex list-none flex-col gap-2 p-0" data-testid="waiting-certificates">
             {waiting.rows.map((r) => (

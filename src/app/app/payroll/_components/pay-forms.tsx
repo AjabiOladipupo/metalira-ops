@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/components/words";
 import { useState, useTransition } from "react";
 
 import { Field, FormAlert, SelectField } from "@/components/form";
@@ -30,6 +31,7 @@ export function MakeBankFileForm({
   /** "The current file was downloaded by … at …", when it was. */
   downloadedNote: string | null;
 }) {
+  const say = useSay();
   return (
     <TwoStepForm
       action={makeBankFileAction}
@@ -56,7 +58,7 @@ export function MakeBankFileForm({
                 name="voidReason"
                 required
                 maxLength={420}
-                placeholder="Two workers' bank changes ended their hold"
+                placeholder={say("Two {workers}' bank changes ended their hold")}
                 defaultValue={valueOf(state, "voidReason")}
                 error={state && !state.ok ? state.fieldErrors?.voidReason : undefined}
               />
@@ -72,8 +74,9 @@ export function MakeBankFileForm({
                   defaultChecked={valueOf(state, "notUploaded") === "on"}
                   className="mt-0.5 size-4 shrink-0 accent-foreground"
                 />
-                I confirm the current file was not uploaded to the bank. (If it was, don&apos;t
-                replace it: the workers in it would be paid twice.)
+                {say(
+                  "I confirm the current file was not uploaded to the bank. (If it was, don't replace it: the {workers} in it would be paid twice.)",
+                )}
               </label>
             </div>
           ) : null}
@@ -213,6 +216,7 @@ export function MakeSupplementForm({
   /** "The current supplementary file was downloaded by … at …", when it was. */
   downloadedNote: string | null;
 }) {
+  const say = useSay();
   return (
     <TwoStepForm
       action={makeSupplementAction}
@@ -239,7 +243,7 @@ export function MakeSupplementForm({
                 name="voidReason"
                 required
                 maxLength={420}
-                placeholder="Another worker's bank change ended its hold"
+                placeholder={say("Another {worker}'s bank change ended its hold")}
                 defaultValue={valueOf(state, "voidReason")}
                 error={state && !state.ok ? state.fieldErrors?.voidReason : undefined}
               />
@@ -255,8 +259,9 @@ export function MakeSupplementForm({
                   defaultChecked={valueOf(state, "notUploaded") === "on"}
                   className="mt-0.5 size-4 shrink-0 accent-foreground"
                 />
-                I confirm the waiting supplementary file was not uploaded to the bank. (If it was,
-                confirm it instead: the workers in it would be paid twice.)
+                {say(
+                  "I confirm the waiting supplementary file was not uploaded to the bank. (If it was, confirm it instead: the {workers} in it would be paid twice.)",
+                )}
               </label>
             </div>
           ) : null}

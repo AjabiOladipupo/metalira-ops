@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import { pageSay, titleInWords } from "@/server/identity/company-words";
 import { redirect } from "next/navigation";
 
 import { PageHeader } from "@/components/page-header";
@@ -10,9 +10,10 @@ import { loadInviteRoster } from "@/server/identity/worker-invites";
 import { RouteGate } from "../../_shell/slots";
 import { InvitesPanel } from "./invites-panel";
 
-export const metadata: Metadata = { title: "Worker invites" };
+export const generateMetadata = titleInWords("{Worker|adj} invites");
 
 async function Invites() {
+  const say = await pageSay();
   const company = await getActiveCompany();
   if (!company) redirect("/no-access");
   const supabase = await createServerSupabase();
@@ -24,7 +25,7 @@ async function Invites() {
       <PageHeader
         back={{ href: "/app/people", label: "People" }}
         eyebrow="People"
-        title="Worker invites"
+        title={say("{Worker|adj} invites")}
         description={`${plural(summary.total, "employee")} · ${summary.signedUp.toLocaleString("en-NG")} signed up · ${summary.invited.toLocaleString("en-NG")} invited · ${summary.notInvited.toLocaleString("en-NG")} not invited`}
       />
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl bg-surface p-5">
@@ -35,9 +36,9 @@ async function Invites() {
           </span>
         </div>
         <p className="m-0 max-w-xl text-sm text-fg-muted">
-          Workers sign in on their phone with this code, their staff ID and a 6-digit PIN they set
-          from their invite. Workers with an email get the invite by email; print a sheet of QR
-          codes for everyone else. A new invite for someone who already signed up resets their PIN.
+          {say(
+            "{Workers} sign in on their phone with this code, their staff ID and a 6-digit PIN they set from their invite. {Workers} with an email get the invite by email; print a sheet of QR codes for everyone else. A new invite for someone who already signed up resets their PIN.",
+          )}
         </p>
       </div>
       <InvitesPanel workers={roster} />

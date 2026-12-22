@@ -1,3 +1,4 @@
+import { pageSay } from "@/server/identity/company-words";
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
@@ -63,7 +64,7 @@ export function FilterSelect({
  * carries through (the pay period), `search` adds the name or staff ID box to the form (the
  * People list has its own search box), and `defaultStatus` "any" offers Any status first.
  */
-export function PeopleFiltersForm({
+export async function PeopleFiltersForm({
   filters,
   options,
   departments,
@@ -73,7 +74,7 @@ export function PeopleFiltersForm({
   keep = {},
   search = false,
   defaultStatus = DEFAULT_STATUS,
-  label = "Filter employees",
+  label,
   extra = null,
   extraActive = 0,
 }: {
@@ -92,6 +93,7 @@ export function PeopleFiltersForm({
   /** How many of the `extra` fields are on. */
   extraActive?: number;
 }) {
+  const say = await pageSay();
   const active =
     activeFilterCount(filters, defaultStatus) + (search && filters.q ? 1 : 0) + extraActive;
   const clear = new URLSearchParams(keep);
@@ -112,7 +114,7 @@ export function PeopleFiltersForm({
       <form
         action={action}
         method="get"
-        aria-label={label}
+        aria-label={label ?? say("Filter {employees}")}
         className="flex flex-col gap-3 rounded-xl border border-line p-4"
       >
         {Object.entries(keep).map(([name, value]) => (
@@ -140,9 +142,9 @@ export function PeopleFiltersForm({
         <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
           <FilterSelect
             name="site"
-            label="Site"
+            label={say("{Site}")}
             value={filters.site}
-            options={[...options.sites, { value: NONE, label: "No site" }]}
+            options={[...options.sites, { value: NONE, label: say("No {site}") }]}
           />
           <FilterSelect
             name="manager"

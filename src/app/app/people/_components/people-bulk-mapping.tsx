@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/components/words";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
@@ -45,6 +46,7 @@ export function BulkMappingSheet({
   showProjects?: boolean;
   onDone: (message: string) => void;
 }) {
+  const say = useSay();
   const router = useRouter();
   const [siteId, setSiteId] = useState("");
   const [projectIds, setProjectIds] = useState<string[]>([]);
@@ -75,20 +77,20 @@ export function BulkMappingSheet({
         if (!o) reset();
         onOpenChange(o);
       }}
-      title={showProjects ? "Map to site and project" : "Map to a site"}
-      description={`One site${showProjects ? " and its projects" : ""} for everyone selected, up to ${BULK_MAP_LIMIT} at a time. Department and line manager stay as they are.`}
+      title={showProjects ? say("Map to {site} and project") : say("Map to {a site}")}
+      description={say`One {site}${showProjects ? " and its projects" : ""} for everyone selected, up to ${BULK_MAP_LIMIT} at a time. Department and line manager stay as they are.`}
     >
       {preview === null ? (
         <form
           noValidate
-          aria-label={showProjects ? "Choose a site and projects" : "Choose a site"}
+          aria-label={showProjects ? say("Choose {a site} and projects") : say("Choose {a site}")}
           className="flex flex-col gap-4"
           onSubmit={(event) => {
             event.preventDefault();
             start(async () => {
               reset();
               if (!siteId) {
-                setError("Choose a site.");
+                setError(say("Choose {a site}."));
                 return;
               }
               const result = await previewBulkMapAction({
@@ -108,9 +110,9 @@ export function BulkMappingSheet({
           }}
         >
           <SelectField
-            label="Site"
+            label={say("{Site}")}
             options={sites}
-            placeholder="Choose a site"
+            placeholder={say("Choose {a site}")}
             value={siteId}
             onChange={(e) => {
               setSiteId(e.target.value);
@@ -119,8 +121,10 @@ export function BulkMappingSheet({
             hint={
               sites.length === 0
                 ? showProjects
-                  ? "No sites yet. Sites come in with your employee import, or with your clients."
-                  : "No sites yet. Add your branch in Settings, Offices."
+                  ? say(
+                      "No {sites} yet. {Sites} come in with your {employee|adj} import, or with your clients.",
+                    )
+                  : say("No {sites} yet. Add your {branch} in Settings, {Offices}.")
                 : undefined
             }
           />
@@ -129,15 +133,18 @@ export function BulkMappingSheet({
             <fieldset className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0">
               <legend className="mb-1.5 text-[13px] font-medium">Projects (optional)</legend>
               {!siteId ? (
-                <p className="m-0 text-xs text-fg-muted">Choose a site to see its projects.</p>
+                <p className="m-0 text-xs text-fg-muted">
+                  {say("Choose {a site} to see its projects.")}
+                </p>
               ) : atOffice ? (
                 <p className="m-0 text-xs text-fg-muted" data-testid="bulk-map-office-note">
-                  An office has no projects. People here are overhead, not a client&apos;s labour
-                  cost.
+                  {say(
+                    "{An office} has no projects. People here are overhead, not a client's labour cost.",
+                  )}
                 </p>
               ) : siteProjects.length === 0 ? (
                 <p className="m-0 text-xs text-fg-muted">
-                  This site&apos;s client has no projects.
+                  {say("This {site}'s client has no projects.")}
                 </p>
               ) : (
                 <div className="flex max-h-56 flex-col overflow-y-auto">
@@ -207,7 +214,7 @@ export function BulkMappingSheet({
                 className="flex min-w-0 flex-col gap-0.5 border-b border-line py-2.5 last:border-b-0"
               >
                 <span className="text-sm font-semibold break-words">
-                  {row.name ?? "Unknown employee"}
+                  {row.name ?? say("Unknown {employee}")}
                   {row.staffId ? (
                     <span className="font-normal text-fg-muted"> · {row.staffId}</span>
                   ) : null}

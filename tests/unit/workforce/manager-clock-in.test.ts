@@ -4,6 +4,7 @@
  * custom role hiding every area still clocks in), the sidebar's My time item and the page rules.
  * The database repeats every rule (tests/rls/manager-clock-in.test.ts).
  */
+import { plainSay } from "@/lib/words";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it, vi } from "vitest";
 
@@ -445,8 +446,8 @@ describe("My time clock (slice MC.1)", () => {
   });
 
   it("maps every refusal code the clock can get to a sentence or the generic one", async () => {
-    const { MY_CLOCK_REFUSALS } = await import("@/app/app/my-time/my-clock");
-    for (const code of Object.keys(MY_CLOCK_REFUSALS)) {
+    const { myClockRefusals } = await import("@/app/app/my-time/my-clock");
+    for (const code of Object.keys(myClockRefusals(plainSay))) {
       expect(PUNCH_ERROR_CODES).toContain(code);
     }
   });

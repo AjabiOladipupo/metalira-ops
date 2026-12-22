@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/components/words";
 import { Menu, Search } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -37,6 +38,7 @@ export function TopBar({
   /** The notifications bell: "Needs you today" with its count (slice 11.1), streamed in. */
   bell: React.ReactNode;
 }) {
+  const say = useSay();
   const [menuOpen, setMenuOpen] = useState(false);
 
   return (
@@ -84,11 +86,11 @@ export function TopBar({
 
       <div className="hidden md:block">
         <Select defaultValue="all">
-          <SelectTrigger aria-label="Site" className="min-w-36">
+          <SelectTrigger aria-label={say("{Site}")} className="min-w-36">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All sites</SelectItem>
+            <SelectItem value="all">{say("All {sites}")}</SelectItem>
           </SelectContent>
         </Select>
       </div>
@@ -98,7 +100,7 @@ export function TopBar({
         <span className="sr-only">Search</span>
         <input
           type="search"
-          placeholder="Search workers, sites, invoices"
+          placeholder={say("Search {workers}, {sites}, invoices")}
           className="min-w-0 flex-1 border-0 bg-transparent text-sm text-foreground outline-none placeholder:text-fg-muted"
         />
       </label>

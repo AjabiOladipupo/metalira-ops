@@ -1,3 +1,4 @@
+import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
@@ -38,6 +39,7 @@ async function PublishPage({
 }: {
   searchParams: PageProps<"/app/roster/publish">["searchParams"];
 }) {
+  const say = await pageSay();
   const query = await searchParams;
   const session = await getPageSession();
   if (!session?.active) redirect(NO_ACCESS_PATH);
@@ -65,7 +67,7 @@ async function PublishPage({
       <div className="flex max-w-3xl flex-col gap-5">
         <PageHeader
           back={{ href: back, label: "Roster" }}
-          eyebrow={rosterEyebrow(site)}
+          eyebrow={rosterEyebrow(site, say)}
           title="Publish roster"
           description={`The week of ${formatDate(weekStart)}.`}
         />
@@ -87,7 +89,7 @@ async function PublishPage({
     <div className="flex max-w-3xl flex-col gap-5">
       <PageHeader
         back={{ href: back, label: "Roster" }}
-        eyebrow={rosterEyebrow(site)}
+        eyebrow={rosterEyebrow(site, say)}
         title="Publish roster"
         description={`The week of ${formatDate(weekStart)}. ${formatPublicationStatus(status, settings.timeZone)}.`}
       />
@@ -103,7 +105,7 @@ async function PublishPage({
           {[
             ["On shifts", result.assigned],
             ["Open", result.open],
-            ["Workers added", counts.added],
+            [say("{Workers} added"), counts.added],
             ["Taken off or changed", counts.removed + counts.changed],
           ].map(([label, value]) => (
             <div key={label} className="flex flex-col gap-1 rounded-lg border border-line p-3">
@@ -138,9 +140,9 @@ async function PublishPage({
         </section>
       ) : null}
       <p className="m-0 text-[13px] text-fg-muted">
-        Each worker gets one message in the worker app with their shifts that week, and an email
-        when they have an address, up to the daily email limit. On a republish only the people whose
-        shifts changed are told.
+        {say(
+          "Each {worker} gets one message in the worker app with their shifts that week, and an email when they have an address, up to the daily email limit. On a republish only the people whose shifts changed are told.",
+        )}
       </p>
       {/* Always mounted: after publishing, the page re-renders with nothing left to publish and
           the form keeps showing who was told. */}

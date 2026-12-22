@@ -1,3 +1,4 @@
+import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -56,7 +57,7 @@ interface StatementLine {
 }
 
 /** One measure's lines, as a table: what is behind its figure. */
-function LinesTable({
+async function LinesTable({
   measure,
   parts,
   names,
@@ -65,8 +66,9 @@ function LinesTable({
   parts: MarginPart[];
   names: MarginNames;
 }) {
+  const say = await pageSay();
   const site = (p: MarginPart) =>
-    p.siteId === null ? "No site" : (names.sites.get(p.siteId)?.name ?? "Not found");
+    p.siteId === null ? say("No {site}") : (names.sites.get(p.siteId)?.name ?? "Not found");
   const amountColumn: Column<MarginPart> = {
     key: "amount",
     header: "Amount",
@@ -108,7 +110,7 @@ function LinesTable({
       case "labour_total":
         return (
           <span className="inline-flex flex-col">
-            <span>{ref.bucket === "site" ? "Site total" : "Days with no site"}</span>
+            <span>{ref.bucket === "site" ? say("{Site} total") : say("Days with no {site}")}</span>
             {ref.reason ? (
               <span className="type-caption text-fg-muted">
                 {LABOUR_TOTAL_REASON_TEXT[ref.reason]}
@@ -153,17 +155,18 @@ function LinesTable({
       case "overhead": {
         const text = ref.shared
           ? ref.reason === "office_pay_hidden"
-            ? "Share not shown: office pay is hidden from your role"
+            ? say("Share not shown: {office} pay is hidden from your role")
             : ref.reason === "basis_hidden"
               ? "Share not shown: shared on a basis your role can't see"
               : "Share of the month's overhead"
-          : "Overhead no site took this month";
+          : say("Overhead no {site} took this month");
         // 7.7 review L2: office pay in the pool that leaves correction pay out, as a site total.
         return ref.partial ? (
           <span className="inline-flex flex-col">
             <span>{text}</span>
             <span className="type-caption text-fg-muted" data-testid="overhead-partial">
-              Office staff pay: {LABOUR_TOTAL_PARTIAL_TEXT.toLowerCase()}
+              {say("{Office} {staff|adj} pay: ")}
+              {LABOUR_TOTAL_PARTIAL_TEXT.toLowerCase()}
             </span>
           </span>
         ) : (
@@ -174,7 +177,7 @@ function LinesTable({
   };
   const columns: Column<MarginPart>[] = [
     { key: "what", header: "Line", cell: what },
-    { key: "site", header: "Site", cell: site },
+    { key: "site", header: say("{Site}"), cell: site },
     amountColumn,
   ];
   return (

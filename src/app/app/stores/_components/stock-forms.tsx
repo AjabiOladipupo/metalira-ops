@@ -1,5 +1,7 @@
 "use client";
 
+import type { Say } from "@/lib/words";
+import { useSay } from "@/components/words";
 import { useActionState, useState } from "react";
 
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
@@ -21,10 +23,10 @@ export interface Option {
   label: string;
 }
 
-const ENTRY_OPTIONS: { value: StockEntryKind; label: string }[] = [
+const entryOptions = (say: Say): { value: StockEntryKind; label: string }[] => [
   { value: "purchase", label: "Purchase into the store" },
-  { value: "issue", label: "Issue to a site" },
-  { value: "return", label: "Return from a site" },
+  { value: "issue", label: say("Issue to {a site}") },
+  { value: "return", label: say("Return from {a site}") },
   { value: "transfer", label: "Transfer to another store" },
   { value: "adjustment", label: "Adjustment" },
   { value: "write_off", label: "Write-off (damaged, lost or expired)" },
@@ -68,6 +70,7 @@ export function MovementForm({
   canOverride: boolean;
   today: string;
 }) {
+  const say = useSay();
   const [state, formAction] = useActionState<CompanyFormState, FormData>(
     recordMovementAction,
     null,
@@ -86,7 +89,7 @@ export function MovementForm({
           name="kind"
           value={kind}
           onChange={(e) => setKind(e.target.value as StockEntryKind)}
-          options={ENTRY_OPTIONS}
+          options={entryOptions(say)}
           error={errors?.kind}
         />
         <SelectField label="Store" name="storeId" options={stores} error={errors?.storeId} />
@@ -141,9 +144,9 @@ export function MovementForm({
         {kind === "issue" || kind === "return" ? (
           <SelectField
             key={`site-${kind}`}
-            label="Site"
+            label={say("{Site}")}
             name="siteId"
-            placeholder="Choose a site"
+            placeholder={say("Choose {a site}")}
             required
             options={siteChoices}
             error={errors?.siteId}
@@ -266,6 +269,7 @@ export function AddStoreForm({
   sites: readonly Option[];
   keepers: readonly Option[];
 }) {
+  const say = useSay();
   const [state, formAction] = useActionState<CompanyFormState, FormData>(saveStoreAction, null);
   const errors = state && !state.ok ? state.fieldErrors : undefined;
   return (
@@ -273,7 +277,7 @@ export function AddStoreForm({
       <div className={GRID}>
         <Field label="Store name" name="name" required maxLength={80} error={errors?.name} />
         <SelectField
-          label="Site or office"
+          label={say("{Site} or {office}")}
           name="siteId"
           placeholder="Choose where it is"
           required
