@@ -2,7 +2,7 @@
 
 import { SquarePen } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { Button } from "@/components/ui/button";
 import type { ChatState, ChatSummary } from "@/lib/chat-types";
@@ -10,16 +10,18 @@ import { chatListTime, chatPreview, FIRST_CHATS, mergeChats } from "@/lib/chat-v
 import { LAGOS_TIME_ZONE, todayIn } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 
-import { chatCall, NO_ANSWER, type ChatMe } from "./chat-client";
+import { chatCall, type ChatMe } from "./chat-client";
 import { NewChat } from "./chat-new";
 import { FacesContext, faceStore } from "./chat-faces";
 import { ChatNotice, useChatNoticeRead } from "./chat-notice";
-import { outboxFor } from "./chat-outbox";
 import { ChatFace, ChatPanel, FIELD, PanelNote, PersonRow } from "./chat-parts";
-import { ChatThread, type ThreadMemory } from "./chat-thread";
+import { isRefusal } from "./chat-read";
+import { chatSession, type ChatSession } from "./chat-session";
+import { ChatThread } from "./chat-thread";
 import { setChatUnread, sumUnread, UnreadBadge } from "./chat-unread";
+import { UnsentMessages } from "./chat-unsent";
 import { usePeople } from "./use-people";
-import { useOneAtATime, useChatSignals } from "./use-chat-signals";
+import { usePaced, useChatSignals } from "./use-chat-signals";
 
 const MOST_CHATS = 100;
 
@@ -28,20 +30,61 @@ const MOST_CHATS = 100;
  * What is open is in the address (`?c=` a chat, `?new=` a new one, `&people=1` who is in it) and
  * changes without asking the server for a page, so a tap answers at once and Back works.
  */
-export function ChatApp({
-  base,
-  me,
-  state,
-  initial,
-  today: firstToday,
-}: {
+export function ChatApp(props: ChatAppProps) {
+  // The server draws the list's shape only: what a person holds belongs to their own browser.
+  const here = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
+  return here ? <OwnChats {...props} /> : <ListSkeleton />;
+}
+
+function OwnChats(props: ChatAppProps) {
+  const { base, me } = props;
+  const [session] = useState(() => chatSession(base, me));
+  const endedAt = useSyncExternalStore(
+    session.subscribe,
+    () => session.endedAt,
+    () => null,
+  );
+  // The browser keeps a page to come back to, so Back after signing out can show this one again.
+  if (endedAt !== null) return <ChatEnded base={base} at={endedAt} />;
+  return <Chats {...props} session={session} />;
+}
+
+/** How long signing out or changing company may take before this page counts as gone back to. */
+const LEAVING_MS = 3_000;
+
+function ChatEnded({ base, at }: { base: string; at: number }) {
+  // Runs again when the page is shown again: read it anew, as whoever is signed in now.
+  useEffect(() => {
+    if (Date.now() - at > LEAVING_MS) window.location.replace(base);
+  }, [at, base]);
+  return (
+    <p className="m-0 text-[15px] text-fg-muted" data-testid="chat-ended">
+      This chat is closed. <a href={base}>Open team chat again</a>
+    </p>
+  );
+}
+
+interface ChatAppProps {
   base: "/app/chat" | "/m/chat";
   me: ChatMe;
   state: ChatState;
   /** Null when the server couldn't read them: the page tries again. */
   initial: ChatSummary[] | null;
   today: string;
-}) {
+}
+
+function Chats({
+  base,
+  me,
+  state,
+  initial,
+  today: firstToday,
+  session,
+}: ChatAppProps & { session: ChatSession }) {
   const worker = base === "/m/chat";
   const { organisationId, userId } = me;
   const read = useChatNoticeRead(userId);
@@ -55,8 +98,8 @@ export function ChatApp({
   const [error, setError] = useState<string | null>(null);
   const [today, setToday] = useState(firstToday);
   const [search, setSearch] = useState("");
-  const [memory] = useState(() => new Map<string, ThreadMemory>());
-  const [drafts] = useState(() => new Map<string, string>());
+  /** Goes up when every chat was closed to this person, so an open one starts again with nothing. */
+  const [closings, setClosings] = useState(0);
   const [faces] = useState(() => (worker ? null : faceStore(base, me)));
   const now = useRef(chats);
 
@@ -66,20 +109,28 @@ export function ChatApp({
     setChatUnread(sumUnread(next));
   }, []);
 
-  const refresh = useOneAtATime(async () => {
+  const refresh = usePaced(async () => {
     const limit = Math.min(MOST_CHATS, Math.max(FIRST_CHATS, now.current?.length ?? 0));
     const result = await chatCall<ChatSummary[]>(base, { organisationId, userId }, "list", {
       limit,
     });
+    if (session.endedAt !== null) return;
     if (!result.ok) {
       // A refusal means chat is closed to this person: nothing stays on screen.
-      if (result.code !== NO_ANSWER && result.code !== "failed") show([]);
+      if (isRefusal(result.code)) {
+        session.forgetAll();
+        setClosings((n) => n + 1);
+        show([]);
+      }
       return setError(result.message);
     }
     setError(null);
     setToday(todayIn(LAGOS_TIME_ZONE));
     const all = result.data.length < limit;
-    if (all) setWhole(true);
+    if (all) {
+      setWhole(true);
+      session.keepOnly(result.data);
+    }
     show(mergeChats(now.current ?? [], result.data, all));
   });
   useChatSignals(userId, refresh);
@@ -204,6 +255,7 @@ export function ChatApp({
               {error}
             </p>
           ) : null}
+          <UnsentMessages outbox={session.outbox} shown={new Set(chats?.map((c) => c.id))} />
           <div className="min-h-0 flex-1 lg:overflow-y-auto lg:overscroll-contain">
             {found === null || found === undefined ? (
               error ? null : (
@@ -238,7 +290,7 @@ export function ChatApp({
                       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                         <span className="flex items-baseline gap-2">
                           <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">
-                            {chat.title}
+                            <bdi>{chat.title}</bdi>
                           </span>
                           <span className="shrink-0 text-xs text-fg-muted tabular-nums">
                             {chatListTime(chat.activeAt, today)}
@@ -251,7 +303,7 @@ export function ChatApp({
                               chat.unread > 0 ? "font-medium text-foreground" : "text-fg-muted",
                             )}
                           >
-                            {chatPreview(chat, userId)}
+                            <bdi>{chatPreview(chat, userId)}</bdi>
                           </span>
                           <UnreadBadge count={chat.unread} />
                         </span>
@@ -302,16 +354,14 @@ export function ChatApp({
           </ChatPanel>
         ) : openId ? (
           <ChatThread
-            key={openId}
+            key={`${openId}:${closings}`}
             id={openId}
             base={base}
             me={me}
             worker={worker}
             paused={!state.canSend}
             today={today}
-            outbox={outboxFor(base, me)}
-            memory={memory}
-            drafts={drafts}
+            session={session}
             titleHint={chats?.find((c) => c.id === openId)?.title ?? ""}
             showPeople={showPeople}
             onPeople={(open) => (open ? go(`?c=${openId}&people=1`) : back(`?c=${openId}`))}

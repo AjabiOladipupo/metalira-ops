@@ -37,7 +37,7 @@ export const MessageRow = memo(function MessageRow({
     >
       {showName && first && !message.mine ? (
         <span className="mb-1 px-1 type-caption font-medium text-fg-muted">
-          {message.senderName}
+          <bdi>{message.senderName}</bdi>
         </span>
       ) : null}
       <div className="flex max-w-full items-center gap-0.5">
@@ -63,8 +63,8 @@ export const MessageRow = memo(function MessageRow({
                 : THEIRS,
           )}
         >
-          <span className="sr-only">{message.mine ? "You: " : `${message.senderName}: `}</span>
-          {removed ? "Message removed" : message.body}
+          <bdi className="sr-only">{message.mine ? "You: " : `${message.senderName}: `}</bdi>
+          {removed ? "Message removed" : <bdi>{message.body}</bdi>}
           <span
             className={cn(
               "float-right mt-1 ml-3 text-[11px] leading-4 whitespace-nowrap tabular-nums",
@@ -112,7 +112,7 @@ export function OutgoingRow({
       )}
     >
       <div className={cn(BUBBLE, MINE, failed && "opacity-60")}>
-        {message.body}
+        <bdi>{message.body}</bdi>
         <span className="float-right mt-1 ml-3 text-[11px] leading-4 whitespace-nowrap tabular-nums opacity-75">
           {chatTime(message.at)}
         </span>

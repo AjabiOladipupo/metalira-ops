@@ -1,7 +1,7 @@
 import type { ChatResult, SentMessage } from "@/lib/chat-types";
 import { retryDelayMs, type Outgoing } from "@/lib/chat-view";
 
-import { chatCall, NO_ANSWER, type ChatMe } from "./chat-client";
+import { NO_ANSWER } from "./chat-client";
 
 export type SendCall = (input: {
   conversationId: string;
@@ -47,13 +47,23 @@ export class ChatOutbox {
     return this.queues.get(conversationId) ?? NONE;
   }
 
+  /** Every message still here; the same array until something changes. */
+  all = (): readonly { conversationId: string; message: Outgoing }[] => {
+    this.everything ??= [...this.queues].flatMap(([conversationId, queue]) =>
+      queue.map((message) => ({ conversationId, message })),
+    );
+    return this.everything;
+  };
+  private everything: readonly { conversationId: string; message: Outgoing }[] | null = null;
+
   get size(): number {
-    let count = 0;
-    for (const queue of this.queues.values()) count += queue.length;
-    return count;
+    return this.all().length;
   }
 
-  add(conversationId: string, message: Pick<Outgoing, "key" | "body" | "afterSeq" | "at">) {
+  add(
+    conversationId: string,
+    message: Pick<Outgoing, "key" | "body" | "afterSeq" | "at" | "title">,
+  ) {
     this.set(conversationId, [
       ...this.of(conversationId),
       { ...message, state: this.online() ? "sending" : "waiting" },
@@ -147,31 +157,7 @@ export class ChatOutbox {
   }
 
   private changed() {
+    this.everything = null;
     for (const listener of this.listeners) listener();
   }
-}
-
-let current: { who: string; outbox: ChatOutbox } | null = null;
-
-/** The page's one outbox for this person in this company; another person's is dropped, unsent. */
-export function outboxFor(base: string, me: ChatMe): ChatOutbox {
-  const who = `${me.organisationId}:${me.userId}`;
-  if (current?.who === who) return current.outbox;
-  current?.outbox.close();
-  const outbox = new ChatOutbox(
-    (input) => chatCall<SentMessage>(base, me, "send", input),
-    () => navigator.onLine,
-  );
-  if (!current) {
-    window.addEventListener("online", () => current?.outbox.wake());
-    document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible") current?.outbox.wake();
-    });
-    // The browser's own "Leave site?" while a message hasn't gone.
-    window.addEventListener("beforeunload", (event) => {
-      if (current && current.outbox.size > 0) event.preventDefault();
-    });
-  }
-  current = { who, outbox };
-  return outbox;
 }

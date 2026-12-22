@@ -144,6 +144,8 @@ export interface Outgoing {
   state: "sending" | "waiting" | "failed";
   /** Why it stopped, for a failed one. */
   error?: string;
+  /** The chat's name, to say where it was going once that chat is gone. */
+  title?: string;
   /** The newest message on screen when it was written. */
   afterSeq: number;
   at: string;

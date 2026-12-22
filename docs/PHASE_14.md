@@ -341,6 +341,24 @@ Built on `slice/14-1-chat-screens`, on top of 14.0. No migration.
 5. On a computer Enter sends; on a phone Enter starts a new line.
 6. The bell and the worker's inbox don't count chat messages. Phone alerts are 14.5.
 
+**Review fixes (14.1)**, 22 Dec 2026 (security review: no High or Medium, seven Lows, all fixed):
+
+- **L1.** A full re-read lets go of messages older than the ones it read back (at most 250), so one edited or removed further up never keeps
+  its old words. They come again on scrolling up.
+- **L2.** Everything the open app holds of a person's chat is in one place (`src/components/chat/chat-session.ts`). Signing out, in either app,
+  and changing company end it: nothing more is sent, the live channel closes, and the chats, the words in the boxes and the unread number go.
+  A message not yet sent is asked about first. Back after signing out shows none of it.
+- **L3.** A refused list clears every chat; a chat missing from the whole list is deleted with what was in its box.
+- **L4.** Names, titles and messages each keep their own direction (`<bdi>`), so one can't reorder what stands beside it. A group's name takes
+  no invisible or direction marks (checked on the server; the database check comes with 14.6). "Manager" shows beside a manager's login.
+- **L5.** A message to a chat that is closed to the person shows as "Not sent", with its words, the reason and Delete, in the chat and above the
+  list.
+- **L6.** No name in a label the error log's click trail could read.
+- **L7.** At most one read a second, however fast signals come, and only the newer messages for a plain new one.
+
+**For 14.6:** a signal when chat is switched off or someone's employment ends (today an open page notices within 2 minutes), and the database
+check for a group's name.
+
 **For the lawyer:** the notice's five or six sentences (`src/components/chat/chat-notice.tsx`), with the two questions already asked.
 
 **How to check on the preview.** As the owner, turn on Team chat for everyone in Settings, Company. Open Chat, press New and write to a person.
