@@ -1,5 +1,5 @@
 import type { HolidayRateVersion } from "./earnings";
-import type { PayrollInputs } from "./inputs";
+import { officeFields, type PayrollInputs, type RotaRange } from "./inputs";
 import type { RuleSet } from "./rule-set";
 
 /**
@@ -19,6 +19,37 @@ export interface PayWhatIf {
    * the minutes a late clock-in counts). Overtime minutes are never touched.
    */
   workedMinutes?: ReadonlyMap<string, number>;
+  /** How working days count at one of the company's own premises (slice 12.7). */
+  officeRota?: OfficeRotaWhatIf;
+}
+
+/**
+ * One office on the rota for the whole period, or on the usual days (`ranges` empty). The days
+ * come from the database's own read. Arrears weeks keep their stored counts, so late days from
+ * earlier cycles are priced as they are now on both sides.
+ */
+export interface OfficeRotaWhatIf {
+  siteId: string;
+  /** By worker: their days mapped to that office and their last rostered day there. */
+  ranges: ReadonlyMap<string, readonly RotaRange[]>;
+}
+
+/** The inputs with one office's working days counted the other way. */
+export function applyOfficeRota(
+  inputs: PayrollInputs,
+  officeRota: OfficeRotaWhatIf | undefined,
+): PayrollInputs {
+  if (!officeRota) return inputs;
+  return {
+    ...inputs,
+    workers: inputs.workers.map((w) => ({
+      ...w,
+      ...officeFields(w.siteOfficeDays, w.attendanceOff, [
+        ...w.rotaRanges.filter((r) => r.siteId !== officeRota.siteId),
+        ...(officeRota.ranges.get(w.workerId) ?? []),
+      ]),
+    })),
+  };
 }
 
 /** A start date before any pay period, so a what-if version covers every day. */

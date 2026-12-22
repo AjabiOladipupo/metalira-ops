@@ -69,7 +69,9 @@ import { formatMinutes, periodEnd } from "@/lib/timesheets/minutes";
 import type { DeductionLine } from "./contract";
 import type { EarningCode, EarningLine, PaySourceRef, TraceStep } from "./earning-lines";
 import {
+  inDays,
   onOffice,
+  onRota,
   outsidePattern,
   rosteredCalendar,
   type ArrearsDayInput,
@@ -155,6 +157,15 @@ export interface EarningsWorker {
   leaveRefunds?: readonly LeaveRefundInput[];
   /** Slice 6.11 (money review H1-b): days whose site of record is an office. */
   officeDays?: readonly { from: string; to: string }[];
+  /** Slice 12.7: office days counted on the rota (see `CalendarInput.rotaDays`). */
+  rotaDays?: readonly { from: string; to: string }[];
+  /** Slice 12.7: office days after the rota's last day, counted on the usual days. */
+  rotaEndedDays?: readonly { from: string; to: string }[];
+  /**
+   * Slice 12.7: every day at the company's own premises or not clocking in, whatever decides its
+   * working days. The rotation deduction never applies there. Left out: `officeDays`.
+   */
+  ownPremisesDays?: readonly { from: string; to: string }[];
   /**
    * Slice 6.11 (money review H1-a): the worker's shifts in the posted periods arrears days come
    * from, so a no-shift arrears day is an off day only when that period's calendar has it off.
@@ -234,7 +245,11 @@ export type EarningsFlag =
   | "rotation_leave_refused"
   | "open_timesheet_days"
   /** Days outside employment counted on the company's days for a worker who has a roster. */
-  | "roster_pattern_unknown";
+  | "roster_pattern_unknown"
+  /** Slice 12.7: the rota at the company's own premises stops before the cycle (or person) does. */
+  | "rota_ends_early"
+  /** Slice 12.7: worked there with no shift on a day the rota has off, so paid as an off day. */
+  | "rota_days_unrostered";
 
 export interface EarningsResult {
   workerId: string;
@@ -267,6 +282,10 @@ export interface EarningsResult {
     rotationWorkedLaterDates?: string[];
     /** Slice L2.19 (review L-b): deducted days a waiting leave request covers. */
     rotationLeaveRefusedDates?: string[];
+    /** Slice 12.7: working days after the rota's last day, counted on the usual days. */
+    rotaEndedDates?: string[];
+    /** Slice 12.7: such days worked without a shift, paid as off days. */
+    rotaUnrosteredDates?: string[];
     /** Employed working days or worked days with no pay rate in force. */
     unratedDates: string[];
   };
@@ -907,6 +926,7 @@ export function computeEarnings(input: EarningsInput, policy: PayPolicy): Earnin
   const calendar: CalendarDay[] = rosteredCalendar(period, worker, input.defaultWorkDays);
   const rostered = calendar.filter((d) => d.working).length;
   const employedWorking = calendar.filter((d) => d.working && d.employed);
+  const rotaDecided = employedWorking.filter((d) => onRota(worker, d.date)).length;
   trace.push({
     step: "rostered_days",
     label: `${plural(rostered, "rostered working day")} in ${formatLeaveRange(period.start, period.end, false)}, ${employedWorking.length} while employed`,
@@ -915,6 +935,8 @@ export function computeEarnings(input: EarningsInput, policy: PayPolicy): Earnin
       cycle_days: calendar.length,
       rostered_days: rostered,
       employed_days: employedWorking.length,
+      // Slice 12.7: only when the rota decides some of them, so other traces stay as they were.
+      ...(rotaDecided > 0 ? { rota_days_at_own_premises: rotaDecided } : {}),
     },
     valueKobo: null,
     ruleRef: "pay_policy.proration",
@@ -931,6 +953,16 @@ export function computeEarnings(input: EarningsInput, policy: PayPolicy): Earnin
   ) {
     flags.add("roster_pattern_unknown");
   }
+  // Slice 12.7: the rota stopped before the cycle did, so these count on the usual days. Only a
+  // monthly salary is worked out on them.
+  const rotaEndedDates = employedWorking
+    .filter(
+      (d) =>
+        inDays(worker.rotaEndedDays, d.date) &&
+        versionOn(worker.payRates, d.date)?.payType === "monthly",
+    )
+    .map((d) => d.date);
+  if (rotaEndedDates.length > 0) flags.add("rota_ends_early");
   const dayPolicy = (date: string): PayPolicy => {
     const on = input.policyOn?.(date) ?? {};
     return {
@@ -1065,6 +1097,7 @@ export function computeEarnings(input: EarningsInput, policy: PayPolicy): Earnin
   const cycleDays = [...allDays.values()]
     .filter((d) => d.date >= period.start && d.date <= period.end)
     .sort((a, b) => a.date.localeCompare(b.date));
+  const rotaUnrosteredDates: string[] = [];
   for (const day of cycleDays) {
     const rate = versionOn(worker.payRates, day.date);
     if (!rate) {
@@ -1075,6 +1108,9 @@ export function computeEarnings(input: EarningsInput, policy: PayPolicy): Earnin
     // A no-shift day is an off day only when the calendar has it off: a clock-in on a fallback
     // working day is covered by salary (its overtime minutes are still paid).
     const offDay = (!countsShift(day) && !workingOn.get(day.date)) || extra.has(day.date);
+    if (offDay && !day.anyShift && rate.payType === "monthly" && onRota(worker, day.date)) {
+      rotaUnrosteredDates.push(day.date);
+    }
     const p = dayPolicy(day.date);
     for (const c of dayContributions(day, rate, offDay, holidays.has(day.date), p)) {
       addTo(
@@ -1311,7 +1347,8 @@ export function computeEarnings(input: EarningsInput, policy: PayPolicy): Earnin
     shifts: worker.shifts,
     leave: worker.leave,
     holidays,
-    isOffice,
+    // Slice 12.7: a rota deciding the days never brings the deduction to the company's premises.
+    isOffice: (date) => inDays(worker.ownPremisesDays ?? worker.officeDays, date),
     payRates: worker.payRates,
     // Never more than what the cycle's salary still pays after its leave deductions.
     available: lines
@@ -1483,6 +1520,7 @@ export function computeEarnings(input: EarningsInput, policy: PayPolicy): Earnin
   }
 
   // --- Flags ---------------------------------------------------------------------------------
+  if (rotaUnrosteredDates.length > 0) flags.add("rota_days_unrostered");
   const deducted = new Set([...(rotation.result?.dates ?? []), ...rotation.notDeducted]);
   const noShowDates = worker.noShowDates.filter(
     (d) => d >= period.start && d <= period.end && !deducted.has(d),
@@ -1511,6 +1549,8 @@ export function computeEarnings(input: EarningsInput, policy: PayPolicy): Earnin
         : {}),
       ...(workedLater.length > 0 ? { rotationWorkedLaterDates: workedLater } : {}),
       ...(leaveRefused.length > 0 ? { rotationLeaveRefusedDates: leaveRefused } : {}),
+      ...(rotaEndedDates.length > 0 ? { rotaEndedDates } : {}),
+      ...(rotaUnrosteredDates.length > 0 ? { rotaUnrosteredDates } : {}),
       unratedDates: [...unrated].sort(),
     },
     payRateIds: [...usedRates].sort(),

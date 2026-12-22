@@ -106,6 +106,8 @@ export const PERMISSION_REFUSALS: ReadonlySet<string> = new Set([
   "MLMSA",
   "MLMSB",
   "MLMSI",
+  "MLOR0",
+  "MLOR5",
   "MLOS2",
   "MLOW1",
   "MLOW2",

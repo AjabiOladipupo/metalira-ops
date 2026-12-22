@@ -349,6 +349,10 @@ export type AnomalyCode =
   | "rotation_day_worked_later"
   /** Slice L2.19 (review L-b): leave waiting over a day a posted run deducted. */
   | "rotation_leave_refused"
+  /** Slice 12.7: the rota at the company's own premises stops before the cycle does. */
+  | "rota_ends_early"
+  /** Slice 12.7: days worked there without a shift, paid as off days. */
+  | "rota_days_unrostered"
   /**
    * Slice LW.1 (Labour Act s.5(5), the employment lawyer's answer 4): a carried part of an
    * overpayment is now outside the window at this run's pay date, so it isn't deducted.
@@ -370,6 +374,8 @@ export const ANOMALY_SEVERITY: Record<AnomalyCode, AnomalySeverity> = {
   rotation_days_not_deducted: "warning",
   rotation_day_worked_later: "warning",
   rotation_leave_refused: "warning",
+  rota_ends_early: "warning",
+  rota_days_unrostered: "warning",
   bank_missing: "warning",
   bank_in_hold: "warning",
   bank_not_checked: "warning",
@@ -453,6 +459,10 @@ export interface WorkerAnomalyInput {
   rotationWorkedLaterDates?: readonly string[];
   /** Slice L2.19 (review L-b): deducted days a waiting leave request covers. */
   rotationLeaveRefusedDates?: readonly string[];
+  /** Slice 12.7: working days after the rota's last day at the company's own premises. */
+  rotaEndedDates?: readonly string[];
+  /** Slice 12.7: days worked there without a shift, paid as off days. */
+  rotaUnrosteredDates?: readonly string[];
   /** Null when the engine refused the worker (calculation_failed). */
   payslip: PayslipResult | null;
   bank: BankState | null;
@@ -546,6 +556,14 @@ export function workerAnomalies(w: WorkerAnomalyInput): RunAnomaly[] {
         dates: [...leaveRefused],
       }),
     );
+  }
+  for (const [code, dates] of [
+    ["rota_ends_early", w.rotaEndedDates ?? []],
+    ["rota_days_unrostered", w.rotaUnrosteredDates ?? []],
+  ] as const) {
+    if (dates.length > 0) {
+      out.push(anomaly(code, w.workerId, { days: dates.length, dates: [...dates] }));
+    }
   }
   if (slip && slip.netKobo > 0n && w.bank) {
     if (w.bank.missing) out.push(anomaly("bank_missing", w.workerId));

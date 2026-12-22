@@ -151,6 +151,16 @@ export function describeAnomaly(
         title: `Leave over a deducted day · ${name}`,
         body: `Leave refused over a deducted day: settle with an adjustment. ${shownDates(detail)}.`,
       };
+    case "rota_ends_early":
+      return {
+        title: `Rota stops before the cycle ends · ${name}`,
+        body: `${plural(num(detail, "days"), "working day")} after their last shift ${num(detail, "days") === 1 ? "is" : "are"} counted on the usual days: ${shownDates(detail)}. Add the missing shifts and recalculate, or acknowledge if the usual days are right.`,
+      };
+    case "rota_days_unrostered":
+      return {
+        title: `${plural(num(detail, "days"), "day")} worked without a shift · ${name}`,
+        body: `The rota has them off on ${shownDates(detail)}, so each day is paid as an off day on top of salary. If they were meant to be on the rota, add the shifts and recalculate.`,
+      };
     case "rotation_days_deducted": {
       const dates = Array.isArray(detail.dates)
         ? (detail.dates as unknown[]).filter((d): d is string => typeof d === "string")

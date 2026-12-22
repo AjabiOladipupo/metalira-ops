@@ -1,3 +1,4 @@
+import { previewOfficePay, type officePaySchema } from "@/server/payroll/office-pay";
 import "server-only";
 
 import { formatDate } from "@/lib/dates";
@@ -226,6 +227,9 @@ export const previewSetAttendance: PreviewFn<typeof attendanceSchema> = (ctx) =>
 /** Slice 12.4: someone the company pays outside Metalira. */
 export const previewSetPayExclusion: PreviewFn<typeof payExclusionSchema> = (ctx) =>
   previewPayExclusion(ctx, ctx.data);
+/** Slice 12.7: how working days count at one of the company's own premises. */
+export const previewSetOfficePayRule: PreviewFn<typeof officePaySchema> = (ctx) =>
+  previewOfficePay(ctx, ctx.data);
 /** Slice 12.4 review: pay the company settled outside Metalira. */
 export const previewSettleWorkerPay: PreviewFn<typeof paySettlementSchema> = (ctx) =>
   previewPaySettlement(ctx, ctx.data);

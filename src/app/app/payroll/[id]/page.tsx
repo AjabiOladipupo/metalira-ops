@@ -76,6 +76,8 @@ import { PayStep } from "../_components/pay-step";
 import { PayrollTeamNotice } from "../_components/team-notice";
 import { canOpenPages } from "../../_shell/can-open";
 import { BroughtBackPanel, LeftOutPanel } from "../_components/left-out-panel";
+import { RotaOfficesPanel } from "../_components/rota-offices-panel";
+import { loadRotaOffices } from "@/server/payroll/office-pay";
 import { AnomalyFilterForm } from "../_components/anomaly-filter-form";
 import { AddFinalPayItemForm, type FinalPayWorker } from "../_components/final-pay-form";
 import { finalPayDue } from "@/lib/payroll/final-pay";
@@ -1553,6 +1555,10 @@ async function RunPage({
             : [];
         }))(prefillMap)
     : null;
+  // Slice 12.7: the places whose rota decides working days this cycle.
+  const rotaOffices = reversal
+    ? []
+    : await loadRotaOffices(ctx.supabase, ctx.organisationId, d.run.periodStart);
 
   return (
     <>
@@ -1592,6 +1598,7 @@ async function RunPage({
         </p>
       ) : null}
       <StepNav runId={d.run.id} step={step} />
+      <RotaOfficesPanel offices={rotaOffices} />
       <LeftOutPanel people={d.leftOut} linkPeople={opens["/app/people"]} />
       <BroughtBackPanel people={d.broughtBack} linkPeople={opens["/app/people"]} />
       {step === "period" ? <PeriodStep {...props} /> : null}

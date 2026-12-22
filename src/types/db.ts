@@ -2105,6 +2105,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"office_pay_rules": {
+                  Row: {
+                    "created_at": string,"created_by": string,"effective_from": string,"follows": string,"id": string,"organisation_id": string,"site_id": string,"version": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by": string,"effective_from": string,"follows": string,"id"?: string,"organisation_id": string,"site_id": string,"version": number
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string,"effective_from"?: string,"follows"?: string,"id"?: string,"organisation_id"?: string,"site_id"?: string,"version"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "office_pay_rules_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "office_pay_rules_site_fkey"
+      columns: ["organisation_id","site_id"]
+isOneToOne: false
+      referencedRelation: "sites"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
                 },"official_holidays": {
                   Row: {
                     "created_at": string,"entry": string,"holiday_date": string | null,"id": string,"name": string | null,"reason": string | null,"recorded_by": string,"scope": string | null,"source": string | null,"state_key": string | null,"withdraws_id": string | null
@@ -7373,6 +7399,9 @@ isOneToOne: false
 "offboarding_unworked_notice_days":
 { Args: { "p_days": number,"p_end": string,"p_notice_on": string }; Returns: number
                            },
+"office_rota_what_if":
+{ Args: { "p_organisation_id": string,"p_period_start": string,"p_site_id": string }; Returns: Json
+                           },
 "official_holidays_between":
 { Args: { "p_from": string,"p_to": string }; Returns: {
               "holiday_date": string,"id": string,"name": string,"scope": string,"source": string,"state_key": string
@@ -8298,6 +8327,9 @@ isOneToOne: false
                            },
 "set_offboarding_policy":
 { Args: { "p_effective_from": string,"p_organisation_id": string,"p_probation_notice_days": number }; Returns: string
+                           },
+"set_office_pay_rule":
+{ Args: { "p_dry_run"?: boolean,"p_effective_from": string,"p_follows": string,"p_no_approver_known"?: boolean,"p_organisation_id": string,"p_site_id": string }; Returns: Json
                            },
 "set_overhead_rule":
 { Args: { "p_basis": string,"p_category_id"?: string,"p_effective_from": string,"p_organisation_id": string }; Returns: Json

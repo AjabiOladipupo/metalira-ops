@@ -70,6 +70,7 @@ import {
 import {
   WHAT_IF_FROM,
   applyWorkedMinutes,
+  applyOfficeRota,
   whatIfHolidayRates,
   type PayWhatIf,
 } from "@/lib/payroll/what-if";
@@ -999,9 +1000,9 @@ export async function calculateRun(
   const excluded = [...new Set(onOffCycle.map((x) => x.workerId))].sort();
   // The code only: the message can name the period or the company.
   if (error) throw new Error(`Could not read pay inputs (${error.code})`);
-  const parsedInputs: PayrollInputs = applyWorkedMinutes(
-    parsePayrollInputs(raw),
-    options.whatIf?.workedMinutes,
+  const parsedInputs: PayrollInputs = applyOfficeRota(
+    applyWorkedMinutes(parsePayrollInputs(raw), options.whatIf?.workedMinutes),
+    options.whatIf?.officeRota,
   );
   // Slice L2.14: a preview's last days, for workers whose ending isn't recorded yet.
   const endDates = target.runId ? undefined : options.endDates;
@@ -1350,6 +1351,8 @@ export async function calculateRun(
         rotationNotDeductedDates: e.days.rotationNotDeductedDates ?? [],
         rotationWorkedLaterDates: e.days.rotationWorkedLaterDates ?? [],
         rotationLeaveRefusedDates: e.days.rotationLeaveRefusedDates ?? [],
+        rotaEndedDates: e.days.rotaEndedDates ?? [],
+        rotaUnrosteredDates: e.days.rotaUnrosteredDates ?? [],
         payslip: slip,
         bank: bank.byWorker.get(w.workerId) ?? null,
         previousNetKobo: historyOf(w.workerId).previousNetKobo,
