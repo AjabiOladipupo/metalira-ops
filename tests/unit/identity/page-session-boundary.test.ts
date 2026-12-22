@@ -20,7 +20,7 @@ import { describe, expect, it } from "vitest";
 import { sourceFiles } from "../helpers/source-files";
 
 const PAGE_ONLY =
-  /\b(getPageSession|lookupWorkerPageSession|requireWorkerPageSession|getActiveCompany|getActiveCompanyLogoUrl|pendingSetupHref|requireAppAccess|peoplePageContext|getImportBatchView|lookupCrewPageSession|loadSupervisorLiraStatus|loadWorkerLiraStatus|loadWorkerLiraOwnState|pageWords|pageSay|workerPageWords|workerPageMessages|titleInWords|lookupWorkerAttendance)\b/;
+  /\b(getPageSession|lookupWorkerPageSession|requireWorkerPageSession|getActiveCompany|getActiveCompanyLogoUrl|pendingSetupHref|requireAppAccess|peoplePageContext|getImportBatchView|lookupCrewPageSession|loadSupervisorLiraStatus|loadWorkerLiraStatus|loadWorkerLiraOwnState|pageWords|pageSay|workerPageWords|workerPageMessages|titleInWords|lookupWorkerAttendance|managerPageChat|workerPageChat)\b/;
 
 /** The modules that define (or wrap) the page-only lookups. Each is render only for those exports. */
 const PAGE_MODULES = new Set([
@@ -32,6 +32,9 @@ const PAGE_MODULES = new Set([
   "src/server/workforce/crew-page-session.ts",
   // Slice L2.21: whether a worker screen shows the supervisor's Ask Lira entry (render only).
   "src/server/lira/supervisor/status.ts",
+  // Slice 14.1: team chat as the menu and the chat page draw it. Its calls check with getUser
+  // (src/server/chat/context.ts).
+  "src/server/chat/page.ts",
   // Slice 9.6: whether a worker screen shows worker Lira, and which entry (render only).
   "src/server/lira/worker/status.ts",
   // Slice 11.1: Home's "Needs you today" list and the bell (render only).
