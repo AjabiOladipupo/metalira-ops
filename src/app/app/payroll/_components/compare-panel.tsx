@@ -108,7 +108,7 @@ export async function ComparePanel({
           counted.{stale ? ` ${stale}` : ""}
         </p>
       </div>
-      <dl className="m-0 grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-2 text-[15px]">
+      <dl className="m-0 grid grid-cols-[minmax(0,1fr)_auto] gap-y-2 text-[15px]">
         <dt>
           {month} · {c.peopleBefore} {c.peopleBefore === 1 ? say("{worker}") : say("{workers}")}
         </dt>
@@ -123,7 +123,7 @@ export async function ComparePanel({
         </dd>
         <dt className="border-t border-line pt-2 font-semibold">Difference</dt>
         <dd
-          className="m-0 border-t border-line pt-2 text-right font-semibold tabular-nums"
+          className="m-0 border-t border-line pt-2 pl-4 text-right font-semibold tabular-nums"
           data-testid="compare-change"
         >
           {signed(c.changeKobo)}
