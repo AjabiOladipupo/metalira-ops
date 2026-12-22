@@ -1,6 +1,5 @@
 "use server";
 
-import { actionSay } from "@/server/identity/action-words";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
@@ -8,6 +7,7 @@ import { z } from "zod";
 
 import { SIGN_IN_PATH } from "@/lib/auth/routes";
 import { formatDateTime } from "@/lib/dates";
+import { noteInWords } from "@/server/identity/action-words";
 import type { CompanyFormState as BankFormState } from "@/server/identity/company-form-state";
 import { MutationError } from "@/server/identity/mutate";
 import { formFields } from "@/server/identity/schemas";
@@ -121,7 +121,7 @@ export async function decideBankChangeAction(
   const message =
     decided.status === "approved" && decided.appliesAfter
       ? `Approved. Payouts use the account ending ${decided.last4} from ${formatDateTime(decided.appliesAfter)}.`
-      : (await actionSay())(DECIDED[decided.status] ?? "Saved");
+      : await noteInWords(DECIDED[decided.status] ?? "Saved");
   return { ok: true, status: 200, message };
 }
 

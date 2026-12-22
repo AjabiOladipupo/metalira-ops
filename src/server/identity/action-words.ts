@@ -21,3 +21,13 @@ export async function actionSay(forCompany?: string): Promise<Say> {
     return plainSay;
   }
 }
+
+/**
+ * One note in the company's words: `await noteInWords("Marked done. The {employee} sees it.")`.
+ * Never write (await actionSay()) as a template tag: the build drops the brackets round `await`
+ * there, and the action fails after it has saved (tests/unit/words/covered-screens.test.ts).
+ */
+export async function noteInWords(note: string, forCompany?: string): Promise<string> {
+  const say = await actionSay(forCompany);
+  return say(note);
+}

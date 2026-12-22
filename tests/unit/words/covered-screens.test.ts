@@ -317,6 +317,26 @@ describe("your own words on covered screens (slice 12.5)", () => {
     expect([...new Set(fixed)].filter((f) => !(f in FIXED_MESSAGES))).toEqual([]);
   });
 
+  it("never uses an awaited call as a template tag, which the build breaks", () => {
+    // `(await f())\`…\`` is printed as `await f()\`…\`` by the minifier, and throws only in production.
+    const broken: string[] = [];
+    for (const { file, text } of sourceFiles()) {
+      if (!/^src\/.*\.tsx?$/.test(file) || !text.includes("await")) continue;
+      const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+      const walk = (node: ts.Node): void => {
+        if (
+          ts.isTaggedTemplateExpression(node) &&
+          ts.isParenthesizedExpression(node.tag) &&
+          ts.isAwaitExpression(node.tag.expression)
+        )
+          broken.push(`${file}: ${node.getText().slice(0, 60)}`);
+        node.forEachChild(walk);
+      };
+      walk(sf);
+    }
+    expect(broken).toEqual([]);
+  });
+
   it("reads the screens", () => {
     expect(covered.length).toBeGreaterThan(150);
     expect(found.filter((f) => f.said).length).toBeGreaterThan(300);

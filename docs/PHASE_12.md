@@ -539,7 +539,9 @@ switches between two companies, at 390px and 1440px).
 - **L3.** The guard also reads one word on its own (`n === 1 ? "site" : "sites"`) and text beside a bracket, and every shared label map
   a covered screen prints must go through `labelInWords` or be listed with its reason.
 - **L4.** A company that works for clients is offered no suggestion, whatever its kind.
-- **L5.** The notes shown after saving follow the words (`actionSay`). Refusals still don't.
+- **L5.** The notes shown after saving follow the words (`noteInWords`; if the words can't be read it says the app's own). Refusals still
+  don't. Never write an awaited call as a template tag: the production build drops its brackets and the action fails after saving. The
+  guard test refuses it.
 - **L6.** Settings > Overhead can't be opened while Clients and billing is off (Revenue closes with it), so "client sites" is right there.
 - **L7.** A test that a signed-out caller is refused (42501). **L8.** The test no longer builds a pattern from a path (CodeQL).
 
