@@ -4,23 +4,33 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { CorrectionExplainer } from "@/components/correction-explainer";
+import { FilterBar } from "@/components/dashboard/filter-bar";
 import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
 import { Illustration } from "@/components/illustration";
 import { PageHeader } from "@/components/page-header";
+import { MoneyInOverview, moneyInFilters } from "@/app/app/_components/money-in-overview";
 import { OrTooManyRows } from "@/app/app/_components/too-many-rows";
 import { Status } from "@/components/status";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
+import {
+  keepBalances,
+  moneyInSentence,
+  monthChoice,
+  monthSpan,
+} from "@/lib/billing/money-in-dashboard";
 import { MATCH_LEVEL_LABEL } from "@/lib/billing/matching";
 import { reverseAllocationExplainer } from "@/lib/corrections/payments";
 import { whtVarianceText } from "@/lib/billing/settlement";
 import { formatDate } from "@/lib/dates";
 import { formatNaira, koboToMajorString, type Kobo } from "@/lib/money";
+import { monthLabel, parseMonthParam } from "@/lib/revenue/costs";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
 import { PAYMENT_EDITORS } from "@/server/business/collections/payments";
 import {
   loadAccountLabels,
+  loadClientNames,
   loadInvoiceBalances,
   loadLatestProposals,
   loadLinesById,
@@ -45,9 +55,11 @@ import {
   loadDepositContracts,
   SERVICE_TYPE_OPTIONS,
 } from "@/server/business/invoicing/deposits-data";
+import { loadMoneyIn } from "@/server/business/money-in-dashboard";
 import { getPageSession } from "@/server/identity/session";
 
 import { BusinessChain } from "../_shell/business-chain";
+import { canOpenPages } from "../_shell/can-open";
 import { RouteGate } from "../_shell/slots";
 import {
   AcceptMatchForm,
@@ -79,6 +91,9 @@ type Accounts = Map<string, { bankName: string; last4: string }>;
 function first(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
+
+/** The payments the Matched tab lists at once, newest first. */
+const MATCHED_SHOWN = 200;
 
 /** Naira as a form sends it ("417780.00"); ₦0 as empty. */
 const asField = (k: Kobo) => (k === 0n ? "" : koboToMajorString(k));
@@ -337,21 +352,57 @@ async function CollectionsPage({
   const canEdit = hasAnyPack(access, PAYMENT_EDITORS);
   const supabase = await createServerSupabase();
   const today = await organisationToday(supabase, organisationId);
-  const [balancesList, accountOptions] = await Promise.all([
+  const [balancesList, accountOptions, clientNames, opens] = await Promise.all([
     loadInvoiceBalances(supabase, organisationId, { today }),
     canEdit ? loadStatementAccounts(supabase, organisationId) : Promise.resolve([]),
+    loadClientNames(supabase, organisationId),
+    canOpenPages("/app/unbilled"),
   ]);
+  // Slice 13.11: the filters only narrow, and only to a client the person can read; anything else
+  // in the address is ignored.
+  const thisMonth = `${today.slice(0, 7)}-01`;
+  const month = monthChoice(parseMonthParam(first(query.month)), thisMonth);
+  const askedClient = first(query.client) ?? "";
+  const askedName = clientNames.get(askedClient);
+  const client = askedName === undefined ? null : { id: askedClient, name: askedName };
+  const filtered = month !== null || client !== null;
+  const figures = await loadMoneyIn(supabase, organisationId, {
+    access,
+    seesToBill: opens["/app/unbilled"],
+    balances: balancesList,
+    client,
+    month,
+    thisMonth,
+    today,
+  });
+  const tabParam = first(query.tab);
+  const tab: Tab = TABS.includes(tabParam as Tab) ? (tabParam as Tab) : "suggested";
+  const href = (change: Record<string, string | null>) => {
+    const p = new URLSearchParams();
+    if (canEdit && tabParam) p.set("tab", tab);
+    if (month) p.set("month", month.slice(0, 7));
+    if (client) p.set("client", client.id);
+    for (const [k, v] of Object.entries(change)) {
+      if (v) p.set(k, v);
+      else p.delete(k);
+    }
+    const search = p.toString();
+    return search ? `${PATH}?${search}` : PATH;
+  };
   const inForce = accountOptions.find((a) => a.status === "active");
 
   const header = (
     <>
       <BusinessChain
         current="money_in"
-        known={{ open: balancesList.filter((b) => b.outstandingKobo > 0n).length }}
+        known={{
+          open: balancesList.filter((b) => b.outstandingKobo > 0n).length,
+          ...(client === null && !figures.toBill.hidden ? { toDraft: figures.toBill.toDraft } : {}),
+        }}
       />
       <PageHeader
         title="Money in"
-        description={`Money in: credits on your bank statements, matched to the invoices they pay.${inForce ? ` Paid into ${inForce.label}.` : ""} An exact match of amount and invoice number is recorded for you; the rest wait in Suggested for you to decide.`}
+        description={moneyInSentence(figures)}
         actions={
           canEdit ? (
             <Link
@@ -363,6 +414,27 @@ async function CollectionsPage({
           ) : null
         }
       />
+      <SubNav />
+      <FilterBar
+        label="Filter money in"
+        filters={moneyInFilters({ month, thisMonth, client, clients: clientNames, href })}
+        clearHref={filtered ? href({ month: null, client: null }) : undefined}
+      />
+      <MoneyInOverview figures={figures} ageingHref="/app/collections/ageing" />
+      <details className="min-w-0 rounded-lg border border-line" data-testid="every-age">
+        <summary className="cursor-pointer px-4 py-3.5 font-semibold">
+          Every age, with its invoices counted
+        </summary>
+        <div className="border-t border-line p-4">
+          <AgeingTiles
+            ageing={ageingFromBalances(
+              keepBalances(balancesList, { clientId: client?.id ?? null, month }),
+              today,
+            )}
+            href="/app/collections/ageing"
+          />
+        </div>
+      </details>
     </>
   );
 
@@ -370,11 +442,6 @@ async function CollectionsPage({
     return (
       <>
         {header}
-        <SubNav />
-        <AgeingTiles
-          ageing={ageingFromBalances(balancesList, today)}
-          href="/app/collections/ageing"
-        />
         <p className="m-0 text-sm text-fg-muted" data-testid="summary-only">
           Statement lines name payers: the owner and Finance match them here. Each invoice shows
           what has been paid.
@@ -386,7 +453,11 @@ async function CollectionsPage({
   const [waiting, clients, payments, accounts] = await Promise.all([
     loadWaitingCredits(supabase, organisationId),
     loadMatchClients(supabase, organisationId),
-    loadPayments(supabase, organisationId, { limit: 200 }),
+    loadPayments(supabase, organisationId, {
+      limit: MATCHED_SHOWN,
+      ...(client ? { clientId: client.id } : {}),
+      valued: month ? monthSpan(month) : null,
+    }),
     loadAccountLabels(supabase, organisationId),
   ]);
   const actorIds = [...new Set(payments.flatMap((p) => (p.confirmedBy ? [p.confirmedBy] : [])))];
@@ -434,8 +505,6 @@ async function CollectionsPage({
     const p = proposals.get(l.id);
     return p === undefined || p.level === "none";
   });
-  const tabParam = first(query.tab);
-  const tab: Tab = TABS.includes(tabParam as Tab) ? (tabParam as Tab) : "suggested";
   // FP.5 (answer 7): a services company can turn an unmatched credit into a deposit invoice.
   const depositContracts =
     tab === "unmatched" &&
@@ -457,12 +526,12 @@ async function CollectionsPage({
   return (
     <>
       {header}
-      <SubNav />
-      <AgeingTiles
-        ageing={ageingFromBalances(balancesList, today)}
-        href="/app/collections/ageing"
-      />
-      {nothingOutstanding && payments.length === 0 ? (
+      <p className="m-0 text-sm text-fg-muted">
+        Below are the credits on your bank statements, matched to the invoices they pay.
+        {inForce ? ` Paid into ${inForce.label}.` : ""} An exact match of amount and invoice number
+        is recorded for you; the rest wait in Suggested for you to decide.
+      </p>
+      {nothingOutstanding && payments.length === 0 && !filtered ? (
         <EmptyState
           illustration={<Illustration name="all-collected" size="empty" decorative />}
           message="Nothing is outstanding. Import a bank statement to match new payments."
@@ -479,7 +548,7 @@ async function CollectionsPage({
             {TABS.map((t) => (
               <Link
                 key={t}
-                href={`${PATH}?tab=${t}`}
+                href={href({ tab: t })}
                 aria-current={t === tab ? "page" : undefined}
                 className={cn(
                   "rounded-lg border px-3 py-2 text-sm font-medium no-underline",
@@ -491,6 +560,20 @@ async function CollectionsPage({
               </Link>
             ))}
           </nav>
+          {filtered ? (
+            <p className="m-0 type-caption text-fg-muted" data-testid="tabs-narrowed">
+              {tab === "matched"
+                ? `Payments${client ? ` from ${client.name}` : ""}${
+                    month ? ` dated ${monthLabel(month)} by the bank` : ""
+                  }.`
+                : "Every credit waiting for you is listed: the filters change the figures above and Matched only."}
+            </p>
+          ) : null}
+          {tab === "matched" && payments.length === MATCHED_SHOWN ? (
+            <p className="m-0 type-caption text-fg-muted">
+              The newest {MATCHED_SHOWN} are listed. Choose a month or a client to see older ones.
+            </p>
+          ) : null}
 
           {tab === "suggested" ? (
             suggested.length === 0 ? (

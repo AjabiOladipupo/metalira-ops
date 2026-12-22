@@ -7,9 +7,19 @@ order: 3
 roles: owner, super_admin, admin, finance
 industries: all
 screens: /app/collections, /app/collections/statements
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 Clients pay by transfer into your own bank account. Metalira never sees your bank login: you export a statement from your bank and upload it.
+
+## The figures at the top
+
+[Money in](/app/collections) and [Invoices](/app/invoices) start with the same four figures:
+
+- **Owed to you** and **Overdue**: what is left to pay today on your posted invoices, after payments, credit notes and tax the client deducted. Choose a month to count only the invoices issued in it.
+- **Received**: payments matched to a client, in the month your bank dates them. Credits still waiting in **Suggested** or **Not matched** aren't counted until you match them.
+- **Not yet billed**: approved work waiting in [Ready to bill](/app/unbilled) up to the last month end, before VAT. The month you choose doesn't change it.
+
+Choose a month or a client to narrow the figures. A figure your role can't see says **Not shown**.
 
 ## Upload a statement
 
@@ -20,7 +30,7 @@ Clients pay by transfer into your own bank account. Metalira never sees your ban
 
 ## Matching
 
-On [Collections](/app/collections), under **Money in**:
+On [Money in](/app/collections), below the figures:
 
 - An exact match of amount and invoice number is recorded for you.
 - Everything else waits in **Suggested** for you to decide. Choose the client and the invoice, then **Record the payment**. What isn't allocated becomes the client's credit.
@@ -29,7 +39,7 @@ Recording a payment issues a receipt. If the client deducted withholding tax or 
 
 ## Who owes you what
 
-**Ageing** shows unpaid invoices by how late they are.
+**Owed by age** shows how late the unpaid money is. **Ageing** lists it by client and invoice.
 
 ## Got it wrong?
 

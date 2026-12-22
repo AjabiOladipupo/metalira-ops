@@ -4,17 +4,24 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { BillingTabs } from "@/components/billing-tabs";
+import { FilterBar } from "@/components/dashboard/filter-bar";
 import { EmptyState } from "@/components/empty-state";
 import { Illustration } from "@/components/illustration";
 import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/page-header";
+import { MoneyInOverview, moneyInFilters } from "@/app/app/_components/money-in-overview";
+import { OrTooManyRows } from "@/app/app/_components/too-many-rows";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
+import { moneyInSentence, monthChoice, monthSpan } from "@/lib/billing/money-in-dashboard";
 import { formatPeriod } from "@/lib/billing/pricing";
 import { formatDate } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
+import { monthLabel, parseMonthParam } from "@/lib/revenue/costs";
 import { cn } from "@/lib/utils";
 import { SoloBankChangeBanner } from "@/components/solo-bank-change-banner";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { listCreditNotes } from "@/server/business/collections/credit-notes-data";
+import { loadClientNames, loadInvoiceBalances } from "@/server/business/collections/payments-data";
 import { organisationToday } from "@/server/business/contracts-data";
 import { isServicesCompany } from "@/server/business/invoicing/deposits-data";
 import { INVOICE_DRAFTERS, INVOICE_READERS } from "@/server/business/invoicing/invoices";
@@ -24,6 +31,7 @@ import {
   listInvoices,
   type InvoiceFilter,
 } from "@/server/business/invoicing/invoices-data";
+import { loadMoneyIn } from "@/server/business/money-in-dashboard";
 import { billingTabs } from "@/lib/nav";
 import { getActiveCompany } from "@/server/identity/company-data";
 import { getPageSession } from "@/server/identity/session";
@@ -40,9 +48,19 @@ const FILTER_LABELS: Record<InvoiceFilter, string> = {
   all: "All",
   draft: "Drafts",
   posted: "Posted",
+  unpaid: "Unpaid",
+  part_paid: "Part paid",
   overdue: "Overdue",
+  paid: "Paid",
+  credited: "Credited",
   discarded: "Discarded",
 };
+
+/** The buttons above the list; the filter bar's Status has every one. */
+const QUICK_FILTERS: readonly InvoiceFilter[] = ["all", "draft", "posted", "overdue", "discarded"];
+
+/** The invoices the table draws at once, newest first; the count and the sum cover them all. */
+const ROWS_SHOWN = 500;
 
 function one(value: string | string[] | undefined): string {
   return (Array.isArray(value) ? value[0] : value) ?? "";
@@ -73,7 +91,59 @@ async function InvoicesPage({
   const filter: InvoiceFilter = (INVOICE_FILTERS as readonly string[]).includes(rawFilter)
     ? (rawFilter as InvoiceFilter)
     : "all";
-  const rows = await listInvoices(supabase, organisationId, { filter, today });
+  const [balances, clients, opens] = await Promise.all([
+    loadInvoiceBalances(supabase, organisationId, { today }),
+    loadClientNames(supabase, organisationId),
+    canOpenPages("/app/unbilled", "/app/collections"),
+  ]);
+  // Slice 13.11: the filters only narrow, and only to a client the person can read; anything else
+  // in the address is ignored.
+  const thisMonth = `${today.slice(0, 7)}-01`;
+  const month = monthChoice(parseMonthParam(one(query.month)), thisMonth);
+  const askedClient = one(query.client);
+  const askedName = clients.get(askedClient);
+  const client = askedName === undefined ? null : { id: askedClient, name: askedName };
+  const narrowed = month !== null || client !== null;
+  const [rows, figures] = await Promise.all([
+    listInvoices(supabase, organisationId, {
+      filter,
+      today,
+      clientId: client?.id ?? null,
+      issued: month ? monthSpan(month) : null,
+      balances,
+    }),
+    loadMoneyIn(supabase, organisationId, {
+      access,
+      seesToBill: opens["/app/unbilled"],
+      balances,
+      client,
+      month,
+      thisMonth,
+      today,
+    }),
+  ]);
+  const href = (change: Record<string, string | null>) => {
+    const p = new URLSearchParams();
+    if (filter !== "all") p.set("filter", filter);
+    if (month) p.set("month", month.slice(0, 7));
+    if (client) p.set("client", client.id);
+    for (const [k, v] of Object.entries(change)) {
+      if (v) p.set(k, v);
+      else p.delete(k);
+    }
+    const search = p.toString();
+    return search ? `/app/invoices?${search}` : "/app/invoices";
+  };
+  const byStatus = (f: InvoiceFilter) => href({ filter: f === "all" ? null : f });
+  const shown = rows.slice(0, ROWS_SHOWN);
+  const outstanding = rows.reduce((s, r) => s + r.outstandingKobo, 0n);
+  // A company with nothing billed and nothing to bill sees the empty screen only.
+  const started =
+    rows.length > 0 ||
+    narrowed ||
+    filter !== "all" ||
+    balances.length > 0 ||
+    (!figures.toBill.hidden && figures.toBill.kobo > 0n);
   // Credit notes (slice 6.7): owner, admin and Finance read them.
   const creditNotes = hasAnyPack(access, ["owner", "super_admin", "admin", "finance"])
     ? await listCreditNotes(supabase, organisationId, { limit: 20 })
@@ -82,37 +152,44 @@ async function InvoicesPage({
   // FP.5: deposit invoices are for services companies, drafted by invoice drafters.
   const canDeposit =
     hasAnyPack(access, INVOICE_DRAFTERS) && (await isServicesCompany(supabase, organisationId));
-  const canBill = await canOpenPages("/app/unbilled");
 
   return (
     <div className="flex flex-col gap-5">
-      <BusinessChain current="invoices" />
+      <BusinessChain
+        current="invoices"
+        known={
+          client === null && !figures.toBill.hidden
+            ? { toDraft: figures.toBill.toDraft }
+            : undefined
+        }
+      />
       <BillingTabs tabs={tabs} current="/app/invoices" />
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div className="flex flex-col gap-1.5">
-          <h1 className="m-0 type-h1">Invoices</h1>
-          <p className="m-0 type-body-lg text-fg-muted">
-            Drafts stay editable until you post them. A posted invoice has its number and never
-            changes.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {canDeposit ? (
+      <PageHeader
+        title="Invoices"
+        description={
+          started
+            ? moneyInSentence(figures)
+            : "Drafts stay editable until you post them. A posted invoice has its number and never changes."
+        }
+        actions={
+          <div className="flex flex-wrap gap-2">
+            {canDeposit ? (
+              <Link
+                href="/app/invoices/new-deposit"
+                className="inline-flex h-10 items-center rounded-lg border border-line px-4 text-sm font-medium"
+              >
+                New deposit invoice
+              </Link>
+            ) : null}
             <Link
-              href="/app/invoices/new-deposit"
+              href="/app/unbilled"
               className="inline-flex h-10 items-center rounded-lg border border-line px-4 text-sm font-medium"
             >
-              New deposit invoice
+              Draft from unbilled work
             </Link>
-          ) : null}
-          <Link
-            href="/app/unbilled"
-            className="inline-flex h-10 items-center rounded-lg border border-line px-4 text-sm font-medium"
-          >
-            Draft from unbilled work
-          </Link>
-        </div>
-      </header>
+          </div>
+        }
+      />
 
       <SoloBankChangeBanner organisationId={organisationId} />
 
@@ -122,11 +199,43 @@ async function InvoicesPage({
         </p>
       ) : null}
 
+      {started ? (
+        <>
+          <FilterBar
+            label="Filter invoices"
+            filters={[
+              ...moneyInFilters({ month, thisMonth, client, clients, href }),
+              {
+                id: "status",
+                label: "Status",
+                value: filter,
+                on: filter !== "all",
+                options: INVOICE_FILTERS.map((f) => ({
+                  value: f,
+                  label: f === "all" ? "Any status" : FILTER_LABELS[f],
+                  href: byStatus(f),
+                })),
+              },
+            ]}
+            clearHref={narrowed || filter !== "all" ? "/app/invoices" : undefined}
+          />
+          <MoneyInOverview
+            figures={figures}
+            ageingHref={opens["/app/collections"] ? "/app/collections/ageing" : undefined}
+          />
+          <p className="m-0 text-sm text-fg-muted">
+            Drafts stay editable until you post them. A posted invoice has its number and never
+            changes. Status changes the list below only
+            {month ? "; a draft has no issue date, so it shows under All months" : ""}.
+          </p>
+        </>
+      ) : null}
+
       <nav aria-label="Filter" className="flex flex-wrap gap-2">
-        {INVOICE_FILTERS.map((f) => (
+        {QUICK_FILTERS.map((f) => (
           <Link
             key={f}
-            href={f === "all" ? "/app/invoices" : `/app/invoices?filter=${f}`}
+            href={byStatus(f)}
             aria-current={f === filter ? "page" : undefined}
             className={cn(
               "inline-flex h-9 items-center rounded-lg border px-3 text-[13px]",
@@ -142,16 +251,20 @@ async function InvoicesPage({
         <EmptyState
           illustration={<Illustration name="no-invoices" size="empty" decorative />}
           message={
-            filter === "all"
-              ? "No invoices yet. Draft them from approved work in Ready to bill."
-              : `No ${FILTER_LABELS[filter].toLowerCase()} invoices. Show all invoices to see the rest.`
+            narrowed
+              ? `No ${filter === "all" ? "" : `${FILTER_LABELS[filter].toLowerCase()} `}invoices${
+                  client ? ` for ${client.name}` : ""
+                }${month ? ` issued in ${monthLabel(month)}` : ""}. Show all invoices to see the rest.`
+              : filter === "all"
+                ? "No invoices yet. Draft them from approved work in Ready to bill."
+                : `No ${FILTER_LABELS[filter].toLowerCase()} invoices. Show all invoices to see the rest.`
           }
           action={
-            filter !== "all" ? (
+            narrowed || filter !== "all" ? (
               <Button asChild variant="outline" className="h-11 rounded-lg px-5">
                 <Link href="/app/invoices">Show all invoices</Link>
               </Button>
-            ) : canBill["/app/unbilled"] ? (
+            ) : opens["/app/unbilled"] ? (
               <Button asChild className="h-11 rounded-lg px-5">
                 <Link href="/app/unbilled">Open Ready to bill</Link>
               </Button>
@@ -193,7 +306,7 @@ async function InvoicesPage({
                 </tr>
               </thead>
               <tbody>
-                {rows.map((r) => (
+                {shown.map((r) => (
                   <tr key={r.id} className="border-t border-line" data-testid="invoice-row">
                     <td className="px-4 py-2.5 align-top whitespace-nowrap">
                       <Link href={`/app/invoices/${r.id}`} className="font-medium">
@@ -221,7 +334,17 @@ async function InvoicesPage({
               </tbody>
             </table>
           </div>
-          <InvoiceExportButton ids={rows.map((r) => r.id)} />
+          <p className="m-0 text-sm text-fg-muted" data-testid="invoice-list-sum">
+            {rows.length.toLocaleString("en-NG")} {rows.length === 1 ? "invoice" : "invoices"}
+            {rows.some((r) => r.lifecycle === "posted")
+              ? ` · ${formatNaira(outstanding)} outstanding`
+              : ""}
+            .
+            {rows.length > shown.length
+              ? ` The newest ${ROWS_SHOWN} are listed and exported. Choose a month or a client to see older ones.`
+              : ""}
+          </p>
+          <InvoiceExportButton ids={shown.map((r) => r.id)} />
         </>
       )}
       {creditNotes.length > 0 ? (
@@ -260,7 +383,7 @@ export default function Page({
 }) {
   return (
     <RouteGate href="/app/invoices">
-      <InvoicesPage searchParams={searchParams} />
+      <OrTooManyRows render={() => InvoicesPage({ searchParams })} />
     </RouteGate>
   );
 }

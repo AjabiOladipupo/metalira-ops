@@ -366,12 +366,8 @@ export const exportInvoicesSpec = spec({
   audit: { action: "invoices.exported", entity: "invoices" },
   build: async ({ supabase, organisationId, data }) => {
     const today = await organisationToday(supabase, organisationId);
-    const all = await listInvoices(supabase, organisationId, { filter: "all", today, limit: 2000 });
-    const discarded = await listInvoices(supabase, organisationId, {
-      filter: "discarded",
-      today,
-      limit: 2000,
-    });
+    const all = await listInvoices(supabase, organisationId, { filter: "all", today });
+    const discarded = await listInvoices(supabase, organisationId, { filter: "discarded", today });
     const rows = pickRows([...all, ...discarded], (r) => r.id, data.ids);
     return {
       csv: invoicesCsv(
