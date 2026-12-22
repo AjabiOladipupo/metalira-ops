@@ -804,7 +804,7 @@ export function SettleOutsideForm({
       {(state) => (
         <div className="flex flex-col gap-4">
           {ofDays ? (
-            <OwedDays owed={owed} ticked={val(state, "days", owed.map((d) => d.value).join(","))} />
+            <OwedDays owed={owed} ticked={val(state, "days", "")} />
           ) : (
             <SelectField
               label="Pay cycle"
@@ -854,7 +854,7 @@ function OwedDays({ owed, ticked }: { owed: { value: string; label: string }[]; 
   const [chosen, setChosen] = useState(() => new Set(ticked.split(",")));
   return (
     <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
-      <legend className="mb-1 text-[13px] font-medium">Days settled outside</legend>
+      <legend className="mb-1 text-[13px] font-medium">Tick each day you paid outside</legend>
       <input
         type="hidden"
         name="days"

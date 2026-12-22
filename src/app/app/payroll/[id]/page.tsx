@@ -1593,7 +1593,11 @@ async function RunPage({
       ) : null}
       <StepNav runId={d.run.id} step={step} />
       <LeftOutPanel people={d.leftOut} linkPeople={opens["/app/people"]} />
-      <BroughtBackPanel people={d.broughtBack} linkPeople={opens["/app/people"]} />
+      <BroughtBackPanel
+        people={d.broughtBack}
+        linkPeople={opens["/app/people"]}
+        approved={d.run.approvedAt !== null}
+      />
       {step === "period" ? <PeriodStep {...props} /> : null}
       {step === "timesheets" ? <TimesheetsStep {...props} /> : null}
       {step === "earnings" ? (

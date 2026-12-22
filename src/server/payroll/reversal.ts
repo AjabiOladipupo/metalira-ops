@@ -18,6 +18,7 @@ import { MutationError, type MutationContext, type MutationSpec } from "@/server
 
 import { calculateRun } from "./run";
 import { loadRun, type PayrollRunRow } from "./run-data";
+import { settledReversalText } from "./pay-exclusions";
 import {
   draftRun,
   fromPayrollRunDbError,
@@ -298,10 +299,11 @@ export async function previewReverse(
     throw new MutationError("invalid", DOWNLOADED_MESSAGE, { notUploaded: DOWNLOADED_MESSAGE });
   }
   const offsets = await offsetWarning(ctx, run.id);
+  const settled = await settledReversalText(ctx.supabase, ctx.organisationId, run.id);
   const t = run.totals;
   return {
     summary:
-      `Asks to reverse ${runMonth(run.periodEnd)} (${formatLeaveRange(run.periodStart, run.periodEnd)}): a reversal of ${t.workerCount} ${t.workerCount === 1 ? "payslip" : "payslips"}, net pay ${money(-t.netKobo)}, waits for a second person in Finance. Once approved the run is Reversed, its timesheet days and leave are payable again, its adjustments (one-offs, instalments and corrections) are carried into the period's next run, and the period reopens. ${effectsText(effects)}${offsets} Reason: "${data.reason}".`.trim(),
+      `Asks to reverse ${runMonth(run.periodEnd)} (${formatLeaveRange(run.periodStart, run.periodEnd)}): a reversal of ${t.workerCount} ${t.workerCount === 1 ? "payslip" : "payslips"}, net pay ${money(-t.netKobo)}, waits for a second person in Finance. Once approved the run is Reversed, its timesheet days and leave are payable again, its adjustments (one-offs, instalments and corrections) are carried into the period's next run, and the period reopens. ${effectsText(effects)}${offsets}${settled} Reason: "${data.reason}".`.trim(),
     changes: negativeChanges(t),
   };
 }
@@ -345,10 +347,11 @@ export async function previewApproveReversal(
     throw new MutationError("invalid", DOWNLOADED_MESSAGE, { notUploaded: DOWNLOADED_MESSAGE });
   }
   const offsets = await offsetWarning(ctx, original.id);
+  const settled = await settledReversalText(ctx.supabase, ctx.organisationId, original.id);
   const t = reversal.totals;
   return {
     summary:
-      `Approves the reversal of ${runMonth(original.periodEnd)}: ${t.workerCount} ${t.workerCount === 1 ? "payslip" : "payslips"}, net pay ${money(-t.netKobo)}. ${runMonth(original.periodEnd)} becomes Reversed, its timesheet days and leave are payable again, its adjustments (one-offs, instalments and corrections) are carried into the period's next run, and ${formatLeaveRange(original.periodStart, original.periodEnd)} reopens for a new run. ${effectsText(effects)}${offsets}`.trim(),
+      `Approves the reversal of ${runMonth(original.periodEnd)}: ${t.workerCount} ${t.workerCount === 1 ? "payslip" : "payslips"}, net pay ${money(-t.netKobo)}. ${runMonth(original.periodEnd)} becomes Reversed, its timesheet days and leave are payable again, its adjustments (one-offs, instalments and corrections) are carried into the period's next run, and ${formatLeaveRange(original.periodStart, original.periodEnd)} reopens for a new run. ${effectsText(effects)}${offsets}${settled}`.trim(),
     changes: negativeChanges(t),
   };
 }

@@ -22,8 +22,8 @@ export function DataRequestForm({ status }: { status: string | null }) {
         Your data
       </h2>
       <p className="m-0 text-sm text-fg-muted">
-        Ask for a copy of the personal data the company holds about you. HR prepares it and gives it
-        to you.
+        Ask for a copy of the personal data the company holds about you. HR prepares it and gives
+        it to you.
       </p>
       {status && !waiting ? (
         <p className="m-0 text-sm" data-testid="my-data-request-status">
