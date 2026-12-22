@@ -68,6 +68,9 @@ const ALLOWED: Record<string, string> = {
     "counts manager logins for the Services plan's limit (AP.3, 9.4's check for Metalira support)",
   "private.sole_owner_clock_link_option": "the caller is the only strict owner",
   "private.sole_owner_link_closure": "the strict owner's own start date, as FP.3's solo path",
+  // Slice 14.0: the row before and after a change goes to private.chat_login_ok with its packs.
+  // That asks only "is this a worker's sign-in" of the kind, and decides managers by their packs.
+  "private.memberships_end_chat_stays": "hands the kind on to tell a worker's sign-in apart",
 };
 
 const MEMBERSHIP_ALIAS = /\bpublic\.memberships\s+(?:as\s+)?([a-z_][a-z0-9_]*)/g;
