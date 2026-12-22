@@ -186,6 +186,11 @@ export const payrollInputsSchema = z
     period: z.object({ start: isoDate, end: isoDate, pay_date: isoDate }),
     holidays: z.array(isoDate),
     workers: z.array(workerSchema),
+    // Slice 12.4: people paid outside Metalira in this cycle, present only when there are any. They
+    // are never in `workers`.
+    excluded: z
+      .array(z.object({ worker_id: z.uuid(), exclusion_id: z.uuid(), since: isoDate }))
+      .optional(),
   })
   .transform((x) => ({
     organisation: {
@@ -200,6 +205,7 @@ export const payrollInputsSchema = z
     period: { start: x.period.start, end: x.period.end, payDate: x.period.pay_date },
     holidays: x.holidays,
     workers: x.workers,
+    notPaidHere: (x.excluded ?? []).map((e) => e.worker_id),
   }));
 
 export type PayrollInputs = z.output<typeof payrollInputsSchema>;

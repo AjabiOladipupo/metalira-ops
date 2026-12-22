@@ -1592,7 +1592,7 @@ begin
     select jsonb_agg(
       jsonb_build_object(
         'worker_id', w.id,
-        'name', w.full_name,
+        'name', btrim(w.first_name || ' ' || w.last_name),
         'staff_id', w.staff_id,
         'since', x.effective_from,
         'reason', x.reason,
@@ -1601,7 +1601,7 @@ begin
         'open_days', c.open_days,
         'leave_days', c.leave_days,
         'earlier_days', c.earlier_days
-      ) order by w.full_name, w.id
+      ) order by w.first_name, w.last_name, w.id
     )
     from (
       select distinct on (e.worker_id) e.*

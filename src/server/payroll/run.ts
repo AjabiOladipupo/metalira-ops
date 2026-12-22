@@ -73,11 +73,13 @@ import {
   whatIfHolidayRates,
   type PayWhatIf,
 } from "@/lib/payroll/what-if";
+import { leftOutNeedsWarning, type LeftOutPerson } from "@/lib/payroll/left-out";
 import { createAdminSupabase } from "@/server/supabase/admin";
 import type { Database, Json } from "@/types/db";
 
 import { checkBankDetails, type BankCheckResult } from "./bank-checks";
 import { loadCarryLotSlips } from "./overpayment-carry";
+import { loadLeftOut } from "./pay-exclusions";
 
 /**
  * The payroll run's calculation (slice 5.2, docs/PHASE_5.md 5.2 "Server"). The server runs the
@@ -159,6 +161,8 @@ export interface RunCalculation {
   itfApplies: boolean;
   inputsSha256: string;
   payload: ResultsPayload;
+  /** Slice 12.4: people this run leaves out because the company pays them outside Metalira. */
+  leftOut: LeftOutPerson[];
 }
 
 interface Version {
@@ -396,11 +400,13 @@ async function openDaysBySite(
   organisationId: string,
   period: { start: string; end: string },
   workerIds: readonly string[] | null = null,
+  /** Slice 12.4: people not paid here, whose open days this run never waits for. */
+  notPaidHere: ReadonlySet<string> = new Set(),
 ): Promise<OpenDaysAtSite[]> {
   if (workerIds !== null && workerIds.length === 0) return [];
   let query = supabase
     .from("timesheet_lines")
-    .select("site_id, exceptions")
+    .select("site_id, exceptions, worker_id")
     .eq("organisation_id", organisationId)
     .gte("work_date", period.start)
     .lte("work_date", period.end)
@@ -410,6 +416,7 @@ async function openDaysBySite(
   if (error) throw new Error(`Could not read open timesheet days (${error.code})`);
   const bySite = new Map<string, { days: number; reasons: Set<string> }>();
   for (const l of data ?? []) {
+    if (l.worker_id !== null && notPaidHere.has(l.worker_id)) continue;
     const key = l.site_id ?? "";
     const entry = bySite.get(key) ?? { days: 0, reasons: new Set<string>() };
     entry.days += 1;
@@ -1152,7 +1159,13 @@ export async function calculateRun(
       whatIf ? Promise.resolve(NO_BANK_CHECK) : checkBankDetails(organisationId, workerIds),
       options.workerIds || adjustmentsOnly
         ? Promise.resolve([])
-        : openDaysBySite(supabase, organisationId, period, offCycle ? workerIds : null),
+        : openDaysBySite(
+            supabase,
+            organisationId,
+            period,
+            offCycle ? workerIds : null,
+            new Set(inputs.notPaidHere),
+          ),
       carriedSeries(supabase, organisationId, target.runId),
       offCycle ? regularItf(supabase, organisationId, period.start) : Promise.resolve([]),
       yearPayslips(
@@ -1404,6 +1417,25 @@ export async function calculateRun(
       }
     }
   }
+  // Slice 12.4: who isn't paid here, listed by name with the reason; anyone with approved days,
+  // approved leave or earlier days still owed is a warning HR acknowledges, never hidden.
+  const people =
+    !offCycle && !options.workerIds && parsedInputs.notPaidHere.length > 0
+      ? await loadLeftOut(supabase, organisationId, period.start, target.runId)
+      : [];
+  for (const p of people) {
+    if (!leftOutNeedsWarning(p)) continue;
+    anomalies.push({
+      workerId: p.workerId,
+      code: "not_paid_here_has_days",
+      severity: "warning",
+      detail: {
+        approved_days: p.approvedDays,
+        leave_days: p.leaveDays,
+        earlier_days: p.earlierDays,
+      },
+    });
+  }
   // Money review M4: leave corrections waiting for a worker who isn't in this run (left, or paid
   // by a final-pay or missed-worker run) are shown, so they're settled knowingly.
   if (!options.workerIds && (!offCycle || fullPay)) {
@@ -1552,6 +1584,7 @@ export async function calculateRun(
     itfApplies,
     inputsSha256,
     payload: resultsPayload(period, workers, anomalies, itfApplies),
+    leftOut: people,
   };
 }
 

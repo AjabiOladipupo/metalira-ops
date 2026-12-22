@@ -48,6 +48,7 @@ export const ANOMALY_TYPE_LABEL: Record<AnomalyCode, string> = {
   recurring_not_carried: "Recurring item not carried",
   on_off_cycle_run: "On an off-cycle run",
   leave_correction_pending: "Leave correction waiting",
+  not_paid_here_has_days: "Not paid here, has days or leave",
   carry_settled_later: "Carried deduction already taken",
   refund_uncollected_carry: "Refund not yet recovered",
   deduction_capped: "Deductions capped at a third",

@@ -13,6 +13,7 @@ import { hasPersonalNumber, PERSONAL_NUMBER_MESSAGE } from "@/lib/personal-numbe
 import type { RunAdjustment, RunTotals } from "@/lib/payroll/run";
 import { OFF_CYCLE_REASONS, runTitle, type OffCycleReason } from "@/lib/payroll/run-format";
 import { chunkIds } from "@/lib/payroll/anomaly-filters";
+import { leftOutRows, leftOutSentence } from "@/lib/payroll/left-out";
 import {
   addAgainRows,
   notBackRows,
@@ -26,6 +27,7 @@ import type { CapabilityPreview } from "@/server/capabilities/types";
 import { MutationError, type MutationContext, type MutationSpec } from "@/server/identity/mutate";
 import type { Database } from "@/types/db";
 
+import { loadExcludedWorkerIds, loadLeftOut } from "./pay-exclusions";
 import { calculateRun, checkInputsForApproval, saveCalculation, type RunCalculation } from "./run";
 import { loadLastPostedRun, loadRun, type PayrollRunRow } from "./run-data";
 
@@ -259,6 +261,8 @@ export function fromPayrollRunDbError(error: Pick<PostgrestError, "code" | "mess
     /^MLSX[1-9F]$/.test(error.code) ||
     // Slice PR.1: discarding a regular draft (MLRG1 to MLRG5; MLSU1 while read-only, review M1).
     /^MLRG[1-5]$/.test(error.code) ||
+    // Slice 12.4: someone not paid through Metalira in this pay cycle.
+    error.code === "MLNP7" ||
     error.code === "MLSU1" ||
     error.code === "22023"
   ) {
@@ -312,7 +316,7 @@ export async function recalculateAndSave(
         "Another payslip already pays some of these days. If the worker is on this period's regular run, recalculate that run first (it then leaves them out), then recalculate this one.",
       );
     }
-    if (e.code && (/^MLPR[CD]$/.test(e.code) || /^MLOC[5-9]$/.test(e.code))) {
+    if (e.code && (/^MLPR[CD]$/.test(e.code) || /^MLOC[5-9]$/.test(e.code) || e.code === "MLNP7")) {
       throw new MutationError("invalid", e.detail ?? "The run changed. Reload the page.");
     }
     if (e.code === "MLPR6") {
@@ -384,7 +388,12 @@ export async function planCreateRun(
   const payDate = data.payDate ?? p.pay_date;
   // Slice 5.7a (money review H1): a period whose regular run was reversed carries that run's
   // adjustments into the new run, so the preview works them in too.
-  const carried = await reversedRunAdjustments(ctx.supabase, ctx.organisationId, p.period_start);
+  // Slice 12.4: never those of someone paid outside Metalira in this cycle (as create_payroll_run).
+  const [reversed, notPaidHere] = await Promise.all([
+    reversedRunAdjustments(ctx.supabase, ctx.organisationId, p.period_start),
+    loadExcludedWorkerIds(ctx.supabase, ctx.organisationId, p.period_start),
+  ]);
+  const carried = reversed.filter((a) => !notPaidHere.has(a.workerId));
   const calc = await calculateRun(
     ctx.supabase,
     ctx.organisationId,
@@ -399,8 +408,8 @@ export async function planCreateRun(
   const last = await loadLastPostedRun(ctx.supabase, ctx.organisationId, p.period_start);
   const range = formatLeaveRange(p.period_start, p.period_end);
   const preview: CapabilityPreview = {
-    summary: `Prepares ${range} for ${calc.totals.workerCount} ${calc.totals.workerCount === 1 ? "worker" : "workers"}, paid ${formatDate(payDate)}, with ${calc.ruleSet.name}: net pay ${money(calc.totals.netKobo)}, ${calc.anomalies.length} anomalies (${blockingOf(calc)} blocking).${carried.length > 0 ? ` ${carried.length} ${carried.length === 1 ? "adjustment comes" : "adjustments come"} across from the reversed run of this period.` : ""} ${last ? `Compared with ${formatLeaveRange(last.periodStart, last.periodEnd)}.` : "No earlier posted run to compare with."}`,
-    changes: totalsChanges(last?.totals ?? null, calc.totals),
+    summary: `Prepares ${range} for ${calc.totals.workerCount} ${calc.totals.workerCount === 1 ? "worker" : "workers"}, paid ${formatDate(payDate)}, with ${calc.ruleSet.name}: net pay ${money(calc.totals.netKobo)}, ${calc.anomalies.length} anomalies (${blockingOf(calc)} blocking).${carried.length > 0 ? ` ${carried.length} ${carried.length === 1 ? "adjustment comes" : "adjustments come"} across from the reversed run of this period.` : ""} ${last ? `Compared with ${formatLeaveRange(last.periodStart, last.periodEnd)}.` : "No earlier posted run to compare with."}${leftOutSentence(calc.leftOut)}`,
+    changes: [...totalsChanges(last?.totals ?? null, calc.totals), ...leftOutRows(calc.leftOut)],
   };
   return { preview, inputsSha256: calc.inputsSha256, totals: calc.totals };
 }
@@ -456,6 +465,14 @@ export async function previewCreateOffCycleRun(
     throw new MutationError(
       "invalid",
       "A final pay needs each worker's last day inside the period. Set the end date on their page first.",
+    );
+  }
+  // Slice 12.4: refused here as create_off_cycle_run's guard refuses it (MLNP7).
+  const notPaidHere = await loadExcludedWorkerIds(ctx.supabase, ctx.organisationId, p.period_start);
+  if (data.workerIds.some((id) => notPaidHere.has(id))) {
+    throw new MutationError(
+      "invalid",
+      "Someone you chose isn't paid through Metalira in this pay period. Leave them out, or say on their page that they're paid here again.",
     );
   }
   const calc = await calculateRun(ctx.supabase, ctx.organisationId, {
@@ -563,8 +580,11 @@ export async function previewRecalculate(
   const calc = await calculateRun(ctx.supabase, ctx.organisationId, targetOf(run));
   const same = calc.inputsSha256 === run.inputsSha256;
   return {
-    summary: `${same ? "Nothing in the inputs changed since the last calculation." : "The inputs changed since the last calculation."} Net pay ${money(run.totals.netKobo)} becomes ${money(calc.totals.netKobo)} for ${calc.totals.workerCount} workers; ${calc.anomalies.length} anomalies (${blockingOf(calc)} blocking).`,
-    changes: totalsChanges(run.calculatedAt ? run.totals : null, calc.totals),
+    summary: `${same ? "Nothing in the inputs changed since the last calculation." : "The inputs changed since the last calculation."} Net pay ${money(run.totals.netKobo)} becomes ${money(calc.totals.netKobo)} for ${calc.totals.workerCount} workers; ${calc.anomalies.length} anomalies (${blockingOf(calc)} blocking).${leftOutSentence(calc.leftOut)}`,
+    changes: [
+      ...totalsChanges(run.calculatedAt ? run.totals : null, calc.totals),
+      ...leftOutRows(calc.leftOut),
+    ],
   };
 }
 
@@ -711,18 +731,24 @@ export async function previewSubmit(
     .eq("organisation_id", ctx.organisationId)
     .eq("run_id", run.id);
   if (error) fromPayrollRunDbError(error);
+  // Slice 12.4: the person submitting sees who is left out, by name with the reason.
+  const leftOut =
+    run.kind === "regular"
+      ? await loadLeftOut(ctx.supabase, ctx.organisationId, run.periodStart, run.id)
+      : [];
   const all = anomalies ?? [];
   const blocking = all.filter((a) => a.severity === "blocking").length;
   const acked = all.filter((a) => a.acknowledged_at !== null).length;
   const t = run.totals;
   return {
-    summary: `Submits ${run.kind === "off_cycle" ? `${runTitle(run)}, ` : ""}${formatLeaveRange(run.periodStart, run.periodEnd)} to Finance: net pay ${money(t.netKobo)} to ${t.workerCount} workers; ${acked} of ${all.length} anomalies acknowledged${blocking > 0 ? `, ${blocking} blocking` : ""}. A different person in Finance must approve before any payment file is released.`,
+    summary: `Submits ${run.kind === "off_cycle" ? `${runTitle(run)}, ` : ""}${formatLeaveRange(run.periodStart, run.periodEnd)} to Finance: net pay ${money(t.netKobo)} to ${t.workerCount} workers; ${acked} of ${all.length} anomalies acknowledged${blocking > 0 ? `, ${blocking} blocking` : ""}. A different person in Finance must approve before any payment file is released.${leftOutSentence(leftOut)}`,
     changes: [
       { label: "Net pay", after: money(t.netKobo) },
       { label: "PAYE", after: money(t.payeKobo) },
       { label: "Pension (8% + 10%)", after: money(t.pensionEmployeeKobo + t.pensionEmployerKobo) },
       { label: "NSITF and ITF", after: money(t.nsitfKobo + t.itfKobo) },
       { label: "Anomalies acknowledged", after: `${acked} of ${all.length}` },
+      ...leftOutRows(leftOut),
     ],
   };
 }
@@ -835,7 +861,7 @@ export async function previewApprove(
   const workers = `${t.workerCount} ${t.workerCount === 1 ? "worker" : "workers"}`;
   const ackText = `${acked.length} ${acked.length === 1 ? "anomaly was" : "anomalies were"} acknowledged by HR`;
   return {
-    summary: `Approves ${run.kind === "off_cycle" ? `${runTitle(run)}, ` : ""}${formatLeaveRange(run.periodStart, run.periodEnd)}: net pay ${money(t.netKobo)} to ${workers}, paid ${formatDate(run.payDate)}. Nothing it was worked out from has changed. ${ackText}. ${run.kind === "off_cycle" ? "Approving posts these payslips (they never change after) and holds the timesheet days they pay; the period stays open for the regular run." : "Approving posts the payslips (they never change after) and locks the period's timesheets."}`,
+    summary: `Approves ${run.kind === "off_cycle" ? `${runTitle(run)}, ` : ""}${formatLeaveRange(run.periodStart, run.periodEnd)}: net pay ${money(t.netKobo)} to ${workers}, paid ${formatDate(run.payDate)}. Nothing it was worked out from has changed. ${ackText}. ${run.kind === "off_cycle" ? "Approving posts these payslips (they never change after) and holds the timesheet days they pay; the period stays open for the regular run." : "Approving posts the payslips (they never change after) and locks the period's timesheets."}${leftOutSentence(calc.leftOut)}`,
     changes: [
       { label: "Workers", after: String(t.workerCount) },
       { label: "Gross pay", after: money(t.grossKobo) },
@@ -850,6 +876,7 @@ export async function previewApprove(
         label: `Acknowledged: ${code.replace(/_/g, " ")}`,
         after: String(n),
       })),
+      ...leftOutRows(calc.leftOut),
     ],
   };
 }

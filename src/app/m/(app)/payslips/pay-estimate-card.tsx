@@ -191,6 +191,12 @@ export async function PayEstimateCard({ organisationId }: { organisationId: stri
           <Plain text={copy.preparing} testId="pay-estimate-preparing" />
         </Frame>
       );
+    case "not_paid_here":
+      return (
+        <Frame>
+          <Plain text={copy.notPaidHere} testId="pay-estimate-not-paid-here" />
+        </Frame>
+      );
     case "no_pay_rate":
       return (
         <Frame>

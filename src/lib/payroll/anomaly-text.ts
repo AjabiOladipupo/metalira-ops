@@ -5,6 +5,7 @@
 
 import { formatDate } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
+import { leftOutDaysText } from "@/lib/payroll/left-out";
 
 export interface AnomalyText {
   title: string;
@@ -249,6 +250,19 @@ export function describeAnomaly(
         title: `Leave correction waiting, not in this run · ${name}`,
         body: `${num(detail, "arrears")} leave arrears and ${num(detail, "refunds")} leave refunds are waiting for this worker, who isn't in this run (they left, or a final-pay or missed-worker run pays them). Settle it with a correction run, or on their final pay.`,
       };
+    case "not_paid_here_has_days": {
+      // Slice 12.4: people paid outside Metalira are listed, never hidden.
+      const has = leftOutDaysText({
+        approvedDays: num(detail, "approved_days"),
+        openDays: 0,
+        leaveDays: num(detail, "leave_days"),
+        earlierDays: num(detail, "earlier_days"),
+      });
+      return {
+        title: `Not paid here, but has days or leave · ${name}`,
+        body: `The company pays them outside Metalira this pay cycle, and they have ${has}. This run pays none of it: pay them yourself, or say on their page that they're paid here again and recalculate.`,
+      };
+    }
     case "carry_settled_later": {
       // Slice 5.8: a full-pay off-cycle run for an earlier period than a posted run.
       const later = str(detail, "period_start");
