@@ -4,7 +4,9 @@ import { CircleHelp, KeyRound, LogOut, User } from "lucide-react";
 import Link from "next/link";
 import { useTransition } from "react";
 
+import { PhotoFace } from "@/components/profile-photo";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
+import { accountInitials } from "@/lib/people";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -14,23 +16,17 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-function initials(name: string | null, email: string): string {
-  const source = name?.trim() || email;
-  const parts = source.split(/[\s@._-]+/).filter(Boolean);
-  const letters =
-    parts.length > 1 ? `${parts[0]?.[0]}${parts[1]?.[0]}` : (parts[0] ?? "").slice(0, 2);
-  return letters.toUpperCase();
-}
-
 export interface UserMenuProps {
   name: string | null;
   email: string;
   roleLabel: string | null;
+  /** Their own profile picture (a short-lived link); initials without one. */
+  photo?: string | null;
   signOutAction: () => Promise<void>;
 }
 
-/** Avatar initials opening: who is signed in, their role, help, the theme choice and sign out. */
-export function UserMenu({ name, email, roleLabel, signOutAction }: UserMenuProps) {
+/** One's picture or initials, opening: who is signed in, their role, help, the theme choice and sign out. */
+export function UserMenu({ name, email, roleLabel, photo, signOutAction }: UserMenuProps) {
   const [pending, startTransition] = useTransition();
   return (
     <DropdownMenu>
@@ -40,7 +36,13 @@ export function UserMenu({ name, email, roleLabel, signOutAction }: UserMenuProp
           aria-label="Account menu"
           className="flex size-11 items-center justify-center rounded-full bg-action text-[13px] font-semibold text-on-action"
         >
-          {initials(name, email) || <User strokeWidth={1.75} className="size-[18px]" aria-hidden />}
+          {photo ? (
+            <PhotoFace src={photo} size={44} />
+          ) : (
+            accountInitials(name?.trim() || email) || (
+              <User strokeWidth={1.75} className="size-[18px]" aria-hidden />
+            )
+          )}
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-auto max-w-80 min-w-64">

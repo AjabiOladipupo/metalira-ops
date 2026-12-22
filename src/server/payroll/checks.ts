@@ -126,7 +126,8 @@ async function regularRunFor(
   return runs.find((r) => r.periodStart <= date && r.periodEnd >= date) ?? null;
 }
 
-async function openAnomalies(
+/** The run's problems still open, counted exactly (never by the rows a page happened to read). */
+export async function openAnomalies(
   supabase: Client,
   organisationId: string,
   runId: string,
@@ -672,7 +673,7 @@ export const TOTALS_NOT_WORKED_OUT =
   "This run hasn't been worked out yet, so it has no totals to compare.";
 
 /** Each worker with a payslip in the run, and that payslip's saved net. */
-async function payslipWorkers(
+export async function payslipWorkers(
   supabase: Client,
   organisationId: string,
   runId: string,

@@ -117,8 +117,8 @@ export function buildReadme(info: CompanyReadme | WorkerReadme): string {
       "  and hand it only to them.",
       "- data/punch-locations.csv: where each clock-in and clock-out was made.",
       "- data/audit-log.csv: the history of changes to their records (who and when).",
-      "- files/...: their payslips, certificates, agreements, relief proofs, clock-in selfies and",
-      "  photos they added to their own incident reports.",
+      "- files/...: their payslips, certificates, agreements, relief proofs, clock-in selfies,",
+      "  profile picture and photos they added to their own incident reports.",
     );
     if (info.withheldIncidents > 0) {
       lines.push(

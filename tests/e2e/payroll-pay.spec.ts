@@ -106,7 +106,11 @@ async function seedWorkers(orgId: string): Promise<string[]> {
 }
 
 async function goToStep(page: Page, label: RegExp, step: string) {
-  await page.getByRole("link", { name: label }).first().click();
+  await page
+    .getByRole("navigation", { name: "Run steps" })
+    .filter({ visible: true })
+    .getByRole("link", { name: label })
+    .click();
   await expect(page).toHaveURL(new RegExp(`step=${step}`));
 }
 
@@ -143,8 +147,8 @@ test("Finance makes the bank file with control totals, downloads it and releases
   });
   const runPath = new URL(page.url()).pathname;
 
-  await goToStep(page, /Anomalies$/, "anomalies");
-  const ack = page.getByRole("form", { name: "Acknowledge anomalies" });
+  await goToStep(page, /Problems$/, "anomalies");
+  const ack = page.getByRole("form", { name: "Mark as checked" });
   await expect(ack.getByRole("checkbox").first()).toBeVisible();
   const boxes = ack.getByRole("checkbox");
   const count = await boxes.count();
@@ -152,10 +156,10 @@ test("Finance makes the bank file with control totals, downloads it and releases
     const box = boxes.nth(i);
     if (await box.isEnabled()) await box.check();
   }
-  await ack.getByRole("button", { name: /^Acknowledge selected/ }).click();
-  await expect(ack.getByRole("status")).toContainText("acknowledged");
+  await ack.getByRole("button", { name: /^Mark selected as checked/ }).click();
+  await expect(ack.getByRole("status")).toContainText("marked as checked");
 
-  await goToStep(page, /Submit$/, "submit");
+  await goToStep(page, /Approve$/, "submit");
   const submit = page.getByRole("form", { name: "Submit to Finance" });
   await submit.getByRole("button", { name: "Submit to Finance" }).click();
   await submit.getByRole("button", { name: "Confirm and submit" }).click();
@@ -204,6 +208,8 @@ test("Finance makes the bank file with control totals, downloads it and releases
   await page.reload();
   await expect(page.getByTestId("bank-file-count")).toHaveText("2");
   await expect(page.getByTestId("bank-file-total")).toHaveText("₦220,310");
+  await page.getByText("File details").click();
+  await expect(page.getByTestId("bank-file-sha")).toBeVisible();
   await expect(page.getByTestId("bank-file-sha")).toHaveText(/^[0-9a-f]{64}$/);
   await expect(page.getByTestId("bank-file-row")).toHaveCount(2);
   await expect(page.getByRole("table", { name: "Workers in the bank file" })).toContainText(

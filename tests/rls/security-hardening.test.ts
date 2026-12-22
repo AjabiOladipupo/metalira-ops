@@ -618,6 +618,8 @@ const NO_TRUNCATE = [
   "posts",
   "probation_decisions",
   "probation_policies",
+  "profile_photo_notices",
+  "profile_photos",
   "rate_card_lines",
   "rate_cards",
   "roster_requirements",

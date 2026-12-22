@@ -20,12 +20,14 @@ Home shows a **Get ready for payroll** checklist for owners, super admins and HR
 - **Bank details in time.** A second person approves a change, then it waits 72 hours. Approve them at least 4 days before you make the bank file, counting from the last working day when pay day is a weekend or a holiday; the checklist and [Approvals](/app/people/approvals) show the last safe day.
 - **Enough people to finish.** The person who prepares the run can't approve or release it, and the person who makes the bank file can't release it. Two owners, or an owner and a Finance user, are enough when one prepares and makes the file and the other approves and releases. An owner and HR aren't: add a Finance user or a second owner. If a super admin gave someone Finance or HR access, an owner must confirm it first (see below). See [Invite managers](/app/help/invite-managers).
 
-## 1. Prepare (owner, super admin or HR)
+A run has four parts: **Check**, **Approve**, **Pay** and **Payslips**. A tick means a part is finished. The top of the run says whose turn it is, what they do next and by when, and the run opens there.
+
+## 1. Check (owner, super admin or HR)
 
 1. Open [Payroll run](/app/payroll) and choose **Prepare a payroll run**.
 2. Pick the **Pay period** and, if it isn't the usual one, a pay date. **Preview the run**, then **Prepare the run**.
-3. Check the **anomalies**. Blocking ones must be fixed first, for example a worker with no bank details. Acknowledge the others with a note.
-4. Choose **Submit to Finance**.
+3. Open **Problems**. Everything under **Must fix** is put right first, for example someone with no pay rate: the link opens that person at the part to fill in. Then **Recalculate**. Look at each one under **Please check**, tick it and choose **Mark selected as checked**, with a note if it helps.
+4. Open **Approve** and choose **Submit to Finance**.
 
 **Leave on days with no shift?** Nobody can be put on a shift during approved leave, so leave approved before the roster is planned shows nothing on those days. Metalira counts the days they would have worked: from their rotation, their steady week, or their usual working days. So 5 days of unpaid leave come off as 5 days, whichever you did first. If their week changes and no rotation is recorded, the run asks instead of guessing. Open **Leave days with no shift** on the run, tick the working days, give a reason, and check the pay before you confirm. Tick a public holiday too if they were due to work it: it is never taken as leave. Whoever answers can't approve that run. You can also acknowledge the warning and leave the pay as it is. This starts from your first pay cycle after the update; until then the run asks about every such day that could change pay. If leave is approved after its cycle was paid, for someone who joined or left in that cycle, the run names the days and you settle them by hand. If the run says too much was taken back for leave, add an earning adjustment of the amount it shows, then acknowledge.
 
@@ -39,13 +41,13 @@ Nobody does this on their own record.
 
 ## 2. Approve (a different person: owner, super admin or Finance)
 
-Open the run, check the totals, then **Approve the run**. If something is wrong, choose **Return to HR** with a reason.
+Open the run. It shows the totals, what changed since the last released run (who joined, who is no longer on it, whose pay changed), who is left out, and everything HR checked. Then **Approve the run**. If something is wrong, choose **Return to HR** with a reason. The first run, and off-cycle runs, have no earlier run to compare with.
 
 HR or Finance access that a super admin gave can't approve or release payroll until an owner confirms it. You will see "An owner needs to confirm your Finance access" and the approve and release buttons will refuse. Ask an owner to press **Confirm** next to your name in [Settings > Team](/app/settings/team). An owner's own grant counts at once.
 
 ## 3. Pay
 
-1. An owner or Finance user chooses **Make the bank file** and downloads it.
+1. An owner or Finance user chooses **Make the bank file** and downloads it. Its security code is under **File details**.
 2. Upload it to your company's bank as you normally would.
 3. Back in the run, choose **I uploaded it to the bank** and give the date. This releases the run. It can't be done by whoever prepared the run or made the file.
 

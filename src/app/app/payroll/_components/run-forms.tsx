@@ -375,7 +375,7 @@ export interface AnomalyItem {
 
 /**
  * Acknowledging warnings (slice PR.1, owner, 13 Dec 2026): tick boxes on the warnings shown and
- * not yet acknowledged, "Select all shown", one optional note, then "Acknowledge selected".
+ * not yet acknowledged, "Select all shown", one optional note, then "Mark selected as checked".
  * Blocking anomalies have no box: they are fixed and recalculated, never acknowledged.
  */
 export function AcknowledgeForm({
@@ -405,7 +405,7 @@ export function AcknowledgeForm({
       return next;
     });
   return (
-    <form action={formAction} aria-label="Acknowledge anomalies" className="flex flex-col gap-3">
+    <form action={formAction} aria-label="Mark as checked" className="flex flex-col gap-3">
       <input type="hidden" name="runId" value={runId} />
       {canAcknowledge && selectable.length > 0 ? (
         <div className="flex flex-wrap items-center gap-2">
@@ -424,7 +424,7 @@ export function AcknowledgeForm({
         </div>
       ) : null}
       {anomalies.length === 0 ? (
-        <p className="m-0 text-sm">No anomalies match these filters.</p>
+        <p className="m-0 text-sm">No problems match these filters.</p>
       ) : null}
       <ul className="m-0 flex list-none flex-col gap-3 p-0">
         {anomalies.map((a) => (
@@ -452,8 +452,8 @@ export function AcknowledgeForm({
               <span className="flex min-w-0 flex-col gap-1">
                 <span className="text-[15px] font-semibold">
                   {a.title}
-                  {a.severity === "blocking" ? " · blocks the run" : ""}
-                  {a.acknowledged ? " · acknowledged" : ""}
+                  {a.severity === "blocking" ? " · must fix" : ""}
+                  {a.acknowledged ? " · checked" : ""}
                 </span>
                 <span className="text-sm text-fg-muted">{a.body}</span>
               </span>
@@ -488,7 +488,7 @@ export function AcknowledgeForm({
             label="Note (optional)"
             name="note"
             maxLength={500}
-            hint="One note for everything you acknowledge now. It is kept with the acknowledgement."
+            hint="One note for everything you mark now. It is kept with your name and the time."
             placeholder={say("Checked with the {site} supervisors; open days are paid next run")}
             error={state && !state.ok ? state.fieldErrors?.note : undefined}
           />
@@ -497,7 +497,7 @@ export function AcknowledgeForm({
             disabled={chosen === 0}
             className="sm:w-auto sm:self-start sm:px-5"
           >
-            {`Acknowledge selected (${chosen})`}
+            {`Mark selected as checked (${chosen})`}
           </SubmitButton>
         </>
       ) : null}

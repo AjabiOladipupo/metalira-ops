@@ -103,7 +103,7 @@ export const SETTINGS_GROUPS: readonly { title: string; sections: readonly Setti
       {
         href: "/app/settings/account",
         title: "Your account",
-        body: "How you sign in: password, Google and email links.",
+        body: "Your profile picture, and how you sign in: password, Google and email links.",
       },
       {
         href: "/app/settings/data",

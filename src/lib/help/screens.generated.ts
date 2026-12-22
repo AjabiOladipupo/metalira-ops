@@ -243,6 +243,11 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "Payslips"
   },
   {
+    "screen": "/app/settings/account",
+    "slug": "profile-picture",
+    "title": "Your profile picture"
+  },
+  {
     "screen": "/app/projects",
     "slug": "project-tasks",
     "title": "Projects, tasks and checklists"

@@ -126,20 +126,27 @@ test("HR prepares the October run, sees the golden figures and Explain, and subm
 
   // Submit is refused while anomalies wait for acknowledgement.
   await page
-    .getByRole("link", { name: /Submit$/ })
-    .first()
+    .getByRole("navigation", { name: "Run steps" })
+    .filter({ visible: true })
+    .getByRole("link", { name: /Approve$/ })
     .click();
   await expect(page).toHaveURL(/step=submit/);
   const submit = page.getByRole("form", { name: "Submit to Finance" });
   await submit.getByRole("button", { name: "Submit to Finance" }).click();
   await expect(submit.getByTestId("run-preview")).toContainText("Submits 20 Sep to 19 Oct 2026");
   await submit.getByRole("button", { name: "Confirm and submit" }).click();
-  await expect(submit.getByRole("alert")).toContainText(/Acknowledge \d+ more anomal/);
+  await expect(submit.getByRole("alert")).toContainText(/Check \d+ more under Please check/);
 
   // An allowance for Grace Edet, previewed, then added and recalculated.
   await page
+    .getByRole("navigation", { name: "Run steps" })
+    .filter({ visible: true })
+    .getByRole("link", { name: /Check$/ })
+    .click();
+  await page
+    .getByRole("navigation", { name: "Run steps" })
+    .filter({ visible: true })
     .getByRole("link", { name: /Earnings$/ })
-    .first()
     .click();
   await expect(page).toHaveURL(/step=earnings/);
   const add = page.getByRole("form", { name: "Add an earning or deduction" });
@@ -157,14 +164,15 @@ test("HR prepares the October run, sees the golden figures and Explain, and subm
 
   // Acknowledge every anomaly.
   await page
-    .getByRole("link", { name: /Anomalies$/ })
-    .first()
+    .getByRole("navigation", { name: "Run steps" })
+    .filter({ visible: true })
+    .getByRole("link", { name: /Problems$/ })
     .click();
   await expect(page).toHaveURL(/step=anomalies/);
   await expect(
-    page.getByRole("form", { name: "Acknowledge anomalies" }).getByRole("checkbox").first(),
+    page.getByRole("form", { name: "Mark as checked" }).getByRole("checkbox").first(),
   ).toBeVisible();
-  const ack = page.getByRole("form", { name: "Acknowledge anomalies" });
+  const ack = page.getByRole("form", { name: "Mark as checked" });
   const boxes = ack.getByRole("checkbox");
   const count = await boxes.count();
   expect(count).toBeGreaterThan(0);
@@ -172,8 +180,8 @@ test("HR prepares the October run, sees the golden figures and Explain, and subm
     const box = boxes.nth(i);
     if (await box.isEnabled()) await box.check();
   }
-  await ack.getByRole("button", { name: /^Acknowledge selected/ }).click();
-  await expect(ack.getByRole("status")).toContainText("acknowledged");
+  await ack.getByRole("button", { name: /^Mark selected as checked/ }).click();
+  await expect(ack.getByRole("status")).toContainText("marked as checked");
 
   // Musa's PAYE is unchanged by Grace's allowance.
   await page
@@ -186,8 +194,9 @@ test("HR prepares the October run, sees the golden figures and Explain, and subm
   await expect(page.getByTestId("explain").getByRole("definition").last()).toHaveText("₦5,660");
 
   await page
-    .getByRole("link", { name: /Submit$/ })
-    .first()
+    .getByRole("navigation", { name: "Run steps" })
+    .filter({ visible: true })
+    .getByRole("link", { name: /Approve$/ })
     .click();
   await expect(page).toHaveURL(/step=submit/);
   const submitAgain = page.getByRole("form", { name: "Submit to Finance" });

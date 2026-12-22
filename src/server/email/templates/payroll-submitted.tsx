@@ -45,7 +45,7 @@ export function PayrollSubmittedEmail({
       </EmailText>
       <EmailText>
         A different person from the one who prepared it must approve before any payment file is
-        released. The totals and every acknowledged anomaly are on the run.
+        released. The totals, the change from the last run and everything HR checked are on the run.
       </EmailText>
       <EmailButton href={runUrl}>Open the run</EmailButton>
     </EmailLayout>

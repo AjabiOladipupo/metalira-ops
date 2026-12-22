@@ -18,6 +18,7 @@ import { payCycleText } from "@/lib/home/today";
 import { formatLeaveRange } from "@/lib/leave/requests";
 import { formatNaira } from "@/lib/money";
 import { OFF_CYCLE_REASONS, REVERSAL_STATUS, RUN_STATUS, runMonth } from "@/lib/payroll/run-format";
+import { seesTeamGap } from "@/lib/setup/readiness";
 import { getActiveCompany } from "@/server/identity/company-data";
 import { loadCarriedDeductions } from "@/server/payroll/carried-data";
 import { listRuns } from "@/server/payroll/run-data";
@@ -141,7 +142,11 @@ async function PayrollRunsPage() {
         }
       />
 
-      <PayrollTeamNotice team={team} canOpenTeam={opens["/app/settings/team"]} />
+      <PayrollTeamNotice
+        team={team}
+        canOpenTeam={opens["/app/settings/team"]}
+        seesGap={seesTeamGap([...ctx.access.packs])}
+      />
       <PayrollApproverTaxNote team={team} />
 
       {canPrepare && periods.length > 0 ? (

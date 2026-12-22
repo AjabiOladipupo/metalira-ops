@@ -15,6 +15,7 @@ import { approvalDay } from "@/server/payroll/release";
 import type { RunDetail } from "@/server/payroll/run-data";
 import { peoplePageContext } from "@/server/people/page-context";
 
+import { FileDetails } from "./file-details";
 import { DownloadBankFileButton, MakeBankFileForm, ReleaseRunForm } from "./pay-forms";
 import { SupplementSection } from "./supplement-section";
 
@@ -148,18 +149,12 @@ export async function PayStep({
               </span>
             </div>
           </div>
-          <dl className="m-0 grid grid-cols-1 gap-x-6 gap-y-1.5 rounded-xl border border-line p-4 text-sm sm:grid-cols-[auto_minmax(0,1fr)]">
-            <dt className="text-fg-muted">SHA-256</dt>
-            <dd className="m-0 font-mono text-[13px] break-all" data-testid="bank-file-sha">
-              {active.fileSha256}
-            </dd>
-            <dt className="text-fg-muted">Format</dt>
-            <dd className="m-0">{bankFormat(active.bankFormat)?.label ?? active.bankFormat}</dd>
-            <dt className="text-fg-muted">Made</dt>
-            <dd className="m-0">
-              by {person(active.madeBy)} · {formatDateTime(active.createdAt)}
-            </dd>
-          </dl>
+          <FileDetails
+            sha256={active.fileSha256}
+            shaTestId="bank-file-sha"
+            format={bankFormat(active.bankFormat)?.label ?? active.bankFormat}
+            made={`by ${person(active.madeBy)} · ${formatDateTime(active.createdAt)}`}
+          />
           {batchMatch ? (
             <p
               role="status"
