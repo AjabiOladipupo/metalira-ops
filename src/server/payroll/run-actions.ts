@@ -51,6 +51,7 @@ import {
   runIdSchema,
   submitRunSpec,
 } from "./runs";
+import { previewRotaPayExceptionSpec, rotaPayExceptionSpec } from "./rota-pay-exception";
 import { errorTag } from "./error-tag";
 
 /**
@@ -248,6 +249,23 @@ export async function discardRegularRunAction(
         status: 200,
         message: "Discarded. Nothing on this run is paid; you can prepare the period again.",
       };
+    },
+  );
+}
+
+/** "Use usual days" for one person for this pay cycle, or back to the rota (slice 12.7). */
+export async function setRotaPayExceptionAction(
+  _prev: RunFormState,
+  formData: FormData,
+): Promise<RunFormState> {
+  return twoStep(
+    formData,
+    formFields(formData),
+    previewRotaPayExceptionSpec as MutationSpec<z.ZodType, CapabilityPreview>,
+    rotaPayExceptionSpec as MutationSpec<z.ZodType, null>,
+    () => {
+      revalidatePath(PAYROLL_PATH, "layout");
+      return { ok: true, status: 200, message: "Saved. Recalculate the run to see their pay." };
     },
   );
 }

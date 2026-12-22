@@ -115,7 +115,7 @@ card records it. Nobody records their own notice or adds their own picture for a
 | A copied card used by someone else | The picture and "Check that the person in front of you matches this picture". |
 | A screenshot shown as a card | The moving clock on the phone; the scan is the real check. |
 | A fake card with a code to a fake site | The back prints the real address under the code. |
-| Following someone by their scans | Scans of a working card aren't recorded at all. A miss keeps a keyed hash of the address, for one day. |
+| Following someone by their scans | Scans of a working card aren't recorded at all. A miss keeps a keyed hash of the address, for up to two days. |
 | The code leaking from the page | No referrer, no-store, noindex, no third-party scripts, no framing; the path is removed from error reports. |
 | The picture outliving the card | It is sent inside the page, only while valid. It has no address of its own. |
 | A stale "valid" | Nothing is cached; validity is worked out at each scan from today's records. |
@@ -141,8 +141,32 @@ the app asks for sign-in because the session has ended. Offline it says "Last ch
 - **A4 sheets:** nine cards with cut marks; the backs mirrored so they line up when printed double-sided on the long edge.
 - Files of up to 90 people (10 A4 sheets of fronts), numbered "1 of 4", with the count shown before downloading. Nothing
   is left out silently: the page counts who has no card and why, with a button to make the ones that can be made.
-- Every download is counted and in the audit log: who, how many, which layout, no names.
+- Where: People > ID cards > Print cards (everyone, a department, a site or office, or ticked people), and "Print this
+  card" on a person's page. The page names every card in every file, so a list that changes meanwhile loses nobody; a
+  card that stopped since is counted on screen, never dropped silently. A working card whose picture doesn't load is
+  left out of the file and named by staff ID (the first 20, then a count), and the others still print. So is one whose
+  file isn't a picture inside.
+- At most 60 files an hour a person (`id_card_download_allowed`, migration `20270103120000`). The counts go after a
+  day, there and in the daily documents job. A file is made on request, sent in pieces because a full one is about 9 MB,
+  and never stored or emailed. Pages need two-sided printing at 100% size.
+- The gap between cards on a sheet is 4 mm, and the top colour runs 1.5 mm past each edge, so a cut slightly out leaves
+  no white line. An SVG logo prints as the company's first letter, as on the other PDFs.
+- Every download is in the audit log: who, when, which layout and the cards' ids, never a name or a code. A card's
+  history on the person's page says when it was last downloaded to print: that means the file was made, even if the
+  download then broke. **If a file or a laptop holding one is lost,**
+  the audit row lists the cards to replace.
+- The page says beside the button: "This file holds working cards. Send it only to your printer and delete it
+  afterwards."
+- **Follow-up, not built (security re-check, 22 Dec 2026):** the audit function takes `people.id_cards_downloaded` from
+  any member's own direct call, so somebody could add a false "downloaded to print" line. It can't hide a real one,
+  change a card or show anything. The fix is to refuse this action there, as pay exclusions already do.
 - A test draws the PDF at 300 dots an inch and reads the code back at its real size.
+
+## Owner decision (22 Dec 2026)
+
+**The company's phone number stays:** "Yes, keep the company phone number on the card." It is printed on the back, and a
+scan of a working card shows it, so a client can ring the company. It is the company's own number (Settings > Company),
+never the person's, and it is left out when the company has none.
 
 ## Claude defaults, for the owner to confirm (22 Dec 2026)
 

@@ -349,6 +349,13 @@ export type AnomalyCode =
   | "rotation_day_worked_later"
   /** Slice L2.19 (review L-b): leave waiting over a day a posted run deducted. */
   | "rotation_leave_refused"
+  /** Slice 12.7: the rota at the company's own premises stops before the cycle does. */
+  | "rota_ends_early"
+  /** Slice 12.7: days worked there without a shift, paid as off days. */
+  | "rota_days_unrostered"
+  | "rota_nothing_planned"
+  /** Slice 12.7: employed under two weeks of the cycle there, with leave in it. */
+  | "rota_short_with_leave"
   /**
    * Slice 12.10: approved leave days with no shift that count as days off. Payroll says which were
    * working days (the "Leave days with no shift" card on the run), or accepts it as it is.
@@ -380,6 +387,10 @@ export const ANOMALY_SEVERITY: Record<AnomalyCode, AnomalySeverity> = {
   rotation_days_not_deducted: "warning",
   rotation_day_worked_later: "warning",
   rotation_leave_refused: "warning",
+  rota_ends_early: "warning",
+  rota_days_unrostered: "warning",
+  rota_nothing_planned: "warning",
+  rota_short_with_leave: "warning",
   leave_no_shift: "warning",
   leave_over_taken: "warning",
   bank_missing: "warning",
@@ -465,6 +476,11 @@ export interface WorkerAnomalyInput {
   rotationWorkedLaterDates?: readonly string[];
   /** Slice L2.19 (review L-b): deducted days a waiting leave request covers. */
   rotationLeaveRefusedDates?: readonly string[];
+  /** Slice 12.7: working days after the rota's last day at the company's own premises. */
+  rotaEndedDates?: readonly string[];
+  /** Slice 12.7: days worked there without a shift, paid as off days. */
+  rotaUnrosteredDates?: readonly string[];
+  rotaUnplannedDates?: readonly string[];
   /** Slice 12.10: leave days with no shift someone must look at. */
   leaveNoShift?: LeaveNoShiftWarning;
   /** Slice 12.10: paid cycles whose leave took back too much. */
@@ -513,6 +529,7 @@ export function workerAnomalies(w: WorkerAnomalyInput): RunAnomaly[] {
   const slip = w.payslip;
 
   if (flags.has("no_pay_rate")) out.push(anomaly("no_pay_rate", w.workerId));
+  if (flags.has("rota_short_with_leave")) out.push(anomaly("rota_short_with_leave", w.workerId));
   if (flags.has("no_rostered_days")) {
     out.push(anomaly("no_rostered_days", w.workerId, w.leaveInCycle ? { on_leave: true } : {}));
   }
@@ -530,6 +547,7 @@ export function workerAnomalies(w: WorkerAnomalyInput): RunAnomaly[] {
         dates: n.dates,
         ...(n.wholeCycle ? { whole_cycle: true } : {}),
         ...(n.unclear ? { unclear: true } : {}),
+        ...(n.onARota ? { on_a_rota: true } : {}),
         ...(n.usual ? { usual: true } : {}),
         ...(n.late.length > 0 ? { late: n.late } : {}),
         ...(n.latePart.length > 0 ? { late_part: n.latePart } : {}),
@@ -590,6 +608,15 @@ export function workerAnomalies(w: WorkerAnomalyInput): RunAnomaly[] {
         dates: [...leaveRefused],
       }),
     );
+  }
+  for (const [code, dates] of [
+    ["rota_ends_early", w.rotaEndedDates ?? []],
+    ["rota_days_unrostered", w.rotaUnrosteredDates ?? []],
+    ["rota_nothing_planned", w.rotaUnplannedDates ?? []],
+  ] as const) {
+    if (dates.length > 0) {
+      out.push(anomaly(code, w.workerId, { days: dates.length, dates: [...dates] }));
+    }
   }
   if (slip && slip.netKobo > 0n && w.bank) {
     if (w.bank.missing) out.push(anomaly("bank_missing", w.workerId));

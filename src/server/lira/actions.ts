@@ -1,5 +1,6 @@
 "use server";
 
+import { WRONG_COMPANY } from "@/lib/company-check";
 import { revalidatePath } from "next/cache";
 
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -53,6 +54,9 @@ export async function askLiraAction(input: unknown): Promise<AskLiraResult> {
     return await mutate(makeAskLiraSpec(await liraTestDeps()), input);
   } catch (error) {
     if (error instanceof MutationError) {
+      if (error.message === WRONG_COMPANY) {
+        return { ok: false, code: "forbidden", message: WRONG_COMPANY };
+      }
       if (error.code === "invalid") {
         return {
           ok: false,

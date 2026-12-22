@@ -728,6 +728,8 @@ import {
 import { attendanceSpec } from "@/server/people/attendance";
 import { leaveDaysSpec } from "@/server/payroll/leave-days";
 import { payExclusionSpec, paySettlementSpec } from "@/server/payroll/pay-exclusions";
+import { officePaySpec } from "@/server/payroll/office-pay";
+import { rotaPayExceptionSpec } from "@/server/payroll/rota-pay-exception";
 import { rotationClauseSpec } from "@/server/payroll/rotation-clause";
 import { annualWorkingDaysSpec } from "@/server/payroll/annual-working-days";
 import {
@@ -861,6 +863,8 @@ import {
   previewRecordOpeningBalance,
   previewSetItfTurnover,
   previewSetAttendance,
+  previewSetOfficePayRule,
+  previewSetRotaPayException,
   previewSetPayExclusion,
   previewSettleWorkerPay,
   previewAnswerLeaveDays,
@@ -8599,6 +8603,34 @@ export const CAPABILITIES: readonly Capability[] = [
     agent: false,
     agentNote:
       "Who the company pays outside Metalira is the owner's or HR's own statement, made on the person's page; the database refuses it through Lira (slice 12.4).",
+  },
+  {
+    name: "payroll.set_office_pay_rule",
+    description:
+      "Sets whether working days at one of the company's own premises count by the usual days or the rota.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(officePaySpec),
+    changes: "one",
+    action: at("payroll/office-pay-actions", "setOfficePayRuleAction"),
+    preview: previewSetOfficePayRule,
+    agent: false,
+    agentNote:
+      "It changes what joiners, leavers and extra days are paid, so the owner or HR sets it on the place's page; the database refuses it through Lira (slice 12.7).",
+  },
+  {
+    name: "payroll.set_rota_pay_exception",
+    description:
+      "Counts one person's working days by their usual days for one pay cycle at a place on the rota, or puts it back.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(rotaPayExceptionSpec),
+    changes: "one",
+    action: at("payroll/run-actions", "setRotaPayExceptionAction"),
+    preview: previewSetRotaPayException,
+    agent: false,
+    agentNote:
+      "It changes what someone is paid, so the owner or HR sets it on the pay run; the database refuses it through Lira (slice 12.7).",
   },
   {
     name: "payroll.settle_worker_pay",

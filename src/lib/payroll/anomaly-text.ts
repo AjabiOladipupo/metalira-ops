@@ -205,6 +205,29 @@ export function describeAnomaly(
         title: `Leave over a deducted day · ${name}`,
         body: `Leave refused over a deducted day: settle with an adjustment. ${shownDates(detail)}.`,
       };
+    // Slice 12.7. A shift can't be added once its day has passed, so each says what still works.
+    case "rota_ends_early": {
+      const n = num(detail, "days");
+      return {
+        title: `Days with no shift planned · ${name}`,
+        body: `${plural(n, "working day")} with no shift planned, after the rota stops or around a move between places, ${n === 1 ? "is" : "are"} counted on the usual days: ${shownDates(detail)}. Plan any that haven't passed, and the start of the next cycle, then recalculate. Acknowledge if the usual days are right.`,
+      };
+    }
+    case "rota_nothing_planned":
+      return {
+        title: `No shifts this cycle · ${name}`,
+        body: `They have been on the rota, but nothing was planned for them in this pay cycle, so their usual days count. Acknowledge if that is right.`,
+      };
+    case "rota_short_with_leave":
+      return {
+        title: `Under two weeks, with leave · ${name}`,
+        body: "They were employed for less than two weeks of this pay cycle, with leave in it. That can be too short to tell which days they normally work, so their pay can depend on whether the rota or the leave came first. Check their pay for the part cycle, and add an adjustment if it is wrong. Then acknowledge.",
+      };
+    case "rota_days_unrostered":
+      return {
+        title: `${plural(num(detail, "days"), "day")} worked without a shift · ${name}`,
+        body: `The rota has them off on ${shownDates(detail)}, so each day is paid as an off day on top of salary. If the rota was never planned for them, choose "Use usual days" for them on this run. Acknowledge if they really came in on days off.`,
+      };
     case "rotation_days_deducted": {
       const dates = Array.isArray(detail.dates)
         ? (detail.dates as unknown[]).filter((d): d is string => typeof d === "string")

@@ -10,6 +10,7 @@ import type { EarningsResult, HolidayRateVersion } from "@/lib/payroll/earnings"
 import {
   parseLeaveCorrections,
   parseRotationDays,
+  officeFields,
   parsePayrollInputs,
   type LeaveCorrections,
   type PayrollInputs,
@@ -71,6 +72,7 @@ import {
 import {
   WHAT_IF_FROM,
   applyWorkedMinutes,
+  applyOfficeRota,
   whatIfHolidayRates,
   type PayWhatIf,
 } from "@/lib/payroll/what-if";
@@ -1005,16 +1007,26 @@ export async function calculateRun(
   const excluded = [...new Set(onOffCycle.map((x) => x.workerId))].sort();
   // The code only: the message can name the period or the company.
   if (error) throw new Error(`Could not read pay inputs (${error.code})`);
-  const readInputs: PayrollInputs = applyWorkedMinutes(
-    parsePayrollInputs(raw),
-    options.whatIf?.workedMinutes,
+  const readInputs: PayrollInputs = applyOfficeRota(
+    applyWorkedMinutes(parsePayrollInputs(raw), options.whatIf?.workedMinutes),
+    options.whatIf?.officeRota,
   );
   const answer = options.leaveAnswer;
   const parsedInputs: PayrollInputs = answer
     ? {
         ...readInputs,
         workers: readInputs.workers.map((w) =>
-          w.workerId === answer.workerId ? { ...w, leaveNoShift: answer.effect.leave_no_shift } : w,
+          w.workerId === answer.workerId
+            ? {
+                ...w,
+                ...officeFields(
+                  w.siteOfficeDays,
+                  w.attendanceOff,
+                  answer.effect.rota_days ?? w.rotaRanges,
+                ),
+                leaveNoShift: answer.effect.leave_no_shift,
+              }
+            : w,
         ),
       }
     : readInputs;
@@ -1378,6 +1390,9 @@ export async function calculateRun(
         rotationNotDeductedDates: e.days.rotationNotDeductedDates ?? [],
         rotationWorkedLaterDates: e.days.rotationWorkedLaterDates ?? [],
         rotationLeaveRefusedDates: e.days.rotationLeaveRefusedDates ?? [],
+        rotaEndedDates: e.days.rotaEndedDates ?? [],
+        rotaUnrosteredDates: e.days.rotaUnrosteredDates ?? [],
+        rotaUnplannedDates: e.days.rotaUnplannedDates ?? [],
         ...(e.days.leaveNoShift ? { leaveNoShift: e.days.leaveNoShift } : {}),
         leaveOverTaken: e.days.leaveOverTaken ?? [],
         leaveInCycle: e.days.leaveInCycle === true,

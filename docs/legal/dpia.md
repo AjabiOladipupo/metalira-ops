@@ -70,8 +70,9 @@ provisions on DPIAs to cite.]
 - **What:** a card on the person's phone, and later printed, with a copy of their picture, name, job title,
   department, staff ID and company, and a code. Off until the customer switches it on.
 - **Who sees it:** anyone the person shows it to. Anyone who scans the code sees, without signing in, the
-  picture, name, job title, staff ID, company and valid-until date, only while the card works. A card that
-  doesn't work shows nothing about the person or why. Never phone, address, date of birth, NIN, bank
+  picture, name, job title, staff ID, company, the company's own phone number (owner, 22 Dec 2026) and
+  valid-until date, only while the card works. A card that doesn't work shows nothing about the person or
+  why. Never the person's own phone, address, date of birth, NIN, bank
   details or place of work.
 - **Picture:** a copy of the profile picture, confirmed by HR; or, for staff who don't use the app, one HR
   takes for the card only (owner, 22 Dec 2026). Never used for clock-in or face matching.
@@ -79,7 +80,7 @@ provisions on DPIAs to cite.]
   version 0.1, a draft. A notice, never consent [LAWYER: confirm the wording, the lawful basis, and whether
   HR's record is enough].
 - **Control:** the person can have the picture removed at any time, which stops the card.
-- **Scans:** not recorded for the employer; a keyed hash of the visitor's address is kept one day to limit
+- **Scans:** not recorded for the employer; a keyed hash of the visitor's address is kept up to two days to limit
   repeated tries.
 - **Retention:** the picture goes when the card is replaced, lost or ended; 30 days after leaving or expiry
   [LAWYER: confirm]. The record of who had a card is kept as employment records are [LAWYER: period].
@@ -110,7 +111,7 @@ provisions on DPIAs to cite.]
 | Location | Security and cleaning contracts bill by attendance at the client's site; a punch from elsewhere is a billing and safety risk | Supervisor clock-in only (kept as the alternative for any worker); QR at the site only (kept for patrols) | One reading per punch, never tracking, is proportionate [LAWYER] |
 | Selfie | Buddy punching (one person clocking in for another) is common in the sector | PIN only (kept: a selfie is optional, and its absence flags the punch, it doesn't block it) | One photo per clock-in, 90-day deletion, managers only [LAWYER] |
 | Incident photos | Evidence for safety, client disputes and insurance | Text only (always possible; photos are optional) | Optional, max 4, client never sees photos [LAWYER] |
-| ID card a stranger can scan | Clients and guards need to know a person really works for the company today | A printed card with no code (can't be stopped when lost) | Six fields, no reason when not valid, off by default [LAWYER] |
+| ID card a stranger can scan | Clients and guards need to know a person really works for the company today | A printed card with no code (can't be stopped when lost) | Seven fields (the seventh is the company's own phone number), no reason when not valid, off by default [LAWYER] |
 | Lira | Saves managers' time; business analysis | No AI; on-premise model (not available at this size) | Off by default, minimised data, zero retention, no training [LAWYER] |
 
 Lawful basis: performance of the employment contract, legitimate interests and legal obligation, never

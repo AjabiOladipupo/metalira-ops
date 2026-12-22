@@ -99,9 +99,16 @@ async function MakeCards({
         title="ID cards"
         description={`${cards.length} of ${people.length} people have a card.`}
         actions={
-          <Button asChild variant="outline">
-            <Link href={`${PATH}/notice`}>The notice, to show or print</Link>
-          </Button>
+          <>
+            <Button asChild variant="outline">
+              <Link href={`${PATH}/notice`}>The notice, to show or print</Link>
+            </Button>
+            {on && canMake && cards.length > 0 ? (
+              <Button asChild>
+                <Link href={`${PATH}/print`}>Print cards</Link>
+              </Button>
+            ) : null}
+          </>
         }
       />
       {!on ? (

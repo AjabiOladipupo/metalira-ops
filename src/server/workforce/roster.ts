@@ -109,6 +109,9 @@ export function fromRosterDbError(error: PostgrestError): never {
   if (error.code === "23505") {
     throw new MutationError("invalid", "This employee is already on this shift.");
   }
+  // MLPOW (slice 12.7): one's own shift at a place where the rota decides pay ("The rota decides
+  // your own pay at Head office, so someone else must change your shifts.").
+  if (error.code === "MLPOW") throw new MutationError("forbidden", error.message);
   // MLRPT (slice HO.2): a line manager's publish with people outside their team ("This week has
   // people outside your team. Ask HR to publish it.").
   // MLRSL (slice 4.5): the worker is on approved leave that day ("On approved leave 4 to 6 Nov.").

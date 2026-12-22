@@ -5,6 +5,7 @@ import { useTransition } from "react";
 
 import { endChat, mayEndChat } from "@/components/chat/chat-session";
 import { Button } from "@/components/ui/button";
+import { companyTab } from "@/lib/company-tab";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -72,7 +73,8 @@ export function OrgSwitcher({
     endChat();
     const formData = new FormData();
     formData.set("organisationId", id);
-    startTransition(() => switchAction(formData));
+    // Slice 13.14: leaving on purpose, so an out-of-date tab lets this one through.
+    startTransition(() => companyTab.leave(() => switchAction(formData)));
   }
 
   return (

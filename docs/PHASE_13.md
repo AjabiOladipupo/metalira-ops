@@ -548,6 +548,45 @@ site filter leaves out is said, never shown as ₦0; (6) "Log a cost" is a tab, 
 13.1 first, on top of 12.0. The rest after Phase 12 wave 1, because they change the same screens: 13.2, 13.3, 13.4, 13.5, 13.6, then 13.7
 and 13.8. The dashboards (13.9 to 13.13) follow 13.4, which builds their shared parts. One merge at a time, CI green, reviews addressed.
 
+### 13.14 and 13.15 One company per tab, and the server's own refusal (small)
+
+Someone who manages two companies could switch in one tab while another tab still showed the first: a page could then draw company B's figures under a top bar
+saying A, and a save could land in B. One pull request, one review.
+
+#### What 13.14 and 13.15 built
+
+No migration; no page, form or action was edited. Nothing changes for someone in one company.
+
+**On screen (13.14), `CompanyWatch` in the /app layout:**
+
+- **Mixed tab:** the top bar and the page each say which company they were drawn for. When they differ, both are drawn again, once, with a note "You switched to <company>". If
+  that doesn't bring them together, the note offers a reload.
+- **Tab left behind:** once the browser is in another company, the tab says "This page is for <A>. You're now in <B>, so nothing can be saved here." Looked at when another tab switches
+  (where the browser tells pages), when the tab is used again and at every save.
+- **A form is stopped before it starts**, so what was typed stays. The person switches back to A and presses save again, or goes to B. Nothing is kept back and nothing is ever sent by itself.
+- **A button's action goes out and the server refuses it**, so nothing can block the actions after it; signing out always works.
+  Team chat's background reads are refused the same way but open no "Nothing was saved": chat names its person and company itself.
+- **A company this tab doesn't know** (joined in another tab, or one the person was removed from): saves stop, the tab is drawn again once, then a note.
+- **How the page knows:** `mo_org_open`, a readable copy of the httpOnly choice of company: the id only, same Secure and SameSite settings, set and removed with it
+  (`src/server/identity/company-choice.ts`) and put right by `src/proxy.ts` on any page read where it says something else. The server never acts on it.
+- **`POST /app/switch-company`:** the company menu's own check of the person's memberships, same origin only, without leaving the page.
+
+**On the server (13.15), the check that decides:**
+
+- Every request that could save something from /app carries `x-mo-company`, the company the page was drawn for, added in one place.
+- **`getSession()`** gives a request made for another company than the active one no company at all. Every manager action and route reads its company there and already refuses someone with
+  none; `mutate()` says why: "This page is for another company than the one you're now in. Nothing was saved." `tests/unit/server-entry-areas.test.ts` lists every entry point that
+  goes another way (signing in, signed-out pages, the worker app, the admin portal).
+- **It only refuses.** Nothing ever runs in the company the header names, so changing the header gains nothing.
+- **Old tabs:** no header is allowed for now, and logged as `company.header_missing` with no ids. Refusing them is a later decision.
+- **Reads:** the bell's list isn't read on a tab left behind (it already names its company, #281). Links and downloads carry no header; a record of A isn't found while in B, and signed report links are bound to the person and company.
+- **Worker app:** untouched. It has no gate and its actions read the worker session, so a queued punch is never refused by this.
+- **While switching or signing out** the page sends `none`, which is never the active company, so a save pressed meanwhile is refused; the switch and the sign-out need no active company. If
+  either fails, the page counts again after 3 seconds.
+
+**Known limits:** the few actions that don't go through `mutate()` (showing a bank account number in full, confirming alone, a bank name check, Lira's Confirm) refuse with their own "your role
+can't" or "sign in again" words; the page's own note gives the real reason.
+
 ## Owner decisions (21 Dec 2026)
 
 1. Build and merge Phase 13, 13.1 first: yes.
