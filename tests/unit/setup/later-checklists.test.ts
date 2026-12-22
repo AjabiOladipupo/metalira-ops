@@ -234,8 +234,18 @@ describe("Get ready to bill: role filtering", () => {
 
 // ---------------------------------------------------------------------------------------------
 
-const CANT: PayrollFacts["team"] = { ready: false, gap: "add_person", preparerMakesFile: false };
-const CAN: PayrollFacts["team"] = { ready: true, gap: null, preparerMakesFile: true };
+const CANT: PayrollFacts["team"] = {
+  ready: false,
+  gap: "add_person",
+  preparerMakesFile: false,
+  approverKeepsOffTax: false,
+};
+const CAN: PayrollFacts["team"] = {
+  ready: true,
+  gap: null,
+  preparerMakesFile: true,
+  approverKeepsOffTax: false,
+};
 
 const payrollFacts = (over: Partial<PayrollFacts> = {}): PayrollFacts => ({
   workers: true,
@@ -244,6 +254,7 @@ const payrollFacts = (over: Partial<PayrollFacts> = {}): PayrollFacts => ({
   runPrepared: false,
   today: "2026-12-21",
   nextPayDate: "2026-12-25",
+  payHolidays: [],
   payCycleStartDay: 20,
   payDay: 25,
   people: {
@@ -538,6 +549,13 @@ describe("Get ready for payroll: who can finish a run (slice 13.1)", () => {
     );
     expect(approver({ ...CAN, preparerMakesFile: false }).note).toMatch(/^Someone other than/);
   });
+
+  it("warns the approver off tax records when no Finance person can approve instead", () => {
+    expect(approver({ ...CAN, approverKeepsOffTax: true }).note).toMatch(
+      /The person who approves must not enter or check workers' rent, reliefs, opening balances or NHF numbers this year\. A Finance person who only approves avoids this\.$/,
+    );
+    expect(approver(CAN).note).not.toMatch(/reliefs/);
+  });
 });
 
 describe("Get ready for payroll: links to the person and the last safe day (slice 13.1)", () => {
@@ -593,7 +611,7 @@ describe("Get ready for payroll: links to the person and the last safe day (slic
       people: people({ bankChanges: { waiting: 2, onHold: 1 } }),
     });
     expect(early.hint).toBe(
-      "2 have details waiting for a second person to approve. 1 is approved and waiting out the 72 hours. Last safe day to approve bank details for the 25 Dec 2026 pay day: 21 Dec 2026. A second person approves, then they wait 72 hours.",
+      "2 have details waiting for a second person to approve. 1 is approved and waiting out the 72 hours. Last safe day to approve bank details for the 25 Dec 2026 pay day: 21 Dec 2026. A second person approves, then they wait 72 hours. Make the bank file on pay day, or approve at least 4 days before you make it.",
     );
     expect(early.alt).toEqual({
       label: "Approve bank details",

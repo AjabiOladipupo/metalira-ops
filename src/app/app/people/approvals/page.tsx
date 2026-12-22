@@ -4,7 +4,7 @@ import { after } from "next/server";
 import { EmptyState } from "@/components/empty-state";
 import { Illustration } from "@/components/illustration";
 import { PageHeader } from "@/components/page-header";
-import { nextPayPeriod } from "@/lib/home/today";
+import { canSeeArea } from "@/lib/access";
 import { canAccessHref } from "@/lib/nav";
 import { bankCutoffText } from "@/lib/payroll/bank-cutoff";
 import { getActiveCompany } from "@/server/identity/company-data";
@@ -16,6 +16,7 @@ import {
   type BankChangeView,
   type BankChangeViewer,
 } from "@/server/people/bank-changes";
+import { loadHolidaysBefore, loadNextPayPeriod } from "@/server/payroll/next-pay-day";
 import { peoplePageContext } from "@/server/people/page-context";
 import { canSeePii } from "@/server/people/pii-access";
 import { isStaffIdCorrector, loadStaffIdCorrections } from "@/server/people/staff-id-corrections";
@@ -87,13 +88,21 @@ async function Approvals() {
     .slice(0, 20);
 
   // Slice 13.1: the last day an approval still reaches the coming pay day's bank file.
-  const cutoff =
-    pending.length > 0 && company?.modules.payroll
-      ? bankCutoffText(
-          ctx.today,
-          nextPayPeriod(ctx.today, company.payCycleStartDay, company.payDay).payDate,
-        )
-      : null;
+  let cutoff: string | null = null;
+  if (pending.length > 0 && company?.modules.payroll && canSeeArea(ctx.access, "payroll")) {
+    const { payDate } = await loadNextPayPeriod(
+      ctx.supabase,
+      ctx.organisationId,
+      ctx.today,
+      company.payCycleStartDay,
+      company.payDay,
+    );
+    cutoff = bankCutoffText(
+      ctx.today,
+      payDate,
+      await loadHolidaysBefore(ctx.supabase, ctx.organisationId, payDate),
+    );
+  }
 
   const title =
     pending.length === 0

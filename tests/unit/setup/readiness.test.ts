@@ -12,6 +12,7 @@ import {
   gapNamesText,
   payrollTeam,
   payrollTeamFix,
+  runFinishableText,
   payDayText,
   peopleGap,
   summariseBlockers,
@@ -219,7 +220,12 @@ describe("who can take a run to release", () => {
   const hr = member("h", ["hr"]);
   const finance = member("f", ["finance"], { confirmed: true });
   const unconfirmed = member("f", ["finance"]);
-  const add = { ready: false, gap: "add_person", preparerMakesFile: false };
+  const add = {
+    ready: false,
+    gap: "add_person",
+    preparerMakesFile: false,
+    approverKeepsOffTax: false,
+  };
 
   it("one owner, or an owner and HR, can't", () => {
     expect(payrollTeam([owner])).toEqual(add);
@@ -229,9 +235,9 @@ describe("who can take a run to release", () => {
   });
 
   it("two owners, or an owner and Finance, can when the preparer makes the file", () => {
-    const both = { ready: true, gap: null, preparerMakesFile: true };
+    const both = { ready: true, gap: null, preparerMakesFile: true, approverKeepsOffTax: true };
     expect(payrollTeam([owner, owner2])).toEqual(both);
-    expect(payrollTeam([owner, finance])).toEqual(both);
+    expect(payrollTeam([owner, finance])).toEqual({ ...both, approverKeepsOffTax: false });
     expect(payrollTeam([owner, member("s", ["super_admin", "hr", "finance"])])).toEqual(both);
   });
 
@@ -240,6 +246,7 @@ describe("who can take a run to release", () => {
       ready: true,
       gap: null,
       preparerMakesFile: false,
+      approverKeepsOffTax: false,
     });
   });
 
@@ -249,7 +256,35 @@ describe("who can take a run to release", () => {
       gap: "confirm_finance",
     });
     // With HR to prepare, the unconfirmed Finance person may still make the file.
-    expect(payrollTeam([owner, hr, unconfirmed])).toMatchObject({ ready: true });
+    expect(payrollTeam([owner, hr, unconfirmed])).toMatchObject({
+      ready: true,
+      approverKeepsOffTax: true,
+    });
+  });
+
+  it("warns only while everyone who can release could also record tax records (review M1)", () => {
+    const both = member("c", ["hr", "finance"], { confirmed: true });
+    expect(payrollTeam([owner, both]).approverKeepsOffTax).toBe(true);
+    expect(payrollTeam([owner, both, finance]).approverKeepsOffTax).toBe(false);
+    expect(payrollTeam([owner, both, unconfirmed]).approverKeepsOffTax).toBe(true);
+  });
+
+  it("Finance both unconfirmed and hiding Payroll needs both steps", () => {
+    const team = payrollTeam([owner, { ...unconfirmed, payrollShown: false }]);
+    expect(team).toMatchObject({ ready: false, gap: "confirm_and_show" });
+    expect(payrollTeamFix(team.gap!)).toBe(
+      "Show Payroll on the Finance person's role and have an owner confirm them, both in Settings > Team, or add a second owner.",
+    );
+  });
+
+  it("words a saved run nobody can finish, by its status", () => {
+    expect(runFinishableText("no_approver", false)).toBe(
+      "Everyone who could approve this run has changed it or its workers' tax records. Add a Finance person.",
+    );
+    expect(runFinishableText("no_approver", true)).toMatch(/^Everyone who could release this run/);
+    expect(runFinishableText("no_releaser", true)).toMatch(/made its bank file/);
+    expect(runFinishableText("yes", false)).toBeNull();
+    expect(runFinishableText(null, false)).toBeNull();
   });
 
   it("a role that hides Payroll counts for nothing, and says so", () => {

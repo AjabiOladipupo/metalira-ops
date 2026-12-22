@@ -34,17 +34,17 @@ then the detail.
 **Done when:** a database test shows the checklist's answer equals what the release functions allow for each team in the table: one owner; owner and
 HR; two owners; owner and Finance; owner, HR and Finance; owner and unconfirmed Finance. **Reviews:** security and money.
 
-**What 13.1 built** (branch `slice/13-1-checklists`, on top of 12.0; no migration, and no approval, release, bank-file or
+**What 13.1 built** (branch `slice/13-1-checklists`, on top of 12.0; one read-only migration from the reviews, and no approval, release, bank-file or
 bank-detail rule changed: every screen explains earlier, the database still decides).
 
 - **One check for "can this team release a run?"**: `payrollTeam` in `src/lib/setup/readiness.ts`. It seats real members in the four parts of
   a run (prepare, approve, make the bank file, release) by the database's rules, so nobody who prepared a run approves or releases it and nobody
-  who made its file releases it; unconfirmed Finance may make the file but not approve or release; a role that hides Payroll takes no part.
+  who made its file releases it (who has touched workers' tax records is known only for a saved run: "Review fixes", M1); unconfirmed Finance may make the file but not approve or release; a role that hides Payroll takes no part.
   The payroll checklist, Home, Lira's `setup.progress`, the Pay staff page and the run's Submit step all use it. When it can't be done they
   say what to do: "Add a Finance person or a second owner", "Confirm your Finance person" or "Show Payroll to your Finance person" (HR, who
   can't open Team, sees "Ask an owner to…"). When it can, they say who does what.
 - **Proof**: `tests/rls/payroll-team.test.ts` tries every member of each team in every seat through the real functions (create, save,
-  acknowledge, submit, approve, make and download the file, release) and compares that with the check as each member reads it (all eight pass, 21 Dec 2026).
+  acknowledge, submit, approve, make and download the file, release) and compares that with the check as each member reads it (all twelve pass, 22 Dec 2026).
 
   | Team | A run can be released | How |
   | --- | --- | --- |
@@ -56,6 +56,10 @@ bank-detail rule changed: every screen explains earlier, the database still deci
   | Owner and unconfirmed Finance | No | An owner confirms the Finance person |
   | Owner, HR and unconfirmed Finance (extra) | Yes | HR prepares, Finance makes the file, the owner approves and releases |
   | Owner and a Finance role hiding Payroll (extra) | No | Show Payroll to that role |
+  | Owner and super admin (review) | Yes | As two owners |
+  | Owner and a custom role holding HR and Finance (review) | Yes | As two owners |
+  | Owner and Finance whose own pay is in the run (review) | Yes | Finance ticks "This run includes my own pay" to approve and to release |
+  | Two owners, a relief declared by one and verified by the other (review) | No, once the run is saved | Add a Finance person |
 
 - **Setup checklist**: "Say who you need and what you charge" (between people and the roster) opens the first unfinished part of the draft contract,
   from the activate page's own checks; "Get workers onto the app" (before the first clock-in) gives the number not invited. With Clients and
@@ -67,7 +71,8 @@ bank-detail rule changed: every screen explains earlier, the database still deci
 
 Claude defaults under the owner's delegation (21 Dec 2026):
 
-1. The last safe day is pay day less 4 calendar days, so details approved at any hour of it are in force before pay day begins. The 7-day hold is
+1. The last safe day is 4 calendar days before the bank file is made (pay day, or the last working day before it: "Review fixes", M2), so details
+   approved at any hour of it are in force before that day begins. The 7-day hold is
    only for the company's own account, so it is never used for a worker.
 2. "Get workers onto the app" counts active people with no PIN and no unused invite in date (an expired invite counts as not invited). It is done
    when nobody is left, or at the first clock-in.
@@ -75,12 +80,34 @@ Claude defaults under the owner's delegation (21 Dec 2026):
 4. A contract's unfinished parts are named in this order: headcount, rates, then site, billing contact and dates.
 5. The team message names nobody, and never says which member is unconfirmed or whose role hides Payroll.
 6. The team notice on Pay staff and Submit shows only while a run can't be finished; if the check can't be read it shows nothing and blocks nothing.
-7. Submitting is still allowed while the team can't finish (as before): the run waits, and adding a person later finishes it.
+7. Submitting works as before. While the team can't finish, most runs can still be submitted and wait until a person is added; the database already
+   refuses the submit (MLAR2) when nobody else could approve because a role hides Payroll, such as an owner and a Finance role hiding it.
 
 How to check on the preview: a company with one owner and one HR person shows the approver step open on Home and the notice on Pay staff; adding a
 Finance person ticks it. Own security and money check (21 Dec 2026): no new write, table, function or secret-key read; reads run under the viewer's own row-level
-security; names, person links and record ids only where People already opens, and never to Lira; no amount or account number added. Independent
-security and money reviews are still to run.
+security; names, person links and record ids only where People already opens, and never to Lira; no amount or account number added.
+
+**Review fixes** (22 Dec 2026; money review: no High, 4 Medium, 4 Low; security review: 4 Low; all fixed):
+
+- **M1.** The database also counts anyone who, for a worker in the run and its tax year, recorded an opening balance, declared, checked or verified a
+  relief, set the declared rent or the NHF number on file (`private.payroll_run_touchers`), so two owners can both be ruled out. Migration
+  `20261228100000_payroll_run_finishable.sql` adds the read `payroll_run_finishable(company, run)`: `yes`, `no_approver` or `no_releaser`, null when
+  nothing is left to decide; payroll readers of the company with Payroll shown only, and never who touched what. The test inside
+  `private.runs_without_approver` moved to `private.payroll_run_finisher_left`, which both call; the MLCU5 guards answer as before. A run's
+  Submit step says "Everyone who could approve this run has changed it or its workers' tax records. Add a Finance person." Advisory: nothing
+  newly blocked. Before a run is saved, Home and Pay staff add a note when everyone who could release is an owner, super admin or HR holder: the
+  person who approves must keep off rent, reliefs, opening balances and NHF numbers this year. Links to fix tax records show only to people who prepare payroll.
+- **M2.** The last safe day holds only if the bank file is made on pay day, and the sentences now say so. A pay day on a Saturday, a Sunday or a
+  company holiday counts from the last working day before it. Display only: the pay date never moves.
+- **M3.** Home and Approvals use the coming period's own regular run and its pay date (`src/server/payroll/next-pay-day.ts`), move on once it is
+  released, and keep the company's default for someone who can't read runs.
+- **M4 (security L1).** `loadPayrollMembers` asks only for payroll's packs, in order, a page at a time (tested with 1,100 workers).
+- **Lows.** Finance both unconfirmed and hiding Payroll is told both steps; default 7 corrected; approving exactly 3 days before says pay may arrive
+  late; more teams in `payroll-team.test.ts`; the pay-day line on Approvals needs Payroll shown; Lira's answer tested to hold no person id; the
+  cancel-plan test's punch no longer depends on the time of day.
+
+Known limits: the Submit answer is about the run as it stands, so if the only person left submits it themselves they count as having changed it;
+and a failed read of the answer, the runs or the holidays falls back to showing nothing, the default pay day or weekends only.
 
 ### 13.2 Pay run (medium)
 

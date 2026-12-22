@@ -17,7 +17,7 @@ Home shows a **Get ready for payroll** checklist for owners, super admins and HR
 
 - **Pay day and pay cycle** are set in [Settings > Company](/app/settings/company). Overtime and other pay rules are in [Settings > Payroll rules](/app/settings/payroll).
 - **Approve the timesheets** for the period. Only approved days are paid. See [Approve timesheets](/app/help/approve-timesheets).
-- **Bank details in time.** A second person approves a change, then it waits 72 hours. Approve them at least 4 days before pay day; the checklist and [Approvals](/app/people/approvals) show the last safe day.
+- **Bank details in time.** A second person approves a change, then it waits 72 hours. Approve them at least 4 days before you make the bank file, counting from the last working day when pay day is a weekend or a holiday; the checklist and [Approvals](/app/people/approvals) show the last safe day.
 - **Enough people to finish.** The person who prepares the run can't approve or release it, and the person who makes the bank file can't release it. Two owners, or an owner and a Finance user, are enough when one prepares and makes the file and the other approves and releases. An owner and HR aren't: add a Finance user or a second owner. If a super admin gave someone Finance or HR access, an owner must confirm it first (see below). See [Invite managers](/app/help/invite-managers).
 
 ## 1. Prepare (owner, super admin or HR)

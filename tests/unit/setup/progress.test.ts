@@ -114,6 +114,9 @@ function run(
   return { progress, fake };
 }
 
+/** The people behind the gaps: the card links them, Lira never sees them. */
+const PERSON_IDS = [1, 2, 3, 4].map((n) => `d0000000-0000-4000-8000-00000000000${n}`);
+
 const NO_GAPS = {
   workers: 4,
   missingPayRate: EMPTY_GAP,
@@ -159,11 +162,16 @@ beforeEach(() => {
     missingPayRate: peopleGap(
       4,
       {
-        people: [{ name: "Ada Obi" }, { name: "Bola Musa" }, { name: "Chi Eze" }, { name: "Dayo" }],
+        people: [
+          { id: PERSON_IDS[0]!, name: "Ada Obi" },
+          { id: PERSON_IDS[1]!, name: "Bola Musa" },
+          { id: PERSON_IDS[2]!, name: "Chi Eze" },
+          { id: PERSON_IDS[3]!, name: "Dayo" },
+        ],
       },
       true,
     ),
-    missingRsaPin: peopleGap(2, { people: [{ name: "Ada Obi" }] }, true),
+    missingRsaPin: peopleGap(2, { people: [{ id: PERSON_IDS[0]!, name: "Ada Obi" }] }, true),
   };
   readiness.loadPayrollPeople.mockResolvedValue(gaps);
   readiness.loadPayrollPeopleCheap.mockResolvedValue(gaps);
@@ -319,6 +327,15 @@ describe("setup.progress for an owner", () => {
       .replace(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, "<id>");
     expect(json).not.toMatch(/\d{8,}/);
     expect(json).not.toMatch(/staff_?id|rsa_?pin|"bank|₦|kobo|salary|\bnin\b|bvn/i);
+  });
+});
+
+describe("setup.progress and the people behind a gap (slice 13.1 review)", () => {
+  it("gives Lira names only: no id, and no people or ids key", async () => {
+    const json = JSON.stringify(await run("owner", { tables: SETUP_DONE }).progress);
+    expect(json).toContain("Ada Obi");
+    for (const id of PERSON_IDS) expect(json).not.toContain(id);
+    expect(json).not.toMatch(/"(people|ids)":/);
   });
 });
 

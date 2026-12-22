@@ -17,6 +17,8 @@ import {
   failedToday,
   isAllClear,
   nextPayPeriod,
+  payPeriodsAround,
+  pickPayPeriod,
   payCycleText,
   payDateFor,
   payrollDueShows,
@@ -278,6 +280,28 @@ describe("the company's own pay cycle", () => {
       payDate: "2027-01-25",
     });
     expect(nextPayPeriod("2026-12-25", 20, 25).payDate).toBe("2026-12-25");
+  });
+
+  it("uses the run's own pay date, and moves on once that run is released (13.1 review M3)", () => {
+    const around = payPeriodsAround("2026-12-21", 20, 25);
+    const start = "2026-11-20";
+    const pick = (payDate: string, released: boolean) =>
+      pickPayPeriod(around, "2026-12-21", [{ start, payDate, released }]);
+    expect(pick("2026-12-23", false)).toEqual({
+      start,
+      end: "2026-12-19",
+      payDate: "2026-12-23",
+    });
+    expect(pick("2026-12-23", true).payDate).toBe("2027-01-25");
+    // Three periods released early still leave one to come.
+    expect(
+      pickPayPeriod(
+        around,
+        "2026-12-21",
+        around.slice(0, 3).map((p) => ({ ...p, released: true })),
+      ).payDate,
+    ).toBe("2027-03-25");
+    expect(pickPayPeriod(around, "2026-12-21")).toEqual(nextPayPeriod("2026-12-21", 20, 25));
   });
 });
 

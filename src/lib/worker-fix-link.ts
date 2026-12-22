@@ -56,11 +56,14 @@ export const BANK_CUTOFF_ANOMALIES: ReadonlySet<string> = new Set([
 
 /**
  * The links for a run's anomaly: the one person's section, or each person of a shared account.
- * Empty when it isn't put right on a person's page.
+ * Empty when it isn't put right on a person's page. The tax records (opening balance, rent relief,
+ * NHF number) are offered only to someone who prepares payroll: recording one stops that person
+ * approving the run (`payroll_run_touchers`).
  */
 export function anomalyFixLinks(
   anomaly: { code: string; workerId: string | null; detail: Record<string, unknown> },
   names: (workerId: string) => string,
+  canPrepare: boolean,
 ): FixLink[] {
   if (anomaly.code === "bank_shared") {
     const ids = Array.isArray(anomaly.detail.worker_ids)
@@ -72,6 +75,7 @@ export function anomalyFixLinks(
     }));
   }
   const fix = ANOMALY_FIX[anomaly.code];
+  if (fix === "reliefs" && !canPrepare) return [];
   return anomaly.workerId && fix
     ? [{ label: LABEL[fix], href: workerFixHref(anomaly.workerId, fix) }]
     : [];

@@ -18,6 +18,7 @@ import {
   PAYROLL_TEAM_RULE,
   payrollTeamFix,
   payrollTeamHow,
+  APPROVER_TAX_NOTE,
   vatStatusDetail,
   vatStatusReady,
   type BankFacts,
@@ -250,6 +251,8 @@ export interface PayrollFacts {
   today: string;
   /** The next pay day (YYYY-MM-DD). */
   nextPayDate: string;
+  /** The company's holidays in the days before it; read only while bank details are missing. */
+  payHolidays: readonly string[];
   payCycleStartDay: number;
   payDay: number;
   /** The coming run's people and what each is missing. */
@@ -304,6 +307,7 @@ const APPROVER_TITLES: Record<PayrollTeamGap | "ready", string> = {
   add_person: "Add a Finance person or a second owner",
   confirm_finance: "Confirm your Finance person",
   show_payroll: "Show Payroll to your Finance person",
+  confirm_and_show: "Confirm your Finance person and show them Payroll",
   ready: "A second person to approve and release payroll",
 };
 
@@ -312,6 +316,7 @@ const APPROVER_ASKS: Record<PayrollTeamGap | "ready", string> = {
   add_person: "Ask an owner to add a Finance person or a second owner",
   confirm_finance: "Ask an owner to confirm your Finance person",
   show_payroll: "Ask an owner to show Payroll to your Finance person",
+  confirm_and_show: "Ask an owner to confirm your Finance person and show them Payroll",
   ready: "A second person to approve and release payroll",
 };
 
@@ -327,7 +332,7 @@ function bankDetailsHint(facts: PayrollFacts): string {
   if (onHold > 0) {
     lines.push(`${onHold} ${onHold === 1 ? "is" : "are"} approved and waiting out the 72 hours.`);
   }
-  const cutoff = bankCutoffText(facts.today, facts.nextPayDate);
+  const cutoff = bankCutoffText(facts.today, facts.nextPayDate, facts.payHolidays);
   if (cutoff) lines.push(cutoff);
   return lines.join(" ");
 }
@@ -419,7 +424,13 @@ export function payrollChecklistItems(input: PayrollInput): CardItem[] | null {
     detail: `${PAYROLL_TEAM_RULE}${team.gap ? ` ${payrollTeamFix(team.gap)}` : ""}`,
     done: team.ready,
     // Said once the team can finish a run: with two people, who makes the bank file matters.
-    ...(team.ready ? { note: payrollTeamHow(team) } : {}),
+    ...(team.ready
+      ? {
+          note: team.approverKeepsOffTax
+            ? `${payrollTeamHow(team)} ${APPROVER_TAX_NOTE}`
+            : payrollTeamHow(team),
+        }
+      : {}),
   };
   if (canOpen("/app/settings/team")) {
     add({ ...approver, title: APPROVER_TITLES[team.gap ?? "ready"], href: "/app/settings/team" });

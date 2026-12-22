@@ -10,7 +10,8 @@ const link = (
   code: string,
   detail: Record<string, unknown> = {},
   workerId: string | null = "w-1",
-) => anomalyFixLinks({ code, workerId, detail }, name);
+  canPrepare = true,
+) => anomalyFixLinks({ code, workerId, detail }, name, canPrepare);
 
 describe("anomalyFixLinks", () => {
   it.each([
@@ -35,6 +36,14 @@ describe("anomalyFixLinks", () => {
   it("offers nothing for a problem that isn't on a person's page, or has no person", () => {
     expect(link("net_below_zero")).toEqual([]);
     expect(link("no_pay_rate", {}, null)).toEqual([]);
+  });
+
+  it("offers the tax records only to someone who prepares payroll (review M1)", () => {
+    for (const code of ["no_opening_balance", "rent_relief_unverified", "nhf_not_deducted"]) {
+      expect(link(code), code).toHaveLength(1);
+      expect(link(code, {}, "w-1", false), code).toEqual([]);
+    }
+    expect(link("bank_missing", {}, "w-1", false)).toHaveLength(1);
   });
 
   it("every section it opens is on the page", () => {

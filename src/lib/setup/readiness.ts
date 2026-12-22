@@ -235,6 +235,8 @@ export type PayrollTeamGap =
   | "confirm_finance"
   /** The person is there, but their custom role hides Payroll. */
   | "show_payroll"
+  /** Finance is there, but both of those are missing. */
+  | "confirm_and_show"
   /** Not enough people. */
   | "add_person";
 
@@ -247,6 +249,12 @@ export interface PayrollTeam {
    * person is free to release it (an owner and Finance, or two owners).
    */
   preparerMakesFile: boolean;
+  /**
+   * Everyone who could release a run could also record workers' tax records, and whoever did so
+   * this year for someone in the run can neither approve nor release it (review M1). True only
+   * while the team is ready: a Finance person who doesn't prepare payroll avoids it.
+   */
+  approverKeepsOffTax: boolean;
 }
 
 /**
@@ -254,7 +262,9 @@ export interface PayrollTeam {
  * the bank file's maker, MLBFA; MLCR6 and hidden Payroll): one person prepares; someone else, who
  * has touched nothing on the run, approves and releases; and the bank file is made by anyone who
  * may make it except the person releasing. The approver isn't a toucher, so one person may both
- * approve and release. The same shape as `private.runs_without_approver`, for a run not started.
+ * approve and release. The same shape as `private.runs_without_approver`, for a run not started: who
+ * has changed a run's workers' tax records is known only once the run is saved, so a saved run asks
+ * the database (`payroll_run_finishable`) and `approverKeepsOffTax` warns before.
  */
 function finishers(members: readonly PayrollMember[]): { ready: boolean; separate: boolean } {
   let ready = false;
@@ -274,15 +284,24 @@ function finishers(members: readonly PayrollMember[]): { ready: boolean; separat
 /** Whether this company's people can take a payroll run all the way to release, and if not, why. */
 export function payrollTeam(members: readonly PayrollMember[]): PayrollTeam {
   const now = finishers(members);
-  if (now.ready) return { ready: true, gap: null, preparerMakesFile: !now.separate };
+  if (now.ready) {
+    return {
+      ready: true,
+      gap: null,
+      preparerMakesFile: !now.separate,
+      approverKeepsOffTax: members.filter(canApproveRun).every(canPrepareRun),
+    };
+  }
   const passesIf = (change: Partial<PayrollMember>) =>
     finishers(members.map((m) => ({ ...m, ...change }))).ready;
   const gap: PayrollTeamGap = passesIf({ confirmed: true })
     ? "confirm_finance"
     : passesIf({ payrollShown: true })
       ? "show_payroll"
-      : "add_person";
-  return { ready: false, gap, preparerMakesFile: false };
+      : passesIf({ confirmed: true, payrollShown: true })
+        ? "confirm_and_show"
+        : "add_person";
+  return { ready: false, gap, preparerMakesFile: false, approverKeepsOffTax: false };
 }
 
 /** What to do about a team that can't finish a run: one sentence, no names. */
@@ -292,6 +311,8 @@ export function payrollTeamFix(gap: PayrollTeamGap): string {
       return "An owner needs to confirm the Finance person in Settings > Team, or add a second owner.";
     case "show_payroll":
       return "Show Payroll on the Finance person's role in Settings > Team, or add a second owner.";
+    case "confirm_and_show":
+      return "Show Payroll on the Finance person's role and have an owner confirm them, both in Settings > Team, or add a second owner.";
     case "add_person":
       return "Add a Finance person or a second owner.";
   }
@@ -300,6 +321,24 @@ export function payrollTeamFix(gap: PayrollTeamGap): string {
 /** Why it takes a second person, in the words every screen uses. */
 export const PAYROLL_TEAM_RULE =
   "Whoever prepares a run, or makes its bank file, can't release it.";
+
+/** For a team where everyone who approves could also record tax records (`approverKeepsOffTax`). */
+export const APPROVER_TAX_NOTE =
+  "The person who approves must not enter or check workers' rent, reliefs, opening balances or NHF numbers this year. A Finance person who only approves avoids this.";
+
+/** `payroll_run_finishable`: whether the people left can still approve and release a saved run. */
+export type RunFinishable = "yes" | "no_approver" | "no_releaser";
+
+/** What to do about a saved run nobody can finish, or null. Names nobody. */
+export function runFinishableText(answer: RunFinishable | null, approved: boolean): string | null {
+  if (answer === "no_approver") {
+    return `Everyone who could ${approved ? "release" : "approve"} this run has changed it or its workers' tax records. Add a Finance person.`;
+  }
+  if (answer === "no_releaser") {
+    return "The only person who could release this run made its bank file. Someone else can make the file again, or add a Finance person.";
+  }
+  return null;
+}
 
 /** How this team gets a run out, once it can: who has to do what. */
 export function payrollTeamHow(team: PayrollTeam): string {

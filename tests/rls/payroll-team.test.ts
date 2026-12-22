@@ -16,9 +16,18 @@ import { payrollTeam, type PayrollTeam } from "@/lib/setup/readiness";
 import { loadPayrollMembers } from "@/server/setup/readiness";
 
 import { addPayrollWorker, resultsFor, saveResults, SHA } from "./helpers/payroll";
-import { download, giveBankDetails, makeBatch, release } from "./helpers/payout";
+import { verifyRelief } from "./helpers/reliefs";
+import {
+  approveRun,
+  download,
+  giveBankDetails,
+  makeBatch,
+  release,
+  seedSubmittedRun,
+} from "./helpers/payout";
 import {
   adminClient,
+  anonClient,
   type Client,
   createTenantUser,
   createTestUser,
@@ -28,54 +37,121 @@ import {
   type TestUser,
 } from "./helpers/supabase";
 
-type Seat = "owner" | "hr" | "finance" | "unconfirmed finance" | "finance hiding payroll";
+type Seat =
+  | "owner"
+  | "super admin"
+  | "hr"
+  | "finance"
+  | "unconfirmed finance"
+  | "finance hiding payroll"
+  | "hr and finance role"
+  | "finance paid by the run";
 
-const TEAMS: { name: string; extra: Seat[]; expected: PayrollTeam }[] = [
+const TEAMS: {
+  name: string;
+  extra: Seat[];
+  expected: PayrollTeam;
+  /** The owner declares the worker's rent relief and the added person verifies it. */
+  relief?: true;
+}[] = [
   {
     name: "one owner",
     extra: [],
-    expected: { ready: false, gap: "add_person", preparerMakesFile: false },
+    expected: {
+      ready: false,
+      gap: "add_person",
+      preparerMakesFile: false,
+      approverKeepsOffTax: false,
+    },
   },
   {
     name: "owner and HR",
     extra: ["hr"],
-    expected: { ready: false, gap: "add_person", preparerMakesFile: false },
+    expected: {
+      ready: false,
+      gap: "add_person",
+      preparerMakesFile: false,
+      approverKeepsOffTax: false,
+    },
   },
   {
     name: "two owners",
     extra: ["owner"],
-    expected: { ready: true, gap: null, preparerMakesFile: true },
+    expected: { ready: true, gap: null, preparerMakesFile: true, approverKeepsOffTax: true },
   },
   {
     name: "owner and Finance",
     extra: ["finance"],
-    expected: { ready: true, gap: null, preparerMakesFile: true },
+    expected: { ready: true, gap: null, preparerMakesFile: true, approverKeepsOffTax: false },
   },
   {
     name: "owner, HR and Finance",
     extra: ["hr", "finance"],
-    expected: { ready: true, gap: null, preparerMakesFile: false },
+    expected: { ready: true, gap: null, preparerMakesFile: false, approverKeepsOffTax: false },
   },
   {
     name: "owner and unconfirmed Finance",
     extra: ["unconfirmed finance"],
-    expected: { ready: false, gap: "confirm_finance", preparerMakesFile: false },
+    expected: {
+      ready: false,
+      gap: "confirm_finance",
+      preparerMakesFile: false,
+      approverKeepsOffTax: false,
+    },
   },
   // Beyond the plan's list: the two cases a simpler rule would get wrong.
   {
     name: "owner, HR and unconfirmed Finance",
     extra: ["hr", "unconfirmed finance"],
-    expected: { ready: true, gap: null, preparerMakesFile: false },
+    expected: { ready: true, gap: null, preparerMakesFile: false, approverKeepsOffTax: true },
   },
   {
     name: "owner and a Finance role that hides Payroll",
     extra: ["finance hiding payroll"],
-    expected: { ready: false, gap: "show_payroll", preparerMakesFile: false },
+    expected: {
+      ready: false,
+      gap: "show_payroll",
+      preparerMakesFile: false,
+      approverKeepsOffTax: false,
+    },
+  },
+  {
+    name: "owner and super admin",
+    extra: ["super admin"],
+    expected: { ready: true, gap: null, preparerMakesFile: true, approverKeepsOffTax: true },
+  },
+  {
+    name: "owner and a custom role holding HR and Finance",
+    extra: ["hr and finance role"],
+    expected: { ready: true, gap: null, preparerMakesFile: true, approverKeepsOffTax: true },
+  },
+  {
+    name: "owner and a Finance person whose own pay is in the run",
+    extra: ["finance paid by the run"],
+    expected: { ready: true, gap: null, preparerMakesFile: true, approverKeepsOffTax: false },
+  },
+  // Before a run is saved nobody can know who touched its workers' tax records: the team can, and
+  // the screens say who must keep off them (`approverKeepsOffTax`). Once saved, the run itself is
+  // asked (`payroll_run_finishable`), and the answer is no.
+  {
+    name: "two owners, a relief declared by one and verified by the other",
+    extra: ["owner"],
+    expected: { ready: true, gap: null, preparerMakesFile: true, approverKeepsOffTax: true },
+    relief: true,
   },
 ];
 
 /** The payroll rules' own refusals: wrong role or area, not confirmed, or already in another seat. */
-const RULE_CODES = new Set(["42501", "MLAR1", "MLAR2", "MLCR6", "MLPRE", "MLBF8", "MLBFA"]);
+const RULE_CODES = new Set([
+  "MLPOA", // their own pay is in the run: refused once, then ticked, as on the screen
+  "42501",
+  "MLAR1",
+  "MLAR2",
+  "MLCR6",
+  "MLPRE",
+  "MLBF8",
+  "MLBFA",
+]);
 
 let admin: Client;
 let db: pg.Client;
@@ -91,15 +167,20 @@ afterAll(async () => {
 
 let counter = 0;
 
+const finishable = (client: Client, orgId: string, runId: string) =>
+  client.rpc("payroll_run_finishable", { p_organisation_id: orgId, p_run_id: runId });
+
 async function join(owner: TenantUser, seat: Seat): Promise<TestUser> {
   const user = await createTestUser(`pteam-${++counter}`);
-  const packs = seat === "owner" || seat === "hr" ? seat : "finance";
-  if (seat === "finance hiding payroll") {
+  const packs =
+    seat === "super admin" ? "super_admin" : seat === "owner" || seat === "hr" ? seat : "finance";
+  if (seat === "finance hiding payroll" || seat === "hr and finance role") {
+    const hides = seat === "finance hiding payroll";
     const role = await owner.client.rpc("create_custom_role", {
       p_organisation_id: owner.orgId,
       p_name: `Accounts ${counter}`,
-      p_packs: ["finance"],
-      p_areas: ["invoices", "collections"],
+      p_packs: hides ? ["finance"] : ["hr", "finance"],
+      p_areas: hides ? ["invoices", "collections"] : ["people", "payroll", "settings"],
     });
     expect(role.error).toBeNull();
     const invite = await owner.client.rpc("create_membership_invite", {
@@ -131,18 +212,59 @@ async function join(owner: TenantUser, seat: Seat): Promise<TestUser> {
   return user;
 }
 
+/** Links a manager's login to the employee record a run pays (slice MC.1). */
+async function linkToWorker(owner: TenantUser, manager: TestUser, workerId: string) {
+  await db.query("begin");
+  await db.query("set local session_replication_role = replica");
+  await db.query("update public.workers set email = $1 where id = $2", [manager.email, workerId]);
+  // A record added in the last 7 days can't be linked (MLMCB): age its insert row.
+  await db.query(
+    `update public.audit_log set at = now() - interval '8 days'
+     where entity = 'workers' and entity_id = $1 and action = 'workers.insert'`,
+    [workerId],
+  );
+  await db.query("commit");
+  const started = await owner.client.rpc("start_manager_clock_link", {
+    p_organisation_id: owner.orgId,
+    p_worker_id: workerId,
+  });
+  expect(started.error).toBeNull();
+  const accepted = await manager.client.rpc("accept_manager_clock_link", {
+    p_link_id: (started.data as { link_id: string }).link_id,
+  });
+  expect(accepted.error).toBeNull();
+}
+
 interface Outcome {
+  /** `payroll_run_finishable` for each submitted run, by who prepared it. */
+  finishable: { preparer: string; answer: string | null }[];
   /** Seats that took a run all the way: preparer, approver, file maker, releaser. */
   released: { preparer: string; approver: string; maker: string; releaser: string }[];
   refusals: { step: string; code: string | undefined; message: string }[];
 }
 
 /** Drives real runs with every member in every seat; a fresh pay period for each try. */
-async function drive(owner: TenantUser, people: { name: string; user: TestUser }[]) {
-  const out: Outcome = { released: [], refusals: [] };
+async function drive(
+  owner: TenantUser,
+  people: { name: string; user: TestUser }[],
+  options: { paid?: TestUser; relief?: TestUser } = {},
+) {
+  const out: Outcome = { finishable: [], released: [], refusals: [] };
   const { orgId } = owner;
   const worker = await addPayrollWorker(admin, orgId);
   await giveBankDetails(admin, orgId, worker.workerId);
+  if (options.paid) await linkToWorker(owner, options.paid, worker.workerId);
+  if (options.relief) {
+    await verifyRelief(
+      admin,
+      { client: owner.client, userId: owner.id },
+      { client: options.relief.client, userId: options.relief.id },
+      orgId,
+      worker.workerId,
+      "rent",
+      50_000_000n,
+    );
+  }
   const refuse = (step: string, error: { code?: string; message: string }) => {
     out.refusals.push({ step, code: error.code, message: error.message });
     return null;
@@ -150,7 +272,13 @@ async function drive(owner: TenantUser, people: { name: string; user: TestUser }
 
   let month = 0;
   /** A run prepared and submitted by `by`, or null when the rules refuse them. */
-  const prepare = async (by: TestUser): Promise<string | null> => {
+  const prepare = async ({
+    name,
+    user: by,
+  }: {
+    name: string;
+    user: TestUser;
+  }): Promise<string | null> => {
     const m = ++month; // 20 January 2026 onwards, one period a try
     const pad = (n: number) => String(n).padStart(2, "0");
     const period = { start: `2026-${pad(m)}-20`, end: `2026-${pad(m + 1)}-19` };
@@ -176,11 +304,19 @@ async function drive(owner: TenantUser, people: { name: string; user: TestUser }
       p_anomaly_ids: (anomalies ?? []).map((a) => a.id),
     });
     expect(ack.error).toBeNull();
+    const draft = await finishable(by.client, orgId, runId);
+    expect(draft.error).toBeNull();
     const submitted = await by.client.rpc("submit_payroll_run", {
       p_organisation_id: orgId,
       p_run_id: runId,
     });
-    return submitted.error ? refuse("submit", submitted.error) : runId;
+    if (submitted.error) return refuse("submit", submitted.error);
+    const after = await finishable(by.client, orgId, runId);
+    expect(after.error).toBeNull();
+    // Submitting adds nobody new here, so the draft's answer stood.
+    expect(after.data).toBe(draft.data);
+    out.finishable.push({ preparer: name, answer: after.data });
+    return runId;
   };
 
   const approve = async (by: TestUser, runId: string): Promise<true | null> => {
@@ -194,22 +330,24 @@ async function drive(owner: TenantUser, people: { name: string; user: TestUser }
       p_read_started_at: clock.data!,
     });
     if (check.error) return refuse("approval check", check.error);
-    const approved = await by.client.rpc("approve_payroll_run", {
-      p_organisation_id: orgId,
-      p_run_id: runId,
-    });
+    const args = { p_organisation_id: orgId, p_run_id: runId };
+    let approved = await by.client.rpc("approve_payroll_run", args);
+    if (approved.error?.code === "MLPOA") {
+      refuse("approve", approved.error);
+      approved = await by.client.rpc("approve_payroll_run_own_pay", args);
+    }
     return approved.error ? refuse("approve", approved.error) : true;
   };
 
   for (const preparer of people) {
-    let runId = await prepare(preparer.user);
+    let runId = await prepare(preparer);
     if (!runId) continue;
     for (const approver of people) {
-      runId ??= await prepare(preparer.user);
+      runId ??= await prepare(preparer);
       if (!(await approve(approver.user, runId!))) continue;
       for (const maker of people) {
         if (!runId) {
-          runId = await prepare(preparer.user);
+          runId = await prepare(preparer);
           expect(await approve(approver.user, runId!)).toBe(true);
         }
         const file = await makeBatch(admin, maker.user.client, orgId, runId!);
@@ -220,7 +358,16 @@ async function drive(owner: TenantUser, people: { name: string; user: TestUser }
         const got = await download(maker.user.client, orgId, file.batchId);
         expect(got.error).toBeNull();
         for (const releaser of people) {
-          const done = await release(releaser.user.client, orgId, runId!, file.batchId);
+          let done = await release(releaser.user.client, orgId, runId!, file.batchId);
+          if (done.error?.code === "MLPOA") {
+            refuse("release", done.error);
+            done = await releaser.user.client.rpc("release_payroll_run_own_pay", {
+              p_organisation_id: orgId,
+              p_run_id: runId!,
+              p_batch_id: file.batchId,
+              p_file_sha256: "c".repeat(64),
+            });
+          }
           if (done.error) {
             refuse("release", done.error);
             continue;
@@ -242,7 +389,7 @@ async function drive(owner: TenantUser, people: { name: string; user: TestUser }
 }
 
 describe("the payroll team check equals the release functions", () => {
-  it.each(TEAMS)("$name", { timeout: 180_000 }, async ({ extra, expected }) => {
+  it.each(TEAMS)("$name", { timeout: 180_000 }, async ({ extra, expected, relief }) => {
     const owner = await createTenantUser(`pteam-owner-${++counter}`, `Team Co ${counter}`);
     const people: { name: string; user: TestUser }[] = [{ name: "owner", user: owner }];
     for (const seat of extra) people.push({ name: `added ${seat}`, user: await join(owner, seat) });
@@ -253,8 +400,30 @@ describe("the payroll team check equals the release functions", () => {
       expect(seen, `as ${name} reads it`).toEqual(expected);
     }
 
-    const { released, refusals } = await drive(owner, people);
-    expect(released.length > 0, JSON.stringify({ released, refusals })).toBe(expected.ready);
+    const paid = extra.indexOf("finance paid by the run");
+    const {
+      finishable: answers,
+      released,
+      refusals,
+    } = await drive(owner, people, {
+      paid: paid < 0 ? undefined : people[paid + 1]!.user,
+      relief: relief ? people[1]!.user : undefined,
+    });
+    expect(released.length > 0, JSON.stringify({ released, refusals })).toBe(
+      expected.ready && !relief,
+    );
+    // The saved run's own answer is what then happened to that person's runs.
+    for (const { preparer, answer } of answers) {
+      expect(answer === "yes", `${preparer}'s run: ${answer}`).toBe(
+        released.some((r) => r.preparer === preparer),
+      );
+    }
+    if (relief) {
+      expect(answers.length).toBeGreaterThan(0);
+      expect(answers.every((a) => a.answer === "no_approver")).toBe(true);
+      expect(refusals.map((r) => r.code)).toContain("MLPRE");
+    }
+    if (paid >= 0) expect(refusals.map((r) => r.code)).toContain("MLPOA");
     for (const r of refusals) expect(RULE_CODES, `${r.step}: ${r.message}`).toContain(r.code);
 
     // What the screen then tells them to do is true of every run that got through.
@@ -269,4 +438,99 @@ describe("the payroll team check equals the release functions", () => {
       expect([r.preparer, r.maker]).not.toContain(r.releaser);
     }
   });
+});
+
+describe("payroll_run_finishable", () => {
+  let owner: TenantUser;
+  let second: TestUser;
+  let runId: string;
+
+  beforeAll(async () => {
+    owner = await createTenantUser("pfin-owner", "Finishable Co");
+    second = await join(owner, "owner");
+    runId = (await seedSubmittedRun(admin, owner)).runId;
+  });
+
+  it("is only for the company's own payroll readers whose role shows Payroll", async () => {
+    const hr = await join(owner, "hr");
+    const finance = await join(owner, "finance");
+    for (const reader of [owner, second, hr, finance]) {
+      const seen = await finishable(reader.client, owner.orgId, runId);
+      expect(seen.error).toBeNull();
+      expect(seen.data).toBe("yes");
+    }
+    const lineManager = await createTestUser("pfin-lm");
+    await insertMembership(admin, {
+      organisation_id: owner.orgId,
+      user_id: lineManager.id,
+      role: "line_manager",
+    });
+    const hiding = await join(owner, "finance hiding payroll");
+    const other = await createTenantUser("pfin-other", "Finishable Elsewhere");
+    for (const [who, client, code] of [
+      ["a line manager", lineManager.client, "42501"],
+      ["Finance hiding Payroll", hiding.client, "MLAR1"],
+      ["another company's owner", other.client, "42501"],
+      ["the signed-out key", anonClient(), "42501"],
+      ["the secret key", admin, "42501"],
+    ] as const) {
+      const refused = await finishable(client, owner.orgId, runId);
+      expect(refused.data, who).toBeNull();
+      expect(["42501", code], `${who}: ${refused.error?.message}`).toContain(refused.error?.code);
+    }
+    // A run of another company, asked for through one's own.
+    const crossed = await finishable(other.client, other.orgId, runId);
+    expect(crossed.error?.code).toBe("42501");
+  });
+
+  it("says when the only releaser made the file, and nothing once the run is released", async () => {
+    const boss = await createTenantUser("pfin-boss", "Finishable File Co");
+    const approver = await join(boss, "owner");
+    const seeded = await seedSubmittedRun(admin, boss);
+    await approveRun(admin, boss.orgId, seeded.runId, approver);
+    const answer = async () => (await finishable(boss.client, boss.orgId, seeded.runId)).data;
+    expect(await answer()).toBe("yes");
+    const file = await makeBatch(admin, approver.client, boss.orgId, seeded.runId);
+    expect(file.error).toBeNull();
+    expect(await answer()).toBe("no_releaser");
+    const again = await makeBatch(admin, boss.client, boss.orgId, seeded.runId, {
+      voidReason: "Made by someone else",
+      notUploaded: true,
+    });
+    expect(again.error).toBeNull();
+    expect(await answer()).toBe("yes");
+    expect((await download(boss.client, boss.orgId, again.batchId)).error).toBeNull();
+    const done = await release(approver.client, boss.orgId, seeded.runId, again.batchId);
+    expect(done.error).toBeNull();
+    expect(await answer()).toBeNull();
+  });
+});
+
+describe("a company with more members than one read returns (review M4)", () => {
+  it("still finds the Finance person who joined after 1,100 workers", async () => {
+    const owner = await createTenantUser("pcrowd-owner", "Crowd Co");
+    await db.query(
+      `with people as (
+         insert into auth.users (id, email)
+         select g.id, 'crowd-' || g.id || '@example.test'
+         from (select gen_random_uuid() as id from generate_series(1, 1100)) g
+         returning id
+       ), records as (
+         insert into public.workers
+           (organisation_id, staff_id, first_name, last_name, employment_type, start_date)
+         select $1, 'CR-' || row_number() over (), 'Crowd', 'Worker', 'permanent', '2025-01-06'
+         from people
+         returning id
+       )
+       insert into public.memberships (organisation_id, user_id, role, worker_id)
+       select $1, p.id, 'worker', r.id
+       from (select id, row_number() over () as n from people) p
+       join (select id, row_number() over () as n from records) r using (n)`,
+      [owner.orgId],
+    );
+    const finance = await join(owner, "finance");
+    const members = await loadPayrollMembers(owner.client, owner.orgId);
+    expect(members.map((m) => m.userId).sort()).toEqual([owner.id, finance.id].sort());
+    expect(payrollTeam(members).ready).toBe(true);
+  }, 120_000);
 });

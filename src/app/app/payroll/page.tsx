@@ -28,7 +28,7 @@ import { canOpenPages } from "../_shell/can-open";
 import { RouteGate } from "../_shell/slots";
 import { CarriedPanel } from "./_components/carried-panel";
 import { CreateRunForm, OffCycleRunForm, type OffCycleWorkerOption } from "./_components/run-forms";
-import { PayrollTeamNotice } from "./_components/team-notice";
+import { PayrollApproverTaxNote, PayrollTeamNotice } from "./_components/team-notice";
 
 export const metadata: Metadata = { title: "Pay staff" };
 
@@ -140,6 +140,7 @@ async function PayrollRunsPage() {
       />
 
       <PayrollTeamNotice team={team} canOpenTeam={opens["/app/settings/team"]} />
+      <PayrollApproverTaxNote team={team} />
 
       {canPrepare && periods.length > 0 ? (
         <section

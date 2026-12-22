@@ -12,9 +12,10 @@ import { formatNaira, sumKobo, toKobo, type Kobo } from "@/lib/money";
 import { noticeInLieuWarning } from "@/lib/offboarding/probation-ending";
 import { describeAnomaly } from "@/lib/payroll/anomaly-text";
 import { bankCutoffText } from "@/lib/payroll/bank-cutoff";
-import { payrollTeamHow, type PayrollTeam } from "@/lib/setup/readiness";
+import { payrollTeamHow, runFinishableText, type PayrollTeam } from "@/lib/setup/readiness";
 import { BANK_CUTOFF_ANOMALIES, anomalyFixLinks } from "@/lib/worker-fix-link";
-import { loadPayrollTeam } from "@/server/setup/readiness";
+import { loadHolidaysBefore } from "@/server/payroll/next-pay-day";
+import { loadPayrollTeam, loadRunFinishable } from "@/server/setup/readiness";
 import {
   ANOMALY_KIND_FILTERS,
   ANOMALY_KIND_LABEL,
@@ -520,6 +521,7 @@ function AnomaliesStep({
   d,
   canPrepare,
   canOpenPeople,
+  payHolidays,
   today,
   filters,
 }: StepProps & {
@@ -528,7 +530,7 @@ function AnomaliesStep({
   const nameOf = (id: string) => d.names.get(id) ?? "A worker";
   const items = d.anomalies.map((a) => ({
     // Slice 13.1: straight to the person and the section that fixes it, for those who open People.
-    fixes: canOpenPeople ? anomalyFixLinks(a, nameOf) : [],
+    fixes: canOpenPeople ? anomalyFixLinks(a, nameOf, canPrepare) : [],
     id: a.id,
     code: a.code,
     severity: a.severity,
@@ -549,7 +551,7 @@ function AnomaliesStep({
   const beforeFile = !d.run.discardedAt && ["draft", "review", "approved"].includes(d.run.status);
   const cutoff =
     beforeFile && items.some((a) => BANK_CUTOFF_ANOMALIES.has(a.code))
-      ? bankCutoffText(today, d.run.payDate)
+      ? bankCutoffText(today, d.run.payDate, payHolidays)
       : null;
   return (
     <section aria-labelledby="anomalies" className="flex flex-col gap-3">
@@ -845,6 +847,7 @@ function SubmitStep({
   canDecide,
   viewerTouchedReversal,
   team,
+  blocked,
   canOpenTeam,
 }: StepProps) {
   const { run } = d;
@@ -906,10 +909,10 @@ function SubmitStep({
       <AdviserLine d={d} />
       <p className="m-0 text-sm text-fg-muted">
         Prepared by {preparer}. A different person must approve it before any payment file is
-        released. {team?.ready ? `${payrollTeamHow(team)} ` : ""}Metalira never holds the money: the
-        company pays from its own bank account.
+        released. {team?.ready && !blocked ? `${payrollTeamHow(team)} ` : ""}Metalira never holds
+        the money: the company pays from its own bank account.
       </p>
-      <PayrollTeamNotice team={team} canOpenTeam={canOpenTeam} />
+      <PayrollTeamNotice team={team} blocked={blocked} canOpenTeam={canOpenTeam} />
       {run.status === "draft" && canPrepare && !run.discardedAt ? (
         <SubmitRunForm runId={run.id} />
       ) : null}
@@ -1361,6 +1364,10 @@ interface StepProps {
   viewerTouchedReversal: boolean;
   /** Slice 13.1: whether the team can take a run to release; read for the Submit step only. */
   team: PayrollTeam | null;
+  /** Why nobody left can finish this run, by the database's own answer; Submit step only. */
+  blocked: string | null;
+  /** The company's holidays before pay day; read for the Anomalies step only. */
+  payHolidays: string[];
   canOpenPeople: boolean;
   canOpenTeam: boolean;
   today: string;
@@ -1385,15 +1392,22 @@ async function RunPage({
     canDecidePayroll(ctx.access) &&
     (await payrollConfirmationPending(ctx.supabase, ctx.organisationId, ctx.userId));
   const opens = await canOpenPages("/app/people", "/app/settings/team");
+  const toFinish =
+    !reversal && !d.run.discardedAt && ["draft", "review", "approved"].includes(d.run.status);
+  const [team, finishable, payHolidays] = await Promise.all([
+    step === "submit" && toFinish ? loadPayrollTeam(ctx.supabase, ctx.organisationId) : null,
+    step === "submit" && toFinish
+      ? loadRunFinishable(ctx.supabase, ctx.organisationId, d.run.id)
+      : null,
+    step === "anomalies" && toFinish
+      ? loadHolidaysBefore(ctx.supabase, ctx.organisationId, d.run.payDate)
+      : [],
+  ]);
   const props: StepProps = {
     d,
-    team:
-      step === "submit" &&
-      !reversal &&
-      !d.run.discardedAt &&
-      ["draft", "review", "approved"].includes(d.run.status)
-        ? await loadPayrollTeam(ctx.supabase, ctx.organisationId)
-        : null,
+    team,
+    blocked: runFinishableText(finishable, d.run.status === "approved"),
+    payHolidays,
     canOpenPeople: opens["/app/people"],
     canOpenTeam: opens["/app/settings/team"],
     today: ctx.today,

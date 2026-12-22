@@ -17,6 +17,7 @@ import {
   payrollTeam,
   type PayrollPeopleFacts,
   type PayrollTeam,
+  type RunFinishable,
   type VatFacts,
 } from "@/lib/setup/readiness";
 import { loadVerifications } from "@/server/billing/bank-verification";
@@ -376,17 +377,27 @@ export async function loadPayrollMembers(
   organisationId: string,
 ): Promise<PayrollMember[]> {
   const [members, roles] = await Promise.all([
-    supabase
-      .from("memberships")
-      .select("user_id, custom_role_id, packs, payroll_approver_confirmed_at")
-      .eq("organisation_id", organisationId),
+    // Only the packs payroll needs, and every page of them: workers are members too, and the API
+    // answers at most 1,000 rows (review M4).
+    readAllPages(
+      (after, limit) => {
+        let q = supabase
+          .from("memberships")
+          .select("id, user_id, custom_role_id, packs, payroll_approver_confirmed_at")
+          .eq("organisation_id", organisationId)
+          .overlaps("packs", ["owner", "super_admin", "hr", "finance"]);
+        if (after !== null) q = q.gt("id", after);
+        return q.order("id", { ascending: true }).limit(limit);
+      },
+      (m) => m.id,
+    ),
     supabase.from("custom_roles").select("id, areas").eq("organisation_id", organisationId),
   ]);
   for (const r of [members, roles]) {
     if (r.error) throw new Error(`Could not read the members (${r.error.code})`);
   }
   const areasOf = new Map((roles.data ?? []).map((r) => [r.id, r.areas]));
-  return (members.data ?? []).map((m) => ({
+  return members.data.map((m) => ({
     userId: m.user_id,
     packs: m.packs ?? [],
     confirmed: m.payroll_approver_confirmed_at !== null,
@@ -411,4 +422,24 @@ export async function loadPayrollTeam(
     console.error(`payroll.team_check_failed: ${e instanceof Error ? e.name : "unknown"}`);
     return null;
   }
+}
+
+/**
+ * Whether the people left can still approve and release this saved run (`payroll_run_finishable`,
+ * review M1): advisory, so a failed read shows nothing (null).
+ */
+export async function loadRunFinishable(
+  supabase: Client,
+  organisationId: string,
+  runId: string,
+): Promise<RunFinishable | null> {
+  const { data, error } = await supabase.rpc("payroll_run_finishable", {
+    p_organisation_id: organisationId,
+    p_run_id: runId,
+  });
+  if (error) {
+    console.error(`payroll.run_finishable_failed: ${error.code}`);
+    return null;
+  }
+  return data === "yes" || data === "no_approver" || data === "no_releaser" ? data : null;
 }
