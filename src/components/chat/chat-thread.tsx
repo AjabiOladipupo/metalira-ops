@@ -33,7 +33,7 @@ import { ChatMembers } from "./chat-members";
 import { MessageRow, OutgoingRow, StatusLine } from "./chat-message";
 import type { ChatOutbox } from "./chat-outbox";
 import { ChatPanel, PanelBar, PanelNote } from "./chat-parts";
-import { oneAtATime, useChatSignals, useIsOnline } from "./use-chat-signals";
+import { useOneAtATime, useChatSignals, useIsOnline } from "./use-chat-signals";
 
 /** A chat as it was last read, kept while the page is open so it opens again at once. */
 export interface ThreadMemory {
@@ -127,45 +127,41 @@ export function ChatThread({
     [id, memory],
   );
 
-  const refresh = useMemo(
-    () =>
-      oneAtATime(async () => {
-        const [chat, page] = await Promise.all([
-          call<ChatConversation>("open", { conversationId: id }),
-          call<ChatMessage[]>("messages", { conversationId: id, limit: CHAT_PAGE }),
-        ]);
-        const failed = !chat.ok ? chat : !page.ok ? page : null;
-        if (failed || !chat.ok || !page.ok) {
-          if (failed!.code !== NO_ANSWER && failed!.code !== "failed") letGo(failed!.message);
-          else if (alive.current) setUnreachable(true);
-          return;
-        }
-        // Back to the oldest one on screen: an edit or a removal there has no new number.
-        let messages = page.data;
-        const oldest = now.current?.messages[0]?.seq;
-        for (let i = 0; i < MAX_BACK; i += 1) {
-          const first = messages[0]?.seq;
-          if (oldest === undefined || first === undefined || first <= oldest) break;
-          const back = await call<ChatMessage[]>("messages", {
-            conversationId: id,
-            beforeSeq: first,
-            limit: CHAT_PAGE,
-          });
-          if (!back.ok || back.data.length === 0) break;
-          messages = [...back.data, ...messages];
-        }
-        let merged = mergeMessages(now.current?.messages ?? [], messages);
-        const gap = gapAfter(merged);
-        // Too far behind: what is older comes again on scrolling up.
-        if (gap !== null) merged = merged.filter((m) => m.seq > gap);
-        keep({ chat: chat.data, messages: merged });
-        if (alive.current) {
-          setUnreachable(false);
-          setRefused(null);
-        }
-      }),
-    [call, id, keep, letGo],
-  );
+  const refresh = useOneAtATime(async () => {
+    const [chat, page] = await Promise.all([
+      call<ChatConversation>("open", { conversationId: id }),
+      call<ChatMessage[]>("messages", { conversationId: id, limit: CHAT_PAGE }),
+    ]);
+    const failed = !chat.ok ? chat : !page.ok ? page : null;
+    if (failed || !chat.ok || !page.ok) {
+      if (failed!.code !== NO_ANSWER && failed!.code !== "failed") letGo(failed!.message);
+      else if (alive.current) setUnreachable(true);
+      return;
+    }
+    // Back to the oldest one on screen: an edit or a removal there has no new number.
+    let messages = page.data;
+    const oldest = now.current?.messages[0]?.seq;
+    for (let i = 0; i < MAX_BACK; i += 1) {
+      const first = messages[0]?.seq;
+      if (oldest === undefined || first === undefined || first <= oldest) break;
+      const back = await call<ChatMessage[]>("messages", {
+        conversationId: id,
+        beforeSeq: first,
+        limit: CHAT_PAGE,
+      });
+      if (!back.ok || back.data.length === 0) break;
+      messages = [...back.data, ...messages];
+    }
+    let merged = mergeMessages(now.current?.messages ?? [], messages);
+    const gap = gapAfter(merged);
+    // Too far behind: what is older comes again on scrolling up.
+    if (gap !== null) merged = merged.filter((m) => m.seq > gap);
+    keep({ chat: chat.data, messages: merged });
+    if (alive.current) {
+      setUnreachable(false);
+      setRefused(null);
+    }
+  });
 
   const live = useChatSignals(userId, (changed) => {
     if (changed === null || changed === id) refresh();
@@ -220,22 +216,21 @@ export function ChatThread({
 
   const readSeq = chat?.people.find((p) => p.userId === userId)?.readSeq ?? 0;
   const marked = useRef(0);
-  const markRead = useCallback(() => {
-    if (!stick.current || document.visibilityState !== "visible" || newestSeq === 0) return;
-    if (newestSeq <= Math.max(readSeq, marked.current)) return;
-    marked.current = newestSeq;
-    void call("read", { conversationId: id, seq: newestSeq }).then((result) => {
-      if (result.ok) onRead(id);
-      // Tried again at the next message or refresh.
-      else if (marked.current === newestSeq) marked.current = 0;
-    });
-  }, [call, id, newestSeq, onRead, readSeq]);
-
   useEffect(() => {
+    const markRead = () => {
+      if (away !== null || document.visibilityState !== "visible" || newestSeq === 0) return;
+      if (newestSeq <= Math.max(readSeq, marked.current)) return;
+      marked.current = newestSeq;
+      void call("read", { conversationId: id, seq: newestSeq }).then((result) => {
+        if (result.ok) onRead(id);
+        // Tried again at the next message or refresh.
+        else if (marked.current === newestSeq) marked.current = 0;
+      });
+    };
     markRead();
     document.addEventListener("visibilitychange", markRead);
     return () => document.removeEventListener("visibilitychange", markRead);
-  }, [markRead, away]);
+  }, [away, call, id, newestSeq, onRead, readSeq]);
 
   // A read brings no signal, so one's own newest message asks now and then who has read it.
   const wait = newest?.mine === true && !!chat && waitingForReaders(chat.people, userId, newestSeq);

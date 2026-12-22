@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FaceStore } from "@/components/chat/chat-faces";
+import type { ChatFaces } from "@/lib/chat-types";
 
 /** Slice 14.1: pictures are asked for together, and again only once a link is about to end. */
 describe("the picture store", () => {
@@ -12,7 +13,9 @@ describe("the picture store", () => {
   });
 
   it("asks once for everyone drawn together, and remembers who has none", async () => {
-    const ask = vi.fn(async (ids: string[]) => (ids.includes("a") ? { a: "link" } : {}));
+    const ask = vi.fn(async (ids: string[]): Promise<ChatFaces> =>
+      ids.includes("a") ? { a: "link" } : {},
+    );
     const store = new FaceStore(ask);
     store.want("a");
     store.want("b");
@@ -30,7 +33,7 @@ describe("the picture store", () => {
   });
 
   it("asks at most 100 at a time, and again after no answer", async () => {
-    const ask = vi.fn(async (_: string[]) => null);
+    const ask = vi.fn<(ids: string[]) => Promise<null>>(async () => null);
     const store = new FaceStore(ask);
     for (let i = 0; i < 130; i += 1) store.want(`p${i}`);
     await vi.advanceTimersByTimeAsync(60);

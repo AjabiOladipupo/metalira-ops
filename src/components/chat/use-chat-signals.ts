@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { listenToChat, type LiveState } from "./chat-live";
 
@@ -53,22 +53,28 @@ export function useIsOnline(): boolean {
 }
 
 /** Runs `work` one at a time; calls while it runs become one more run after it. */
-export function oneAtATime(work: () => Promise<void>): () => void {
-  let running = false;
-  let again = false;
-  return async function run() {
-    if (running) {
-      again = true;
+export function useOneAtATime(work: () => Promise<void>): () => void {
+  const running = useRef(false);
+  const again = useRef(false);
+  const latest = useRef(work);
+  useEffect(() => {
+    latest.current = work;
+  });
+  return useCallback(() => {
+    if (running.current) {
+      again.current = true;
       return;
     }
-    running = true;
-    try {
-      do {
-        again = false;
-        await work();
-      } while (again);
-    } finally {
-      running = false;
-    }
-  };
+    running.current = true;
+    void (async () => {
+      try {
+        do {
+          again.current = false;
+          await latest.current();
+        } while (again.current);
+      } finally {
+        running.current = false;
+      }
+    })();
+  }, []);
 }

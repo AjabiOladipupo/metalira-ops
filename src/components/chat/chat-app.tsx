@@ -2,7 +2,7 @@
 
 import { SquarePen } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import type { ChatState, ChatSummary } from "@/lib/chat-types";
@@ -19,7 +19,7 @@ import { ChatFace, ChatPanel, FIELD, PanelNote, PersonRow } from "./chat-parts";
 import { ChatThread, type ThreadMemory } from "./chat-thread";
 import { setChatUnread, sumUnread, UnreadBadge } from "./chat-unread";
 import { usePeople } from "./use-people";
-import { oneAtATime, useChatSignals } from "./use-chat-signals";
+import { useOneAtATime, useChatSignals } from "./use-chat-signals";
 
 const MOST_CHATS = 100;
 
@@ -66,26 +66,22 @@ export function ChatApp({
     setChatUnread(sumUnread(next));
   }, []);
 
-  const refresh = useMemo(
-    () =>
-      oneAtATime(async () => {
-        const limit = Math.min(MOST_CHATS, Math.max(FIRST_CHATS, now.current?.length ?? 0));
-        const result = await chatCall<ChatSummary[]>(base, { organisationId, userId }, "list", {
-          limit,
-        });
-        if (!result.ok) {
-          // A refusal means chat is closed to this person: nothing stays on screen.
-          if (result.code !== NO_ANSWER && result.code !== "failed") show([]);
-          return setError(result.message);
-        }
-        setError(null);
-        setToday(todayIn(LAGOS_TIME_ZONE));
-        const all = result.data.length < limit;
-        if (all) setWhole(true);
-        show(mergeChats(now.current ?? [], result.data, all));
-      }),
-    [base, organisationId, userId, show],
-  );
+  const refresh = useOneAtATime(async () => {
+    const limit = Math.min(MOST_CHATS, Math.max(FIRST_CHATS, now.current?.length ?? 0));
+    const result = await chatCall<ChatSummary[]>(base, { organisationId, userId }, "list", {
+      limit,
+    });
+    if (!result.ok) {
+      // A refusal means chat is closed to this person: nothing stays on screen.
+      if (result.code !== NO_ANSWER && result.code !== "failed") show([]);
+      return setError(result.message);
+    }
+    setError(null);
+    setToday(todayIn(LAGOS_TIME_ZONE));
+    const all = result.data.length < limit;
+    if (all) setWhole(true);
+    show(mergeChats(now.current ?? [], result.data, all));
+  });
   useChatSignals(userId, refresh);
   useEffect(() => {
     if (now.current) setChatUnread(sumUnread(now.current));

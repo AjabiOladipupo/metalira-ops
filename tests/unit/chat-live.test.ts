@@ -8,7 +8,7 @@ vi.mock("@/lib/supabase/client", () => ({
     realtime: { setAuth: async () => {} },
     removeChannel: async () => "ok",
     channel: (topic: string, options: unknown) => {
-      const join = { topic, options, say: (_: string) => {} };
+      const join: (typeof hoisted.joins)[number] = { topic, options, say: () => {} };
       const channel = {
         on: () => channel,
         subscribe: (say: (status: string) => void) => {
