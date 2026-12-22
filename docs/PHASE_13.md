@@ -421,6 +421,53 @@ the cards; (2) an office's cost is an overhead, as on Money overview, so Direct 
 waiting list: whole costs, before markup and VAT, materials included, so it isn't a part of the Total; (4) office pay the reader can't see hides the total with it; (5) what a
 site filter leaves out is said, never shown as ₦0; (6) "Log a cost" is a tab, so the figures come first; (7) a month that hasn't started says "None yet" for To rebill.
 
+#### 13.13 design: Projects
+
+`/app/projects` gets the dashboard format. The project list, New project, My tasks and the empty screen stay.
+
+**Filters** (in the address, narrowing only; every card, chart and row follows them)
+- Status: All, Open (planning, active or on hold), then each status. Manager: Anyone, No manager, each manager. Client: All, Internal, each client
+  (left out while Clients and billing is off). "More": Everything, Mine, Overdue, the list's quick filters of today. Old `?show=` links keep working.
+- **Open** below means planning, active or on hold. Cards and charts count open projects; when Status is Done or Cancelled, the money
+  covers that status instead. Internal projects count like any other. A cancelled project counts nowhere unless Status is Cancelled.
+
+**Definitions** ("today" is the company's own day, `organisationToday`; the page uses Lagos's day now)
+- **Active projects:** open projects, as the list's "Active" filter counts them, with the split under it ("3 active, 1 on hold").
+- **Overdue tasks:** tasks of open projects with a due date before today that are to do, in progress or blocked (8.1's `isTaskOverdue`). Due today
+  isn't overdue. A task waiting for another task still counts. Done and cancelled tasks don't.
+- **Off track:** an open project past its end date, or (Advanced) with a target in use whose latest reading not since corrected is "Off track".
+  Printed on the card: "Past the end date, or a target off track"; in Simple: "Past the end date". Overdue tasks have their own card, and the
+  budget isn't part of the rule: some roles don't see spend, and two people would then read different counts. Amber isn't off track.
+- **Budget:** the sum of each line's latest approved version, removals out (8.8). Waiting versions count nowhere; the card says how many wait.
+- **Spend:** 8.4's actual cost to the end of this month: costs, materials and labour on released payslips. Approved hours not yet paid aren't in it,
+  and the page says how many hours.
+- **Budget used:** spend ÷ budget over the projects that have an approved budget, with both amounts under it. Projects with no approved budget are left
+  out of both sides and counted in words. Over 100% reads "Over budget by ₦x", never colour alone. No budgets at all: "No budgets yet".
+- **Hidden parts:** each part only for the roles 8.4 shows it to (admins see no labour; the Projects pack alone sees labour but not costs). A total
+  that needs a hidden part is "Not shown" with the reason, never ₦0 and never a part-sum called spend. The table shows the parts the role does see.
+
+**Charts:** budget against spend by project (two bars a project, a legend, amounts at the bars, the largest 8 by budget with the rest as "Other",
+table view), and open projects' tasks by status (to do, in progress, blocked, done; cancelled left out), with the overdue count in words.
+
+**Simple project tools** (the default: no budgets, no targets)
+- Cards: Active projects, Overdue tasks, Off track (end date only), and "Cost so far" in place of "Budget used".
+- "Cost so far" is the project page's own line (`costSoFar`): the parts the role sees, naming those left out ("Without labour"). First chart: cost so
+  far by project. Nothing says budget or target, even when rows from an earlier Advanced period exist.
+- No cost on any project: the chart gives way to one line with a link to Costs. No projects: today's empty screen alone, no cards.
+
+**One read for every project (needs a migration).** `project_budget` answers one project a call, and each call works out every released payslip's paid
+days for the whole company. The function behind the labour figure can't be called by a signed-in person. Proposed: one read-only function,
+`project_totals(company)`, one row a project: budget, approved lines, lines waiting, costs, materials, labour, minutes not yet paid, targets off
+track, and which parts are seen. Same role, area and own-pay-estimate checks and the same maths as `project_budget`; paid days worked out once and
+each payslip split once over all its projects. No table, no write, `project_budget` untouched. An RLS test compares every figure with
+`project_budget` for every project and every role. **Reviews:** money, and security for the new function.
+
+**Fixed on the way:** the list's task read asks for 20,000 rows but the API returns at most 1,000, so a company with more tasks sees wrong
+progress and overdue marks today. Tasks and projects are read in pages; an incomplete read hides the figures and says so.
+
+**Tests:** unit (definitions, filters, hidden parts, over budget, Simple); RLS (equal to `project_budget`, roles, other company, Projects hidden or
+switched off); e2e at 390px and 1440px. Never through Lira: no new tool.
+
 ## Order
 
 13.1 first, on top of 12.0. The rest after Phase 12 wave 1, because they change the same screens: 13.2, 13.3, 13.4, 13.5, 13.6, then 13.7
