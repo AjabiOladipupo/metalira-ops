@@ -503,6 +503,23 @@ company's.
 - **Incident reports that name the person asking:** the app never shows a report to the person it names (FU.1), so
   their copy leaves them out and says how many. Whether, and in what form, to give them is for HR with an adviser.
 
+## Former employees' documents (Phase 12 wave 2, answered 22 Dec 2026)
+
+**Answer (owner, 22 Dec 2026, as the answer of the company's lawyer to "May an employer keep a former employee's
+documents, such as ID copies, contracts and certificates, with no end date, or must we set a limit?"):** "Keep them
+with no end date, my lawyer confirmed". Recorded as the owner reported it; no section of any law was quoted.
+
+- A former employee's documents are kept with no end date while the company uses the app. Nothing deletes them
+  automatically.
+- When the company leaves, they are deleted with everything else 12 months after the closing day (DR.1, above), and
+  the company can download a copy first (owner, 22 Dec 2026: "Yes").
+- Planned in docs/PHASE_12_WAVE_2.md (2.1), approved, not built yet. The final Worker Privacy Notice needs
+  a line on this from the lawyer; the drafts in `docs/legal/` are unchanged.
+
+**E-signatures on employment contracts (owner, 22 Dec 2026):** asked "Are e-signatures valid for employment contracts
+in Nigeria?", the owner answered "Yes". This is the owner's answer; the owner has not said it came from the lawyer. It
+covers employment contracts only, not agreements to deduct from final pay (docs/PHASE_12_WAVE_2.md, "For your lawyer").
+
 ## People not paid through payroll (slice 12.4, gap note 22 Dec 2026; confirm with an adviser)
 
 A company can say a person isn't paid through Metalira from a pay cycle (docs/PHASE_12.md "What 12.4 built"). Nothing here is a
@@ -781,3 +798,11 @@ type and pay details, whatever the category. No rule below is built, and none sh
     volunteers?
 
 Until these are answered, someone who shouldn't be paid through payroll should be left out of it rather than labelled.
+
+## Profile pictures (22 Dec 2026): questions for the lawyer
+
+Nothing here is a rule. The app shows a short notice before a person's first picture and records that they read it
+(docs/PROFILE_PICTURES.md). Each point is open: **confirm with the lawyer**.
+1. Which lawful basis fits an optional picture a person adds of themselves, so that their workplace can recognise them?
+2. Is the notice's wording enough, and does an ordinary picture that is never used to match faces count as sensitive personal data?
+3. Is deleting it 30 days after the person leaves right? (30 days is a Claude default, not a legal period.)

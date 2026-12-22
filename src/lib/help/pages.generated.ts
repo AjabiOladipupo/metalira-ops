@@ -519,6 +519,31 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "## When workers see them\n\nPayslips appear only after the run is released (see [Run payroll for the first time](/app/help/first-payroll-run)). Then:\n\n- Each worker sees their payslip under **Payslips** in the worker app and can download the PDF.\n- Workers are told it is ready. Emails carry no amounts.\n- The PDFs are made for you; the run's payslips page shows how many are made. If some aren't, choose **Finish publishing**.\n\n## A payslip is wrong\n\nA released payslip is never edited. Correct it with an adjustment in the next run, or with the correction steps on the run's page. The page explains each choice.\n\n## Workers asking about their pay\n\nA worker can ask about a payslip from the worker app. HR sees the question on their record and replies.\n\n## The look of the PDF\n\nOwners and super admins choose the PDF style and colours in [Settings > Documents and PDFs](/app/settings/documents)."
   },
   {
+    "slug": "profile-picture",
+    "title": "Your profile picture",
+    "summary": "Add a picture of yourself, change it or remove it. It is optional.",
+    "audience": "manager",
+    "group": "Lira and your account",
+    "order": 5,
+    "roles": [
+      "owner",
+      "super_admin",
+      "admin",
+      "ops_manager",
+      "finance",
+      "hr",
+      "line_manager"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/settings/account"
+    ],
+    "updated": "2026-12-22",
+    "body": "Open your name at the top right, then [Your account](/app/settings/account).\n\n## Add or change it\n\n1. Under **Profile picture**, select **Add a picture**. The first time, read the short notice.\n2. Choose a picture, or take one if you are on a phone.\n3. Drag it and use the zoom to fit your face in the square, then select **Save picture**.\n\nYour picture shows in place of your initials. **Remove picture** brings them back.\n\n## Who sees it\n\nSigned-in people in your company who can already open your record. It is never on invoices, payslips, emails or client links, and it is never used to check clock-ins.\n\n## Remove someone else's\n\nAn owner, super admin, admin or HR can remove a picture that isn't suitable, from the person's page in [People](/app/people). Say why: the person sees the reason. Nobody can add a picture for someone else.\n\nA picture stops showing when the person leaves and is deleted 30 days later."
+  },
+  {
     "slug": "project-tasks",
     "title": "Projects, tasks and checklists",
     "summary": "Plan one-off or recurring work as tasks with checklists. Workers see their own tasks in the worker app.",
@@ -834,5 +859,25 @@ export const HELP_PAGES: readonly HelpPage[] = [
     ],
     "updated": "2026-12-21",
     "body": "Open [Payslips](/m/payslips).\n\n## What you see\n\n- **What you earned**, **Total taken out** (tax, pension and other deductions) and what you are paid.\n- **Your employer also paid**: what your company paid on top, such as its pension share.\n- **This year so far**.\n\nTap **Download PDF** to keep a copy.\n\n## Pay so far this cycle\n\nBefore pay day, **Pay so far this cycle** shows an estimate from your approved days. It is an estimate. Your payslip is final.\n\n## Something looks wrong\n\nAsk about it from the payslip. HR sees your question on your record and gets back to you. Don't type phone or account numbers."
+  },
+  {
+    "slug": "worker-profile-picture",
+    "title": "Your profile picture",
+    "summary": "Add a picture of yourself if you want to. You can change or remove it any time.",
+    "audience": "worker",
+    "group": "Using the app",
+    "order": 5,
+    "roles": [
+      "worker",
+      "supervisor"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/m/me"
+    ],
+    "updated": "2026-12-22",
+    "body": "Open [Me](/m/me). You don't have to add a picture.\n\n## Add or change it\n\n1. Tap **Add a picture**. The first time, read the short notice.\n2. Choose a picture, or take one with your phone.\n3. Move it so your face fits the square, then tap **Save picture**.\n\nTap **Remove picture** to take it off.\n\n## Who sees it\n\nPeople in your company who can already open your record, such as your manager and HR. It is not your clock-in selfie, and it is never used to check who clocked in.\n\nIf your company removes your picture, this page says why. You can add another."
   }
 ];

@@ -47,6 +47,10 @@ company's published ones.
 7. **Sign in with Google (slice GS.1, 16 Dec 2026):** confirm the DPA's paragraph under section 4
    (Google shares managers' name and email; the photo link isn't kept; Google as an independent
    controller, not a sub-processor), and whether the ROPA needs a line for it.
+8. **Profile pictures (docs/PROFILE_PICTURES.md, 22 Dec 2026):** confirm the notice a person reads before
+   adding a picture (`src/lib/profile-photo-notice.ts`, version 0.1, a draft), the lawful basis for an
+   optional picture, whether it counts as sensitive personal data, and the 30 days it is kept after someone
+   leaves. The Worker Privacy Notice, DPIA and ROPA name it.
 
 ## What the owner must do
 

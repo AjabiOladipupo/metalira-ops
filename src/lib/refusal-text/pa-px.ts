@@ -207,6 +207,36 @@ export const PA_PX: RefusalEntries = {
   MLPD3: ["The PDF isn't ready yet.", "", "Try again in a minute."],
   MLPD4: ["That document doesn't match its payslip.", "", "Reload the page."],
   MLPE1: ["Too many refreshes.", "", "Try again in a minute."],
+  MLPH0: [
+    "A profile picture is changed on screen, not through Lira.",
+    "",
+    "Add or remove it yourself.",
+  ],
+  MLPH1: [
+    "The record of a profile picture is kept as it was written.",
+    "",
+    "Add a new picture instead.",
+  ],
+  MLPH2: [
+    "Your employment here has ended, so you can't add a picture.",
+    "",
+    "You can still remove the one you had.",
+  ],
+  MLPH3: ["The notice about profile pictures comes first.", "", "Read it, then add your picture."],
+  MLPH4: ["That's 10 pictures in a day, the most allowed.", "", "Try again tomorrow."],
+  MLPH5: [
+    "Say why in 3 to 200 characters of plain words, with no links, phone or ID numbers. They will see it.",
+    "",
+    "Change the reason and try again.",
+  ],
+  MLPH6: ["That picture didn't arrive.", "", "Choose it again."],
+  MLPH7: ["There's no picture to remove.", "", "Refresh the page."],
+  MLPH8: ["That file isn't a picture we can use.", "", "Choose a JPEG, PNG or WebP."],
+  MLPH9: [
+    "The record of who read the profile picture notice is kept as it was written.",
+    "",
+    "Open the page again and read the notice there.",
+  ],
   MLPJ1: ["A project's client and type never change.", "", "Start a new project instead."],
   MLPJ2: [
     "Choose one of the project's client's contracts or one of your clients. An internal project has no client.",
