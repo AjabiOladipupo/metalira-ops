@@ -249,6 +249,7 @@ export function sampleMargins(seen: MarginsSeen, from: Month, to: Month): Margin
     hidden,
     parts,
     names: NAMES,
+    offices: new Map(),
     unpricedWorkers: 0,
     unpriced: [],
   };

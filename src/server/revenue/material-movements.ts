@@ -80,11 +80,18 @@ export async function loadOfficeSiteIds(
   supabase: Client,
   organisationId: string,
 ): Promise<Set<string>> {
-  const { data, error } = await supabase
-    .from("sites")
-    .select("id")
-    .eq("organisation_id", organisationId)
-    .eq("kind", "office");
+  const { data, error } = await readAllPages(
+    (after, limit) => {
+      let q = supabase
+        .from("sites")
+        .select("id")
+        .eq("organisation_id", organisationId)
+        .eq("kind", "office");
+      if (after !== null) q = q.gt("id", after);
+      return q.order("id").limit(limit);
+    },
+    (row) => row.id,
+  );
   if (error) throw new Error(`Could not read offices (${error.code})`);
-  return new Set((data ?? []).map((s) => s.id));
+  return new Set(data.map((s) => s.id));
 }

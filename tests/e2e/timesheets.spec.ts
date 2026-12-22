@@ -405,4 +405,23 @@ test("see who came, who was late and who was missed, by dates and site", async (
   await page.getByRole("menuitem", { name: "All sites" }).click();
   await expect(page.getByTestId("timesheet-row")).toHaveCount(5);
   await expect(page).toHaveURL(/period=/);
+
+  // Slice 13.12: one Filters button on a phone opens the other pills and the longer form together.
+  const form = page.getByRole("form", { name: "Filter timesheet days" });
+  const buttons = page.getByRole("button", { name: /filters/i });
+  if ((page.viewportSize()?.width ?? 0) < 640) {
+    await expect(buttons).toHaveCount(1);
+    await expect(page.getByTestId("filter-department")).toBeHidden();
+    await page.getByRole("button", { name: "Filters", exact: true }).click();
+    await expect(page.getByTestId("filter-department")).toBeVisible();
+  } else {
+    await expect(buttons).toHaveCount(1);
+    await expect(form).toBeHidden();
+    await page.getByRole("button", { name: "More filters", exact: true }).click();
+  }
+  await form.getByLabel("Name or staff ID").fill("Tunde");
+  await form.getByRole("button", { name: "Apply filters" }).click();
+  await expect(page).toHaveURL(/[?&]q=Tunde/);
+  await expect(page.getByTestId("timesheet-row")).toHaveCount(1);
+  await expectNoHorizontalScroll(page);
 });

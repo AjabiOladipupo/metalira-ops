@@ -37,6 +37,9 @@ import {
 } from "@/server/business/collections/credit-notes";
 import { createDraftsSpec, postInvoiceSpec } from "@/server/business/invoicing/invoices";
 import { saveItemSpec, saveStoreSpec, seedItemsSpec } from "@/server/materials/stock";
+import { costCards, filterCostLines } from "@/lib/revenue/cost-dashboard";
+import { loadCostFit, loadCostNames } from "@/server/revenue/cost-dashboard";
+import { loadCostLines } from "@/server/revenue/costs";
 import {
   loadMargins,
   loadPayStates,
@@ -1149,5 +1152,91 @@ describe("the October fixture against the database (7.7 review L1)", () => {
     expect(bySite.reduce((s, r) => s + (r.trueMargin.kobo ?? 0n), 0n)).toBe(
       company.trueMargin.kobo,
     );
+  });
+
+  it("fits the Costs page to the Money overview, to the kobo (slice 13.12)", async () => {
+    const access = accessFromRole("owner");
+    const [{ lines }, names] = await Promise.all([
+      loadCostLines(owner.client, owner.orgId, { from: MONTH, to: MONTH }),
+      loadCostNames(owner.client, owner.orgId),
+    ]);
+    const at = (siteId: string | null) =>
+      costCards(
+        filterCostLines(lines, { siteId, categoryId: null, tag: null, rebillable: null }),
+        names.sites,
+      );
+    const all = at(null);
+    // The scrubber issued to the office is a cost logged there: an overhead, once.
+    expect(all).toEqual({
+      total: SITE_COST + OVERHEAD_COST + SCRUBBER_OCTOBER * 2n,
+      direct: SITE_COST + SCRUBBER_OCTOBER,
+      overheads: OVERHEAD_COST + SCRUBBER_OCTOBER,
+      atOffices: SCRUBBER_OCTOBER,
+    });
+    const overviewOther = async (
+      user: TestUser | TenantUser,
+      who: typeof access,
+      site?: string,
+    ) => {
+      const result = await loadMargins(
+        user.client,
+        owner.orgId,
+        { from: MONTH, to: MONTH },
+        marginsSeen(who),
+      );
+      return buildOverview({
+        parts: result.parts,
+        hidden: result.hidden,
+        months: [MONTH],
+        month: MONTH,
+        view: "site",
+        filter: { siteId: site ?? null, clientId: null },
+        pay: new Map(),
+      }).total.other.kobo;
+    };
+    const fit = async (user: TestUser | TenantUser, who: typeof access, siteId: string | null) => {
+      const { lines: found } = await loadCostFit(user.client, owner.orgId, who, {
+        month: MONTH,
+        siteId,
+        logged: at(siteId).total,
+        thisMonth: "2026-12-01",
+      });
+      return Object.fromEntries((found ?? []).map((l) => [l.id, l.figure.kobo]));
+    };
+
+    const company = await fit(owner, access, null);
+    expect(company).toEqual({
+      logged: all.total,
+      materials: MATERIALS_AT_A + BLEACH_AT_OFFICE,
+      office_pay: officePay,
+      other: all.total + MATERIALS_AT_A + BLEACH_AT_OFFICE + officePay,
+    });
+    expect(company.other).toBe(await overviewOther(owner, access));
+    for (const site of [siteA, siteB]) {
+      const f = await fit(owner, access, site);
+      expect(f.logged).toBe(at(site).direct);
+      expect(f.other).toBe(f.logged! + f.materials! + f.overhead_share!);
+      expect(f.other).toBe(await overviewOther(owner, access, site));
+    }
+
+    // An admin sees no pay: neither it nor the sum that would give it away.
+    const member = await createTestUser("margins-fixture-admin");
+    await addMember(member, "admin", owner.orgId);
+    const noPay = accessFromRole("admin");
+    expect(await fit(member, noPay, null)).toEqual({
+      logged: all.total,
+      materials: MATERIALS_AT_A + BLEACH_AT_OFFICE,
+      office_pay: null,
+      other: null,
+    });
+    expect(await fit(member, noPay, siteA)).toMatchObject({ overhead_share: null, other: null });
+
+    // Nor an operations manager here: one person's pay is the whole of the office's.
+    const manager = await createTestUser("margins-fixture-ops");
+    await addMember(manager, "ops_manager", owner.orgId);
+    expect(await fit(manager, accessFromRole("ops_manager"), null)).toMatchObject({
+      office_pay: null,
+      other: null,
+    });
   });
 });

@@ -21,14 +21,8 @@ export function FilterDisclosure({
   active,
   clear,
   children,
-  label = "Filters",
-  closed = false,
 }: {
   active: number;
-  /** The button's words. */
-  label?: string;
-  /** Starts closed everywhere (slice 13.10): the page has a filter bar and these are the rest. */
-  closed?: boolean;
   clear?: React.ReactNode;
   children: React.ReactNode;
 }) {
@@ -39,7 +33,7 @@ export function FilterDisclosure({
     () => false,
   );
   const [toggled, setToggled] = useState<boolean | null>(null);
-  const open = toggled ?? (!closed && (active > 0 || wide));
+  const open = toggled ?? (active > 0 || wide);
 
   return (
     <div className="flex flex-col gap-3">
@@ -53,7 +47,7 @@ export function FilterDisclosure({
           onClick={() => setToggled(!open)}
         >
           <SlidersHorizontal strokeWidth={1.75} aria-hidden className="size-4" />
-          {active > 0 ? `${label} (${active})` : label}
+          {active > 0 ? `Filters (${active})` : "Filters"}
         </Button>
         {clear}
       </div>
