@@ -1,7 +1,7 @@
 "use server";
 
 import type { User } from "@supabase/supabase-js";
-import { cookies, headers } from "next/headers";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import type { z } from "zod";
@@ -19,7 +19,7 @@ import {
 import { getSupabasePublicEnv } from "@/lib/supabase/env";
 import { createServerSupabase } from "@/lib/supabase/server";
 
-import { ACTIVE_ORG_COOKIE, ACTIVE_ORG_COOKIE_OPTIONS } from "./active-org";
+import { forgetCompany, rememberCompany } from "./company-choice";
 import { emailLinkAllowed } from "./email-link-limit";
 import type { FormState } from "./form-state";
 import { sendSetPasswordLink } from "./invite-password";
@@ -243,7 +243,7 @@ export async function signOut(): Promise<void> {
     const supabase = await createServerSupabase();
     await supabase.auth.signOut();
   }
-  (await cookies()).delete(ACTIVE_ORG_COOKIE);
+  await forgetCompany();
   redirect(SIGN_IN_PATH);
 }
 
@@ -263,6 +263,6 @@ export async function switchOrganisation(formData: FormData): Promise<void> {
   );
   if (!target) return;
 
-  (await cookies()).set(ACTIVE_ORG_COOKIE, target.organisationId, ACTIVE_ORG_COOKIE_OPTIONS);
+  await rememberCompany(target.organisationId);
   redirect(APP_HOME_PATH);
 }

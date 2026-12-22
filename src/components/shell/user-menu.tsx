@@ -7,6 +7,7 @@ import { useTransition } from "react";
 import { endChat, mayEndChat } from "@/components/chat/chat-session";
 import { PhotoFace } from "@/components/profile-photo";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
+import { companyTab } from "@/lib/company-tab";
 import { accountInitials } from "@/lib/people";
 import {
   DropdownMenu,
@@ -79,7 +80,7 @@ export function UserMenu({ name, email, roleLabel, photo, signOutAction }: UserM
           onSelect={() => {
             if (!mayEndChat()) return;
             endChat();
-            startTransition(() => signOutAction());
+            startTransition(() => companyTab.leave(signOutAction));
           }}
         >
           <LogOut strokeWidth={1.75} />
