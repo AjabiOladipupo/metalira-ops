@@ -1,0 +1,90 @@
+"use client";
+
+import { useSyncExternalStore } from "react";
+
+import { Button } from "@/components/ui/button";
+import { SHOW_READ_MARKS } from "@/lib/chat-view";
+
+/**
+ * What a person reads before their first use of team chat on a device (docs/PHASE_14.md, 14.1). A
+ * notice, not consent. A draft for the lawyer: 14.6 brings the approved wording and records the
+ * reading in the database; until then the device remembers it.
+ */
+const NOTICE_VERSION = "0.1";
+const KEY = "metalira.chat-notice";
+
+const listeners = new Set<() => void>();
+/** For a browser that refuses storage: read for as long as the page is open. */
+const readHere = new Set<string>();
+const mark = (userId: string) => `${NOTICE_VERSION}:${userId}`;
+
+function hasRead(userId: string): boolean {
+  if (readHere.has(userId)) return true;
+  try {
+    return (localStorage.getItem(KEY) ?? "").split(" ").includes(mark(userId));
+  } catch {
+    return false;
+  }
+}
+
+function remember(userId: string) {
+  readHere.add(userId);
+  try {
+    // A shared phone has several people: the last few are kept.
+    const before = (localStorage.getItem(KEY) ?? "").split(" ").filter(Boolean);
+    localStorage.setItem(KEY, [...before.slice(-9), mark(userId)].join(" "));
+  } catch {
+    // Shown again next time.
+  }
+  for (const listener of listeners) listener();
+}
+
+/** True or false on the device; null while the server draws the page. */
+export function useChatNoticeRead(userId: string): boolean | null {
+  return useSyncExternalStore<boolean | null>(
+    (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    () => hasRead(userId),
+    () => null,
+  );
+}
+
+const POINTS = [
+  "It is for work. Everyone in a chat can read what you send in it.",
+  // Owner, 22 Dec 2026: people see who has read a message, and are told so here.
+  ...(SHOW_READ_MARKS
+    ? ["When you read a message, the people in that chat can see that you have read it."]
+    : []),
+  "Owners and HR can't open a chat they aren't in.",
+  "Chats are private to your company, but they are not end-to-end encrypted. Metalira Ops stores them.",
+  "You can edit a message for 15 minutes and remove it at any time. The words before are kept on record, where nobody signed in can read them.",
+  "Don't send a BVN, NIN, bank account number, PIN or password.",
+];
+
+export function ChatNotice({ userId }: { userId: string }) {
+  return (
+    <section
+      aria-labelledby="chat-notice"
+      data-testid="chat-notice"
+      className="flex max-w-xl flex-col gap-4 rounded-xl border border-line p-5"
+      data-no-fx
+    >
+      <h2 id="chat-notice" className="m-0 type-h3">
+        Before you start
+      </h2>
+      <ul className="m-0 flex list-none flex-col gap-3 p-0 text-[15px]">
+        {POINTS.map((point) => (
+          <li key={point} className="flex gap-3">
+            <span aria-hidden className="mt-2 size-1.5 shrink-0 rounded-full bg-foreground" />
+            {point}
+          </li>
+        ))}
+      </ul>
+      <Button className="h-12 w-full text-base sm:w-fit sm:px-6" onClick={() => remember(userId)}>
+        I have read this
+      </Button>
+    </section>
+  );
+}

@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 
+import { endChat, unsentChatMessages } from "@/components/chat/chat-session";
 import { Button } from "@/components/ui/button";
 import { clearIncidentFormChoices } from "@/lib/incidents-form-cache";
 import { workerMessages } from "@/lib/messages/worker";
@@ -11,9 +12,12 @@ import { cn } from "@/lib/utils";
 
 const copy = workerMessages.offline;
 
+const NONE = { punches: 0, messages: 0 };
+
 /**
  * The worker's sign-out button. Signing out deletes the worker's offline queue from the phone
  * (the next person on a shared phone must not send it), so when punches are still unsent it
+ * or chat messages (slice 14.1) are still unsent it
  * warns first and only deletes them if the worker insists. The incident form's cached site and
  * kind names are cleared as well. With no network it refuses: the
  * sign-out request itself needs the network, and the queue must not be lost for nothing.
@@ -33,12 +37,13 @@ export function WorkerSignOutForm({
 }) {
   const formRef = useRef<HTMLFormElement>(null);
   const confirmed = useRef(false);
-  const [unsent, setUnsent] = useState(0);
+  const [unsent, setUnsent] = useState(NONE);
   const [offline, setOffline] = useState(false);
   const [busy, setBusy] = useState(false);
 
   async function clearAndSubmit() {
     setBusy(true);
+    endChat();
     const queue = getActiveQueue();
     try {
       if (queue) await clearQueue(queue.owner);
@@ -60,9 +65,12 @@ export function WorkerSignOutForm({
     }
     setOffline(false);
     const queue = getActiveQueue();
-    const count = queue ? await countUnsent(queue.db).catch(() => 0) : 0;
-    if (count > 0) {
-      setUnsent(count);
+    const waiting = {
+      punches: queue ? await countUnsent(queue.db).catch(() => 0) : 0,
+      messages: unsentChatMessages(),
+    };
+    if (waiting.punches + waiting.messages > 0) {
+      setUnsent(waiting);
       return;
     }
     await clearAndSubmit();
@@ -75,17 +83,21 @@ export function WorkerSignOutForm({
       onSubmit={onSubmit}
       className={cn("flex flex-col gap-3", className)}
     >
-      {unsent > 0 ? (
+      {unsent !== NONE ? (
         <div
           role="alert"
           className="flex flex-col gap-3 rounded-xl border-[1.5px] border-foreground p-4"
         >
-          <p className="m-0 font-display text-[17px] font-bold">{copy.signOutTitle(unsent)}</p>
-          <p className="m-0 text-[15px]">{copy.signOutBody}</p>
+          <p className="m-0 font-display text-[17px] font-bold">
+            {copy.signOutTitle(unsent.punches, unsent.messages)}
+          </p>
+          <p className="m-0 text-[15px]">
+            {unsent.punches > 0 ? copy.signOutBody : copy.signOutMessages}
+          </p>
           <Button
             type="button"
             className="h-11 rounded-lg"
-            onClick={() => setUnsent(0)}
+            onClick={() => setUnsent(NONE)}
             disabled={busy}
           >
             {copy.signOutStay}
