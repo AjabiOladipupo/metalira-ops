@@ -299,9 +299,9 @@ export const setSectionsSpec = {
       throw new MutationError("invalid", "Confirm before turning a part off.");
     }
     // Money review M1: what still waits is read again now. The database checks its own figures under
-    // its lock (MLSW2); the price of approved work is the billing engine's, so it is checked here.
+    // its lock (MLSW2); the naira of approved work and of days waiting for approval is the billing
+    // engine's, so it is checked here.
     let waitingSeen: string | undefined;
-    let workKobo: string | undefined;
     if (row.billing_enabled && !ctx.data.billing) {
       const waiting = await loadBillingWaiting(ctx.supabase, ctx.organisationId, accessOf(ctx));
       if (waiting.items.length > 0) {
@@ -314,7 +314,8 @@ export const setSectionsSpec = {
         }
         if (
           ctx.data.waitingSeen !== waiting.digest ||
-          (ctx.data.workKobo ?? null) !== waiting.workKobo
+          (ctx.data.workKobo ?? null) !== waiting.workKobo ||
+          (ctx.data.pendingKobo ?? null) !== waiting.pendingKobo
         ) {
           throw new MutationError(
             "invalid",
@@ -323,7 +324,6 @@ export const setSectionsSpec = {
           );
         }
         waitingSeen = waiting.digest;
-        workKobo = waiting.workKobo ?? undefined;
       }
     }
     const { data, error } = await ctx.supabase.rpc("set_company_sections", {
@@ -331,7 +331,6 @@ export const setSectionsSpec = {
       p_billing_enabled: ctx.data.billing,
       p_projects_enabled: ctx.data.projects,
       p_waiting_seen: waitingSeen,
-      p_work_kobo: workKobo,
     });
     if (error) {
       if (error.code === "42501") {
