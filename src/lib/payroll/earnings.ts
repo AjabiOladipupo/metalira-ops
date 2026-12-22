@@ -77,6 +77,7 @@ import {
   leaveRuleDays,
   outsidePattern,
   rosteredCalendar,
+  withMoves,
   type ArrearsDayInput,
   type CalendarDay,
   type LeaveArrearsInput,
@@ -86,6 +87,8 @@ import {
   type LeaveRefundInput,
   type PayPeriod,
   type PayRateInput,
+  type RosteredNext,
+  type RotaRange,
   type TimesheetDayInput,
 } from "./inputs";
 
@@ -170,6 +173,10 @@ export interface EarningsWorker {
   rotaEndedDays?: readonly { from: string; to: string }[];
   /** Slice 12.7: office days in a cycle with nothing planned there, counted on the usual days. */
   rotaUnplannedDays?: readonly { from: string; to: string }[];
+  /** Slice 12.7: what a move between such an office and another place needs (see `withMoves`). */
+  rotaNeverDays?: readonly { from: string; to: string }[];
+  rotaRanges?: readonly RotaRange[];
+  rosteredNext?: readonly RosteredNext[];
   /**
    * Slice 12.7: every day at the company's own premises or not clocking in, whatever decides its
    * working days. The rotation deduction never applies there. Left out: `officeDays`.
@@ -261,6 +268,8 @@ export type EarningsFlag =
   | "rota_ends_early"
   /** Slice 12.7: worked there with no shift on a day the rota has off, so paid as an off day. */
   | "rota_days_unrostered"
+  /** Slice 12.7: employed under two weeks of the cycle there, with leave in it. */
+  | "rota_short_with_leave"
   /** Slice 12.7: on the rota before, but nothing planned in the cycle, so the usual days count. */
   | "rota_nothing_planned"
   /** Slice 12.10: approved leave days with no shift were left as days off; someone must look. */
@@ -1088,7 +1097,8 @@ export function computeEarnings(input: EarningsInput, policy: PayPolicy): Earnin
 }
 
 function earningsFor(input: EarningsInput, policy: PayPolicy): EarningsResult {
-  const { period, worker } = input;
+  const { period } = input;
+  const worker = withMoves(period, input.worker);
   const holidays = new Set(input.holidays);
   const lines: EarningLine[] = [];
   const trace: TraceStep[] = [];
@@ -1167,6 +1177,18 @@ function earningsFor(input: EarningsInput, policy: PayPolicy): EarningsResult {
     )
     .map((d) => d.date);
   if (rotaUnplannedDates.length > 0) flags.add("rota_nothing_planned");
+  // Slice 12.7: under two weeks in the cycle may hold no full week of theirs to read, and leave in it
+  // then counts by which was planned first, the rota or the leave.
+  const employedDays = calendar.filter((d) => d.employed);
+  if (
+    employedDays.length < 14 &&
+    employedDays.length < calendar.length &&
+    employedDays.some((d) => versionOn(worker.payRates, d.date)?.payType === "monthly") &&
+    employedDays.some((d) => onRota(worker, d.date)) &&
+    employedDays.some((d) => worker.leave.some((l) => l.startDate <= d.date && d.date <= l.endDate))
+  ) {
+    flags.add("rota_short_with_leave");
+  }
   const dayPolicy = (date: string): PayPolicy => {
     const on = input.policyOn?.(date) ?? {};
     return {

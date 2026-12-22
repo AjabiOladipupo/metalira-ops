@@ -354,6 +354,8 @@ export type AnomalyCode =
   /** Slice 12.7: days worked there without a shift, paid as off days. */
   | "rota_days_unrostered"
   | "rota_nothing_planned"
+  /** Slice 12.7: employed under two weeks of the cycle there, with leave in it. */
+  | "rota_short_with_leave"
   /**
    * Slice 12.10: approved leave days with no shift that count as days off. Payroll says which were
    * working days (the "Leave days with no shift" card on the run), or accepts it as it is.
@@ -388,6 +390,7 @@ export const ANOMALY_SEVERITY: Record<AnomalyCode, AnomalySeverity> = {
   rota_ends_early: "warning",
   rota_days_unrostered: "warning",
   rota_nothing_planned: "warning",
+  rota_short_with_leave: "warning",
   leave_no_shift: "warning",
   leave_over_taken: "warning",
   bank_missing: "warning",
@@ -526,6 +529,7 @@ export function workerAnomalies(w: WorkerAnomalyInput): RunAnomaly[] {
   const slip = w.payslip;
 
   if (flags.has("no_pay_rate")) out.push(anomaly("no_pay_rate", w.workerId));
+  if (flags.has("rota_short_with_leave")) out.push(anomaly("rota_short_with_leave", w.workerId));
   if (flags.has("no_rostered_days")) {
     out.push(anomaly("no_rostered_days", w.workerId, w.leaveInCycle ? { on_leave: true } : {}));
   }

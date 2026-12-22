@@ -53,6 +53,7 @@ describe("which list a day is on", () => {
       rotaDays: [],
       rotaEndedDays: [],
       rotaUnplannedDays: [],
+      rotaNeverDays: [],
     });
   });
 
@@ -64,6 +65,7 @@ describe("which list a day is on", () => {
       rotaDays: [{ from: CYCLE.start, to: "2026-10-03" }],
       rotaEndedDays: [{ from: "2026-10-04", to: CYCLE.end }],
       rotaUnplannedDays: [],
+      rotaNeverDays: [],
     });
   });
 
@@ -74,6 +76,7 @@ describe("which list a day is on", () => {
       rotaDays: [],
       rotaEndedDays: [],
       rotaUnplannedDays: [],
+      rotaNeverDays: office,
     });
   });
 

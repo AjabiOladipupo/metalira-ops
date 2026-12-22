@@ -75,6 +75,7 @@ any of them stops being true.
   to "The rota". Nothing changes for anyone until you switch a place on.
 - Unless it says otherwise, the rota for the **next** pay cycle is already planned. It matters: after
   someone's last planned shift, their usual days count again (examples 6, 7 and 12).
+- Example 5 has a public holiday on 1 October. In every other example, 1 October is an ordinary day.
 - Amounts are gross pay. Tax and pension are then worked out on them the usual way.
 
 **The main effect:** today a Saturday on the rota is still paid as an extra day. With the rota it is
@@ -131,7 +132,8 @@ lists that Monday so you can check it was agreed.
 
 ## 5. A public holiday
 
-1 October is a Thursday. Esther (Tuesday to Saturday) works it. Femi has the same rota and stays home.
+Only in this example, 1 October is a public holiday. In every other example it is an ordinary day.
+It is a Thursday. Esther (Tuesday to Saturday) works it. Femi has the same rota and stays home.
 
 ${table({ who: "Esther, works it", r: R.holiday }, { who: "Femi, stays home", r: R.holidayOff })}
 
@@ -197,8 +199,8 @@ October, so Monday the 19th counts as a usual day too: 11 of ${UNPLANNED.joiner.
 submit this one.** Days before she started count as if she had worked the same weekly
 pattern.
 
-When the rota changes from week to week, every weekday the person was ever on counts for the days before
-they started, so their share comes out lower. Tunde also starts on 5 October, on 4 days on and 4 days
+When the rota changes from week to week, every weekday the person was ever on in this pay cycle
+counts for the days before they started, so their share comes out lower. Tunde also starts on 5 October, on 4 days on and 4 days
 off. He works ${CASES.joinerFour.worked.length} shifts: 6 to 9 and 14 to 17 October.
 
 ${table({ r: R.joinerFour })}
@@ -212,7 +214,7 @@ Jide's last day is Sunday 4 October. His rota is Wednesday to Sunday and he work
 ${table({ r: R.leaver })}
 
 **Why:** today he gets 10 of ${R.leaver.today.days.rostered} usual days (${money(R.leaver.today.gross - of(R.leaver.today, "off_day"))}) and ${offDays(R.leaver.today)} weekend days as extra. With the rota he
-gets ${CASES.leaver.worked.length} of ${R.leaver.rota.days.rostered} rota days.
+gets ${CASES.leaver.worked.length} of ${R.leaver.rota.days.rostered} rota days. Days after he leaves count as if he had kept the same weekly pattern.
 
 ## 9. Daily and hourly staff
 

@@ -11,7 +11,7 @@ import {
   type RotaEditor,
   type RotaOffice,
 } from "@/lib/payroll/office-pay";
-import { noShiftSchema, rotaRangeSchema } from "@/lib/payroll/inputs";
+import { noShiftSchema, rosteredNextSchema, rotaRangeSchema } from "@/lib/payroll/inputs";
 import type { PayRuleEffectView } from "@/lib/payroll/rule-effect";
 import type { OfficeRotaWhatIf } from "@/lib/payroll/what-if";
 import type { ManagerRole } from "@/lib/roles";
@@ -158,6 +158,7 @@ const whatIfSchema = z.record(
   z.uuid(),
   z.object({
     rota_days: z.array(rotaRangeSchema),
+    rostered_next: rosteredNextSchema.optional(),
     leave_no_shift: z.array(noShiftSchema).optional(),
   }),
 );
@@ -182,6 +183,7 @@ export async function loadOfficeRotaWhatIf(
     siteId,
     leave: new Map(byWorker.map(([workerId, w]) => [workerId, w.leave_no_shift ?? []])),
     ranges: new Map(byWorker.map(([workerId, w]) => [workerId, w.rota_days])),
+    next: new Map(byWorker.map(([workerId, w]) => [workerId, w.rostered_next ?? []])),
   };
 }
 

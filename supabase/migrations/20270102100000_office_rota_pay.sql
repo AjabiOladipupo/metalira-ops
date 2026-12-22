@@ -17,6 +17,7 @@
 --
 -- 1. office_pay_rules: dated versions, insert-only (MLOR1), written by set_office_pay_rule only.
 -- 2. office_rota_ranges, office_rota_days, on_usual_office_day: which days follow the rota.
+--    rostered_next: the first shift after a cycle, for someone moving to or from such a place then.
 --    rota_pay_exceptions: one person on their usual days for one pay cycle, with a reason: the way to
 --    put right a rota that wasn't planned, once its days have passed.
 -- 3. set_office_pay_rule (owner, super admin, HR with Payroll shown; never through Lira, MLOR0;
@@ -260,6 +261,28 @@ $$;
 
 revoke all on function private.office_rota_ranges(uuid) from public, anon, authenticated;
 
+-- When someone's pay for a cycle was approved: null while it isn't.
+create function private.cycle_approved_at(
+  p_organisation_id uuid, p_worker_id uuid, p_period_start date
+)
+returns timestamptz
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select max(a.approved_at)
+  from public.payroll_runs a
+  join public.payslips x on x.organisation_id = a.organisation_id and x.run_id = a.id
+  where a.organisation_id = p_organisation_id and x.worker_id = p_worker_id
+    and a.period_start = p_period_start and a.status in ('approved', 'released')
+    and (a.kind = 'regular'
+      or (a.kind = 'off_cycle' and a.off_cycle_reason in ('final_pay', 'missed_worker')))
+$$;
+
+revoke all on function private.cycle_approved_at(uuid, uuid, date)
+  from public, anon, authenticated;
+
 -- The people mapped to such a place between two dates, a row for each pay cycle, with their last shift
 -- there (up to p_to) and whether the cycle has any. A cycle whose pay was approved is answered as it
 -- stood then: planning a later shift never changes what an earlier payslip already covered.
@@ -305,15 +328,7 @@ as $$
       and s.kind = 'office'
   ),
   days as materialized (
-    select b.*, (
-      select max(a.approved_at)
-      from public.payroll_runs a
-      join public.payslips x on x.organisation_id = a.organisation_id and x.run_id = a.id
-      where a.organisation_id = p_organisation_id and x.worker_id = b.worker_id
-        and a.period_start = b.s and a.status in ('approved', 'released')
-        and (a.kind = 'regular'
-          or (a.kind = 'off_cycle' and a.off_cycle_reason in ('final_pay', 'missed_worker')))
-    ) as as_of
+    select b.*, private.cycle_approved_at(p_organisation_id, b.worker_id, b.s) as as_of
     from based b
     where b.f <= b.t and not private.on_usual_days_by_hand(p_organisation_id, b.worker_id, b.f)
   ),
@@ -362,6 +377,93 @@ as $$
 $$;
 
 revoke all on function private.office_rota_days(uuid, uuid[], date, date, uuid)
+  from public, anon, authenticated;
+
+-- People who move between a place on the rota and another place whose shifts decide (a client's site,
+-- or another place on the rota) within a week of a cycle's end: their first shift in that week, so the
+-- days before the move can be told apart from days nobody planned. A place on the usual days, or a day
+-- they don't clock in, ends the week, so a move to or from one counts as it always has. A cycle whose
+-- pay was approved is answered as it stood then. The engine joins the parts inside a cycle itself.
+create function private.rostered_next(
+  p_organisation_id uuid, p_worker_ids uuid[], p_from date, p_to date, p_site uuid default null
+)
+returns table (worker_id uuid, after_date date, next_shift date)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with recursive rota as materialized (
+    select r.site_id, r.from_date, r.to_date
+    from private.office_rota_ranges(p_organisation_id) r
+    where p_site is null
+    union all
+    select p_site, p_from, p_to + 7 where p_site is not null
+  ),
+  cycles as (
+    select c.s, private.timesheet_period_end(c.s) as e
+    from (
+      select private.timesheet_period_start(p_from, o.pay_cycle_start_day) as s
+      from public.organisations o
+      where o.id = p_organisation_id and exists (select 1 from rota)
+    ) c
+    union all
+    select c.e + 1, private.timesheet_period_end(c.e + 1) from cycles c where c.e < p_to
+  ),
+  there as materialized (
+    select wa.worker_id, greatest(wa.effective_from, r.from_date) as f,
+      least(coalesce(wa.effective_to, '2100-12-31'), r.to_date) as t
+    from public.worker_assignments wa
+    join rota r on r.site_id = wa.site_id
+    where wa.organisation_id = p_organisation_id and wa.worker_id = any (p_worker_ids)
+  ),
+  -- Not someone who stays at one such place the whole week.
+  moving as (
+    select distinct h.worker_id, c.s, c.e
+    from there h
+    join cycles c on h.f <= c.e + 7 and h.t >= c.e and h.f <= h.t
+      and not (h.f <= c.e and h.t >= c.e + 7)
+  ),
+  off as materialized (
+    select x.* from private.attendance_pay_off_ranges(
+      p_organisation_id, (select array_agg(distinct m.worker_id) from moving m), p_from, '2100-12-31'
+    ) x
+    where exists (select 1 from moving)
+  ),
+  days as (
+    select m.worker_id, m.s, m.e, g.d, g.at_rota,
+      bool_or((g.at_office and not g.at_rota) or g.is_off)
+        over (partition by m.worker_id, m.e order by g.d) as stopped
+    from moving m
+    cross join lateral (
+      select x::date as d,
+        private.on_office_day(p_organisation_id, m.worker_id, x::date) as at_office,
+        exists (
+          select 1 from there h where h.worker_id = m.worker_id and x::date between h.f and h.t
+        ) and not private.on_usual_days_by_hand(p_organisation_id, m.worker_id, x::date) as at_rota,
+        exists (
+          select 1 from off o where o.worker_id = m.worker_id
+            and x::date between o.from_date and o.to_date
+        ) as is_off
+      from generate_series(m.e, m.e + 7, interval '1 day') x
+    ) g
+  )
+  select d.worker_id, d.e, (
+    select min(a.shift_date)
+    from public.shift_assignments a
+    cross join private.cycle_approved_at(p_organisation_id, d.worker_id, d.s) as_of
+    where a.organisation_id = p_organisation_id and a.worker_id = d.worker_id
+      and a.shift_date > d.e and a.shift_date <= max(d.d)
+      and (a.status = 'assigned' or a.removed_reason = 'on_leave' or a.removed_at > as_of)
+      and (as_of is null or a.assigned_at <= as_of)
+  )
+  from days d
+  where not d.stopped
+  group by d.worker_id, d.s, d.e
+  having bool_or(d.at_rota) and max(d.d) > d.e
+$$;
+
+revoke all on function private.rostered_next(uuid, uuid[], date, date, uuid)
   from public, anon, authenticated;
 
 -- Whether someone is based that day at a place on the rota.
@@ -487,10 +589,13 @@ as $$
       ) as nothing_planned
     from days d
   )
-  select coalesce(jsonb_object_agg(w.worker_id, jsonb_build_object('rota_days', w.days)
+  select coalesce(jsonb_object_agg(coalesce(w.worker_id, n.worker_id),
+    jsonb_build_object('rota_days', coalesce(w.days, '[]'))
+    || case when n.moves is null then '{}' else jsonb_build_object('rostered_next', n.moves) end
     -- The payroll read carries these days itself (leave_no_shift_json); the cost preview needs them
     -- as if the place followed the rota.
-    || case when p_site is null then '{}' else jsonb_build_object('leave_no_shift', w.leave) end
+    || case when p_site is null or w.leave is null then '{}'
+      else jsonb_build_object('leave_no_shift', w.leave) end
   ), '{}')
   from (
     select d.worker_id,
@@ -519,6 +624,13 @@ as $$
     from rows d
     group by d.worker_id
   ) w
+  full join (
+    select r.worker_id, jsonb_agg(
+      jsonb_build_object('after', r.after_date, 'date', r.next_shift) order by r.after_date
+    ) as moves
+    from private.rostered_next(p_organisation_id, p_worker_ids, p_from, p_to, p_site) r
+    group by r.worker_id
+  ) n on n.worker_id = w.worker_id
 $$;
 
 revoke all on function private.office_rota_json(uuid, uuid[], date, date, uuid)
@@ -1390,6 +1502,20 @@ begin
     from public.office_pay_rules o
     where o.organisation_id = p_organisation_id and o.effective_from <= v_run.period_end
       and o.created_at > v_check.read_started_at - interval ''10 seconds''
+    -- 12.7: or someone moves to or from such a place in the week after the cycle (private.rostered_next).
+    union all
+    select 1
+    from public.worker_assignments a
+    left join public.office_pay_rules o
+      on o.organisation_id = a.organisation_id and o.site_id = a.site_id
+        and o.effective_from between v_run.period_end + 1 and v_run.period_end + 7
+    where a.organisation_id = p_organisation_id and a.worker_id in (select worker_id from scope)
+      and a.effective_from between v_run.period_end + 1 and v_run.period_end + 7
+      and greatest(a.created_at, a.updated_at, o.created_at)
+        > v_check.read_started_at - interval ''10 seconds''
+      and exists (
+        select 1 from public.office_pay_rules r where r.organisation_id = p_organisation_id
+      )
     union all
     select 1
     from public.rota_pay_exceptions e
@@ -1403,7 +1529,9 @@ begin
     where a.organisation_id = p_organisation_id and a.worker_id in (select worker_id from scope)
       and greatest(a.assigned_at, a.created_at, a.removed_at)
         > v_check.read_started_at - interval ''10 seconds''
-      and private.on_rota_day(p_organisation_id, a.worker_id, a.shift_date)
+      and (private.on_rota_day(p_organisation_id, a.worker_id, a.shift_date)
+        or (a.shift_date between v_run.period_end + 1 and v_run.period_end + 7
+          and private.on_rota_day(p_organisation_id, a.worker_id, v_run.period_end)))
     union all
     select 1
     from private.office_mapping_deletes m
@@ -1509,7 +1637,9 @@ begin
     '''paid_here_again'', ''paye_gap_outside'', ''was_paid_outside'',
       -- 12.7: at a place on the rota, the rota stops before the cycle does; or nothing was planned in
       -- it; or days were worked there without a shift and are paid as off days.
-      ''rota_ends_early'', ''rota_nothing_planned'', ''rota_days_unrostered''');
+      ''rota_ends_early'', ''rota_nothing_planned'', ''rota_days_unrostered'',
+      -- 12.7: under two weeks of the cycle there, with leave in it.
+      ''rota_short_with_leave''');
 
   perform private.patch_times(v_authors, '  select v.created_by
   from before b', '  -- 12.7: and whoever set how working days count at one of the company''s own premises.

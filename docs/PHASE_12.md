@@ -917,6 +917,19 @@ pay estimate follows, from the same read. Registry `payroll.set_office_pay_rule`
   as rostered.
 - L5: `public.log_audit` refuses `office_pay_rule.set`, `rota_pay_exception.set` and 12.9's `attendance.set`.
 
+**Money re-review (22 Dec 2026, no High), fixed in the same migration and the engine**
+- M1: the examples say which one has the public holiday. No figure in them changed.
+- M2: someone who moves between a client's site and a place on the rota (or between two such places) is paid as if they had moved
+  between two clients. Each part's roster goes on to their next shift at the other place, so the days between are days off
+  (`withMoves`, `src/lib/payroll/inputs.ts`). `private.rostered_next` reads the week after a pay cycle for a move at its end, as it stood
+  when that cycle was approved. **Claude default under the owner's delegation, 22 Dec 2026:** with seven days or more to the next shift, or
+  no later shift, nobody can tell, so those days stay on the usual days and the run asks ("Days with no shift planned", on both sides of
+  the move). A move to or from a place on the usual days, or for someone who doesn't clock in, is exactly as HO.2 and 12.9 left it. An
+  approval is refused when a shift, a move or a rule in that week changed after the figures were read. 62,000 made-up people moving either way are
+  paid as between two clients or carry a warning (`tests/unit/payroll/rota-moves.test.ts` keeps 2,000 of them).
+- L2: someone employed for under two weeks of the cycle there, with leave in it, gets a warning ("Under two weeks, with leave"): their
+  pay can depend on which was planned first, the rota or the leave.
+
 **Slice 12.10 lands first.** This migration changes these of its functions, by named lines: `leave_no_shift_data` (one more parameter),
 `leave_days_without_shift`, `leave_no_shift_json`, `leave_days_expected`, `leave_count_days`, `my_leave_calendar` and `answer_leave_days`.
 

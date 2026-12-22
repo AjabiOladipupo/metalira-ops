@@ -164,6 +164,14 @@ test("someone whose shifts were never planned is put on their usual days on the 
       required_count: 1,
     }),
   );
+  // She joins on the second day of this pay cycle (the 20th to the 19th). One shift was planned for
+  // her, the day after, and nothing since: the run asks about the days after it.
+  const today = new Date();
+  const back = today.getUTCDate() >= 20 ? 0 : -1;
+  const first = (months: number, days = 0) =>
+    new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + back + months, 20 + days))
+      .toISOString()
+      .slice(0, 10);
   const worker = must(
     await admin
       .from("workers")
@@ -173,7 +181,7 @@ test("someone whose shifts were never planned is put on their usual days on the 
         first_name: "Rukayat",
         last_name: "Bello",
         employment_type: "permanent",
-        start_date: "2025-01-06",
+        start_date: first(0, 1),
         tax_state: "Lagos",
       })
       .select("id")
@@ -188,7 +196,7 @@ test("someone whose shifts were never planned is put on their usual days on the 
       housing_kobo: 6_000_000,
       transport_kobo: 4_000_000,
       other_allowances_kobo: 0,
-      effective_from: "2025-01-06",
+      effective_from: first(0, 1),
     }),
   );
   must(
@@ -196,18 +204,11 @@ test("someone whose shifts were never planned is put on their usual days on the 
       organisation_id: org,
       worker_id: worker,
       site_id: site,
-      effective_from: "2025-01-06",
+      effective_from: first(0, 1),
     }),
   );
-  // This pay cycle (the 20th to the 19th) has no shift for her; the next one has.
-  const today = new Date();
-  const back = today.getUTCDate() >= 20 ? 0 : -1;
-  const first = (months: number) =>
-    new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + back + months, 20))
-      .toISOString()
-      .slice(0, 10);
-  const starts_at = `${first(1)}T08:00:00Z`;
-  const ends_at = `${first(1)}T16:00:00Z`;
+  const starts_at = `${first(0, 2)}T08:00:00Z`;
+  const ends_at = `${first(0, 2)}T16:00:00Z`;
   const shift = must(
     await admin
       .from("shifts")
@@ -216,7 +217,7 @@ test("someone whose shifts were never planned is put on their usual days on the 
         post_id: post,
         contract_id: null,
         site_id: site,
-        shift_date: first(1),
+        shift_date: first(0, 2),
         starts_at,
         ends_at,
         required_count: 1,
@@ -229,7 +230,7 @@ test("someone whose shifts were never planned is put on their usual days on the 
       organisation_id: org,
       shift_id: shift,
       site_id: site,
-      shift_date: first(1),
+      shift_date: first(0, 2),
       worker_id: worker,
       starts_at,
       ends_at,
@@ -258,7 +259,8 @@ test("someone whose shifts were never planned is put on their usual days on the 
   await expect(page).toHaveURL(/\/app\/payroll\/[0-9a-f-]+\?step=/, { timeout: 30_000 });
 
   const panel = page.getByTestId("rota-exceptions").filter({ visible: true });
-  await panel.getByText("Use usual days for someone").click();
+  // Fail soon, not after the whole test's time: retries would use up the suite's half hour.
+  await panel.getByText("Use usual days for someone").click({ timeout: 30_000 });
   const form = panel.getByRole("form", { name: "Use usual days for one person" });
   await form.getByLabel("Person").selectOption({ label: "Rukayat Bello" });
   await form.getByLabel("Reason").fill("Her shifts were never planned");

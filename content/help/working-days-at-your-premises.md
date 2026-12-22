@@ -35,6 +35,7 @@ For someone on ₦200,000 who works Tuesday to Saturday, four Saturdays pay ₦4
 ## Plan the whole pay cycle
 
 - **Plan the next pay cycle before you submit this one.** After someone's last shift, their usual days count again, so the end of this cycle can be paid differently. The pay run warns you when it matters.
+- **Someone who moves here from a client's site, or away to one:** days with no shift between their last shift at one place and the first at the other are days off. If that gap is a week or more, or nothing is planned after the move, their usual days count and the pay run asks you to check.
 - Someone never on the rota stays on their usual days.
 - Someone with only one or two shifts has every other day counted as a day off, so work on those days is paid extra. The pay run lists the days.
 - Someone with no shift at all in the pay cycle is paid by their usual days. The pay run asks you to confirm it.
