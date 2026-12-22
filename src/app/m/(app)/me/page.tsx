@@ -322,7 +322,6 @@ async function MeLiraLink() {
 
 /** "Your data" (slice 9.2): the latest request's status and the button to ask for a copy. */
 async function MyDataRequest() {
-  const copy = (await workerPageMessages()).me;
   const session = await requireWorkerPageSession();
   const request = await loadMyDataRequest(await createServerSupabase(), session.workerId);
   const status = !request

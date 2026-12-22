@@ -1,4 +1,3 @@
-import { workerPageMessages } from "@/server/identity/company-words";
 import {
   Banknote,
   CalendarDays,
@@ -51,7 +50,6 @@ const TILES = [
 
 /** "Hello, Musa" and the avatar that opens Me, or the explanation for an unlinked login. */
 async function Header() {
-  const copy = (await workerPageMessages()).home;
   const lookup = await lookupWorkerPageSession();
   if (lookup.type === "signed_out") redirect(WORKER_SIGN_IN_PATH);
   if (lookup.type === "not_worker") redirect(APP_HOME_PATH);
@@ -105,7 +103,6 @@ async function Header() {
  * 3.0) there is no shift card and no My shifts tile.
  */
 async function HomeBody() {
-  const copy = (await workerPageMessages()).home;
   const lookup = await lookupWorkerPageSession();
   const shifts = lookup.type !== "worker" || lookup.session.shiftsEnabled;
   const tiles = shifts

@@ -9,7 +9,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { queueEvent } from "@/lib/offline/active-queue";
 import type { QueueStatus } from "@/lib/offline/types";
-import { workerMessages } from "@/lib/messages/worker";
 import {
   NOTE_MAX,
   OUTSIDE_REASONS,

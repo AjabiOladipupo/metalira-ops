@@ -183,34 +183,26 @@ describe("set_company_words", () => {
   });
 
   it("refuses an admin whose custom role hides Settings (MLAR1)", async () => {
-    const { data: roleId, error } = await owner.client.rpc("create_custom_role", {
+    const role = await owner.client.rpc("create_custom_role", {
       p_organisation_id: owner.orgId,
       p_name: "Deputy without Settings",
       p_packs: ["admin"],
       p_areas: ["people", "roster"],
     });
+    expect(role.error).toBeNull();
+    const deputy = await createTestUser("pw-deputy");
+    const { data: token, error } = await owner.client.rpc("create_membership_invite", {
+      p_organisation_id: owner.orgId,
+      p_email: deputy.email,
+      p_role: "custom",
+      p_custom_role_id: role.data!,
+    });
     expect(error).toBeNull();
-    await db.query("begin");
-    try {
-      await db.query("set local session_replication_role = replica");
-      await db.query(
-        "update public.memberships set custom_role_id = $3 where organisation_id = $1 and user_id = $2",
-        [owner.orgId, companyAdmin.id, roleId],
-      );
-      await db.query("set local session_replication_role = origin");
-      const claims = await liveClaims(db, {
-        sub: companyAdmin.id,
-        role: "authenticated",
-        aal: "aal1",
-      });
-      await db.query("select set_config('request.jwt.claims', $1, true)", [claims]);
-      await db.query("set local role authenticated");
-      await expect(
-        db.query("select public.set_company_words($1, 'outlet', null)", [owner.orgId]),
-      ).rejects.toMatchObject({ code: "MLAR1" });
-    } finally {
-      await db.query("rollback");
-    }
+    expect(
+      (await deputy.client.rpc("accept_membership_invite", { p_token: token! })).error,
+    ).toBeNull();
+    expect((await set(deputy, "outlet")).error?.code).toBe("MLAR1");
+    expect(await wordsOf(owner.orgId)).toEqual(NONE);
   });
 
   it("is never written over the Data API, and each company reads only its own", async () => {
