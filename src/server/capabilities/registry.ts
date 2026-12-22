@@ -1091,7 +1091,8 @@ const BANK_VERIFICATION =
   "Bank account verification is a person's on screen (slice 9.5): one sends the documents, another checks and approves them; Lira never sees identity or company documents (docs/LIRA.md safety rules).";
 const SOLO_BANK =
   "Changes the company bank account without a second approver (FP.3): kept to the owner, after signing in again. The agent may only say a change is on hold and link to Settings.";
-const ID_CARDS = "ID cards and their pictures are handled on screen by a person, never through Lira.";
+const ID_CARDS =
+  "ID cards and their pictures are handled on screen by a person, never through Lira.";
 const PICTURE = "Profile pictures are changed on screen by a person, and never reach the model.";
 const LOOKUP =
   "Exposes an account holder's name from the bank network (personal data), and each lookup is rate-limited and may cost money: people only.";
