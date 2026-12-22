@@ -3,7 +3,9 @@
  * numbers first, no personal numbers: the detail holds ids, dates, counts and percentages.
  */
 
-import { formatDate } from "@/lib/dates";
+import { addDays, formatDate } from "@/lib/dates";
+import { LATE_PART_HOW } from "@/lib/leave/no-shift-text";
+import { formatLeaveRange } from "@/lib/leave/requests";
 import { formatNaira } from "@/lib/money";
 import {
   cyclesText,
@@ -64,7 +66,10 @@ export function describeAnomaly(
     case "no_rostered_days":
       return {
         title: `No rostered working days · ${name}`,
-        body: "Nothing in the roster, their usual days or the company's days counts as a working day. Fix the working week, then recalculate. This blocks the run.",
+        body:
+          detail.on_leave === true
+            ? "They have approved leave in this cycle, but no shifts are planned on their other days either, so nothing counts as a working day. Shifts can't be added to days that have passed. Plan the days still to come, or remove the shifts planned after this cycle so their usual days count, then recalculate. This blocks the run."
+            : "Nothing in the roster, their usual days or the company's days counts as a working day. Fix the working week, then recalculate. This blocks the run.",
       };
     case "no_tax_state":
       return {
@@ -146,6 +151,55 @@ export function describeAnomaly(
         title: `Deducted day now worked · ${name}`,
         body: `Deducted as an unapproved day off but now worked: add a refund adjustment. ${shownDates(detail)}.`,
       };
+    case "leave_no_shift": {
+      const days = num(detail, "days");
+      const late = dateList(detail, "late");
+      const part = dateList(detail, "late_part");
+      const ask =
+        days + late.length > 0
+          ? "Say which were working days under Leave days with no shift on this run; or acknowledge to leave it as it is."
+          : "Then acknowledge.";
+      const parts: string[] = [];
+      if (detail.whole_cycle === true) {
+        parts.push(
+          `They're on approved leave the whole cycle and no shifts were planned, so this run pays no salary, even for paid leave: ${rangeText(dateList(detail, "dates"))}.`,
+        );
+      } else if (days > 0) {
+        parts.push(
+          `Approved leave on days with no shift planned, counted as days off${detail.usual === true ? ", or on their usual working days after their last shift" : ""}: ${rangeText(dateList(detail, "dates"))}. Leave pay and the days worked may be wrong.`,
+        );
+      }
+      if (detail.unclear === true) parts.push("Their week changes, so the app doesn't guess.");
+      if (late.length > 0) {
+        parts.push(
+          `Leave approved after its cycle was paid, on days with no shift: ${rangeText(late)}. Nothing is taken back for those days.`,
+        );
+      }
+      if (part.length > 0) {
+        parts.push(
+          `Leave approved after its cycle was paid, for someone who joined or left in that cycle: ${rangeText(part)}. Payroll can't work those days out again, so nothing changes by itself. ${LATE_PART_HOW}`,
+        );
+      }
+      const total = days + late.length + part.length;
+      return {
+        title: `${plural(total, "leave day")} with no shift · ${name}`,
+        body: `${parts.join(" ")} ${ask}`,
+      };
+    }
+    case "leave_over_taken": {
+      const amount = formatNaira(BigInt(str(detail, "amount_kobo") ?? "0"));
+      const start = str(detail, "period_start");
+      const end = str(detail, "period_end");
+      const cycle = start && end ? ` in ${formatLeaveRange(start, end)}` : "";
+      const pension =
+        detail.after_tax === true
+          ? ""
+          : " Tick Counts toward pension if it came off basic, housing or transport.";
+      return {
+        title: `${amount} too much taken back for leave · ${name}`,
+        body: `Leave${cycle} was taken back before other leave in that cycle was approved, so more came off than the pay for those days. To put it right, add an earning adjustment of ${amount} for them on this run, then acknowledge. First check it isn't already in this person's adjustments on this run (a reversed run's adjustments are copied across).${pension} Nothing is paid back by itself, and later runs won't ask about this amount again.`,
+      };
+    }
     case "rotation_leave_refused":
       return {
         title: `Leave over a deducted day · ${name}`,
@@ -445,6 +499,25 @@ export function describeAnomaly(
         body: "Check this before submitting.",
       };
   }
+}
+
+function dateList(detail: Record<string, unknown>, key: string): string[] {
+  const v = detail[key];
+  return (Array.isArray(v) ? (v as unknown[]) : []).filter(
+    (d): d is string => typeof d === "string" && /^\d{4}-\d\d-\d\d$/.test(d),
+  );
+}
+
+/** "5 to 9 Oct, 12 Oct": at most six ranges (slice 12.10). */
+function rangeText(dates: readonly string[]): string {
+  const runs: { from: string; to: string }[] = [];
+  for (const d of dates) {
+    const last = runs.at(-1);
+    if (last && addDays(last.to, 1) === d) last.to = d;
+    else runs.push({ from: d, to: d });
+  }
+  const shown = runs.slice(0, 6).map((r) => formatLeaveRange(r.from, r.to, false));
+  return `${shown.join(", ")}${runs.length > 6 ? ` and ${runs.length - 6} more` : ""}`;
 }
 
 /** Up to six of an anomaly's dates, then "and N more" (slice L2.19). */
