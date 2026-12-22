@@ -5,16 +5,14 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   createContext,
-  useCallback,
   useContext,
   useEffect,
   useId,
-  useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   useTransition,
   type ComponentProps,
-  type ContextType,
   type ReactNode,
 } from "react";
 
@@ -41,42 +39,54 @@ interface Published {
  * "nothing waiting". Underneath it is a link to Home's list, so it works without script and
  * opens in a new tab like any link.
  */
-const BellContext = createContext<{
+interface BellState {
   published: Published | null;
-  publish: (value: Published | null) => void;
   /** The company the shell shows, and how often it has changed; no id until it streams in. */
   shell: { id: string | null; changes: number };
-  publishCompany: (id: string) => void;
-  /** Answers with the shell's first company, for a tap made before it streamed in. */
-  arrival: Promise<string>;
-} | null>(null);
+}
+
+const NOTHING_YET: BellState = { published: null, shell: { id: null, changes: 0 } };
+
+/**
+ * What the page hands the bell, kept outside React state on purpose. The provider wraps the whole
+ * page, so a changed context value there reaches every part still streaming in, and React then
+ * draws those parts again in the browser instead of using the HTML on its way (for a moment the
+ * document holds both). The context value never changes; only the bell listens to the store.
+ */
+function createBellStore() {
+  let state = NOTHING_YET;
+  const listeners = new Set<() => void>();
+  let arrived: (id: string) => void = () => undefined;
+  const set = (next: BellState) => {
+    state = next;
+    for (const listener of listeners) listener();
+  };
+  return {
+    get: () => state,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    publish: (published: Published | null) => set({ ...state, published }),
+    publishCompany(id: string) {
+      arrived(id);
+      const { shell } = state;
+      if (shell.id === id) return;
+      set({ ...state, shell: { id, changes: shell.changes + (shell.id === null ? 0 : 1) } });
+    },
+    /** Answers with the shell's first company, for a tap made before it streamed in. */
+    arrival: new Promise<string>((resolve) => (arrived = resolve)),
+  };
+}
+
+type BellStore = ReturnType<typeof createBellStore>;
+
+const BellContext = createContext<BellStore | null>(null);
 
 /** Wraps the manager shell so Home can reach the bell; draws nothing itself. */
 export function TodayBellProvider({ children }: { children: ReactNode }) {
-  const [published, setPublished] = useState<Published | null>(null);
-  const [shell, setShell] = useState<{ id: string | null; changes: number }>({
-    id: null,
-    changes: 0,
-  });
-  const [{ arrival, arrived }] = useState(() => {
-    let arrived: (id: string) => void = () => undefined;
-    const arrival = new Promise<string>((resolve) => (arrived = resolve));
-    return { arrival, arrived };
-  });
-  const publishCompany = useCallback(
-    (id: string) => {
-      arrived(id);
-      setShell((s) =>
-        s.id === id ? s : { id, changes: s.id === null ? s.changes : s.changes + 1 },
-      );
-    },
-    [arrived],
-  );
-  const value = useMemo(
-    () => ({ published, publish: setPublished, shell, publishCompany, arrival }),
-    [published, shell, publishCompany, arrival],
-  );
-  return <BellContext.Provider value={value}>{children}</BellContext.Provider>;
+  const [store] = useState(createBellStore);
+  return <BellContext.Provider value={store}>{children}</BellContext.Provider>;
 }
 
 /**
@@ -150,12 +160,16 @@ const REUSE_MS = 5_000;
  * (src/app/app/_shell/slots.tsx), never bare. Keyed by the shell's company changing, so nothing read for one is carried over.
  */
 export function TodayBell() {
-  const context = useContext(BellContext);
-  if (!context) return <TodayBellFallback />;
-  return <CompanyBell key={context.shell.changes} {...context} />;
+  const store = useContext(BellContext);
+  return store ? <StoreBell store={store} /> : <TodayBellFallback />;
 }
 
-function CompanyBell({ published, shell, arrival }: NonNullable<ContextType<typeof BellContext>>) {
+function StoreBell({ store }: { store: BellStore }) {
+  const state = useSyncExternalStore(store.subscribe, store.get, () => NOTHING_YET);
+  return <CompanyBell key={state.shell.changes} {...state} arrival={store.arrival} />;
+}
+
+function CompanyBell({ published, shell, arrival }: BellState & { arrival: Promise<string> }) {
   const pathname = usePathname();
   const router = useRouter();
   // Home may have been drawn for a company chosen in another tab, under this shell's older name.
