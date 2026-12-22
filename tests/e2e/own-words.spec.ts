@@ -284,6 +284,7 @@ test("switching company shows the other company's words, and saving one word kee
   await expect(page).toHaveURL(/\/app$/, NAV);
   const switcher = page.getByTestId("org-switcher");
   await expect(switcher).toContainText(shop.orgName, NAV);
+  await expect(search(page)).toHaveAttribute("placeholder", "Search staff, sites, invoices", NAV);
   await openCompany();
   await picked("place-word-outlet");
   await picked("people-word-staff");
@@ -297,7 +298,8 @@ test("switching company shows the other company's words, and saving one word kee
   await expect(switcher).toContainText(works.orgName, NAV);
   await expect(search(page)).toHaveAttribute(
     "placeholder",
-    "Search employees, plants, invoices",
+    // This company bills clients, and a client's site stays a site: only the people word shows.
+    "Search employees, sites, invoices",
     NAV,
   );
   await openCompany();

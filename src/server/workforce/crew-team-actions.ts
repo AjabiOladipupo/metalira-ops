@@ -6,7 +6,7 @@ import { after } from "next/server";
 
 import { WORKER_SIGN_IN_PATH } from "@/lib/auth/routes";
 import { formatMinutes } from "@/lib/timesheets/minutes";
-import { actionSay } from "@/server/identity/action-words";
+import { noteInWords } from "@/server/identity/action-words";
 import { MutationError } from "@/server/identity/mutate";
 import { formFields } from "@/server/identity/schemas";
 import { notifyLeaveDeciders, notifyWorkerOfLeave } from "@/server/people/leave-notices";
@@ -71,7 +71,7 @@ export async function rejectCrewDayAction(
 ): Promise<WorkerActionState> {
   return decide(formData, async (session, fields) => {
     await runCrewDecision(session, crewRejectSpec, fields);
-    return (await actionSay(session.organisationId))("Rejected · the {worker} is told");
+    return await noteInWords("Rejected · the {worker} is told", session.organisationId);
   });
 }
 
@@ -91,6 +91,6 @@ export async function decideCrewLeaveAction(
       return `Approved · ${result.days} ${result.days === 1 ? "day" : "days"} sent to HR`;
     }
     after(() => notifyWorkerOfLeave(organisationId, result.id, "line_manager_declined"));
-    return (await actionSay(session.organisationId))("Declined · the {worker} is told");
+    return await noteInWords("Declined · the {worker} is told", session.organisationId);
   });
 }

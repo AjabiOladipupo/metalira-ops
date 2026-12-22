@@ -1,12 +1,12 @@
 "use server";
 
-import { actionSay } from "@/server/identity/action-words";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import type { z } from "zod";
 
 import { SIGN_IN_PATH } from "@/lib/auth/routes";
+import { noteInWords } from "@/server/identity/action-words";
 import type { CapabilityPreview } from "@/server/capabilities/types";
 import { MutationError, mutate, type MutationSpec } from "@/server/identity/mutate";
 import { formFields } from "@/server/identity/schemas";
@@ -124,7 +124,7 @@ export async function makeBankFileAction(
       return {
         ok: true,
         status: 200,
-        message: `Bank file made: ${made.itemCount} ${(await actionSay())(made.itemCount === 1 ? "{worker}" : "{workers}")}. Check the control totals, then download it.`,
+        message: `Bank file made: ${made.itemCount} ${await noteInWords(made.itemCount === 1 ? "{worker}" : "{workers}")}. Check the control totals, then download it.`,
       };
     },
   );
@@ -191,7 +191,7 @@ export async function makeSupplementAction(
       return {
         ok: true,
         status: 200,
-        message: `Supplementary file made: ${made.itemCount} ${(await actionSay())(made.itemCount === 1 ? "{worker}" : "{workers}")}. Check the control totals, then download it.`,
+        message: `Supplementary file made: ${made.itemCount} ${await noteInWords(made.itemCount === 1 ? "{worker}" : "{workers}")}. Check the control totals, then download it.`,
       };
     },
   );
@@ -211,7 +211,7 @@ export async function confirmSupplementAction(
       return {
         ok: true,
         status: 200,
-        message: (await actionSay())("Confirmed. Those {workers} are paid."),
+        message: await noteInWords("Confirmed. Those {workers} are paid."),
       };
     },
   );

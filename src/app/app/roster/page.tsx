@@ -149,7 +149,7 @@ async function RosterPage({
   // Slice L2.19: Roster > Rotations is the roster editors' (owner, admin, ops_manager).
   const canApplyRotations = canEditRoster(access) && canSeeArea(access, "roster");
   const upToDate = status !== null && status.version !== null && status.changed.length === 0;
-  const tray = trayCards(week, site.id, candidates, settings, today);
+  const tray = trayCards(week, site.id, candidates, settings, today, say);
   const thisWeek = mondayOf(today);
   // Send replacement from the live board (slice 3.7): ?post=&date=&replace=.
   const focusPost = first(query.post);

@@ -1,6 +1,5 @@
 "use server";
 
-import { actionSay } from "@/server/identity/action-words";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -8,6 +7,7 @@ import { SIGN_IN_PATH, WORKER_SIGN_IN_PATH } from "@/lib/auth/routes";
 import { formatDate } from "@/lib/dates";
 import { type InboxMessage } from "@/lib/inbox";
 import { queryClosedNotice, queryFollowUpNotice, newQueryNotice } from "@/lib/queries";
+import { noteInWords } from "@/server/identity/action-words";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
 import { MutationError } from "@/server/identity/mutate";
 import { formFields } from "@/server/identity/schemas";
@@ -85,7 +85,9 @@ export async function raiseQueryAction(
   return {
     ok: true,
     status: 200,
-    message: (await actionSay())`Query sent. Reply needed by ${formatDate(raised.replyBy)}. The {employee} sees it in their app.`,
+    message: await noteInWords(
+      `Query sent. Reply needed by ${formatDate(raised.replyBy)}. The {employee} sees it in their app.`,
+    ),
   };
 }
 
@@ -106,7 +108,7 @@ export async function followUpQueryAction(
   return {
     ok: true,
     status: 200,
-    message: (await actionSay())("Follow-up added. The {employee} sees it in their app."),
+    message: await noteInWords("Follow-up added. The {employee} sees it in their app."),
   };
 }
 
