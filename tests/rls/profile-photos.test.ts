@@ -157,6 +157,27 @@ const removeFor = (who: Client, reason: string, target: { worker?: string; membe
 
 const sweep = () => admin.rpc("sweep_profile_photos", {});
 
+/**
+ * Slice MC.1: HR starts the link and the manager accepts it. A record can be linked once it is
+ * 7 days old, so its first audit row is aged.
+ */
+async function link(manager: TestUser, workerId: string) {
+  await asTableOwner(
+    `update public.audit_log set at = now() - interval '8 days'
+     where entity = 'workers' and entity_id = $1 and action = 'workers.insert'`,
+    [workerId],
+  );
+  const started = await hr.client.rpc("start_manager_clock_link", {
+    p_organisation_id: owner.orgId,
+    p_worker_id: workerId,
+  });
+  expect(started.error).toBeNull();
+  const accepted = await manager.client.rpc("accept_manager_clock_link", {
+    p_link_id: (started.data as { link_id: string }).link_id,
+  });
+  expect(accepted.error).toBeNull();
+}
+
 beforeAll(async () => {
   admin = adminClient();
   db = await pgClient();
@@ -176,22 +197,7 @@ beforeAll(async () => {
   await member(guard, "worker", record.guard);
   await member(colleague, "worker", record.colleague);
   await member(linked, "ops_manager");
-  // Slice MC.1: HR starts the link and the manager accepts it. A record can be linked once it is
-  // 7 days old, so its first audit row is aged.
-  await asTableOwner(
-    `update public.audit_log set at = now() - interval '8 days'
-     where entity = 'workers' and entity_id = $1 and action = 'workers.insert'`,
-    [record.linked],
-  );
-  const started = await hr.client.rpc("start_manager_clock_link", {
-    p_organisation_id: owner.orgId,
-    p_worker_id: record.linked,
-  });
-  expect(started.error).toBeNull();
-  const accepted = await linked.client.rpc("accept_manager_clock_link", {
-    p_link_id: (started.data as { link_id: string }).link_id,
-  });
-  expect(accepted.error).toBeNull();
+  await link(linked, record.linked);
 });
 
 afterAll(async () => {
@@ -445,6 +451,35 @@ describe("a link that no longer stands (review L2, L4)", () => {
     expect(await seen(owner.client, { members: [await membershipOf(linked)] })).toEqual([
       photo.storage_path,
     ]);
+  });
+
+  it.each([
+    { how: "by leaving", unlinkFirst: false, held: true },
+    { how: "by an unlink before leaving", unlinkFirst: true, held: false },
+  ])("a removed manager whose link ended $how: held in the copy $held", async (c) => {
+    const user = await createTestUser(`pp-gone-${c.unlinkFirst ? "unlinked" : "linked"}`);
+    const id = await worker("Gone", { email: user.email });
+    await member(user, "ops_manager");
+    await link(user, id);
+    const photo = await add(user.client);
+    if (c.unlinkFirst) {
+      const unlinked = await owner.client.rpc("unlink_manager_clock_link", {
+        p_organisation_id: owner.orgId,
+        p_worker_id: id,
+      });
+      expect(unlinked.error).toBeNull();
+    }
+    // With the triggers on: taking the login out closes a link that still stands.
+    await db.query("delete from public.memberships where organisation_id = $1 and user_id = $2", [
+      owner.orgId,
+      user.id,
+    ]);
+    const { rows } = await db.query(
+      "select close_reason from public.manager_clock_links where worker_id = $1",
+      [id],
+    );
+    expect(rows).toEqual([{ close_reason: c.unlinkFirst ? "unlinked" : "membership_removed" }]);
+    expect(await copyHolds(id, photo.storage_path)).toBe(c.held);
   });
 });
 

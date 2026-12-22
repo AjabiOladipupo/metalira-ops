@@ -842,11 +842,13 @@ begin
             select 1 from public.memberships m
             where m.organisation_id = v_org and m.user_id = pp.user_id
           )
-          and not exists (
-            select 1 from public.manager_clock_links l
+          -- Their last link to this record, if any, ended because they left, not by an unlink.
+          and coalesce((
+            select l.close_reason from public.manager_clock_links l
             where l.organisation_id = v_org and l.worker_id = v_worker
-              and l.manager_user_id = pp.user_id
-          )
+              and l.manager_user_id = pp.user_id and l.accepted_at is not null
+            order by l.accepted_at desc, l.id desc limit 1
+          ), 'membership_removed') = 'membership_removed'
         )
       )
 $new$ || v_old);
