@@ -9,10 +9,33 @@ import { googleErrorMessage } from "@/lib/auth/google";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { sendMagicLink, signInWithPassword } from "@/server/identity/actions";
 
-/** Carries ?next= through the form so the user lands where they were going. */
-function NextInput() {
+/**
+ * The send button, with ?next= beside it so the person lands where they were going. The address
+ * arrives a moment after the rest of the page, so the button is off until it is here: a quick
+ * click or Enter can't send the form without it. The server checks the address (safeNextPath).
+ */
+function SendTo({ label, pendingLabel }: { label: string; pendingLabel: string }) {
+  return (
+    <Suspense
+      fallback={
+        <SubmitButton pendingLabel={pendingLabel} disabled>
+          {label}
+        </SubmitButton>
+      }
+    >
+      <SendWithNext label={label} pendingLabel={pendingLabel} />
+    </Suspense>
+  );
+}
+
+function SendWithNext({ label, pendingLabel }: { label: string; pendingLabel: string }) {
   const next = useSearchParams().get("next");
-  return next ? <input type="hidden" name="next" value={next} /> : null;
+  return (
+    <>
+      {next ? <input type="hidden" name="next" value={next} /> : null}
+      <SubmitButton pendingLabel={pendingLabel}>{label}</SubmitButton>
+    </>
+  );
 }
 
 function LinkError() {
@@ -34,9 +57,6 @@ function PasswordForm() {
   const [state, action] = useActionState(signInWithPassword, null);
   return (
     <form action={action} className="flex flex-col gap-4" noValidate>
-      <Suspense fallback={null}>
-        <NextInput />
-      </Suspense>
       <Field
         label="Work email"
         name="email"
@@ -56,7 +76,7 @@ function PasswordForm() {
         error={state?.fieldErrors?.password}
       />
       <FormAlert message={state?.formError} />
-      <SubmitButton pendingLabel="Signing in…">Sign in</SubmitButton>
+      <SendTo label="Sign in" pendingLabel="Signing in…" />
     </form>
   );
 }
@@ -65,9 +85,6 @@ function MagicLinkForm() {
   const [state, action] = useActionState(sendMagicLink, null);
   return (
     <form action={action} className="flex flex-col gap-4" noValidate>
-      <Suspense fallback={null}>
-        <NextInput />
-      </Suspense>
       <Field
         label="Work email"
         name="email"
@@ -80,7 +97,7 @@ function MagicLinkForm() {
         error={state?.fieldErrors?.email}
       />
       <FormAlert message={state?.formError} />
-      <SubmitButton pendingLabel="Sending…">Send link</SubmitButton>
+      <SendTo label="Send link" pendingLabel="Sending…" />
     </form>
   );
 }

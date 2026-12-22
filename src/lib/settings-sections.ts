@@ -132,6 +132,11 @@ export const SETTINGS_MORE: readonly SettingsSection[] = [
     body: "Licence and training types, how early to warn, and which post roles need each.",
   },
   {
+    href: "/app/settings/id-cards",
+    title: "ID cards",
+    body: "A digital ID card for each person, with a code anyone can scan to check it.",
+  },
+  {
     href: "/app/settings/rotations",
     title: "Rotation patterns",
     body: "Working and off days in a repeating cycle, such as 5 on, 2 off.",

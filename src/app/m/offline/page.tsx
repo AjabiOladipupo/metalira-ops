@@ -8,6 +8,7 @@ import { workerMessages } from "@/lib/messages/worker";
 import { WorkerTopBar } from "../_components/worker-top-bar";
 import { WorkerBrand } from "../_components/worker-brand";
 import { RetryButton } from "./retry-button";
+import { SavedCard } from "./saved-card";
 import { SavedCount } from "./saved-count";
 
 export const metadata: Metadata = { title: "No network" };
@@ -32,6 +33,7 @@ export default function OfflinePage() {
         <Illustration name="offline" size="empty" decorative />
         <h1 className="m-0 font-display text-[25px] leading-tight font-bold">{copy.pageTitle}</h1>
         <p className="m-0 max-w-[32ch] text-[15px] text-fg-muted">{copy.pageBody}</p>
+        <SavedCard />
         <SavedCount />
         <div className="flex w-full max-w-xs flex-col gap-2 pt-2">
           <RetryButton />

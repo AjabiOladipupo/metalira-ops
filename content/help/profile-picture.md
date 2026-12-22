@@ -21,10 +21,10 @@ Your picture shows in place of your initials. **Remove picture** brings them bac
 
 ## Who sees it
 
-Signed-in people in your company who can already open your record. It is never on invoices, payslips, emails or client links, and it is never used to check clock-ins.
+Signed-in people in your company who can already open your record. It is never on invoices, payslips or emails, and it is never used to check clock-ins. If your company uses [ID cards](/app/people/id-cards), your card shows a copy of it.
 
 ## Remove someone else's
 
-An owner, super admin, admin or HR can remove a picture that isn't suitable, from the person's page in [People](/app/people). Say why: the person sees the reason. Nobody can add a picture for someone else.
+An owner, super admin, admin or HR can remove a picture that isn't suitable, from the person's page in [People](/app/people). Say why: the person sees the reason. Nobody can add a profile picture for someone else. Removing a picture stops the ID card made from it.
 
 A picture stops showing when the person leaves and is deleted 30 days later.
