@@ -228,7 +228,9 @@ Company, Team chat. The design above is as built.
 11. The limits in the table above.
 12. The warning leaves Nigerian mobile numbers alone, because people send those all day; a BVN written like one isn't caught.
 
-**Speed**, with 500 people, 2,000 chats and 200,000 messages, on the local stack while other work ran: TIMINGS
+**Speed**, with 500 people, 2,000 chats and 200,000 messages, on the local stack while other work ran: opening the
+list took 13 to 39 ms, a page of messages 9 to 11 ms, a chat's people 12 ms, sending to a chat of 12 people 13 to 33 ms, and finding people 17
+to 41 ms. Sending to a chat of 100 is in the speed test, which fails at 200 ms.
 
 **Left for later slices, on purpose.** An edit or a removal doesn't change a message's number, so 14.1 reads the page on screen again on a
 signal, not only what came after. A person whose session is ended keeps an open channel until Realtime next checks it (at the latest when
