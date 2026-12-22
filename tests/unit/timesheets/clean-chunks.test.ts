@@ -1,7 +1,12 @@
 /** Slice 13.10: "Approve N clean" past 500 days, and which days may hide approved leave. */
 import { describe, expect, it, vi } from "vitest";
 
-import { cleanInChunks, cleanRunText, cleanStoppedText } from "@/lib/timesheets/clean-chunks";
+import {
+  cleanInChunks,
+  cleanRunText,
+  cleanStoppedText,
+  cleanUnconfirmedText,
+} from "@/lib/timesheets/clean-chunks";
 import { mayHideLeave } from "@/server/workforce/attendance-reasons";
 import { approveCleanSchema } from "@/server/workforce/timesheet-approval";
 import type { ReviewDay } from "@/server/workforce/timesheet-review-data";
@@ -38,11 +43,44 @@ describe("approving more clean days than one request takes", () => {
     expect(calls).toBe(2);
     expect(run.approved).toHaveLength(500);
     expect(run.notDone).toBe(701);
+    expect(run.unconfirmed).toBe(0);
     expect(
       cleanStoppedText({ approved: run.approved.length, notDone: run.notDone, error: run.error! }),
     ).toBe("500 days approved, then it stopped. 701 days not approved: Try again.");
     expect(cleanStoppedText({ approved: 0, notDone: 1201, error: "Try again." })).toBe(
       "Try again.",
+    );
+  });
+});
+
+describe("a request whose answer never comes back", () => {
+  const lostAt = (n: number) => {
+    let calls = 0;
+    return cleanInChunks(ids, async (chunk) => {
+      calls += 1;
+      if (calls === n) throw new Error("network");
+      return { approved: chunk, refused: [] };
+    });
+  };
+
+  it("counts only confirmed days, and stops without calling the rest refused", async () => {
+    const run = await lostAt(2);
+    expect(run.approved).toHaveLength(500);
+    expect(run).toMatchObject({ unconfirmed: 500, notDone: 201, error: null });
+    expect(cleanUnconfirmedText({ ...run, approved: run.approved.length })).toBe(
+      "500 days approved. We couldn't confirm the last 500 days. Reload to check. 201 days not sent.",
+    );
+  });
+
+  it("says the same when it is the first or the last request", async () => {
+    const last = await lostAt(3);
+    expect(cleanUnconfirmedText({ ...last, approved: last.approved.length })).toBe(
+      "1,000 days approved. We couldn't confirm the last 201 days. Reload to check.",
+    );
+    const first = await lostAt(1);
+    expect(first.approved).toEqual([]);
+    expect(cleanUnconfirmedText({ approved: 0, unconfirmed: 1, notDone: 0 })).toBe(
+      "We couldn't confirm the last 1 day. Reload to check.",
     );
   });
 });

@@ -34,7 +34,12 @@ import {
   reviewReasons,
   workUnitText,
 } from "@/lib/timesheets/approval";
-import { cleanInChunks, cleanRunText, cleanStoppedText } from "@/lib/timesheets/clean-chunks";
+import {
+  cleanInChunks,
+  cleanRunText,
+  cleanStoppedText,
+  cleanUnconfirmedText,
+} from "@/lib/timesheets/clean-chunks";
 import { formatMinutes } from "@/lib/timesheets/minutes";
 import { cn } from "@/lib/utils";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
@@ -708,12 +713,9 @@ async function sendClean(mode: "preview" | "apply", chunk: string[]) {
   const form = new FormData();
   form.set("lineIds", chunk.join(","));
   form.set("mode", mode);
-  try {
-    const state = await approveCleanTimesheetLinesAction(null, form);
-    return state?.preview ?? state?.result ?? { error: state?.formError ?? NOT_SAVED };
-  } catch {
-    return { error: NOT_SAVED };
-  }
+  // A lost reply throws: cleanInChunks counts those days as unconfirmed, never as refused.
+  const state = await approveCleanTimesheetLinesAction(null, form);
+  return state?.preview ?? state?.result ?? { error: state?.formError ?? NOT_SAVED };
 }
 
 function ApproveClean({ lineIds }: { lineIds: string[] }) {
@@ -722,10 +724,16 @@ function ApproveClean({ lineIds }: { lineIds: string[] }) {
   // Slice 13.10: more days than one request takes go one request after another.
   const run = (mode: "preview" | "apply", ids: readonly string[]) =>
     start(async () => {
-      const { approved, refused, notDone, error } = await cleanInChunks(ids, (chunk) =>
+      const { approved, refused, notDone, unconfirmed, error } = await cleanInChunks(ids, (chunk) =>
         sendClean(mode, chunk),
       );
-      if (error !== null) {
+      if (unconfirmed > 0) {
+        const message =
+          mode === "preview"
+            ? "We couldn't check the clean days. Nothing was approved. Try again in a minute."
+            : cleanUnconfirmedText({ approved: approved.length, unconfirmed, notDone });
+        setShown({ step: "failed", message });
+      } else if (error !== null) {
         const message =
           mode === "preview"
             ? error
