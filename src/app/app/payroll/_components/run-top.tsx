@@ -31,21 +31,30 @@ export function RunTurnCard({
   turn,
   place,
   canOpenTeam,
+  name,
 }: {
   runId: string;
   turn: RunTurn;
-  place: RunPlace;
+  /** Null away from the run (the Pay staff page): the button always shows. */
+  place: RunPlace | null;
   canOpenTeam: boolean;
+  /** The run's name, linked to it, where the page isn't the run's own (slice 13.9). */
+  name?: string;
 }) {
   const here =
-    place === "payslips" ? `/app/payroll/${runId}/payslips` : `/app/payroll/${runId}?step=${place}`;
+    place === null
+      ? null
+      : place === "payslips"
+        ? `/app/payroll/${runId}/payslips`
+        : `/app/payroll/${runId}?step=${place}`;
   const action =
-    turn.action && turn.action.href !== here && !turn.action.href.startsWith(`${here}&`)
+    turn.action &&
+    (here === null || (turn.action.href !== here && !turn.action.href.startsWith(`${here}&`)))
       ? turn.action
       : null;
   return (
     <section
-      aria-label="Whose turn it is"
+      aria-label={name ? `Whose turn it is: ${name}` : "Whose turn it is"}
       data-testid="run-turn"
       data-who={turn.who}
       className={cn(
@@ -54,6 +63,14 @@ export function RunTurnCard({
       )}
     >
       <div className="flex min-w-0 flex-col gap-1">
+        {name ? (
+          <Link
+            href={`/app/payroll/${runId}`}
+            className="inline-flex min-h-11 w-fit items-center text-sm sm:min-h-0"
+          >
+            {name}
+          </Link>
+        ) : null}
         <p className="m-0 flex items-start gap-2.5 text-[17px] font-semibold">
           <StatusDot
             tone={turn.who === "done" ? "done" : turn.who === "others" ? "pending" : "action"}
