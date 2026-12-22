@@ -23,7 +23,7 @@ For one person, open their page and use **Change for this person** under **Clock
 ## What changes for them
 
 - The worker app shows no clock, shifts or hours. Leave and payslips stay.
-- They aren't offered for a roster, and no late or missed-shift flags are made.
+- They aren't offered for a rota, and no late or missed-shift flags are made.
 - Their monthly salary is paid in full, with leave and deductions as usual.
 
 ## Which setting counts
@@ -33,5 +33,5 @@ A person's own setting comes first. Then their staff category, then their depart
 ## If it can't be saved
 
 - **Paid by the day or hour:** those people are paid from the days they clock in, so they can't be switched off. Move them to monthly pay, or set **Clocks in** on their own page.
-- **Shifts to remove first:** take them off the roster after the start date, or choose a later date.
+- **Shifts to remove first:** take them off the rota after the start date, or choose a later date.
 - **Your own record:** someone else sets it for you. If you switch off a group you are in, you stay as you are.

@@ -3,7 +3,11 @@ import { expect, type Page, test } from "@playwright/test";
 const PAGES = [
   // The landing hero is the shaded 3D crew (slice LP.1), not an ink scene.
   { path: "/", heading: "Your people, pay and business in one place.", scene: null },
-  { path: "/for/owners", heading: "Know what your people cost and what their work earns.", scene: "role-owner" },
+  {
+    path: "/for/owners",
+    heading: "Know what your people cost and what their work earns.",
+    scene: "role-owner",
+  },
   { path: "/for/hr", heading: "One record for every worker.", scene: "role-hr" },
   {
     path: "/for/finance",
@@ -118,7 +122,7 @@ test("the Lira section presents Lira as live, with the four abilities, and fits 
     /Today's attendance/,
     /Payroll check/,
     /Invoice draft/,
-    /Roster gaps/,
+    /Rota gaps/,
   ]);
   for (let i = 0; i < 4; i++) {
     expect((await tabs.nth(i).boundingBox())!.height).toBeGreaterThanOrEqual(44);

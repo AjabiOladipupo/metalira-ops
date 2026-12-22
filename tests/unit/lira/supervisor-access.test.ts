@@ -187,7 +187,7 @@ describe("modules and links", () => {
     expect(text).toContain("Musa Ibrahim");
     expect(text).toContain("Apapa Warehouse 1 (Coastline Logistics)");
     expect(text).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);
-    expect(out.crew[0]).toMatchObject({ lateAndNotIn: true, lastPunch: "No punch today" });
+    expect(out.crew[0]).toMatchObject({ lateAndNotIn: true, lastPunch: "No clock-in today" });
   });
 });
 

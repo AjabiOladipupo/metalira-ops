@@ -427,9 +427,9 @@ export async function planConfirmCard(
 }
 
 export const EMAILS_RECEIPTS =
-  "Your company emails a receipt to the client when a payment is recorded, and Lira sends no emails to clients. Record it on Collections.";
+  "Your company emails a receipt to the client when a payment is recorded, and Lira sends no emails to clients. Record it on Money in.";
 export const SUGGESTION_MOVED =
-  "Collections' suggestion for that credit changed. Ask Lira again, or decide it on Collections.";
+  "The suggestion for that credit changed. Ask Lira again, or decide it on Money in.";
 
 /** Whether the stored input is the engine's suggestion, kobo for kobo. */
 export function sameSuggestion(
@@ -509,7 +509,7 @@ export async function planAllocateCard(
 }
 
 export const WHT_ON_SCREEN =
-  "Lira allocates cash only. Record WHT or VAT withheld on the payment's page on Collections.";
+  "Lira allocates cash only. Record WHT or VAT withheld on the payment's page on Money in.";
 
 /** Adding one item to one worker's pay on the regular draft. */
 export async function planAdjustmentCard(

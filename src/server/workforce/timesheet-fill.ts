@@ -137,11 +137,11 @@ async function personName(ctx: ReadCtx): Promise<string> {
   return (data?.full_name ?? "").replace(/\s+/g, " ").trim();
 }
 
-/** The reason on each correction: "Filled to rostered hours via Lira on request of Ada Obi". */
+/** The reason on each correction: "Filled to rota hours via Lira on request of Ada Obi". */
 export function fillReasons(person: string): { reason: string; approveReason: string } {
   const who = person && correctionReasonOk(person) && person.length <= 120 ? person : "the manager";
   return {
-    reason: `Filled to rostered hours via Lira on request of ${who}`,
+    reason: `Filled to rota hours via Lira on request of ${who}`,
     approveReason: `Approved via Lira on request of ${who}`,
   };
 }
@@ -512,7 +512,7 @@ export function fillSummary(plan: FillPlan): string {
   const parts: string[] = [];
   if (s.filled.days > 0) {
     parts.push(
-      `Fills ${dayCount(s.filled.days)} to their rostered hours (${formatMinutes(s.filled.addedMinutes)} added, no overtime)`,
+      `Fills ${dayCount(s.filled.days)} to their rota hours (${formatMinutes(s.filled.addedMinutes)} added, no overtime)`,
     );
   }
   parts.push(
@@ -769,7 +769,7 @@ export const previewFillApprove: PreviewFn<typeof fillApproveSchema> = async (ct
 //
 // "A day with no clock-in counts as a no-show and stays for the line manager to check and adjust,
 // or the line manager can also prompt Lira to adjust it." The person names the worker and the
-// date; the card sets that one day to its rostered minutes with 0 overtime, with the person's own
+// date; the card sets that one day to its rota minutes with 0 overtime, with the person's own
 // reason and "(via Lira)", and approves it too only when the person asked for that (shown on the
 // card). Same pin and the same write-time check as the fill-and-approve card
 // (lira_fill_approve_day, kinds 'adjust' and 'adjust_approve'). Roles: whoever may correct a day
@@ -928,7 +928,9 @@ export async function planAdjustDay(ctx: ReadCtx, data: AdjustDayInput): Promise
   }
   if (day.running) refuse("That shift hasn't finished yet.");
   if (!day.hasShift || day.scheduledMinutes <= 0 || day.scheduledMinutes > 1440) {
-    refuse("That day has no rostered shift to adjust it to. Adjust it on the Timesheets screen.");
+    refuse(
+      "That day has no shift on the rota to adjust it to. Adjust it on the Timesheets screen.",
+    );
   }
   if (day.otMinutes > 0) {
     refuse("That day has overtime. Adjust it on the Timesheets screen so the overtime is checked.");
@@ -959,7 +961,7 @@ export function adjustPreviewOf(plan: AdjustPlan): CapabilityPreview {
   const p: PlannedDay = { day: plan.day, kind: "fill", afterMinutes: plan.day.scheduledMinutes };
   const after = formatMinutes(plan.day.scheduledMinutes);
   return {
-    summary: `Sets ${dayCount(1)} to its rostered ${after}, no overtime${plan.approve ? ", then approves it" : ", and leaves it pending"}.`,
+    summary: `Sets ${dayCount(1)} to the ${after} on the rota, no overtime${plan.approve ? ", then approves it" : ", and leaves it pending"}.`,
     changes: [
       {
         label: dayLabel(p),

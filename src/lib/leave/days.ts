@@ -106,10 +106,10 @@ export function formatDayCount(days: number, counting: LeaveCounting): string {
   return `${days} ${unit} ${days === 1 ? "day" : "days"}`;
 }
 
-/** "Covers 3 rostered shifts at Gate A.", "Covers 1 rostered shift at Gate A and Lekki Mall.", "No rostered shifts." */
+/** "Covers 3 shifts on the rota at Gate A.", "Covers 1 shift on the rota at Gate A and Lekki Mall.", "No shifts on the rota." */
 export function formatShiftCover(count: Pick<LeaveCount, "shifts" | "sites">): string {
-  if (count.shifts === 0) return "No rostered shifts.";
-  const shifts = `${count.shifts} rostered ${count.shifts === 1 ? "shift" : "shifts"}`;
+  if (count.shifts === 0) return "No shifts on the rota.";
+  const shifts = `${count.shifts} ${count.shifts === 1 ? "shift" : "shifts"} on the rota`;
   if (count.sites.length === 0) return `Covers ${shifts}.`;
   const sites =
     count.sites.length === 1

@@ -160,12 +160,13 @@ export function LiveBoard({
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <h1 className="m-0 type-h1" data-testid="board-headline">
+        <h1 className="m-0 type-h1">Live attendance</h1>
+        <p className="m-0 type-h2" data-testid="board-headline">
           {headline(siteRows, now)}
-        </h1>
+        </p>
         <p className="m-0 type-body-lg text-fg-muted">
           {board.rows.length === 0
-            ? "No one is rostered for today yet."
+            ? "No one is on the rota for today yet."
             : `${subline(siteRows, say)} · late after ${board.lateGraceMinutes} min, no-show after ${board.noShowAfterMinutes} min`}
         </p>
       </div>
@@ -227,7 +228,7 @@ export function LiveBoard({
             action={
               board.rows.length === 0 && canOpenRoster ? (
                 <Button asChild className="h-11 rounded-lg px-5">
-                  <Link href="/app/roster">Open the roster</Link>
+                  <Link href="/app/roster">Open the rota</Link>
                 </Button>
               ) : undefined
             }
@@ -257,7 +258,7 @@ export function LiveBoard({
                     <Th>{say("{Worker}")}</Th>
                     <Th>{say("{Site} · post")}</Th>
                     <Th>Shift</Th>
-                    <Th>Last punch</Th>
+                    <Th>Last clock-in or out</Th>
                     <Th>Status</Th>
                     <Th>Flags</Th>
                     <Th>
@@ -326,7 +327,7 @@ export function LiveBoard({
                     {row.siteName} · {row.postName}
                   </span>
                   <span className="text-[13px] text-fg-muted tabular-nums">
-                    {shiftText(row, zone)} · Last punch {lastPunchText(row, zone)}
+                    {shiftText(row, zone)} · Last clock-in or out {lastPunchText(row, zone)}
                   </span>
                   <span className="text-[13px] text-fg-muted">
                     <Flags row={row} />
@@ -351,7 +352,7 @@ export function LiveBoard({
               <thead>
                 <tr className="text-left">
                   <Th>{say("{Site}")}</Th>
-                  <Th num>Rostered now</Th>
+                  <Th num>On the rota now</Th>
                   <Th num>On site</Th>
                   <Th num>Late</Th>
                   <Th num>No-show</Th>
@@ -378,7 +379,7 @@ export function LiveBoard({
         )}
         <p className="m-0 text-[13px] text-fg-muted">
           {say(
-            "Punches made offline show here once the phone reconnects; their time is checked against the server clock. Last sync is the latest punch the server received from that {site}.",
+            "Clock-ins made offline show here once the phone reconnects; their time is checked against the server clock. Last sync is the latest one the server received from that {site}.",
           )}
         </p>
       </section>
@@ -387,7 +388,7 @@ export function LiveBoard({
 }
 
 function emptyMessage(tile: AttendanceStatus, search: string, nothingRostered: boolean): string {
-  if (nothingRostered) return "No one is rostered for today yet. Publish a roster to see it here.";
+  if (nothingRostered) return "No one is on the rota for today yet. Publish a rota to see it here.";
   if (search.trim()) return "No one matches that search.";
   switch (tile) {
     case "on_site":

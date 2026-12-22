@@ -69,8 +69,8 @@ export async function RotationSection({
       title="Rotation"
       description={
         current.length === 0
-          ? "No rotation. Shifts come from the roster only."
-          : "Shifts are added when someone applies rotations on Roster > Rotations."
+          ? "No rotation. Shifts come from the rota only."
+          : "Shifts are added when someone applies rotations on Rota > Rotations."
       }
     >
       {current.length > 0 ? (
@@ -108,7 +108,7 @@ export async function RotationSection({
           <p className="m-0 text-sm text-fg-muted">
             {billingOff(ctx.access)
               ? say(
-                  "Rotations don't run at {offices} yet. Plan their weeks on the Roster and copy them forward.",
+                  "Rotations don't run at {offices} yet. Plan their weeks on the Rota and copy them forward.",
                 )
               : "Rotations run at clients' sites. Add an open post at a client's site first."}
           </p>

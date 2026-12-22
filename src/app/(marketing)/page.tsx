@@ -20,14 +20,14 @@ import { WeekStrip } from "@/components/marketing/week-strip";
 export const metadata: Metadata = {
   title: { absolute: "Metalira Ops · Your people, pay and business in one place" },
   description:
-    "A workforce and business operations platform for Nigerian organisations. Staff records, attendance, leave and payroll in one record, with contracts, invoices, collections and margins if you bill clients.",
+    "A workforce and business operations platform for Nigerian organisations. Staff records, attendance, leave and payroll in one record, with contracts, invoices, payments and margins if you bill clients.",
   alternates: { canonical: "/" },
 };
 
 const WORKFORCE = [
   "Staff records with departments, line managers and certificates",
   "Leave, probation and employment dates in one place",
-  "Rosters for your own branches or for client sites",
+  "Rotas for your own branches or for client sites",
   "Clock-in with location and selfie, even offline",
   "Payroll with 2026 PAYE, pension, NSITF and ITF, plus bank files",
 ];
@@ -52,7 +52,7 @@ const ORGANISATIONS = [
   },
   {
     title: "Shops and retail",
-    body: "A roster for each branch, clock-in on the worker's own phone, and payroll for everyone together.",
+    body: "A rota for each branch, clock-in on the worker's own phone, and payroll for everyone together.",
   },
   {
     title: "Factories and warehouses",
@@ -64,7 +64,7 @@ const ORGANISATIONS = [
   },
   {
     title: "Security, cleaning and facilities",
-    body: "Rosters against each contract's headcount, clock-in at client sites, and invoices from approved hours.",
+    body: "Rotas against each contract's headcount, clock-in at client sites, and invoices from approved hours.",
   },
   {
     title: "Staffing and field teams",
@@ -122,7 +122,7 @@ const FREELANCERS = [
   "Clients, contracts and dated rate cards",
   "Invoices with 7.5% VAT and the WHT each client deducts",
   "Payments matched from your bank statement",
-  "Turn on staff, rosters and payroll when you hire",
+  "Turn on staff, rotas and payroll when you hire",
 ];
 
 const PILOT = [
@@ -147,7 +147,7 @@ const FAQ = [
   },
   {
     q: "Can office staff and shift workers share one account?",
-    a: "Yes. Head office, branches and client sites sit in one record. Each has its own location and roster, and everyone is paid in the same payroll.",
+    a: "Yes. Head office, branches and client sites sit in one record. Each has its own location and rota, and everyone is paid in the same payroll.",
   },
   {
     q: "Who holds my money?",
@@ -198,8 +198,7 @@ export default function LandingPage() {
             </h1>
             <p className="m-0 max-w-[560px] text-[17px] leading-normal text-fg-muted sm:type-lead">
               Staff records, attendance, leave and payroll for Nigerian organisations. If you bill
-              clients, add contracts, invoices and collections, and see what each site earns after
-              pay.
+              clients, add contracts, invoices and payments, and see what each site earns after pay.
             </p>
             <div data-sticky-start-hide className="flex flex-wrap gap-3">
               <CtaLink href="/sign-up" className="shadow-soft">
@@ -279,7 +278,7 @@ export default function LandingPage() {
         <SectionHeading
           id="week-title"
           eyebrow="How a week runs"
-          title="From the roster to payday, one record"
+          title="From the rota to payday, one record"
           intro="Each step uses what the one before it recorded. Nobody types the same hours twice."
         />
         <WeekStrip />
@@ -313,7 +312,7 @@ export default function LandingPage() {
               id="freelancers-title"
               eyebrow="Working on your own"
               title="Also open to freelancers and sole proprietors"
-              intro="Tell us it is just you when you set up, and Metalira Ops starts with Business Ops only: no rosters, staff or payroll until you hire."
+              intro="Tell us it is just you when you set up, and Metalira Ops starts with Business Ops only: no rotas, staff or payroll until you hire."
             />
             <CtaLink href="/for/freelancers" variant="outline" className="self-start">
               For freelancers

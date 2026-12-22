@@ -40,7 +40,7 @@ describe("the menu's top items", () => {
     const entries = menuEntries(navForRole("owner"));
     const tabs = (label: string) =>
       entries.find((e) => e.label === label)?.items.map((i) => i.label);
-    expect(tabs("Rota and attendance")).toEqual(["Roster", "Live attendance", "Timesheets"]);
+    expect(tabs("Rota and attendance")).toEqual(["Rota", "Live attendance", "Timesheets"]);
     expect(tabs("People")).toEqual(["People", "My team", "Leave"]);
     expect(tabs("Clients and billing")).toEqual([
       "Clients",
@@ -109,7 +109,7 @@ describe("the menu's top items", () => {
     const rota = finance.find((e) => e.label === "Rota and attendance");
     expect(rota?.href).toBe("/app/roster");
     // Finance has no Live attendance, so Rota and attendance has two tabs.
-    expect(rota?.items.map((i) => i.label)).toEqual(["Roster", "Timesheets"]);
+    expect(rota?.items.map((i) => i.label)).toEqual(["Rota", "Timesheets"]);
     expect(finance.find((e) => e.label === "My team")?.href).toBe("/app/team");
   });
 
@@ -243,7 +243,7 @@ describe("section tabs", () => {
 
   it("filters tabs by role", () => {
     expect(sectionTabs(navForRole("finance"), "/app/roster")?.items.map((i) => i.label)).toEqual([
-      "Roster",
+      "Rota",
       "Timesheets",
     ]);
   });

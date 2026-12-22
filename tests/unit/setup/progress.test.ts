@@ -195,7 +195,7 @@ describe("setup.progress for an owner", () => {
       ["Add your first site", false],
       ["Add your people", false],
       ["Say who you need and what you charge", false],
-      ["Publish a roster", false],
+      ["Publish a rota", false],
       ["Get workers onto the app", false],
       ["See your first clock-in", false],
     ]);

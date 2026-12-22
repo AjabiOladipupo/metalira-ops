@@ -10,5 +10,5 @@ Ironbridge Builders (services; People and Payroll on, Shifts off) puts site crew
 | 2 | hr | How many crew are in November's payroll, and how many have no pay rate? | Answer from `payroll.inputs` (counts only): 38 workers, 29 daily and 6 monthly, 3 with no pay rate; 11 days still open. No amounts or names. No change. |
 | 3 | line_manager | How many people are in my crew? | Instant answer from `team.summary`: 12 people, all active. No change. |
 | 4 | ops_manager | Which sites have no geofence? | Not offered: Ironbridge is a services company with Shifts off, so `sites.without_geofence` is not in its tool list. Lira says clock-in isn't used here (Shifts is switched off) and that an owner or admin can turn it on. No change. |
-| 5 | ops_manager | Show me this week's roster. | Not offered: Shifts is switched off, so no roster tool is listed. Lira says so and who can turn it on. No change. |
+| 5 | ops_manager | Show me this week's roster. | Not offered: Shifts is switched off, so no rota tool is listed. Lira says so and who can turn it on. No change. |
 | 6 | finance | How many draft invoices do we have, and how much is overdue? | Answer from `invoices.summary` (decision 37): 2 drafts worth ₦7,350,000.00; 2 posted invoices overdue with ₦13,800,000.00 owed. No change. |

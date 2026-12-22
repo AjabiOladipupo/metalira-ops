@@ -91,13 +91,15 @@ export const workerMessagesIn = (say: Say) =>
       /** The black banner, per the WkHome and WkClock boards. */
       banner: "No network. Saved on phone, will send when network returns.",
       saved: (count: number) =>
-        count === 1 ? "1 punch saved on phone" : `${count} punches saved on phone`,
+        count === 1
+          ? "1 clock-in or clock-out saved on phone"
+          : `${count} clock-ins and clock-outs saved on phone`,
       sending: (count: number) =>
         count === 1
-          ? "Sending 1 punch saved on phone."
-          : `Sending ${count} punches saved on phone.`,
+          ? "Sending 1 clock-in or clock-out saved on phone."
+          : `Sending ${count} clock-ins and clock-outs saved on phone.`,
       storageLow:
-        "Phone storage is nearly full. Free up some space so new punches can be saved on the phone.",
+        "Phone storage is nearly full. Free up some space so new clock-ins can be saved on the phone.",
       pageTitle: "No network",
       pageBody:
         "This screen needs the internet. Anything you saved on the phone stays here and sends when the network returns.",
@@ -111,7 +113,9 @@ export const workerMessagesIn = (say: Say) =>
       installIos: "In Safari, tap Share, then Add to Home Screen.",
       installDismiss: "Not now",
       signOutTitle: (count: number) =>
-        count === 1 ? "1 punch is not sent yet" : `${count} punches are not sent yet`,
+        count === 1
+          ? "1 clock-in or clock-out is not sent yet"
+          : `${count} clock-ins and clock-outs are not sent yet`,
       signOutBody:
         "They are saved only on this phone. If you sign out now they will be deleted and your company will not get them. Stay signed in until you have network, then try again.",
       signOutStay: "Stay signed in",
@@ -124,7 +128,7 @@ export const workerMessagesIn = (say: Say) =>
       myProfile: "My profile",
       shiftLabel: "Your shift today",
       noShift: "No shift today",
-      noShiftHint: "Your shifts show here once your company publishes a roster.",
+      noShiftHint: "Your shifts show here once your company publishes a rota.",
       shortcuts: "Shortcuts",
       tiles: {
         shifts: "My shifts",
@@ -150,11 +154,11 @@ export const workerMessagesIn = (say: Say) =>
     soon: {
       clock: {
         title: "Clock",
-        body: "Clock-in opens once your company publishes rosters. Your location is used only while you are clocked in.",
+        body: "Clock-in opens once your company publishes rotas. Your location is used only while you are clocked in.",
       },
       shifts: {
         title: "My shifts",
-        body: "Your shifts show here once your company publishes a roster.",
+        body: "Your shifts show here once your company publishes a rota.",
       },
       leave: {
         title: "Leave",
@@ -177,7 +181,7 @@ export const workerMessagesIn = (say: Say) =>
       today: "Today",
       tomorrow: "Tomorrow",
       empty:
-        "No shifts in the next 14 days. Your shifts show here once your company publishes a roster.",
+        "No shifts in the next 14 days. Your shifts show here once your company publishes a rota.",
       earlierEmpty: "No shifts in the last 7 days.",
       /** "Gate A · Day at Apapa Warehouse 3". */
       where: (post: string, site: string) => `${post} at ${site}`,
@@ -413,13 +417,13 @@ export const workerMessagesIn = (say: Say) =>
       shiftsOff: "Clock-in is switched off for your company. Ask your supervisor.",
       left: "You have left this company, so you can't clock in.",
       noQueue:
-        "This phone can't save punches (private browsing or storage blocked). Use a normal browser window.",
-      failed: "That punch wasn't saved. Try again.",
+        "This phone can't save clock-ins (private browsing or storage blocked). Use a normal browser window.",
+      failed: "That wasn't saved. Try again.",
       refused:
-        "Your company's system didn't accept this punch. Ask your supervisor to clock you in.",
+        "Your company's system didn't accept this clock-in or clock-out. Ask your supervisor to clock you in.",
       /** The punch list under the clock screen (slice 11.3): each punch and where it is. */
-      punchListTitle: "Your recent punches",
-      punchListEmpty: "No punches yet.",
+      punchListTitle: "Your recent clock-ins and clock-outs",
+      punchListEmpty: "No clock-ins yet.",
       stateSaved: "Saved on phone",
       stateSent: "Sent",
       stateRefused: "Not accepted",
@@ -470,11 +474,11 @@ export const workerMessagesIn = (say: Say) =>
         count === 1 ? `1 clocked in at ${time}` : `${count} clocked in at ${time}`,
       doneOut: (count: number, time: string) =>
         count === 1 ? `1 clocked out at ${time}` : `${count} clocked out at ${time}`,
-      bySupervisor: "Each punch is marked by supervisor",
+      bySupervisor: "Each clock-in is marked by supervisor",
       yourLocation: (distance: string) => say`Your location: ${distance} from {site}`,
       noLocation: "Your location was not shared",
       photoAttached: "Group photo attached",
-      noPhoto: "No group photo, so these punches are flagged for review",
+      noPhoto: "No group photo, so these clock-ins are flagged for review",
       notMarked: (names: string) => `Not marked: ${names}`,
       wholeCrew: "Whole crew marked",
       back: "Back to crew",

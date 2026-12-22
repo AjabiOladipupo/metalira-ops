@@ -23,6 +23,7 @@ import {
   sayWith,
 } from "@/lib/words";
 
+import { textsIn as read, type Found } from "../helpers/shown-text";
 import { sourceFiles } from "../helpers/source-files";
 
 /** Screens whose words follow the company. */
@@ -150,110 +151,52 @@ const WORD = new RegExp(
 const TOKEN = /\{(?:an? )?([a-z][a-z ]*?)(?:\|adj)?\}/gi;
 const KEPT = new RegExp(KEPT_PHRASES.map((p) => p.replace(/['’]/g, "['’]")).join("|"), "gi");
 
-interface Found {
-  file: string;
-  line: number;
-  text: string;
-  said: boolean;
-}
+const textsIn = (file: string, source: string) => read(file, source, WORD);
 
-const isSay = (node: ts.Node | undefined): boolean =>
-  node !== undefined && ts.isIdentifier(node) && /^(say|titleInWords)$/.test(node.text);
-
-/** Every piece of text a person could read in a source file, and whether it goes through `say`. */
-export function textsIn(file: string, source: string): Found[] {
-  const sf = ts.createSourceFile(
-    file,
-    source,
-    ts.ScriptTarget.Latest,
-    true,
-    file.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
-  );
-  const out: Found[] = [];
-  const add = (node: ts.Node, text: string, said: boolean) => {
-    if (text.trim() === "") return;
-    const line = sf.getLineAndCharacterOfPosition(node.getStart()).line + 1;
-    out.push({ file, line, text: text.replace(/\s+/g, " ").trim(), said });
-  };
-  const visit = (node: ts.Node, said: boolean): void => {
-    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node) || ts.isTypeNode(node)) return;
-    // A thrown error reaches the log, never a screen.
-    if (ts.isNewExpression(node) && /Error$/.test(node.expression.getText())) return;
-    // The reason an empty screen has no button is a note for us; it is never shown.
-    if (ts.isJsxAttribute(node) && node.name.getText() === "noAction") return;
-    if (ts.isJsxText(node)) add(node, node.text, false);
-    else if (ts.isStringLiteralLike(node)) {
-      if (readable(node, node.text) || (WORD.test(node.text) && (said || printed(node))))
-        add(node, node.text, said);
-    } else if (ts.isTemplateExpression(node)) {
-      const text = [node.head.text, ...node.templateSpans.map((s) => s.literal.text)].join("·");
-      if (/\s/.test(text)) add(node, text, said);
-      // The values inside are read on their own.
-      node.templateSpans.forEach((s) => visit(s.expression, false));
-      return;
-    }
-    if (ts.isCallExpression(node) && isSay(node.expression)) {
-      node.arguments.forEach((a) => visit(a, true));
-      return;
-    }
-    if (ts.isTaggedTemplateExpression(node) && isSay(node.tag)) {
-      visit(node.template, true);
-      return;
-    }
-    ts.forEachChild(node, (child) => visit(child, said && !ts.isFunctionLike(node)));
-  };
-  visit(sf, false);
-  return out;
-}
-
-const SHOWN_IN =
-  /^(aria-label|alt|caption|description|eyebrow|header|hint|label|message|placeholder|summary|title)$/;
+const SAID = /<InWords\s+text=|labelInWords\(/;
 
 /**
- * A word printed on its own, whatever its case: `{n === 1 ? "site" : "sites"}` in the page, in a
- * template, or in an attribute a person reads. A code such as `kind={x ? "worker" : "m"}` isn't.
+ * Whether the parts of a list or a map of objects are said where this use of it (the nth, imports
+ * left out) prints them: in the same expression or statement, or wherever the name it was put in is
+ * read. One label said elsewhere in the file is not enough. `fields` are the parts that hold a
+ * company's word: `MODES[m].label` needs no `say` when only the hints do.
  */
-function printed(node: ts.Node): boolean {
-  let at = node;
-  for (let up = at.parent; up; at = up, up = up.parent) {
-    if (ts.isConditionalExpression(up)) {
-      if (up.condition === at) return false;
-    } else if (ts.isBinaryExpression(up)) {
-      if (!/^(\?\?|\|\||&&|\+)$/.test(up.operatorToken.getText())) return false;
-    } else if (ts.isTemplateSpan(up)) {
-      // A template used as a code (a class list, a key, a path) has no space around the word.
-      const text = up.parent.getText();
-      return /[A-Za-z}] |\s\$\{/.test(text) && !classList(up.parent);
-    } else if (ts.isJsxExpression(up)) {
-      return ts.isJsxAttribute(up.parent) ? SHOWN_IN.test(up.parent.name.getText()) : true;
-    } else if (!ts.isParenthesizedExpression(up)) return false;
-  }
-  return false;
-}
-
-function classList(node: ts.Node): boolean {
-  for (let up: ts.Node | undefined = node.parent; up; up = up.parent)
-    if (ts.isJsxAttribute(up)) return !SHOWN_IN.test(up.name.getText());
-  return false;
-}
-
-/** One lower-case word a person reads: plural(n, "site", "sites") or { one: "site", many: "sites" }. */
-function named(node: ts.StringLiteralLike): boolean {
-  const p = node.parent;
-  if (ts.isCallExpression(p)) return p.expression.getText() === "plural";
-  return ts.isPropertyAssignment(p) && /^(one|many)$/.test(p.name.getText());
-}
-
-/** A sentence or a label, not a code, a class list, a path or a list of columns. */
-function readable(node: ts.StringLiteralLike, text: string): boolean {
-  if (named(node)) return true;
-  if (!/[A-Z ]/.test(text) || /^\//.test(text)) return false;
-  // Columns and table names: "id, site_id", "worker_credentials(pin_set_at)".
-  if (/\w_\w|\w\(\w+(, ?\w+)+\)/.test(text)) return false;
-  const attr = node.parent;
-  if (ts.isJsxAttribute(attr) && /^(className|id|href|d|viewBox)$/.test(attr.name.getText()))
-    return false;
-  return true;
+function saidPart(
+  screen: { file: string; text: string },
+  name: string,
+  nth: number,
+  fields: ReadonlySet<string>,
+): boolean {
+  const sf = ts.createSourceFile(screen.file, screen.text, ts.ScriptTarget.Latest, true);
+  const uses: ts.Identifier[] = [];
+  const find = (node: ts.Node): void => {
+    if (ts.isImportDeclaration(node)) return;
+    if (ts.isIdentifier(node) && node.text === name) uses.push(node);
+    ts.forEachChild(node, find);
+  };
+  find(sf);
+  let at: ts.Node | undefined = uses[nth];
+  const entry = at?.parent;
+  if (entry && ts.isElementAccessExpression(entry) && ts.isPropertyAccessExpression(entry.parent))
+    if (!fields.has(entry.parent.name.text)) return true;
+  // `MODULES.some(…)` and `SECTIONS.filter(…)` compare or narrow; what they give is checked below.
+  const narrows =
+    entry && ts.isPropertyAccessExpression(entry) && /^(some|every|filter)$/.test(entry.name.text);
+  while (at && !ts.isStatement(at) && !ts.isJsxExpression(at)) at = at.parent;
+  if (!at) return false;
+  if (SAID.test(at.getText())) return true;
+  if (!ts.isVariableStatement(at)) return false;
+  // `const stage = STAGES.find(…)`: every place `stage.label` is printed says it.
+  const held = at.declarationList.declarations.map((d) => d.name.getText()).join("|");
+  const reads = [
+    ...screen.text.matchAll(
+      new RegExp(`(.{0,40})\\b(?:${held})\\??\\.(?:${[...fields].join("|")})\\b`, "gs"),
+    ),
+  ];
+  return (
+    (reads.length > 0 || narrows === true) &&
+    reads.every((r) => /(labelInWords\(|<InWords\s+text=\{)\s*$/.test(r[1]!))
+  );
 }
 
 const covered = sourceFiles().filter(
@@ -403,10 +346,17 @@ describe("your own words on covered screens (slice 12.5)", () => {
           if (!ts.isIdentifier(name) || !/^[A-Z][A-Z0-9_]+$/.test(name.text) || !initializer)
             continue;
           const labels: string[] = [];
+          const fields = new Set<string>();
           const walk = (node: ts.Node): void => {
             const isKey = ts.isPropertyAssignment(node.parent) && node.parent.name === node;
             if (ts.isStringLiteralLike(node) && !isKey && /[A-Z ]/.test(node.text)) {
-              if (WORD.test(node.text.replace(KEPT, ""))) labels.push(node.text);
+              if (WORD.test(node.text.replace(KEPT, ""))) {
+                labels.push(node.text);
+                let held: ts.Node | undefined = node.parent;
+                while (held && held !== initializer && !ts.isPropertyAssignment(held))
+                  held = held.parent;
+                if (held && ts.isPropertyAssignment(held)) fields.add(held.name.getText(sf));
+              }
             }
             node.forEachChild(walk);
           };
@@ -428,12 +378,11 @@ describe("your own words on covered screens (slice 12.5)", () => {
             if (name.text in LABELS_STAY) continue;
             for (const label of labels)
               if (!plain.has(label)) missing.push(`${file} ${name.text}: ${label}`);
-            const looped = /<InWords text=|labelInWords\(/.test(screen.text);
             uses.slice(1).forEach((_, i) => {
               const said = /(labelInWords\(|<InWords\s+text=\{)\s*$/.test(uses[i]!);
               // A map of plain strings is said where it is read; a list, or a map of objects,
               // where each part is printed.
-              if (!said && !(nested && looped))
+              if (!said && !(nested && saidPart(screen, name.text, i, fields)))
                 missing.push(`${screen.file} prints ${name.text} without labelInWords`);
             });
           }

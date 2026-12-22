@@ -36,7 +36,7 @@ async function EndPage({
         back={{ href: `${base}?tab=posts`, label: context.contract.name }}
         eyebrow={`${context.clientName} · ${context.contract.reference}`}
         title="End contract"
-        description="Choose the last day you provide the service. Posts, roster requirements and rates close on that day; nothing is deleted."
+        description="Choose the last day you provide the service. Posts, rota requirements and rates close on that day; nothing is deleted."
       />
       <EndContractForm
         clientId={clientId}

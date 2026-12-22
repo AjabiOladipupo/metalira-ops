@@ -6,7 +6,7 @@
     "toolResults": {},
     "previews": {
       "timesheets.fill_and_approve": {
-        "summary": "Fills 2 days to their rostered hours (12 h 25 min added, no overtime), then approves 4 days (2 filled, 2 clean), 20 Nov 2026 to 1 Dec 2026. 2 days left for a person on the Timesheets screen: crew clock-in by a supervisor 1 · no clock-in (no-show) 1.",
+        "summary": "Fills 2 days to their rota hours (12 h 25 min added, no overtime), then approves 4 days (2 filled, 2 clean), 20 Nov 2026 to 1 Dec 2026. 2 days left for a person on the Timesheets screen: crew clock-in by a supervisor 1 · no clock-in (no-show) 1.",
         "changes": [
           { "label": "Days", "after": "20 Nov 2026 to 1 Dec 2026" },
           {
@@ -36,7 +36,7 @@
           { "label": "Filled", "after": "2 days, 12 h 25 min added, 24 h in all" },
           {
             "label": "Reason on each correction",
-            "after": "Filled to rostered hours via Lira on request of Tunde Okafor"
+            "after": "Filled to rota hours via Lira on request of Tunde Okafor"
           },
           {
             "label": "Workers told",
@@ -53,7 +53,7 @@
     "steps": [
       { "toolCalls": [{ "tool": "propose__timesheets__fill_and_approve", "input": {} }] },
       {
-        "text": "The card is ready to check: it fills 2 incomplete days to their rostered hours (no overtime) and approves 4 days, 2 filled and 2 clean. 2 days stay for a person on Timesheets: a crew clock-in and a no-show. Check the days and press Confirm; nothing changes until you do."
+        "text": "The card is ready to check: it fills 2 incomplete days to their rota hours (no overtime) and approves 4 days, 2 filled and 2 clean. 2 days stay for a person on Timesheets: a crew clock-in and a no-show. Check the days and press Confirm; nothing changes until you do."
       }
     ]
   },
@@ -64,7 +64,7 @@
     "toolResults": {},
     "previews": {
       "timesheets.fill_and_approve": {
-        "summary": "Fills 1 day to their rostered hours (12 h added, no overtime), then approves 2 days (1 filled, 1 clean), 23 Nov 2026 to 29 Nov 2026. 3 days left for a person on the Timesheets screen: don't report to you 3.",
+        "summary": "Fills 1 day to their rota hours (12 h added, no overtime), then approves 2 days (1 filled, 1 clean), 23 Nov 2026 to 29 Nov 2026. 3 days left for a person on the Timesheets screen: don't report to you 3.",
         "changes": [
           { "label": "Days", "after": "23 Nov 2026 to 29 Nov 2026" },
           { "label": "Site", "after": "Apapa Warehouse 3" },
@@ -85,7 +85,7 @@
           { "label": "Filled", "after": "1 day, 12 h added, 12 h in all" },
           {
             "label": "Reason on each correction",
-            "after": "Filled to rostered hours via Lira on request of Folake Ade"
+            "after": "Filled to rota hours via Lira on request of Folake Ade"
           },
           {
             "label": "Workers told",
@@ -139,7 +139,7 @@
     "toolResults": {},
     "steps": [
       {
-        "text": "The fill-and-approve card never fills a day with no clock-in: it is a no-show. I can set Bisi's one day to her rostered hours with a separate card if you give me the reason to record, and say whether to approve it too. Or adjust it on the Timesheets screen."
+        "text": "The fill-and-approve card never fills a day with no clock-in: it is a no-show. I can set Bisi's one day to her rota hours with a separate card if you give me the reason to record, and say whether to approve it too. Or adjust it on the Timesheets screen."
       }
     ]
   },

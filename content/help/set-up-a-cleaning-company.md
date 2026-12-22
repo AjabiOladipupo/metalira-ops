@@ -38,6 +38,6 @@ The person the task is for ticks each item. There is also a **Cleaning contract 
 
 ## 4. People and the first shift
 
-[Add your people](/app/help/add-people), then [publish a roster](/app/help/publish-a-roster) for the morning and evening posts. When a cleaner clocks in on the worker app, it shows on [Live attendance](/app/attendance).
+[Add your people](/app/help/add-people), then [publish a rota](/app/help/publish-a-roster) for the morning and evening posts. When a cleaner clocks in on the worker app, it shows on [Live attendance](/app/attendance).
 
 Everything above can be changed afterwards.

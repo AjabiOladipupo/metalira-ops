@@ -15,7 +15,7 @@
  *   never as the deposit invoice or the deduction, also after a credit note gives the deduction back.
  * - A deposit for an unmatched statement credit (answer 7): owner or Finance only, dated the
  *   bank's value date, its amount worked out from the money received, once per credit (MLDP6);
- *   the payment is then confirmed against it in Collections. Another company's credit is refused,
+ *   the payment is then confirmed against it on Money in. Another company's credit is refused,
  *   and the operations manager can't refresh or discard such a draft (security review L1).
  * - The unbilled queue's draft function drafts regular invoices only (security review L2).
  * - invoice_contract_deposits is read by invoice readers of the company only.
@@ -750,7 +750,7 @@ describe("a deposit paid by transfer (answer 7)", () => {
     ).toMatch(/already has a deposit invoice/);
     const posted = await post(done.invoiceId);
     expect(posted.lifecycle).toBe("posted");
-    // The payment is then confirmed against it in Collections, as any payment.
+    // The payment is then confirmed against it on Money in, as any payment.
     const paid = await runMutation(ctxOf(finance, "finance"), confirmPaymentSpec, {
       lineId,
       invoice1: done.invoiceId,

@@ -74,7 +74,7 @@
     "company": "construction",
     "steps": [
       {
-        "text": "I can't show a roster: Shifts is switched off for Ironbridge Builders. An owner or admin can turn it on in Settings > Company > Modules."
+        "text": "I can't show a rota: Shifts is switched off for Ironbridge Builders. An owner or admin can turn it on in Settings > Company > Modules."
       }
     ]
   },

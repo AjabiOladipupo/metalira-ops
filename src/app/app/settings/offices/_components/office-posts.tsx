@@ -127,7 +127,7 @@ function ChangeForm({
           type="date"
           min={earliest}
           defaultValue={state?.values?.from ?? earliest}
-          hint="Tomorrow at the earliest. Shifts already rostered before then stay as they are."
+          hint="Tomorrow at the earliest. Shifts already on the rota before then stay as they are."
           error={errors?.from}
         />
         <RequirementFields value={input} onChange={setInput} errors={errors} />

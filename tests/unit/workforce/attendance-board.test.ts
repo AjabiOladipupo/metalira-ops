@@ -212,11 +212,11 @@ describe("board helpers", () => {
     });
     expect(formatSince(second!.lastSyncAt, now)).toBe("6 min ago");
     expect(headline(rows, now)).toBe("3 on shift now");
-    expect(subline(rows)).toBe("2 sites · 3 punches sent late today");
+    expect(subline(rows)).toBe("2 sites · 3 clock-ins and outs sent late today");
   });
 
   it("says how long ago a site last synced", () => {
-    expect(formatSince(null, now)).toBe("No punches today");
+    expect(formatSince(null, now)).toBe("No clock-ins today");
     expect(formatSince(new Date(now - 30_000).toISOString(), now)).toBe("Just now");
     expect(formatSince(new Date(now - 125 * MIN).toISOString(), now)).toBe("2 h ago");
   });

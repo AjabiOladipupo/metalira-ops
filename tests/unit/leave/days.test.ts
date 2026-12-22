@@ -103,12 +103,12 @@ describe("countLeaveDays", () => {
     expect(formatDayCount(3, "working_days")).toBe("3 working days");
     expect(formatDayCount(1, "calendar_days")).toBe("1 calendar day");
     expect(formatShiftCover({ shifts: 3, sites: ["Gate A"] })).toBe(
-      "Covers 3 rostered shifts at Gate A.",
+      "Covers 3 shifts on the rota at Gate A.",
     );
     expect(formatShiftCover({ shifts: 1, sites: ["Gate A", "Lekki Mall"] })).toBe(
-      "Covers 1 rostered shift at Gate A and Lekki Mall.",
+      "Covers 1 shift on the rota at Gate A and Lekki Mall.",
     );
-    expect(formatShiftCover({ shifts: 0, sites: [] })).toBe("No rostered shifts.");
+    expect(formatShiftCover({ shifts: 0, sites: [] })).toBe("No shifts on the rota.");
   });
 });
 

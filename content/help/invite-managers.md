@@ -21,7 +21,7 @@ Every manager has their own login. Never share yours.
 
 - **HR**: people, pay details and bank-detail approvals. HR prepares payroll.
 - **Finance**: payroll, invoices, money in and bank-detail approvals. Finance approves payroll.
-- **Operations manager**: rosters, attendance, sites and projects.
+- **Operations manager**: rotas, attendance, sites and projects.
 - **Line manager**: their own team's timesheets and leave.
 - **Admin**: settings and the team, except owner-only steps. Admins see no payroll.
 - **Super admin**: everything an owner can do except changing owners and super admins. Only an owner makes a super admin.

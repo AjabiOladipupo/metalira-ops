@@ -42,7 +42,7 @@ export const STRICT_LEFT_TEXT: Record<StrictLeftReason, string> = {
   posted: "in a posted pay period",
   disputed: "disputed by the worker",
   running: "shift not finished",
-  no_shift: "no rostered shift",
+  no_shift: "no shift on the rota",
   crew: "crew clock-in by a supervisor",
   device_time: "phone time to check",
   corrected: "already corrected",

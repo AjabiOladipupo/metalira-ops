@@ -53,7 +53,7 @@ function billingNote(review: PhaseReviewView): string | null {
     const label = review.invoice.number ?? "a draft invoice";
     return review.invoice.lifecycle === "draft" ? `On ${label} (draft)` : `Billed on ${label}`;
   }
-  return "Waiting in Unbilled";
+  return "Waiting in Ready to bill";
 }
 
 function ReviewRow({
@@ -105,10 +105,10 @@ function ReviewRow({
       {billed ? (
         <p className="m-0 text-[13px] font-medium" data-testid="phase-review-billing">
           {billed}
-          {billed === "Waiting in Unbilled" ? (
+          {billed === "Waiting in Ready to bill" ? (
             <>
               {" "}
-              · <Link href="/app/unbilled">Open Unbilled</Link>
+              · <Link href="/app/unbilled">Open Ready to bill</Link>
             </>
           ) : review.invoice ? (
             <>

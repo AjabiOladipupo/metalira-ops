@@ -51,7 +51,7 @@ function ResendNotices({ siteId, weekStart }: { siteId: string; weekStart: strin
 }
 
 /**
- * "Publish roster", step two: confirm. The database checks everything again and refuses a
+ * "Publish rota", step two: confirm. The database checks everything again and refuses a
  * republish with nothing changed. After publishing, the result says who was told and how, and
  * offers "Send notices again" when someone wasn't told.
  */
@@ -76,7 +76,7 @@ export function PublishWeekForm({
         <Result message={state.message} testId="publish-result" />
         {notSent(state) ? <ResendNotices siteId={siteId} weekStart={weekStart} /> : null}
         <Button asChild variant="outline" className="self-start">
-          <Link href={back}>Back to the roster</Link>
+          <Link href={back}>Back to the rota</Link>
         </Button>
       </div>
     );
@@ -84,17 +84,17 @@ export function PublishWeekForm({
   if (nothingToPublish) {
     return (
       <Button asChild variant="outline" className="self-start">
-        <Link href={back}>Back to the roster</Link>
+        <Link href={back}>Back to the rota</Link>
       </Button>
     );
   }
   return (
-    <form action={action} aria-label="Publish roster" className="flex flex-col gap-3">
+    <form action={action} aria-label="Publish rota" className="flex flex-col gap-3">
       <input type="hidden" name="siteId" value={siteId} />
       <input type="hidden" name="weekStart" value={weekStart} />
       <FormAlert message={state && !state.ok ? state.formError : undefined} />
       <SubmitButton pendingLabel="Publishing…" className="sm:self-start">
-        {version > 1 ? `Publish version ${version}` : "Publish roster"}
+        {version > 1 ? `Publish version ${version}` : "Publish rota"}
       </SubmitButton>
     </form>
   );

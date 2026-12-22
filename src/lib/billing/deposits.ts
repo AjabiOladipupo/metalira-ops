@@ -212,7 +212,7 @@ export function deductionLine(deposit: DepositFacts, amountKobo: Kobo): PricedLi
 
 /** The refusal (MLDP7 in the database) for more of a deposit than the client has paid. */
 export function unpaidMessage(depositNumber: string): string {
-  return `Only what the client has paid of deposit ${depositNumber} is deducted. Record its payment in Collections first, or deduct less.`;
+  return `Only what the client has paid of deposit ${depositNumber} is deducted. Record its payment on Money in first, or deduct less.`;
 }
 
 /** Why a deposit can't be deducted on a final invoice; null when it can. */

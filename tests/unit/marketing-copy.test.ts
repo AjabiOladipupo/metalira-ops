@@ -154,7 +154,13 @@ describe("landing sections", () => {
 
   it("speaks to any organisation, leading with people and pay (slice LP.3, owner 21 Dec 2026)", () => {
     const landing = FILES.find((f) => f.name === "src/app/(marketing)/page.tsx")!.text;
-    for (const kind of ["Charities and NGOs", "Shops and retail", "Factories", "Offices", "Security"]) {
+    for (const kind of [
+      "Charities and NGOs",
+      "Shops and retail",
+      "Factories",
+      "Offices",
+      "Security",
+    ]) {
       expect(landing).toContain(kind);
     }
     expect(landing).toContain("Workforce and business operations for any organisation");
@@ -174,7 +180,9 @@ describe("landing sections", () => {
 
   it("claims nothing that isn't live yet (docs/PHASE_12.md, 12.0 to 12.9)", () => {
     for (const { name, text } of FILES) {
-      expect(text, name).not.toMatch(/volunteer|corps member|unpaid (?:people|staff)|switch (?:off )?billing/i);
+      expect(text, name).not.toMatch(
+        /volunteer|corps member|unpaid (?:people|staff)|switch (?:off )?billing/i,
+      );
     }
   });
 
@@ -225,7 +233,7 @@ describe("Lira (live, owner 16 Dec 2026, slice LP.1)", () => {
       "Today's attendance",
       "Payroll check",
       "Invoice draft",
-      "Roster gaps",
+      "Rota gaps",
     ]);
     for (const demo of LIRA_DEMOS) {
       expect(demo.rows.length).toBeGreaterThan(0);

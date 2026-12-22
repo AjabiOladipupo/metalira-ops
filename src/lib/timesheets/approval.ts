@@ -262,7 +262,7 @@ export function distanceText(distanceM: number | null, geofence: string | null):
 export function methodText(source: string | null): string {
   if (source === "supervisor") return "Supervisor crew clock-in";
   if (source === "self") return "Own phone";
-  return "No punch";
+  return "No clock-in";
 }
 
 /**
@@ -280,12 +280,12 @@ export function workUnitText(line: {
 }): string {
   // Slice HO.2: an office shift is paid like any shift and never billed.
   if (line.office) return "Office · not billed";
-  if (!line.hasShift) return "No Work Unit: a day with no shift";
+  if (!line.hasShift) return "Not billed: a day with no shift";
   if (line.status === "approved") {
-    return line.workUnitId ? "Work Unit made" : "No Work Unit: no minutes";
+    return line.workUnitId ? "Approved work recorded" : "Not billed: no minutes";
   }
-  if (!makesWorkUnit(line)) return "No Work Unit until minutes are counted";
+  if (!makesWorkUnit(line)) return "Not billed until minutes are counted";
   return workUnitBillable(line.contractType)
-    ? "Approving makes a billable Work Unit"
-    : "Approving makes a Work Unit, billed with the contract";
+    ? "Approving makes it ready to bill"
+    : "Approving counts it as work, billed with the contract";
 }

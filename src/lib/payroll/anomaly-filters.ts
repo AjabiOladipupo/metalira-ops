@@ -22,7 +22,7 @@ export const ANOMALY_KIND_LABEL: Record<AnomalyKindFilter, string> = {
 /** One label a type, for the Type filter (sentence case, no names or amounts). */
 export const ANOMALY_TYPE_LABEL: Record<AnomalyCode, string> = {
   no_pay_rate: "No pay rate",
-  no_rostered_days: "No rostered working days",
+  no_rostered_days: "No working days on the rota",
   no_tax_state: "No tax state",
   calculation_failed: "Pay can't be worked out",
   previous_not_posted: "Period before not posted",

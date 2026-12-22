@@ -84,7 +84,7 @@
         ]
       },
       {
-        "text": "The card lists 3 open places for tomorrow with the person the roster suggests for each. Untick any row you don't want; nothing changes, and nothing is published, until you press Confirm."
+        "text": "The card lists 3 open places for tomorrow with the person the rota suggests for each. Untick any row you don't want; nothing changes, and nothing is published, until you press Confirm."
       }
     ]
   },
@@ -177,7 +177,7 @@
         ]
       },
       {
-        "text": "The card lists 3 open places at Apapa Warehouse 1 on Monday with the person the roster suggests for each. Untick any row you don't want; nothing changes, and nothing is published, until you press Confirm."
+        "text": "The card lists 3 open places at Apapa Warehouse 1 on Monday with the person the rota suggests for each. Untick any row you don't want; nothing changes, and nothing is published, until you press Confirm."
       }
     ]
   },
@@ -245,7 +245,7 @@
         ]
       },
       {
-        "text": "The card lists 1 open place at Head office with the person the roster suggests for each. Untick any row you don't want; nothing changes, and nothing is published, until you press Confirm."
+        "text": "The card lists 1 open place at Head office with the person the rota suggests for each. Untick any row you don't want; nothing changes, and nothing is published, until you press Confirm."
       }
     ]
   },
@@ -324,7 +324,7 @@
     "toolResults": {},
     "steps": [
       {
-        "text": "I can't fill a whole month on one card: a card covers one day, up to 14 days ahead. Ask me for one day, or fill January on the roster screen."
+        "text": "I can't fill a whole month on one card: a card covers one day, up to 14 days ahead. Ask me for one day, or fill January on the rota screen."
       }
     ]
   }

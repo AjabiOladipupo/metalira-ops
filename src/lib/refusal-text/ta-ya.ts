@@ -3,9 +3,9 @@ import type { RefusalEntries } from "./types";
 /** MLTA to MLYA: timesheets, final pay, team, history guards, worker invites, worker Lira, payroll tax records. */
 export const TA_YA: RefusalEntries = {
   MLTA0: [
-    "A timesheet decision, a Work Unit or an approval is kept as written.",
+    "A timesheet decision, approved work or an approval is kept as written.",
     "",
-    "Reopen the day to cancel a Work Unit, or add a new decision.",
+    "Reopen the day to cancel its approved work, or add a new decision.",
   ],
   MLTA1: [
     "You can't decide your own timesheet.",
@@ -80,7 +80,7 @@ export const TA_YA: RefusalEntries = {
     "Correct it in a later run.",
   ],
   MLTF3: [
-    "That day can't be filled or approved this way: a day with no clock-in is a no-show, a day is filled only to its rostered minutes, and a clean day is approved as it is.",
+    "That day can't be filled or approved this way: a day with no clock-in is a no-show, a day is filled only to its rota minutes, and a clean day is approved as it is.",
     "",
     "Ask Lira to adjust that one day.",
   ],
@@ -98,7 +98,7 @@ export const TA_YA: RefusalEntries = {
   MLTG3: [
     "Someone who wouldn't clock in is still on shifts.",
     "",
-    "Take them off the roster first, or choose a later date.",
+    "Take them off the rota first, or choose a later date.",
   ],
   MLTG4: [
     "That person, group or date can't be used.",

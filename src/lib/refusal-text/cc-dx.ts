@@ -348,7 +348,7 @@ export const CC_DX: RefusalEntries = {
   ],
   MLCX2: ["That is more than is left to credit on the line.", "", "Credit up to what is left."],
   MLCX3: [
-    "Only a line with Work Units or days, credited in full, can be billed again.",
+    "Only a line with approved work or days, credited in full, can be billed again.",
     "",
     "Credit the line in full, or don't ask to bill it again.",
   ],
@@ -464,7 +464,7 @@ export const CC_DX: RefusalEntries = {
   MLDP7: [
     "Only what the client has paid of the deposit is deducted.",
     "",
-    "Record its payment in Collections first, or deduct less.",
+    "Record its payment on Money in first, or deduct less.",
   ],
   MLDR1: ["You've already asked, and HR is preparing your copy.", "", "Wait for HR to finish."],
   MLDR2: ["You can ask for your data at most 3 times in 30 days.", "", "Try again later."],

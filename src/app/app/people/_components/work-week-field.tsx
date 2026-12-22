@@ -73,7 +73,8 @@ export function WorkWeekField({
         </div>
       ) : null}
       <p className={error ? "m-0 text-xs font-medium" : "m-0 text-xs text-fg-muted"}>
-        {error ?? "Leave counts these days once the roster runs out. Rostered shifts always count."}
+        {error ??
+          "Leave counts these days once the rota runs out. Shifts on the rota always count."}
       </p>
     </fieldset>
   );

@@ -160,7 +160,7 @@ function siteAfter(site: StrictSite): string {
   if (site.office) return `${base}, office: paid, never billed`;
   const parts: string[] = [];
   if (site.billable > 0) {
-    parts.push(`${site.billable} billable Work ${site.billable === 1 ? "Unit" : "Units"}`);
+    parts.push(`${site.billable} ready to bill`);
   }
   if (site.withContract > 0) parts.push(`${site.withContract} billed with the contract`);
   return parts.length > 0 ? `${base}, ${parts.join(", ")}` : base;
@@ -200,7 +200,7 @@ export function strictPreviewOf(plan: StrictPlan): CapabilityPreview {
   changes.push({
     label: "Clean means",
     after:
-      "No flag at all: rostered, clocked in and out on the worker's own phone inside the site, no late, early, missing punch, overtime or phone-time warning",
+      "No flag at all: on the rota, clocked in and out on the worker's own phone inside the site, no late, early, missing clock-in or clock-out, overtime or phone-time warning",
   });
   changes.push({
     label: "At Confirm",

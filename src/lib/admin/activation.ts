@@ -13,7 +13,7 @@
 
 export const MILESTONES = [
   { key: "first_site", label: "First site", short: "Site" },
-  { key: "first_roster", label: "First roster published", short: "Roster" },
+  { key: "first_roster", label: "First rota published", short: "Rota" },
   { key: "first_clock_in", label: "First clock-in", short: "Clock-in" },
   { key: "first_invoice", label: "First invoice posted", short: "Invoice" },
   { key: "first_payroll", label: "First payroll released", short: "Payroll" },

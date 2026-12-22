@@ -31,7 +31,7 @@ import type { Database } from "@/types/db";
  *   audited). Never through Lira (MLJS0).
  * - "Mark done and bill" (`markStageDoneSpec`, mark_project_stage_done): Simple only; one person
  *   (the project's manager, an owner, a super admin or an operations manager) marks a stage done
- *   and its amount goes to Unbilled once, through 8.5's own rows.
+ *   and its amount goes to Ready to bill once, through 8.5's own rows.
  * - `simpleRefusal`: the MLJS refusals in plain English, for every project error mapper (an
  *   Advanced write while Simple is refused in the database, MLJS1).
  */

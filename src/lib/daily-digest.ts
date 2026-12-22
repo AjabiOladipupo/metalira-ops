@@ -111,7 +111,7 @@ export function buildDigest(facts: DigestFacts): DigestList {
       key: "cert_expiring",
       figure: n(cert.expiring + cert.expired),
       title: "Certificates to renew",
-      sentence: `${parts.join(", ")}. A missing or expired certificate shows on the roster as a warning; it never blocks a shift.`,
+      sentence: `${parts.join(", ")}. A missing or expired certificate shows on the rota as a warning; it never blocks a shift.`,
       action: { label: "See who and remind them", href: "/app/people/certificates" },
     });
   }

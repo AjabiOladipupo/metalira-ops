@@ -33,7 +33,7 @@ import type { Database } from "@/types/db";
  * - the manager accepts it once, from their own session, on My time > link
  *   (public.accept_manager_clock_link sets memberships.worker_id; roles and packs never change);
  * - the starters cancel a link still waiting, and the manager may decline it;
- * - an owner or super admin unlinks it, never their own, and never on a day with punches.
+ * - an owner or super admin unlinks it, never their own, and never on a day with clock-ins.
  *
  * Every rule is the database's (MLMC1 to MLMC9); these specs add the role, area and Zod checks
  * at the boundary. Each row change is audited by the database's triggers. The email to the

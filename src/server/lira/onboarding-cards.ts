@@ -846,8 +846,8 @@ const IMPORT_CARDS: Readonly<Record<string, CardConfig>> = {
       }
       const imported =
         r.created === 0
-          ? "These employees are already imported."
-          : `${plural(r.created, "employee", "employees")} imported.`;
+          ? "These people are already imported."
+          : `${plural(r.created, "person", "people")} imported.`;
       const bank =
         r.bankDetailsSaved > 0
           ? ` Bank details for ${r.bankDetailsSaved} were saved without a second approver.`
@@ -913,7 +913,7 @@ function rosterLink(data: Raw) {
   if (site) params.set("site", site);
   if (week) params.set("week", week);
   const query = params.toString();
-  return { href: query ? `/app/roster?${query}` : "/app/roster", label: "Open the roster" };
+  return { href: query ? `/app/roster?${query}` : "/app/roster", label: "Open the rota" };
 }
 
 /** The site and week a roster card is for, as the person said them (security review L1). */
@@ -959,7 +959,7 @@ export async function resolveRosterSite(
   const anywhere = findSite(places, siteName, clientName);
   return typeof anywhere === "string"
     ? site
-    : `You don't roster ${anywhere.name}. ${
+    : `You don't plan the rota for ${anywhere.name}. ${
         anywhere.clientId ? "Ask your operations manager." : "Ask HR."
       }`;
 }
@@ -981,7 +981,7 @@ const COPY_PLAN: CardPlan<CopyPlan> = {
         summary:
           plan.source === 0
             ? described.summary
-            : `Nothing new can be copied into the week of ${formatDate(data.weekStart)}: last week's assignments are already on the roster or can't be copied. Open the roster to see why.`,
+            : `Nothing new can be copied into the week of ${formatDate(data.weekStart)}: last week's assignments are already on the rota or can't be copied. Open the rota to see why.`,
         changes:
           plan.outsideTeam > 0
             ? [{ label: "Outside your team", after: `${outsideTeamText(plan.outsideTeam)}.` }]
@@ -1050,12 +1050,12 @@ const ROSTER_PAGES = [{ path: "/app/roster", type: "layout" }] as const;
 const ROSTER_CARDS: Readonly<Record<string, CardConfig>> = {
   "roster.copy_last_week": {
     spec: copyLastWeekSpec,
-    title: "Copy last week's roster",
+    title: "Copy last week's rota",
     toolInput: ROSTER_INPUT,
     fields: { site: null, client: null, weekStart: null },
     prepare: prepareRoster,
     plan: COPY_PLAN,
-    pinMessage: "The roster changed since the card was made. Ask Lira again.",
+    pinMessage: "The rota changed since the card was made. Ask Lira again.",
     context: siteContext,
     done: (result, input) => {
       const copied =
@@ -1070,12 +1070,12 @@ const ROSTER_CARDS: Readonly<Record<string, CardConfig>> = {
   },
   "roster.publish": {
     spec: publishRosterSpec,
-    title: "Publish the roster",
+    title: "Publish the rota",
     toolInput: ROSTER_INPUT,
     fields: { site: null, client: null, weekStart: null },
     prepare: prepareRoster,
     plan: PUBLISH_PLAN,
-    pinMessage: "The roster changed since the card was made. Ask Lira again.",
+    pinMessage: "The rota changed since the card was made. Ask Lira again.",
     context: siteContext,
     follow: followPublish,
     done: (result, input) => {

@@ -242,8 +242,8 @@ function LeaveTab({ board }: { board: TeamBoard }) {
         );
       })}
       <p className="m-0 text-[13px] text-fg-muted">
-        After you approve, HR decides. HR&apos;s approval takes the shifts above off the roster so
-        ops can fill them. HR sees every decision in Leave.
+        After you approve, HR decides. HR&apos;s approval takes the shifts above off the rota so ops
+        can fill them. HR sees every decision in Leave.
       </p>
     </div>
   );
@@ -329,7 +329,8 @@ async function TeamPage({
     return (
       <>
         <PageHeader
-          title={teamHeadline(0)}
+          title="My team"
+          headline={teamHeadline(0)}
           description="People whose line manager is you show here."
         />
         <EmptyState
@@ -350,7 +351,11 @@ async function TeamPage({
 
   return (
     <>
-      <PageHeader title={teamHeadline(board.rows.length)} description={description} />
+      <PageHeader
+        title="My team"
+        headline={teamHeadline(board.rows.length)}
+        description={description}
+      />
       <div
         role="tablist"
         aria-label="Team"

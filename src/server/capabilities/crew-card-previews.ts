@@ -340,7 +340,7 @@ export function clockInPreviewOf(
     { label: "Group photo", after: "None" },
     {
       label: "Recorded as",
-      after: "Clocked in by supervisor, now. Punches are never edited; a wrong one is corrected.",
+      after: "Clocked in by supervisor, now. Clock-ins are never edited; a wrong one is corrected.",
     },
   );
   const n = data.workerIds.length;

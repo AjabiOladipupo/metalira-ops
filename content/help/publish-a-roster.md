@@ -1,5 +1,5 @@
 ---
-title: Publish a roster
+title: Publish a rota
 summary: Put people on shifts for a week, then publish so they see them and can clock in.
 audience: manager
 group: Rota and attendance
@@ -13,7 +13,7 @@ Shifts come from posts. A client site's posts come from an active contract; an o
 
 ## Fill the week
 
-1. Open [Roster](/app/roster) and pick the site and the week.
+1. Open [Rota](/app/roster) and pick the site and the week.
 2. Each empty cell says **Not staffed**. Choose it and pick someone: people mapped to the site and free that day are suggested first. You can also **Search all employees**.
 3. Someone on leave shows **On leave** and isn't suggested.
 
@@ -21,7 +21,7 @@ To start from last week, choose **Copy last week**. Each person goes onto the sa
 
 ## Publish it
 
-1. Choose **Publish roster**. The next page shows what changes: people on shifts, open shifts, workers added, and shifts taken off or changed.
+1. Choose **Publish rota**. The next page shows what changes: people on shifts, open shifts, workers added, and shifts taken off or changed.
 2. Check **Who is told**, then publish.
 
 Each worker gets one message in the worker app with their shifts that week, and an email when they have an address. If you change a published week, publish it again: only the people whose shifts changed are told.

@@ -53,8 +53,8 @@ export function canManageTeam(who: Access | Role): boolean {
 export const TEAM_ROLE_HINTS: Record<TeamRole, string> = {
   admin: "Everything, including settings and the team, except owner-only actions.",
   hr: "People, pay details and bank-detail approvals.",
-  finance: "Payroll, invoices, collections and bank-detail approvals.",
-  ops_manager: "Rosters, attendance, sites and projects.",
+  finance: "Payroll, invoices, money in and bank-detail approvals.",
+  ops_manager: "Rotas, attendance, sites and projects.",
   line_manager: "Their own team's timesheets and leave.",
   super_admin:
     "Everything an owner can do, except changing owners and super admins, the company Lira switch and the owner-only bank account steps.",
@@ -272,8 +272,8 @@ export const CUSTOM_ROLE_CAP = 20;
 export const CUSTOM_ROLE_PACK_HINTS: Record<CustomRolePack, string> = {
   admin: "Settings and the team (invite and manage operations and line managers).",
   hr: "People, pay details and bank-detail approvals.",
-  finance: "Payroll, invoices, collections and bank-detail approvals.",
-  ops_manager: "Rosters, attendance, sites and projects.",
+  finance: "Payroll, invoices, money in and bank-detail approvals.",
+  ops_manager: "Rotas, attendance, sites and projects.",
   line_manager: "Their own team's timesheets and leave.",
   projects: "Runs every project: adds, edits and staffs them. Add it with another area of work.",
 };

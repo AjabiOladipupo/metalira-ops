@@ -898,7 +898,7 @@ describe("clocking in on an office shift, and what it pays and bills", () => {
         shift_assignment_id: l.shift_assignment_id,
         post_id: l.post_id,
       },
-      p_reason: "Filled to rostered hours via Lira on request of Ada Obi",
+      p_reason: "Filled to rota hours via Lira on request of Ada Obi",
       p_approve_reason: "Approved via Lira on request of Ada Obi",
     });
     expect(filled.error).toBeNull();

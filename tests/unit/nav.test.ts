@@ -31,7 +31,7 @@ describe("nav config", () => {
       "Settings",
     ]);
     expect(NAV.find((g) => g.label === "Rota and attendance")?.items.map((i) => i.label)).toEqual([
-      "Roster",
+      "Rota",
       "Live attendance",
       "Timesheets",
     ]);
@@ -102,7 +102,7 @@ describe("nav by role", () => {
     expect(labels("hr")).toEqual([
       "Home",
       // Slice HO.2: HR rosters the company's offices.
-      "Roster",
+      "Rota",
       "Live attendance",
       "Timesheets",
       "People",
@@ -116,7 +116,7 @@ describe("nav by role", () => {
       "Home",
       // Slice HO.2 (owner, 3 Dec 2026): a finance user who line-manages rosters their team at
       // offices; finance with no team sees an empty Roster.
-      "Roster",
+      "Rota",
       "Timesheets",
       "My team",
       "Pay staff",
@@ -137,7 +137,7 @@ describe("nav by role", () => {
     ]);
     expect(labels("ops_manager")).toEqual([
       "Home",
-      "Roster",
+      "Rota",
       "Live attendance",
       "Timesheets",
       "People",
@@ -159,7 +159,7 @@ describe("nav by role", () => {
     expect(labels("line_manager")).toEqual([
       "Home",
       // Slice HO.2: a line manager rosters their team at their team's offices.
-      "Roster",
+      "Rota",
       "Live attendance",
       "Timesheets",
       "People",
@@ -425,7 +425,7 @@ describe("module switches (slice 3.0)", () => {
   it("maps each Rota, People and Pay staff page to its module", () => {
     const modules = Object.fromEntries(NAV_ITEMS.map((i) => [i.label, i.module ?? null]));
     expect(modules).toMatchObject({
-      Roster: "shifts",
+      Rota: "shifts",
       "Live attendance": "shifts",
       People: "people",
       "My team": "people",
@@ -444,7 +444,7 @@ describe("module switches (slice 3.0)", () => {
 
   it("hides Roster and Live attendance when Shifts is off", () => {
     const labels = ownerLabels({ ...ALL_MODULES_ON, shifts: false });
-    expect(labels).not.toContain("Roster");
+    expect(labels).not.toContain("Rota");
     expect(labels).not.toContain("Live attendance");
     expect(labels).toContain("People");
     expect(labels).toContain("Pay staff");

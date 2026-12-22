@@ -21,7 +21,7 @@ import { RouteGate } from "../../_shell/slots";
 import { PublishWeekForm } from "../_components/publish-week-form";
 import { rosterEyebrow } from "../_components/site-label";
 
-export const metadata: Metadata = { title: "Publish roster" };
+export const metadata: Metadata = { title: "Publish rota" };
 
 function first(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
@@ -30,7 +30,7 @@ function first(value: string | string[] | undefined): string | undefined {
 const KIND_LABEL = { added: "Added", removed: "Taken off", changed: "Shifts changed" } as const;
 
 /**
- * "Publish roster", step one: the confirm step. It runs publish_roster as a dry run (the same
+ * "Publish rota", step one: the confirm step. It runs publish_roster as a dry run (the same
  * checks and the same diff, nothing written), so the counts and names here are what Publish will
  * do unless the roster changes in between.
  */
@@ -66,9 +66,9 @@ async function PublishPage({
     return (
       <div className="flex max-w-3xl flex-col gap-5">
         <PageHeader
-          back={{ href: back, label: "Roster" }}
+          back={{ href: back, label: "Rota" }}
           eyebrow={rosterEyebrow(site, say)}
-          title="Publish roster"
+          title="Publish rota"
           description={`The week of ${formatDate(weekStart)}.`}
         />
         <p
@@ -88,9 +88,9 @@ async function PublishPage({
   return (
     <div className="flex max-w-3xl flex-col gap-5">
       <PageHeader
-        back={{ href: back, label: "Roster" }}
+        back={{ href: back, label: "Rota" }}
         eyebrow={rosterEyebrow(site, say)}
-        title="Publish roster"
+        title="Publish rota"
         description={`The week of ${formatDate(weekStart)}. ${formatPublicationStatus(status, settings.timeZone)}.`}
       />
       <p className="m-0 text-[15px] font-medium" data-testid="publish-preview">

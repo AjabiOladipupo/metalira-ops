@@ -26,6 +26,6 @@ Workers see their own project tasks in the worker app, under **Me**. Managers se
 
 ## Billing a stage
 
-For a client project with a contract, a stage can carry an amount. With Simple project tools, marking the stage done puts its amount on [Unbilled](/app/unbilled), ready for the client's next invoice. With Advanced, a second person first approves the stage check.
+For a client project with a contract, a stage can carry an amount. With Simple project tools, marking the stage done puts its amount in [Ready to bill](/app/unbilled), ready for the client's next invoice. With Advanced, a second person first approves the stage check.
 
 Owners and super admins can switch the company's project tools between Simple and Advanced in [Settings > Company](/app/settings/company).

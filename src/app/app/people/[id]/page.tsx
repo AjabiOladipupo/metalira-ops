@@ -304,7 +304,7 @@ async function Profile({
             <Status tone="done">Mapped</Status>
           ) : (
             <Status tone="pending" className="font-semibold">
-              Mapping incomplete
+              Not mapped yet
             </Status>
           )}
           {worker.needsPayDetails && !limited ? (
@@ -817,12 +817,6 @@ function HrFileSection({
             today={today}
           />
         </Suspense>
-        <p
-          data-testid="hr-file-timesheet-placeholder"
-          className="m-0 rounded-xl border border-dashed border-line px-4 py-3 text-sm text-fg-muted"
-        >
-          Timesheet exceptions by period: coming soon.
-        </p>
       </div>
     </Section>
   );

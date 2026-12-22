@@ -187,7 +187,7 @@ test("approve clean days, adjust a missing clock-out, and see billable Work Unit
 
   await detail.getByTestId("approve-day").click();
   await expect(detail.getByTestId("decision-result")).toHaveText(
-    "Approved · 12 h worked · billable Work Unit made",
+    "Approved · 12 h worked · ready to bill",
   );
   await expect(page.getByTestId("timesheets-headline")).toHaveText("All timesheets decided");
 
@@ -230,7 +230,7 @@ test("filter by approved hours, then reopen the filtered days with a preview", a
   await expect(page.getByTestId("bulk-summary")).toHaveText("2 will be reopened.");
   const digest = page.getByTestId("bulk-reopen-digest");
   await expect(digest).toContainText("Apapa Warehouse 3");
-  await expect(digest).toContainText("2 days with a Work Unit");
+  await expect(digest).toContainText("2 days with approved work");
   await expectNoHorizontalScroll(page);
   await page.getByTestId("bulk-reopen-confirm").click();
 

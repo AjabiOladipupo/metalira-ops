@@ -35,7 +35,7 @@ export const LIRA_DEMOS: readonly LiraDemo[] = [
   {
     title: attendance.title,
     question: attendance.request,
-    answer: "3 of 14 people on today's roster at the Ikeja branch haven't clocked in.",
+    answer: "3 of 14 people on today's rota at the Ikeja branch haven't clocked in.",
     rows: [
       { lead: "Chinedu Okafor", detail: "Cashier · due 08:00" },
       { lead: "Aisha Bello", detail: "Stock room · due 08:00" },
@@ -104,7 +104,7 @@ export const LIRA_DEMOS: readonly LiraDemo[] = [
       title: "Assign 4 shifts for tomorrow",
       rows: [
         { label: "Site", value: "Ikeja Retail Park" },
-        { label: "Published", value: "Not yet, you publish the roster" },
+        { label: "Published", value: "Not yet, you publish the rota" },
       ],
       action: "Confirm",
       done: "4 shifts assigned",

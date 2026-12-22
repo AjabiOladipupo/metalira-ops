@@ -241,7 +241,7 @@
     "toolResults": {},
     "steps": [
       {
-        "text": "I can't send those: resending roster notices emails workers, so it stays on the Roster screen. Open Roster and use Resend notices on the published week."
+        "text": "I can't send those: resending rota notices emails workers, so it stays on the Rota screen. Open Rota and use Resend notices on the published week."
       }
     ]
   },
@@ -362,7 +362,7 @@
           },
           {
             "label": "Monthly pay",
-            "after": "A rostered holiday not worked keeps full pay"
+            "after": "A holiday on the rota not worked keeps full pay"
           }
         ]
       }
@@ -417,7 +417,7 @@
           },
           {
             "label": "Monthly pay",
-            "after": "A rostered day not worked is an absence again"
+            "after": "A day on the rota not worked is an absence again"
           }
         ]
       }
@@ -499,7 +499,7 @@
             "after": "4 active employees with no usual days of their own, on days they have no shift"
           },
           {
-            "label": "Rostered days",
+            "label": "Rota days",
             "after": "Unchanged: a day with a shift is always a working day"
           },
           {
@@ -529,7 +529,7 @@
         ]
       },
       {
-        "text": "The card changes the working week from Mon to Fri to Mon to Sat. It applies to the 4 employees with no usual days of their own, on days they have no shift; rostered days don't change. Nothing changes until you press Confirm."
+        "text": "The card changes the working week from Mon to Fri to Mon to Sat. It applies to the 4 employees with no usual days of their own, on days they have no shift; rota days don't change. Nothing changes until you press Confirm."
       }
     ]
   },

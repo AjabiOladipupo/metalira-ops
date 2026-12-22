@@ -274,7 +274,7 @@ export const LB_OW: RefusalEntries = {
   ],
   MLMO2: ["Shifts need People.", "An owner or super admin.", "Turn People on, or turn Shifts off."],
   MLMO3: [
-    "Some assigned shifts are still on the roster.",
+    "Some assigned shifts are still on the rota.",
     "",
     "Remove them before turning Shifts off.",
   ],
@@ -360,9 +360,9 @@ export const LB_OW: RefusalEntries = {
   MLNN1: ["That nudge doesn't match its shift.", "", "Reload the board and try again."],
   MLNN2: ["That shift isn't on your live attendance board now.", "", "Reload the board."],
   MLNN3: [
-    "That week's roster isn't published, so the worker wasn't told about this shift.",
+    "That week's rota isn't published, so the worker wasn't told about this shift.",
     "",
-    "Publish the roster first.",
+    "Publish the rota first.",
   ],
   MLNN4: [
     "That worker isn't a no-show on this shift now, or the shift is over.",

@@ -72,8 +72,8 @@ export function onboardingSentenceLabel(role: OnboardingRole, jobTitle: string |
 
 export const ONBOARDING_MANAGER_HINTS: Record<OnboardingManagerRole, string> = {
   hr: "People, leave, pay rates and payroll.",
-  finance: "Payroll, invoices and collections.",
-  ops_manager: "Clients, sites, rosters and timesheets.",
+  finance: "Payroll, invoices and money in.",
+  ops_manager: "Clients, sites, rotas and timesheets.",
   line_manager: "Their own team's shifts, timesheets and leave.",
 };
 

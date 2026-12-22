@@ -124,7 +124,7 @@ export const BRIEF_SECTIONS: readonly SectionSpec<unknown>[] = [
   }),
   spec<RosterSummary>({
     key: "roster",
-    label: "Roster this week",
+    label: "Rota this week",
     read: "roster.summary",
     counts: (d) => ({ weekStart: d.weekStart, required: d.required, open: d.open }),
     needsAttention: (d) => d.open > 0,
@@ -176,7 +176,7 @@ export const BRIEF_SECTIONS: readonly SectionSpec<unknown>[] = [
   }),
   spec<ReturnType<typeof summariseQueue>>({
     key: "unbilled",
-    label: "Unbilled work",
+    label: "Ready to bill",
     read: "unbilled.summary",
     counts: (d) => ({
       invoicesToCreate: d.invoicesToCreate,
@@ -194,7 +194,7 @@ export const BRIEF_SECTIONS: readonly SectionSpec<unknown>[] = [
   }),
   spec<Loaded<typeof loadPaymentsSummary>>({
     key: "collections",
-    label: "Collections",
+    label: "Money in",
     read: "payments.summary",
     counts: (d) => ({
       paymentsWaitingToMatch: sum(...Object.values(d.waitingByLevel)),

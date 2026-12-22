@@ -107,7 +107,7 @@ export const NAV: NavGroup[] = [
     icon: "roster",
     items: [
       {
-        label: "Roster",
+        label: "Rota",
         module: "shifts",
         href: "/app/roster",
         // Slice HO.2: HR rosters the offices, a line manager their team at their offices, and so
@@ -117,7 +117,7 @@ export const NAV: NavGroup[] = [
         icon: "roster",
         area: "roster",
         description: "Who works where, and when.",
-        empty: "No shifts yet. Publish a roster to start tracking attendance.",
+        empty: "No shifts yet. Publish a rota to start tracking attendance.",
       },
       {
         label: "Live attendance",
@@ -230,7 +230,7 @@ export const NAV: NavGroup[] = [
         icon: "unbilled",
         area: "unbilled",
         description: "What work is done and approved, but not on an invoice yet?",
-        empty: "No unbilled work.",
+        empty: "No work ready to bill.",
       },
       {
         label: "Invoices",
@@ -238,7 +238,7 @@ export const NAV: NavGroup[] = [
         roles: ["owner", "super_admin", "admin", "finance", "ops_manager"],
         icon: "invoices",
         area: "invoices",
-        description: "Draft invoices from unbilled work, check them and post them.",
+        description: "Draft invoices from work ready to bill, check them and post them.",
         empty: "No invoices yet.",
       },
       {

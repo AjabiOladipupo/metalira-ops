@@ -42,6 +42,6 @@ One-off or repeating jobs, such as a deep clean or a service visit, fit **Projec
 
 ## 5. People and the first shift
 
-[Add your people](/app/help/add-people), then [publish a roster](/app/help/publish-a-roster). When someone clocks in on the worker app, it shows on [Live attendance](/app/attendance).
+[Add your people](/app/help/add-people), then [publish a rota](/app/help/publish-a-roster). When someone clocks in on the worker app, it shows on [Live attendance](/app/attendance).
 
 Everything above can be changed afterwards.

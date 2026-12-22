@@ -307,7 +307,7 @@ export function vatLabel(draft: Pick<ComputedDraft, "vatTreatment" | "vatRateBps
 }
 
 // ---------------------------------------------------------------------------
-// Draft from unbilled work
+// Draft from work ready to bill
 // ---------------------------------------------------------------------------
 
 const isoDate = (message: string) => z.string().regex(/^\d{4}-\d{2}-\d{2}$/, message);
@@ -810,7 +810,7 @@ export async function previewDiscardDraft(
 ): Promise<CapabilityPreview> {
   const head = await draftHead(ctx, data.invoiceId, data.expectedSha);
   return {
-    summary: `Discards this draft of ${money(head.totalKobo)}. It has no number, so none is used; its work goes back to the unbilled queue.`,
+    summary: `Discards this draft of ${money(head.totalKobo)}. It has no number, so none is used; its work goes back to Ready to bill.`,
     changes: [{ label: "Draft", before: money(head.totalKobo), after: "Discarded" }],
   };
 }

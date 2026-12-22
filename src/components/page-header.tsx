@@ -10,6 +10,8 @@ type PageHeaderProps = {
   eyebrow?: string;
   /** One line of context, numbers first. */
   description?: string;
+  /** What the page says today ("Week of 5 January 2027"), under a title that is the menu's name. */
+  headline?: string;
   /** Primary action (and at most one secondary) on the right. */
   actions?: React.ReactNode;
   /** Defaults to h1. Use 2 only when showing a header inside another page (e.g. /design-system). */
@@ -23,6 +25,7 @@ export function PageHeader({
   title,
   eyebrow,
   description,
+  headline,
   actions,
   headingLevel = 1,
   back,
@@ -43,6 +46,8 @@ export function PageHeader({
             <HelpLink className="-mr-2" />
           </Suspense>
         </div>
+        {/* Slice 13.3: the title is the menu's name; what the page says today comes under it. */}
+        {headline ? <p className="m-0 type-h2">{headline}</p> : null}
         {description ? <p className="m-0 type-body-lg text-fg-muted">{description}</p> : null}
       </div>
       {actions ? (

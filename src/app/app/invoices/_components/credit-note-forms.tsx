@@ -27,9 +27,9 @@ export interface CreditLineOption {
   left: string;
   /** Lines with Work Units or day ranges can be billed again. */
   canBillAgain: boolean;
-  /** Slice 7.4: a rebilled cost goes back to the unbilled queue when credited in full. */
+  /** Slice 7.4: a rebilled cost goes back to Ready to bill when credited in full. */
   rebilledCost?: boolean;
-  /** Slice 8.5: a project milestone line goes back to the unbilled queue when credited in full. */
+  /** Slice 8.5: a project milestone line goes back to Ready to bill when credited in full. */
   milestone?: boolean;
 }
 
@@ -96,12 +96,12 @@ export function CreditInvoiceForm({
                   <span className="block text-[13px] text-fg-muted">{l.left} left to credit</span>
                   {l.rebilledCost ? (
                     <span className="block text-[13px] text-fg-muted">
-                      Credited in full, the cost goes back to the unbilled queue
+                      Credited in full, the cost goes back to Ready to bill
                     </span>
                   ) : null}
                   {l.milestone ? (
                     <span className="block text-[13px] text-fg-muted">
-                      Credited in full, the milestone goes back to the unbilled queue
+                      Credited in full, the milestone goes back to Ready to bill
                     </span>
                   ) : null}
                 </span>

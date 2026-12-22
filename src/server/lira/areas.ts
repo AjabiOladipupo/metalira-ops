@@ -38,11 +38,11 @@ export const LIRA_READ_AREAS: Readonly<Record<string, readonly GateArea[]>> = {
   "clients.health": ["clients"],
   "reports.service_report_link": ["clients"],
   "reports.accountant_pack_link": ["accountant_pack"],
-  // Approved Work Units against invoice lines: Unbilled work and Invoices.
+  // Approved Work Units against invoice lines: Ready to bill and Invoices.
   "billing.overtime_leak": ["unbilled", "invoices"],
   "wht.summary": ["collections"],
   "payments.short_explain": ["collections"],
-  // Timesheet days against recorded jobs: Unbilled work and Timesheets.
+  // Timesheet days against recorded jobs: Ready to bill and Timesheets.
   "work.unlogged": ["unbilled", "timesheets"],
   // Slice 7.6: the Revenue page; each source inside is shown only for the areas the role shows
   // (marginsSeen: Invoices, Payroll, Costs, Stores), else "Not shown".

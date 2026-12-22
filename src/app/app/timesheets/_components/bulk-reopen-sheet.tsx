@@ -50,7 +50,7 @@ function plan(value: BulkReopenResult, say: Say): Plan {
     passing: value.done.map((d) => ({
       id: d.lineId,
       title: d.workerName ?? "Unnamed",
-      detail: `${formatShortDay(d.workDate)} · ${d.siteName ?? say("No {site}")} · ${d.was === "rejected" ? "rejected" : `${hours(d.before.workedMinutes, d.before.otMinutes)} approved`}${d.workUnit ? " · Work Unit cancelled" : ""}`,
+      detail: `${formatShortDay(d.workDate)} · ${d.siteName ?? say("No {site}")} · ${d.was === "rejected" ? "rejected" : `${hours(d.before.workedMinutes, d.before.otMinutes)} approved`}${d.workUnit ? " · approved work cancelled" : ""}`,
     })),
     skipped: value.skipped.map((s) => ({
       id: s.lineId,
@@ -161,9 +161,9 @@ export function BulkReopenSheet({
             <SheetTitle className="type-h3">Reopen {daysText(ids.length)}</SheetTitle>
             <SheetDescription>
               Each day gets the same checks as reopening it on its own, and goes back to Needs
-              decision; an approved day&apos;s Work Unit is cancelled. Approved and rejected days
-              are reopened. Days not decided yet, your own days, days on an invoice and days in a
-              posted pay period or a payroll run are skipped and listed. Up to 500 at a time.
+              decision; an approved day&apos;s work is cancelled. Approved and rejected days are
+              reopened. Days not decided yet, your own days, days on an invoice and days in a posted
+              pay period or a payroll run are skipped and listed. Up to 500 at a time.
             </SheetDescription>
           </SheetHeader>
           <form
@@ -215,8 +215,8 @@ export function BulkReopenSheet({
                     <Counts label={say("By {site}")} rows={current.digest.bySite} />
                     <p className="m-0 text-sm min-[420px]:col-span-2">
                       {current.digest.workUnits > 0
-                        ? `${daysText(current.digest.workUnits)} with a Work Unit: each is cancelled; approving again makes a new one.`
-                        : "No Work Units to cancel."}
+                        ? `${daysText(current.digest.workUnits)} with approved work: it is cancelled; approving again records it anew.`
+                        : "No approved work to cancel."}
                     </p>
                   </div>
                 ) : null}

@@ -211,6 +211,37 @@ already see every payslip on the run; no figure is worked out in floats.
 "punch" and similar go. A test refuses the old words on screen. Emails, help pages and Lira's words included; database names unchanged.
 Build with or after 12.5, which touches the same words.
 
+**What 13.3 built** (22 Dec 2026, branch `slice/13-3-one-set-of-words`). No migration, no rule or permission changed.
+
+| Old word | Word now |
+|---|---|
+| Roster; to roster someone; rostered hours, days, shift | Rota; put on the rota; rota hours, rota days, shift on the rota |
+| Punch | Clock-in or clock-out (short: clock-ins) |
+| Work Unit | Approved work, approved day, or "ready to bill" |
+| Unbilled work, the unbilled queue | Ready to bill |
+| Collections | Money in (the page); payments (marketing copy) |
+| Mapping incomplete | Not mapped yet |
+| "Phase 6 works it out", "coming soon" | Gone: the sentence says what the app does, or the line is left out |
+
+- **Where:** screens, refusals (the database's own sentences are reworded where the app shows them,
+  `src/lib/refusal-text`), emails, PDFs, help pages, marketing pages, the worker app, Lira's answers, cards and links. Lira
+  still understands the old words when a person types them, and so does the help search.
+- **Page names:** every page in the menu has the menu's name as its browser title and its heading. Live attendance,
+  Timesheets, Ready to bill, My team and Rota had today's figure or week as their heading; it is now the line under the
+  name.
+- **What keeps its old name:** database names, codes, web addresses (`/app/roster`, `/app/help/publish-a-roster`), Lira's
+  tool names, stored keys, CSV import headers, export and accountant-pack columns, legal texts and versioned notices, and
+  documents already issued. The rotation clause a company confirms keeps the lawyer's wording.
+- **Tests:** `tests/unit/words/old-words.test.ts` reads every string a person can see and refuses the old words, naming the
+  word to use instead; its exceptions are exact texts, each with a reason. `tests/unit/words/page-names.test.ts` checks titles
+  and headings against the menu, and Lira's links. Carried from 12.5: a shared label must be said where it is printed, not
+  just somewhere in the file; "These employees are already imported." follows the company's word; the Uncovered tray's
+  suggestions are tested in the company's words.
+- **Default under the owner's delegation (22 Dec 2026):** an invoice line's source on Ready to bill and on the invoice page no
+  longer adds "12 Work Units" after "152 h on 12 approved shifts", which says the same.
+
+Known follow-up: workers land on Home after signing in, whichever page they opened.
+
 ### 13.4 Money overview (medium)
 
 Opens with one sum: billed, less wages, less other direct costs, less share of overheads, left over; then sites losing money; then today's

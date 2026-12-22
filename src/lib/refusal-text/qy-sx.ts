@@ -113,9 +113,9 @@ export const QY_SX: RefusalEntries = {
     "Check Settings, Billing.",
   ],
   MLRM7: ["That invoice's balance changed.", "", "It is reminded on the next run."],
-  MLRP0: ["A published roster never changes.", "", "Publish again instead."],
+  MLRP0: ["A published rota never changes.", "", "Publish again instead."],
   MLRP1: ["This week has passed.", "", "Publish this week or a later one."],
-  MLRP2: ["Nothing has changed since this roster was published.", "", "Change the roster first."],
+  MLRP2: ["Nothing has changed since this rota was published.", "", "Change the rota first."],
   MLRP3: ["This week hasn't been published yet.", "", "Publish it first."],
   MLRPT: ["This week has people outside your team.", "HR.", "Ask HR to publish it."],
   MLRS0: [
@@ -134,7 +134,7 @@ export const QY_SX: RefusalEntries = {
     "Choose another person, or another day.",
   ],
   MLRS3: [
-    "This site is archived. Rosters are for sites in use.",
+    "This site is archived. Rotas are for sites in use.",
     "An owner, admin or operations manager can restore it.",
     "Restore the site first.",
   ],
@@ -145,7 +145,7 @@ export const QY_SX: RefusalEntries = {
     "Choose another person or time.",
   ],
   MLRS6: [
-    "This day has passed, or the shift has started, so its roster can't change.",
+    "This day has passed, or the shift has started, so its rota can't change.",
     "An operations manager can change a started shift.",
     "Ask ops to change it.",
   ],

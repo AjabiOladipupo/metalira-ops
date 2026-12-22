@@ -111,7 +111,7 @@ export const ROSTER_TIMESHEET_CARDS: Readonly<Record<string, CardConfig>> = {
     fields: { worker: null, date: null, reason: null, approve: null },
     plan: ADJUST_PLAN,
     pinMessage: "That timesheet day changed since the card was made. Ask Lira again.",
-    // The model gets the card's sentence (one day, its rostered hours, whether it is approved),
+    // The model gets the card's sentence (one day, its rota hours, whether it is approved),
     // never the worker's name, the date, the site or the reason.
     forModel: (_data: unknown, shown) =>
       `${shown.summary} The person sees the day, the reason and whether it is approved on the card.`,
@@ -119,8 +119,8 @@ export const ROSTER_TIMESHEET_CARDS: Readonly<Record<string, CardConfig>> = {
       const r = result as Partial<FillDayResult> | null;
       return {
         message: r?.approved
-          ? "The day is set to its rostered hours and approved."
-          : "The day is set to its rostered hours. It is still waiting for approval on Timesheets.",
+          ? "The day is set to its rota hours and approved."
+          : "The day is set to its rota hours. It is still waiting for approval on Timesheets.",
         link: { href: "/app/timesheets", label: "Open timesheets" },
       };
     },
@@ -157,8 +157,8 @@ export const ROSTER_TIMESHEET_CARDS: Readonly<Record<string, CardConfig>> = {
     title: "Take someone off a shift",
     fields: REMOVE_FIELDS,
     done: () => ({
-      message: "Taken off the shift. It shows as uncovered on the roster.",
-      link: { href: "/app/roster", label: "Open the roster" },
+      message: "Taken off the shift. It shows as uncovered on the rota.",
+      link: { href: "/app/roster", label: "Open the rota" },
     }),
     revalidate: ROSTER_PAGES,
   },
@@ -167,8 +167,8 @@ export const ROSTER_TIMESHEET_CARDS: Readonly<Record<string, CardConfig>> = {
     title: "Assign someone to a shift",
     fields: ASSIGN_FIELDS,
     done: () => ({
-      message: "Assigned. The roster shows the change.",
-      link: { href: "/app/roster", label: "Open the roster" },
+      message: "Assigned. The rota shows the change.",
+      link: { href: "/app/roster", label: "Open the rota" },
     }),
     revalidate: ROSTER_PAGES,
   },

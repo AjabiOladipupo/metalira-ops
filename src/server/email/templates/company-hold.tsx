@@ -44,7 +44,7 @@ export function CompanyHoldEmail({ kind, organisationName, appUrl }: CompanyHold
         <EmailText>
           Metalira support has paused {company}&apos;s account. Everyone can still sign in, read
           their records, clock in, approve what is waiting and export their data. New payroll runs,
-          invoices, people, roster publishing, client emails and Lira are paused.
+          invoices, people, rota publishing, client emails and Lira are paused.
         </EmailText>
         <EmailText>Contact Metalira support to find out more.</EmailText>
       </EmailLayout>
