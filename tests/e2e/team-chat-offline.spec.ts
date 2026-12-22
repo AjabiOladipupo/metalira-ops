@@ -90,7 +90,7 @@ async function openChat(page: Page) {
   }).toPass(NAV);
 }
 
-/** Waits until the phone has the chat's messages, then takes its network away. */
+/** Waits until the phone has the chat's messages (its row in the list has the newest alone), then takes its network away. */
 async function goOffline(context: BrowserContext, page: Page, words: string) {
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
@@ -108,7 +108,7 @@ async function goOffline(context: BrowserContext, page: Page, words: string) {
             });
             const all = db.transaction("chats").objectStore("chats").getAll();
             await new Promise((resolve) => (all.onsuccess = resolve));
-            found.push(...all.result);
+            found.push(...(all.result as { thread: unknown }[]).map((row) => row.thread));
             db.close();
           }
           return JSON.stringify(found);

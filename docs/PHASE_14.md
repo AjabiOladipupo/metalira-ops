@@ -383,8 +383,9 @@ switch the phone to flight mode, send, and switch it back.
 - **Shared phones.** Signing out deletes the copy and the waiting messages, after a warning when there are any. Someone else signing in, or a
   session that ended by itself, deletes the copy; the waiting messages stay for their writer for 14 days, never shown to, counted for or sent
   by anyone else. Losing access to chat deletes the copy at once.
-- **Less data.** A repeated read carries the mark of the last answer (`have`), and the server answers "same" in 23 bytes when nothing changed. It
-  still reads as that person first, so a refusal is never hidden.
+- **Less data.** A repeated read carries the mark of the last answer (`have`), and the server answers "same" in 23 bytes when nothing changed
+  (measured: a list of two chats was 708 bytes, and it grows with every chat). It still reads as that person first, so a refusal is never
+  hidden.
 - **The notice** (version 0.2, shown again once) tells workers that recent chats are kept on the phone. 14.6 owns the final text.
 
 **14.1's re-check, six Lows fixed here (N4 is on 14.6's list):** a list read that lands after chat ended doesn't bring the unread number back, and

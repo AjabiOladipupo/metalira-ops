@@ -474,7 +474,11 @@ export function ChatThread({
             <div className="mt-auto flex flex-col">
               {data === null ? (
                 <p className="m-0 py-6 text-center text-sm text-fg-muted">
-                  {unreachable ? "Can't read this chat yet. It tries again by itself." : "Reading…"}
+                  {!online && worker
+                    ? "This chat isn't saved on this phone yet. It opens once you have a network."
+                    : unreachable
+                      ? "Can't read this chat yet. It tries again by itself."
+                      : "Reading…"}
                 </p>
               ) : messages.length === 0 && going.length === 0 ? (
                 <p className="m-0 py-6 text-center text-[15px] text-fg-muted">
