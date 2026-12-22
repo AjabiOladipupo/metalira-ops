@@ -3,7 +3,13 @@
 import { useActionState, useMemo, useState } from "react";
 
 import { FormAlert, SubmitButton } from "@/components/form";
-import { countLeaveDays, formatDayCount, formatShiftCover, spanDays } from "@/lib/leave/days";
+import {
+  countLeaveDays,
+  formatDayCount,
+  formatShiftCover,
+  spanDays,
+  type LeaveCalendar,
+} from "@/lib/leave/days";
 import type { LeaveCounting } from "@/lib/leave/presets";
 import { formatLeaveRange } from "@/lib/leave/requests";
 import { cn } from "@/lib/utils";
@@ -35,6 +41,7 @@ export interface FormCalendar {
   holidays: string[];
   shifts: { date: string; site: string }[];
   attendanceOff: { from: string; to: string }[];
+  noShift: LeaveCalendar["noShift"];
 }
 
 const INPUT =
@@ -73,6 +80,7 @@ export function LeaveRequestForm({
       holidays: new Set(calendar.holidays),
       shifts: calendar.shifts,
       attendanceOff: calendar.attendanceOff,
+      noShift: calendar.noShift,
     }),
     [calendar],
   );
