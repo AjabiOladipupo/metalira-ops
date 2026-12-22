@@ -3,7 +3,7 @@ import Link from "next/link";
 import { PhotoFace } from "@/components/profile-photo";
 import { Status, StatusDot } from "@/components/status";
 import { formatDate } from "@/lib/dates";
-import { offTrackReasons, type CompanyProjectTotals } from "@/lib/project-dashboard";
+import { offTrackReasons, type CompanyProjectWork } from "@/lib/project-dashboard";
 import {
   PROJECT_STATUS_LABELS,
   PROJECT_STATUS_TONES,
@@ -21,7 +21,7 @@ const COLUMNS = "lg:grid-cols-[minmax(0,2fr)_minmax(0,1.3fr)_minmax(0,1fr)_4.5re
 /** The project list (slices 8.0 and PJ.S), under the dashboard since slice 13.13. */
 export function ProjectList({
   shown,
-  totals,
+  work,
   tools,
   today,
   billing,
@@ -31,7 +31,7 @@ export function ProjectList({
 }: {
   shown: readonly ProjectView[];
   /** Null when the read failed: the list stays, without progress or dates. */
-  totals: CompanyProjectTotals | null;
+  work: CompanyProjectWork | null;
   tools: ProjectTools;
   today: string;
   billing: boolean;
@@ -64,12 +64,12 @@ export function ProjectList({
       ) : (
         <ul className="m-0 flex list-none flex-col p-0" data-testid="project-list">
           {shown.map((p) => {
-            const tasks = totals?.projects.get(p.id)?.tasks;
+            const tasks = work?.get(p.id)?.tasks;
             const progress = tasks
               ? progressOf(tasks.done, tasks.todo + tasks.in_progress + tasks.blocked + tasks.done)
               : null;
             const nextDue = tasks?.nextDue ?? null;
-            const off = offTrackReasons(p, totals?.projects.get(p.id), tools, today);
+            const off = offTrackReasons(p, work?.get(p.id), tools, today);
             const manager = p.managerMembershipId
               ? (personName.get(p.managerMembershipId) ?? "A team member")
               : null;

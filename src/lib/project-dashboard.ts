@@ -4,6 +4,8 @@ import {
   costSoFar,
   isProjectOverdue,
   isProjectStatus,
+  projectMatches,
+  type ProjectFilter,
   type ProjectStatus,
   type ProjectTools,
   type ProjectType,
@@ -25,6 +27,10 @@ export interface ProjectTotals {
   materialsKobo: Kobo | null;
   labourKobo: Kobo | null;
   labourMinutesWaiting: number;
+}
+
+/** A project's tasks and targets: their own quick read, so slow money never hides them. */
+export interface ProjectWork {
   targetsOffTrack: number;
   tasks: {
     todo: number;
@@ -41,6 +47,8 @@ export interface CompanyProjectTotals {
   seen: { costs: boolean; materials: boolean; labour: boolean };
   projects: ReadonlyMap<string, ProjectTotals>;
 }
+
+export type CompanyProjectWork = ReadonlyMap<string, ProjectWork>;
 
 /** Actual cost so far, or null when a part of it isn't shown: never a part-sum called spend. */
 export function spendOf(t: ProjectTotals): Kobo | null {
@@ -94,6 +102,28 @@ export function matchesFilter(p: DashboardProject, f: ProjectDashboardFilter): b
   );
 }
 
+/**
+ * The projects the page lists. Mine and Overdue also read tasks: when those couldn't be read
+ * (`work` null) the list isn't narrowed by them, and `notNarrowed` has the
+ * page say so, rather than leave projects out in silence.
+ */
+export function listedProjects<P extends DashboardProject>(
+  projects: readonly P[],
+  filter: ProjectDashboardFilter,
+  show: ProjectFilter,
+  work: CompanyProjectWork | null,
+  me: Parameters<typeof projectMatches>[3],
+): { shown: P[]; notNarrowed: "mine" | "overdue" | null } {
+  const listed = work ? show : "all";
+  return {
+    shown: projects.filter(
+      (p) =>
+        matchesFilter(p, filter) && projectMatches(listed, p, work?.get(p.id)?.tasks ?? null, me),
+    ),
+    notNarrowed: !work && (show === "mine" || show === "overdue") ? show : null,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Cards and charts
 // ---------------------------------------------------------------------------
@@ -105,13 +135,13 @@ export function matchesFilter(p: DashboardProject, f: ProjectDashboardFilter): b
  */
 export function offTrackReasons(
   p: Pick<DashboardProject, "status" | "targetDate">,
-  t: ProjectTotals | undefined,
+  w: ProjectWork | undefined,
   tools: ProjectTools,
   today: string,
 ): { pastEnd: boolean; target: boolean } {
   return {
     pastEnd: isProjectOverdue(p, today),
-    target: tools === "advanced" && isOpenProject(p.status) && (t?.targetsOffTrack ?? 0) > 0,
+    target: tools === "advanced" && isOpenProject(p.status) && (w?.targetsOffTrack ?? 0) > 0,
   };
 }
 
@@ -133,8 +163,8 @@ export interface BudgetUsed {
   projects: number;
   budget: Kobo;
   spend: Kobo | null;
-  /** Whole percent, half up; null when spend isn't shown. */
-  percent: bigint | null;
+  /** "95%", whole and half up, but never 100% unless it is exactly that; null: spend isn't shown. */
+  percent: string | null;
   over: Kobo | null;
   /** Projects over their own budget, whatever the others have left. */
   projectsOver: number | null;
@@ -149,40 +179,87 @@ export interface ProjectDashboard {
   active: number;
   /** Of the active ones, by status. */
   byStatus: { status: ProjectStatus; count: number }[];
-  overdueTasks: number;
-  projectsWithOverdue: number;
-  offTrack: number;
   pastEnd: number;
-  targetsOff: number;
   /** The projects the money and the charts cover. */
   covers: "open" | "done" | "cancelled";
   covered: number;
-  money: ProjectMoney[];
+  /** Null: tasks and targets couldn't be read. */
+  work: {
+    overdueTasks: number;
+    projectsWithOverdue: number;
+    targetsOff: number;
+    tasks: Record<(typeof TASK_COLUMNS)[number], number>;
+  } | null;
+  /** Past the end date or a target off track; null when that takes targets that couldn't be read. */
+  offTrack: number | null;
+  /** Null: the money hasn't been read. */
+  money: ProjectsMoney | null;
+}
+
+export interface ProjectsMoney {
+  projects: ProjectMoney[];
   budgetUsed: BudgetUsed;
   /** Simple tools: the parts the reader sees, and which are left out. Null: none is shown. */
   cost: { total: Kobo; hidden: string[] } | null;
+  labourSeen: boolean;
   linesWaiting: number;
   minutesWaiting: number;
-  tasks: Record<(typeof TASK_COLUMNS)[number], number>;
 }
 
 /**
  * Everything above the list, from the projects the filters leave. The cards count open projects;
- * the money and the charts do too, unless the Status filter asks for done or cancelled ones.
+ * the money and the charts do too, unless the Status filter asks for done or cancelled ones. The
+ * money and the tasks are two reads: either may be missing (null) without the other.
  */
 export function projectDashboard(
   projects: readonly DashboardProject[],
-  totals: CompanyProjectTotals,
+  totals: CompanyProjectTotals | null,
+  work: CompanyProjectWork | null,
   options: { status: StatusFilter; tools: ProjectTools; today: string },
 ): ProjectDashboard {
-  const of = (p: DashboardProject) => totals.projects.get(p.id);
   const open = projects.filter((p) => isOpenProject(p.status));
   const covers =
     options.status === "done" || options.status === "cancelled" ? options.status : "open";
   const covered = covers === "open" ? open : projects;
-  const reasons = open.map((p) => offTrackReasons(p, of(p), options.tools, options.today));
+  const reasons = open.map((p) =>
+    offTrackReasons(p, work?.get(p.id), options.tools, options.today),
+  );
+  const overdue = (p: DashboardProject) => work?.get(p.id)?.tasks.overdue ?? 0;
+  const tasks = (column: (typeof TASK_COLUMNS)[number]) =>
+    covered.reduce((n, p) => n + (work?.get(p.id)?.tasks[column] ?? 0), 0);
+  return {
+    active: open.length,
+    byStatus: (["active", "planning", "on_hold"] as const)
+      .map((status) => ({ status, count: open.filter((p) => p.status === status).length }))
+      .filter((s) => s.count > 0),
+    pastEnd: reasons.filter((r) => r.pastEnd).length,
+    covers,
+    covered: covered.length,
+    work: work && {
+      overdueTasks: open.reduce((n, p) => n + overdue(p), 0),
+      projectsWithOverdue: open.filter((p) => overdue(p) > 0).length,
+      targetsOff: reasons.filter((r) => r.target).length,
+      tasks: {
+        todo: tasks("todo"),
+        in_progress: tasks("in_progress"),
+        blocked: tasks("blocked"),
+        done: tasks("done"),
+      },
+    },
+    offTrack:
+      work || options.tools === "simple"
+        ? reasons.filter((r) => r.pastEnd || r.target).length
+        : null,
+    money: totals && projectsMoney(covered, totals),
+  };
+}
+
+function projectsMoney(
+  covered: readonly DashboardProject[],
+  totals: CompanyProjectTotals,
+): ProjectsMoney {
   const seen = covered.flatMap((p) => {
-    const t = of(p);
+    const t = totals.projects.get(p.id);
     return t ? [{ p, t }] : [];
   });
   const money = seen.map(({ p, t }): ProjectMoney => {
@@ -199,8 +276,6 @@ export function projectDashboard(
       over: budget === null || spend === null ? null : spend > budget ? spend - budget : 0n,
     };
   });
-  const tasks = (column: (typeof TASK_COLUMNS)[number]) =>
-    seen.reduce((n, { t }) => n + t.tasks[column], 0);
   const parts = seen.map(({ t }) =>
     costSoFar({
       actual: { costsKobo: t.costsKobo, materialsKobo: t.materialsKobo, labourKobo: t.labourKobo },
@@ -208,18 +283,7 @@ export function projectDashboard(
   );
   const { costs, materials, labour } = totals.seen;
   return {
-    active: open.length,
-    byStatus: (["active", "planning", "on_hold"] as const)
-      .map((status) => ({ status, count: open.filter((p) => p.status === status).length }))
-      .filter((s) => s.count > 0),
-    overdueTasks: open.reduce((n, p) => n + (of(p)?.tasks.overdue ?? 0), 0),
-    projectsWithOverdue: open.filter((p) => (of(p)?.tasks.overdue ?? 0) > 0).length,
-    offTrack: reasons.filter((r) => r.pastEnd || r.target).length,
-    pastEnd: reasons.filter((r) => r.pastEnd).length,
-    targetsOff: reasons.filter((r) => r.target).length,
-    covers,
-    covered: covered.length,
-    money,
+    projects: money,
     budgetUsed: budgetUsed(money),
     cost:
       costs || materials || labour
@@ -232,14 +296,9 @@ export function projectDashboard(
             ],
           }
         : null,
+    labourSeen: labour,
     linesWaiting: seen.reduce((n, { t }) => n + t.budgetWaiting, 0),
     minutesWaiting: seen.reduce((n, { t }) => n + t.labourMinutesWaiting, 0),
-    tasks: {
-      todo: tasks("todo"),
-      in_progress: tasks("in_progress"),
-      blocked: tasks("blocked"),
-      done: tasks("done"),
-    },
   };
 }
 
@@ -247,22 +306,25 @@ export function projectDashboard(
 const sumSpend = (rows: readonly ProjectMoney[]): Kobo | null =>
   rows.some((m) => m.spend === null) ? null : sumKobo(rows.map((m) => m.spend ?? 0n));
 
+/** Rounding never says 100% of a budget that is over, or not yet all spent. */
+function percentUsed(spend: Kobo, budget: Kobo): string {
+  const percent =
+    spend < 0n ? -roundHalfUp(-spend * 100n, budget) : roundHalfUp(spend * 100n, budget);
+  if (percent === 100n && spend > budget) return "Over 100%";
+  if (percent === 100n && spend < budget) return "99%";
+  return `${percent.toLocaleString("en-NG")}%`;
+}
+
 export function budgetUsed(money: readonly ProjectMoney[]): BudgetUsed {
   const withBudget = money.filter((m) => m.budget !== null);
   const without = money.filter((m) => m.budget === null);
   const budget = sumKobo(withBudget.map((m) => m.budget ?? 0n));
   const spend = sumSpend(withBudget);
-  const percent =
-    spend === null || budget <= 0n
-      ? null
-      : spend < 0n
-        ? -roundHalfUp(-spend * 100n, budget)
-        : roundHalfUp(spend * 100n, budget);
   return {
     projects: withBudget.length,
     budget,
     spend,
-    percent,
+    percent: spend === null || budget <= 0n ? null : percentUsed(spend, budget),
     over: spend === null ? null : spend > budget ? spend - budget : 0n,
     projectsOver: spend === null ? null : withBudget.filter((m) => (m.over ?? 0n) > 0n).length,
     without: without.length,

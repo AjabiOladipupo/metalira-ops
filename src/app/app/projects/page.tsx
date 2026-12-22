@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Suspense } from "react";
 
 import { FilterBar, type DashboardFilter } from "@/components/dashboard/filter-bar";
 import { EmptyState } from "@/components/empty-state";
@@ -13,9 +14,11 @@ import {
   INTERNAL,
   NOBODY,
   isOpenProject,
-  matchesFilter,
+  listedProjects,
   projectDashboard,
   statusFilterOf,
+  type CompanyProjectTotals,
+  type ProjectDashboard,
   type ProjectDashboardFilter,
 } from "@/lib/project-dashboard";
 import {
@@ -23,7 +26,7 @@ import {
   PROJECT_STATUSES,
   PROJECT_STATUS_LABELS,
   projectFilterOf,
-  projectMatches,
+  type ProjectTools,
 } from "@/lib/projects";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { organisationToday } from "@/server/business/contracts-data";
@@ -35,7 +38,7 @@ import {
   loadProjects,
 } from "@/server/projects/projects";
 import { loadMyMembershipId, loadMyProjectIds, loadProjectTools } from "@/server/projects/simple";
-import { loadProjectTotals } from "@/server/projects/totals";
+import { loadProjectTotals, loadProjectWork } from "@/server/projects/totals";
 
 import { canOpenPages } from "../_shell/can-open";
 import { RouteGate } from "../_shell/slots";
@@ -48,6 +51,25 @@ const count = (n: number) => n.toLocaleString("en-NG");
 
 function first(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
+}
+
+interface MoneyProps {
+  tools: ProjectTools;
+  totals: Promise<CompanyProjectTotals | null>;
+  dashboardWith: (totals: CompanyProjectTotals | null) => ProjectDashboard;
+}
+
+async function OverviewWithMoney({
+  totals,
+  dashboardWith,
+  ...overview
+}: MoneyProps & Omit<React.ComponentProps<typeof ProjectsOverview>, "dashboard" | "reading">) {
+  return <ProjectsOverview {...overview} dashboard={dashboardWith(await totals)} />;
+}
+
+async function BreakdownWithMoney({ tools, totals, dashboardWith }: MoneyProps) {
+  const { covers, money } = dashboardWith(await totals);
+  return money ? <ProjectsBreakdown money={money.projects} covers={covers} tools={tools} /> : null;
 }
 
 /**
@@ -69,7 +91,12 @@ async function Projects({
   const supabase = await createServerSupabase();
   const query = await searchParams;
 
-  const [today, tools, projects, clientNames, people, totals, myMembership, opens] =
+  // The money takes longer in a big company, so nothing else waits for it, and it fails alone.
+  const totals = loadProjectTotals(supabase, organisationId).catch((error: unknown) => {
+    console.error("projects dashboard: totals", errorSummary(error));
+    return null;
+  });
+  const [today, tools, projects, clientNames, people, work, myMembership, opens] =
     await Promise.all([
       organisationToday(supabase, organisationId),
       loadProjectTools(supabase, organisationId),
@@ -78,8 +105,8 @@ async function Projects({
       billing ? loadProjectClientNames(supabase, organisationId) : new Map<string, string>(),
       loadProjectPeople(supabase, organisationId),
       // The list stays when the figures can't be read; no figure is guessed.
-      loadProjectTotals(supabase, organisationId).catch((error: unknown) => {
-        console.error("projects dashboard: totals", errorSummary(error));
+      loadProjectWork(supabase, organisationId).catch((error: unknown) => {
+        console.error("projects dashboard: tasks", errorSummary(error));
         return null;
       }),
       loadMyMembershipId(supabase, organisationId, session.user.id),
@@ -127,21 +154,13 @@ async function Projects({
   };
   const narrowed = href({}) !== "/app/projects";
   const me = { membershipId: myMembership, memberOf, today };
-  // Mine and Overdue also read tasks, which come with the figures. Without them the list says it
-  // isn't narrowed rather than leave projects out in silence.
-  const listed = totals ? mineOrOverdue : "all";
-  const notNarrowed = !totals && mineOrOverdue !== "all";
-  const shown = projects.filter(
-    (p) =>
-      matchesFilter(p, filter) &&
-      projectMatches(listed, p, totals?.projects.get(p.id)?.tasks ?? null, me),
-  );
+  const { shown, notNarrowed } = listedProjects(projects, filter, mineOrOverdue, work, me);
   const photos = await loadPeoplePhotos(supabase, organisationId, {
     membershipIds: shown.flatMap((p) => p.managerMembershipId ?? []),
   });
-  const dashboard = totals
-    ? projectDashboard(shown, totals, { status: filter.status, tools, today })
-    : null;
+  const dashboardWith = (t: CompanyProjectTotals | null) =>
+    projectDashboard(shown, t, work, { status: filter.status, tools, today });
+  const dashboard = dashboardWith(null);
   const open = shown.filter((p) => isOpenProject(p.status)).length;
 
   const filters: DashboardFilter[] = [
@@ -196,11 +215,16 @@ async function Projects({
       ],
     },
   ];
+  const overview = {
+    notNarrowed,
+    tools,
+    costsHref: opens["/app/costs"] ? "/app/costs" : null,
+  };
   const n = (value: number, one: string, many: string) =>
     `${count(value)} ${value === 1 ? one : many}`;
   const headline =
-    dashboard && dashboard.covers === "open" && open > 0
-      ? `${n(dashboard.overdueTasks, "overdue task", "overdue tasks")} and ${n(dashboard.offTrack, "project", "projects")} off track, of ${count(open)} open.`
+    dashboard.work && dashboard.offTrack !== null && dashboard.covers === "open" && open > 0
+      ? `${n(dashboard.work.overdueTasks, "overdue task", "overdue tasks")} and ${n(dashboard.offTrack, "project", "projects")} off track, of ${count(open)} open.`
       : `${n(shown.length, "project", "projects")}${narrowed ? " with these filters" : ""}, ${count(open)} open.`;
 
   return (
@@ -252,21 +276,9 @@ async function Projects({
             filters={filters}
             clearHref={narrowed ? "/app/projects" : undefined}
           />
-          {dashboard ? (
-            <ProjectsOverview
-              dashboard={dashboard}
-              tools={tools}
-              costsHref={opens["/app/costs"] ? "/app/costs" : null}
-            />
-          ) : (
-            <p role="status" className="m-0 text-sm" data-testid="figures-failed">
-              The figures couldn&apos;t be read, so none are shown.{" "}
-              {notNarrowed
-                ? `The list isn't narrowed to ${mineOrOverdue === "mine" ? "your" : "overdue"} projects either. `
-                : ""}
-              Reload the page to try again.
-            </p>
-          )}
+          <Suspense fallback={<ProjectsOverview {...overview} dashboard={dashboard} reading />}>
+            <OverviewWithMoney {...overview} totals={totals} dashboardWith={dashboardWith} />
+          </Suspense>
           <p className="m-0 text-sm">
             <Link href="/app/my-tasks" className="inline-flex min-h-11 items-center">
               My tasks
@@ -274,7 +286,7 @@ async function Projects({
           </p>
           <ProjectList
             shown={shown}
-            totals={totals}
+            work={work}
             tools={tools}
             today={today}
             billing={billing}
@@ -282,7 +294,9 @@ async function Projects({
             personName={personName}
             photos={photos}
           />
-          {dashboard ? <ProjectsBreakdown money={dashboard.money} tools={tools} /> : null}
+          <Suspense fallback={null}>
+            <BreakdownWithMoney tools={tools} totals={totals} dashboardWith={dashboardWith} />
+          </Suspense>
         </>
       )}
     </>

@@ -83,6 +83,9 @@ async function seed(orgId: string, userId: string) {
   }
 }
 
+/** Only what is on screen: the money streams in after the tasks, hidden until it takes its place. */
+const seen = (page: Page, id: string) => page.getByTestId(id).filter({ visible: true });
+
 test("the projects dashboard, with Simple and then Advanced tools", async ({ page }) => {
   const owner = await createOwner("projects-dash", `Tidy Spaces ${uniqueSuffix()}`);
   await seed(owner.orgId, owner.userId);
@@ -92,14 +95,14 @@ test("the projects dashboard, with Simple and then Advanced tools", async ({ pag
 
   await page.goto("/app/projects");
   const main = page.getByRole("main");
-  await expect(page.getByTestId("card-open")).toContainText("2");
-  await expect(page.getByTestId("card-open")).toContainText("1 active, 1 planning");
+  await expect(seen(page, "card-open")).toContainText("2");
+  await expect(seen(page, "card-open")).toContainText("1 active, 1 planning");
   await expect(page.getByTestId("project-row").first()).toContainText("No manager");
-  await expect(page.getByTestId("card-overdue-tasks")).toContainText("1");
-  await expect(page.getByTestId("card-off-track")).toContainText("Past the end date");
-  await expect(page.getByTestId("card-cost-so-far")).toContainText("₦150,000.00");
-  await expect(page.getByTestId("chart-cost")).toContainText("Store refit");
-  await expect(page.getByTestId("chart-tasks")).toContainText("In progress");
+  await expect(seen(page, "card-overdue-tasks")).toContainText("1");
+  await expect(seen(page, "card-off-track")).toContainText("Past the end date");
+  await expect(seen(page, "card-cost-so-far")).toContainText("₦150,000.00");
+  await expect(seen(page, "chart-cost")).toContainText("Store refit");
+  await expect(seen(page, "chart-tasks")).toContainText("In progress");
   await expect(page.getByTestId("project-row")).toHaveCount(3);
   // Simple tools have no budgets or targets, whatever an earlier Advanced period left behind.
   await expect(main).not.toContainText(/budget|target/i);
@@ -107,25 +110,25 @@ test("the projects dashboard, with Simple and then Advanced tools", async ({ pag
 
   await useAdvancedProjectTools(owner.orgId);
   await page.reload();
-  const used = page.getByTestId("card-budget-used");
+  const used = seen(page, "card-budget-used");
   await expect(used).toContainText("15%");
   await expect(used).toContainText("₦150,000.00 of ₦1,000,000.00");
   await expect(used).toContainText("1 project is over budget");
-  await expect(page.getByTestId("chart-legend")).toContainText("Budget");
-  await expect(page.getByTestId("chart-legend")).toContainText("Spent");
-  await expect(page.getByTestId("chart-budget")).toContainText("▼ Over by ₦50,000");
-  await page.getByTestId("chart-budget").getByText("Show as a table").click();
-  await expect(
-    page.getByTestId("chart-budget").getByRole("row", { name: /Store refit/ }),
-  ).toContainText("₦100,000.00");
+  await expect(seen(page, "chart-legend")).toContainText("Budget");
+  await expect(seen(page, "chart-legend")).toContainText("Spent");
+  await expect(seen(page, "chart-budget")).toContainText("▼ Over by ₦50,000");
+  await seen(page, "chart-budget").getByText("Show as a table").click();
+  await expect(seen(page, "chart-budget").getByRole("row", { name: /Store refit/ })).toContainText(
+    "₦100,000.00",
+  );
 
   // The filters are in the address, and the cards and the list follow them together.
   await page.getByTestId("filter-status").click();
   await page.getByRole("menuitem", { name: "Done" }).click();
   await expect(page).toHaveURL(/[?&]status=done/);
   await expect(page.getByTestId("project-row")).toHaveCount(1);
-  await expect(page.getByTestId("card-open")).toContainText("Only open projects count");
-  await expect(page.getByTestId("card-budget-used")).toContainText("No budgets yet");
+  await expect(seen(page, "card-open")).toContainText("Only open projects count");
+  await expect(seen(page, "card-budget-used")).toContainText("No budgets yet");
   await page.getByRole("link", { name: "Clear filters" }).click();
   await expect(page.getByTestId("project-row")).toHaveCount(3);
 
@@ -135,13 +138,14 @@ test("the projects dashboard, with Simple and then Advanced tools", async ({ pag
   await page.goto("/app/projects?show=overdue");
   await expect(page.getByTestId("project-row")).toHaveCount(1);
   await expect(page.getByTestId("project-row")).toContainText("Head office move");
-  await expect(page.getByTestId("card-open")).toContainText("1");
+  await expect(seen(page, "card-open")).toContainText("1");
 
   await page.setViewportSize({ width: 390, height: 900 });
   await page.goto("/app/projects");
-  await expect(page.getByTestId("chart-budget")).toBeVisible();
-  await page.getByTestId("full-breakdown").locator("summary").click();
-  await expect(page.getByTestId("breakdown-list")).toContainText("Costs ₦150,000.00");
+  await expect(seen(page, "chart-budget")).toBeVisible();
+  await seen(page, "full-breakdown").locator("summary").click();
+  await expect(seen(page, "breakdown-list")).toContainText("Costs ₦150,000.00");
+  await expect(seen(page, "breakdown-list")).toContainText("Total, open projects");
   await expectNoHorizontalScroll(page);
   const bar = page.getByTestId("filter-bar");
   await expect(bar.getByTestId("filter-show")).toBeHidden();

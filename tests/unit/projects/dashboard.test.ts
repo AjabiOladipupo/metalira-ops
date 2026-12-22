@@ -13,9 +13,10 @@ import {
   type DashboardProject,
   type ProjectMoney,
   type ProjectTotals,
+  type ProjectWork,
 } from "@/lib/project-dashboard";
 import type { ProjectStatus } from "@/lib/projects";
-import { toProjectTotals } from "@/server/projects/totals";
+import { toProjectTotals, toProjectWork } from "@/server/projects/totals";
 
 const TODAY = "2026-12-22";
 const ALL = { costs: true, materials: true, labour: true };
@@ -35,7 +36,9 @@ const project = (
   ...more,
 });
 
-const totals = (more: Partial<ProjectTotals> = {}): ProjectTotals => ({
+/** A project's money and its tasks, which the page reads apart. */
+type Both = ProjectTotals & ProjectWork;
+const totals = (more: Partial<Both> = {}): Both => ({
   budgetKobo: 0n,
   budgetLines: 0,
   budgetWaiting: 0,
@@ -48,16 +51,23 @@ const totals = (more: Partial<ProjectTotals> = {}): ProjectTotals => ({
   ...more,
 });
 
-const company = (entries: Record<string, ProjectTotals>, seen = ALL): CompanyProjectTotals => ({
+type Company = CompanyProjectTotals & { projects: ReadonlyMap<string, Both> };
+const company = (entries: Record<string, Both>, seen = ALL): Company => ({
   seen,
   projects: new Map(Object.entries(entries)),
 });
 
 const run = (
   projects: DashboardProject[],
-  t: CompanyProjectTotals,
-  options: Partial<Parameters<typeof projectDashboard>[2]> = {},
-) => projectDashboard(projects, t, { status: "all", tools: "advanced", today: TODAY, ...options });
+  t: Company,
+  options: Partial<Parameters<typeof projectDashboard>[3]> = {},
+) =>
+  projectDashboard(projects, t, t.projects, {
+    status: "all",
+    tools: "advanced",
+    today: TODAY,
+    ...options,
+  });
 
 describe("filters", () => {
   it("reads the status, keeps the list's old Active link, and ignores anything else", () => {
@@ -108,7 +118,7 @@ describe("off track", () => {
 
   it("counts a project once when both are true", () => {
     const d = run([project("a", "active", { targetDate: "2026-01-01" })], company({ a: red }));
-    expect(d).toMatchObject({ offTrack: 1, pastEnd: 1, targetsOff: 1 });
+    expect(d).toMatchObject({ offTrack: 1, pastEnd: 1, work: { targetsOff: 1 } });
   });
 });
 
@@ -128,23 +138,28 @@ describe("cards", () => {
       { status: "active", count: 1 },
       { status: "on_hold", count: 1 },
     ]);
-    expect(d.overdueTasks).toBe(4);
-    expect(d.projectsWithOverdue).toBe(2);
+    expect(d.work).toMatchObject({ overdueTasks: 4, projectsWithOverdue: 2 });
     expect(d.covers).toBe("open");
-    expect(d.tasks.todo).toBe(6);
-    expect(d.budgetUsed).toMatchObject({ budget: 2000n, spend: 1900n, percent: 95n });
+    expect(d.work!.tasks.todo).toBe(6);
+    expect(d.money!.budgetUsed).toMatchObject({ budget: 2000n, spend: 1900n, percent: "95%" });
   });
 
   it("say how many projects are over budget when the others' savings hide it", () => {
-    const { budgetUsed: b } = run(projects, t);
+    const { budgetUsed: b } = run(projects, t).money!;
     expect(b.over).toBe(0n);
     expect(b.projectsOver).toBe(1);
   });
 
   it("cover done projects, whole, when the status asks for them", () => {
     const d = run([projects[2]!], t, { status: "done" });
-    expect(d).toMatchObject({ covers: "done", active: 0, overdueTasks: 0, covered: 1 });
-    expect(d.budgetUsed).toMatchObject({ budget: 9000n, spend: 9001n, percent: 100n, over: 1n });
+    expect(d).toMatchObject({ covers: "done", active: 0, work: { overdueTasks: 0 }, covered: 1 });
+    // Over by one kobo: never just "100%".
+    expect(d.money!.budgetUsed).toMatchObject({
+      budget: 9000n,
+      spend: 9001n,
+      percent: "Over 100%",
+      over: 1n,
+    });
   });
 });
 
@@ -164,29 +179,42 @@ describe("budget used", () => {
   it("leaves projects with no budget out of both sides, and says what they spent", () => {
     expect(budgetUsed([money({ spend: 25n }), money({ budget: null, spend: 700n, over: null })]))
       // 25%, not 725%.
-      .toMatchObject({ projects: 1, percent: 25n, without: 1, withoutSpend: 700n });
+      .toMatchObject({ projects: 1, percent: "25%", without: 1, withoutSpend: 700n });
   });
 
   it("is not shown, never ₦0, when a part of spend is hidden", () => {
     const hidden = totals({ budgetLines: 1, budgetKobo: 500n, costsKobo: 300n, labourKobo: null });
     expect(spendOf(hidden)).toBeNull();
     const d = run([project("a")], company({ a: hidden }, { ...ALL, labour: false }));
-    expect(d.budgetUsed).toMatchObject({
+    expect(d.money!.budgetUsed).toMatchObject({
       budget: 500n,
       spend: null,
       percent: null,
       over: null,
       projectsOver: null,
     });
-    expect(d.money[0]).toMatchObject({ costs: 300n, labour: null, spend: null, over: null });
-    expect(d.cost).toEqual({ total: 300n, hidden: ["labour"] });
+    expect(d.money!.projects[0]).toMatchObject({
+      costs: 300n,
+      labour: null,
+      spend: null,
+      over: null,
+    });
+    expect(d.money!.cost).toEqual({ total: 300n, hidden: ["labour"] });
   });
 
   it("has no percent with no budget, and rounds half up", () => {
     expect(budgetUsed([]).percent).toBeNull();
-    expect(budgetUsed([money({ budget: 200n, spend: 1n })]).percent).toBe(1n);
-    expect(budgetUsed([money({ budget: 201n, spend: 1n })]).percent).toBe(0n);
-    expect(budgetUsed([money({ spend: -40n })]).percent).toBe(-40n);
+    expect(budgetUsed([money({ budget: 200n, spend: 1n })]).percent).toBe("1%");
+    expect(budgetUsed([money({ budget: 201n, spend: 1n })]).percent).toBe("0%");
+    expect(budgetUsed([money({ spend: -40n })]).percent).toBe("-40%");
+  });
+
+  it("says 100% only when the budget is exactly spent", () => {
+    const used = (spend: bigint) => budgetUsed([money({ budget: 1000n, spend })]).percent;
+    expect([994n, 995n, 999n].map(used)).toEqual(["99%", "99%", "99%"]);
+    expect(used(1000n)).toBe("100%");
+    expect([1001n, 1004n].map(used)).toEqual(["Over 100%", "Over 100%"]);
+    expect(used(1005n)).toBe("101%");
   });
 
   it("puts the projects most over budget first in the chart, so space never hides one", () => {
@@ -212,14 +240,14 @@ describe("cost so far (Simple tools)", () => {
       company({ a: totals({ costsKobo: 5n, materialsKobo: 7n }), b: totals() }),
       { tools: "simple" },
     );
-    expect(costBars(d.money).rows).toEqual([{ key: "a", label: "Project a", kobo: 12n }]);
-    expect(d.cost).toEqual({ total: 12n, hidden: [] });
+    expect(costBars(d.money!.projects).rows).toEqual([{ key: "a", label: "Project a", kobo: 12n }]);
+    expect(d.money!.cost).toEqual({ total: 12n, hidden: [] });
   });
 
   it("is nothing at all when every part is hidden", () => {
     const none = totals({ costsKobo: null, materialsKobo: null, labourKobo: null });
     const seen = { costs: false, materials: false, labour: false };
-    expect(run([project("a")], company({ a: none }, seen)).cost).toBeNull();
+    expect(run([project("a")], company({ a: none }, seen)).money!.cost).toBeNull();
   });
 });
 
@@ -235,7 +263,6 @@ describe("toProjectTotals", () => {
           costs_kobo: "0",
           materials_kobo: null,
           labour_kobo: "12",
-          tasks: { todo: 1, next_due: "2026-12-30", mine: true },
         },
       ],
     });
@@ -244,8 +271,21 @@ describe("toProjectTotals", () => {
       costsKobo: 0n,
       materialsKobo: null,
       labourKobo: 12n,
+    });
+    const work = toProjectWork({
+      projects: [
+        {
+          project_id: "p",
+          targets_off_track: 2,
+          tasks: { todo: 1, next_due: "2026-12-30", mine: true },
+        },
+      ],
+    });
+    expect(work.get("p")).toMatchObject({
+      targetsOffTrack: 2,
       tasks: { todo: 1, done: 0, nextDue: "2026-12-30", mine: true },
     });
+    expect(toProjectWork(null).size).toBe(0);
     expect(toProjectTotals(null).projects.size).toBe(0);
   });
 });

@@ -562,9 +562,9 @@ switched off); e2e at 390px and 1440px. Never through Lira: no new tool.
 #### What 13.13 built
 
 As designed. The coordinator agreed the definitions, the function and its number before the build (22 Dec 2026).
-- **Migration `20270104100000_project_totals.sql`:** one read-only function, `project_totals(company)`; no table, no write, `project_budget` untouched. Refused to anon and the secret key;
-  the same role, area and own-pay-estimate checks as `project_budget`, and a hidden part is null for every project. Task counts come from it too, so they aren't cut at 1,000 rows.
-- **Figures:** `src/lib/project-dashboard.ts` (pure); `src/server/projects/totals.ts` reads. If the read fails the list stays and the page says no figure is shown.
+- **Migration `20270104100000_project_totals.sql`:** two read-only functions, `project_totals(company)` (money) and `project_task_totals(company)` (task counts and targets off track); no table, no write, `project_budget` untouched. Refused to anon and the secret key;
+  the same role, area and own-pay-estimate checks as `project_budget`, and a hidden part is null for every project. Task counts come from the database, so they aren't cut at 1,000 rows.
+- **Figures:** `src/lib/project-dashboard.ts` (pure); `src/server/projects/totals.ts` reads. The money streams in after the tasks. If one read fails, only its own figures say so and the list stays.
 - **Money covers** open projects, or Done or Cancelled ones when that status is chosen; always from a project's first day to the end of this month, as on its own page. A cost spread over
   later months counts only up to this one.
 - **Budget used** says how many projects are over budget, so one project's saving never hides another's overrun. Notes under the cards: projects with no approved budget and what they
@@ -581,8 +581,13 @@ As designed. The coordinator agreed the definitions, the function and its number
 the page says so; L2 the read's time is logged, with nothing about the company; L3 database tests with Projects, Costs and Stores switched off for the company, and a session that has
 ended; L4 the migration and project-state warn that `project_budget` and `project_totals` must change together. Lira's two project cards read the project list in pages too.
 
-**Follow-up:** `project_totals` and `project_budget` work out every released payslip's paid days on each call. Store each released payslip's split, or cache it briefly, once the logged
-time says a company needs it.
+**Review fixes (money review, 22 Dec 2026: every figure right, no High, one Medium, five Low):** M1 task counts, due dates and targets off track moved to `project_task_totals`, so a slow or
+failed money read hides only the money, and the security review's L1 note applies only when the tasks can't be read; L1 the card says "Over 100%" or "99%", never "100%" of a budget
+that is over or not yet all spent; L2 a hidden part is named in the cost chart's line and its table; L3 the breakdown has the period line and "Total, open projects"; L4 a note says pay for
+days not on a project isn't here; L5 `tests/rls/project-totals-random.test.ts` compares every figure with `project_budget` on three made-up companies from fixed seeds.
+
+**Follow-up:** `project_totals` and `project_budget` work out every released payslip's paid days on each call, and signed-in reads stop at 8 seconds. TIMINGS Once the logged read ("projects dashboard:
+totals read") passes 4 seconds for a company, store each released payslip's split by project. `project_budget` has the same limit.
 
 **Claude defaults under the owner's delegation, 22 Dec 2026:** (1) **off track** is an open project past its end date or (Advanced) with a target off track; overdue tasks and the budget
 aren't part of it (**flagged for the owner**; the rule is printed on the card); (2) cards and charts count open projects unless the status is Done or Cancelled; (3) projects with no

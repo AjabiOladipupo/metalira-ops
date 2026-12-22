@@ -1,5 +1,5 @@
 /**
- * Slice 13.13: what project_totals adds to project_budget's money (compared figure by figure in
+ * Slice 13.13: what project_totals and project_task_totals add to project_budget's money (compared figure by figure in
  * project-budget.test.ts and project-labour-engine.test.ts): task counts past the API's 1,000-row
  * cap, targets off track, a role that shows Projects only, and who may call it.
  */
@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { runMutation } from "@/server/identity/mutate";
 import { recordReadingSpec, retireKpiSpec, saveKpiSpec } from "@/server/projects/kpis";
 import { loadProjectChoices, loadProjects, saveProjectSpec } from "@/server/projects/projects";
-import { loadProjectTotals } from "@/server/projects/totals";
+import { loadProjectTotals, loadProjectWork } from "@/server/projects/totals";
 
 import { expectTotalsMatchBudgets } from "./helpers/project-totals";
 import {
@@ -25,6 +25,8 @@ import {
   type TenantUser,
   type TestUser,
 } from "./helpers/supabase";
+
+const READS = ["project_totals", "project_task_totals"] as const;
 
 let db: pg.Client;
 let owner: TenantUser;
@@ -109,8 +111,8 @@ describe("project_totals", () => {
       "select (private.org_today($1) - 1)::text as yesterday",
       [owner.orgId],
     );
-    const totals = await loadProjectTotals(owner.client, owner.orgId);
-    expect(totals.projects.get(project)!.tasks).toEqual({
+    const work = await loadProjectWork(owner.client, owner.orgId);
+    expect(work.get(project)!.tasks).toEqual({
       todo: 600,
       in_progress: 30,
       blocked: 40,
@@ -136,6 +138,7 @@ describe("project_totals", () => {
     expect(list).toHaveLength(1006);
     expect(list.slice(0, 3).map((p) => p.name)).toEqual(["Big fit-out", "Old job 1", "Old job 2"]);
     expect((await loadProjectTotals(owner.client, owner.orgId)).projects.size).toBe(1006);
+    expect((await loadProjectWork(owner.client, owner.orgId)).size).toBe(1006);
     await db.query("begin");
     await db.query("set local session_replication_role = replica");
     await db.query(
@@ -169,7 +172,7 @@ describe("project_totals", () => {
 
   it("counts a target as off track by its reading in force, and never a retired one", async () => {
     const off = async () =>
-      (await loadProjectTotals(owner.client, owner.orgId)).projects.get(project)!.targetsOffTrack;
+      (await loadProjectWork(owner.client, owner.orgId)).get(project)!.targetsOffTrack;
     const { id: kpi } = await runMutation(ctx(owner), saveKpiSpec, {
       projectId: project,
       name: "Rooms handed over",
@@ -230,25 +233,25 @@ describe("project_totals", () => {
     const totals = await loadProjectTotals(user.client, owner.orgId);
     expect(totals.seen).toEqual({ costs: false, materials: false, labour: true });
     expect(totals.projects.get(project)).toMatchObject({ costsKobo: null, materialsKobo: null });
-    expect(totals.projects.get(project)!.tasks.mine, "the owner's tasks aren't theirs").toBe(false);
+    const work = await loadProjectWork(user.client, owner.orgId);
+    expect(work.get(project)!.tasks.mine, "the owner's tasks aren't theirs").toBe(false);
     expect(await expectTotalsMatchBudgets(user.client, db, owner.orgId)).toBe(1);
   });
 
   it("answers only for a company the caller belongs to, and never signed out or by secret key", async () => {
     const own = await loadProjectTotals(other.client, other.orgId);
     expect([...own.projects.keys()]).toEqual([otherProject]);
-    for (const client of [other.client, anonClient(), adminClient()]) {
-      const { data, error } = await client.rpc("project_totals", {
-        p_organisation_id: owner.orgId,
-      });
+    expect([...(await loadProjectWork(other.client, other.orgId)).keys()]).toEqual([otherProject]);
+    for (const read of READS) {
+      for (const client of [other.client, anonClient(), adminClient()]) {
+        const { data, error } = await client.rpc(read, { p_organisation_id: owner.orgId });
+        expect(data).toBeNull();
+        expect(error?.code).toBe("42501");
+      }
+      const { data, error } = await owner.client.rpc(read, { p_organisation_id: randomUUID() });
       expect(data).toBeNull();
       expect(error?.code).toBe("42501");
     }
-    const { data, error } = await owner.client.rpc("project_totals", {
-      p_organisation_id: randomUUID(),
-    });
-    expect(data).toBeNull();
-    expect(error?.code).toBe("42501");
   });
 
   it("follows the parts Metalira support switches off for the company, as project_budget does", async () => {
@@ -267,11 +270,11 @@ describe("project_totals", () => {
       await set("stores_enabled", true);
 
       await set("projects_enabled", false);
-      const { data, error } = await owner.client.rpc("project_totals", {
-        p_organisation_id: owner.orgId,
-      });
-      expect(data).toBeNull();
-      expect(error).not.toBeNull();
+      for (const read of READS) {
+        const { data, error } = await owner.client.rpc(read, { p_organisation_id: owner.orgId });
+        expect(data).toBeNull();
+        expect(error).not.toBeNull();
+      }
     } finally {
       await set("costs_enabled", true);
       await set("stores_enabled", true);
@@ -282,10 +285,10 @@ describe("project_totals", () => {
 
   it("refuses a session that has ended", async () => {
     await db.query("delete from auth.sessions where user_id = $1", [other.id]);
-    const { data, error } = await other.client.rpc("project_totals", {
-      p_organisation_id: other.orgId,
-    });
-    expect(data).toBeNull();
-    expect(error?.code).toBe("42501");
+    for (const read of READS) {
+      const { data, error } = await other.client.rpc(read, { p_organisation_id: other.orgId });
+      expect(data).toBeNull();
+      expect(error?.code).toBe("42501");
+    }
   });
 });
