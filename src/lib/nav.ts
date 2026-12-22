@@ -420,11 +420,23 @@ export const MY_PAY_NAV_ITEM: NavItem = {
   empty: "No payslips yet.",
 };
 
+/** Slice 12.9: what someone who doesn't clock in still sees of My time and My hours. */
+export interface MyNavAttendance {
+  clock: boolean;
+  hours: boolean;
+}
+
 /** The "Me" group's items for a linked login in a company with `modules` on, in order. */
-export function myNavItems(modules: Modules = ALL_MODULES_ON): NavItem[] {
-  return [MY_TIME_NAV_ITEM, MY_HOURS_NAV_ITEM, MY_LEAVE_NAV_ITEM, MY_PAY_NAV_ITEM].filter(
-    (item) => item.module === undefined || modules[item.module],
-  );
+export function myNavItems(
+  modules: Modules = ALL_MODULES_ON,
+  attendance: MyNavAttendance = { clock: true, hours: true },
+): NavItem[] {
+  return [
+    ...(attendance.clock ? [MY_TIME_NAV_ITEM] : []),
+    ...(attendance.hours ? [MY_HOURS_NAV_ITEM] : []),
+    MY_LEAVE_NAV_ITEM,
+    MY_PAY_NAV_ITEM,
+  ].filter((item) => item.module === undefined || modules[item.module]);
 }
 
 /**
@@ -436,10 +448,11 @@ export function withMyTime(
   groups: NavGroup[],
   linked: boolean,
   modules: Modules = ALL_MODULES_ON,
+  attendance?: MyNavAttendance,
 ): NavGroup[] {
   if (!linked) return groups;
   const [first, ...rest] = groups;
-  const mine: NavGroup = { label: "Me", items: myNavItems(modules) };
+  const mine: NavGroup = { label: "Me", items: myNavItems(modules, attendance) };
   if (first && first.label === null) return [first, mine, ...rest];
   return [mine, ...groups];
 }
@@ -824,6 +837,13 @@ export const EXTRA_PAGES: readonly {
     areas: ["settings"],
   },
   { href: "/app/settings/departments", roles: ["owner", "super_admin", "admin", "hr"] },
+  // Slice 12.9: who clocks in, by group. The owner and HR change it; admins and ops read it.
+  {
+    href: "/app/settings/attendance",
+    roles: ["owner", "super_admin", "admin", "hr", "ops_manager"],
+    module: "people",
+    areas: ["people"],
+  },
   // Slice L2.16: certificate and licence types and the post roles that need them.
   {
     href: "/app/settings/certificates",

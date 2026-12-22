@@ -554,6 +554,39 @@ describe("a deducted day is paid once (review H1)", () => {
       expect((await setClause(hr, true)).error).toBeNull();
     });
     expect(clause.error?.code).toBe("MLPRF");
+    // Slice 12.9 (money review L1): who clocks in, set or moved after the read. Both keep Kemi
+    // clocking in, so October is the same and the run then approves as it is.
+    const attendance = await checkThenApprove(finance, async () => {
+      // As if it had been set for October (a setting never starts in the past).
+      await db.query("begin");
+      await db.query("set local session_replication_role = replica");
+      await db.query(
+        "alter table public.attendance_settings disable trigger attendance_settings_stamp",
+      );
+      await db.query(
+        `insert into public.attendance_settings
+           (organisation_id, version, scope, worker_id, attendance, effective_from, created_by)
+         values ($1, 1, 'worker', $2, 'on', $3, $4)`,
+        [owner.orgId, kemi, OCT_START, owner.id],
+      );
+      await db.query(
+        "alter table public.attendance_settings enable always trigger attendance_settings_stamp",
+      );
+      await db.query("commit");
+    });
+    expect(attendance.error?.code).toBe("MLPRF");
+    const moved = await checkThenApprove(finance, async () => {
+      await db.query(
+        `insert into private.attendance_moves (organisation_id, moved_on, worker_id, old_category)
+         values ($1, $2, $3, 'full_time')`,
+        [owner.orgId, OCT_END, kemi],
+      );
+    });
+    expect(moved.error?.code).toBe("MLPRF");
+    // Stamped just before the read began, as one committed during it would be: refused too.
+    const justBefore = await checkThenApprove(finance, async () => {});
+    expect(justBefore.error?.code).toBe("MLPRF");
+    await db.query("select pg_sleep(10.5)");
     await runMutation(ctxOf(finance, "finance"), approveRunSpec, { runId: octRun });
     expect((await rotationDays()).get(tunde)!.absent_dates).toEqual([]);
     expect((await rotationDays()).get(kemi)!.absent_dates).toEqual([]);

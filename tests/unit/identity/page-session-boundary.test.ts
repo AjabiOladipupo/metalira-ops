@@ -20,7 +20,7 @@ import { describe, expect, it } from "vitest";
 import { sourceFiles } from "../helpers/source-files";
 
 const PAGE_ONLY =
-  /\b(getPageSession|lookupWorkerPageSession|requireWorkerPageSession|getActiveCompany|getActiveCompanyLogoUrl|pendingSetupHref|requireAppAccess|peoplePageContext|getImportBatchView|lookupCrewPageSession|loadSupervisorLiraStatus|loadWorkerLiraStatus|loadWorkerLiraOwnState|pageWords|pageSay|workerPageWords|workerPageMessages|titleInWords)\b/;
+  /\b(getPageSession|lookupWorkerPageSession|requireWorkerPageSession|getActiveCompany|getActiveCompanyLogoUrl|pendingSetupHref|requireAppAccess|peoplePageContext|getImportBatchView|lookupCrewPageSession|loadSupervisorLiraStatus|loadWorkerLiraStatus|loadWorkerLiraOwnState|pageWords|pageSay|workerPageWords|workerPageMessages|titleInWords|lookupWorkerAttendance)\b/;
 
 /** The modules that define (or wrap) the page-only lookups. Each is render only for those exports. */
 const PAGE_MODULES = new Set([
@@ -38,6 +38,8 @@ const PAGE_MODULES = new Set([
   "src/server/home/page.ts",
   // Slice 11.5: Home's setup checklist (render only).
   "src/server/setup/page.ts",
+  // Slice 12.9: whether the worker app shows clocking in, shifts and hours (render only).
+  "src/server/workforce/my-attendance.ts",
   // Slice 12.5: the company's own words for a page (render only).
   "src/server/identity/company-words.ts",
 ]);

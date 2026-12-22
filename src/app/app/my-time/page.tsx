@@ -149,6 +149,11 @@ async function MyTimePage() {
             <p className="m-0 text-sm">You have left this company, so you can&apos;t clock in.</p>
           ) : !clock.shiftsEnabled ? (
             <p className="m-0 text-sm">Clock-in is switched off for your company.</p>
+          ) : !clock.attendance.clock ? (
+            <p className="m-0 text-sm" data-testid="my-time-attendance-off">
+              You don&apos;t need to clock in. Clocking in is switched off for you, so you have no
+              shifts or hours here. Your leave and pay are as usual.
+            </p>
           ) : unread.length > 0 || !view.appNoticeCurrent ? (
             <div className="flex flex-col gap-3">
               <p className="m-0 text-sm">

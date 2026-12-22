@@ -326,6 +326,18 @@ describe("integrity counts (decision 16)", () => {
     expect(zeroApprovedDays(ids, parsed.workers, parsed.period)).toBe(2);
     // A worker paid but missing from the inputs has no approved day either.
     expect(zeroApprovedDays([...ids, "missing"], parsed.workers, parsed.period)).toBe(3);
+    // Slice 12.9: someone who doesn't clock in all cycle has no timesheet days to miss; someone
+    // off for part of it still should have some.
+    const off = (from: string) =>
+      zeroApprovedDays(
+        ids,
+        parsed.workers.map((w) =>
+          w.workerId === ids[1] ? { ...w, attendanceOff: [{ from, to: "2100-12-31" }] } : w,
+        ),
+        parsed.period,
+      );
+    expect(off(parsed.period.start)).toBe(1);
+    expect(off(parsed.period.end)).toBe(2);
   });
 });
 

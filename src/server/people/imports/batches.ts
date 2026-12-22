@@ -9,6 +9,7 @@ import { IMPORTS_BUCKET } from "@/lib/people-import";
 import { MutationError, type MutationSpec } from "@/server/identity/mutate";
 import type { Database, Json } from "@/types/db";
 
+import { throwAttendanceRefusal } from "../attendance-refusal";
 import { validatePeopleImport } from "../import";
 import type { ColumnKey } from "../import/columns";
 import { IMPORT_LIMITS } from "../import/limits";
@@ -183,6 +184,7 @@ function summaryDoc(result: CheckedResult): Json {
 /** Database refusals the user can act on; anything else is a failure. */
 function fromDbError(error: PostgrestError): never {
   const text = `${error.message} ${error.details ?? ""}`;
+  throwAttendanceRefusal(error);
   switch (error.code) {
     case "42501":
       throw new MutationError("forbidden", "Your role can't import employees.");

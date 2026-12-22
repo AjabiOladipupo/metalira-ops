@@ -80,7 +80,11 @@ function client(tables: Record<string, unknown[]>, rpcs: Record<string, unknown[
     },
     rpc: (name: string) => {
       called.push(name);
-      return Promise.resolve({ data: rpcs[name] ?? [], error: null });
+      const page = (data: unknown[]) => Promise.resolve({ data, error: null });
+      const all = rpcs[name] ?? [];
+      return Object.assign(page(all), {
+        range: (from: number, to: number) => page(all.slice(from, to + 1)),
+      });
     },
   } as unknown as SupabaseClient<Database>;
   return { supabase, read, called };
@@ -113,6 +117,34 @@ describe("loadRosterCandidates", () => {
     expect(candidates.workers.map((w) => w.id).sort()).toEqual(["w-bisi", "w-chidi"]);
     expect(read).toContain("workers");
     expect(called).not.toContain("my_reportees");
+  });
+});
+
+describe("people who don't clock in (slice 12.9)", () => {
+  const off = (worker_id: string, from_date: string, to_date: string) => ({
+    worker_id,
+    from_date,
+    to_date,
+  });
+
+  it("aren't offered when off all week, and carry their days when off for part of it", async () => {
+    const { supabase } = client(
+      { workers: everyone },
+      {
+        attendance_off_people: [
+          off("w-bisi", "2026-12-07", "2026-12-13"),
+          off("w-chidi", "2026-12-10", "2026-12-13"),
+        ],
+      },
+    );
+    const candidates = await loadRosterCandidates(supabase, "org", "2026-12-07", {
+      id: "office-1",
+      kind: "office",
+      scope: "office",
+    });
+    expect(candidates.workers.map((w) => [w.id, w.attendanceOff])).toEqual([
+      ["w-chidi", [{ from: "2026-12-10", to: "2026-12-13" }]],
+    ]);
   });
 });
 

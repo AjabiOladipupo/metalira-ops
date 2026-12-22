@@ -134,6 +134,10 @@ const contextSchema = z.object({
     }),
   ),
   leave: z.array(z.object({ worker_id: z.uuid(), start_date: iso, end_date: iso })),
+  // Slice 12.9: days each person doesn't clock in.
+  attendance_off: z
+    .array(z.object({ worker_id: z.uuid(), start_date: iso, end_date: iso }))
+    .default([]),
 });
 
 /** A Postgres timestamp as an ISO instant, so the same shift always pins the same way. */
@@ -212,6 +216,11 @@ export async function loadPlanContext(
       postId: b.post_id,
     })),
     leave: raw.leave.map((l) => ({
+      workerId: l.worker_id,
+      startDate: l.start_date,
+      endDate: l.end_date,
+    })),
+    attendanceOff: raw.attendance_off.map((l) => ({
       workerId: l.worker_id,
       startDate: l.start_date,
       endDate: l.end_date,

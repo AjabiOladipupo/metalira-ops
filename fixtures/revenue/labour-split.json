@@ -1,5 +1,5 @@
 {
-  "_note": "Slice 7.0 labour cost split (docs/PHASE_7.md 'What 7.0 built'). One payslip's loaded cost (employer_cost_kobo: gross + employer pension + NSITF + ITF) shared by approved minutes, by month, bucket, site and contract, largest remainder, ties to the earlier bucket in code-unit order of month|bucket|site|contract. The golden cases take each worker's employer_cost from fixtures/october-2026-golden.json (naira x 100) for the October run (period 2026-09-20 to 2026-10-19, fallback month 2026-10). src/lib/revenue/labour.ts and private.labour_cost_split must both give 'expected' exactly. Sites a...0a, 0b, 0c are client sites, a...0f is an office.",
+  "_note": "Slice 7.0 labour cost split (docs/PHASE_7.md 'What 7.0 built'). One payslip's loaded cost (employer_cost_kobo: gross + employer pension + NSITF + ITF) shared by approved minutes, by month, bucket, site and contract, largest remainder, ties to the earlier bucket in code-unit order of month|bucket|site|contract. The golden cases take each worker's employer_cost from fixtures/october-2026-golden.json (naira x 100) for the October run (period 2026-09-20 to 2026-10-19, fallback month 2026-10). src/lib/revenue/labour.ts and private.labour_cost_split must both give 'expected' exactly. Sites a...0a, 0b, 0c are client sites, a...0f is an office. Cases named 12.9 hold days marked off (someone who doesn't clock in, docs/PHASE_12.md 12.9): they weigh and are never approved minutes.",
   "period": {
     "start": "2026-09-20",
     "end": "2026-10-19"
@@ -597,6 +597,631 @@
           "contractId": "c0000000-0000-4000-8000-000000000001",
           "minutes": 480,
           "costKobo": "0"
+        }
+      ]
+    },
+    {
+      "name": "12.9: a clerk who does not clock in at head office is overhead",
+      "costKobo": "33000000",
+      "fallbackMonth": "2026-10-01",
+      "lines": [
+        {
+          "workDate": "2026-09-21",
+          "siteId": "a0000000-0000-4000-8000-00000000000f",
+          "siteKind": "office",
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-09-22",
+          "siteId": "a0000000-0000-4000-8000-00000000000f",
+          "siteKind": "office",
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-09-23",
+          "siteId": "a0000000-0000-4000-8000-00000000000f",
+          "siteKind": "office",
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-09-24",
+          "siteId": "a0000000-0000-4000-8000-00000000000f",
+          "siteKind": "office",
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-09-25",
+          "siteId": "a0000000-0000-4000-8000-00000000000f",
+          "siteKind": "office",
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-09-28",
+          "siteId": "a0000000-0000-4000-8000-00000000000f",
+          "siteKind": "office",
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-09-29",
+          "siteId": "a0000000-0000-4000-8000-00000000000f",
+          "siteKind": "office",
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-09-30",
+          "siteId": "a0000000-0000-4000-8000-00000000000f",
+          "siteKind": "office",
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-10-01",
+          "siteId": "a0000000-0000-4000-8000-00000000000f",
+          "siteKind": "office",
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-10-02",
+          "siteId": "a0000000-0000-4000-8000-00000000000f",
+          "siteKind": "office",
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-10-05",
+          "siteId": "a0000000-0000-4000-8000-00000000000f",
+          "siteKind": "office",
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-10-06",
+          "siteId": "a0000000-0000-4000-8000-00000000000f",
+          "siteKind": "office",
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-10-07",
+          "siteId": "a0000000-0000-4000-8000-00000000000f",
+          "siteKind": "office",
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-10-08",
+          "siteId": "a0000000-0000-4000-8000-00000000000f",
+          "siteKind": "office",
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-10-09",
+          "siteId": "a0000000-0000-4000-8000-00000000000f",
+          "siteKind": "office",
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-10-12",
+          "siteId": "a0000000-0000-4000-8000-00000000000f",
+          "siteKind": "office",
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-10-13",
+          "siteId": "a0000000-0000-4000-8000-00000000000f",
+          "siteKind": "office",
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-10-14",
+          "siteId": "a0000000-0000-4000-8000-00000000000f",
+          "siteKind": "office",
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-10-15",
+          "siteId": "a0000000-0000-4000-8000-00000000000f",
+          "siteKind": "office",
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-10-16",
+          "siteId": "a0000000-0000-4000-8000-00000000000f",
+          "siteKind": "office",
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-10-19",
+          "siteId": "a0000000-0000-4000-8000-00000000000f",
+          "siteKind": "office",
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        }
+      ],
+      "expected": [
+        {
+          "month": "2026-09-01",
+          "bucket": "office",
+          "siteId": null,
+          "contractId": null,
+          "minutes": 0,
+          "costKobo": "12571429"
+        },
+        {
+          "month": "2026-10-01",
+          "bucket": "office",
+          "siteId": null,
+          "contractId": null,
+          "minutes": 0,
+          "costKobo": "20428571"
+        }
+      ]
+    },
+    {
+      "name": "12.9: does not clock in and has no site: overhead, never unallocated",
+      "costKobo": "33000000",
+      "fallbackMonth": "2026-10-01",
+      "lines": [
+        {
+          "workDate": "2026-10-01",
+          "siteId": null,
+          "siteKind": null,
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-10-02",
+          "siteId": null,
+          "siteKind": null,
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-10-05",
+          "siteId": null,
+          "siteKind": null,
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-10-06",
+          "siteId": null,
+          "siteKind": null,
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-10-07",
+          "siteId": null,
+          "siteKind": null,
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-10-08",
+          "siteId": null,
+          "siteKind": null,
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-10-09",
+          "siteId": null,
+          "siteKind": null,
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-10-12",
+          "siteId": null,
+          "siteKind": null,
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-10-13",
+          "siteId": null,
+          "siteKind": null,
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-10-14",
+          "siteId": null,
+          "siteKind": null,
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-10-15",
+          "siteId": null,
+          "siteKind": null,
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-10-16",
+          "siteId": null,
+          "siteKind": null,
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-10-19",
+          "siteId": null,
+          "siteKind": null,
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        }
+      ],
+      "expected": [
+        {
+          "month": "2026-10-01",
+          "bucket": "office",
+          "siteId": null,
+          "contractId": null,
+          "minutes": 0,
+          "costKobo": "33000000"
+        }
+      ]
+    },
+    {
+      "name": "12.9: client A in September, then off at head office: A carries its own days only",
+      "costKobo": "33000000",
+      "fallbackMonth": "2026-10-01",
+      "lines": [
+        {
+          "workDate": "2026-09-21",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "siteKind": "client",
+          "contractId": "c0000000-0000-4000-8000-000000000001",
+          "minutes": 480
+        },
+        {
+          "workDate": "2026-09-22",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "siteKind": "client",
+          "contractId": "c0000000-0000-4000-8000-000000000001",
+          "minutes": 480
+        },
+        {
+          "workDate": "2026-09-23",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "siteKind": "client",
+          "contractId": "c0000000-0000-4000-8000-000000000001",
+          "minutes": 480
+        },
+        {
+          "workDate": "2026-09-24",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "siteKind": "client",
+          "contractId": "c0000000-0000-4000-8000-000000000001",
+          "minutes": 480
+        },
+        {
+          "workDate": "2026-09-25",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "siteKind": "client",
+          "contractId": "c0000000-0000-4000-8000-000000000001",
+          "minutes": 480
+        },
+        {
+          "workDate": "2026-09-28",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "siteKind": "client",
+          "contractId": "c0000000-0000-4000-8000-000000000001",
+          "minutes": 480
+        },
+        {
+          "workDate": "2026-09-29",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "siteKind": "client",
+          "contractId": "c0000000-0000-4000-8000-000000000001",
+          "minutes": 480
+        },
+        {
+          "workDate": "2026-09-30",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "siteKind": "client",
+          "contractId": "c0000000-0000-4000-8000-000000000001",
+          "minutes": 480
+        },
+        {
+          "workDate": "2026-10-01",
+          "siteId": "a0000000-0000-4000-8000-00000000000f",
+          "siteKind": "office",
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-10-02",
+          "siteId": "a0000000-0000-4000-8000-00000000000f",
+          "siteKind": "office",
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-10-05",
+          "siteId": "a0000000-0000-4000-8000-00000000000f",
+          "siteKind": "office",
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-10-06",
+          "siteId": "a0000000-0000-4000-8000-00000000000f",
+          "siteKind": "office",
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-10-07",
+          "siteId": "a0000000-0000-4000-8000-00000000000f",
+          "siteKind": "office",
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-10-08",
+          "siteId": "a0000000-0000-4000-8000-00000000000f",
+          "siteKind": "office",
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-10-09",
+          "siteId": "a0000000-0000-4000-8000-00000000000f",
+          "siteKind": "office",
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-10-12",
+          "siteId": "a0000000-0000-4000-8000-00000000000f",
+          "siteKind": "office",
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-10-13",
+          "siteId": "a0000000-0000-4000-8000-00000000000f",
+          "siteKind": "office",
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-10-14",
+          "siteId": "a0000000-0000-4000-8000-00000000000f",
+          "siteKind": "office",
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-10-15",
+          "siteId": "a0000000-0000-4000-8000-00000000000f",
+          "siteKind": "office",
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-10-16",
+          "siteId": "a0000000-0000-4000-8000-00000000000f",
+          "siteKind": "office",
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-10-19",
+          "siteId": "a0000000-0000-4000-8000-00000000000f",
+          "siteKind": "office",
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        }
+      ],
+      "expected": [
+        {
+          "month": "2026-09-01",
+          "bucket": "site",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "contractId": "c0000000-0000-4000-8000-000000000001",
+          "minutes": 3840,
+          "costKobo": "12571429"
+        },
+        {
+          "month": "2026-10-01",
+          "bucket": "office",
+          "siteId": null,
+          "contractId": null,
+          "minutes": 0,
+          "costKobo": "20428571"
+        }
+      ]
+    },
+    {
+      "name": "12.9: does not clock in at a client site: the cost stays on that site, with no approved minutes",
+      "costKobo": "20000001",
+      "fallbackMonth": "2026-10-01",
+      "lines": [
+        {
+          "workDate": "2026-10-01",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "siteKind": "client",
+          "contractId": "c0000000-0000-4000-8000-000000000001",
+          "minutes": 480
+        },
+        {
+          "workDate": "2026-10-02",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "siteKind": "client",
+          "contractId": "c0000000-0000-4000-8000-000000000001",
+          "minutes": 480
+        },
+        {
+          "workDate": "2026-10-05",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "siteKind": "client",
+          "contractId": "c0000000-0000-4000-8000-000000000001",
+          "minutes": 480
+        },
+        {
+          "workDate": "2026-10-06",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "siteKind": "client",
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-10-07",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "siteKind": "client",
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-10-08",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "siteKind": "client",
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-10-09",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "siteKind": "client",
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-10-12",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "siteKind": "client",
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-10-13",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "siteKind": "client",
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-10-14",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "siteKind": "client",
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-10-15",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "siteKind": "client",
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-10-16",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "siteKind": "client",
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        },
+        {
+          "workDate": "2026-10-19",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "siteKind": "client",
+          "contractId": null,
+          "minutes": 480,
+          "off": true
+        }
+      ],
+      "expected": [
+        {
+          "month": "2026-10-01",
+          "bucket": "site",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "contractId": null,
+          "minutes": 0,
+          "costKobo": "15384616"
+        },
+        {
+          "month": "2026-10-01",
+          "bucket": "site",
+          "siteId": "a0000000-0000-4000-8000-00000000000a",
+          "contractId": "c0000000-0000-4000-8000-000000000001",
+          "minutes": 1440,
+          "costKobo": "4615385"
         }
       ]
     }

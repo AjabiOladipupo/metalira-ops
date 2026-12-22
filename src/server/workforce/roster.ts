@@ -123,6 +123,8 @@ export function fromRosterDbError(error: PostgrestError): never {
     error.code === "MLRSP" ||
     error.code === "MLRSL" ||
     error.code === "MLHO6" ||
+    // MLTG9 (slice 12.9): they don't clock in that day, so they can't go on a shift.
+    error.code === "MLTG9" ||
     error.code === "22023"
   ) {
     throw new MutationError("invalid", error.message);

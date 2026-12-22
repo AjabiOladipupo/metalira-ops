@@ -136,10 +136,18 @@ const resultSchema = z.object({
   no_approver: z.boolean(),
 });
 
+const NO_APPROVER =
+  "I know that after this nobody can approve payroll: everyone who can has changed who it pays.";
+
 const NO_APPROVER_TICK = {
   name: "noApproverKnown",
-  label:
-    "I know that after this nobody can approve payroll: everyone who can has changed who it pays. To clear it, undo this and ask someone who doesn't approve payroll to make the change.",
+  label: `${NO_APPROVER} To clear it, undo this and ask someone who doesn't approve payroll to make the change.`,
+};
+
+/** An undo can't be undone, so it says who should do it instead. */
+const NO_APPROVER_UNDO_TICK = {
+  name: "noApproverKnown",
+  label: `${NO_APPROVER} Ask someone who doesn't approve payroll to undo it instead.`,
 };
 
 async function callSet(ctx: Ctx, data: z.output<typeof payExclusionSchema>, dryRun: boolean) {
@@ -328,7 +336,7 @@ export async function previewPaySettlement(
         : []),
       { label: "Reason", after: data.reason },
     ],
-    ...(r.no_approver ? { mustTick: NO_APPROVER_TICK } : {}),
+    ...(r.no_approver ? { mustTick: data.undoes ? NO_APPROVER_UNDO_TICK : NO_APPROVER_TICK } : {}),
   };
 }
 
