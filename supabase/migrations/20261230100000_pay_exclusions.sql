@@ -1040,8 +1040,8 @@ begin
         p_organisation_id, p_worker_id, v_version, p_excluded, p_effective_from, v_reason, v_uid
       );
       v_approver := private.pay_change_leaves_approver(p_organisation_id, p_effective_from);
-      raise exception 'tried' using errcode = 'MLNPZ';
-    exception when sqlstate 'MLNPZ' then null;
+      raise exception 'tried' using errcode = 'NPTRY';
+    exception when sqlstate 'NPTRY' then null;
     end;
   end if;
   v_more := v_more || jsonb_build_object('no_approver', not v_approver);
@@ -2706,8 +2706,8 @@ begin
       )
       values (p_organisation_id, p_worker_id, p_run_id, v_days, p_undoes, v_reason, v_uid);
       v_approver := private.pay_change_leaves_approver(p_organisation_id, v_this);
-      raise exception 'tried' using errcode = 'MLNPZ';
-    exception when sqlstate 'MLNPZ' then null;
+      raise exception 'tried' using errcode = 'NPTRY';
+    exception when sqlstate 'NPTRY' then null;
     end;
   end if;
   if not coalesce(p_dry_run, false) then
