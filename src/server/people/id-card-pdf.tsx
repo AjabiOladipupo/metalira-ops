@@ -156,7 +156,14 @@ function Front({ face, bleed }: { face: IdCardFace; bleed: number }) {
           {logo ? (
             <Image src={logo} style={{ width: u(28), height: u(28), objectFit: "contain" }} />
           ) : (
-            <Text style={{ ...display, fontSize: u(16), lineHeight: 1, color: face.main }}>
+            <Text
+              style={{
+                ...display,
+                fontSize: u(16),
+                lineHeight: 1,
+                color: face.ink.toUpperCase() === "#FFFFFF" ? face.main : face.ink,
+              }}
+            >
               {initialOf(face.companyName)}
             </Text>
           )}
@@ -320,24 +327,30 @@ function CutMarks() {
     const { top } = sheetPlace(r, false);
     return [top, top + CARD_PT.height];
   });
-  const d = [
-    ...across.flatMap((x) => [
-      `M${x} ${SHEET_TOP - away}V${SHEET_TOP - away - length}`,
-      `M${x} ${bottom + away}V${bottom + away + length}`,
+  const marks: { left: number; top: number; upright: boolean }[] = [
+    ...across.flatMap((left) => [
+      { left, top: SHEET_TOP - away - length, upright: true },
+      { left, top: bottom + away, upright: true },
     ]),
-    ...down.flatMap((y) => [
-      `M${SHEET_LEFT - away} ${y}H${SHEET_LEFT - away - length}`,
-      `M${right + away} ${y}H${right + away + length}`,
+    ...down.flatMap((top) => [
+      { left: SHEET_LEFT - away - length, top, upright: false },
+      { left: right + away, top, upright: false },
     ]),
-  ].join("");
-  return (
-    <Svg
-      viewBox={`0 0 ${A4.width} ${A4.height}`}
-      style={{ position: "absolute", left: 0, top: 0, width: A4.width, height: A4.height }}
-    >
-      <Path d={d} stroke={INK} strokeWidth={0.4} fill="none" />
-    </Svg>
-  );
+  ];
+  const thin = 0.4;
+  return marks.map((m, i) => (
+    <View
+      key={i}
+      style={{
+        position: "absolute",
+        left: m.upright ? m.left - thin / 2 : m.left,
+        top: m.upright ? m.top : m.top - thin / 2,
+        width: m.upright ? thin : length,
+        height: m.upright ? length : thin,
+        backgroundColor: INK,
+      }}
+    />
+  ));
 }
 
 function Sheet({ faces, back }: { faces: readonly IdCardFace[]; back: boolean }) {
@@ -380,5 +393,11 @@ export async function renderIdCardsPdf(
           ];
         }).flat();
   // No names in the file's own details: it goes to a print shop.
-  return renderToBuffer(<Document title="ID cards" producer="Metalira Ops">{pages}</Document>);
+  return new Uint8Array(
+    await renderToBuffer(
+      <Document title="ID cards" producer="Metalira Ops">
+        {pages}
+      </Document>,
+    ),
+  );
 }
