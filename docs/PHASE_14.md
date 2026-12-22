@@ -222,9 +222,13 @@ Company, Team chat. The design above is as built.
 6. Someone added to a group reads from then on. Someone who leaves or is taken out can't read any of it any more, their own messages included.
 7. The audit log records the switch, chats started, groups made, people added or taken out (how many, never who), edits and removals, with
    who did it. It doesn't record each message sent: the message row is that record, and an entry for each would tell an owner who writes when.
+   **Owner, 22 Dec 2026 ("Yes to all three", as the coordinator passed it on): approved.** Ordinary messages and read marks get no activity
+   log entry; new chats, people added or taken out, edits and removals keep theirs, without the words. This is an exception to the rule
+   that every change writes an `audit_log` row.
 8. The words before an edit or a removal are kept where nobody signed in can read them, for 14.6's reports.
 9. A suspended, banned or paused company, and one on Services, has no chat at all. A read-only company reads.
 10. Everyone in a chat sees how far each person has read.
+    **Owner, 22 Dec 2026 ("Yes to all three"): yes, as built**, and the notice before first use (14.1) says so in plain words.
 11. The limits in the table above.
 12. The warning leaves Nigerian mobile numbers alone, because people send those all day; a BVN written like one isn't caught.
 

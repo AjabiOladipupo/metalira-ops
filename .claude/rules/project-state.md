@@ -188,6 +188,9 @@ Keep it up to date: when the owner decides something durable, add it here in the
   owners and HR never read private chats, only reported messages (recorded); messages kept 12 months (lawyer to confirm); off until the owner
   turns it on; phone alerts by web push without message text (rule 8 changes in 14.5); Lira never reads chats; no calls; a pay run is shared
   as a link card, never as figures. No paid service without the owner's yes.
+  **Owner's answers (22 Dec 2026: "Yes to all three"):** people in a chat see who has read a message, and the first-use notice says so; ordinary
+  messages and read marks get no activity log entry (an approved exception to "Every mutation writes an `audit_log` row"), while new chats,
+  people added or taken out, edits and removals are still logged, without the words.
 - **Dashboards (owner, 22 Dec 2026: "Yes to all six screens, build and merge"):** Money overview, Pay staff, Attendance and timesheets,
   Invoices and money in, Costs and Projects take the top-filter-bar format on desktop and phone (filters, number cards, two charts, detail
   table; docs/PHASE_13.md "Dashboards", slices 13.4 and 13.9 to 13.13). Home, a single pay run and the worker app keep their layouts.
