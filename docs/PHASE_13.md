@@ -156,10 +156,41 @@ stop. Money in shows hand-entered payments as a separate total. When the stateme
 counted twice. Entries are append-only; a mistake is reversed with a reason. Never through Lira. Metalira still never holds or moves
 money. **Detailed plan before building. Reviews:** money and security.
 
+## Dashboards: the top filter bar (owner, 22 Dec 2026)
+
+Owner: "I want the dashboards in the web app to have the attached format. Desktop and mobile screens too", then "Yes to all six screens,
+build and merge". The attached format is a top filter bar, a row of number cards, two charts side by side and a detail table. Mock-ups with
+made-up figures: `docs/design/dashboards/money-overview-desktop.png` and `money-overview-phone.png`.
+
+**The format**
+- One sentence under the title gives the answer first. Then the filters in one row (in the URL, narrowing only), up to four number cards with
+  the first one filled, two charts, and the full table.
+- Phone (390px): the same order, stacked. The two main filters stay visible and the rest sit behind "Filters". The table becomes a list:
+  no sideways scrolling.
+- One shared set of parts (filter bar, number cards, line and bar charts), drawn in the design system's ink. `signal` stays for links and the
+  selected nav item. A loss is never shown by colour alone. Every chart has a text or table equivalent.
+- A figure a role can't see reads "Not shown", in cards and charts too, never ₦0, and no total or bar gives it away. Totals, charts and table come from the
+  same rows, so they add up to the kobo. An estimate says "Estimate".
+- No capability is removed: what a page has today stays below the table, behind a tab or under "Show full breakdown".
+
+| Slice | Screen | Filters | Number cards | Charts | Reviews |
+| --- | --- | --- | --- | --- | --- |
+| 13.4 | Money overview (with the shared parts) | Month, site, client | Left over, billed, wages, other costs | By month, by site | Money |
+| 13.9 | Pay staff | Month, department | Total pay, people paid, PAYE and pension, change from last month | By month, by department | Money and security |
+| 13.10 | Attendance and timesheets | Dates, site, department | Present, late, missed, waiting for approval | By day, by site | Security |
+| 13.11 | Invoices and money in | Month, client, status | Owed to you, overdue, received, not yet billed | Received by month, owed by age | Money |
+| 13.12 | Costs | Month, category, site | Total, direct, overheads, to rebill | By month, by category | Money |
+| 13.13 | Projects | Status, manager, client | Active, overdue tasks, budget used, off track | Budget against spend, tasks by status | Money |
+
+**Left alone:** Home ("Needs you today" is a to-do list), a single pay run (13.2's Check, Approve, Pay, Payslips) and the worker app.
+
+13.4 keeps its approved sum: the four cards are that sum (billed, less wages, less other costs, is what is left over), and Simple mode shows it.
+Small groups: a department or site filter on pay must never let a role that sees only totals work out one person's pay (7.5's rule).
+
 ## Order
 
 13.1 first, on top of 12.0. The rest after Phase 12 wave 1, because they change the same screens: 13.2, 13.3, 13.4, 13.5, 13.6, then 13.7
-and 13.8. One merge at a time, CI green, reviews addressed.
+and 13.8. The dashboards (13.9 to 13.13) follow 13.4, which builds their shared parts. One merge at a time, CI green, reviews addressed.
 
 ## Owner decisions (21 Dec 2026)
 
