@@ -88,6 +88,8 @@ four. The audit log never holds the code, its hash or the picture's path.
   picture, the notice HR recorded, and "Remove the picture on my card", which stops every card of theirs. HR can do the
   same for someone who asks in person. After somebody had a picture removed (their profile picture by themselves, or a
   card's picture), HR adds one only after giving them the notice again (MLIDE).
+- Pictures are kept as JPEG from ID.1 on, because a PDF can't hold WebP. A picture saved as WebP before that has to be
+  added again before it goes on a card, so every card can be printed.
 - A picture whose card was never made is deleted by the daily job once it is an hour old.
 - **The profile picture notice changes.** It says today that a picture is never on "anything a client opens". That
   stops being true for someone with a card, so its next draft version (0.2) adds: "If your company gives you an ID card,

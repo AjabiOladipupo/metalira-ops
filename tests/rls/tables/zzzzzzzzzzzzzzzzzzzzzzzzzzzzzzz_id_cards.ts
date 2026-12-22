@@ -52,7 +52,7 @@ function seed(orgId: string, userId: string): Promise<Seeded> {
             valid_until, photo_source, photo_ext, photo_path, photo_confirmed_by, self_confirmed,
             notice_id, code_hash, code_key_version)
          values ($1::uuid, $2::uuid, $3, 1, 'Card Holder', 'Guard', 'ID-1', current_date,
-                 current_date + 364, 'card', 'webp', $2::text || '/' || $1::text || '.webp', $4,
+                 current_date + 364, 'card', 'jpg', $2::text || '/' || $1::text || '.jpg', $4,
                  false, $5, $6, 1)
          returning id::text`,
         [id, orgId, worker, userId, notice, randomBytes(32)],
@@ -128,8 +128,8 @@ export const tables: TableSpec[] = [
         issued_on: "2026-12-22",
         valid_until: "2027-12-21",
         photo_source: "card",
-        photo_ext: "webp",
-        photo_path: `${org}/${id}.webp`,
+        photo_ext: "jpg",
+        photo_path: `${org}/${id}.jpg`,
         photo_confirmed_by: user,
         self_confirmed: false,
         notice_id: rows.notice,

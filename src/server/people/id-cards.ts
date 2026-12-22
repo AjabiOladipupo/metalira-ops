@@ -469,6 +469,13 @@ interface NewCard {
   replaces?: { cardId: string; kind: "replaced" | "renewed"; reason: string; keepOld: boolean };
 }
 
+/** WebP: a picture saved before the app kept them as JPEG. A PDF can't hold one. */
+const cannotPrint = () =>
+  new MutationError(
+    "invalid",
+    "This picture is in a format that can't be printed on a card. Ask them to add it again.",
+  );
+
 /** Puts the picture in the card's own place, then the database makes the card or refuses. */
 async function makeCard(
   { supabase, organisationId }: PhotoContext,
@@ -483,6 +490,7 @@ async function makeCard(
   if (picture.from === "new") {
     const photo = await readPhotoFile(picture.file);
     ext = photo.ext;
+    if (ext === "webp") throw cannotPrint();
     const saved = await cards.upload(`${organisationId}/${id}.${ext}`, photo.bytes, {
       contentType: PHOTO_MIME[photo.ext],
       upsert: false,
@@ -506,6 +514,7 @@ async function makeCard(
     }
     if (!from) throw refused("MLID4");
     ext = from.split(".").at(-1)!;
+    if (ext === "webp") throw cannotPrint();
     const copied = await storage
       .from(picture.from === "same" ? ID_CARD_PHOTOS_BUCKET : PROFILE_PHOTOS_BUCKET)
       .copy(from, `${organisationId}/${id}.${ext}`, { destinationBucket: ID_CARD_PHOTOS_BUCKET });

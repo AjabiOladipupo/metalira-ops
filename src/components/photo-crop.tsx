@@ -98,15 +98,14 @@ function draw(canvas: HTMLCanvasElement, image: ImageBitmap, crop: Crop): boolea
 const toBlob = (canvas: HTMLCanvasElement, type: string, quality: number) =>
   new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, quality));
 
-/** The chosen square, small: WebP, or JPEG where the browser can't make WebP. */
+/** The chosen square, small. JPEG, because the PDF of an ID card can't hold WebP. */
 export async function makeSquare(image: ImageBitmap, crop: Crop): Promise<Blob | null> {
   const canvas = document.createElement("canvas");
   canvas.width = PHOTO_SIDE;
   canvas.height = PHOTO_SIDE;
   if (!draw(canvas, image, crop)) return null;
   for (const quality of [0.85, 0.7, 0.5]) {
-    let blob = await toBlob(canvas, "image/webp", quality);
-    if (blob?.type !== "image/webp") blob = await toBlob(canvas, "image/jpeg", quality);
+    const blob = await toBlob(canvas, "image/jpeg", quality);
     if (blob && blob.size <= MAX_PHOTO_BYTES) return blob;
   }
   return null;

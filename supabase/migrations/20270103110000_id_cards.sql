@@ -79,7 +79,8 @@ create table public.id_cards (
   -- profile: a copy of the person's own profile picture. card: added by HR for the card only.
   photo_source text not null constraint id_cards_photo_source check (photo_source in ('profile', 'card')),
   profile_photo_id uuid,
-  photo_ext text not null constraint id_cards_photo_ext check (photo_ext in ('jpg', 'png', 'webp')),
+  -- Never WebP: a PDF can't hold one, and every card can be printed.
+  photo_ext text not null constraint id_cards_photo_ext check (photo_ext in ('jpg', 'png')),
   photo_path text not null constraint id_cards_photo_path_key unique,
   photo_confirmed_by uuid not null,
   -- True only when nobody else in the company could confirm it.
@@ -281,7 +282,7 @@ create policy id_card_events_area on public.id_card_events as restrictive for se
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('id-card-photos', 'id-card-photos', false, 102400,
-        array['image/jpeg', 'image/png', 'image/webp'])
+        array['image/jpeg', 'image/png'])
 on conflict (id) do nothing;
 
 create policy id_card_photos_read on storage.objects for select to authenticated
@@ -746,7 +747,7 @@ begin
   end if;
   if p_card_id is null or p_code_hash is null or octet_length(p_code_hash) <> 32
     or p_code_key_version is null or p_code_key_version < 1
-    or p_photo_ext is null or p_photo_ext not in ('jpg', 'png', 'webp') then
+    or p_photo_ext is null or p_photo_ext not in ('jpg', 'png') then
     raise exception 'That card isn''t complete.' using errcode = '22023';
   end if;
   if not private.id_cards_on(p_organisation_id) then

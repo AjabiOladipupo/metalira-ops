@@ -165,7 +165,7 @@ describe("the public check", () => {
     job_title: "Security guard",
     staff_id: "EMP-0042",
     valid_until: "2027-12-21",
-    photo_path: "org/card.webp",
+    photo_path: "org/card.jpg",
     timezone: "Africa/Lagos",
   };
 
@@ -206,9 +206,9 @@ describe("the public check", () => {
     expect(answer).toMatchObject({
       state: "valid",
       name: "Ngozi Okafor",
-      photo: "data:image/webp;base64,AQID",
+      photo: "data:image/jpeg;base64,AQID",
       validUntil: "21 Dec 2027",
     });
-    expect(JSON.stringify(answer)).not.toContain("card.webp");
+    expect(JSON.stringify(answer)).not.toContain("card.jpg");
   });
 });
