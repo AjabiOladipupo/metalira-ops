@@ -12,7 +12,8 @@ const WEEKDAY = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "
 const dayLabel = (iso: string) =>
   `${WEEKDAY.format(new Date(`${iso}T00:00:00Z`))} ${formatDate(iso)}`;
 
-const open = (p: LeaveDaysPerson) => p.days.some((d) => d.how === "unclear" || !d.applies);
+const open = (p: LeaveDaysPerson) =>
+  p.days.some((d) => !d.part && (d.how === "unclear" || !d.applies));
 const answered = (p: LeaveDaysPerson) => p.answers.length > 0;
 
 /**
@@ -146,7 +147,9 @@ function Person({
               name={p.name}
               days={days.map((d) => ({
                 value: d.date,
-                label: dayLabel(d.date),
+                label: d.holiday
+                  ? `${dayLabel(d.date)}, public holiday: never taken as leave, but a working day counts in the cycle`
+                  : dayLabel(d.date),
                 working: d.working,
               }))}
             />

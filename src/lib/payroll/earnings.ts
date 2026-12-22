@@ -73,6 +73,7 @@ import {
   inDays,
   onOffice,
   onRota,
+  leaveRuled,
   leaveRuleDays,
   outsidePattern,
   rosteredCalendar,
@@ -663,6 +664,8 @@ interface LeaveDeductionArgs {
   closeLabel?: string;
   /** At most this many days (arrears: the posted payslip's rostered days). */
   maxDays?: number;
+  /** At most this much (late leave: what is left of the cycle's leave days' pay). */
+  atMost?: Kobo;
   step: "leave_deduction" | "leave_arrears";
 }
 
@@ -673,14 +676,13 @@ interface LeaveDeductionResult {
   rates: string[];
 }
 
-/**
- * One leave request's deduction for one cycle (open questions 3 and 4): monthly gross x the
- * leave's rostered working days ÷ rostered days in the cycle x (100 − pay percent)%, rounded once
- * and split across the salary components with allocateKobo. Public holidays are left out of a
- * working-day leave's days (as the 4.4 leave counter does) but stay in the base; calendar-day leave
- * keeps them. Null when it deducts nothing.
- */
-function leaveDeduction(a: LeaveDeductionArgs): LeaveDeductionResult | null {
+/** The leave's days on each monthly pay version, at most `maxDays`, latest cut first. */
+function leaveDaysByRate(
+  a: Pick<
+    LeaveDeductionArgs,
+    "from" | "to" | "counting" | "employedWorking" | "holidays" | "payRates" | "maxDays"
+  >,
+) {
   const perRate = new Map<string, { rate: PayRateInput; days: number }>();
   for (const day of a.employedWorking) {
     if (day.date < a.from || day.date > a.to) continue;
@@ -701,19 +703,36 @@ function leaveDeduction(a: LeaveDeductionArgs): LeaveDeductionResult | null {
       excess -= cut;
     }
   }
-  const days = [...perRate.values()].reduce((n, e) => n + e.days, 0);
-  if (days === 0 || a.rostered === 0) return null;
-  const unpaid = BigInt(100 - a.percent);
-  const weights = COMPONENTS.map((_, i) =>
+  return perRate;
+}
+
+/** Each salary part's pay for those days not paid by the leave, x 100 x the cycle's rostered days. */
+const leaveWeights = (perRate: ReturnType<typeof leaveDaysByRate>, percent: number): bigint[] =>
+  COMPONENTS.map((_, i) =>
     [...perRate.values()].reduce(
-      (sum, e) => sum + (componentAmounts(e.rate)[i] ?? 0n) * BigInt(e.days) * unpaid,
+      (sum, e) =>
+        sum + (componentAmounts(e.rate)[i] ?? 0n) * BigInt(e.days) * BigInt(100 - percent),
       0n,
     ),
   );
-  const total = roundHalfUp(
+
+/**
+ * One leave request's deduction for one cycle (open questions 3 and 4): monthly gross x the
+ * leave's rostered working days ÷ rostered days in the cycle x (100 − pay percent)%, rounded once
+ * and split across the salary components with allocateKobo. Public holidays are left out of a
+ * working-day leave's days (as the 4.4 leave counter does) but stay in the base; calendar-day leave
+ * keeps them. Null when it deducts nothing.
+ */
+function leaveDeduction(a: LeaveDeductionArgs): LeaveDeductionResult | null {
+  const perRate = leaveDaysByRate(a);
+  const days = [...perRate.values()].reduce((n, e) => n + e.days, 0);
+  if (days === 0 || a.rostered === 0) return null;
+  const weights = leaveWeights(perRate, a.percent);
+  const exact = roundHalfUp(
     weights.reduce((x, y) => x + y, 0n),
     BigInt(a.rostered) * 100n,
   );
+  const total = a.atMost !== undefined && a.atMost < exact ? a.atMost : exact;
   if (total === 0n) return null;
   const parts = allocateKobo(total, weights);
   const label =
@@ -741,11 +760,11 @@ function leaveDeduction(a: LeaveDeductionArgs): LeaveDeductionResult | null {
     trace: {
       step: a.step,
       label,
-      formula:
-        "monthly gross x leave days ÷ rostered days in the cycle x (100 − pay percent)%, rounded once",
+      formula: `monthly gross x leave days ÷ rostered days in the cycle x (100 − pay percent)%, rounded once${total < exact ? "; less what was already taken for other leave of that cycle" : ""}`,
       inputs: {
         leave_days: days,
         rostered_days: a.rostered,
+        ...(total < exact ? { before_other_leave_kobo: exact.toString() } : {}),
         pay_percent: a.percent,
         below_service: a.belowService ? 1 : 0,
         type: a.typeCode,
@@ -927,8 +946,12 @@ export interface LeaveNoShiftWarning {
   wholeCycle: boolean;
   /** Their week changes, so the rule doesn't say (else the rule isn't in force yet). */
   unclear: boolean;
-  /** Late leave of a cycle already paid, for someone who joined or left in it. */
+  /** Late leave of a cycle already paid that nobody has decided yet. */
   late: string[];
+  /** The same for someone who joined or left in that cycle: payroll can't take it back itself. */
+  latePart: string[];
+  /** Some of `dates` come after their last shift, so they stand on the usual working days. */
+  usual: boolean;
   /** Slice 12.7: some are at the company's own premises where the rota decides. */
   onARota?: boolean;
 }
@@ -945,7 +968,7 @@ function leaveNoShiftWarning(
 ): LeaveNoShiftWarning | null {
   const all = (worker.leaveNoShift ?? []).filter(
     // Slice 12.7: with nothing planned at a place on the rota, the usual days decide those too.
-    (d) => d.date >= period.start && d.date <= period.end && !onOffice(worker, d.date),
+    (d) => d.date >= period.start && d.date <= period.end && leaveRuled(worker, d.date),
   );
   if (all.length === 0) return null;
   const employed = calendar.filter((d) => d.employed);
@@ -957,6 +980,7 @@ function leaveNoShiftWarning(
   const part = employed.length < calendar.length;
   const dates = new Set<string>();
   let unclear = false;
+  let usual = false;
   for (const d of all) {
     const undecided = d.how === "unclear" || (!d.applies && d.working && !working.get(d.date));
     if (!undecided) continue;
@@ -971,6 +995,7 @@ function leaveNoShiftWarning(
     if (!d.applies && !reduced && !part && !none) continue;
     dates.add(d.date);
     if (d.how === "unclear") unclear = true;
+    if (working.get(d.date)) usual = true;
   }
   if (dates.size === 0) return null;
   const onARota = [...dates].some((d) => onRota(worker, d));
@@ -979,6 +1004,8 @@ function leaveNoShiftWarning(
     wholeCycle,
     unclear,
     late: [],
+    latePart: [],
+    usual,
     ...(onARota ? { onARota } : {}),
   };
 }
@@ -1015,6 +1042,14 @@ export function computeEarnings(input: EarningsInput, policy: PayPolicy): Earnin
         leaveArrears: (input.worker.leaveArrears ?? []).map((l) => ({
           ...l,
           leaveNoShift: without(l.leaveNoShift),
+          // What was already taken stays as it was taken.
+          ...(l.others
+            ? {
+                others: l.others.map((o) =>
+                  o.takenKobo === null ? { ...o, leaveNoShift: without(o.leaveNoShift) } : o,
+                ),
+              }
+            : {}),
         })),
       },
     },
@@ -1073,7 +1108,7 @@ function earningsFor(input: EarningsInput, policy: PayPolicy): EarningsResult {
       d.how !== "unclear" &&
       d.date >= period.start &&
       d.date <= period.end &&
-      !onOffice(worker, d.date),
+      leaveRuled(worker, d.date),
   );
   if (decided.length > 0) {
     const counted = decided.filter((d) => d.working).map((d) => d.date);
@@ -1530,6 +1565,8 @@ function earningsFor(input: EarningsInput, policy: PayPolicy): EarningsResult {
 
   // --- Leave arrears: approved after its period was posted (slice 5.7c) ---------------------
   const deductions: DeductionLine[] = [];
+  // Slice 12.10: what this run takes back so far, per paid cycle.
+  const takenBack = new Map<string, { weight: bigint; kobo: bigint }>();
   for (const leave of worker.leaveArrears ?? []) {
     if (leave.payPercent === null) {
       flags.add("leave_pay_missing");
@@ -1546,21 +1583,35 @@ function earningsFor(input: EarningsInput, policy: PayPolicy): EarningsResult {
       ...(leave.rosteredTo ? { lastRostered: leave.rosteredTo } : {}),
     };
     // Slice 12.10: this leave's days with no shift. Employed all that period, the days the rule
-    // counts join both the leave's days and the posted base (they were days off in it). For
-    // someone who joined or left in it the posted base can't be put right here, so the run asks.
+    // counts join both the leave's days and the posted base (they were days off in it), and so do
+    // those of every other late leave of that period, whenever it was taken back. For someone who
+    // joined or left in it the posted base can't be put right here, so the run says so.
     const wholePeriod =
       worker.startDate <= leave.periodStart &&
       (worker.endDate === null || worker.endDate >= leave.periodEnd);
     const asked = leave.leaveNoShift ?? [];
     const ruled = wholePeriod ? leaveRuleDays({ leaveNoShift: asked }) : new Map<string, boolean>();
+    const others = wholePeriod ? (leave.others ?? []) : [];
+    const known = others.filter((o) => !o.late).flatMap((o) => o.leaveNoShift);
+    const lateDays = [...asked, ...others.filter((o) => o.late).flatMap((o) => o.leaveNoShift)];
+    const joins = wholePeriod && leaveRuleDays({ leaveNoShift: lateDays }).size > 0;
     const undecided = asked.filter(
       (d) => (d.how === "unclear" || d.working) && ruled.get(d.date) === undefined,
     );
     if (undecided.length > 0) {
       flags.add("leave_no_shift");
+      const so: LeaveNoShiftWarning = noShift ?? {
+        dates: [],
+        wholeCycle: false,
+        unclear: false,
+        late: [],
+        latePart: [],
+        usual: false,
+      };
+      const key = wholePeriod ? "late" : "latePart";
       noShift = {
-        ...(noShift ?? { dates: [], wholeCycle: false, unclear: false, late: [] }),
-        late: [...new Set([...(noShift?.late ?? []), ...undecided.map((d) => d.date)])].sort(),
+        ...so,
+        [key]: [...new Set([...so[key], ...undecided.map((d) => d.date)])].sort(),
       };
     }
     const workedDays = (leaveNoShift: readonly LeaveNoShiftInput[]) =>
@@ -1569,12 +1620,38 @@ function earningsFor(input: EarningsInput, policy: PayPolicy): EarningsResult {
         { ...posted, leaveNoShift },
         input.defaultWorkDays,
       ).filter((d) => d.working && d.employed);
-    const earlier = workedDays(ruled.size > 0 ? asked : []);
+    const earlier = workedDays(joins ? [...known, ...lateDays] : []);
     // Nothing was paid on a base of 0 days, so nothing of it is taken back.
     const base =
-      leave.rosteredDays === 0 || ruled.size === 0
+      leave.rosteredDays === 0 || !joins
         ? leave.rosteredDays
-        : leave.rosteredDays + earlier.length - workedDays([]).length;
+        : leave.rosteredDays + earlier.length - workedDays(known).length;
+    // Several leaves on a base that grew: together never more than the pay for their days on it. One
+    // taken back before the others were known took its days on a smaller base, so the next takes less.
+    const weightOf = (l: Pick<typeof leave, "from" | "to" | "counting">, pct: number) =>
+      leaveWeights(
+        leaveDaysByRate({
+          from: l.from,
+          to: l.to,
+          counting: l.counting,
+          employedWorking: earlier,
+          holidays,
+          payRates: worker.payRates,
+        }),
+        pct,
+      ).reduce((x, y) => x + y, 0n);
+    let atMost: bigint | undefined;
+    if (joins && base > 0 && others.length > 0) {
+      const settled = others.filter((o) => o.takenKobo !== null && o.payPercent !== null);
+      const before = takenBack.get(leave.periodStart) ?? { weight: 0n, kobo: 0n };
+      const weight =
+        before.weight +
+        weightOf(leave, percent) +
+        settled.reduce((n, o) => n + weightOf(o, o.payBelowService ? 0 : o.payPercent!), 0n);
+      const taken = before.kobo + settled.reduce((n, o) => n + o.takenKobo!, 0n);
+      const left = roundHalfUp(weight, BigInt(base) * 100n) - taken;
+      atMost = left > 0n ? left : 0n;
+    }
     const what = percent === 0 ? "Unpaid leave" : `Leave paid at ${percent}%`;
     const range = `${what} in ${formatLeaveRange(leave.periodStart, leave.periodEnd, false)}, approved after posting (${formatLeaveRange(leave.from, leave.to, false)}`;
     const source: PaySourceRef = {
@@ -1600,13 +1677,24 @@ function earningsFor(input: EarningsInput, policy: PayPolicy): EarningsResult {
       step: "leave_arrears",
       // Never more days than the posted payslip's base (money review L6).
       maxDays: base,
+      ...(atMost === undefined ? {} : { atMost }),
     });
+    if (atMost !== undefined) {
+      const before = takenBack.get(leave.periodStart) ?? { weight: 0n, kobo: 0n };
+      takenBack.set(leave.periodStart, {
+        weight: before.weight + weightOf(leave, percent),
+        kobo: before.kobo - (out?.trace.valueKobo ?? 0n),
+      });
+    }
     if (!out) {
       // Nothing to deduct (no working days left in the range, or no base): recorded at ₦0 with
       // its days, so the leave isn't looked at again every run (money review L5).
       deductions.push({
         code: "leave_arrears",
-        label: `${range}, no working days to deduct)`,
+        label:
+          atMost === 0n
+            ? `${range}, already taken with that cycle's other leave)`
+            : `${range}, no working days to deduct)`,
         amountKobo: 0n,
         sources: [source],
       });

@@ -536,7 +536,9 @@ export function workerAnomalies(w: WorkerAnomalyInput): RunAnomaly[] {
         ...(n.wholeCycle ? { whole_cycle: true } : {}),
         ...(n.unclear ? { unclear: true } : {}),
         ...(n.onARota ? { on_a_rota: true } : {}),
+        ...(n.usual ? { usual: true } : {}),
         ...(n.late.length > 0 ? { late: n.late } : {}),
+        ...(n.latePart.length > 0 ? { late_part: n.latePart } : {}),
       }),
     );
   }

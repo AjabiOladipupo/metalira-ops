@@ -1098,11 +1098,10 @@ export async function calculateRun(
     corrections.parsed.byWorker.set(answer.workerId, {
       ...answeredCorrections,
       leaveArrears: answeredCorrections.leaveArrears.map((l) => {
-        const e =
-          l.requestId === answer.requestId
-            ? answer.effect.arrears.find((x) => x.period_start === l.periodStart)
-            : undefined;
-        return e ? { ...l, leaveNoShift: e.leave_no_shift ?? [] } : l;
+        const e = answer.effect.arrears.find(
+          (x) => x.request_id === l.requestId && x.period_start === l.periodStart,
+        );
+        return e ? { ...l, leaveNoShift: e.leave_no_shift ?? [], others: e.others ?? [] } : l;
       }),
     });
   }

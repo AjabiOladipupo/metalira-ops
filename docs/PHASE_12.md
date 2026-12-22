@@ -1134,6 +1134,25 @@ three columns.
 | Left 10 October, leave 6 to 10 October | 150,000 | 130,000 | 110,000 | 150,000 | 125,000 | 100,000 |
 | 4 on, 4 off, leave 6 to 13 October, rotation recorded or answered | 200,000 | 200,000 | 200,000 | 200,000 | 175,000 | 150,000 |
 
+**More cases,** unpaid leave, the same pay whichever was done first:
+
+| Case | Before the review | Now |
+|---|---|---|
+| 4 on, 4 off, leave 6 to 13 October, leaves 13 October | 111,111.11 or 94,117.64, nothing asked | asks; answered, 100,000 (8 of 16) |
+| The same, still employed, rota planned only to 13 October | 140,000 or 133,333.33, nothing asked | asks; answered, 150,000 (12 of 16) |
+| 4 on, 4 off, leave 6 to 13 October, 8 October a public holiday they were due to work | answered 160,000, by rotation 162,500 | 162,500 both (3 of 16) |
+| Tuesday to Saturday, 13 to 17 October answered, then the shifts after 3 October taken off | 137,500 | 154,545.45 (5 of 22: the days from 4 to 12 October are usual working days again) |
+
+**Late leave, taken back in a later run** (₦200,000 a month, the paid cycle had 10 shifts, leave 29 September to 3 October and 6 to 10
+October, both approved after it was paid):
+
+| Case | Later pay before the review | Now |
+|---|---|---|
+| Both unpaid, taken in November | 66,666.66 | 100,000 (5 of 20, twice) |
+| One paid, one unpaid | 133,333.33 | 150,000 |
+| One half pay, one unpaid | 100,000 | 125,000 |
+| The second approved a month later | November 133,333.33, December 133,333.33 | November 133,333.33, December 166,666.67: together the same 100,000 off |
+
 **The rule** (`src/lib/leave/no-shift.ts`; the same in the database, `private.leave_no_shift_days`; 1,500 made-up cases compare the two). A
 leave day with no shift is a working day when, in this order:
 1. whoever prepares payroll said so (below);
@@ -1142,19 +1161,34 @@ leave day with no shift is a working day when, in this order:
 4. the rota around the leave shows no week of its own, and it is one of their usual working days;
 5. otherwise their week changes: nobody guesses. The day stays as it was and the run asks.
 
+**After the last shift** the usual working days count, unless the leave starts on or before that shift or follows straight on from it. Then
+the rotation or the steady week decides, and a week that changes is asked about. For a week that changes, "straight on" means no more days
+between than the longest run of days off they had in the 12 weeks before the leave. Once answered, the days between are days off, as when
+the rota is planned first. An answer left behind after the rota is cut back decides its own day only.
+
 **Steady** means: take the whole weeks nearest the leave, up to 4 before and 4 after, within 12 weeks, that no leave, office day or day
 without clocking in touches, between their first and last shift. Public holidays aside, every weekday is either always worked or never.
 There must be at least 2 such weeks and 10 days. One day that differs makes it "changes". Too little to tell counts as usual days only when
 what there is agrees with them. Rules 3 and 4 never count more days in a week than the company works, shifts already planned that week
 included.
 
-**Not changed:** a day with a shift; a gap before a shift inside the same leave (the rota was planned first, so it was a day off); public
-holidays; office days on usual-days pay; days someone doesn't clock in (12.9); anyone with no such leave. The run's inputs gain a key only for
+**Not changed:** a day with a shift; a gap before a shift inside the same leave (the rota was planned first, so it was a day off); a public
+holiday is never a day of the leave (it counts among the cycle's working days when they were due to work it); office days on usual-days pay; days someone doesn't clock in (12.9); anyone with no such leave. The run's inputs gain a key only for
 people with such days, so every other run keeps its inputs and fingerprint.
 
 **When it starts.** From each company's first pay cycle that begins after the deploy (`private.leave_no_shift_starts`, written once by the
 migration). A company made later starts at once. A posted run is never worked out again. Leave approved late, for a cycle already paid, follows
 the cycle its days are in, as that run's rota stood when it was approved. A balance already charged isn't counted again.
+
+**Several late leaves of one paid cycle** share one base: that run's working days plus the days with no shift of every leave approved after it,
+paid ones and those already taken back included. Together they never take more than the pay for their days on that base. One taken back
+before the next was known took its days on a smaller base, so the next takes that much less, down to ₦0.
+Weeks any approved leave left empty, whenever it was approved, are left out when their own week is judged; a week left empty with no leave
+to explain it makes it "changes", so the run asks. Leave the paid run already knew isn't asked about again.
+
+**Someone who joined or left inside the paid cycle:** payroll can't put that cycle right by itself, so nothing is asked and an answer is
+refused (MLLN2). The run names the days. Paid too little: an earning adjustment. Paid too much: a deduction by hand is allowed only for a loan,
+an advance or something the worker asked for in writing (MLSX9), so otherwise it is settled outside payroll.
 
 **The warning** `leave_no_shift`, from the deploy for every cycle, to acknowledge, never blocking, with the person and dates.
 - Before the rule starts: unpaid and part-paid leave always; paid leave only for someone who joins or leaves in the cycle, or has no working
@@ -1167,7 +1201,8 @@ the cycle its days are in, as that run's rota stood when it was approved. A bala
 the days were working days (All and None as shortcuts), with a reason. The first press shows pay before and after; the second saves and works
 the run out again.
 - Who: those who prepare payroll (owner, super admin, HR, with Payroll shown). Never one's own record (MLPOW), never through Lira (MLLN0).
-- Which days: approved leave with no shift, never a public holiday, an office day or a day they don't clock in (MLLN2). Not once a run that
+- Which days: approved leave with no shift, a public holiday too (for the cycle's working days only), never an office day or a day they
+  don't clock in (MLLN2). Not once a run that
   pays them is submitted, approved or released (MLLN3).
 - Kept with the leave, not the run, so a discarded or remade run and a final-pay run have it. A cancelled leave has none.
 - `leave_day_answers`: insert-only, the newest answer for a day counts, taken back by a new row, audited, in the run's inputs. RLS as payroll,
@@ -1192,11 +1227,21 @@ these must keep the "12.10" lines.**
 3. A leaver's last days on leave follow a steady week or a rotation too, instead of Monday to Friday.
 4. If an answer changes how many days a leave takes from a balance, the form shows it and the balance stays: HR adjusts it under Leave.
 5. An answer can be taken back by anyone who may answer. Undoing only one's own answer doesn't stop one approving.
-6. Correction and one-off runs never ask: those days belong to the run that pays the salary.
+6. "Straight on" for a week that changes: the longest run of days off before the leave, above.
+7. A second late leave takes less when the first was taken on a smaller base, so the total is right (above).
+8. Correction and one-off runs never ask: those days belong to the run that pays the salary.
 
 **Gaps**
 - A shift changed at a client's site between the approver opening the run and approving isn't caught, as before.
 - A rotation can only be recorded from tomorrow, so for a past cycle the answer is the way.
+- Two late leaves both taken back, then one cancelled: it is refunded exactly what it took, and the other isn't worked out again on the
+  smaller base. Example: ₦50,000 each on 20 days; one cancelled gives ₦50,000 back, though the other alone would be ₦66,666.67. In the
+  worker's favour. If the first was taken alone (₦66,666.67) and is cancelled after the second took ₦33,333.33, ₦66,666.67 comes back.
+- A late leave with full pay is never a line of its own, so when an unpaid one was already taken on the smaller base, the difference isn't
+  given back by itself. Example: ₦66,666.67 taken on 15 days, then 5 more days of late paid leave make it 20: ₦16,666.67 to add as an
+  earning adjustment. The run doesn't warn about it.
+- Two late leaves in one week, counted by usual days, for a company whose usual days are more than its working days a week: the weekly limit
+  is checked for each leave alone.
 
 **How to check** (Vercel preview, fake data)
 1. Approve 5 days of unpaid leave for someone next month, then plan the rest of their weeks. Prepare the run: 5 days come off.

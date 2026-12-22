@@ -434,7 +434,15 @@ as $$
   ),
   -- Approved leave days there with no shift (12.10).
   leave as materialized (
-    select d.worker_id, d.site_id, d.cycle_start, d.from_date, l.day, l.how, l.working
+    select d.worker_id, d.site_id, d.cycle_start, d.from_date, l.day, l.how, l.working,
+      -- An answer the rule would say nothing about without decides its own day only.
+      l.how not in ('unclear', 'answer') or (l.how = 'answer' and exists (
+        select 1 from private.leave_days_without_shift(
+          p_organisation_id, d.worker_id, d.from_date, d.to_date, 'own_premises', p_site, d.as_of,
+          null, false
+        ) b
+        where b.day = l.day
+      )) as carries
     from days d
     cross join lateral private.leave_days_without_shift(
       p_organisation_id, d.worker_id, d.from_date, d.to_date, 'own_premises', p_site, d.as_of
@@ -448,7 +456,7 @@ as $$
       greatest(d.last_rostered, (
         select max(l.day) from leave l
         where l.worker_id = d.worker_id and l.site_id = d.site_id and l.from_date = d.from_date
-          and l.how <> 'unclear'
+          and l.carries
       )) as rota_to,
       -- Nothing planned for them in the whole cycle: their usual days count. Leave alone isn't a
       -- missing plan, as long as every day of it has an answer.

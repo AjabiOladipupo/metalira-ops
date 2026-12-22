@@ -23,6 +23,13 @@ export function formatLeaveDays(days: readonly string[]): string {
     .join(", ");
 }
 
+/**
+ * What to do about late leave for someone who joined or left in the paid cycle. An adjustment can add
+ * pay; one that takes money off needs a loan, an advance or the worker's own written request (MLSX9).
+ */
+export const LATE_PART_HOW =
+  "If they are owed more, add an earning adjustment. If they were paid too much, a deduction by hand is only allowed when they ask for it in writing; otherwise settle it with them outside payroll.";
+
 /** Why a day counts as it does. */
 export const NO_SHIFT_HOW: Record<NoShiftHow, string> = {
   answer: "answered by payroll",
@@ -37,10 +44,13 @@ export interface LeaveDay {
   how: NoShiftHow;
   working: boolean;
   applies: boolean;
+  /** Late leave of a paid cycle they joined or left in: payroll can't work it out again. */
+  part?: boolean;
 }
 
 /** "5 working days: 6 to 10 Oct 2026, from their usual week on the rota", one line per reason. */
-export function leaveDayLines(days: readonly LeaveDay[]): string[] {
+export function leaveDayLines(all: readonly LeaveDay[]): string[] {
+  const days = all.filter((d) => !d.part);
   const lines: string[] = [];
   const count = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
   const dates = (list: readonly LeaveDay[]) => formatLeaveDays(list.map((d) => d.date));
@@ -54,5 +64,10 @@ export function leaveDayLines(days: readonly LeaveDay[]): string[] {
   const open = days.filter((d) => !d.applies || d.how === "unclear");
   if (open.length > 0)
     lines.push(`${count(open.length, "day")} nobody has answered for: ${dates(open)}`);
+  const part = all.filter((d) => d.part);
+  if (part.length > 0)
+    lines.push(
+      `${count(part.length, "day")} of a paid cycle they joined or left in: ${dates(part)}. An answer can't change that cycle. ${LATE_PART_HOW}`,
+    );
   return lines;
 }

@@ -13,7 +13,8 @@
  * 2. `rotation`: as their recorded rotation has it.
  * 3. `weekly`: when their own week is steady, on the weekdays they work.
  * 4. `usual`: when the roster around the leave shows no week of its own, on their usual working days.
- * 5. `unclear`: when their week changes, nobody guesses: not a working day, and payroll asks.
+ * 5. `unclear`: when their week changes, nobody guesses: the day stays as it was, and payroll asks. A
+ *    public holiday too: it is never a day of the leave, but it counts among the cycle's working days.
  *
  * Steady (3): the whole weeks nearest the leave, up to 4 before and 4 after within 12 weeks, that no
  * leave, office day or day without clocking in touches, between their first and last shift and inside
@@ -26,8 +27,10 @@
  *
  * Left out, so nothing changes for them: a day with a shift; a day before a shift inside the same leave
  * (the roster was planned first, so a gap in it was a day off); office days and days without clocking
- * in; and days after their last shift, where the usual days already count, unless a rotation or a steady
- * week answers and the leave follows straight on from their last working day.
+ * in; and days after their last shift, where the usual days already count, unless the leave follows
+ * straight on from their last working day and a rotation, a steady week or nobody (5) can say. For a
+ * week that changes, straight on means: no more days between the two than the longest run of days off
+ * they had in the 12 weeks before the leave (public holidays and other leave aside).
  */
 
 import { addDays } from "@/lib/dates";
@@ -171,6 +174,25 @@ export function leaveDaysWithoutShift(x: NoShiftInput): NoShiftDay[] {
       }
       return true;
     };
+    // A changing week: the days between are no more than a run of days off they had before.
+    const followsUnclear = (): boolean => {
+      if (a.from <= last) return true;
+      if (addDays(last, MAX_GAP) < a.from) return false;
+      let gap = 0;
+      for (let d = addDays(last, 1); d < a.from; d = addDays(d, 1)) {
+        if (within(x.skip, d)) return false;
+        if (!holidays.has(d) && !within(x.leave, d)) gap += 1;
+      }
+      let run = 0;
+      let longest = 0;
+      for (let d = later(lo, addDays(a.from, -MAX_GAP)); d <= last; d = addDays(d, 1)) {
+        if (shifts.has(d) || within(x.skip, d) || within(x.leave, d)) run = 0;
+        else if (!holidays.has(d)) run += 1;
+        longest = Math.max(longest, run);
+      }
+      return gap <= longest;
+    };
+    const asks = week.kind === "unclear" && followsUnclear();
     const followsRotation = follows((d) => !off.has(d));
     const followsWeek = week.kind === "weekly" && follows((d) => week.days.includes(weekday(d)));
     for (let d = from; d <= to; d = addDays(d, 1)) {
@@ -183,10 +205,8 @@ export function leaveDaysWithoutShift(x: NoShiftInput): NoShiftDay[] {
       else if ((on.has(d) || off.has(d)) && (inside || followsRotation)) put("rotation", on.has(d));
       else if (week.kind === "weekly" && (inside || followsWeek))
         put("weekly", week.days.includes(weekday(d)), Math.max(x.perWeek, week.days.length));
-      else if (!inside) continue;
-      else if (week.kind === "usual") put("usual", x.usual.includes(weekday(d)), x.perWeek);
-      // Nothing to ask about a public holiday.
-      else if (!holidays.has(d)) put("unclear", false);
+      else if (asks) put("unclear", false);
+      else if (inside) put("usual", x.usual.includes(weekday(d)), x.perWeek);
     }
   }
 

@@ -4,6 +4,7 @@
  */
 
 import { addDays, formatDate } from "@/lib/dates";
+import { LATE_PART_HOW } from "@/lib/leave/no-shift-text";
 import { formatLeaveRange } from "@/lib/leave/requests";
 import { formatNaira } from "@/lib/money";
 import {
@@ -153,8 +154,11 @@ export function describeAnomaly(
     case "leave_no_shift": {
       const days = num(detail, "days");
       const late = dateList(detail, "late");
+      const part = dateList(detail, "late_part");
       const ask =
-        "Say which were working days under Leave days with no shift on this run; or acknowledge to leave it as it is.";
+        days + late.length > 0
+          ? "Say which were working days under Leave days with no shift on this run; or acknowledge to leave it as it is."
+          : "Then acknowledge.";
       const parts: string[] = [];
       if (detail.whole_cycle === true) {
         parts.push(
@@ -162,7 +166,7 @@ export function describeAnomaly(
         );
       } else if (days > 0) {
         parts.push(
-          `Approved leave on days with no shift planned, counted as days off: ${rangeText(dateList(detail, "dates"))}. Leave pay and the days worked may be wrong.`,
+          `Approved leave on days with no shift planned, counted as days off${detail.usual === true ? ", or on their usual working days after their last shift" : ""}: ${rangeText(dateList(detail, "dates"))}. Leave pay and the days worked may be wrong.`,
         );
       }
       if (detail.unclear === true) parts.push("Their week changes, so the app doesn't guess.");
@@ -171,7 +175,12 @@ export function describeAnomaly(
           `Leave approved after its cycle was paid, on days with no shift: ${rangeText(late)}. Nothing is taken back for those days.`,
         );
       }
-      const total = days + late.length;
+      if (part.length > 0) {
+        parts.push(
+          `Leave approved after its cycle was paid, for someone who joined or left in that cycle: ${rangeText(part)}. Payroll can't work those days out again, so nothing changes by itself. ${LATE_PART_HOW}`,
+        );
+      }
+      const total = days + late.length + part.length;
       return {
         title: `${plural(total, "leave day")} with no shift · ${name}`,
         body: `${parts.join(" ")} ${ask}`,

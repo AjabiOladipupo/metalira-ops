@@ -193,6 +193,8 @@ const listSchema = z.array(
           working: z.boolean(),
           applies: z.boolean(),
           can_answer: z.boolean(),
+          part: z.boolean(),
+          holiday: z.boolean(),
         }),
       ),
       answers: z.array(
