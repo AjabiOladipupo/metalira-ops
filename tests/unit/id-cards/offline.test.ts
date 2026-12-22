@@ -1,6 +1,7 @@
 /** The ID card kept on a phone (docs/ID_CARDS.md "The card on the phone"): how long, and whose. */
 import "fake-indexeddb/auto";
 
+import Dexie from "dexie";
 import { describe, expect, it } from "vitest";
 
 import type { IdCardFace } from "@/lib/id-cards";
@@ -20,14 +21,26 @@ const card = {
 
 describe("the card saved on the phone", () => {
   it("is shown for 24 hours after its last check, whichever way the clock is wrong", async () => {
-    await saveIdCard(ada, card);
-    const shown = async (now: number, today = "2026-12-22") =>
-      (await savedIdCard(ada, today, now)) !== null;
+    const shown = async (now: number, today = "2026-12-22") => {
+      await saveIdCard(ada, card);
+      return (await savedIdCard(ada, today, now)) !== null;
+    };
     expect(await shown(checked)).toBe(true);
     expect(await shown(checked + 24 * HOUR)).toBe(true);
     expect(await shown(checked + 24 * HOUR + 1)).toBe(false);
     expect(await shown(checked - 25 * HOUR)).toBe(false);
     expect(await shown(checked, "2027-12-22")).toBe(false);
+  });
+
+  it("is deleted, not only hidden, once it is too old or past its last day", async () => {
+    for (const [now, today] of [
+      [checked + 25 * HOUR, "2026-12-23"],
+      [checked, "2027-12-22"],
+    ] as const) {
+      await saveIdCard(ada, card);
+      expect(await savedIdCard(ada, today, now)).toBeNull();
+      expect((await Dexie.getDatabaseNames()).filter((n) => n.includes("id-card"))).toEqual([]);
+    }
   });
 
   it("goes when somebody else signs in, and everyone's goes when nobody is", async () => {

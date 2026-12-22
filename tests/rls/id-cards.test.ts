@@ -728,6 +728,66 @@ describe("the public check", () => {
   });
 });
 
+describe("printing (slice ID.2)", () => {
+  it("is for the makers, while cards are on, up to 60 files an hour", async () => {
+    const ask = (who: Client, org = owner.orgId) =>
+      who.rpc("id_card_download_allowed", { p_organisation_id: org });
+    for (const who of [users.adminUser, users.finance, users.guard, other, admin]) {
+      const client = "client" in who ? who.client : who;
+      expect((await ask(client)).error?.code).toBe("42501");
+    }
+    expect((await ask(other.client, other.orgId)).error?.code).toBe("MLID2");
+    expect(await ask(users.hr.client)).toMatchObject({ data: true, error: null });
+    await db.query(
+      `insert into private.id_card_tries (key)
+       select 'print:' || $1::text from generate_series(1, 59)`,
+      [users.hr.id],
+    );
+    expect(await ask(users.hr.client)).toMatchObject({ data: false, error: null });
+    expect(await ask(owner.client)).toMatchObject({ data: true, error: null });
+    // Yesterday's are forgotten by the next download, whoever makes it.
+    await db.query(
+      "update private.id_card_tries set at = now() - interval '25 hours' where key = 'print:' || $1::text",
+      [users.hr.id],
+    );
+    await ask(owner.client);
+    const kept = await db.query(
+      "select 1 from private.id_card_tries where key = 'print:' || $1::text",
+      [users.hr.id],
+    );
+    expect(kept.rowCount).toBe(0);
+  });
+
+  it("says when each card was last put in a file, to those who may read the cards", async () => {
+    const { card } = await holder("Printed");
+    const { card: never } = await holder("Unprinted");
+    const logged = await users.hr.client.rpc("log_audit", {
+      p_organisation_id: owner.orgId,
+      p_action: "people.id_cards_downloaded",
+      p_entity: "id_cards",
+      p_entity_id: card.id,
+      p_after: { cards: 1, card_ids: [card.id], layout: "a4" },
+    } as never);
+    expect(logged.error).toBeNull();
+    const asked = async (who: Client, org = owner.orgId) =>
+      (
+        await who.rpc("id_cards_printed", {
+          p_organisation_id: org,
+          p_card_ids: [card.id, never.id],
+        })
+      ).data;
+    for (const who of [users.hr, users.adminUser, owner]) {
+      expect(await asked(who.client)).toEqual([
+        { card_id: card.id, printed_at: expect.any(String) },
+      ]);
+    }
+    for (const who of [users.finance, users.colleague, other]) {
+      expect(await asked(who.client)).toEqual([]);
+    }
+    expect(await asked(other.client, other.orgId)).toEqual([]);
+  });
+});
+
 describe("files, history and copies", () => {
   it("names the pictures of stopped cards, and unused ones, for the daily job", async () => {
     const { card } = await holder("Files");
@@ -786,6 +846,7 @@ describe("files, history and copies", () => {
         "people.id_card_left",
         "people.id_card_photo_removed",
         "people.id_card_replaced",
+        "people.id_cards_downloaded",
         "people.id_card_renewed",
       ]),
     );

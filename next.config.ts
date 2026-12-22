@@ -38,6 +38,8 @@ const nextConfig: NextConfig = {
     "/api/cron/billing": ["src/server/payroll/fonts/*.ttf"],
     // Slice L2.12: the client service report PDF.
     "/app/reports/**": ["src/server/payroll/fonts/*.ttf"],
+    // Slice ID.2: printed ID cards.
+    "/app/people/id-cards/**": ["src/server/payroll/fonts/*.ttf"],
     // Slice 9.4: Metalira's own subscription invoices.
     "/app/settings/subscription/**": ["src/server/payroll/fonts/*.ttf"],
     // Slice PDF.1: sample PDFs on Settings > Documents and PDFs.

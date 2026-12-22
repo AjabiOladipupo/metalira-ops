@@ -66,7 +66,7 @@ consent for work records, because consent at work is not freely given. [LAWYER: 
 | Checking you clocked in at your site | Location at clock-in and clock-out | Performance of your employment contract, and your employer's legitimate interest in accurate attendance [LAWYER] |
 | Checking it was you who clocked in | Selfie at clock-in | Your employer's legitimate interest in preventing buddy punching [LAWYER] |
 | Helping people at work recognise you | The profile picture, if you add one. It is never used to check clock-ins, match faces or decide anything | Your employer's legitimate interest in people knowing who is who [LAWYER] |
-| Showing people you meet that you work here | Your ID card. Anyone who scans it sees your picture, name, job title, staff ID, company and its end date | Your employer's legitimate interest in people knowing who works for it [LAWYER] |
+| Showing people you meet that you work here | Your ID card. Anyone who scans it sees your picture, name, job title, staff ID, company, your company's phone number and the card's end date | Your employer's legitimate interest in people knowing who works for it [LAWYER] |
 | Patrol checkpoint scans | Time and place of each scan | Performance of your employment contract |
 | Recording incidents and keeping people safe | Incident reports and photos | Your employer's legitimate interests and legal obligations on safety [LAWYER] |
 | Certificates and licences required for your post | Certificate details and copy | Legal obligation where a licence is required by law, otherwise legitimate interests [LAWYER] |
