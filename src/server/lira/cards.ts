@@ -71,6 +71,7 @@ import { ROSTER_TIMESHEET_CARDS } from "./roster-timesheet-cards";
 import { INVITE_PAYROLL_CARDS } from "./invite-payroll-cards";
 import { MESSAGE_CARDS } from "./message-cards";
 import { ONBOARDING_CARDS } from "./onboarding-cards";
+import { SHOWN_KEY } from "./shown";
 import type { LiraToolContext, ToolOutput } from "./tools";
 
 /**
@@ -1185,7 +1186,7 @@ export async function proposeWith<R extends Role>(
     // Everything Confirm would write must be on the card: only the card's own fields.
     const notShown = fieldRefusal(config, raw);
     if (notShown) return { ok: false, refusal: notShown };
-    const extra = extraRows(config, raw);
+    const asked = raw;
     const recordedPrepare = options.recorded?.prepared;
     if (config.prepare && typeof recordedPrepare === "string") {
       return { ok: false, refusal: recordedPrepare };
@@ -1196,6 +1197,10 @@ export async function proposeWith<R extends Role>(
       if (typeof prepared === "string") return { ok: false, refusal: prepared };
       raw = prepared;
     }
+    // What the prepare step says to show for a value the model gave (slice 12.6), never stored.
+    const { [SHOWN_KEY]: shownAs, ...stored } = raw;
+    raw = stored;
+    const extra = extraRows(config, { ...asked, ...(shownAs as Raw | undefined) });
     if (hasHiddenChars(canonicalJson(raw)) || /[\u2028\u2029]/u.test(canonicalJson(raw))) {
       return { ok: false, refusal: HIDDEN };
     }

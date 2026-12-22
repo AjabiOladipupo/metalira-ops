@@ -758,6 +758,78 @@ describe("clients, projects and sites", () => {
     });
     expect(result.summary.newNames.departments).toEqual(["Cleaning services"]);
   });
+
+  it("reads a department with what it sits under, and never makes or moves one from it (12.6)", () => {
+    const departments = [
+      { id: "d1", name: "Operations" },
+      { id: "d2", name: "Warehouse", parentId: "d1" },
+      { id: "d3", name: "Dispatch", parentId: "d2" },
+    ];
+    const result = check(
+      rows(
+        { department: "Operations > Warehouse > Dispatch" },
+        { department: "operations>warehouse" },
+        { department: "Dispatch" },
+        { department: "Operations > Dispatch" },
+        { department: "Operations > Cleaning" },
+      ),
+      { departments },
+    );
+    const dept = (n: number) => row(result, n).normalised?.department;
+    expect(dept(2)).toEqual({ kind: "existing", id: "d3", name: "Dispatch" });
+    expect(dept(3)).toEqual({ kind: "existing", id: "d2", name: "Warehouse" });
+    expect(dept(4)).toEqual({ kind: "existing", id: "d3", name: "Dispatch" });
+    expect(row(result, 5).problems).toEqual([
+      expect.objectContaining({
+        code: "department_not_found",
+        fix: {
+          label: "Match to Operations > Warehouse > Dispatch",
+          patch: { department: "Dispatch" },
+        },
+      }),
+    ]);
+    expect(row(result, 6).problems).toEqual([
+      expect.objectContaining({ code: "department_not_found", fix: null }),
+    ]);
+    expect(result.summary.newNames.departments).toEqual([]);
+  });
+
+  it("takes the exact name first, and holds a name that fits several departments", () => {
+    const departments = [
+      { id: "d0", name: "Operations" },
+      { id: "d1", name: "R&D", parentId: "d0" },
+      { id: "d2", name: "RD" },
+    ];
+    const result = check(
+      rows(
+        { department: "r&d" },
+        { department: "rd" },
+        { department: "R.D." },
+        { department: "Operations > R&D" },
+      ),
+      { departments },
+    );
+    const dept = (n: number) => row(result, n).normalised?.department;
+    expect(dept(2)).toEqual({ kind: "existing", id: "d1", name: "R&D" });
+    expect(dept(3)).toEqual({ kind: "existing", id: "d2", name: "RD" });
+    expect(dept(5)).toEqual({ kind: "existing", id: "d1", name: "R&D" });
+    expect(row(result, 4).status).not.toBe("ready");
+    expect(row(result, 4).problems).toEqual([
+      {
+        code: "department_ambiguous",
+        column: "department",
+        message: '"R.D." fits 2 departments. Write one of these: Operations > R&D; RD.',
+        fix: null,
+      },
+    ]);
+    expect(result.summary.newNames.departments).toEqual([]);
+  });
+
+  it("still refuses markup in a department, and a name over 200 characters", () => {
+    const result = check(rows({ department: "<b>Ops" }, { department: "A".repeat(201) }));
+    expect(row(result, 2).problems[0]?.code).toBe("not_plain_text");
+    expect(row(result, 3).problems[0]?.code).toBe("value_too_long");
+  });
 });
 
 describe("context", () => {

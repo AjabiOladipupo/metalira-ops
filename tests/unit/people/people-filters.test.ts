@@ -21,6 +21,7 @@ import { selectPeople, type ScopedPerson } from "@/server/people/people-scope";
 const SITE_A = "11111111-1111-4111-8111-111111111111";
 const SITE_B = "22222222-2222-4222-8222-222222222222";
 const DEPT = "33333333-3333-4333-8333-333333333333";
+const PARENT = "55555555-5555-4555-8555-555555555555";
 const LM = "44444444-4444-4444-8444-444444444444";
 
 function person(overrides: Partial<FilterablePerson> = {}): FilterablePerson {
@@ -29,6 +30,7 @@ function person(overrides: Partial<FilterablePerson> = {}): FilterablePerson {
     lastName: "Obi",
     staffId: "EMP-0001",
     departmentId: DEPT,
+    departmentPath: [{ id: DEPT, name: "Security" }],
     siteIds: [SITE_A],
     lineManager: `w:${LM}`,
     jobTitle: "Security guard",
@@ -166,8 +168,32 @@ describe("matchesPeopleFilters", () => {
     expect(matchesPeopleFilters(p, filters({ type: "daily" }))).toBe(false);
   });
 
+  it("includes everyone in the departments under the one chosen, never the ones above it", () => {
+    const under = person({
+      departmentPath: [
+        { id: PARENT, name: "Operations" },
+        { id: DEPT, name: "Security" },
+      ],
+    });
+    const above = person({
+      departmentId: PARENT,
+      departmentPath: [{ id: PARENT, name: "Operations" }],
+    });
+    expect(matchesPeopleFilters(under, filters({ dept: PARENT }))).toBe(true);
+    expect(matchesPeopleFilters(under, filters({ dept: DEPT }))).toBe(true);
+    expect(matchesPeopleFilters(above, filters({ dept: PARENT }))).toBe(true);
+    expect(matchesPeopleFilters(above, filters({ dept: DEPT }))).toBe(false);
+    expect(matchesPeopleFilters(under, filters({ dept: "none" }))).toBe(false);
+  });
+
   it("matches nothing set with none", () => {
-    const bare = person({ siteIds: [], lineManager: "", jobTitle: null, departmentId: null });
+    const bare = person({
+      siteIds: [],
+      lineManager: "",
+      jobTitle: null,
+      departmentId: null,
+      departmentPath: [],
+    });
     const f = filters({ site: "none", manager: "none", title: "none", dept: "none" });
     expect(matchesPeopleFilters(bare, f)).toBe(true);
     expect(matchesPeopleFilters(person(), filters({ site: "none" }))).toBe(false);

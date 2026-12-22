@@ -272,6 +272,7 @@ const l25 = vi.hoisted(() => {
     jobTitle: "Guard",
     departmentId: null,
     departmentName: null,
+    departmentPath: [] as { id: string; name: string }[],
     lineManagerName: null,
     lineManager: "",
     siteIds: [] as string[],
@@ -489,7 +490,9 @@ vi.mock("@/server/capabilities/hr-card-data", async (original) => {
     loadOwnWorkerIds: async () => new Set<string>(),
     loadWorkerBasics: async (_c: unknown, id: string) => workers[id] ?? null,
     loadDepartment: async (_c: unknown, id: string) =>
-      id === f.HR_IDS.department ? { id, name: "Security", headWorkerId: null } : null,
+      id === f.HR_IDS.department
+        ? { id, name: "Security", headWorkerId: null, parentId: null }
+        : null,
     loadOpenChangeRequests: async () => [f.hrChange()],
     loadChangeRequest: async () => f.hrChange(),
     loadLeaveTypes: async () => [
@@ -625,6 +628,7 @@ import {
   proposeToolName,
   sha256Hex,
 } from "@/server/lira/cards";
+import { selectionIds, type PeopleIndex } from "@/server/lira/onboarding-cards";
 import type { LiraToolContext } from "@/server/lira/tools";
 import type { CardStore } from "@/server/supabase/lira-cards";
 
@@ -3428,7 +3432,9 @@ describe("the L2.5 cards (onboarding, mapping, roster)", () => {
         ...l25.people,
         { ...l25.people[0]!, id: "00000000-0000-4000-8000-0000000000b9", staffId: "CS-0009" },
       ],
-      departments: [{ id: D1, name: "Security", headWorkerId: null, headName: null, count: 0 }],
+      departments: [
+        { id: D1, name: "Security", parentId: null, headWorkerId: null, headName: null, count: 0 },
+      ],
     });
     const { store, calls } = fakeStore();
     const cap = findCapability("people.bulk_set_department")!;
@@ -3631,7 +3637,9 @@ describe("the L2.5 cards (onboarding, mapping, roster)", () => {
         { ...l25.people[0]!, departmentId: D1, siteIds: [L25_SITE], projectIds: [P1] },
         ...l25.people.slice(1),
       ],
-      departments: [{ id: D1, name: "Security", headWorkerId: null, headName: null, count: 1 }],
+      departments: [
+        { id: D1, name: "Security", parentId: null, headWorkerId: null, headName: null, count: 1 },
+      ],
     });
     const { store, calls } = fakeStore();
     const out = await proposeCard(
@@ -3657,7 +3665,9 @@ describe("the L2.5 cards (onboarding, mapping, roster)", () => {
         { ...l25.people[0]!, departmentId: D1, siteIds: [L25_SITE], projectIds: [P1] },
         ...l25.people.slice(1),
       ],
-      departments: [{ id: D1, name: "Security", headWorkerId: null, headName: null, count: 1 }],
+      departments: [
+        { id: D1, name: "Security", parentId: null, headWorkerId: null, headName: null, count: 1 },
+      ],
     };
     l25.directory.mockResolvedValue(mapped);
     const { store, calls } = fakeStore();
@@ -3703,7 +3713,9 @@ describe("the L2.5 cards (onboarding, mapping, roster)", () => {
           lastName: "",
         },
       ],
-      departments: [{ id: D1, name: "Security", headWorkerId: null, headName: null, count: 0 }],
+      departments: [
+        { id: D1, name: "Security", parentId: null, headWorkerId: null, headName: null, count: 0 },
+      ],
     });
     const { store, calls } = fakeStore();
     expect(
@@ -3721,11 +3733,65 @@ describe("the L2.5 cards (onboarding, mapping, roster)", () => {
     expect(calls).toEqual([]);
   });
 
+  it("takes everyone in a department and the ones under it (slice 12.6)", async () => {
+    const D2 = "00000000-0000-4000-8000-0000000000d2";
+    const top = { id: D1, name: "Operations" };
+    const [bisi, tunde, kola] = l25.people;
+    const index = {
+      people: [
+        { ...bisi!, departmentId: D1, departmentPath: [top] },
+        { ...tunde!, departmentId: D2, departmentPath: [top, { id: D2, name: "Warehouse" }] },
+        kola!,
+      ],
+      departments: [
+        { id: D1, name: "Operations", path: "Operations" },
+        { id: D2, name: "Warehouse", path: "Operations > Warehouse" },
+      ],
+    } as unknown as PeopleIndex;
+    expect(selectionIds(index, { fromDepartment: "Operations" })).toEqual([bisi!.id, tunde!.id]);
+    expect(selectionIds(index, { fromDepartment: "warehouse" })).toEqual([tunde!.id]);
+    expect(selectionIds(index, { fromDepartment: "Operations > Warehouse" })).toEqual([tunde!.id]);
+  });
+
+  it("says on the card that departments under the one named are included (review L1)", async () => {
+    const D2 = "00000000-0000-4000-8000-0000000000d2";
+    const D3 = "00000000-0000-4000-8000-0000000000d3";
+    const top = { id: D1, name: "Operations" };
+    const [bisi, tunde, kola] = l25.people;
+    l25.directory.mockResolvedValue({
+      everyone: [
+        { ...bisi!, departmentId: D1, departmentPath: [top] },
+        { ...tunde!, departmentId: D2, departmentPath: [top, { id: D2, name: "Warehouse" }] },
+        kola!,
+      ],
+      departments: [
+        { ...top, parentId: null },
+        { id: D2, name: "Warehouse", parentId: D1 },
+        { id: D3, name: "Dispatch", parentId: D2 },
+      ].map((d) => ({ ...d, headWorkerId: null, headName: null, count: 1 })),
+    });
+    const shown = async (fromDepartment: string) => {
+      const { store, calls } = fakeStore();
+      const out = await proposeCard(
+        ctx("owner", db()),
+        findCapability("people.bulk_set_line_manager")!,
+        { fromDepartment, lineManager: "Kola Adebayo" },
+        store,
+      );
+      if (!out.ok) throw new Error(out.refusal);
+      // Shown only: never part of what is stored or confirmed.
+      expect(JSON.stringify(calls[0]!.args)).not.toContain("liraShown");
+      return out.card.changes.find((c) => c.label === "Everyone in department")?.after;
+    };
+    expect(await shown("operations")).toBe("Operations and 2 departments under it");
+    expect(await shown("Operations > Warehouse")).toBe("Warehouse and 1 department under it");
+  });
+
   it("refuses two departments with one name, and more than 30 people before any dry run", async () => {
     l25.directory.mockResolvedValue({
       everyone: l25.people,
       departments: [
-        { id: D1, name: "Security", headWorkerId: null, headName: null, count: 0 },
+        { id: D1, name: "Security", parentId: null, headWorkerId: null, headName: null, count: 0 },
         {
           id: "00000000-0000-4000-8000-0000000000d2",
           name: "security",

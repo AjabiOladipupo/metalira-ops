@@ -59,6 +59,8 @@ export const PROBLEM_TEXT: Record<ProblemCode, string> = {
   line_manager_self: "The employee is set as their own line manager.",
   line_manager_cycle: "Line managers form a loop.",
   line_manager_held: "The line manager's row is held back.",
+  department_ambiguous: "The department fits more than one of your departments.",
+  department_not_found: "The department and what it sits under don't match your departments.",
   client_not_found: "The client wasn't found.",
   project_not_found: "The project wasn't found.",
   site_not_found: "The site wasn't found.",

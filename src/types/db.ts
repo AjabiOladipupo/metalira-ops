@@ -1113,14 +1113,14 @@ isOneToOne: false
                   ]
                 },"departments": {
                   Row: {
-                    "created_at": string,"created_by": string | null,"head_worker_id": string | null,"id": string,"name": string,"organisation_id": string,"updated_at": string
+                    "created_at": string,"created_by": string | null,"head_worker_id": string | null,"id": string,"name": string,"organisation_id": string,"parent_id": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string | null,"head_worker_id"?: string | null,"id"?: string,"name": string,"organisation_id": string,"updated_at"?: string
+                    "created_at"?: string,"created_by"?: string | null,"head_worker_id"?: string | null,"id"?: string,"name": string,"organisation_id": string,"parent_id"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string | null,"head_worker_id"?: string | null,"id"?: string,"name"?: string,"organisation_id"?: string,"updated_at"?: string
+                    "created_at"?: string,"created_by"?: string | null,"head_worker_id"?: string | null,"id"?: string,"name"?: string,"organisation_id"?: string,"parent_id"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -1135,6 +1135,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "organisations"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "departments_parent_fkey"
+      columns: ["organisation_id","parent_id"]
+isOneToOne: false
+      referencedRelation: "departments"
+      referencedColumns: ["organisation_id","id"]
     }
                   ]
                 },"dpa_acceptances": {
@@ -6860,6 +6866,9 @@ isOneToOne: false
                            },
 "delete_company_data":
 { Args: { "p_confirm": string,"p_organisation_id": string }; Returns: Json
+                           },
+"department_subtree":
+{ Args: { "p_department_id": string,"p_organisation_id": string }; Returns: string[]
                            },
 "discard_invoice_draft":
 { Args: { "p_expected_sha": string,"p_invoice_id": string,"p_organisation_id": string,"p_reason": string }; Returns: Json

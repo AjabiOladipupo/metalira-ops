@@ -117,6 +117,7 @@ describe("toExportRow", () => {
       category: null,
       departmentId: null,
       departmentName: null,
+      departmentPath: [],
       siteIds: [],
       siteNames: [],
       lineManager: "",
@@ -150,6 +151,24 @@ describe("toExportRow", () => {
     expect(exported.status).toBe("invited");
     expect(peopleExportCsv([exported])).not.toContain("1234");
     expect(peopleExportCsv([exported])).not.toContain("Monthly");
+  });
+});
+
+describe("department levels in the export (slice 12.6)", () => {
+  const person = (names: string[]) =>
+    ({
+      departmentName: names.at(-1) ?? null,
+      departmentPath: names.map((name) => ({ id: name, name })),
+      siteNames: [],
+      status: "active",
+    }) as unknown as ScopedPerson;
+
+  it("writes what a department sits under, and just the name at the top", () => {
+    expect(toExportRow(person(["Operations", "Warehouse", "Dispatch"])).department).toBe(
+      "Operations > Warehouse > Dispatch",
+    );
+    expect(toExportRow(person(["Operations"])).department).toBe("Operations");
+    expect(toExportRow(person([])).department).toBeNull();
   });
 });
 

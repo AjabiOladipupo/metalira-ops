@@ -20,7 +20,11 @@ import type { Client, TenantUser, TestUser } from "./supabase";
 export const BUCKET = "payroll-files";
 export const NET = 10_940_000;
 
-export const enc = () => `\\x${randomBytes(48).toString("hex")}`;
+/**
+ * Never a value the app can read. The first byte is the key version: 0 is no version, where a random
+ * byte was sometimes 1, the real one, and the payroll check then answered "no key" instead.
+ */
+export const enc = () => `\\x00${randomBytes(47).toString("hex")}`;
 
 export const BANK = {
   bank_name: "GTBank",

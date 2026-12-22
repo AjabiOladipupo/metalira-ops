@@ -2,6 +2,13 @@ import "server-only";
 
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 
+import {
+  departmentOptions,
+  departmentPaths,
+  parentLabel,
+  type DepartmentNode,
+  type DepartmentRef,
+} from "@/lib/departments";
 import { compareSiteOptions, isOffice, siteLabel } from "@/lib/office-sites";
 import { canReadPay } from "@/lib/pay-access";
 import {
@@ -125,7 +132,7 @@ interface NamedRow {
 
 async function loadNames(
   supabase: Client,
-  table: "departments" | "sites" | "projects" | "clients",
+  table: "sites" | "projects" | "clients",
   organisationId: string,
 ): Promise<Map<string, string>> {
   if (table === "sites") return loadSiteNames(supabase, organisationId);
@@ -138,6 +145,41 @@ async function loadNames(
       .range(from, to),
   );
   return new Map(rows.map((r) => [r.id, r.name]));
+}
+
+/** A department as the lists read it: its name, what it sits under and its head. */
+export interface DepartmentRecord extends DepartmentNode {
+  headWorkerId: string | null;
+  /** When it last changed: a form saves only while it still reads the same (slice 12.6). */
+  updatedAt: string;
+}
+
+/** The company's departments, as the caller may read them (row-level security). */
+export async function loadDepartments(
+  supabase: Client,
+  organisationId: string,
+): Promise<DepartmentRecord[]> {
+  const rows = await readAll<{
+    id: string;
+    name: string;
+    parent_id: string | null;
+    head_worker_id: string | null;
+    updated_at: string;
+  }>("departments", (from, to) =>
+    supabase
+      .from("departments")
+      .select("id, name, parent_id, head_worker_id, updated_at")
+      .eq("organisation_id", organisationId)
+      .order("id")
+      .range(from, to),
+  );
+  return rows.map((d) => ({
+    id: d.id,
+    name: d.name,
+    parentId: d.parent_id,
+    headWorkerId: d.head_worker_id,
+    updatedAt: d.updated_at,
+  }));
 }
 
 /** The signed-in person's own projects by name (`my_project_names`: id, name and client only). */
@@ -218,6 +260,8 @@ export interface PeopleRow {
   category: WorkerCategory | null;
   departmentId: string | null;
   departmentName: string | null;
+  /** Their department and the ones above it, top first (slice 12.6). */
+  departmentPath: DepartmentRef[];
   lineManagerName: string | null;
   /** The line-manager choice as the forms encode it (`w:<id>`, `m:<id>`, or empty). */
   lineManager: string;
@@ -246,10 +290,16 @@ export type { FilterOption, PeopleFilterOptions };
 export interface DepartmentSummary {
   id: string;
   name: string;
+  /** The department it sits under, or null at the top (slice 12.6). */
+  parentId: string | null;
   headWorkerId: string | null;
   headName: string | null;
-  /** Active employees in the department. */
+  /** When it last changed, as the database keeps it. */
+  updatedAt: string;
+  /** Active employees in the department itself. */
   count: number;
+  /** Active employees in it and in every department under it. */
+  totalCount: number;
 }
 
 export interface PeopleDirectory {
@@ -395,16 +445,7 @@ export async function loadPeopleDirectory(
           .order("id")
           .range(from, to),
       ),
-      readAll<{ id: string; name: string; head_worker_id: string | null }>(
-        "departments",
-        (from, to) =>
-          supabase
-            .from("departments")
-            .select("id, name, head_worker_id")
-            .eq("organisation_id", organisationId)
-            .order("id")
-            .range(from, to),
-      ),
+      loadDepartments(supabase, organisationId),
       loadNames(supabase, "sites", organisationId),
       loadNames(supabase, "projects", organisationId),
       loadCurrentAssignments(supabase, organisationId, today),
@@ -419,7 +460,7 @@ export async function loadPeopleDirectory(
     workers.map((w) => [w.id, fullName({ firstName: w.first_name, lastName: w.last_name })]),
   );
   const managerName = new Map(managers.map((m) => [m.membershipId, m.name]));
-  const departmentName = new Map(departments.map((d) => [d.id, d.name]));
+  const paths = departmentPaths(departments);
   const byWorker = new Map<string, AssignmentRow[]>();
   for (const a of assignments) {
     const list = byWorker.get(a.worker_id) ?? [];
@@ -452,7 +493,8 @@ export async function loadPeopleDirectory(
       jobTitle: w.job_title,
       category: w.category,
       departmentId: w.department_id,
-      departmentName: w.department_id ? (departmentName.get(w.department_id) ?? null) : null,
+      departmentName: w.department_id ? (paths.get(w.department_id)?.at(-1)?.name ?? null) : null,
+      departmentPath: w.department_id ? (paths.get(w.department_id) ?? []) : [],
       lineManagerName,
       lineManager: encodeLineManager(
         w.line_manager_worker_id
@@ -483,8 +525,10 @@ export async function loadPeopleDirectory(
   const all = everyone.filter((r) => r.status === "active");
 
   const counts = new Map<string, number>();
+  const totals = new Map<string, number>();
   for (const row of all) {
     if (row.departmentId) counts.set(row.departmentId, (counts.get(row.departmentId) ?? 0) + 1);
+    for (const d of row.departmentPath) totals.set(d.id, (totals.get(d.id) ?? 0) + 1);
   }
 
   const wanted = withDefaults(filters);
@@ -505,11 +549,14 @@ export async function loadPeopleDirectory(
       .map((d) => ({
         id: d.id,
         name: d.name,
-        headWorkerId: d.head_worker_id,
-        headName: d.head_worker_id ? (workerName.get(d.head_worker_id) ?? null) : null,
+        parentId: d.parentId,
+        headWorkerId: d.headWorkerId,
+        updatedAt: d.updatedAt,
+        headName: d.headWorkerId ? (workerName.get(d.headWorkerId) ?? null) : null,
         count: counts.get(d.id) ?? 0,
+        totalCount: totals.get(d.id) ?? 0,
       }))
-      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
+      .sort((a, b) => b.totalCount - a.totalCount || a.name.localeCompare(b.name)),
     selected: filters.selectedId ? (all.find((r) => r.id === filters.selectedId) ?? null) : null,
     filterOptions: {
       ...filterOptionsFor(everyone, sites),
@@ -740,7 +787,7 @@ export async function loadWorkerFormOptions(
   exceptWorkerId?: string,
 ): Promise<WorkerFormOptions> {
   const [departments, workers, managers] = await Promise.all([
-    loadNames(supabase, "departments", organisationId),
+    loadDepartments(supabase, organisationId),
     readAll<{ id: string; staff_id: string; first_name: string; last_name: string }>(
       "employees",
       (from, to) =>
@@ -759,7 +806,8 @@ export async function loadWorkerFormOptions(
     a.label.localeCompare(b.label, "en", { sensitivity: "base" });
 
   return {
-    departments: [...departments].map(([value, label]) => ({ value, label })).sort(byName),
+    // Slice 12.6: in tree order, each with what it sits under ("Operations > Warehouse").
+    departments: departmentOptions(departments),
     lineManagers: [
       ...managers.map((m) => ({
         value: encodeLineManager({ kind: "membership", id: m.membershipId }),
@@ -816,6 +864,8 @@ export interface WorkerProfile {
   category: WorkerCategory | null;
   departmentId: string | null;
   departmentName: string | null;
+  /** What their department sits under ("Operations > Warehouse"); null for the worker app. */
+  departmentParent: string | null;
   lineManager: LineManagerRef;
   lineManagerName: string | null;
   employmentType: EmploymentType;
@@ -980,16 +1030,26 @@ export async function loadWorkerProfile(
   const w = read.row;
   const x = read.kind === "full" ? read.row : null;
 
+  // Slice 12.6: the worker app shows the worker's own department only, as it always has.
+  const ownDepartment = async (): Promise<{ name: string | null; parent: string | null }> => {
+    if (!w.department_id) return { name: null, parent: null };
+    if (viewer !== "self") {
+      const path = departmentPaths(await loadDepartments(supabase, organisationId)).get(
+        w.department_id,
+      );
+      return { name: path?.at(-1)?.name ?? null, parent: path ? parentLabel(path) : null };
+    }
+    const { data } = await supabase
+      .from("departments")
+      .select("name")
+      .eq("organisation_id", organisationId)
+      .eq("id", w.department_id)
+      .maybeSingle();
+    return { name: data?.name ?? null, parent: null };
+  };
+
   const [department, lineManagerName, assignments, sites, projects, payRates] = await Promise.all([
-    w.department_id
-      ? supabase
-          .from("departments")
-          .select("name")
-          .eq("organisation_id", organisationId)
-          .eq("id", w.department_id)
-          .maybeSingle()
-          .then(({ data }) => data?.name ?? null)
-      : Promise.resolve(null),
+    ownDepartment(),
     viewer === "self"
       ? ownLineManagerName(supabase, organisationId)
       : read.kind === "team"
@@ -1024,7 +1084,8 @@ export async function loadWorkerProfile(
     jobTitle: w.job_title,
     category: w.category,
     departmentId: w.department_id,
-    departmentName: department,
+    departmentName: department.name,
+    departmentParent: department.parent,
     lineManager,
     lineManagerName,
     employmentType: w.employment_type,

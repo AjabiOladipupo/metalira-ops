@@ -537,6 +537,58 @@ includes everything under it. People lists show department and branch side by si
 
 **Reviews:** standard. **Size:** medium. **Needs:** nothing.
 
+##### What 12.6 built
+
+Branch `slice/12-6-department-levels`, migration `20261229120000_department_levels.sql` (one column, two triggers, one read; no
+existing function redefined, nothing changed on any stored row, so a company with a flat list sees the same departments).
+
+- **The rule, in the database.** `departments.parent_id` points at a department of the same company (composite foreign key). A
+  trigger that always fires (`private.departments_check_levels`) refuses a loop (MLDL1) and a fourth level (MLDL2) for every writer,
+  the secret key included. It counts what sits above the new place and what moves along underneath. One lock per company makes a
+  second move wait for the first, so two people moving departments at once can't make a loop or a fourth level between them.
+- **One reusable read.** `department_subtree(organisation, department)`: the department and everything under it, as the caller
+  (`private.department_subtree` for SQL; 12.9 uses the same one). In the app, `src/lib/departments.ts` holds the paths, the tree
+  order, "is in or under" and the choices for "Sits under".
+- **Settings > Departments** is a tree with "Sits under" on both forms. It never offers the department itself, one under it, or a
+  place that would go past 3 levels.
+- **Filters.** Choosing "Operations" on People or Timesheets includes everyone underneath; the options read
+  "Operations > Warehouse". "All matching" bulk actions and the export use the same filter. A line manager still only ever reaches
+  their own reportees, and is offered only the departments they are in and the ones above those.
+- **People lists** show department and site side by side, with "under Operations" below a department that has levels.
+- **Export** writes the full path in Department. **Import** accepts a path ("Operations > Warehouse") for a department that exists,
+  so an export can be brought back; a path that doesn't match is held with a suggestion.
+- **Lira.** The bulk cards' "from department" and the timesheet card's team include sub-departments. Moving a department stays on
+  screen: the department cards refuse it and say where to do it.
+- **No new permission.** Moving is open to exactly the people who could already edit departments. `head_worker_id` is read only to
+  show the head's name (People, Settings, Lira's department card); no policy or function decides access from it, and a test makes
+  someone head of a department and of one above it and checks that nothing opens.
+
+**Claude defaults under the owner's delegation (21 Dec 2026):**
+1. A department with others under it can't be deleted: move them first (as one with people in it already can't be). Departments have no
+   archived state, and Settings has no delete button.
+2. Department names stay unique in the company, so two branches can't each have a "Warehouse". Import still matches by name.
+3. An import never creates levels or moves a department; a new name starts at the top.
+4. The department tiles on People count everyone underneath; Settings shows both numbers.
+5. Leave's export and the worker app keep the department's own name.
+6. "No department" still means nobody chose one.
+
+**How to check:** Settings > Departments, put Warehouse under Operations, then People and filter by Operations. Try to put Operations
+under Warehouse: it isn't offered. Repeat at 390px.
+
+**Tests:** `tests/rls/department-levels.test.ts` (loops, levels, both writers, two connections, deleting, the read, filters, heads),
+`tests/unit/people/department-levels.test.ts`, `tests/unit/lira/fill-team.test.ts` and new cases beside the filters, export, import, department and card tests,
+`tests/e2e/department-levels.spec.ts` (390px and 1440px).
+
+**Review fixes (22 Dec 2026).** Independent review of PR #268: no High or Medium, five Lows, all fixed. No migration change.
+- **L1.** Lira's fill, strictly clean, bulk people and end-employment cards name what is included: "Operations and 2 departments
+  under it".
+- **L2.** The timesheet cards read a team page by page (`readAllPages`), so a team over 1,000 people is no longer cut short.
+- **L3.** Settings > Departments saves only while the department is as the form showed it. After someone else's change it answers
+  "This department changed. Reload." The check is part of the write.
+- **L4.** A team can be named by its path ("Operations > Warehouse"), as on the People cards.
+- **L5.** An import takes the exact name first (case ignored). A name that fits several departments once punctuation is ignored
+  ("R.D." with both "R&D" and "RD") is held, with their paths.
+
 ### 12.7 Rotas at your own premises drive pay (the riskiest slice)
 
 **Customer sees:** on each office, "How do working days count here?" **Usual days** (today, the default) or **The rota**.
