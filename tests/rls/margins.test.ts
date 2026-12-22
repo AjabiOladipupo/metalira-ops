@@ -37,7 +37,12 @@ import {
 } from "@/server/business/collections/credit-notes";
 import { createDraftsSpec, postInvoiceSpec } from "@/server/business/invoicing/invoices";
 import { saveItemSpec, saveStoreSpec, seedItemsSpec } from "@/server/materials/stock";
-import { loadMargins, marginsSeen } from "@/server/revenue/margins";
+import {
+  loadMargins,
+  loadPayStates,
+  loadWaitingMonths,
+  marginsSeen,
+} from "@/server/revenue/margins";
 import { accessFromRole } from "@/lib/access";
 import type { Database } from "@/types/db";
 
@@ -105,6 +110,7 @@ async function addDay(
   date: string,
   siteId: string,
   minutes: number,
+  status: "approved" | "pending" = "approved",
 ) {
   await asReplica(async () => {
     // One timesheet a worker and period (timesheets_worker_period_key): reused for more days.
@@ -128,7 +134,11 @@ async function addDay(
        ) values ($1, $2, $3, $4, $5, $6, $7, $8, 'pending')`,
       [lineId, orgId, timesheetId, workerId, date, randomUUID(), siteId, minutes],
     );
-    await db.query("update public.timesheet_lines set status = 'approved' where id = $1", [lineId]);
+    if (status === "approved") {
+      await db.query("update public.timesheet_lines set status = 'approved' where id = $1", [
+        lineId,
+      ]);
+    }
   });
 }
 
@@ -456,6 +466,49 @@ describe("site_labour_totals", () => {
     expect(one).toMatchObject({ costKobo: null, reason: "estimate" });
   });
 
+  it("knows a released month still has days waiting, for roles that read timesheets (13.4 M1)", async () => {
+    const month = "2026-10-01";
+    const waiting = (client: Client, role: Role) =>
+      loadWaitingMonths(client, owner.orgId, [month], accessFromRole(role));
+    expect(await waiting(owner.client, "owner")).toEqual(new Set());
+    const { rows } = await db.query<{ w: string }>(
+      `select worker_id::text as w from public.timesheet_lines
+       where organisation_id = $1 and site_id = $2 limit 1`,
+      [owner.orgId, siteOne],
+    );
+    // The 20th to 19th cycle: October's run is released to the 19th, the 25th is November's.
+    await addDay(owner.orgId, rows[0]!.w, NOV, "2026-10-25", siteOne, 480, "pending");
+    expect(await waiting(owner.client, "owner")).toEqual(new Set([month]));
+    expect(await waiting(ops.client, "ops_manager")).toEqual(new Set([month]));
+    // Finance can't read the company's timesheets: unknown, never "no".
+    expect(await waiting(finance.client, "finance")).toBeNull();
+
+    const access = accessFromRole("owner");
+    const result = await loadMargins(
+      owner.client,
+      owner.orgId,
+      { from: month, to: month },
+      marginsSeen(access),
+    );
+    // Nothing recorded for October is an estimate: only the waiting day says it isn't final.
+    expect(result.parts.some((p) => p.measure === "labour" && !p.estimate)).toBe(true);
+    expect(result.parts.some((p) => p.estimate)).toBe(false);
+    const pay = await loadPayStates(owner.client, owner.orgId, result, access, "2026-12-01");
+    const o = buildOverview({
+      parts: result.parts,
+      hidden: result.hidden,
+      months: [month],
+      month,
+      view: "site",
+      filter: { siteId: null, clientId: null },
+      pay,
+    });
+    expect(o.pay).toMatchObject({ time: "ended", waiting: "yes" });
+    expect(o.total.leftOver.estimate).toBe(true);
+    expect(o.trend[0]!.leftOver.estimate).toBe(true);
+    expect(o.margins.total.trueMargin.estimate).toBe(true);
+  });
+
   it("refuses the owner and Finance (they read labour_cost_lines), and other companies", async () => {
     expect((await totals(owner.client)).error?.code).toBe(DENIED);
     expect((await totals(finance.client)).error?.code).toBe(DENIED);
@@ -652,6 +705,7 @@ describe("one person's pay never shows through a total (review M1, M2)", () => {
         month,
         view: "site",
         filter: { siteId, clientId: client },
+        pay: new Map(),
       });
     // No filter, its client, itself, both: the wages and every sum they feed stop.
     for (const o of [

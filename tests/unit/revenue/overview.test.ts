@@ -48,6 +48,7 @@ const build = (over: Partial<Parameters<typeof buildOverview>[0]> = {}): Overvie
     month: OCT,
     view: "site",
     filter: ALL,
+    pay: new Map(),
     ...over,
   });
 const sentence = (overview: Overview, over: Partial<Parameters<typeof overviewSentence>[0]> = {}) =>
@@ -117,6 +118,7 @@ describe("one sum, everywhere", () => {
       billed: { kobo: 0n, estimate: false, lines: 0 },
       wages: { kobo: 500_000n, estimate: false, lines: 1 },
       other: { kobo: null, estimate: false, lines: 1 },
+      seenCosts: { kobo: 0n, estimate: false, lines: 0 },
     } as unknown as MoneyRow;
     expect(leftOutText(row, NOTHING_HIDDEN, formatNaira)).toBe(
       "wages ₦5,000.00 and other costs (not shown)",

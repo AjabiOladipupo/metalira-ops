@@ -14,6 +14,7 @@ import {
   type MarginView,
   type Measure,
 } from "./margins";
+import { markPay, payReason, type PayState } from "./pay-state";
 
 /**
  * Slice 13.4: the Money overview's one sum (docs/PHASE_13.md "What 13.4 built"): billed, less
@@ -31,6 +32,8 @@ export interface MoneyRow {
   wages: Figure;
   /** Direct costs, materials and the overhead share, together. */
   other: Figure;
+  /** The costs and materials in `other` that are shown, for when the rest of it isn't. */
+  seenCosts: Figure;
   /** The true margin: billed − wages − other. */
   leftOver: Figure;
   /** The contribution margin: how far the sum goes when only overheads are hidden. */
@@ -38,10 +41,12 @@ export interface MoneyRow {
 }
 
 function plus(...figures: Figure[]): Figure {
-  const estimate = figures.some((f) => f.estimate);
+  // An empty source adds nothing, so it doesn't make the sum an estimate either.
+  const estimate = figures.some((f) => f.estimate && f.lines > 0);
   const lines = figures.reduce((n, f) => n + f.lines, 0);
-  if (figures.some((f) => f.kobo === null)) return { kobo: null, estimate, lines };
-  return { kobo: figures.reduce((sum, f) => sum + (f.kobo ?? 0n), 0n), estimate, lines };
+  const marks = figures.some((f) => f.approvedOnly) ? { approvedOnly: true } : {};
+  if (figures.some((f) => f.kobo === null)) return { kobo: null, estimate, lines, ...marks };
+  return { kobo: figures.reduce((sum, f) => sum + (f.kobo ?? 0n), 0n), estimate, lines, ...marks };
 }
 
 export function moneyRow(row: MarginRow): MoneyRow {
@@ -51,6 +56,7 @@ export function moneyRow(row: MarginRow): MoneyRow {
     billed: revenue,
     wages: labour,
     other: plus(costs, materials, overhead),
+    seenCosts: plus(...[costs, materials].filter((f) => f.kobo !== null)),
     leftOver: row.trueMargin,
     beforeOverheads: row.contributionMargin,
   };
@@ -106,6 +112,10 @@ export interface Overview {
   unknownSites: number;
   /** What a filter leaves out for want of a site or client; null with no filter or nothing. */
   leftOut: MoneyRow | null;
+  /** The same for each month of the trend that leaves something out. */
+  trendLeftOut: MoneyRow[];
+  /** How the month's pay stands (pay-state.ts); undefined when the reader sees no pay. */
+  pay: PayState | undefined;
   /** The same parts as 7.5's rows, for "Show full breakdown". */
   margins: { total: MarginRow; rows: MarginRow[]; trend: MarginRow[] };
 }
@@ -117,19 +127,23 @@ export function buildOverview(input: {
   month: Month;
   view: MarginView;
   filter: OverviewFilter;
+  /** From `loadPayStates`: a month whose pay isn't all in has every margin marked an estimate. */
+  pay: ReadonlyMap<Month, PayState>;
 }): Overview {
-  const { hidden, months, month, view, filter } = input;
+  const { hidden, months, month, view, filter, pay } = input;
   const parts = filterParts(input.parts, filter);
   const at = (m: Month) => parts.filter((p) => p.month === m);
   const monthParts = at(month);
-  const total = marginRow(month, monthParts, hidden);
-  const rows = summarise(monthParts, view, hidden);
-  const trend = months.map((m) => marginRow(m, at(m), hidden));
+  const marked = (row: MarginRow, m: Month) => markPay(row, pay.get(m));
+  const total = marked(marginRow(month, monthParts, hidden), month);
+  const rows = summarise(monthParts, view, hidden).map((r) => marked(r, month));
+  const trend = months.map((m) => marked(marginRow(m, at(m), hidden), m));
   const sites = summarise(monthParts, "site", hidden).filter((r) => r.key !== NONE);
-  const left = notTied(
-    input.parts.filter((p) => p.month === month),
-    filter,
-  );
+  const left = notTied(input.parts, filter);
+  const leftOutOf = (m: Month, key: string) => {
+    const own = left.filter((p) => p.month === m);
+    return own.length > 0 ? moneyRow(marked(marginRow(key, own, hidden), m)) : null;
+  };
   const previous = trend[months.indexOf(month) - 1];
   return {
     month,
@@ -142,7 +156,9 @@ export function buildOverview(input: {
       .sort((a, b) => ((a.trueMargin.kobo ?? 0n) < (b.trueMargin.kobo ?? 0n) ? -1 : 1))
       .map((r) => r.key),
     unknownSites: hidden.size > 0 ? 0 : sites.filter((r) => r.trueMargin.kobo === null).length,
-    leftOut: left.length > 0 ? moneyRow(marginRow(NONE, left, hidden)) : null,
+    leftOut: leftOutOf(month, NONE),
+    trendLeftOut: months.flatMap((m) => leftOutOf(m, m) ?? []),
+    pay: pay.get(month),
     margins: { total, rows, trend },
   };
 }
@@ -151,10 +167,18 @@ export function buildOverview(input: {
 // Words
 // ---------------------------------------------------------------------------
 
-/** "21%" of `whole`, half up; null when either isn't shown or nothing was billed. */
+/**
+ * "21%" of `whole`, half up; null when either isn't shown or nothing was billed. A share that isn't
+ * nothing or the whole never rounds to it: "under 1%", "over 99%", "just over 100%".
+ */
 export function percentOf(part: Figure, whole: Figure): string | null {
   if (part.kobo === null || whole.kobo === null || whole.kobo <= 0n) return null;
-  return `${roundHalfUp(part.kobo * 100n, whole.kobo)}%`;
+  const percent = roundHalfUp(part.kobo * 100n, whole.kobo);
+  if (percent === 0n && part.kobo !== 0n) return "under 1%";
+  if (percent === 100n && part.kobo !== whole.kobo) {
+    return part.kobo < whole.kobo ? "over 99%" : "just over 100%";
+  }
+  return `${percent}%`;
 }
 
 /** "Up ₦2.6m on November 2026", or null when a month isn't shown. */
@@ -174,6 +198,11 @@ export function nameList(names: readonly string[], max = 3): string {
   const shown = more > 0 ? [...names.slice(0, max), `${more} more`] : [...names];
   const last = shown.pop() ?? "";
   return shown.length > 0 ? `${shown.join(", ")} and ${last}` : last;
+}
+
+/** No wages in an estimated figure: not worked out yet, so never written as ₦0.00. */
+export function noWagesYet(wages: Figure): boolean {
+  return wages.estimate && wages.kobo === 0n && wages.lines === 0;
 }
 
 /** Why what is left over isn't shown, in a few words. */
@@ -210,13 +239,24 @@ export function overviewSentence(input: {
         : "broke even";
   const out: string[] = [];
   const estimate = (f: Figure) => (f.estimate ? "Estimate: you" : "You");
+  // Said with every result, so it never reads as final while pay may be missing.
+  const basis = (f: Figure) =>
+    noWagesYet(total.wages)
+      ? " with no wages counted yet"
+      : f.approvedOnly && !f.estimate
+        ? ", counting approved days only"
+        : "";
+  const why = payReason(overview.pay) ?? "Some pay isn't released yet.";
   if (total.leftOver.kobo !== null) {
-    out.push(`${estimate(total.leftOver)} ${result(total.leftOver.kobo)}${when}.`);
-    if (total.leftOver.estimate) out.push("Some pay isn't released yet.");
+    out.push(
+      `${estimate(total.leftOver)} ${result(total.leftOver.kobo)}${when}${basis(total.leftOver)}.`,
+    );
+    if (total.leftOver.estimate) out.push(why);
   } else if (total.beforeOverheads.kobo !== null) {
     out.push(
-      `${estimate(total.beforeOverheads)} ${result(total.beforeOverheads.kobo)}${when} before overheads.`,
+      `${estimate(total.beforeOverheads)} ${result(total.beforeOverheads.kobo)}${when} before overheads${basis(total.beforeOverheads)}.`,
       "Overheads aren't shown to you, so what is left over isn't either.",
+      ...(total.beforeOverheads.estimate ? [why] : []),
     );
   } else if (total.billed.kobo !== null) {
     out.push(
@@ -230,7 +270,7 @@ export function overviewSentence(input: {
     const n = overview.losingSites.length;
     if (n > 0) {
       out.push(
-        `${n} ${n === 1 ? say("{site} is") : say("{sites} are")} losing money: ${nameList(overview.losingSites.map(nameOfSite))}.`,
+        `${n} ${n === 1 ? say("{site} is") : say("{sites} are")} losing money${total.leftOver.estimate ? " so far" : ""}: ${nameList(overview.losingSites.map(nameOfSite))}.`,
       );
     }
     const u = overview.unknownSites;
@@ -247,21 +287,22 @@ export function leftOutText(
   hidden: ReadonlySet<Measure>,
   format: (kobo: Kobo) => string,
 ): string | null {
-  const roleHides = {
-    billed: hidden.has("revenue"),
-    wages: hidden.has("labour"),
-    other: hidden.has("costs") || hidden.has("materials") || hidden.has("overhead"),
-  };
+  // When the reader sees only part of the other costs, the line names that part.
+  const partly = hidden.has("costs") || hidden.has("materials") || hidden.has("overhead");
   const bits = (
     [
-      ["billed", leftOut.billed],
-      ["wages", leftOut.wages],
-      ["other", leftOut.other],
+      ["billed", leftOut.billed, hidden.has("revenue")],
+      ["wages", leftOut.wages, hidden.has("labour")],
+      ["other costs", leftOut.other, partly],
     ] as const
-  ).flatMap(([key, f]) => {
-    const label = key === "other" ? "other costs" : key;
-    if (roleHides[key] || f.kobo === 0n) return [];
-    return [f.kobo === null ? `${label} (not shown)` : `${label} ${format(f.kobo)}`];
+  ).flatMap(([label, f, roleHides]) => {
+    if (roleHides || f.kobo === 0n) return [];
+    if (f.kobo === null) return [`${label} (not shown)`];
+    return [`${label} ${format(f.kobo)}${f.estimate ? " (estimate)" : ""}`];
   });
+  if (leftOut.other.kobo === null && (leftOut.seenCosts.kobo ?? 0n) !== 0n) {
+    if (!partly) bits.pop();
+    bits.push(`costs ${format(leftOut.seenCosts.kobo ?? 0n)} (only what you can see)`);
+  }
   return bits.length > 0 ? nameList(bits) : null;
 }

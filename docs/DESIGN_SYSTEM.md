@@ -55,10 +55,11 @@ Order on the page: title, one sentence with the answer (`PageHeader`'s descripti
 - **`FilterBar`** (client): each filter is a pill that opens a menu of links the server worked out, so the state is in the address. A pill is filled with ink while it narrows the page (the month always is). At 390px the first two filters stay in view (`short` gives the month in fewer letters) and the others, with `extra` such as Previous and Next month, open from "Filters", which counts the ones that are on.
 - **`NumberCards`**: up to four `KpiTile`s. The first is filled with ink (`variant="ink"`), the others are `plain`; labels in sentence case. Figures are exact, in one size across the row, and shrink to stay on one line.
 - **`ChartCard`**: title, what is measured, the chart, and "Show as a table" with the exact figures. `notShown` replaces both when the reader may see no amount in it.
-- **`LineChart`**: ink line, one scale that always holds ₦0. A loss is a red "▼", an estimate a hollow ring with a key, a hidden month a gap that says "Not shown". Exact value on hover, focus or tap.
-- **`BarChart`**: one zero line, gains right in ink, losses left in `loss` with "▼ Losing ₦x". Pass rows through `pickBars` (8 at most, losses never left out for space, hidden rows last by name).
+- **`LineChart`**: ink line, one scale that always holds ₦0. A loss is a red "▼", an estimate a hollow ring (or "▽") with a key (`estimateNote` says why), a hidden month a gap that says "Not shown". Exact value on hover, focus or tap.
+- **`BarChart`**: one zero line, gains right in ink, losses left in `loss` with "▼ Losing ₦x". Pass rows through `pickBars` (8 at most, losses never left out for space, hidden rows last by name). It keeps free only the room its amounts need, so the bars fill the panel.
 - **`PageTabs`**: tabs inside a page, daily work first, "Set up" second.
 - **Money**: kobo stays `bigint`; `chartPercent` gives a position and nothing else. `formatNairaShort` ("₦10.1m") is for sentences, notes and chart labels; cards, tables and hover values are exact.
+- **Estimates**: never state a result as final while part of it is missing. Each figure carries its own "Estimate", also when the result it feeds isn't shown; a part with nothing in it yet says "None yet", not ₦0.00; and what a filter leaves out is said for the chosen month and for the trend.
 - **Hidden figures**: scales, order and totals are worked out from shown amounts only, so nothing's place or length gives a hidden one away.
 
 ## Voice

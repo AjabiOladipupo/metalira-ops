@@ -25,12 +25,18 @@ import { createServerSupabase } from "@/lib/supabase/server";
 import type { Say } from "@/lib/words";
 import { pageSay } from "@/server/identity/company-words";
 import { getPageSession } from "@/server/identity/session";
-import { loadMargins, marginNotes, marginsSeen, type MarginNames } from "@/server/revenue/margins";
+import {
+  loadMargins,
+  loadPayStates,
+  marginNotes,
+  marginsSeen,
+  type MarginNames,
+} from "@/server/revenue/margins";
 
 import { canOpenPages } from "../_shell/can-open";
 import { RouteGate } from "../_shell/slots";
 import { figureText, marginColumns, markText, rowHref } from "./_components/figures";
-import { MoneyOverview, siteLabels, type TableView } from "./_components/overview";
+import { MarginNotes, MoneyOverview, siteLabels, type TableView } from "./_components/overview";
 
 export const metadata: Metadata = { title: "Money overview" };
 
@@ -95,7 +101,16 @@ async function Revenue({
   const siteId = sites.find((s) => s.id === askedSite)?.id ?? null;
   const filter = { siteId, clientId };
 
-  const overview = buildOverview({ parts: result.parts, hidden, months, month, view, filter });
+  const pay = await loadPayStates(supabase, organisationId, result, access, thisMonth);
+  const overview = buildOverview({
+    parts: result.parts,
+    hidden,
+    months,
+    month,
+    view,
+    filter,
+    pay,
+  });
   const href = (to: {
     month?: Month;
     view?: TableView;
@@ -161,6 +176,7 @@ async function Revenue({
     },
   ];
   const nothing = result.parts.length === 0;
+  const notes = marginNotes(result);
   const opens = await canOpenPages("/app/invoices", "/app/costs");
   const step = (m: Month, text: string) => (
     <Button asChild variant="outline" size="sm" className="rounded-full max-sm:h-11 max-sm:px-4">
@@ -196,18 +212,28 @@ async function Revenue({
         }
       />
       {nothing ? (
-        <EmptyState
-          message={navItemInWords(findNavItem("/app/revenue"), say).empty}
-          action={
-            opens["/app/invoices"] ? (
-              <Button asChild className="h-11 rounded-lg px-5">
-                <Link href="/app/invoices">Open invoices</Link>
-              </Button>
-            ) : undefined
-          }
-          noAction="Roles that can't open Invoices see the sentence only."
-          help="bill-approved-work"
-        />
+        <>
+          {/* What isn't shown, and people whose pay couldn't be worked out, matter most here. */}
+          {notes.length > 0 ? (
+            <MarginNotes>
+              {notes.map((n) => (
+                <li key={n.id}>{n.text}</li>
+              ))}
+            </MarginNotes>
+          ) : null}
+          <EmptyState
+            message={navItemInWords(findNavItem("/app/revenue"), say).empty}
+            action={
+              opens["/app/invoices"] ? (
+                <Button asChild className="h-11 rounded-lg px-5">
+                  <Link href="/app/invoices">Open invoices</Link>
+                </Button>
+              ) : undefined
+            }
+            noAction="Roles that can't open Invoices see the sentence only."
+            help="bill-approved-work"
+          />
+        </>
       ) : (
         <>
           <MoneyOverview
@@ -216,14 +242,14 @@ async function Revenue({
             names={names}
             hidden={hidden}
             filtered={siteId ? "site" : clientId ? "client" : null}
-            notes={marginNotes(result)}
+            notes={notes}
             say={say}
             noSiteHref={rowHref(siteId ? "site" : "client", NONE, month)}
           />
           <p className="m-0 text-sm text-fg-muted">
             Billed is posted invoices less credit notes, before VAT, in the month the invoice period
-            ends. Wages are what your people cost you, an estimate until their pay is released.
-            Other costs are{" "}
+            ends. Wages are what your people cost you: an estimate until the month is over, every
+            day is approved and the pay is released. Other costs are{" "}
             {opens["/app/costs"] ? <Link href="/app/costs">the costs you log</Link> : "costs"},
             materials from your stores and a share of overheads.
           </p>
@@ -258,6 +284,14 @@ function Breakdown({
   const { month } = overview;
   const { total, rows, trend } = overview.margins;
   const by = labelInWords(MARGIN_VIEW_LABELS[view], say).toLowerCase();
+  const tiles = [
+    ["Revenue", total.figures.revenue, false],
+    ["Labour margin", total.labourMargin, true],
+    ["Contribution margin", total.contributionMargin, true],
+    ["True margin", total.trueMargin, true],
+  ] as const;
+  // One size for the four, so a long amount never breaks in the middle.
+  const longest = Math.max(...tiles.map(([, f]) => figureText(f).length));
   const mark = (f: Figure) => (f.kobo === null ? undefined : markText(f));
   return (
     <details
@@ -273,22 +307,15 @@ function Breakdown({
           className="grid min-w-0 grid-cols-1 gap-3 min-[480px]:grid-cols-2 xl:grid-cols-4"
           data-testid="margins-kpis"
         >
-          {(
-            [
-              ["Revenue", total.figures.revenue, false],
-              ["Labour margin", total.labourMargin, true],
-              ["Contribution margin", total.contributionMargin, true],
-              ["True margin", total.trueMargin, true],
-            ] as const
-          ).map(([label, f, marked]) => (
+          {tiles.map(([label, f, marked]) => (
             <KpiTile
               key={label}
-              // Tiles never push the page sideways at 390px: values wrap inside their tile.
-              className="min-w-0 [overflow-wrap:anywhere]"
+              className="min-w-0"
+              fit={longest}
               label={label}
               value={figureText(f)}
               note={marked ? mark(f) : undefined}
-              variant="filled"
+              variant="plain"
             />
           ))}
         </div>
@@ -314,7 +341,8 @@ function Breakdown({
         <p className="m-0 text-sm text-fg-muted">
           Labour margin is revenue less loaded labour. Contribution margin also takes off direct
           costs and materials. True margin takes off the overhead share too, and is what is left
-          over. Labour is Actual once its pay run is released, else an Estimate.{" "}
+          over. Labour is Actual once the month is over, every day is approved and its pay is
+          released, else an Estimate.{" "}
           <Link href={`/app/revenue/overhead?month=${month.slice(0, 7)}`}>Overhead</Link> is shared
           by the overhead rules.
         </p>

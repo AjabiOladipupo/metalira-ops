@@ -27,6 +27,7 @@ import {
   type Measure,
   type RevenueLineInput,
 } from "@/lib/revenue/margins";
+import { payStates, type PayState } from "@/lib/revenue/pay-state";
 import { allocateOverhead, type PoolPart } from "@/lib/revenue/overhead";
 import { MutationError } from "@/server/identity/mutate";
 import { readAllPages } from "@/server/supabase/read-all";
@@ -238,6 +239,8 @@ export interface MarginsResult {
   names: MarginNames;
   /** Workers whose open pay the engine couldn't estimate: labour may be short. */
   unpricedWorkers: number;
+  /** The same people by the months that hold their days. */
+  unpricedByMonth: ReadonlyMap<Month, number>;
 }
 
 async function readNames(
@@ -401,7 +404,66 @@ export async function loadMargins(
       costs: new Map((costs?.entries ?? []).map((e) => [e.id, e.description])),
     },
     unpricedWorkers: new Set((labour?.unpriced ?? []).map((u) => u.workerId)).size,
+    unpricedByMonth: new Map(
+      months.map((m) => [
+        m,
+        new Set((labour?.unpriced ?? []).filter((u) => u.months.includes(m)).map((u) => u.workerId))
+          .size,
+      ]),
+    ),
   };
+}
+
+/** Who reads every timesheet day in the company (the table's own policy; a line manager doesn't). */
+const TIMESHEET_DAY_READERS = ["owner", "super_admin", "admin", "hr", "ops_manager"] as const;
+
+/**
+ * Slice 13.4 (money review M1): the months with a day still waiting for approval, a yes or no each,
+ * read as the signed-in person. Null when their role can't read the company's timesheets (Finance,
+ * or a custom role hiding Timesheets): the page then claims nothing about waiting days.
+ */
+export async function loadWaitingMonths(
+  supabase: Client,
+  organisationId: string,
+  months: readonly Month[],
+  access: Access,
+): Promise<Set<Month> | null> {
+  if (!hasAnyPack(access, TIMESHEET_DAY_READERS) || !canSeeArea(access, "timesheets")) return null;
+  const found = await Promise.all(
+    months.map(async (month) => {
+      const { data, error } = await supabase
+        .from("timesheet_lines")
+        .select("id")
+        .eq("organisation_id", organisationId)
+        .in("status", ["pending", "disputed"])
+        .gte("work_date", month)
+        .lte("work_date", lastDay(month))
+        .limit(1);
+      if (error) throw new Error(`Could not read waiting days (${error.code})`);
+      return data.length > 0 ? [month] : [];
+    }),
+  );
+  return new Set(found.flat());
+}
+
+/** How each month's pay stands, for the marks on its margins. Empty when pay isn't seen at all. */
+export async function loadPayStates(
+  supabase: Client,
+  organisationId: string,
+  result: Pick<MarginsResult, "months" | "seen" | "parts" | "names" | "unpricedByMonth">,
+  access: Access,
+  thisMonth: Month,
+): Promise<Map<Month, PayState>> {
+  if (result.seen.labour === "none") return new Map();
+  return payStates({
+    months: result.months,
+    thisMonth,
+    waiting: await loadWaitingMonths(supabase, organisationId, result.months, access),
+    unpriced: result.unpricedByMonth,
+    parts: result.parts,
+    // Site totals come without names, so an operations manager's empty month is never final.
+    hasPeople: result.seen.labour === "totals" || result.names.workers.size > 0,
+  });
 }
 
 // ---------------------------------------------------------------------------

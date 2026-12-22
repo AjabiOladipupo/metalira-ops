@@ -219,10 +219,12 @@ const KOBO_PER_MILLION_NAIRA = 100_000_000n;
 /**
  * A short amount for a dashboard's sentence, notes and chart labels, never where figures must add
  * up: "₦45,000" below a million, then one decimal, "₦10.1m" and "₦1.2bn". Rounds half away from
- * zero; the exact figure is always beside it or one hover, focus or tap away.
+ * zero; the exact figure is always beside it or one hover, focus or tap away. Under ₦1 it is exact,
+ * so a loss of 30 kobo never reads as ₦0.
  */
 export function formatNairaShort(kobo: Kobo): string {
   const abs = kobo < 0n ? -kobo : kobo;
+  if (abs > 0n && abs < KOBO_PER_NAIRA) return formatNaira(kobo);
   if (abs < KOBO_PER_MILLION_NAIRA) return formatNaira(kobo, { whole: true });
   const sign = kobo < 0n ? "-" : "";
   const tenths = (unit: bigint) => {

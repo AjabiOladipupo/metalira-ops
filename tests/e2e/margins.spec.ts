@@ -71,17 +71,21 @@ test("an owner sees a site's cost in its margins and opens the site's P&L", asyn
 
   // The answer first: the site losing money is named, and the cards are one sum.
   await page.goto("/app/revenue");
-  await expect(page.getByText(/You lost ₦45,000 in .+ 1 site is losing money/)).toBeVisible({
+  await expect(
+    page.getByText(/Estimate: you lost ₦45,000 in .+ isn't over\. 1 site is losing money so far/),
+  ).toBeVisible({
     timeout: 15_000,
   });
   await expect(page.getByTestId("card-left-over")).toContainText("-₦45,000.00");
   await expect(page.getByTestId("card-billed")).toContainText("₦0.00");
-  await expect(page.getByTestId("card-wages")).toContainText("₦0.00");
+  // No wages are worked out in a month that isn't over: said, never ₦0.00.
+  await expect(page.getByTestId("card-wages")).toContainText("Wages so far");
+  await expect(page.getByTestId("card-wages")).toContainText("None yet");
   await expect(page.getByTestId("card-other-costs")).toContainText("₦45,000.00");
   await expect(page.getByTestId("chart-by-group")).toContainText("▼ Losing ₦45,000");
   const month = page.getByTestId("chart-by-month").getByRole("listitem").last();
   await month.focus();
-  await expect(month).toHaveAccessibleName(/: -₦45,000\.00$/);
+  await expect(month).toHaveAccessibleName(/: -₦45,000\.00, estimate$/);
   const money = page.getByRole("region", { name: "Money by site table" });
   await expect(money.getByRole("row").filter({ hasText: "Apapa Warehouse 3" })).toContainText(
     "-₦45,000.00",
@@ -92,7 +96,7 @@ test("an owner sees a site's cost in its margins and opens the site's P&L", asyn
   await page.getByRole("button", { name: "Site: All sites" }).click();
   await page.getByRole("menuitem", { name: "Apapa Warehouse 3" }).click();
   await expect(page).toHaveURL(/[?&]site=/);
-  await expect(page.getByText(/You lost ₦45,000 at Apapa Warehouse 3 in/)).toBeVisible();
+  await expect(page.getByText(/you lost ₦45,000 at Apapa Warehouse 3 in/)).toBeVisible();
   await page.getByRole("link", { name: "Clear filters" }).click();
   await expect(page).not.toHaveURL(/[?&]site=/);
 

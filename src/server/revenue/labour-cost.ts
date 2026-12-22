@@ -104,7 +104,13 @@ export interface LabourCostResult {
    * a blocking anomaly (`engine`, review L3), or the company's pay cycle changed since the days
    * were recorded (`cycle_changed`, review L2). Never a ₦0 estimate.
    */
-  unpriced: { workerId: string; periodStart: string; reason: "engine" | "cycle_changed" }[];
+  unpriced: {
+    workerId: string;
+    periodStart: string;
+    /** The months in the range that hold their approved days. */
+    months: string[];
+    reason: "engine" | "cycle_changed";
+  }[];
 }
 
 interface OpenPeriod {
@@ -169,12 +175,19 @@ export async function loadLabourCost(
   }
 
   const unpriced: LabourCostResult["unpriced"] = [];
+  const monthsOf = (buckets: readonly LabourBucket[]) =>
+    [...new Set(buckets.map((b) => b.month))].filter((m) => m >= fromMonth && m <= toMonth).sort();
   for (const [periodStart, period] of [...open.entries()].sort(([a], [b]) => (a < b ? -1 : 1))) {
     const workerIds = [...period.workers.keys()].sort();
     const range = await loadPayPeriod(supabase, organisationId, periodStart);
     if (range.start !== periodStart || range.end !== period.periodEnd) {
       for (const workerId of workerIds)
-        unpriced.push({ workerId, periodStart, reason: "cycle_changed" });
+        unpriced.push({
+          workerId,
+          periodStart,
+          months: monthsOf(period.workers.get(workerId) ?? []),
+          reason: "cycle_changed",
+        });
       continue;
     }
     const calc = await calculateRun(
@@ -192,7 +205,12 @@ export async function loadLabourCost(
     for (const workerId of workerIds) {
       const cost = costs.get(workerId);
       if (cost === undefined || blocked.has(workerId) || calc.failed.includes(workerId)) {
-        unpriced.push({ workerId, periodStart, reason: "engine" });
+        unpriced.push({
+          workerId,
+          periodStart,
+          months: monthsOf(period.workers.get(workerId) ?? []),
+          reason: "engine",
+        });
         continue;
       }
       const shares = allocateLabourCost(

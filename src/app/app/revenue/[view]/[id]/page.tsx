@@ -32,9 +32,15 @@ import {
   type Measure,
 } from "@/lib/revenue/margins";
 import { formatMinutes } from "@/lib/timesheets/minutes";
+import { APPROVED_DAYS_ONLY, isProvisional, markPay, payReason } from "@/lib/revenue/pay-state";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getPageSession } from "@/server/identity/session";
-import { loadMargins, marginsSeen, type MarginNames } from "@/server/revenue/margins";
+import {
+  loadMargins,
+  loadPayStates,
+  marginsSeen,
+  type MarginNames,
+} from "@/server/revenue/margins";
 
 import { RouteGate } from "../../../_shell/slots";
 import { FigureCell, NOT_SHOWN, rowName } from "../../_components/figures";
@@ -238,7 +244,10 @@ async function Pnl({
     marginsSeen(access),
   );
   const parts = partsFor(result.parts, view, key, month);
-  const row = marginRow(key, parts, result.hidden);
+  const pay = (await loadPayStates(supabase, organisationId, result, access, thisMonth)).get(month);
+  const row = markPay(marginRow(key, parts, result.hidden), pay);
+  const payNote =
+    pay && (payReason(pay) ?? (pay.waiting === "unknown" ? APPROVED_DAYS_ONLY : null));
   const say = await pageSay();
   const name = rowName(view, key, result.names, say);
   const statement: StatementLine[] = [
@@ -322,6 +331,12 @@ async function Pnl({
         rows={statement}
         getRowId={(l) => l.key}
       />
+      {payNote ? (
+        <p className="m-0 text-sm text-fg-muted" data-testid="pay-note">
+          {pay && isProvisional(pay) ? "Estimate: " : ""}
+          {payNote}
+        </p>
+      ) : null}
       {parts.length === 0 ? (
         <EmptyState
           message={`Nothing here in ${monthLabel(month)}.`}

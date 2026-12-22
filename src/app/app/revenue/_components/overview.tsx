@@ -11,8 +11,11 @@ import { labelInWords } from "@/lib/label-words";
 import { formatNaira } from "@/lib/money";
 import { monthLabel, type Month } from "@/lib/revenue/costs";
 import { MARGIN_VIEW_LABELS, NONE, type Figure, type Measure } from "@/lib/revenue/margins";
+import { APPROVED_DAYS_ONLY, isProvisional, payReason } from "@/lib/revenue/pay-state";
 import {
   changeText,
+  nameList,
+  noWagesYet,
   leftOutText,
   percentOf,
   type MoneyRow,
@@ -55,6 +58,22 @@ function labeller(view: TableView, names: MarginNames, say: Say): (key: string) 
   };
 }
 
+const estimated = (f: Figure) => f.estimate && f.kobo !== null;
+/** Wages as they read on this page: "None yet" before any are worked out, never ₦0.00. */
+const wagesText = (f: Figure) => (noWagesYet(f) ? "None yet" : figureText(f));
+
+/** One amount of the table, with "Estimate" under it from its own figure. */
+function Amount({ figure, text }: { figure: Figure; text: string }) {
+  return (
+    <span className="inline-flex flex-col items-end leading-tight">
+      <span className="tabular-nums">{text}</span>
+      {estimated(figure) && !noWagesYet(figure) ? (
+        <span className="type-caption font-normal text-fg-muted">Estimate</span>
+      ) : null}
+    </span>
+  );
+}
+
 const isLoss = (f: Figure) => f.kobo !== null && f.kobo < 0n;
 
 /** What is left over, with a mark and a colour when it is a loss. */
@@ -70,9 +89,7 @@ function LeftOver({ figure }: { figure: Figure }) {
         ) : null}
         {figureText(figure)}
       </span>
-      {figure.estimate && figure.kobo !== null ? (
-        <span className="type-caption text-fg-muted">Estimate</span>
-      ) : null}
+      {estimated(figure) ? <span className="type-caption text-fg-muted">Estimate</span> : null}
     </span>
   );
 }
@@ -83,8 +100,9 @@ function cardsOf(o: Overview, hidden: ReadonlySet<Measure>): NumberCard[] {
     const p = percentOf(f, billed);
     return p ? `${p} of what you billed` : null;
   };
-  const notes = (...bits: (string | null | false)[]) =>
+  const notes = (...bits: (string | null | undefined | false)[]) =>
     bits.filter(Boolean).join(" · ") || undefined;
+  const reason = payReason(o.pay);
   return [
     {
       id: "left-over",
@@ -94,10 +112,17 @@ function cardsOf(o: Overview, hidden: ReadonlySet<Measure>): NumberCard[] {
         leftOver.kobo !== null
           ? notes(
               leftOver.estimate && "Estimate",
-              isLoss(leftOver) ? "Losing money" : share(leftOver),
+              isLoss(leftOver)
+                ? "Losing money"
+                : noWagesYet(wages)
+                  ? "no wages counted yet"
+                  : share(leftOver),
             )
           : beforeOverheads.kobo !== null
-            ? `Before overheads: ${formatNaira(beforeOverheads.kobo)}`
+            ? notes(
+                `Before overheads: ${formatNaira(beforeOverheads.kobo)}`,
+                beforeOverheads.estimate && "Estimate",
+              )
             : undefined,
     },
     {
@@ -108,14 +133,23 @@ function cardsOf(o: Overview, hidden: ReadonlySet<Measure>): NumberCard[] {
     },
     {
       id: "wages",
-      label: "Wages",
-      value: figureText(wages),
+      label: o.pay && isProvisional(o.pay) ? "Wages so far" : "Wages",
+      value: wagesText(wages),
       note:
         wages.kobo === null
           ? hidden.has("labour")
             ? "Your role doesn't see pay"
             : "Some pay isn't shown to you"
-          : notes(wages.estimate && "Estimate: pay not released yet", share(wages)),
+          : noWagesYet(wages)
+            ? (reason ?? undefined)
+            : notes(
+                wages.estimate &&
+                  (reason
+                    ? `Estimate: ${reason.replace(/\.$/, "")}`
+                    : "Estimate: pay not released yet"),
+                wages.approvedOnly && !wages.estimate && "Approved days only",
+                share(wages),
+              ),
     },
     {
       id: "other-costs",
@@ -124,9 +158,21 @@ function cardsOf(o: Overview, hidden: ReadonlySet<Measure>): NumberCard[] {
       note:
         other.kobo === null
           ? "Not all of it is shown to you"
-          : notes(other.estimate && "Estimate", "Costs, materials and overheads"),
+          : notes(estimated(other) && "Estimate", "Costs, materials and overheads"),
     },
   ];
+}
+
+/** The lines under the cards: what isn't included, what isn't shown and why. */
+export function MarginNotes({ children }: { children: React.ReactNode }) {
+  return (
+    <ul
+      className="m-0 flex list-none flex-col gap-1 p-0 text-sm text-fg-muted"
+      data-testid="margins-notes"
+    >
+      {children}
+    </ul>
+  );
 }
 
 /** Said in place of a chart when the reader can't see a single amount in it. */
@@ -185,27 +231,27 @@ export function MoneyOverview({
   );
   const by = labelInWords(MARGIN_VIEW_LABELS[view], say).toLowerCase();
   const thing = { site: say("{site}"), client: "client", contract: "contract" }[view];
+  const tie = filtered === "client" ? "a client" : say("{a site}");
+  const trendGaps = overview.trendLeftOut.filter((r) => leftOutText(r, hidden, formatNaira));
+  const approvedOnly = overview.trend.some((r) => r.wages.kobo !== null && r.wages.approvedOnly);
   const notIncluded = overview.leftOut && leftOutText(overview.leftOut, hidden, formatNaira);
 
   return (
     <>
       <NumberCards cards={cardsOf(overview, hidden)} label={`The sum for ${monthLabel(month)}`} />
-      {notIncluded || notes.length > 0 ? (
-        <ul
-          className="m-0 flex list-none flex-col gap-1 p-0 text-sm text-fg-muted"
-          data-testid="margins-notes"
-        >
+      {notIncluded || approvedOnly || notes.length > 0 ? (
+        <MarginNotes>
           {notIncluded ? (
             <li data-testid="not-included">
-              Not included, because it isn&apos;t tied to{" "}
-              {filtered === "client" ? "a client" : say("{a site}")}: {notIncluded}.{" "}
+              Not included, because it isn&apos;t tied to {tie}: {notIncluded}.{" "}
               <Link href={noSiteHref}>See what is in it</Link>
             </li>
           ) : null}
+          {approvedOnly ? <li data-testid="approved-only">{APPROVED_DAYS_ONLY}</li> : null}
           {notes.map((n) => (
             <li key={n.id}>{n.text}</li>
           ))}
-        </ul>
+        </MarginNotes>
       ) : null}
 
       <div className="grid min-w-0 gap-3 lg:grid-cols-2">
@@ -220,7 +266,7 @@ export function MoneyOverview({
               key: r.key,
               cells: [
                 monthLabel(r.key),
-                `${figureText(r.leftOver)}${r.leftOver.estimate && r.leftOver.kobo !== null ? " (estimate)" : ""}`,
+                `${figureText(r.leftOver)}${estimated(r.leftOver) ? " (estimate)" : ""}`,
               ],
             })),
           }}
@@ -234,13 +280,26 @@ export function MoneyOverview({
               kobo: r.leftOver.kobo,
               estimate: r.leftOver.estimate,
             }))}
+            estimateNote="Estimate: not all the pay is in yet"
           />
+          {trendGaps.length > 0 ? (
+            <p className="m-0 type-caption text-fg-muted" data-testid="trend-not-included">
+              Some amounts aren&apos;t tied to {tie}, so the line leaves them out in{" "}
+              {trendGaps.length === trend.length && trend.length > 1
+                ? `all ${trend.length} months`
+                : nameList(
+                    trendGaps.map((r) => monthLabel(r.key)),
+                    trendGaps.length,
+                  )}
+              .
+            </p>
+          ) : null}
         </ChartCard>
         <ChartCard
           testId="chart-by-group"
           title={`Left over ${by}`}
           subtitle={
-            rows.some((r) => r.leftOver.estimate && r.leftOver.kobo !== null)
+            rows.some((r) => estimated(r.leftOver))
               ? `${monthLabel(month)}, estimate`
               : monthLabel(month)
           }
@@ -252,7 +311,10 @@ export function MoneyOverview({
             ],
             rows: listed.map(({ row, label }) => ({
               key: row.key,
-              cells: [label, figureText(row.leftOver)],
+              cells: [
+                label,
+                `${figureText(row.leftOver)}${estimated(row.leftOver) ? " (estimate)" : ""}`,
+              ],
             })),
           }}
         >
@@ -305,12 +367,15 @@ function Detail({
     key: string,
     header: string,
     pick: (r: MoneyRow) => Figure,
+    text: (f: Figure) => string = figureText,
   ): Column<(typeof all)[number]> => ({
     key,
     header,
     kind: "money",
     cell: (r) => (
-      <span className={cn(r.isTotal && "font-semibold")}>{figureText(pick(r.row))}</span>
+      <span className={cn(r.isTotal && "font-semibold")}>
+        <Amount figure={pick(r.row)} text={text(pick(r.row))} />
+      </span>
     ),
   });
   return (
@@ -331,7 +396,7 @@ function Detail({
               ),
           },
           money("billed", "Billed", (r) => r.billed),
-          money("wages", "Wages", (r) => r.wages),
+          money("wages", "Wages", (r) => r.wages, wagesText),
           money("other", "Other costs", (r) => r.other),
           {
             key: "left",
@@ -366,7 +431,7 @@ function Detail({
               </span>
             </span>
             <span className="type-caption text-fg-muted">
-              Billed {figure(r.row.billed)} · wages {figure(r.row.wages)} · other costs{" "}
+              Billed {figure(r.row.billed)} · wages {figure(r.row.wages, wagesText)} · other costs{" "}
               {figure(r.row.other)}
             </span>
           </li>
@@ -376,4 +441,8 @@ function Detail({
   );
 }
 
-const figure = (f: Figure) => (f.kobo === null ? NOT_SHOWN.toLowerCase() : figureText(f));
+const figure = (f: Figure, text: (f: Figure) => string = figureText) => {
+  if (f.kobo === null) return NOT_SHOWN.toLowerCase();
+  if (noWagesYet(f)) return text(f).toLowerCase();
+  return `${text(f)}${f.estimate ? " (estimate)" : ""}`;
+};

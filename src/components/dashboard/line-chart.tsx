@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
  *
  * - The scale always holds zero; the zero line is darker when a point is below it.
  * - Below zero the point is a red triangle pointing down, never colour alone. An estimate is a
- *   hollow ring, with a key under the chart.
+ *   hollow ring (a hollow triangle below zero), with a key under the chart.
  * - An amount the reader can't see leaves a gap that says "Not shown". It is never drawn, and the
  *   scale is worked out without it.
  * - One point is a dot with its value; all zeros is a flat line on ₦0.
@@ -24,7 +24,16 @@ export type LinePoint = {
   estimate?: boolean;
 };
 
-export function LineChart({ points, label }: { points: readonly LinePoint[]; label: string }) {
+export function LineChart({
+  points,
+  label,
+  estimateNote = "Estimate",
+}: {
+  points: readonly LinePoint[];
+  label: string;
+  /** The key under the chart, when a point is an estimate. */
+  estimateNote?: string;
+}) {
   const scale = chartScale(points.flatMap((p) => (p.kobo === null ? [] : [p.kobo])));
   const labels = axisLabels(scale.ticks);
   const step = points.length > 1 ? 100 / (points.length - 1) : 100;
@@ -111,7 +120,9 @@ export function LineChart({ points, label }: { points: readonly LinePoint[]; lab
                     style={{ left: `${inside}%`, bottom: `${at}%` }}
                   >
                     {loss ? (
-                      <span className="text-xs leading-none text-loss">▼</span>
+                      <span className="text-xs leading-none text-loss">
+                        {p.estimate ? "▽" : "▼"}
+                      </span>
                     ) : (
                       <span
                         className={cn(
@@ -178,7 +189,7 @@ export function LineChart({ points, label }: { points: readonly LinePoint[]; lab
       {anyEstimate ? (
         <p className="m-0 flex items-center gap-2 type-caption text-fg-muted">
           <span aria-hidden className="size-2.5 rounded-full border-2 border-foreground" />
-          Estimate: some pay isn&apos;t released yet
+          {estimateNote}
         </p>
       ) : null}
     </div>
