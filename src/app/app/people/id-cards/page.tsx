@@ -30,11 +30,14 @@ function first(value: string | string[] | undefined): string | undefined {
 
 /** Why somebody has no card yet, and what to do. */
 function Waiting({
+  one,
   title,
   body,
   people,
   id,
 }: {
+  /** The words after "1". */
+  one: string;
   title: string;
   body: string;
   people: CardPerson[];
@@ -44,7 +47,7 @@ function Waiting({
   return (
     <details className="rounded-xl border border-line px-4 py-2" data-testid={`waiting-${id}`}>
       <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold">
-        {people.length} {title}
+        {people.length} {people.length === 1 ? one : title}
       </summary>
       <p className="m-0 pb-2 text-sm">{body}</p>
       <ul className="m-0 flex list-none flex-col p-0 pb-2 text-sm">
@@ -69,7 +72,9 @@ function Waiting({
 }
 
 /** People > ID cards (slice ID.1): make cards for many people, and who is waiting for what. */
-async function MakeCards({ searchParams }: Pick<PageProps<"/app/people/id-cards">, "searchParams">) {
+async function MakeCards({
+  searchParams,
+}: Pick<PageProps<"/app/people/id-cards">, "searchParams">) {
   const page = parsePage(first((await searchParams).page));
   const { supabase, organisationId, access } = await peoplePageContext();
   const [on, people] = await Promise.all([
@@ -140,35 +145,41 @@ async function MakeCards({ searchParams }: Pick<PageProps<"/app/people/id-cards"
               />
             ) : null}
           </section>
-          <section className="flex flex-col gap-3" aria-labelledby="waiting">
-            <h2 id="waiting" className="m-0 type-h3">
-              Not ready yet
-            </h2>
-            <Waiting
-              id="notice"
-              title="haven't read the notice"
-              body="They read it in the app, under Me > My ID card. For someone who doesn't use the app, show or print it, then record that on their page."
-              people={of("notice")}
-            />
-            <Waiting
-              id="no_picture"
-              title="have no picture"
-              body="They add one in the app, under Me. For someone who doesn't use the app, take one for the card on their page."
-              people={of("no_picture")}
-            />
-            <Waiting
-              id="no_job_title"
-              title="have no job title"
-              body="The card shows it, so add it first."
-              people={of("no_job_title")}
-            />
-            <Waiting
-              id="changed"
-              title="have a card with old details"
-              body="Their name, job title, department or staff ID changed since. Replace the card to show the new details."
-              people={cards.filter((p) => p.detailsChanged)}
-            />
-          </section>
+          {people.some((p) => p.detailsChanged || !["card", "ready"].includes(p.state)) ? (
+            <section className="flex flex-col gap-3" aria-labelledby="waiting">
+              <h2 id="waiting" className="m-0 type-h3">
+                Not ready yet
+              </h2>
+              <Waiting
+                id="notice"
+                one="hasn't read the notice"
+                title="haven't read the notice"
+                body="They read it in the app, under Me > My ID card. For someone who doesn't use the app, show or print it, then record that on their page."
+                people={of("notice")}
+              />
+              <Waiting
+                id="no_picture"
+                one="has no picture"
+                title="have no picture"
+                body="They add one in the app, under Me. For someone who doesn't use the app, take one for the card on their page."
+                people={of("no_picture")}
+              />
+              <Waiting
+                id="no_job_title"
+                one="has no job title"
+                title="have no job title"
+                body="The card shows it, so add it first."
+                people={of("no_job_title")}
+              />
+              <Waiting
+                id="changed"
+                one="has a card with old details"
+                title="have a card with old details"
+                body="Their name, job title, department or staff ID changed since. Replace the card to show the new details."
+                people={cards.filter((p) => p.detailsChanged)}
+              />
+            </section>
+          ) : null}
         </>
       )}
     </>
