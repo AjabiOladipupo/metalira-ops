@@ -33,6 +33,7 @@ import {
   parseAnomalyFilters,
   type AnomalyFilters,
 } from "@/lib/payroll/anomaly-filters";
+import { rotaEditorText, type RotaEditor } from "@/lib/payroll/office-pay";
 import { TAX_ADVISER_LINE } from "@/lib/payroll/rule-set";
 import {
   approveReversalExplainer,
@@ -79,7 +80,7 @@ import { PayrollTeamNotice } from "../_components/team-notice";
 import { canOpenPages } from "../../_shell/can-open";
 import { BroughtBackPanel, LeftOutPanel } from "../_components/left-out-panel";
 import { RotaOfficesPanel } from "../_components/rota-offices-panel";
-import { loadRotaOffices } from "@/server/payroll/office-pay";
+import { loadRotaEditors, loadRotaOffices } from "@/server/payroll/office-pay";
 import { AnomalyFilterForm } from "../_components/anomaly-filter-form";
 import { AddFinalPayItemForm, type FinalPayWorker } from "../_components/final-pay-form";
 import { finalPayDue } from "@/lib/payroll/final-pay";
@@ -872,6 +873,7 @@ async function SubmitStep({
   canPrepare,
   canDecide,
   viewerTouchedReversal,
+  rotaEditors,
   team,
   blocked,
   canOpenTeam,
@@ -953,7 +955,9 @@ async function SubmitStep({
           ) : null}
         </p>
       ) : null}
-      {run.status === "review" && canDecide ? <ApprovalPanel d={d} /> : null}
+      {run.status === "review" && canDecide ? (
+        <ApprovalPanel d={d} rotaEditors={rotaEditors} />
+      ) : null}
       {run.status === "approved" || run.status === "released" ? <PostedNote d={d} /> : null}
       {canDecide ? <ReversePanel d={d} /> : null}
     </section>
@@ -1184,7 +1188,13 @@ function returnExplainerFor(d: RunDetail) {
 }
 
 /** What the approver checks: every acknowledged anomaly, then Approve or Return. */
-async function ApprovalPanel({ d }: { d: RunDetail }) {
+async function ApprovalPanel({
+  d,
+  rotaEditors,
+}: {
+  d: RunDetail;
+  rotaEditors: readonly RotaEditor[];
+}) {
   const say = await pageSay();
   const acked = d.anomalies.filter((a) => a.acknowledgedAt !== null);
   return (
@@ -1226,6 +1236,19 @@ async function ApprovalPanel({ d }: { d: RunDetail }) {
       ) : (
         <p className="m-0 text-sm">No anomalies were acknowledged on this run.</p>
       )}
+      {rotaEditors.length > 0 ? (
+        <ul
+          className="m-0 flex list-none flex-col gap-1 p-0 text-sm"
+          aria-label="Who changed shifts that decide pay"
+          data-testid="rota-editors"
+        >
+          {rotaEditors.map((e, i) => (
+            <li key={i} className="break-words">
+              {rotaEditorText(e)}
+            </li>
+          ))}
+        </ul>
+      ) : null}
       <ApproveRunForm runId={d.run.id} ownPay={d.ownPay} />
       <details className="rounded-lg border border-line px-3 py-2.5">
         <summary className="cursor-pointer text-sm font-medium">Return to HR instead</summary>
@@ -1392,6 +1415,8 @@ interface StepProps {
    * database refuses their approval (MLRV4). Read with the same check the approve preview uses.
    */
   viewerTouchedReversal: boolean;
+  /** Slice 12.7: who can approve and changed shifts that decide this run's pay; review only. */
+  rotaEditors: RotaEditor[];
   /** Slice 13.1: whether the team can finish a run; read for Submit and for a draft's Anomalies. */
   team: PayrollTeam | null;
   /** Why nobody left can finish this run, by the database's own answer; Submit step only. */
@@ -1455,6 +1480,10 @@ async function RunPage({
             () => false,
           )
         : false,
+    rotaEditors:
+      step === "submit" && !reversal && d.run.status === "review"
+        ? await loadRotaEditors(ctx.supabase, ctx.organisationId, d.run.id, ctx.userId)
+        : [],
   };
   const index = RUN_STEPS.findIndex((s) => s.id === step);
   const prev = RUN_STEPS[index - 1];
@@ -1571,7 +1600,10 @@ async function RunPage({
   // Slice 12.7: the places whose rota decides working days this cycle.
   const rotaOffices = reversal
     ? []
-    : await loadRotaOffices(ctx.supabase, ctx.organisationId, d.run.periodStart);
+    : await loadRotaOffices(ctx.supabase, ctx.organisationId, {
+        start: d.run.periodStart,
+        end: d.run.periodEnd,
+      });
 
   return (
     <>

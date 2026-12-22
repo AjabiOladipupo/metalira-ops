@@ -11,7 +11,13 @@ import { describe, expect, it } from "vitest";
 import { sumKobo } from "@/lib/money";
 import { computeEarnings, type EarningsWorker } from "@/lib/payroll/earnings";
 import { officeCalendar, officeFields, type PayrollInputs } from "@/lib/payroll/inputs";
-import { nextOfficeRule, officeRuleOn, type OfficePayVersion } from "@/lib/payroll/office-pay";
+import {
+  nextOfficeRule,
+  officeRuleOn,
+  rotaEditorText,
+  rotaSpans,
+  type OfficePayVersion,
+} from "@/lib/payroll/office-pay";
 import { applyOfficeRota } from "@/lib/payroll/what-if";
 
 import {
@@ -225,4 +231,50 @@ it("says on the payslip's working how many days the rota decided", () => {
     r.trace.find((t) => t.step === "rostered_days")!.inputs;
   expect(input(pay(c, "rota"))).toMatchObject({ rota_days_at_own_premises: tueSat.length });
   expect(input(pay(c, "usual"))).not.toHaveProperty("rota_days_at_own_premises");
+});
+
+describe("the places a pay run lists", () => {
+  const v = (
+    version: number,
+    follows: "usual" | "rota",
+    effectiveFrom: string,
+    siteId = SITE,
+  ): OfficePayVersion => ({
+    id: `${siteId}-${version}`,
+    siteId,
+    version,
+    follows,
+    effectiveFrom,
+    createdAt: "2026-09-01T08:00:00Z",
+    byName: null,
+  });
+  const period = { start: "2026-09-20", end: "2026-10-19" };
+
+  it("lists a place on the rota for any of the cycle's days, not only the first", () => {
+    expect(rotaSpans([v(1, "rota", "2026-10-01")], period)).toEqual([
+      { siteId: SITE, since: "2026-10-01", until: null, byName: null },
+    ]);
+    expect(
+      rotaSpans([v(1, "rota", "2026-08-20"), v(2, "usual", "2026-10-01")], period),
+    ).toMatchObject([{ since: "2026-08-20", until: "2026-09-30" }]);
+  });
+
+  it("leaves out a place whose rota ended before, starts after, or was put back", () => {
+    expect(
+      rotaSpans(
+        [
+          v(1, "rota", "2026-08-20"),
+          v(2, "usual", "2026-09-20"),
+          v(1, "rota", "2026-10-20", OTHER),
+        ],
+        period,
+      ),
+    ).toEqual([]);
+  });
+
+  it("names who changed shifts there", () => {
+    const e = { place: "Ikeja shop", name: "Tunde Ade", you: false };
+    expect(rotaEditorText(e)).toMatch(/^Tunde Ade changed shifts at Ikeja shop in this cycle/);
+    expect(rotaEditorText({ ...e, you: true })).toMatch(/^You changed shifts at Ikeja shop/);
+  });
 });

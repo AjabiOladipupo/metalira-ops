@@ -151,15 +151,33 @@ export function describeAnomaly(
         title: `Leave over a deducted day · ${name}`,
         body: `Leave refused over a deducted day: settle with an adjustment. ${shownDates(detail)}.`,
       };
-    case "rota_ends_early":
+    // Slice 12.7. A shift can't be added once its day has passed, so each says what still works.
+    case "rota_ends_early": {
+      const n = num(detail, "days");
       return {
         title: `Rota stops before the cycle ends · ${name}`,
-        body: `${plural(num(detail, "days"), "working day")} after their last shift ${num(detail, "days") === 1 ? "is" : "are"} counted on the usual days: ${shownDates(detail)}. Add the missing shifts and recalculate, or acknowledge if the usual days are right.`,
+        body: `${plural(n, "working day")} after their last shift ${n === 1 ? "is" : "are"} counted on the usual days: ${shownDates(detail)}. Plan any that haven't passed, and the start of the next cycle, then recalculate. Acknowledge if the usual days are right.`,
+      };
+    }
+    case "rota_nothing_planned":
+      return {
+        title: `No shifts this cycle · ${name}`,
+        body: `They have been on the rota, but nothing was planned for them in this pay cycle, so their usual days count. Acknowledge if that is right.`,
       };
     case "rota_days_unrostered":
       return {
         title: `${plural(num(detail, "days"), "day")} worked without a shift · ${name}`,
-        body: `The rota has them off on ${shownDates(detail)}, so each day is paid as an off day on top of salary. If they were meant to be on the rota, add the shifts and recalculate.`,
+        body: `The rota has them off on ${shownDates(detail)}, so each day is paid as an off day on top of salary. If the rota was never planned for them, choose "Use usual days" for them on this run. Acknowledge if they really came in on days off.`,
+      };
+    case "rota_leave_counted":
+      return {
+        title: `Leave counted without shifts · ${name}`,
+        body: `Leave was approved with no shift on ${shownDates(detail)}. Each counts as a working day, by their rotation or their usual week. If they would have been off, choose "Use usual days" for them on this run. Acknowledge if that is right.`,
+      };
+    case "rota_leave_unclear":
+      return {
+        title: `Leave on days without a shift · ${name}`,
+        body: `Their rota changes from week to week, so nobody can tell which leave days were working days: ${shownDates(detail)}. They count as days off, so nothing is taken off for them. If that is wrong, choose "Use usual days" for them on this run.`,
       };
     case "rotation_days_deducted": {
       const dates = Array.isArray(detail.dates)

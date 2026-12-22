@@ -353,6 +353,9 @@ export type AnomalyCode =
   | "rota_ends_early"
   /** Slice 12.7: days worked there without a shift, paid as off days. */
   | "rota_days_unrostered"
+  | "rota_nothing_planned"
+  | "rota_leave_counted"
+  | "rota_leave_unclear"
   /**
    * Slice LW.1 (Labour Act s.5(5), the employment lawyer's answer 4): a carried part of an
    * overpayment is now outside the window at this run's pay date, so it isn't deducted.
@@ -376,6 +379,9 @@ export const ANOMALY_SEVERITY: Record<AnomalyCode, AnomalySeverity> = {
   rotation_leave_refused: "warning",
   rota_ends_early: "warning",
   rota_days_unrostered: "warning",
+  rota_nothing_planned: "warning",
+  rota_leave_counted: "warning",
+  rota_leave_unclear: "warning",
   bank_missing: "warning",
   bank_in_hold: "warning",
   bank_not_checked: "warning",
@@ -463,6 +469,9 @@ export interface WorkerAnomalyInput {
   rotaEndedDates?: readonly string[];
   /** Slice 12.7: days worked there without a shift, paid as off days. */
   rotaUnrosteredDates?: readonly string[];
+  rotaUnplannedDates?: readonly string[];
+  rotaLeaveCountedDates?: readonly string[];
+  rotaLeaveUnclearDates?: readonly string[];
   /** Null when the engine refused the worker (calculation_failed). */
   payslip: PayslipResult | null;
   bank: BankState | null;
@@ -560,6 +569,9 @@ export function workerAnomalies(w: WorkerAnomalyInput): RunAnomaly[] {
   for (const [code, dates] of [
     ["rota_ends_early", w.rotaEndedDates ?? []],
     ["rota_days_unrostered", w.rotaUnrosteredDates ?? []],
+    ["rota_nothing_planned", w.rotaUnplannedDates ?? []],
+    ["rota_leave_counted", w.rotaLeaveCountedDates ?? []],
+    ["rota_leave_unclear", w.rotaLeaveUnclearDates ?? []],
   ] as const) {
     if (dates.length > 0) {
       out.push(anomaly(code, w.workerId, { days: dates.length, dates: [...dates] }));

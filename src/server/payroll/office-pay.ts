@@ -6,10 +6,12 @@ import { z } from "zod";
 import { formatDate } from "@/lib/dates";
 import {
   OFFICE_FOLLOWS_LABEL,
-  officeRuleOn,
+  rotaSpans,
   type OfficePayVersion,
+  type RotaEditor,
   type RotaOffice,
 } from "@/lib/payroll/office-pay";
+import { rotaLeaveSchema } from "@/lib/payroll/inputs";
 import type { PayRuleEffectView } from "@/lib/payroll/rule-effect";
 import type { OfficeRotaWhatIf } from "@/lib/payroll/what-if";
 import type { ManagerRole } from "@/lib/roles";
@@ -161,8 +163,10 @@ const whatIfSchema = z.record(
         from: z.iso.date(),
         to: z.iso.date(),
         last_rostered: z.iso.date().nullable(),
+        nothing_planned: z.boolean().optional(),
       }),
     ),
+    rota_leave: z.array(rotaLeaveSchema).optional(),
   }),
 );
 
@@ -181,16 +185,19 @@ export async function loadOfficeRotaWhatIf(
     p_period_start: periodStart,
   });
   if (error) throw new Error(`Could not read the rota (${error.code})`);
+  const byWorker = Object.entries(whatIfSchema.parse(data));
   return {
     siteId,
+    leave: new Map(byWorker.map(([workerId, w]) => [workerId, w.rota_leave ?? []])),
     ranges: new Map(
-      Object.entries(whatIfSchema.parse(data)).map(([workerId, w]) => [
+      byWorker.map(([workerId, w]) => [
         workerId,
         w.rota_days.map((r) => ({
           siteId: r.site_id,
           from: r.from,
           to: r.to,
           lastRostered: r.last_rostered,
+          ...(r.nothing_planned ? { nothingPlanned: true } : {}),
         })),
       ]),
     ),
@@ -233,6 +240,9 @@ export const officePaySpec: MutationSpec<typeof officePaySchema, null> = {
 // Reads
 // ---------------------------------------------------------------------------
 
+/** Between the deploy and the migration the table and the read aren't there: no place has a rule. */
+const NOT_THERE_YET = new Set(["42P01", "42883", "PGRST202", "PGRST205"]);
+
 /** One place's versions, or every place's, newest first. */
 export async function loadOfficePayVersions(
   supabase: Client,
@@ -245,7 +255,10 @@ export async function loadOfficePayVersions(
     .eq("organisation_id", organisationId);
   if (siteId) q = q.eq("site_id", siteId);
   const { data, error } = await q.order("created_at", { ascending: false }).limit(1000);
-  if (error) throw new Error(`Could not read how working days count (${error.code})`);
+  if (error) {
+    if (NOT_THERE_YET.has(error.code)) return [];
+    throw new Error(`Could not read how working days count (${error.code})`);
+  }
   const ids = [...new Set(data.map((r) => r.created_by))];
   const names = new Map<string, string>();
   if (ids.length > 0) {
@@ -286,39 +299,45 @@ export async function loadOfficePayCycles(
   return [current, ...later].map(({ start, end }) => ({ start, end }));
 }
 
-/** The places whose rota decides working days on a pay cycle's first day, for the pay run. */
+/** The places whose rota decides working days on any day of a pay cycle, for the pay run. */
 export async function loadRotaOffices(
   supabase: Client,
   organisationId: string,
-  periodStart: string,
+  period: { start: string; end: string },
 ): Promise<RotaOffice[]> {
-  const versions = await loadOfficePayVersions(supabase, organisationId);
-  const held = [...new Set(versions.map((v) => v.siteId))]
-    .map((siteId) =>
-      officeRuleOn(
-        versions.filter((v) => v.siteId === siteId),
-        periodStart,
-      ),
-    )
-    .filter((v) => v?.follows === "rota")
-    .map((v) => v!);
+  const held = rotaSpans(await loadOfficePayVersions(supabase, organisationId), period);
   if (held.length === 0) return [];
   const { data, error } = await supabase
     .from("sites")
     .select("id, name")
     .eq("organisation_id", organisationId)
-    .in(
-      "id",
-      held.map((v) => v.siteId),
-    );
+    .in("id", [...new Set(held.map((v) => v.siteId))]);
   if (error) throw new Error(`Could not read your premises (${error.code})`);
   const names = new Map((data ?? []).map((s) => [s.id, s.name]));
   return held
-    .map((v) => ({
-      siteId: v.siteId,
-      name: names.get(v.siteId) ?? "One of your premises",
-      since: v.effectiveFrom,
-      byName: v.byName,
-    }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .map((v) => ({ ...v, name: names.get(v.siteId) ?? "One of your premises" }))
+    .sort((a, b) => a.name.localeCompare(b.name) || a.since.localeCompare(b.since));
+}
+
+/**
+ * Those who can approve payroll and changed shifts, in this run's cycle, of people it pays at a
+ * place on the rota (security review L3). Shown at the approval; it stops nobody.
+ */
+export async function loadRotaEditors(
+  supabase: Client,
+  organisationId: string,
+  runId: string,
+  userId: string,
+): Promise<RotaEditor[]> {
+  const { data, error } = await supabase.rpc("office_rota_editors", {
+    p_organisation_id: organisationId,
+    p_run_id: runId,
+  });
+  if (error) {
+    if (NOT_THERE_YET.has(error.code)) return [];
+    throw new Error(`Could not read who changed the rota (${error.code})`);
+  }
+  return data
+    .map((r) => ({ place: r.site_name, name: r.full_name, you: r.user_id === userId }))
+    .sort((a, b) => Number(b.you) - Number(a.you) || a.place.localeCompare(b.place));
 }

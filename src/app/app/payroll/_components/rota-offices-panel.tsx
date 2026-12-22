@@ -18,10 +18,11 @@ export function RotaOfficesPanel({ offices }: { offices: readonly RotaOffice[] }
       </p>
       <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm">
         {offices.map((o) => (
-          <li key={o.siteId} className="break-words">
+          <li key={`${o.siteId} ${o.since}`} className="break-words">
             <span className="font-medium">{o.name}</span>{" "}
             <span className="text-fg-muted">
               since {formatDate(o.since)}
+              {o.until ? `, until ${formatDate(o.until)}` : ""}
               {o.byName ? `, set by ${o.byName}` : ""}
             </span>
           </li>

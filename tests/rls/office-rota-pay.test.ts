@@ -482,7 +482,7 @@ describe("a pay run", () => {
       12_000_000n + BigInt(saturdays(current).length) * 600_000n,
     );
     expect(await gross(runId, clerk)).toBe(12_000_000n);
-    expect(await loadRotaOffices(co.hr.client, co.owner.orgId, current.start)).toEqual([]);
+    expect(await loadRotaOffices(co.hr.client, co.owner.orgId, current)).toEqual([]);
   });
 
   it("previews who it reaches", async () => {
@@ -521,7 +521,7 @@ describe("a pay run", () => {
     await recalculate(co, runId);
     expect(await gross(runId, amina)).toBe(12_000_000n);
     expect(await gross(runId, clerk)).toBe(12_000_000n);
-    expect(await loadRotaOffices(co.hr.client, co.owner.orgId, current.start)).toMatchObject([
+    expect(await loadRotaOffices(co.hr.client, co.owner.orgId, current)).toMatchObject([
       { siteId: co.shop, name: "Ikeja shop", since: current.start },
     ]);
   });

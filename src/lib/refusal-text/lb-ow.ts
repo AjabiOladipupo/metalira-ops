@@ -527,6 +527,11 @@ export const LB_OW: RefusalEntries = {
     "",
     "Tick that you know, or ask someone who doesn't approve payroll to set it.",
   ],
+  MLOR7: [
+    "The rota decides pay at one of these places, so moving yourself could change your own pay.",
+    "Someone else who can move people.",
+    "Ask them to do it.",
+  ],
   MLOS1: [
     "Your password is needed to confirm a change on your own.",
     "",

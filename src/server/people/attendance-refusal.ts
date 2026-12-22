@@ -5,15 +5,15 @@ import { MutationError } from "@/server/identity/mutate";
 /**
  * The database's refusals about who clocks in (slice 12.9). They name the people and days, which
  * the shared words (src/lib/refusals.ts) can't, so every route that can meet one shows the
- * database's own sentence: moving someone, their category, office or pay, a department, an import.
+ * database's own sentence (and MLOR7, moving oneself to or from a place on the rota): moving someone, their category, office or pay, a department, an import.
  */
-const FORBIDDEN = new Set(["MLTG0", "MLTG5", "MLTG6", "MLTG7"]);
+const FORBIDDEN = new Set(["MLTG0", "MLTG5", "MLTG6", "MLTG7", "MLOR7"]);
 
 export function attendanceRefusal(error: {
   code?: string | null;
   message: string;
 }): MutationError | null {
-  if (!error.code || !/^MLTG[0-9A]$/.test(error.code)) return null;
+  if (!error.code || !/^(MLTG[0-9A]|MLOR7)$/.test(error.code)) return null;
   return new MutationError(
     FORBIDDEN.has(error.code) ? "forbidden" : "invalid",
     error.message,

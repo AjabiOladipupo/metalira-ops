@@ -3,6 +3,8 @@
  * isomorphic: the words, and which dated version holds a day.
  */
 
+import { addDays } from "@/lib/dates";
+
 export type OfficeFollows = "usual" | "rota";
 
 export const OFFICE_FOLLOWS_LABEL: Record<OfficeFollows, string> = {
@@ -25,7 +27,22 @@ export interface RotaOffice {
   siteId: string;
   name: string;
   since: string;
+  /** The last day it holds, when it changes inside the run's cycle. */
+  until: string | null;
   byName: string | null;
+}
+
+/** Someone who can approve payroll and changed shifts at a place on the rota this cycle. */
+export interface RotaEditor {
+  place: string;
+  name: string | null;
+  you: boolean;
+}
+
+/** "You changed shifts at Ikeja shop in this cycle, and the rota decides pay there." */
+export function rotaEditorText(e: RotaEditor): string {
+  const who = e.you ? "You" : (e.name ?? "Another approver");
+  return `${who} changed shifts at ${e.place} in this cycle, and the rota decides pay there.`;
 }
 
 /** One place's version in force on a day: the newest that starts on or before it. */
@@ -52,4 +69,36 @@ export function nextOfficeRule(
     if (held && held.follows !== now) return { ...held, effectiveFrom: start };
   }
   return null;
+}
+
+/** Every place on the rota on any day of a period, once for each stretch of days. */
+export function rotaSpans(
+  versions: readonly OfficePayVersion[],
+  period: { start: string; end: string },
+): Omit<RotaOffice, "name">[] {
+  const out: Omit<RotaOffice, "name">[] = [];
+  for (const siteId of [...new Set(versions.map((v) => v.siteId))]) {
+    const own = versions.filter((v) => v.siteId === siteId);
+    const days = [
+      period.start,
+      ...own
+        .map((v) => v.effectiveFrom)
+        .filter((d) => d > period.start && d <= period.end)
+        .sort(),
+    ];
+    let open: Omit<RotaOffice, "name"> | null = null;
+    for (const day of days) {
+      const held = officeRuleOn(own, day);
+      if (held?.follows === "rota") {
+        if (!open) {
+          open = { siteId, since: held.effectiveFrom, until: null, byName: held.byName };
+          out.push(open);
+        }
+      } else if (open) {
+        open.until = addDays(day, -1);
+        open = null;
+      }
+    }
+  }
+  return out;
 }
