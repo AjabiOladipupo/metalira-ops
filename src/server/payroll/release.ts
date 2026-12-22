@@ -65,7 +65,7 @@ export function approvalDay(approvedAt: string): string {
 
 /** Security review M1, as the person reads it. */
 export const RELEASE_MAKER_MESSAGE =
-  "You made this bank file, so a different person must confirm it went to the bank.";
+  "You made this bank file, so a different person must release it.";
 
 /**
  * The release preview: the file's control totals, who is left out of it (they stay outstanding
@@ -94,6 +94,11 @@ export async function previewRelease(
       "invalid",
       "The bank file changed since you looked. Reload the page, check the control totals and confirm again.",
     );
+  }
+  // Which reason to give someone who did both, in the database's order: the run, then the file.
+  // Whether they may release at all is the database's list (`refuseBarred`).
+  if ([run.preparedBy, run.submittedBy, run.calculatedBy].includes(ctx.userId)) {
+    throw new MutationError("invalid", RELEASE_TWO_PERSON_MESSAGE);
   }
   if (batch.madeBy === ctx.userId) throw new MutationError("invalid", RELEASE_MAKER_MESSAGE);
   await refuseBarred(ctx, run.id, RELEASE_TWO_PERSON_MESSAGE);
