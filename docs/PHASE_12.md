@@ -1002,6 +1002,9 @@ Each gets its own detailed plan and approval. Sizes are rough. Lira support is p
 
 ### Wave 2: the staff file everyone needs
 
+**Detailed plan: [docs/PHASE_12_WAVE_2.md](PHASE_12_WAVE_2.md) (22 Dec 2026), planned, not approved to build.** The owner answered both gate
+questions the same day; the detailed plan replaces the outline below where they differ.
+
 - **2.1 Staff documents** (medium). A private file per person with expiry dates. Table `worker_documents`, private bucket, person page.
   Needs nothing. Gate: privacy assessment update; how long to keep them (adviser).
 - **2.2 Offer letters, e-signature and policies** (large). Templates, staff sign or accept in the app. Tables for templates, sent documents,

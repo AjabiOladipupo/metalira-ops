@@ -135,6 +135,7 @@ Keep it up to date: when the owner decides something durable, add it here in the
   **12.9 added (owner, 21 Dec 2026: "Yes, build and merge 12.9, flag missed shifts only"):** time and attendance on or off
   by department, staff category, office or person, from a date; off is refused for daily and hourly paid people; a missed
   shift is flagged, never deducted. Built after 12.3 and 12.4, before 12.7.
+  **Wave 2, the staff file: planned in docs/PHASE_12_WAVE_2.md, not approved to build (22 Dec 2026).** Owner's answers that day: e-signatures are valid for employment contracts ("Yes", the owner's answer); staff documents, former employees' included, are kept with no end date while the company uses the app ("Keep them with no end date, my lawyer confirmed") and deleted with everything else 12 months after it leaves (DR.1), with a copy to download first.
 - **Answer first, Phase 13 (owner, 21 Dec 2026: "Yes to all, build and merge")**, plan in docs/PHASE_13.md: payroll, money and
   people screens lead with the next action; nothing removed; approval checks unchanged. Decisions: a rota may start before rates
   are agreed (those days wait, never invoiced at ₦0); an owner or Finance may mark an invoice paid by hand (labelled, linked to the statement

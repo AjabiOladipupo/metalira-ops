@@ -1,0 +1,519 @@
+# Phase 12 wave 2: the staff file
+
+**Status: a plan for the owner to approve, 22 Dec 2026. Nothing here is approved to build.** The outline is in
+[docs/PHASE_12.md](PHASE_12.md) "Wave 2". This page replaces it where the two differ.
+
+**The idea:** everything a company keeps about a person in one place: their papers, their signed contract, what still has to be done when
+they join or leave, and what company property they hold. Today it is in a cabinet, a WhatsApp chat and someone's memory.
+
+| Slice | What people get | Size |
+|---|---|---|
+| 2.1 Staff documents | A private file for each person, with expiry dates | Medium |
+| 2.2 Letters, signing and policies | Send a letter or policy; the person reads and signs it in the app | Large, built as 2.2a and 2.2b |
+| 2.3 Joiner and leaver checklists | A task list that starts by itself when someone joins or leaves | Medium |
+| 2.4 Equipment register | Who holds which laptop, radio or key | Medium |
+| 2.5 Your own fields and the org chart | Extra details the company chooses, and a chart of who reports to whom | Medium |
+| 2.6 Two-step sign-in and change history | A code from a phone app at sign-in, and a page of who changed what | Medium, built as 2.6a and 2.6b |
+
+## What you have already decided (22 Dec 2026)
+
+| Question | Answer | How it is recorded |
+|---|---|---|
+| Are e-signatures valid for employment contracts in Nigeria? | "Yes" | The owner's answer. The owner has not said it came from a lawyer |
+| How long are staff documents kept? | "kept always for historical records", then "Keep them with no end date, my lawyer confirmed" | The lawyer's answer, as the owner reported it. Former employees' documents included |
+| What happens when a company stops using Metalira Ops? | "Yes" to the same rule as everything else (DR.1) | Staff documents are deleted with everything else 12 months after the company leaves. It can download a copy first |
+
+Both gates in the outline are closed. **No slice waits for a retention answer**, and no setting or screen for a time limit is planned. The
+design can still take one later (see 2.1, "If a limit is ever needed"). The answer is also in [docs/RULES_NIGERIA.md](RULES_NIGERIA.md)
+"Former employees' documents".
+
+## What the code already has (checked on `main`, 22 Dec 2026)
+
+| Part | Today | What it means here |
+|---|---|---|
+| Certificates and licences (L2.16) | Private bucket, file checks, expiry reminders, "Waiting for a check" for a worker's own upload | 2.1 copies this pattern. Licences stay where they are |
+| Details links (11.11) | A signed-out link for an existing employee, checked by phone number or staff ID | 2.2b reuses the link rules |
+| Ending employment (L2.14, L2.18) | Several routes: one person, several people, a failed probation. All end at one status change | 2.3 starts the leaver list from that change, so no route is missed |
+| A leaver's sign-in | Ends as soon as their status changes (trigger `workers_end_sessions`) | A leaver can't open the app to sign or see anything. See 2.2 and 2.4 |
+| Signed agreements for deductions (LW.1) | A loan, advance or property agreement recorded by the owner or HR; only final pay can take it | 2.4 points to it and adds no other way to deduct |
+| Materials store (7.2) | Items can be marked "equipment", issued to a **site**, with a cost | It never knew which **person** holds a thing. 2.4 does, and records no cost |
+| "HR file" on a person's page | Already there: queries and leave | The new part is called "Documents", so there are not two files |
+| Written statement of terms | The app already works out the date (3 months from the start) and reminds HR | 2.2 shows the signed contract beside that date |
+| Line managers | Already refuses a loop, in the database | The org chart needs no new rule |
+| Audit log | Kept since the first phase. Owner, super admin and admin may read it (admins without payroll). **No screen shows it** | 2.6b is a screen, with no new record keeping |
+| Code from a phone app (TOTP) | Switched on for the whole project; only the Metalira admin portal asks for it (AP.1) | 2.6a brings the same step to managers |
+
+### Where this differs from the outline
+
+1. **2.4 does not need 2.3.** They can be built side by side; whichever is second adds the "equipment returned" tick.
+2. **2.5's org chart does not need department levels (12.6)**, which are built anyway. It follows line managers.
+3. **2.2 is really two jobs.** Staff already in the app sign after signing in. A job offer goes to someone with no login, through a public
+   link, and needs its own security review. So 2.2a comes first and 2.2b after.
+4. **2.6 is two unrelated jobs** with different risks. Two-step sign-in changes the check every screen depends on. The history page doesn't.
+5. **The company download would leave these files out.** The export carries a fixed list of file stores and stops at 2 GB of files. The copy
+   you promised companies needs both changed. That work is in 2.1.
+6. **The usual change log would show salaries to admins.** It copies whole rows, and admins, who don't see pay, can read it. A letter with a
+   salary in it, and any private field, must log only that something happened.
+7. **Two-step sign-in would break five existing steps** where a password is typed again, such as the sole owner's bank change, because
+   typing it again starts a new sign-in without the code. 2.6a must fix each one.
+
+## Rules for every slice
+
+- **Off until switched on.** Documents, Letters, Checklists and Equipment each get a switch in Settings > Company, off by default for every
+  company. While off they are absent from the menu, Home, emails and Lira, and the database refuses new entries. Nothing is deleted; exports
+  still carry it. The history page and two-step sign-in need no company switch.
+- **Whose business it is.** All of it belongs to the People part of the app, so a custom role that hides People sees none of it, and none of
+  it shows while People is off.
+- **Nobody handles their own record.** A manager who is also an employee can't check, change or withdraw anything on their own file. They
+  read and sign their own as any employee does. Only an owner reads their own restricted papers from the manager side.
+- **History is added to, never rewritten.** A correction is a new record with a reason and a name.
+- **Notices are email or in-app only.** Emails say that something is waiting. They never carry the document, its contents, pay or personal
+  numbers, and never have an attachment.
+- **Lira never signs, sends, uploads, checks, withdraws or hands over anything.** The database refuses it too. Lira never reads the text of
+  a document.
+- **Metalira staff never open a company's staff documents.** The admin portal gets counts and sizes only.
+
+**For the builder, on every new table:** `organisation_id`, row-level security with `private.user_org_ids()` or the role helpers, a row in
+`private.area_tables` (People, with the person's own column), the truncate and history guards, 9.2's deletion bypass in every trigger that
+fires on delete, an entry in the isolation registry, a declaration in the work-records test, and refusals in `src/lib/refusals.ts`. The four
+switches are added once, in 2.1: `private.section_tables` and its helpers accept only `billing` and `projects` today, so 2.1 widens them,
+Metalira support's lock list and the exports' switched-off list. "Never through Lira" uses `private.from_lira_card`. Migrations sort after
+`20270101100000`; take the number just before merge.
+
+---
+
+## 2.1 Staff documents
+
+**What you get:** on each person's page, a Documents list: ID copy, signed contract, guarantor form, reference letter, and any other type
+you add. Each can have an expiry date. A page lists what is missing and what expires soon. Example: HR sees "6 drivers' medical forms expire
+in January" and asks for new ones.
+
+Certificates and licences stay in their own section, because rotas read them. The Documents page shows a link to them, not a second copy.
+
+**Who can do what**
+
+| | Ordinary type (for example, a reference letter) | Restricted type (ID, contract, medical, discipline, anything showing pay) |
+|---|---|---|
+| Owner, super admin, HR | Read, add, check, correct | Read, add, check, correct |
+| Admin, ops manager | Read, add, check | Sees only that it is on file, and its expiry |
+| Line manager | Reads their own team's, if the type allows it | Nothing |
+| Finance | Nothing | Nothing |
+| The person | Reads their own and uploads what is asked for | Reads their own, unless the type is marked "HR only" |
+
+New types start as restricted. An "HR only" type tells whoever adds a file that the person can still get it in a copy of their own data. A
+type that has files can be made stricter at once. Making it more open asks for a confirmation that shows how many files it opens.
+
+**A person's own upload** waits for a check, as certificates do, and nobody checks their own.
+
+**A wrong upload.** HR, the owner or a super admin can correct a file put on the wrong person or under the wrong type. They choose "Wrong
+person" or "Wrong file" and give a reason.
+
+- The file closes at once to the person it was wrongly on, their line manager and everyone else.
+- "Wrong person" puts it on the right person as a new entry. The old entry stays, saying who moved it, when and why.
+- A withdrawn file is left out of the wrong person's data copy. Otherwise one worker would receive another worker's ID.
+- The record is never edited or deleted, and each step writes an audit row (record numbers and the reason, never the file's name).
+
+**If a limit is ever needed.** Files are reached only through their record, each record knows its person and type, and a person's last day
+is already stored. A later slice could add a rule and one clean-up job without changing these tables. Nothing for it is built or shown now.
+
+**Tables**
+
+| Table | Holds |
+|---|---|
+| `document_types` | Name, restricted or ordinary, HR only, line manager may read, needs an expiry date, who must have it, warning days. Archived, never deleted |
+| `worker_document_files` | The stored file: size, type, fingerprint (SHA-256), who uploaded it. Insert-only. The path holds the company and a file number, **not the person**, so correcting a mistake never moves a file |
+| `worker_documents` | Person, type, file, dates, source, status: waiting, active, replaced, rejected, withdrawn |
+| `worker_document_requests` | "Please upload your guarantor form", when, by whom, answered or cancelled |
+
+Bucket `staff-documents`: private; no direct read or write by anyone signed in. The server gives a 60-second link after checking access and
+writing the audit row, as LW.1's agreements do. PDF, PNG and JPEG only, checked by their first bytes, not their name.
+
+**Screens:** Documents on `/app/people/[id]`; People > Documents (`/app/people/documents`: missing, expiring, waiting for a check); Settings
+> Document types (`/app/settings/document-types`). Worker app: Me > Documents (`/m/me/documents`). Linked managers: Me > My documents. All
+work at 390px. A phone photo is made smaller before upload.
+
+**Limits:** 10 MB a file, 20 uploads a person a day, 100 current documents a person, 40 types a company, 60 file openings an hour for each
+manager.
+
+**Emails:** none new for managers: "3 documents need a check, 6 expire this month" joins the one morning email (11.14), and Home's "Needs
+you today". The person gets an inbox item, and an email if they have an address, when asked for a document, at most 3 a day.
+
+**Download and deletion (needed for the promise above):** add the bucket to the company copy and the person's copy, with restricted files
+only for those who may open them. Let a company over 2 GB download its files in parts by year, because staff documents will take companies
+past the limit. Deletion after 12 months already covers every bucket by company; a test proves it for this one.
+
+**Reuses:** certificates' upload, file check, orphan sweep and waiting status; the signed-link pattern; the morning email; department and
+category filters.
+
+**Lira:** one read, "whose documents are missing or expiring": names, type and date only. Restricted types are counted, not named, for
+anyone who can't open them. No card.
+
+**Tests:** each role against each kind of type; another company; own record; the wrong-person correction, including both people's data
+copies; a renamed program file refused; a link that has expired; the daily limits; the parts download adds up to everything; deletion of a
+closed company.
+
+**Reviews:** security. **Risks:** ID scans are the most sensitive files the app will hold, and a NIN on a scan can't be masked as a typed
+NIN is. The controls are restricted by default, an audit row for each manager's opening, and short links. **Needs:** nothing.
+
+---
+
+## 2.2 Letters, signing and policies
+
+**What you get:** write a letter once with blanks for name, job title, start date and salary. Send it to one person or many. Each reads it
+on their phone and signs. You see who has signed. Example: 40 guards sign the new leave policy in two days, with no printing.
+
+**Two kinds**
+
+| | Sign | Read and confirm |
+|---|---|---|
+| For | Contracts, offers, confirmation and warning letters | Policies, handbooks |
+| The person does | Reads to the end, types their full name, ticks "I agree to this letter", enters their PIN or password again | Reads, presses "I have read this" |
+| Can say no? | Yes: "I don't agree", with a reason that goes to HR | No, but can leave it unread; HR sees that |
+
+**What makes a signature hold up:** the app keeps the exact PDF the person saw and its fingerprint, the name they typed, the date and time,
+how they signed in, and who signed for the company. The signed PDF gets a last page with these facts. Anyone can compare the fingerprint
+later to show that nothing changed. The app says "signed electronically"; it makes no legal claim beyond that.
+
+**Rules**
+
+- A sent letter is never edited. To change it, withdraw it and send a new one; both stay on file. A signed one can't be withdrawn, only
+  replaced by a later one.
+- Letter templates are dated versions. A sent letter keeps the version it was made from.
+- **A letter never changes pay.** Signing a contract that says ₦150,000 sets no pay rate. The screen says so, and warns when the letter's
+  figure and the person's pay rate differ.
+- Only people who can see pay on screen can write, send or open a letter that has a pay blank: owner, super admin and HR. Admins and ops
+  managers may send ordinary letters and policies.
+- Nobody sends a letter to themselves or signs for someone else. A supervisor's crew phone can't sign for a crew member.
+- Someone with no phone sign-in signs on paper. HR uploads the scan (2.1), and it shows as "Signed on paper".
+- A signed letter goes into the person's Documents by itself, as a restricted type.
+- A leaver can't sign in, so an unsigned letter is cancelled on their last day. Their signed letters come in a copy of their data (9.2).
+- **It doesn't replace the signed agreement for a deduction.** Your answer was about employment contracts. Loan, advance and property
+  agreements keep today's route until a lawyer says a signature in the app is enough for them.
+
+### 2.2a Staff already in the app (first)
+
+**Tables**
+
+| Table | Holds |
+|---|---|
+| `letter_templates`, `letter_template_versions` | Name, kind (sign or confirm), dated text, blanks used, contains pay |
+| `letters` | Person, template version, who sent it and who signs for the company, due date, status: sent, signed, confirmed, declined, withdrawn, cancelled |
+| `letter_contents` | The filled-in text and its PDF. Kept apart, because it may show pay: only the person, the owner, a super admin and HR read it, and it is never copied to the change log |
+| `letter_signatures` | Insert-only: typed name, time, sign-in session, fingerprint, answer |
+| `policy_sends` | One policy sent to a group (everyone, department and those under it, staff category, office), and whether new joiners get it too |
+
+The database fixes the list of people when a policy is sent. If "new joiners too" is on, someone added later gets it on their first day.
+
+**Screens:** People > Letters (`/app/people/letters`: waiting, signed, declined, by template), a letter's page, a send screen with a preview
+of one real person's letter, Settings > Letter templates. Worker app: "1 letter to sign" on Home, and `/m/letters/[id]`. It opens and signs
+online only; no offline signing. Linked managers: the same under Me.
+
+**Limits:** 500 people a send, sent in chunks of 100; 20,000 characters a letter; 50 templates; 5 wrong PINs locks as sign-in does.
+
+**Emails:** to the person: "You have a letter to read", with a link to sign in; one reminder after 3 days and one on the due date. HR's
+morning email: signed, declined, overdue. The sender gets an email at once only when someone declines.
+
+**Lira:** a read, "who hasn't signed" (names, letter's name, due date; no text, no pay). A card that reminds those people, as with
+certificates. Lira never drafts a contract, and never sends one.
+
+### 2.2b Job offers to people not in the app yet (second)
+
+HR enters the person's name and email. They get a link, type the email address the offer went to, read it, and accept or decline. Accepting
+offers HR one button: "Invite them to fill in their details", with the name and email filled in (the existing invite). The signed offer
+joins their Documents when they become an employee.
+
+- One new table, `letter_links`; `letters` also takes a name and email instead of a person until they join. The secret part of the link is
+  stored only as a fingerprint, works for 14 days, once, and locks after 5 wrong tries. The page says nothing about the person until they
+  pass the check, is hidden from search engines, and shows one plain refusal for every failure.
+- Limits: 20 offers a day a company, 5 links an offer. It stops while the company is read-only, suspended or paused by support, like other
+  emailed links.
+- This check is weaker than signing in: whoever has that mailbox can accept. The signed page says so ("accepted from a link sent to this
+  address"). When they join, they confirm the same contract again in the app.
+- An offer that is never accepted belongs to nobody on the staff list. It is kept as every other staff document is, readable by the owner,
+  super admin and HR.
+
+**Tests:** the PDF signed equals the PDF shown, by fingerprint; every edit after sending refused; an admin finds no salary in the letter,
+list, change log, export or Lira; decline; a leaver; a session signed out half way; two presses make one signature; a policy to a department
+with sub-departments; a link used twice, late or by another address; no pay rate changes in any case.
+
+**Reviews:** security for both. Money review not needed: nothing here reaches pay. **Risks:** poor wording in a company's own contract; a
+shared phone, which is why the PIN is asked for again. **Needs:** 2.1. **Before customers rely on it:** the lawyer's wording for any starter
+letter (decision 4). The feature itself doesn't wait.
+
+---
+
+## 2.3 Joiner and leaver checklists
+
+**What you get:** a list that starts by itself. Example, a guard joining: collect ID, sign contract, put bank details in, give uniform and
+radio, first shift. For a leaver: collect the radio, last day set, final pay prepared, papers handed over. Each task has someone responsible
+and a date.
+
+**How it works**
+
+- Two lists to start with, joiner and leaver, as suggestions you edit. A company can keep up to 10, chosen by department or staff category.
+- **Tasks the app can see tick themselves:** contract signed, documents on file, bank account approved, pay rate set, worker app joined,
+  equipment returned, final pay released. A person can't tick these by hand, so a tick is always true. A task that doesn't apply can be
+  skipped with a reason.
+- Everything else is ticked by the person responsible: HR, the line manager, a named manager, or the new employee.
+- **It never blocks anything.** Someone can start work, be paid, leave and get final pay with tasks still open. Final pay has a legal due
+  date that a missing radio doesn't move. The final-pay screen only says "2 leaver tasks open".
+- A list starts when a person is added with a start date in the last 30 days or ahead, so importing 300 existing staff makes no lists. HR
+  can start one by hand.
+- If the last day is changed, the dates move. If someone is ended by mistake and put back, the leaver list is cancelled and kept.
+
+**Tables:** `checklist_templates` and `checklist_template_tasks` (changes affect new lists only), `worker_checklists` (person, kind,
+status), `worker_checklist_tasks` (copied from the template when the list starts, with who, due date, and either a fact the app checks or a
+tick), `worker_checklist_events` (insert-only: ticked, un-ticked, skipped, by whom, why). A trigger on the employee row starts lists, so
+every route counts, as probation does today. The name "setup checklist" (11.5) is taken, so the code uses `worker_checklists`.
+
+**Access:** owner, super admin, HR and admin manage everything. Ops managers read all and tick tasks given to them. A line manager sees
+their team's lists and ticks their own tasks. The employee sees only the tasks meant for them. Pay and bank tasks show "done" or "not done"
+to others, never a figure. On one's own list a manager ticks only the employee's tasks.
+
+**Screens:** People > Joining and leaving (`/app/people/checklists`), a section on the person's page, Settings > Checklists, rows in "Needs
+you today". Worker app: "To do before you start" on Home, until done.
+
+**Limits:** 30 tasks a list, 10 lists. Notes of 300 characters with no personal numbers.
+
+**Emails:** overdue tasks join the morning email. A named manager gets one email when a list gives them tasks. The new employee gets one
+inbox item.
+
+**Lira:** a read, "what is left for people joining and leaving". A card to tick or skip ordinary tasks one person at a time. Never the tasks
+the app checks itself.
+
+**Tests:** every way of adding and ending a person starts exactly one list; an import starts none; self-ticking tasks follow the facts both
+ways; final pay is released with tasks open; each role; no figure leaks. **Reviews:** security, light. **Risks:** a list nobody finishes
+becomes noise, so it closes itself 60 days after the start or last day and says what was left. **Needs:** 2.1 for its document tasks. The
+signature and equipment tasks are added with 2.2a and 2.4.
+
+---
+
+## 2.4 Equipment register
+
+**What you get:** a list of laptops, phones, radios, keys, uniforms and vehicles, with who holds each one now and who held it before.
+Example: Musa leaves on Friday; his page says he holds radio R-014 and the store key.
+
+**How it works**
+
+- Each item has your own tag or serial number, a kind and a condition. Things handed out in numbers, such as uniforms, are recorded as a
+  count.
+- Hand over, take back, move to another person or a site, lost, damaged, retired. Each is a new line in the history. An item has one holder
+  at a time.
+- The person presses "I received this" in the worker app, or "This is wrong". Until then it says "Not confirmed". Paper is fine too: attach
+  the signed form.
+- **The register never touches pay.** Marking a radio lost takes nothing from anyone. If the person signed an agreement about company
+  property, HR records it on the existing "Set-off agreements" screen, and only final pay can take it (LW.1). The register shows a link to
+  that screen, and nothing more. Deductions for loss or damage entered by hand stay refused, as today.
+- Unreturned items show on the leaver list and the final-pay screen as a note. They never hold final pay back.
+- **It holds no cost.** The materials store counts stock and its cost by site. This register says who has a thing. An optional purchase
+  value is for your own reference: it reaches no cost, margin or invoice. Items the store has already sent to a site can be added to the
+  register without changing the store.
+
+**Tables:** `equipment_kinds`, `equipment_items` (tag unique in the company), insert-only `equipment_movements` (given, returned, moved,
+lost, found, damaged, retired; to a person or a site; condition; who recorded it), `equipment_confirmations` (the person's own answer). "Who
+holds it" is worked out from the latest movement, under a lock, so two people can't hold one radio.
+
+**Access:** owner, super admin, HR, admin and ops manager manage it. A line manager reads their team's and records hand-overs for them.
+Store keepers have no extra access through that role. The person sees and confirms their own. Nobody records a return or a loss for
+themselves. The purchase value shows to owner, super admin, Finance and ops manager; Finance otherwise reads only.
+
+**Screens:** People > Equipment (`/app/people/equipment`: all, by person, by site, not returned), a section on the person's page, a CSV
+import for the first load. Worker app: Me > Equipment.
+
+**Limits:** 5,000 items a company, 500 an import, 50 items a person. Photos are left out of the first version.
+
+**Emails:** the person gets an inbox item, and an email if they have an address, when something is handed to them. Items due back from
+leavers join the morning email.
+
+**Lira:** a read, "who holds what" and "what leavers haven't returned" (names, tags, dates; no value). No card at first: handing something
+over is done with the thing in your hand.
+
+**Tests:** one holder at a time with two hand-overs at once; a loss makes no payroll line, adjustment or final-pay item; final pay released
+with items out; own record; a site that closes; counts; import; the materials store's stock and value unchanged to the kobo. **Reviews:**
+security; a short money check that nothing reaches pay or costs. **Risks:** companies may expect "lost" to deduct; the screen says plainly
+that it doesn't. **Needs:** nothing. Adds the "returned" tick to 2.3.
+
+---
+
+## 2.5 Your own fields and the org chart
+
+**Your own fields.** Add details the app doesn't have: uniform size, grant code, languages, union branch. They show on the person's page, in
+filters, in the export and in the import.
+
+- Kinds: short text, number, date, yes or no, choose from a list. Each is either open to managers or HR only.
+- They are **information only**. No pay, tax, leave, rota or access rule reads them, and Lira's rules don't either. A test runs payroll with
+  and without them and compares to the kobo.
+- A field can't hold a NIN, BVN, bank account or pension number: those have their own encrypted place. The database refuses the number, and
+  a field with such a name. Set-up asks you not to collect health, religion or similar details unless you need them; those start as HR only.
+- Changes keep their history. A field is archived, not deleted. Its kind is fixed once used.
+- Employees read their own open fields in the worker app. They don't edit them.
+
+**The org chart.** Drawn from line managers, at People > Org chart (`/app/people/org-chart`). Name, job title, department and photo initials
+only. Search a name, open and close branches, print or save as PDF. On a phone it is an indented list. People with no line manager sit in
+their own group, so gaps are easy to fix. Managers who aren't on the employee list still appear at the top. A line manager sees their own
+team and the people above them by name.
+
+**Tables:** `person_fields` (name, kind, choices, who sees it, order, archived), insert-only `person_field_values` (person, field, value,
+who, when; the newest counts). One read for the chart, `org_chart`, which returns names and titles only. HR-only values are kept out of the
+change log.
+
+**Access:** owner, super admin, admin and HR set fields up and fill them in. HR-only fields: owner, super admin and HR. Ops managers read
+open fields; line managers read them for their team. Never one's own record.
+
+**Limits:** 30 fields, 50 choices each, 200 characters of text, 5 fields as filters. The chart loads 500 people at a time.
+
+**Emails:** none. **Lira:** a read of open fields on a named person, and "who reports to whom". HR-only fields never reach Lira. No card.
+
+**Tests:** payroll identical to the kobo; personal numbers refused in every kind; roles; import and export round trip; a chart of 2,000
+people; another company. **Reviews:** security, light. **Risks:** a free text field becomes a place for sensitive notes; the limits and the
+HR-only choice reduce that, they don't remove it. **Needs:** nothing.
+
+---
+
+## 2.6a Two-step sign-in for managers
+
+**What you get:** after the password (or Google), the app asks for a 6-digit code from an authenticator app such as Google Authenticator. A
+stolen password alone no longer opens your payroll.
+
+**Is it free?** Yes. Supabase's own guide says codes from an authenticator app are free and on for every project, whatever the plan. Codes
+by SMS are a paid add-on and break the "no SMS" rule, so they are not proposed. One limit: Supabase's own check on wrong codes needs its
+Team plan. The admin portal already counts wrong codes itself (5 in 15 minutes locks for 15 minutes), and this slice uses the same counter.
+Codes sent straight to Supabase, past our pages, then rely on Supabase's own limits. That is the same small risk accepted for the admin
+portal. **No paid plan is proposed.**
+
+**How it works**
+
+- Any manager can switch it on in Settings > Your account: scan a code, type 6 digits, done. The app asks them to add a second device as a
+  spare.
+- An owner can require it for some or all managers (decision 7). People get 14 days, with a reminder at each sign-in, then can't pass
+  sign-in until it is set up. The owner must have it on first.
+- It asks at every new sign-in, not on each visit.
+- Workers and supervisors on staff ID and PIN are never asked.
+- **The check is in the database, not only on the page.** A login that has two-step on, with a sign-in that hasn't passed the code, reads
+  and changes nothing. A login required to have it and past the 14 days is treated the same way.
+- **Lost phone:** use the spare device; or an owner resets it for another manager (a super admin can for anyone but an owner), which signs
+  that person out everywhere and emails them and the owners. Someone who is the only owner needs decision 8.
+- Turning it off needs a current code. If the company requires it, it can't be turned off.
+
+**What must change:** `private.session_trusted()`, which every access rule reads, gains the check, keeping every line from 9.0, AP.3 and
+GS.1. Five places ask for the password again and start a fresh sign-in: the sole owner's bank change, bank verification, linking one's own
+record, closing the company, and turning Google sign-in back on. Each must ask for the code too, and still count as "password typed in the
+last 5 minutes". Password-reset links and invites need the code step as well. The wrong-code counter ignores ordinary managers today (AP.1),
+so it is widened. A login that is also a Metalira admin shares one authenticator, so an admin-portal reset must say it affects both.
+
+**Tables:** `two_step_rules` (dated: who must have it, from when, set by an owner), `private.two_step_resets` (insert-only). The codes
+themselves stay with Supabase; the app never sees or stores them.
+
+**Screens:** Settings > Your account; Settings > Team shows who has it on; a code page after sign-in; a set-up page for those past the date.
+
+**Limits:** 5 wrong codes in 15 minutes; 3 resets a person a day. **Emails:** on, off, reset and locked, to that person; reset and locked to
+the owners too. **Lira:** nothing.
+
+**Tests:** with a real authenticator on a local stack: password, Google and emailed-link sign-in; every table refused before the code; the
+five password steps; a revoked session; the 14-day date; reset; lock; the admin portal unchanged; speed of the check on a large list.
+**Reviews:** security, before and after, and a test sign-in for every kind of login on a preview. **Risks:** the highest in this wave: a
+mistake locks everyone out. So it ships with nobody required, the owner's own login is tried first, and a tested migration that takes the
+check out is kept ready. **Needs:** nothing. **Merge alone, on a quiet day.**
+
+## 2.6b Change history
+
+**What you get:** Settings > Change history: who changed what, when, and why, in plain words. Example: "Amina changed Musa's department from
+Night to Day, 3 Jan, 10:14". Filter by person, manager, kind of change and dates. A "History" link on an employee's page opens it for that
+person.
+
+- **It reads the existing log.** Nothing new is recorded, nothing can be edited, and the past is already there.
+- **Same readers as the database allows today:** owner (everything), super admin (all but reports about themselves), admin (not payroll). HR
+  and others don't get it (Claude default).
+- A custom role that hides a part of the app doesn't see changes from it here. The database still lets any holder of the Admin pack read
+  those rows (CR.4 left this for later), so this slice closes that too.
+- Values are shown only from a list of known fields. A change the list doesn't know shows as "changed", never as raw data. NIN, BVN, bank
+  and pension numbers are never written to the log.
+- "Lira" and "Metalira support" are named as such. Someone who has left keeps their name.
+- Download the filtered list as CSV, up to 5,000 lines, 5 times an hour; the download is itself logged.
+
+**Tables:** none. Two indexes and one paged read. **Limits:** 90 days by default, 12 months at a time, 50 lines a page. **Emails:** none.
+**Lira:** no read at first (Claude default). **Tests:** each role, each hidden part, unknown changes, reports about oneself, a log of a
+million lines. **Reviews:** security. **Risks:** showing a figure to an admin that their screens hide; the known-fields list and role tests
+guard it. **Needs:** nothing.
+
+---
+
+## Build order
+
+| Step | Slices | In parallel? |
+|---|---|---|
+| 1 | 2.1, 2.5, 2.6b | Yes. 2.1 merges first because it adds the switches |
+| 2 | 2.6a | Alone, on a quiet day. It changes the check every screen depends on |
+| 3 | 2.2a, 2.4 | Yes. Both touch the person's page and the worker app's Me page: merge one, then update the other |
+| 4 | 2.3 | After 2.2a and 2.4, so every self-ticking task is there from the first day. It can start earlier from 2.1 if you want it sooner |
+| 5 | 2.2b | Last. It opens a public page |
+| 6 | Sign-off | A security review of the whole wave together, a real download and a test deletion |
+
+**Alongside other work:** team chat (Phase 14) also changes sign-in-dependent rules, the data copy and the worker app. Don't build 14.0 or
+14.6 at the same time as 2.1 or 2.6a. 12.7 touches payroll only, so it can run beside all of this. One merge at a time, as always.
+
+## What it adds to the monthly cost
+
+**About $0 at first, and a few dollars at scale.** No new service, no paid identity or signature provider, no model calls beyond Lira's
+normal use.
+
+How it was worked out, from Supabase's published prices on 22 Dec 2026: Pro includes 100 GB of files and then charges $0.0213 a GB a month;
+the Free plan includes 1 GB. I assumed 12 files a person at about 0.8 MB, so 10 MB a person, and kept leavers too, because nothing is
+removed. Actual sizes will differ.
+
+| People ever on file, all customers | Files | Added a month on Pro |
+|---|---|---|
+| 1,000 | 10 GB | $0 |
+| 10,000 | 100 GB | $0, if these were the only files stored |
+| 25,000 | 250 GB | about $3 |
+| 50,000 | 500 GB | about $9 |
+
+If people store four times as much (40 MB each), 10,000 people is 400 GB, about $6 a month. Opening and downloading files fits in Pro's 250
+GB of monthly transfer; more is $0.09 a GB. On the Free plan, about 100 people's files would fill the 1 GB, so live customers need Pro,
+which is already planned at launch. Because documents are kept with no end date, the total only goes up while a company stays.
+
+**Not in these figures: a second copy of the files.** Supabase's daily backups cover the database, not stored files. A deleted file can't be
+brought back from them. That is already true for payslips and invoices, and matters more once signed contracts are here (decision 9).
+
+## Decisions for you
+
+| # | Question | Recommended |
+|---|---|---|
+| 1 | Build wave 2, and merge each slice when its checks pass? | Yes, all six in the order above, with 2.6a held until you have tried signing in with it. Example words: "Approve wave 2, build and merge, hold 2.6a until I try it" |
+| 2 | Who may open ID copies, contracts and other restricted papers? | Owner, super admin and HR only. Admins and ops managers see that a paper is on file, not what it says |
+| 3 | Who signs letters for the company? | The owner, super admin or HR person who sends it, named on the letter. No second person has to approve. Example: HR sends a contract and it reads "Signed for the company by" with their name |
+| 4 | Should Metalira supply ready-made contract wording? | Not until your lawyer supplies it. Companies use their own wording at first. We supply the layout and the blanks |
+| 5 | Can a job offer be accepted through an emailed link, before the person has a login? | Yes, and they confirm the same contract again in the app when they join |
+| 6 | Can employees see the org chart? | Not at first. Managers only |
+| 7 | Who must use two-step sign-in? | Nobody is forced at first. Each owner can require it, and the app suggests it for owners, super admins, HR and Finance, who see pay and bank details |
+| 8 | The only owner loses their phone and has no spare. Can Metalira support help? | Yes, with a wait: support starts a reset, the owner confirms by a link to their email, and it takes effect after 3 days with a cancel link. For 14 days after, they can't change the bank account alone. Without this, they are locked out for good |
+| 9 | Do you want a second copy of stored files, kept outside Supabase? | Yes, before live customers. It needs its own short plan with a price. Nothing is bought without your yes |
+| 10 | Which subscription plans include this? | Workforce, Operations and Complete, at no extra charge. Not Services, which has no staff |
+
+Everything else in this plan is a default I chose, and you can change any of it.
+
+## For your lawyer (nothing here stops the building)
+
+1. **Privacy notice.** The final Worker Privacy Notice needs a line saying staff documents are kept with no end date while the employer uses
+   the app, and deleted 12 months after the employer leaves. The draft still has a blank for how long employment records and certificates
+   are kept, and still says 3 months after a company leaves. The drafts in `docs/legal/` are not changed by this plan.
+2. **What we hold.** The same text, and the privacy assessment and record of processing, need rows for: staff documents, signed letters and
+   how a signature is proven, equipment held, a company's own fields.
+3. **Letter wording**, if you say yes to starter letters: an offer, an employment contract, a confirmation letter and a policy page.
+4. One sentence to send: "Is a signature given in our app enough for an agreement to deduct a loan, an advance or unreturned company
+   property from final pay, or must it be on paper?" Until it is answered, today's route stays.
+
+## Done when
+
+1. HR puts an ID on the wrong person, corrects it, and neither that person nor their data copy can show it.
+2. A guard signs a contract on a small phone, and the signed PDF's fingerprint equals the one sent.
+3. An admin can't find a salary from a letter anywhere: screen, history, export or Lira.
+4. A leaver with a missing radio and open tasks gets final pay on time, with nothing deducted without a signed agreement.
+5. Payroll is the same to the kobo with every part of this wave switched on.
+6. A stolen password, without the code, opens nothing for a manager who has two-step sign-in on.
+7. A company with more than 2 GB of files can download all of them before it leaves, and all are gone after 12 months.
+
+Sources: [Supabase authenticator codes](https://supabase.com/docs/guides/auth/auth-mfa/totp), [Supabase Auth hooks by
+plan](https://supabase.com/docs/guides/auth/auth-hooks), [file storage prices](https://supabase.com/docs/guides/storage/pricing), [data
+transfer prices](https://supabase.com/docs/guides/platform/manage-your-usage/egress), [what backups
+cover](https://supabase.com/docs/guides/platform/backups), read through Supabase's documentation search on 22 Dec 2026.
