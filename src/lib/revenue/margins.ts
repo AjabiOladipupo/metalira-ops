@@ -559,6 +559,8 @@ export interface Figure {
   kobo: Kobo | null;
   /** True when any part is an estimate. */
   estimate: boolean;
+  /** True when it holds approved days only and the reader can't see if more wait (pay-state.ts). */
+  approvedOnly?: boolean;
   /** How many lines are behind it. */
   lines: number;
 }

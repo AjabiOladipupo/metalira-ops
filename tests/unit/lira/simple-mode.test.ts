@@ -10,7 +10,7 @@ vi.setConfig({ testTimeout: 60_000 });
 
 /**
  * Slice 11.8: in Simple mode the links under Lira's answers leave out the screens the menu hides
- * (Money overview, Overhead), and the prompt says not to suggest them. Only the offer changes: the
+ * (Costs, Stores, Overhead), and the prompt says not to suggest them. Only the offer changes: the
  * reads stay allowed by role and area, and Full mode is exactly as before.
  */
 
@@ -43,16 +43,17 @@ async function linksAfter(context: LiraToolContext, reads: string[]) {
 describe("Lira's links in Simple mode", () => {
   const READS = ["clients.summary", "revenue.margins", "stock.low"];
 
-  it("leave out Money overview's screens but keep the rest", async () => {
+  it("leave out Costs and Stores but keep the rest, Money overview included", async () => {
     expect(await linksAfter(ctx("simple"), READS)).toEqual([
       { href: "/app/clients", label: "Clients" },
+      { href: "/app/revenue", label: "Money overview" },
     ]);
   });
 
   it("are unchanged in Full mode and when the mode isn't given", async () => {
     const expected = [
       { href: "/app/clients", label: "Clients" },
-      { href: "/app/revenue", label: "Revenue" },
+      { href: "/app/revenue", label: "Money overview" },
       { href: "/app/stores", label: "Stores" },
     ];
     expect(await linksAfter(ctx("full"), READS)).toEqual(expected);

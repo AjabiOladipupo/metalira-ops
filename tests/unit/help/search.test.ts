@@ -164,11 +164,11 @@ describe("the scorer", () => {
 
   it("leaves out a page whose every screen Simple mode hides", () => {
     const set = [
-      page({ slug: "money", title: "Revenue overview", screens: ["/app/revenue"] }),
+      page({ slug: "money", title: "Revenue overview", screens: ["/app/costs"] }),
       page({
         slug: "mixed",
         title: "Revenue and billing",
-        screens: ["/app/revenue", "/app/invoices"],
+        screens: ["/app/costs", "/app/invoices"],
       }),
       page({ slug: "none", title: "Revenue basics" }),
     ];

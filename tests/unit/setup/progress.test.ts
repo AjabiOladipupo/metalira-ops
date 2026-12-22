@@ -446,11 +446,11 @@ describe("setup.progress in Simple mode", () => {
   });
 
   it("never links a screen Simple hides", () => {
-    expect(progressLink("Revenue", "/app/revenue", "simple")).toBeNull();
+    expect(progressLink("Costs", "/app/costs", "simple")).toBeNull();
     expect(progressLink("Stores", "/app/stores/new", "simple")).toBeNull();
-    expect(progressLink("Revenue", "/app/revenue", "full")).toEqual({
-      href: "/app/revenue",
-      label: "Revenue",
+    expect(progressLink("Costs", "/app/costs", "full")).toEqual({
+      href: "/app/costs",
+      label: "Costs",
     });
     expect(progressLink("Home", "/app", "simple")).toEqual({ href: "/app", label: "Home" });
   });
@@ -475,7 +475,7 @@ describe("setup.progress, first-day answers and hidden screens (11.9 review)", (
 
   it("says a step's screen is hidden in Simple mode, never a next step with no word, and who can switch", () => {
     const items: ProgressItem[] = [
-      { title: "See margins", detail: "Look.", href: "/app/revenue", done: false },
+      { title: "Log a cost", detail: "Look.", href: "/app/costs", done: false },
     ];
     const asOwner = sectionFromItems("bill", items, "simple", true);
     expect(asOwner.next?.link).toBeNull();

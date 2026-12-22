@@ -218,7 +218,7 @@ async function CompanySettings() {
       <Section
         id="app-mode"
         title="How much of the app to show"
-        description={`Keep it simple gives a shorter menu: Money overview is left out${company.sections.billing ? " and Ready to bill sits inside Invoices" : ""}. Show everything is the full menu. Nothing is deleted, locked or switched off, and a page you open by its link still works.`}
+        description={`Keep it simple gives a shorter menu: Costs and Stores are left out${company.sections.billing ? " and Ready to bill sits inside Invoices" : ""}. Show everything is the full menu. Nothing is deleted, locked or switched off, and a page you open by its link still works.`}
       >
         <AppModeForm
           mode={company.appMode}

@@ -97,7 +97,7 @@ export function liraInstructions({
       : []),
     ...(appMode === "simple"
       ? [
-          "- This company keeps its menu simple: Money overview (revenue, costs, stores) and Overhead are left out of the menu. Answer questions about them when asked, but don't suggest them yourself, and never say they are switched off.",
+          "- This company keeps its menu simple: Costs, Stores and Overhead are left out of the menu. Answer questions about them when asked, but don't suggest them yourself, and never say they are switched off.",
         ]
       : []),
     ...(hidden.length > 0

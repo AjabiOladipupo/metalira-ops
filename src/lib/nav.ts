@@ -258,15 +258,16 @@ export const NAV: NavGroup[] = [
     icon: "revenue",
     items: [
       {
-        label: "Revenue",
+        // Slice 13.4: the section's first page has its name, as Pay staff's does.
+        label: "Money overview",
         href: "/app/revenue",
         // Slice 7.5: the operations manager reads margins, with labour only as a site's total of
         // 3 or more workers (owner question 6, default).
         roles: ["owner", "super_admin", "admin", "finance", "ops_manager"],
         icon: "revenue",
         area: "revenue",
-        description: "Labour, contribution and true margin by site and client.",
-        empty: "No revenue yet. Margins appear once invoices are posted.",
+        description: "What is left over each month, by site and client.",
+        empty: "No figures yet. They appear once you bill a client, release pay or log a cost.",
       },
       {
         label: "Costs",
@@ -328,8 +329,8 @@ const SECTION_EXTRAS: Readonly<Record<string, readonly NavItem[]>> = {
 };
 
 /**
- * The same, in Simple mode (slice 11.8): Money overview is left out of the menu, so Reports stays
- * reachable under Clients and billing.
+ * The same, in Simple mode (slice 11.8): Reports sits under Clients and billing, so Money overview
+ * (its one page since slice 13.4) is a plain link with no tabs.
  */
 const SIMPLE_SECTION_EXTRAS: Readonly<Record<string, readonly NavItem[]>> = {
   "Clients and billing": [REPORTS_NAV_ITEM],
@@ -481,7 +482,7 @@ const NAV_TEMPLATES: readonly string[] = [
   "Every {worker}, their pay rate and where they are mapped.",
   "No people yet. Import {a staff|adj} list to add your team.",
   "The {workers} who report to you.",
-  "Labour, contribution and true margin by {site} and client.",
+  "What is left over each month, by {site} and client.",
   "Costs by month, category and {site}, one-off, monthly or spread.",
   "Materials on hand by store, issues to {sites} at average cost, counts.",
 ];
@@ -538,8 +539,8 @@ function moduleOn(item: NavItem, modules: Modules): boolean {
  * of their packs may open whose module is on, with empty groups dropped.
  *
  * Slice 11.8: `appMode` (default "full", so every existing caller is unchanged). In "simple" the
- * menu leaves out Money overview (Revenue, Costs, Stores), moves Reports under Clients and
- * billing, and folds "Ready to bill" into the Invoices tab for anyone who can open both. It
+ * menu leaves out Costs and Stores (Money overview stays since slice 13.4), moves Reports under
+ * Clients and billing, and folds "Ready to bill" into the Invoices tab for anyone who can open both. It
  * only hides: `canAccessHref`, `pageAccess` and every page's own check are untouched, so a direct
  * link still opens for anyone allowed.
  */
