@@ -190,7 +190,7 @@ async function InvoicesPage({
               href="/app/unbilled"
               className="inline-flex h-10 items-center rounded-lg border border-line px-4 text-sm font-medium"
             >
-              Draft from unbilled work
+              Draft from work ready to bill
             </Link>
           </div>
         }

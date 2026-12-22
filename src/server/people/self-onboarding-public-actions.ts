@@ -1,12 +1,12 @@
 "use server";
 
-import { cookies, headers } from "next/headers";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { CHECK_EMAIL_PATH, NEXT_PATH_KEY, SIGN_IN_PATH } from "@/lib/auth/routes";
 import { isManagerOnboardingRole, isOnboardingToken, onboardingPath } from "@/lib/self-onboarding";
 import { createServerSupabase } from "@/lib/supabase/server";
-import { ACTIVE_ORG_COOKIE } from "@/server/identity/active-org";
+import { forgetCompany } from "@/server/identity/company-choice";
 import { emailLinkAllowed } from "@/server/identity/email-link-limit";
 import { chooseOwnPassword, invitePasswordStepFor } from "@/server/identity/invite-password";
 import { appOrigin } from "@/server/identity/origin";
@@ -267,6 +267,6 @@ export async function signOutForOnboardingAction(formData: FormData): Promise<vo
   const token = formFields(formData).token ?? "";
   const supabase = await createServerSupabase();
   await supabase.auth.signOut();
-  (await cookies()).delete(ACTIVE_ORG_COOKIE);
+  await forgetCompany();
   redirect(isOnboardingToken(token) ? onboardingPath(token) : SIGN_IN_PATH);
 }

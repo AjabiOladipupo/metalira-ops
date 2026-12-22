@@ -211,6 +211,37 @@ already see every payslip on the run; no figure is worked out in floats.
 "punch" and similar go. A test refuses the old words on screen. Emails, help pages and Lira's words included; database names unchanged.
 Build with or after 12.5, which touches the same words.
 
+**What 13.3 built** (22 Dec 2026, branch `slice/13-3-one-set-of-words`). No migration, no rule or permission changed.
+
+| Old word | Word now |
+|---|---|
+| Roster; to roster someone; rostered hours, days, shift | Rota; put on the rota; rota hours, rota days, shift on the rota |
+| Punch | Clock-in or clock-out (short: clock-ins) |
+| Work Unit | Approved work, approved day, or "ready to bill" |
+| Unbilled work, the unbilled queue | Ready to bill |
+| Collections | Money in (the page); payments (marketing copy) |
+| Mapping incomplete | Not mapped yet |
+| "Phase 6 works it out", "coming soon" | Gone: the sentence says what the app does, or the line is left out |
+
+- **Where:** screens, refusals (the database's own sentences are reworded where the app shows them,
+  `src/lib/refusal-text`), emails, PDFs, help pages, marketing pages, the worker app, Lira's answers, cards and links. Lira
+  still understands the old words when a person types them, and so does the help search.
+- **Page names:** every page in the menu has the menu's name as its browser title and its heading. Live attendance,
+  Timesheets, Ready to bill, My team and Rota had today's figure or week as their heading; it is now the line under the
+  name.
+- **What keeps its old name:** database names, codes, web addresses (`/app/roster`, `/app/help/publish-a-roster`), Lira's
+  tool names, stored keys, CSV import headers, export and accountant-pack columns, legal texts and versioned notices, and
+  documents already issued. The rotation clause a company confirms keeps the lawyer's wording.
+- **Tests:** `tests/unit/words/old-words.test.ts` reads every string a person can see and refuses the old words, naming the
+  word to use instead; its exceptions are exact texts, each with a reason. `tests/unit/words/page-names.test.ts` checks titles
+  and headings against the menu, and Lira's links. Carried from 12.5: a shared label must be said where it is printed, not
+  just somewhere in the file; "These employees are already imported." follows the company's word; the Uncovered tray's
+  suggestions are tested in the company's words.
+- **Default under the owner's delegation (22 Dec 2026):** an invoice line's source on Ready to bill and on the invoice page no
+  longer adds "12 Work Units" after "152 h on 12 approved shifts", which says the same.
+
+Known follow-up: workers land on Home after signing in, whichever page they opened.
+
 ### 13.4 Money overview (medium)
 
 Opens with one sum: billed, less wages, less other direct costs, less share of overheads, left over; then sites losing money; then today's
@@ -512,10 +543,134 @@ the cards; (2) an office's cost is an overhead, as on Money overview, so Direct 
 waiting list: whole costs, before markup and VAT, materials included, so it isn't a part of the Total; (4) office pay the reader can't see hides the total with it; (5) what a
 site filter leaves out is said, never shown as ₦0; (6) "Log a cost" is a tab, so the figures come first; (7) a month that hasn't started says "None yet" for To rebill.
 
+#### 13.13 design: Projects
+
+`/app/projects` gets the dashboard format. The project list, New project, My tasks and the empty screen stay.
+
+**Filters** (in the address, narrowing only; every card, chart and row follows them)
+- Status: All, Open (planning, active or on hold), then each status. Manager: Anyone, No manager, each manager. Client: All, Internal, each client
+  (left out while Clients and billing is off). "More": Everything, Mine, Overdue, the list's quick filters of today. Old `?show=` links keep working.
+- **Open** below means planning, active or on hold. Cards and charts count open projects; when Status is Done or Cancelled, the money
+  covers that status instead. Internal projects count like any other. A cancelled project counts nowhere unless Status is Cancelled.
+
+**Definitions** ("today" is the company's own day, `organisationToday`; the page uses Lagos's day now)
+- **Open projects:** counted as the list's "Active" filter did, with the split under it ("3 active, 1 on hold").
+- **Overdue tasks:** tasks of open projects with a due date before today that are to do, in progress or blocked (8.1's `isTaskOverdue`). Due today
+  isn't overdue. A task waiting for another task still counts. Done and cancelled tasks don't.
+- **Off track:** an open project past its end date, or (Advanced) with a target in use whose latest reading not since corrected is "Off track".
+  Printed on the card: "Past the end date, or a target off track"; in Simple: "Past the end date". Overdue tasks have their own card, and the
+  budget isn't part of the rule: some roles don't see spend, and two people would then read different counts. Amber isn't off track.
+- **Budget:** the sum of each line's latest approved version, removals out (8.8). Waiting versions count nowhere; the card says how many wait.
+- **Spend:** 8.4's actual cost to the end of this month: costs, materials and labour on released payslips. Approved hours not yet paid aren't in it,
+  and the page says how many hours.
+- **Budget used:** spend ÷ budget over the projects that have an approved budget, with both amounts under it. Projects with no approved budget are left
+  out of both sides and counted in words. Over 100% reads "Over budget by ₦x", never colour alone, and the card always says how many projects are over. No budgets at all: "No budgets yet".
+- **Hidden parts:** each part only for the roles 8.4 shows it to (admins see no labour; the Projects pack alone sees labour but not costs). A total
+  that needs a hidden part is "Not shown" with the reason, never ₦0 and never a part-sum called spend. The table shows the parts the role does see.
+
+**Charts:** budget against spend by project (two bars a project, a legend, amounts at the bars, 8 at most: the furthest over budget first, then the largest
+budgets, with "n more in the table below"; table view), and the same projects' tasks by status (to do, in progress, blocked, done; cancelled left out), with the overdue count in words.
+
+**Simple project tools** (the default: no budgets, no targets)
+- Cards: Open projects, Overdue tasks, Off track (end date only), and "Cost so far" in place of "Budget used".
+- "Cost so far" is the project page's own line (`costSoFar`): the parts the role sees, naming those left out ("Without labour"). First chart: cost so
+  far by project. Nothing says budget or target, even when rows from an earlier Advanced period exist.
+- No cost on any project: the chart gives way to one line with a link to Costs. No projects: today's empty screen alone, no cards.
+
+**One read for every project (needs a migration).** `project_budget` answers one project a call, and each call works out every released payslip's paid
+days for the whole company. The function behind the labour figure can't be called by a signed-in person. Proposed: one read-only function,
+`project_totals(company)`, one row a project: budget, approved lines, lines waiting, costs, materials, labour, minutes not yet paid, targets off
+track, and which parts are seen. Same role, area and own-pay-estimate checks and the same maths as `project_budget`; paid days worked out once and
+each payslip split once over all its projects. No table, no write, `project_budget` untouched. An RLS test compares every figure with
+`project_budget` for every project and every role. **Reviews:** money, and security for the new function.
+
+**Fixed on the way:** the list's task read asks for 20,000 rows but the API returns at most 1,000, so a company with more tasks sees wrong
+progress and overdue marks today. Tasks and projects are read in pages; an incomplete read hides the figures and says so.
+
+**Tests:** unit (definitions, filters, hidden parts, over budget, Simple); RLS (equal to `project_budget`, roles, other company, Projects hidden or
+switched off); e2e at 390px and 1440px. Never through Lira: no new tool.
+
+#### What 13.13 built
+
+As designed. The coordinator agreed the definitions, the function and its number before the build (22 Dec 2026).
+- **Migration `20270106100000_project_totals.sql`:** two read-only functions, `project_totals(company)` (money) and `project_task_totals(company)` (task counts and targets off track); no table, no write, `project_budget` untouched. Refused to anon and the secret key;
+  the same role, area and own-pay-estimate checks as `project_budget`, and a hidden part is null for every project. Task counts come from the database, so they aren't cut at 1,000 rows.
+- **Figures:** `src/lib/project-dashboard.ts` (pure); `src/server/projects/totals.ts` reads. The money streams in after the tasks. If one read fails, only its own figures say so and the list stays.
+- **Money covers** open projects, or Done or Cancelled ones when that status is chosen; always from a project's first day to the end of this month, as on its own page. A cost spread over
+  later months counts only up to this one.
+- **Budget used** says how many projects are over budget, so one project's saving never hides another's overrun. Notes under the cards: projects with no approved budget and what they
+  have spent, budget changes waiting, approved hours not yet on a released payslip.
+- **"Show full breakdown":** costs, materials, labour, spend and budget for each project, with only the parts the role sees.
+- **Shared parts:** `PairChart` (two bars a row, with a key) and `ChartCard` tables with more than one figure column.
+- **Past 1,000 rows:** the project list, its client names, "my projects", and the client, contract and site choices on the new and project pages.
+- **Tests:** `tests/unit/projects/dashboard.test.ts`; `tests/rls/project-totals.test.ts`; every figure against `project_budget` for each role in `tests/rls/project-budget.test.ts`, and at each step
+  (reversal, late days, arrears) in `tests/rls/project-labour-engine.test.ts`; `tests/e2e/projects-dashboard.spec.ts`.
+- **Timing** before the review fixes (local database, 200 projects, 500 workers, 12 released pay runs, 130,000 approved days): 2.7 seconds for the whole company; `project_budget` takes 1.5 seconds for one project on the
+  same data. Most of it is working out which days each payslip paid.
+
+**Review fixes (security review of `b4c2ba6`, 22 Dec 2026: no High or Medium, four Low):** L1 if the figures can't be read while Show is Mine or Overdue, the list isn't narrowed and
+the page says so; L2 the read's time is logged, with nothing about the company; L3 database tests with Projects, Costs and Stores switched off for the company, and a session that has
+ended; L4 the migration and project-state warn that `project_budget` and `project_totals` must change together. Lira's two project cards read the project list in pages too.
+
+**Review fixes (money review, 22 Dec 2026: every figure right, no High, one Medium, five Low):** M1 task counts, due dates and targets off track moved to `project_task_totals`, so a slow or
+failed money read hides only the money, and the security review's L1 note applies only when the tasks can't be read; L1 the card says "Over 100%" or "99%", never "100%" of a budget
+that is over or not yet all spent; L2 a hidden part is named in the cost chart's line and its table; L3 the breakdown has the period line and "Total, open projects"; L4 a note says pay for
+days not on a project isn't here; L5 `tests/rls/project-totals-random.test.ts` compares every figure with `project_budget` on three made-up companies from fixed seeds (about 10 seconds).
+
+**Follow-up:** `project_totals` and `project_budget` work out every released payslip's paid days on each call, and signed-in reads stop at 8 seconds. The two share
+`private.payslip_paid_days`, which the migration now plans for the company asked about (the same query, only sooner): with 391,500 approved days, 36 released runs and 500 workers
+the money read took 5.4 seconds (8.8 to 9.4 before) and `project_budget` 4.0 (7.7 before); `project_task_totals` took 7 ms. Planned for an average company, the same read could
+take minutes in a database of many small companies. Once the logged read ("projects dashboard: totals read") passes 4 seconds for a company, store each released payslip's split
+by project. `project_budget` has the same limit.
+
+**Claude defaults under the owner's delegation, 22 Dec 2026:** (1) **off track** is an open project past its end date or (Advanced) with a target off track; overdue tasks and the budget
+aren't part of it (**flagged for the owner**; the rule is printed on the card); (2) cards and charts count open projects unless the status is Done or Cancelled; (3) projects with no
+approved budget are left out of Budget used on both sides, and named in words; (4) spend is what is paid or logged, so approved hours not yet paid are said, not added; (5) a total that
+needs a hidden part is "Not shown", and the breakdown shows the parts the role does see; (6) with Simple tools the money card is "Cost so far", with the hidden parts named.
+
 ## Order
 
 13.1 first, on top of 12.0. The rest after Phase 12 wave 1, because they change the same screens: 13.2, 13.3, 13.4, 13.5, 13.6, then 13.7
 and 13.8. The dashboards (13.9 to 13.13) follow 13.4, which builds their shared parts. One merge at a time, CI green, reviews addressed.
+
+### 13.14 and 13.15 One company per tab, and the server's own refusal (small)
+
+Someone who manages two companies could switch in one tab while another tab still showed the first: a page could then draw company B's figures under a top bar
+saying A, and a save could land in B. One pull request, one review.
+
+#### What 13.14 and 13.15 built
+
+No migration; no page, form or action was edited. Nothing changes for someone in one company.
+
+**On screen (13.14), `CompanyWatch` in the /app layout:**
+
+- **Mixed tab:** the top bar and the page each say which company they were drawn for. When they differ, both are drawn again, once, with a note "You switched to <company>". If
+  that doesn't bring them together, the note offers a reload.
+- **Tab left behind:** once the browser is in another company, the tab says "This page is for <A>. You're now in <B>, so nothing can be saved here." Looked at when another tab switches
+  (where the browser tells pages), when the tab is used again and at every save.
+- **A form is stopped before it starts**, so what was typed stays. The person switches back to A and presses save again, or goes to B. Nothing is kept back and nothing is ever sent by itself.
+- **A button's action goes out and the server refuses it**, so nothing can block the actions after it; signing out always works.
+  Team chat's background reads are refused the same way but open no "Nothing was saved": chat names its person and company itself.
+- **A company this tab doesn't know** (joined in another tab, or one the person was removed from): saves stop, the tab is drawn again once, then a note.
+- **How the page knows:** `mo_org_open`, a readable copy of the httpOnly choice of company: the id only, same Secure and SameSite settings, set and removed with it
+  (`src/server/identity/company-choice.ts`) and put right by `src/proxy.ts` on any page read where it says something else. The server never acts on it.
+- **`POST /app/switch-company`:** the company menu's own check of the person's memberships, same origin only, without leaving the page.
+
+**On the server (13.15), the check that decides:**
+
+- Every request that could save something from /app carries `x-mo-company`, the company the page was drawn for, added in one place.
+- **`getSession()`** gives a request made for another company than the active one no company at all. Every manager action and route reads its company there and already refuses someone with
+  none; `mutate()` says why: "This page is for another company than the one you're now in. Nothing was saved." `tests/unit/server-entry-areas.test.ts` lists every entry point that
+  goes another way (signing in, signed-out pages, the worker app, the admin portal).
+- **It only refuses.** Nothing ever runs in the company the header names, so changing the header gains nothing.
+- **Old tabs:** no header is allowed for now, and logged as `company.header_missing` with no ids. Refusing them is a later decision.
+- **Reads:** the bell's list isn't read on a tab left behind (it already names its company, #281). Links and downloads carry no header; a record of A isn't found while in B, and signed report links are bound to the person and company.
+- **Worker app:** untouched. It has no gate and its actions read the worker session, so a queued punch is never refused by this.
+- **While switching or signing out** the page sends `none`, which is never the active company, so a save pressed meanwhile is refused; the switch and the sign-out need no active company. If
+  either fails, the page counts again after 3 seconds.
+
+**Known limits:** the few actions that don't go through `mutate()` (showing a bank account number in full, confirming alone, a bank name check, Lira's Confirm) refuse with their own "your role
+can't" or "sign in again" words; the page's own note gives the real reason.
 
 ## Owner decisions (21 Dec 2026)
 

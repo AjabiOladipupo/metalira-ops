@@ -111,7 +111,9 @@ function why(day: ReviewDay, say: Say): string {
     parts.push(say`The {worker} says: "${day.lastDecisionReason}".`);
   }
   if (day.exceptions.includes("late_punch_after_decision")) {
-    parts.push("A punch arrived after this day was decided. Reopen it to count the punch.");
+    parts.push(
+      "A clock-in or clock-out arrived after this day was decided. Reopen it to count it.",
+    );
   }
   if (day.exceptions.includes("no_clock_out")) {
     parts.push("No clock-out, so the day counts no hours until you set one with Adjust hours.");
@@ -126,7 +128,7 @@ function why(day: ReviewDay, say: Say): string {
   }
   if (parts.length === 0) {
     return day.exceptions.length === 0
-      ? "Matches the roster with nothing to check."
+      ? "Matches the rota with nothing to check."
       : exceptionLabels(day.exceptions).join(" · ");
   }
   return parts.join(" ");
@@ -203,7 +205,7 @@ export function TimesheetBoard({
 
   const open = canCorrect ? toDecide : openForAll;
   const headline = hidden
-    ? "Timesheets"
+    ? null
     : days.length === 0
       ? "No timesheet days yet"
       : open === 0
@@ -221,9 +223,12 @@ export function TimesheetBoard({
       </header>
 
       <div className="flex flex-col gap-1.5">
-        <h1 className="m-0 type-h1" data-testid="timesheets-headline">
-          {headline}
-        </h1>
+        <h1 className="m-0 type-h1">Timesheets</h1>
+        {headline ? (
+          <p className="m-0 type-h2" data-testid="timesheets-headline">
+            {headline}
+          </p>
+        ) : null}
         {sentence ? (
           <p className="m-0 max-w-3xl type-body-lg text-fg-muted" data-testid="attendance-sentence">
             {sentence}
@@ -231,7 +236,7 @@ export function TimesheetBoard({
         ) : null}
         {review.refreshed ? null : (
           <p className="m-0 text-sm">
-            Couldn&apos;t bring the latest punches in; showing what was saved.
+            Couldn&apos;t bring the latest clock-ins in; showing what was saved.
           </p>
         )}
       </div>
@@ -244,9 +249,9 @@ export function TimesheetBoard({
 
       {bySite ? null : (
         <p className="m-0 max-w-3xl text-sm text-fg-muted">
-          Clean days match the roster with nothing to check. Flagged days need a decision.{" "}
+          Clean days match the rota with nothing to check. Flagged days need a decision.{" "}
           {billing
-            ? "Approved days on a post become Work Units for billing; pay follows in payroll."
+            ? "Approved days on a post are ready to bill; pay follows in payroll."
             : "Approved days are paid in payroll."}
         </p>
       )}
@@ -273,7 +278,7 @@ export function TimesheetBoard({
           action={
             canOpenRoster ? (
               <Button asChild className="h-11 rounded-lg px-5">
-                <Link href="/app/roster">Open the roster</Link>
+                <Link href="/app/roster">Open the rota</Link>
               </Button>
             ) : undefined
           }
@@ -557,7 +562,8 @@ function Detail({
             />
           ) : null}
           <p className="m-0 text-[13px] text-fg-muted">
-            Adjusting adds a correction with your reason. The original punches stay on record.
+            Adjusting adds a correction with your reason. The original clock-ins and clock-outs stay
+            on record.
           </p>
         </div>
       ) : open && !day.canDecide ? (
@@ -603,7 +609,7 @@ function Detail({
               submit="Reopen day"
               note={
                 day.workUnitId
-                  ? "Its Work Unit is cancelled; approving again makes a new one."
+                  ? "Its approved work is cancelled; approving again records it anew."
                   : "The day goes back to Needs decision."
               }
             />

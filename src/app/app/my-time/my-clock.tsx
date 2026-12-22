@@ -63,10 +63,10 @@ export const myClockRefusals = (say: Say): Partial<Record<PunchErrorCode, string
   shifts_off: "Clock-in is switched off for your company.",
   attendance_off: "You don't need to clock in. Clocking in is switched off for you.",
   no_consent: "Read the location notice above before you clock in.",
-  rate_limited: "Too many punches in a short time. Wait a few minutes and try again.",
-  invalid: "That punch couldn't be checked. Refresh the page and try again.",
+  rate_limited: "Too many tries in a short time. Wait a few minutes and try again.",
+  invalid: "That couldn't be checked. Refresh the page and try again.",
   bad_site: say("That {site} can't take a clock-in. Refresh the page and try again."),
-  conflict: "That punch was already recorded.",
+  conflict: "That was already recorded.",
   wrong_session: "You signed in to another company. Refresh the page.",
   signed_out: "Sign in again, then clock in.",
 });
@@ -174,7 +174,7 @@ export function MyClock(props: MyClockProps) {
         form.set("punch_id", result.punchId);
         form.set("photo", photo, "selfie");
         const upload = await uploadMySelfieAction(form);
-        if (!upload.ok) photoNote = "The selfie wasn't saved, so this punch is sent for review.";
+        if (!upload.ok) photoNote = "The selfie wasn't saved, so this is sent for review.";
       }
       let doneNote: string;
       if (photoNote) doneNote = photoNote;

@@ -67,7 +67,7 @@ function heldOutText(group: HeldOutGroup): string {
 }
 
 /**
- * Unbilled work (slice 6.1, prototype Unbilled.dc.html): approved, billable Work Units and
+ * Ready to bill (slice 6.1, prototype Unbilled.dc.html): approved, billable Work Units and
  * recorded jobs not yet on an invoice, priced at each contract's rate card, by client, contract
  * and billing period. Read through public.unbilled_inputs, which decides who may see it. Nothing
  * is stored; "Draft N invoices" makes draft invoices (6.2).
@@ -135,10 +135,7 @@ async function UnbilledPage({
           heading: draftCount > 1 ? `${contract.reference} · ${draft.periodLabel}` : null,
           lines: draft.lines.map((line) => ({
             description: line.description,
-            source:
-              line.workUnitCount > 0
-                ? `${line.sourceSummary} · ${line.workUnitCount} Work ${line.workUnitCount === 1 ? "Unit" : "Units"}`
-                : line.sourceSummary,
+            source: line.sourceSummary,
             // Hours read as "152 h" on the board; the engine counts them in minutes.
             quantity:
               line.unit === "hour"

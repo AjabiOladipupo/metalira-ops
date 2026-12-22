@@ -234,7 +234,7 @@ function describeItem(
     case "roster":
       return {
         key,
-        title: "Publish a roster",
+        title: "Publish a rota",
         detail: say("Give each {worker} a shift, then publish the week."),
         href: "/app/roster",
       };

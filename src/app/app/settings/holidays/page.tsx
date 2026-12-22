@@ -97,9 +97,9 @@ async function Holidays({
           Public holidays in {year}
         </h2>
         <p className="m-0 text-sm text-fg-muted">
-          Your company&apos;s days off, for pay: leave, overtime and the roster use them. Holidays
-          are declared year by year, and moveable ones (Eid, Easter) fall on new dates. Add each one
-          as it is announced. Statutory deadlines don&apos;t use this list; they use the official
+          Your company&apos;s days off, for pay: leave, overtime and the rota use them. Holidays are
+          declared year by year, and moveable ones (Eid, Easter) fall on new dates. Add each one as
+          it is announced. Statutory deadlines don&apos;t use this list; they use the official
           calendar below.
         </p>
         {canEdit ? <AddHolidayForm year={year} /> : null}
@@ -201,7 +201,7 @@ async function Holidays({
           </h2>
           <p className="m-0 text-sm text-fg-muted">
             {say(
-              "Leave counts these days when {a worker} has no roster for the dates and no usual days of their own. Rostered shifts always come first.",
+              "Leave counts these days when {a worker} has no rota for the dates and no usual days of their own. Shifts on the rota always come first.",
             )}
           </p>
         </div>

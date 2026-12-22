@@ -278,7 +278,7 @@ export function checkGapRows(
   for (const row of rows) {
     const slot = state.slots.find((s) => s.postId === row.postId && s.date === state.date);
     if (!slot) {
-      out.push({ key: row.key, status: "gone", reason: "That shift is no longer on the roster." });
+      out.push({ key: row.key, status: "gone", reason: "That shift is no longer on the rota." });
       continue;
     }
     // Booked on paper as when the card was made, whatever happens to this row now.
@@ -297,7 +297,7 @@ export function checkGapRows(
       out.push({
         key: row.key,
         status: "gone",
-        reason: "That person can no longer be rostered here.",
+        reason: "That person can no longer be put on the rota here.",
       });
       continue;
     }

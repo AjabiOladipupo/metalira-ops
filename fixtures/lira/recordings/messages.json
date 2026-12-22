@@ -34,7 +34,7 @@
     },
     "previews": {
       "invoices.discard_draft": {
-        "summary": "Discards this draft. Its work goes back to the unbilled queue; no invoice number is used.",
+        "summary": "Discards this draft. Its work goes back to Ready to bill; no invoice number is used.",
         "changes": [
           {
             "label": "Draft",
@@ -57,7 +57,7 @@
         ]
       },
       {
-        "text": "Here is a card to discard the Greenfield Foods draft for October. It has no number yet, and its work goes back to the unbilled queue. Check it and press Confirm."
+        "text": "Here is a card to discard the Greenfield Foods draft for October. It has no number yet, and its work goes back to Ready to bill. Check it and press Confirm."
       }
     ]
   },

@@ -4,6 +4,7 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { SIGN_IN_PATH } from "@/lib/auth/routes";
+import { noteInWords } from "@/server/identity/action-words";
 import { MutationError, mutate } from "@/server/identity/mutate";
 
 import {
@@ -109,9 +110,9 @@ export async function commitImport(
       };
     }
     if (result.created === 0) {
-      return { ok: true, message: "These employees are already imported." };
+      return { ok: true, message: await noteInWords("These {employees} are already imported.") };
     }
-    const imported = `${result.created} ${result.created === 1 ? "employee" : "employees"} imported`;
+    const imported = `${result.created} ${await noteInWords(result.created === 1 ? "{employee}" : "{employees}")} imported`;
     return {
       ok: true,
       message:

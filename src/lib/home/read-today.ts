@@ -1,3 +1,4 @@
+import { tabIsBehind } from "@/lib/company-tab";
 import { failedToday, type TodayList } from "@/lib/home/today";
 
 /** Where the bell reads the list when it is tapped off Home (src/app/app/today/route.ts). */
@@ -21,6 +22,9 @@ export async function readToday(
 ): Promise<TodayList | typeof OTHER_COMPANY> {
   try {
     const companyId = typeof company === "string" ? company : await unlessAborted(company, signal);
+    // Slice 13.14: this tab already says it shows another company, and drawing it again would leave
+    // what was typed for one company on the other's page.
+    if (tabIsBehind()) return failedToday();
     const response = await fetcher(`${TODAY_PATH}?company=${encodeURIComponent(companyId)}`, {
       headers: { accept: "application/json" },
       cache: "no-store",

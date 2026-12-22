@@ -5,6 +5,7 @@ import { ChatUnreadWatch } from "@/components/chat/chat-unread";
 import { PlanCard } from "@/components/shell/app-sidebar";
 import { ShellCompany, TodayBell, TodayBellFallback } from "@/components/shell/today-bell";
 import { NavLinks, NavSkeleton } from "@/components/shell/nav-links";
+import { CompanyMark, CompanyWatch } from "@/components/shell/company-watch";
 import { OrgSwitcher } from "@/components/shell/org-switcher";
 import { SectionTabs } from "@/components/shell/section-tabs";
 import { OrgSwitcherSkeleton, TopBarFiltersSkeleton } from "@/components/shell/top-bar";
@@ -126,17 +127,24 @@ async function OrgSwitcherInner() {
   const session = await getPageSession();
   if (!session?.active) return null;
   const logoUrl = await getActiveCompanyLogoUrl();
+  const companies = session.managerMemberships.map((m) => ({
+    id: m.organisationId,
+    name: m.organisationName,
+  }));
   return (
-    <OrgSwitcher
-      logoUrl={logoUrl}
-      options={session.managerMemberships.map((m) => ({
-        id: m.organisationId,
-        name: m.organisationName,
-        roleLabel: roleLabel(m.access),
-      }))}
-      activeId={session.active.organisationId}
-      switchAction={switchOrganisation}
-    />
+    <>
+      <CompanyMark part="shell" company={session.active.organisationId} companies={companies} />
+      <OrgSwitcher
+        logoUrl={logoUrl}
+        options={session.managerMemberships.map((m) => ({
+          id: m.organisationId,
+          name: m.organisationName,
+          roleLabel: roleLabel(m.access),
+        }))}
+        activeId={session.active.organisationId}
+        switchAction={switchOrganisation}
+      />
+    </>
   );
 }
 
@@ -280,6 +288,16 @@ export function TopBarFiltersSlot() {
   );
 }
 
+/** Slice 13.14: keeps a tab to one company when another tab switches. */
+export function CompanyWatchSlot() {
+  // usePathname() must sit in a Suspense boundary (cacheComponents).
+  return (
+    <Suspense fallback={null}>
+      <CompanyWatch />
+    </Suspense>
+  );
+}
+
 async function AnnouncementsInner() {
   const session = await getPageSession();
   if (!session?.active) return null;
@@ -315,19 +333,29 @@ async function RouteGateInner({ href, children }: { href: string; children: Reac
   // Slice 3.0: a page the role may open, in a part the company has switched off, shows "This
   // part is switched off" in its place (the sidebar already hides it).
   const part = moduleForHref(href);
+  // Slice 13.14: the company this page body is read for, compared with the top bar's.
+  const mark = <CompanyMark part="page" company={session.active.organisationId} />;
   if (part) {
     const company = await getActiveCompany();
     if (company && !company.modules[part]) {
       return (
-        <SwitchedOffPage
-          module={part}
-          canManage={hasAnyPack(session.active.access, ["owner", "super_admin", "admin"])}
-        />
+        <>
+          {mark}
+          <SwitchedOffPage
+            module={part}
+            canManage={hasAnyPack(session.active.access, ["owner", "super_admin", "admin"])}
+          />
+        </>
       );
     }
   }
   // Slice 12.5: the company's own words arrive with the page, inside its boundary.
-  return <WordsProvider words={await pageWords()}>{children}</WordsProvider>;
+  return (
+    <WordsProvider words={await pageWords()}>
+      {mark}
+      {children}
+    </WordsProvider>
+  );
 }
 
 function PageSkeleton() {

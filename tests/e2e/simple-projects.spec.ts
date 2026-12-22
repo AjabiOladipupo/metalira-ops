@@ -110,12 +110,12 @@ test("a simple client project: one-step setup, tasks, a stage billed in one step
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("task-panel")).toHaveCount(0);
 
-  // Mark done and bill: one person, then it is on Unbilled.
+  // Mark done and bill: one person, then it is in Ready to bill.
   await page.getByRole("button", { name: "Mark done and bill: Site survey" }).click();
   await page.getByRole("button", { name: "Yes, bill ₦250,000.00" }).click();
   // The page refreshes: the stage is done and its amount waits on Unbilled.
   const doneStage = page.getByTestId("stage-row").filter({ hasText: "Site survey" });
-  await expect(doneStage).toContainText("On Unbilled", NAV);
+  await expect(doneStage).toContainText("In Ready to bill", NAV);
   await expect(doneStage).toContainText("Done");
   await expect(doneStage.getByRole("button", { name: /Mark done/ })).toHaveCount(0);
   await page.goto("/app/unbilled?upTo=today&reason=Stage%20done");

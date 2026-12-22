@@ -182,7 +182,7 @@ export function filterRows(rows: readonly BoardRow[], filter: BoardFilter): Boar
 export interface SiteSummary {
   siteId: string;
   siteName: string;
-  /** Rostered now (shift started, not ended). */
+  /** On the rota now (shift started, not ended). */
   rosteredNow: number;
   onSite: number;
   late: number;
@@ -229,9 +229,9 @@ export function boardSites(rows: readonly BoardRow[]): { id: string; name: strin
     .sort((a, b) => a.name.localeCompare(b.name, "en-GB"));
 }
 
-/** "Just now", "4 min ago", "2 h ago", or "No punches today". */
+/** "Just now", "4 min ago", "2 h ago", or "No clock-ins today". */
 export function formatSince(at: string | null, now: number): string {
-  if (!at) return "No punches today";
+  if (!at) return "No clock-ins today";
   const minutes = Math.floor((now - Date.parse(at)) / 60_000);
   if (minutes < 1) return "Just now";
   if (minutes < 60) return `${minutes} min ago`;
@@ -336,7 +336,9 @@ export function subline(rows: readonly BoardRow[], say: Say = plainSay): string 
   );
   const parts = [`${sites} ${say(sites === 1 ? "{site}" : "{sites}")}`];
   if (lateSyncs > 0) {
-    parts.push(`${lateSyncs} ${lateSyncs === 1 ? "punch" : "punches"} sent late today`);
+    parts.push(
+      `${lateSyncs} ${lateSyncs === 1 ? "clock-in or out" : "clock-ins and outs"} sent late today`,
+    );
   }
   return parts.join(" · ");
 }

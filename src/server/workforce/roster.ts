@@ -72,14 +72,14 @@ export const copyLastWeekSchema = z.object({
   siteId: z.uuid("Choose a site"),
   weekStart: z.iso
     .date("Choose a week")
-    .refine((v) => isoWeekday(v) === 1, "A roster week starts on a Monday"),
+    .refine((v) => isoWeekday(v) === 1, "A rota week starts on a Monday"),
 });
 
 /** The database's own 42501 lines that say whose roster a site is (slice HO.2). */
 const SCOPE_REFUSALS = new Set([
-  "You can change only your team's office rosters. Ask HR.",
-  "HR changes office rosters only. Ask ops about a client's site.",
-  "Copying and publishing a client's roster is for ops. Ask your operations manager.",
+  "You can change only your team's office rotas. Ask HR.",
+  "HR changes office rotas only. Ask ops about a client's site.",
+  "Copying and publishing a client's rota is for ops. Ask your operations manager.",
   "You can assign only people who report to you, at your team's sites.",
   "You can't change your own shifts. Ask your operations manager.",
 ]);
@@ -258,7 +258,7 @@ export const publishRosterSchema = z.object({
   siteId: z.uuid("Choose a site"),
   weekStart: z.iso
     .date("Choose a week")
-    .refine((v) => isoWeekday(v) === 1, "A roster week starts on a Monday"),
+    .refine((v) => isoWeekday(v) === 1, "A rota week starts on a Monday"),
 });
 
 /**

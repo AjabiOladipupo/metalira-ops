@@ -14,7 +14,7 @@ export const LIRA = {
     {
       title: "Today's attendance",
       request: "Who hasn't clocked in at the Ikeja branch today?",
-      body: "Answers come from today's rosters and clock-ins, branch by branch or site by site, with a reminder ready to send.",
+      body: "Answers come from today's rotas and clock-ins, branch by branch or site by site, with a reminder ready to send.",
     },
     {
       title: "Payroll check",
@@ -27,7 +27,7 @@ export const LIRA = {
       body: "Lira builds the draft from approved hours at contract rates and leaves it for you to post.",
     },
     {
-      title: "Roster gaps",
+      title: "Rota gaps",
       request: "Fill tomorrow's gaps at Ikeja Retail Park.",
       body: "Lira suggests people who are off that day and mapped to the site. You untick anyone you don't want.",
     },
@@ -49,7 +49,7 @@ export const LIRA_FOR_ROLE = {
   finance:
     "Ask Lira to check the pay run, draft this month's invoices for you to post, and match bank-statement payments to invoices. It never moves money.",
   operations:
-    "Ask “Who hasn't clocked in at the Ikeja branch today?” or “Which shifts are short this week?” and Lira answers from your rosters and clock-ins.",
+    "Ask “Who hasn't clocked in at the Ikeja branch today?” or “Which shifts are short this week?” and Lira answers from your rotas and clock-ins.",
   freelancers:
     "Ask “Which invoices are still unpaid?” and Lira answers from your bank statement matches, then drafts a reminder for you to send.",
 } as const;

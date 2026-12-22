@@ -1,7 +1,7 @@
 /**
  * Slice 6.7 accept line, in the browser: Finance drafts and posts the three golden October
  * invoices, credits INV-0412's day shifts with "bill again" (the balance falls by ₦275,000 plus
- * its ₦20,625 VAT, and Coastline's work is back in the unbilled queue), imports the October
+ * its ₦20,625 VAT, and Coastline's work is back in Ready to bill), imports the October
  * statement, accepts INV-0414 with ₦7,920 WHT, and sees that WHT awaiting a credit note on the
  * WHT tracker until it records one. Run at 1440px and 390px (the two projects), with no
  * horizontal scroll. (Figures and refusals are in tests/unit/billing/credit-notes.test.ts and
@@ -94,7 +94,7 @@ test("crediting a Coastline line bills its work again; Greenfield's WHT awaits i
   const preview = form.getByTestId("credit-preview");
   await expect(preview).toContainText("₦295,625.00", NAV);
   await expect(preview).toContainText("₦346,687.50");
-  await expect(preview).toContainText("back to the unbilled queue");
+  await expect(preview).toContainText("back to Ready to bill");
   await form.getByRole("button", { name: "Post credit note" }).click();
   await expect(form.getByTestId("credit-posted")).toHaveText("Credit note posted.", NAV);
   await page.reload();
@@ -105,7 +105,7 @@ test("crediting a Coastline line bills its work again; Greenfield's WHT awaits i
   await expect(note.getByTestId("credit-note-total")).toHaveText("-₦295,625.00");
   await expectNoHorizontalScroll(page);
 
-  // Coastline's day shifts are back in the unbilled queue.
+  // Coastline's day shifts are back in Ready to bill.
   await page.goto("/app/unbilled?upTo=2026-10-31");
   await expect(page.getByTestId("unbilled-client-Coastline Logistics")).toBeVisible(NAV);
 

@@ -13,14 +13,14 @@ When there is no network, a black bar says "No network. Saved on phone, will sen
 
 ## What still works
 
-- **Clock in and out.** Your punch is saved on the phone with the time you tapped, and sent by itself when the network comes back.
+- **Clock in and out.** Each one is saved on the phone with the time you tapped, and sent by itself when the network comes back.
 - **Reporting an incident.**
 
 Other screens need the internet. They show again when the network returns.
 
-## Keep your punches safe
+## Keep your clock-ins safe
 
-- **Don't sign out** while punches are waiting on the phone: they would be deleted. Stay signed in until you have network.
+- **Don't sign out** while a clock-in or clock-out is waiting on the phone: it would be deleted. Stay signed in until you have network.
 - Use a normal browser window, not private browsing.
 - If the phone's storage is nearly full, free up some space.
 

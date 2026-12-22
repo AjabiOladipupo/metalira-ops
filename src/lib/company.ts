@@ -8,8 +8,8 @@ import type { BusinessType } from "@/lib/modules";
 
 export const PLANS = [
   { id: "starter", name: "Starter", summary: "Start with the basics" },
-  { id: "workforce", name: "Workforce", summary: "People, rosters, clock-in, timesheets, payroll" },
-  { id: "business", name: "Business", summary: "Clients, contracts, invoices, collections" },
+  { id: "workforce", name: "Workforce", summary: "People, rotas, clock-in, timesheets, payroll" },
+  { id: "business", name: "Business", summary: "Clients, contracts, invoices, money in" },
   { id: "ops_suite", name: "Ops Suite", summary: "Workforce + Business + Revenue Layer" },
 ] as const;
 

@@ -81,7 +81,7 @@ export const TIMESHEET_EXCEPTION_LABELS: Record<TimesheetException, string> = {
   time_unverified: "Time not checked",
   supervisor: "Clocked in by supervisor",
   corrected: "Corrected",
-  late_punch_after_decision: "Punch arrived after the decision",
+  late_punch_after_decision: "Clock-in or out arrived after the decision",
 };
 
 export interface LineInput {

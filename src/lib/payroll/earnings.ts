@@ -26,7 +26,7 @@
  *   monthly worker keeps full pay for a rostered holiday not worked.
  *   A day that is both an off day and a holiday pays the larger of the two, never both.
  * - Leave (monthly pay): one deduction per approved request, monthly gross x the request's
- *   rostered working days in the cycle ÷ rostered days in the cycle x (100 − pay percent)%, the
+ *   rostered working days in the cycle ÷ rota days in the cycle x (100 − pay percent)%, the
  *   same base as proration, so a fully unpaid cycle pays 0. Public holidays are left out of a
  *   working-day leave's days (as the 4.4 leave counter does) but stay in the base; calendar-day
  *   leave keeps them. Below the pay's service (preset A
@@ -43,7 +43,7 @@
  *   worker's rostered client day inside their rotation that was decided as not worked (no
  *   approved minutes, every line approved or rejected), with no approved leave, not a public
  *   holiday and not an office day, is an unapproved day off and is deducted at monthly gross x
- *   those days ÷ rostered days in the cycle (the unpaid leave base), rounded once, split across the
+ *   those days ÷ rota days in the cycle (the unpaid leave base), rounded once, split across the
  *   salary components with allocateKobo, and never more than the cycle's salary less its leave
  *   deductions. Approved off days (days without a shift) and approved leave are paid. A day still
  *   pending isn't deducted; a day decided after its period was posted isn't deducted later.
@@ -732,7 +732,7 @@ const leaveWeights = (perRate: ReturnType<typeof leaveDaysByRate>, percent: numb
 
 /**
  * One leave request's deduction for one cycle (open questions 3 and 4): monthly gross x the
- * leave's rostered working days ÷ rostered days in the cycle x (100 − pay percent)%, rounded once
+ * leave's rostered working days ÷ rota days in the cycle x (100 − pay percent)%, rounded once
  * and split across the salary components with allocateKobo. Public holidays are left out of a
  * working-day leave's days (as the 4.4 leave counter does) but stay in the base; calendar-day leave
  * keeps them. Null when it deducts nothing.
@@ -774,7 +774,7 @@ function leaveDeduction(a: LeaveDeductionArgs): LeaveDeductionResult | null {
     trace: {
       step: a.step,
       label,
-      formula: `monthly gross x leave days ÷ rostered days in the cycle x (100 − pay percent)%, rounded once${total < exact ? "; less what was already taken for other leave of that cycle" : ""}`,
+      formula: `monthly gross x leave days ÷ rota days in the cycle x (100 − pay percent)%, rounded once${total < exact ? "; less what was already taken for other leave of that cycle" : ""}`,
       inputs: {
         leave_days: days,
         rostered_days: a.rostered,
@@ -800,7 +800,7 @@ export interface RotationAbsenceArgs {
   rotation: RotationDaysInput | undefined;
   /** The cycle's rostered working days while employed. */
   employedWorking: readonly CalendarDay[];
-  /** Rostered days in the cycle (the proration base). */
+  /** Rota days in the cycle (the proration base). */
   rostered: number;
   shifts: readonly { date: string; onLeave: boolean }[];
   leave: readonly Pick<LeaveInput, "startDate" | "endDate">[];
@@ -835,7 +835,7 @@ export function isRotationAdjustmentLabel(label: string): boolean {
 
 /**
  * A rotation worker's unapproved days off (slice L2.19, owner decision 13 of 3 Dec 2026; confirm
- * with an adviser): monthly gross x those days ÷ rostered days in the cycle, rounded once, split
+ * with an adviser): monthly gross x those days ÷ rota days in the cycle, rounded once, split
  * across the salary components with allocateKobo (so the pension and NHF bases fall with it, as
  * unpaid leave's do), capped at what the salary still pays. A day counts when it is a rostered
  * working day of the calendar with an assigned shift, inside the employment and the rotation, was
@@ -937,8 +937,8 @@ export function rotationAbsence(a: RotationAbsenceArgs): {
         label,
         formula:
           exact > total
-            ? "monthly gross x unapproved days off ÷ rostered days in the cycle, rounded once; capped at the salary left after leave"
-            : "monthly gross x unapproved days off ÷ rostered days in the cycle, rounded once",
+            ? "monthly gross x unapproved days off ÷ rota days in the cycle, rounded once; capped at the salary left after leave"
+            : "monthly gross x unapproved days off ÷ rota days in the cycle, rounded once",
         inputs: {
           days: dates.length,
           rostered_days: a.rostered,
@@ -1113,7 +1113,7 @@ function earningsFor(input: EarningsInput, policy: PayPolicy): EarningsResult {
   const rotaDecided = employedWorking.filter((d) => onRota(worker, d.date)).length;
   trace.push({
     step: "rostered_days",
-    label: `${plural(rostered, "rostered working day")} in ${formatLeaveRange(period.start, period.end, false)}, ${employedWorking.length} while employed`,
+    label: `${plural(rostered, "rota working day")} in ${formatLeaveRange(period.start, period.end, false)}, ${employedWorking.length} while employed`,
     formula: "assigned shifts (leave removals included); else usual days; else company days",
     inputs: {
       cycle_days: calendar.length,
@@ -1223,7 +1223,7 @@ function earningsFor(input: EarningsInput, policy: PayPolicy): EarningsResult {
       period.start,
       period.end,
     );
-    // No rostered working days in the cycle: no salary at all (flagged no_rostered_days).
+    // No working days on the rota in the cycle: no salary at all (flagged no_rostered_days).
     if (from > to || rostered === 0) continue;
     let total: Kobo;
     let parts: Kobo[];
@@ -1242,7 +1242,7 @@ function earningsFor(input: EarningsInput, policy: PayPolicy): EarningsResult {
       if (days === 0) continue;
       total = roundHalfUp(monthlyGross(rate) * BigInt(days), BigInt(rostered));
       parts = allocateKobo(total, componentAmounts(rate));
-      formula = "monthly gross x rostered employed days ÷ rostered days in the cycle, rounded once";
+      formula = "monthly gross x rota days employed ÷ rota days in the cycle, rounded once";
     }
     usedRates.add(rate.id);
     const range = formatLeaveRange(from, to, false);

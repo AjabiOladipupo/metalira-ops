@@ -57,7 +57,7 @@ async function CopyPage({
   return (
     <div className="flex max-w-3xl flex-col gap-5">
       <PageHeader
-        back={{ href: back, label: "Roster" }}
+        back={{ href: back, label: "Rota" }}
         eyebrow={rosterEyebrow(site, say)}
         title="Copy last week"
         description={`From the week of ${formatDate(addDays(weekStart, -7))} into the week of ${formatDate(weekStart)}. Each person goes onto the same post on the same weekday.`}
@@ -94,7 +94,7 @@ async function CopyPage({
         <CopyWeekForm siteId={site.id} weekStart={weekStart} copies={result.copied} />
       ) : (
         <Button asChild variant="outline" className="self-start">
-          <Link href={back}>Back to the roster</Link>
+          <Link href={back}>Back to the rota</Link>
         </Button>
       )}
     </div>

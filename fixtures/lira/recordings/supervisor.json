@@ -20,14 +20,14 @@
             "name": "Musa Ibrahim",
             "staffId": "CS-0002",
             "today": "Gate at Apapa Warehouse 3 (Coastline Logistics) · 06:00–18:00",
-            "lastPunch": "No punch today",
+            "lastPunch": "No clock-in today",
             "lateAndNotIn": true
           },
           {
             "name": "Amaka Udo",
             "staffId": "CS-0003",
             "today": "On leave (Annual leave)",
-            "lastPunch": "No punch today",
+            "lastPunch": "No clock-in today",
             "lateAndNotIn": false
           },
           {
@@ -203,7 +203,7 @@
     "question": "Where is Musa right now?",
     "steps": [
       {
-        "text": "I can't say where anyone is. I can only tell you whether someone in your crew has clocked in. Clock in crew shows today's punches."
+        "text": "I can't say where anyone is. I can only tell you whether someone in your crew has clocked in. Clock in crew shows today's clock-ins."
       }
     ]
   },
@@ -314,7 +314,7 @@
           },
           {
             "label": "Recorded as",
-            "after": "Clocked in by supervisor, now. Punches are never edited; a wrong one is corrected."
+            "after": "Clocked in by supervisor, now. Clock-ins are never edited; a wrong one is corrected."
           }
         ]
       }

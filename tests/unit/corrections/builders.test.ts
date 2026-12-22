@@ -317,7 +317,7 @@ describe("timesheets", () => {
       "Musa Ibrahim's day on Mon 3 Nov is approved: 8 h worked + 1 h 30 min overtime.",
     );
     expect(e.changes[0]).toContain("no hours change");
-    expect(e.changes[1]).toContain("Work Unit is cancelled");
+    expect(e.changes[1]).toContain("approved work is cancelled");
     expect(e.notes).toEqual([
       "If this day is already in a payroll run, reopening is refused; Finance can return the run.",
     ]);

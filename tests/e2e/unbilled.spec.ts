@@ -1,5 +1,5 @@
 /**
- * Slice 6.1 accept line, in the browser: with the golden October shifts approved, Unbilled work
+ * Slice 6.1 accept line, in the browser: with the golden October shifts approved, Ready to bill
  * "Up to 31 October" shows Coastline ₦597,500, Marina ₦418,000 and Greenfield ₦396,000 before
  * VAT, and Greenfield's night shifts with no rate line are listed as held out, not priced. The
  * pending night is an estimate, labelled as one. At 1440px, then 390px with no horizontal

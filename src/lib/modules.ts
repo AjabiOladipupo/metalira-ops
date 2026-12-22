@@ -8,7 +8,7 @@ export const BUSINESS_TYPES = [
   {
     id: "workforce",
     label: "We run staff on shifts",
-    hint: "Guards, cleaners, shop, factory, field or office staff on rosters.",
+    hint: "Guards, cleaners, shop, factory, field or office staff on rotas.",
   },
   {
     id: "services",
@@ -32,7 +32,7 @@ export const MODULES = [
   {
     id: "shifts",
     name: "Shifts",
-    body: "Rosters, clock-in on the worker app and live attendance.",
+    body: "Rotas, clock-in on the worker app and live attendance.",
   },
   {
     id: "people",

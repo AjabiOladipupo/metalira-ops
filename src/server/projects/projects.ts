@@ -23,6 +23,7 @@ import {
 import { refusalText } from "@/lib/refusals";
 import { MutationError, type MutationSpec } from "@/server/identity/mutate";
 import { simpleRefusal } from "@/server/projects/simple-refusal";
+import { compareByTime, readAllPages } from "@/server/supabase/read-all";
 import type { Database } from "@/types/db";
 
 /**
@@ -360,20 +361,43 @@ function toProject(r: ProjectRow): ProjectView {
   };
 }
 
-/** The company's projects under the person's RLS, newest first (at most 1,000). */
+/** The company's projects under the person's RLS, newest first, read page by page. */
 export async function loadProjects(
   supabase: Client,
   organisationId: string,
 ): Promise<ProjectView[]> {
-  const { data, error } = await supabase
-    .from("projects")
-    .select(PROJECT_COLUMNS)
-    .eq("organisation_id", organisationId)
-    .order("created_at", { ascending: false })
-    .order("id")
-    .limit(1000);
+  const { data, error } = await readAllPages(
+    (after, limit) => {
+      let q = supabase
+        .from("projects")
+        .select(PROJECT_COLUMNS)
+        .eq("organisation_id", organisationId);
+      if (after !== null) q = q.gt("id", after);
+      return q.order("id").limit(limit);
+    },
+    (row) => row.id,
+  );
   if (error) throw new Error(`Could not read projects (${error.code})`);
-  return (data ?? []).map(toProject);
+  return data
+    .map(toProject)
+    .sort((a, b) => compareByTime({ at: b.createdAt, key: a.id }, { at: a.createdAt, key: b.id }));
+}
+
+/** Every client's name, page by page, for the list and its Client filter (slice 13.13). */
+export async function loadProjectClientNames(
+  supabase: Client,
+  organisationId: string,
+): Promise<Map<string, string>> {
+  const { data, error } = await readAllPages(
+    (after, limit) => {
+      let q = supabase.from("clients").select("id, name").eq("organisation_id", organisationId);
+      if (after !== null) q = q.gt("id", after);
+      return q.order("id").limit(limit);
+    },
+    (row) => row.id,
+  );
+  if (error) throw new Error(`Could not read the clients (${error.code})`);
+  return new Map(data.map((c) => [c.id, c.name]));
 }
 
 /** One project the person may read now, or null. */
@@ -628,37 +652,54 @@ export async function loadProjectChoices(
   organisationId: string,
 ): Promise<ProjectChoices> {
   const [clients, contracts, sites] = await Promise.all([
-    supabase
-      .from("clients")
-      .select("id, name, status")
-      .eq("organisation_id", organisationId)
-      .order("name")
-      .limit(2000),
-    supabase
-      .from("contracts")
-      .select("id, name, reference, client_id, status")
-      .eq("organisation_id", organisationId)
-      .order("name")
-      .limit(2000),
-    supabase
-      .from("sites")
-      .select("id, name, client_id, kind, status, is_placeholder")
-      .eq("organisation_id", organisationId)
-      .order("name")
-      .limit(5000),
+    readAllPages(
+      (after, limit) => {
+        let q = supabase
+          .from("clients")
+          .select("id, name, status")
+          .eq("organisation_id", organisationId);
+        if (after !== null) q = q.gt("id", after);
+        return q.order("id").limit(limit);
+      },
+      (row) => row.id,
+    ),
+    readAllPages(
+      (after, limit) => {
+        let q = supabase
+          .from("contracts")
+          .select("id, name, reference, client_id, status")
+          .eq("organisation_id", organisationId);
+        if (after !== null) q = q.gt("id", after);
+        return q.order("id").limit(limit);
+      },
+      (row) => row.id,
+    ),
+    readAllPages(
+      (after, limit) => {
+        let q = supabase
+          .from("sites")
+          .select("id, name, client_id, kind, status, is_placeholder")
+          .eq("organisation_id", organisationId);
+        if (after !== null) q = q.gt("id", after);
+        return q.order("id").limit(limit);
+      },
+      (row) => row.id,
+    ),
   ]);
   for (const r of [clients, contracts, sites]) {
     if (r.error) throw new Error(`Could not read the project choices (${r.error.code})`);
+    // Read by id, past the API's 1,000 rows; offered by name.
+    r.data.sort((x, y) => x.name.localeCompare(y.name));
   }
   const names = new Map<string, string>();
-  for (const c of clients.data ?? []) names.set(c.id, c.name);
-  for (const c of contracts.data ?? []) names.set(c.id, `${c.name} (${c.reference})`);
-  for (const s of sites.data ?? []) names.set(s.id, s.name);
+  for (const c of clients.data) names.set(c.id, c.name);
+  for (const c of contracts.data) names.set(c.id, `${c.name} (${c.reference})`);
+  for (const s of sites.data) names.set(s.id, s.name);
   return {
-    clients: (clients.data ?? [])
+    clients: clients.data
       .filter((c) => c.status === "active")
       .map((c) => ({ value: c.id, label: c.name })),
-    contracts: (contracts.data ?? [])
+    contracts: contracts.data
       .filter((c) => c.status !== "ended")
       .map((c) => ({
         value: c.id,
@@ -666,7 +707,7 @@ export async function loadProjectChoices(
         clientId: c.client_id,
         live: c.status === "active",
       })),
-    sites: (sites.data ?? [])
+    sites: sites.data
       .filter(
         (s) =>
           s.status === "active" &&

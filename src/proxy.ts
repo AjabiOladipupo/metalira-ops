@@ -1,8 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { proxyDecision } from "@/lib/auth/routes";
+import { COMPANY_HEADER, saysNoCompany } from "@/lib/company-check";
+import { OPEN_COMPANY_COOKIE, twinToSet } from "@/lib/company-tab";
 import { isMaintenancePath, MAINTENANCE_PATH } from "@/lib/maintenance";
 import { redirectWithCookies, updateSession } from "@/lib/supabase/proxy";
+import { ACTIVE_ORG_COOKIE, ACTIVE_ORG_COOKIE_OPTIONS } from "@/server/identity/active-org";
 import { MAINTENANCE_TEST_COOKIE, maintenanceFor } from "@/server/ops/maintenance";
 
 /**
@@ -41,9 +44,30 @@ export async function proxy(request: NextRequest) {
     }
   }
   const { response, userId, isWorker, needsPassword } = await updateSession(request);
+  // Slice 13.15: a bare count of old tabs, to know when refusing them would harm nobody.
+  if (
+    userId !== null &&
+    saysNoCompany(request.method, pathname, request.headers.get(COMPANY_HEADER))
+  ) {
+    console.warn("company.header_missing");
+  }
   const decision = proxyDecision(pathname, search, userId !== null, isWorker, needsPassword);
   if (decision.type === "redirect") {
     return redirectWithCookies(request, decision.location, response);
+  }
+  // Slice 13.14: the readable copy a tab looks at always says what the choice itself says.
+  if (request.method === "GET" && (pathname === "/app" || pathname.startsWith("/app/"))) {
+    const twin = twinToSet(
+      request.cookies.get(ACTIVE_ORG_COOKIE)?.value,
+      request.cookies.get(OPEN_COMPANY_COOKIE)?.value,
+    );
+    if (twin === null) response.cookies.delete(OPEN_COMPANY_COOKIE);
+    else if (twin) {
+      response.cookies.set(OPEN_COMPANY_COOKIE, twin, {
+        ...ACTIVE_ORG_COOKIE_OPTIONS,
+        httpOnly: false,
+      });
+    }
   }
   return response;
 }

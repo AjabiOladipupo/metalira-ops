@@ -72,7 +72,7 @@ async function OfficePage({
   const back = hasAnyPack(ctx.access, ["owner", "super_admin", "admin"])
     ? { href: "/app/settings/company#head-office", label: "Company" }
     : hasOnlyPacks(ctx.access, ["hr"])
-      ? { href: "/app/roster", label: "Roster" }
+      ? { href: "/app/roster", label: "Rota" }
       : { href: "/app/settings/offices", label: say("Your {offices}") };
 
   return (
@@ -154,7 +154,7 @@ async function OfficePage({
       <Section
         id="posts"
         title="Posts"
-        description={`Desks and roles staffed here, with their days and hours. Roster them like any post${billingOff(ctx.access) ? "." : say("; {office} shifts are never billed.")}`}
+        description={`Desks and roles staffed here, with their days and hours. Put them on the rota like any post${billingOff(ctx.access) ? "." : say("; {office} shifts are never billed.")}`}
       >
         <OfficePosts
           siteId={site.id}

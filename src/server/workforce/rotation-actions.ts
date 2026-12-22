@@ -92,7 +92,7 @@ export async function setWorkerRotationAction(
   return {
     ok: true,
     status: 200,
-    message: "Rotation saved. Apply it on the roster to add shifts.",
+    message: "Rotation saved. Apply it on the rota to add shifts.",
   };
 }
 
@@ -110,7 +110,7 @@ export async function stopWorkerRotationAction(
   return {
     ok: true,
     status: 200,
-    message: "Rotation stopped. Shifts already on the roster stay until you remove them.",
+    message: "Rotation stopped. Shifts already on the rota stay until you remove them.",
   };
 }
 

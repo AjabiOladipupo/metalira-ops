@@ -1,6 +1,6 @@
 /**
  * Slice L2.19 (owner decision 13, 3 Dec 2026; confirm with an adviser): a rotation worker's
- * unapproved days off are deducted at monthly gross x days ÷ rostered working days in the cycle.
+ * unapproved days off are deducted at monthly gross x days ÷ working days on the rota in the cycle.
  *
  * The October 2026 cycle runs Sunday 20 Sep to Monday 19 Oct 2026 (30 days). The worker is on
  * "5 on, 2 off" (DDDDDOO) from Sunday 20 Sep, so Sunday to Thursday are working days and Friday

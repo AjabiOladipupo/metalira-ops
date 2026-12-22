@@ -340,20 +340,24 @@ export function initialsOf(name: string | null | undefined): string {
 }
 
 /** "7 of 12 done" and the bar's width in whole percent (cancelled tasks count nowhere). */
-export function taskProgress(tasks: readonly { status: string }[]): {
+export function taskProgress(tasks: readonly { status: string }[]): TaskProgress {
+  const counted = tasks.filter((t) => t.status !== "cancelled");
+  return progressOf(counted.filter((t) => t.status === "done").length, counted.length);
+}
+
+export interface TaskProgress {
   done: number;
   total: number;
   percent: number;
   label: string;
-} {
-  const counted = tasks.filter((t) => t.status !== "cancelled");
-  const done = counted.filter((t) => t.status === "done").length;
-  const total = counted.length;
-  const percent = total === 0 ? 0 : Math.round((done / total) * 100);
+}
+
+/** The same from counts (cancelled tasks already left out of `total`). */
+export function progressOf(done: number, total: number): TaskProgress {
   return {
     done,
     total,
-    percent,
+    percent: total === 0 ? 0 : Math.round((done / total) * 100),
     label:
       total === 0
         ? "No tasks"
@@ -407,7 +411,7 @@ export function projectFilterOf(value: unknown): ProjectFilter {
 /**
  * Whether a project shows under a quick filter. Active: planning, active or on hold. Mine: the
  * reader manages it, is on it, or has a task on it. Overdue: past its end date, or with an
- * overdue task.
+ * overdue task. `tasks` is what the database counted for the project (slice 13.13).
  */
 export function projectMatches(
   filter: ProjectFilter,
@@ -417,7 +421,7 @@ export function projectMatches(
     targetDate: string | null;
     managerMembershipId: string | null;
   },
-  tasks: readonly { status: string; dueDate: string | null; assigneeMembershipId: string | null }[],
+  tasks: { overdue: number; mine: boolean } | null,
   me: { membershipId: string | null; memberOf: ReadonlySet<string>; today: string },
 ): boolean {
   const open =
@@ -430,13 +434,10 @@ export function projectMatches(
         me.membershipId !== null &&
         (project.managerMembershipId === me.membershipId ||
           me.memberOf.has(project.id) ||
-          tasks.some((t) => t.assigneeMembershipId === me.membershipId))
+          tasks?.mine === true)
       );
     case "overdue":
-      return (
-        isProjectOverdue(project, me.today) ||
-        (open && tasks.some((t) => isTaskOverdue(t, me.today)))
-      );
+      return isProjectOverdue(project, me.today) || (open && (tasks?.overdue ?? 0) > 0);
     default:
       return true;
   }

@@ -116,7 +116,7 @@ describe("the list", () => {
       "Musa Bello (EMP-1)",
     ]);
     expect(preview.changes.find((c) => c.label === "Site")!.after).toBe(
-      "Every client site you roster",
+      "Every client site whose rota you plan",
     );
   });
 

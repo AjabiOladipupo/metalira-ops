@@ -16,7 +16,7 @@ Lira is off until an owner turns it on in [Settings > Company](/app/settings/com
 ## What Lira can do
 
 - **Answer questions** from the same records and screens you can open, with a link to the screen that shows the full answer. For example: "Who hasn't clocked in today?" or "Which invoices are overdue?"
-- **Prepare a change** as a card: an invoice draft, a roster copy, a leave decision and more. Nothing changes until you press **Confirm** on the card.
+- **Prepare a change** as a card: an invoice draft, a rota copy, a leave decision and more. Nothing changes until you press **Confirm** on the card.
 
 ## What Lira never does
 

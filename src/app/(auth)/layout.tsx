@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { ThemeButton } from "@/components/theme/theme-button";
 
 const TOOLS = [
-  { name: "Workforce Ops", body: "Rosters, clock-in, timesheets, leave and payroll." },
+  { name: "Workforce Ops", body: "Rotas, clock-in, timesheets, leave and payroll." },
   { name: "Business Ops", body: "Contracts, invoices and money in." },
   { name: "Revenue Layer", body: "Labour, contribution and true margin on every shift." },
 ];

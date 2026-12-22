@@ -5,9 +5,9 @@ import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
 export const WEEK_STEPS = [
-  { title: "Roster", body: "Shifts are built against the headcount at each branch or site and published to workers." },
+  { title: "Rota", body: "Shifts are built against the headcount at each branch or site and published to workers." },
   { title: "Clock-in", body: "Workers clock in on their phones at work, with location and a selfie." },
-  { title: "Timesheet", body: "Punches become timesheet days that line managers approve." },
+  { title: "Timesheet", body: "Clock-ins become timesheet days that line managers approve." },
   { title: "Payroll", body: "Approved days flow into payroll, and you upload the bank file to your bank." },
   { title: "Invoice", body: "If you bill clients, the same approved hours become invoices at contract rates." },
 ] as const;

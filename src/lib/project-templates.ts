@@ -81,7 +81,7 @@ export const PROJECT_TEMPLATES: readonly ProjectTemplate[] = [
       {
         name: "Go live",
         tasks: [
-          { title: "Publish the first roster", priority: "high", days: [12, 14] },
+          { title: "Publish the first rota", priority: "high", days: [12, 14] },
           { title: "First-week quality check with the client", days: [14, 21] },
           { title: "Close out snags from the first month", days: [21, 35] },
         ],
@@ -124,7 +124,7 @@ export const PROJECT_TEMPLATES: readonly ProjectTemplate[] = [
       {
         name: "Handover",
         tasks: [
-          { title: "Publish the first roster", priority: "high", days: [12, 14] },
+          { title: "Publish the first rota", priority: "high", days: [12, 14] },
           { title: "First-week review with the client", days: [14, 21] },
         ],
       },

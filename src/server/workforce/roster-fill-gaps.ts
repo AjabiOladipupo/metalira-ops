@@ -159,7 +159,7 @@ export async function loadGapContext(
     if (!site) {
       throw new MutationError(
         "forbidden",
-        "You don't roster one of those sites any more. Ask Lira again.",
+        "You don't plan the rota for one of those sites any more. Ask Lira again.",
       );
     }
     sites.set(id, site);
@@ -250,13 +250,13 @@ export function noCardReason(
   context: Pick<GapContext, "sites" | "state">,
 ): string | null {
   const day = formatShortDay(context.state.date);
-  if (selection.open === 0) return `No open shifts on ${day} at the sites you roster.`;
+  if (selection.open === 0) return `No open shifts on ${day} at the sites whose rota you plan.`;
   if (selection.rows.length === 0) {
     const started = selection.left.some((l) => l.reason === "started");
-    return `${places(selection.open)} open on ${day}, but nobody is free for ${selection.open === 1 ? "it" : "them"}${started ? " or the shift has started" : ""}. Look on the roster.`;
+    return `${places(selection.open)} open on ${day}, but nobody is free for ${selection.open === 1 ? "it" : "them"}${started ? " or the shift has started" : ""}. Look on the rota.`;
   }
   if (selection.rows.length > FILL_GAPS_MAX_ROWS) {
-    return `${places(selection.open)} open on ${day}: more than a card shows (${FILL_GAPS_MAX_ROWS}). Name one site, or fill the rest on the roster.`;
+    return `${places(selection.open)} open on ${day}: more than a card shows (${FILL_GAPS_MAX_ROWS}). Name one site, or fill the rest on the rota.`;
   }
   return null;
 }
@@ -278,7 +278,7 @@ export function fillGapsPreviewOf(data: FillGapsInput, context: GapContext): Cap
     const stored = data.rows[i]!;
     if (changedReason(row, stored, gapPin) !== null || row.status !== "found") {
       return {
-        summary: "The roster changed while the card was being made. Ask Lira again.",
+        summary: "The rota changed while the card was being made. Ask Lira again.",
         changes: [],
       };
     }
@@ -296,7 +296,7 @@ export function fillGapsPreviewOf(data: FillGapsInput, context: GapContext): Cap
   const day = formatShortDay(data.date);
   const siteRows = data.siteIds.map((id) => {
     const site = context.sites.get(id);
-    return { label: "Site", after: site ? siteLabel(site) : "A site you roster" };
+    return { label: "Site", after: site ? siteLabel(site) : "A site whose rota you plan" };
   });
   const leftRows =
     left.length <= 6
@@ -304,7 +304,7 @@ export function fillGapsPreviewOf(data: FillGapsInput, context: GapContext): Cap
       : [
           {
             label: "Left open",
-            after: `${places(leftPlaces)} at ${shifts(left.length)}: nobody is free or the shift has started. See the roster.`,
+            after: `${places(leftPlaces)} at ${shifts(left.length)}: nobody is free or the shift has started. See the rota.`,
           },
         ];
   const summary = [

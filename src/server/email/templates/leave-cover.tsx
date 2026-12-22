@@ -38,15 +38,15 @@ export function LeaveCoverEmail({
     <EmailLayout
       appUrl={appUrl}
       preview={`${opened} to cover: ${who} is on approved leave ${range}.`}
-      reason={`You received this email because you build rosters at ${company} in ${APP_NAME}.`}
+      reason={`You received this email because you build rotas at ${company} in ${APP_NAME}.`}
     >
       <EmailHeading>Shifts to cover</EmailHeading>
       <EmailText>
         {who} is on approved leave {range}. That opens {opened}.
       </EmailText>
       <EmailText>{detail}.</EmailText>
-      <EmailText>They are in the Uncovered tray on the roster, with suggestions.</EmailText>
-      <EmailButton href={rosterUrl}>Open the roster</EmailButton>
+      <EmailText>They are in the Uncovered tray on the rota, with suggestions.</EmailText>
+      <EmailButton href={rosterUrl}>Open the rota</EmailButton>
     </EmailLayout>
   );
 }

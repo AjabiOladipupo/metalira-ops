@@ -31,7 +31,7 @@ async function Offices() {
       <PageHeader
         back={
           hasOnlyPacks(ctx.access, ["hr"]) || !billing
-            ? { href: "/app/roster", label: "Roster" }
+            ? { href: "/app/roster", label: "Rota" }
             : { href: "/app/clients", label: "Clients" }
         }
         eyebrow="Settings"

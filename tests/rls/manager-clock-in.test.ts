@@ -5,7 +5,7 @@
  *   never to one's own record or login; never for a record with a login of its own (here an
  *   open worker invite), an ended record, or a manager login already linked. The manager accepts
  *   once, from their own session; that sets memberships.worker_id and changes no role or pack.
- *   Unlink is owner or super admin only, never on a day with punches. Rows are never deleted or
+ *   Unlink is owner or super admin only, never on a day with clock-ins. Rows are never deleted or
  *   written through the Data API.
  * - Reads: the starters read the company's links; the manager their own; nobody else, and never
  *   another company's.
@@ -420,7 +420,7 @@ describe("accepting, reading and clocking in", () => {
     expect((await start(owner.client, second)).error?.code).toBe("MLMC4");
   });
 
-  it("unlinks for an owner only, never on a day with punches", async () => {
+  it("unlinks for an owner only, never on a day with clock-ins", async () => {
     expect((await unlink(staff.hr.client, W.mgr)).error?.code).toBe("MLMC1");
     expect((await unlink(staff.admin.client, W.mgr)).error?.code).toBe("MLMC1");
     expect((await unlink(owner.client, W.mgr)).error?.code).toBe("MLMC8");

@@ -24,6 +24,6 @@ Read the location and selfie notices and tap **I have read this**. If you would 
 
 - **Outside the site area:** you can still clock in. Say why. Your supervisor will check it.
 - **Location is blocked:** allow location for this app in your phone's settings, then try again.
-- **No network:** your punch is saved on the phone and sent when the network returns. See [No network](/m/help/guide/worker-offline).
+- **No network:** it is saved on the phone and sent when the network returns. See [No network](/m/help/guide/worker-offline).
 
 Your shifts are under [My shifts](/m/shifts).

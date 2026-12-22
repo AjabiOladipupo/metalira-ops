@@ -12,6 +12,7 @@ import {
   type GateArea,
 } from "@/lib/access";
 import type { SendableAuditChannel } from "@/lib/audit-channel";
+import { WRONG_COMPANY } from "@/lib/company-check";
 import { moduleName, type ModuleId } from "@/lib/modules";
 import { GENERIC_REFUSAL, PERMISSION_REFUSALS, refusalCodeOf, refusalText } from "@/lib/refusals";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -245,6 +246,8 @@ export async function mutate<S extends z.ZodType, R>(
 ): Promise<R> {
   const session = await getSession();
   if (!session) throw new MutationError("unauthenticated", "Sign in to make changes.");
+  // "invalid", not "forbidden": the role is fine, and actions show these words as they are.
+  if (session.madeForAnotherCompany) throw new MutationError("invalid", WRONG_COMPANY);
   if (!session.active) throw new MutationError("forbidden", "Your role can't make this change.");
 
   const supabase = await createServerSupabase({ channel: spec.channel });

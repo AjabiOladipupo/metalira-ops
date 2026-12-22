@@ -1,6 +1,6 @@
 /**
  * Slice 7.4 in the browser: an owner sets a contract's rebill terms (10% markup) on the contract
- * page, and a rebillable ₦30,000 cost logged against the contract's site shows on Unbilled work
+ * page, and a rebillable ₦30,000 cost logged against the contract's site shows on Ready to bill
  * as its own line at ₦33,000, with the golden October work; a cost tagged to a person is listed
  * as not billed yet, with why. At 1440px, then 390px with no horizontal scroll. (The SQL rules,
  * roles, posting and credit notes are in tests/rls/rebillable-costs.test.ts; the pricing in
@@ -29,7 +29,7 @@ async function expectNoHorizontalScroll(page: Page) {
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
-test("a rebillable cost shows on Unbilled work at cost plus the contract's markup", async ({
+test("a rebillable cost shows on Ready to bill at cost plus the contract's markup", async ({
   page,
 }) => {
   test.setTimeout(180_000);
@@ -107,7 +107,7 @@ test("a rebillable cost shows on Unbilled work at cost plus the contract's marku
   );
   await expectNoHorizontalScroll(page);
 
-  // Unbilled work: the golden ₦597,500 plus the cost at ₦33,000.
+  // Ready to bill: the golden ₦597,500 plus the cost at ₦33,000.
   await page.goto("/app/unbilled?upTo=2026-10-31");
   const card = page.getByTestId("unbilled-client-Coastline Logistics");
   await expect(card.getByTestId("unbilled-client-total")).toHaveText("₦630,500", NAV);

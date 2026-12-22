@@ -185,7 +185,7 @@ export function crewTodayForModel(crew: CrewToday, timeZone: string) {
           : "Off",
       lastPunch: m.lastPunch
         ? `${m.lastPunch.kind === "in" ? "Clocked in" : "Clocked out"} ${timeIn(m.lastPunch.at, timeZone)}${m.lastPunch.bySupervisor ? " by supervisor" : ""}`
-        : "No punch today",
+        : "No clock-in today",
       lateAndNotIn: m.lateNotIn,
     })),
   };

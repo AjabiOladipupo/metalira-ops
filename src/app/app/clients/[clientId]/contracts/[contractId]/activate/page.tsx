@@ -43,7 +43,7 @@ async function ActivatePage({
         back={{ href: base, label: context.contract.name }}
         eyebrow={`${context.clientName} · ${context.contract.reference}`}
         title="Activate contract"
-        description="Activation turns the headcount into posts and dated roster requirements. Rosters, attendance and invoices work from them."
+        description="Activation turns the headcount into posts and dated rota requirements. Rotas, attendance and invoices work from them."
       />
       <section aria-labelledby="checklist" className="flex flex-col gap-3">
         <h2 id="checklist" className="m-0 type-h3">

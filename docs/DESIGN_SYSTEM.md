@@ -57,7 +57,8 @@ Order on the page: title, one sentence with the answer (`PageHeader`'s descripti
 - **`ChartCard`**: title, what is measured, the chart, and "Show as a table" with the exact figures. `notShown` replaces both when the reader may see no amount in it.
 - **`LineChart`**: ink line, one scale that always holds ₦0. A loss is a red "▼", an estimate a hollow ring (or "▽") with a key (`estimateNote` says why), a hidden month a gap that says "Not shown". Exact value on hover, focus or tap.
 - **`BarChart`**: one zero line, gains right in ink, losses left in `loss` with "▼ Losing ₦x". Pass rows through `pickBars` (8 at most, losses never left out for space, hidden rows last by name). It keeps free only the room its amounts need, so the bars fill the panel.
-- **Counts**: both charts also draw whole numbers. Give rows `count` instead of `kobo`, and the chart a `noun` (`{ one: "person", many: "people" }`); null still means "Not shown". A line of more than 7 points names only some of them; with more than 12 they leave the tab order, and "Show as a table" has them all.
+- **`PairChart`**: two amounts a row on one scale, such as budget and spend: an outlined bar and an ink bar, a key above, exact amounts beside the bars. An overrun is said in words with "▼", never by colour alone. The table view has both columns.
+- **Counts**: the line and bar charts also draw whole numbers. Give rows `count` instead of `kobo`, and the chart a `noun` (`{ one: "person", many: "people" }`); null still means "Not shown". A line of more than 7 points names only some of them; with more than 12 they leave the tab order, and "Show as a table" has them all.
 - **`DetailTable`**: the full table on a desktop and the same rows as a list on a phone. `columns` as for `DataTable`; `item` gives the list's name, main figure and the rest in words.
 - **`PageTabs`**: tabs inside a page, daily work first, "Set up" second.
 - **Money**: kobo stays `bigint`; `chartPercent` gives a position and nothing else. `formatNairaShort` ("₦10.1m") is for sentences, notes and chart labels; cards, tables and hover values are exact.
@@ -67,6 +68,7 @@ Order on the page: title, one sentence with the answer (`PageHeader`'s descripti
 ## Voice
 
 - Sentence case everywhere. Numbers first: "₦642,312.50 due from Coastline on 14 Nov".
+- The app's words (slice 13.3): Rota, clock-in and clock-out, approved work, Ready to bill, Money in. Never roster, punch, Work Unit, unbilled or collections in anything shown; `tests/unit/words/old-words.test.ts` refuses them. A page in the menu has the menu's name as its title and heading; what it says today goes under the name (`PageHeader` `headline`).
 - Short and plain; English that reads well to a site supervisor. No emoji, no exclamation marks.
 - Money as ₦ with commas and two decimals in documents; whole naira in dashboards.
 - Dates as "14 Nov 2026"; times in 24-hour Lagos time.
@@ -109,15 +111,15 @@ Two drawings of every scene. The web app (the manager app, the admin portal, the
 | worker-profile | Worker app Me, no requests yet; also Me > Certificates with none on file (the `certificates-empty` slot, L2.16: this scene fits) | 1 | 96 |
 | no-clients | Empty Clients | 2 | 160 |
 | inbox-empty | Worker app inbox, no messages yet (worker holding up an empty envelope) | 3 | 96 |
-| roster-empty | Empty roster week | 3 | 160 |
+| roster-empty | Empty rota week | 3 | 160 |
 | all-covered | No uncovered shifts; also Timesheets when every day in the period is decided (the `timesheets-clear` slot, 4.3: this scene fits), and Incidents with none logged (the `incidents-empty` slot, L2.17: this scene fits); also People > Certificates when nothing expires in the window (the `certificates-clear` slot, L2.16: this scene fits) | 3 | 160 |
 | offline | Worker app offline state (person, phone, crossed-out cloud) | 3 | 160 |
 | leave-empty | No leave requests (HR and line managers): manager beside an empty in-tray | 4 | 160 |
 | leave-approved | Leave approved success screen (person heading off with a suitcase) | 4 | 240 |
 | payroll-ready | Payroll run ready for approval | 5 | 160 |
 | payslip-empty | Worker app payslips, none yet (cropped to head and shoulders) | 5 | 96 |
-| no-invoices | Empty Invoices; also Unbilled work when nothing is waiting to be billed (the `unbilled-clear` slot, 6.1: this scene fits) | 6 | 160 |
-| all-collected | Collections, nothing outstanding | 6 | 160 |
+| no-invoices | Empty Invoices; also Ready to bill when nothing is waiting to be billed (the `unbilled-clear` slot, 6.1: this scene fits) | 6 | 160 |
+| all-collected | Money in, nothing outstanding | 6 | 160 |
 | no-projects | Empty Projects | 8 | 160 |
 | not-found | Page not found (404): a security guard holding a folded map upside down (its pin points up), a question mark in a speech bubble (the accent). A whole screen of its own, so the onboarding size | 404 | 240 |
 | hero-crew | Was the landing hero: guard, cleaner, supervisor, rider (480 × 320). Replaced on the landing by the shaded 3D crew (LP.1, below); kept in the kit and the gallery | Landing | 320 |

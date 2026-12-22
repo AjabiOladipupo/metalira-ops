@@ -19,14 +19,14 @@ A **missed** shift is one with no clock-in. Check it before you decide: the pers
 
 ## The quick way
 
-Days that match the roster with nothing to check are **clean**. Choose **Approve N clean** at the top to approve them all at once.
+Days that match the rota with nothing to check are **clean**. Choose **Approve N clean** at the top to approve them all at once.
 
 ## Days that need a look
 
 The list shows disputed days first, then days that need review (with why), then flagged days. Open a day to see the clock-in and clock-out, the distance from the site and the selfie. Then:
 
 - **Approve** it as it is.
-- **Adjust hours** when a time is wrong, for example a missing clock-out. You give a reason; the punches stay as they were.
+- **Adjust hours** when a time is wrong, for example a missing clock-out. You give a reason; the clock-ins and clock-outs stay as they were.
 - **Reject** it with a reason. The worker is told by inbox and email.
 
 To work on many days at once, tick them and choose what to do with the selected days.

@@ -290,17 +290,17 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
   {
     "screen": "/app/roster",
     "slug": "publish-a-roster",
-    "title": "Publish a roster"
+    "title": "Publish a rota"
   },
   {
     "screen": "/app/roster/publish",
     "slug": "publish-a-roster",
-    "title": "Publish a roster"
+    "title": "Publish a rota"
   },
   {
     "screen": "/app/roster/copy",
     "slug": "publish-a-roster",
-    "title": "Publish a roster"
+    "title": "Publish a rota"
   },
   {
     "screen": "/app/setup/start",

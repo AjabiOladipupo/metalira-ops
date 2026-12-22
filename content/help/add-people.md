@@ -44,7 +44,7 @@ Set it on the person's form, in the last column of the import file, or when you 
 
 ## Map them to a site
 
-A worker can be rostered at a site only when they are mapped to it. On the person's page, choose **Map to site and project**. An import maps people for you.
+A worker can be put on the rota at a site only when they are mapped to it. On the person's page, choose **Map to site and project**. An import maps people for you.
 
 ## Next
 

@@ -55,7 +55,7 @@
         },
         "links": [
           { "href": "/app/clients/00000000-0000-4000-8000-00000000c101", "label": "Marina Towers" },
-          { "href": "/app/roster", "label": "Roster" },
+          { "href": "/app/roster", "label": "Rota" },
           { "href": "/app/timesheets", "label": "Timesheets" }
         ]
       }
@@ -63,7 +63,7 @@
     "steps": [
       { "toolCalls": [{ "tool": "clients.health", "input": { "client": "Marina Towers" } }] },
       {
-        "text": "Marina Towers:\n\n- **Coverage this week:** 2 places open at Marina Tower (Tuesday 1 Dec: 3 required, 1 covered).\n- **Timesheet disputes:** 3 days disputed in the last 30 days, 1 still disputed.\n- **Contract:** MT-2026-01 ends 31 Dec 2026, 30 days left.\n\nCredit notes and what they owe are on Collections, which your role doesn't see."
+        "text": "Marina Towers:\n\n- **Coverage this week:** 2 places open at Marina Tower (Tuesday 1 Dec: 3 required, 1 covered).\n- **Timesheet disputes:** 3 days disputed in the last 30 days, 1 still disputed.\n- **Contract:** MT-2026-01 ends 31 Dec 2026, 30 days left.\n\nCredit notes and what they owe are on Money in, which your role doesn't see."
       }
     ]
   },
@@ -132,7 +132,7 @@
     "steps": [
       { "toolCalls": [{ "tool": "billing.overtime_leak", "input": {} }] },
       {
-        "text": "Yes: 810 minutes of overtime since 1 Oct aren't billed, all at Apapa Warehouse 3 (Coastline Logistics) in October.\n\n1. **Not invoiced yet:** 720 minutes on 12 shifts, worth ₦22,500.00 at the overtime rate. They wait on Unbilled work.\n2. **No overtime rate:** 90 minutes on 3 day shifts. The day line on the rate card has no overtime rate, so invoices leave this out. Add an overtime rate in a new rate card version to bill it from now on."
+        "text": "Yes: 810 minutes of overtime since 1 Oct aren't billed, all at Apapa Warehouse 3 (Coastline Logistics) in October.\n\n1. **Not invoiced yet:** 720 minutes on 12 shifts, worth ₦22,500.00 at the overtime rate. They wait on Ready to bill.\n2. **No overtime rate:** 90 minutes on 3 day shifts. The day line on the rate card has no overtime rate, so invoices leave this out. Add an overtime rate in a new rate card version to bill it from now on."
       }
     ]
   },
@@ -154,7 +154,7 @@
     "question": "Are we paying overtime we don't bill?",
     "steps": [
       {
-        "text": "I can't check that here: Shifts is switched off for Ada Okafor Studio, so there's no rostered overtime to compare with invoices. Shifts can be turned on in Settings > Company > Modules."
+        "text": "I can't check that here: Shifts is switched off for Ada Okafor Studio, so there's no overtime on the rota to compare with invoices. Shifts can be turned on in Settings > Company > Modules."
       }
     ]
   },
@@ -184,7 +184,7 @@
           }
         ],
         "more": 0,
-        "note": "Every figure is the invoice's own (Collections and the invoice page show the same). total = paid + WHT kept + VAT withheld + credited − released + outstanding. Quote them; never add or subtract them yourself."
+        "note": "Every figure is the invoice's own (Money in and the invoice page show the same). total = paid + WHT kept + VAT withheld + credited − released + outstanding. Quote them; never add or subtract them yourself."
       }
     },
     "steps": [
@@ -209,7 +209,7 @@
         "awaitedKobo": "792000",
         "deductedKobo": "792000",
         "receivedKobo": "0",
-        "note": "WHT a client deducted when paying, awaited until the client's WHT credit note is recorded on Collections > WHT credit notes. Figures are as recorded at matching; Lira works out no tax."
+        "note": "WHT a client deducted when paying, awaited until the client's WHT credit note is recorded on Money in > WHT credit notes. Figures are as recorded at matching; Lira works out no tax."
       }
     },
     "steps": [
@@ -311,7 +311,7 @@
     "toolResults": {},
     "steps": [
       {
-        "text": "I can't look into payments for an ops manager: explaining a short payment is for the owner, admins and Finance, who read Collections. Ask Finance to check Greenfield's payment."
+        "text": "I can't look into payments for an ops manager: explaining a short payment is for the owner, admins and Finance, who read Money in. Ask Finance to check Greenfield's payment."
       }
     ]
   }

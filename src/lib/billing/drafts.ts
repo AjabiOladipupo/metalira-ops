@@ -693,7 +693,7 @@ export function computeDraft(
     warnings.push({
       code: "held_out",
       blocksPosting: false,
-      message: `${heldCount} ${heldCount === 1 ? "Work Unit is" : "Work Units are"} held out and not on this invoice.`,
+      message: `${heldCount} ${heldCount === 1 ? "approved day is" : "approved days are"} held out and not on this invoice.`,
     });
   }
 

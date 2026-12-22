@@ -46,7 +46,7 @@ async function RecordJobPage({
         back={{ href: back, label: contract.name }}
         eyebrow={`${contract.clientName} · ${contract.reference}`}
         title="Record a completed job"
-        description="Billable at once at the job rate in force on the day it was done. It shows on Unbilled work until it is invoiced."
+        description="Billable at once at the job rate in force on the day it was done. It shows on Ready to bill until it is invoiced."
       />
       {rates.length === 0 ? (
         <p className="m-0 text-sm">

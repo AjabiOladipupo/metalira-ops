@@ -122,7 +122,7 @@ export function describeClientStatus(
   if (archive && liveContracts > 0) {
     changes.push({
       label: "Live contracts",
-      after: `${plural(liveContracts, "contract stays", "contracts stay")} live and billed. End a contract on its page to stop its rosters and billing.`,
+      after: `${plural(liveContracts, "contract stays", "contracts stay")} live and billed. End a contract on its page to stop its rotas and billing.`,
     });
   }
   return {
@@ -300,7 +300,7 @@ export function describeGeofenceChange(
       { label: "Geofence", before, after },
       {
         label: "Clock-in",
-        after: "Punches from now on are checked against the new geofence",
+        after: "Clock-ins from now on are checked against the new geofence",
       },
     ],
   };
@@ -314,10 +314,10 @@ export const previewSetSiteStatus: PreviewFn<typeof setSiteStatusSchema> = async
   return describeSiteStatus(site, ctx.data.status, use);
 };
 
-/** "3 shifts are rostered here from today. Archive it on the site page after ...", or null. */
+/** "3 shifts are on the rota here from today. Archive it on the site page after ...", or null. */
 export function siteArchiveRefusal(use: SiteUse): string | null {
   if (use.shiftsFromToday === 0) return null;
-  return `${plural(use.shiftsFromToday, "shift is", "shifts are")} rostered here from today. Archive it on the site page after moving or cancelling them.`;
+  return `${plural(use.shiftsFromToday, "shift is", "shifts are")} on the rota here from today. Archive it on the site page after moving or cancelling them.`;
 }
 
 export function describeSiteStatus(

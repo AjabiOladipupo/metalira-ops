@@ -1,5 +1,6 @@
 "use server";
 
+import { WRONG_COMPANY } from "@/lib/company-check";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
@@ -264,6 +265,7 @@ export async function downloadInvoicePdfAction(input: unknown): Promise<InvoiceL
     if (error instanceof MutationError) {
       if (error.code === "unauthenticated") redirect(SIGN_IN_PATH);
       if (error.code === "forbidden") return { ok: false, message: LINK_MESSAGES.forbidden };
+      if (error.message === WRONG_COMPANY) return { ok: false, message: WRONG_COMPANY };
       if (error.code === "invalid") return { ok: false, message: LINK_MESSAGES.not_found };
     }
     console.error(

@@ -146,7 +146,7 @@ test("ops_manager activates the Coastline contract and sees its 4 posts", async 
   await expect(checklist.getByText("Missing")).toHaveCount(0);
   await expect(checklist.getByText("Ready")).toHaveCount(8);
   await expect(page.getByTestId("activation-summary")).toHaveText(
-    `Creates 4 posts and 4 roster requirements from ${formatDate(start)}.`,
+    `Creates 4 posts and 4 rota requirements from ${formatDate(start)}.`,
   );
   await expect(page.getByRole("checkbox", { name: /Send a welcome email/ })).toBeChecked();
   await expectNoHorizontalScroll(page);
@@ -182,7 +182,7 @@ test("ops_manager activates the Coastline contract and sees its 4 posts", async 
   await form.getByLabel("Last day of service").fill(last);
   await form.getByLabel("Reason").fill("Client gave notice");
   await expect(page.getByTestId("end-preview")).toHaveText(
-    `Closes 4 posts, their roster requirements and the rate card on ${formatDate(last)}. The contract ends after that day.`,
+    `Closes 4 posts, their rota requirements and the rate card on ${formatDate(last)}. The contract ends after that day.`,
   );
   await form.getByRole("button", { name: "End contract" }).click();
   await expect(page).toHaveURL(/\?tab=posts$/, { timeout: 15_000 });

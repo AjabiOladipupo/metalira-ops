@@ -1142,6 +1142,11 @@ function fakeDb(tables: Record<string, Row[]>) {
       };
       // Slice PR.1: `is` filters as `eq` (the draft lookup leaves out discarded runs).
       builder.is = builder.eq;
+      // Slice 13.13: the project list is read in pages by id, so the page after the last is empty.
+      builder.gt = (column: string, value: string) => {
+        rows = rows.filter((r) => String(r[column]) > value);
+        return builder;
+      };
       builder.maybeSingle = async () => ({ data: rows[0] ?? null, error: null });
       builder.then = (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) =>
         Promise.resolve({ data: rows, error: null }).then(resolve, reject);
@@ -2685,7 +2690,7 @@ const SHOWN: Record<
       endMonth: "to March 2027",
       site: "Site: Apapa Warehouse 1",
       client: "(Greenfield Foods)",
-      rebillable: "Yes: it waits on Unbilled work",
+      rebillable: "Yes: it waits on Ready to bill",
       description: "Bus hire for the night team",
     },
   },
@@ -2950,7 +2955,7 @@ function fillPlanSample() {
   return {
     range: { from: "2026-11-20", to: "2026-11-21" },
     scope: { client: "Greenfield Foods", site: "Apapa Warehouse 1", team: "Night guards" },
-    reason: "Filled to rostered hours via Lira on request of Ada Obi",
+    reason: "Filled to rota hours via Lira on request of Ada Obi",
     approveReason: "Approved via Lira on request of Ada Obi",
     selection: selectFillDays([
       {
@@ -3607,7 +3612,7 @@ describe("the L2.5 cards (onboarding, mapping, roster)", () => {
     expect(out).toMatchObject({
       ok: true,
       message:
-        "3 employees imported. Any bank details wait for a second approver in Bank-detail approvals.",
+        "3 people imported. Any bank details wait for a second approver in Bank-detail approvals.",
     });
     expect(l25.planImport).toHaveBeenCalledTimes(1);
     expect(l25.commitRun).toHaveBeenCalledTimes(1);
@@ -3890,7 +3895,7 @@ describe("the L2.5 cards (onboarding, mapping, roster)", () => {
     );
     expect(refused).toEqual({
       ok: false,
-      refusal: "You don't roster Apapa Warehouse 1. Ask your operations manager.",
+      refusal: "You don't plan the rota for Apapa Warehouse 1. Ask your operations manager.",
     });
     expect(calls).toEqual([]);
     l25.rosterSites.mockResolvedValueOnce([

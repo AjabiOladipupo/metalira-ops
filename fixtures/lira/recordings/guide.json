@@ -82,12 +82,12 @@
                 }
               },
               {
-                "title": "Publish a roster",
+                "title": "Publish a rota",
                 "detail": "Give each worker a shift, then publish the week.",
                 "done": false,
                 "link": {
                   "href": "/app/roster",
-                  "label": "Publish a roster"
+                  "label": "Publish a rota"
                 }
               },
               {
@@ -176,7 +176,7 @@
         ]
       },
       {
-        "text": "Your next step is to add your first site. Add the client first, then its site: your own office works too. Setup is 1 of 7 steps done, and the button opens the form. After that come your people, who you need and what you charge, a published roster, getting workers onto the app and a first clock-in."
+        "text": "Your next step is to add your first site. Add the client first, then its site: your own office works too. Setup is 1 of 7 steps done, and the button opens the form. After that come your people, who you need and what you charge, a published rota, getting workers onto the app and a first clock-in."
       }
     ]
   },
@@ -240,11 +240,11 @@
                 }
               },
               {
-                "title": "Publish a roster",
+                "title": "Publish a rota",
                 "done": true,
                 "link": {
                   "href": "/app/roster",
-                  "label": "Publish a roster"
+                  "label": "Publish a rota"
                 }
               },
               {
@@ -607,11 +607,11 @@
                 }
               },
               {
-                "title": "Publish a roster",
+                "title": "Publish a rota",
                 "done": true,
                 "link": {
                   "href": "/app/roster",
-                  "label": "Publish a roster"
+                  "label": "Publish a rota"
                 }
               },
               {
@@ -899,12 +899,12 @@
                 }
               },
               {
-                "title": "Publish a roster",
+                "title": "Publish a rota",
                 "detail": "Give each worker a shift, then publish the week.",
                 "done": false,
                 "link": {
                   "href": "/app/roster",
-                  "label": "Publish a roster"
+                  "label": "Publish a rota"
                 }
               },
               {
@@ -997,7 +997,7 @@
           },
           {
             "title": "Clients and contracts",
-            "summary": "A client, its sites, and a contract with a rate card. Activating the contract makes the posts you roster.",
+            "summary": "A client, its sites, and a contract with a rate card. Activating the contract makes the posts you put on the rota.",
             "forYourRole": true
           },
           {
@@ -1105,7 +1105,7 @@
         "pages": [
           {
             "title": "Bill approved work",
-            "summary": "Approved days wait on Unbilled. Draft invoices from them, post, then send.",
+            "summary": "Approved days wait in Ready to bill. Draft invoices from them, post, then send.",
             "forYourRole": false,
             "mainlyFor": "Owners, Super admins, Admins, Finance and Operations managers"
           },
@@ -1116,16 +1116,16 @@
             "forYourRole": false
           },
           {
-            "title": "Credit notes",
-            "summary": "A posted invoice is never edited. To lower or cancel it, issue a credit note.",
-            "forYourRole": false,
-            "mainlyFor": "Owners, Super admins and Finance"
-          },
-          {
             "title": "Projects, tasks and checklists",
             "summary": "Plan one-off or recurring work as tasks with checklists. Workers see their own tasks in the worker app.",
             "forYourRole": false,
             "mainlyFor": "Owners, Super admins, Admins and Operations managers"
+          },
+          {
+            "title": "Credit notes",
+            "summary": "A posted invoice is never edited. To lower or cancel it, issue a credit note.",
+            "forYourRole": false,
+            "mainlyFor": "Owners, Super admins and Finance"
           }
         ],
         "note": "These pages are mainly for other roles: say who each is for. Point to the page; don't retell it.",
@@ -1139,12 +1139,12 @@
             "label": "Switch off parts of the app you don't use"
           },
           {
-            "href": "/app/help/credit-notes",
-            "label": "Credit notes"
-          },
-          {
             "href": "/app/help/project-tasks",
             "label": "Projects, tasks and checklists"
+          },
+          {
+            "href": "/app/help/credit-notes",
+            "label": "Credit notes"
           }
         ]
       }

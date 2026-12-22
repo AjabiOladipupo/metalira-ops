@@ -290,7 +290,7 @@ export async function loadServiceReport(
   if (!company.shifts_enabled) {
     notes.push("Shift coverage and attendance are left out: Shifts is off for the company.");
   } else if (!sees("roster")) {
-    notes.push("Shift coverage is left out: your role doesn't show the Roster.");
+    notes.push("Shift coverage is left out: your role doesn't show the Rota.");
   } else if (siteIds.length > 0) {
     const ids = new Set(siteIds);
     required = (await loadRequiredShifts(supabase, organisationId, from, to))

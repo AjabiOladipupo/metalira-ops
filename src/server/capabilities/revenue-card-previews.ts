@@ -400,7 +400,7 @@ export const previewLogCost: PreviewFn<typeof logCostSchema> = async (ctx) => {
     {
       label: "Rebillable",
       after: data.rebillable
-        ? "Yes: it waits on Unbilled work for the client's next invoice"
+        ? "Yes: it waits on Ready to bill for the client's next invoice"
         : "No",
     },
     { label: "Description", after: data.description },

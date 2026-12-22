@@ -138,15 +138,22 @@ describe("projects list", () => {
     const me = { membershipId: "me", memberOf: new Set<string>(), today };
     expect(projectFilterOf("active")).toBe("active");
     expect(projectFilterOf("nope")).toBe("all");
-    expect(projectMatches("active", project, [], me)).toBe(true);
-    expect(projectMatches("active", { ...project, status: "done" }, [], me)).toBe(false);
-    expect(projectMatches("mine", project, [], me)).toBe(false);
-    expect(projectMatches("mine", project, [task("todo", null, "me")], me)).toBe(true);
-    expect(projectMatches("mine", project, [], { ...me, memberOf: new Set(["p1"]) })).toBe(true);
-    expect(projectMatches("mine", project, [], { ...me, membershipId: "boss" })).toBe(true);
-    expect(projectMatches("overdue", project, [task("todo", "2026-12-01")], me)).toBe(true);
-    expect(projectMatches("overdue", project, [task("done", "2026-12-01")], me)).toBe(false);
-    expect(projectMatches("overdue", { ...project, targetDate: "2026-12-01" }, [], me)).toBe(true);
+    const none = { overdue: 0, mine: false };
+    expect(projectMatches("active", project, none, me)).toBe(true);
+    expect(projectMatches("active", { ...project, status: "done" }, none, me)).toBe(false);
+    expect(projectMatches("mine", project, none, me)).toBe(false);
+    expect(projectMatches("mine", project, { ...none, mine: true }, me)).toBe(true);
+    expect(projectMatches("mine", project, none, { ...me, memberOf: new Set(["p1"]) })).toBe(true);
+    expect(projectMatches("mine", project, none, { ...me, membershipId: "boss" })).toBe(true);
+    expect(projectMatches("overdue", project, { ...none, overdue: 1 }, me)).toBe(true);
+    expect(projectMatches("overdue", project, none, me)).toBe(false);
+    expect(projectMatches("overdue", project, null, me)).toBe(false);
+    expect(
+      projectMatches("overdue", { ...project, status: "done" }, { ...none, overdue: 1 }, me),
+    ).toBe(false);
+    expect(projectMatches("overdue", { ...project, targetDate: "2026-12-01" }, none, me)).toBe(
+      true,
+    );
   });
 
   it("initials for a manager with no avatar", () => {

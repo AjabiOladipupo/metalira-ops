@@ -67,7 +67,7 @@ for (const width of [1440, 390] as const) {
     await expect(page).toHaveURL(/\/app(\/|$)/, { timeout: 15_000 });
 
     await page.goto("/app/team");
-    await expect(page.getByRole("heading", { name: "1 person reports to you" })).toBeVisible();
+    await expect(page.getByText("1 person reports to you", { exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: /Adaeze Nwosu/ }).first()).toBeVisible();
     await expect(page.getByText("Tunde Bakare")).toHaveCount(0);
     await expectNoHorizontalScroll(page);

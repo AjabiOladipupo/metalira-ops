@@ -137,7 +137,7 @@ export async function setProjectToolsAction(input: unknown): Promise<QuickResult
   return { ok: true };
 }
 
-/** "Mark done and bill" (Simple): one person; the stage's amount goes to Unbilled once. */
+/** "Mark done and bill" (Simple): one person; the stage's amount goes to Ready to bill once. */
 export async function markStageDoneAction(
   _prev: CompanyFormState,
   formData: FormData,
@@ -154,7 +154,7 @@ export async function markStageDoneAction(
   return {
     ok: true,
     status: 200,
-    message: billed ? "Done. Its amount is on Unbilled, ready for the next invoice." : "Done",
+    message: billed ? "Done. Its amount is in Ready to bill, ready for the next invoice." : "Done",
   };
 }
 

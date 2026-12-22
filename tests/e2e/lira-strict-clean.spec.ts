@@ -153,7 +153,7 @@ test("approve the strictly clean days from one card, by site, audited as lira", 
   );
   await expect(card).toContainText("Apapa Warehouse 3");
   await expect(card).toContainText("2 days pending");
-  await expect(card).toContainText("2 billable Work Units");
+  await expect(card).toContainText("2 ready to bill");
   await expect(card).toContainText("No flag at all");
   // Days by site, never by worker: no name is on the card.
   for (const name of ["Musa", "Halima", "Ngozi", "Bisi"]) {
