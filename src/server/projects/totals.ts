@@ -12,7 +12,7 @@ import type {
 import type { Database } from "@/types/db";
 
 /**
- * Slice 13.13: two reads as the signed-in person (migration 20270104100000), each for every project at
+ * Slice 13.13: two reads as the signed-in person (migration 20270106100000), each for every project at
  * once. `project_totals`: budget and actual cost, project_budget's own part by part; a part the
  * person doesn't see is null. `project_task_totals`: task counts and targets off track.
  */

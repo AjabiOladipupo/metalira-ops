@@ -562,7 +562,7 @@ switched off); e2e at 390px and 1440px. Never through Lira: no new tool.
 #### What 13.13 built
 
 As designed. The coordinator agreed the definitions, the function and its number before the build (22 Dec 2026).
-- **Migration `20270104100000_project_totals.sql`:** two read-only functions, `project_totals(company)` (money) and `project_task_totals(company)` (task counts and targets off track); no table, no write, `project_budget` untouched. Refused to anon and the secret key;
+- **Migration `20270106100000_project_totals.sql`:** two read-only functions, `project_totals(company)` (money) and `project_task_totals(company)` (task counts and targets off track); no table, no write, `project_budget` untouched. Refused to anon and the secret key;
   the same role, area and own-pay-estimate checks as `project_budget`, and a hidden part is null for every project. Task counts come from the database, so they aren't cut at 1,000 rows.
 - **Figures:** `src/lib/project-dashboard.ts` (pure); `src/server/projects/totals.ts` reads. The money streams in after the tasks. If one read fails, only its own figures say so and the list stays.
 - **Money covers** open projects, or Done or Cancelled ones when that status is chosen; always from a project's first day to the end of this month, as on its own page. A cost spread over
