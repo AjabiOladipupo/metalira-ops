@@ -12,7 +12,8 @@ Monochrome with one signal colour. Calm, numeric, built for people who read tabl
 | fg | #0A0A0A | #FAFAFA | Text |
 | fg-muted | #52525B | #A1A1AA | Secondary text, labels |
 | signal | #6D4CFF | #9B85FF | Links, focus rings, selected rows, the active nav item. Nothing else. |
-| loss | #B42318 | #F97066 | A loss on a dashboard: the bar, the point and the amount, always with "▼" and a word or a minus sign. Nothing else. |
+
+On dashboards only there is one more, `--loss` (#B42318 light, #F97066 dark; slice 13.4): the bar, point and amount of a loss, always with "▼" and a word or a minus sign. Emails and PDFs never use it.
 
 Implement as CSS variables on `:root` and `.dark`, mapped into Tailwind and shadcn/ui theme keys.
 

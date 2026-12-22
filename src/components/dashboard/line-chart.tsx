@@ -38,7 +38,8 @@ export function LineChart({ points, label }: { points: readonly LinePoint[]; lab
   // The last value sits above its point, or below it when the line comes down to it.
   const last = points[lastShown]?.kobo ?? null;
   const before = points[lastShown - 1]?.kobo ?? null;
-  const under = last !== null && before !== null && before > last && chartPercent(last, scale) >= 12;
+  const under =
+    last !== null && before !== null && before > last && chartPercent(last, scale) >= 12;
   const anyEstimate = points.some((p) => p.kobo !== null && p.estimate);
   return (
     <div className="flex min-w-0 flex-col gap-3">
