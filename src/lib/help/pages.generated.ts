@@ -240,7 +240,7 @@ export const HELP_PAGES: readonly HelpPage[] = [
       "/app/settings/company"
     ],
     "updated": "2026-12-21",
-    "body": "Open [Settings > Company](/app/settings/company). Owners, super admins and admins can open it. Your first-day answers are in [Start here](/app/help/set-up-your-company); everything below can wait until you need it.\n\n## What to fill in first\n\n1. **Business details.** Your registered business name, trading name, CAC RC number, TIN, industry, head office state, address and phone. These print on payslips, invoices and receipts.\n2. **Logo.** Upload it once; it goes on your PDFs.\n3. **Pay cycle starts on** and **Pay day.** Payroll uses these for every run.\n4. **Invoices and payments** (only if you bill clients from Metalira): invoice email, the first invoice number, payment terms and VAT.\n\n## Your company code\n\nThe big code at the top of the page never changes. Workers type it with their staff ID and PIN to sign in on their phone.\n\n## Switch off what you don't use\n\nUnder **Modules** you can switch off parts of the app your business doesn't use. Nothing is deleted, and switching a part back on shows everything again. The two parts below them do the same for [clients and billing, and projects](/app/help/switch-off-parts).\n\n## Next\n\n- [Add a client site or an office](/app/help/add-a-site)\n- [Add your people](/app/help/add-people)"
+    "body": "Open [Settings > Company](/app/settings/company). Owners, super admins and admins can open it. Your first-day answers are in [Start here](/app/help/set-up-your-company); everything below can wait until you need it.\n\n## What to fill in first\n\n1. **Business details.** Your registered business name, trading name, CAC RC number, TIN, kind of organisation, head office state, address and phone. These print on payslips, invoices and receipts.\n2. **Logo.** Upload it once; it goes on your PDFs.\n3. **Pay cycle starts on** and **Pay day.** Payroll uses these for every run.\n4. **Invoices and payments** (only if you bill clients from Metalira): invoice email, the first invoice number, payment terms and VAT.\n\n## Your company code\n\nThe big code at the top of the page never changes. Workers type it with their staff ID and PIN to sign in on their phone.\n\n## Switch off what you don't use\n\nUnder **Modules** you can switch off parts of the app your business doesn't use. Nothing is deleted, and switching a part back on shows everything again. The two parts below them do the same for [clients and billing, and projects](/app/help/switch-off-parts).\n\n## Next\n\n- [Add a client site or an office](/app/help/add-a-site)\n- [Add your people](/app/help/add-people)"
   },
   {
     "slug": "credit-notes",
@@ -346,8 +346,7 @@ export const HELP_PAGES: readonly HelpPage[] = [
       "line_manager"
     ],
     "industries": [
-      "security",
-      "facility_management"
+      "all"
     ],
     "screens": [
       "/app/incidents",
@@ -355,7 +354,7 @@ export const HELP_PAGES: readonly HelpPage[] = [
       "/app/incidents/[id]",
       "/app/incidents/kinds"
     ],
-    "updated": "2026-12-21",
+    "updated": "2026-12-22",
     "body": "## How incidents come in\n\n- **From the worker app:** a worker reports what happened at their site, with up to 4 photos. It works with weak network.\n- **On screen:** choose **Log an incident** on [Incidents](/app/incidents) and pick the site, when it happened, the kind, the severity and what happened.\n\nUse plain words. No phone, account or ID numbers.\n\n## Severity\n\n**High** emails the operations managers once, with the site, kind and time only.\n\n## After it is logged\n\nA report stays as it was sent. Later changes are **notes** or **corrections** with a reason, so the record is never rewritten.\n\n## Telling the client\n\nNothing is shared with the client until you write a **summary for the client** and share it. The client sees only that summary, the site, kind, severity and dates: never the report, the notes, the photos or who reported it.\n\n## Kinds\n\nOwners, super admins, admins and operations managers can add your own incident kinds, for example \"Gate left open\"."
   },
   {
@@ -488,13 +487,13 @@ export const HELP_PAGES: readonly HelpPage[] = [
       "ops_manager"
     ],
     "industries": [
-      "security"
+      "all"
     ],
     "screens": [
       "/app/attendance/patrols",
       "/app/clients/[clientId]/sites/[siteId]/checkpoints/print"
     ],
-    "updated": "2026-12-21",
+    "updated": "2026-12-22",
     "body": "## 1. Add checkpoints\n\n1. Open the site's page (from [Clients](/app/clients), or an office from [Your offices](/app/settings/offices)).\n2. Under **QR checkpoints**, add each point a guard should scan, in round order: for example Main gate, Generator house, Back fence.\n3. Choose **Print QR sheet** and post each code at its place.\n\n## 2. Set the rounds\n\nOn the same page, under **Patrol rounds**, choose **Set patrol rounds**: when the first round starts, when the last one ends, how often a round is due (**A round**), the grace minutes either side, and from which night. Rounds start from tomorrow at the earliest, so tonight's never change.\n\n## 3. Guards scan\n\nA guard scans each code with their phone camera and the worker app records the scan with their location. They must be signed in to the worker app on their own phone.\n\n## 4. Check the rounds\n\n[Patrols](/app/attendance/patrols) shows scans by site and day, and marks each round done, part done or missed. Scans that were away from the checkpoint, late or couldn't be verified are shown for you to look at."
   },
   {
@@ -533,8 +532,7 @@ export const HELP_PAGES: readonly HelpPage[] = [
       "ops_manager"
     ],
     "industries": [
-      "cleaning",
-      "facility_management"
+      "all"
     ],
     "screens": [
       "/app/projects",
@@ -543,7 +541,7 @@ export const HELP_PAGES: readonly HelpPage[] = [
       "/app/projects/[id]/tasks/[taskId]",
       "/app/my-tasks"
     ],
-    "updated": "2026-12-21",
+    "updated": "2026-12-22",
     "body": "Projects suit work like a deep clean, a fit-out or a site handover.\n\n## Start a project\n\n1. Open [Projects](/app/projects) and choose **New project**.\n2. Give it a name and say who it's for: a client, or your own company.\n\n## Stages and tasks\n\n- Add **stages** in order, or start from a template.\n- Add **tasks**: type the task name, then Enter. Click a task to open it and set who it's for, its date and its status.\n- Add a **checklist** to a task, for example the rooms to clean. The person the task is for ticks each item.\n\nWorkers see their own project tasks in the worker app, under **Me**. Managers see theirs on [My tasks](/app/my-tasks).\n\n## Billing a stage\n\nFor a client project with a contract, a stage can carry an amount. With Simple project tools, marking the stage done puts its amount on [Unbilled](/app/unbilled), ready for the client's next invoice. With Advanced, a second person first approves the stage check.\n\nOwners and super admins can switch the company's project tools between Simple and Advanced in [Settings > Company](/app/settings/company)."
   },
   {
@@ -651,7 +649,7 @@ export const HELP_PAGES: readonly HelpPage[] = [
       "/app/setup/start"
     ],
     "updated": "2026-12-22",
-    "body": "The first time you sign in, Metalira asks a few short questions. Nothing else is required that day: no plan, no tax details, no bank account.\n\n## What it asks\n\n1. **Company name and head office state.** The name shows in the app and on your documents. The state is where your head office is.\n2. **What kind of company it is.** Security, cleaning, facility management or other. For security, cleaning and facility management, Home's checklist offers a one-page example setup with made-up names to copy.\n3. **How many staff you have.** From just you up to more than 200.\n4. **Do you send invoices to clients from Metalira?**\n5. **Do you run payroll here?**\n\n## What your answers do\n\n- **Staff.** With any staff, People and Shifts (rosters and clock-in) are switched on. With none, they stay off.\n- **Payroll.** Yes switches Payroll on, which needs People. No leaves it off.\n- **Invoices.** Yes adds clients, a contract and a first invoice to your checklist when you have no staff to roster.\n- **Kind of company.** It sets your company's industry and picks the example setup guide below. Nothing is added to your company by it: the guide is text, and you add your own clients, sites and posts.\n\nNothing is deleted when you change your mind. Turn any part on or off later in [Settings > Company](/app/settings/company) under **Modules**. The questions are asked once.\n\n## Your checklist\n\nAfter the questions, Home shows a short checklist: your company details (already done), your first site, your people, a published roster and your first clock-in. A company with no staff gets its first client, a contract and an invoice instead.\n\nA step is ticked only when the company really has it, such as a site or a person added. Each step opens the real form. When every step is done the checklist goes by itself. Use **Hide this checklist** to remove it sooner; it stays hidden for you.\n\n## Your example setup\n\nIf you chose Security, Cleaning or Facility management, the checklist ends with **An example setup for your company**: a worked example with a client, a site, day and night or morning and evening posts and their hours. Every name is invented, and it never includes a rate, pay or tax setting. Open it again any time from Help:\n\n- [Set up a security company](/app/help/set-up-a-security-company)\n- [Set up a cleaning company](/app/help/set-up-a-cleaning-company)\n- [Set up a facility management company](/app/help/set-up-a-facility-management-company)\n\n## Where the rest of the setup went\n\nThe plan, the registered name, CAC number, tax ID, VAT, invoice numbers, payment terms and the bank account clients pay into are all in [Settings > Company](/app/settings/company). Set them when you need them, for example before you send your first invoice.\n\n## Next\n\n- [Add a client site or an office](/app/help/add-a-site)\n- [Add your people](/app/help/add-people)\n- [Set up your company details](/app/help/company-details)"
+    "body": "The first time you sign in, Metalira asks a few short questions. Nothing else is required that day: no plan, no tax details, no bank account.\n\n## What it asks\n\n1. **Company name and head office state.** The name shows in the app and on your documents. The state is where your head office is.\n2. **What kind of organisation you are.** Charity or NGO, shop or retail, factory, office or professional, security, cleaning, facility management or other. For security, cleaning and facility management, Home's checklist offers a one-page example setup with made-up names to copy.\n3. **How many staff you have.** From just you up to more than 200.\n4. **Do you do work for other organisations?** Three answers: yes, and we invoice them from Metalira; yes, but we invoice them somewhere else; or no.\n5. **Do you run payroll here?**\n\n## What your answers do\n\n- **Staff.** With any staff, People and Shifts (rosters and clock-in) are switched on. With none, they stay off.\n- **Payroll.** Yes switches Payroll on, which needs People. No leaves it off.\n- **Work for other organisations.** A yes answer leaves Clients and billing, and Projects, as they are. If you invoice from Metalira and have no staff to roster, your checklist adds a client, a contract and a first invoice. No switches both parts off, and your first step is your own branch.\n- **Kind of organisation.** It sets your company's industry and picks the example setup guide below. Nothing is added to your company by it: the guide is text, and you add your own clients, sites and posts.\n\nNothing is deleted when you change your mind. Turn any part on or off later in [Settings > Company](/app/settings/company) under **Modules**. The questions are asked once.\n\nIf you answered no and later take on a client, tick **Clients and billing** there and save. An owner or an admin can do it. If your company already has a running contract, an unpaid invoice or work waiting to be billed, the first-day screen won't accept no: choose one of the first two answers, then switch the part off in Settings, which shows you what is still waiting.\n\nTo change the kind of organisation, edit **Kind of organisation** in [Settings > Company](/app/settings/company). It changes the examples and help you see first. It never switches a part on or off.\n\n## Your checklist\n\nAfter the questions, Home shows a short checklist: your company details (already done), your first site, your people, a published roster and your first clock-in. A company with no staff gets its first client, a contract and an invoice instead. A company with no staff that answered no gets its first branch instead of a client.\n\nA step is ticked only when the company really has it, such as a site or a person added. Each step opens the real form. When every step is done the checklist goes by itself. Use **Hide this checklist** to remove it sooner; it stays hidden for you.\n\n## Your example setup\n\nIf you chose Security, Cleaning or Facility management, the checklist ends with **An example setup for your company**: a worked example with a client, a site, day and night or morning and evening posts and their hours. Every name is invented, and it never includes a rate, pay or tax setting. Open it again any time from Help:\n\n- [Set up a security company](/app/help/set-up-a-security-company)\n- [Set up a cleaning company](/app/help/set-up-a-cleaning-company)\n- [Set up a facility management company](/app/help/set-up-a-facility-management-company)\n\n## Where the rest of the setup went\n\nThe plan, the registered name, CAC number, tax ID, VAT, invoice numbers, payment terms and the bank account clients pay into are all in [Settings > Company](/app/settings/company). Set them when you need them, for example before you send your first invoice.\n\n## Next\n\n- [Add a client site or an office](/app/help/add-a-site)\n- [Add your people](/app/help/add-people)\n- [Set up your company details](/app/help/company-details)"
   },
   {
     "slug": "simple-or-full",

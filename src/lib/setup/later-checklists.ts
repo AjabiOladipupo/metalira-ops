@@ -5,7 +5,7 @@ import { PAY_EDITORS } from "@/lib/pay-access";
 import type { ManagerRole } from "@/lib/roles";
 import { workerFixHref, type WorkerFix } from "@/lib/worker-fix-link";
 
-import type { SetupAnswers } from "./answers";
+import { invoicesFromMetalira, type SetupAnswers } from "./answers";
 import type { StarterGuide } from "./starter-kits";
 import {
   bankVerificationLabel,
@@ -94,6 +94,8 @@ export interface CardChecklist {
    * later cards leave it out. The shared card component reads it from either kind of checklist.
    */
   guide?: StarterGuide | null;
+  /** What a first-day answer left off, and its switch (slice 12.1): only the setup card has one. */
+  wayBack?: { text: string; label: string; href: string } | null;
 }
 
 /**
@@ -132,7 +134,7 @@ export interface BillFacts {
 
 export interface BillInput {
   /** Null for a company that never answered the first-day questions (it keeps its setup). */
-  answers: Pick<SetupAnswers, "sendsInvoices"> | null;
+  answers: Pick<SetupAnswers, "sendsInvoices" | "hasClients"> | null;
   facts: BillFacts;
   appMode: AppMode;
   /** Whether this person may open a screen (the pages' own check, `canAccessHref`). */
@@ -148,7 +150,10 @@ export function billChecklistApplies(
   answers: BillInput["answers"],
   facts: Pick<BillFacts, "clients" | "invoicePosted">,
 ): boolean {
-  return answers !== null && answers.sendsInvoices && facts.clients && !facts.invoicePosted;
+  // Only asked while Clients and billing is on (the loader checks the areas first).
+  return (
+    answers !== null && invoicesFromMetalira(answers, true) && facts.clients && !facts.invoicePosted
+  );
 }
 
 /**

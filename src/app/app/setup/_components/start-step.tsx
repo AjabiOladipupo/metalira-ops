@@ -30,6 +30,7 @@ export async function StartStep() {
           staffBand: staffBandFor(company.expectedWorkers),
         }}
         locked={company.modulesLocked}
+        sections={company.sections}
       />
     </div>
   );

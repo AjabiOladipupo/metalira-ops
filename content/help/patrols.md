@@ -5,9 +5,9 @@ audience: manager
 group: Site work
 order: 1
 roles: owner, super_admin, admin, ops_manager
-industries: security
+industries: all
 screens: /app/attendance/patrols, /app/clients/[clientId]/sites/[siteId]/checkpoints/print
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 ## 1. Add checkpoints
 

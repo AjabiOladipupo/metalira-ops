@@ -8,7 +8,7 @@ import { ThemeButton } from "@/components/theme/theme-button";
 
 const TOOLS = [
   { name: "Workforce Ops", body: "Rosters, clock-in, timesheets, leave and payroll." },
-  { name: "Business Ops", body: "Clients, contracts, invoices and collections." },
+  { name: "Business Ops", body: "Contracts, invoices and money in." },
   { name: "Revenue Layer", body: "Labour, contribution and true margin on every shift." },
 ];
 
@@ -44,8 +44,8 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           <Logo />
         </Link>
         <div className="hidden flex-col gap-1 sm:flex">
-          <span className="type-label text-fg-muted">For service companies</span>
-          <span className="type-h3 font-bold">Every shift, accounted for.</span>
+          <span className="type-label text-fg-muted">Workforce and business operations</span>
+          <span className="type-h3 font-bold">Your people, pay and business in one place.</span>
         </div>
         <ul className="m-0 hidden list-none flex-col gap-4 p-0 sm:flex">
           {TOOLS.map((tool) => (
@@ -60,7 +60,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
             <Illustration name="welcome" size="onboarding" variant="shaded" decorative />
           </div>
           <p className="m-0 text-[13px] text-fg-muted">
-            Clients pay into accounts you own. Metalira never holds the money.
+            Customers pay into accounts you own. Metalira never holds the money.
           </p>
         </div>
       </aside>

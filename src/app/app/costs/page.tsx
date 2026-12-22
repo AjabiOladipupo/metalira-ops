@@ -421,7 +421,7 @@ async function Costs({ searchParams }: { searchParams: PageProps<"/app/costs">["
           </h2>
           {activeCategories.length === 0 ? (
             <EmptyState
-              message="No cost categories yet. Add the suggested ones for your industry, or your own below."
+              message="No cost categories yet. Add the suggested ones, or your own below."
               action={<SeedCategoriesForm />}
             />
           ) : (

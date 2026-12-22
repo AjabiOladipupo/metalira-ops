@@ -8,13 +8,16 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { accessFromRole, type Access } from "@/lib/access";
+import { findHelpPages, HELP_INDUSTRIES } from "@/lib/help/pages";
 import { ALL_MODULES_ON } from "@/lib/modules";
+import { SETUP_INDUSTRIES } from "@/lib/setup/answers";
 import { EMPTY_GAP, peopleGap } from "@/lib/setup/readiness";
 import { MANAGER_ROLES, type ManagerRole } from "@/lib/roles";
 import { findCapability } from "@/server/capabilities/registry";
 import { AREA_FREE_LIRA_READS, hiddenReadArea } from "@/server/lira/areas";
 import { LIRA_LINKS } from "@/server/lira/links";
 import { liraInstructions, supervisorInstructions, workerInstructions } from "@/server/lira/prompt";
+import { helpIndustryFor } from "@/server/lira/reads/guide";
 import { COMPOSITE_READS } from "@/server/lira/reads/names";
 import { createLiraToolbox, liraCapabilities, runLiraRead, toolNameFor } from "@/server/lira/tools";
 import { supervisorCapabilities } from "@/server/lira/supervisor/tools";
@@ -319,23 +322,66 @@ describe("help.search through Lira's dispatcher", () => {
     expect(missing.ok).toBe(false);
   });
 
+  /** An owner of a company of this kind. */
+  const asKind = (industry: string) => ({
+    ...ctx("owner"),
+    supabase: fakeSupabase({
+      ...TABLES,
+      company_setup_answers: [{ ...TABLES.company_setup_answers[0], industry }],
+    }),
+  });
+  const pagesOf = (out: Awaited<ReturnType<typeof runLiraRead>>) =>
+    out.ok ? (out.data as { pages: { title: string; forYourRole: boolean }[] }).pages : [];
+
   it("leaves the pages for the company's industry first", async () => {
-    const security = await runLiraRead(ctx("owner"), helpSearch(), { question: "patrol" });
-    const patrols = (out: Awaited<typeof security>) =>
-      (out.ok ? (out.data as { pages: { title: string; forYourRole: boolean }[] }).pages : []).find(
-        (p) => /patrol/i.test(p.title),
+    const question = "set up a security company";
+    const found = async (industry: string) =>
+      pagesOf(await runLiraRead(asKind(industry), helpSearch(), { question }));
+    const security = (await found("security")).find((p) => /security company/i.test(p.title));
+    expect(security?.forYourRole).toBe(true);
+    // A cleaning company's own pages match, so only those come back: its guide, not security's.
+    const cleaning = await found("cleaning");
+    expect(cleaning.some((p) => /cleaning company/i.test(p.title))).toBe(true);
+    expect(cleaning.some((p) => /security company/i.test(p.title))).toBe(false);
+    expect(cleaning.every((p) => p.forYourRole)).toBe(true);
+  });
+
+  it("incidents, patrols and project tasks are for every kind of organisation (12.1 review M2)", async () => {
+    for (const { id } of SETUP_INDUSTRIES) {
+      for (const [question, title] of [
+        ["incident", /^Incidents$/],
+        ["patrol", /patrol/i],
+        ["project tasks", /^Projects, tasks/],
+      ] as const) {
+        const out = await runLiraRead(asKind(id), helpSearch(), { question });
+        expect(
+          pagesOf(out).find((p) => title.test(p.title))?.forYourRole,
+          `${id}: ${question}`,
+        ).toBe(true);
+      }
+    }
+  });
+
+  it("only a kind with a page of its own narrows the help", () => {
+    expect(Object.fromEntries(SETUP_INDUSTRIES.map(({ id }) => [id, helpIndustryFor(id)]))).toEqual(
+      {
+        charity: null,
+        retail: null,
+        factory: null,
+        office: null,
+        security: "security",
+        cleaning: "cleaning",
+        facility: "facility_management",
+        other: null,
+      },
+    );
+    // The Help page's chips: every kind finds the shared pages.
+    for (const industry of HELP_INDUSTRIES) {
+      const slugs = findHelpPages("manager", { industry }).map((p) => p.slug);
+      expect(slugs, industry).toEqual(
+        expect.arrayContaining(["incidents", "patrols", "project-tasks"]),
       );
-    expect(patrols(security)?.forYourRole).toBe(true);
-    const cleaning = {
-      ...ctx("owner"),
-      supabase: fakeSupabase({
-        ...TABLES,
-        company_setup_answers: [{ ...TABLES.company_setup_answers[0], industry: "cleaning" }],
-      }),
-    };
-    expect(
-      patrols(await runLiraRead(cleaning, helpSearch(), { question: "patrol" }))?.forYourRole,
-    ).toBe(false);
+    }
   });
 });
 

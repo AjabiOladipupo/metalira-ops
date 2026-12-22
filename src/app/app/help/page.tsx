@@ -141,7 +141,7 @@ async function HelpIndex({
             />
           ))}
         </ChipRow>
-        <ChipRow label="By industry">
+        <ChipRow label="By kind of organisation">
           <Chip
             href={hrefWith(filters, { industry: null })}
             selected={!filters.industry}

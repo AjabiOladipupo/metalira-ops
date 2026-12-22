@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-import { activeMenuHref, menuEntries, type NavGroup } from "@/lib/nav";
+import { SETUP_START_PATH } from "@/lib/company";
+import { activeMenuHref, menuEntries, navWhileSetupPending, type NavGroup } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 
 import { NAV_ICONS } from "./nav-icons";
@@ -14,8 +15,18 @@ import { NAV_ICONS } from "./nav-icons";
  * pages are tabs at the top of each of them (SectionTabs). `groups` is already filtered for the
  * viewer's role and the company's switches (navForRole, withMyTime).
  */
-export function NavLinks({ groups, onNavigate }: { groups: NavGroup[]; onNavigate?: () => void }) {
+export function NavLinks({
+  groups: all,
+  setupPending = false,
+  onNavigate,
+}: {
+  groups: NavGroup[];
+  /** The company hasn't answered the first-day screen: beside it, the parts it asks about are left out. */
+  setupPending?: boolean;
+  onNavigate?: () => void;
+}) {
   const pathname = usePathname();
+  const groups = setupPending && pathname === SETUP_START_PATH ? navWhileSetupPending(all) : all;
   const active = activeMenuHref(groups, pathname);
 
   return (

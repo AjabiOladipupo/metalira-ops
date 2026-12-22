@@ -32,8 +32,7 @@ const BUILT_EMPTY: Record<string, string> = {
   // Slice 6.5: Money in (Collections until slice 11.2); a new company has nothing outstanding.
   "/app/collections": "Nothing is outstanding. Import a bank statement to match new payments.",
   // Slice 7.1: Costs; a new company has no cost categories yet.
-  "/app/costs":
-    "No cost categories yet. Add the suggested ones for your industry, or your own below.",
+  "/app/costs": "No cost categories yet. Add the suggested ones, or your own below.",
   // Slice 7.2: Stores; a new company has no stores yet.
   "/app/stores": "No stores yet. Add one at a site or office below.",
   // Settings has no empty box (the old "Connections" line was removed): its first section shows.
