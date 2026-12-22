@@ -1,3 +1,4 @@
+import { pageSay } from "@/server/identity/company-words";
 import { BadgeCheck, ClipboardCheck, MailPlus, Send, Upload, UserPlus } from "lucide-react";
 import Link from "next/link";
 
@@ -14,7 +15,7 @@ import { Button } from "@/components/ui/button";
  * super admin and HR).
  * The pages and actions check the role again.
  */
-export function PeopleActions({
+export async function PeopleActions({
   canEdit,
   canImport,
   canInvite,
@@ -29,6 +30,7 @@ export function PeopleActions({
   canCertificates?: boolean;
   canDetails?: boolean;
 }) {
+  const say = await pageSay();
   if (!canEdit && !canInvite && !canOnboard && !canCertificates && !canDetails) return null;
   return (
     <>
@@ -76,7 +78,7 @@ export function PeopleActions({
         <Button asChild className="h-10 rounded-lg">
           <Link href="/app/people/new">
             <UserPlus strokeWidth={1.75} aria-hidden />
-            Add employee
+            {say("Add {employee}")}
           </Link>
         </Button>
       ) : null}

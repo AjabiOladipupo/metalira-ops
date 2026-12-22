@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import { pageSay, titleInWords } from "@/server/identity/company-words";
 import Link from "next/link";
 
 import { PageHeader } from "@/components/page-header";
@@ -20,7 +20,7 @@ import {
 import { RouteGate } from "../../_shell/slots";
 import { AskDetailsForm, CancelLinkForm } from "../_components/details-forms";
 
-export const metadata: Metadata = { title: "Details from employees" };
+export const generateMetadata = titleInWords("Details from {employees}");
 
 const TONE: Record<DetailLinkListStatus, StatusTone> = {
   sent: "pending",
@@ -31,6 +31,7 @@ const TONE: Record<DetailLinkListStatus, StatusTone> = {
 };
 
 async function Details() {
+  const say = await pageSay();
   const ctx = await peoplePageContext();
   const links = await loadDetailLinks(ctx.supabase, ctx.organisationId);
   const missing = await loadWorkersMissingDetails(ctx.supabase, ctx.organisationId, links);
@@ -41,7 +42,7 @@ async function Details() {
       <PageHeader
         back={{ href: "/app/people", label: "People" }}
         eyebrow="People"
-        title="Details from employees"
+        title={say("Details from {employees}")}
         description={`${waiting.length.toLocaleString("en-NG")} waiting for your review · ${missing.total.toLocaleString("en-NG")} missing a bank account or RSA PIN`}
       />
 
@@ -51,7 +52,7 @@ async function Details() {
         </h2>
         {waiting.length === 0 ? (
           <p className="m-0 text-sm text-fg-muted">
-            Nothing to review. When an employee sends their details, they show here.
+            {say("Nothing to review. When {an employee} sends their details, they show here.")}
           </p>
         ) : (
           <ul className="m-0 flex list-none flex-col p-0">
@@ -82,11 +83,14 @@ async function Details() {
           Missing a bank account or RSA PIN
         </h2>
         <p className="m-0 text-sm text-fg-muted">
-          Payroll needs both. Ask the employee to fill them in on their phone instead of typing them
-          yourself.
+          {say(
+            "Payroll needs both. Ask the {employee} to fill them in on their phone instead of typing them yourself.",
+          )}
         </p>
         {missing.rows.length === 0 ? (
-          <p className="m-0 text-sm text-fg-muted">Every active employee has both on file.</p>
+          <p className="m-0 text-sm text-fg-muted">
+            {say("Every active {employee} has both on file.")}
+          </p>
         ) : (
           <ul className="m-0 flex list-none flex-col p-0">
             {missing.rows.map((row) => (

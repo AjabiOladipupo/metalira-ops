@@ -1,3 +1,5 @@
+import type { Say } from "@/lib/words";
+import { pageSay } from "@/server/identity/company-words";
 import { formatDate } from "@/lib/dates";
 import { formatNaira, type Kobo } from "@/lib/money";
 import { runMonth } from "@/lib/payroll/run-format";
@@ -9,14 +11,15 @@ const THN = "px-3 py-2 text-right font-semibold whitespace-nowrap";
 const TD = "px-3 py-2.5 whitespace-nowrap";
 const TDN = "px-3 py-2.5 text-right tabular-nums whitespace-nowrap";
 
-const workers = (n: number) => `${n} ${n === 1 ? "worker" : "workers"}`;
+const workers = (say: Say, n: number) => `${n} ${n === 1 ? say("{worker}") : say("{workers}")}`;
 
 /**
  * Carried deductions (slice 5.7c, open question 6): deductions a payslip couldn't fit without
  * taking net pay below ₦0, carried to the next run and settled there first. Each worker's running
  * balance across posted runs, newest balance first; the entries open per worker.
  */
-export function CarriedPanel({ data }: { data: CarriedDeductions | null }) {
+export async function CarriedPanel({ data }: { data: CarriedDeductions | null }) {
+  const say = await pageSay();
   if (data === null) {
     return (
       <section
@@ -46,7 +49,7 @@ export function CarriedPanel({ data }: { data: CarriedDeductions | null }) {
           {naira(data.outstandingKobo)} carried deductions outstanding
         </h2>
         <span className="text-[13px] text-fg-muted">
-          {workers(owing.length)} still owe · {workers(data.workers.length)} carried one
+          {workers(say, owing.length)} still owe · {workers(say, data.workers.length)} carried one
         </span>
       </div>
       <p className="m-0 max-w-3xl text-sm text-fg-muted">
@@ -61,8 +64,8 @@ export function CarriedPanel({ data }: { data: CarriedDeductions | null }) {
         >
           <p className="m-0 font-semibold">
             {data.notCarried.length} recurring{" "}
-            {data.notCarried.length === 1 ? "instalment" : "instalments"} not carried: the
-            worker&apos;s final pay had already posted
+            {data.notCarried.length === 1 ? "instalment" : "instalments"}{" "}
+            {say("not carried: the {worker}'s final pay had already posted")}
           </p>
           <ul className="m-0 flex list-none flex-col gap-1 p-0">
             {data.notCarried.map((n) => (
@@ -73,7 +76,9 @@ export function CarriedPanel({ data }: { data: CarriedDeductions | null }) {
             ))}
           </ul>
           <p className="m-0 text-fg-muted">
-            Settle each with the worker, or with a correction run if anything is still owed.
+            {say(
+              "Settle each with the {worker}, or with a correction run if anything is still owed.",
+            )}
           </p>
         </div>
       ) : null}

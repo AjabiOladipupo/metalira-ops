@@ -199,17 +199,26 @@ describe("who may say it, and how", () => {
     expect(count).toBe(0);
   });
 
-  it("never through Lira", async () => {
+  it("never through Lira: the header a Lira card sends is refused, for a change and a settlement", async () => {
     await db.query("begin");
     try {
-      await db.query("select set_config('metalira.audit_channel', 'lira', true)");
-      await expect(
-        db.query("select public.set_worker_pay_exclusion($1, $2, true, $3, 'Paid elsewhere')", [
-          owner.orgId,
-          musa,
-          first.start,
-        ]),
-      ).rejects.toMatchObject({ code: "MLNP0" });
+      await db.query("select set_config('request.headers', $1, true)", [
+        JSON.stringify({ "x-metalira-lira-card": owner.orgId }),
+      ]);
+      for (const [sql, args] of [
+        [
+          "select public.set_worker_pay_exclusion($1, $2, true, $3, 'Paid elsewhere')",
+          [owner.orgId, musa, first.start],
+        ],
+        [
+          "select public.settle_worker_pay($1, $2, 'Paid in cash', p_days => array[$3::date])",
+          [owner.orgId, musa, first.start],
+        ],
+      ] as const) {
+        await db.query("savepoint card");
+        await expect(db.query(sql, [...args])).rejects.toMatchObject({ code: "MLNP0" });
+        await db.query("rollback to savepoint card");
+      }
     } finally {
       await db.query("rollback");
     }

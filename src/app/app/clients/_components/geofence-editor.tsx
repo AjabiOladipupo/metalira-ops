@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/components/words";
 import dynamic from "next/dynamic";
 import { useActionState, useCallback, useId, useMemo, useState } from "react";
 
@@ -49,9 +50,10 @@ export interface GeofenceValues {
 type Mode = GeofenceValues["mode"];
 
 function ModeChoice({ mode, onChange }: { mode: Mode; onChange: (mode: Mode) => void }) {
+  const say = useSay();
   const name = useId();
   const options: { value: Mode; label: string; hint: string }[] = [
-    { value: "circle", label: "Pin and radius", hint: "Best on a phone at the site." },
+    { value: "circle", label: "Pin and radius", hint: say("Best on a phone at the {site}.") },
     { value: "outline", label: "Draw an outline", hint: "For a compound or an estate." },
   ];
   return (
@@ -98,6 +100,7 @@ function located(point: LatLng): { lat: string; lng: string } {
  * set. Everything is checked again on the server and in the database.
  */
 export function GeofenceEditor({ siteId, initial }: { siteId: string; initial: GeofenceValues }) {
+  const say = useSay();
   const [state, action] = useActionState<CompanyFormState, FormData>(setGeofenceAction, null);
   const errors = state && !state.ok ? state.fieldErrors : undefined;
   const typed = (name: string, saved: string) => fieldValue(state, name, saved);
@@ -218,8 +221,9 @@ export function GeofenceEditor({ siteId, initial }: { siteId: string; initial: G
         />
       ) : (
         <p className="m-0 rounded-lg border border-line bg-background px-3 py-2.5 text-sm text-fg-muted">
-          The map isn&apos;t available here. Use your location at the site, or type the coordinates
-          from a map app.
+          {say(
+            "The map isn't available here. Use your location at the {site}, or type the coordinates from a map app.",
+          )}
         </p>
       )}
 
@@ -301,7 +305,9 @@ export function GeofenceEditor({ siteId, initial }: { siteId: string; initial: G
             )}
           >
             {errors?.outline ??
-              "One corner per line, latitude first, in order around the site. Tap the map to add one."}
+              say(
+                "One corner per line, latitude first, in order around the {site}. Tap the map to add one.",
+              )}
           </p>
           <div className="flex flex-wrap gap-2">
             <Button

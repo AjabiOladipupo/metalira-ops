@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/components/words";
 import { useActionState, useState } from "react";
 
 import { Field, FormAlert, SubmitButton } from "@/components/form";
@@ -16,6 +17,7 @@ import { fieldValue } from "./form-footer";
  * fresh one.
  */
 export function AttendanceForm({ settings }: { settings: AttendanceSettings }) {
+  const say = useSay();
   const [state, action] = useActionState<AttendanceFormState, FormData>(saveAttendanceStep, null);
   const [editedAfter, setEditedAfter] = useState<AttendanceFormState>(null);
   const errors = state && !state.ok ? state.fieldErrors : undefined;
@@ -61,7 +63,7 @@ export function AttendanceForm({ settings }: { settings: AttendanceSettings }) {
           min={NO_SHOW_AFTER.min}
           max={NO_SHOW_AFTER.max}
           required
-          hint={`With no clock-in by then, the worker shows as a no-show on the live board. ${NO_SHOW_AFTER.min} to ${NO_SHOW_AFTER.max}.`}
+          hint={say`With no clock-in by then, the {worker} shows as a no-show on the live board. ${NO_SHOW_AFTER.min} to ${NO_SHOW_AFTER.max}.`}
           defaultValue={shown.noShowAfterMinutes}
           error={errors?.noShowAfterMinutes}
         />

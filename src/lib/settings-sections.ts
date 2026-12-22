@@ -3,6 +3,7 @@
  */
 
 import { shownIn, type AppMode } from "@/lib/app-mode";
+import { plainSay, type Say } from "@/lib/words";
 
 export type SettingsSection = { href: string; title: string; body: string };
 
@@ -184,4 +185,19 @@ export function visibleSettings(
     })).filter((g) => g.sections.length > 0),
     more: SETTINGS_MORE.filter(shows),
   };
+}
+
+/** The cards' sentences that follow the company's own words (slice 12.5). */
+const TEMPLATES: ReadonlyMap<string, string> = new Map(
+  [
+    "3 months from the start date, or none, for new {employees}.",
+    "Clocking in on or off for a department, {staff|adj} category or {office}, from a date.",
+    "How overhead is shared across {sites}: approved hours, headcount or revenue.",
+  ].map((template) => [plainSay(template), template]),
+);
+
+/** A card in the company's words; what the plan charges for ("active workers") stays. */
+export function sectionInWords(section: SettingsSection, say: Say): SettingsSection {
+  const template = TEMPLATES.get(section.body);
+  return template === undefined ? section : { ...section, body: say(template) };
 }

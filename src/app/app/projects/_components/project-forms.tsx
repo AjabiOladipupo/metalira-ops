@@ -1,5 +1,7 @@
 "use client";
 
+import { labelInWords } from "@/lib/label-words";
+import { useSay } from "@/components/words";
 import { useActionState, useId, useState } from "react";
 
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
@@ -138,6 +140,7 @@ export function ProjectForm({
   /** The edited project's client, for the read-only line. */
   clientName?: string;
 }) {
+  const say = useSay();
   const editing = project !== undefined;
   const [state, formAction] = useActionState<CompanyFormState, FormData>(
     editing ? updateProjectAction : createProjectAction,
@@ -175,7 +178,7 @@ export function ProjectForm({
           required
           maxLength={120}
           defaultValue={pick("name")}
-          placeholder="Lekki office fit-out"
+          placeholder={say("Lekki {office} fit-out")}
           error={errors?.name}
         />
         {editing && !billing ? null : editing ? (
@@ -216,7 +219,7 @@ export function ProjectForm({
           value={kind}
           onChange={(e) => setKind(e.target.value as ProjectKind)}
           options={PROJECT_KINDS.map((k) => ({ value: k, label: PROJECT_KIND_LABELS[k] }))}
-          hint={PROJECT_KIND_HINTS[kind]}
+          hint={labelInWords(PROJECT_KIND_HINTS[kind], say)}
           error={errors?.kind}
         />
         {projectType === "client" && billing ? (
@@ -233,7 +236,9 @@ export function ProjectForm({
         {kind === "physical" && (billing || projectType === "internal") ? (
           <SelectField
             key={`site-${projectType}-${theClient}`}
-            label={projectType === "internal" ? "Office (optional)" : "Site (optional)"}
+            label={
+              projectType === "internal" ? say("{Office} (optional)") : say("{Site} (optional)")
+            }
             name="siteId"
             defaultValue={pick("siteId")}
             placeholder={
@@ -241,7 +246,7 @@ export function ProjectForm({
                 ? "Choose the client first"
                 : siteOptions.length === 0
                   ? "None in use"
-                  : "No site"
+                  : say("No {site}")
             }
             options={siteOptions}
             error={errors?.siteId}

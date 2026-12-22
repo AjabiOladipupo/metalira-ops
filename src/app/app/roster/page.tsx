@@ -1,3 +1,4 @@
+import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -59,6 +60,7 @@ async function RosterPage({
 }: {
   searchParams: PageProps<"/app/roster">["searchParams"];
 }) {
+  const say = await pageSay();
   const query = await searchParams;
   const session = await getPageSession();
   if (!session?.active) redirect(NO_ACCESS_PATH);
@@ -81,15 +83,19 @@ async function RosterPage({
           message={
             officeOnly
               ? canEditOfficePosts(access)
-                ? "No office rosters yet. Add a post at an office, such as Front desk, and it shows here, ready to fill."
-                : "No office rosters for your team yet. HR adds the posts at your team's office."
+                ? say(
+                    "No {office} rosters yet. Add a post at {an office}, such as Front desk, and it shows here, ready to fill.",
+                  )
+                : say(
+                    "No {office} rosters for your team yet. HR adds the posts at your team's {office}.",
+                  )
               : "No posts to roster yet. Activate a contract and its posts show here, ready to fill."
           }
           action={
             officeOnly ? (
               canEditOfficePosts(access) ? (
                 <Button asChild variant="outline">
-                  <Link href="/app/settings/offices">Open offices</Link>
+                  <Link href="/app/settings/offices">{say("Open {offices}")}</Link>
                 </Button>
               ) : null
             ) : (
@@ -98,7 +104,7 @@ async function RosterPage({
               </Button>
             )
           }
-          noAction="HR and line managers who can't add office posts are told who does."
+          noAction={say("HR and line managers who can't add {office} posts are told who does.")}
           help="publish-a-roster"
         />
       </div>
@@ -143,7 +149,7 @@ async function RosterPage({
   // Slice L2.19: Roster > Rotations is the roster editors' (owner, admin, ops_manager).
   const canApplyRotations = canEditRoster(access) && canSeeArea(access, "roster");
   const upToDate = status !== null && status.version !== null && status.changed.length === 0;
-  const tray = trayCards(week, site.id, candidates, settings, today);
+  const tray = trayCards(week, site.id, candidates, settings, today, say);
   const thisWeek = mondayOf(today);
   // Send replacement from the live board (slice 3.7): ?post=&date=&replace=.
   const focusPost = first(query.post);
@@ -161,7 +167,7 @@ async function RosterPage({
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center gap-2" data-testid="roster-toolbar">
-        <SiteSelect groups={siteGroups(sites)} value={site.id} week={weekStart} />
+        <SiteSelect groups={siteGroups(sites, say)} value={site.id} week={weekStart} />
         <nav aria-label="Weeks" className="flex items-center gap-1">
           <Button asChild variant="outline" size="icon">
             <Link href={rosterHref(site.id, addDays(weekStart, -7))} aria-label="Previous week">
@@ -183,7 +189,7 @@ async function RosterPage({
         {/* Slice 12.0: with Clients gone from the menu, offices and their posts are reached here. */}
         {billingOff(access) && canEditOfficePosts(access) ? (
           <Button asChild variant="outline">
-            <Link href="/app/settings/offices">Offices and posts</Link>
+            <Link href="/app/settings/offices">{say("{Offices} and posts")}</Link>
           </Button>
         ) : null}
         {canEdit ? (
@@ -217,11 +223,11 @@ async function RosterPage({
       </div>
 
       <PageHeader
-        eyebrow={rosterEyebrow(site)}
+        eyebrow={rosterEyebrow(site, say)}
         title={formatWeekOf(weekStart)}
         description={
           week.posts.length === 0
-            ? "No shifts at this site this week."
+            ? say("No shifts at this {site} this week.")
             : formatCoverage(week.totals)
         }
       />
@@ -235,7 +241,7 @@ async function RosterPage({
           {status.version !== null && status.workersAffected > 0 ? (
             <span className="text-fg-muted">
               · Changes for {status.workersAffected}{" "}
-              {status.workersAffected === 1 ? "worker" : "workers"} not published yet
+              {status.workersAffected === 1 ? say("{worker}") : say("{workers}")} not published yet
             </span>
           ) : null}
         </p>
@@ -246,10 +252,14 @@ async function RosterPage({
           illustration={<Illustration name="roster-empty" size="empty" decorative />}
           message={
             site.kind === "office"
-              ? "No posts are staffed at this office this week. Try another week, or add a post in the office's settings."
-              : "No posts are staffed at this site this week. Try another week or site, or add a post to the contract."
+              ? say(
+                  "No posts are staffed at this {office} this week. Try another week, or add a post in the {office}'s settings.",
+                )
+              : say(
+                  "No posts are staffed at this {site} this week. Try another week or {site}, or add a post to the contract.",
+                )
           }
-          noAction="The week and site pickers above are the way on; the sentence says so."
+          noAction={say("The week and {site} pickers above are the way on; the sentence says so.")}
           help="publish-a-roster"
         />
       ) : (

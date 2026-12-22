@@ -1,5 +1,6 @@
 import "server-only";
 
+import { readCompanyWords } from "@/server/identity/read-company-words";
 import { lagosToday } from "@/lib/dates";
 import { askSupervisorLiraSchema, LIRA_COPY, type AskLiraResult } from "@/lib/lira";
 import {
@@ -166,6 +167,7 @@ export function makeAskWorkerLiraSpec(
         companyName: codes.mask(company?.name ?? "your company"),
         today: lagosToday(),
         modules,
+        words: await readCompanyWords(ctx.supabase, ctx.organisationId),
       });
       // Review L4: a last check that no name of the worker, their supervisor or a manager is left
       // (full names in the instructions, single names too in the messages). Any match stops here.

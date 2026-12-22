@@ -1,3 +1,4 @@
+import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 
@@ -45,6 +46,7 @@ async function TaskPage({
 }: {
   params: PageProps<"/app/projects/[id]/tasks/[taskId]">["params"];
 }) {
+  const say = await pageSay();
   const session = await getPageSession();
   if (!session?.active) redirect(NO_ACCESS_PATH);
   const { organisationId, access } = session.active;
@@ -68,7 +70,7 @@ async function TaskPage({
   const personName = new Map(people.map((p) => [p.membershipId, p.name]));
   const workerName = new Map(workers.map((w) => [w.workerId, w.name]));
   const who = task.assigneeWorkerId
-    ? `${workerName.get(task.assigneeWorkerId) ?? "A worker"} (worker)`
+    ? say`${workerName.get(task.assigneeWorkerId) ?? say("{A worker}")} ({worker})`
     : task.assigneeMembershipId
       ? (personName.get(task.assigneeMembershipId) ?? "A team member")
       : null;

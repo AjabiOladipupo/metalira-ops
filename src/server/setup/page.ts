@@ -12,6 +12,7 @@ import {
 import type { ManagerRole } from "@/lib/roles";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getActiveCompany } from "@/server/identity/company-data";
+import { pageWords } from "@/server/identity/company-words";
 import { getPageSession } from "@/server/identity/session";
 
 import { SETUP_CHECKLIST_ROLES, loadSetupChecklist } from "./checklist";
@@ -42,6 +43,7 @@ export const getSetupChecklist = cache(async (): Promise<Checklist | null> => {
       userId: session.user.id,
       access: active.access,
       modules: company.modules,
+      words: await pageWords(),
     });
   } catch (e) {
     console.error(`setup.checklist_read_failed: ${e instanceof Error ? e.name : "unknown"}`);

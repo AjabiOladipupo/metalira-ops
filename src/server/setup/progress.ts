@@ -2,6 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { DEFAULT_WORDS, sayWith, type CompanyWords } from "@/lib/words";
 import { actsAsOwner, billingOff, canSeeArea, hasAnyPack, type Access } from "@/lib/access";
 import type { AppMode } from "@/lib/app-mode";
 import type { Modules } from "@/lib/modules";
@@ -46,6 +47,8 @@ export interface ProgressContext {
   access: Access;
   modules: Modules;
   appMode: AppMode;
+  /** The company's own words (slice 12.5); left out, the app's. */
+  words?: CompanyWords;
 }
 
 /** The company's pay cycle, as the payroll card reads it; null when it can't be read. */
@@ -85,6 +88,7 @@ export async function loadSetupProgress(ctx: ProgressContext): Promise<SetupProg
         access,
         modules,
         ignoreDismissed: true,
+        words: ctx.words,
       });
       if (read.kind !== "ok") return null;
       // The first-day answers are Settings' own facts: only a role that shows Settings gets them.
@@ -130,7 +134,9 @@ export async function loadSetupProgress(ctx: ProgressContext): Promise<SetupProg
             link
               ? {
                   title: "Add your first client",
-                  detail: "The company you send staff to or invoice.",
+                  detail: sayWith(ctx.words ?? DEFAULT_WORDS)(
+                    "The company you send {staff} to or invoice.",
+                  ),
                   done: false,
                   link,
                 }

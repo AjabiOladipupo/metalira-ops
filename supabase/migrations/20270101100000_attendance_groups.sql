@@ -27,7 +27,7 @@
 -- 7. Restated from their latest definitions with the lines marked "12.9" only:
 --    record_punch, my_clock_context, shift_assignments_guard, copy_last_week, crew_today,
 --    rotation_plan_context, payroll_run_inputs, bulk_map_workers, leave_count_days,
---    my_leave_calendar, approve_payroll_run; 7.0's labour_cost_split (whole) and
+--    my_leave_calendar, approve_payroll_run, pay_change_start; 7.0's labour_cost_split (whole) and
 --    labour_cost_lines (one more column), and 7.5's copy labour_cost_rows_all.
 --
 -- Refusals: MLTG0 through Lira; MLTG1 the history is kept; MLTG2 paid by the day or hour; MLTG3
@@ -1761,6 +1761,7 @@ declare
   v_leave constant regprocedure := 'private.leave_count_days(uuid, uuid, text, date, date)'::regprocedure;
   v_calendar constant regprocedure := 'private.my_leave_calendar(uuid, date, date)'::regprocedure;
   v_approve constant regprocedure := 'private.approve_payroll_run(uuid, uuid)'::regprocedure;
+  v_pay constant regprocedure := 'private.pay_change_start(uuid, uuid, text)'::regprocedure;
 begin
   -- payroll_run_inputs
   perform private.patch_once(v_run, '  v_excluded jsonb;
@@ -1865,7 +1866,8 @@ begin');
         set constraints public.worker_assignments_attendance,
           public.worker_assignments_attendance_delete deferred;
       exception');
-  perform private.patch_once(v_bulk, '            when v_state in (''MLAS1'',', '            when v_state = ''MLTG2'' -- 12.9
+  perform private.patch_once(v_bulk, '            when v_state in (''MLAS1'',', '            -- 12.9: only to someone who sees how people are paid; others read the line below.
+            when v_state = ''MLTG2'' and private.may_name_pay_type(p_organisation_id)
               then ''Can''''t go there while clocking in is off there. Ask the owner or HR.''
             when v_state in (''MLTG3'', ''MLTG7'')
               then v_message
@@ -1891,26 +1893,27 @@ begin');
 
   -- approve_payroll_run: a change to who clocks in, for a day of the cycle or before it, since the
   -- run was read (money review L1).
-  perform private.patch_once(v_approve, '    -- The contract clause confirmed or withdrawn since the run was read.', '    -- 12.9: who clocks in changed since the run was read.
+  perform private.patch_once(v_approve, '    -- The contract clause confirmed or withdrawn since the run was read.', '    -- 12.9: who clocks in changed since the run was read. Ten seconds more, since a
+    -- change is stamped before it commits (a request ends within 8), so the read may have missed it.
     union all
     select 1
     from public.attendance_settings s
     where s.organisation_id = p_organisation_id and s.effective_from <= v_run.period_end
       and (s.worker_id is null or s.worker_id in (select worker_id from scope))
-      and s.created_at > v_check.read_started_at
+      and s.created_at > v_check.read_started_at - interval ''10 seconds''
     union all
     select 1
     from private.attendance_moves m
     where m.organisation_id = p_organisation_id and m.moved_on <= v_run.period_end
       and (m.worker_id is null or m.worker_id in (select worker_id from scope))
-      and m.created_at > v_check.read_started_at
+      and m.created_at > v_check.read_started_at - interval ''10 seconds''
     union all
     select 1
     from public.worker_assignments a
     where a.organisation_id = p_organisation_id and a.site_id is not null
       and a.worker_id in (select worker_id from scope)
       and a.effective_from <= v_run.period_end
-      and greatest(a.created_at, a.updated_at) > v_check.read_started_at
+      and greatest(a.created_at, a.updated_at) > v_check.read_started_at - interval ''10 seconds''
       and exists (
         select 1 from public.attendance_settings s
         where s.organisation_id = p_organisation_id and s.scope = ''site''
@@ -1933,6 +1936,10 @@ begin');
             or (now() >= a.starts_at - interval ''2 hours'' and now() <= a.ends_at + interval ''4 hours''))
       )
     );');
+
+  -- pay_change_start (12.4): both set_worker_pay_exclusion and settle_worker_pay start here. It
+  -- looked for Lira in a setting nothing writes; now it reads the card header a Lira card sends.
+  perform private.patch_once(v_pay, '  if coalesce(current_setting(''metalira.audit_channel'', true), '''') = ''lira'' then', '  if private.from_lira_card() then -- 12.9');
 
   -- rotation_plan_context: the days each person on a rotation is off.
   perform private.patch_once(v_plan, '    ''leave'', coalesce((', '    -- 12.9

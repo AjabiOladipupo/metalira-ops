@@ -1,3 +1,4 @@
+import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -99,7 +100,7 @@ function ordinal(day: number): string {
   return ["th", "st", "nd", "rd"][day % 10] ?? "th";
 }
 
-function RemittanceCard({
+async function RemittanceCard({
   r,
   canRecord,
   today,
@@ -113,6 +114,7 @@ function RemittanceCard({
   /** Slice 5.7c: how far a payment on this voided remittance is refunded or offset. */
   voidedPayment?: VoidedPayment;
 }) {
+  const say = await pageSay();
   const title = remittanceTitle(r.kind, r.authorityName);
   const status = REMITTANCE_STATUS[r.status];
   const paid = r.payment;
@@ -136,7 +138,8 @@ function RemittanceCard({
         <div className="flex min-w-0 flex-col gap-1">
           <h3 className="m-0 text-base font-semibold break-words">{title}</h3>
           <p className="m-0 text-sm text-fg-muted">
-            {r.workerCount} {r.workerCount === 1 ? "worker" : "workers"} · {dueText(r)}
+            {r.workerCount} {r.workerCount === 1 ? say("{worker}") : say("{workers}")} ·{" "}
+            {dueText(r)}
           </p>
         </div>
         <div className="flex flex-wrap gap-1.5">
@@ -190,7 +193,9 @@ function RemittanceCard({
         {formatNaira(r.amountKobo)}
       </p>
       {r.kind === "pension" ? (
-        <p className="m-0 -mt-2 text-xs text-fg-muted">Employee and employer shares together.</p>
+        <p className="m-0 -mt-2 text-xs text-fg-muted">
+          {say("{Employee} and employer shares together.")}
+        </p>
       ) : null}
       {r.offsetsInKobo > 0n ? (
         <p className="m-0 text-sm font-medium" data-testid="remittance-offset">
@@ -289,6 +294,7 @@ async function RemittancesPage({
 }: {
   searchParams: PageProps<"/app/payroll/remittances">["searchParams"];
 }) {
+  const say = await pageSay();
   const [ctx, query] = await Promise.all([peoplePageContext(), searchParams]);
   const runParam = first(query.run);
   const runId = runParam && UUID.test(runParam) ? runParam : undefined;
@@ -311,7 +317,7 @@ async function RemittancesPage({
       noun={{ one: "remittance", many: "remittances" }}
     >
       <PageHeader
-        back={{ href: "/app/payroll", label: "Pay staff" }}
+        back={{ href: "/app/payroll", label: say("Pay {staff}") }}
         eyebrow="Payroll"
         title="Statutory remittances"
         description={`${all.length} ${all.length === 1 ? "remittance" : "remittances"} · ${overdue} overdue${pastPenalty > 0 ? ` · ${pastPenalty} past the PAYE penalty date` : ""} · ${formatNaira(outstanding, { whole: true })} still to pay. You pay each authority from your own bank account; record each payment here with its receipt.`}

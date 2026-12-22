@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/components/words";
 import { useActionState, useState } from "react";
 import { useFormStatus } from "react-dom";
 
@@ -97,6 +98,7 @@ export function RejectCertificateForm({
   workerId: string;
   typeName: string;
 }) {
+  const say = useSay();
   const [open, setOpen] = useState(false);
   const [state, action] = useActionState<CompanyFormState, FormData>(rejectCertificateAction, null);
   if (!open) {
@@ -115,7 +117,7 @@ export function RejectCertificateForm({
         name="reason"
         maxLength={500}
         error={state?.fieldErrors?.reason}
-        hint="The worker sees this in the app. The certificate before stays."
+        hint={say("The {worker} sees this in the app. The certificate before stays.")}
       />
       <FormAlert message={state?.formError} />
       <div className="flex gap-2">

@@ -1,3 +1,4 @@
+import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import { after } from "next/server";
 
@@ -60,6 +61,7 @@ function Group({
 }
 
 async function Approvals() {
+  const say = await pageSay();
   const ctx = await peoplePageContext();
   // Changes whose hold has ended take effect before anything is shown (pg_cron does this too).
   await applyDueBankChanges(ctx.supabase, ctx.organisationId);
@@ -145,8 +147,9 @@ async function Approvals() {
               Staff ID corrections ({corrections.length})
             </h2>
             <p className="m-0 text-sm text-fg-muted">
-              A typo fix to an employee&apos;s staff ID, before any clock-ins or pay. Someone other
-              than the requester approves it.
+              {say(
+                "A typo fix to {an employee}'s staff ID, before any clock-ins or pay. Someone other than the requester approves it.",
+              )}
             </p>
           </div>
           <div className="flex flex-col gap-3">
@@ -169,8 +172,10 @@ async function Approvals() {
       {changes.length === 0 ? (
         <EmptyState
           illustration={<Illustration name="no-approvals" decorative />}
-          message="No bank changes yet. Changes raised on an employee's page appear here for a second person to approve."
-          noAction="Changes start on an employee's page; there is nothing to start here."
+          message={say(
+            "No bank changes yet. Changes raised on {an employee}'s page appear here for a second person to approve.",
+          )}
+          noAction={say("Changes start on {an employee}'s page; there is nothing to start here.")}
           help="bank-detail-changes"
         />
       ) : null}
@@ -178,14 +183,18 @@ async function Approvals() {
       <Group
         id="pending"
         title={`Waiting for approval (${pending.length})`}
-        description="Check the new account against the employee's own letter or statement before you approve."
+        description={say(
+          "Check the new account against the {employee}'s own letter or statement before you approve.",
+        )}
         changes={pending}
         viewer={viewer}
       />
       <Group
         id="on-hold"
         title={`On hold (${onHold.length})`}
-        description="Approved, and waiting out the 72 hours. Stop a change here if the employee did not ask for it."
+        description={say(
+          "Approved, and waiting out the 72 hours. Stop a change here if the {employee} did not ask for it.",
+        )}
         changes={onHold}
         viewer={viewer}
       />

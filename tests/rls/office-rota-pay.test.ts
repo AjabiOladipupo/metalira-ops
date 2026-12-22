@@ -532,12 +532,16 @@ describe("a pay run", () => {
     await expect(approve(co, runId, co.owner, "owner")).rejects.toThrow(
       "a different person must approve it",
     );
+    // A change is stamped before it commits, so one made seconds before the approval's own read
+    // refuses it, to be tried again. Ten seconds on, it goes through.
+    await expect(approve(co, runId)).rejects.toThrow("Something changed while you were approving");
+    await new Promise((done) => setTimeout(done, 10_500));
     await approve(co, runId);
     expect(code(await set(co, co.hr.client, "usual", current.start))).toBe("MLOR3");
     // The next cycle is still open to change, and what was approved stays as it was.
     expect((await set(co, co.hr.client, "usual", next.start)).error).toBeNull();
     expect(await gross(runId, amina)).toBe(12_000_000n);
-  });
+  }, 60_000);
 });
 
 describe("figures older than the change", () => {

@@ -117,8 +117,8 @@ export function DataProtection({
         <a href={noticeHref} target="_blank" rel="noopener" className="text-signal">
           Worker Privacy Notice
         </a>{" "}
-        from the worker app. Your company is the controller of their data; Metalira processes it for
-        you.
+        from the worker app. Your company is the controller of their data; Metalira processes it
+        for you.
       </p>
     </div>
   );

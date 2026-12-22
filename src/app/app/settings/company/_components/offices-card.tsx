@@ -1,3 +1,4 @@
+import { pageSay } from "@/server/identity/company-words";
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 
@@ -16,9 +17,9 @@ function OfficeStatus({ office }: { office: SiteRow }) {
 /**
  * Settings > Company > Head office (slice 6.11): the company's own offices, where staff who don't
  * work at a client's site are mapped. Each opens its page to set the address, geofence and
- * checkpoints; "Add a branch office" adds another. People mapped here are overhead.
+ * checkpoints; "Add {a branch office}" adds another. People mapped here are overhead.
  */
-export function OfficesCard({
+export async function OfficesCard({
   offices,
   mapped,
   canEdit,
@@ -28,6 +29,7 @@ export function OfficesCard({
   mapped: ReadonlyMap<string, number>;
   canEdit: boolean;
 }) {
+  const say = await pageSay();
   return (
     <div className="flex flex-col gap-3" data-testid="head-office-card">
       <ul className="m-0 flex list-none flex-col gap-3 p-0">
@@ -64,7 +66,7 @@ export function OfficesCard({
       {canEdit ? (
         <div>
           <Button asChild variant="outline" className="h-11 px-4">
-            <Link href="/app/settings/offices/new">Add a branch office</Link>
+            <Link href="/app/settings/offices/new">{say("Add {a branch office}")}</Link>
           </Button>
         </div>
       ) : null}

@@ -1,3 +1,4 @@
+import { workerPageMessages } from "@/server/identity/company-words";
 import { ChevronRight } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -30,13 +31,11 @@ import { MeTabs } from "./me-tabs";
 
 export const metadata: Metadata = { title: "Me" };
 
-const copy = workerMessages.me;
-const topics = workerMessages.change.topics;
-
 /** The Lagos calendar day of a moment, as "14 Nov 2026". */
 const sentDate = (at: string) => formatDate(lagosToday(new Date(at)));
 
-function Rows({ section }: { section: ProfileSection }) {
+async function Rows({ section }: { section: ProfileSection }) {
+  const copy = (await workerPageMessages()).me;
   return (
     <section aria-labelledby={`me-${section.id}`} className="flex flex-col">
       <h2 id={`me-${section.id}`} className="m-0 mb-0.5 type-label text-fg-muted">
@@ -76,11 +75,11 @@ const BANK_TONE: Record<BankChangeStatus, StatusTone | null> = {
 
 function bankStatusText(change: MyBankChange): string {
   if (change.status === "approved") {
-    return copy.bankStatus.approved(
+    return workerMessages.me.bankStatus.approved(
       change.appliesAfter ? formatDateTime(change.appliesAfter) : sentDate(change.createdAt),
     );
   }
-  return copy.bankStatus[change.status];
+  return workerMessages.me.bankStatus[change.status];
 }
 
 const REQUEST_TONE: Record<WorkerChangeRequestStatus, StatusTone | null> = {
@@ -99,13 +98,15 @@ function StatusLine({ tone, text }: { tone: StatusTone | null; text: string }) {
   );
 }
 
-function Requests({
+async function Requests({
   bankChanges,
   requests,
 }: {
   bankChanges: MyBankChange[];
   requests: MyChangeRequest[];
 }) {
+  const copy = (await workerPageMessages()).me;
+  const topics = (await workerPageMessages()).change.topics;
   if (bankChanges.length === 0 && requests.length === 0) {
     return (
       <section
@@ -179,9 +180,14 @@ const loadMe = cache(async () => {
 
 /** Avatar, name and "job title · staff ID". */
 async function MeHeader() {
+  const copy = (await workerPageMessages()).me;
   const { session, me } = await loadMe();
   if (!me) {
-    return <p className="m-0 px-4 text-[15px] text-fg-muted">{workerMessages.home.unlinked}</p>;
+    return (
+      <p className="m-0 px-4 text-[15px] text-fg-muted">
+        {(await workerPageMessages()).home.unlinked}
+      </p>
+    );
   }
   const { profile } = me;
   return (
@@ -209,28 +215,33 @@ async function MeHeader() {
 
 /** The Profile tab's rows, requests, "Request a change" and sign out. */
 async function ProfilePanel() {
+  const messages = await workerPageMessages();
+  const copy = messages.me;
   const { session, me } = await loadMe();
   if (!me) return null;
   const { profile } = me;
-  const sections = myProfileSections({
-    departmentName: profile.departmentName,
-    lineManager: { isSet: me.hasLineManager, name: profile.lineManagerName },
-    siteNames: profile.siteNames,
-    projectNames: session.projectsEnabled ? profile.projectNames : null,
-    startDate: profile.startDate,
-    employmentType: profile.employmentType,
-    bankName: profile.bankName,
-    bankAccountLast4: profile.bankAccountLast4,
-    pfaName: profile.pfaName,
-    rsaPinOnFile: profile.rsaPinOnFile,
-    rsaPinLast4: profile.rsaPinLast4,
-    taxState: profile.taxState,
-    annualRentDeclared: profile.annualRentDeclared,
-    ninOnFile: profile.ninOnFile,
-    phone: profile.phone,
-    nextOfKinName: profile.nextOfKinName,
-    nextOfKinPhone: profile.nextOfKinPhone,
-  });
+  const sections = myProfileSections(
+    {
+      departmentName: profile.departmentName,
+      lineManager: { isSet: me.hasLineManager, name: profile.lineManagerName },
+      siteNames: profile.siteNames,
+      projectNames: session.projectsEnabled ? profile.projectNames : null,
+      startDate: profile.startDate,
+      employmentType: profile.employmentType,
+      bankName: profile.bankName,
+      bankAccountLast4: profile.bankAccountLast4,
+      pfaName: profile.pfaName,
+      rsaPinOnFile: profile.rsaPinOnFile,
+      rsaPinLast4: profile.rsaPinLast4,
+      taxState: profile.taxState,
+      annualRentDeclared: profile.annualRentDeclared,
+      ninOnFile: profile.ninOnFile,
+      phone: profile.phone,
+      nextOfKinName: profile.nextOfKinName,
+      nextOfKinPhone: profile.nextOfKinPhone,
+    },
+    messages,
+  );
 
   return (
     <>
@@ -327,6 +338,7 @@ async function MyDataRequest() {
 
 /** The Queries tab: the empty state, or the open count with a link to /m/queries (slice 4.6). */
 async function QueriesPanel() {
+  const copy = (await workerPageMessages()).me;
   const session = await requireWorkerPageSession();
   const queries = await loadMyQueries({
     supabase: await createServerSupabase(),
@@ -368,6 +380,7 @@ async function QueriesPanel() {
  * the header and the profile panel wait for the session.
  */
 export default function MePage() {
+  const copy = workerMessages.me;
   return (
     <main className="flex flex-1 flex-col">
       <div className="px-4 pt-3 pb-1">

@@ -439,14 +439,14 @@ begin
   from public.office_pay_rules r
   where r.organisation_id = p_organisation_id and r.site_id = p_site_id;
   -- Whether anyone could still approve payroll once this is written (tried and taken back here).
-  v_approver := not private.pay_change_leaves_approver(p_organisation_id, p_effective_from);
+  v_approver := not private.pay_change_leaves_approver(p_organisation_id, p_effective_from, null);
   if not v_approver then
     begin
       insert into public.office_pay_rules (
         organisation_id, site_id, version, follows, effective_from, created_by
       )
       values (p_organisation_id, p_site_id, v_version, p_follows, p_effective_from, v_uid);
-      v_approver := private.pay_change_leaves_approver(p_organisation_id, p_effective_from);
+      v_approver := private.pay_change_leaves_approver(p_organisation_id, p_effective_from, null);
       raise exception 'tried' using errcode = 'NPTRY';
     exception when sqlstate 'NPTRY' then null;
     end;
@@ -617,12 +617,13 @@ begin
       ) or exists ( -- 12.7: or a place''s rota decides its working days
         select 1 from public.office_pay_rules o where o.organisation_id = p_organisation_id
       ))
-    -- 12.7: how working days count at one of the company''s own premises changed since then.
+    -- 12.7: how working days count at one of the company''s own premises changed since then. Ten
+    -- seconds more, as 12.9''s above: a change is stamped before it commits.
     union all
     select 1
     from public.office_pay_rules o
     where o.organisation_id = p_organisation_id and o.effective_from <= v_run.period_end
-      and o.created_at > v_check.read_started_at');
+      and o.created_at > v_check.read_started_at - interval ''10 seconds''');
 
   perform private.patch_times(v_severity, '''paid_here_again'', ''paye_gap_outside'', ''was_paid_outside''',
     '''paid_here_again'', ''paye_gap_outside'', ''was_paid_outside'',

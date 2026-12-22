@@ -392,9 +392,9 @@ export const LB_OW: RefusalEntries = {
     "Reload their page to see what is still open.",
   ],
   MLNP9: [
-    "Someone on this run has this pay cycle marked as settled outside Metalira.",
-    "An owner, a super admin or HR can undo it.",
-    "If it was a mistake, undo it on their page. If not, leave that person out.",
+    "Someone on this run has this pay cycle, or days in it, marked as settled outside Metalira.",
+    "An owner, a super admin or HR changes it on their page.",
+    "If they were paid outside, leave them out of this pay cycle. If they weren't, undo the settled record.",
   ],
   MLNPA: [
     "After this change, nobody could approve payroll.",

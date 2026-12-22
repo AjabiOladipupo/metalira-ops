@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/components/words";
 import Link from "next/link";
 import { useActionState, useId } from "react";
 
@@ -49,6 +50,7 @@ export function SiteDetailsForm({
   site?: SiteFormValues;
   office?: boolean;
 }) {
+  const say = useSay();
   const [state, action] = useActionState<CompanyFormState, FormData>(
     mode === "edit" ? updateSiteAction : office ? createOfficeAction : createSiteAction,
     null,
@@ -68,10 +70,10 @@ export function SiteDetailsForm({
       aria-label={
         mode === "create"
           ? office
-            ? "Add office"
+            ? say("Add {office}")
             : "Add site"
           : office
-            ? "Office details"
+            ? say("{Office} details")
             : "Site details"
       }
       className={cn(
@@ -85,10 +87,10 @@ export function SiteDetailsForm({
       {site ? <input type="hidden" name="siteId" value={site.id} /> : null}
       <div className={GRID}>
         <Field
-          label={office ? "Office name" : "Site name"}
+          label={office ? say("{Office} name") : "Site name"}
           name="name"
           required
-          placeholder={office ? "Ikeja branch" : "Apapa Warehouse 3"}
+          placeholder={office ? say("Ikeja {branch}") : "Apapa Warehouse 3"}
           defaultValue={value("name", site?.name)}
           error={errors?.name}
         />
@@ -139,7 +141,7 @@ export function SiteDetailsForm({
           pendingLabel={mode === "create" ? "Adding…" : "Saving…"}
           className="w-auto px-5"
         >
-          {mode === "create" ? (office ? "Add office" : "Add site") : "Save details"}
+          {mode === "create" ? (office ? say("Add {office}") : "Add site") : "Save details"}
         </SubmitButton>
         {mode === "create" ? (
           <Button asChild variant="outline" className="h-11 px-4">
@@ -162,6 +164,7 @@ export function SiteStatusForm({
   siteId: string;
   status: "active" | "archived";
 }) {
+  const say = useSay();
   const [state, action] = useActionState<CompanyFormState, FormData>(setSiteStatusAction, null);
   const next = status === "active" ? "archived" : "active";
   return (
@@ -172,7 +175,7 @@ export function SiteStatusForm({
         pendingLabel={next === "archived" ? "Archiving…" : "Restoring…"}
         className="w-auto px-5"
       >
-        {next === "archived" ? "Archive site" : "Restore site"}
+        {next === "archived" ? say("Archive {site}") : say("Restore {site}")}
       </SubmitButton>
       <p role="status" className="m-0 text-sm text-fg-muted">
         {state?.ok ? state.message : state?.formError}

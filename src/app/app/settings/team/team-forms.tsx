@@ -1,5 +1,7 @@
 "use client";
 
+import { useSay } from "@/components/words";
+import { labelInWords } from "@/lib/label-words";
 import { useActionState, useState } from "react";
 
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
@@ -80,8 +82,9 @@ export function InviteForm({ options }: { options: Option[] }) {
   const [state, action] = useActionState(inviteManagerAction, null);
   const failed = state && !state.ok ? state : null;
   const [role, setRole] = useState<string>(failed?.values?.role ?? "hr");
+  const say = useSay();
   const hint = isTeamRole(role)
-    ? TEAM_ROLE_HINTS[role]
+    ? labelInWords(TEAM_ROLE_HINTS[role], say)
     : role === "owner"
       ? OWNER_HINT
       : options.find((o) => o.value === role)?.hint;

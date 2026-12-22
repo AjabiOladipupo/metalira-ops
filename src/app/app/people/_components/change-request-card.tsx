@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/components/words";
 import { useActionState } from "react";
 
 import { Field, FormAlert } from "@/components/form";
@@ -11,6 +12,7 @@ import { resolveChangeRequestAction } from "@/server/people/change-request-actio
 import type { ChangeRequestView } from "@/server/people/change-requests";
 
 function ResolveForm({ request }: { request: ChangeRequestView }) {
+  const say = useSay();
   const [state, action, pending] = useActionState(resolveChangeRequestAction, null);
   if (state?.ok) {
     return (
@@ -27,9 +29,9 @@ function ResolveForm({ request }: { request: ChangeRequestView }) {
     >
       <input type="hidden" name="requestId" value={request.id} />
       <Field
-        label="Note to the employee"
+        label={say("Note to the {employee}")}
         name="note"
-        hint="Optional. The employee sees it on their profile."
+        hint={say("Optional. The {employee} sees it on their profile.")}
         maxLength={500}
         className="max-w-md"
       />

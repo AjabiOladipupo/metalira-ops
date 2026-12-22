@@ -1,5 +1,7 @@
 "use client";
 
+import { InWords } from "@/components/words";
+import { useSay } from "@/components/words";
 import { useActionState, useState, useTransition } from "react";
 import { useFormStatus } from "react-dom";
 
@@ -167,7 +169,7 @@ export function AskDetailsForm({
         })}
       </fieldset>
       <p className="m-0 text-xs text-fg-muted" data-testid="details-bank-discard-note">
-        {BANK_DISCARD_SENTENCE}
+        <InWords text={BANK_DISCARD_SENTENCE} />
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <SendButton value="email" pending="Sending…" primary disabled={!hasEmail}>
@@ -240,6 +242,7 @@ function BankCheck({
   reason: string;
   setReason: (value: string) => void;
 }) {
+  const say = useSay();
   const [view, setView] = useState<BankLookupView | null>(null);
   const [pending, startTransition] = useTransition();
   const done = view?.ok ? view : null;
@@ -289,7 +292,8 @@ function BankCheck({
           </div>
           <p className="m-0 text-[15px] font-semibold break-words">{done.accountName}</p>
           <p className="m-0 text-sm break-words text-fg-muted">
-            Employee: {workerName}
+            {say("{Employee}: ")}
+            {workerName}
             {typedName ? `. They typed ${typedName}.` : ""}
           </p>
           <NameCheckStatus status={done.result} />
@@ -387,8 +391,8 @@ export function ApplyDetailsForm({
           ) : null}
           {hasBank ? (
             <p className="m-0 text-sm text-fg-muted" data-testid="details-bank-discard">
-              {BANK_DISCARD_SENTENCE} Choosing &quot;Apply without the bank account&quot; discards
-              them now.
+              <InWords text={BANK_DISCARD_SENTENCE} /> Choosing &quot;Apply without the bank
+              account&quot; discards them now.
             </p>
           ) : null}
           {needsCheck ? (

@@ -51,6 +51,9 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Supabase's local ports are in the range the runner hands out to outgoing connections: keep them free.
+      - name: Keep Supabase's ports free
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=55320-55329
       # Pinned CLI from devDependencies. Only the services the RLS suite needs (Storage for the
       # org-assets bucket policies).
       - name: Start local Supabase
@@ -80,6 +83,9 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium
+      # Supabase's local ports are in the range the runner hands out to outgoing connections: keep them free.
+      - name: Keep Supabase's ports free
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=55320-55329
       # Auth flows need the local stack, Mailpit included (sign-up confirmation and magic-link
       # emails) and Storage (company logo upload). playwright.config.ts reads the URL and
       # publishable key from `supabase status`, and the specs read the secret key the same way, so

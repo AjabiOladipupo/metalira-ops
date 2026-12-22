@@ -1,3 +1,4 @@
+import { pageSay } from "@/server/identity/company-words";
 import { ChevronRight, Users } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -82,6 +83,7 @@ function TodaySkeleton() {
 
 /** An owner or admin whose company has not finished setup lands on the first-day screen instead. */
 async function Home() {
+  const say = await pageSay();
   const setupHref = await pendingSetupHref();
   if (setupHref) redirect(setupHref);
   const [company, session] = await Promise.all([getActiveCompany(), getPageSession()]);
@@ -97,6 +99,7 @@ async function Home() {
         modules={company?.modules}
         billing={company?.sections.billing}
         showEmpty={false}
+        say={say}
       />
       <Suspense fallback={null}>
         <Checklist />
@@ -120,7 +123,7 @@ async function Home() {
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="font-semibold">Clock in crew</span>
             <span className="text-[13px] text-fg-muted">
-              Mark your team present or clocked out at their site.
+              {say("Mark your team present or clocked out at their {site}.")}
             </span>
           </span>
           <ChevronRight strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" aria-hidden />

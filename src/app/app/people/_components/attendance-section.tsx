@@ -8,6 +8,7 @@ import {
 } from "@/lib/attendance-groups";
 import { addDays, formatDate } from "@/lib/dates";
 import { getActiveCompany } from "@/server/identity/company-data";
+import { pageSay } from "@/server/identity/company-words";
 import {
   ATTENDANCE_READERS,
   ATTENDANCE_WRITERS,
@@ -41,7 +42,8 @@ export async function AttendanceSection({
   if (!hasAnyPack(ctx.access, ATTENDANCE_READERS) || !canSeeArea(ctx.access, "people")) return null;
   const company = await getActiveCompany();
   if (company && !company.modules.shifts) return null;
-  const [answers, versions] = await Promise.all([
+  const [say, answers, versions] = await Promise.all([
+    pageSay(),
     loadPersonAttendance(ctx.supabase, ctx.organisationId, workerId),
     loadAttendanceVersions(ctx.supabase, ctx.organisationId, { workerId }),
   ]);
@@ -63,11 +65,11 @@ export async function AttendanceSection({
       }
     >
       <div className="flex flex-col gap-1 text-sm" data-testid="attendance-state">
-        <p className="m-0">Because of: {attendanceSourceText(now.source, now.sourceName)}.</p>
+        <p className="m-0">Because of: {attendanceSourceText(now.source, now.sourceName, say)}.</p>
         {answers.slice(1).map((a) => (
           <p key={a.from} className="m-0">
             From {formatDate(a.from)}: {a.off ? "doesn't clock in" : "clocks in"} (
-            {attendanceSourceText(a.source, a.sourceName)}).
+            {attendanceSourceText(a.source, a.sourceName, say)}).
           </p>
         ))}
       </div>

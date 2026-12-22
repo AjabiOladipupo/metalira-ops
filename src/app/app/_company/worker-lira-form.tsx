@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/components/words";
 import { useState, useTransition } from "react";
 
 import { FormAlert } from "@/components/form";
@@ -27,6 +28,7 @@ export function WorkerLiraForm({
   waiting: string | null;
   usage: { today: number; month: number; pool: number; onPlan: boolean } | null;
 }) {
+  const say = useSay();
   const [on, setOn] = useState(enabled);
   const [cap, setCap] = useState(String(dailyCap));
   const [savedCap, setSavedCap] = useState(String(dailyCap));
@@ -51,12 +53,11 @@ export function WorkerLiraForm({
       data-testid="worker-lira"
     >
       <div className="flex flex-col gap-1">
-        <h3 className="m-0 text-base font-semibold">Lira for workers</h3>
+        <h3 className="m-0 text-base font-semibold">{say("Lira for {workers}")}</h3>
         <p className="m-0 text-sm text-fg-muted">
-          Workers ask Lira about their own shifts, hours, leave and pay in the worker app: 5
-          questions a day and 30 a month each. Names are replaced by codes before anything is sent,
-          it never sees another worker&apos;s record, and each worker can switch it off for
-          themselves. It is off unless you turn it on.
+          {say(
+            "{Workers} ask Lira about their own shifts, hours, leave and pay in the worker app: 5 questions a day and 30 a month each. Names are replaced by codes before anything is sent, it never sees another {worker}'s record, and each {worker} can switch it off for themselves. It is off unless you turn it on.",
+          )}
         </p>
       </div>
 
@@ -73,7 +74,7 @@ export function WorkerLiraForm({
       <div className="flex flex-wrap items-end gap-3">
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="text-base font-semibold" data-testid="worker-lira-state">
-            {on ? "Lira for workers is on" : "Lira for workers is off"}
+            {on ? say("Lira for {workers} is on") : say("Lira for {workers} is off")}
           </span>
           {usage ? (
             <span className="text-sm text-fg-muted tabular-nums" data-testid="worker-lira-usage">
@@ -121,7 +122,7 @@ export function WorkerLiraForm({
           </Button>
         ) : (
           <span className="text-sm text-fg-muted">
-            Only an owner can turn Lira for workers on or off.
+            {say("Only an owner can turn Lira for {workers} on or off.")}
           </span>
         )}
       </div>

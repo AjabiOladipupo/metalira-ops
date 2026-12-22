@@ -328,15 +328,17 @@ export function describeAnomaly(
       const [c] = cycleList(detail, "cycle");
       return {
         title: `Was paid outside in this cycle · ${name}`,
-        body: c
-          ? outsideText({
-              start: c.start,
-              end: c.end,
-              reason: str(detail, "reason") ?? "no reason kept",
-              setAt: str(detail, "set_on") ?? c.start,
-              setBy: str(detail, "set_by"),
-            })
-          : "The approved run left them out as paid outside Metalira. Check they weren't already paid.",
+        body: `${
+          c
+            ? outsideText({
+                start: c.start,
+                end: c.end,
+                reason: str(detail, "reason") ?? "no reason kept",
+                setAt: str(detail, "set_on") ?? c.start,
+                setBy: str(detail, "set_by"),
+              })
+            : "The approved run left them out as paid outside Metalira. Check they weren't already paid."
+        }${num(detail, "settled") > 0 ? " It was marked as settled outside, then undone: see the list on this run." : ""}`,
       };
     }
     case "paye_gap_outside": {

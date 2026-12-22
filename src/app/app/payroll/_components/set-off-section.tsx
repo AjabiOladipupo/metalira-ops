@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/components/words";
 import { useRouter } from "next/navigation";
 import { useActionState, useState, useTransition } from "react";
 
@@ -67,6 +68,7 @@ export function SetOffAgreementForm({
   series: readonly SetOffSeriesItem[];
   today: string;
 }) {
+  const say = useSay();
   const router = useRouter();
   const [workerId, setWorkerId] = useState(workers.length === 1 ? workers[0]!.id : "");
   const [kind, setKind] = useState<SetOffKind>("loan");
@@ -82,7 +84,7 @@ export function SetOffAgreementForm({
     setDone(null);
     const data = new FormData(form);
     if (!workerId) {
-      setError({ message: "Choose the worker.", field: "workerId" });
+      setError({ message: say("Choose the {worker}."), field: "workerId" });
       return;
     }
     const file = data.get("file");
@@ -158,10 +160,10 @@ export function SetOffAgreementForm({
     >
       <div className={GRID}>
         <SelectField
-          label="Worker"
+          label={say("{Worker}")}
           name="workerId"
           required
-          placeholder="Choose a worker"
+          placeholder={say("Choose {a worker}")}
           defaultValue={workerId}
           onChange={(e) => setWorkerId(e.target.value)}
           options={workers.map((w) => ({ value: w.id, label: w.name }))}
@@ -224,8 +226,9 @@ export function SetOffAgreementForm({
         />
       )}
       <p className="m-0 text-sm text-fg-muted">
-        By recording it you confirm the worker signed it. It is kept as written; void it with a
-        reason if it was recorded in error.
+        {say(
+          "By recording it you confirm the {worker} signed it. It is kept as written; void it with a reason if it was recorded in error.",
+        )}
       </p>
       {error && !error.field ? <FormAlert message={error.message} /> : null}
       <div className="flex flex-wrap items-center gap-3">
@@ -321,6 +324,7 @@ function SetOffFields({
   agreements: readonly SetOffAgreementItem[];
   series: readonly SetOffSeriesItem[];
 }) {
+  const say = useSay();
   const errors = state && !state.ok ? state.fieldErrors : undefined;
   const [workerId, setWorkerId] = useState(
     valueOf(state, "workerId", workers.length === 1 ? (workers[0]?.id ?? "") : ""),
@@ -339,10 +343,10 @@ function SetOffFields({
     <>
       <div className={GRID}>
         <SelectField
-          label="Worker"
+          label={say("{Worker}")}
           name="workerId"
           required
-          placeholder="Choose a worker"
+          placeholder={say("Choose {a worker}")}
           defaultValue={workerId}
           onChange={(e) => {
             setWorkerId(e.target.value);

@@ -1,3 +1,5 @@
+import type { Say } from "@/lib/words";
+import { pageSay } from "@/server/identity/company-words";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { PAYROLL_CONFIRMATION_NOTE } from "@/lib/pay-access";
@@ -17,7 +19,7 @@ import { MarkPaidOutsideForm } from "../../collections/money-out/_components/pay
 import { ConfirmSupplementForm, DownloadBankFileButton, MakeSupplementForm } from "./pay-forms";
 
 const naira = (k: Kobo) => formatNaira(k, { whole: true });
-const workers = (n: number) => `${n} ${n === 1 ? "worker" : "workers"}`;
+const workers = (say: Say, n: number) => `${n} ${n === 1 ? say("{worker}") : say("{workers}")}`;
 const TH = "px-3 py-2.5 text-left font-semibold whitespace-nowrap";
 const THN = "px-3 py-2.5 text-right font-semibold whitespace-nowrap";
 const TD = "px-3 py-3 whitespace-nowrap";
@@ -59,6 +61,7 @@ export async function SupplementSection({
   today: string;
   periodStart: string;
 }) {
+  const say = await pageSay();
   const detail = await loadSupplements(supabase, organisationId, runId);
   const people = new Map(names);
   const unknown = [
@@ -223,7 +226,7 @@ export async function SupplementSection({
           <h4 className="m-0 text-sm font-semibold">Supplementary file waiting for the bank</h4>
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] gap-3">
             <div className="flex flex-col gap-1.5 rounded-xl border border-line p-4">
-              <span className="type-label text-fg-muted">Workers in the file</span>
+              <span className="type-label text-fg-muted">{say("{Workers} in the file")}</span>
               <span className="font-heading text-xl font-medium" data-testid="supplementary-count">
                 {active.itemCount}
               </span>
@@ -254,11 +257,11 @@ export async function SupplementSection({
           <div className="relative overflow-x-auto rounded-xl border border-line">
             <table
               className="w-full border-collapse text-sm"
-              aria-label="Workers in the supplementary file"
+              aria-label={say("{Workers} in the supplementary file")}
             >
               <thead className="bg-surface">
                 <tr>
-                  <th className={TH}>Worker</th>
+                  <th className={TH}>{say("{Worker}")}</th>
                   <th className={TH}>Bank</th>
                   <th className={TH}>Account</th>
                   <th className={THN}>Amount</th>
@@ -270,7 +273,7 @@ export async function SupplementSection({
                     <td className={TD}>
                       <span className="flex flex-col">
                         <span className="font-semibold">
-                          {nameOf.get(i.payslipId) ?? "A worker"}
+                          {nameOf.get(i.payslipId) ?? say("{A worker}")}
                         </span>
                         <span className="text-xs text-fg-muted">{i.accountName}</span>
                       </span>
@@ -319,7 +322,7 @@ export async function SupplementSection({
           </h4>
           <p className="m-0 text-sm text-fg-muted">
             {plan.ready.length > 0
-              ? `${workers(plan.ready.length)} ready: ${naira(plan.readyKobo)}, each their net pay, to the bank details in force now.`
+              ? `${workers(say, plan.ready.length)} ready: ${naira(plan.readyKobo)}, each their net pay, to the bank details in force now.`
               : "Nobody else is ready yet."}{" "}
             {active
               ? "Only if something changed: the waiting file is voided with your reason and can't be downloaded again."
@@ -345,7 +348,7 @@ export async function SupplementSection({
               >
                 <Status tone="done">Uploaded</Status>
                 <span>
-                  {workers(f.itemCount)} · {naira(f.totalKobo)} · made by {person(f.madeBy)},
+                  {workers(say, f.itemCount)} · {naira(f.totalKobo)} · made by {person(f.madeBy)},
                   confirmed by {person(f.confirmedBy)}
                   {f.confirmedAt ? ` · ${formatDateTime(f.confirmedAt)}` : ""}
                 </span>
@@ -375,7 +378,7 @@ export async function SupplementSection({
             {voided.map((f) => (
               <li key={f.id} className="rounded-lg border border-line px-3 py-2.5 text-sm">
                 <span className="block">
-                  {workers(f.itemCount)} · {naira(f.totalKobo)} · made by {person(f.madeBy)},{" "}
+                  {workers(say, f.itemCount)} · {naira(f.totalKobo)} · made by {person(f.madeBy)},{" "}
                   {formatDateTime(f.createdAt)}
                 </span>
                 <span className="block text-fg-muted">

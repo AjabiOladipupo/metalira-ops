@@ -918,6 +918,7 @@ import {
   setMilestoneSpec,
   stopMilestoneBillingSpec,
 } from "@/server/projects/reviews";
+import { setCompanyWordsSpec } from "@/server/identity/company-words-spec";
 import { setAppModeSpec } from "@/server/identity/app-mode";
 import { addStageSpec, markStageDoneSpec, setProjectToolsSpec } from "@/server/projects/simple";
 import {
@@ -4595,6 +4596,19 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("identity/app-mode-actions", "setAppModeAction"),
     agent: false,
     agentNote: "Simple or Full is changed in Settings, Company by an owner or a super admin.",
+  },
+  // Slice 12.5: what the company calls its premises and its people, from fixed lists.
+  {
+    name: "company.set_words",
+    description:
+      "Sets what the company calls its premises and its people (owner or admin). It changes how screens read and nothing else.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(setCompanyWordsSpec),
+    changes: "one",
+    action: at("identity/company-words-actions", "setCompanyWordsAction"),
+    agent: false,
+    agentNote: "The company's words are changed in Settings, Company by an owner or an admin.",
   },
   {
     name: "projects.mark_stage_done",

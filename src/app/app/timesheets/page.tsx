@@ -1,3 +1,4 @@
+import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
@@ -45,6 +46,7 @@ async function TimesheetsPage({
 }: {
   searchParams: PageProps<"/app/timesheets">["searchParams"];
 }) {
+  const say = await pageSay();
   const query = await searchParams;
   const raw = typeof query.period === "string" ? query.period : undefined;
   const period = raw && ISO_DATE.test(raw) ? raw : undefined;
@@ -82,6 +84,7 @@ async function TimesheetsPage({
       filterQuery={filterQuery}
       filtersForm={
         <PeopleFiltersForm
+          say={say}
           filters={filters}
           options={choices.options}
           departments={choices.departments}

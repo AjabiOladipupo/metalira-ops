@@ -1,3 +1,4 @@
+import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 
@@ -17,6 +18,7 @@ async function AddPostPage({
 }: {
   params: PageProps<"/app/clients/[clientId]/contracts/[contractId]/posts/new">["params"];
 }) {
+  const say = await pageSay();
   const { clientId, contractId } = await params;
   const ctx = await clientsPageContext();
   const context = await loadAddPostContext(ctx.supabase, ctx.organisationId, contractId);
@@ -50,7 +52,9 @@ async function AddPostPage({
         back={{ href: back, label: contract.name }}
         eyebrow={`${contract.clientName} · ${contract.reference}`}
         title="Add post"
-        description="A new place to staff on this live contract, from a date. Its role and band need a line on the rate card."
+        description={say(
+          "A new place to staff on this live contract, from a date. Its role and band need a line on the rate card.",
+        )}
       />
       <AddPostForm
         key={context.sites.map((s) => `${s.id}${s.onContract ? "+" : ""}`).join(",")}

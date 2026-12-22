@@ -1,5 +1,7 @@
 "use client";
 
+import { InWords } from "@/components/words";
+import { useSay } from "@/components/words";
 import { useActionState, useState } from "react";
 
 import { Field, FormAlert, SubmitButton } from "@/components/form";
@@ -83,7 +85,7 @@ function PackChoices({
                 {ROLE_LABELS[pack]}
               </label>
               <span id={`${id}-hint`} className="text-xs text-fg-muted">
-                {CUSTOM_ROLE_PACK_HINTS[pack]}
+                <InWords text={CUSTOM_ROLE_PACK_HINTS[pack]} />
                 {disabled ? " Only an owner can add this." : ""}
               </span>
             </span>
@@ -201,6 +203,7 @@ function hiddenAreasLine(areas: readonly AppArea[]): string {
 
 /** Create a role: a name and at least one pack. */
 export function CreateCustomRoleForm({ isOwner, count }: { isOwner: boolean; count: number }) {
+  const say = useSay();
   const [state, action] = useActionState(createCustomRoleAction, null);
   const [packs, setPacks] = useState<string[]>([]);
   const failed = state && !state.ok ? state : null;
@@ -227,7 +230,7 @@ export function CreateCustomRoleForm({ isOwner, count }: { isOwner: boolean; cou
         name="name"
         autoComplete="off"
         maxLength={60}
-        placeholder="Site supervisor"
+        placeholder={say("{Site} supervisor")}
         required
         defaultValue={failed?.values?.name ?? ""}
         error={failed?.fieldErrors?.name}
@@ -279,6 +282,7 @@ function EditCustomRoleForm({
   strandedIfHidden: StrandedIfHidden;
   onDone: () => void;
 }) {
+  const say = useSay();
   const [state, action] = useActionState(updateCustomRoleAction, null);
   const [packs, setPacks] = useState<string[]>(role.packs);
   const failed = state && !state.ok ? state : null;
@@ -318,8 +322,9 @@ function EditCustomRoleForm({
         <div data-testid="custom-role-stranded" className="m-0 text-xs text-fg-muted">
           {strandedIfHidden.people > 0 ? (
             <p className="m-0">
-              Hiding People leaves {plural(strandedIfHidden.people, "worker bank change")} with no
-              one else to approve {strandedIfHidden.people === 1 ? "it" : "them"}.
+              Hiding People leaves{" "}
+              {plural(strandedIfHidden.people, say("{worker|adj} bank change"))} with no one else to
+              approve {strandedIfHidden.people === 1 ? "it" : "them"}.
             </p>
           ) : null}
           {strandedIfHidden.settings > 0 ? (

@@ -4,6 +4,7 @@
  * custom role hiding every area still clocks in), the sidebar's My time item and the page rules.
  * The database repeats every rule (tests/rls/manager-clock-in.test.ts).
  */
+import { plainSay } from "@/lib/words";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it, vi } from "vitest";
 
@@ -121,12 +122,10 @@ const punch = (workerId = WORKER) => ({
 describe("manager clock-in links (slice MC.1)", () => {
   it("lets owner, super admin, admin and HR start and cancel, and nobody else", async () => {
     for (const role of ["owner", "super_admin", "admin", "hr"] as const) {
-      const rpc = vi
-        .fn()
-        .mockResolvedValue({
-          data: { link_id: LINK, expires_at: "2026-12-19T08:00:00Z" },
-          error: null,
-        });
+      const rpc = vi.fn().mockResolvedValue({
+        data: { link_id: LINK, expires_at: "2026-12-19T08:00:00Z" },
+        error: null,
+      });
       const result = await runMutation(
         context(role, { rpc, membership: null }),
         startManagerClockLinkSpec,
@@ -204,12 +203,10 @@ describe("manager clock-in links (slice MC.1)", () => {
   });
 
   it("lets any manager accept or decline their own link, whatever areas their role shows", async () => {
-    const rpc = vi
-      .fn()
-      .mockResolvedValue({
-        data: { link_id: LINK, organisation_id: ORG, worker_id: WORKER },
-        error: null,
-      });
+    const rpc = vi.fn().mockResolvedValue({
+      data: { link_id: LINK, organisation_id: ORG, worker_id: WORKER },
+      error: null,
+    });
     const result = await runMutation(
       context(NARROW, { rpc, membership: null }),
       acceptManagerClockLinkSpec,
@@ -445,8 +442,8 @@ describe("My time clock (slice MC.1)", () => {
   });
 
   it("maps every refusal code the clock can get to a sentence or the generic one", async () => {
-    const { MY_CLOCK_REFUSALS } = await import("@/app/app/my-time/my-clock");
-    for (const code of Object.keys(MY_CLOCK_REFUSALS)) {
+    const { myClockRefusals } = await import("@/app/app/my-time/my-clock");
+    for (const code of Object.keys(myClockRefusals(plainSay))) {
       expect(PUNCH_ERROR_CODES).toContain(code);
     }
   });

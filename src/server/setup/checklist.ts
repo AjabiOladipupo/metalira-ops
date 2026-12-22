@@ -25,6 +25,7 @@ import {
 } from "@/lib/setup/checklist";
 import { NO_FIXED_SITE_NAME } from "@/lib/no-fixed-site";
 import { loadActivationPlan } from "@/server/business/activation-data";
+import { sayWith, type CompanyWords } from "@/lib/words";
 import { readAllPages } from "@/server/supabase/read-all";
 import type { Database } from "@/types/db";
 
@@ -52,6 +53,8 @@ export interface ChecklistContext {
    * Home still counts; the Home card leaves this off.
    */
   ignoreDismissed?: boolean;
+  /** The company's own words (slice 12.5); left out, the app's. */
+  words?: CompanyWords;
 }
 
 /**
@@ -401,7 +404,20 @@ export async function readSetupChecklist(ctx: ChecklistContext): Promise<SetupRe
   return {
     kind: "ok",
     answers,
-    input: { answers, modules: ctx.modules, facts, billing, offByCompany, canOpen },
+    input: {
+      answers,
+      modules: ctx.modules,
+      facts,
+      billing,
+      offByCompany,
+      ...(ctx.words
+        ? {
+            say: sayWith(ctx.words),
+            ownWords: ctx.words.place !== null || ctx.words.people !== null,
+          }
+        : {}),
+      canOpen,
+    },
   };
 }
 

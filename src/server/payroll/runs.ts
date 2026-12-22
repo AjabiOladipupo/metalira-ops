@@ -36,11 +36,11 @@ import { MutationError, type MutationContext, type MutationSpec } from "@/server
 import type { Database } from "@/types/db";
 
 import {
-  anySettledCycle,
   loadBroughtBack,
   loadExcludedWorkerIds,
   loadLeftOut,
   loadPaidOutside,
+  refuseSettledCycle,
 } from "./pay-exclusions";
 import { calculateRun, checkInputsForApproval, saveCalculation, type RunCalculation } from "./run";
 import { loadLastPostedRun, loadRun, type PayrollRunRow } from "./run-data";
@@ -238,7 +238,7 @@ export const TWO_PERSON_MESSAGE =
 
 /** The refusal when the inputs changed after the run was worked out (decision 7). */
 export const INPUTS_CHANGED_MESSAGE =
-  "Something this run was worked out from has changed since (a timesheet day, a pay rate, leave, bank details or how working days count at your premises). Return it to HR to recalculate.";
+  "Something this run was worked out from has changed since (a timesheet day, a pay rate, leave or bank details). Return it to HR to recalculate.";
 
 /** Database refusals in plain English. */
 export function fromPayrollRunDbError(error: Pick<PostgrestError, "code" | "message">): never {
@@ -321,6 +321,18 @@ export async function recalculateAndSave(
   planned?: RunCalculation,
 ): Promise<RunCalculation> {
   const calc = planned ?? (await calculateRun(ctx.supabase, ctx.organisationId, targetOf(run)));
+  if (
+    run.kind === "regular" ||
+    (run.offCycleReason !== null && OFF_CYCLE_REASONS[run.offCycleReason].fullPay)
+  ) {
+    await refuseSettledCycle(
+      ctx.supabase,
+      ctx.organisationId,
+      { start: run.periodStart, end: run.periodEnd },
+      calc.workers.map((w) => w.workerId),
+      run.kind === "regular" ? "regular" : "off_cycle",
+    );
+  }
   try {
     await saveCalculation(ctx.organisationId, run.id, ctx.userId, calc);
   } catch (error) {
@@ -424,6 +436,13 @@ export async function planCreateRun(
     },
     carried.length > 0 ? { extraAdjustments: carried } : {},
   );
+  await refuseSettledCycle(
+    ctx.supabase,
+    ctx.organisationId,
+    { start: p.period_start, end: p.period_end },
+    calc.workers.map((w) => w.workerId),
+    "regular",
+  );
   const last = await loadLastPostedRun(ctx.supabase, ctx.organisationId, p.period_start);
   const range = formatLeaveRange(p.period_start, p.period_end);
   const preview: CapabilityPreview = {
@@ -494,13 +513,13 @@ export async function previewCreateOffCycleRun(
       "Someone you chose isn't paid through Metalira in this pay period. Leave them out, or say on their page that they're paid here again.",
     );
   }
-  if (
-    OFF_CYCLE_REASONS[data.reason].fullPay &&
-    (await anySettledCycle(ctx.supabase, ctx.organisationId, data.workerIds, p.period_start))
-  ) {
-    throw new MutationError(
-      "invalid",
-      "Someone you chose has this pay period marked as settled outside Metalira. Undo that on their page first, if it was a mistake.",
+  if (OFF_CYCLE_REASONS[data.reason].fullPay) {
+    await refuseSettledCycle(
+      ctx.supabase,
+      ctx.organisationId,
+      { start: p.period_start, end: p.period_end },
+      data.workerIds,
+      "off_cycle",
     );
   }
   const calc = await calculateRun(ctx.supabase, ctx.organisationId, {
@@ -1217,6 +1236,20 @@ export const createRunSpec: MutationSpec<typeof createRunSchema, CreatedRun> = {
   schema: createRunSchema,
   roles: PAYROLL_PREPARERS,
   run: async (ctx) => {
+    // 12.4 review: said before the run is made, by name; the database refuses it unnamed (MLNP9).
+    const { data: period } = await ctx.supabase.rpc("payroll_period", {
+      p_organisation_id: ctx.organisationId,
+      p_date: ctx.data.periodStart,
+    });
+    if (period?.[0]) {
+      await refuseSettledCycle(
+        ctx.supabase,
+        ctx.organisationId,
+        { start: period[0].period_start, end: period[0].period_end },
+        null,
+        "regular",
+      );
+    }
     const { data: runId, error } = await ctx.supabase.rpc("create_payroll_run", {
       p_organisation_id: ctx.organisationId,
       p_period_start: ctx.data.periodStart,

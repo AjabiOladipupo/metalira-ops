@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { SIGN_IN_PATH } from "@/lib/auth/routes";
+import { noteInWords } from "@/server/identity/action-words";
 import type { CompanyFormState as ResolveFormState } from "@/server/identity/company-form-state";
 import { MutationError } from "@/server/identity/mutate";
 import { formFields } from "@/server/identity/schemas";
@@ -50,7 +51,7 @@ export async function resolveChangeRequestAction(
     status: 200,
     message:
       resolved.status === "done"
-        ? "Marked done. The employee sees it on their profile."
-        : "Declined. The employee sees your note on their profile.",
+        ? await noteInWords("Marked done. The {employee} sees it on their profile.")
+        : await noteInWords("Declined. The {employee} sees your note on their profile."),
   };
 }

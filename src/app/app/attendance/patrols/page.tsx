@@ -1,3 +1,5 @@
+import type { Say } from "@/lib/words";
+import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -47,16 +49,16 @@ function patrolHref(siteId: string, day: string): string {
   return `${HREF}?site=${siteId}&day=${day}`;
 }
 
-function scanWhere(scan: PatrolScan): string {
+function scanWhere(scan: PatrolScan, say: Say): string {
   switch (scan.geofence) {
     case "inside":
-      return "Inside the site";
+      return say("Inside the {site}");
     case "near":
-      return "Near the site";
+      return say("Near the {site}");
     case "outside":
       return scan.distanceM !== null
-        ? `Outside the site, ${formatDistance(scan.distanceM)} away`
-        : "Outside the site";
+        ? say`Outside the {site}, ${formatDistance(scan.distanceM)} away`
+        : say("Outside the {site}");
     default:
       return scan.flags.includes("no_location") ? "No location" : "Not checked";
   }
@@ -71,7 +73,7 @@ const ROUND_TONE: Record<RoundStatus, "done" | "pending" | "action"> = {
 };
 
 /** Slice L2.11: the night's expected rounds, each done, part done or missed. */
-function RoundsSection({
+async function RoundsSection({
   rounds,
   day,
   time,
@@ -80,10 +82,13 @@ function RoundsSection({
   day: string;
   time: (at: string) => string;
 }) {
+  const say = await pageSay();
   if (!rounds?.version) {
     return (
       <p className="m-0 text-sm text-fg-muted" data-testid="patrol-rounds-none">
-        No patrol rounds set for this night. Set them under Patrol rounds on the site page.
+        {say(
+          "No patrol rounds set for this night. Set them under Patrol rounds on the {site} page.",
+        )}
       </p>
     );
   }
@@ -162,6 +167,7 @@ async function PatrolsPage({
 }: {
   searchParams: PageProps<"/app/attendance/patrols">["searchParams"];
 }) {
+  const say = await pageSay();
   const query = await searchParams;
   const session = await getPageSession();
   if (!session?.active) redirect(NO_ACCESS_PATH);
@@ -180,17 +186,19 @@ async function PatrolsPage({
       <div className="flex flex-col gap-5">
         <PageHeader
           title="Patrols"
-          description="Checkpoint scans by site and day."
+          description={say("Checkpoint scans by {site} and day.")}
           back={{ href: "/app/attendance", label: "Live attendance" }}
         />
         <EmptyState
           illustration={<Illustration name="roster-empty" size="empty" decorative />}
-          message="No checkpoints yet. Add checkpoints to a site and print their QR codes for your patrol guards."
+          message={say(
+            "No checkpoints yet. Add checkpoints to {a site} and print their QR codes for your patrol guards.",
+          )}
           action={
             officesOnly ? (
               canOpen["/app/settings/offices"] ? (
                 <Button asChild variant="outline">
-                  <Link href="/app/settings/offices">Open offices</Link>
+                  <Link href="/app/settings/offices">{say("Open {offices}")}</Link>
                 </Button>
               ) : undefined
             ) : canOpen["/app/clients"] ? (
@@ -236,7 +244,7 @@ async function PatrolsPage({
         data-testid="patrol-filters"
       >
         <label className="flex max-w-full min-w-0 flex-col gap-1 text-sm">
-          <span className="text-fg-muted">Site</span>
+          <span className="text-fg-muted">{say("{Site}")}</span>
           <select
             name="site"
             defaultValue={site.id}
@@ -347,7 +355,7 @@ async function PatrolsPage({
                     </span>
                     <span className="min-w-0">{scan.workerName}</span>
                     <span className={scanNeedsReview(scan) ? "font-semibold" : "text-fg-muted"}>
-                      {scanWhere(scan)}
+                      {scanWhere(scan, say)}
                     </span>
                     {scanMarkers(scan.flags).map((marker) => (
                       <span

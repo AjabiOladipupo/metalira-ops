@@ -1,6 +1,8 @@
 import { Suspense } from "react";
 
+import { WordsProvider } from "@/components/words";
 import { createServerSupabase } from "@/lib/supabase/server";
+import { workerPageWords } from "@/server/identity/company-words";
 import { lookupWorkerPageSession } from "@/server/identity/worker-session";
 import {
   appNoticeReadingIsCurrent,
@@ -77,6 +79,11 @@ async function AppNoticeGate({ children }: { children: React.ReactNode }) {
   return current ? children : <AppNoticeScreen notice={currentAppNotice()} />;
 }
 
+/** The company's own words for the page's client components (slice 12.5), inside its boundary. */
+async function CompanyWordsGate({ children }: { children: React.ReactNode }) {
+  return <WordsProvider words={await workerPageWords()}>{children}</WordsProvider>;
+}
+
 /**
  * Signed-in worker screens (slice 1.10): the page above, the bottom nav below. Sign-in and
  * invite links sit outside this group, so they have no nav. Each page checks the worker
@@ -90,7 +97,9 @@ export default function WorkerAppLayout({ children }: { children: React.ReactNod
       </Suspense>
       <div className="flex flex-1 flex-col pb-[calc(4rem+env(safe-area-inset-bottom))]">
         <Suspense fallback={null}>
-          <AppNoticeGate>{children}</AppNoticeGate>
+          <CompanyWordsGate>
+            <AppNoticeGate>{children}</AppNoticeGate>
+          </CompanyWordsGate>
         </Suspense>
       </div>
       <Suspense fallback={<BottomNav />}>

@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import { pageSay, titleInWords } from "@/server/identity/company-words";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
@@ -29,7 +29,7 @@ import { DetailList, Section, plural } from "../../../people/_components/display
 import { OfficePaySection } from "../_components/office-pay-section";
 import { OfficePosts } from "../_components/office-posts";
 
-export const metadata: Metadata = { title: "Office" };
+export const generateMetadata = titleInWords("{Office}");
 
 function geofenceText(site: SiteDetail): string | null {
   if (site.geofence === null) return null;
@@ -57,6 +57,7 @@ async function OfficePage({
 }: {
   params: PageProps<"/app/settings/offices/[siteId]">["params"];
 }) {
+  const say = await pageSay();
   const { siteId } = await params;
   const ctx = await clientsPageContext();
   const site = await loadOfficeSite(ctx.supabase, ctx.organisationId, siteId);
@@ -72,19 +73,19 @@ async function OfficePage({
     ? { href: "/app/settings/company#head-office", label: "Company" }
     : hasOnlyPacks(ctx.access, ["hr"])
       ? { href: "/app/roster", label: "Roster" }
-      : { href: "/app/settings/offices", label: "Your offices" };
+      : { href: "/app/settings/offices", label: say("Your {offices}") };
 
   return (
     <>
       <PageHeader
         back={back}
-        eyebrow="Your office"
+        eyebrow={say("Your {office}")}
         title={site.name}
-        description={`${geofence ?? "No geofence"} · ${plural(
+        description={say`${geofence ?? "No geofence"} · ${plural(
           site.checkpoints.length,
           "checkpoint",
           "checkpoints",
-        )} · staff here are overhead`}
+        )} · {staff} here are overhead`}
         actions={
           site.status === "archived" ? (
             <Status tone="pending">Archived</Status>
@@ -101,7 +102,7 @@ async function OfficePage({
           className="m-0 rounded-lg border border-line bg-surface px-4 py-3 text-sm"
           data-testid="site-needs-details"
         >
-          Add {missing.join(" and ")} before your office staff clock in here.
+          Add {missing.join(" and ")} {say("before your {office} {staff} clock in here.")}
         </p>
       ) : null}
 
@@ -130,7 +131,9 @@ async function OfficePage({
         description={
           geofence
             ? `${geofence}. Set ${site.geofenceSetAt ? formatDateTime(site.geofenceSetAt) : ""}.`
-            : "The area office staff clock in against. Stand at the office and use your location, or type the coordinates."
+            : say(
+                "The area {office} {staff} clock in against. Stand at the {office} and use your location, or type the coordinates.",
+              )
         }
       >
         {canEdit ? (
@@ -151,7 +154,7 @@ async function OfficePage({
       <Section
         id="posts"
         title="Posts"
-        description={`Desks and roles staffed here, with their days and hours. Roster them like any post${billingOff(ctx.access) ? "." : "; office shifts are never billed."}`}
+        description={`Desks and roles staffed here, with their days and hours. Roster them like any post${billingOff(ctx.access) ? "." : say("; {office} shifts are never billed.")}`}
       >
         <OfficePosts
           siteId={site.id}
@@ -174,7 +177,9 @@ async function OfficePage({
       <Section
         id="checkpoints"
         title="QR checkpoints"
-        description="Points a guard scans on patrol, in round order. Most offices need none."
+        description={say(
+          "Points a guard scans on patrol, in round order. Most {offices} need none.",
+        )}
         actions={
           ctx.canEdit && site.checkpoints.length > 0 ? (
             <Button asChild variant="outline" className="h-11 px-4">
