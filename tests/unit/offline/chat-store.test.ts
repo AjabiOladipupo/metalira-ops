@@ -23,6 +23,7 @@ import {
   saveChats,
   saveThread,
   saveUnsent,
+  stillSaved,
   type UnsentRow,
 } from "@/lib/offline/chat-store";
 
@@ -202,13 +203,32 @@ describe("one phone, several people", () => {
     expect(await readUnsent(PETER)).toHaveLength(1);
   });
 
+  it("a session that ended never deletes one's own old message: only someone else signing in does", async () => {
+    // Older than 7 days by the phone's real clock, which the page goes by.
+    await saveUnsent(PETER, unsent("old", Date.now() - 8 * DAY));
+    await dropEverySavedChat();
+    await claimChatPhone(PETER);
+    expect((await readUnsent(PETER)).map((r) => r.key)).toEqual(["old"]);
+    await dropEverySavedChat();
+    await claimChatPhone(AMINA);
+    expect(await databases()).toEqual([]);
+  });
+
+  it("looked at again: a copy past its time goes, and only its own phone is looked at", async () => {
+    await saveChats(PETER, [chat("c")], CAN, NOW);
+    expect(await stillSaved(PETER, NOW + DAY)).toBe(true);
+    expect(await stillSaved(AMINA, NOW + DAY)).toBe(false);
+    expect(await stillSaved(PETER, NOW + 4 * DAY)).toBe(false);
+    expect(await readSavedChats(PETER, NOW + DAY)).toBeNull();
+  });
+
   it("a sign-in page that finishes late leaves alone who signed in since", async () => {
     await claimChatPhone(AMINA, NOW + 5);
     await saveChats(AMINA, [chat("c")], CAN, NOW + 5);
-    await dropEverySavedChat(NOW, NOW + 6);
+    await dropEverySavedChat(NOW);
     expect(chatPhoneOwner()).toEqual(AMINA);
     expect(await readSavedChats(AMINA, NOW + 6)).not.toBeNull();
-    await dropEverySavedChat(NOW + 7, NOW + 7);
+    await dropEverySavedChat(NOW + 7);
     expect(chatPhoneOwner()).toBeNull();
     expect(await readSavedChats(AMINA, NOW + 7)).toBeNull();
   });

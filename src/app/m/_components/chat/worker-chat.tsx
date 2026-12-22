@@ -27,7 +27,8 @@ export function WorkerChat(props: {
 /**
  * On every signed-in worker screen: says whose phone this is now, so anyone else's saved chats go,
  * and sends what was still waiting when the app was closed. `canRead` is the server's answer for
- * chat, or null when it couldn't be read, which isn't a no. Draws nothing.
+ * chat, or null when it couldn't be read, which isn't a no. An app left open is asked about again
+ * each time it is looked at. Draws nothing.
  */
 export function ChatPhoneOwner({
   organisationId,
@@ -37,6 +38,12 @@ export function ChatPhoneOwner({
   useEffect(() => {
     const own = chatSession("/m/chat", { organisationId, userId }, openChatPhone);
     if (canRead === false) own.forgetAll();
+    const onView = async () => {
+      if (document.visibilityState !== "visible" || own.endedAt !== null) return;
+      if ((await own.phone?.mayStillRead()) === false) own.forgetAll();
+    };
+    document.addEventListener("visibilitychange", onView);
+    return () => document.removeEventListener("visibilitychange", onView);
   }, [organisationId, userId, canRead]);
   return null;
 }

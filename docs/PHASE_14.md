@@ -376,7 +376,8 @@ switch the phone to flight mode, send, and switch it back.
   `/m/chat/offline`, a fixed page with nobody's data in it, which reads that copy and shows "saved on this phone" with the time. Signed-in
   pages are still never cached.
 - **3 days.** The list is deleted 3 days after the server last gave it, and each chat's messages 3 days after that chat was last read whole, so a
-  message removed since is never readable for longer. Any page of the worker app does this, not only Chat. Looking at the copy with no network
+  message removed since is never readable for longer. Any page of the worker app does this when it is opened or looked at again, not only Chat. Words already on a
+  screen left open with no network stay there until it is closed. Looking at the copy with no network
   never starts the 3 days again. A clock put back by more than 10 minutes deletes the copy, but a phone whose clock is set back before the app
   is next opened, to a time after the copy was last looked at, can't be told apart: this can't be fully prevented.
 - **Saved only after the notice** has been read, and never on a phone low on room. If a clock-in can't be saved for lack of room, every saved
@@ -388,7 +389,7 @@ switch the phone to flight mode, send, and switch it back.
 - **Shared phones.** Signing out deletes the copy and the waiting messages, after a warning when there are any. Someone else signing in, or a
   session that ended by itself, deletes the copy; the waiting messages stay for their writer for 7 days, never shown to, counted for or sent
   by anyone else, and are then deleted. Accepting an invite on the phone clears the last person's copy and ID card too.
-- **Losing access.** Chat closed to the person: the copy goes on the next page of the worker app they open with a network. Taken out of one
+- **Losing access.** Chat closed to the person: the copy goes on the next page of the worker app they open, or look at again, with a network. Taken out of one
   group: that chat goes when they next open Chat with a network. A read that failed isn't a no, and deletes nothing.
 - **Less data.** A repeated read carries the mark of the last answer (`have`), and the server answers "same" in 23 bytes when nothing changed
   (measured: a list of two chats was 708 bytes, and it grows with every chat). It still reads as that person first, so a refusal is never

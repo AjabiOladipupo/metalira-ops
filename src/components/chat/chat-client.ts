@@ -32,9 +32,8 @@ export function forgetAnswers() {
 const askedAs = (me: ChatMe, op: string, input: unknown) =>
   `${me.organisationId}:${me.userId} ${op} ${JSON.stringify(input)}`;
 
-/** The server's mark for the answer held here, to keep beside a copy of it. */
-export const answerTag = (me: ChatMe, op: string, input: unknown): string | undefined =>
-  answers.get(askedAs(me, op, input))?.tag;
+/** With the server's mark for exactly this answer, to keep beside a copy of it. */
+export type MarkedResult<T> = ChatResult<T> & { tag?: string };
 
 /** An answer kept from another time, so an unchanged one isn't sent again. */
 export function giveAnswer(me: ChatMe, op: string, input: unknown, tag: string, data: unknown) {
@@ -52,7 +51,7 @@ export async function chatCall<T>(
   op: string,
   input: unknown,
   fetcher: typeof fetch = fetch,
-): Promise<ChatResult<T>> {
+): Promise<MarkedResult<T>> {
   const nothing: ChatResult<T> = {
     ok: false,
     code: NO_ANSWER,
@@ -84,13 +83,13 @@ export async function chatCall<T>(
       answers.delete(asked);
       return body;
     }
-    if ("same" in body) return had ? { ok: true, data: had.data as T } : nothing;
+    if ("same" in body) return had ? { ok: true, data: had.data as T, tag: had.tag } : nothing;
     if (body.tag && begun === letGo) {
       answers.delete(asked);
       answers.set(asked, { tag: body.tag, data: body.data });
       if (answers.size > MOST_ANSWERS) answers.delete(answers.keys().next().value!);
     }
-    return { ok: true, data: body.data };
+    return { ok: true, data: body.data, ...(body.tag ? { tag: body.tag } : {}) };
   } catch {
     return nothing;
   } finally {

@@ -12,6 +12,7 @@ import {
   saveChats,
   saveThread,
   saveUnsent,
+  stillSaved,
   UNSENT_FOR_MS,
   type SavedCopy,
   type ThreadTags,
@@ -19,7 +20,7 @@ import {
 } from "@/lib/offline/chat-store";
 import { isStorageLow, storageEstimate } from "@/lib/offline/storage";
 
-import { answerTag, chatCall, giveAnswer, SIGNED_OUT, type ChatMe } from "./chat-client";
+import { chatCall, giveAnswer, SIGNED_OUT, type ChatMe } from "./chat-client";
 import type { ChatOutbox, OutboxKeeper } from "./chat-outbox";
 import { isRefusal, readThread, type ThreadMemory } from "./chat-read";
 
@@ -98,6 +99,17 @@ export class ChatPhone implements OutboxKeeper {
     return result;
   }
 
+  /**
+   * The app is looked at again after a while: an old copy goes, and the server is asked whether chat
+   * is still open to this person. False when it said no; no answer isn't a no.
+   */
+  async mayStillRead(): Promise<boolean> {
+    await this.claimed;
+    if (!(await stillSaved(this.me).catch(() => false))) return true;
+    const result = await chatCall(this.base, this.me, "list", { limit: 1 });
+    return result.ok || !isRefusal(result.code);
+  }
+
   read(): Promise<SavedCopy | null> {
     return readSavedChats(this.me).catch(() => null);
   }
@@ -151,17 +163,20 @@ export class ChatPhone implements OutboxKeeper {
       if (thread && tags.messages) {
         giveAnswer(this.me, "messages", messages, tags.messages, thread.messages);
       }
+      // The marks of this read's own answers: another read of the chat may finish in between.
+      const marks: ThreadTags = {};
       const result = await readThread(
-        (op, input) => chatCall(this.base, this.me, op, input),
+        async <T>(op: "open" | "messages", input: unknown) => {
+          const answer = await chatCall<T>(this.base, this.me, op, input);
+          marks[op] = answer.tag;
+          return answer;
+        },
         id,
         () => null,
         { type: "all" },
       );
       if (result.ok) {
-        this.saveThread(id, result.data, {
-          open: answerTag(this.me, "open", open),
-          messages: answerTag(this.me, "messages", messages),
-        });
+        this.saveThread(id, result.data, marks);
         onThread(result.data);
       } else if (result.code === SIGNED_OUT) return this.forgetAll();
       else if (isRefusal(result.code)) options.onRefused(id);

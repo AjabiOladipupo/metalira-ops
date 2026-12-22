@@ -176,7 +176,8 @@ const isOwner = (owner: ChatOwner) => sameChatOwner(chatPhoneOwner(), owner);
 /** This person is signed in here now (ids from the verified session). */
 export async function claimChatPhone(owner: ChatOwner, now = Date.now()): Promise<void> {
   setOwner(owner, now);
-  await forgetOthers(now);
+  // Only someone else signing in ends the wait for messages too old to go by themselves.
+  await forgetOthers(new Date(now - UNSENT_FOR_MS).toISOString());
   // A copy past its time goes on any page of the app, not only when chat is opened.
   await expire(owner, now);
 }
@@ -189,11 +190,11 @@ async function owners(): Promise<ChatOwner[]> {
   }
 }
 
-/** Everyone's copy but the owner's goes, and their messages once too old to wait for them. */
-async function forgetOthers(now: number): Promise<void> {
+/** Everyone's copy but the owner's goes, and their messages written before `unsentBefore`, if given. */
+async function forgetOthers(unsentBefore?: string): Promise<void> {
   for (const other of await owners()) {
     // Asked each time: someone may have signed in since this began.
-    if (!isOwner(other)) await forget(other, now).catch(() => {});
+    if (!isOwner(other)) await forget(other, unsentBefore).catch(() => {});
   }
 }
 
@@ -210,13 +211,10 @@ async function clearCopy(db: ChatDb): Promise<void> {
 }
 
 /** Someone not signed in here now: only messages they may come back for stay. */
-async function forget(owner: ChatOwner, now: number): Promise<void> {
+async function forget(owner: ChatOwner, unsentBefore?: string): Promise<void> {
   const db = chatDb(owner);
   await clearCopy(db);
-  await db.unsent
-    .where("at")
-    .below(new Date(now - UNSENT_FOR_MS).toISOString())
-    .delete();
+  if (unsentBefore) await db.unsent.where("at").below(unsentBefore).delete();
   if ((await db.unsent.count()) === 0) await deleteDb(owner);
 }
 
@@ -234,12 +232,13 @@ export async function dropSavedChats(owner: ChatOwner): Promise<void> {
 
 /**
  * Nobody is signed in on this phone: no copy stays on it, whoever's it is. `begunAt` is when the page
- * that says so was opened: someone who signed in since keeps theirs.
+ * that says so was opened: someone who signed in since keeps theirs. Messages not sent all stay: the
+ * same person may be about to sign in again.
  */
-export async function dropEverySavedChat(begunAt = Date.now(), now = Date.now()): Promise<void> {
+export async function dropEverySavedChat(begunAt = Date.now()): Promise<void> {
   const claim = lastClaim();
   if (!claim || claim.at <= begunAt) setOwner(null);
-  await forgetOthers(now);
+  await forgetOthers();
 }
 
 /** Signing out: the copy and every message still waiting. */
@@ -351,6 +350,11 @@ async function expire(owner: ChatOwner, now: number): Promise<MetaRow | null> {
     .modify({ thread: null, threadSeq: 0, tags: {} });
   if (now > meta.seenAt) await db.meta.update("copy", { seenAt: now });
   return meta;
+}
+
+/** The app is looked at again: what is past its time goes. True while a copy is left. */
+export async function stillSaved(owner: ChatOwner, now = Date.now()): Promise<boolean> {
+  return isOwner(owner) && (await expire(owner, now)) !== null;
 }
 
 /** The copy, or null when there is none or its time is up (then it is deleted). */

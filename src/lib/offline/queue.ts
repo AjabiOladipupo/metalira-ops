@@ -91,10 +91,17 @@ export async function enqueue<K extends QueueKind>(
   } catch (error) {
     if (!noRoom(error)) throw error;
     // A clock-in is never lost to saved chats: they go, and it is saved again.
-    await dropChatCopies();
+    // The clock-in never waits long for that, and is tried again however it went.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const enough = new Promise<void>((done) => (timer = setTimeout(done, DROP_CHATS_MS)));
+    await Promise.race([dropChatCopies().catch(() => {}), enough]);
+    clearTimeout(timer);
     return save();
   }
 }
+
+/** Another tab can hold a deletion up. */
+const DROP_CHATS_MS = 2_000;
 
 /** The phone has no room left. The browser may say it on the write or as why a transaction ended. */
 function noRoom(error: unknown): boolean {

@@ -28,10 +28,10 @@ describe("an answer the page already has", () => {
   it("is used again when the server says it is the same, and replaced when it isn't", async () => {
     const { asked, change } = server();
     const read = (who = me) => chatCall<string[]>("/m/chat", who, "list", { limit: 30 });
-    expect(await read()).toEqual({ ok: true, data: ["t1"] });
-    expect(await read()).toEqual({ ok: true, data: ["t1"] });
+    expect(await read()).toEqual({ ok: true, data: ["t1"], tag: "t1" });
+    expect(await read()).toEqual({ ok: true, data: ["t1"], tag: "t1" });
     change("t2");
-    expect(await read()).toEqual({ ok: true, data: ["t2"] });
+    expect(await read()).toEqual({ ok: true, data: ["t2"], tag: "t2" });
     expect(asked.map((a) => a.have)).toEqual([undefined, "t1", "t1"]);
     // Never offered for someone else.
     await read({ ...me, userId: "other" });
