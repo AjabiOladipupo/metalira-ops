@@ -459,11 +459,18 @@ describe("one's own card", () => {
       "select id from public.memberships where organisation_id = $1 and user_id = $2",
       [solo.orgId, partner.id],
     );
-    const removed = await solo.client.rpc("remove_member", {
+    const asked = await partner.client.rpc("request_owner_change", {
       p_organisation_id: solo.orgId,
+      p_kind: "remove",
       p_membership_id: rows[0]!.id,
     });
-    expect(removed.error).toBeNull();
+    expect(asked.error).toBeNull();
+    const agreed = await solo.client.rpc("decide_owner_change", {
+      p_organisation_id: solo.orgId,
+      p_change_id: asked.data![0]!.change_id,
+      p_decision: "approve",
+    });
+    expect(agreed.error).toBeNull();
     expect(await make()).toMatchObject({
       error: { code: "MLID5", message: expect.stringContaining("Add your own profile picture") },
     });
