@@ -18,7 +18,7 @@ import { Status } from "@/components/status";
 import { Button } from "@/components/ui/button";
 import { WorkerAvatar } from "@/components/worker-avatar";
 import { departmentOptions } from "@/lib/departments";
-import { canAccessHref, findNavItem } from "@/lib/nav";
+import { canAccessHref, findNavItem, navItemInWords } from "@/lib/nav";
 import {
   DEFAULT_PAGE_SIZE,
   PAGE_SIZES,
@@ -274,7 +274,7 @@ async function PeopleList({
   );
 
   if (directory.activeCount === 0 && directory.everyone.length === 0) {
-    const item = findNavItem("/app/people");
+    const item = navItemInWords(findNavItem("/app/people"), say);
     // Shown only where "Import a file" is not (owners, super admins and HR import); the other
     // people editors add people one by one, so the question is about one employee, not a file.
     const askLira =

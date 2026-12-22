@@ -1,5 +1,6 @@
 "use client";
 
+import { useWorkerMessages } from "@/app/m/_components/worker-words";
 import type { Say } from "@/lib/words";
 import { useSay } from "@/components/words";
 import { Check } from "lucide-react";
@@ -26,8 +27,6 @@ import { cn } from "@/lib/utils";
 import { recordMyPunchAction, uploadMySelfieAction } from "@/server/workforce/my-time-actions";
 
 import { SelfieCamera } from "../../m/_components/clock/selfie-camera";
-
-const copy = workerMessages.clock;
 
 /** What My time read on the server for the linked record (public.my_clock_context). */
 export interface MyClockProps {
@@ -60,7 +59,7 @@ type Stage =
 /** The fixed refusal codes as sentences for a manager at a computer or phone, online. */
 export const myClockRefusals = (say: Say): Partial<Record<PunchErrorCode, string>> => ({
   not_worker: say("Your login isn't linked to {an employee|adj} record any more. Ask HR."),
-  left: copy.left,
+  left: workerMessages.clock.left,
   shifts_off: "Clock-in is switched off for your company.",
   no_consent: "Read the location notice above before you clock in.",
   rate_limited: "Too many punches in a short time. Wait a few minutes and try again.",
@@ -100,6 +99,7 @@ function locate(): Promise<{ fix: Fix } | { failure: "denied" | "timeout" }> {
  * outside, the time and the flags; this screen only previews.
  */
 export function MyClock(props: MyClockProps) {
+  const copy = useWorkerMessages().clock;
   const say = useSay();
   const router = useRouter();
   const kind: "in" | "out" = props.clockedIn ? "out" : "in";

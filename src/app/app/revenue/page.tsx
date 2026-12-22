@@ -9,7 +9,7 @@ import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { lagosToday } from "@/lib/dates";
-import { findNavItem } from "@/lib/nav";
+import { findNavItem, navItemInWords } from "@/lib/nav";
 import { addMonths, monthLabel, parseMonthParam, type Month } from "@/lib/revenue/costs";
 import {
   MARGIN_VIEW_LABELS,
@@ -147,7 +147,7 @@ async function Revenue({
       <Notes result={result} />
       {nothing ? (
         <EmptyState
-          message={findNavItem("/app/revenue").empty}
+          message={navItemInWords(findNavItem("/app/revenue"), say).empty}
           action={
             canInvoices["/app/invoices"] ? (
               <Button asChild className="h-11 rounded-lg px-5">

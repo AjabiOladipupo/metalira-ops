@@ -1,5 +1,6 @@
 "use client";
 
+import { useWorkerMessages } from "@/app/m/_components/worker-words";
 import Link from "next/link";
 import { useActionState, useId, useState } from "react";
 
@@ -14,9 +15,8 @@ import {
   requestOwnChangeAction,
 } from "@/server/people/own-request-actions";
 
-const copy = workerMessages.change;
-
 function Sent({ message }: { message: string }) {
+  const copy = useWorkerMessages().change;
   return (
     <div className="flex flex-col gap-4">
       <p role="status" className="m-0 rounded-xl bg-surface px-4 py-3 text-[15px] font-semibold">
@@ -34,6 +34,7 @@ function Sent({ message }: { message: string }) {
 
 /** New bank details: a request HR approves, then 72 hours before pay goes there. */
 function BankForm() {
+  const copy = useWorkerMessages().change;
   const [state, action] = useActionState(requestOwnBankChangeAction, null);
   const [lookup, setLookup] = useState<BankLookupState>({ status: "idle" });
   if (state?.ok && state.message) return <Sent message={state.message} />;
@@ -84,6 +85,7 @@ function BankForm() {
 
 /** Anything else: the worker's own words, for HR to act on. */
 function RequestForm({ topic }: { topic: Exclude<RequestChoice, "bank"> }) {
+  const copy = useWorkerMessages().change;
   const [state, action] = useActionState(requestOwnChangeAction, null);
   const id = useId();
   if (state?.ok && state.message) return <Sent message={state.message} />;
@@ -133,6 +135,7 @@ function RequestForm({ topic }: { topic: Exclude<RequestChoice, "bank"> }) {
  * two-person bank-detail change) or describes the change for HR.
  */
 export function ChangeForms({ bankOpen }: { bankOpen: boolean }) {
+  const copy = useWorkerMessages().change;
   const [choice, setChoice] = useState<RequestChoice | null>(null);
   return (
     <div className="flex flex-col gap-6">

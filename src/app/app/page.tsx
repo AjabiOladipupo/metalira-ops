@@ -99,6 +99,7 @@ async function Home() {
         modules={company?.modules}
         billing={company?.sections.billing}
         showEmpty={false}
+        say={say}
       />
       <Suspense fallback={null}>
         <Checklist />

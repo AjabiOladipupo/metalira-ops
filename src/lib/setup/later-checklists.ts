@@ -96,6 +96,8 @@ export interface CardChecklist {
   guide?: StarterGuide | null;
   /** What a first-day answer left off, and its switch (slice 12.1): only the setup card has one. */
   wayBack?: { text: string; label: string; href: string } | null;
+  /** The setup checklist's "choose your own words" link (slice 12.5). */
+  words?: { href: string } | null;
 }
 
 /**

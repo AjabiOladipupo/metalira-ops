@@ -1,3 +1,4 @@
+import { workerPageMessages } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
@@ -13,9 +14,8 @@ import { WorkerTopBar } from "../../_components/worker-top-bar";
 
 export const metadata: Metadata = { title: "Clock in crew" };
 
-const copy = workerMessages.crew;
-
-function Blocked({ back, line }: { back: { href: string; label: string }; line: string }) {
+async function Blocked({ back, line }: { back: { href: string; label: string }; line: string }) {
+  const copy = (await workerPageMessages()).crew;
   return (
     <>
       <div className="px-4 pt-3 pb-1">
@@ -32,6 +32,7 @@ function Blocked({ back, line }: { back: { href: string; label: string }; line: 
 }
 
 async function Crew() {
+  const copy = (await workerPageMessages()).crew;
   const lookup = await lookupCrewPageSession();
   if (lookup.type === "signed_out") redirect(WORKER_SIGN_IN_PATH);
   const back =

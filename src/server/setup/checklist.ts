@@ -25,6 +25,8 @@ import {
 } from "@/lib/setup/checklist";
 import { NO_FIXED_SITE_NAME } from "@/lib/no-fixed-site";
 import { loadActivationPlan } from "@/server/business/activation-data";
+import { sayWith } from "@/lib/words";
+import { readCompanyWords } from "@/server/identity/company-words";
 import { readAllPages } from "@/server/supabase/read-all";
 import type { Database } from "@/types/db";
 
@@ -393,7 +395,10 @@ export async function readSetupChecklist(ctx: ChecklistContext): Promise<SetupRe
   // Read facts only for the items the answers give.
   const billing = !billingOff(ctx.access);
   const keys = checklistKeys(ctx.modules, answers, billing);
-  const facts = await loadChecklistFacts(ctx.supabase, ctx.organisationId, keys, billing);
+  const [facts, words] = await Promise.all([
+    loadChecklistFacts(ctx.supabase, ctx.organisationId, keys, billing),
+    readCompanyWords(ctx.supabase, ctx.organisationId),
+  ]);
   const offByCompany = {
     billing: companyOffBy(ctx.access, "invoices") === "company",
     projects: companyOffBy(ctx.access, "projects") === "company",
@@ -401,7 +406,16 @@ export async function readSetupChecklist(ctx: ChecklistContext): Promise<SetupRe
   return {
     kind: "ok",
     answers,
-    input: { answers, modules: ctx.modules, facts, billing, offByCompany, canOpen },
+    input: {
+      answers,
+      modules: ctx.modules,
+      facts,
+      billing,
+      offByCompany,
+      say: sayWith(words),
+      ownWords: words.place !== null || words.people !== null,
+      canOpen,
+    },
   };
 }
 

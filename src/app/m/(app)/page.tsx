@@ -1,3 +1,4 @@
+import { workerPageMessages } from "@/server/identity/company-words";
 import {
   Banknote,
   CalendarDays,
@@ -37,21 +38,20 @@ import { ShiftTodayCard } from "../_components/shift-today-card";
 
 export const metadata: Metadata = { title: "Home" };
 
-const copy = workerMessages.home;
-
 const TILES = [
-  { href: "/m/shifts", label: copy.tiles.shifts, Icon: CalendarDays },
+  { href: "/m/shifts", label: workerMessages.home.tiles.shifts, Icon: CalendarDays },
   // Slice 4.3: the worker's days this pay period, with "This is wrong".
   { href: "/m/hours", label: "My hours", Icon: Clock },
-  { href: "/m/leave", label: copy.tiles.leave, Icon: Plane },
-  { href: "/m/payslips", label: copy.tiles.payslips, Icon: Banknote },
+  { href: "/m/leave", label: workerMessages.home.tiles.leave, Icon: Plane },
+  { href: "/m/payslips", label: workerMessages.home.tiles.payslips, Icon: Banknote },
   // Slice L2.17: report an incident at a site (works offline, like a checkpoint scan).
-  { href: WORKER_INCIDENT_PATH, label: copy.tiles.incident, Icon: ShieldAlert },
-  { href: "/m/help", label: copy.tiles.help, Icon: CircleHelp },
+  { href: WORKER_INCIDENT_PATH, label: workerMessages.home.tiles.incident, Icon: ShieldAlert },
+  { href: "/m/help", label: workerMessages.home.tiles.help, Icon: CircleHelp },
 ] as const;
 
 /** "Hello, Musa" and the avatar that opens Me, or the explanation for an unlinked login. */
 async function Header() {
+  const copy = (await workerPageMessages()).home;
   const lookup = await lookupWorkerPageSession();
   if (lookup.type === "signed_out") redirect(WORKER_SIGN_IN_PATH);
   if (lookup.type === "not_worker") redirect(APP_HOME_PATH);
@@ -63,13 +63,13 @@ async function Header() {
         </div>
         <div className="flex flex-col gap-1.5">
           <h1 className="m-0 font-display text-[25px] leading-tight font-bold">
-            {copy.unlinkedTitle}
+            {workerMessages.home.unlinkedTitle}
           </h1>
-          <p className="m-0 text-[15px] text-fg-muted">{copy.unlinked}</p>
+          <p className="m-0 text-[15px] text-fg-muted">{workerMessages.home.unlinked}</p>
         </div>
         <WorkerSignOutForm
           action={signOutWorker}
-          label={copy.signOut}
+          label={workerMessages.home.signOut}
           variant="outline"
           buttonClassName="h-11 rounded-lg"
         />
@@ -82,7 +82,7 @@ async function Header() {
       <span className="flex min-w-0 items-center gap-2">
         <LogoMark size={24} />
         <h1 className="m-0 truncate font-display text-xl font-bold">
-          {copy.hello(worker.firstName)}
+          {workerMessages.home.hello(worker.firstName)}
         </h1>
       </span>
       <span className="flex shrink-0 items-center gap-1">
@@ -90,7 +90,7 @@ async function Header() {
         <ThemeButton />
         <Link
           href="/m/me"
-          aria-label={copy.myProfile}
+          aria-label={workerMessages.home.myProfile}
           className="flex size-11 shrink-0 items-center justify-center rounded-full bg-foreground text-sm font-semibold text-background no-underline hover:text-background"
         >
           {initials(worker)}
@@ -105,6 +105,7 @@ async function Header() {
  * 3.0) there is no shift card and no My shifts tile.
  */
 async function HomeBody() {
+  const copy = (await workerPageMessages()).home;
   const lookup = await lookupWorkerPageSession();
   const shifts = lookup.type !== "worker" || lookup.session.shiftsEnabled;
   const tiles = shifts
@@ -187,7 +188,7 @@ async function HomeBody() {
         </Link>
       ) : null}
 
-      <nav aria-label={copy.shortcuts} className="grid grid-cols-2 gap-3 pt-2">
+      <nav aria-label={workerMessages.home.shortcuts} className="grid grid-cols-2 gap-3 pt-2">
         {tiles.map(({ href, label, Icon }) => (
           <Link
             key={href}
@@ -269,6 +270,7 @@ function HomeBodySkeleton() {
  * hidden: English only for now (owner decision 16).
  */
 export default function WorkerHomePage() {
+  const copy = workerMessages.home;
   return (
     <main className="flex flex-1 flex-col gap-3 px-4 pt-4 pb-4">
       <Suspense

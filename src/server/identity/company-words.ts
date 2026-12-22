@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Metadata } from "next";
 import { cache } from "react";
 
+import { workerMessagesIn, type WorkerMessages } from "@/lib/messages/worker";
 import { createServerSupabase } from "@/lib/supabase/server";
 import {
   DEFAULT_WORDS,
@@ -69,7 +70,13 @@ export async function pageSay(): Promise<Say> {
 /** The signed-in worker's company's words, for the worker app. Call it inside <Suspense>. */
 export async function workerPageWords(): Promise<CompanyWords> {
   const lookup = await lookupWorkerPageSession();
-  return lookup.type === "worker" ? companyWords(lookup.session.organisationId) : DEFAULT_WORDS;
+  // A line manager on crew clock-in is a manager login: their active company's words.
+  return lookup.type === "worker" ? companyWords(lookup.session.organisationId) : pageWords();
+}
+
+/** The worker app's copy in the company's words, for a server component inside <Suspense>. */
+export async function workerPageMessages(): Promise<WorkerMessages> {
+  return workerMessagesIn(sayWith(await workerPageWords()));
 }
 
 /**

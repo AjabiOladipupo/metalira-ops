@@ -11,7 +11,10 @@ import { SwitchedOffPage } from "@/components/shell/switched-off-page";
 import { UserMenu, UserMenuFallback } from "@/components/shell/user-menu";
 import { liraButtonStatus } from "@/lib/lira";
 import { PEOPLE_IMPORTERS } from "@/lib/pay-access";
-import { moduleForHref, navForRole, withMyTime, type NavGroup } from "@/lib/nav";
+import { moduleForHref, navForRole, navInWords, withMyTime, type NavGroup } from "@/lib/nav";
+import { WordsProvider } from "@/components/words";
+import { sayWith } from "@/lib/words";
+import { pageWords } from "@/server/identity/company-words";
 import { signOut, switchOrganisation } from "@/server/identity/actions";
 import { getActiveCompany, getActiveCompanyLogoUrl } from "@/server/identity/company-data";
 import { getPageSession, requireAppAccess } from "@/server/identity/session";
@@ -31,16 +34,22 @@ import { LiraPanel } from "./lira-panel";
 
 /** The viewer's menu sections, or null with no active company. */
 async function roleGroups(): Promise<NavGroup[] | null> {
-  const [session, company] = await Promise.all([getPageSession(), getActiveCompany()]);
+  const [session, company, words] = await Promise.all([
+    getPageSession(),
+    getActiveCompany(),
+    pageWords(),
+  ]);
   if (!session?.active) return null;
   // The company's module switches (slice 3.0) hide the parts it has turned off.
   // Slice MC.1: "My time" for a manager login linked to their own employee record.
-  return withMyTime(
+  // Slice 12.5: its labels in the company's own words.
+  const groups = withMyTime(
     // Slice 11.8: Simple mode's shorter menu (hides only; every page still checks its own access).
     navForRole(session.active.access, company?.modules, company?.appMode),
     Boolean(session.active.linkedWorkerId),
     company?.modules,
   );
+  return navInWords(groups, sayWith(words));
 }
 
 async function RoleNavInner() {
@@ -179,7 +188,13 @@ async function LiraSlotInner() {
     canSeeArea(access, "people") &&
     (company?.modules.people ?? false);
   return status ? (
-    <LiraPanel status={status} canImport={canImport} billing={company?.sections.billing ?? true} />
+    <WordsProvider words={await pageWords()}>
+      <LiraPanel
+        status={status}
+        canImport={canImport}
+        billing={company?.sections.billing ?? true}
+      />
+    </WordsProvider>
   ) : null;
 }
 
@@ -241,7 +256,8 @@ async function RouteGateInner({ href, children }: { href: string; children: Reac
       );
     }
   }
-  return children;
+  // Slice 12.5: the company's own words arrive with the page, inside its boundary.
+  return <WordsProvider words={await pageWords()}>{children}</WordsProvider>;
 }
 
 function PageSkeleton() {
