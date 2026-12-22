@@ -149,6 +149,28 @@ export function initialOf(companyName: string): string {
   return ([...companyName.trim()][0] ?? "?").toUpperCase();
 }
 
+// Printing (slice ID.2) ------------------------------------------------------------------------
+
+export const PRINT_LAYOUTS = ["card", "a4"] as const;
+export type PrintLayout = (typeof PRINT_LAYOUTS)[number];
+/** Cards in one file: ten A4 sheets. More people become more files, never fewer cards. */
+export const CARDS_A_FILE = 90;
+export const CARDS_A_SHEET = 9;
+
+/** Working cards left out of a file because their picture didn't load, by staff ID. */
+export function noPictureText(staffIds: readonly string[]): string {
+  return staffIds.length === 1
+    ? `The picture for ${staffIds[0]} didn't load, so that card isn't in the file. Print it again in a minute.`
+    : `The pictures for ${staffIds.join(", ")} didn't load, so those cards aren't in the file. Print them again in a minute.`;
+}
+
+/** Everyone, in files of `CARDS_A_FILE`. */
+export function printFiles<T>(cards: readonly T[]): T[][] {
+  return Array.from({ length: Math.ceil(cards.length / CARDS_A_FILE) }, (_, i) =>
+    cards.slice(i * CARDS_A_FILE, (i + 1) * CARDS_A_FILE),
+  );
+}
+
 /** What a person sees about their own card. */
 export interface MyIdCard {
   enabled: boolean;

@@ -7389,6 +7389,9 @@ isOneToOne: false
               "full_name": string,"job_title": string,"organisation_logo_path": string,"organisation_name": string,"organisation_phone": string,"photo_path": string,"staff_id": string,"state": string,"timezone": string,"valid_until": string
             }[]
                            },
+"id_card_download_allowed":
+{ Args: { "p_organisation_id": string }; Returns: boolean
+                           },
 "id_card_files_to_delete":
 { Args: { "p_limit"?: number }; Returns: {
               "photo_path": string
@@ -7397,6 +7400,11 @@ isOneToOne: false
 "id_card_people":
 { Args: { "p_organisation_id": string,"p_version": string,"p_worker_ids"?: (string)[] }; Returns: {
               "card_id": string,"card_valid_until": string,"department_id": string,"department_name": string,"details_changed": boolean,"full_name": string,"job_title": string,"notice_again": boolean,"notice_read_at": string,"notice_source": string,"own": boolean,"photo_id": string,"photo_path": string,"picture_changed": boolean,"staff_id": string,"state": string,"worker_id": string
+            }[]
+                           },
+"id_cards_printed":
+{ Args: { "p_card_ids": (string)[],"p_organisation_id": string }; Returns: {
+              "card_id": string,"printed_at": string
             }[]
                            },
 "id_cards_working":

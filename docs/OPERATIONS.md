@@ -466,4 +466,7 @@ path); unset, it is the app's own address. A printed card carries it for up to a
 - Never point it at an address Metalira doesn't own.
 - If the server's saved-details key changes, cards already in hand keep checking, but their codes can't be drawn again:
   the app shows "Replace it to print one".
+- Scans of a working card have no limit, so a client's gate never gets refused. If somebody floods the page, a high
+  limit for each address on `/id/*` in Vercel's firewall is an option. Check what it costs first and get the owner's
+  yes: it may be a paid feature.
 - The picture clean-up runs with the daily contract-documents job (`idCardPhotosDeleted` in its answer).

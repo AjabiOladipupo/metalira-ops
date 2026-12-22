@@ -47,7 +47,10 @@ export async function saveIdCard(owner: QueueOwner, card: Omit<SavedIdCard, "id"
   await withDb(owner, (db) => db.cards.put({ id: "card", ...card }));
 }
 
-/** The saved card, while it was checked in the last day and its own last day hasn't passed. */
+/**
+ * The saved card, while it was checked in the last day and its own last day hasn't passed. One that
+ * is too old is deleted, not only hidden: it holds a picture and a working code.
+ */
 export async function savedIdCard(
   owner: QueueOwner,
   today: string,
@@ -55,7 +58,9 @@ export async function savedIdCard(
 ): Promise<SavedIdCard | null> {
   if (!(await Dexie.exists(nameOf(owner)))) return null;
   const card = await withDb(owner, (db) => db.cards.get("card"));
-  return card && card.validUntil >= today && checkedLately(card.checkedAt, now) ? card : null;
+  if (card && card.validUntil >= today && checkedLately(card.checkedAt, now)) return card;
+  await forgetIdCard(owner);
+  return null;
 }
 
 export async function forgetIdCard(owner: QueueOwner): Promise<void> {
