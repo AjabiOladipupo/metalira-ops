@@ -41,7 +41,8 @@ export const WORKER_CATEGORY_OPTIONS = WORKER_CATEGORIES.map((value) => ({
 }));
 
 /** Shown wherever a category is chosen. */
-export const WORKER_CATEGORY_NOTE = "This label doesn't change pay, tax, leave or probation.";
+export const WORKER_CATEGORY_NOTE =
+  "This label doesn't change pay, tax, pension, leave or probation.";
 
 export const PAY_TYPE_LABELS: Record<PayType, string> = {
   monthly: "Monthly",

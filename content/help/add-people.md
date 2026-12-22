@@ -26,7 +26,7 @@ Open [Add employee](/app/people/new) (owners, super admins, admins and HR). Fill
 
 ## Give someone a category
 
-**Category** is optional: full time, part time, intern, corps member, volunteer, consultant or board member. It helps you find and list people. This label doesn't change pay, tax, leave or probation. The employment type (permanent, contract, casual or daily) still decides those.
+**Category** is optional: full time, part time, intern, corps member, volunteer, consultant or board member. It helps you find and list people. This label doesn't change pay, tax, pension, leave or probation. Pay details and the employment type still decide those.
 
 Set it on the person's form, in the last column of the import file, or when you approve someone's details. Once anyone has a category, the filters on [People](/app/people) and [Timesheets](/app/timesheets) offer it.
 

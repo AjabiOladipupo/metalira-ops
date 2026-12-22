@@ -203,6 +203,24 @@ describe("who reads and changes a category", () => {
     expect(data![0]!.after).toMatchObject({ category: "full_time" });
   });
 
+  it("is touched by no database function that works out pay, leave or probation", async () => {
+    // Every function that names both workers and a category. A later slice that adds one decides
+    // here, on purpose, that it may read the label.
+    const { rows } = await db.query<{ name: string }>(
+      `select p.oid::regprocedure::text as name from pg_proc p
+       where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace)
+         and p.prosrc ~* '\\mworkers\\M|create_worker' and p.prosrc ~* '\\mcategory\\M|worker_category'
+       order by 1`,
+    );
+    expect(rows.map((r) => r.name.replace(/\(.*/, ""))).toEqual([
+      "create_worker", // stores it
+      "private.approve_self_onboarding", // stores it
+      "private.cost_entry_write", // a cost's category
+      "private.end_employment_with_notice", // the reason someone leaves
+      "private.my_reportees", // shows it to the line manager
+    ]);
+  });
+
   it("has a partial index a later slice can filter on", async () => {
     const { rows } = await db.query<{ indexdef: string }>(
       "select indexdef from pg_indexes where schemaname = 'public' and indexname = 'workers_category_idx'",
@@ -338,7 +356,7 @@ describe("pay", () => {
       ["Tunde", "contract", { pay_type: "hourly", hourly_rate_kobo: 150_007 }, "consultant"],
       ["Sade", "casual", { pay_type: "daily", daily_rate_kobo: 1_000_033 }, "corps_member"],
       ["Uche", "daily", { pay_type: "daily", daily_rate_kobo: 850_000 }, "full_time"],
-      // Joined and left inside the cycle.
+      // Joined inside the cycle, so paid for part of it.
       ["Yemi", "permanent", monthly(15_000_000), "intern", { start_date: "2026-10-01" }],
     ];
     // A company of its own, so nobody from the tests above is on the run.

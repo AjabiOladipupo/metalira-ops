@@ -738,20 +738,23 @@ type and pay details, whatever the category. No rule below is built, and none sh
    organisation keep that they aren't an employee?
 3. **Pension.** Which of these categories are covered by the Pension Reform Act 2014? Do they count towards the 3-employee test?
 4. **NSITF.** Is pay to interns, corps members, volunteers, consultants and board members part of the payroll the 1% is worked out on?
-5. **ITF.** Do they count towards the 5-employee test, and is their pay part of the payroll the 1% is worked out on?
+5. **ITF.** An employer owes it with 5 or more employees or a turnover of ₦50m or more. Do these people count towards the 5? And in
+   an organisation that owes it on either test, is their pay part of the payroll the 1% is worked out on?
 6. **NHF.** Which of them may be deducted, and does part-time pay under the minimum wage take someone out?
 
 **For the employment lawyer**
-7. **Minimum wage, part time.** Today a monthly worker's full contracted pay is compared with the full monthly minimum wage, so a
-   part-time person on a fair part-time salary is flagged as below it. The 4 Dec 2026 answer 8 says the floor is prorated by hours or
-   days worked. Which hours should a part-time monthly salary be measured on: the contract's hours, or the hours worked?
+7. **Minimum wage, part time.** Already answered (4 Dec 2026, answer 8): "For daily, hourly and part-time workers the monthly floor is
+   prorated by the hours or days actually worked against a standard full-time schedule (typically 40 hours a week, or 22 to 26 days a
+   month)." Not built for people on a monthly salary: their full contracted pay is still compared with the full floor, so a part-time
+   person on a fair part-time salary is flagged as below it. Still open: for a part-time monthly salary in a month with leave, a public
+   holiday or absence, do the days or hours the contract sets count, or only those actually worked?
 8. **Minimum wage, others.** Does the minimum wage apply to interns, corps members and volunteers who get an allowance?
 9. **Leave.** Do part-time staff earn full statutory leave or a share of it, and worked out how? Do interns, corps members and
    volunteers earn statutory annual, sick or maternity leave from the organisation?
 10. **Probation and notice.** Do the Labour Act bands apply to interns, corps members and volunteers? What governs a corps member's
     posting ending early?
 11. **Board members.** Can a board member who isn't an employee be on payroll at all, or are fees always paid outside it?
-12. **Injury at work.** Is the organisation's duty under the Employee's Compensation Act the same for interns, corps members and
+12. **Injury at work.** Is the organisation's duty under the Employees' Compensation Act 2010 the same for interns, corps members and
     volunteers?
 
 Until these are answered, someone who shouldn't be paid through payroll should be left out of it rather than labelled.

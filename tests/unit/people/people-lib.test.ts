@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
@@ -123,26 +123,69 @@ describe("staff categories (slice 12.3)", () => {
   });
 
   it("say that the label changes nothing", () => {
-    expect(WORKER_CATEGORY_NOTE).toBe("This label doesn't change pay, tax, leave or probation.");
+    expect(WORKER_CATEGORY_NOTE).toBe(
+      "This label doesn't change pay, tax, pension, leave or probation.",
+    );
   });
 
-  it("are read by nothing under payroll, leave, probation or offboarding", () => {
-    const folders = [
+  /** Every .ts and .tsx file under a path. A path that has moved fails here, never passes. */
+  const sources = (path: string): string[] =>
+    statSync(path).isDirectory()
+      ? readdirSync(path, { recursive: true, encoding: "utf8" })
+          .filter((name) => /\.tsx?$/.test(name))
+          .map((name) => join(path, name))
+      : [path];
+
+  it("are read by nothing that decides pay, leave, probation, leaving or timesheets", () => {
+    // Uses of the word that have nothing to do with staff categories.
+    const unrelated: Record<string, RegExp[]> = {
+      "src/lib/payroll/anomaly-filters.ts": [/the run's real categories/g],
+      "src/lib/offboarding/presets.ts": [
+        /LEAVER_CATEGOR(?:IES|Y_LABELS)/g,
+        /\bcategory: LeaverCategory\b/g,
+        /\b(?:is)?LeaverCategory\b/g,
+        /applied within each category/g,
+        /\bcategory === "(?:resigned|contract_ended|end_of_season)"/g,
+      ],
+    };
+    const paths = [
       "src/lib/payroll",
       "src/server/payroll",
       "src/lib/leave",
       "src/lib/offboarding",
+      "src/lib/probation.ts",
+      "src/server/people/probation.ts",
+      "src/server/people/probation-actions.ts",
+      "src/server/people/probation-reminders.ts",
+      "src/server/people/probation-recipients.ts",
+      "src/server/workforce",
     ];
-    const files = folders.flatMap((folder) =>
-      existsSync(folder)
-        ? readdirSync(folder, { recursive: true, encoding: "utf8" })
-            .filter((name) => /\.tsx?$/.test(name))
-            .map((name) => join(folder, name))
-        : [],
-    );
-    expect(files.length).toBeGreaterThan(20);
-    for (const file of files) {
-      expect(readFileSync(file, "utf8"), file).not.toMatch(/worker_?categor|staff_categor/i);
+    for (const path of paths) expect(sources(path).length, path).toBeGreaterThan(0);
+    for (const file of paths.flatMap(sources)) {
+      const text = (unrelated[file] ?? []).reduce(
+        (rest, known) => rest.replace(known, ""),
+        readFileSync(file, "utf8"),
+      );
+      expect(text.match(/.*categor.*/gi) ?? [], file).toEqual([]);
+    }
+  });
+
+  it("are read by nothing in billing or revenue, which have cost categories of their own", () => {
+    const paths = [
+      "src/server/billing",
+      "src/lib/billing",
+      "src/server/revenue",
+      "src/lib/revenue",
+    ];
+    // The type, the import column, `worker.category` or `w.category`, and `category` in a select.
+    const read =
+      /worker_?categor|staff_?categor|\.category\b|["'`(,]\s*category\s*[,)"'`]|\bworkers?!?\w*\s*\([^)]*\bcategory\b/i;
+    for (const path of paths) expect(sources(path).length, path).toBeGreaterThan(0);
+    for (const file of paths.flatMap(sources)) {
+      expect(read.exec(readFileSync(file, "utf8"))?.[0], file).toBeUndefined();
+    }
+    for (const sample of ["w.category", '.select("id, category")', "workers(id, category)"]) {
+      expect(sample).toMatch(read);
     }
   });
 });

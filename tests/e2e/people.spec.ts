@@ -92,7 +92,7 @@ test("HR adds an employee and changes pay; other roles see masked, read-only vie
   // Slice 12.3: an optional label, with the sentence that says what it doesn't change.
   await form.getByLabel("Category (optional)", { exact: true }).selectOption({ label: "Intern" });
   await expect(
-    form.getByText("This label doesn't change pay, tax, leave or probation."),
+    form.getByText("This label doesn't change pay, tax, pension, leave or probation."),
   ).toBeVisible();
   await form
     .getByLabel("Line manager", { exact: true })
@@ -120,7 +120,7 @@ test("HR adds an employee and changes pay; other roles see masked, read-only vie
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
   await expect(page.getByTestId("current-pay")).toHaveText("₦200,000.00 a month");
   await expect(
-    page.getByText("Category: This label doesn't change pay, tax, leave or probation."),
+    page.getByText("Category: This label doesn't change pay, tax, pension, leave or probation."),
   ).toBeVisible();
   // Bank details entered when adding wait for a second approver (slice 1.7): the worker has
   // none on file yet, and the request shows the new account masked.
