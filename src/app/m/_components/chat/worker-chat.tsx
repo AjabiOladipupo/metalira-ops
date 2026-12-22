@@ -8,7 +8,7 @@ import { openChatPhone } from "@/components/chat/chat-phone";
 import { chatSession } from "@/components/chat/chat-session";
 import { UnsentMessages } from "@/components/chat/chat-unsent";
 import type { ChatState, ChatSummary } from "@/lib/chat-types";
-import { dropEverySavedChat, type SavedCopy } from "@/lib/offline/chat-store";
+import type { SavedCopy } from "@/lib/offline/chat-store";
 
 /**
  * Slice 14.2: team chat in the worker app, with the phone's own store (chat-phone.ts). The manager
@@ -32,14 +32,6 @@ export function ChatPhoneOwner({ organisationId, userId }: ChatMe) {
   useEffect(() => {
     chatSession("/m/chat", { organisationId, userId }, openChatPhone);
   }, [organisationId, userId]);
-  return null;
-}
-
-/** Where nobody with chats is signed in: no saved chat stays on the phone. Draws nothing. */
-export function ForgetSavedChats() {
-  useEffect(() => {
-    void dropEverySavedChat().catch(() => {});
-  }, []);
   return null;
 }
 

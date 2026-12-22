@@ -14,7 +14,8 @@ import { lookupCrewPageSession } from "@/server/workforce/crew-page-session";
 
 import { AppNoticeScreen } from "../_components/app-notice-screen";
 import { BottomNav } from "../_components/bottom-nav";
-import { ChatPhoneOwner, ForgetSavedChats } from "../_components/chat/worker-chat";
+import { EndChat } from "@/components/chat/end-chat";
+import { ChatPhoneOwner } from "../_components/chat/worker-chat";
 import { QueueOwnerSync } from "../_components/offline/queue-owner";
 
 /**
@@ -55,7 +56,7 @@ async function ChatPhone() {
     const { organisationId, userId } = lookup.session;
     return <ChatPhoneOwner organisationId={organisationId} userId={userId} />;
   }
-  return lookup.type === "signed_out" ? null : <ForgetSavedChats />;
+  return lookup.type === "signed_out" ? null : <EndChat />;
 }
 
 /** The bottom nav without Clock when the worker's company has Shifts off (slice 3.0). */

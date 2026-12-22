@@ -19,7 +19,13 @@ You can write to your team, your supervisor, your line manager and HR.
 
 ## No network?
 
-Your message says **Waiting for network**. Keep the app open and it sends by itself.
+Your 20 newest chats stay on your phone, so you can read them with no network. They go 3 days after you last opened the app with a network.
+
+You can also write. Your message says **Waiting for network** and is saved on your phone. It sends when you open the app with a network, even if you closed it before. After 7 days it stops waiting: open the chat to send it or delete it.
+
+## Do you share the phone?
+
+Press **Me**, then **Sign out** when you finish. Your chats are deleted from the phone, and the next person can't see them. If a message hasn't been sent, the app tells you first.
 
 ## Made a mistake?
 

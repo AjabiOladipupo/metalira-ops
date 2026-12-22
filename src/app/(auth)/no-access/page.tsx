@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { BackLink } from "@/components/back-link";
+import { EndChat } from "@/components/chat/end-chat";
 import { Button } from "@/components/ui/button";
 import { ROLE_LABELS } from "@/lib/roles";
 import { signOut } from "@/server/identity/actions";
@@ -29,6 +30,7 @@ export default function NoAccessPage() {
       <Suspense fallback={<SignOutButton />}>
         <NoAccessActions />
       </Suspense>
+      <EndChat />
     </>
   );
 }

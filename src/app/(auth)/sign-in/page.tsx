@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { BackLink } from "@/components/back-link";
+import { EndChat } from "@/components/chat/end-chat";
 
 import { GoogleOption } from "../google-option";
 import { SignInForm } from "./sign-in-form";
@@ -28,6 +29,7 @@ export default function SignInPage({ searchParams }: PageProps<"/sign-in">) {
         <GoogleOption intent="sign-in" next={next} />
       </Suspense>
       <SignInForm />
+      <EndChat />
       <div className="flex flex-col gap-2 border-t border-line pt-5 text-sm">
         <p className="m-0">
           New to Metalira Ops? <Link href="/sign-up">Create an account</Link>

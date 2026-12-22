@@ -23,7 +23,7 @@ import { ChatThread } from "./chat-thread";
 import { setChatUnread, sumUnread, UnreadBadge } from "./chat-unread";
 import { UnsentMessages } from "./chat-unsent";
 import { usePeople } from "./use-people";
-import { usePaced, useChatSignals } from "./use-chat-signals";
+import { usePaced, useChatSignals, useRetries } from "./use-chat-signals";
 
 const MOST_CHATS = 100;
 
@@ -136,26 +136,38 @@ function Chats({
     await phone.saveList(now.current, { canSend, canMakeGroups });
     const copy = await phone.read();
     for (const [id, thread] of copy?.threads ?? []) {
-      if (!session.memory.has(id)) session.memory.set(id, withReadTo(thread));
+      const listed = now.current.some((c) => c.id === id);
+      if (listed && !session.memory.has(id)) session.memory.set(id, withReadTo(thread));
     }
     const signalled = changed.current;
     changed.current = new Set();
     await phone.catchUp({
       changed: signalled,
-      wanted: (id) =>
-        session.endedAt === null &&
-        document.visibilityState === "visible" &&
-        id !== openNow.current,
-      onThread: (id, thread) => session.memory.set(id, thread),
+      reader: (id) => {
+        const mark = session.mark(id);
+        if (mark === "ended" || document.visibilityState !== "visible" || id === openNow.current) {
+          return null;
+        }
+        return (thread) => {
+          if (session.mark(id) === mark) session.memory.set(id, thread);
+        };
+      },
       onRefused: (id) => session.forget(id),
     });
   });
 
-  const show = useCallback((next: ChatSummary[]) => {
-    now.current = next;
-    setChats(next);
-    setChatUnread(sumUnread(next));
-  }, []);
+  const show = useCallback(
+    (next: ChatSummary[]) => {
+      if (session.endedAt !== null) return;
+      now.current = next;
+      setChats(next);
+      setChatUnread(sumUnread(next));
+    },
+    [session],
+  );
+  /** Says how the last read of the list went; one that failed is tried again. */
+  const again = useRef<() => void>(() => {});
+  const wentWell = useRetries(() => again.current());
 
   const refresh = usePaced(async () => {
     const limit = Math.min(MOST_CHATS, Math.max(FIRST_CHATS, now.current?.length ?? 0));
@@ -163,6 +175,7 @@ function Chats({
       limit,
     });
     if (session.endedAt !== null) return;
+    wentWell(result.ok || isRefusal(result.code));
     if (!result.ok) {
       // A refusal means chat is closed to this person: nothing stays on screen.
       if (isRefusal(result.code)) {
@@ -181,9 +194,16 @@ function Chats({
       setWhole(true);
       session.keepOnly(result.data);
     }
-    show(mergeChats(now.current ?? [], result.data, all));
+    const next = mergeChats(now.current ?? [], result.data, all);
+    // Also when the list wasn't read whole: one that should be in it and isn't was closed to them.
+    const listed = new Set(next.map((c) => c.id));
+    for (const chat of now.current ?? []) if (!listed.has(chat.id)) session.forget(chat.id);
+    show(next);
     onPhone();
   });
+  useEffect(() => {
+    again.current = refresh;
+  }, [refresh]);
   useChatSignals(userId, (id) => {
     if (id) changed.current.add(id);
     refresh();

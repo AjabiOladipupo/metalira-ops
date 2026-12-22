@@ -5,7 +5,7 @@ import { endLiveChat } from "./chat-live";
 import { ChatOutbox } from "./chat-outbox";
 import type { ChatPhone, OpenChatPhone } from "./chat-phone";
 import type { ThreadMemory } from "./chat-read";
-import { setChatUnread } from "./chat-unread";
+import { endChatUnread } from "./chat-unread";
 
 /**
  * All the open app holds of one person's chat in one company, in one place so that signing out or
@@ -32,6 +32,18 @@ export class ChatSession {
     return () => void this.listeners.delete(listener);
   };
 
+  /** How often each chat was let go here, and all of them. */
+  private gone = new Map<string, number>();
+  private allGone = 0;
+
+  /**
+   * Taken when a read of a chat begins. When it isn't the same at the end, the chat was let go
+   * meanwhile, or the session ended, and what was read isn't kept.
+   */
+  mark(id: string): string {
+    return this.endedAt === null ? `${this.allGone}.${this.gone.get(id) ?? 0}` : "ended";
+  }
+
   /** Every chat is closed to this person: nothing of any of them stays. */
   forgetAll() {
     this.clear();
@@ -40,6 +52,7 @@ export class ChatSession {
 
   /** One chat is no longer theirs to read. */
   forget(id: string) {
+    this.gone.set(id, (this.gone.get(id) ?? 0) + 1);
     this.memory.delete(id);
     this.drafts.delete(id);
     forgetAnswers();
@@ -47,6 +60,7 @@ export class ChatSession {
   }
 
   private clear() {
+    this.allGone += 1;
     this.memory.clear();
     this.drafts.clear();
     forgetAnswers();
@@ -112,7 +126,7 @@ export function endChat() {
   endLiveChat();
   current?.end();
   current = null;
-  setChatUnread(0);
+  endChatUnread();
 }
 
 /** Asks first when that would lose a message. True to go on. */

@@ -123,16 +123,16 @@ export class ChatPhone implements OutboxKeeper {
    */
   async catchUp(options: {
     changed: ReadonlySet<string>;
-    /** Asked before each: false for the chat on screen, and once the page is hidden or ended. */
-    wanted: (id: string) => boolean;
-    onThread: (id: string, thread: ThreadMemory) => void;
+    /** Asked before each. Null for the chat on screen, and once the page is hidden or ended. */
+    reader: (id: string) => ((thread: ThreadMemory) => void) | null;
     onRefused: (id: string) => void;
   }): Promise<void> {
     const connection = (navigator as { connection?: { saveData?: boolean } }).connection;
     if (connection?.saveData) return;
     const behind = await chatsToRead(this.me, options.changed, STALE_MS).catch(() => []);
     for (const id of behind) {
-      if (!options.wanted(id)) continue;
+      const onThread = options.reader(id);
+      if (!onThread) continue;
       const result = await readThread(
         (op, input) => chatCall(this.base, this.me, op, input),
         id,
@@ -141,7 +141,7 @@ export class ChatPhone implements OutboxKeeper {
       );
       if (result.ok) {
         this.saveThread(id, result.data);
-        options.onThread(id, result.data);
+        onThread(result.data);
       } else if (result.code === SIGNED_OUT) return this.forgetAll();
       else if (isRefusal(result.code)) options.onRefused(id);
       else return;
