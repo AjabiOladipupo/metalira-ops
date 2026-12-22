@@ -9,7 +9,9 @@
  * the server's own choice of company, its role checks and row-level security.
  */
 
-/** Holds the same id as the server's httpOnly `mo_org`; readable by the page, never read by the server. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Holds the same id as the server's httpOnly `mo_org`; readable by the page. The server never acts on it. */
 export const OPEN_COMPANY_COOKIE = "mo_org_open";
 
 export interface TabCompany {
@@ -49,6 +51,14 @@ export function readOpenCompany(cookie: string): string | null {
     if (name === OPEN_COMPANY_COOKIE && value) return decodeURIComponent(value);
   }
   return null;
+}
+
+/**
+ * What the readable twin must be set to on this page read, or null: someone who chose a company
+ * before 13.14 has only the httpOnly choice, so the proxy copies it once.
+ */
+export function twinToSet(chosen: string | undefined, twin: string | undefined): string | null {
+  return twin === undefined && chosen !== undefined && UUID.test(chosen) ? chosen : null;
 }
 
 let marks: Omit<TabMarks, "current"> = { shell: null, page: null, companies: [] };

@@ -9,7 +9,8 @@ import { ACTIVE_ORG_COOKIE, ACTIVE_ORG_COOKIE_OPTIONS } from "./active-org";
 /**
  * The company the browser is working in (slice 13.14): the httpOnly preference the server reads,
  * and a twin the page can read, so a tab still showing another company can tell. The server never
- * reads the twin, and neither gives access to anything. Always set and removed together.
+ * acts on the twin, and neither gives access to anything. Always set and removed together (the
+ * proxy adds a missing twin once, for a choice made before 13.14).
  */
 export async function rememberCompany(organisationId: string): Promise<void> {
   const store = await cookies();

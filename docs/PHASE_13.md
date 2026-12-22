@@ -443,7 +443,8 @@ No migration; nothing changes for someone in one company.
 - **One place for every page:** `CompanyWatch` in the /app layout stops forms before they are sent, and holds every other request that could save (Server Actions, exports). No page
   or form was changed.
 - **How the page knows:** `mo_org_open`, a readable copy of the httpOnly choice of company, holds the company id only, with the same Secure and SameSite settings, set and removed
-  together with it (`src/server/identity/company-choice.ts`). The server never reads it.
+  together with it (`src/server/identity/company-choice.ts`). The server never acts on it. Someone who chose a company before this slice gets the copy with their next page
+  (`src/proxy.ts`, once, only while it is missing).
 - **`POST /app/switch-company`:** the company menu's own check of the person's memberships, same origin only. It is a route because Next sends actions one at a time, so an action would wait behind the held save.
 - **What it isn't:** a help on screen, not a permission check. The server refusing a save meant for another company is 13.15.
 

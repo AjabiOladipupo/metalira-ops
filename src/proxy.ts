@@ -1,8 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { proxyDecision } from "@/lib/auth/routes";
+import { OPEN_COMPANY_COOKIE, twinToSet } from "@/lib/company-tab";
 import { isMaintenancePath, MAINTENANCE_PATH } from "@/lib/maintenance";
 import { redirectWithCookies, updateSession } from "@/lib/supabase/proxy";
+import { ACTIVE_ORG_COOKIE, ACTIVE_ORG_COOKIE_OPTIONS } from "@/server/identity/active-org";
 import { MAINTENANCE_TEST_COOKIE, maintenanceFor } from "@/server/ops/maintenance";
 
 /**
@@ -44,6 +46,19 @@ export async function proxy(request: NextRequest) {
   const decision = proxyDecision(pathname, search, userId !== null, isWorker, needsPassword);
   if (decision.type === "redirect") {
     return redirectWithCookies(request, decision.location, response);
+  }
+  // Slice 13.14: a tab can tell which company the browser is in, from the first page after this.
+  if (request.method === "GET" && (pathname === "/app" || pathname.startsWith("/app/"))) {
+    const twin = twinToSet(
+      request.cookies.get(ACTIVE_ORG_COOKIE)?.value,
+      request.cookies.get(OPEN_COMPANY_COOKIE)?.value,
+    );
+    if (twin) {
+      response.cookies.set(OPEN_COMPANY_COOKIE, twin, {
+        ...ACTIVE_ORG_COOKIE_OPTIONS,
+        httpOnly: false,
+      });
+    }
   }
   return response;
 }

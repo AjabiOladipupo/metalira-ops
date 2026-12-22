@@ -87,6 +87,20 @@ test("a save on the tab left behind waits, keeps what was typed, and goes to its
   await expect(note(second)).toHaveCount(0);
 });
 
+test("a choice made before the readable copy existed is covered from the next page", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const { b, second } = await twoTabs(page);
+  const context = page.context();
+  await context.clearCookies({ name: "mo_org_open" });
+  await second.goto("/app/settings");
+  await expect(switcher(second)).toContainText(b.orgName);
+  expect((await context.cookies()).find((c) => c.name === "mo_org_open")?.value).toBe(b.orgId);
+  await use(page);
+  await expect(note(page)).toContainText(`You're now in ${b.orgName}`);
+});
+
 test("a save the person gives up on is never sent", async ({ page }) => {
   test.setTimeout(90_000);
   const { a, b } = await twoTabs(page);
