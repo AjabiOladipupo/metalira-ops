@@ -647,9 +647,13 @@ describe("days worked while paid elsewhere", () => {
   });
 
   it("the worker's own estimate says they're paid outside the app, without the reason", async () => {
-    expect(
-      (await exclude(coHr.client, daily, current.start, { orgId: co.orgId })).error,
-    ).toBeNull();
+    // The cycle before is still waiting for its run, so its estimate shows first.
+    const before = await phone.client.rpc("my_pay_estimate_inputs", {
+      p_organisation_id: co.orgId,
+    });
+    expect(before.data).toMatchObject({ state: "open" });
+    // Paid elsewhere from that cycle on, there is nothing to work out in either.
+    expect((await exclude(coHr.client, daily, second.start, { orgId: co.orgId })).error).toBeNull();
     const { data, error } = await phone.client.rpc("my_pay_estimate_inputs", {
       p_organisation_id: co.orgId,
     });

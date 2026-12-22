@@ -7682,7 +7682,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "payroll.readiness",
     description:
-      "Names who a pay period still needs: pending days, no bank, pay rate, RSA PIN, TIN or manager, joiners, leavers.",
+      "Names who a pay period needs: pending days, no bank, pay rate, RSA PIN, TIN, manager, joiners, leavers, not paid here.",
     kind: "read",
     audience: "manager",
     roles: PAYROLL_READERS,

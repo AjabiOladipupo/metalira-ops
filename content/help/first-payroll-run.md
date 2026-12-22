@@ -7,7 +7,7 @@ order: 1
 roles: owner, super_admin, hr, finance
 industries: all
 screens: /app/payroll, /app/payroll/[id]
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 Metalira never holds or moves your money. It works out the pay and makes a bank file; you upload the file to your own bank.
 
@@ -26,6 +26,8 @@ Home shows a **Get ready for payroll** checklist for owners, super admins and HR
 2. Pick the **Pay period** and, if it isn't the usual one, a pay date. **Preview the run**, then **Prepare the run**.
 3. Check the **anomalies**. Blocking ones must be fixed first, for example a worker with no bank details. Acknowledge the others with a note.
 4. Choose **Submit to Finance**.
+
+**Someone paid elsewhere?** On their page, under **Paid through Metalira**, choose **Stop paying them here**, the pay cycle it starts from and why. Runs from that cycle leave them out and list them by name, for example "2 people not paid here", so whoever approves sees who was left out. If they have approved days, leave or earlier pay still owed, the run says so and pays none of it: you pay those yourself. A cycle whose run is already submitted or approved can't change. Nobody does this on their own record.
 
 ## 2. Approve (a different person: owner, super admin or Finance)
 
