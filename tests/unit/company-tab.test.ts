@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { mightSave, readOpenCompany, tabState } from "@/lib/company-tab";
+import { mightSave, readOpenCompany, tabState, twinToSet } from "@/lib/company-tab";
 
 const A = { id: "a", name: "Alpha Guards" };
 const B = { id: "b", name: "Beta Clean" };
@@ -71,6 +71,8 @@ describe("which company a tab shows (slice 13.14)", () => {
       ),
     );
     expect(users.sort()).toEqual([
+      // Adds a missing readable copy once (twinToSet); it never changes the choice itself.
+      "proxy.ts",
       "server/identity/company-choice.ts",
       "server/identity/session.ts",
     ]);
