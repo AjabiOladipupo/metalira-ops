@@ -1,9 +1,16 @@
-import { axisLabels, chartPercent, chartScale } from "@/lib/charts";
-import { formatNaira, formatNairaShort, type Kobo } from "@/lib/money";
+import {
+  chartPercent,
+  chartScale,
+  chartValue,
+  chartWords,
+  showsLabel,
+  type CountNoun,
+} from "@/lib/charts";
+import type { Kobo } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 /**
- * A line of amounts over time (slice 13.4), drawn on the server: the line is SVG, the words are
+ * A line of amounts, or of counts (slice 13.10), over time (slice 13.4), drawn on the server: the line is SVG, the words are
  * HTML so they never stretch. Each point shows its exact amount on hover, focus or tap.
  *
  * - The scale always holds zero; the zero line is darker when a point is below it.
@@ -11,45 +18,67 @@ import { cn } from "@/lib/utils";
  *   hollow ring (a hollow triangle below zero), with a key under the chart.
  * - An amount the reader can't see leaves a gap that says "Not shown". It is never drawn, and the
  *   scale is worked out without it.
- * - One point is a dot with its value; all zeros is a flat line on ₦0.
+ * - One point is a dot with its value; all zeros is a flat line on zero.
+ * - With more than 7 points only some say their name below; with more than 12 they leave the tab
+ *   order, and the keyboard and screen readers have "Show as a table" (ChartCard).
  */
-export type LinePoint = {
+type PointWords = {
   key: string;
   /** "December 2026". */
   label: string;
   /** "Dec". */
   short: string;
-  /** Null: not shown to the reader. */
-  kobo: Kobo | null;
   estimate?: boolean;
 };
 
+export type LinePoint = PointWords & {
+  /** Null: not shown to the reader. */
+  kobo: Kobo | null;
+};
+
+export type CountPoint = PointWords & {
+  /** Null: not shown to the reader. */
+  count: number | null;
+};
+
 export function LineChart({
-  points,
+  points: given,
   label,
+  noun,
   estimateNote = "Estimate",
-}: {
-  points: readonly LinePoint[];
+}: (
+  | { points: readonly LinePoint[]; noun?: undefined }
+  | {
+      points: readonly CountPoint[];
+      /** What is counted, e.g. { one: "person", many: "people" }. */
+      noun: CountNoun;
+    }
+) & {
   label: string;
   /** The key under the chart, when a point is an estimate. */
   estimateNote?: string;
 }) {
-  const scale = chartScale(points.flatMap((p) => (p.kobo === null ? [] : [p.kobo])));
-  const labels = axisLabels(scale.ticks);
+  const words = chartWords(noun);
+  const points = given.map((p) => ({ ...p, value: chartValue(p) }));
+  const scale = chartScale(
+    points.flatMap((p) => (p.value === null ? [] : [p.value])),
+    words.step,
+  );
+  const labels = words.axis(scale.ticks);
   const step = points.length > 1 ? 100 / (points.length - 1) : 100;
   const x = (i: number) => (points.length > 1 ? i * step : 50);
   const segments: string[][] = [[]];
   points.forEach((p, i) => {
-    if (p.kobo === null) segments.push([]);
-    else segments.at(-1)?.push(`${x(i)},${100 - chartPercent(p.kobo, scale)}`);
+    if (p.value === null) segments.push([]);
+    else segments.at(-1)?.push(`${x(i)},${100 - chartPercent(p.value, scale)}`);
   });
-  const lastShown = points.findLastIndex((p) => p.kobo !== null);
+  const lastShown = points.findLastIndex((p) => p.value !== null);
   // The last value sits above its point, or below it when the line comes down to it.
-  const last = points[lastShown]?.kobo ?? null;
-  const before = points[lastShown - 1]?.kobo ?? null;
+  const last = points[lastShown]?.value ?? null;
+  const before = points[lastShown - 1]?.value ?? null;
   const under =
     last !== null && before !== null && before > last && chartPercent(last, scale) >= 12;
-  const anyEstimate = points.some((p) => p.kobo !== null && p.estimate);
+  const anyEstimate = points.some((p) => p.value !== null && p.estimate);
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <div className="relative mt-3 mr-5 mb-6 ml-13 h-48 min-w-0">
@@ -93,18 +122,18 @@ export function LineChart({
           {points.map((p, i) => {
             const from = Math.max(0, x(i) - step / 2);
             const width = Math.min(100, x(i) + step / 2) - from;
-            const loss = p.kobo !== null && p.kobo < 0n;
-            const words =
-              p.kobo === null
+            const loss = p.value !== null && p.value < 0n;
+            const said =
+              p.value === null
                 ? "Not shown"
-                : `${formatNaira(p.kobo)}${p.estimate ? ", estimate" : ""}`;
-            const at = p.kobo === null ? 0 : chartPercent(p.kobo, scale);
+                : `${words.exact(p.value)}${p.estimate ? ", estimate" : ""}`;
+            const at = p.value === null ? 0 : chartPercent(p.value, scale);
             const inside = ((x(i) - from) / width) * 100;
             return (
               <li
                 key={p.key}
-                tabIndex={0}
-                aria-label={`${p.label}: ${words}`}
+                tabIndex={points.length > 12 ? -1 : 0}
+                aria-label={`${p.label}: ${said}`}
                 className="group/point absolute inset-y-0 rounded-sm hover:z-10 focus:z-10"
                 style={{ left: `${from}%`, width: `${width}%` }}
               >
@@ -113,7 +142,7 @@ export function LineChart({
                   className="absolute inset-y-0 border-l border-fg-muted opacity-0 group-hover/point:opacity-100 group-focus/point:opacity-100"
                   style={{ left: `${inside}%` }}
                 />
-                {p.kobo === null ? null : (
+                {p.value === null ? null : (
                   <span
                     aria-hidden
                     className="absolute flex -translate-x-1/2 translate-y-1/2 items-center justify-center"
@@ -135,7 +164,7 @@ export function LineChart({
                     )}
                   </span>
                 )}
-                {i === lastShown && p.kobo !== null ? (
+                {i === lastShown && p.value !== null ? (
                   <span
                     aria-hidden
                     className={cn(
@@ -151,7 +180,7 @@ export function LineChart({
                         : { left: `${inside}%` }),
                     }}
                   >
-                    {formatNairaShort(p.kobo)}
+                    {words.short(p.value)}
                   </span>
                 ) : null}
                 <span
@@ -167,20 +196,22 @@ export function LineChart({
                 >
                   <span className="block font-semibold tabular-nums">
                     {loss ? "▼ " : ""}
-                    {p.kobo === null ? "Not shown" : formatNaira(p.kobo)}
+                    {p.value === null ? "Not shown" : words.exact(p.value)}
                   </span>
                   <span className="block text-fg-muted">
                     {p.label}
-                    {p.kobo !== null && p.estimate ? ", estimate" : ""}
+                    {p.value !== null && p.estimate ? ", estimate" : ""}
                   </span>
                 </span>
-                <span
-                  aria-hidden
-                  className="absolute top-full -translate-x-1/2 pt-2 text-xs text-fg-muted"
-                  style={{ left: `${inside}%` }}
-                >
-                  {p.short}
-                </span>
+                {showsLabel(i, points.length) ? (
+                  <span
+                    aria-hidden
+                    className="absolute top-full -translate-x-1/2 pt-2 text-xs whitespace-nowrap text-fg-muted"
+                    style={{ left: `${inside}%` }}
+                  >
+                    {p.short}
+                  </span>
+                ) : null}
               </li>
             );
           })}

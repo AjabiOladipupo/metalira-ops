@@ -32,7 +32,12 @@ import type { PostgrestError } from "@supabase/supabase-js";
 
 import { TIMESHEET_CORRECTORS } from "./timesheets";
 import { adjustedNotice, fromApprovalDbError, tellWorker } from "./timesheet-approval";
-import { loadOfficeSiteIds, toReviewDay, type ReviewDay } from "./timesheet-review-data";
+import {
+  loadOfficeSiteIds,
+  loadReviewRows,
+  toReviewDay,
+  type ReviewDay,
+} from "./timesheet-review-data";
 import { loadTimesheetSettings, refreshTimesheetRange } from "./timesheets-data";
 
 /**
@@ -402,7 +407,10 @@ export async function loadCardDays(ctx: ReadCtx, data: FillApproveInput): Promis
     refuse("The timesheet days couldn't be brought up to date just now. Try again in a minute.");
   }
   const [review, own, posted, person, offices] = await Promise.all([
-    ctx.supabase.rpc("timesheet_review_days", { p_organisation_id: org, p_from: from, p_to: to }),
+    // Every day in the range, past the 1,000 rows one answer holds (slice 13.10).
+    loadReviewRows(ctx.supabase, org, { start: from, end: to }, (cause) => {
+      throw new MutationError("failed", "Could not read the timesheet days.", {}, { cause });
+    }),
     ctx.supabase
       .from("memberships")
       .select("worker_id")
@@ -416,14 +424,6 @@ export async function loadCardDays(ctx: ReadCtx, data: FillApproveInput): Promis
     personName(ctx),
     loadOfficeSiteIds(ctx.supabase, org),
   ]);
-  if (review.error) {
-    throw new MutationError(
-      "failed",
-      "Could not read the timesheet days.",
-      {},
-      { cause: review.error },
-    );
-  }
   if (own.error) {
     throw new MutationError("failed", "Could not read your membership.", {}, { cause: own.error });
   }
@@ -437,7 +437,7 @@ export async function loadCardDays(ctx: ReadCtx, data: FillApproveInput): Promis
   }
   const ownIds = new Set((own.data ?? []).map((m) => m.worker_id).filter(Boolean));
   const postedDays = new Set((posted.data ?? []).map((d) => String(d)));
-  const rows = (review.data ?? []).filter(
+  const rows = review.filter(
     (r) =>
       (!scope.siteIds || (r.site_id !== null && scope.siteIds.has(r.site_id))) &&
       (!scope.workerIds || scope.workerIds.has(r.worker_id)),

@@ -24,7 +24,12 @@ import {
   runApproveClean,
   type CleanResult,
 } from "./timesheet-approval";
-import { loadOfficeSiteIds, toReviewDay, type ReviewDay } from "./timesheet-review-data";
+import {
+  loadOfficeSiteIds,
+  loadReviewRows,
+  toReviewDay,
+  type ReviewDay,
+} from "./timesheet-review-data";
 import { loadTimesheetSettings } from "./timesheets-data";
 
 /**
@@ -71,18 +76,14 @@ export async function loadPeriodDays(
 ): Promise<{ timeZone: string; days: ReviewDay[] }> {
   const settings = await loadTimesheetSettings(supabase, organisationId);
   const period = periodFor(date, settings.payCycleStartDay);
-  const [{ data, error }, offices] = await Promise.all([
-    supabase.rpc("timesheet_review_days", {
-      p_organisation_id: organisationId,
-      p_from: period.start,
-      p_to: period.end,
-    }),
+  // Every day the list shows, past the 1,000 rows one answer holds (slice 13.10).
+  const [rows, offices] = await Promise.all([
+    loadReviewRows(supabase, organisationId, period, fromApprovalDbError),
     loadOfficeSiteIds(supabase, organisationId),
   ]);
-  if (error) fromApprovalDbError(error);
   return {
     timeZone: settings.timeZone,
-    days: (data ?? []).map((row) => toReviewDay(row, offices)),
+    days: rows.map((row) => toReviewDay(row, offices)),
   };
 }
 
