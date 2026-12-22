@@ -284,6 +284,16 @@
   }
 }
 
+/* Slice 14.1: an open chat fills a phone's screen (src/components/chat/chat-parts.tsx), so the page
+   under it doesn't scroll and nothing floats over the message box. */
+@media (width < 64rem) {
+  html[data-chat-open] {
+    overflow: hidden;
+  }
+  html[data-chat-open] .lira-fab {
+    display: none;
+  }
+}
 /* Slice L1.4: after a drag or an Alt+Arrow move the button springs to its edge (a short overshoot),
    and jumps there at once when the person asks for less motion. */
 .lira-fab[data-snap] {
