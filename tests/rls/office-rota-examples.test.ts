@@ -12,11 +12,14 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { formatNaira, sumKobo } from "@/lib/money";
 import { computeEarnings, type EarningsResult } from "@/lib/payroll/earnings";
 import { parsePayrollInputs } from "@/lib/payroll/inputs";
+import { runMutation } from "@/server/identity/mutate";
+import { leaveDaysSchema, leaveDaysSpec, previewLeaveDays } from "@/server/payroll/leave-days";
 
 import {
   BEFORE,
   CASES,
   CYCLE,
+  dates as datesIn,
   HOLIDAY,
   onLeave,
   pay,
@@ -31,7 +34,10 @@ import {
   based,
   closeRotaPay,
   company,
+  create,
+  ctxOf,
   db,
+  gross as runGross,
   office,
   openRotaPay,
   raw,
@@ -343,5 +349,46 @@ describe("leave days with no shift where the rota decides (slice 12.10's rule)",
     const now = await ask("own_premises");
     expect(now.shifts.length).toBeGreaterThan(0);
     expect(now).toEqual(await ask("client_sites"));
+  });
+
+  it("shows the pay an answer really gives, the rota deciding once it is given", async () => {
+    // Out from the day they joined to the end of the cycle: with no answer nothing is planned for them
+    // and the usual days count; the answer is what puts them on the rota.
+    const { co } = people.get("fourPlanned")!;
+    const allOut: Case = {
+      rota: CASES.fourUnclear.rota.filter((d) => d >= "2026-10-01"),
+      worked: [],
+      startDate: "2026-10-01",
+      leave: { from: "2026-10-01", to: CYCLE.end, payPercent: 100 },
+      leaveFirst: true,
+      next: CASES.fourUnclear.next,
+    };
+    const workerId = await seed(co, "", "allOut", allOut);
+    const { rows } = await db.query<{ id: string }>(
+      "select id from public.leave_requests where worker_id = $1",
+      [workerId],
+    );
+    const runId = await create(co, CYCLE.start);
+    const ctx = ctxOf(co.hr, "hr", co.owner.orgId);
+    const allDays = datesIn([1, 2, 3, 4, 5, 6, 7], "2026-10-01", CYCLE.end);
+    const form = (takeBack: boolean) => ({
+      runId,
+      requestId: rows[0]!.id,
+      days: allDays.join(","),
+      working: takeBack ? "" : allOut.rota.join(","),
+      takeBack: String(takeBack),
+      reason: "By the shift pattern of their team",
+    });
+    const shown = async (takeBack: boolean) =>
+      (await previewLeaveDays(ctx, leaveDaysSchema.parse(form(takeBack)))).changes!.find(
+        (c) => c.label === "Pay before deductions",
+      )!;
+    const before = formatNaira(await runGross(runId, workerId));
+    const first = await shown(false);
+    expect(first.before).toBe(before);
+    expect(first.after).not.toBe(before);
+    await runMutation(ctx, leaveDaysSpec, form(false));
+    expect(formatNaira(await runGross(runId, workerId))).toBe(first.after);
+    expect(await shown(true)).toMatchObject({ before: first.after, after: before });
   });
 });

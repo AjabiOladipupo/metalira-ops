@@ -11,7 +11,7 @@ import {
   type RotaEditor,
   type RotaOffice,
 } from "@/lib/payroll/office-pay";
-import { noShiftSchema } from "@/lib/payroll/inputs";
+import { noShiftSchema, rotaRangeSchema } from "@/lib/payroll/inputs";
 import type { PayRuleEffectView } from "@/lib/payroll/rule-effect";
 import type { OfficeRotaWhatIf } from "@/lib/payroll/what-if";
 import type { ManagerRole } from "@/lib/roles";
@@ -157,15 +157,7 @@ export async function previewOfficePay(ctx: Ctx, data: Input): Promise<Capabilit
 const whatIfSchema = z.record(
   z.uuid(),
   z.object({
-    rota_days: z.array(
-      z.object({
-        site_id: z.uuid(),
-        from: z.iso.date(),
-        to: z.iso.date(),
-        last_rostered: z.iso.date().nullable(),
-        nothing_planned: z.boolean().optional(),
-      }),
-    ),
+    rota_days: z.array(rotaRangeSchema),
     leave_no_shift: z.array(noShiftSchema).optional(),
   }),
 );
@@ -189,18 +181,7 @@ export async function loadOfficeRotaWhatIf(
   return {
     siteId,
     leave: new Map(byWorker.map(([workerId, w]) => [workerId, w.leave_no_shift ?? []])),
-    ranges: new Map(
-      byWorker.map(([workerId, w]) => [
-        workerId,
-        w.rota_days.map((r) => ({
-          siteId: r.site_id,
-          from: r.from,
-          to: r.to,
-          lastRostered: r.last_rostered,
-          ...(r.nothing_planned ? { nothingPlanned: true } : {}),
-        })),
-      ]),
-    ),
+    ranges: new Map(byWorker.map(([workerId, w]) => [workerId, w.rota_days])),
   };
 }
 

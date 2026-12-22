@@ -1285,6 +1285,8 @@ declare
   v_count constant regprocedure :=
     'private.leave_count_days(uuid, uuid, text, date, date)'::regprocedure;
   v_calendar constant regprocedure := 'private.my_leave_calendar(uuid, date, date)'::regprocedure;
+  v_answer constant regprocedure :=
+    'private.answer_leave_days(uuid, uuid, date[], date[], text, boolean, boolean, uuid)';
   v_data regprocedure :=
     'private.leave_no_shift_data(uuid, uuid, date, date, text, timestamptz)'::regprocedure;
   v_rule constant regprocedure := 'private.leave_days_without_shift(uuid, uuid, date, date, text, uuid, timestamptz, daterange, boolean)'::regprocedure;
@@ -1430,6 +1432,12 @@ begin
   perform private.patch_times(v_json, '  cross join (select private.leave_no_shift_from(p_organisation_id) as starts_on) s
 ', '');
   perform private.patch_times(v_expected, '''client_sites''', '''own_premises''');
+  -- 12.7: the pay shown before an answer is confirmed also moves the rota's last day.
+  perform private.patch_times(v_answer, '''leave_no_shift'', coalesce(private.leave_no_shift_json(',
+    '''rota_days'', coalesce(private.office_rota_json( -- 12.7
+          p_organisation_id, array[v_worker], v_run.period_start - 400, v_run.period_end
+        ) -> v_worker::text -> ''rota_days'', ''[]''::jsonb),
+        ''leave_no_shift'', coalesce(private.leave_no_shift_json(');
   perform private.patch_times(v_count, '''client_sites''', '''own_premises''');
   perform private.patch_times(v_count, 'n.day >= private.leave_no_shift_from(p_organisation_id)',
     'private.leave_no_shift_applies(p_organisation_id, p_worker_id, n.day)');

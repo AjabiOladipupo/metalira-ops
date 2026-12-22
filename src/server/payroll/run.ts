@@ -10,10 +10,12 @@ import type { EarningsResult, HolidayRateVersion } from "@/lib/payroll/earnings"
 import {
   parseLeaveCorrections,
   parseRotationDays,
+  officeFields,
   parsePayrollInputs,
   type LeaveCorrections,
   type PayrollInputs,
   type RotationDays,
+  type LeaveAnswerEffect,
 } from "@/lib/payroll/inputs";
 import type { YearToDate } from "@/lib/payroll/contract";
 import { parseTaxContext, type TaxContext, type YearSlip } from "@/lib/payroll/ytd";
@@ -154,6 +156,11 @@ export interface CalculateOptions {
    * checks (which read the secret key) are skipped and the inputs hash is not meant to be kept.
    */
   whatIf?: PayWhatIf;
+  /**
+   * Slice 12.10: one person's leave days with no shift as an answer not saved yet would have them
+   * (its preview). Never set for a run that is saved.
+   */
+  leaveAnswer?: { workerId: string; requestId: string; effect: LeaveAnswerEffect };
 }
 
 export interface RunCalculation {
@@ -1000,10 +1007,29 @@ export async function calculateRun(
   const excluded = [...new Set(onOffCycle.map((x) => x.workerId))].sort();
   // The code only: the message can name the period or the company.
   if (error) throw new Error(`Could not read pay inputs (${error.code})`);
-  const parsedInputs: PayrollInputs = applyOfficeRota(
+  const readInputs: PayrollInputs = applyOfficeRota(
     applyWorkedMinutes(parsePayrollInputs(raw), options.whatIf?.workedMinutes),
     options.whatIf?.officeRota,
   );
+  const answer = options.leaveAnswer;
+  const parsedInputs: PayrollInputs = answer
+    ? {
+        ...readInputs,
+        workers: readInputs.workers.map((w) =>
+          w.workerId === answer.workerId
+            ? {
+                ...w,
+                ...officeFields(
+                  w.siteOfficeDays,
+                  w.attendanceOff,
+                  answer.effect.rota_days ?? w.rotaRanges,
+                ),
+                leaveNoShift: answer.effect.leave_no_shift,
+              }
+            : w,
+        ),
+      }
+    : readInputs;
   // Slice L2.14: a preview's last days, for workers whose ending isn't recorded yet.
   const endDates = target.runId ? undefined : options.endDates;
   const parsedRaw: PayrollInputs = endDates
@@ -1066,6 +1092,20 @@ export async function calculateRun(
           inputs.workers.map((w) => w.workerId),
           target.runId,
         );
+
+  const answeredCorrections = answer && corrections.parsed.byWorker.get(answer.workerId);
+  if (answer && answeredCorrections) {
+    corrections.parsed.byWorker.set(answer.workerId, {
+      ...answeredCorrections,
+      leaveArrears: answeredCorrections.leaveArrears.map((l) => {
+        const e =
+          l.requestId === answer.requestId
+            ? answer.effect.arrears.find((x) => x.period_start === l.periodStart)
+            : undefined;
+        return e ? { ...l, leaveNoShift: e.leave_no_shift ?? [] } : l;
+      }),
+    });
+  }
 
   // Slice L2.19 (owner decision 13): rotation workers' unapproved days off, read as the same user
   // and hashed with the inputs. Regular, final-pay and missed-worker runs only; a correction or

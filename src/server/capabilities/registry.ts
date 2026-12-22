@@ -709,6 +709,7 @@ import {
   verifyReliefSpec,
 } from "@/server/payroll/tax-records";
 import { attendanceSpec } from "@/server/people/attendance";
+import { leaveDaysSpec } from "@/server/payroll/leave-days";
 import { payExclusionSpec, paySettlementSpec } from "@/server/payroll/pay-exclusions";
 import { officePaySpec } from "@/server/payroll/office-pay";
 import { rotaPayExceptionSpec } from "@/server/payroll/rota-pay-exception";
@@ -849,6 +850,7 @@ import {
   previewSetRotaPayException,
   previewSetPayExclusion,
   previewSettleWorkerPay,
+  previewAnswerLeaveDays,
   previewSetRotationClause,
   previewSetAnnualWorkingDays,
   previewSetNhfNumber,
@@ -8380,7 +8382,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "payroll.set_office_pay_rule",
     description:
-      "Sets whether working days at one of the company's own premises count by the usual days or the rota, from a pay cycle.",
+      "Sets whether working days at one of the company's own premises count by the usual days or the rota.",
     kind: "money",
     audience: "manager",
     ...fromSpec(officePaySpec),
@@ -8394,7 +8396,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "payroll.set_rota_pay_exception",
     description:
-      "Counts one person's working days by their usual days for one pay cycle although their place follows the rota, with a reason, or puts it back.",
+      "Counts one person's working days by their usual days for one pay cycle at a place on the rota, or puts it back.",
     kind: "money",
     audience: "manager",
     ...fromSpec(rotaPayExceptionSpec),
@@ -8418,6 +8420,20 @@ export const CAPABILITIES: readonly Capability[] = [
     agent: false,
     agentNote:
       "What the company settled outside Metalira is the owner's or HR's own statement, made on the person's page; the database refuses it through Lira (slice 12.4).",
+  },
+  {
+    name: "payroll.answer_leave_days",
+    description:
+      "Says which days of an approved leave with no shift were working days, for a draft run, with a reason, or takes that back.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(leaveDaysSpec),
+    changes: "one",
+    action: at("payroll/run-actions", "answerLeaveDaysAction"),
+    preview: previewAnswerLeaveDays,
+    agent: false,
+    agentNote:
+      "Which leave days were working days changes someone's pay: whoever prepares payroll says it on the run; the database refuses it through Lira (slice 12.10).",
   },
   {
     name: "payroll.set_annual_working_days",

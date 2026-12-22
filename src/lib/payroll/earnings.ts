@@ -62,6 +62,7 @@
 
 import { addDays } from "@/lib/dates";
 import { isoWeekday } from "@/lib/leave/days";
+import { dateRuns } from "@/lib/leave/no-shift-text";
 import { formatLeaveRange } from "@/lib/leave/requests";
 import { allocateKobo, formatNaira, roundHalfUp, sumKobo, type Kobo } from "@/lib/money";
 import { formatMinutes, periodEnd } from "@/lib/timesheets/minutes";
@@ -982,17 +983,6 @@ function leaveNoShiftWarning(
   };
 }
 
-/** Consecutive dates joined into runs, for labels. */
-export function dateRuns(dates: readonly string[]): { from: string; to: string }[] {
-  const runs: { from: string; to: string }[] = [];
-  for (const d of [...new Set(dates)].sort()) {
-    const last = runs[runs.length - 1];
-    if (last && addDays(last.to, 1) === d) last.to = d;
-    else runs.push({ from: d, to: d });
-  }
-  return runs;
-}
-
 /** "5 Oct to 9 Oct, 12 Oct", at most four ranges. */
 function rangesText(dates: readonly string[]): string {
   const runs = dateRuns(dates);
@@ -1013,7 +1003,9 @@ export function computeEarnings(input: EarningsInput, policy: PayPolicy): Earnin
   if (answered.length === 0) return result;
   // Slice 12.10: what the answer changes, for whoever approves: the same sum without it.
   const without = (days: readonly LeaveNoShiftInput[] | undefined) =>
-    (days ?? []).map((d) => (d.instead ? { date: d.date, ...d.instead } : d));
+    (days ?? []).flatMap((d) =>
+      d.how !== "answer" ? [d] : d.instead ? [{ date: d.date, ...d.instead }] : [],
+    );
   const other = earningsFor(
     {
       ...input,

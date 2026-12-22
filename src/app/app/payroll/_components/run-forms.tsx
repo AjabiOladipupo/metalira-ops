@@ -12,6 +12,7 @@ import type { CapabilityPreview } from "@/server/capabilities/types";
 import {
   acknowledgeAnomaliesAction,
   addAdjustmentAction,
+  answerLeaveDaysAction,
   approveRunAction,
   carryInstalmentAction,
   createOffCycleRunAction,
@@ -53,6 +54,18 @@ function PreviewCard({ preview }: { preview: CapabilityPreview }) {
           ))}
         </dl>
       ) : null}
+      {preview.mustTick ? (
+        // Ticking it confirms the preview on screen, so it never sends the form back to previewing.
+        <label className="flex items-start gap-2.5 text-sm" onChange={(e) => e.stopPropagation()}>
+          <input
+            type="checkbox"
+            name={preview.mustTick.name}
+            required
+            className="mt-0.5 size-[18px] shrink-0 accent-foreground"
+          />
+          <span>{preview.mustTick.label}</span>
+        </label>
+      ) : null}
     </div>
   );
 }
@@ -77,7 +90,8 @@ export function TwoStepForm({
   previewLabel: string;
   confirmLabel: string;
   pendingLabel: string;
-  children?: (state: RunFormState) => React.ReactNode;
+  /** `edited` is for a change no field reports itself (a button that ticks boxes). */
+  children?: (state: RunFormState, edited: () => void) => React.ReactNode;
   buttonClass?: string;
 }) {
   const [state, formAction] = useActionState<RunFormState, FormData>(action, null);
@@ -98,7 +112,7 @@ export function TwoStepForm({
       {/* React resets a form after its action, to the defaults the inputs mounted with; remount
           the fields with what was sent, so the confirm press sends what the preview showed. */}
       <div key={JSON.stringify(state?.values ?? null)} className="contents">
-        {children?.(state)}
+        {children?.(state, () => setEditedAfter(state))}
       </div>
       {confirming && preview ? <PreviewCard preview={preview} /> : null}
       {confirming && state?.ok && state.moneyEffect ? (
@@ -817,5 +831,145 @@ export function RotaPayExceptionForm({
         </div>
       )}
     </TwoStepForm>
+  );
+}
+
+/**
+ * Leave days with no shift (slice 12.10): tick which were working days for one person's leave, with
+ * a reason. The first press shows the pay before and after.
+ */
+export function LeaveDaysForm({
+  runId,
+  requestId,
+  name,
+  days,
+}: {
+  runId: string;
+  requestId: string;
+  name: string;
+  /** The days that can be answered, oldest first, with their dates in words. */
+  days: { value: string; label: string; working: boolean }[];
+}) {
+  return (
+    <TwoStepForm
+      action={answerLeaveDaysAction}
+      hidden={{ runId, requestId, days: days.map((d) => d.value).join(",") }}
+      label={`Leave days with no shift for ${name}`}
+      previewLabel="Check the pay"
+      confirmLabel="Confirm and recalculate"
+      pendingLabel="Working…"
+    >
+      {(state, edited) => (
+        <>
+          <WorkingDays
+            days={days}
+            onAll={edited}
+            ticked={
+              state?.values?.working === undefined
+                ? days.filter((d) => d.working).map((d) => d.value)
+                : state.values.working.split(",")
+            }
+          />
+          <LeaveDaysReason state={state} />
+        </>
+      )}
+    </TwoStepForm>
+  );
+}
+
+/** Takes the answer for these days back. */
+export function LeaveDaysUndoForm({
+  runId,
+  requestId,
+  name,
+  days,
+}: {
+  runId: string;
+  requestId: string;
+  name: string;
+  days: string[];
+}) {
+  return (
+    <TwoStepForm
+      action={answerLeaveDaysAction}
+      hidden={{ runId, requestId, days: days.join(","), takeBack: "true" }}
+      label={`Take back the answer for ${name}`}
+      previewLabel="Check the pay"
+      confirmLabel="Confirm and take back"
+      pendingLabel="Working…"
+    >
+      {(state) => <LeaveDaysReason state={state} />}
+    </TwoStepForm>
+  );
+}
+
+function LeaveDaysReason({ state }: { state: RunFormState }) {
+  return (
+    <Field
+      label="Reason"
+      name="reason"
+      required
+      maxLength={300}
+      hint="How you know, for example from the supervisor. Whoever approves the run sees it."
+      defaultValue={valueOf(state, "reason")}
+      error={state && !state.ok ? state.fieldErrors?.reason : undefined}
+    />
+  );
+}
+
+function WorkingDays({
+  days,
+  ticked,
+  onAll,
+}: {
+  days: { value: string; label: string }[];
+  ticked: string[];
+  onAll: () => void;
+}) {
+  const [chosen, setChosen] = useState<ReadonlySet<string>>(() => new Set(ticked));
+  const all = (on: boolean) => () => {
+    setChosen(new Set(on ? days.map((d) => d.value) : []));
+    onAll();
+  };
+  return (
+    <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
+      <legend className="mb-1 text-[13px] font-medium">
+        Tick each day they would have worked. The rest are days off.
+      </legend>
+      <input
+        type="hidden"
+        name="working"
+        value={days
+          .filter((d) => chosen.has(d.value))
+          .map((d) => d.value)
+          .join(",")}
+      />
+      <div className="flex gap-4 text-sm">
+        <button type="button" onClick={all(true)} className="min-h-11 text-signal">
+          All
+        </button>
+        <button type="button" onClick={all(false)} className="min-h-11 text-signal">
+          None
+        </button>
+      </div>
+      <div className="flex max-h-72 flex-col gap-1.5 overflow-y-auto">
+        {days.map((d) => (
+          <label key={d.value} className="flex min-h-9 items-center gap-2.5 text-sm">
+            <input
+              type="checkbox"
+              checked={chosen.has(d.value)}
+              onChange={(e) => {
+                const next = new Set(chosen);
+                if (e.currentTarget.checked) next.add(d.value);
+                else next.delete(d.value);
+                setChosen(next);
+              }}
+              className="size-[18px] shrink-0 accent-foreground"
+            />
+            {d.label}
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 }

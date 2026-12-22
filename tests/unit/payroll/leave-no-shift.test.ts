@@ -136,7 +136,7 @@ function warnings(worker: EarningsWorker, r: EarningsResult) {
     employmentType: worker.employmentType,
     startDate: worker.startDate,
     endDate: worker.endDate,
-    period: { ...OCT, payDate: "2026-10-22" },
+    period: OCT,
     taxState: "Lagos",
     pfaName: null,
     hasRsaPin: false,

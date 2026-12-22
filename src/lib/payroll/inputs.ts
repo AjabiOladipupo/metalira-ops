@@ -228,7 +228,42 @@ export const noShiftSchema = z.object({
   instead: z.object(noShiftJudged).optional(),
 });
 
+/** Slice 12.7's days on the rota, as the payroll read sends them. */
+export const rotaRangeSchema = z
+  .object({
+    site_id: z.uuid(),
+    from: isoDate,
+    to: isoDate,
+    last_rostered: isoDate.nullable(),
+    nothing_planned: z.boolean().optional(),
+  })
+  .transform((r): RotaRange => ({
+    siteId: r.site_id,
+    from: r.from,
+    to: r.to,
+    lastRostered: r.last_rostered,
+    ...(r.nothing_planned ? { nothingPlanned: true } : {}),
+  }));
+
 export type LeaveNoShiftInput = z.output<typeof noShiftSchema>;
+
+/**
+ * What `public.answer_leave_days` says an answer would make of one person's inputs on a run (slice
+ * 12.10): their cycle's days with no shift, and those of leave being taken back from paid cycles.
+ */
+export const leaveAnswerEffectSchema = z.object({
+  leave_no_shift: z.array(noShiftSchema),
+  /** Slice 12.7: where the rota decides, how far it does once the answer counts. */
+  rota_days: z.array(rotaRangeSchema).optional(),
+  arrears: z.array(
+    z.object({
+      period_start: isoDate,
+      leave_no_shift: z.array(noShiftSchema).optional(),
+      rostered_to: isoDate.nullable().optional(),
+    }),
+  ),
+});
+export type LeaveAnswerEffect = z.output<typeof leaveAnswerEffectSchema>;
 
 const workerSchema = z
   .object({
@@ -260,34 +295,14 @@ const workerSchema = z
     attendance_off: z.array(z.object({ from: isoDate, to: isoDate })).optional(),
     // Slice 12.7: days at the company's own premises where the rota decides the working days; only
     // on someone who has some.
-    rota_days: z
-      .array(
-        z.object({
-          site_id: z.uuid(),
-          from: isoDate,
-          to: isoDate,
-          last_rostered: isoDate.nullable(),
-          nothing_planned: z.boolean().optional(),
-        }),
-      )
-      .optional(),
+    rota_days: z.array(rotaRangeSchema).optional(),
     // Slice 6.11 (money review H1-a): shifts in the posted periods arrears days come from.
     arrears_shifts: z.array(z.object({ date: isoDate, on_leave: z.boolean() })).optional(),
     // Slice 12.10: approved leave days with no shift; only on someone who has some.
     leave_no_shift: z.array(noShiftSchema).optional(),
   })
   .transform((w) => ({
-    ...officeFields(
-      w.office_days ?? [],
-      w.attendance_off ?? [],
-      (w.rota_days ?? []).map((r) => ({
-        siteId: r.site_id,
-        from: r.from,
-        to: r.to,
-        lastRostered: r.last_rostered,
-        ...(r.nothing_planned ? { nothingPlanned: true } : {}),
-      })),
-    ),
+    ...officeFields(w.office_days ?? [], w.attendance_off ?? [], w.rota_days ?? []),
     workerId: w.worker_id,
     employmentType: w.employment_type,
     startDate: w.start_date,

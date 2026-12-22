@@ -13,6 +13,7 @@ import { MutationError, mutate, type MutationSpec } from "@/server/identity/muta
 import { formFields } from "@/server/identity/schemas";
 import { getSession } from "@/server/identity/session";
 
+import { leaveDaysSchema, leaveDaysSpec, previewLeaveDays } from "./leave-days";
 import { notifyRunDecided, notifyRunSubmitted } from "./run-notices";
 import {
   acknowledgeSpec,
@@ -132,6 +133,7 @@ const previewRemoveSpec = previewSpec(
   PAYROLL_PREPARERS,
   previewRemoveAdjustment,
 );
+const previewLeaveDaysSpec = previewSpec(leaveDaysSchema, PAYROLL_PREPARERS, previewLeaveDays);
 const previewCarrySpec = previewSpec(
   carryInstalmentSchema,
   PAYROLL_PREPARERS,
@@ -282,6 +284,24 @@ export async function recalculateRunAction(
     (r) => {
       revalidatePath(`${PAYROLL_PATH}/${r.runId}`);
       return { ok: true, status: 200, message: "Recalculated" };
+    },
+  );
+}
+
+/** Leave days with no shift: preview (pay before and after), then save the answer and recalculate. */
+export async function answerLeaveDaysAction(
+  _prev: RunFormState,
+  formData: FormData,
+): Promise<RunFormState> {
+  const input = formFields(formData);
+  return twoStep(
+    formData,
+    input,
+    previewLeaveDaysSpec as MutationSpec<z.ZodType, CapabilityPreview>,
+    leaveDaysSpec as MutationSpec<z.ZodType, { runId: string }>,
+    (r) => {
+      revalidatePath(`${PAYROLL_PATH}/${r.runId}`);
+      return { ok: true, status: 200, message: "Saved and recalculated" };
     },
   );
 }

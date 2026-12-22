@@ -612,6 +612,7 @@ const NO_TRUNCATE = [
   "incident_notes",
   "incident_photos",
   "incidents",
+  "leave_day_answers",
   "offboarding_policies",
   "office_pay_rules",
   "patrol_schedules",

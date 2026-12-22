@@ -1171,7 +1171,7 @@ begin
         ))
     ),
     listed as (
-      select l.*, d.days
+      select l.*, d.open_days
       from leave l
       cross join lateral (
         select jsonb_agg(
@@ -1179,7 +1179,7 @@ begin
             'date', x.day, 'how', x.how, 'working', x.working, 'applies', x.applies,
             'can_answer', x.state = 'open' and v_run.status = 'draft'
           ) order by x.day
-        ) as days
+        ) as open_days
         from private.leave_answer_days(p_organisation_id, l.id) x
         where x.day <= v_run.period_end
           -- An earlier cycle's days only while this run can still settle them, or once it did.
@@ -1190,7 +1190,7 @@ begin
               and x.day between s.from_date and s.to_date
           ))
       ) d
-      where d.days is not null
+      where d.open_days is not null
     )
     select jsonb_agg(
       jsonb_build_object(
@@ -1198,7 +1198,7 @@ begin
         'staff_id', l.staff_id, 'request_id', l.id, 'type_name', l.type_name,
         'pay_percent', l.pay_percent, 'start_date', l.start_date, 'end_date', l.end_date,
         'own', l.worker_id in (select private.my_identity_worker_ids()),
-        'days', l.days,
+        'days', l.open_days,
         'answers', coalesce((
           select jsonb_agg(
             jsonb_build_object(

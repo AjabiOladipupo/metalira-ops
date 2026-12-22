@@ -139,7 +139,8 @@ cycle, and takes unpaid leave from 6 to 13 October. His rota has 4 working days 
 If nobody answers, those days count as days off and nothing is taken for the leave. The run shows a warning
 with the dates, and someone must deal with it before the run can go for approval. HR opens **Leave days with no
 shift** on the run and says that 6 to 9 October were working days. Then 4 of 16 days are taken off. Whoever answers
-can't approve that run. When the rota was planned first the pay is already right, but the run still asks about 10
+can't approve that run. If nobody knows, HR can choose **Use usual days** for him instead, and he is paid
+what the Today column says. When the rota was planned first the pay is already right, but the run still asks about 10
 to 13 October: it can't tell a day off at the end of a leave from a day nobody planned.
 
 ## 7. Someone who joins

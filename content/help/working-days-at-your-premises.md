@@ -50,6 +50,10 @@ A shift can't be added once its day has passed. Use their usual days for this pa
 
 It lasts for that pay cycle only. The approver sees who did it and why. Whoever did it can't approve the run, and nobody can do it for themselves.
 
+## Leave approved before the rota is planned
+
+Nobody can be put on a shift during approved leave, so those days show nothing on the rota. Metalira counts the days the person's own steady week says they would have worked. If their rota changes from week to week, the pay run asks you under **Leave days with no shift**.
+
 ## If it can't be saved
 
 - **The pay run is already submitted, approved or paid:** choose a later pay cycle.
