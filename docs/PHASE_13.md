@@ -574,7 +574,7 @@ As designed. The coordinator agreed the definitions, the function and its number
 - **Past 1,000 rows:** the project list, its client names, "my projects", and the client, contract and site choices on the new and project pages.
 - **Tests:** `tests/unit/projects/dashboard.test.ts`; `tests/rls/project-totals.test.ts`; every figure against `project_budget` for each role in `tests/rls/project-budget.test.ts`, and at each step
   (reversal, late days, arrears) in `tests/rls/project-labour-engine.test.ts`; `tests/e2e/projects-dashboard.spec.ts`.
-- **Timing** (local database, 200 projects, 500 workers, 12 released pay runs, 130,000 approved days): 2.7 seconds for the whole company; `project_budget` takes 1.5 seconds for one project on the
+- **Timing** before the review fixes (local database, 200 projects, 500 workers, 12 released pay runs, 130,000 approved days): 2.7 seconds for the whole company; `project_budget` takes 1.5 seconds for one project on the
   same data. Most of it is working out which days each payslip paid.
 
 **Review fixes (security review of `b4c2ba6`, 22 Dec 2026: no High or Medium, four Low):** L1 if the figures can't be read while Show is Mine or Overdue, the list isn't narrowed and
@@ -584,10 +584,13 @@ ended; L4 the migration and project-state warn that `project_budget` and `projec
 **Review fixes (money review, 22 Dec 2026: every figure right, no High, one Medium, five Low):** M1 task counts, due dates and targets off track moved to `project_task_totals`, so a slow or
 failed money read hides only the money, and the security review's L1 note applies only when the tasks can't be read; L1 the card says "Over 100%" or "99%", never "100%" of a budget
 that is over or not yet all spent; L2 a hidden part is named in the cost chart's line and its table; L3 the breakdown has the period line and "Total, open projects"; L4 a note says pay for
-days not on a project isn't here; L5 `tests/rls/project-totals-random.test.ts` compares every figure with `project_budget` on three made-up companies from fixed seeds.
+days not on a project isn't here; L5 `tests/rls/project-totals-random.test.ts` compares every figure with `project_budget` on three made-up companies from fixed seeds (about 10 seconds).
 
-**Follow-up:** `project_totals` and `project_budget` work out every released payslip's paid days on each call, and signed-in reads stop at 8 seconds. TIMINGS Once the logged read ("projects dashboard:
-totals read") passes 4 seconds for a company, store each released payslip's split by project. `project_budget` has the same limit.
+**Follow-up:** `project_totals` and `project_budget` work out every released payslip's paid days on each call, and signed-in reads stop at 8 seconds. The two share
+`private.payslip_paid_days`, which the migration now plans for the company asked about (the same query, only sooner): with 391,500 approved days, 36 released runs and 500 workers
+the money read took 5.4 seconds (8.8 to 9.4 before) and `project_budget` 4.0 (7.7 before); `project_task_totals` took 7 ms. Planned for an average company, the same read could
+take minutes in a database of many small companies. Once the logged read ("projects dashboard: totals read") passes 4 seconds for a company, store each released payslip's split
+by project. `project_budget` has the same limit.
 
 **Claude defaults under the owner's delegation, 22 Dec 2026:** (1) **off track** is an open project past its end date or (Advanced) with a target off track; overdue tasks and the budget
 aren't part of it (**flagged for the owner**; the rule is printed on the card); (2) cards and charts count open projects unless the status is Done or Cancelled; (3) projects with no

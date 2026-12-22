@@ -1,6 +1,6 @@
 -- Slice 13.13 (docs/PHASE_13.md "13.13 design: Projects"): the Projects dashboard's figures for
 -- every project of a company at once. Read only: no table, no write, and project_budget (8.8,
--- 20261212120000) is untouched.
+-- 20261212120000) answers as before, only sooner.
 --
 -- Each project's money is what project_budget answers for it this month, with the same maths and
 -- the same rules on who sees which part: approved versions only, costs and materials to the end of
@@ -17,6 +17,114 @@
 -- whatever the company's size, so a money read that is slow or fails (signed-in reads stop at 8
 -- seconds) hides only the money. The API returns at most 1,000 rows a request and a company may
 -- have more tasks than that; each answers one JSON document, so that cap never cuts it.
+
+-- private.payslip_paid_days (8.8), which both project_budget and project_totals read: the same
+-- query to the letter, now planned for the company asked about. As a plain SQL function it was
+-- planned for an average company; once a database holds many small companies and a big one, that plan
+-- compared every day with every paid source and took minutes (money review M1). tests/rls hold
+-- its answers (project-budget, project-labour-engine). Grants stay as they were.
+create or replace function private.payslip_paid_days(p_organisation_id uuid, p_until date)
+returns table (
+  payslip_id uuid,
+  run_id uuid,
+  worker_id uuid,
+  cost_kobo bigint,
+  line_id uuid,
+  work_date date,
+  minutes bigint,
+  project_id uuid,
+  basis text
+)
+language plpgsql
+stable
+security definer
+set search_path = ''
+set plan_cache_mode = 'force_custom_plan'
+as $$
+#variable_conflict use_column
+begin
+  return query
+  with slips as (
+    select p.id as sid, p.worker_id as w, p.employer_cost_kobo as cost, r.id as rid,
+      r.period_start as ps, r.period_end as pe,
+      coalesce(r.kind = 'regular' or r.off_cycle_reason in ('final_pay', 'missed_worker'), false)
+        as whole
+    from public.payroll_runs r
+    join public.payslips p on p.organisation_id = r.organisation_id and p.run_id = r.id
+    where r.organisation_id = p_organisation_id and r.status = 'released'
+      and r.kind in ('regular', 'off_cycle')
+      and r.period_start <= p_until
+  ),
+  -- Every standing day source of a released payslip whose run's period starts by p_until (for
+  -- "no other payslip sources it"). Final review L2: a run starting after the month read never
+  -- changes that month's read, so an earlier month reads the same after a later release.
+  released_sources as (
+    select ps.payslip_id as sid, ps.source_id as lid
+    from public.payslip_sources ps
+    join public.payroll_runs r on r.organisation_id = ps.organisation_id and r.id = ps.run_id
+    where ps.organisation_id = p_organisation_id
+      and ps.source_kind = 'timesheet_line'
+      and ps.stands
+      and r.status = 'released'
+      and r.period_start <= p_until
+  ),
+  paid as (
+    select rs.sid, rs.lid from released_sources rs join slips s on s.sid = rs.sid
+    union
+    select s.sid, l.id
+    from slips s
+    join public.timesheet_lines l
+      on l.organisation_id = p_organisation_id and l.worker_id = s.w
+        and l.work_date between s.ps and s.pe
+    where s.whole
+      and l.status = 'approved'
+      -- Final review M1: only a monthly worker's day (the pay-rate version in force on the day is
+      -- monthly), whose salary covered it. A daily or hourly day is always a source of the run
+      -- that pays it (the engine's addTo), so it waits until that run is released.
+      and (
+        select pr.pay_type from public.pay_rates pr
+        where pr.organisation_id = p_organisation_id and pr.worker_id = s.w
+          and pr.effective_from <= l.work_date
+          and (pr.effective_to is null or pr.effective_to >= l.work_date)
+        order by pr.effective_from desc
+        limit 1
+      ) = 'monthly'
+      and not exists (select 1 from released_sources o where o.lid = l.id and o.sid <> s.sid)
+  ),
+  own as (
+    select s.sid, s.rid, s.w, s.cost, l.id as lid, l.work_date,
+      (l.worked_minutes + l.ot_minutes)::bigint as m, wu.project_id as pid
+    from paid
+    join slips s on s.sid = paid.sid
+    join public.timesheet_lines l on l.organisation_id = p_organisation_id and l.id = paid.lid
+    left join public.work_units wu
+      on wu.organisation_id = l.organisation_id and wu.timesheet_line_id = l.id
+        and wu.status = 'approved'
+    where l.worked_minutes + l.ot_minutes > 0
+  ),
+  -- L-A: each of a worker's paid days once, however many payslips paid it.
+  days as (
+    select distinct on (o.w, o.lid) o.w, o.lid, o.work_date, o.m, o.pid
+    from own o
+    order by o.w, o.lid
+  ),
+  shared as (
+    select s.sid, s.rid, s.w, s.cost, d.lid, d.work_date, d.m, d.pid
+    from slips s
+    join days d on d.w = s.w and d.work_date between s.ps and s.pe
+    where not exists (select 1 from own o where o.sid = s.sid)
+  )
+  select o.sid, o.rid, o.w, o.cost, o.lid, o.work_date, o.m, o.pid, 'own'::text from own o
+  union all
+  select x.sid, x.rid, x.w, x.cost, x.lid, x.work_date, x.m, x.pid, 'period'::text from shared x
+  union all
+  -- L-B: not linked to any day.
+  select s.sid, s.rid, s.w, s.cost, null::uuid, null::date, 0::bigint, null::uuid, 'none'::text
+  from slips s
+  where not exists (select 1 from own o where o.sid = s.sid)
+    and not exists (select 1 from shared x where x.sid = s.sid);
+end;
+$$;
 
 create function private.project_totals(p_organisation_id uuid)
 returns jsonb

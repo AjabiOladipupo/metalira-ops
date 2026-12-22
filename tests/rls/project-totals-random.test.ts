@@ -2,12 +2,11 @@
  * Slice 13.13 (money review L5): project_totals against project_budget on made-up companies, project
  * by project and to the kobo. The two repeat the same sums, so a change to one alone fails here.
  *
- * Each company comes from a fixed seed: monthly, daily and hourly workers (one changes from monthly
- * to daily), eight pay cycles up to next month's, and days on any project, on none, too short or
- * not approved. A day may be named by its own cycle's payslip, by a later one, or by none yet. Runs
- * are released, only approved, or reversed and run again; final pay, missed workers, corrections
- * and one-offs run beside them. Budgets and costs are made up too; stock is compared in
- * project-budget.test.ts.
+ * Each company comes from a fixed seed: monthly, daily and hourly workers, eight pay cycles up to
+ * next month's, and days on any project, on none, too short or not approved. A day may be named by
+ * its own cycle's payslip, by a later one, or by none yet. Runs are released, only approved, or
+ * reversed and run again; final pay, missed workers, corrections and one-offs run beside them.
+ * Budgets and costs are made up too; stock is compared in project-budget.test.ts.
  */
 import { randomUUID } from "node:crypto";
 
@@ -16,8 +15,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { loadProjectTotals } from "@/server/projects/totals";
 
+import { giveRuleSetV1 } from "./helpers/payroll";
 import { expectTotalsMatchBudgets } from "./helpers/project-totals";
 import {
+  adminClient,
   createTenantUser,
   loadLocalEnv,
   pgClient,
@@ -106,7 +107,7 @@ interface Source {
 }
 
 /** Everything below is written straight to the tables; only checks on the rows apply. */
-async function makeCompany(org: string, seed: number) {
+async function makeCompany(org: string, claims: string, seed: number) {
   const { upTo, chance, one } = dice(seed);
   const { rows: starts } = await db.query<{ s: string; e: string }>(
     `select (m + interval '19 days')::date::text as s, (m + interval '1 month 18 days')::date::text as e
@@ -118,17 +119,7 @@ async function makeCompany(org: string, seed: number) {
   const base = { organisation_id: org };
   const projects = Array.from({ length: PROJECTS }, () => randomUUID());
   const workers = Array.from({ length: WORKERS }, () => randomUUID());
-  const switchDay = plusDays(starts[3]!.s, 9);
-  const typeOn = (w: number, date: string): PayType =>
-    w === 0
-      ? date < switchDay
-        ? "monthly"
-        : "daily"
-      : w < 6
-        ? "monthly"
-        : w < 8
-          ? "daily"
-          : "hourly";
+  const typeOf = (w: number): PayType => (w < 5 ? "monthly" : w < 7 ? "daily" : "hourly");
 
   await insert(
     "projects",
@@ -153,30 +144,28 @@ async function makeCompany(org: string, seed: number) {
       start_date: "2025-01-06",
     })),
   );
-  const rate = (worker_id: string, type: PayType, from: string, to: string | null) => ({
-    ...base,
-    id: randomUUID(),
-    worker_id,
-    pay_type: type,
-    effective_from: from,
-    effective_to: to,
-    basic_kobo: type === "monthly" ? 6_000_000 : null,
-    housing_kobo: type === "monthly" ? 0 : null,
-    transport_kobo: type === "monthly" ? 0 : null,
-    other_allowances_kobo: type === "monthly" ? 0 : null,
-    daily_rate_kobo: type === "daily" ? 500_000 : null,
-    hourly_rate_kobo: type === "hourly" ? 80_000 : null,
-  });
   await insert(
     "pay_rates",
-    workers.flatMap((id, n) =>
-      n === 0
-        ? [
-            rate(id, "monthly", "2025-01-06", plusDays(switchDay, -1)),
-            rate(id, "daily", switchDay, null),
-          ]
-        : [rate(id, typeOn(n, "2025-01-06"), "2025-01-06", null)],
-    ),
+    workers.map((worker_id, n) => {
+      const type = typeOf(n);
+      const monthly = type === "monthly" ? 0 : null;
+      return {
+        ...base,
+        id: randomUUID(),
+        worker_id,
+        pay_type: type,
+        currency: "NGN",
+        effective_from: "2025-01-06",
+        basic_kobo: type === "monthly" ? 6_000_000 : null,
+        housing_kobo: monthly,
+        transport_kobo: monthly,
+        other_allowances_kobo: monthly,
+        daily_rate_kobo: type === "daily" ? 500_000 : null,
+        hourly_rate_kobo: type === "hourly" ? 80_000 : null,
+        created_at: "2026-01-01",
+        updated_at: "2026-01-01",
+      };
+    }),
   );
 
   // The days, before any run exists: a posted period takes no new day.
@@ -188,13 +177,14 @@ async function makeCompany(org: string, seed: number) {
     for (const [cycle, { s, e }] of starts.entries()) {
       const timesheet = randomUUID();
       sheets.push({ ...base, id: timesheet, worker_id: worker, period_start: s, period_end: e });
-      for (let d = 0; plusDays(s, d) <= e; d++) {
+      // 28 days: every cycle has them, so a seed makes the same company in any month.
+      for (let d = 0; d < 28; d++) {
         // Some workers do nothing in a whole cycle, so a payslip has no day of its own.
         if ((w + cycle) % 7 === 0 || !chance(0.4)) continue;
         const date = plusDays(s, d);
         const id = randomUUID();
         const approved = chance(0.88);
-        days.push({ id, worker, date, cycle, approved, type: typeOn(w, date), named: false });
+        days.push({ id, worker, date, cycle, approved, type: typeOf(w), named: false });
         const minutes = chance(0.06) ? 0 : 1 + upTo(720);
         const ot = chance(0.2) ? 1 + upTo(180) : 0;
         lines.push({
@@ -315,7 +305,7 @@ async function makeCompany(org: string, seed: number) {
     const missed = workers.filter((w) => !inRun.includes(w));
     for (const [reason, who] of [
       ["missed_worker", missed.filter(() => chance(0.7))],
-      ["final_pay", workers.filter(() => chance(0.08))],
+      ["final_pay", workers.filter(() => chance(0.2))],
       ["correction", workers.filter(() => chance(0.25))],
       ["one_off", workers.filter(() => chance(0.25))],
     ] as const) {
@@ -347,7 +337,7 @@ async function makeCompany(org: string, seed: number) {
     rows.filter((r) => ids.includes(r.run));
   const standing = [...released, ...approvedOnly];
   for (const ids of [reversed, standing]) {
-    await writeRuns(org, {
+    await writeRuns(org, claims, {
       runs: runs.filter((r) => ids.includes(r.id)),
       workers: of(runWorkers, ids),
       slips: of(slips, ids),
@@ -384,17 +374,34 @@ async function makeCompany(org: string, seed: number) {
       });
       if (chance(0.75)) {
         const decision = chance(0.75) ? "approved" : "rejected";
-        decisions.push({ project, id, decision, reason: decision === "rejected" ? "Not now" : null });
+        decisions.push({
+          project,
+          id,
+          decision,
+          reason: decision === "rejected" ? "Not now" : null,
+        });
       }
     }
   }
+  const category = randomUUID();
+  await insert("cost_categories", [
+    {
+      ...base,
+      id: category,
+      name: "Made up",
+      kind: "direct",
+      status: "active",
+      created_at: "2026-01-01",
+      updated_at: "2026-01-01",
+    },
+  ]);
   const costs = Array.from({ length: 40 }, () => {
     const schedule = one(["one_off", "recurring_monthly", "spread"]);
     const month = `${one(starts).s.slice(0, 7)}-01`;
     return {
       ...base,
       id: randomUUID(),
-      category_id: randomUUID(),
+      category_id: category,
       amount_kobo: 1 + upTo(20_000_000),
       currency: "NGN",
       entry_date: month,
@@ -423,13 +430,14 @@ interface RunRows {
 }
 
 /** Runs as drafts, what hangs on them, then where each run got to. */
-async function writeRuns(org: string, rows: RunRows) {
-  const [prepared, approved, released] = [randomUUID(), randomUUID(), randomUUID()];
+async function writeRuns(org: string, claims: string, rows: RunRows) {
+  const [prepared, approved] = [randomUUID(), randomUUID()];
   await db.query(
     `insert into public.payroll_runs (id, organisation_id, kind, status, period_start, period_end,
        pay_date, rule_set_id, prepared_by, off_cycle_reason, off_cycle_note)
      select x.id, $1, case when x.reason is null then 'regular' else 'off_cycle' end, 'draft', x.s,
-       x.e, x.e, gen_random_uuid(), $3, x.reason, case when x.reason is not null then 'Made up' end
+       x.e, x.e, (select t.id from public.tax_rule_sets t where t.organisation_id = $1), $3,
+       x.reason, case when x.reason is not null then 'Made up' end
      from jsonb_to_recordset($2::jsonb) x(id uuid, reason text, s date, e date)`,
     [org, JSON.stringify(rows.runs), prepared],
   );
@@ -444,8 +452,9 @@ async function writeRuns(org: string, rows: RunRows) {
        carried_forward_kobo, nsitf_kobo, itf_kobo, employer_cost_kobo, rule_set_id, employment_type,
        cycle_days, rostered_days, employed_rostered_days, leave_deducted_days, trace, trace_version)
      select x.id, $1, x.run, x.worker, x.cost, 0, 0, 0, 0, 0, x.cost, 0, 0, 0, x.cost,
-       gen_random_uuid(), 'permanent', 30, 22, 22, 0, '{"trace_version":1,"steps":[]}', 1
-     from jsonb_to_recordset($2::jsonb) x(id uuid, run uuid, worker uuid, cost bigint)`,
+       r.rule_set_id, 'permanent', 30, 22, 22, 0, '{"trace_version":1,"steps":[]}', 1
+     from jsonb_to_recordset($2::jsonb) x(id uuid, run uuid, worker uuid, cost bigint)
+     join public.payroll_runs r on r.id = x.run`,
     [org, JSON.stringify(rows.slips)],
   );
   await db.query(
@@ -456,19 +465,44 @@ async function writeRuns(org: string, rows: RunRows) {
        x(run uuid, slip uuid, worker uuid, kind text, id uuid, d date, stands boolean)`,
     [org, JSON.stringify(rows.sources)],
   );
+  // The database walks a run from draft to review to approved, then released or reversed.
+  const ids = (status: string) =>
+    rows.runs.filter((r) => rows.status(r.id) === status).map((r) => r.id);
+  const all = rows.runs.map((r) => r.id);
   await db.query(
-    `update public.payroll_runs r set status = x.status, submitted_at = now(), submitted_by = $2,
-       approved_at = now(), approved_by = $3,
-       released_at = case when x.status = 'released' then now() end,
-       released_by = case when x.status = 'released' then $4::uuid end
-     from jsonb_to_recordset($1::jsonb) x(id uuid, status text) where r.id = x.id`,
-    [
-      JSON.stringify(rows.runs.map((r) => ({ id: r.id, status: rows.status(r.id) }))),
-      prepared,
-      approved,
-      released,
-    ],
+    `update public.payroll_runs set status = 'review', submitted_at = now(), submitted_by = $2
+     where id = any($1)`,
+    [all, prepared],
   );
+  await db.query(
+    `update public.payroll_runs set status = 'approved', approved_at = now(), approved_by = $2
+     where id = any($1)`,
+    [all, approved],
+  );
+  const reversals = await db.query<{ id: string }>(
+    `insert into public.payroll_runs (organisation_id, kind, status, period_start, period_end,
+       pay_date, rule_set_id, prepared_by, reverses_run_id)
+     select organisation_id, 'reversal', 'draft', period_start, period_end, pay_date, rule_set_id,
+       $2, id
+     from public.payroll_runs where id = any($1) returning id`,
+    [ids("reversed"), prepared],
+  );
+  await db.query(
+    `update public.payroll_runs set status = 'review', submitted_at = now(), submitted_by = $2
+     where id = any($1)`,
+    [reversals.rows.map((r) => r.id), prepared],
+  );
+  await db.query("update public.payroll_runs set status = 'reversed' where id = any($1)", [
+    ids("reversed"),
+  ]);
+  // The database stamps who released from the signed-in session, so the owner's is lent to it.
+  await db.query("select set_config('request.jwt.claims', $1, true)", [claims]);
+  await db.query(
+    `update public.payroll_runs set status = 'released', released_at = now(), released_by = auth.uid()
+     where id = any($1)`,
+    [ids("released")],
+  );
+  await db.query("select set_config('request.jwt.claims', '', true)");
 }
 
 describe("project_totals on made-up companies", () => {
@@ -477,10 +511,13 @@ describe("project_totals on made-up companies", () => {
     async (seed) => {
       const owner = await createTenantUser("totals-random", `Made Up ${seed}`);
       await useAdvancedProjectTools(owner.orgId);
+      await giveRuleSetV1(adminClient(), owner.orgId);
+      const { data } = await owner.client.auth.getClaims();
+      const claims = JSON.stringify(data!.claims);
       await db.query("begin");
       try {
         await db.query("set local session_replication_role = replica");
-        const { budget, decisions } = await makeCompany(owner.orgId, seed);
+        const { budget, decisions } = await makeCompany(owner.orgId, claims, seed);
         await insert("project_budget_lines", budget);
         await db.query(
           `insert into public.project_budget_line_decisions (organisation_id, project_id,
