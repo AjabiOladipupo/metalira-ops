@@ -279,23 +279,34 @@ every site's days, present and late are under "By site".
 **Known gap:** `private.timesheet_can_decide` runs twice for every day in `timesheet_review_days` and is most of the page's wait in a company
 with many people. Working it out once a person needs a migration.
 
-#### 13.11 design (Invoices and money in)
+#### What 13.11 built
 
-No migration, no new permission, no new definition of money.
-- **Where:** the same filter bar, four cards and two charts at the top of `/app/invoices` (above the invoice list) and `/app/collections` (above
-  Suggested, Matched and Not matched). Every tab, action, filter and link on both stays.
-- **Figures**, each from the one definition the app already has:
-  - Owed to you and Overdue: `invoice_balances` through `settle()`, as the invoice page, Ageing and Lira read them (net of cash, applied
-    credit, WHT recorded, VAT withheld and credit notes). "Owed by age" is the Ageing page's own buckets over the same rows.
-  - Received: confirmed payments in full by the bank's value date, as Lira's "what came in" (`paymentsInMonth`). Credits not matched yet, WHT and
-    credit used on an invoice aren't in it; a reversed match doesn't take the payment out, because the money still came in.
-  - Not yet billed: the figure at the top of Ready to bill, before VAT, up to the last month end.
-- **Filters:** Month, Client and, on Invoices, Status (the old `?filter=` values and four more). With no month chosen, owed and overdue are every
-  posted invoice and received is this month. A chosen month narrows owed, overdue, owed by age and the list by **issue date**, received by **value
-  date**, and doesn't narrow not yet billed. Each card says so. Status narrows the list only. On Money in, month and client narrow Matched;
-  credits waiting for a decision are always all shown.
-- **Not shown:** Received for a role that can't read payments (ops manager, or Money in hidden); Not yet billed for a role without Ready to
-  bill. A figure whose rows can't all be read is hidden, never short.
+No migration, no new permission, no new definition of money. `/app/invoices` and `/app/collections` start with the same dashboard; every tab,
+action, filter and link they had is still there.
+- **One answer:** `src/lib/billing/money-in-dashboard.ts` works the figures out once; the sentence, cards and charts read it. `loadMoneyIn`
+  (`src/server/business/money-in-dashboard.ts`) reads the rows under the reader's own access. `MoneyInOverview` draws them on both pages.
+- **Owed to you, Overdue, Owed by age:** `invoice_balances` through `settle()`, as the invoice page, Ageing and Lira read them: net of payments,
+  applied credit, WHT recorded, VAT withheld and credit notes; an overpaid or credited invoice owes nothing. The ages are Ageing's own.
+- **Received:** confirmed payments in full by the bank's value date, as Lira's "what came in" and the accountant pack. A credit not matched yet
+  isn't counted. WHT and credit used on an invoice aren't money in. A deposit counts when it is paid, never again on the final invoice. A
+  reversed match keeps the payment, because the money still came in.
+- **Not yet billed:** Ready to bill's own figure up to the last month end, before VAT. Work it holds back is said on the card, never added.
+- **Filters:** month, client and, on Invoices, status (the old `?filter=` values and four more; the buttons above the list stay). The month is the
+  issue date for owed, overdue, ages and the list, the bank's value date for received, and doesn't change not yet billed; each card says so.
+  Status changes the list only. On Money in, month and client narrow Matched; credits waiting for a decision are always all shown.
+- **Not shown:** Received for a role that doesn't see payments (an operations manager, or a role with Money in hidden), Not yet billed for a role
+  without Ready to bill. A figure whose rows can't all be read says it couldn't be read, never a smaller number.
+- **Past 1,000 invoices:** the list, its counts and the invoice export used to stop at 1,000 rows without a word. They read every row now; the
+  page draws the first 500 and says so.
+
+**Claude defaults under the owner's delegation, 22 Dec 2026:** (1) the same dashboard on both pages; (2) with no month chosen, owed and overdue
+are every posted invoice and received is this month; (3) a month narrows what is owed by issue date, not due date; (4) drafts have no issue date,
+so a chosen month leaves them out of the list; (5) owed includes VAT and not yet billed doesn't, as on their own screens, and the cards say which;
+(6) Money in's row of age tiles is folded under "Every age", because the chart above shows the same figures.
+
+**How to check:** open Invoices and Money in as Finance: the four figures match. Choose a month, then a client. Sign in as an operations manager:
+Received says "Not shown". Tests: `tests/unit/billing/money-in-dashboard.test.ts`, `tests/rls/money-in-dashboard.test.ts` (also 1,005 invoices),
+`tests/e2e/money-in-dashboard.spec.ts` (390px and 1440px).
 
 ## Order
 
