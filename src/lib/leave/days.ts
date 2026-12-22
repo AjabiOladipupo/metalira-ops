@@ -9,11 +9,13 @@
  *   holidays. A day with an assigned shift is a working day. On or before the worker's last
  *   rostered day, a day without a shift is an off-day; after it, the worker's usual days (their
  *   own `usual_work_days`, else the company's `default_work_days`) stand in, as they do on a day
- *   they don't clock in (slice 12.9): such a day has no roster to go by.
+ *   they don't clock in (slice 12.9): such a day has no roster to go by. A day the leave rule
+ *   decides (slice 12.10, src/lib/leave/no-shift.ts) counts as it says, once the rule is in force.
  */
 
 import { addDays } from "@/lib/dates";
 
+import { leaveDaysWithoutShift, type NoShiftInput } from "./no-shift";
 import type { LeaveCounting } from "./presets";
 
 export interface LeaveCalendar {
@@ -27,6 +29,8 @@ export interface LeaveCalendar {
   shifts: readonly { date: string; site: string }[];
   /** The days they don't clock in, as ranges (slice 12.9). */
   attendanceOff?: readonly { from: string; to: string }[];
+  /** What the rule for days with no shift reads, and the day it starts (slice 12.10). */
+  noShift?: (Omit<NoShiftInput, "from" | "to" | "asked"> & { startsOn: string }) | null;
 }
 
 export interface LeaveCount {
@@ -68,10 +72,21 @@ export function countLeaveDays(
   if (counting === "calendar_days") return { days: span, shifts: inRange.length, sites };
 
   const shiftDays = new Set(inRange.map((s) => s.date));
+  const rule = calendar.noShift;
+  const ruled = new Map(
+    (rule ? leaveDaysWithoutShift({ ...rule, from, to, asked: [{ from, to }] }) : [])
+      .filter((d) => d.how !== "unclear" && (d.how === "answer" || d.date >= rule!.startsOn))
+      .map((d) => [d.date, d.working]),
+  );
   let days = 0;
   for (let i = 0; i < span; i += 1) {
     const day = addDays(from, i);
     if (calendar.holidays.has(day)) continue;
+    const said = ruled.get(day);
+    if (said !== undefined) {
+      if (said) days += 1;
+      continue;
+    }
     if (shiftDays.has(day)) {
       days += 1;
       continue;

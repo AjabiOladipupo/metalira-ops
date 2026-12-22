@@ -45,7 +45,7 @@ type Ctx = Pick<MutationContext, "supabase" | "organisationId">;
 export const PAY_EXCLUSION_WRITERS = TAX_RECORD_WRITERS;
 
 /** What whoever approves reads, so nothing hidden in it; the database refuses the same. */
-const reason = z
+export const payChangeReason = z
   .string()
   .trim()
   .min(3, "Give a reason")
@@ -68,7 +68,7 @@ export const payExclusionSchema = z.object({
     .transform((v) => v === true || v === "true" || v === "on"),
   /** The first day of a pay cycle. */
   effectiveFrom: z.iso.date("Choose the pay cycle"),
-  reason,
+  reason: payChangeReason,
   noApproverKnown,
 });
 
@@ -89,7 +89,7 @@ export const paySettlementSchema = z
       .transform((v) => (v ? v.split(",") : []))
       .pipe(z.array(z.iso.date("Choose the days")).max(1000, "Choose 1,000 days or fewer")),
     undoes: z.union([z.uuid(), z.literal("")]).optional(),
-    reason,
+    reason: payChangeReason,
     noApproverKnown,
   })
   .refine(
