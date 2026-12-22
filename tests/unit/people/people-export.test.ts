@@ -24,6 +24,7 @@ function row(overrides: Partial<PeopleExportRow> = {}): PeopleExportRow {
     sites: ["Lekki gate", "Ikoyi tower"],
     lineManager: "Kola Adebayo",
     employmentType: "permanent",
+    category: "part_time",
     status: "active",
     startDate: "2025-01-06",
     endDate: null,
@@ -40,11 +41,16 @@ describe("peopleExportCsv", () => {
   it("writes the fixed columns and one row per person", () => {
     const [header, first] = lines(peopleExportCsv([row()]));
     expect(header).toBe(
-      "Name,Staff ID,Job title,Department,Site,Line manager,Employment type,Status,Start date,End date",
+      "Name,Staff ID,Job title,Department,Site,Line manager,Employment type,Category,Status,Start date,End date",
     );
     expect(first).toBe(
-      "Ada Obi,EMP-0001,Security guard,Operations,Lekki gate; Ikoyi tower,Kola Adebayo,Permanent,Active,2025-01-06,",
+      "Ada Obi,EMP-0001,Security guard,Operations,Lekki gate; Ikoyi tower,Kola Adebayo,Permanent,Part time,Active,2025-01-06,",
     );
+  });
+
+  it("leaves the category empty when a person has none", () => {
+    const [, first] = lines(peopleExportCsv([row({ category: null })]));
+    expect(first).toContain(",Permanent,,Active,");
   });
 
   it("has no personal data or pay columns", () => {
@@ -108,6 +114,7 @@ describe("toExportRow", () => {
       lastName: "Obi",
       staffId: "EMP-0001",
       jobTitle: null,
+      category: null,
       departmentId: null,
       departmentName: null,
       siteIds: [],
@@ -127,6 +134,7 @@ describe("toExportRow", () => {
     const exported = toExportRow(person);
     expect(Object.keys(exported).sort()).toEqual(
       [
+        "category",
         "department",
         "employmentType",
         "endDate",

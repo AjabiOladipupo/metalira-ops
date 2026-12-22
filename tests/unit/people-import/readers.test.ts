@@ -21,11 +21,11 @@ const templatePath = fileURLToPath(
 );
 
 describe("template columns", () => {
-  it("match the header of fixtures/employee_import_template.csv (32 columns)", () => {
+  it("match the header of fixtures/employee_import_template.csv (33 columns)", () => {
     const parsed = parseCsv(readFileSync(templatePath, "utf8"));
     if (!parsed.ok) throw new Error("template did not parse");
     expect(parsed.rows[0]).toEqual([...TEMPLATE_COLUMNS]);
-    expect(TEMPLATE_COLUMNS).toHaveLength(32);
+    expect(TEMPLATE_COLUMNS).toHaveLength(33);
   });
 
   it("maps headers loosely and reports missing, duplicated and unknown columns", () => {

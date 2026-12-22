@@ -2,7 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import type { EmploymentType } from "@/lib/people";
+import type { EmploymentType, WorkerCategory } from "@/lib/people";
 import { MANAGER_ROLES, type ManagerRole } from "@/lib/roles";
 import type { Database } from "@/types/db";
 
@@ -31,6 +31,8 @@ export interface TeamMember {
   phone: string | null;
   email: string | null;
   jobTitle: string | null;
+  /** Staff category (slice 12.3), a label only. */
+  category: WorkerCategory | null;
   departmentId: string | null;
   departmentName: string | null;
   employmentType: EmploymentType;
@@ -62,6 +64,7 @@ function toMember(raw: Row): TeamMember {
     phone: row.phone,
     email: row.email,
     jobTitle: row.job_title,
+    category: row.category,
     departmentId: row.department_id,
     departmentName: row.department_name,
     employmentType: raw.employment_type,

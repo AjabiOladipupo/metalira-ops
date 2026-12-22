@@ -261,6 +261,20 @@ describe("approve form", () => {
       dailyRate: "7,500",
     });
     expect(ok.dailyRate).toBe(750_000n);
+    // Slice 12.3: an optional label from the fixed list.
+    const base = {
+      inviteId: id,
+      startDate: TODAY,
+      employmentType: "contract",
+      payType: "daily",
+      dailyRate: "7,500",
+    };
+    expect(ok.category ?? null).toBeNull();
+    expect(approveOnboardingSchema.parse({ ...base, category: "" }).category ?? null).toBeNull();
+    expect(approveOnboardingSchema.parse({ ...base, category: "consultant" }).category).toBe(
+      "consultant",
+    );
+    expect(approveOnboardingSchema.safeParse({ ...base, category: "temp" }).success).toBe(false);
   });
 });
 

@@ -36,6 +36,12 @@ Owners, super admins and HR can email a person a link instead of typing everythi
 
 A job title is up to 60 characters, with no web addresses or phone numbers, and it is only a title: it never gives access to anything. It can't change once the invite is sent. To correct it, cancel the invite and send a new one, or change the job title on the person's page after you approve them.
 
+## Give someone a category
+
+**Category** is optional: full time, part time, intern, corps member, volunteer, consultant or board member. It helps you find and list people. This label doesn't change pay, tax, pension, leave or probation. Pay details and the employment type still decide those.
+
+Set it on the person's form, in the last column of the import file, or when you approve someone's details. Once anyone has a category, the filters on [People](/app/people) and [Timesheets](/app/timesheets) offer it.
+
 ## Map them to a site
 
 A worker can be rostered at a site only when they are mapped to it. On the person's page, choose **Map to site and project**. An import maps people for you.

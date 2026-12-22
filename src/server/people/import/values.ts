@@ -1,4 +1,5 @@
 import { parseNairaToKobo, type Kobo } from "@/lib/money";
+import { WORKER_CATEGORIES, WORKER_CATEGORY_LABELS, type WorkerCategory } from "@/lib/people";
 
 import { IMPORT_LIMITS } from "./limits";
 import type { EmploymentType } from "./types";
@@ -110,6 +111,18 @@ const EMPLOYMENT_TYPES: Record<string, EmploymentType> = {
 export function parseEmploymentType(raw: string): Parsed<EmploymentType> {
   const value = EMPLOYMENT_TYPES[raw.trim().toLowerCase()];
   return value ? { ok: true, value } : { ok: false };
+}
+
+/** "Part time", "part-time" or "part_time", in any case; "Board" and "Board member" are one. */
+export function parseWorkerCategory(raw: string): Parsed<WorkerCategory> {
+  const key = raw
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_-]+/g, " ");
+  const found = WORKER_CATEGORIES.find(
+    (c) => c.replace("_", " ") === key || WORKER_CATEGORY_LABELS[c].toLowerCase() === key,
+  );
+  return found ? { ok: true, value: found } : { ok: false };
 }
 
 export type PayTypeCheck =

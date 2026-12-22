@@ -234,6 +234,15 @@ describe("updateWorkerSchema", () => {
     });
   });
 
+  it("takes a staff category from the fixed list; blank clears it (slice 12.3)", () => {
+    const parse = (category?: string) =>
+      updateWorkerSchema.safeParse({ workerId: WORKER, firstName: "Musa", category });
+    expect(parse("intern").data).toMatchObject({ category: "intern" });
+    expect(parse("").data).toMatchObject({ category: null });
+    expect(parse().data?.category).toBeUndefined();
+    expect(parse("contractor").success).toBe(false);
+  });
+
   it("refuses bank details: they need a second approver", () => {
     const result = updateWorkerSchema.safeParse({
       workerId: WORKER,
