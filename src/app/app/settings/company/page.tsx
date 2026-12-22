@@ -208,7 +208,6 @@ async function CompanySettings() {
         }
       >
         <WordsForm
-          key={`${words.place}-${words.people}`}
           words={{ place: words.place, people: words.people }}
           suggestion={suggestedWords(company.industry)}
           canChange={hasAnyPack(session.active.access, WORD_SETTERS)}

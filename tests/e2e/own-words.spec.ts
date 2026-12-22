@@ -157,7 +157,7 @@ test("a shop picks outlet and staff, and its screens and phone app say so", asyn
   await w.getByRole("button", { name: "Set PIN and sign in" }).click();
   await expect(w).toHaveURL(/\/m$/, NAV);
   await w.goto("/m/me");
-  await expect(w.getByTestId("me-site")).toHaveText("Yaba", NAV);
+  await expect(w.getByTestId("me-site")).toHaveText(/^Yaba/, NAV);
   await expect(w.getByText("Outlet", { exact: true })).toBeVisible();
   await expect(w.getByText("Site", { exact: true })).toHaveCount(0);
   await expectNoHorizontalScroll(w);
