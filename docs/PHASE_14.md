@@ -271,6 +271,100 @@ turn "Allow public access" off, so nobody can open a public channel and use up t
 **How to check on the preview.** Settings, Company, Team chat: off. Turn it on for managers, reload, turn it on for everyone, then off. A super
 admin sees the choice and can't change it.
 
+## 14.1 screens
+
+Committed before the build, 22 Dec 2026. Built on 14.0's functions; no new table or permission. It covers both apps with the same screens, so
+14.2 keeps only what needs the phone's own store: reading recent chats with no network, and sending after the app was closed.
+
+**Where it is.** Manager app: "Chat" under Home in the menu, with the number of unread messages, at `/app/chat`. Worker app: a "Chat" row on
+Home, above the tiles, at `/m/chat`. Neither shows while chat is off for that person. A chat is `?c=<id>` on the same page, so opening one needs
+no new page from the server, and the phone's Back button works.
+
+| Screen | 390px | 1440px |
+|---|---|---|
+| List | The page: search box, New chat, one row a chat (initials, name, last message, time, unread number) | Left column, 340px |
+| One chat | Fills the screen, over the app's own bars: back arrow, name, messages, the box | Right column, the list stays |
+| New chat | Fills the screen: find a person, or "New group" for managers | Right column |
+| Group people | Fills the screen: who is in it, add, take out, leave | Right column |
+| Notice | Before the first use on a device, in place of the list | The same |
+
+**A message.** One's own on the right on ink, others' on the left on `surface`. In a group the name shows above the first of a run. A day line
+between days; the time inside the bubble. "Edited" beside the time. Removed: "Message removed" in place of the words. Under one's own newest
+message: Sending, Waiting for network, Sent, or Read ("Read by 3 of 11" in a group). A failed one says why, with Try again and Delete.
+
+**Sending.** The message shows at once with a key made on the device. One at a time and in order for each chat; the same key on every try, so it
+is saved once. No network, or no answer in 20 seconds: it waits and goes by itself when the network is back, while the app stays open. A refusal
+(chat closed, too many messages) stops and says so. The number warning comes before sending, in the box's own place: Send anyway, or Change it.
+
+**Staying up to date.** One private channel a person, opened after the page is drawn. A signal reads the list again and, when it is about the
+open chat, the part of it on screen (an edit or a removal has no new number). While the channel is down the open page reads every 15 seconds
+and says "Reconnecting"; it reads again on every reconnect, when the network returns and when the page is shown again. A hidden page reads
+nothing.
+
+**The phone's keyboard.** The chat's height follows the visible part of the screen, so the box stays above the keyboard and the newest message
+stays in view. New messages never move the page while someone is reading further up: a button says how many there are.
+
+**Light.** No new library. The realtime client loads after the page is drawn. Text only, 50 messages at a time.
+
+**Not here:** search inside messages, photos and files, mentions, replies, reactions, phone alerts, report and block (14.4 to 14.6).
+
+## What 14.1 built
+
+Built on `slice/14-1-chat-screens`, on top of 14.0. No migration.
+
+- **Screens.** Chat under Home in the manager app (`/app/chat`) and a Chat row on the worker's Home (`/m/chat`), each with the unread number, and
+  only for someone who can read team chat now. One screen for both apps (`src/components/chat/`): the list, one chat, New chat, New group, and a
+  group's people. What is open is in the address (`?c=`, `?new=`, `&people=1`), so Back works and a tap asks the server for no page.
+- **One way in.** `POST /app/chat/api/<op>` and `/m/chat/api/<op>` (`src/server/chat/http.ts`) instead of Server Actions, which run one at a
+  time in the browser: a message stuck on a bad network would hold up everything else. The functions behind it are 14.0's. Each call says who
+  the page was drawn for, and is refused if someone else has signed in on that phone since.
+- **Sending.** A message shows at once, goes one at a time and in order, and is sent again with the same key until there is an answer, so it is
+  saved once. "Waiting for network" while it can't go; "Not sent", with the reason, Try again and Delete, when it is refused. It goes on while
+  the person uses other pages of the app; closing the app loses it (the browser asks first), until 14.2 keeps it on the phone.
+- **Live.** One private channel a person, shared by the menu and the chat, opened after the page is drawn. A signal carries only a chat's id;
+  the page then reads again as that person. With no channel it says "Reconnecting…" and reads every 15 seconds. A page out of sight for a
+  minute gives its connection back, and a page out of sight reads nothing.
+- **Pictures.** A manager sees the profile pictures they already see on other screens; they are asked for together after the initials are drawn.
+  Workers see initials, because a worker may not read a team mate's picture.
+- **A group and its managers.** The only manager in a group is told to add another before leaving; a group with none says why it is read only.
+- **Size.** No new library; the live client loads after the page. Fifty messages at a time, older ones on scrolling up without a jump.
+- **CI** starts Realtime for the e2e job too, so the tests with two browsers use the real channel.
+
+**Defaults taken under the owner's delegation, 22 Dec 2026** (say if any is wrong):
+
+1. The notice before first use is remembered on the device, by person and version, because this slice has no migration. Someone reads it again
+   on a new phone. 14.6 records the reading in the database, with the lawyer's wording.
+2. "Read by 3 of 11" counts people; it doesn't name them. **Owner, 22 Dec 2026: people see who has read a message.** A direct chat says so by
+   itself. A list of names in a group needs no new data and can come with 14.3 if wanted.
+3. Read marks on one's own newest message are read again every 30 seconds while it waits for readers, because a read sends no signal.
+4. Any message a person writes is kept in the box while the page is open, chat by chat; it isn't kept after the app is closed.
+5. On a computer Enter sends; on a phone Enter starts a new line.
+6. The bell and the worker's inbox don't count chat messages. Phone alerts are 14.5.
+
+**Review fixes (14.1)**, 22 Dec 2026 (security review: no High or Medium, seven Lows, all fixed):
+
+- **L1.** A full re-read lets go of messages older than the ones it read back (at most 250), so one edited or removed further up never keeps
+  its old words. They come again on scrolling up.
+- **L2.** Everything the open app holds of a person's chat is in one place (`src/components/chat/chat-session.ts`). Signing out, in either app,
+  and changing company end it: nothing more is sent, the live channel closes, and the chats, the words in the boxes and the unread number go.
+  A message not yet sent is asked about first. Back after signing out shows none of it.
+- **L3.** A refused list clears every chat; a chat missing from the whole list is deleted with what was in its box.
+- **L4.** Names, titles and messages each keep their own direction (`<bdi>`), so one can't reorder what stands beside it. A group's name takes
+  no invisible or direction marks (checked on the server; the database check comes with 14.6). "Manager" shows beside a manager's login.
+- **L5.** A message to a chat that is closed to the person shows as "Not sent", with its words, the reason and Delete, in the chat and above the
+  list.
+- **L6.** No name in a label the error log's click trail could read.
+- **L7.** At most one read a second, however fast signals come, and only the newer messages for a plain new one.
+
+**For 14.6:** a signal when chat is switched off or someone's employment ends (today an open page notices within 2 minutes), and the database
+check for a group's name.
+
+**For the lawyer:** the notice's five or six sentences (`src/components/chat/chat-notice.tsx`), with the two questions already asked.
+
+**How to check on the preview.** As the owner, turn on Team chat for everyone in Settings, Company. Open Chat, press New and write to a person.
+Sign in as that person in another browser: the unread number is on Home, and an answer arrives in the first browser without a reload. Then
+switch the phone to flight mode, send, and switch it back.
+
 ## Risks
 
 - **People share private things in chat.** The app warns before a message that looks like a BVN, NIN or account number is sent, and chat text

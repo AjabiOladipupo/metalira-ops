@@ -4,6 +4,7 @@ import { CircleHelp, KeyRound, LogOut, User } from "lucide-react";
 import Link from "next/link";
 import { useTransition } from "react";
 
+import { endChat, mayEndChat } from "@/components/chat/chat-session";
 import { PhotoFace } from "@/components/profile-photo";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { accountInitials } from "@/lib/people";
@@ -75,7 +76,11 @@ export function UserMenu({ name, email, roleLabel, photo, signOutAction }: UserM
         {/* Called directly: a submit button inside the menu would unmount before submitting. */}
         <DropdownMenuItem
           disabled={pending}
-          onSelect={() => startTransition(() => signOutAction())}
+          onSelect={() => {
+            if (!mayEndChat()) return;
+            endChat();
+            startTransition(() => signOutAction());
+          }}
         >
           <LogOut strokeWidth={1.75} />
           {pending ? "Signing out…" : "Sign out"}
