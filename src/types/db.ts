@@ -6015,6 +6015,44 @@ isOneToOne: false
       referencedColumns: ["organisation_id","id"]
     }
                   ]
+                },"worker_pay_settlements": {
+                  Row: {
+                    "created_at": string,"created_by": string,"days": (string)[] | null,"id": string,"organisation_id": string,"reason": string,"run_id": string | null,"undoes": string | null,"worker_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by": string,"days"?: (string)[] | null,"id"?: string,"organisation_id": string,"reason": string,"run_id"?: string | null,"undoes"?: string | null,"worker_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string,"days"?: (string)[] | null,"id"?: string,"organisation_id"?: string,"reason"?: string,"run_id"?: string | null,"undoes"?: string | null,"worker_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "worker_pay_settlements_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "worker_pay_settlements_run_fkey"
+      columns: ["organisation_id","run_id"]
+isOneToOne: false
+      referencedRelation: "payroll_runs"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "worker_pay_settlements_undoes_fkey"
+      columns: ["organisation_id","undoes"]
+isOneToOne: true
+      referencedRelation: "worker_pay_settlements"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "worker_pay_settlements_worker_fkey"
+      columns: ["organisation_id","worker_id"]
+isOneToOne: false
+      referencedRelation: "workers"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
                 },"worker_probations": {
                   Row: {
                     "created_at": string,"ends_on": string,"id": string,"months": number,"organisation_id": string,"policy_id": string,"starts_on": string,"updated_at": string,"worker_id": string
