@@ -31,6 +31,9 @@ test("an owner sets the overhead rule and sees the month's overhead", async ({ p
 
   await page.goto("/app/costs");
   await page.getByRole("button", { name: "Add the suggested categories" }).click();
+  // Slice 13.12: the form has a tab of its own.
+  await expect(page.getByTestId("filter-bar")).toBeVisible({ timeout: 15_000 });
+  await page.getByTestId("page-tabs").getByRole("link", { name: "Log a cost" }).click();
   const form = page.getByRole("form", { name: "Log a cost" });
   await expect(form.getByLabel("Category")).toBeVisible();
   await form.getByLabel("Category").selectOption({ label: "Utilities (overhead)" });
