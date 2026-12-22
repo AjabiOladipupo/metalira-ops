@@ -144,6 +144,9 @@ export function SectionsForm({
               {waiting.workKobo !== null ? (
                 <input type="hidden" name="workKobo" value={waiting.workKobo} />
               ) : null}
+              {waiting.pendingKobo !== null ? (
+                <input type="hidden" name="pendingKobo" value={waiting.pendingKobo} />
+              ) : null}
               <label
                 key={waiting.digest}
                 className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium"
