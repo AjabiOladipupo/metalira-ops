@@ -119,13 +119,16 @@ describe("filtering by role and industry", () => {
   });
 
   it("keeps an industry's own pages for that industry", () => {
+    const search = (industry: "security" | "cleaning" | null) =>
+      searchHelpPages(HELP_PAGES, "set up a security company", { packs: ["owner"], industry });
     const guide = (industry: "security" | "cleaning" | null) =>
-      searchHelpPages(HELP_PAGES, "set up a security company", {
-        packs: ["owner"],
-        industry,
-      }).hits.find((h) => h.page.slug === "set-up-a-security-company");
+      search(industry).hits.find((h) => h.page.slug === "set-up-a-security-company");
     expect(guide("security")?.forYou).toBe(true);
-    expect(guide("cleaning")?.forYou ?? false).toBe(false);
+    // Another industry has pages of its own that match, and only those come back: the security
+    // guide is left out and the cleaning guide is there.
+    expect(search("cleaning").kind).toBe("for_you");
+    expect(guide("cleaning")).toBeUndefined();
+    expect(search("cleaning").hits.map((h) => h.page.slug)).toContain("set-up-a-cleaning-company");
     // Unknown industry: no page is held back for it.
     expect(guide(null)?.forYou).toBe(true);
   });

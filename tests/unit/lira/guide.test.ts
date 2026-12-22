@@ -335,12 +335,15 @@ describe("help.search through Lira's dispatcher", () => {
 
   it("leaves the pages for the company's industry first", async () => {
     const question = "set up a security company";
-    const forYou = async (industry: string) => {
-      const out = await runLiraRead(asKind(industry), helpSearch(), { question });
-      return pagesOf(out).find((p) => /security company/i.test(p.title))?.forYourRole ?? false;
-    };
-    expect(await forYou("security")).toBe(true);
-    expect(await forYou("cleaning")).toBe(false);
+    const found = async (industry: string) =>
+      pagesOf(await runLiraRead(asKind(industry), helpSearch(), { question }));
+    const security = (await found("security")).find((p) => /security company/i.test(p.title));
+    expect(security?.forYourRole).toBe(true);
+    // A cleaning company's own pages match, so only those come back: its guide, not security's.
+    const cleaning = await found("cleaning");
+    expect(cleaning.some((p) => /cleaning company/i.test(p.title))).toBe(true);
+    expect(cleaning.some((p) => /security company/i.test(p.title))).toBe(false);
+    expect(cleaning.every((p) => p.forYourRole)).toBe(true);
   });
 
   it("incidents, patrols and project tasks are for every kind of organisation (12.1 review M2)", async () => {

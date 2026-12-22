@@ -244,9 +244,8 @@ export function wantedButLocked(
 
 /**
  * The same way back on Home's checklist, for a company that said it works for nobody (review L3):
- * what is off by the company's own switch, and which switch it is. The switch is called "Clients
- * and billing", so its last two words are quoted: a shop still reads no "client" before its first
- * branch.
+ * what is off by the company's own switch, and how to turn it on. "Billing", not the switch's full
+ * name ("Clients and billing"): a shop still reads no "client" before its first branch.
  */
 export function sectionsWayBack(offByCompany: Sections): string | null {
   const names = [
@@ -256,7 +255,7 @@ export function sectionsWayBack(offByCompany: Sections): string | null {
   if (names.length === 0) return null;
   return `${andList(names)} ${names.length === 1 ? "is" : "are"} off. ${
     offByCompany.billing
-      ? "To invoice other organisations, open Modules and tick the switch that ends “and billing”."
+      ? "To invoice other organisations, open Modules and turn billing on."
       : "Open Modules and tick Projects to use it."
   }`;
 }

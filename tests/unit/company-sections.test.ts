@@ -256,7 +256,7 @@ describe("a company that said it works for no other organisation (slice 12.1)", 
     });
     expect(list.next.detail).not.toMatch(/staff/);
     expect(list.wayBack).toEqual({
-      text: "Billing and Projects are off. To invoice other organisations, open Modules and tick the switch that ends “and billing”.",
+      text: "Billing and Projects are off. To invoice other organisations, open Modules and turn billing on.",
       label: "Open Modules",
       href: "/app/settings/company#modules",
     });
