@@ -134,7 +134,7 @@ describe("rankCandidates", () => {
       ["Sadiq Musa", true],
       ["Yusuf Bello", false],
     ]);
-    expect(ranked[1]!.reason).toBe("Doesn't clock in that day");
+    expect(ranked[1]!.blocked).toBe("Doesn't clock in that day");
   });
 
   it("counts this week's hours (Monday to Sunday only) and prefers fewer", () => {

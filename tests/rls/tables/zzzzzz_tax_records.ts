@@ -197,6 +197,32 @@ export const tables: TableSpec[] = [
     }),
     patch: { confirmed: false },
   },
+  // Slice 12.9: who clocks in. "On" for a category nobody has, so no other seed changes.
+  {
+    ...base("attendance_settings"),
+    seed: async ({ side }) => {
+      const { error } = await side.client.rpc("set_attendance", {
+        p_organisation_id: side.orgId,
+        p_scope: "category",
+        p_target: "board",
+        p_attendance: "on",
+        p_effective_from: new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(
+          new Date(),
+        ),
+      });
+      if (error) throw new Error(`attendance_settings: ${error.message}`);
+    },
+    attackInsert: ({ victim }) => ({
+      organisation_id: victim.orgId,
+      version: 9_999,
+      scope: "category",
+      category: "intern",
+      attendance: "off",
+      effective_from: "2026-12-01",
+      created_by: randomUUID(),
+    }),
+    patch: { attendance: "off" },
+  },
   // Slice 12.4: people not paid through payroll.
   {
     ...base("worker_pay_exclusions"),
