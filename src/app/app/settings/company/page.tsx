@@ -257,11 +257,10 @@ async function CompanySettings() {
         </Section>
       ) : null}
 
-      {/* Slice 14.0: the switch only; the chat screens come in 14.1. */}
       <Section
         id="team-chat"
         title="Team chat"
-        description="Lets people in the company message each other. A chat is read only by the people in it: owners, HR and Metalira support can't open one they aren't in. The chat screens are being built; this sets who gets them."
+        description="Lets people in the company message each other. A chat is read only by the people in it: owners, HR and Metalira support can't open one they aren't in."
       >
         <ChatForm mode={chatMode} canSwitch={ownsChat} preview={chatPreview} />
       </Section>
