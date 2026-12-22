@@ -542,6 +542,7 @@ export function workerAnomalies(w: WorkerAnomalyInput): RunAnomaly[] {
         period_start: o.periodStart,
         period_end: o.periodEnd,
         amount_kobo: o.kobo.toString(),
+        ...(o.afterTax ? { after_tax: true } : {}),
       }),
     );
   }

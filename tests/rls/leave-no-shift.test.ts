@@ -1119,9 +1119,11 @@ describe("several late leaves of a cycle already paid", () => {
     expect(await gross(dec, full)).toBe(naira(200_000));
     expect(await gross(dec, most)).toBe(naira(200_000));
     const cycle = { period_start: OCT.start, period_end: OCT.end };
-    expect(await over(dec, full)).toMatchObject([
+    const told = await over(dec, full);
+    expect(told).toMatchObject([
       { severity: "warning", detail: { ...cycle, amount_kobo: "1666667" } },
     ]);
+    expect(told[0]!.detail).not.toHaveProperty("after_tax");
     expect(await over(dec, most)).toMatchObject([{ detail: { ...cycle, amount_kobo: "416667" } }]);
     // Taken in part and the rest carried: together still ₦100,000.
     expect(await taken(second)).toBe(naira(33_333.33));
@@ -1156,12 +1158,13 @@ describe("several late leaves of a cycle already paid", () => {
     const X = ["2026-12-01", "2026-12-05"] as const;
     const Y = ["2026-12-08", "2026-12-12"] as const;
     const LOW = ["2026-12-20", "2027-01-15"] as const;
+    const paidLater = await person(undefined, [X, Y], END);
     const whole = await person(undefined, [X, Y], END);
     const low = await person(undefined, [X, Y, LOW], END);
     await leave(c, low, "unpaid", ...LOW);
     await post(await prepare(DEC.start));
     const first: string[] = [];
-    for (const id of [whole, low]) {
+    for (const id of [whole, low, paidLater]) {
       const q = await leave(c, id, "unpaid", ...X, now());
       await answer(q, X);
       first.push(q);
@@ -1172,7 +1175,7 @@ describe("several late leaves of a cycle already paid", () => {
       .select("code, payslips!inner(run_id)")
       .eq("payslips.run_id", jan)
       .eq("code", "leave_arrears");
-    expect(lines).toHaveLength(2);
+    expect(lines).toHaveLength(3);
     expect(await carried(jan, low)).toBeGreaterThan(0n);
     await post(jan);
     // 12 shifts and the 5: 5 of 17.
@@ -1180,11 +1183,16 @@ describe("several late leaves of a cycle already paid", () => {
 
     const second: string[] = [];
     for (const id of [whole, low]) second.push(await leave(c, id, "unpaid", ...Y, now()));
+    await leave(c, paidLater, "paid", ...Y, now());
     const feb = await prepare("2027-01-20");
     // Together 10 of 22 days.
     for (const q of second) expect(await taken(q)).toBe(naira(90_909.09) - naira(58_823.53));
     expect(await over(feb, whole)).toEqual([]);
     expect(await over(feb, low)).toEqual([]);
+    // ₦58,823.53 taken after tax on 17 days; 5 of 22 is ₦45,454.55.
+    expect(await over(feb, paidLater)).toMatchObject([
+      { detail: { amount_kobo: "1336898", after_tax: true } },
+    ]);
   }, 240_000);
 });
 

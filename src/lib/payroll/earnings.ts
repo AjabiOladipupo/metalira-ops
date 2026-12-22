@@ -923,6 +923,8 @@ export interface LeaveOverTaken {
   periodStart: string;
   periodEnd: string;
   kobo: Kobo;
+  /** It was all taken after tax, so it never lowered the pension base. */
+  afterTax: boolean;
 }
 
 /** Less than this is each leave rounded by itself, never worth asking about: ₦1. */
@@ -1721,7 +1723,12 @@ function earningsFor(input: EarningsInput, policy: PayPolicy): EarningsResult {
     }
     const kobo = taken - roundHalfUp(weight, BigInt(base) * 100n) - cycle.toldKobo;
     if (kobo >= OVER_TAKEN_FROM) {
-      overTaken.push({ periodStart: cycle.periodStart, periodEnd: cycle.periodEnd, kobo });
+      overTaken.push({
+        periodStart: cycle.periodStart,
+        periodEnd: cycle.periodEnd,
+        kobo,
+        afterTax: cycle.afterTax,
+      });
     }
   }
 

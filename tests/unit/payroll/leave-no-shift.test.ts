@@ -517,7 +517,7 @@ describe("several late leaves of one paid cycle", () => {
     leaves: Late[],
     over: Partial<EarningsWorker> = {},
     rosteredDays = 10,
-    { told = 0n, taxYear = 2026 } = {},
+    { told = 0n, taxYear = 2026, afterTax = false } = {},
   ) => {
     const plan = dates("2026-08-20", NEXT_END).filter(tueSat);
     const { leaveNoShift: _none, ...rest } = build({ leave: A, plan: tueSat }, "unpaid", "after");
@@ -543,6 +543,7 @@ describe("several late leaves of one paid cycle", () => {
                     .filter((d) => d >= OCT.start && d <= OCT.end && !off(d))
                     .map((date) => ({ date, onLeave: false })),
                   toldKobo: told,
+                  afterTax,
                   leave: leaves
                     .filter((l) => !l.known || l.percent < 100)
                     .map((l) => ({
@@ -679,7 +680,7 @@ describe("several late leaves of one paid cycle", () => {
       const full = next([a({ taken: first }), b({ percent: 100 })]);
       expect(took(full)).toBe(0n);
       expect(full.days.leaveOverTaken).toEqual([
-        { periodStart: OCT.start, periodEnd: OCT.end, kobo: naira(16_666.67) },
+        { periodStart: OCT.start, periodEnd: OCT.end, kobo: naira(16_666.67), afterTax: false },
       ]);
       const most = next([a({ taken: first }), b({ percent: 75 })]);
       expect(took(most)).toBe(0n);
@@ -730,6 +731,18 @@ describe("several late leaves of one paid cycle", () => {
       expect(text.title).toBe("₦16,666.67 too much taken back for leave · Ada Obi");
       expect(text.body).toContain("20 Sep to 19 Oct 2026");
       expect(text.body).toContain("add an earning adjustment of ₦16,666.67");
+      const check =
+        "First check it isn't already in this person's adjustments on this run (a reversed run's adjustments are copied across).";
+      const pension = "Tick Counts toward pension if it came off basic, housing or transport.";
+      expect(text.body).toContain(check);
+      expect(text.body).toContain(pension);
+      // Taken after tax, it never lowered the pension base.
+      const late = next([a({ taken: first }), b({ percent: 100 })], {}, 10, { afterTax: true });
+      const [warned] = anomalies(who, late).filter((x) => x.code === "leave_over_taken");
+      expect(warned!.detail).toMatchObject({ amount_kobo: "1666667", after_tax: true });
+      const said = describeAnomaly("leave_over_taken", warned!.detail, "Ada Obi");
+      expect(said.body).toContain(check);
+      expect(said.body).not.toContain("pension");
     });
   });
 

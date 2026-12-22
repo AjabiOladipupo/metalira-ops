@@ -877,7 +877,19 @@ as $$
           where s.organisation_id = a.organisation_id and s.run_id = a.run_id
             and s.worker_id = a.worker_id and s.stands
         )
-    ), 0)::text
+    ), 0)::text,
+    -- Every naira of it after tax: it never lowered the pension base.
+    'after_tax', not exists (
+      select 1
+      from public.payslip_sources s
+      join public.payslip_lines l on l.organisation_id = s.organisation_id
+        and l.payslip_id = s.payslip_id and l.position = any (s.line_positions)
+        and l.code = 'leave_deduction'
+      where s.organisation_id = p_organisation_id and s.worker_id = c.worker_id
+        and s.source_kind = 'leave_request' and s.stands
+        and s.from_date <= c.period_end and s.to_date >= c.period_start
+        and (p_run_id is null or s.run_id <> p_run_id)
+    )
   ) || x.extras
   from cycle c
   cross join lateral (

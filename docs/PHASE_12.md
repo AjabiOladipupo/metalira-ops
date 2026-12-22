@@ -1083,7 +1083,9 @@ to explain it makes it "changes", so the run asks. Leave the paid run already kn
 ₦62,500 for both (₦4,166.67 too much). Nothing is given back by itself. The run warns "₦16,666.67 too much taken back for leave" with the
 person and the cycle (`leave_over_taken`, to acknowledge, never blocking) and says to add that much as an earning adjustment. It is asked
 once: what an approved run already warned of is left out from then on (`told_kobo`), whether it was added or only acknowledged. If more
-becomes due, only the difference is asked. If that run is reversed, it is asked again. A difference under ₦1 is rounding.
+becomes due, only the difference is asked. If that run is reversed, it is asked again: a reversed run's
+adjustments are copied onto the new one, so the warning says to check there first. It also says to tick "Counts toward pension" when it
+came off basic, housing or transport, but not when all of it was taken after tax (that never lowered the pension base). A difference under ₦1 is rounding.
 
 **Someone who joined or left inside the paid cycle:** payroll can't put that cycle right by itself, so nothing is asked and an answer is
 refused (MLLN2). The run names the days. Paid too little: an earning adjustment. Paid too much: a deduction by hand is allowed only for a loan,
@@ -1141,7 +1143,8 @@ these must keep the "12.10" lines.**
   Leave 1 taken, then leave 2, then leave 1 cancelled and refunded, then leave 3 approved: ₦100,000 together instead of ₦133,333.33.
 - "Too much taken back for leave" isn't worked out for: a cycle they joined or left in (that leave is settled by hand, above); someone
   no longer on a run; late leave with full pay whose days nobody can tell (their week changes: such leave can't be answered). If the first
-  was taken after tax (an earlier tax year), the adjustment is taxed all the same, so ask the accountant. If the amount was added and
+  was taken after tax (an earlier tax year), the adjustment is taxed all the same, so ask the accountant. One adjustment can't split pensionable pay from other pay, and doesn't
+  put back NHF. If the amount was added and
   the later leave is then cancelled, it isn't asked back.
 - Two late leaves in one week, counted by usual days, for a company whose usual days are more than its working days a week: the weekly limit
   is checked for each leave alone.

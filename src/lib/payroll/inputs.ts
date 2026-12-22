@@ -347,6 +347,7 @@ const leaveCycleSchema = z
     shifts: z.array(z.object({ date: isoDate, on_leave: z.boolean() })),
     rostered_to: isoDate.nullable().optional(),
     told_kobo: signedKobo,
+    after_tax: z.boolean(),
     others: z.array(otherLeaveSchema),
   })
   .transform((c) => ({
@@ -356,6 +357,8 @@ const leaveCycleSchema = z
     shifts: c.shifts.map((s) => ({ date: s.date, onLeave: s.on_leave })),
     ...(c.rostered_to ? { rosteredTo: c.rostered_to } : {}),
     toldKobo: c.told_kobo,
+    /** All of it was taken after tax, so it never lowered the pension base. */
+    afterTax: c.after_tax,
     leave: c.others,
   }));
 

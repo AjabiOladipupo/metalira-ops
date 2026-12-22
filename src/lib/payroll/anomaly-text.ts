@@ -191,9 +191,13 @@ export function describeAnomaly(
       const start = str(detail, "period_start");
       const end = str(detail, "period_end");
       const cycle = start && end ? ` in ${formatLeaveRange(start, end)}` : "";
+      const pension =
+        detail.after_tax === true
+          ? ""
+          : " Tick Counts toward pension if it came off basic, housing or transport.";
       return {
         title: `${amount} too much taken back for leave · ${name}`,
-        body: `Leave${cycle} was taken back before other leave in that cycle was approved, so more came off than the pay for those days. To put it right, add an earning adjustment of ${amount} for them on this run, then acknowledge. Nothing is paid back by itself, and later runs won't ask about this amount again.`,
+        body: `Leave${cycle} was taken back before other leave in that cycle was approved, so more came off than the pay for those days. To put it right, add an earning adjustment of ${amount} for them on this run, then acknowledge. First check it isn't already in this person's adjustments on this run (a reversed run's adjustments are copied across).${pension} Nothing is paid back by itself, and later runs won't ask about this amount again.`,
       };
     }
     case "rotation_leave_refused":
