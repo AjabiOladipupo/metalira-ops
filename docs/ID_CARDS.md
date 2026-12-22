@@ -115,7 +115,7 @@ card records it. Nobody records their own notice or adds their own picture for a
 | A copied card used by someone else | The picture and "Check that the person in front of you matches this picture". |
 | A screenshot shown as a card | The moving clock on the phone; the scan is the real check. |
 | A fake card with a code to a fake site | The back prints the real address under the code. |
-| Following someone by their scans | Scans of a working card aren't recorded at all. A miss keeps a keyed hash of the address, for one day. |
+| Following someone by their scans | Scans of a working card aren't recorded at all. A miss keeps a keyed hash of the address, for up to two days. |
 | The code leaking from the page | No referrer, no-store, noindex, no third-party scripts, no framing; the path is removed from error reports. |
 | The picture outliving the card | It is sent inside the page, only while valid. It has no address of its own. |
 | A stale "valid" | Nothing is cached; validity is worked out at each scan from today's records. |
@@ -156,6 +156,12 @@ the app asks for sign-in because the session has ended. Offline it says "Last ch
 - The page says beside the button: "This file holds working cards. Send it only to your printer and delete it
   afterwards."
 - A test draws the PDF at 300 dots an inch and reads the code back at its real size.
+
+## Owner decision (22 Dec 2026)
+
+**The company's phone number stays:** "Yes, keep the company phone number on the card." It is printed on the back, and a
+scan of a working card shows it, so a client can ring the company. It is the company's own number (Settings > Company),
+never the person's, and it is left out when the company has none.
 
 ## Claude defaults, for the owner to confirm (22 Dec 2026)
 

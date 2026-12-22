@@ -91,8 +91,8 @@ const stop = (who: Client, cardId: string, kind: string, reason = "Said so at th
   });
 
 /** The person adds their own profile picture, as the server does. */
-async function addPicture(who: Client): Promise<string> {
-  const org = { p_organisation_id: owner.orgId };
+async function addPicture(who: Client, orgId = owner.orgId): Promise<string> {
+  const org = { p_organisation_id: orgId };
   await who.rpc("read_profile_photo_notice", { ...org, p_version: NOTICE });
   const begun = await who.rpc("begin_profile_photo", {
     ...org,
@@ -117,19 +117,21 @@ interface Issue {
   reason?: string;
   keepOld?: boolean;
   upload?: boolean;
+  orgId?: string;
 }
 
 /** What the server does for one card. */
 async function issue(who: Client, workerId: string, options: Issue = {}) {
   const id = randomUUID();
   const code = randomBytes(16).toString("hex");
-  const path = `${owner.orgId}/${id}.png`;
+  const orgId = options.orgId ?? owner.orgId;
+  const path = `${orgId}/${id}.png`;
   if (options.upload !== false) {
     const up = await admin.storage.from(BUCKET).upload(path, FACE, { contentType: "image/png" });
     expect(up.error).toBeNull();
   }
   const { data, error } = await who.rpc("issue_id_card", {
-    p_organisation_id: owner.orgId,
+    p_organisation_id: orgId,
     p_worker_id: workerId,
     p_card_id: id,
     p_code_hash: `\\x${createHash("sha256").update(code).digest("hex")}`,
@@ -459,13 +461,13 @@ describe("one's own card", () => {
       "select id from public.memberships where organisation_id = $1 and user_id = $2",
       [solo.orgId, partner.id],
     );
-    const asked = await partner.client.rpc("request_owner_change", {
+    const asked = await solo.client.rpc("request_owner_change", {
       p_organisation_id: solo.orgId,
       p_kind: "remove",
       p_membership_id: rows[0]!.id,
     });
     expect(asked.error).toBeNull();
-    const agreed = await solo.client.rpc("decide_owner_change", {
+    const agreed = await partner.client.rpc("decide_owner_change", {
       p_organisation_id: solo.orgId,
       p_change_id: asked.data![0]!.change_id,
       p_decision: "approve",
@@ -474,6 +476,12 @@ describe("one's own card", () => {
     expect(await make()).toMatchObject({
       error: { code: "MLID5", message: expect.stringContaining("Add your own profile picture") },
     });
+    const photoId = await addPicture(solo.client, solo.orgId);
+    const own = await issue(solo.client, me.id, { photoId, orgId: solo.orgId });
+    expect(own.error).toBeNull();
+    expect(await state(own.code)).toBe("valid");
+    const card = await solo.client.from("id_cards").select("self_confirmed").eq("id", own.id);
+    expect(card.data).toEqual([{ self_confirmed: true }]);
   });
 });
 
