@@ -3,7 +3,8 @@
  * numbers first, no personal numbers: the detail holds ids, dates, counts and percentages.
  */
 
-import { formatDate } from "@/lib/dates";
+import { addDays, formatDate } from "@/lib/dates";
+import { formatLeaveRange } from "@/lib/leave/requests";
 import { formatNaira } from "@/lib/money";
 import {
   cyclesText,
@@ -64,7 +65,10 @@ export function describeAnomaly(
     case "no_rostered_days":
       return {
         title: `No rostered working days · ${name}`,
-        body: "Nothing in the roster, their usual days or the company's days counts as a working day. Fix the working week, then recalculate. This blocks the run.",
+        body:
+          detail.on_leave === true
+            ? "They have approved leave in this cycle, but no shifts are planned on their other days either, so nothing counts as a working day. Shifts can't be added to days that have passed. Plan the days still to come, or remove the shifts planned after this cycle so their usual days count, then recalculate. This blocks the run."
+            : "Nothing in the roster, their usual days or the company's days counts as a working day. Fix the working week, then recalculate. This blocks the run.",
       };
     case "no_tax_state":
       return {
@@ -146,6 +150,33 @@ export function describeAnomaly(
         title: `Deducted day now worked · ${name}`,
         body: `Deducted as an unapproved day off but now worked: add a refund adjustment. ${shownDates(detail)}.`,
       };
+    case "leave_no_shift": {
+      const days = num(detail, "days");
+      const late = dateList(detail, "late");
+      const ask =
+        "Say which were working days under Leave days with no shift on this run, then recalculate; or acknowledge to leave it as it is.";
+      const parts: string[] = [];
+      if (detail.whole_cycle === true) {
+        parts.push(
+          `They're on approved leave the whole cycle and no shifts were planned, so this run pays no salary, even for paid leave: ${rangeText(dateList(detail, "dates"))}.`,
+        );
+      } else if (days > 0) {
+        parts.push(
+          `Approved leave on days with no shift planned, counted as days off: ${rangeText(dateList(detail, "dates"))}. Leave pay and the days worked may be wrong.`,
+        );
+      }
+      if (detail.unclear === true) parts.push("Their week changes, so the app doesn't guess.");
+      if (late.length > 0) {
+        parts.push(
+          `Leave approved after its cycle was paid, on days with no shift: ${rangeText(late)}. Nothing is taken back for those days.`,
+        );
+      }
+      const total = days + late.length;
+      return {
+        title: `${plural(total, "leave day")} with no shift · ${name}`,
+        body: `${parts.join(" ")} ${ask}`,
+      };
+    }
     case "rotation_leave_refused":
       return {
         title: `Leave over a deducted day · ${name}`,
@@ -445,6 +476,25 @@ export function describeAnomaly(
         body: "Check this before submitting.",
       };
   }
+}
+
+function dateList(detail: Record<string, unknown>, key: string): string[] {
+  const v = detail[key];
+  return (Array.isArray(v) ? (v as unknown[]) : []).filter(
+    (d): d is string => typeof d === "string" && /^\d{4}-\d\d-\d\d$/.test(d),
+  );
+}
+
+/** "5 to 9 Oct, 12 Oct": at most six ranges (slice 12.10). */
+function rangeText(dates: readonly string[]): string {
+  const runs: { from: string; to: string }[] = [];
+  for (const d of dates) {
+    const last = runs.at(-1);
+    if (last && addDays(last.to, 1) === d) last.to = d;
+    else runs.push({ from: d, to: d });
+  }
+  const shown = runs.slice(0, 6).map((r) => formatLeaveRange(r.from, r.to, false));
+  return `${shown.join(", ")}${runs.length > 6 ? ` and ${runs.length - 6} more` : ""}`;
 }
 
 /** Up to six of an anomaly's dates, then "and N more" (slice L2.19). */

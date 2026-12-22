@@ -63,19 +63,21 @@
 import { addDays } from "@/lib/dates";
 import { isoWeekday } from "@/lib/leave/days";
 import { formatLeaveRange } from "@/lib/leave/requests";
-import { allocateKobo, formatNaira, roundHalfUp, type Kobo } from "@/lib/money";
+import { allocateKobo, formatNaira, roundHalfUp, sumKobo, type Kobo } from "@/lib/money";
 import { formatMinutes, periodEnd } from "@/lib/timesheets/minutes";
 
 import type { DeductionLine } from "./contract";
 import type { EarningCode, EarningLine, PaySourceRef, TraceStep } from "./earning-lines";
 import {
   onOffice,
+  leaveRuleDays,
   outsidePattern,
   rosteredCalendar,
   type ArrearsDayInput,
   type CalendarDay,
   type LeaveArrearsInput,
   type LeaveInput,
+  type LeaveNoShiftInput,
   type LeaveRefundInput,
   type PayPeriod,
   type PayRateInput,
@@ -165,6 +167,8 @@ export interface EarningsWorker {
    * `public.payroll_rotation_days`. Left out: no rotation, nothing deducted.
    */
   rotation?: RotationDaysInput;
+  /** Slice 12.10: approved leave days with no shift, as the leave rule judged them. */
+  leaveNoShift?: readonly LeaveNoShiftInput[];
 }
 
 /** A rotation worker's days in the cycle (see `public.payroll_rotation_days`). */
@@ -234,7 +238,9 @@ export type EarningsFlag =
   | "rotation_leave_refused"
   | "open_timesheet_days"
   /** Days outside employment counted on the company's days for a worker who has a roster. */
-  | "roster_pattern_unknown";
+  | "roster_pattern_unknown"
+  /** Slice 12.10: approved leave days with no shift were left as days off; someone must look. */
+  | "leave_no_shift";
 
 export interface EarningsResult {
   workerId: string;
@@ -267,6 +273,12 @@ export interface EarningsResult {
     rotationWorkedLaterDates?: string[];
     /** Slice L2.19 (review L-b): deducted days a waiting leave request covers. */
     rotationLeaveRefusedDates?: string[];
+    /** Slice 12.10: leave days with no shift left as days off, that someone must look at. */
+    leaveNoShift?: LeaveNoShiftWarning;
+    /** Slice 12.10: leave days with no shift the rule or an answer decided. */
+    leaveNoShiftDecided?: LeaveNoShiftInput[];
+    /** Slice 12.10: no working days in the cycle, and approved leave in it. */
+    leaveInCycle?: boolean;
     /** Employed working days or worked days with no pay rate in force. */
     unratedDates: string[];
   };
@@ -882,8 +894,61 @@ export function rotationAbsence(a: RotationAbsenceArgs): {
   };
 }
 
+/** Slice 12.10: what the run asks about leave days with no shift. */
+export interface LeaveNoShiftWarning {
+  dates: string[];
+  /** The leave takes the whole cycle, and nothing in it is a working day: it pays no salary. */
+  wholeCycle: boolean;
+  /** Their week changes, so the rule doesn't say (else the rule isn't in force yet). */
+  unclear: boolean;
+  /** Late leave of a cycle already paid, for someone who joined or left in it. */
+  late: string[];
+}
+
+/**
+ * Leave days with no shift that stay days off (slice 12.10), for the run's warning. Before the rule
+ * starts: unpaid and part-paid leave always; paid leave only for someone who joins or leaves in
+ * the cycle, or has no working days in it. Once it has started: only days it can't decide.
+ */
+function leaveNoShiftWarning(
+  worker: EarningsWorker,
+  period: Pick<PayPeriod, "start" | "end">,
+  calendar: readonly CalendarDay[],
+): LeaveNoShiftWarning | null {
+  const all = (worker.leaveNoShift ?? []).filter(
+    (d) => d.date >= period.start && d.date <= period.end,
+  );
+  if (all.length === 0) return null;
+  const employed = calendar.filter((d) => d.employed);
+  const working = new Map(calendar.map((d) => [d.date, d.working]));
+  const none = employed.every((d) => !d.working);
+  const wholeCycle =
+    calendar.every((d) => !d.working) &&
+    employed.every((d) => worker.leave.some((l) => l.startDate <= d.date && d.date <= l.endDate));
+  const part = employed.length < calendar.length;
+  const dates = new Set<string>();
+  let unclear = false;
+  for (const d of all) {
+    const undecided = d.how === "unclear" || (!d.applies && d.working && !working.get(d.date));
+    if (!undecided) continue;
+    const rate = versionOn(worker.payRates, d.date);
+    if (!wholeCycle && rate?.payType !== "monthly") continue;
+    const reduced = worker.leave.some(
+      (l) =>
+        l.startDate <= d.date &&
+        d.date <= l.endDate &&
+        (l.payPercent === null || l.payPercent < 100 || l.payBelowService === true),
+    );
+    if (!d.applies && !reduced && !part && !none) continue;
+    dates.add(d.date);
+    if (d.how === "unclear") unclear = true;
+  }
+  if (dates.size === 0) return null;
+  return { dates: [...dates].sort(), wholeCycle, unclear, late: [] };
+}
+
 /** Consecutive dates joined into runs, for labels. */
-function dateRuns(dates: readonly string[]): { from: string; to: string }[] {
+export function dateRuns(dates: readonly string[]): { from: string; to: string }[] {
   const runs: { from: string; to: string }[] = [];
   for (const d of [...new Set(dates)].sort()) {
     const last = runs[runs.length - 1];
@@ -893,8 +958,57 @@ function dateRuns(dates: readonly string[]): { from: string; to: string }[] {
   return runs;
 }
 
+/** "5 Oct to 9 Oct, 12 Oct", at most four ranges. */
+function rangesText(dates: readonly string[]): string {
+  const runs = dateRuns(dates);
+  const shown = runs
+    .slice(0, 4)
+    .map((x) => formatLeaveRange(x.from, x.to, false))
+    .join(", ");
+  return runs.length > 4 ? `${shown} and ${runs.length - 4} more` : shown;
+}
+
 /** The worker's earning lines for the cycle, with the trace (see the file header). */
 export function computeEarnings(input: EarningsInput, policy: PayPolicy): EarningsResult {
+  const result = earningsFor(input, policy);
+  const answered = [
+    ...(input.worker.leaveNoShift ?? []),
+    ...(input.worker.leaveArrears ?? []).flatMap((l) => l.leaveNoShift ?? []),
+  ].filter((d) => d.how === "answer");
+  if (answered.length === 0) return result;
+  // Slice 12.10: what the answer changes, for whoever approves: the same sum without it.
+  const without = (days: readonly LeaveNoShiftInput[] | undefined) =>
+    (days ?? []).map((d) => (d.instead ? { date: d.date, ...d.instead } : d));
+  const other = earningsFor(
+    {
+      ...input,
+      worker: {
+        ...input.worker,
+        leaveNoShift: without(input.worker.leaveNoShift),
+        leaveArrears: (input.worker.leaveArrears ?? []).map((l) => ({
+          ...l,
+          leaveNoShift: without(l.leaveNoShift),
+        })),
+      },
+    },
+    policy,
+  );
+  const gross = (r: EarningsResult) =>
+    sumKobo(r.lines.map((l) => l.amountKobo)) -
+    sumKobo((r.deductions ?? []).map((l) => l.amountKobo));
+  const working = [...new Set(answered.filter((d) => d.working).map((d) => d.date))].sort();
+  result.trace.push({
+    step: "leave_no_shift_answer",
+    label: `Answered by payroll: ${plural(working.length, "working day")}${working.length > 0 ? `, ${rangesText(working)}` : ""}, of ${plural(new Set(answered.map((d) => d.date)).size, "leave day")} with no shift`,
+    formula: "pay with the answer less pay without it, before tax",
+    inputs: { days: answered.length, working: working.length },
+    valueKobo: gross(result) - gross(other),
+    ruleRef: "leave.no_shift",
+  });
+  return result;
+}
+
+function earningsFor(input: EarningsInput, policy: PayPolicy): EarningsResult {
   const { period, worker } = input;
   const holidays = new Set(input.holidays);
   const lines: EarningLine[] = [];
@@ -919,7 +1033,32 @@ export function computeEarnings(input: EarningsInput, policy: PayPolicy): Earnin
     valueKobo: null,
     ruleRef: "pay_policy.proration",
   });
-  if (rostered === 0) flags.add("no_rostered_days");
+  // Slice 12.10: leave of the whole cycle with nothing planned asks, and doesn't stop the company's
+  // run; no working days for any other reason still does.
+  let noShift = leaveNoShiftWarning(worker, period, calendar);
+  if (rostered === 0 && !noShift?.wholeCycle) flags.add("no_rostered_days");
+  const decided = (worker.leaveNoShift ?? []).filter(
+    (d) => d.applies && d.how !== "unclear" && d.date >= period.start && d.date <= period.end,
+  );
+  if (decided.length > 0) {
+    const counted = decided.filter((d) => d.working).map((d) => d.date);
+    trace.push({
+      step: "leave_no_shift",
+      label: `Leave days with no shift planned: ${plural(counted.length, "working day")}${counted.length > 0 ? `, ${rangesText(counted)}` : ""}`,
+      formula:
+        "their answer from payroll; else their rotation; else their own steady week; else their usual days",
+      inputs: {
+        days: decided.length,
+        working: counted.length,
+        answered: decided.filter((d) => d.how === "answer").length,
+        rotation: decided.filter((d) => d.how === "rotation").length,
+        own_week: decided.filter((d) => d.how === "weekly").length,
+        usual_days: decided.filter((d) => d.how === "usual").length,
+      },
+      valueKobo: null,
+      ruleRef: "leave.no_shift",
+    });
+  }
   const workingOn = new Map(calendar.map((d) => [d.date, d.working]));
   if (
     calendar.some((d) => !d.employed) &&
@@ -1349,11 +1488,43 @@ export function computeEarnings(input: EarningsInput, policy: PayPolicy): Earnin
     const percent = leave.payBelowService ? 0 : leave.payPercent;
     if (percent >= 100 || leave.from > leave.to) continue;
     // The posted period's own calendar: the worker's shifts then, else their usual days.
-    const earlier = rosteredCalendar(
-      { start: leave.periodStart, end: leave.periodEnd },
-      { ...worker, shifts: leave.shifts },
-      input.defaultWorkDays,
-    ).filter((d) => d.working && d.employed);
+    const posted = {
+      ...worker,
+      shifts: leave.shifts,
+      leaveNoShift: [] as readonly LeaveNoShiftInput[],
+      // Slice 12.10: how far the roster went when that period was approved.
+      ...(leave.rosteredTo ? { lastRostered: leave.rosteredTo } : {}),
+    };
+    // Slice 12.10: this leave's days with no shift. Employed all that period, the days the rule
+    // counts join both the leave's days and the posted base (they were days off in it). For
+    // someone who joined or left in it the posted base can't be put right here, so the run asks.
+    const wholePeriod =
+      worker.startDate <= leave.periodStart &&
+      (worker.endDate === null || worker.endDate >= leave.periodEnd);
+    const asked = leave.leaveNoShift ?? [];
+    const ruled = wholePeriod ? leaveRuleDays({ leaveNoShift: asked }) : new Map<string, boolean>();
+    const undecided = asked.filter(
+      (d) => (d.how === "unclear" || d.working) && ruled.get(d.date) === undefined,
+    );
+    if (undecided.length > 0) {
+      flags.add("leave_no_shift");
+      noShift = {
+        ...(noShift ?? { dates: [], wholeCycle: false, unclear: false, late: [] }),
+        late: [...new Set([...(noShift?.late ?? []), ...undecided.map((d) => d.date)])].sort(),
+      };
+    }
+    const workedDays = (leaveNoShift: readonly LeaveNoShiftInput[]) =>
+      rosteredCalendar(
+        { start: leave.periodStart, end: leave.periodEnd },
+        { ...posted, leaveNoShift },
+        input.defaultWorkDays,
+      ).filter((d) => d.working && d.employed);
+    const earlier = workedDays(ruled.size > 0 ? asked : []);
+    // Nothing was paid on a base of 0 days, so nothing of it is taken back.
+    const base =
+      leave.rosteredDays === 0 || ruled.size === 0
+        ? leave.rosteredDays
+        : leave.rosteredDays + earlier.length - workedDays([]).length;
     const what = percent === 0 ? "Unpaid leave" : `Leave paid at ${percent}%`;
     const range = `${what} in ${formatLeaveRange(leave.periodStart, leave.periodEnd, false)}, approved after posting (${formatLeaveRange(leave.from, leave.to, false)}`;
     const source: PaySourceRef = {
@@ -1371,14 +1542,14 @@ export function computeEarnings(input: EarningsInput, policy: PayPolicy): Earnin
       from: leave.from,
       to: leave.to,
       employedWorking: earlier,
-      rostered: leave.rosteredDays,
+      rostered: base,
       holidays,
       payRates: worker.payRates,
       label: range,
       closeLabel: ")",
       step: "leave_arrears",
       // Never more days than the posted payslip's base (money review L6).
-      maxDays: leave.rosteredDays,
+      maxDays: base,
     });
     if (!out) {
       // Nothing to deduct (no working days left in the range, or no base): recorded at ₦0 with
@@ -1490,6 +1661,7 @@ export function computeEarnings(input: EarningsInput, policy: PayPolicy): Earnin
   if (noShowDates.length > 0) flags.add("no_show_days");
   if (worker.openLineCount > 0) flags.add("open_timesheet_days");
   if (unrated.size > 0) flags.add("no_pay_rate");
+  if (noShift) flags.add("leave_no_shift");
 
   lines.sort((a, b) => ORDER[a.code] - ORDER[b.code]);
   return {
@@ -1511,6 +1683,9 @@ export function computeEarnings(input: EarningsInput, policy: PayPolicy): Earnin
         : {}),
       ...(workedLater.length > 0 ? { rotationWorkedLaterDates: workedLater } : {}),
       ...(leaveRefused.length > 0 ? { rotationLeaveRefusedDates: leaveRefused } : {}),
+      ...(noShift ? { leaveNoShift: noShift } : {}),
+      ...(rostered === 0 && worker.leave.length > 0 ? { leaveInCycle: true } : {}),
+      ...(decided.length > 0 ? { leaveNoShiftDecided: decided } : {}),
       unratedDates: [...unrated].sort(),
     },
     payRateIds: [...usedRates].sort(),

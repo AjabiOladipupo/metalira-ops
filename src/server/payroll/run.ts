@@ -1350,6 +1350,8 @@ export async function calculateRun(
         rotationNotDeductedDates: e.days.rotationNotDeductedDates ?? [],
         rotationWorkedLaterDates: e.days.rotationWorkedLaterDates ?? [],
         rotationLeaveRefusedDates: e.days.rotationLeaveRefusedDates ?? [],
+        ...(e.days.leaveNoShift ? { leaveNoShift: e.days.leaveNoShift } : {}),
+        leaveInCycle: e.days.leaveInCycle === true,
         payslip: slip,
         bank: bank.byWorker.get(w.workerId) ?? null,
         previousNetKobo: historyOf(w.workerId).previousNetKobo,
