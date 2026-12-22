@@ -595,7 +595,8 @@ describe("a monthly plan", () => {
     await payInvoice(org.orgId, org.id, first!.id, first!.total_kobo);
     // Two workers clock in during the paid month.
     const workers = await addWorkers(org.orgId, 2, "FIN");
-    for (const w of workers) await addPunch(org.orgId, w, org.id, `${today}T00:30:00+01:00`);
+    // Midnight starts the day in Lagos, so it is never in the future, whatever time this runs.
+    for (const w of workers) await addPunch(org.orgId, w, org.id, `${today}T00:00:00+01:00`);
 
     expect((await cancelRpc(org, org.orgId)).data).toBe(periodEnd);
     // Before the end: nothing more.

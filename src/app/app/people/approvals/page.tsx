@@ -4,7 +4,10 @@ import { after } from "next/server";
 import { EmptyState } from "@/components/empty-state";
 import { Illustration } from "@/components/illustration";
 import { PageHeader } from "@/components/page-header";
+import { canSeeArea } from "@/lib/access";
 import { canAccessHref } from "@/lib/nav";
+import { bankCutoffText } from "@/lib/payroll/bank-cutoff";
+import { getActiveCompany } from "@/server/identity/company-data";
 import { sendAppliedBankChangeNotices } from "@/server/people/bank-change-notices";
 import {
   applyDueBankChanges,
@@ -13,6 +16,7 @@ import {
   type BankChangeView,
   type BankChangeViewer,
 } from "@/server/people/bank-changes";
+import { loadHolidaysBefore, loadNextPayPeriod } from "@/server/payroll/next-pay-day";
 import { peoplePageContext } from "@/server/people/page-context";
 import { canSeePii } from "@/server/people/pii-access";
 import { isStaffIdCorrector, loadStaffIdCorrections } from "@/server/people/staff-id-corrections";
@@ -61,7 +65,7 @@ async function Approvals() {
   await applyDueBankChanges(ctx.supabase, ctx.organisationId);
   after(() => sendAppliedBankChangeNotices(ctx.organisationId));
 
-  const [changes, viewer, corrections] = await Promise.all([
+  const [changes, viewer, corrections, company] = await Promise.all([
     loadBankChanges(ctx.supabase, ctx.organisationId, { limit: 100 }),
     loadBankChangeViewer(
       ctx.supabase,
@@ -74,12 +78,31 @@ async function Approvals() {
     isStaffIdCorrector(ctx.access)
       ? loadStaffIdCorrections(ctx.supabase, ctx.organisationId, { status: "pending" })
       : Promise.resolve([]),
+    // A failed company read only drops the pay day line.
+    getActiveCompany().catch(() => null),
   ]);
   const pending = changes.filter((c) => c.status === "pending");
   const onHold = changes.filter((c) => c.status === "approved");
   const decided = changes
     .filter((c) => c.status !== "pending" && c.status !== "approved")
     .slice(0, 20);
+
+  // Slice 13.1: the last day an approval still reaches the coming pay day's bank file.
+  let cutoff: string | null = null;
+  if (pending.length > 0 && company?.modules.payroll && canSeeArea(ctx.access, "payroll")) {
+    const { payDate } = await loadNextPayPeriod(
+      ctx.supabase,
+      ctx.organisationId,
+      ctx.today,
+      company.payCycleStartDay,
+      company.payDay,
+    );
+    cutoff = bankCutoffText(
+      ctx.today,
+      payDate,
+      await loadHolidaysBefore(ctx.supabase, ctx.organisationId, payDate),
+    );
+  }
 
   const title =
     pending.length === 0
@@ -105,6 +128,12 @@ async function Approvals() {
           }`}
         />
       </div>
+
+      {cutoff ? (
+        <p className="m-0 text-sm" data-testid="bank-cutoff">
+          {cutoff}
+        </p>
+      ) : null}
 
       {corrections.length > 0 ? (
         <section

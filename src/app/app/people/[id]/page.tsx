@@ -522,7 +522,7 @@ function Profile({
             ) : null}
           </Section>
 
-          <Section id="tax" title="Tax and pension">
+          <Section id="tax-pension" title="Tax and pension">
             <DetailList
               items={[
                 {
