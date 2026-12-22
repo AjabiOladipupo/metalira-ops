@@ -2,7 +2,7 @@
 title: See and log what the company spends
 summary: Log each cost once, see it by month, category and place, and see how it fits Money overview.
 audience: manager
-group: Using the app
+group: Clients and billing
 order: 5
 roles: owner, super_admin, admin, finance, ops_manager
 industries: all
@@ -29,7 +29,7 @@ A figure your role can't see says **Not shown**.
 2. Choose the category, the amount and the date.
 3. Say what it is for: a site, a contract, a client, a person, or overhead.
 4. Choose one-off, every month, or spread over months.
-5. Tick rebillable if a client will pay for it, and add the receipt if you have it.
+5. Tick **Rebill to the client** if a client will pay for it, and add the receipt if you have it.
 
 ## Fix a mistake
 

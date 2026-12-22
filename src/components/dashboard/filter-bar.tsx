@@ -108,7 +108,7 @@ export function FilterBar({
       role="group"
       aria-label={label}
       data-testid="filter-bar"
-      className="flex min-w-0 flex-wrap items-center gap-2 sm:rounded-full sm:border sm:border-line sm:bg-background sm:p-2 max-xl:sm:rounded-lg"
+      className="flex min-w-0 flex-wrap items-start gap-2 sm:rounded-[30px] sm:border sm:border-line sm:bg-background sm:p-2 max-xl:sm:rounded-lg"
     >
       <div className="flex max-w-full min-w-0 items-center gap-2 max-sm:w-full">
         {first.map((f, i) => (
