@@ -111,6 +111,7 @@ async function company(label: string): Promise<Company> {
   for (const [key, paid] of [
     ["paid", true],
     ["half", true],
+    ["most", true],
     ["unpaid", false],
   ] as const) {
     types[key] = randomUUID();
@@ -179,7 +180,7 @@ async function shifts(
   );
 }
 
-const PERCENT: Record<string, number> = { paid: 100, half: 50, unpaid: 0 };
+const PERCENT: Record<string, number> = { paid: 100, half: 50, most: 75, unpaid: 0 };
 
 async function leave(
   c: Company,
@@ -939,6 +940,7 @@ describe("leave approved after its cycle was paid", () => {
 describe("several late leaves of a cycle already paid", () => {
   let c: Company;
   const DEC = { start: "2026-11-20", end: "2026-12-19" };
+  const now = () => new Date().toISOString();
   const ctx = (user: TestUser, role: Role) => ({
     supabase: user.client,
     userId: user.id,
@@ -968,16 +970,59 @@ describe("several late leaves of a cycle already paid", () => {
   };
   const A = ["2026-09-29", "2026-10-03"] as const;
   const B = ["2026-10-06", "2026-10-10"] as const;
-  const person = async (start?: string) => {
+  const person = async (
+    start?: string,
+    gaps: (readonly [string, string])[] = [A, B],
+    until = DEC.end,
+  ) => {
     const id = await worker(c, start);
     await shifts(
       c,
       id,
-      dates(start ?? "2026-08-20", DEC.end).filter(
-        (d) => tueSat(d) && !(d >= A[0] && d <= A[1]) && !(d >= B[0] && d <= B[1]),
+      dates(start ?? "2026-08-20", until).filter(
+        (d) => tueSat(d) && !gaps.some(([from, to]) => d >= from && d <= to),
       ),
     );
     return id;
+  };
+  /** The days after the leave stand empty too, so payroll says they were working days. */
+  const answer = async (request: string, span: readonly [string, string]) => {
+    const said = await c.hr.client.rpc("answer_leave_days", {
+      p_organisation_id: c.owner.orgId,
+      p_request_id: request,
+      p_days: dates(...span),
+      p_working: dates(...span),
+      p_reason: "Tuesday to Saturday, as always",
+    });
+    expect(said.error).toBeNull();
+  };
+  const recalculate = (runId: string) =>
+    runMutation(ctx(c.hr, "hr"), recalculateRunSpec, { runId });
+  /** What standing payslips took for a leave, what they carried to later runs included. */
+  const taken = async (request: string) => {
+    const { rows } = await db.query<{ kobo: string }>(
+      "select private.leave_taken_kobo($1, $2, '2026-01-01', '2027-12-31', null)::text as kobo",
+      [c.owner.orgId, request],
+    );
+    return BigInt(rows[0]!.kobo);
+  };
+  const carried = async (runId: string, id: string) => {
+    const { data } = await admin
+      .from("payslips")
+      .select("carried_forward_kobo::text")
+      .eq("run_id", runId)
+      .eq("worker_id", id)
+      .single();
+    return BigInt(data!.carried_forward_kobo);
+  };
+  const over = async (runId: string, id: string) => {
+    const { data } = await admin
+      .from("payroll_anomalies")
+      .select("detail, severity, acknowledged_at")
+      .eq("run_id", runId)
+      .eq("worker_id", id)
+      .eq("code", "leave_over_taken");
+    return data!;
   };
 
   it("takes them on one base, whichever run takes them, and says who to settle by hand", async () => {
@@ -987,7 +1032,6 @@ describe("several late leaves of a cycle already paid", () => {
     const paidToo = await person();
     const joiner = await person("2026-09-25");
     await post(await prepare(OCT.start));
-    const now = () => new Date().toISOString();
     for (const id of [together, joiner]) {
       await leave(c, id, "unpaid", ...A, now());
       await leave(c, id, "unpaid", ...B, now());
@@ -1002,15 +1046,8 @@ describe("several late leaves of a cycle already paid", () => {
     expect(await gross(nov, paidToo)).toBe(naira(150_000));
     // Alone so far, with 6 to 10 October empty and nothing to say why: the run asks.
     expect(await gross(nov, apart)).toBe(naira(200_000));
-    const said = await c.hr.client.rpc("answer_leave_days", {
-      p_organisation_id: c.owner.orgId,
-      p_request_id: alone,
-      p_days: dates(...A),
-      p_working: dates(...A),
-      p_reason: "Tuesday to Saturday, as always",
-    });
-    expect(said.error).toBeNull();
-    await runMutation(ctx(c.hr, "hr"), recalculateRunSpec, { runId: nov });
+    await answer(alone, A);
+    await recalculate(nov);
     // 5 of 15.
     expect(await gross(nov, apart)).toBe(naira(133_333.33));
 
@@ -1049,7 +1086,106 @@ describe("several late leaves of a cycle already paid", () => {
     // The two together take ₦100,000: ₦66,666.67 in November, the rest now.
     expect(await gross(dec, apart)).toBe(naira(166_666.67));
     expect(await gross(dec, together)).toBe(naira(200_000));
+    expect(await over(dec, apart)).toEqual([]);
+    expect(await over(dec, together)).toEqual([]);
   }, 180_000);
+
+  it("says once how much to add when the first took more than it should have", async () => {
+    c = await company("ns-over");
+    const JAN = { start: "2026-12-20", end: "2027-01-19" };
+    const full = await person(undefined, [A, B], JAN.end);
+    const most = await person(undefined, [A, B], JAN.end);
+    // Most of November on leave that run knows, so its pay can't bear all of what is taken back.
+    const LOW = ["2026-10-20", "2026-11-13"] as const;
+    const low = await person(undefined, [A, B, LOW], JAN.end);
+    await leave(c, low, "unpaid", ...LOW);
+    await post(await prepare(OCT.start));
+    const first = new Map<string, string>();
+    for (const id of [full, most, low]) {
+      first.set(id, await leave(c, id, "unpaid", ...A, now()));
+      await answer(first.get(id)!, A);
+    }
+    const nov = await prepare(NOV.start);
+    expect(await gross(nov, full)).toBe(naira(133_333.33));
+    expect(await carried(nov, low)).toBeGreaterThan(0n);
+    await post(nov);
+    for (const id of [full, most, low]) expect(await taken(first.get(id)!)).toBe(naira(66_666.67));
+
+    await leave(c, full, "paid", ...B, now());
+    await leave(c, most, "most", ...B, now());
+    const second = await leave(c, low, "unpaid", ...B, now());
+    const dec = await prepare(DEC.start);
+    // Nothing is given back by itself.
+    expect(await gross(dec, full)).toBe(naira(200_000));
+    expect(await gross(dec, most)).toBe(naira(200_000));
+    const cycle = { period_start: OCT.start, period_end: OCT.end };
+    expect(await over(dec, full)).toMatchObject([
+      { severity: "warning", detail: { ...cycle, amount_kobo: "1666667" } },
+    ]);
+    expect(await over(dec, most)).toMatchObject([{ detail: { ...cycle, amount_kobo: "416667" } }]);
+    // Taken in part and the rest carried: together still ₦100,000.
+    expect(await taken(second)).toBe(naira(33_333.33));
+    expect(await over(dec, low)).toEqual([]);
+
+    // Acknowledged stays acknowledged when the run is worked out again.
+    const { error } = await c.hr.client.rpc("acknowledge_payroll_anomalies", {
+      p_organisation_id: c.owner.orgId,
+      p_run_id: dec,
+      p_anomaly_ids: (
+        await admin
+          .from("payroll_anomalies")
+          .select("id")
+          .eq("run_id", dec)
+          .eq("code", "leave_over_taken")
+      ).data!.map((a) => a.id),
+    });
+    expect(error).toBeNull();
+    await recalculate(dec);
+    expect((await over(dec, full))[0]!.acknowledged_at).not.toBeNull();
+    await post(dec);
+
+    // The next run doesn't say it again.
+    const jan = await prepare(JAN.start);
+    expect(await over(jan, full)).toEqual([]);
+    expect(await over(jan, most)).toEqual([]);
+  }, 240_000);
+
+  it("counts what was taken after tax, and what of it was carried", async () => {
+    c = await company("ns-after-tax");
+    const END = "2027-02-19";
+    const X = ["2026-12-01", "2026-12-05"] as const;
+    const Y = ["2026-12-08", "2026-12-12"] as const;
+    const LOW = ["2026-12-20", "2027-01-15"] as const;
+    const whole = await person(undefined, [X, Y], END);
+    const low = await person(undefined, [X, Y, LOW], END);
+    await leave(c, low, "unpaid", ...LOW);
+    await post(await prepare(DEC.start));
+    const first: string[] = [];
+    for (const id of [whole, low]) {
+      const q = await leave(c, id, "unpaid", ...X, now());
+      await answer(q, X);
+      first.push(q);
+    }
+    const jan = await prepare("2026-12-20");
+    const { data: lines } = await admin
+      .from("payslip_lines")
+      .select("code, payslips!inner(run_id)")
+      .eq("payslips.run_id", jan)
+      .eq("code", "leave_arrears");
+    expect(lines).toHaveLength(2);
+    expect(await carried(jan, low)).toBeGreaterThan(0n);
+    await post(jan);
+    // 12 shifts and the 5: 5 of 17.
+    for (const q of first) expect(await taken(q)).toBe(naira(58_823.53));
+
+    const second: string[] = [];
+    for (const id of [whole, low]) second.push(await leave(c, id, "unpaid", ...Y, now()));
+    const feb = await prepare("2027-01-20");
+    // Together 10 of 22 days.
+    for (const q of second) expect(await taken(q)).toBe(naira(90_909.09) - naira(58_823.53));
+    expect(await over(feb, whole)).toEqual([]);
+    expect(await over(feb, low)).toEqual([]);
+  }, 240_000);
 });
 
 describe("balances and the worker's form", () => {

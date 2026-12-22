@@ -24,7 +24,7 @@ import type {
   PayslipResult,
 } from "./contract";
 import type { YearToDate } from "./contract";
-import type { EarningsFlag, EarningsResult, LeaveNoShiftWarning } from "./earnings";
+import type { EarningsFlag, EarningsResult, LeaveNoShiftWarning, LeaveOverTaken } from "./earnings";
 import { grossToNet, PayrollInputError } from "./gross-to-net";
 import type { RuleSet } from "./rule-set";
 import type { CorrectionLot } from "./overpayment-window";
@@ -355,6 +355,11 @@ export type AnomalyCode =
    */
   | "leave_no_shift"
   /**
+   * Slice 12.10: leave of a paid cycle took back more than the pay for its days, because other leave
+   * of that cycle was approved later. Says how much to add; asked once (until its run is approved).
+   */
+  | "leave_over_taken"
+  /**
    * Slice LW.1 (Labour Act s.5(5), the employment lawyer's answer 4): a carried part of an
    * overpayment is now outside the window at this run's pay date, so it isn't deducted.
    */
@@ -376,6 +381,7 @@ export const ANOMALY_SEVERITY: Record<AnomalyCode, AnomalySeverity> = {
   rotation_day_worked_later: "warning",
   rotation_leave_refused: "warning",
   leave_no_shift: "warning",
+  leave_over_taken: "warning",
   bank_missing: "warning",
   bank_in_hold: "warning",
   bank_not_checked: "warning",
@@ -461,6 +467,8 @@ export interface WorkerAnomalyInput {
   rotationLeaveRefusedDates?: readonly string[];
   /** Slice 12.10: leave days with no shift someone must look at. */
   leaveNoShift?: LeaveNoShiftWarning;
+  /** Slice 12.10: paid cycles whose leave took back too much. */
+  leaveOverTaken?: readonly LeaveOverTaken[];
   /** Slice 12.10: no working days in the cycle, and they have approved leave in it. */
   leaveInCycle?: boolean;
   /** Null when the engine refused the worker (calculation_failed). */
@@ -525,6 +533,15 @@ export function workerAnomalies(w: WorkerAnomalyInput): RunAnomaly[] {
         ...(n.usual ? { usual: true } : {}),
         ...(n.late.length > 0 ? { late: n.late } : {}),
         ...(n.latePart.length > 0 ? { late_part: n.latePart } : {}),
+      }),
+    );
+  }
+  for (const o of w.leaveOverTaken ?? []) {
+    out.push(
+      anomaly("leave_over_taken", w.workerId, {
+        period_start: o.periodStart,
+        period_end: o.periodEnd,
+        amount_kobo: o.kobo.toString(),
       }),
     );
   }

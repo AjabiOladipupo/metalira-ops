@@ -1078,6 +1078,13 @@ before the next was known took its days on a smaller base, so the next takes tha
 Weeks any approved leave left empty, whenever it was approved, are left out when their own week is judged; a week left empty with no leave
 to explain it makes it "changes", so the run asks. Leave the paid run already knew isn't asked about again.
 
+**When the first took too much:** later leave with full or part pay makes the base bigger, so the first should have taken less. Example:
+₦66,666.67 taken on 15 days; 5 more days of late leave make it 20, so with full pay ₦50,000 was right (₦16,666.67 too much), and at 75%
+₦62,500 for both (₦4,166.67 too much). Nothing is given back by itself. The run warns "₦16,666.67 too much taken back for leave" with the
+person and the cycle (`leave_over_taken`, to acknowledge, never blocking) and says to add that much as an earning adjustment. It is asked
+once: what an approved run already warned of is left out from then on (`told_kobo`), whether it was added or only acknowledged. If more
+becomes due, only the difference is asked. If that run is reversed, it is asked again. A difference under ₦1 is rounding.
+
 **Someone who joined or left inside the paid cycle:** payroll can't put that cycle right by itself, so nothing is asked and an answer is
 refused (MLLN2). The run names the days. Paid too little: an earning adjustment. Paid too much: a deduction by hand is allowed only for a loan,
 an advance or something the worker asked for in writing (MLSX9), so otherwise it is settled outside payroll.
@@ -1129,9 +1136,13 @@ these must keep the "12.10" lines.**
 - Two late leaves both taken back, then one cancelled: it is refunded exactly what it took, and the other isn't worked out again on the
   smaller base. Example: ₦50,000 each on 20 days; one cancelled gives ₦50,000 back, though the other alone would be ₦66,666.67. In the
   worker's favour. If the first was taken alone (₦66,666.67) and is cancelled after the second took ₦33,333.33, ₦66,666.67 comes back.
-- A late leave with full pay is never a line of its own, so when an unpaid one was already taken on the smaller base, the difference isn't
-  given back by itself. Example: ₦66,666.67 taken on 15 days, then 5 more days of late paid leave make it 20: ₦16,666.67 to add as an
-  earning adjustment. The run doesn't warn about it.
+- Two take-backs done again that take too little, in the worker's favour, with no warning. Leave 1 took ₦66,666.67 and leave 2 ₦33,333.33;
+  the run that took leave 1 is then reversed, so leave 1 is taken again on 20 days (₦50,000): ₦83,333.33 together instead of ₦100,000.
+  Leave 1 taken, then leave 2, then leave 1 cancelled and refunded, then leave 3 approved: ₦100,000 together instead of ₦133,333.33.
+- "Too much taken back for leave" isn't worked out for: a cycle they joined or left in (that leave is settled by hand, above); someone
+  no longer on a run; late leave with full pay whose days nobody can tell (their week changes: such leave can't be answered). If the first
+  was taken after tax (an earlier tax year), the adjustment is taxed all the same, so ask the accountant. If the amount was added and
+  the later leave is then cancelled, it isn't asked back.
 - Two late leaves in one week, counted by usual days, for a company whose usual days are more than its working days a week: the weekly limit
   is checked for each leave alone.
 

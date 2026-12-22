@@ -19,7 +19,7 @@ import {
   type PayPolicy,
 } from "@/lib/payroll/earnings";
 import type { LeaveInput, LeaveNoShiftInput } from "@/lib/payroll/inputs";
-import { workerAnomalies } from "@/lib/payroll/run";
+import { workerAnomalies, workerPayslip } from "@/lib/payroll/run";
 import { NTA_2025_V2 } from "@/lib/payroll/rule-set";
 
 const OCT = { start: "2026-09-20", end: "2026-10-19" };
@@ -145,7 +145,7 @@ const run = (worker: EarningsWorker, holidays: string[] = []) =>
   computeEarnings({ period: OCT, holidays, defaultWorkDays: MON_FRI, worker }, POLICY);
 const gross = (r: EarningsResult) => sumKobo(r.lines.map((l) => l.amountKobo));
 
-function warnings(worker: EarningsWorker, r: EarningsResult) {
+function anomalies(worker: EarningsWorker, r: EarningsResult) {
   return workerAnomalies({
     workerId: worker.workerId,
     employmentType: worker.employmentType,
@@ -158,14 +158,17 @@ function warnings(worker: EarningsWorker, r: EarningsResult) {
     earningsFlags: r.flags,
     noShowDates: r.days.noShowDates,
     ...(r.days.leaveNoShift ? { leaveNoShift: r.days.leaveNoShift } : {}),
+    leaveOverTaken: r.days.leaveOverTaken ?? [],
     leaveInCycle: r.days.leaveInCycle === true,
     payslip: null,
     bank: null,
     previousNetKobo: null,
     paidBefore: true,
     rules: NTA_2025_V2,
-  }).filter((a) => ["leave_no_shift", "no_rostered_days"].includes(a.code));
+  });
 }
+const warnings = (worker: EarningsWorker, r: EarningsResult) =>
+  anomalies(worker, r).filter((a) => ["leave_no_shift", "no_rostered_days"].includes(a.code));
 
 const tueSat = (d: string) => TUE_SAT.includes(dow(d));
 // 4 on, 4 off: working 6 to 9 October, off 10 to 13.
@@ -510,7 +513,12 @@ describe("several late leaves of one paid cycle", () => {
       applies: true,
     }));
   /** The next run, with those leaves; the paid run had `rosteredDays` working days. */
-  const next = (leaves: Late[], over: Partial<EarningsWorker> = {}, rosteredDays = 10) => {
+  const next = (
+    leaves: Late[],
+    over: Partial<EarningsWorker> = {},
+    rosteredDays = 10,
+    { told = 0n, taxYear = 2026 } = {},
+  ) => {
     const plan = dates("2026-08-20", NEXT_END).filter(tueSat);
     const { leaveNoShift: _none, ...rest } = build({ leave: A, plan: tueSat }, "unpaid", "after");
     void _none;
@@ -520,10 +528,36 @@ describe("several late leaves of one paid cycle", () => {
         period: { start: "2026-10-20", end: NEXT_END },
         holidays: [],
         defaultWorkDays: MON_FRI,
-        preTaxArrearsYear: 2026,
+        preTaxArrearsYear: taxYear,
         worker: {
           ...rest,
           leave: [],
+          // As the database gives it: only once something was taken back.
+          leaveCycles: leaves.some((l) => l.taken)
+            ? [
+                {
+                  periodStart: OCT.start,
+                  periodEnd: OCT.end,
+                  rosteredDays,
+                  shifts: plan
+                    .filter((d) => d >= OCT.start && d <= OCT.end && !off(d))
+                    .map((date) => ({ date, onLeave: false })),
+                  toldKobo: told,
+                  leave: leaves
+                    .filter((l) => !l.known || l.percent < 100)
+                    .map((l) => ({
+                      requestId: l.id,
+                      late: !l.known,
+                      counting: "working_days" as const,
+                      payPercent: l.percent,
+                      payBelowService: false,
+                      ...l.at,
+                      takenKobo: l.taken ?? null,
+                      leaveNoShift: judged(l.at),
+                    })),
+                },
+              ]
+            : [],
           shifts: plan.filter((d) => d >= "2026-10-20").map((date) => ({ date, onLeave: false })),
           lastRostered: plan.at(-1)!,
           leaveArrears: leaves
@@ -635,6 +669,113 @@ describe("several late leaves of one paid cycle", () => {
     expect(took(next(pair, {}, 11))).toBe(3_076_923n);
     const first = 1_538_462n;
     expect(took(next([{ ...pair[0]!, taken: first }, pair[1]!], {}, 11))).toBe(3_076_923n - first);
+  });
+
+  describe("too much already taken when the other leave is paid", () => {
+    const first = naira(66_666.67);
+    const over = (r: EarningsResult) => (r.days.leaveOverTaken ?? []).map((o) => o.kobo);
+
+    it("says exactly how much to add, for full and part pay, and gives nothing back by itself", () => {
+      const full = next([a({ taken: first }), b({ percent: 100 })]);
+      expect(took(full)).toBe(0n);
+      expect(full.days.leaveOverTaken).toEqual([
+        { periodStart: OCT.start, periodEnd: OCT.end, kobo: naira(16_666.67) },
+      ]);
+      const most = next([a({ taken: first }), b({ percent: 75 })]);
+      expect(took(most)).toBe(0n);
+      expect(over(most)).toEqual([naira(4_166.67)]);
+    });
+
+    it("counts leave the paid run knew, and leave taken back on this run", () => {
+      const known = a({ known: true, taken: first });
+      expect(over(next([known, b({ percent: 100 })], {}, 15))).toEqual([naira(16_666.67)]);
+      // A third leave, unpaid, uses it up: 10 of 5 + 15 days, less what was taken.
+      const c: Late = {
+        id: "00000000-0000-4000-8000-0000000000b3",
+        at: { from: "2026-10-13", to: "2026-10-17" },
+        percent: 0,
+      };
+      const r = next([a({ taken: first }), b({ percent: 100 }), c], {}, 5);
+      expect(first + took(r)).toBe(naira(100_000));
+      expect(over(r)).toEqual([]);
+    });
+
+    it("warns once: not again for what an approved run already said, only for more", () => {
+      const said = naira(16_666.67);
+      const paid = [a({ taken: first }), b({ percent: 100 })];
+      expect(over(next(paid, {}, 10, { told: said }))).toEqual([]);
+      expect(over(next(paid, {}, 10, { told: naira(4_166.67) }))).toEqual([naira(12_500)]);
+    });
+
+    it("says nothing when the amounts are right, or a few kobo out from rounding", () => {
+      const both = [a({ taken: first }), b({ taken: naira(33_333.33) })];
+      expect(over(next(both))).toEqual([]);
+      const rounded = [a({ taken: naira(50_000.01) }), b({ taken: naira(50_000.01) })];
+      expect(over(next(rounded))).toEqual([]);
+    });
+
+    it("is a warning that names them, the cycle and the naira", () => {
+      const r = next([a({ taken: first }), b({ percent: 100 })]);
+      const who = build({ leave: A, plan: tueSat }, "unpaid", "after");
+      const found = anomalies(who, r).filter((x) => x.code === "leave_over_taken");
+      expect(found).toEqual([
+        {
+          workerId: ID,
+          code: "leave_over_taken",
+          severity: "warning",
+          detail: { period_start: OCT.start, period_end: OCT.end, amount_kobo: "1666667" },
+        },
+      ]);
+      const text = describeAnomaly("leave_over_taken", found[0]!.detail, "Ada Obi");
+      expect(text.title).toBe("₦16,666.67 too much taken back for leave · Ada Obi");
+      expect(text.body).toContain("20 Sep to 19 Oct 2026");
+      expect(text.body).toContain("add an earning adjustment of ₦16,666.67");
+    });
+  });
+
+  it("the same when the first was taken after tax, or partly carried to later runs", () => {
+    // A later tax year: both come off after tax.
+    const afterTax = next([a()], {}, 10, { taxYear: 2027 });
+    expect(took(afterTax)).toBe(0n);
+    const first = afterTax.deductions![0]!.amountKobo;
+    expect(first).toBe(naira(66_666.67));
+    const second = next([a({ taken: first }), b()], {}, 10, { taxYear: 2027 });
+    expect(first + second.deductions![0]!.amountKobo).toBe(naira(100_000));
+
+    // Pay of ₦40,000 now can't bear it all: taken plus carried is what the next one counts.
+    const old = build({ leave: A, plan: tueSat }, "unpaid", "after").payRates[0]!;
+    const payRates = [
+      { ...old, effectiveTo: "2026-10-19" },
+      {
+        ...old,
+        id: FIRST,
+        basic: naira(20_000),
+        housing: naira(12_000),
+        transport: naira(8_000),
+        effectiveFrom: "2026-10-20",
+      },
+    ];
+    const low = next([a()], { payRates });
+    const slip = workerPayslip(
+      {
+        employmentType: "permanent",
+        earnings: low,
+        adjustments: [],
+        nhfOptIn: false,
+        annualRentKobo: 0n,
+        carriedDeductionKobo: 0n,
+      },
+      NTA_2025_V2,
+      { itfApplies: false, ruleSetId: "test" },
+    );
+    const cut = -sumKobo(
+      slip.lines.filter((l) => l.code === "leave_deduction").map((l) => l.amountKobo),
+    );
+    expect(slip.carriedForwardKobo > 0n).toBe(true);
+    expect(cut + slip.carriedForwardKobo).toBe(naira(66_666.67));
+    const rest = next([a({ taken: cut + slip.carriedForwardKobo }), b()]);
+    expect(cut + slip.carriedForwardKobo + took(rest)).toBe(naira(100_000));
+    expect(rest.days.leaveOverTaken).toBeUndefined();
   });
 
   it("someone who joined in that cycle is told to settle it by hand", () => {

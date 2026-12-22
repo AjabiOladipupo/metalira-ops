@@ -186,6 +186,16 @@ export function describeAnomaly(
         body: `${parts.join(" ")} ${ask}`,
       };
     }
+    case "leave_over_taken": {
+      const amount = formatNaira(BigInt(str(detail, "amount_kobo") ?? "0"));
+      const start = str(detail, "period_start");
+      const end = str(detail, "period_end");
+      const cycle = start && end ? ` in ${formatLeaveRange(start, end)}` : "";
+      return {
+        title: `${amount} too much taken back for leave · ${name}`,
+        body: `Leave${cycle} was taken back before other leave in that cycle was approved, so more came off than the pay for those days. To put it right, add an earning adjustment of ${amount} for them on this run, then acknowledge. Nothing is paid back by itself, and later runs won't ask about this amount again.`,
+      };
+    }
     case "rotation_leave_refused":
       return {
         title: `Leave over a deducted day · ${name}`,

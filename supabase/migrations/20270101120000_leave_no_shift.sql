@@ -737,7 +737,7 @@ revoke all on function private.leave_taken_kobo(uuid, uuid, date, date, uuid)
 -- with no shift as that run stood; how far the roster went then, once the rule is in force for the
 -- cycle (later shifts would turn its last days into days off); and, when any late leave of that cycle
 -- adds working days to it, the person's other leave there with what was already taken for it: the days
--- of every late leave join the cycle's working days.
+-- of every late leave join the cycle's working days. A null p_request_id gives all of that leave.
 create function private.leave_arrears_extras(
   p_organisation_id uuid, p_worker_id uuid, p_request_id uuid, p_period_start date,
   p_period_end date, p_approved_at timestamptz, p_run_id uuid
@@ -778,7 +778,7 @@ as $$
       ) order by c.start_date, c.id
     ) as j
     from cycle c
-    where c.id <> p_request_id
+    where c.id is distinct from p_request_id
       and (c.late or c.pay_percent is null or c.pay_percent < 100 or c.pay_below_service)
       and exists (
         select 1 from cycle x
@@ -810,6 +810,85 @@ as $$
 $$;
 
 revoke all on function private.leave_arrears_extras(uuid, uuid, uuid, date, date, timestamptz, uuid)
+  from public, anon, authenticated;
+
+-- Paid cycles that ended before p_start where leave was already taken back and another leave approved
+-- late adds working days: what was taken may now be more than the pay for those days (later paid leave
+-- is never an item of its own, so it is only seen here). The engine works out by how much, and warns
+-- (leave_over_taken). told_kobo: what standing payslips' approved runs already warned of for that
+-- cycle, so each amount is asked about once, whether it was added or only acknowledged.
+create function private.leave_paid_cycles(
+  p_organisation_id uuid, p_start date, p_from date, p_worker_ids uuid[], p_run_id uuid
+)
+returns table (worker_id uuid, period_start date, item jsonb)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with cycle as (
+    select distinct q.worker_id, r.id as run_id, r.period_start, r.period_end, r.approved_at,
+      s.rostered_days
+    from public.leave_requests q
+    join public.payroll_runs r on r.organisation_id = q.organisation_id and r.kind = 'regular'
+      and r.status in ('approved', 'released') and r.period_end < p_start
+      and r.period_start <= q.end_date and r.period_end >= q.start_date
+      and r.approved_at < q.decided_at
+    join public.payslips s
+      on s.organisation_id = r.organisation_id and s.run_id = r.id and s.worker_id = q.worker_id
+    where q.organisation_id = p_organisation_id and q.status = 'approved'
+      and (p_worker_ids is null or q.worker_id = any (p_worker_ids))
+      and q.start_date < p_start and q.end_date >= p_from
+      and exists (
+        select 1 from public.leave_requests o
+        where o.organisation_id = q.organisation_id and o.worker_id = q.worker_id
+          and o.status = 'approved' and o.id <> q.id
+          and o.start_date <= r.period_end and o.end_date >= r.period_start
+          and private.leave_taken_kobo(
+            o.organisation_id, o.id, greatest(o.start_date, r.period_start),
+            least(o.end_date, r.period_end), p_run_id
+          ) > 0
+      )
+  )
+  select c.worker_id, c.period_start, jsonb_build_object(
+    'period_start', c.period_start,
+    'period_end', c.period_end,
+    'rostered_days', c.rostered_days,
+    'shifts', coalesce((
+      select jsonb_agg(
+        jsonb_build_object('date', a.shift_date, 'on_leave', a.status = 'removed')
+        order by a.shift_date, a.id
+      )
+      from public.shift_assignments a
+      where a.organisation_id = p_organisation_id and a.worker_id = c.worker_id
+        and a.shift_date between c.period_start and c.period_end
+        and (a.status = 'assigned' or a.removed_reason = 'on_leave')
+    ), '[]'::jsonb),
+    'told_kobo', coalesce((
+      select sum((a.detail ->> 'amount_kobo')::bigint)
+      from public.payroll_anomalies a
+      join public.payroll_runs r on r.organisation_id = a.organisation_id and r.id = a.run_id
+      where a.organisation_id = p_organisation_id and a.worker_id = c.worker_id
+        and a.code = 'leave_over_taken'
+        and a.detail ->> 'period_start' = c.period_start::text
+        and r.status in ('approved', 'released') and (p_run_id is null or r.id <> p_run_id)
+        and exists (
+          select 1 from public.payslip_sources s
+          where s.organisation_id = a.organisation_id and s.run_id = a.run_id
+            and s.worker_id = a.worker_id and s.stands
+        )
+    ), 0)::text
+  ) || x.extras
+  from cycle c
+  cross join lateral (
+    select private.leave_arrears_extras(
+      p_organisation_id, c.worker_id, null, c.period_start, c.period_end, c.approved_at, p_run_id
+    ) as extras
+  ) x
+  where x.extras ? 'others'
+$$;
+
+revoke all on function private.leave_paid_cycles(uuid, date, date, uuid[], uuid)
   from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------------------------
@@ -1392,6 +1471,26 @@ begin
         p_organisation_id, q.worker_id, q.id, r.period_start, r.period_end, r.approved_at, p_run_id
       ) as item
     from public.leave_requests q');
+  perform private.patch_once(v_late, '  people as (
+    select a.worker_id from arrears a
+    union', '  cycles as ( -- 12.10
+    select c.* from private.leave_paid_cycles(
+      p_organisation_id, v_start, v_from, p_worker_ids, p_run_id
+    ) c
+  ),
+  people as (
+    select a.worker_id from arrears a
+    union
+    select c.worker_id from cycles c -- 12.10
+    union');
+  perform private.patch_once(v_late, '            from refunds f where f.worker_id = p.worker_id
+          ), ''[]''::jsonb)
+        )', '            from refunds f where f.worker_id = p.worker_id
+          ), ''[]''::jsonb)
+        ) || coalesce(( -- 12.10
+          select jsonb_build_object(''leave_cycles'', jsonb_agg(c.item order by c.period_start))
+          from cycles c where c.worker_id = p.worker_id having count(*) > 0
+        ), ''{}''::jsonb)');
 
   perform private.patch_once(v_leave, '  span as (', '  -- 12.10: the days with no shift, once the rule is in force for them, as payroll counts them.
   no_shift as (
@@ -1415,7 +1514,7 @@ begin
       ) || jsonb_build_object(''starts_on'', private.leave_no_shift_from(p_organisation_id)),
     ''holidays'', coalesce((');
 
-  perform private.patch_once(v_severity, '''was_paid_outside''', '''was_paid_outside'', ''leave_no_shift''');
+  perform private.patch_once(v_severity, '''was_paid_outside''', '''was_paid_outside'', ''leave_no_shift'', ''leave_over_taken''');
 
   -- Whoever answers can't approve or release the run it changes.
   perform private.patch_once(v_authors, '  select t.created_by

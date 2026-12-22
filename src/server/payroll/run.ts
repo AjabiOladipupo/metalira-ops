@@ -1379,6 +1379,7 @@ export async function calculateRun(
         rotationWorkedLaterDates: e.days.rotationWorkedLaterDates ?? [],
         rotationLeaveRefusedDates: e.days.rotationLeaveRefusedDates ?? [],
         ...(e.days.leaveNoShift ? { leaveNoShift: e.days.leaveNoShift } : {}),
+        leaveOverTaken: e.days.leaveOverTaken ?? [],
         leaveInCycle: e.days.leaveInCycle === true,
         payslip: slip,
         bank: bank.byWorker.get(w.workerId) ?? null,
@@ -1535,6 +1536,8 @@ export async function calculateRun(
     const inRun = new Set(workerIds);
     for (const [workerId, c] of everyone.parsed.byWorker) {
       if (inRun.has(workerId)) continue;
+      // Slice 12.10: only paid cycles to check, nothing waiting to be taken or paid back.
+      if (c.leaveArrears.length + c.leaveRefunds.length === 0) continue;
       anomalies.push({
         workerId,
         code: "leave_correction_pending",

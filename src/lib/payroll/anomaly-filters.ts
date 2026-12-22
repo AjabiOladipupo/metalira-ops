@@ -35,6 +35,7 @@ export const ANOMALY_TYPE_LABEL: Record<AnomalyCode, string> = {
   rotation_day_worked_later: "Deducted day now worked",
   rotation_leave_refused: "Leave over a deducted day",
   leave_no_shift: "Leave days with no shift",
+  leave_over_taken: "Too much taken back for leave",
   bank_missing: "No bank details",
   bank_in_hold: "Bank details changing",
   bank_not_checked: "Bank details not checked",
