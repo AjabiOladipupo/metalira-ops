@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { runMutation } from "@/server/identity/mutate";
 import { recordReadingSpec, retireKpiSpec, saveKpiSpec } from "@/server/projects/kpis";
-import { loadProjects, saveProjectSpec } from "@/server/projects/projects";
+import { loadProjectChoices, loadProjects, saveProjectSpec } from "@/server/projects/projects";
 import { loadProjectTotals } from "@/server/projects/totals";
 
 import { expectTotalsMatchBudgets } from "./helpers/project-totals";
@@ -143,6 +143,28 @@ describe("project_totals", () => {
       [owner.orgId],
     );
     await db.query("commit");
+  });
+
+  it("offers every client, contract and site to a project, past 1,000", async () => {
+    await db.query("begin");
+    await db.query("set local session_replication_role = replica");
+    await db.query(
+      `insert into public.clients (organisation_id, name)
+       select $1, 'Client ' || lpad(n::text, 4, '0') from generate_series(1, 1005) n`,
+      [owner.orgId],
+    );
+    await db.query(
+      `insert into public.sites (organisation_id, name, kind)
+       select $1, 'Branch ' || lpad(n::text, 4, '0'), 'office' from generate_series(1, 1005) n`,
+      [owner.orgId],
+    );
+    await db.query("commit");
+    const choices = await loadProjectChoices(owner.client, owner.orgId);
+    expect(choices.clients).toHaveLength(1005);
+    const branches = choices.sites.filter((s) => s.label.startsWith("Branch "));
+    expect(branches).toHaveLength(1005);
+    expect(choices.clients.at(-1)!.label).toBe("Client 1005");
+    expect(branches[0]!.label).toBe("Branch 0001 (office)");
   });
 
   it("counts a target as off track by its reading in force, and never a retired one", async () => {

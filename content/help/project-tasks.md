@@ -24,6 +24,18 @@ Projects suit work like a deep clean, a fit-out or a site handover.
 
 Workers see their own project tasks in the worker app, under **Me**. Managers see theirs on [My tasks](/app/my-tasks).
 
+## See how every project is doing
+
+[Projects](/app/projects) opens with the figures for your open projects, then the list.
+
+- **Overdue tasks**: due before today and not done.
+- **Off track**: past the end date. With Advanced project tools, a target off track counts too.
+- **Cost so far**: costs, materials and pay on released payslips, up to the end of this month. With Advanced, this is **Budget used** instead: what is spent against the approved budgets, and how many projects are over.
+
+Use the filters to see one status, manager or client. For finished work, set **Status** to Done. A figure your role doesn't see says "Not shown".
+
+**Show full breakdown** lists what each project has cost, part by part.
+
 ## Billing a stage
 
 For a client project with a contract, a stage can carry an amount. With Simple project tools, marking the stage done puts its amount on [Unbilled](/app/unbilled), ready for the client's next invoice. With Advanced, a second person first approves the stage check.

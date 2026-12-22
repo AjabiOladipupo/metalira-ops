@@ -652,37 +652,54 @@ export async function loadProjectChoices(
   organisationId: string,
 ): Promise<ProjectChoices> {
   const [clients, contracts, sites] = await Promise.all([
-    supabase
-      .from("clients")
-      .select("id, name, status")
-      .eq("organisation_id", organisationId)
-      .order("name")
-      .limit(2000),
-    supabase
-      .from("contracts")
-      .select("id, name, reference, client_id, status")
-      .eq("organisation_id", organisationId)
-      .order("name")
-      .limit(2000),
-    supabase
-      .from("sites")
-      .select("id, name, client_id, kind, status, is_placeholder")
-      .eq("organisation_id", organisationId)
-      .order("name")
-      .limit(5000),
+    readAllPages(
+      (after, limit) => {
+        let q = supabase
+          .from("clients")
+          .select("id, name, status")
+          .eq("organisation_id", organisationId);
+        if (after !== null) q = q.gt("id", after);
+        return q.order("id").limit(limit);
+      },
+      (row) => row.id,
+    ),
+    readAllPages(
+      (after, limit) => {
+        let q = supabase
+          .from("contracts")
+          .select("id, name, reference, client_id, status")
+          .eq("organisation_id", organisationId);
+        if (after !== null) q = q.gt("id", after);
+        return q.order("id").limit(limit);
+      },
+      (row) => row.id,
+    ),
+    readAllPages(
+      (after, limit) => {
+        let q = supabase
+          .from("sites")
+          .select("id, name, client_id, kind, status, is_placeholder")
+          .eq("organisation_id", organisationId);
+        if (after !== null) q = q.gt("id", after);
+        return q.order("id").limit(limit);
+      },
+      (row) => row.id,
+    ),
   ]);
   for (const r of [clients, contracts, sites]) {
     if (r.error) throw new Error(`Could not read the project choices (${r.error.code})`);
+    // Read by id, past the API's 1,000 rows; offered by name.
+    r.data.sort((x, y) => x.name.localeCompare(y.name));
   }
   const names = new Map<string, string>();
-  for (const c of clients.data ?? []) names.set(c.id, c.name);
-  for (const c of contracts.data ?? []) names.set(c.id, `${c.name} (${c.reference})`);
-  for (const s of sites.data ?? []) names.set(s.id, s.name);
+  for (const c of clients.data) names.set(c.id, c.name);
+  for (const c of contracts.data) names.set(c.id, `${c.name} (${c.reference})`);
+  for (const s of sites.data) names.set(s.id, s.name);
   return {
-    clients: (clients.data ?? [])
+    clients: clients.data
       .filter((c) => c.status === "active")
       .map((c) => ({ value: c.id, label: c.name })),
-    contracts: (contracts.data ?? [])
+    contracts: contracts.data
       .filter((c) => c.status !== "ended")
       .map((c) => ({
         value: c.id,
@@ -690,7 +707,7 @@ export async function loadProjectChoices(
         clientId: c.client_id,
         live: c.status === "active",
       })),
-    sites: (sites.data ?? [])
+    sites: sites.data
       .filter(
         (s) =>
           s.status === "active" &&

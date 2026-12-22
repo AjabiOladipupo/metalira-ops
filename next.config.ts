@@ -9,7 +9,7 @@ if (process.env.VERCEL && process.env.NEXT_PUBLIC_OFFLINE_TEST_SENDER) {
   throw new Error("NEXT_PUBLIC_OFFLINE_TEST_SENDER must never be set on Vercel.");
 }
 
-const nextConfig: NextConfig = {
+const nextConfig: NextConfig = { outputFileTracingRoot: "/home/user",
   /* config options here */
   cacheComponents: true,
   // Slice 9.0 (security review M1): no X-Powered-By header.
@@ -77,7 +77,7 @@ const nextConfig: NextConfig = {
       bodySizeLimit: "2mb",
     },
   },
-  turbopack: {
+  turbopack: { root: "/home/user",
     // Sentry injects debug IDs itself after compile and rewrites the source maps to match.
     // Turbopack's native debug IDs would be a second, earlier snippet that Sentry's step
     // shifts by one line without fixing the maps, so production stack traces stay minified.

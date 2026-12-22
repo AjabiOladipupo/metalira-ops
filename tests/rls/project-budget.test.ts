@@ -754,12 +754,13 @@ describe("every project at once (slice 13.13, project_totals)", () => {
   it("equals project_budget to the kobo for each role, hidden parts included", async () => {
     // A version waiting for approval counts nowhere, and shows as waiting in both.
     const waiting = await save(ops, {
+      p_project_id: otherProject,
       p_category: "labour",
       p_description: "Extra crew, not approved",
       p_amount_kobo: "123456",
     });
     expect(waiting.error).toBeNull();
-    // Three projects: one with a budget, one with none, one cancelled.
+    // Three projects: one with a budget, one with only a version waiting, one cancelled.
     for (const user of [
       owner,
       superAdmin,
@@ -773,7 +774,7 @@ describe("every project at once (slice 13.13, project_totals)", () => {
     }
     const rejected = await finance.client.rpc("decide_project_budget_line", {
       p_organisation_id: owner.orgId,
-      p_project_id: project,
+      p_project_id: otherProject,
       p_version_id: (waiting.data as { id: string }).id,
       p_decision: "rejected",
       p_reason: "Not needed",

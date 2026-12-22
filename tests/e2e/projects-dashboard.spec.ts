@@ -61,12 +61,13 @@ async function seed(orgId: string, userId: string) {
         `insert into public.project_budget_lines (id, organisation_id, project_id, line_id, version,
            category, description, amount_kobo, created_by)
          values ($1, $2, $3, $1, 1, 'labour', 'The whole job', $4, $5)`,
-        [line, orgId, p, kobo, userId],
+        // Entered by a colleague, approved by the owner: nobody approves their own.
+        [line, orgId, p, kobo, randomUUID()],
       );
       await db.query(
         `insert into public.project_budget_line_decisions (organisation_id, project_id,
-           budget_line_id, decision, basis) values ($1, $2, $3, 'approved', 'before_approvals')`,
-        [orgId, p, line],
+           budget_line_id, decision, decided_by) values ($1, $2, $3, 'approved', $4)`,
+        [orgId, p, line, userId],
       );
     }
     await db.query(
