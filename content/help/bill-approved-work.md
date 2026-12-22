@@ -7,7 +7,7 @@ order: 2
 roles: owner, super_admin, admin, finance, ops_manager
 industries: all
 screens: /app/unbilled, /app/invoices, /app/invoices/[invoiceId]
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 Once you have a client, Home shows a **Get ready to bill** checklist until your first invoice is posted: your VAT status, where invoice numbers start, the bank account clients pay into and whether it is verified, then your first invoice. It ticks from your real settings and records. Choose **Hide this checklist** on it if you don't want it.
 
@@ -27,6 +27,10 @@ Every approved timesheet day at a client's site is priced from the contract's ra
 The invoice tells the client to pay by transfer into your own bank account, with the invoice number as the narration. Metalira never takes the money. When it arrives, see [Record money in from bank statements](/app/help/money-in).
 
 Each invoice shows whether payment reminders go to the client when it falls due; you can pause them for one invoice.
+
+## Find an invoice
+
+[Invoices](/app/invoices) can be narrowed by month (the issue date), client and status. The figures above the list follow the month and the client; the status changes the list only. See [Record money in](/app/help/money-in) for what each figure counts.
 
 ## A mistake on a posted invoice
 

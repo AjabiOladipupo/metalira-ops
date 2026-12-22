@@ -24,6 +24,7 @@ import { loadWorkerLiraSettings } from "@/server/lira/worker/settings";
 import { workerLiraWaitingMessage } from "@/lib/worker-lira";
 import { countPeopleAtSites, listOffices } from "@/server/sites/sites-data";
 import { loadProjectTools } from "@/server/projects/simple";
+import { loadChatMode, loadChatSwitchPreview } from "@/server/chat/settings";
 import { PROJECT_TOOLS_SETTERS } from "@/lib/projects";
 import { APP_MODE_SETTERS } from "@/lib/app-mode";
 
@@ -32,6 +33,7 @@ import { DataProtection } from "../../_company/data-protection";
 import { BusinessForm } from "../../_company/business-form";
 import { InvoicesForm } from "../../_company/invoices-form";
 import { AppModeForm } from "../../_company/app-mode-form";
+import { ChatForm } from "../../_company/chat-form";
 import { LiraForm } from "../../_company/lira-form";
 import { ProjectToolsForm } from "../../_company/project-tools-form";
 import { WorkerLiraForm } from "../../_company/worker-lira-form";
@@ -87,7 +89,7 @@ async function CompanySettings() {
   if (!company || !session?.active) redirect("/no-access");
   const supabase = await createServerSupabase();
   const approved = legalDocsApproved();
-  const [rails, attendance, offices, ctx, liraUsage, dpa, workerLira, projectTools] =
+  const [rails, attendance, offices, ctx, liraUsage, dpa, workerLira, projectTools, chatMode] =
     await Promise.all([
       loadCollectionRails(supabase, company.id, session.active.access),
       loadAttendanceSettings(company.id),
@@ -97,13 +99,18 @@ async function CompanySettings() {
       loadDpaView(supabase, company.id, session.user.id, legalDocumentApproved(CUSTOMER_DPA)),
       loadWorkerLiraSettings(supabase, company.id),
       loadProjectTools(supabase, company.id),
+      loadChatMode(supabase, company.id),
     ]);
-  const mapped = await countPeopleAtSites(
-    supabase,
-    company.id,
-    offices.map((o) => o.id),
-    ctx.today,
-  );
+  const ownsChat = isOwner(session.active.access);
+  const [mapped, chatPreview] = await Promise.all([
+    countPeopleAtSites(
+      supabase,
+      company.id,
+      offices.map((o) => o.id),
+      ctx.today,
+    ),
+    ownsChat && chatMode !== "managers" ? loadChatSwitchPreview(supabase, company.id) : null,
+  ]);
 
   return (
     <>
@@ -249,6 +256,15 @@ async function CompanySettings() {
           <AttendanceForm settings={attendance} />
         </Section>
       ) : null}
+
+      {/* Slice 14.0: the switch only; the chat screens come in 14.1. */}
+      <Section
+        id="team-chat"
+        title="Team chat"
+        description="Lets people in the company message each other. A chat is read only by the people in it: owners, HR and Metalira support can't open one they aren't in. The chat screens are being built; this sets who gets them."
+      >
+        <ChatForm mode={chatMode} canSwitch={ownsChat} preview={chatPreview} />
+      </Section>
 
       <Section
         id="lira"

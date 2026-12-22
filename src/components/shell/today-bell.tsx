@@ -8,20 +8,26 @@ import {
   useContext,
   useEffect,
   useId,
-  useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   useTransition,
   type ComponentProps,
   type ReactNode,
 } from "react";
 
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
-import { readToday } from "@/lib/home/read-today";
-import { bellState, type TodayList } from "@/lib/home/today";
+import { OTHER_COMPANY, readToday } from "@/lib/home/read-today";
+import { bellState, failedToday, type TodayList } from "@/lib/home/today";
 import { cn } from "@/lib/utils";
 
 import { TodayPanel } from "./today-panel";
+
+/** What Home read, and the company it is about. */
+interface Published {
+  list: TodayList;
+  organisationId: string;
+}
 
 /**
  * The top bar's bell (slice 11.1; its panel, docs/PHASE_11.md "Bell panel"). A tap opens "Needs
@@ -33,26 +39,74 @@ import { TodayPanel } from "./today-panel";
  * "nothing waiting". Underneath it is a link to Home's list, so it works without script and
  * opens in a new tab like any link.
  */
-const BellContext = createContext<{
-  published: TodayList | null;
-  publish: (value: TodayList | null) => void;
-} | null>(null);
+interface BellState {
+  published: Published | null;
+  /** The company the shell shows, and how often it has changed; no id until it streams in. */
+  shell: { id: string | null; changes: number };
+}
+
+const NOTHING_YET: BellState = { published: null, shell: { id: null, changes: 0 } };
+
+/**
+ * What the page hands the bell, kept outside React state on purpose. The provider wraps the whole
+ * page, so a changed context value there reaches every part still streaming in, and React then
+ * draws those parts again in the browser instead of using the HTML on its way (for a moment the
+ * document holds both). The context value never changes; only the bell listens to the store.
+ */
+function createBellStore() {
+  let state = NOTHING_YET;
+  const listeners = new Set<() => void>();
+  let arrived: (id: string) => void = () => undefined;
+  const set = (next: BellState) => {
+    state = next;
+    for (const listener of listeners) listener();
+  };
+  return {
+    get: () => state,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    publish: (published: Published | null) => set({ ...state, published }),
+    publishCompany(id: string) {
+      arrived(id);
+      const { shell } = state;
+      if (shell.id === id) return;
+      set({ ...state, shell: { id, changes: shell.changes + (shell.id === null ? 0 : 1) } });
+    },
+    /** Answers with the shell's first company, for a tap made before it streamed in. */
+    arrival: new Promise<string>((resolve) => (arrived = resolve)),
+  };
+}
+
+type BellStore = ReturnType<typeof createBellStore>;
+
+const BellContext = createContext<BellStore | null>(null);
 
 /** Wraps the manager shell so Home can reach the bell; draws nothing itself. */
 export function TodayBellProvider({ children }: { children: ReactNode }) {
-  const [published, setPublished] = useState<TodayList | null>(null);
-  const value = useMemo(() => ({ published, publish: setPublished }), [published]);
-  return <BellContext.Provider value={value}>{children}</BellContext.Provider>;
+  const [store] = useState(createBellStore);
+  return <BellContext.Provider value={store}>{children}</BellContext.Provider>;
+}
+
+/**
+ * Rendered by the shell once the session is read: hands the bell the company the shell shows. The
+ * bell is drawn without waiting for it, so a tap opens the panel from the first moment.
+ */
+export function ShellCompany({ organisationId }: { organisationId: string }) {
+  const publishCompany = useContext(BellContext)?.publishCompany;
+  useEffect(() => publishCompany?.(organisationId), [publishCompany, organisationId]);
+  return null;
 }
 
 /** Rendered by Home with what it read; clears itself when Home goes away. */
-export function PublishToday({ list }: { list: TodayList }) {
+export function PublishToday({ list, organisationId }: Published) {
   const context = useContext(BellContext);
   const publish = context?.publish;
   useEffect(() => {
-    publish?.(list);
+    publish?.({ list, organisationId });
     return () => publish?.(null);
-  }, [publish, list]);
+  }, [publish, list, organisationId]);
   return null;
 }
 
@@ -97,23 +151,42 @@ export function TodayBellFallback() {
 /** A read that hasn't answered by now is one that failed: the panel offers to try again. */
 const READ_TIMEOUT_MS = 30_000;
 
+/** Opening the panel again on the same page this soon shows the answer it just had. */
+const REUSE_MS = 5_000;
+
 /**
  * The bell and its panel. It reads the path, which cacheComponents requires to sit inside a
  * Suspense boundary on a prerendered route, so render it through `BellSlot`
- * (src/app/app/_shell/slots.tsx), never bare.
+ * (src/app/app/_shell/slots.tsx), never bare. Keyed by the shell's company changing, so nothing read for one is carried over.
  */
 export function TodayBell() {
+  const store = useContext(BellContext);
+  return store ? <StoreBell store={store} /> : <TodayBellFallback />;
+}
+
+function StoreBell({ store }: { store: BellStore }) {
+  const state = useSyncExternalStore(store.subscribe, store.get, () => NOTHING_YET);
+  return <CompanyBell key={state.shell.changes} {...state} arrival={store.arrival} />;
+}
+
+function CompanyBell({ published, shell, arrival }: BellState & { arrival: Promise<string> }) {
   const pathname = usePathname();
   const router = useRouter();
-  const published = useContext(BellContext)?.published ?? null;
-  const fromHome = pathname === "/app" ? published : null;
+  // Home may have been drawn for a company chosen in another tab, under this shell's older name.
+  const fromHome =
+    pathname === "/app" && published !== null && published.organisationId === shell.id
+      ? published.list
+      : null;
 
   const [open, setOpen] = useState(false);
   const [fetched, setFetched] = useState<TodayList | null>(null);
   const [refreshing, startRefresh] = useTransition();
   const bell = useRef<HTMLAnchorElement>(null);
   const panel = useRef<HTMLDivElement>(null);
-  const reading = useRef<AbortController | null>(null);
+  /** The read this page is waiting for (`at` null) or was answered by, for repeated taps. */
+  const held = useRef<{ path: string; controller: AbortController; at: number | null } | null>(
+    null,
+  );
   const panelId = useId();
   const titleId = useId();
 
@@ -124,28 +197,45 @@ export function TodayBell() {
     setOpen(false);
   }
 
-  // Nothing is still being read once the panel is closed or the shell goes away.
-  useEffect(() => {
-    if (!open) return;
-    return () => reading.current?.abort();
-  }, [open]);
+  // Nothing is still being read once the shell goes away or shows another company.
+  useEffect(() => () => held.current?.controller.abort(), []);
 
   function read() {
-    reading.current?.abort();
-    const controller = new AbortController();
-    reading.current = controller;
+    held.current?.controller.abort();
+    const mine: NonNullable<typeof held.current> = {
+      path: pathname,
+      controller: new AbortController(),
+      at: null,
+    };
+    held.current = mine;
     setFetched(null);
-    const timer = setTimeout(() => controller.abort(), READ_TIMEOUT_MS);
-    void readToday(controller.signal).then((list) => {
+    const timer = setTimeout(() => mine.controller.abort(), READ_TIMEOUT_MS);
+    void readToday(shell.id ?? arrival, mine.controller.signal).then((answer) => {
       clearTimeout(timer);
-      // An older read, dropped for a newer one or a closed panel, never overwrites it.
-      if (reading.current === controller) setFetched(list);
+      // An older read, dropped for a newer one, never overwrites it.
+      if (held.current !== mine) return;
+      if (answer === OTHER_COMPANY) {
+        // Draw the page again for the company that is active now. That replaces this bell; if it
+        // turns out to be the same company after all, the panel offers to try again.
+        held.current = null;
+        setFetched(failedToday());
+        startRefresh(() => router.refresh());
+        return;
+      }
+      // Only a whole answer is worth showing again.
+      if (answer.failed || answer.unavailable.length > 0) held.current = null;
+      else mine.at = Date.now();
+      setFetched(answer);
     });
   }
 
   function show() {
     setOpen(true);
-    if (!fromHome) read();
+    if (fromHome) return;
+    // Repeated taps wait for the read already running, or see the answer it gave just now.
+    const last = held.current;
+    if (last?.path === pathname && (last.at === null || Date.now() - last.at < REUSE_MS)) return;
+    read();
   }
 
   /** On Home the page's own list is read again, so the panel, the badge and the page agree. */

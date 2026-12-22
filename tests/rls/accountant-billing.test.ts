@@ -44,6 +44,7 @@ import { MutationError, runMutation } from "@/server/identity/mutate";
 import { whtSummaryRead } from "@/server/lira/reads/money-reads";
 import type { Database } from "@/types/db";
 
+import { moneyIn } from "./helpers/money-in";
 import { statementCsv } from "./helpers/payout-matches";
 import { recordImport } from "./helpers/statements";
 import { seedGoldenUnbilled, type GoldenUnbilled } from "./helpers/unbilled";
@@ -612,6 +613,11 @@ describe("proof of VAT withheld (answer 10)", () => {
       "8360.00",
       "31350.00",
     );
+    // 13.11: VAT and WHT kept settle the invoice, and aren't money received.
+    const figures = await moneyIn(finance.client, owner.orgId, { clientId: seed.marina.clientId });
+    expect(figures.owedKobo).toBe(0n);
+    expect(figures.receivedAllKobo).toBe(40_964_000n);
+
     let tracker = await loadVatProofTracker(finance.client, owner.orgId, lagosToday());
     expect(tracker.rows.find((r) => r.allocationId === allocation)).toMatchObject({
       state: "awaited",

@@ -13,6 +13,7 @@ export const PLATFORM_FEATURES = [
   "payment_reminders",
   "imports",
   "self_onboarding",
+  "chat",
 ] as const;
 export type PlatformFeature = (typeof PLATFORM_FEATURES)[number];
 
@@ -27,6 +28,7 @@ export const FEATURE_LABELS: Record<PlatformFeature, string> = {
   payment_reminders: "Payment reminders",
   imports: "Employee file imports",
   self_onboarding: "Self-onboarding",
+  chat: "Team chat",
 };
 
 /** What pausing does (docs/ADMIN_PORTAL.md "What AP.4 built"). */
@@ -41,6 +43,7 @@ export const FEATURE_EFFECTS: Record<PlatformFeature, string> = {
     "No new employee file upload and no import commit. People can still be added one by one.",
   self_onboarding:
     "No new self-onboarding invite or details link, no resend and no submission. Invites and links already sent stay open until resumed.",
+  chat: "Nobody can open, read or send in team chat, and no owner can turn it on. Messages already sent are kept.",
 };
 
 /** The customer's sentence when a paused feature refuses (MLFK1). */
