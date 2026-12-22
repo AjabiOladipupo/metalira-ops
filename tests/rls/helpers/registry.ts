@@ -52,6 +52,8 @@ export interface TableSpec {
   selectColumns?: string;
   /** A harmless update patch. Must change nothing on the victim's row. */
   patch: Record<string, unknown>;
+  /** The secret key may not read this table (team chat's messages): checked as the table owner. */
+  readAsOwner?: true;
 }
 
 /**
