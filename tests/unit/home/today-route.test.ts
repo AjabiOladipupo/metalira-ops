@@ -5,7 +5,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { accessFromRole, type Access } from "@/lib/access";
+import { APP_AREAS, accessFromRole, type Access } from "@/lib/access";
 import { failedToday, type TodayList } from "@/lib/home/today";
 import { ALL_MODULES_ON } from "@/lib/modules";
 
@@ -57,6 +57,9 @@ vi.mock("@/server/workforce/timesheets-data", () => ({
 }));
 
 import { GET } from "@/app/app/today/route";
+
+/** Home's real read, loaded with the file so no test's own time pays for it. */
+const real = await vi.importActual<typeof import("@/server/home/list")>("@/server/home/list");
 
 /** Answers every query with no rows, and the membership with a confirmed approver. */
 function fakeSupabase() {
@@ -147,7 +150,6 @@ describe("GET /app/today", () => {
   });
 
   it("gives a custom role that hides Payroll no payroll row", async () => {
-    const real = await vi.importActual<typeof import("@/server/home/list")>("@/server/home/list");
     mocks.readTodayList.mockImplementation(real.readTodayList);
     const keys = async (areas: readonly string[]) => {
       const role = { role: { id: "r", name: "Money" }, packs: ["finance"], areas } as const;
@@ -157,7 +159,6 @@ describe("GET /app/today", () => {
       const { body } = await answer(await ask());
       return [...body!.rows, ...body!.unavailable].map((r) => r.key);
     };
-    const { APP_AREAS } = await import("@/lib/access");
     expect(await keys(APP_AREAS)).toEqual(expect.arrayContaining(["pay_runs", "payroll_due"]));
     const hidden = await keys(APP_AREAS.filter((a) => a !== "payroll"));
     expect(hidden).not.toContain("pay_runs");

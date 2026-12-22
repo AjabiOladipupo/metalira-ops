@@ -2,7 +2,7 @@ import { Suspense } from "react";
 
 import { canSeeArea, hasAnyPack, roleLabel } from "@/lib/access";
 import { PlanCard } from "@/components/shell/app-sidebar";
-import { TodayBell, TodayBellFallback } from "@/components/shell/today-bell";
+import { ShellCompany, TodayBell, TodayBellFallback } from "@/components/shell/today-bell";
 import { NavLinks, NavSkeleton } from "@/components/shell/nav-links";
 import { OrgSwitcher } from "@/components/shell/org-switcher";
 import { SectionTabs } from "@/components/shell/section-tabs";
@@ -158,11 +158,10 @@ export function UserMenuSlot() {
   );
 }
 
-/** Keyed by company, so a company change starts the bell afresh: nothing read is carried over. */
-async function BellInner() {
+/** The bell's company, streamed in after the bell itself (never waited for to draw it). */
+async function ShellCompanyInner() {
   const active = (await getPageSession())?.active;
-  if (!active) return <TodayBellFallback />;
-  return <TodayBell key={active.organisationId} organisationId={active.organisationId} />;
+  return active ? <ShellCompany organisationId={active.organisationId} /> : null;
 }
 
 /**
@@ -171,12 +170,18 @@ async function BellInner() {
  * only then, and only off Home.
  */
 export function BellSlot() {
-  // The session read and usePathname() inside TodayBell must sit in a Suspense boundary (cacheComponents); the
-  // fallback is the same plain bell link, so nothing jumps.
+  // usePathname() inside TodayBell must sit in a Suspense boundary (cacheComponents); the
+  // fallback is the same plain bell link, so nothing jumps. The session is read in a boundary of
+  // its own, so the bell never waits for it: a tap before then opens the panel, still checking.
   return (
-    <Suspense fallback={<TodayBellFallback />}>
-      <BellInner />
-    </Suspense>
+    <>
+      <Suspense fallback={<TodayBellFallback />}>
+        <TodayBell />
+      </Suspense>
+      <Suspense fallback={null}>
+        <ShellCompanyInner />
+      </Suspense>
+    </>
   );
 }
 

@@ -4,6 +4,9 @@
  * waiting item (a manager invite no one has accepted) makes one row, with its button and the
  * bell's count, for the owner who may see it and not for the line manager who may not.
  */
+import { createServer, request } from "node:http";
+import type { AddressInfo } from "node:net";
+
 import { expect, test, type Page } from "@playwright/test";
 
 import { ACTIVE_ORG_COOKIE } from "../../src/server/identity/active-org";
@@ -54,6 +57,53 @@ async function bellReady(page: Page) {
     page.locator('[data-testid="today-bell"][aria-haspopup="dialog"]').filter({ visible: true }),
   ).toHaveCount(1, NAV);
   await expect(page.getByTestId("today-bell")).toHaveCount(1);
+}
+
+/**
+ * A slow connection: passes everything through to the app, but keeps back the rest of a page from
+ * the first piece that names `marker` until `release()`.
+ */
+async function slowConnection(target: string, marker: string) {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  let holding = false;
+  const app = new URL(target);
+  const server = createServer((req, res) => {
+    const upstream = request(
+      {
+        host: app.hostname,
+        port: app.port,
+        path: req.url,
+        method: req.method,
+        headers: { ...req.headers, host: app.host, "accept-encoding": "identity" },
+      },
+      async (answer) => {
+        res.writeHead(answer.statusCode ?? 502, answer.headers);
+        const page = answer.headers["content-type"]?.startsWith("text/html");
+        for await (const piece of answer) {
+          if (page && (piece as Buffer).includes(marker)) {
+            holding = true;
+            await released;
+          }
+          res.write(piece);
+        }
+        res.end();
+      },
+    );
+    upstream.on("error", () => res.destroy());
+    req.pipe(upstream);
+  });
+  await new Promise<void>((resolve) => server.listen(0, resolve));
+  return {
+    url: `http://${app.hostname}:${(server.address() as AddressInfo).port}`,
+    isHolding: () => holding,
+    release,
+    close: () => {
+      release();
+      server.closeAllConnections();
+      server.close();
+    },
+  };
 }
 
 async function waitingInvite(orgId: string, createdBy: string) {
@@ -205,6 +255,58 @@ for (const width of [1440, 390] as const) {
     await page.goto("/app#today");
     await row.getByRole("link", { name: "See your team" }).click();
     await expect(page).toHaveURL(/\/app\/settings\/team$/, NAV);
+    await context.close();
+  });
+
+  test(`a tap before the page has finished arriving opens the panel at ${width}px`, async ({
+    browser,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== "mobile-390", "One run covers both widths.");
+    test.setTimeout(150_000);
+    const owner = await createOwner("home-slow-owner", `Adebayo Facility ${uniqueSuffix()}`);
+    await waitingInvite(owner.orgId, owner.userId);
+    const context = await browser.newContext({
+      baseURL: testInfo.project.use.baseURL,
+      viewport: { width, height: width === 390 ? 844 : 1000 },
+    });
+    const page = await context.newPage();
+    await signInViaUi(page, owner.email, owner.password);
+    await expect(page).toHaveURL(/\/app(\/|$)/, NAV);
+    const asked: string[] = [];
+    page.on("request", (r) => {
+      const url = new URL(r.url());
+      if (url.pathname === "/app/today") asked.push(url.search);
+    });
+
+    for (const path of ["/app", "/app/people"]) {
+      asked.length = 0;
+      const slow = await slowConnection(testInfo.project.use.baseURL!, owner.orgId);
+      try {
+        await page.goto(`${slow.url}${path}`, { waitUntil: "commit" });
+        const bell = page.getByTestId("today-bell");
+        // The script has taken the bell over; the company it is for hasn't arrived.
+        await expect
+          .poll(
+            () =>
+              bell.evaluate((el) => Object.keys(el).some((k) => k.startsWith("__reactProps"))),
+            NAV,
+          )
+          .toBe(true);
+        expect(slow.isHolding()).toBe(true);
+        await bell.click();
+        await expect(page.getByTestId("bell-loading")).toBeVisible();
+        expect(asked).toEqual([]);
+
+        slow.release();
+        await expect(
+          page.getByTestId("bell-panel").getByTestId("bell-manager_invites"),
+        ).toContainText("1 manager invited hasn't joined yet.", NAV);
+        expect(asked).toEqual([`?company=${owner.orgId}`]);
+        expect(new URL(page.url()).pathname).toBe(path);
+      } finally {
+        slow.close();
+      }
+    }
     await context.close();
   });
 

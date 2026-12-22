@@ -79,6 +79,26 @@ describe("reading the list for the panel", () => {
     );
   });
 
+  it("asks nothing until the page's company is known, then names it", async () => {
+    const fetcher = answers({ rows: [], unavailable: [], total: 0 });
+    let arrive: (id: string) => void = () => undefined;
+    const reading = readToday(new Promise((resolve) => (arrive = resolve)), undefined, fetcher);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(fetcher).not.toHaveBeenCalled();
+    arrive("org");
+    expect((await reading) as TodayList).toMatchObject({ rows: [], unavailable: [] });
+    expect(fetcher).toHaveBeenCalledExactlyOnceWith("/app/today?company=org", expect.anything());
+  });
+
+  it("stops waiting for a company that never comes, and asks nothing", async () => {
+    const fetcher = answers({ rows: [], unavailable: [], total: 0 });
+    const controller = new AbortController();
+    const reading = readToday(new Promise(() => undefined), controller.signal, fetcher);
+    controller.abort();
+    expect(await reading).toEqual(failedToday());
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
   it("says when the active company is no longer the page's", async () => {
     const fetcher = answers(null, { status: 409 });
     expect(await readToday("org", undefined, fetcher)).toBe(OTHER_COMPANY);
