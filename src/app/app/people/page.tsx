@@ -378,6 +378,7 @@ async function PeopleList({
         >
           <PeopleSearch query={filters.q} keep={keptParams(filters, sizeInLinks)} />
           <PeopleFiltersForm
+            say={say}
             filters={filters}
             options={directory.filterOptions}
             departments={departmentOptions(directory.departments)}

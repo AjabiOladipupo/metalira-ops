@@ -1,4 +1,4 @@
-import { pageSay } from "@/server/identity/company-words";
+import type { Say } from "@/lib/words";
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
@@ -64,7 +64,8 @@ export function FilterSelect({
  * carries through (the pay period), `search` adds the name or staff ID box to the form (the
  * People list has its own search box), and `defaultStatus` "any" offers Any status first.
  */
-export async function PeopleFiltersForm({
+export function PeopleFiltersForm({
+  say,
   filters,
   options,
   departments,
@@ -78,6 +79,8 @@ export async function PeopleFiltersForm({
   extra = null,
   extraActive = 0,
 }: {
+  /** The company's own words (slice 12.5). */
+  say: Say;
   filters: PeopleFilters;
   options: PeopleFilterOptions;
   departments: readonly FilterOption[];
@@ -93,7 +96,6 @@ export async function PeopleFiltersForm({
   /** How many of the `extra` fields are on. */
   extraActive?: number;
 }) {
-  const say = await pageSay();
   const active =
     activeFilterCount(filters, defaultStatus) + (search && filters.q ? 1 : 0) + extraActive;
   const clear = new URLSearchParams(keep);

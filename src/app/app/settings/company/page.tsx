@@ -1,4 +1,5 @@
-import { pageSay } from "@/server/identity/company-words";
+import { pageWords } from "@/server/identity/company-words";
+import { sayWith, suggestedWords, WORD_SETTERS } from "@/lib/words";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -37,6 +38,7 @@ import { WorkerLiraForm } from "../../_company/worker-lira-form";
 import { LogoForm } from "../../_company/logo-form";
 import { ModulesForm } from "../../_company/modules-form";
 import { SectionsForm } from "../../_company/sections-form";
+import { WordsForm } from "../../_company/words-form";
 import { PlanForm } from "../../_company/plan-form";
 import { RouteGate } from "../../_shell/slots";
 import { clientsPageContext } from "../../clients/_components/context";
@@ -75,7 +77,8 @@ function lagosMonthStart(): string {
 
 /** The setup wizard's forms on one page, each saved on its own. Owner and admin only. */
 async function CompanySettings() {
-  const say = await pageSay();
+  const words = await pageWords();
+  const say = sayWith(words);
   const [company, logoUrl, session] = await Promise.all([
     getActiveCompany(),
     getActiveCompanyLogoUrl(),
@@ -191,6 +194,24 @@ async function CompanySettings() {
           key={`sections-${JSON.stringify(company.sections)}`}
           sections={company.sections}
           locked={company.modulesLocked}
+        />
+      </Section>
+
+      {/* Slice 12.5: own words, from fixed lists. */}
+      <Section
+        id="words"
+        title="Words"
+        description={
+          company.sections.billing
+            ? "What your screens and Lira call your own premises and your people. A client's site is still called a site. Emails, PDFs, help pages and notices keep the app's words."
+            : "What your screens and Lira call your premises and your people. Emails, PDFs, help pages and notices keep the app's words."
+        }
+      >
+        <WordsForm
+          key={`${words.place}-${words.people}`}
+          words={{ place: words.place, people: words.people }}
+          suggestion={suggestedWords(company.industry)}
+          canChange={hasAnyPack(session.active.access, WORD_SETTERS)}
         />
       </Section>
 

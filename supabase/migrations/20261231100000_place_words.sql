@@ -12,7 +12,7 @@
 -- No existing function is restated. No new table, so no new RLS, area_tables row, truncate guard
 -- or deletion bypass.
 --
--- Refusals: MLWD0 through Lira; 42501 not an owner, super admin or admin; MLAR1 Settings hidden
+-- Refusals: MLWO0 through Lira; 42501 not an owner, super admin or admin; MLAR1 Settings hidden
 -- for the role; 22023 a word that isn't on its list.
 
 alter table public.organisations
@@ -49,7 +49,7 @@ declare
 begin
   if coalesce(current_setting('metalira.audit_channel', true), '') = 'lira' then
     raise exception 'Your company''s own words are changed in Settings, not through Lira.'
-      using errcode = 'MLWD0';
+      using errcode = 'MLWO0';
   end if;
   if private.session_uid() is null or p_organisation_id is null
     or not private.has_role(p_organisation_id, array['owner', 'admin']) then

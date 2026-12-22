@@ -171,7 +171,7 @@ export async function TeamPeopleList({
       />
       <section aria-label={say("{Employees}")} className="flex min-w-0 flex-col gap-3">
         <PeopleSearch query={filters.q} keep={Object.fromEntries(peopleFilterParams(filters))} />
-        <PeopleFiltersForm filters={filters} options={options} departments={departments} />
+        <PeopleFiltersForm say={say} filters={filters} options={options} departments={departments} />
         <p role="status" className="m-0 text-sm text-fg-muted empty:sr-only">
           {isFiltered(filters) ? `${plural(rows.length, "employee", "employees")} found` : ""}
         </p>

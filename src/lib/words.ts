@@ -4,7 +4,7 @@
  * every screen and Lira's instructions). Null keeps each screen's own words.
  *
  * Screens write the sentence they show today, with the words that may change in braces, and pass it
- * through `say` (`pageSay()` on the server, `useSay()` in a client component):
+ * through `say` (src/server/identity/company-words.ts on the server, `useSay` in a client component):
  *
  *   say("Add your first {branch}")        "Add your first outlet"
  *   say`${name} is {an office}`           "Ikeja is a plant"
@@ -149,6 +149,21 @@ export function sayWith(words: CompanyWords): Say {
 
 /** The app's own words, for a caller with no company. */
 export const plainSay: Say = sayWith(DEFAULT_WORDS);
+
+/**
+ * For Lira's instructions: what the company calls its places and its people, one and many, or null
+ * when it uses the app's words.
+ */
+export function wordPairs(words: CompanyWords): {
+  place: [one: string, many: string] | null;
+  people: [one: string, many: string] | null;
+} {
+  const pair = (forms: Forms): [string, string] => [forms.one, forms.many];
+  return {
+    place: words.place ? pair(PLACE_FORMS[words.place]) : null,
+    people: words.people ? pair(PEOPLE_FORMS[words.people]) : null,
+  };
+}
 
 /** What the choices read as in Settings: "Outlet, outlets". */
 export function placeWordLabel(word: PlaceWord): string {

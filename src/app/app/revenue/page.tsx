@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { lagosToday } from "@/lib/dates";
+import { pageSay } from "@/server/identity/company-words";
 import { findNavItem, navItemInWords } from "@/lib/nav";
 import { addMonths, monthLabel, parseMonthParam, type Month } from "@/lib/revenue/costs";
 import {
@@ -55,6 +56,7 @@ async function Revenue({
 }: {
   searchParams: PageProps<"/app/revenue">["searchParams"];
 }) {
+  const say = await pageSay();
   const session = await getPageSession();
   if (!session?.active) redirect(NO_ACCESS_PATH);
   const { organisationId, access } = session.active;

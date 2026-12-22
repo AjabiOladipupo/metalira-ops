@@ -1,52 +1,21 @@
 import "server-only";
 
-import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Metadata } from "next";
 import { cache } from "react";
 
 import { workerMessagesIn, type WorkerMessages } from "@/lib/messages/worker";
 import { createServerSupabase } from "@/lib/supabase/server";
-import {
-  DEFAULT_WORDS,
-  isPeopleWord,
-  isPlaceWord,
-  sayWith,
-  type CompanyWords,
-  type Say,
-} from "@/lib/words";
-import type { Database } from "@/types/db";
+import { DEFAULT_WORDS, sayWith, type CompanyWords, type Say } from "@/lib/words";
 
+import { readCompanyWords } from "./read-company-words";
 import { getPageSession } from "./session";
 import { lookupWorkerPageSession } from "./worker-session";
 
 /**
- * Slice 12.5: the words a company chose for its premises and its people (docs/PHASE_12.md "12.5").
- * Read per request, for the company of the signed-in session, under row-level security, and never
- * kept between requests: a page always speaks in the words of the company it shows.
- *
- * Read on its own and never allowed to fail a page (as Simple mode is): a deploy that reaches
- * production before the migration, or a row that can't be read, shows the app's own words.
+ * The company's own words for a page (slice 12.5). Render only: it reads the page session, so
+ * Server Actions and Route Handlers use read-company-words.ts instead
+ * (tests/unit/identity/page-session-boundary.test.ts).
  */
-export async function readCompanyWords(
-  supabase: SupabaseClient<Database>,
-  organisationId: string,
-): Promise<CompanyWords> {
-  try {
-    const { data, error } = await supabase
-      .from("organisations")
-      .select("billing_enabled, place_word, people_word")
-      .eq("id", organisationId)
-      .maybeSingle();
-    if (error || !data) return DEFAULT_WORDS;
-    return {
-      place: isPlaceWord(data.place_word) ? data.place_word : null,
-      people: isPeopleWord(data.people_word) ? data.people_word : null,
-      clientSites: data.billing_enabled !== false,
-    };
-  } catch {
-    return DEFAULT_WORDS;
-  }
-}
 
 /** One company's words, read once per request. */
 export const companyWords = cache(async (organisationId: string): Promise<CompanyWords> => {

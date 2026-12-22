@@ -1,5 +1,6 @@
 import "server-only";
 
+import { readCompanyWords } from "@/server/identity/read-company-words";
 import { z } from "zod";
 
 import { shownIn, type AppMode } from "@/lib/app-mode";
@@ -48,6 +49,7 @@ export async function setupProgressRead(readCtx: ReadContext): Promise<SetupProg
     access: viewerAccess(ctx.viewer),
     modules: ctx.viewer.modules,
     appMode: await modeOf(ctx),
+    words: await readCompanyWords(ctx.supabase, ctx.organisationId),
   });
 }
 
