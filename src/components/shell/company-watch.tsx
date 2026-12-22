@@ -142,7 +142,9 @@ export function CompanyWatch() {
     setSwitching(true);
     setProblem(null);
     try {
-      const response = await plainFetch.current!("/app/switch-company", {
+      // Taken out first: called on the ref, a browser's own fetch refuses to run.
+      const send = plainFetch.current ?? fetch;
+      const response = await send("/app/switch-company", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ organisationId: to.id }),
