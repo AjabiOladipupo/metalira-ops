@@ -183,6 +183,11 @@ Keep it up to date: when the owner decides something durable, add it here in the
   announcements before launch), Lira's link labels and daily brief still say "Unbilled work" and "Collections".
   The activation migration (`20261223110000`) did not apply automatically and was applied by hand in one transaction with its
   `schema_migrations` row (21 Dec 2026), then its function bodies were compared with the file.
+- **Team chat, Phase 14 (owner, 22 Dec 2026: "Yes to all your suggestions, build and merge")**, plan in docs/PHASE_14.md: standing merge approval
+  for 14.0 to 14.7 once CI is green and the security review is addressed. Workers message their team, supervisor, line manager and HR only;
+  owners and HR never read private chats, only reported messages (recorded); messages kept 12 months (lawyer to confirm); off until the owner
+  turns it on; phone alerts by web push without message text (rule 8 changes in 14.5); Lira never reads chats; no calls; a pay run is shared
+  as a link card, never as figures. No paid service without the owner's yes.
 - **Dashboards (owner, 22 Dec 2026: "Yes to all six screens, build and merge"):** Money overview, Pay staff, Attendance and timesheets,
   Invoices and money in, Costs and Projects take the top-filter-bar format on desktop and phone (filters, number cards, two charts, detail
   table; docs/PHASE_13.md "Dashboards", slices 13.4 and 13.9 to 13.13). Home, a single pay run and the worker app keep their layouts.
