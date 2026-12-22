@@ -19,7 +19,7 @@ Not every company bills clients or runs projects. An owner, a super admin or an 
 
 ## If something is still waiting
 
-Before Clients and billing goes off you see what is waiting in it: approved work not billed, draft invoices, signed-off stages, costs to charge, credit you owe clients, bank statement credits not matched, tax proofs to collect, receipts not emailed and a bank account check. Tick that you've seen it to go on.
+Before Clients and billing goes off you see what is waiting in it: approved work not billed, timesheet days still waiting for approval, draft invoices, paid deposits not yet taken off a final invoice, signed-off stages, costs to charge, credit you owe clients, bank statement credits not matched, tax proofs to collect, receipts not emailed and a bank account check. Tick that you've seen it to go on.
 
 All of it stays saved, but none of it is billed or chased while the part is off. Receipts waiting to be emailed aren't emailed later, even after you switch it back on. Send them first if your clients need them.
 

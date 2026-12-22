@@ -7144,6 +7144,9 @@ isOneToOne: false
 "match_credit_refund":
 { Args: { "p_line_id": string,"p_organisation_id": string,"p_refund_id": string }; Returns: string
                            },
+"match_inputs":
+{ Args: { "p_organisation_id": string }; Returns: Json
+                           },
 "membership_invite_lookup":
 { Args: { "p_token": string }; Returns: {
               "custom_role_name": string,"email": string,"expires_at": string,"invite_id": string,"invited_at": string,"inviter_name": string,"organisation_id": string,"organisation_name": string,"role": Database["public"]['Enums']["membership_role"],"state": string
@@ -8152,7 +8155,7 @@ isOneToOne: false
 { Args: { "p_organisation_id": string,"p_payroll_enabled": boolean,"p_people_enabled": boolean,"p_shifts_enabled": boolean }; Returns: Json
                            },
 "set_company_sections":
-{ Args: { "p_billing_enabled": boolean,"p_organisation_id": string,"p_projects_enabled": boolean,"p_waiting_seen"?: string,"p_work_kobo"?: string }; Returns: Json
+{ Args: { "p_billing_enabled": boolean,"p_organisation_id": string,"p_projects_enabled": boolean,"p_waiting_seen"?: string }; Returns: Json
                            },
 "set_contract_rebill_terms":
 { Args: { "p_contract_id": string,"p_effective_from": string,"p_markup_bps": number,"p_organisation_id": string,"p_reason": string,"p_rebill_materials": boolean }; Returns: Json
