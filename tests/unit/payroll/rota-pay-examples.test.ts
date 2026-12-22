@@ -18,6 +18,7 @@ import {
   HOLIDAY,
   MON_FRI,
   naira,
+  NEXT,
   pay,
   POLICY,
   rate,
@@ -46,50 +47,77 @@ const upTo = (days: readonly string[], d: string) => days.filter((x) => x <= d);
 const tueSat = dates(TUE_SAT);
 const wedSun = dates(WED_SUN);
 const monFri = dates(MON_FRI);
+const monSat = dates([1, 2, 3, 4, 5, 6]);
+// 4 days on, 4 days off.
+const fourOn = [6, 7, 8, 9, 14, 15, 16, 17].map((n) => `2026-10-${String(n).padStart(2, "0")}`);
 const leaveDays = ["2026-10-09", "2026-10-10"]; // Friday and Saturday
 
 const CASES = {
-  normal: { rota: tueSat, worked: tueSat },
-  overtime: { rota: tueSat, worked: tueSat, overtimeMinutes: 120 },
-  missed: { rota: tueSat, worked: without(tueSat, "2026-10-10") },
-  sixth: { rota: add(monFri, "2026-10-10"), worked: add(monFri, "2026-10-10") },
-  extra: { rota: tueSat, worked: add(tueSat, "2026-10-05") },
-  holiday: { rota: tueSat, worked: tueSat, holidays: [HOLIDAY] },
-  holidayOff: { rota: tueSat, worked: without(tueSat, HOLIDAY), holidays: [HOLIDAY] },
+  normal: { rota: tueSat, worked: tueSat, nextShift: NEXT },
+  overtime: { rota: tueSat, worked: tueSat, overtimeMinutes: 120, nextShift: NEXT },
+  missed: { rota: tueSat, worked: without(tueSat, "2026-10-10"), nextShift: NEXT },
+  sixth: { rota: add(monFri, "2026-10-10"), worked: add(monFri, "2026-10-10"), nextShift: NEXT },
+  extra: { rota: tueSat, worked: add(tueSat, "2026-10-05"), nextShift: NEXT },
+  holiday: { rota: tueSat, worked: tueSat, holidays: [HOLIDAY], nextShift: NEXT },
+  holidayOff: {
+    rota: tueSat,
+    worked: without(tueSat, HOLIDAY),
+    holidays: [HOLIDAY],
+    nextShift: NEXT,
+  },
   paidLeave: {
     rota: tueSat,
     worked: without(tueSat, ...leaveDays),
     leave: { from: leaveDays[0]!, to: leaveDays[1]!, payPercent: 100 },
+    nextShift: NEXT,
   },
   unpaidLeave: {
     rota: tueSat,
     worked: without(tueSat, ...leaveDays),
     leave: { from: leaveDays[0]!, to: leaveDays[1]!, payPercent: 0 },
+    nextShift: NEXT,
   },
   joiner: {
     rota: from(wedSun, "2026-10-05"),
     worked: from(wedSun, "2026-10-05"),
     startDate: "2026-10-05",
+    nextShift: NEXT,
   },
   leaver: {
     rota: upTo(wedSun, "2026-10-04"),
     worked: upTo(wedSun, "2026-10-04"),
     endDate: "2026-10-04",
   },
-  daily: { payRate: rate("daily", 8_000), rota: tueSat, worked: tueSat },
-  hourly: { payRate: rate("hourly", 1_000), rota: tueSat, worked: tueSat },
+  daily: { payRate: rate("daily", 8_000), rota: tueSat, worked: tueSat, nextShift: NEXT },
+  hourly: { payRate: rate("hourly", 1_000), rota: tueSat, worked: tueSat, nextShift: NEXT },
   moved: {
     rota: [...upTo(monFri, "2026-10-04"), ...from(tueSat, "2026-10-05")],
     worked: [...upTo(monFri, "2026-10-04"), ...from(tueSat, "2026-10-05")],
     based: { from: "2026-10-05", to: CYCLE.end },
+    nextShift: NEXT,
   },
-  stops: { rota: upTo(tueSat, "2026-10-03"), worked: tueSat, rotaStops: true },
+  stops: { rota: upTo(tueSat, "2026-10-03"), worked: tueSat },
   neverOn: { rota: [], worked: monFri },
   oneShift: {
     rota: ["2026-10-17"],
     worked: add(monFri, "2026-10-17"),
   },
+  monSat: { rota: monSat, worked: monSat, nextShift: NEXT },
+  joinerFour: {
+    rota: fourOn,
+    worked: fourOn,
+    startDate: "2026-10-05",
+    nextShift: NEXT,
+  },
+  startsNext: { rota: [], worked: monFri, nextShift: NEXT },
 } satisfies Record<string, Case>;
+
+/** The same people when nobody has planned the next cycle yet. */
+const notPlanned = (c: Case) => both({ ...c, nextShift: undefined });
+const UNPLANNED = {
+  joiner: notPlanned(CASES.joiner),
+  unpaidLeave: notPlanned(CASES.unpaidLeave),
+};
 
 const R = Object.fromEntries(Object.entries(CASES).map(([k, c]) => [k, both(c)])) as Record<
   keyof typeof CASES,
@@ -131,6 +159,8 @@ any of them stops being true.
   salary, the company's own rule).
 - **Today** means "Usual days", as every company is paid now. **With the rota** means the place is set
   to "The rota". Nothing changes for anyone until you switch a place on.
+- Unless it says otherwise, the rota for the **next** pay cycle is already planned. It matters: after
+  someone's last planned shift, their usual days count again (examples 6, 7 and 12).
 - Amounts are gross pay. Tax and pension are then worked out on them the usual way.
 
 **The main effect:** today a Saturday on the rota is still paid as an extra day. With the rota it is
@@ -145,8 +175,17 @@ Amina is paid ${salary} a month. Her rota is Tuesday to Saturday and she works a
 ${table({ r: R.normal })}
 
 **Why:** today her ${offDays(R.normal.today)} Saturdays are paid as extra days (${offDays(R.normal.today)} × ${offDay}). With the rota they are her normal
-days. Overtime doesn't change: 2 hours past the end of a shift adds ${money(of(R.overtime.today, "overtime"))} today and ${money(of(R.overtime.rota, "overtime"))} with
+days, inside the ${POLICY.workDaysPerWeek} days a week the company works. Overtime doesn't change: 2 hours past the end of a shift adds ${money(of(R.overtime.today, "overtime"))} today and ${money(of(R.overtime.rota, "overtime"))} with
 the rota.
+
+**If you expect Saturdays to stop being extra for everyone, note this.** Zainab's shop runs Monday to
+Saturday and she works all ${CASES.monSat.worked.length} shifts, 6 days every week.
+
+${table({ r: R.monSat })}
+
+Her Saturday is a 6th day, over the company's ${POLICY.workDaysPerWeek} days a week, so it is paid as extra either way: ${offDays(R.monSat.rota)} × ${offDay}.
+That is the rule for client-site staff too. It changes only if you change how many days a week the
+company works.
 
 ## 2. A missed shift
 
@@ -196,16 +235,28 @@ ${table({ who: "Grace, paid leave", r: R.paidLeave }, { who: "Hassan, unpaid lea
 ${R.unpaidLeave.today.days.rostered} days), and ${offDays(R.unpaidLeave.today)} Saturdays are still paid extra. With the rota both days count: ${money(-of(R.unpaidLeave.rota, "leave_deduction"))} off (2 of
 ${R.unpaidLeave.rota.days.rostered} days).
 
+If the next cycle's rota isn't planned yet, Hassan is paid ${money(UNPLANNED.unpaidLeave.rota.gross)}: his last shift is 17 October, so
+Monday 19 October counts as a usual day and the 2 days are out of ${UNPLANNED.unpaidLeave.rota.days.rostered}.
+
 ## 7. Someone who joins
 
 Ifeoma starts on Monday 5 October. Her rota is Wednesday to Sunday and she works ${CASES.joiner.worked.length} shifts.
 
-${table({ r: R.joiner })}
+${table({ who: "Next cycle's rota planned", r: R.joiner }, { who: "Not planned yet", r: UNPLANNED.joiner })}
 
 **Why:** today she gets 11 of ${R.joiner.today.days.rostered} usual days (${money(R.joiner.today.gross - of(R.joiner.today, "off_day"))}) and ${offDays(R.joiner.today)} weekend days as extra. With the rota
-she gets ${CASES.joiner.worked.length} of ${R.joiner.rota.days.rostered} rota days. Days before she started count as if she had worked the same weekly
-pattern. If her rota changes from week to week, every weekday she was ever on counts for those days, so
-her share comes out a little lower. This is the rule client-site staff already have.
+she gets ${CASES.joiner.worked.length} of ${R.joiner.rota.days.rostered} rota days. If the next cycle isn't planned, her last shift is Sunday 18
+October, so Monday the 19th counts as a usual day too: 11 of ${UNPLANNED.joiner.rota.days.rostered}. **So plan the next cycle before you
+submit this one.** Days before she started count as if she had worked the same weekly
+pattern.
+
+When the rota changes from week to week, every weekday the person was ever on counts for the days before
+they started, so their share comes out lower. Tunde also starts on 5 October, on 4 days on and 4 days
+off. He works ${CASES.joinerFour.worked.length} shifts: 6 to 9 and 14 to 17 October.
+
+${table({ r: R.joinerFour })}
+
+He gets ${CASES.joinerFour.worked.length} of ${R.joinerFour.rota.days.rostered} days. This is the rule client-site staff already have.
 
 ## 8. Someone who leaves
 
@@ -250,29 +301,39 @@ October the ${offDays(R.moved.today)} Saturdays at Ikeja are normal days, not ex
 
 ## 12. A rota with gaps: please look closely
 
-A place on "The rota" needs everyone's shifts planned for the whole cycle. Three people show what
+A place on "The rota" needs everyone's shifts planned for the whole cycle. Four people show what
 happens when they aren't:
 
 - Ngozi works Monday to Friday and is never put on the rota.
 - Obinna works Tuesday to Saturday, but his shifts are only planned up to 3 October.
+- Rukayat works Monday to Friday this cycle, but her first shift on the rota is 20 October, next cycle.
 - Peace works Monday to Friday, isn't on the rota, and is given one Saturday shift, on 17 October.
+  Nothing is planned for her after it.
 
-${table({ who: "Ngozi, never on the rota", r: R.neverOn }, { who: "Obinna, the rota stops", r: R.stops }, { who: "Peace, one shift only", r: R.oneShift })}
+${table({ who: "Ngozi, never on the rota", r: R.neverOn }, { who: "Obinna, the rota stops", r: R.stops }, { who: "Rukayat, starts next cycle", r: R.startsNext }, { who: "Peace, one shift only", r: R.oneShift })}
 
 **Why:**
 - Ngozi stays on her usual days, because no rota says otherwise.
 - After 3 October Obinna goes back to his usual days, so his last ${offDays(R.stops.rota)} Saturdays are extra. The run warns
   that his rota stops early.
-- **Peace is paid too much.** The rota says her only working day is that Saturday, so her other ${offDays(R.oneShift.rota)} days
-  count as days off she came in on, at ${offDay} each. The run warns and lists the days, and someone must
-  confirm they have seen it, but it doesn't stop the run.
+- Rukayat has no shift in this cycle at all, so her usual days count. The run says so, and someone
+  confirms it.
+- **Peace is paid too much.** Up to 17 October the rota says her only working day is that Saturday, so
+  her other ${offDays(R.oneShift.rota)} days count as days off she came in on, at ${offDay} each. That is ${money(R.oneShift.rota.gross - R.oneShift.today.gross)} more than today.
+  The run shows two warnings: the days worked without a shift, with their dates, and that her rota
+  stops early. Someone must confirm both before the run can go for approval.
 
-**For you to decide:** what should happen to someone like Peace?
+**How HR puts Peace right.** A shift can't be added to a day that has passed. So on the pay run HR
+chooses **Use usual days** for her, for this cycle only, with a reason. She is then paid ${money(R.oneShift.today.gross)}: her
+salary and the one Saturday. Whoever approves the run sees who did it and why, and the person who did
+it can't approve that run or do it for themselves.
+
+**For you to decide:** what should happen to someone like Peace before HR has done that?
 
 | Choice | Peace is paid | What it means |
 |---|---|---|
-| A. As built: pay it, with a warning | ${money(R.oneShift.rota.gross)} | The same as at a client's site today. HR must plan her weekdays or fix the rota |
-| B. Stop the run until someone fixes the rota | Nothing until fixed, then ${money(R.sixth.rota.gross)} with her weekdays planned | Safest. HR can't pay anyone until each case is cleared |
+| A. As built: warn, and let someone confirm it | ${money(R.oneShift.rota.gross)} if they confirm it, ${money(R.oneShift.today.gross)} if HR uses her usual days | One person's gap never holds up everyone's pay, but it relies on someone reading the warning |
+| B. Stop the run until HR uses her usual days | ${money(R.oneShift.today.gross)} | Safest for one person, but someone who really did come in on many days off also stops the run |
 | C. Days worked without a shift never pay extra | ${money(R.oneShift.rota.gross - of(R.oneShift.rota, "off_day"))} | No surprise extra pay, but Dauda's Monday (example 4) would pay nothing extra either |
 
 ## What is not settled
@@ -298,6 +359,8 @@ describe("docs/examples/rota-pay-examples.md", () => {
         [formatNaira(r.today.gross), formatNaira(r.rota.gross)],
       ]),
     );
+    expect(formatNaira(UNPLANNED.joiner.rota.gross)).toBe("₦100,000.00");
+    expect(formatNaira(UNPLANNED.unpaidLeave.rota.gross)).toBe("₦180,952.38");
     expect(pairs).toMatchInlineSnapshot(`
       {
         "daily": [
@@ -324,6 +387,10 @@ describe("docs/examples/rota-pay-examples.md", () => {
           "₦144,761.90",
           "₦95,238.10",
         ],
+        "joinerFour": [
+          "₦114,761.90",
+          "₦88,888.89",
+        ],
         "leaver": [
           "₦145,238.10",
           "₦104,761.90",
@@ -331,6 +398,10 @@ describe("docs/examples/rota-pay-examples.md", () => {
         "missed": [
           "₦230,000.00",
           "₦200,000.00",
+        ],
+        "monSat": [
+          "₦240,000.00",
+          "₦240,000.00",
         ],
         "moved": [
           "₦220,000.00",
@@ -346,7 +417,7 @@ describe("docs/examples/rota-pay-examples.md", () => {
         ],
         "oneShift": [
           "₦210,000.00",
-          "₦410,000.00",
+          "₦400,000.00",
         ],
         "overtime": [
           "₦242,500.00",
@@ -359,6 +430,10 @@ describe("docs/examples/rota-pay-examples.md", () => {
         "sixth": [
           "₦210,000.00",
           "₦210,000.00",
+        ],
+        "startsNext": [
+          "₦200,000.00",
+          "₦200,000.00",
         ],
         "stops": [
           "₦240,000.00",
@@ -378,7 +453,9 @@ describe("docs/examples/rota-pay-examples.md", () => {
     expect(R.normal.rota.flags).toEqual([]);
     expect(R.stops.rota.flags).toContain("rota_ends_early");
     expect(R.neverOn.rota.flags).toEqual([]);
-    expect(R.oneShift.rota.days.rotaUnrosteredDates).toHaveLength(monFri.length);
+    expect(R.startsNext.rota.flags).toEqual(["rota_nothing_planned"]);
+    expect(R.oneShift.rota.days.rotaUnrosteredDates).toHaveLength(20);
+    expect([...R.oneShift.rota.flags].sort()).toEqual(["rota_days_unrostered", "rota_ends_early"]);
     expect(R.extra.rota.days.rotaUnrosteredDates).toEqual(["2026-10-05"]);
   });
 });

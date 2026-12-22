@@ -990,9 +990,9 @@ grant execute on function public.set_office_pay_rule(uuid, uuid, text, date, boo
 -- submitted, whether or not its days have passed.
 create function private.set_rota_pay_exception(
   p_organisation_id uuid, p_worker_id uuid, p_period_start date, p_usual_days boolean,
-  p_reason text, p_no_approver_known boolean
+  p_reason text, p_dry_run boolean, p_no_approver_known boolean
 )
-returns uuid
+returns jsonb
 language plpgsql
 security definer
 set search_path = ''
@@ -1005,6 +1005,7 @@ declare
   v_before boolean;
   v_version integer;
   v_id uuid;
+  v_no_approver boolean;
 begin
   if private.from_lira_card() then
     raise exception 'How someone''s working days count for pay is set on the pay run, not through Lira.'
@@ -1071,16 +1072,29 @@ begin
   from public.rota_pay_exceptions e
   where e.organisation_id = p_organisation_id and e.worker_id = p_worker_id
     and e.period_start = v_start;
+  -- Tried and taken out again: who could still approve with the row in place.
+  begin
+    insert into public.rota_pay_exceptions (
+      organisation_id, worker_id, period_start, version, usual_days, reason, created_by
+    )
+    values (p_organisation_id, p_worker_id, v_start, v_version, p_usual_days, v_reason, v_uid);
+    v_no_approver := p_usual_days
+      and private.pay_change_leaves_approver(p_organisation_id, v_start, null);
+    raise exception 'tried' using errcode = 'NPTRY';
+  exception when sqlstate 'NPTRY' then null;
+  end;
+  if coalesce(p_dry_run, false) then
+    return jsonb_build_object('before', v_before, 'no_approver', v_no_approver);
+  end if;
+  if v_no_approver and not coalesce(p_no_approver_known, false) then
+    raise exception 'After this, nobody could approve this payroll. Tick that you know, or ask someone who doesn''t approve payroll to do it.'
+      using errcode = 'MLOR6';
+  end if;
   insert into public.rota_pay_exceptions (
     organisation_id, worker_id, period_start, version, usual_days, reason, created_by
   )
   values (p_organisation_id, p_worker_id, v_start, v_version, p_usual_days, v_reason, v_uid)
   returning id into v_id;
-  if p_usual_days and not coalesce(p_no_approver_known, false)
-    and private.pay_change_leaves_approver(p_organisation_id, v_start, null) then
-    raise exception 'After this, nobody could approve this payroll. Tick that you know, or ask someone who doesn''t approve payroll to do it.'
-      using errcode = 'MLOR6';
-  end if;
   update public.payroll_runs r set needs_recalculation = true
   where r.organisation_id = p_organisation_id and r.status = 'draft' and r.period_start = v_start
     and (r.kind = 'regular'
@@ -1095,31 +1109,32 @@ begin
     ),
     v_reason
   );
-  return v_id;
+  return jsonb_build_object('id', v_id, 'before', v_before, 'no_approver', v_no_approver);
 end;
 $$;
 
-revoke all on function private.set_rota_pay_exception(uuid, uuid, date, boolean, text, boolean)
+revoke all on function private.set_rota_pay_exception(uuid, uuid, date, boolean, text, boolean, boolean)
   from public, anon;
-grant execute on function private.set_rota_pay_exception(uuid, uuid, date, boolean, text, boolean)
+grant execute on function private.set_rota_pay_exception(uuid, uuid, date, boolean, text, boolean, boolean)
   to authenticated;
 
 create function public.set_rota_pay_exception(
   p_organisation_id uuid, p_worker_id uuid, p_period_start date, p_usual_days boolean,
-  p_reason text, p_no_approver_known boolean default false
+  p_reason text, p_dry_run boolean default false, p_no_approver_known boolean default false
 )
-returns uuid
+returns jsonb
 language sql
 set search_path = ''
 as $$
   select private.set_rota_pay_exception(
-    p_organisation_id, p_worker_id, p_period_start, p_usual_days, p_reason, p_no_approver_known
+    p_organisation_id, p_worker_id, p_period_start, p_usual_days, p_reason, p_dry_run,
+    p_no_approver_known
   )
 $$;
 
-revoke all on function public.set_rota_pay_exception(uuid, uuid, date, boolean, text, boolean)
+revoke all on function public.set_rota_pay_exception(uuid, uuid, date, boolean, text, boolean, boolean)
   from public, anon;
-grant execute on function public.set_rota_pay_exception(uuid, uuid, date, boolean, text, boolean)
+grant execute on function public.set_rota_pay_exception(uuid, uuid, date, boolean, text, boolean, boolean)
   to authenticated;
 
 -- One place as if it followed the rota for a whole pay cycle, for the cost preview: payroll

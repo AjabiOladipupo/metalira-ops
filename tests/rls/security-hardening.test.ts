@@ -621,6 +621,7 @@ const NO_TRUNCATE = [
   "rate_card_lines",
   "rate_cards",
   "roster_requirements",
+  "rota_pay_exceptions",
   "rotation_patterns",
   "shift_assignments",
   "shifts",

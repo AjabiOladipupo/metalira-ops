@@ -501,22 +501,22 @@ export const LB_OW: RefusalEntries = {
     "Choose a different month.",
   ],
   MLOR0: [
-    "How working days count for pay is set on the place's page, not through Lira.",
+    "How working days count for pay is set on screen, not through Lira.",
     "An owner, a super admin or HR changes it.",
-    "Open the place in Settings > Your offices.",
+    "Open the place in Settings > Your offices, or the pay run for one person.",
   ],
   MLOR1: ["How working days count is kept as it was written.", "", "Add a change instead."],
   MLOR2: [
-    "The place or the pay cycle can't be used for this.",
+    "The place, the person or the pay cycle can't be used for this.",
     "",
-    "Choose one of your own premises still in use, with shifts on, and this pay cycle or a later one.",
+    "For a place: one of your own premises still in use, with shifts on, from this pay cycle or a later one. For one person: a pay cycle they spent at a place on the rota.",
   ],
   MLOR3: [
     "A payroll run this would change is already submitted, approved or released.",
     "",
     "Choose a later pay cycle, or ask for a submitted run to be returned to HR first.",
   ],
-  MLOR4: ["That is already how working days count here from that date.", "", "Nothing more to do."],
+  MLOR4: ["That is already how working days count.", "", "Nothing more to do."],
   MLOR5: [
     "You are based here, so this could change your own pay.",
     "An owner, a super admin or HR based somewhere else.",

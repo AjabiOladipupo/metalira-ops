@@ -79,7 +79,9 @@ import { PayStep } from "../_components/pay-step";
 import { PayrollTeamNotice } from "../_components/team-notice";
 import { canOpenPages } from "../../_shell/can-open";
 import { BroughtBackPanel, LeftOutPanel } from "../_components/left-out-panel";
-import { RotaOfficesPanel } from "../_components/rota-offices-panel";
+import { RotaOfficesPanel, RotaPayExceptionsPanel } from "../_components/rota-offices-panel";
+import { ROTA_ANOMALY_CODES } from "@/lib/payroll/office-pay";
+import { loadRotaPayExceptions } from "@/server/payroll/rota-pay-exception";
 import { loadRotaEditors, loadRotaOffices } from "@/server/payroll/office-pay";
 import { AnomalyFilterForm } from "../_components/anomaly-filter-form";
 import { AddFinalPayItemForm, type FinalPayWorker } from "../_components/final-pay-form";
@@ -1604,6 +1606,21 @@ async function RunPage({
         start: d.run.periodStart,
         end: d.run.periodEnd,
       });
+  // And the people on their usual days there all the same, for this cycle only.
+  const paid = d.run.kind === "off_cycle" ? new Set(d.offCycleWorkers.map((w) => w.id)) : null;
+  const rotaExceptions = rotaOffices.length
+    ? (await loadRotaPayExceptions(ctx.supabase, ctx.organisationId, d.run.periodStart)).filter(
+        (e) => paid === null || paid.has(e.workerId),
+      )
+    : [];
+  const rotaWarned = new Map(
+    d.anomalies.flatMap((a) =>
+      a.workerId && ROTA_ANOMALY_CODES.includes(a.code)
+        ? [[a.workerId, a.workerName ?? "A worker"] as const]
+        : [],
+    ),
+  );
+  for (const e of rotaExceptions) rotaWarned.delete(e.workerId);
 
   return (
     <>
@@ -1644,6 +1661,14 @@ async function RunPage({
       ) : null}
       <StepNav runId={d.run.id} step={step} />
       <RotaOfficesPanel offices={rotaOffices} />
+      <RotaPayExceptionsPanel
+        periodStart={d.run.periodStart}
+        exceptions={rotaExceptions}
+        people={[...rotaWarned]
+          .map(([id, name]) => ({ id, name }))
+          .sort((a, b) => a.name.localeCompare(b.name))}
+        canEdit={props.canPrepare && d.run.status === "draft" && !d.run.discardedAt}
+      />
       <LeftOutPanel people={d.leftOut} linkPeople={opens["/app/people"]} />
       <BroughtBackPanel
         people={d.broughtBack}

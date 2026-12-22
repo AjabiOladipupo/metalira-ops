@@ -261,6 +261,34 @@ export const tables: TableSpec[] = [
     }),
     patch: { follows: "usual" },
   },
+  // Slice 12.7: someone on their usual days for this pay cycle, though their place follows the rota.
+  {
+    ...base("rota_pay_exceptions"),
+    seed: async ({ admin, side }) => {
+      const { workerId } = await addPayrollWorker(admin, side.orgId);
+      const db = await pgClient();
+      try {
+        await db.query(
+          `insert into public.rota_pay_exceptions
+             (organisation_id, worker_id, period_start, version, usual_days, reason, created_by)
+           values ($1, $2, '2025-01-20', 1, true, 'Isolation seed', $3)`,
+          [side.orgId, workerId, randomUUID()],
+        );
+      } finally {
+        await db.end();
+      }
+    },
+    attackInsert: ({ victim }) => ({
+      organisation_id: victim.orgId,
+      worker_id: randomUUID(),
+      period_start: "2025-01-20",
+      version: 9_999,
+      usual_days: true,
+      reason: "Attack",
+      created_by: randomUUID(),
+    }),
+    patch: { usual_days: false },
+  },
   // Slice 12.4: people not paid through payroll.
   {
     ...base("worker_pay_exclusions"),

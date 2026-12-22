@@ -241,7 +241,7 @@ export const officePaySpec: MutationSpec<typeof officePaySchema, null> = {
 // ---------------------------------------------------------------------------
 
 /** Between the deploy and the migration the table and the read aren't there: no place has a rule. */
-const NOT_THERE_YET = new Set(["42P01", "42883", "PGRST202", "PGRST205"]);
+export const NOT_THERE_YET = new Set(["42P01", "42883", "PGRST202", "PGRST205"]);
 
 /** One place's versions, or every place's, newest first. */
 export async function loadOfficePayVersions(

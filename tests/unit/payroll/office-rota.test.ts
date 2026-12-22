@@ -26,6 +26,7 @@ import {
   employee,
   MON_FRI,
   naira,
+  NEXT,
   pay,
   POLICY,
   TUE_SAT,
@@ -46,6 +47,7 @@ describe("which list a day is on", () => {
       officeDays: office,
       rotaDays: [],
       rotaEndedDays: [],
+      rotaUnplannedDays: [],
     });
   });
 
@@ -56,12 +58,27 @@ describe("which list a day is on", () => {
       officeDays: [{ from: "2026-10-04", to: CYCLE.end }],
       rotaDays: [{ from: CYCLE.start, to: "2026-10-03" }],
       rotaEndedDays: [{ from: "2026-10-04", to: CYCLE.end }],
+      rotaUnplannedDays: [],
     });
   });
 
   it("keeps someone never rostered there on their usual days, with no warning", () => {
     const c = officeCalendar(office, [], [{ siteId: SITE, ...office[0]!, lastRostered: null }]);
-    expect(c).toEqual({ officeDays: office, rotaDays: [], rotaEndedDays: [] });
+    expect(c).toEqual({
+      officeDays: office,
+      rotaDays: [],
+      rotaEndedDays: [],
+      rotaUnplannedDays: [],
+    });
+  });
+
+  it("goes back to the usual days for a cycle nothing was planned in", () => {
+    const c = officeCalendar(
+      office,
+      [],
+      [{ siteId: SITE, ...office[0]!, lastRostered: CYCLE.end, nothingPlanned: true }],
+    );
+    expect(c).toMatchObject({ officeDays: office, rotaDays: [], rotaUnplannedDays: office });
   });
 
   it("lets not clocking in (12.9) win over the rota", () => {
@@ -89,6 +106,8 @@ describe("with the setting off", () => {
     const before = { ...now, officeDays: [{ from: CYCLE.start, to: CYCLE.end }] };
     delete before.rotaDays;
     delete before.rotaEndedDays;
+    delete before.rotaUnplannedDays;
+    delete before.rotaLeave;
     delete before.ownPremisesDays;
     expect(run(now)).toEqual(run(before));
   });
@@ -102,14 +121,14 @@ describe("the rotation deduction", () => {
     clauseConfirmed: true,
   };
   it("never starts at the company's own premises because the rota decides pay there", () => {
-    const w = employee({ rota: tueSat, worked: tueSat }, "rota");
+    const w = employee({ rota: tueSat, worked: tueSat, nextShift: NEXT }, "rota");
     const r = run({ ...w, rotation });
     expect(gross(r)).toBe(naira(200_000));
     expect(r.flags).not.toContain("rotation_days_deducted");
   });
 
   it("would deduct the same days at a client's site, so the two lists are what stops it", () => {
-    const w = employee({ rota: tueSat, worked: tueSat }, "rota");
+    const w = employee({ rota: tueSat, worked: tueSat, nextShift: NEXT }, "rota");
     const r = run({
       ...w,
       rotation,
@@ -123,7 +142,7 @@ describe("the rotation deduction", () => {
 
 describe("moving between a client's site and a place on the rota", () => {
   it("counts both parts on the rota, as if one site", () => {
-    const moved = employee({ rota: tueSat, worked: tueSat }, "rota");
+    const moved = employee({ rota: tueSat, worked: tueSat, nextShift: NEXT }, "rota");
     const half = [{ from: "2026-10-05", to: CYCLE.end }];
     const r = run({
       ...moved,
@@ -178,6 +197,54 @@ describe("arrears across the switch", () => {
 
   it("pays nothing extra for it when the rota already decided that cycle", () => {
     expect(late(true, CYCLE.start)).toBe(0n);
+  });
+});
+
+describe("a cycle already paid", () => {
+  const NOV = { start: "2026-10-20", end: "2026-11-19" };
+  const monFri = dates(MON_FRI);
+  // October was posted with shifts up to the 3rd, so Monday 12 October was a usual day, in the salary.
+  const late = (octoberLast: string) =>
+    run(
+      {
+        ...employee({ rota: [], worked: [] }, "usual"),
+        shifts: dates(MON_FRI, NOV.start, NOV.end).map((date) => ({ date, onLeave: false })),
+        noShowDates: [],
+        arrears: [
+          {
+            id: randomUUID(),
+            workDate: "2026-10-12",
+            workedMinutes: 480,
+            otMinutes: 0,
+            hasShift: false,
+            projectId: null,
+            periodStart: CYCLE.start,
+            weekShiftRank: 0,
+            weekShiftDays: 0,
+            weekOffDaysPaid: 0,
+          },
+        ],
+        arrearsShifts: monFri
+          .filter((d) => d <= "2026-10-03")
+          .map((date) => ({ date, onLeave: false })),
+        ...officeFields(
+          [{ from: CYCLE.start, to: NOV.end }],
+          [],
+          [
+            { siteId: SITE, from: CYCLE.start, to: CYCLE.end, lastRostered: octoberLast },
+            { siteId: SITE, from: NOV.start, to: NOV.end, lastRostered: NOV.end },
+          ],
+        ),
+      },
+      NOV,
+    )
+      .lines.filter((l) => l.code === "arrears")
+      .reduce((n, l) => n + l.amountKobo, 0n);
+
+  it("isn't paid a day again because later shifts were planned since", () => {
+    expect(late("2026-10-03")).toBe(0n);
+    // Judged by the shifts planned since, it would be: what the money review found.
+    expect(late(CYCLE.end)).toBe(naira(10_000));
   });
 });
 

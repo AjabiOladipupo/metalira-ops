@@ -4427,6 +4427,32 @@ isOneToOne: false
       referencedColumns: ["organisation_id","id","site_id"]
     }
                   ]
+                },"rota_pay_exceptions": {
+                  Row: {
+                    "created_at": string,"created_by": string,"id": string,"organisation_id": string,"period_start": string,"reason": string,"usual_days": boolean,"version": number,"worker_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by": string,"id"?: string,"organisation_id": string,"period_start": string,"reason": string,"usual_days": boolean,"version": number,"worker_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string,"id"?: string,"organisation_id"?: string,"period_start"?: string,"reason"?: string,"usual_days"?: boolean,"version"?: number,"worker_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "rota_pay_exceptions_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "rota_pay_exceptions_worker_fkey"
+      columns: ["organisation_id","worker_id"]
+isOneToOne: false
+      referencedRelation: "workers"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
                 },"rotation_patterns": {
                   Row: {
                     "archived_at": string | null,"archived_by": string | null,"created_at": string,"created_by": string | null,"cycle": string,"cycle_days": number | null,"id": string,"name": string,"organisation_id": string,"updated_at": string
@@ -8380,6 +8406,9 @@ isOneToOne: false
                            },
 "set_remittance_due_days":
 { Args: { "p_itf"?: number,"p_nhf"?: number,"p_nsitf"?: number,"p_organisation_id": string,"p_paye"?: number }; Returns: undefined
+                           },
+"set_rota_pay_exception":
+{ Args: { "p_dry_run"?: boolean,"p_no_approver_known"?: boolean,"p_organisation_id": string,"p_period_start": string,"p_reason": string,"p_usual_days": boolean,"p_worker_id": string }; Returns: Json
                            },
 "set_rotation_clause":
 { Args: { "p_confirmed": boolean,"p_effective_from": string,"p_organisation_id": string }; Returns: string

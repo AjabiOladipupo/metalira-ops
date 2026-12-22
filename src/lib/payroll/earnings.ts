@@ -1557,8 +1557,8 @@ export function computeEarnings(input: EarningsInput, policy: PayPolicy): Earnin
   if (rotaLeaveCountedDates.length > 0) flags.add("rota_leave_counted");
   const rotaLeaveUnclearDates = rotaLeave.filter((d) => !d.working).map((d) => d.date);
   if (rotaLeaveUnclearDates.length > 0) flags.add("rota_leave_unclear");
-  // A rota that stops early matters only when the days after it change what is paid: part of the
-  // cycle is paid, leave is taken off, or a day after it was paid as extra.
+  // A rota that stops early matters only when the days after it decide pay: they were worked, part of
+  // the cycle is paid, or leave is taken off.
   const afterRota = calendar
     .filter(
       (d) =>
@@ -1568,9 +1568,7 @@ export function computeEarnings(input: EarningsInput, policy: PayPolicy): Earnin
     )
     .map((d) => d.date);
   const rotaEndedDates =
-    wholeCycleRate === null ||
-    leaveDeducted > 0 ||
-    afterRota.some((d) => allDays.has(d) && !workingOn.get(d))
+    wholeCycleRate === null || leaveDeducted > 0 || afterRota.some((d) => allDays.has(d))
       ? afterRota.filter((d) => workingOn.get(d))
       : [];
   if (rotaEndedDates.length > 0) flags.add("rota_ends_early");

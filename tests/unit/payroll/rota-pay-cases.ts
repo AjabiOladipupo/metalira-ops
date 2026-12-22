@@ -21,6 +21,8 @@ export const HOLIDAY = "2026-10-01"; // Independence Day, a Thursday
 export const MON_FRI = [1, 2, 3, 4, 5];
 export const TUE_SAT = [2, 3, 4, 5, 6];
 export const WED_SUN = [3, 4, 5, 6, 7];
+/** Next cycle's rota is already planned. */
+export const NEXT = "2026-10-20";
 const SITE = "00000000-0000-4000-8000-0000000000a1";
 
 /** The company's own rules: 8-hour days, a day's extra pay is a 20th of the month's, 5 days a week. */
@@ -69,8 +71,8 @@ export interface Case {
   /** The part of the cycle they are based at the place whose rule changes (all of it). */
   based?: { from: string; to: string };
   holidays?: readonly string[];
-  /** Nothing is planned there after the cycle's last shift (otherwise next week's rota is out). */
-  rotaStops?: boolean;
+  /** Their first shift after the cycle. None: the next cycle's rota isn't planned yet. */
+  nextShift?: string;
 }
 
 export function employee(c: Case, follows: "usual" | "rota"): EarningsWorker {
@@ -120,8 +122,9 @@ export function employee(c: Case, follows: "usual" | "rota"): EarningsWorker {
             {
               siteId: SITE,
               ...based,
-              lastRostered:
-                c.rotaStops || c.endDate || there.length === 0 ? (there.at(-1) ?? null) : CYCLE.end,
+              // As the database reads it: their last shift there, up to the end of the cycle.
+              lastRostered: c.nextShift ? based.to : (there.at(-1) ?? null),
+              ...(c.nextShift && there.length === 0 ? { nothingPlanned: true } : {}),
             },
           ]
         : [],

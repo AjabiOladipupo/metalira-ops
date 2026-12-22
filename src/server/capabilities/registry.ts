@@ -711,6 +711,7 @@ import {
 import { attendanceSpec } from "@/server/people/attendance";
 import { payExclusionSpec, paySettlementSpec } from "@/server/payroll/pay-exclusions";
 import { officePaySpec } from "@/server/payroll/office-pay";
+import { rotaPayExceptionSpec } from "@/server/payroll/rota-pay-exception";
 import { rotationClauseSpec } from "@/server/payroll/rotation-clause";
 import { annualWorkingDaysSpec } from "@/server/payroll/annual-working-days";
 import {
@@ -845,6 +846,7 @@ import {
   previewSetItfTurnover,
   previewSetAttendance,
   previewSetOfficePayRule,
+  previewSetRotaPayException,
   previewSetPayExclusion,
   previewSettleWorkerPay,
   previewSetRotationClause,
@@ -8388,6 +8390,20 @@ export const CAPABILITIES: readonly Capability[] = [
     agent: false,
     agentNote:
       "It changes what joiners, leavers and extra days are paid, so the owner or HR sets it on the place's page; the database refuses it through Lira (slice 12.7).",
+  },
+  {
+    name: "payroll.set_rota_pay_exception",
+    description:
+      "Counts one person's working days by their usual days for one pay cycle although their place follows the rota, with a reason, or puts it back.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(rotaPayExceptionSpec),
+    changes: "one",
+    action: at("payroll/run-actions", "setRotaPayExceptionAction"),
+    preview: previewSetRotaPayException,
+    agent: false,
+    agentNote:
+      "It changes what someone is paid, so the owner or HR sets it on the pay run; the database refuses it through Lira (slice 12.7).",
   },
   {
     name: "payroll.settle_worker_pay",

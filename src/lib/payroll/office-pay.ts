@@ -32,6 +32,23 @@ export interface RotaOffice {
   byName: string | null;
 }
 
+/** Someone on their usual days for one pay cycle, although their place follows the rota. */
+export interface RotaPayException {
+  workerId: string;
+  name: string;
+  reason: string;
+  byName: string | null;
+  at: string;
+}
+
+/** The warnings "Use usual days" for the cycle can put right. */
+export const ROTA_ANOMALY_CODES: readonly string[] = [
+  "rota_ends_early",
+  "rota_days_unrostered",
+  "rota_leave_counted",
+  "rota_leave_unclear",
+];
+
 /** Someone who can approve payroll and changed shifts at a place on the rota this cycle. */
 export interface RotaEditor {
   place: string;
