@@ -1,137 +1,112 @@
-import { labelInWords } from "@/lib/label-words";
-import { pageSay } from "@/server/identity/company-words";
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { FilterBar, type DashboardFilter } from "@/components/dashboard/filter-bar";
 import { PageTabs } from "@/components/dashboard/page-tabs";
 import { EmptyState } from "@/components/empty-state";
-import { KpiTile } from "@/components/kpi-tile";
 import { PageHeader } from "@/components/page-header";
-import { Status } from "@/components/status";
 import { Button } from "@/components/ui/button";
 import { billingOff, hasAnyPack } from "@/lib/access";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
+import { lagosToday } from "@/lib/dates";
+import { labelInWords } from "@/lib/label-words";
+import { formatNaira } from "@/lib/money";
 import { canAccessHref } from "@/lib/nav";
-import { formatDate, lagosToday } from "@/lib/dates";
-import { formatNaira, sumKobo, type Kobo } from "@/lib/money";
 import {
-  COST_SCHEDULE_LABELS,
   COST_TAG_KINDS,
   COST_TAG_LABELS,
   COST_WRITERS,
   addMonths,
   costLines,
+  monthLabel,
   parseMonthParam,
-  totalsBy,
-  type CostLine,
   type CostTagKind,
   type Month,
 } from "@/lib/revenue/costs";
+import {
+  costCards,
+  filterCostLines,
+  notAtASite,
+  toRebill,
+  type CostFilter,
+} from "@/lib/revenue/cost-dashboard";
+import { trendMonths } from "@/lib/revenue/margins";
 import { createServerSupabase } from "@/lib/supabase/server";
+import type { Say } from "@/lib/words";
+import { pageSay } from "@/server/identity/company-words";
 import { getPageSession } from "@/server/identity/session";
 import { loadTaggableProjects } from "@/server/projects/projects";
-import { loadCostCategories, loadCostEntries, type CostEntryView } from "@/server/revenue/costs";
+import {
+  loadCostNames,
+  loadWaitingToRebill,
+  type CostNames,
+} from "@/server/revenue/cost-dashboard";
+import { loadCostCategories, loadCostEntries } from "@/server/revenue/costs";
+import { TOO_MANY_ROWS_MESSAGE, TooManyRowsError } from "@/server/supabase/read-all";
 
+import { canOpenPages } from "../_shell/can-open";
 import { RouteGate } from "../_shell/slots";
+import { siteLabels } from "../revenue/_components/overview";
 import {
   AddCategoryForm,
   ArchiveCategoryButton,
-  CostEvidenceButton,
   LogCostForm,
-  ReverseCostForm,
   SeedCategoriesForm,
   type Option,
 } from "./_components/cost-forms";
+import { CostFitSection } from "./_components/cost-fit";
+import { CostList } from "./_components/cost-list";
+import { CostsBreakdown, CostsOverview } from "./_components/costs-overview";
 
 export const metadata: Metadata = { title: "Costs" };
-
-const MONTH_NAMES = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
-
-/** "October 2026". */
-function monthLabel(month: Month): string {
-  return `${MONTH_NAMES[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
-}
 
 function first(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
-const money = (kobo: Kobo) => formatNaira(kobo);
-
-function scheduleLine(entry: CostEntryView): string {
-  switch (entry.schedule) {
-    case "one_off":
-      return `${COST_SCHEDULE_LABELS.one_off}, ${formatDate(entry.entryDate)}`;
-    case "recurring_monthly":
-      return `${money(entry.amountKobo < 0n ? -entry.amountKobo : entry.amountKobo)} a month from ${monthLabel(entry.startMonth)}${entry.endMonth ? ` to ${monthLabel(entry.endMonth)}` : ""}`;
-    case "spread":
-      return `${money(entry.amountKobo < 0n ? -entry.amountKobo : entry.amountKobo)} over ${entry.spreadMonths} months from ${monthLabel(entry.startMonth)}`;
-  }
+/** The months offered: the next one, and two years back; the chosen one even when it is further. */
+function monthOptions(thisMonth: Month, chosen: Month): Month[] {
+  const months = Array.from({ length: 26 }, (_, i) => addMonths(thisMonth, 1 - i));
+  return months.includes(chosen)
+    ? months
+    : [...months, chosen].sort((a, b) => (a < b ? 1 : a > b ? -1 : 0));
 }
 
-async function loadNames(
-  supabase: Awaited<ReturnType<typeof createServerSupabase>>,
-  orgId: string,
-  billing: boolean,
-) {
-  const [sites, clients, contracts, workers] = await Promise.all([
-    supabase.from("sites").select("id, name, kind").eq("organisation_id", orgId).order("name"),
-    supabase.from("clients").select("id, name").eq("organisation_id", orgId).order("name"),
-    supabase
-      .from("contracts")
-      .select("id, name, reference")
-      .eq("organisation_id", orgId)
-      .order("name"),
-    supabase
-      .from("workers")
-      .select("id, first_name, last_name, staff_id, status")
-      .eq("organisation_id", orgId)
-      .order("first_name")
-      .limit(2000),
-  ]);
-  for (const r of [sites, clients, contracts, workers]) {
-    if (r.error) throw new Error(`Could not read names (${r.error.code})`);
-  }
-  const tags: Record<Exclude<CostTagKind, "overhead">, Option[]> = {
-    site: (sites.data ?? [])
-      .filter((s) => billing || s.kind === "office")
-      .map((s) => ({ value: s.id, label: s.name })),
-    client: (clients.data ?? []).map((c) => ({ value: c.id, label: c.name })),
-    contract: (contracts.data ?? []).map((c) => ({
-      value: c.id,
-      label: `${c.name} (${c.reference})`,
-    })),
-    worker: (workers.data ?? [])
-      .filter((w) => w.status !== "ended")
-      .map((w) => ({ value: w.id, label: `${w.first_name} ${w.last_name} · ${w.staff_id}` })),
+const byLabel = (a: Option, b: Option) => a.label.localeCompare(b.label);
+
+/** What a new cost can be for, by kind. */
+function tagOptions(
+  names: CostNames,
+  sites: readonly Option[],
+): Record<Exclude<CostTagKind, "overhead">, Option[]> {
+  return {
+    site: [...sites],
+    client: [...names.clients].map(([value, label]) => ({ value, label })).sort(byLabel),
+    contract: [...names.contracts]
+      .map(([value, c]) => ({ value, label: `${c.name} (${c.reference})` }))
+      .sort(byLabel),
+    worker: [...names.workers]
+      .filter(([, w]) => !w.ended)
+      .map(([value, w]) => ({ value, label: `${w.name} · ${w.staffId}` }))
+      .sort(byLabel),
   };
-  const names = new Map<string, string>();
-  for (const s of sites.data ?? []) names.set(s.id, s.name);
-  for (const c of clients.data ?? []) names.set(c.id, c.name);
-  for (const c of contracts.data ?? []) names.set(c.id, c.name);
-  for (const w of workers.data ?? []) names.set(w.id, `${w.first_name} ${w.last_name}`);
-  return { tags, names };
 }
+
+const forLabels = (say: Say): Record<CostTagKind, string> => ({
+  site: say("For {a site}"),
+  contract: "For a contract",
+  client: "For a client",
+  worker: "For a person",
+  overhead: "For overheads",
+});
 
 /**
- * Costs (slice 7.1; docs/PHASE_7.md "What 7.1 built"): a month's costs by category and by what
- * they are for, the entries that count in it, and for writers (owner, super admin, Finance, the
- * operations manager) the Log a cost form first, Reverse, and the categories in Set up (slice
- * 13.4). Admins read only.
+ * Costs (slice 7.1; the dashboard format from slice 13.12, docs/PHASE_13.md): a month's costs
+ * logged, split into direct and overheads, what waits to be rebilled, by month and by category, how
+ * it fits Money overview, then every cost. Writers (owner, super admin, Finance, the operations
+ * manager) also have Log a cost, Reverse and the categories in Set up; admins read only.
  */
 async function Costs({ searchParams }: { searchParams: PageProps<"/app/costs">["searchParams"] }) {
   const say = await pageSay();
@@ -141,109 +116,202 @@ async function Costs({ searchParams }: { searchParams: PageProps<"/app/costs">["
   const canWrite = hasAnyPack(access, COST_WRITERS);
   const supabase = await createServerSupabase();
   const today = lagosToday();
+  const thisMonth = `${today.slice(0, 7)}-01`;
   const query = await searchParams;
-  const month = parseMonthParam(first(query.month)) ?? `${today.slice(0, 7)}-01`;
-  const categoryFilter = first(query.category) ?? "";
-  const tagFilter = (COST_TAG_KINDS as readonly string[]).includes(first(query.tag) ?? "")
-    ? (first(query.tag) as CostTagKind)
-    : null;
-  const rebillFilter =
-    first(query.rebillable) === "yes" || first(query.rebillable) === "no"
-      ? first(query.rebillable)
-      : null;
+  const month = parseMonthParam(first(query.month)) ?? thisMonth;
+  const months = trendMonths(month);
+  const asked = first(query.tab);
+  const tab = canWrite && (asked === "setup" || asked === "log") ? asked : "month";
 
   const canSeeProjects = canAccessHref(access, "/app/projects");
   // Slice 12.0: with Clients and billing off a cost is for a site or a person, never rebilled.
   const billing = !billingOff(access);
   const tagKinds = COST_TAG_KINDS.filter((k) => billing || (k !== "client" && k !== "contract"));
-  const [categories, entries, { tags, names }, projects] = await Promise.all([
+  const [categories, entries, names, projects, waiting, opens] = await Promise.all([
     loadCostCategories(supabase, organisationId),
-    loadCostEntries(supabase, organisationId, month, month),
-    loadNames(supabase, organisationId, billing),
+    // A read too long to finish gives no figures at all, never a part of them.
+    loadCostEntries(supabase, organisationId, months[0] ?? month, month).catch((e: unknown) => {
+      if (e instanceof TooManyRowsError) return null;
+      throw e;
+    }),
+    loadCostNames(supabase, organisationId),
     // Slice 8.0: a cost may also be counted on a project (never a cancelled one).
-    canSeeProjects ? loadTaggableProjects(supabase, organisationId) : Promise.resolve([]),
+    canSeeProjects ? loadTaggableProjects(supabase, organisationId) : [],
+    loadWaitingToRebill(supabase, organisationId, access, month, today),
+    canOpenPages("/app/revenue", "/app/revenue/overhead", "/app/unbilled"),
   ]);
-  const projectName = new Map(projects.map((p) => [p.value, p.label]));
-  const categoryName = new Map(categories.map((c) => [c.id, c.name]));
-  const categoryKind = new Map(categories.map((c) => [c.id, c.kind]));
-  const reversed = new Set(entries.flatMap((e) => (e.reversesId ? [e.reversesId] : [])));
+  const labels = siteLabels(names);
+  const sites = [...names.sites]
+    .filter(([, s]) => billing || s.office)
+    .map(([value]) => ({ value, label: labels.get(value) ?? "Not found" }))
+    .sort(byLabel);
 
-  const keep = (l: { categoryId: string; tagKind: CostTagKind; rebillable: boolean }) =>
-    (!categoryFilter || l.categoryId === categoryFilter) &&
-    (!tagFilter || l.tagKind === tagFilter) &&
-    (rebillFilter === null || l.rebillable === (rebillFilter === "yes"));
-  const lines: CostLine[] = costLines(entries, month, month).filter(keep);
-  const amountOf = new Map(lines.map((l) => [l.entryId, l.amountKobo]));
-  const shown = entries
-    .filter((e) => amountOf.has(e.id))
-    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0));
-
-  const total = sumKobo(lines.map((l) => l.amountKobo));
-  const direct = sumKobo(
-    lines.filter((l) => categoryKind.get(l.categoryId) === "direct").map((l) => l.amountKobo),
-  );
-  const rebillable = sumKobo(lines.filter((l) => l.rebillable).map((l) => l.amountKobo));
-  const byCategory = totalsBy(lines, (l) => l.categoryId).sort((a, b) =>
-    (categoryName.get(a.key) ?? "").localeCompare(categoryName.get(b.key) ?? ""),
-  );
-  // Slice 12.0: clients and contracts aren't named while Clients and billing is off.
-  const tagName = (kind: string, id: string | null) =>
-    names.get(id ?? "") ??
-    (!billing && (kind === "client" || kind === "contract") ? "Kept from before" : "Not found");
-  const tagLabel = (l: CostLine) =>
-    l.tagKind === "overhead"
-      ? "Overhead"
-      : `${labelInWords(COST_TAG_LABELS[l.tagKind], say)}: ${tagName(l.tagKind, l.tagId)}`;
-  const byTag = totalsBy(lines, tagLabel).sort((a, b) => a.key.localeCompare(b.key));
-
-  const activeCategories = categories.filter((c) => c.status === "active");
-  const href = (m: Month) => {
-    const p = new URLSearchParams({ month: m.slice(0, 7) });
-    if (categoryFilter) p.set("category", categoryFilter);
-    if (tagFilter) p.set("tag", tagFilter);
-    if (rebillFilter) p.set("rebillable", rebillFilter);
+  // Filters only narrow: anything in the address that isn't on offer is ignored.
+  const filter: CostFilter = {
+    siteId: sites.find((s) => s.value === first(query.site))?.value ?? null,
+    categoryId: categories.find((c) => c.id === first(query.category))?.id ?? null,
+    tag: tagKinds.find((k) => k === first(query.tag)) ?? null,
+    rebillable:
+      billing && first(query.rebillable) === "yes"
+        ? true
+        : billing && first(query.rebillable) === "no"
+          ? false
+          : null,
+  };
+  const href = (change: Record<string, string | null>) => {
+    const p = new URLSearchParams({ month: month.slice(0, 7) });
+    if (filter.categoryId) p.set("category", filter.categoryId);
+    if (filter.siteId) p.set("site", filter.siteId);
+    if (filter.tag) p.set("tag", filter.tag);
+    if (filter.rebillable !== null) p.set("rebillable", filter.rebillable ? "yes" : "no");
+    for (const [k, v] of Object.entries(change)) {
+      if (v) p.set(k, v);
+      else p.delete(k);
+    }
     return `/app/costs?${p.toString()}`;
   };
-  // Slice 13.4: the daily form first, the categories in a tab of their own (writers only).
-  const setUp = canWrite && first(query.tab) === "setup";
-  const filtersOn = [categoryFilter, tagFilter, rebillFilter].filter(Boolean).length;
-  const thisMonth = `${today.slice(0, 7)}-01`;
+  const narrowed =
+    filter.categoryId !== null ||
+    filter.siteId !== null ||
+    filter.tag !== null ||
+    filter.rebillable !== null;
+  const clearHref = `/app/costs?month=${month.slice(0, 7)}`;
+  const activeCategories = categories.filter((c) => c.status === "active");
+  const categoryName = new Map(categories.map((c) => [c.id, c.name]));
+
+  const trend = filterCostLines(costLines(entries ?? [], months[0] ?? month, month), filter);
+  const lines = trend.filter((l) => l.month === month);
+  const amountOf = new Map(lines.map((l) => [l.entryId, l.amountKobo]));
+  const shown = (entries ?? [])
+    .filter((e) => amountOf.has(e.id))
+    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0));
+  const cards = costCards(lines, names.sites);
+  const site = filter.siteId ? names.sites.get(filter.siteId) : undefined;
+  const siteName = filter.siteId ? (labels.get(filter.siteId) ?? null) : null;
+
+  // Slice 12.0: clients and contracts aren't named while Clients and billing is off.
+  const tagLabel = (kind: CostTagKind, id: string | null) => {
+    if (kind === "overhead") return "Overhead";
+    const key = id ?? "";
+    const name = {
+      site: labels.get(key),
+      client: names.clients.get(key),
+      contract: names.contracts.get(key)?.name,
+      worker: names.workers.get(key)?.name,
+    }[kind];
+    const none = !billing && (kind === "client" || kind === "contract");
+    return `${labelInWords(COST_TAG_LABELS[kind], say)}: ${name ?? (none ? "Kept from before" : "Not found")}`;
+  };
+
+  const filters: DashboardFilter[] = [
+    {
+      id: "month",
+      label: "Month",
+      value: month,
+      on: true,
+      short: `${monthLabel(month).slice(0, 3)} ${month.slice(0, 4)}`,
+      options: monthOptions(thisMonth, month).map((m) => ({
+        value: m,
+        label: monthLabel(m),
+        href: href({ month: m.slice(0, 7) }),
+      })),
+    },
+    {
+      id: "category",
+      label: "Category",
+      value: filter.categoryId ?? "",
+      on: filter.categoryId !== null,
+      options: [
+        { value: "", label: "All categories", href: href({ category: null }) },
+        ...categories.map((c) => ({
+          value: c.id,
+          label: c.name,
+          href: href({ category: c.id }),
+        })),
+      ],
+    },
+    ...(sites.length > 0
+      ? [
+          {
+            id: "site",
+            label: say("{Site}"),
+            value: filter.siteId ?? "",
+            on: filter.siteId !== null,
+            options: [
+              { value: "", label: say("All {sites}"), href: href({ site: null }) },
+              ...sites.map((s) => ({ ...s, href: href({ site: s.value }) })),
+            ],
+          },
+        ]
+      : []),
+    {
+      id: "tag",
+      label: "What it is for",
+      value: filter.tag ?? "",
+      on: filter.tag !== null,
+      options: [
+        { value: "", label: "For anything", href: href({ tag: null }) },
+        ...tagKinds.map((k) => ({
+          value: k,
+          label: forLabels(say)[k],
+          href: href({ tag: k }),
+        })),
+      ],
+    },
+    ...(billing
+      ? [
+          {
+            id: "rebillable",
+            label: "Rebillable",
+            value: filter.rebillable === null ? "" : filter.rebillable ? "yes" : "no",
+            on: filter.rebillable !== null,
+            options: [
+              { value: "", label: "Rebillable or not", href: href({ rebillable: null }) },
+              { value: "yes", label: "Rebillable", href: href({ rebillable: "yes" }) },
+              { value: "no", label: "Not rebillable", href: href({ rebillable: "no" }) },
+            ],
+          },
+        ]
+      : []),
+  ];
+  const step = (m: Month, text: string) => (
+    <Button asChild variant="outline" size="sm" className="rounded-full max-sm:h-11 max-sm:px-4">
+      <Link href={href({ month: m.slice(0, 7) })} scroll={false}>
+        {text}
+      </Link>
+    </Button>
+  );
+  const noCategories = canWrite && activeCategories.length === 0;
+  const seed = (
+    <EmptyState
+      message="No cost categories yet. Add the suggested ones, or your own in Set up."
+      action={<SeedCategoriesForm />}
+    />
+  );
+  const headline =
+    entries === null
+      ? "What the company spent, by month."
+      : shown.length === 0
+        ? `No costs count in ${monthLabel(month)}${narrowed ? " with these filters" : ""}.`
+        : `${formatNaira(cards.total)} of costs count in ${monthLabel(month)}${siteName ? ` at ${siteName}` : ""}, from ${shown.length} ${shown.length === 1 ? "entry" : "entries"}.`;
 
   return (
     <>
-      <PageHeader
-        eyebrow="Money overview"
-        title="Costs"
-        description={`${monthLabel(month)}: ${money(total)} across ${shown.length} ${shown.length === 1 ? "cost" : "costs"}`}
-        actions={
-          <nav aria-label="Month" className="flex flex-wrap items-center gap-2">
-            <Button asChild variant="outline" size="sm">
-              <Link href={href(addMonths(month, -1))}>Previous month</Link>
-            </Button>
-            {month !== thisMonth ? (
-              <Button asChild variant="outline" size="sm">
-                <Link href={href(thisMonth)}>This month</Link>
-              </Button>
-            ) : null}
-            <Button asChild variant="outline" size="sm">
-              <Link href={href(addMonths(month, 1))}>Next month</Link>
-            </Button>
-          </nav>
-        }
-      />
+      <PageHeader eyebrow="Money overview" title="Costs" description={headline} />
 
       {canWrite ? (
         <PageTabs
           label="Costs"
-          current={setUp ? "setup" : "month"}
+          current={tab}
           tabs={[
-            { id: "month", label: "Costs", href: href(month) },
-            { id: "setup", label: "Set up", href: "/app/costs?tab=setup" },
+            { id: "month", label: "Costs", href: href({}) },
+            { id: "log", label: "Log a cost", href: href({ tab: "log" }) },
+            { id: "setup", label: "Set up", href: href({ tab: "setup" }) },
           ]}
         />
       ) : null}
 
-      {setUp ? (
+      {tab === "setup" ? (
         <section aria-labelledby="cost-categories" className="flex flex-col gap-3">
           <h2 id="cost-categories" className="m-0 type-h3">
             Categories
@@ -274,255 +342,138 @@ async function Costs({ searchParams }: { searchParams: PageProps<"/app/costs">["
           ) : null}
           <AddCategoryForm />
         </section>
+      ) : tab === "log" ? (
+        <section aria-labelledby="log-cost" className="flex flex-col gap-3">
+          <h2 id="log-cost" className="m-0 type-h3">
+            Log a cost
+          </h2>
+          {noCategories ? (
+            seed
+          ) : (
+            <LogCostForm
+              categories={activeCategories.map((c) => ({
+                value: c.id,
+                label: `${c.name} (${c.kind})`,
+              }))}
+              overheadCategoryIds={activeCategories
+                .filter((c) => c.kind === "overhead")
+                .map((c) => c.id)}
+              tags={tagOptions(names, sites)}
+              billing={billing}
+              projects={projects}
+              today={today}
+            />
+          )}
+        </section>
+      ) : noCategories && entries?.length === 0 ? (
+        seed
       ) : (
         <>
-          {canWrite ? (
-            <section aria-labelledby="log-cost" className="flex flex-col gap-3">
-              <h2 id="log-cost" className="m-0 type-h3">
-                Log a cost
-              </h2>
-              {activeCategories.length === 0 ? (
-                <EmptyState
-                  message="No cost categories yet. Add the suggested ones, or your own in Set up."
-                  action={<SeedCategoriesForm />}
-                />
-              ) : (
-                <LogCostForm
-                  categories={activeCategories.map((c) => ({
-                    value: c.id,
-                    label: `${c.name} (${c.kind})`,
-                  }))}
-                  overheadCategoryIds={activeCategories
-                    .filter((c) => c.kind === "overhead")
-                    .map((c) => c.id)}
-                  tags={tags}
-                  billing={billing}
-                  projects={projects}
-                  today={today}
-                />
-              )}
-            </section>
-          ) : null}
-
-          <form
-            method="get"
-            action="/app/costs"
-            aria-label="Filter costs"
-            className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] items-end gap-3"
-          >
-            <label className="flex flex-col gap-1.5 text-[13px] font-medium">
-              Month
-              <input
-                type="month"
-                name="month"
-                defaultValue={month.slice(0, 7)}
-                className="h-11 rounded-lg border border-line bg-background px-3 text-[15px]"
-              />
-            </label>
-            <label className="flex flex-col gap-1.5 text-[13px] font-medium">
-              Category
-              <select
-                name="category"
-                defaultValue={categoryFilter}
-                className="h-11 rounded-lg border border-line bg-background px-3 text-[15px]"
-              >
-                <option value="">Any</option>
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-col gap-1.5 text-[13px] font-medium">
-              For
-              <select
-                name="tag"
-                defaultValue={tagFilter ?? ""}
-                className="h-11 rounded-lg border border-line bg-background px-3 text-[15px]"
-              >
-                <option value="">Any</option>
-                {tagKinds.map((k) => (
-                  <option key={k} value={k}>
-                    {labelInWords(COST_TAG_LABELS[k], say)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {billing ? (
-              <label className="flex flex-col gap-1.5 text-[13px] font-medium">
-                Rebillable
-                <select
-                  name="rebillable"
-                  defaultValue={rebillFilter ?? ""}
-                  className="h-11 rounded-lg border border-line bg-background px-3 text-[15px]"
-                >
-                  <option value="">Any</option>
-                  <option value="yes">Rebillable</option>
-                  <option value="no">Not rebillable</option>
-                </select>
-              </label>
-            ) : null}
-            <div className="flex flex-wrap gap-2">
-              <Button type="submit" variant="outline">
-                Show
-              </Button>
-              {filtersOn > 0 ? (
-                <Button asChild variant="ghost">
-                  <Link href={`/app/costs?month=${month.slice(0, 7)}`}>Clear filters</Link>
-                </Button>
-              ) : null}
-            </div>
-          </form>
-
-          <section aria-labelledby="month-view" className="flex flex-col gap-4">
-            <h2 id="month-view" className="m-0 type-h3">
-              {monthLabel(month)}
-            </h2>
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] gap-3">
-              <KpiTile label="Total" value={money(total)} variant="filled" />
-              <KpiTile label="Direct" value={money(direct)} variant="filled" />
-              <KpiTile label="Overhead" value={money(total - direct)} variant="filled" />
-              {billing ? (
-                <KpiTile label="Rebillable" value={money(rebillable)} variant="filled" />
-              ) : null}
-            </div>
-            {canAccessHref(access, "/app/revenue/overhead") ? (
-              <p className="m-0 text-sm">
-                <Link href={`/app/revenue/overhead?month=${month.slice(0, 7)}`}>
-                  {say("Overhead shares by {site}")}
-                </Link>
-              </p>
-            ) : null}
-            {lines.length === 0 ? null : (
-              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,320px),1fr))] gap-6">
-                <TotalsTable
-                  caption="By category"
-                  testId="costs-by-category"
-                  rows={byCategory.map((t) => ({
-                    label: categoryName.get(t.key) ?? "Not found",
-                    amount: money(t.amountKobo),
-                  }))}
-                />
-                <TotalsTable
-                  caption="By what it is for"
-                  testId="costs-by-tag"
-                  rows={byTag.map((t) => ({ label: t.key, amount: money(t.amountKobo) }))}
-                />
-              </div>
-            )}
-          </section>
-
-          <section aria-labelledby="cost-list" className="flex flex-col gap-3">
-            <h2 id="cost-list" className="m-0 type-h3">
-              {shown.length} {shown.length === 1 ? "cost" : "costs"} in {monthLabel(month)}
-            </h2>
-            {shown.length === 0 ? (
-              <EmptyState
-                message={
-                  filtersOn > 0
-                    ? "No costs match these filters this month."
-                    : `No costs count in ${monthLabel(month)}.`
+          <FilterBar
+            label="Filter costs"
+            filters={filters}
+            clearHref={narrowed ? clearHref : undefined}
+            extra={
+              <nav aria-label="Month" className="flex flex-wrap items-center gap-2">
+                {step(addMonths(month, -1), "Previous month")}
+                {month !== thisMonth ? step(thisMonth, "This month") : null}
+                {step(addMonths(month, 1), "Next month")}
+              </nav>
+            }
+          />
+          {entries === null ? (
+            <p role="alert" className="m-0">
+              {TOO_MANY_ROWS_MESSAGE}
+            </p>
+          ) : (
+            <>
+              <CostsOverview
+                month={month}
+                months={months}
+                trend={trend}
+                lines={lines}
+                cards={cards}
+                site={siteName ? { name: siteName, office: site?.office ?? false } : null}
+                left={notAtASite(costLines(entries, month, month), filter)}
+                waiting={
+                  waiting.state === "read"
+                    ? {
+                        state: "read",
+                        ...toRebill(
+                          waiting.costs,
+                          new Map(entries.map((e) => [e.id, e])),
+                          month,
+                          filter,
+                        ),
+                      }
+                    : waiting
                 }
-                action={
-                  filtersOn > 0 ? (
-                    <Button asChild variant="outline" className="h-11 rounded-lg px-5">
-                      <Link href={`/app/costs?month=${month.slice(0, 7)}`}>
-                        Show every cost this month
-                      </Link>
-                    </Button>
-                  ) : canWrite ? (
-                    <Button asChild className="h-11 rounded-lg px-5">
-                      <Link href="#log-cost">Log a cost</Link>
-                    </Button>
-                  ) : undefined
-                }
-                noAction="Roles that may not log costs see the sentence only."
+                unbilledHref={opens["/app/unbilled"] ? "/app/unbilled" : null}
+                categoryName={(id) => categoryName.get(id) ?? "Not found"}
+                categoryHref={(id) => href({ category: id })}
+                say={say}
               />
-            ) : (
-              <ul className="m-0 flex list-none flex-col gap-2 p-0" data-testid="cost-entries">
-                {shown.map((e) => (
-                  <li
-                    key={e.id}
-                    className="flex flex-col gap-2 rounded-xl border border-line px-4 py-3"
-                    data-testid="cost-entry"
+              {opens["/app/revenue"] ? (
+                filter.categoryId !== null || filter.tag !== null || filter.rebillable !== null ? (
+                  <p className="m-0 text-sm text-fg-muted">
+                    To see how this fits Money overview, clear every filter but the month and{" "}
+                    {say("{site}")}.
+                  </p>
+                ) : site?.office ? (
+                  <p className="m-0 text-sm text-fg-muted">
+                    {say("Money overview counts this {office}'s costs in overheads.")}
+                  </p>
+                ) : (
+                  <Suspense
+                    key={`${month}|${filter.siteId ?? ""}`}
+                    fallback={
+                      <p className="m-0 text-sm text-fg-muted">
+                        Working out how this fits Money overview…
+                      </p>
+                    }
                   >
-                    <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-1">
-                      <div className="flex min-w-0 flex-col gap-1">
-                        <span className="font-semibold">{e.description}</span>
-                        <span className="text-sm text-fg-muted">
-                          {categoryName.get(e.categoryId) ?? "Not found"} ·{" "}
-                          {e.tagKind === "overhead"
-                            ? "Overhead"
-                            : `${labelInWords(COST_TAG_LABELS[e.tagKind], say)}: ${tagName(e.tagKind, e.tagId)}`}
-                          {billing && e.rebillable ? " · Rebillable" : ""}
-                        </span>
-                        {e.projectId && projectName.has(e.projectId) ? (
-                          <span className="text-sm text-fg-muted">
-                            Project:{" "}
-                            <Link href={`/app/projects/${e.projectId}`}>
-                              {projectName.get(e.projectId)}
-                            </Link>
-                          </span>
-                        ) : null}
-                        <span className="text-sm text-fg-muted">{scheduleLine(e)}</span>
-                        {e.reversesId ? (
-                          <Status tone="partial">Reversal: {e.reason}</Status>
-                        ) : reversed.has(e.id) ? (
-                          <Status tone="pending">Reversed</Status>
-                        ) : null}
-                      </div>
-                      <span className="font-semibold tabular-nums" data-testid="cost-month-amount">
-                        {money(amountOf.get(e.id) ?? 0n)}
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap items-start gap-4">
-                      {e.hasEvidence ? <CostEvidenceButton entryId={e.id} /> : null}
-                      {canWrite && !e.reversesId && !reversed.has(e.id) ? (
-                        <details className="w-full max-w-md">
-                          <summary className="cursor-pointer text-sm font-semibold">
-                            Reverse
-                          </summary>
-                          <div className="pt-2">
-                            <ReverseCostForm entryId={e.id} />
-                          </div>
-                        </details>
-                      ) : null}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+                    <CostFitSection
+                      month={month}
+                      thisMonth={thisMonth}
+                      site={
+                        siteName && filter.siteId ? { id: filter.siteId, name: siteName } : null
+                      }
+                      logged={cards.total}
+                    />
+                  </Suspense>
+                )
+              ) : null}
+              <CostList
+                month={month}
+                entries={shown}
+                all={entries}
+                amountOf={amountOf}
+                total={cards.total}
+                categoryName={(id) => categoryName.get(id) ?? "Not found"}
+                tagLabel={tagLabel}
+                projectName={new Map(projects.map((p) => [p.value, p.label]))}
+                billing={billing}
+                canWrite={canWrite}
+                clearHref={narrowed ? clearHref : null}
+                logHref={href({ tab: "log" })}
+              />
+              <CostsBreakdown
+                lines={lines}
+                categoryName={(id) => categoryName.get(id) ?? "Not found"}
+                tagLabel={tagLabel}
+                billing={billing}
+                overheadHref={
+                  opens["/app/revenue/overhead"]
+                    ? `/app/revenue/overhead?month=${month.slice(0, 7)}`
+                    : null
+                }
+                say={say}
+              />
+            </>
+          )}
         </>
       )}
     </>
-  );
-}
-
-function TotalsTable({
-  caption,
-  rows,
-  testId,
-}: {
-  caption: string;
-  rows: { label: string; amount: string }[];
-  testId: string;
-}) {
-  return (
-    <table className="w-full border-collapse text-sm" data-testid={testId}>
-      <caption className="pb-2 text-left font-semibold">{caption}</caption>
-      <tbody>
-        {rows.map((r) => (
-          <tr key={r.label} className="border-t border-line">
-            <th scope="row" className="py-2 pr-4 text-left font-normal">
-              {r.label}
-            </th>
-            <td className="py-2 text-right tabular-nums">{r.amount}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
   );
 }
 

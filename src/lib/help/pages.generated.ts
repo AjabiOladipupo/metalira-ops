@@ -243,6 +243,29 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "Open [Settings > Company](/app/settings/company). Owners, super admins and admins can open it. Your first-day answers are in [Start here](/app/help/set-up-your-company); everything below can wait until you need it.\n\n## What to fill in first\n\n1. **Business details.** Your registered business name, trading name, CAC RC number, TIN, kind of organisation, head office state, address and phone. These print on payslips, invoices and receipts.\n2. **Logo.** Upload it once; it goes on your PDFs.\n3. **Pay cycle starts on** and **Pay day.** Payroll uses these for every run.\n4. **Invoices and payments** (only if you bill clients from Metalira): invoice email, the first invoice number, payment terms and VAT.\n\n## Your company code\n\nThe big code at the top of the page never changes. Workers type it with their staff ID and PIN to sign in on their phone.\n\n## Switch off what you don't use\n\nUnder **Modules** you can switch off parts of the app your business doesn't use. Nothing is deleted, and switching a part back on shows everything again. The two parts below them do the same for [clients and billing, and projects](/app/help/switch-off-parts).\n\n## Next\n\n- [Add a client site or an office](/app/help/add-a-site)\n- [Add your people](/app/help/add-people)"
   },
   {
+    "slug": "costs",
+    "title": "See and log what the company spends",
+    "summary": "Log each cost once, see it by month, category and place, and see how it fits Money overview.",
+    "audience": "manager",
+    "group": "Using the app",
+    "order": 5,
+    "roles": [
+      "owner",
+      "super_admin",
+      "admin",
+      "finance",
+      "ops_manager"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/costs"
+    ],
+    "updated": "2026-12-22",
+    "body": "[Costs](/app/costs) shows what you logged as spent in a month. Pick the month, a category or a site at the top of the page. On a phone, the other filters are behind **Filters**.\n\n## What the cards say\n\n- **Costs logged** is every cost that counts in the month. A cost spread over 12 months counts one twelfth each month, and a monthly cost counts every month until it ends.\n- **Direct costs** are for a client's site, a contract, a client or a person. **Overheads** are the company's own, including costs at your own offices. The two add up to Costs logged.\n- **To rebill** is what you can still charge a client for: costs not yet on an invoice, before your markup and VAT. A spread cost waits as one whole amount, so this isn't a part of Costs logged. It can include materials from your stores.\n\nA figure your role can't see says **Not shown**.\n\n## Why Money overview has a bigger number\n\n[Money overview](/app/revenue) calls everything besides wages at your sites \"Other costs\". That is the costs you log, plus materials from your stores and office staff pay. **How this fits Money overview**, under the charts, shows each part. If your role doesn't see pay, the total isn't shown there either.\n\n## Log a cost\n\n1. Open **Log a cost**.\n2. Choose the category, the amount and the date.\n3. Say what it is for: a site, a contract, a client, a person, or overhead.\n4. Choose one-off, every month, or spread over months.\n5. Tick rebillable if a client will pay for it, and add the receipt if you have it.\n\n## Fix a mistake\n\nA cost is never edited. Open **Reverse** under it, say why, then log it again correctly. Both stay on the list and cancel out.\n\n## Next\n\n- [Bill approved work](/app/help/bill-approved-work)\n- [Show less or more of the app](/app/help/simple-or-full)"
+  },
+  {
     "slug": "credit-notes",
     "title": "Credit notes",
     "summary": "A posted invoice is never edited. To lower or cancel it, issue a credit note.",

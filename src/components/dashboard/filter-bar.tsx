@@ -16,7 +16,9 @@ import { cn } from "@/lib/utils";
  * The dashboards' top filter bar (slice 13.4; docs/DESIGN_SYSTEM.md "Dashboards"). Each filter is a
  * menu of links the server worked out, so the state lives in the URL, Back works, a link can be
  * shared and nothing is filtered in the browser. On a phone the first two filters stay in view and
- * the rest open from "Filters", which says how many of those are on.
+ * the rest open from "Filters", which says how many of those are on. A page with more filters than
+ * the pills passes them as `more` (slice 13.12): on a phone they open from the same button, so there
+ * is only ever one, and on a wider screen from "More filters" at the end of the bar.
  */
 export type DashboardFilter = {
   id: string;
@@ -83,6 +85,7 @@ export function FilterBar({
   filters,
   clearHref,
   extra,
+  more,
 }: {
   /** e.g. "Filter the money overview". */
   label: string;
@@ -91,14 +94,16 @@ export function FilterBar({
   clearHref?: string;
   /** Other controls, such as Previous and Next month: at the end, or inside "Filters" on a phone. */
   extra?: React.ReactNode;
+  /** The filters that aren't pills: their form, and how many of them are on. */
+  more?: { form: React.ReactNode; active: number };
 }) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const first = filters.slice(0, 2);
   const rest = filters.slice(2);
-  const on = rest.filter((f) => f.on).length;
-  const more = rest.length > 0 || extra !== undefined;
-  return (
+  const on = rest.filter((f) => f.on).length + (more?.active ?? 0);
+  const hasRest = rest.length > 0 || extra !== undefined || more !== undefined;
+  const bar = (
     <div
       role="group"
       aria-label={label}
@@ -109,11 +114,11 @@ export function FilterBar({
         {first.map((f, i) => (
           <FilterMenu key={f.id} filter={f} className={i === 0 ? "max-sm:shrink-0" : undefined} />
         ))}
-        {more ? (
+        {hasRest ? (
           <button
             type="button"
             aria-expanded={open}
-            aria-controls={id}
+            aria-controls={more ? `${id} ${id}-more` : id}
             onClick={() => setOpen(!open)}
             className={cn(
               PILL,
@@ -140,6 +145,22 @@ export function FilterBar({
         {rest.map((f) => (
           <FilterMenu key={f.id} filter={f} />
         ))}
+        {more ? (
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={`${id}-more`}
+            onClick={() => setOpen(!open)}
+            className={cn(
+              PILL,
+              "max-sm:hidden",
+              more.active > 0 ? "border-foreground font-semibold" : "border-line",
+            )}
+          >
+            <SlidersHorizontal aria-hidden strokeWidth={1.75} className="size-4" />
+            {more.active > 0 ? `More filters (${more.active})` : "More filters"}
+          </button>
+        ) : null}
         {clearHref ? (
           <Link
             href={clearHref}
@@ -152,6 +173,15 @@ export function FilterBar({
         {extra ? (
           <div className="flex flex-wrap items-center gap-2 max-sm:w-full sm:ml-auto">{extra}</div>
         ) : null}
+      </div>
+    </div>
+  );
+  if (!more) return bar;
+  return (
+    <div className="flex min-w-0 flex-col gap-3">
+      {bar}
+      <div id={`${id}-more`} hidden={!open}>
+        {more.form}
       </div>
     </div>
   );

@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import { canSeeArea, hasAnyPack, type Access } from "@/lib/access";
-import { toKobo } from "@/lib/money";
+import { sumKobo, toKobo, type Kobo } from "@/lib/money";
 import { canReadPay } from "@/lib/pay-access";
 import { exclusionOn } from "@/lib/payroll/left-out";
 import { COST_READERS, addMonths, type Month } from "@/lib/revenue/costs";
@@ -239,6 +239,11 @@ export interface MarginsResult {
   hidden: Set<Measure>;
   parts: MarginPart[];
   names: MarginNames;
+  /**
+   * What the overhead pool holds from the offices, by month (slice 13.12): the materials issued to
+   * them, and the office staff pay as the reader may see it. Null: not shown.
+   */
+  offices: Map<Month, { materialsKobo: Kobo | null; payKobo: Kobo | null }>;
   /** Workers whose open pay the engine couldn't estimate: labour may be short. */
   unpricedWorkers: number;
   /** The same people by the months that hold their days. */
@@ -253,27 +258,62 @@ async function readNames(
   organisationId: string,
   wanted: { workers: boolean; costs: boolean; materials: boolean },
 ): Promise<Omit<MarginNames, "costs">> {
+  const byId = (row: { id: string }) => row.id;
+  // Page by page: past 1,000 names the rest would read "Not found", and an office would count as a
+  // client's site.
   const [sites, clients, contracts, workers, categories, items, stores] = await Promise.all([
-    supabase
-      .from("sites")
-      .select("id, name, client_id, kind")
-      .eq("organisation_id", organisationId),
-    supabase.from("clients").select("id, name").eq("organisation_id", organisationId),
-    supabase.from("contracts").select("id, name, client_id").eq("organisation_id", organisationId),
+    readAllPages((after, limit) => {
+      let q = supabase
+        .from("sites")
+        .select("id, name, client_id, kind")
+        .eq("organisation_id", organisationId);
+      if (after !== null) q = q.gt("id", after);
+      return q.order("id").limit(limit);
+    }, byId),
+    readAllPages((after, limit) => {
+      let q = supabase.from("clients").select("id, name").eq("organisation_id", organisationId);
+      if (after !== null) q = q.gt("id", after);
+      return q.order("id").limit(limit);
+    }, byId),
+    readAllPages((after, limit) => {
+      let q = supabase
+        .from("contracts")
+        .select("id, name, client_id")
+        .eq("organisation_id", organisationId);
+      if (after !== null) q = q.gt("id", after);
+      return q.order("id").limit(limit);
+    }, byId),
     wanted.workers
-      ? supabase
-          .from("workers")
-          .select("id, first_name, last_name")
-          .eq("organisation_id", organisationId)
+      ? readAllPages((after, limit) => {
+          let q = supabase
+            .from("workers")
+            .select("id, first_name, last_name")
+            .eq("organisation_id", organisationId);
+          if (after !== null) q = q.gt("id", after);
+          return q.order("id").limit(limit);
+        }, byId)
       : null,
     wanted.costs ? loadCostCategories(supabase, organisationId) : null,
     wanted.materials
-      ? supabase.from("items").select("id, name, unit").eq("organisation_id", organisationId)
+      ? readAllPages((after, limit) => {
+          let q = supabase
+            .from("items")
+            .select("id, name, unit")
+            .eq("organisation_id", organisationId);
+          if (after !== null) q = q.gt("id", after);
+          return q.order("id").limit(limit);
+        }, byId)
       : null,
     wanted.materials
-      ? supabase.from("stores").select("id, name").eq("organisation_id", organisationId)
+      ? readAllPages((after, limit) => {
+          let q = supabase.from("stores").select("id, name").eq("organisation_id", organisationId);
+          if (after !== null) q = q.gt("id", after);
+          return q.order("id").limit(limit);
+        }, byId)
       : null,
   ]);
+  // Which sites are offices decides where a cost counts, so this one is never guessed.
+  if (sites.error) throw new Error(`Could not read sites (${sites.error.code})`);
   // Names are only labels: a source the role can't read gives none ("Not found" on screen).
   return {
     sites: new Map(
@@ -367,6 +407,19 @@ export async function loadMargins(
       if (row.partial) officePartialMonths.add(row.month);
     }
   }
+  const officeMaterials = costPoolParts([], movements ?? [], reversed, officeSiteIds);
+  const inMonth = (list: readonly PoolPart[], month: Month) =>
+    sumKobo(list.filter((p) => p.month === month).map((p) => p.amountKobo));
+  const officePay = pool.filter((p) => p.source === "office_labour");
+  const offices = new Map(
+    months.map((m) => [
+      m,
+      {
+        materialsKobo: seen.materials ? inMonth(officeMaterials, m) : null,
+        payKobo: seen.labour === "none" || officeHiddenMonths.has(m) ? null : inMonth(officePay, m),
+      },
+    ]),
+  );
   const overhead = allocateOverhead(months, pool, basis.rows, rules, basis.shown);
   const hidden = hiddenMeasures(seen);
 
@@ -408,6 +461,7 @@ export async function loadMargins(
       ...names,
       costs: new Map((costs?.entries ?? []).map((e) => [e.id, e.description])),
     },
+    offices,
     unpricedWorkers: new Set((labour?.unpriced ?? []).map((u) => u.workerId)).size,
     unpriced: labour?.unpriced ?? [],
   };
