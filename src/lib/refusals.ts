@@ -169,6 +169,8 @@ export const OVERLOADED_REFUSALS: Readonly<Record<string, string>> = {
   MLOB3: "company bank account holds and email, and the redundancy points",
   MLOB4: "company bank account requests, and notice details when ending employment",
   MLOB5: "company bank account requests, and ending one's own employment",
+  MLOR2:
+    "a place, a pay cycle or switched-off shifts that can't be used for the rota setting (slice 12.7)",
   MLOS2: "the several reasons a company bank account change can't be confirmed alone",
   MLPRD: "every state a payroll run can be in",
   MLPRF:

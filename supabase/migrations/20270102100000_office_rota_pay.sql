@@ -183,7 +183,8 @@ as $$
     ) x
   )
   select d.worker_id, d.site_id, d.f, d.t, (
-    select least(max(a.shift_date), p_to)
+    -- Null when they were never on it: least() alone would skip the null and answer p_to.
+    select case when max(a.shift_date) > p_to then p_to else max(a.shift_date) end
     from public.shift_assignments a
     where a.organisation_id = p_organisation_id and a.worker_id = d.worker_id
       and (a.status = 'assigned' or a.removed_reason = 'on_leave')

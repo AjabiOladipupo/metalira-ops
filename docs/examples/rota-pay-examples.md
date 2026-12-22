@@ -1,0 +1,194 @@
+# Rota pay examples
+
+For the owner to check before slice 12.7 ("The rota" on one of your own premises) goes live. The
+names are made up. Every figure below is worked out by the real payroll engine, and a test fails if
+any of them stops being true.
+
+**The question to answer:** is "With the rota" what you would want these people to be paid?
+
+## How to read them
+
+- The pay cycle is 20 September to 19 October 2026. It has 21 Mondays to Fridays.
+- The place opens on Saturdays, so most people here work Tuesday to Saturday: 20 days in this cycle.
+- Everyone's usual days are Monday to Friday, and a day is 8 hours.
+- The monthly salary is ₦200,000, before tax and pension. An extra day pays ₦10,000 (a 20th of the
+  salary, the company's own rule).
+- **Today** means "Usual days", as every company is paid now. **With the rota** means the place is set
+  to "The rota". Nothing changes for anyone until you switch a place on.
+- Amounts are gross pay. Tax and pension are then worked out on them the usual way.
+
+**The main effect:** today a Saturday on the rota is still paid as an extra day. With the rota it is
+a normal working day, already in the salary. So people who work weekends as part of their normal
+week are paid **less** than today. Tell them before you switch a place on, and check what their
+contracts say about weekend work.
+
+## 1. A normal month
+
+Amina is paid ₦200,000 a month. Her rota is Tuesday to Saturday and she works all 20 shifts.
+
+| Today | With the rota | Difference |
+|---|---|---|
+| ₦240,000 | ₦200,000 | ₦40,000 less |
+
+**Why:** today her 4 Saturdays are paid as extra days (4 × ₦10,000). With the rota they are her normal
+days. Overtime doesn't change: 2 hours past the end of a shift adds ₦2,500 today and ₦2,500 with
+the rota.
+
+## 2. A missed shift
+
+Bello has the same salary and rota. He misses his shift on Saturday 10 October, with no leave.
+
+| Today | With the rota | Difference |
+|---|---|---|
+| ₦230,000 | ₦200,000 | ₦30,000 less |
+
+**Why:** today he only loses the extra pay for that Saturday. With the rota his salary is paid in full
+and the run lists the missed shift for you to look at. Nothing is taken off by itself: a deduction
+for a missed shift stays a decision a person makes.
+
+## 3. A weekend shift on top of a full week
+
+Chika's rota is Monday to Friday. In one week she is also put on Saturday 10 October, a 6th shift.
+
+| Today | With the rota | Difference |
+|---|---|---|
+| ₦210,000 | ₦210,000 | No change |
+
+**Why:** she passes the company's 5 days that week, so the 6th day is extra either way.
+
+## 4. An extra day that isn't on the rota
+
+Dauda's rota is Tuesday to Saturday. He also comes in on Monday 5 October, his day off.
+
+| Today | With the rota | Difference |
+|---|---|---|
+| ₦240,000 | ₦210,000 | ₦30,000 less |
+
+**Why:** today Monday is a usual day, so it pays nothing extra, while his 4 Saturdays do. With the rota
+it is the other way round: Monday pays ₦10,000 and the Saturdays are normal days. The run
+lists that Monday so you can check it was agreed.
+
+## 5. A public holiday
+
+1 October is a Thursday. Esther (Tuesday to Saturday) works it. Femi has the same rota and stays home.
+
+| | Today | With the rota | Difference |
+|---|---|---|---|
+| Esther, works it | ₦250,000 | ₦210,000 | ₦40,000 less |
+| Femi, stays home | ₦240,000 | ₦200,000 | ₦40,000 less |
+
+**Why:** the holiday itself is the same either way: working it adds ₦10,000 (₦10,000 today), and
+staying home costs nothing. The difference is only the 4 Saturdays.
+
+## 6. Leave on a Friday and Saturday
+
+Grace and Hassan both work Tuesday to Saturday and take 9 and 10 October off. Grace's leave is paid,
+Hassan's is unpaid.
+
+| | Today | With the rota | Difference |
+|---|---|---|---|
+| Grace, paid leave | ₦230,000 | ₦200,000 | ₦30,000 less |
+| Hassan, unpaid leave | ₦220,476.19 | ₦180,000 | ₦40,476.19 less |
+
+**Why:** paid leave costs nothing. For unpaid leave, today only the Friday counts: ₦9,523.81 off (1 of
+21 days), and 3 Saturdays are still paid extra. With the rota both days count: ₦20,000 off (2 of
+20 days).
+
+## 7. Someone who joins
+
+Ifeoma starts on Monday 5 October. Her rota is Wednesday to Sunday and she works 10 shifts.
+
+| Today | With the rota | Difference |
+|---|---|---|
+| ₦144,761.90 | ₦95,238.10 | ₦49,523.80 less |
+
+**Why:** today she gets 11 of 21 usual days (₦104,761.90) and 4 weekend days as extra. With the rota
+she gets 10 of 21 rota days. Days before she started count as if she had worked the same weekly
+pattern. If her rota changes from week to week, every weekday she was ever on counts for those days, so
+her share comes out a little lower. This is the rule client-site staff already have.
+
+## 8. Someone who leaves
+
+Jide's last day is Sunday 4 October. His rota is Wednesday to Sunday and he works 11 shifts.
+
+| Today | With the rota | Difference |
+|---|---|---|
+| ₦145,238.10 | ₦104,761.90 | ₦40,476.20 less |
+
+**Why:** today he gets 10 of 21 usual days (₦95,238.10) and 5 weekend days as extra. With the rota he
+gets 11 of 21 rota days.
+
+## 9. Daily and hourly staff
+
+Kunle is paid ₦8,000 a day. Lami is paid ₦1,000 an hour. Both work Tuesday to Saturday, 20 days of 8
+hours.
+
+| | Today | With the rota | Difference |
+|---|---|---|---|
+| Kunle, daily | ₦160,000 | ₦160,000 | No change |
+| Lami, hourly | ₦160,000 | ₦160,000 | No change |
+
+**Why:** they are paid for the days or hours they work, whatever the rota says.
+
+## 10. Switched on in the middle of a cycle
+
+On 5 October HR sets the place to "The rota". A change always starts on the first day of a pay cycle,
+so HR chooses one of two:
+
+| From | Amina (example 1) is paid this cycle |
+|---|---|
+| 20 September, this cycle | ₦200,000 |
+| 20 October, the next one | ₦240,000, then the rota decides from 20 October |
+
+**Why:** a cycle is never half one way and half the other. A cycle whose run is already submitted,
+approved or paid can't be chosen, so pay that has gone out never changes.
+
+## 11. Two places
+
+Musa works Monday to Friday at the Yaba office, which stays on "Usual days". On Monday 5 October he
+moves to the Ikeja shop, which is on "The rota", and works Tuesday to Saturday there.
+
+| Today | With the rota | Difference |
+|---|---|---|
+| ₦220,000 | ₦200,000 | ₦20,000 less |
+
+**Why:** each place keeps its own setting, day by day. His days at Yaba count on the usual days. From 5
+October the 2 Saturdays at Ikeja are normal days, not extra. "Today" is both places on the usual days.
+
+## 12. A rota with gaps: please look closely
+
+A place on "The rota" needs everyone's shifts planned for the whole cycle. Three people show what
+happens when they aren't:
+
+- Ngozi works Monday to Friday and is never put on the rota.
+- Obinna works Tuesday to Saturday, but his shifts are only planned up to 3 October.
+- Peace works Monday to Friday, isn't on the rota, and is given one Saturday shift, on 17 October.
+
+| | Today | With the rota | Difference |
+|---|---|---|---|
+| Ngozi, never on the rota | ₦200,000 | ₦200,000 | No change |
+| Obinna, the rota stops | ₦240,000 | ₦220,000 | ₦20,000 less |
+| Peace, one shift only | ₦210,000 | ₦410,000 | ₦200,000 more |
+
+**Why:**
+- Ngozi stays on her usual days, because no rota says otherwise.
+- After 3 October Obinna goes back to his usual days, so his last 2 Saturdays are extra. The run warns
+  that his rota stops early.
+- **Peace is paid too much.** The rota says her only working day is that Saturday, so her other 21 days
+  count as days off she came in on, at ₦10,000 each. The run warns and lists the days, and someone must
+  confirm they have seen it, but it doesn't stop the run.
+
+**For you to decide:** what should happen to someone like Peace?
+
+| Choice | Peace is paid | What it means |
+|---|---|---|
+| A. As built: pay it, with a warning | ₦410,000 | The same as at a client's site today. HR must plan her weekdays or fix the rota |
+| B. Stop the run until someone fixes the rota | Nothing until fixed, then ₦210,000 with her weekdays planned | Safest. HR can't pay anyone until each case is cleared |
+| C. Days worked without a shift never pay extra | ₦200,000 | No surprise extra pay, but Dauda's Monday (example 4) would pay nothing extra either |
+
+## What is not settled
+
+Ask an adviser before a real company switches a place on: rest days and limits on long or night
+shifts; whether a 6th shift in a week should be extra for people on 12-hour rotas; and whether 8 hours
+is the right extra day for someone on 12-hour shifts. The deduction for unapproved days off on a
+rotation stays off at your own premises.

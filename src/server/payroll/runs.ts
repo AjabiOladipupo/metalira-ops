@@ -238,7 +238,7 @@ export const TWO_PERSON_MESSAGE =
 
 /** The refusal when the inputs changed after the run was worked out (decision 7). */
 export const INPUTS_CHANGED_MESSAGE =
-  "Something this run was worked out from has changed since (a timesheet day, a pay rate, leave or bank details). Return it to HR to recalculate.";
+  "Something this run was worked out from has changed since (a timesheet day, a pay rate, leave, bank details or how working days count at your premises). Return it to HR to recalculate.";
 
 /** Database refusals in plain English. */
 export function fromPayrollRunDbError(error: Pick<PostgrestError, "code" | "message">): never {
