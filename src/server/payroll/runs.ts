@@ -13,7 +13,15 @@ import { hasPersonalNumber, PERSONAL_NUMBER_MESSAGE } from "@/lib/personal-numbe
 import type { RunAdjustment, RunTotals } from "@/lib/payroll/run";
 import { OFF_CYCLE_REASONS, runTitle, type OffCycleReason } from "@/lib/payroll/run-format";
 import { chunkIds } from "@/lib/payroll/anomaly-filters";
-import { leftOutRows, leftOutSentence } from "@/lib/payroll/left-out";
+import {
+  broughtBackRows,
+  broughtBackSentence,
+  leftOutRows,
+  leftOutSentence,
+  runPeopleCardRows,
+  type BroughtBackPerson,
+  type LeftOutPerson,
+} from "@/lib/payroll/left-out";
 import {
   addAgainRows,
   notBackRows,
@@ -27,7 +35,7 @@ import type { CapabilityPreview } from "@/server/capabilities/types";
 import { MutationError, type MutationContext, type MutationSpec } from "@/server/identity/mutate";
 import type { Database } from "@/types/db";
 
-import { loadExcludedWorkerIds, loadLeftOut } from "./pay-exclusions";
+import { loadBroughtBack, loadExcludedWorkerIds, loadLeftOut } from "./pay-exclusions";
 import { calculateRun, checkInputsForApproval, saveCalculation, type RunCalculation } from "./run";
 import { loadLastPostedRun, loadRun, type PayrollRunRow } from "./run-data";
 
@@ -408,8 +416,8 @@ export async function planCreateRun(
   const last = await loadLastPostedRun(ctx.supabase, ctx.organisationId, p.period_start);
   const range = formatLeaveRange(p.period_start, p.period_end);
   const preview: CapabilityPreview = {
-    summary: `Prepares ${range} for ${calc.totals.workerCount} ${calc.totals.workerCount === 1 ? "worker" : "workers"}, paid ${formatDate(payDate)}, with ${calc.ruleSet.name}: net pay ${money(calc.totals.netKobo)}, ${calc.anomalies.length} anomalies (${blockingOf(calc)} blocking).${carried.length > 0 ? ` ${carried.length} ${carried.length === 1 ? "adjustment comes" : "adjustments come"} across from the reversed run of this period.` : ""} ${last ? `Compared with ${formatLeaveRange(last.periodStart, last.periodEnd)}.` : "No earlier posted run to compare with."}${leftOutSentence(calc.leftOut)}`,
-    changes: [...totalsChanges(last?.totals ?? null, calc.totals), ...leftOutRows(calc.leftOut)],
+    summary: `Prepares ${range} for ${calc.totals.workerCount} ${calc.totals.workerCount === 1 ? "worker" : "workers"}, paid ${formatDate(payDate)}, with ${calc.ruleSet.name}: net pay ${money(calc.totals.netKobo)}, ${calc.anomalies.length} anomalies (${blockingOf(calc)} blocking).${carried.length > 0 ? ` ${carried.length} ${carried.length === 1 ? "adjustment comes" : "adjustments come"} across from the reversed run of this period.` : ""} ${last ? `Compared with ${formatLeaveRange(last.periodStart, last.periodEnd)}.` : "No earlier posted run to compare with."}${peopleSentence(calc)}`,
+    ...withPeople(totalsChanges(last?.totals ?? null, calc.totals), calc),
   };
   return { preview, inputsSha256: calc.inputsSha256, totals: calc.totals };
 }
@@ -572,6 +580,30 @@ async function reversedRunAdjustments(
   }));
 }
 
+interface RunPeople {
+  leftOut: readonly LeftOutPerson[];
+  broughtBack: readonly BroughtBackPerson[];
+}
+
+/** Slice 12.4: who a run leaves out and who is back on it, in a preview's sentence. */
+function peopleSentence(p: RunPeople): string {
+  return leftOutSentence(p.leftOut) + broughtBackSentence(p.broughtBack);
+}
+
+/** And in its rows: by name with the reasons on screen, one short row each on a Lira card. */
+function withPeople(
+  changes: CapabilityPreview["changes"],
+  p: RunPeople,
+): Pick<CapabilityPreview, "changes" | "cardChanges"> {
+  const short = runPeopleCardRows(p.leftOut, p.broughtBack);
+  return short.length === 0
+    ? { changes }
+    : {
+        changes: [...changes, ...leftOutRows(p.leftOut), ...broughtBackRows(p.broughtBack)],
+        cardChanges: [...changes, ...short],
+      };
+}
+
 export async function previewRecalculate(
   ctx: Pick<MutationContext, "supabase" | "organisationId">,
   data: z.output<typeof runIdSchema>,
@@ -580,11 +612,8 @@ export async function previewRecalculate(
   const calc = await calculateRun(ctx.supabase, ctx.organisationId, targetOf(run));
   const same = calc.inputsSha256 === run.inputsSha256;
   return {
-    summary: `${same ? "Nothing in the inputs changed since the last calculation." : "The inputs changed since the last calculation."} Net pay ${money(run.totals.netKobo)} becomes ${money(calc.totals.netKobo)} for ${calc.totals.workerCount} workers; ${calc.anomalies.length} anomalies (${blockingOf(calc)} blocking).${leftOutSentence(calc.leftOut)}`,
-    changes: [
-      ...totalsChanges(run.calculatedAt ? run.totals : null, calc.totals),
-      ...leftOutRows(calc.leftOut),
-    ],
+    summary: `${same ? "Nothing in the inputs changed since the last calculation." : "The inputs changed since the last calculation."} Net pay ${money(run.totals.netKobo)} becomes ${money(calc.totals.netKobo)} for ${calc.totals.workerCount} workers; ${calc.anomalies.length} anomalies (${blockingOf(calc)} blocking).${peopleSentence(calc)}`,
+    ...withPeople(totalsChanges(run.calculatedAt ? run.totals : null, calc.totals), calc),
   };
 }
 
@@ -731,25 +760,34 @@ export async function previewSubmit(
     .eq("organisation_id", ctx.organisationId)
     .eq("run_id", run.id);
   if (error) fromPayrollRunDbError(error);
-  // Slice 12.4: the person submitting sees who is left out, by name with the reason.
-  const leftOut =
+  // Slice 12.4: the person submitting sees who is left out, and who is back, by name with why.
+  const [leftOut, broughtBack] =
     run.kind === "regular"
-      ? await loadLeftOut(ctx.supabase, ctx.organisationId, run.periodStart, run.id)
-      : [];
+      ? await Promise.all([
+          loadLeftOut(ctx.supabase, ctx.organisationId, run.periodStart, run.id),
+          loadBroughtBack(ctx.supabase, ctx.organisationId, run.periodStart, run.id),
+        ])
+      : [[], []];
+  const who = { leftOut, broughtBack };
   const all = anomalies ?? [];
   const blocking = all.filter((a) => a.severity === "blocking").length;
   const acked = all.filter((a) => a.acknowledged_at !== null).length;
   const t = run.totals;
   return {
-    summary: `Submits ${run.kind === "off_cycle" ? `${runTitle(run)}, ` : ""}${formatLeaveRange(run.periodStart, run.periodEnd)} to Finance: net pay ${money(t.netKobo)} to ${t.workerCount} workers; ${acked} of ${all.length} anomalies acknowledged${blocking > 0 ? `, ${blocking} blocking` : ""}. A different person in Finance must approve before any payment file is released.${leftOutSentence(leftOut)}`,
-    changes: [
-      { label: "Net pay", after: money(t.netKobo) },
-      { label: "PAYE", after: money(t.payeKobo) },
-      { label: "Pension (8% + 10%)", after: money(t.pensionEmployeeKobo + t.pensionEmployerKobo) },
-      { label: "NSITF and ITF", after: money(t.nsitfKobo + t.itfKobo) },
-      { label: "Anomalies acknowledged", after: `${acked} of ${all.length}` },
-      ...leftOutRows(leftOut),
-    ],
+    summary: `Submits ${run.kind === "off_cycle" ? `${runTitle(run)}, ` : ""}${formatLeaveRange(run.periodStart, run.periodEnd)} to Finance: net pay ${money(t.netKobo)} to ${t.workerCount} workers; ${acked} of ${all.length} anomalies acknowledged${blocking > 0 ? `, ${blocking} blocking` : ""}. A different person in Finance must approve before any payment file is released.${peopleSentence(who)}`,
+    ...withPeople(
+      [
+        { label: "Net pay", after: money(t.netKobo) },
+        { label: "PAYE", after: money(t.payeKobo) },
+        {
+          label: "Pension (8% + 10%)",
+          after: money(t.pensionEmployeeKobo + t.pensionEmployerKobo),
+        },
+        { label: "NSITF and ITF", after: money(t.nsitfKobo + t.itfKobo) },
+        { label: "Anomalies acknowledged", after: `${acked} of ${all.length}` },
+      ],
+      who,
+    ),
   };
 }
 
@@ -861,23 +899,28 @@ export async function previewApprove(
   const workers = `${t.workerCount} ${t.workerCount === 1 ? "worker" : "workers"}`;
   const ackText = `${acked.length} ${acked.length === 1 ? "anomaly was" : "anomalies were"} acknowledged by HR`;
   return {
-    summary: `Approves ${run.kind === "off_cycle" ? `${runTitle(run)}, ` : ""}${formatLeaveRange(run.periodStart, run.periodEnd)}: net pay ${money(t.netKobo)} to ${workers}, paid ${formatDate(run.payDate)}. Nothing it was worked out from has changed. ${ackText}. ${run.kind === "off_cycle" ? "Approving posts these payslips (they never change after) and holds the timesheet days they pay; the period stays open for the regular run." : "Approving posts the payslips (they never change after) and locks the period's timesheets."}${leftOutSentence(calc.leftOut)}`,
-    changes: [
-      { label: "Workers", after: String(t.workerCount) },
-      { label: "Gross pay", after: money(t.grossKobo) },
-      { label: "PAYE", after: money(t.payeKobo) },
-      { label: "Pension (8% + 10%)", after: money(t.pensionEmployeeKobo + t.pensionEmployerKobo) },
-      { label: "NHF", after: money(t.nhfKobo) },
-      { label: "NSITF and ITF", after: money(t.nsitfKobo + t.itfKobo) },
-      { label: "Net pay", after: money(t.netKobo) },
-      { label: "Employer cost", after: money(t.employerCostKobo) },
-      { label: "Anomalies acknowledged", after: String(acked.length) },
-      ...[...byCode].map(([code, n]) => ({
-        label: `Acknowledged: ${code.replace(/_/g, " ")}`,
-        after: String(n),
-      })),
-      ...leftOutRows(calc.leftOut),
-    ],
+    summary: `Approves ${run.kind === "off_cycle" ? `${runTitle(run)}, ` : ""}${formatLeaveRange(run.periodStart, run.periodEnd)}: net pay ${money(t.netKobo)} to ${workers}, paid ${formatDate(run.payDate)}. Nothing it was worked out from has changed. ${ackText}. ${run.kind === "off_cycle" ? "Approving posts these payslips (they never change after) and holds the timesheet days they pay; the period stays open for the regular run." : "Approving posts the payslips (they never change after) and locks the period's timesheets."}${peopleSentence(calc)}`,
+    ...withPeople(
+      [
+        { label: "Workers", after: String(t.workerCount) },
+        { label: "Gross pay", after: money(t.grossKobo) },
+        { label: "PAYE", after: money(t.payeKobo) },
+        {
+          label: "Pension (8% + 10%)",
+          after: money(t.pensionEmployeeKobo + t.pensionEmployerKobo),
+        },
+        { label: "NHF", after: money(t.nhfKobo) },
+        { label: "NSITF and ITF", after: money(t.nsitfKobo + t.itfKobo) },
+        { label: "Net pay", after: money(t.netKobo) },
+        { label: "Employer cost", after: money(t.employerCostKobo) },
+        { label: "Anomalies acknowledged", after: String(acked.length) },
+        ...[...byCode].map(([code, n]) => ({
+          label: `Acknowledged: ${code.replace(/_/g, " ")}`,
+          after: String(n),
+        })),
+      ],
+      calc,
+    ),
   };
 }
 

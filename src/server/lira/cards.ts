@@ -1226,6 +1226,7 @@ export async function proposeWith<R extends Role>(
       preview = await capability.preview!({ ...cctx, data: parsed.data });
       if (config.pin) pin = await config.pin(cctx, parsed.data);
     }
+    if (preview.cardChanges) preview = { ...preview, changes: preview.cardChanges };
     if (preview.changes.length === 0) return { ok: false, refusal: preview.summary };
     const context =
       config.context && !options.recorded ? await config.context(cctx, parsed.data) : null;

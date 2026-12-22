@@ -5,11 +5,17 @@ import { z } from "zod";
 
 import { formatDate } from "@/lib/dates";
 import { formatLeaveRange } from "@/lib/leave/requests";
+import { formatNaira, toKobo } from "@/lib/money";
 import {
+  broughtBackSchema,
+  cyclesText,
   excludedWorkerIds,
   exclusionOn,
   leftOutDaysText,
   leftOutSchema,
+  missedText,
+  owedHereText,
+  type BroughtBackPerson,
   type ExclusionVersion,
   type LeftOutPerson,
 } from "@/lib/payroll/left-out";
@@ -26,7 +32,8 @@ import { TAX_RECORD_WRITERS } from "./tax-records";
  * person, from a pay cycle, with a reason. The owner, a super admin or HR writes it (never on
  * their own record, never through Lira); the database keeps dated versions, insert-only, and
  * refuses a start in a cycle whose run is submitted, approved or released. Payroll readers see who
- * a run leaves out. Everything here reads as the signed-in person; nothing about pay is read.
+ * a run leaves out and who is back on it. Everything here reads as the signed-in person; the only amount
+ * is a deduction still being recovered, shown to those writers, who read pay.
  */
 
 type Client = SupabaseClient<Database>;
@@ -46,7 +53,12 @@ export const payExclusionSchema = z.object({
     .string()
     .trim()
     .min(3, "Give a reason")
-    .max(300, "Keep the reason to 300 characters or fewer"),
+    .max(300, "Keep the reason to 300 characters or fewer")
+    // The database refuses the same: whoever approves reads this, so nothing hidden in it.
+    .refine(
+      (v) => !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(v),
+      "Use letters, numbers and punctuation, with no hidden characters",
+    ),
 });
 
 function fromPayExclusionDbError(error: { code: string; message: string }): never {
@@ -65,14 +77,26 @@ function fromPayExclusionDbError(error: { code: string; message: string }): neve
   throw new Error(`Database refused the change (${error.code})`);
 }
 
+const cycleSchema = z.object({ start: z.iso.date(), end: z.iso.date() });
+
 const resultSchema = z.object({
   excluded_before: z.boolean(),
-  posted: z.boolean(),
-  period: z.object({ start: z.iso.date(), end: z.iso.date() }),
+  period: cycleSchema,
   approved_days: z.number().int(),
   open_days: z.number().int(),
   leave_days: z.number().int(),
   earlier_days: z.number().int(),
+  /** Items the drafts they come back onto get: loan and recurring instalments, reversed items. */
+  items_back: z.number().int(),
+  /** Changes already written for later cycles, saying the opposite, which this one overrides. */
+  cancels: z.array(z.object({ excluded: z.boolean(), from: z.iso.date() })),
+  /** A deduction still being recovered from earlier pay. */
+  carried_kobo: z.string(),
+  /** A return only: earlier days the next run pays, cycles only a missed-worker run pays, and days
+   *  worked in cycles settled outside. */
+  owed_days: z.number().int().default(0),
+  missed: z.array(cycleSchema.extend({ days: z.number().int() })).default([]),
+  settled_days: z.number().int().default(0),
 });
 
 async function callSet(ctx: Ctx, data: z.output<typeof payExclusionSchema>, dryRun: boolean) {
@@ -107,15 +131,50 @@ export async function previewPayExclusion(
     : "This person";
   const from = formatDate(data.effectiveFrom);
   const cycle = formatLeaveRange(r.period.start, r.period.end);
-  const owed = leftOutDaysText({
+  const has = leftOutDaysText({
     approvedDays: r.approved_days,
     openDays: r.open_days,
     leaveDays: r.leave_days,
-    earlierDays: r.earlier_days,
   });
-  const summary = data.excluded
-    ? `From the pay cycle ${cycle}, ${name} isn't paid through Metalira: no payslip, no line in the bank file, and no PAYE, pension or other deductions worked out here. Every run lists them with your reason. Running loan repayments and recurring items wait until they're paid here again.${owed ? ` In that cycle they have ${owed}: pay these yourself.` : ""}`
-    : `From the pay cycle ${cycle}, ${name} is paid through Metalira again, from the next run you prepare or recalculate. Days worked while they were paid elsewhere stay unpaid here.${r.posted ? " A run from that cycle on is already approved, so they aren't on it: pay a missed salary with a missed-worker run. Unpaid daily, hourly and overtime days go on the next run." : ""} If they were paid elsewhere this tax year, record that pay in their opening balance so PAYE is right. Confirm with your accountant.`;
+  const owed = owedHereText(r.earlier_days);
+  const carried = toKobo(r.carried_kobo);
+  const cancels = r.cancels
+    .map((c) =>
+      c.excluded
+        ? `the planned stop from ${formatDate(c.from)}`
+        : `the planned return from ${formatDate(c.from)}`,
+    )
+    .join(" and ");
+  const missed = missedText(r.missed);
+  const dayCount = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
+  const summary = (
+    data.excluded
+      ? [
+          `From the pay cycle ${cycle}, ${name} isn't paid through Metalira: no payslip, no line in the bank file, and no PAYE, pension or other deductions worked out here. Every run lists them with your reason. Running loan repayments and recurring items wait until they're paid here again.`,
+          has ? `In that cycle they have ${has}: pay these yourself.` : null,
+          owed || null,
+          carried > 0n
+            ? `${formatNaira(carried)} is still to be recovered from their earlier pay. It waits too, and an overpayment more than 3 months old when they come back is written off, not recovered.`
+            : null,
+          cancels ? `This cancels ${cancels}.` : null,
+          "If they come back later in the same tax year, the pay and PAYE from outside can't be recorded here yet, so PAYE for the year may be too low. Ask your accountant before you stop.",
+        ]
+      : [
+          `From the pay cycle ${cycle}, ${name} is paid through Metalira again, from the next run you prepare or recalculate.`,
+          missed || null,
+          r.owed_days > 0
+            ? `${dayCount(r.owed_days)} from earlier pay cycles they were paid here in ${r.owed_days === 1 ? "is" : "are"} still owed and ${r.owed_days === 1 ? "goes" : "go"} on that run.`
+            : null,
+          `Days worked in pay cycles they were paid elsewhere stay unpaid here${r.settled_days > 0 ? ` (${dayCount(r.settled_days)} approved so far)` : ""}.`,
+          r.items_back > 0
+            ? `${r.items_back} ${r.items_back === 1 ? "item goes" : "items go"} back onto the draft run: the next loan or recurring instalment, or an item from a reversed run. Check ${r.items_back === 1 ? "it" : "them"} there.`
+            : null,
+          cancels ? `This cancels ${cancels}.` : null,
+          "If they were paid here, then elsewhere, in this tax year, the pay and PAYE from outside can't be recorded here yet: the run warns you, and PAYE may be too low. If all the outside pay came before their first payslip here this year, record it as their opening balance. Confirm with your accountant.",
+        ]
+  )
+    .filter((x) => x !== null)
+    .join(" ");
   return {
     summary,
     changes: [
@@ -126,7 +185,20 @@ export async function previewPayExclusion(
       },
       { label: "From", after: from },
       { label: "Reason", after: data.reason },
-      ...(data.excluded && owed ? [{ label: "Won't be paid here", after: owed }] : []),
+      ...(data.excluded && has ? [{ label: "Pay these yourself", after: has }] : []),
+      ...(data.excluded && r.earlier_days > 0
+        ? [{ label: "Still owed here", after: dayCount(r.earlier_days) }]
+        : []),
+      ...(!data.excluded && r.owed_days > 0
+        ? [{ label: "Paid on the next run", after: dayCount(r.owed_days) }]
+        : []),
+      ...(!data.excluded && r.missed.length > 0
+        ? [{ label: "Needs a missed-worker run", after: cyclesText(r.missed) }]
+        : []),
+      ...(!data.excluded && r.settled_days > 0
+        ? [{ label: "Stays unpaid here", after: dayCount(r.settled_days) }]
+        : []),
+      ...(cancels ? [{ label: "Cancels", after: cancels }] : []),
     ],
   };
 }
@@ -160,6 +232,22 @@ export async function loadLeftOut(
   });
   if (error) throw new Error(`Could not read who isn't paid here (${error.code})`);
   return leftOutSchema.parse(data);
+}
+
+/** Who is paid here again on a period's run (`public.payroll_brought_back`), by name. */
+export async function loadBroughtBack(
+  supabase: Client,
+  organisationId: string,
+  periodStart: string,
+  runId: string | null,
+): Promise<BroughtBackPerson[]> {
+  const { data, error } = await supabase.rpc("payroll_brought_back", {
+    p_organisation_id: organisationId,
+    p_period_start: periodStart,
+    ...(runId ? { p_run_id: runId } : {}),
+  });
+  if (error) throw new Error(`Could not read who is paid here again (${error.code})`);
+  return broughtBackSchema.parse(data);
 }
 
 /** The ids of people paid outside Metalira in the cycle starting `cycleStart`. */
@@ -208,8 +296,10 @@ export interface PayExclusionView {
   next: PayExclusionVersion | null;
   /** Every version, newest first. */
   versions: PayExclusionVersion[];
-  /** The pay cycles a change may start from: the current one, 2 back and 6 ahead. */
+  /** The pay cycles they may stop being paid here from: the current one, 2 back and 6 ahead. */
   cycles: { start: string; end: string }[];
+  /** Every pay cycle they're paid outside in, a year back to a year ahead: a return may start there. */
+  outCycles: { start: string; end: string }[];
 }
 
 /** The person page's "Paid through Metalira" section, for the roles that read payroll. */
@@ -255,19 +345,26 @@ export async function loadPayExclusionView(
     last && last.effectiveFrom > cycle.start && last.excluded !== (current?.excluded ?? false)
       ? last
       : null;
-  const cycles = await Promise.all(
-    [-2, -1, 0, 1, 2, 3, 4, 5, 6].map((n) =>
-      n === 0
-        ? Promise.resolve(cycle)
-        : loadPayPeriod(supabase, organisationId, monthsFrom(cycle.start, n)),
-    ),
+  // Near cycles always; further ones (the database takes a year either way) only when they're out.
+  const near = [-2, -1, 0, 1, 2, 3, 4, 5, 6];
+  const outAt = (start: string) => exclusionOn(versions, start)?.excluded === true;
+  const wanted = Array.from({ length: 25 }, (_, i) => i - 12).filter(
+    (n) => near.includes(n) || outAt(monthsFrom(cycle.start, n)),
+  );
+  const loaded = await Promise.all(
+    wanted.map(async (n) => {
+      const c =
+        n === 0 ? cycle : await loadPayPeriod(supabase, organisationId, monthsFrom(cycle.start, n));
+      return { n, start: c.start, end: c.end };
+    }),
   );
   return {
     cycle: { start: cycle.start, end: cycle.end },
     current,
     next,
     versions,
-    cycles: cycles.map((c) => ({ start: c.start, end: c.end })),
+    cycles: loaded.filter((c) => near.includes(c.n)).map(({ start, end }) => ({ start, end })),
+    outCycles: loaded.filter((c) => outAt(c.start)).map(({ start, end }) => ({ start, end })),
   };
 }
 

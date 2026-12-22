@@ -37,10 +37,14 @@ export async function PayExclusionSection({
   const view = await loadPayExclusionView(ctx.supabase, ctx.organisationId, workerId, ctx.today);
   const { current, next, versions, cycle } = view;
   const out = current?.excluded === true;
-  // The last word decides what a new change says; a change set for later can be taken back.
-  const lastSaysOut = next ? next.excluded : out;
   const canEdit = hasAnyPack(ctx.access, PAY_EXCLUSION_WRITERS);
   const cycles = view.cycles.filter((c) => leftBefore === null || c.start <= leftBefore);
+  // Whenever any cycle is paid outside, both changes are offered (12.4 review): a return from any of
+  // those cycles, one already past included, and a stop from another.
+  const changes = [
+    { excluded: false, title: "Pay them here again", cycles: view.outCycles },
+    { excluded: true, title: "Stop paying them here", cycles },
+  ].filter((c) => c.cycles.length > 0);
   return (
     <Section
       id="paid-here"
@@ -80,29 +84,29 @@ export async function PayExclusionSection({
         <p className="m-0 text-sm text-fg-muted">
           Someone else changes this for you: nobody changes their own pay.
         </p>
-      ) : cycles.length > 0 ? (
-        <details className="text-sm">
-          <summary className="cursor-pointer font-medium">
-            {lastSaysOut ? "Pay them here again" : "Stop paying them here"}
-          </summary>
-          <div className="mt-3">
-            <PayExclusionForm
-              key={`${lastSaysOut}-${versions[0]?.id ?? ""}`}
-              workerId={workerId}
-              excluded={!lastSaysOut}
-              cycles={cycles.map((c) => ({
-                value: c.start,
-                label: formatLeaveRange(c.start, c.end),
-              }))}
-              defaultCycle={
-                cycles.some((c) => c.start === cycle.start)
-                  ? cycle.start
-                  : (cycles.at(-1)?.start ?? cycle.start)
-              }
-            />
-          </div>
-        </details>
-      ) : null}
+      ) : (
+        changes.map((change) => (
+          <details key={String(change.excluded)} className="text-sm">
+            <summary className="cursor-pointer font-medium">{change.title}</summary>
+            <div className="mt-3">
+              <PayExclusionForm
+                key={`${change.excluded}-${versions[0]?.id ?? ""}`}
+                workerId={workerId}
+                excluded={change.excluded}
+                cycles={change.cycles.map((c) => ({
+                  value: c.start,
+                  label: formatLeaveRange(c.start, c.end),
+                }))}
+                defaultCycle={
+                  change.cycles.some((c) => c.start === cycle.start)
+                    ? cycle.start
+                    : (change.cycles.at(-1)?.start ?? cycle.start)
+                }
+              />
+            </div>
+          </details>
+        ))
+      )}
     </Section>
   );
 }

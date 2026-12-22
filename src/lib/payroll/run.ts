@@ -309,6 +309,8 @@ export type AnomalyCode =
   | "leave_correction_pending"
   /** Slice 12.4: paid outside Metalira, with approved days, leave or earlier days still owed. */
   | "not_paid_here_has_days"
+  | "paid_here_again"
+  | "paye_gap_outside"
   /** Slice 5.8: a later posted run already settled this worker's carried deduction. */
   | "carry_settled_later"
   /** Slice 5.8 (owner decision): a leave refund pays back arrears still in the carried balance. */
@@ -382,6 +384,8 @@ export const ANOMALY_SEVERITY: Record<AnomalyCode, AnomalySeverity> = {
   on_off_cycle_run: "warning",
   leave_correction_pending: "warning",
   not_paid_here_has_days: "warning",
+  paid_here_again: "warning",
+  paye_gap_outside: "warning",
   carry_settled_later: "warning",
   refund_uncollected_carry: "warning",
   deduction_capped: "warning",

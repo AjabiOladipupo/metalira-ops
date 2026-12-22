@@ -73,13 +73,18 @@ import {
   whatIfHolidayRates,
   type PayWhatIf,
 } from "@/lib/payroll/what-if";
-import { leftOutNeedsWarning, type LeftOutPerson } from "@/lib/payroll/left-out";
+import {
+  isBack,
+  leftOutNeedsWarning,
+  type BroughtBackPerson,
+  type LeftOutPerson,
+} from "@/lib/payroll/left-out";
 import { createAdminSupabase } from "@/server/supabase/admin";
 import type { Database, Json } from "@/types/db";
 
 import { checkBankDetails, type BankCheckResult } from "./bank-checks";
 import { loadCarryLotSlips } from "./overpayment-carry";
-import { loadLeftOut } from "./pay-exclusions";
+import { loadBroughtBack, loadLeftOut } from "./pay-exclusions";
 
 /**
  * The payroll run's calculation (slice 5.2, docs/PHASE_5.md 5.2 "Server"). The server runs the
@@ -163,6 +168,8 @@ export interface RunCalculation {
   payload: ResultsPayload;
   /** Slice 12.4: people this run leaves out because the company pays them outside Metalira. */
   leftOut: LeftOutPerson[];
+  /** Slice 12.4: paid outside Metalira before, and paid by this run. */
+  broughtBack: BroughtBackPerson[];
 }
 
 interface Version {
@@ -1436,6 +1443,31 @@ export async function calculateRun(
       },
     });
   }
+  // 12.4 review: who is paid here again since the last approved run, or has a returned cycle no
+  // missed-worker run has paid yet (said on every run until one does); and, on any run that pays
+  // someone, months paid elsewhere in the middle of the tax year, which PAYE can't see.
+  const back = options.workerIds
+    ? []
+    : await loadBroughtBack(supabase, organisationId, period.start, target.runId);
+  const onRun = new Set(workerIds);
+  for (const p of back) {
+    if (!offCycle && isBack(p)) {
+      anomalies.push({
+        workerId: p.workerId,
+        code: "paid_here_again",
+        severity: "warning",
+        detail: { since: p.since, missed: p.missed.map((m) => `${m.start}/${m.end}/${m.days}`) },
+      });
+    }
+    if (p.gap.length > 0 && onRun.has(p.workerId)) {
+      anomalies.push({
+        workerId: p.workerId,
+        code: "paye_gap_outside",
+        severity: "warning",
+        detail: { gap: p.gap.map((g) => `${g.start}/${g.end}`) },
+      });
+    }
+  }
   // Money review M4: leave corrections waiting for a worker who isn't in this run (left, or paid
   // by a final-pay or missed-worker run) are shown, so they're settled knowingly.
   if (!options.workerIds && (!offCycle || fullPay)) {
@@ -1585,6 +1617,7 @@ export async function calculateRun(
     inputsSha256,
     payload: resultsPayload(period, workers, anomalies, itfApplies),
     leftOut: people,
+    broughtBack: offCycle ? [] : back,
   };
 }
 

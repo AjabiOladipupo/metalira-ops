@@ -363,12 +363,12 @@ export const LB_OW: RefusalEntries = {
   MLNP2: [
     "The pay cycle, or the reason, isn't right for this change.",
     "",
-    "Choose a pay cycle by its first day, up to a year back or ahead, and give a short reason.",
+    "Choose a pay cycle by its first day, up to a year back or ahead, and give a short, plain reason.",
   ],
   MLNP3: [
     "The payroll run for that pay cycle, or a later one, is already submitted, approved or released.",
     "",
-    "Choose a later pay cycle, or return the run to draft first.",
+    "Ask for a submitted run to be returned to HR first, or choose a later pay cycle.",
   ],
   MLNP4: ["They're already paid here in that pay cycle.", "", "Nothing more to do."],
   MLNP5: [
