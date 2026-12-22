@@ -12,8 +12,8 @@ import {
   emailsLeft,
   isOnboardingRole,
   MANAGERS_OWNER_ONLY,
-  ONBOARDING_ROLE_LABELS,
   ONBOARDING_STAFF,
+  ONBOARDING_ROLE_LABELS,
   listStatus,
   type OnboardingListStatus,
   type OnboardingRole,
@@ -60,6 +60,8 @@ export interface OnboardingListItem {
   id: string;
   email: string;
   role: OnboardingRole;
+  /** The typed job title of a `staff` invite. */
+  jobTitle: string | null;
   status: OnboardingListStatus;
   name: string | null;
   sentAt: string;
@@ -76,7 +78,7 @@ export async function loadOnboardingInvites(
   const { data, error } = await supabase
     .from("onboarding_invites")
     .select(
-      "id, email, role, status, first_name, last_name, sent_at, expires_at, submitted_at, worker_id",
+      "id, email, role, job_title, status, first_name, last_name, sent_at, expires_at, submitted_at, worker_id",
     )
     .eq("organisation_id", organisationId)
     .order("sent_at", { ascending: false })
@@ -90,6 +92,7 @@ export async function loadOnboardingInvites(
             id: row.id,
             email: row.email,
             role: row.role,
+            jobTitle: row.job_title,
             status: listStatus(row.status as OnboardingStatus, row.expires_at, now),
             name: row.first_name && row.last_name ? `${row.first_name} ${row.last_name}` : null,
             sentAt: row.sent_at,
@@ -107,6 +110,7 @@ export interface OnboardingReview {
   id: string;
   email: string;
   role: OnboardingRole;
+  jobTitle: string | null;
   onPayroll: boolean;
   status: OnboardingListStatus;
   submittedAt: string | null;
@@ -142,7 +146,7 @@ export async function loadOnboardingReview(
   const { data, error } = await supabase
     .from("onboarding_invites")
     .select(
-      "id, email, role, on_payroll, status, expires_at, submitted_at, first_name, last_name, phone, date_of_birth, home_address, next_of_kin_name, next_of_kin_phone, nin_last4, bank_name, account_name, bank_account_last4, pfa_name, rsa_pin_last4, tax_state, nhf_opt_in, nhf_number_last4, annual_rent_declared_kobo::text, location_consent_at, selfie_consent_at, department_id, worker_id",
+      "id, email, role, job_title, on_payroll, status, expires_at, submitted_at, first_name, last_name, phone, date_of_birth, home_address, next_of_kin_name, next_of_kin_phone, nin_last4, bank_name, account_name, bank_account_last4, pfa_name, rsa_pin_last4, tax_state, nhf_opt_in, nhf_number_last4, annual_rent_declared_kobo::text, location_consent_at, selfie_consent_at, department_id, worker_id",
     )
     .eq("organisation_id", organisationId)
     .eq("id", inviteId)
@@ -166,6 +170,7 @@ export async function loadOnboardingReview(
     id: row.id,
     email: row.email,
     role: row.role,
+    jobTitle: row.job_title,
     onPayroll: row.on_payroll,
     status: listStatus(row.status as OnboardingStatus, row.expires_at),
     submittedAt: row.submitted_at,
@@ -271,6 +276,7 @@ export interface IssuedOnboardingInvite {
   token: string;
   email: string;
   role: OnboardingRole;
+  jobTitle: string | null;
   expiresAt: Date;
 }
 
@@ -293,6 +299,7 @@ export const inviteOnboardingSpec: MutationSpec<
       p_department_id: data.departmentId ?? undefined,
       p_line_manager_worker_id: data.lineManagerWorkerId ?? undefined,
       p_line_manager_membership_id: data.lineManagerMembershipId ?? undefined,
+      p_job_title: data.jobTitle ?? undefined,
     });
     if (error) throw onboardingDbError(error, "create_self_onboarding_invite");
     const row = rows?.[0];
@@ -302,6 +309,7 @@ export const inviteOnboardingSpec: MutationSpec<
       token: row.token,
       email: data.email,
       role: data.role,
+      jobTitle: data.jobTitle,
       expiresAt: new Date(row.invite_expires_at),
     };
   },
@@ -330,6 +338,7 @@ export const resendOnboardingSpec: MutationSpec<
       token: row.token,
       email: row.invite_email,
       role: row.invite_role,
+      jobTitle: row.invite_job_title,
       expiresAt: new Date(row.invite_expires_at),
     };
   },
@@ -399,7 +408,8 @@ export async function emailOnboardingInvite(
       inviteId: invite.inviteId,
       organisationName: company.name,
       inviterName,
-      roleLabel: ONBOARDING_ROLE_LABELS[invite.role],
+      roleLabel: invite.role === "staff" ? null : ONBOARDING_ROLE_LABELS[invite.role],
+      jobTitle: invite.jobTitle,
       inviteUrl: url,
       expiresAt: invite.expiresAt,
     });
@@ -420,6 +430,7 @@ export async function emailOnboardingInvite(
 export interface ApprovedOnboarding {
   inviteId: string;
   role: OnboardingRole;
+  jobTitle: string | null;
   email: string;
   workerId: string | null;
   membershipId: string | null;
@@ -453,7 +464,7 @@ export const approveOnboardingSpec: MutationSpec<
     const { data: inv, error: readError } = await supabase
       .from("onboarding_invites")
       .select(
-        "id, email, role, on_payroll, status, user_id, nin_enc, rsa_pin_enc, bank_code, bank_account_enc, bank_account_last4, bank_account_digest, nhf_number_enc",
+        "id, email, role, job_title, on_payroll, status, user_id, nin_enc, rsa_pin_enc, bank_code, bank_account_enc, bank_account_last4, bank_account_digest, nhf_number_enc",
       )
       .eq("organisation_id", organisationId)
       .eq("id", data.inviteId)
@@ -491,6 +502,7 @@ export const approveOnboardingSpec: MutationSpec<
       worker = {
         id: workerId,
         employment_type: data.employmentType,
+        category: data.category,
         start_date: data.startDate,
         nin_enc: inv.nin_enc
           ? encryptPiiForDb(decryptPii(inv.nin_enc, from("nin_enc")), workerCtx("nin_enc"))
@@ -554,6 +566,7 @@ export const approveOnboardingSpec: MutationSpec<
         return {
           inviteId: inv.id,
           role: inv.role,
+          jobTitle: inv.job_title,
           email: inv.email,
           workerId: row?.worker_id ?? null,
           membershipId: row?.membership_id ?? null,

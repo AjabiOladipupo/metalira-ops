@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { hasAnyPack, type Access } from "@/lib/access";
+import { departmentOptions, departmentOptionsOf } from "@/lib/departments";
 import {
   ANY_STATUS,
   isFiltered,
@@ -19,7 +20,7 @@ import type { Database } from "@/types/db";
 
 /**
  * The People filters on /app/timesheets (slice TS.1, owner's plan of 5 Dec 2026): name or staff
- * ID, department, site, line manager, job title, app access, employment type (as paid, for the
+ * ID, department (with everything under it, slice 12.6), site, line manager, job title, app access, employment type (as paid, for the
  * roles that see pay) and status, from src/lib/people-filters.ts, kept in the URL next to
  * `?period=`. Status defaults to Any here: a leaver's last days still need deciding.
  *
@@ -44,9 +45,6 @@ export interface TimesheetFilterChoices {
   departments: FilterOption[];
 }
 
-const byLabel = (a: FilterOption, b: FilterOption) =>
-  a.label.localeCompare(b.label, "en", { sensitivity: "base" });
-
 /** The people the caller may read, with the choices the filters offer. */
 export async function loadTimesheetFilterChoices(
   supabase: Client,
@@ -59,20 +57,15 @@ export async function loadTimesheetFilterChoices(
     return {
       people: directory.everyone,
       options: directory.filterOptions,
-      departments: directory.departments.map((d) => ({ value: d.id, label: d.name })).sort(byLabel),
+      departments: departmentOptions(directory.departments),
     };
   }
   const { people } = await loadTeamPeople(supabase, organisationId);
-  const departments = [
-    ...new Map(
-      people.flatMap((p) =>
-        p.departmentId ? [[p.departmentId, p.departmentName ?? "Department"] as const] : [],
-      ),
-    ),
-  ]
-    .map(([value, label]) => ({ value, label }))
-    .sort(byLabel);
-  return { people, options: teamFilterOptions(people), departments };
+  return {
+    people,
+    options: teamFilterOptions(people),
+    departments: departmentOptionsOf(people),
+  };
 }
 
 /**

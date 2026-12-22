@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { renderEmail } from "@/server/email/render";
+import { SelfOnboardingInviteEmail } from "@/server/email/templates/self-onboarding";
 import { TeamInviteEmail, teamInviteSubject } from "@/server/email/templates/team-invite";
 import { TeamRemovedEmail, teamRemovedSubject } from "@/server/email/templates/team-removed";
 import {
@@ -165,5 +166,56 @@ describe("team senders", () => {
         removedBy: null,
       }),
     ).rejects.toThrow();
+  });
+
+  it("onboarding invite takes a plain typed job title, and refuses a link or secret word", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { sendSelfOnboardingInviteEmail } = await import("@/server/email/self-onboarding");
+    const send = (roleLabel: string | null, jobTitle: string | null) =>
+      sendSelfOnboardingInviteEmail({
+        to: "musa@example.ng",
+        inviteId: "00000000-0000-4000-8000-000000000001",
+        organisationName: "Coastline",
+        inviterName: "Ada Okafor",
+        roleLabel,
+        jobTitle,
+        inviteUrl: INVITE,
+        expiresAt: new Date("2026-11-24T12:00:00Z"),
+      });
+    const skipped = { status: "skipped", reason: "no_api_key" };
+    expect(await send(null, "Machine operator")).toEqual(skipped);
+    expect(await send("Operations manager", null)).toEqual(skipped);
+    for (const title of ["", "claim at paypal.co", "C\u0430shier", "Send your BVN"]) {
+      await expect(send(null, title), title).rejects.toThrow("Not a plain job title");
+    }
+  });
+});
+
+describe("SelfOnboardingInviteEmail", () => {
+  const render = (roleLabel: string | null, jobTitle: string | null) =>
+    renderEmail(
+      <SelfOnboardingInviteEmail
+        organisationName="Coastline"
+        inviterName="Ada Okafor"
+        roleLabel={roleLabel}
+        jobTitle={jobTitle}
+        email="musa@example.ng"
+        inviteUrl={INVITE}
+        expiresOn="24 Nov 2026"
+        appUrl={APP_URL}
+      />,
+    );
+
+  it("shows a typed title once, quoted on its own line, never in our words or the preview", async () => {
+    const { html, text } = await render(null, "Cashier");
+    expect(text).toContain("Ada Okafor invited you to join Coastline. Fill in your own details");
+    expect(text).toMatch(/^Job title \(typed by the company\): "Cashier"$/m);
+    expect(html.split("Cashier")).toHaveLength(2);
+  });
+
+  it("keeps one of our role names in the sentence", async () => {
+    const { text } = await render("HR", null);
+    expect(text).toContain("invited you to join Coastline as HR. Fill in your own details");
+    expect(text).not.toContain("typed by the company");
   });
 });

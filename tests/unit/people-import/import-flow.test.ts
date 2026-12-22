@@ -13,6 +13,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { decryptPii } from "@/server/crypto/pii";
 import {
   validateImportRecords,
+  validateImportTable,
   validatePeopleImport,
   type ImportResult,
   type RowResult,
@@ -285,6 +286,21 @@ describe("the commit payload", () => {
     expect(JSON.stringify(item)).not.toContain(source.raw.nin);
   });
 
+  it("carries the staff category into the payload, and none when the file has no such column", () => {
+    const category = (file: Record<string, string>) => {
+      const result = validateImportTable([Object.keys(file), Object.values(file)], {});
+      if (!result.ok) throw new Error(JSON.stringify(result.problems));
+      const [item] = buildCommitPayload(ORG, [{ rowId: nextId(), result: result.rows[0]! }], ids());
+      return item!.worker.category;
+    };
+    // The row's line manager isn't in this one-row file.
+    const alone: Record<string, string> = { ...row(3).raw, line_manager_employee_id: "" };
+    delete alone.staff_category;
+    expect(category({ ...alone, staff_category: "Part time" })).toBe("part_time");
+    expect(Object.keys(alone)).not.toContain("staff_category");
+    expect(category(alone)).toBeNull();
+  });
+
   it("marks the repeated phone for supervisor clock-in and imports rows without pay", () => {
     const payload = buildCommitPayload(
       ORG,
@@ -305,7 +321,7 @@ describe("the commit payload", () => {
 });
 
 describe("downloads", () => {
-  it("serves the template's 32 columns", () => {
+  it("serves the template's 33 columns", () => {
     const header = readFileSync(fixture("employee_import_template.csv"), "utf8").split(/\r?\n/)[0];
     expect(importTemplateCsv()).toBe(`﻿${header}\r\n`);
   });

@@ -24,6 +24,7 @@ function row(overrides: Partial<PeopleExportRow> = {}): PeopleExportRow {
     sites: ["Lekki gate", "Ikoyi tower"],
     lineManager: "Kola Adebayo",
     employmentType: "permanent",
+    category: "part_time",
     status: "active",
     startDate: "2025-01-06",
     endDate: null,
@@ -40,11 +41,16 @@ describe("peopleExportCsv", () => {
   it("writes the fixed columns and one row per person", () => {
     const [header, first] = lines(peopleExportCsv([row()]));
     expect(header).toBe(
-      "Name,Staff ID,Job title,Department,Site,Line manager,Employment type,Status,Start date,End date",
+      "Name,Staff ID,Job title,Department,Site,Line manager,Employment type,Category,Status,Start date,End date",
     );
     expect(first).toBe(
-      "Ada Obi,EMP-0001,Security guard,Operations,Lekki gate; Ikoyi tower,Kola Adebayo,Permanent,Active,2025-01-06,",
+      "Ada Obi,EMP-0001,Security guard,Operations,Lekki gate; Ikoyi tower,Kola Adebayo,Permanent,Part time,Active,2025-01-06,",
     );
+  });
+
+  it("leaves the category empty when a person has none", () => {
+    const [, first] = lines(peopleExportCsv([row({ category: null })]));
+    expect(first).toContain(",Permanent,,Active,");
   });
 
   it("has no personal data or pay columns", () => {
@@ -108,8 +114,10 @@ describe("toExportRow", () => {
       lastName: "Obi",
       staffId: "EMP-0001",
       jobTitle: null,
+      category: null,
       departmentId: null,
       departmentName: null,
+      departmentPath: [],
       siteIds: [],
       siteNames: [],
       lineManager: "",
@@ -127,6 +135,7 @@ describe("toExportRow", () => {
     const exported = toExportRow(person);
     expect(Object.keys(exported).sort()).toEqual(
       [
+        "category",
         "department",
         "employmentType",
         "endDate",
@@ -142,6 +151,24 @@ describe("toExportRow", () => {
     expect(exported.status).toBe("invited");
     expect(peopleExportCsv([exported])).not.toContain("1234");
     expect(peopleExportCsv([exported])).not.toContain("Monthly");
+  });
+});
+
+describe("department levels in the export (slice 12.6)", () => {
+  const person = (names: string[]) =>
+    ({
+      departmentName: names.at(-1) ?? null,
+      departmentPath: names.map((name) => ({ id: name, name })),
+      siteNames: [],
+      status: "active",
+    }) as unknown as ScopedPerson;
+
+  it("writes what a department sits under, and just the name at the top", () => {
+    expect(toExportRow(person(["Operations", "Warehouse", "Dispatch"])).department).toBe(
+      "Operations > Warehouse > Dispatch",
+    );
+    expect(toExportRow(person(["Operations"])).department).toBe("Operations");
+    expect(toExportRow(person([])).department).toBeNull();
   });
 });
 

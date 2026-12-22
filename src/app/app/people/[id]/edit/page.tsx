@@ -53,6 +53,7 @@ async function EditWorker({ params }: { params: PageProps<"/app/people/[id]/edit
           departmentId: worker.departmentId,
           lineManager: encodeLineManager(worker.lineManager),
           employmentType: worker.employmentType,
+          category: worker.category,
           startDate: worker.startDate,
           ninOnFile: worker.ninOnFile,
           tin: worker.tin,

@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { hasOnlyPacks, type Access } from "@/lib/access";
+import { departmentPaths, pathLabel, type DepartmentRef } from "@/lib/departments";
 import { encodeLineManager } from "@/lib/people";
 import {
   appRoleOf,
@@ -15,7 +16,12 @@ import type { ManagerRole } from "@/lib/roles";
 import type { Database } from "@/types/db";
 
 import type { PeopleExportRow } from "./export-csv";
-import { filterOptionsFor, loadPeopleDirectory, type PeopleFilterOptions } from "./people-data";
+import {
+  filterOptionsFor,
+  loadDepartments,
+  loadPeopleDirectory,
+  type PeopleFilterOptions,
+} from "./people-data";
 import { loadTeamMembers, type TeamMember } from "./team";
 
 /**
@@ -53,6 +59,7 @@ export function teamPerson(
   member: TeamMember,
   loginRole: string | null,
   hasReportees: boolean,
+  departmentPath?: readonly DepartmentRef[],
 ): ScopedPerson {
   return {
     id: member.id,
@@ -61,8 +68,15 @@ export function teamPerson(
     lastName: member.lastName,
     staffId: member.staffId,
     jobTitle: member.jobTitle,
+    category: member.category,
     departmentId: member.departmentId,
     departmentName: member.departmentName,
+    // Without a path (a department the caller can't read), their own department alone.
+    departmentPath:
+      departmentPath ??
+      (member.departmentId
+        ? [{ id: member.departmentId, name: member.departmentName ?? "Department" }]
+        : []),
     siteIds: member.siteIds,
     siteNames: member.siteNames,
     lineManager: encodeLineManager(
@@ -90,6 +104,9 @@ export async function loadTeamPeople(
 ): Promise<{ people: ScopedPerson[]; members: TeamMember[] }> {
   const members = await loadTeamMembers(supabase, organisationId);
   if (members.length === 0) return { people: [], members };
+  // Slice 12.6: the filters include everything under a department, so each reportee carries the
+  // names above theirs. Every manager role already reads the company's department names.
+  const paths = departmentPaths(await loadDepartments(supabase, organisationId));
   const { data, error } = await supabase
     .from("memberships")
     .select("worker_id, role")
@@ -107,7 +124,14 @@ export async function loadTeamPeople(
     ),
   );
   return {
-    people: members.map((m) => teamPerson(m, loginRole.get(m.id) ?? null, leads.has(m.id))),
+    people: members.map((m) =>
+      teamPerson(
+        m,
+        loginRole.get(m.id) ?? null,
+        leads.has(m.id),
+        m.departmentId ? paths.get(m.departmentId) : undefined,
+      ),
+    ),
     members,
   };
 }
@@ -162,10 +186,14 @@ export function toExportRow(person: ScopedPerson): PeopleExportRow {
     name: person.name,
     staffId: person.staffId,
     jobTitle: person.jobTitle,
-    department: person.departmentName,
+    // Slice 12.6: with what it sits under, as the import reads it back. Just the name at the top.
+    department: person.departmentPath.length
+      ? pathLabel(person.departmentPath)
+      : person.departmentName,
     sites: person.siteNames,
     lineManager: person.lineManagerName,
     employmentType: person.employmentType,
+    category: person.category,
     status,
     startDate: person.startDate,
     endDate: person.endDate,

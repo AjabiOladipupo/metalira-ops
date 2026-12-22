@@ -58,7 +58,7 @@ function issues(error: { issues: { path: PropertyKey[]; message: string }[] }) {
   return out;
 }
 
-/** A guard, cleaner or supervisor sends their details. */
+/** Phone app staff or a crew supervisor sends their details. */
 export async function submitWorkerOnboardingAction(
   _prev: OnboardingActionState,
   formData: FormData,
