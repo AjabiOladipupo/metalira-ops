@@ -593,6 +593,91 @@ describe("what it would have cost", () => {
   }, 60_000);
 });
 
+describe("with the other settings of Phase 12", () => {
+  it("someone who doesn't clock in is paid their usual days, and someone left out isn't paid", async () => {
+    const co = await company("mix");
+    const sadiq = await assistant(co, "Sadiq"); // on the rota, but doesn't clock in
+    const bola = await assistant(co, "Bola"); // on the rota, not paid through payroll here
+    const chika = await assistant(co, "Chika"); // clocks in, on the rota
+    await work(co, sadiq, saturdays(current));
+    await work(co, bola, tueSat(current));
+    await work(co, chika, tueSat(current));
+    await raw(async () => {
+      await db.query(
+        `insert into public.attendance_settings
+           (organisation_id, scope, worker_id, version, attendance, effective_from, created_by)
+         values ($1, 'worker', $2, 1, 'off', $3, $4)`,
+        [co.owner.orgId, sadiq, last.start, co.owner.id],
+      );
+      await db.query(
+        `insert into public.worker_pay_exclusions
+           (organisation_id, worker_id, version, excluded, effective_from, reason, created_by)
+         values ($1, $2, 1, true, $3, 'Paid by the parent company', $4)`,
+        [co.owner.orgId, bola, last.start, co.owner.id],
+      );
+    });
+    expect((await set(co, co.owner.client, "rota", current.start)).error).toBeNull();
+    const workers = await read(co, current.start);
+    expect(workers.map((w) => w.worker_id)).not.toContain(bola);
+    const runId = await create(co, current.start);
+    expect(await gross(runId, sadiq)).toBe(12_000_000n);
+    expect(await gross(runId, chika)).toBe(12_000_000n);
+    const { data: slips } = await admin.from("payslips").select("worker_id").eq("run_id", runId);
+    expect(slips!.map((x) => x.worker_id)).not.toContain(bola);
+    const { data: flags } = await admin
+      .from("payroll_anomalies")
+      .select("worker_id, code")
+      .eq("run_id", runId)
+      .like("code", "rota_%");
+    expect(flags!.filter((f) => f.worker_id === sadiq)).toEqual([]);
+  }, 60_000);
+
+  it("a day worked with no shift stops the run until someone confirms they've seen it", async () => {
+    const co = await company("ack");
+    const peace = await assistant(co, "Peace");
+    const days = tueSat(current);
+    await work(co, peace, days);
+    // One of her days loses its shift; she worked it all the same.
+    await raw(async () => {
+      const punch = randomUUID();
+      await db.query(
+        `insert into public.punches (id, organisation_id, worker_id, kind, source, recorded_by_user,
+           client_event_id, site_id, device_time, received_at, recorded_at, time_source,
+           clock_drift_seconds, geofence_result, flags, payload_hash, created_at)
+         select $1, $2, $3, 'in', 'self', $4, $5, $6, d, d, d, 'elapsed', 0, 'inside', '{}',
+           md5(gen_random_uuid()::text), d
+         from (select $7::date + time '08:00' as d) t`,
+        [punch, co.owner.orgId, peace, randomUUID(), randomUUID(), co.shop, days[1]],
+      );
+      await db.query(
+        `update public.timesheet_lines
+         set shift_assignment_id = null, shift_id = null, post_id = null, scheduled_minutes = 0,
+             no_shift_punch_id = $4
+         where organisation_id = $1 and worker_id = $2 and work_date = $3`,
+        [co.owner.orgId, peace, days[1], punch],
+      );
+      await db.query(
+        `delete from public.shift_assignments
+         where organisation_id = $1 and worker_id = $2 and shift_date = $3`,
+        [co.owner.orgId, peace, days[1]],
+      );
+    });
+    expect((await set(co, co.owner.client, "rota", current.start)).error).toBeNull();
+    const runId = await create(co, current.start);
+    expect(await gross(runId, peace)).toBe(12_600_000n);
+    const { data: flags } = await admin
+      .from("payroll_anomalies")
+      .select("code, severity")
+      .eq("run_id", runId)
+      .eq("code", "rota_days_unrostered");
+    expect(flags).toEqual([{ code: "rota_days_unrostered", severity: "warning" }]);
+    await expect(
+      runMutation(ctxOf(co.hr, "hr", co.owner.orgId), submitRunSpec, { runId }),
+    ).rejects.toThrow();
+    await submit(co, runId);
+  }, 60_000);
+});
+
 describe("when everyone who could approve has set it", () => {
   it("warns, and saves only when told it's known", async () => {
     const co = await company("alone");
