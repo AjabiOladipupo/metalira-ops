@@ -89,9 +89,9 @@ test("a new owner answers the questions and lands on Home with a five-step check
   await expect(page).toHaveURL(/\/app$/, { timeout: 30_000 });
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Home", { timeout: 15_000 });
   const checklist = page.getByTestId("setup-checklist");
-  await expect(checklist.getByTestId("setup-checklist-count")).toHaveText("1 of 5 done");
+  await expect(checklist.getByTestId("setup-checklist-count")).toHaveText("1 of 7 done");
   await expect(checklist.getByTestId("setup-item-company")).toHaveAttribute("data-done", "true");
-  for (const key of ["site", "people", "roster", "clock_in"]) {
+  for (const key of ["site", "people", "needs", "roster", "app", "clock_in"]) {
     await expect(checklist.getByTestId(`setup-item-${key}`)).toHaveAttribute("data-done", "false");
   }
   await expect(checklist.getByRole("link", { name: "Start Add your first site" })).toHaveAttribute(
@@ -170,7 +170,7 @@ test("ticks come from real rows, and hiding the checklist stays hidden", async (
   await signInViaUi(page, owner.email, owner.password);
   await expect(page).toHaveURL(/\/app$/, { timeout: 15_000 });
   const checklist = page.getByTestId("setup-checklist");
-  await expect(checklist.getByTestId("setup-checklist-count")).toHaveText("1 of 5 done");
+  await expect(checklist.getByTestId("setup-checklist-count")).toHaveText("1 of 7 done");
 
   // A site and a person, added with the secret key: the card follows the data, not a click.
   const admin = adminClient();
@@ -192,7 +192,7 @@ test("ticks come from real rows, and hiding the checklist stays hidden", async (
     .single();
   expect(site.error).toBeNull();
   await page.reload();
-  await expect(checklist.getByTestId("setup-checklist-count")).toHaveText("2 of 5 done");
+  await expect(checklist.getByTestId("setup-checklist-count")).toHaveText("2 of 7 done");
   await expect(checklist.getByTestId("setup-item-site")).toHaveAttribute("data-done", "true");
   await expect(checklist.getByTestId("setup-item-people")).toHaveAttribute("data-done", "false");
 
@@ -211,13 +211,19 @@ test("ticks come from real rows, and hiding the checklist stays hidden", async (
   });
   expect(worker.error).toBeNull();
   await page.reload();
-  await expect(checklist.getByTestId("setup-checklist-count")).toHaveText("3 of 5 done");
+  await expect(checklist.getByTestId("setup-checklist-count")).toHaveText("3 of 7 done");
   await expect(checklist.getByTestId("setup-item-people")).toHaveAttribute("data-done", "true");
-  // The next step is the roster, and a client's site now opens its own form elsewhere.
-  await expect(checklist.getByRole("link", { name: "Start Publish a roster" })).toHaveAttribute(
-    "href",
-    "/app/roster",
+  // Slice 13.1: what comes between the site and the roster, opening the client's contract form,
+  // and how many people are not on the worker app yet.
+  await expect(
+    checklist.getByRole("link", { name: "Start Say who you need and what you charge" }),
+  ).toHaveAttribute("href", `/app/clients/${clientId}/contracts/new`);
+  await expect(checklist.getByTestId("setup-item-app")).toContainText(
+    "1 person hasn't been invited to the worker app",
   );
+  await expect(
+    checklist.getByRole("link", { name: "Open Get workers onto the app" }),
+  ).toHaveAttribute("href", "/app/people/invites");
 
   // Hide it: gone now, and still gone after a reload.
   await checklist.getByRole("button", { name: "Hide this checklist" }).click();
@@ -233,12 +239,12 @@ test("ticks come from real rows, and hiding the checklist stays hidden", async (
 
   // Hiding is the owner's own: the admin still sees theirs. An admin can't open the people
   // import (owner, super admin and HR only), so "Add your people" is left out of their card
-  // and the count is out of 4: company details and the site are done.
+  // and the count is out of 6: company details and the site are done.
   await page.context().clearCookies();
   await signInViaUi(page, companyAdmin.email, companyAdmin.password);
   await expect(page).toHaveURL(/\/app$/, { timeout: 15_000 });
   const adminChecklist = page.getByTestId("setup-checklist");
-  await expect(adminChecklist.getByTestId("setup-checklist-count")).toHaveText("2 of 4 done");
+  await expect(adminChecklist.getByTestId("setup-checklist-count")).toHaveText("2 of 6 done");
   await expect(adminChecklist.getByTestId("setup-item-people")).toHaveCount(0);
   await expect(adminChecklist.getByTestId("setup-item-site")).toHaveAttribute("data-done", "true");
 });

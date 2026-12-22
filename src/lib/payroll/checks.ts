@@ -271,6 +271,43 @@ export function workersNotReady(
   return count;
 }
 
+/** One person behind a pay gap, with the id that opens their page. */
+export interface PayGapPerson {
+  id: string;
+  name: string;
+}
+
+/**
+ * The first few people behind three of the readiness gaps, for Home's links to each person's page
+ * (slice 13.1), in the order the readiness lists use. Kept out of `PayrollReadiness`, which Lira
+ * reads: a worker id never reaches the model.
+ */
+export interface PayGapPeople {
+  missingPayRate: PayGapPerson[];
+  missingBankDetails: PayGapPerson[];
+  missingRsaPin: PayGapPerson[];
+}
+
+export function payGapPeople(
+  inputs: PayrollInputs,
+  facts: ReadonlyMap<string, WorkerRecordFacts>,
+  names: ReadonlyMap<string, PersonRef>,
+  cap: number,
+): PayGapPeople {
+  const of = (missing: (w: PayrollInputs["workers"][number]) => boolean): PayGapPerson[] =>
+    namedList<PersonRef & { id: string }>(
+      inputs.workers.filter(missing).map((w) => w.workerId),
+      names,
+      cap,
+      (id) => ({ id }),
+    ).people.map(({ id, name }) => ({ id, name }));
+  return {
+    missingPayRate: of((w) => !rateForPeriod(w.payRates, inputs.period)),
+    missingBankDetails: of((w) => !facts.get(w.workerId)?.bankOnFile),
+    missingRsaPin: of((w) => !w.statutory.hasRsaPin),
+  };
+}
+
 /**
  * Readiness's named lists: each at most `READINESS_LIST_CAP`, and at most `READINESS_TOTAL_CAP`
  * names across them, filled in order; every name left out is counted in its list's `more`.

@@ -27,6 +27,7 @@ const readiness = vi.hoisted(() => ({
   loadPayrollPeople: vi.fn(),
   loadPayrollPeopleCheap: vi.fn(),
   loadPayrollMembers: vi.fn(),
+  loadBankChangesOnTheWay: vi.fn(),
 }));
 vi.mock("@/server/setup/readiness", () => readiness);
 vi.mock("@/server/business/contracts-data", () => ({

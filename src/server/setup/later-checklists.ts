@@ -5,7 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { canSeeAreas, hasAnyPack, type Access } from "@/lib/access";
 import type { AppMode } from "@/lib/app-mode";
 import { addDays } from "@/lib/dates";
-import { PAYROLL_DUE_WINDOW_DAYS, nextPayPeriod } from "@/lib/home/today";
+import { PAYROLL_DUE_WINDOW_DAYS } from "@/lib/home/today";
 import type { Modules } from "@/lib/modules";
 import { canAccessHref } from "@/lib/nav";
 import {
@@ -21,12 +21,14 @@ import {
   type CardItem,
   type PayrollFacts,
 } from "@/lib/setup/later-checklists";
-import { hasSecondApprover } from "@/lib/setup/readiness";
+import { payrollTeam } from "@/lib/setup/readiness";
 import { organisationToday } from "@/server/business/contracts-data";
+import { loadHolidaysBefore, loadNextPayPeriod } from "@/server/payroll/next-pay-day";
 import type { Database } from "@/types/db";
 
 import { hasDismissed, loadSetupAnswers } from "./checklist";
 import {
+  loadBankChangesOnTheWay,
   loadBankFacts,
   loadInvoiceBlockers,
   loadInvoiceState,
@@ -194,7 +196,10 @@ export async function readPayrollChecklist(ctx: LaterChecklistContext): Promise<
     organisationToday(supabase, org),
     loadPayrollState(supabase, org),
   ]);
-  const period = nextPayPeriod(today, ctx.payCycleStartDay, ctx.payDay);
+  if (!state.workers) return { kind: "no_people" };
+  if (state.runReleased) return { kind: "complete" };
+  // The coming run's own pay date when it is already prepared (review M3).
+  const period = await loadNextPayPeriod(supabase, org, today, ctx.payCycleStartDay, ctx.payDay);
   const pre = {
     workers: state.workers,
     anyPayRate: state.anyPayRate,
@@ -202,8 +207,6 @@ export async function readPayrollChecklist(ctx: LaterChecklistContext): Promise<
     today,
     nextPayDate: period.payDate,
   };
-  if (!state.workers) return { kind: "no_people" };
-  if (state.runReleased) return { kind: "complete" };
   if (!payrollChecklistApplies(answers, modules, pre)) return { kind: "not_yet" };
 
   // Names only for a person who can open People, where the same names are on screen; the check
@@ -217,6 +220,17 @@ export async function readPayrollChecklist(ctx: LaterChecklistContext): Promise<
       : loadPayrollPeopleCheap(supabase, org, { start: period.start, end: period.end }, showNames),
     loadPayrollMembers(supabase, org),
   ]);
+  // Details entered but not in force yet. A hint, not a tick: a failed read drops it (logged by name).
+  const [bankChanges, payHolidays] =
+    people.missingBankDetails.count > 0
+      ? await Promise.all([
+          loadBankChangesOnTheWay(supabase, org, period).catch((e: unknown) => {
+            console.error(`setup.bank_changes_failed: ${e instanceof Error ? e.name : "unknown"}`);
+            return null;
+          }),
+          loadHolidaysBefore(supabase, org, period.payDate),
+        ])
+      : [null, []];
   const facts: PayrollFacts = {
     workers: state.workers,
     anyPayRate: state.anyPayRate,
@@ -224,10 +238,11 @@ export async function readPayrollChecklist(ctx: LaterChecklistContext): Promise<
     runPrepared: state.runPrepared,
     today,
     nextPayDate: period.payDate,
+    payHolidays,
     payCycleStartDay: ctx.payCycleStartDay,
     payDay: ctx.payDay,
-    people,
-    secondApprover: hasSecondApprover(members),
+    people: { ...people, ...(bankChanges ? { bankChanges } : {}) },
+    team: payrollTeam(members),
   };
   const items = payrollChecklistItems({ answers, modules, facts, canOpen });
   return items ? { kind: "items", items } : { kind: "not_yet" };
