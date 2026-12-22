@@ -418,8 +418,8 @@ Branch `slice/12-3-staff-categories`, migration `20261229110000_worker_categorie
 3. The filter appears only once someone has a category, so a company that doesn't use them sees no change there.
 4. Lira doesn't offer it: its employee cards don't show or change a category.
 5. The worker app doesn't show it. A person's own data copy includes it.
-6. HR may set a category on their own record, as with their job title, because it decides nothing. **12.9 must refuse this** before a
-   category switches attendance (recorded there).
+6. HR could set a category on their own record, as with their job title, because it decided nothing. **12.9 refuses this** on every route
+   (MLTG6), because a category can now switch attendance.
 7. No bulk action to set it for many people; the form, the import and invite approval do.
 
 **Merge order.** 13.1, 12.2, 12.3, 12.6, 12.1. 12.2 also changes invite approval, by replacing a different line of the live function, so the
@@ -750,6 +750,93 @@ warnings; every route to "daily or hourly and off" is refused in the database; a
 
 **Reviews:** money and security. **Size:** medium to large. **Needs:** 12.3 and 12.4. Build before 12.7, which touches the same payroll read
 and whose merge is held.
+
+##### What 12.9 built
+
+**Migration** `20270101100000_attendance_groups.sql`.
+- `attendance_settings`: insert-only dated versions, "clocks in", "doesn't clock in" or "no setting of its own", for one person, a staff
+  category, a department or an office. The newest version from a day or before holds that day. RLS (owner, super admin, admin, HR and ops
+  manager read), CR.4 area People, truncate guard, 9.2's deletion bypass, one `attendance.set` audit row each. Nobody writes it except
+  `set_attendance`. No row until someone sets one, so existing companies change nothing.
+- `private.attendance_moves`: the department and category a person had, and where a department sat, before each change made while the
+  company has settings. So a past day is answered as it stood that day.
+- **The one answer:** `private.attendance_answers(company, people, days)` for any list; `private.attendance_off`, `private.clocks_in` (the
+  company's Shifts switch wins) and `private.attendance_off_ranges` (as dates) are the same answer. Order: the person's own setting, their
+  staff category, their department (its own, else the nearest one above it that says something, 12.6), then the office they are mapped to.
+- `set_attendance` (owner, super admin, HR; never through Lira) with a dry run: who changes, who is paid by the day or hour, whose shifts
+  come off first, what planned change it replaces.
+- Readers: `my_attendance` (worker app, My time), `attendance_off_people` (rotas and checks; a line manager's own team), `person_attendance`
+  (the person page).
+
+**Never off and paid by the day or hour (MLTG2), on every route and date ahead.** Checked in the database on: the setting itself; a new
+person (Add employee, import, invite approval); a change of department, category, status or dates (one or many people, the import); a mapping
+to or from an office, now or later; a new, scheduled, backdated or reopened daily or hourly rate (cancelling a planned move to monthly pay
+included); and a department moved under another. The refusal names up to five people. Two changes at the same moment take turns, so two that
+are each fine alone can't meet.
+
+**Never off and on a shift.** A setting or move is refused while shifts are booked after it starts (MLTG3); nobody who is off is put on one
+(MLTG9).
+
+**One's own.** MLTG5 one's own setting; MLTG6 one's own category, always, in any company; MLTG7 a move of one's own department or office, or of
+a department above oneself, that would change one's own answer. A group one belongs to can be set: the person who sets it stays as they were
+(their own answer is written on their record beside it), so a sole owner or sole HR person is never stuck and never switches themselves.
+
+**Screens.** Settings > Who clocks in (`/app/settings/attendance`, under More settings) and "Clocks in" on the person page: check first, then
+confirm. Registry `attendance.set`, `agent: false`.
+
+**What each part does for someone who is off**
+
+| Part | Before the start date | From the start date |
+|---|---|---|
+| Worker app menu, Home and Clock | As today | No Clock, shift card, Clock in button or My shifts. A saved link says they don't need to clock in. A shift they still hold today, or an open clock-in, keeps the clock until it is done |
+| Worker app My hours | As today | Shown while they have days in the last 62 days, to check or dispute; then gone |
+| Worker app leave, payslips, incidents, Me | As today | The same |
+| Clock-in on the phone (online or saved offline) | Accepted, also when sent later | Refused with no shift (MLTGA); a clock-out still closes an open clock-in |
+| Linked manager's My time and My hours | As today | Leave the menu the same way; My leave and My pay stay |
+| Crew clock-in | As today | Not on the crew list; a crew punch needs a shift, which they can't have |
+| Office clock-in | As today | The same refusal as the phone |
+| Patrol scans | As today | Need a shift, so none |
+| Rota, picker, fill gaps, copy last week, rotations | As today | Not offered when off all week; refused on an off day; a copy or rotation skips them and says so |
+| Late, no-show and missing-punch flags, no-show nudge, Live attendance | As today | None: each needs a shift |
+| Timesheets, their reminders, the morning email, Home counts | As today | No days are made, so nothing to approve or count. Days already worked stay, can be approved and are paid |
+| Payroll run | As today | Working days are the usual days, as for office staff: full monthly salary, joiners, leavers and unpaid leave as today. No rotation deduction and no "working week guessed" warning for those days |
+| "Paid with no approved day" check (run page, Lira) | Counts them | Leaves out someone off for the whole cycle |
+| Pay estimate, final-pay estimate | As today | The same reads as the run |
+| Readiness checks (13.1) | No attendance check there | The same |
+| Leave days, balances | As today | The same: usual working days |
+| Lira | As today | The same reads and refusals as the screens. No tool changes who clocks in (MLTG0) |
+| Company export | Settings and history included | The same |
+
+**New functions:** `private.attendance_answers`, `attendance_off`, `clocks_in`, `attendance_off_ranges`, `attendance_breaks`,
+`attendance_in_use`, `attendance_pay_conflicts`, `attendance_shift_conflicts`, `attendance_names`, `assert_attendance_pay`,
+`assert_attendance_shifts`, `attendance_lock_person`, `attendance_own_ids`, `attendance_keep_own`, `attendance_assert_own`,
+`my_attendance_state`, `payroll_attendance_extras`, the trigger functions, and `set_attendance`, `my_attendance`, `attendance_off_people`,
+`person_attendance` with their public wrappers.
+
+**Restated,** each by replacing named lines of the live function (marked "12.9"; the migration stops if a line isn't there exactly once):
+`payroll_run_inputs`, `record_punch`, `my_clock_context`, `shift_assignments_guard`, `copy_last_week`, `crew_today`, `rotation_plan_context`.
+The payroll read adds a key only to someone who is off on some day it reads, so every other run keeps the same inputs and fingerprint.
+
+**Claude defaults** (under the owner's delegation, 22 Dec 2026)
+1. Order when groups disagree: category, department, office. An office "off" gives way to any department above that says "on".
+2. A setting starts today or up to a year ahead. A newer change replaces planned ones after its start, and the check says which.
+3. Setting a group one is in keeps oneself as one was; someone else changes that person.
+4. One's own category is refused even in a company with no settings.
+5. Someone moved into a group that is off keeps today's shift; later ones come off first. A setting looks from its start date.
+6. My hours stays for 62 days after the last day worked.
+7. The refusals and the check name people paid by the day or hour to whoever makes the change. An admin or ops manager can learn that
+   way how someone is paid (not how much).
+8. A category, department or office with no setting shows "No setting of its own". A deleted department's history keeps its name.
+9. With the company's Shifts off, settings can still be made and apply once it is on.
+10. A failed read of one's own answer shows the app as before; the database still decides each clock-in.
+11. Before a manager's login is linked to their record it isn't "their own", as with pay (MC.1).
+
+**How to check** (Vercel preview, fake data)
+1. Settings > Who clocks in: change a department to "Doesn't clock in". Someone paid by the day in it is named and it can't be saved.
+2. Set that person to "Clocks in" on their page, then save the department.
+3. Sign in as a monthly person in it: no Clock or My shifts; Leave and Payslips are there.
+4. Roster: that person isn't offered. Prepare a run: full salary, no warning about their days.
+5. As HR, open your own record: you can't change whether you clock in, or your staff category.
 
 ## Waves 2 to 6
 
