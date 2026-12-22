@@ -1,3 +1,4 @@
+import { isInDepartment, type DepartmentRef } from "@/lib/departments";
 import {
   matchesPeopleSearch,
   WORKER_CATEGORIES,
@@ -10,7 +11,7 @@ import {
  * the search, the page size and the page, so a filtered list is a shareable link:
  *
  *   q        name or staff ID (the existing search)
- *   dept     department id, or "none"
+ *   dept     department id (the people in it and in every department under it), or "none"
  *   site     site id (where the person is mapped now, or from the next shift), or "none"
  *   manager  line manager as the forms encode it (`w:<worker>` or `m:<membership>`), or "none"
  *   title    job title (exact, ignoring case and spaces), or "none"
@@ -209,6 +210,8 @@ export interface FilterablePerson {
   lastName: string;
   staffId: string;
   departmentId: string | null;
+  /** Their department and the ones above it, top first (slice 12.6). Empty with no department. */
+  departmentPath: readonly DepartmentRef[];
   siteIds: readonly string[];
   /** Encoded as the forms do (`w:<id>`, `m:<id>`), or "" for none. */
   lineManager: string;
@@ -233,7 +236,11 @@ export function matchesPeopleFilters(person: FilterablePerson, filters: PeopleFi
   if (filters.status === "invited" && !(person.status === "active" && person.invited)) return false;
 
   if (filters.dept) {
-    if (filters.dept === NONE ? person.departmentId !== null : person.departmentId !== filters.dept)
+    if (
+      filters.dept === NONE
+        ? person.departmentId !== null
+        : !isInDepartment(person.departmentPath, filters.dept)
+    )
       return false;
   }
   if (filters.site) {

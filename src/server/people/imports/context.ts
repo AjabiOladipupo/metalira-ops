@@ -60,7 +60,7 @@ export async function loadImportContext(
       readAll("departments", (from, to) =>
         supabase
           .from("departments")
-          .select("id, name")
+          .select("id, name, parent_id")
           .eq("organisation_id", organisationId)
           .order("id")
           .range(from, to),
@@ -141,7 +141,7 @@ export async function loadImportContext(
       email: m.email,
       name: m.full_name || m.email,
     })),
-    departments,
+    departments: departments.map((d) => ({ id: d.id, name: d.name, parentId: d.parent_id })),
     clients: clients.map((c) => ({ id: c.id, name: c.name, archived: c.status === "archived" })),
     projects: projects.flatMap((p) =>
       p.client_id !== null ? [{ id: p.id, clientId: p.client_id, name: p.name }] : [],

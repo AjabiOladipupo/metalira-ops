@@ -9,6 +9,7 @@ import { PeopleFiltersForm } from "@/components/people-filters-form";
 import { RowCheckbox, RowSelection, SelectAllCheckbox } from "@/components/row-selection";
 import { Status } from "@/components/status";
 import { WorkerAvatar } from "@/components/worker-avatar";
+import { departmentOptionsOf } from "@/lib/departments";
 import { DEFAULT_PAGE_SIZE, pageWindow } from "@/lib/pagination";
 import {
   isFiltered,
@@ -20,6 +21,7 @@ import type { PeopleFilterOptions } from "@/server/people/people-data";
 import type { ScopedPerson } from "@/server/people/people-scope";
 import type { TeamMember } from "@/server/people/team";
 
+import { DepartmentCell } from "./department-cell";
 import { NotSet, plural } from "./display";
 import { PeopleBulkActions } from "./people-bulk-actions";
 import { PeopleSearch } from "./people-search";
@@ -38,7 +40,10 @@ export function matchesQuery(m: TeamMember, query: string): boolean {
   return fullName(m).toLowerCase().includes(q) || m.staffId.toLowerCase().includes(q);
 }
 
-const COLUMNS: Column<TeamMember>[] = [
+/** A reportee as the list shows them: with their department's path, as the filters read it. */
+type TeamRow = TeamMember & Pick<ScopedPerson, "departmentPath">;
+
+const COLUMNS: Column<TeamRow>[] = [
   {
     key: "select",
     header: <SelectAllCheckbox label="Select all employees on this page" />,
@@ -64,7 +69,17 @@ const COLUMNS: Column<TeamMember>[] = [
       </Link>
     ),
   },
-  { key: "department", header: "Department", cell: (m) => m.departmentName ?? <NotSet /> },
+  // Slice 12.6: department and branch (site) side by side.
+  {
+    key: "department",
+    header: "Department",
+    cell: (m) => <DepartmentCell path={m.departmentPath} />,
+  },
+  {
+    key: "site",
+    header: "Site",
+    cell: (m) => (m.siteNames.length ? m.siteNames.join(", ") : <NotSet />),
+  },
   {
     key: "status",
     header: "Status",
@@ -74,11 +89,6 @@ const COLUMNS: Column<TeamMember>[] = [
       ) : (
         <Status tone="pending">Ended</Status>
       ),
-  },
-  {
-    key: "site",
-    header: "Site",
-    cell: (m) => (m.siteNames.length ? m.siteNames.join(", ") : <NotSet />),
   },
   {
     key: "phone",
@@ -129,8 +139,13 @@ export function TeamPeopleList({
   }
 
   const active = members.filter((m) => m.status === "active").length;
-  const passing = new Set(people.filter((p) => matchesPeopleFilters(p, filters)).map((p) => p.id));
-  const rows = members.filter((m) => passing.has(m.id));
+  const passing = new Map(
+    people.filter((p) => matchesPeopleFilters(p, filters)).map((p) => [p.id, p.departmentPath]),
+  );
+  const rows: TeamRow[] = members.flatMap((m) => {
+    const departmentPath = passing.get(m.id);
+    return departmentPath ? [{ ...m, departmentPath }] : [];
+  });
   const pages = pageWindow(rows.length, requestedPage, DEFAULT_PAGE_SIZE);
   const pageRows = rows.slice(pages.from, pages.to);
   const hrefFor = (page: number) => {
@@ -139,15 +154,7 @@ export function TeamPeopleList({
     const text = search.toString();
     return text ? `/app/people?${text}` : "/app/people";
   };
-  const departments = [
-    ...new Map(
-      members.flatMap((m) =>
-        m.departmentId ? [[m.departmentId, m.departmentName ?? "Department"] as const] : [],
-      ),
-    ),
-  ]
-    .map(([value, label]) => ({ value, label }))
-    .sort((a, b) => a.label.localeCompare(b.label, "en", { sensitivity: "base" }));
+  const departments = departmentOptionsOf(people);
 
   return (
     <>
