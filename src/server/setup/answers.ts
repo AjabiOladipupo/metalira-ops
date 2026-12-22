@@ -5,7 +5,13 @@ import { z } from "zod";
 import { NIGERIAN_STATES } from "@/lib/company";
 import { PAY_EDITORS } from "@/lib/pay-access";
 import type { ManagerRole } from "@/lib/roles";
-import { SETUP_INDUSTRY_IDS, STAFF_BAND_IDS, type SetupPlan } from "@/lib/setup/answers";
+import {
+  CLIENT_ANSWER_IDS,
+  SETUP_INDUSTRY_IDS,
+  STAFF_BAND_IDS,
+  clientFacts,
+  type SetupPlan,
+} from "@/lib/setup/answers";
 import { COMPANY_ROLES } from "@/server/identity/company-mutations";
 import { MutationError, type MutationSpec } from "@/server/identity/mutate";
 import { companyNameSchema } from "@/server/identity/names";
@@ -22,9 +28,10 @@ const yesNo = (message: string) => z.enum(["yes", "no"], message).transform((v) 
 export const setupAnswersSchema = z.object({
   companyName: companyNameSchema,
   headOfficeState: z.enum(NIGERIAN_STATES, "Choose the head office state"),
-  industry: z.enum(SETUP_INDUSTRY_IDS, "Choose your industry"),
+  industry: z.enum(SETUP_INDUSTRY_IDS, "Choose what kind of organisation you are"),
   staffBand: z.enum(STAFF_BAND_IDS, "Choose how many staff you have"),
-  sendsInvoices: yesNo("Answer yes or no"),
+  /** Slice 12.1: one question, stored as has_clients and sends_invoices. */
+  clients: z.enum(CLIENT_ANSWER_IDS, "Choose one of the three answers"),
   runsPayroll: yesNo("Answer yes or no"),
 });
 
@@ -42,17 +49,33 @@ export const saveSetupAnswersSpec = {
   schema: setupAnswersSchema,
   roles: COMPANY_ROLES,
   run: async ({ supabase, organisationId, data }): Promise<SetupAnswersResult> => {
+    const clients = clientFacts(data.clients);
     const { data: saved, error } = await supabase.rpc("save_setup_answers", {
       p_organisation_id: organisationId,
       p_company_name: data.companyName,
       p_head_office_state: data.headOfficeState,
       p_industry: data.industry,
       p_staff_band: data.staffBand,
-      p_sends_invoices: data.sendsInvoices,
+      p_sends_invoices: clients.sendsInvoices,
       p_runs_payroll: data.runsPayroll,
+      p_has_clients: clients.hasClients,
     });
     if (error) {
       if (error.code === "42501") forbidden();
+      // Slice 12.1: "No" goes through 12.0's own rules. A company that already has a running
+      // contract, an unpaid invoice (MLSW1, whose sentence counts them) or anything still waiting
+      // (MLSW2, listed only in Settings) keeps billing on, and nothing of this save is kept.
+      if (error.code === "MLSW1" || error.code === "MLSW2") {
+        const why =
+          error.code === "MLSW1"
+            ? error.message
+            : "Your company already has work or money waiting in Clients and billing.";
+        throw new MutationError(
+          "invalid",
+          `${why} Choose one of the first two answers for now. You can switch it off later in Settings, Company, under Modules.`,
+          { clients: "Choose one of the first two answers for now." },
+        );
+      }
       // MLSQ0 to MLSQ5, MLAR1 and MLMO3 are known refusals: mutate() finds the code down the
       // cause chain and gives it plain words.
       throw new Error(`Could not save the setup answers (${error.code})`, { cause: error });
@@ -66,6 +89,7 @@ export const saveSetupAnswersSpec = {
           people: applied.people === true,
           payroll: applied.payroll === true,
         },
+        sections: { billing: applied.billing === true, projects: applied.projects === true },
       },
     };
   },

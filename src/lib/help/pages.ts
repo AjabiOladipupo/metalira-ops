@@ -27,6 +27,10 @@ export const HELP_FILTER_ROLES: readonly HelpRole[] = [
 ];
 
 export const HELP_INDUSTRY_LABELS = {
+  charity: "Charity or NGO",
+  retail: "Shop or retail",
+  factory: "Factory",
+  office: "Office or professional",
   security: "Security",
   cleaning: "Cleaning",
   facility_management: "Facility management",

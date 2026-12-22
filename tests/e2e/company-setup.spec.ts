@@ -85,7 +85,7 @@ test("the six-step wizard still completes company setup and every save is audite
   await page.getByRole("textbox", { name: "Trading name" }).fill(tradingName);
   await page.getByRole("textbox", { name: "CAC RC number" }).fill("rc1234567");
   await page.getByRole("textbox", { name: "Tax ID (TIN)" }).fill("bad");
-  await page.getByRole("combobox", { name: "Industry" }).selectOption({
+  await page.getByRole("combobox", { name: "Kind of organisation" }).selectOption({
     label: "Security and facility services",
   });
   await page.getByRole("combobox", { name: "Head office state" }).selectOption("Lagos");
@@ -218,7 +218,9 @@ test("company settings reuse the setup forms and save in place", async ({ page }
   const business = page.getByRole("region", { name: "Business details" });
   const renamed = `Renamed Co ${uniqueSuffix()}`;
   await business.getByRole("textbox", { name: "Trading name" }).fill(renamed);
-  await business.getByRole("combobox", { name: "Industry" }).selectOption({ label: "Cleaning" });
+  await business
+    .getByRole("combobox", { name: "Kind of organisation" })
+    .selectOption({ label: "Cleaning" });
   await business.getByRole("combobox", { name: "Head office state" }).selectOption("Rivers");
   await business.getByRole("button", { name: "Save changes" }).click();
   await expect(business.getByText("Saved", { exact: true })).toBeVisible();

@@ -220,7 +220,7 @@ describe("company details", () => {
 
   it("refuses an unknown industry or state, a cleared registered name and nothing to change", async () => {
     expect(await prepare("company.save_business", { industry: "mining" })).toMatch(
-      /^Say one industry: Security and facility services; Cleaning;/,
+      /^Say one kind of organisation: Security and facility services; Cleaning;/,
     );
     expect(await prepare("company.save_business", { headOfficeState: "Lagoss" })).toBe(
       "Say the head office state as one of the 36 states or FCT Abuja.",
