@@ -32,7 +32,9 @@ describe("today bell", () => {
   });
 
   it("BellSlot reads the session only beside the bell, so the bell never waits for it", () => {
-    expect(bellSlot()).toMatch(/<Suspense fallback=\{null\}>\s*<ShellCompanyInner \/>\s*<\/Suspense>/);
+    expect(bellSlot()).toMatch(
+      /<Suspense fallback=\{null\}>\s*<ShellCompanyInner \/>\s*<\/Suspense>/,
+    );
     expect(bellSlot()).not.toMatch(/await|getPageSession/);
   });
 
@@ -46,5 +48,15 @@ describe("today bell", () => {
     expect(html).toContain('href="/app#today"');
     expect(html).not.toContain("today-bell-count");
     expect(html.toLowerCase()).not.toContain("nothing waiting");
+  });
+
+  it("the provider never changes its context value, which would redraw parts still streaming in", () => {
+    const source = readFileSync("src/components/shell/today-bell.tsx", "utf8");
+    const from = source.indexOf("export function TodayBellProvider");
+    const provider = source.slice(from, source.indexOf("\n}\n", from));
+    // One store for the shell's life, with no setter to change it.
+    expect(provider).toContain("const [store] = useState(createBellStore);");
+    expect(provider).toContain("<BellContext.Provider value={store}>");
+    expect(provider.match(/use[A-Z]\w+/g)).toEqual(["useState"]);
   });
 });
