@@ -1079,7 +1079,7 @@ begin
     )
     values (p_organisation_id, p_worker_id, v_start, v_version, p_usual_days, v_reason, v_uid);
     v_no_approver := p_usual_days
-      and private.pay_change_leaves_approver(p_organisation_id, v_start, null);
+      and not private.pay_change_leaves_approver(p_organisation_id, v_start, null);
     raise exception 'tried' using errcode = 'NPTRY';
   exception when sqlstate 'NPTRY' then null;
   end;

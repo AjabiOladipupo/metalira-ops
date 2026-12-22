@@ -206,6 +206,36 @@ export async function work(co: Co, workerId: string, days: readonly string[]) {
   });
 }
 
+/** Those days were worked without a shift behind them: only the clock-in remains. */
+export async function withoutShift(co: Co, workerId: string, days: readonly string[]) {
+  for (const day of days) {
+    await raw(async () => {
+      const punch = randomUUID();
+      await db.query(
+        `insert into public.punches (id, organisation_id, worker_id, kind, source, recorded_by_user,
+           client_event_id, site_id, device_time, received_at, recorded_at, time_source,
+           clock_drift_seconds, geofence_result, flags, payload_hash, created_at)
+         select $1, $2, $3, 'in', 'self', $4, $5, $6, d, d, d, 'elapsed', 0, 'inside', '{}',
+           md5(gen_random_uuid()::text), d
+         from (select $7::date + time '08:00' as d) t`,
+        [punch, co.owner.orgId, workerId, randomUUID(), randomUUID(), co.shop, day],
+      );
+      await db.query(
+        `update public.timesheet_lines
+         set shift_assignment_id = null, shift_id = null, post_id = null, scheduled_minutes = 0,
+             no_shift_punch_id = $4
+         where organisation_id = $1 and worker_id = $2 and work_date = $3`,
+        [co.owner.orgId, workerId, day, punch],
+      );
+      await db.query(
+        `delete from public.shift_assignments
+         where organisation_id = $1 and worker_id = $2 and shift_date = $3`,
+        [co.owner.orgId, workerId, day],
+      );
+    });
+  }
+}
+
 export const create = async (co: Co, start: string) =>
   (await runMutation(ctxOf(co.hr, "hr", co.owner.orgId), createRunSpec, { periodStart: start }))
     .runId;
