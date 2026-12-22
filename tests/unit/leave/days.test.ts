@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { addDays } from "@/lib/dates";
 import {
   countLeaveDays,
   formatDayCount,
@@ -198,8 +199,7 @@ describe("days someone doesn't clock in (slice 12.9)", () => {
 describe("days with no shift the rule decides (slice 12.10)", () => {
   const days = (from: string, to: string) => {
     const out: string[] = [];
-    for (let d = new Date(`${from}T00:00:00Z`); d <= new Date(`${to}T00:00:00Z`); )
-      (out.push(d.toISOString().slice(0, 10)), d.setUTCDate(d.getUTCDate() + 1));
+    for (let d = from; d <= to; d = addDays(d, 1)) out.push(d);
     return out;
   };
   // Tuesday to Saturday, with 6 to 10 October planned around their leave.

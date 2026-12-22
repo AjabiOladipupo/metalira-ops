@@ -77,7 +77,9 @@ export function correctionEarnings(e: EarningsResult): EarningsResult {
       l.sources.every((s) => s.kind !== "pay_rate" && s.kind !== "rotation_day"),
   );
   // Slice 12.10: leave days with no shift are the salary's run's to ask about and pay.
-  const { leaveNoShift: _asked, leaveNoShiftDecided: _decided, ...days } = e.days;
+  const days = { ...e.days };
+  delete days.leaveNoShift;
+  delete days.leaveNoShiftDecided;
   return {
     workerId: e.workerId,
     lines,

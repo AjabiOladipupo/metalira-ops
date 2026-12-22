@@ -21,17 +21,20 @@ const answered = (p: LeaveDaysPerson) => p.answers.length > 0;
  */
 export function LeaveDaysPanel({
   people,
+  asked,
   runId,
   canAnswer,
   linkPeople,
 }: {
   people: readonly LeaveDaysPerson[];
+  /** Who the run warns about. */
+  asked: ReadonlySet<string>;
   runId: string;
   canAnswer: boolean;
   linkPeople: boolean;
 }) {
   if (people.length === 0) return null;
-  const shown = people.filter((p) => open(p) || answered(p));
+  const shown = people.filter((p) => asked.has(p.workerId) || answered(p));
   const settled = people.filter((p) => !shown.includes(p));
   const list = (rows: readonly LeaveDaysPerson[]) => (
     <ul className="m-0 flex list-none flex-col gap-4 p-0 text-sm">
@@ -63,7 +66,7 @@ export function LeaveDaysPanel({
       {settled.length > 0 ? (
         <details className="text-sm" open={shown.length === 0 && settled.length <= 3}>
           <summary className="cursor-pointer">
-            {settled.length} worked out from the rota or their usual days
+            {settled.length} {settled.length === 1 ? "person" : "people"} with nothing to answer
           </summary>
           <div className="mt-3">{list(settled)}</div>
         </details>

@@ -996,6 +996,105 @@ The payroll read adds a key only to someone who is off on some day it reads, so 
 4. Roster: that person isn't offered. Prepare a run: full salary, no warning about their days.
 5. As HR, open your own record: you can't change whether you clock in, or your staff category.
 
+### 12.10 Leave on days with no shift planned
+
+**Owner (22 Dec 2026): "Yes, build both steps and put them live".** Client sites and any staff on a rota, monthly pay.
+
+**The fault.** The rota refuses a shift on a day of approved leave. So when leave is approved before the rota is planned, those days show
+nothing, and once a later shift is planned payroll read them as days off. Unpaid leave took nothing off; a joiner or a leaver was paid
+too little; someone on leave the whole cycle was paid ₦0 and blocked the company's run.
+
+##### What 12.10 built
+
+**A worked example.** Musa earns ₦200,000 a month and works Tuesday to Saturday. The cycle 20 September to 19 October has 20 working days.
+He takes unpaid leave from 6 to 10 October, approved before the rota was planned. The rota shows 15 shifts and nothing on those 5 days.
+
+- Before: 15 working days, all worked, so ₦200,000 and nothing said.
+- Now: his other weeks are all Tuesday to Saturday, so 6 to 10 October are 5 working days of leave. 5 of 20 days come off: ₦150,000. That is
+  exactly what he gets when the rota is planned first.
+
+**Before and after,** ₦200,000 a month, Tuesday to Saturday, next cycle planned. Both orders of planning and approving now give the last
+three columns.
+
+| Case | Before: paid | Half | Unpaid | Now: paid | Half | Unpaid |
+|---|---|---|---|---|---|---|
+| 6 to 10 October | 200,000 | 200,000 | 200,000 | 200,000 | 175,000 | 150,000 |
+| The whole cycle | 0, blocks | 0, blocks | 0, blocks | 200,000 | 100,000 | 0, no block |
+| Joined 5 October, leave 13 to 17 | 66,666.67 | 66,666.67 | 66,666.67 | 100,000 | 75,000 | 50,000 |
+| Joined 12 October, leave 13 to 17 | 0 | 0 | 0 | 50,000 | 25,000 | 0 |
+| Left 10 October, leave 29 September to 3 October | 133,333.33 | 133,333.33 | 133,333.33 | 150,000 | 125,000 | 100,000 |
+| Left 10 October, leave 6 to 10 October | 150,000 | 130,000 | 110,000 | 150,000 | 125,000 | 100,000 |
+| 4 on, 4 off, leave 6 to 13 October, rotation recorded or answered | 200,000 | 200,000 | 200,000 | 200,000 | 175,000 | 150,000 |
+
+**The rule** (`src/lib/leave/no-shift.ts`; the same in the database, `private.leave_no_shift_days`; 1,500 made-up cases compare the two). A
+leave day with no shift is a working day when, in this order:
+1. whoever prepares payroll said so (below);
+2. the person's recorded rotation has them on;
+3. their own week is steady and has that weekday;
+4. the rota around the leave shows no week of its own, and it is one of their usual working days;
+5. otherwise their week changes: nobody guesses. The day stays as it was and the run asks.
+
+**Steady** means: take the whole weeks nearest the leave, up to 4 before and 4 after, within 12 weeks, that no leave, office day or day
+without clocking in touches, between their first and last shift. Public holidays aside, every weekday is either always worked or never.
+There must be at least 2 such weeks and 10 days. One day that differs makes it "changes". Too little to tell counts as usual days only when
+what there is agrees with them. Rules 3 and 4 never count more days in a week than the company works, shifts already planned that week
+included.
+
+**Not changed:** a day with a shift; a gap before a shift inside the same leave (the rota was planned first, so it was a day off); public
+holidays; office days on usual-days pay; days someone doesn't clock in (12.9); anyone with no such leave. The run's inputs gain a key only for
+people with such days, so every other run keeps its inputs and fingerprint.
+
+**When it starts.** From each company's first pay cycle that begins after the deploy (`private.leave_no_shift_starts`, written once by the
+migration). A company made later starts at once. A posted run is never worked out again. Leave approved late, for a cycle already paid, follows
+the cycle its days are in, as that run's rota stood when it was approved. A balance already charged isn't counted again.
+
+**The warning** `leave_no_shift`, from the deploy for every cycle, to acknowledge, never blocking, with the person and dates.
+- Before the rule starts: unpaid and part-paid leave always; paid leave only for someone who joins or leaves in the cycle, or has no working
+  days in it.
+- After: only days nobody can tell.
+- Someone on leave the whole cycle no longer blocks the company's run. `no_rostered_days` still blocks when leave isn't the whole reason, and
+  says so when they were on leave.
+
+**The recorded answer,** on the run under "Leave days with no shift" (Anomalies and Submit steps). For one person and one leave, tick which of
+the days were working days (All and None as shortcuts), with a reason. The first press shows pay before and after; the second saves and works
+the run out again.
+- Who: those who prepare payroll (owner, super admin, HR, with Payroll shown). Never one's own record (MLPOW), never through Lira (MLLN0).
+- Which days: approved leave with no shift, never a public holiday, an office day or a day they don't clock in (MLLN2). Not once a run that
+  pays them is submitted, approved or released (MLLN3).
+- Kept with the leave, not the run, so a discarded or remade run and a final-pay run have it. A cancelled leave has none.
+- `leave_day_answers`: insert-only, the newest answer for a day counts, taken back by a new row, audited, in the run's inputs. RLS as payroll,
+  CR.4 Payroll, truncate guard, 9.2's deletion bypass.
+- Whoever answers can't approve or release a run it changes. When nobody else could, the form says so and needs a tick (MLLN4).
+- The approver reads each answer: who, when, why and what it adds or takes off before tax.
+- It works before the rule starts too. Unanswered days keep their result and the warning.
+- It is unpaid or part-paid leave on confirmed days, never a new kind of deduction.
+
+**Where it counts:** regular, final-pay and missed-worker runs, the leaver's estimate, the worker's pay estimate, labour cost (it splits each
+payslip's cost), leave days when a request is sent, and the count on the leave form.
+
+**Migration** `20270101120000_leave_no_shift.sql`. New: `private.leave_no_shift_starts`, `leave_day_answers`, `answer_leave_days`,
+`payroll_leave_days` and private helpers. `private.leave_days_without_shift` is the one read of the rule and takes where it applies; 12.7 adds
+offices there. Changed by replacing one named line each, marked "12.10": `payroll_run_inputs`, `payroll_leave_corrections`,
+`leave_count_days`, `my_leave_calendar`, `payroll_anomaly_severity`, `pay_change_authors`, `log_audit`. **A later migration redefining any of
+these must keep the "12.10" lines.**
+
+**Claude defaults** (under the owner's approval, 22 Dec 2026)
+1. The definition of "steady" above.
+2. The recorded answer itself, for a rota that changes from week to week.
+3. A leaver's last days on leave follow a steady week or a rotation too, instead of Monday to Friday.
+4. If an answer changes how many days a leave takes from a balance, the form shows it and the balance stays: HR adjusts it under Leave.
+5. An answer can be taken back by anyone who may answer. Undoing only one's own answer doesn't stop one approving.
+6. Correction and one-off runs never ask: those days belong to the run that pays the salary.
+
+**Gaps**
+- A shift changed at a client's site between the approver opening the run and approving isn't caught, as before.
+- A rotation can only be recorded from tomorrow, so for a past cycle the answer is the way.
+
+**How to check** (Vercel preview, fake data)
+1. Approve 5 days of unpaid leave for someone next month, then plan the rest of their weeks. Prepare the run: 5 days come off.
+2. For someone on 4 on, 4 off with no rotation recorded: the run warns. Open "Leave days with no shift", tick the days, check the pay, confirm.
+3. As Finance, open the same run: the answer, its reason and the naira are there. As the person who answered, approving is refused.
+
 ## Waves 2 to 6
 
 Each gets its own detailed plan and approval. Sizes are rough. Lira support is part of each slice.

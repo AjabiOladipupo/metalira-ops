@@ -526,6 +526,18 @@ rule of law we found; each line says what the app does and what an adviser shoul
    follows the pay date, as for any one-off; pension follows what HR ticks on the item; NSITF isn't worked out on one-offs. Whether late
    regular pay should carry NSITF and pension as it would have on time. **Open.**
 
+## Leave on days with no shift (slice 12.10, gap note 22 Dec 2026; confirm with an adviser)
+
+The app reads unpaid and part-paid leave from working days (docs/PHASE_12.md "What 12.10 built"). No rule of law was found for these; each
+line says what the app does.
+
+1. **Which days are working days for someone on a rota,** when leave was approved before their shifts were planned: their rotation, else
+   their own steady week, else their usual days. Whether an employment contract should say how such days are counted. **Lawyer. Open.**
+2. **A rota that changes from week to week:** whoever prepares payroll says which days were working days, with a reason, before the run is
+   approved by someone else. Whether that record is enough if the worker disputes it. **Lawyer. Open.**
+3. **Unpaid leave for a whole cycle:** ₦0 gross, so no PAYE, pension or NSITF is worked out for that cycle. Whether anything is still due for
+   a month with no pay. **Accountant. Open.**
+
 ## Bank account verification documents (slice 9.5, gap note 12 Dec 2026; confirm with an adviser)
 
 Owner decision 3 (docs/PHASE_9.md, 11 Dec 2026): a registered business shows its CAC documents; an unregistered

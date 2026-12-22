@@ -154,7 +154,7 @@ export function describeAnomaly(
       const days = num(detail, "days");
       const late = dateList(detail, "late");
       const ask =
-        "Say which were working days under Leave days with no shift on this run, then recalculate; or acknowledge to leave it as it is.";
+        "Say which were working days under Leave days with no shift on this run; or acknowledge to leave it as it is.";
       const parts: string[] = [];
       if (detail.whole_cycle === true) {
         parts.push(

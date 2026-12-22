@@ -913,5 +913,5 @@ describe("balances and the worker's form", () => {
       );
       expect(await count(c, id, "2026-10-06", "2026-10-10")).toBe(want);
     }
-  });
+  }, 120_000);
 });

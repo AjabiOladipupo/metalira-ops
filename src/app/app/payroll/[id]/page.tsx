@@ -1620,6 +1620,11 @@ async function RunPage({
       />
       <LeaveDaysPanel
         people={leaveDays}
+        asked={
+          new Set(
+            d.anomalies.filter((a) => a.code === "leave_no_shift").map((a) => a.workerId ?? ""),
+          )
+        }
         runId={d.run.id}
         canAnswer={props.canPrepare && d.run.status === "draft" && !d.run.discardedAt}
         linkPeople={opens["/app/people"]}
