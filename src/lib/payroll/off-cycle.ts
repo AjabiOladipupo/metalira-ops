@@ -76,6 +76,8 @@ export function correctionEarnings(e: EarningsResult): EarningsResult {
       l.sources.length > 0 &&
       l.sources.every((s) => s.kind !== "pay_rate" && s.kind !== "rotation_day"),
   );
+  // Slice 12.10: leave days with no shift are the salary's run's to ask about and pay.
+  const { leaveNoShift: _asked, leaveNoShiftDecided: _decided, ...days } = e.days;
   return {
     workerId: e.workerId,
     lines,
@@ -87,12 +89,12 @@ export function correctionEarnings(e: EarningsResult): EarningsResult {
         null,
         "PHASE_5 5.7b",
       ),
-      ...e.trace,
+      ...e.trace.filter((t) => !t.step.startsWith("leave_no_shift")),
     ],
     flags: [],
     // Slice L2.19: a rotation's unapproved days off belong to the salary's run, never a correction.
     days: {
-      ...e.days,
+      ...days,
       noShowDates: [],
       unratedDates: [],
       rotationDeductedDates: [],

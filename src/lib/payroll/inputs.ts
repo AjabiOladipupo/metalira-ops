@@ -134,6 +134,22 @@ const noShiftSchema = z.object({
 
 export type LeaveNoShiftInput = z.output<typeof noShiftSchema>;
 
+/**
+ * What `public.answer_leave_days` says an answer would make of one person's inputs on a run (slice
+ * 12.10): their cycle's days with no shift, and those of leave being taken back from paid cycles.
+ */
+export const leaveAnswerEffectSchema = z.object({
+  leave_no_shift: z.array(noShiftSchema),
+  arrears: z.array(
+    z.object({
+      period_start: isoDate,
+      leave_no_shift: z.array(noShiftSchema).optional(),
+      rostered_to: isoDate.nullable().optional(),
+    }),
+  ),
+});
+export type LeaveAnswerEffect = z.output<typeof leaveAnswerEffectSchema>;
+
 const workerSchema = z
   .object({
     worker_id: z.uuid(),

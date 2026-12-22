@@ -1703,6 +1703,38 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"leave_day_answers": {
+                  Row: {
+                    "created_at": string,"created_by": string,"days": (string)[],"id": string,"leave_request_id": string,"organisation_id": string,"reason": string,"version": number,"worker_id": string,"working": (string)[] | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by": string,"days": (string)[],"id"?: string,"leave_request_id": string,"organisation_id": string,"reason": string,"version": number,"worker_id": string,"working"?: (string)[] | null
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string,"days"?: (string)[],"id"?: string,"leave_request_id"?: string,"organisation_id"?: string,"reason"?: string,"version"?: number,"worker_id"?: string,"working"?: (string)[] | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "leave_day_answers_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "leave_day_answers_request_fkey"
+      columns: ["organisation_id","leave_request_id"]
+isOneToOne: false
+      referencedRelation: "leave_requests"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "leave_day_answers_worker_fkey"
+      columns: ["organisation_id","worker_id"]
+isOneToOne: false
+      referencedRelation: "workers"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
                 },"leave_decisions": {
                   Row: {
                     "actor": string,"certificate_seen": boolean,"created_at": string,"days": number,"decision": string,"id": string,"note": string | null,"organisation_id": string,"request_id": string,"step": string,"worker_id": string
@@ -6331,6 +6363,9 @@ isOneToOne: false
 "allocate_payment":
 { Args: { "p_allocations": Json,"p_credit_kept_kobo": string,"p_organisation_id": string,"p_payment_id": string,"p_reason"?: string }; Returns: string
                            },
+"answer_leave_days":
+{ Args: { "p_days": (string)[],"p_dry_run"?: boolean,"p_no_approver_known"?: boolean,"p_organisation_id": string,"p_reason"?: string,"p_request_id": string,"p_run_id"?: string,"p_working"?: (string)[] }; Returns: Json
+                           },
 "apply_client_credit":
 { Args: { "p_amount_kobo": string,"p_client_id": string,"p_invoice_id": string,"p_organisation_id": string,"p_reason"?: string }; Returns: string
                            },
@@ -7518,6 +7553,9 @@ isOneToOne: false
                            },
 "payroll_leave_corrections":
 { Args: { "p_organisation_id": string,"p_period_start": string,"p_run_id"?: string,"p_worker_ids"?: (string)[] }; Returns: Json
+                           },
+"payroll_leave_days":
+{ Args: { "p_organisation_id": string,"p_run_id": string }; Returns: Json
                            },
 "payroll_left_out":
 { Args: { "p_organisation_id": string,"p_period_start": string,"p_run_id"?: string }; Returns: Json

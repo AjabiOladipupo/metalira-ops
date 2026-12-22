@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
 
 import { addDays } from "@/lib/dates";
 import type { LeaveCalendar } from "@/lib/leave/days";
@@ -352,6 +353,43 @@ function asObject(value: Json | unknown): Record<string, unknown> {
   throw new Error("Unexpected result shape from the database");
 }
 
+const spans = z.array(z.object({ from: z.iso.date(), to: z.iso.date() }));
+const isoDates = z.array(z.iso.date());
+
+/** What the count reads for days with no shift (slice 12.10, `private.leave_no_shift_data`). */
+const noShiftSchema = z
+  .object({
+    leave: spans,
+    shifts: isoDates,
+    holidays: isoDates,
+    skip: spans,
+    rotation_on: isoDates,
+    rotation_off: isoDates,
+    answered_on: isoDates,
+    answered_off: isoDates,
+    usual: z.array(z.number().int().min(1).max(7)),
+    per_week: z.number().int().min(1).max(7),
+    start_date: z.iso.date(),
+    end_date: z.iso.date().nullable(),
+    starts_on: z.iso.date(),
+  })
+  .transform((n) => ({
+    leave: n.leave,
+    shifts: n.shifts,
+    holidays: n.holidays,
+    skip: n.skip,
+    rotationOn: n.rotation_on,
+    rotationOff: n.rotation_off,
+    answeredOn: n.answered_on,
+    answeredOff: n.answered_off,
+    usual: n.usual,
+    perWeek: n.per_week,
+    startDate: n.start_date,
+    endDate: n.end_date,
+    startsOn: n.starts_on,
+  }))
+  .nullable();
+
 /** The worker's leave screen: types, balances, requests and the calendar the count needs. */
 export async function loadMyLeave(
   supabase: Client,
@@ -458,6 +496,7 @@ export async function loadMyLeave(
       attendanceOff: Array.isArray(cal.attendance_off)
         ? (cal.attendance_off as { from: string; to: string }[])
         : [],
+      noShift: noShiftSchema.parse(cal.no_shift ?? null),
     },
   };
 }

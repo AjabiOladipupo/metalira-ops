@@ -59,6 +59,7 @@ import { canMakeBankFile } from "@/server/payroll/payouts";
 import { payrollConfirmationPending } from "@/server/payroll/approver-confirmation";
 import { PAYROLL_CONFIRMATION_NOTE } from "@/lib/pay-access";
 import { canDecidePayroll, canPreparePayroll, visibleTouchers } from "@/server/payroll/runs";
+import { loadLeaveDays } from "@/server/payroll/leave-days";
 import { peoplePageContext } from "@/server/people/page-context";
 
 import { RouteGate } from "../../_shell/slots";
@@ -77,6 +78,7 @@ import {
 import { PayStep } from "../_components/pay-step";
 import { PayrollTeamNotice } from "../_components/team-notice";
 import { canOpenPages } from "../../_shell/can-open";
+import { LeaveDaysPanel } from "../_components/leave-days-panel";
 import { BroughtBackPanel, LeftOutPanel } from "../_components/left-out-panel";
 import { AnomalyFilterForm } from "../_components/anomaly-filter-form";
 import { AddFinalPayItemForm, type FinalPayWorker } from "../_components/final-pay-form";
@@ -1477,6 +1479,11 @@ async function RunPage({
   const staleItems = prefillMap
     ? await staleExemptItems(ctx.supabase, ctx.organisationId, d.run.id, prefillMap)
     : new Set<string>();
+  // Slice 12.10: where the warning is, and where the approver decides.
+  const leaveDays =
+    d.run.kind !== "reversal" && !d.run.discardedAt && (step === "anomalies" || step === "submit")
+      ? await loadLeaveDays(ctx.supabase, ctx.organisationId, d.run.id)
+      : [];
   // Slice LW.1: the run's workers' set-off agreements and the loans and advances left.
   const setOff = finalPayDraft
     ? await (async () => {
@@ -1610,6 +1617,12 @@ async function RunPage({
         people={d.broughtBack}
         linkPeople={opens["/app/people"]}
         approved={d.run.approvedAt !== null}
+      />
+      <LeaveDaysPanel
+        people={leaveDays}
+        runId={d.run.id}
+        canAnswer={props.canPrepare && d.run.status === "draft" && !d.run.discardedAt}
+        linkPeople={opens["/app/people"]}
       />
       {step === "period" ? <PeriodStep {...props} /> : null}
       {step === "timesheets" ? <TimesheetsStep {...props} /> : null}

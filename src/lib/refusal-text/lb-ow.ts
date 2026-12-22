@@ -65,6 +65,27 @@ export const LB_OW: RefusalEntries = {
     "",
     "Choose a manager.",
   ],
+  MLLN0: [
+    "Which leave days were working days is answered on the payroll run, not through Lira.",
+    "An owner, a super admin or HR answers.",
+    "Open the run in Payroll.",
+  ],
+  MLLN1: ["An answer about leave days is kept as it was written.", "", "Add a new one instead."],
+  MLLN2: [
+    "Those days can't be answered: only approved leave with no shift, and never a public holiday.",
+    "",
+    "Reload the run: the leave or the rota may have changed.",
+  ],
+  MLLN3: [
+    "A payroll run that is submitted, approved or released already pays that leave.",
+    "",
+    "Ask for a submitted run to be returned to HR first. For a paid one, settle it with an adjustment.",
+  ],
+  MLLN4: [
+    "After this answer, nobody could approve payroll.",
+    "",
+    "Tick that you know, or ask someone who doesn't approve payroll to answer.",
+  ],
   MLLQ1: [
     "Leave is already asked for on one of those days.",
     "",

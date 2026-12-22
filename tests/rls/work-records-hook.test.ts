@@ -24,6 +24,8 @@ const NOT_WORK_RECORDS: Record<string, string> = {
   worker_certificates:
     "a worker's certificates and licences with their expiry (slice L2.16); nothing worked or paid",
   worker_probations: "an employee's probation dates (slice L2.18); nothing worked or paid",
+  leave_day_answers:
+    "which leave days with no shift were working days (slice 12.10); a decision about leave, nothing worked or paid",
   worker_pay_settlements:
     "pay the company settled outside Metalira (slice 12.4); a decision about work already recorded",
   attendance_settings:
