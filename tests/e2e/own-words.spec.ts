@@ -9,6 +9,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { adminClient, anonClient } from "../rls/helpers/supabase";
 import {
   NEEDS_SUPABASE,
+  addMembership,
   createOwner,
   signInViaUi,
   supabaseReady,
@@ -30,6 +31,9 @@ async function expectNoHorizontalScroll(page: Page) {
 
 const heading = (page: Page) =>
   page.getByRole("heading", { level: 1 }).filter({ visible: true }).first();
+
+/** The top bar's search says the company's words too (it sits outside every page). */
+const search = (page: Page) => page.getByRole("searchbox", { name: "Search" });
 
 /** The menu: the sidebar on desktop, the menu sheet on a phone. */
 async function inMenu(page: Page, check: (menu: ReturnType<Page["getByRole"]>) => Promise<void>) {
@@ -94,6 +98,7 @@ test("a shop picks outlet and staff, and its screens and phone app say so", asyn
     NAV,
   );
   await expect(checklist.getByTestId("setup-words")).toHaveCount(0);
+  await expect(search(page)).toHaveAttribute("placeholder", "Search staff, outlets, invoices", NAV);
   await expect(checklist.getByText(/\bbranch/i).filter({ visible: true })).toHaveCount(0);
   await expectNoHorizontalScroll(page);
 
@@ -213,6 +218,7 @@ test("a security company sees no change, whatever another company picked", async
   await inMenu(page, async (menu) => {
     await expect(menu.getByRole("link", { name: "Pay staff" })).toBeVisible(NAV);
   });
+  await expect(search(page)).toHaveAttribute("placeholder", "Search workers, sites, invoices", NAV);
   for (const [path, own] of pages) {
     await page.goto(path);
     await expect(heading(page)).toHaveText(own, NAV);
@@ -223,4 +229,91 @@ test("a security company sees no change, whatever another company picked", async
   await expect(form.getByTestId("people-word-default")).toHaveAttribute("aria-checked", "true");
   await expect(form.getByTestId("words-use-suggestion")).toHaveCount(0);
   await expectNoHorizontalScroll(page);
+});
+
+test("switching company shows the other company's words, and saving one word keeps the other", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const suffix = uniqueSuffix();
+  // The app opens the first company by name: Amber before Zenith.
+  const shop = await createOwner("words-switch", `Amber Shops ${suffix}`);
+  const works = await createOwner("words-switch-b", `Zenith Works ${suffix}`);
+  await addMembership(works.orgId, shop.userId, "admin");
+  for (const [company, place, people] of [
+    [shop, "outlet", "staff"],
+    [works, "plant", "employees"],
+  ] as const) {
+    const client = anonClient();
+    await client.auth.signInWithPassword({ email: company.email, password: company.password });
+    const chosen = await client.rpc("set_company_words", {
+      p_organisation_id: company.orgId,
+      p_place_word: place,
+      p_people_word: people,
+    });
+    expect(chosen.error).toBeNull();
+  }
+  const stored = async (orgId: string) =>
+    (
+      await adminClient()
+        .from("organisations")
+        .select("place_word, people_word")
+        .eq("id", orgId)
+        .single()
+    ).data;
+
+  const form = page.getByTestId("words-form").filter({ visible: true });
+  const picked = (word: string) =>
+    expect(form.getByTestId(word)).toHaveAttribute("aria-checked", "true", NAV);
+  // Links only, never a reload: the page before is kept and comes back with its state.
+  const openCompany = async () => {
+    await inMenu(page, async (menu) => {
+      await menu.getByRole("link", { name: "Settings", exact: true }).click();
+    });
+    await expect(page).toHaveURL(/\/app\/settings$/, NAV);
+    await page
+      .getByRole("main")
+      .locator('a[href="/app/settings/company"]')
+      .filter({ visible: true })
+      .first()
+      .click();
+    await expect(page).toHaveURL(/\/app\/settings\/company$/, NAV);
+  };
+
+  await signInViaUi(page, shop.email, shop.password);
+  await expect(page).toHaveURL(/\/app$/, NAV);
+  const switcher = page.getByTestId("org-switcher");
+  await expect(switcher).toContainText(shop.orgName, NAV);
+  await openCompany();
+  await picked("place-word-outlet");
+  await picked("people-word-staff");
+
+  const menu = page.getByRole("menu");
+  await expect(async () => {
+    await switcher.click({ timeout: 2_000 });
+    await expect(menu).toBeVisible({ timeout: 2_000 });
+  }).toPass(NAV);
+  await menu.getByRole("menuitemradio", { name: new RegExp(works.orgName) }).click();
+  await expect(switcher).toContainText(works.orgName, NAV);
+  await expect(search(page)).toHaveAttribute(
+    "placeholder",
+    "Search employees, plants, invoices",
+    NAV,
+  );
+  await openCompany();
+  await picked("place-word-plant");
+  await picked("people-word-employees");
+
+  // Another owner changes the people word meanwhile; this page still shows the old one.
+  const changed = await adminClient()
+    .from("organisations")
+    .update({ people_word: "workers" })
+    .eq("id", works.orgId);
+  expect(changed.error).toBeNull();
+  await form.getByTestId("place-word-facility").click();
+  await expect(form.getByTestId("words-saved")).toContainText("Saved.", NAV);
+  await picked("place-word-facility");
+  await picked("people-word-workers");
+  expect(await stored(works.orgId)).toEqual({ place_word: "facility", people_word: "workers" });
+  expect(await stored(shop.orgId)).toEqual({ place_word: "outlet", people_word: "staff" });
 });

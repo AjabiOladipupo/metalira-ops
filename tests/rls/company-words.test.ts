@@ -19,6 +19,7 @@ import type { Database } from "@/types/db";
 
 import {
   adminClient,
+  anonClient,
   type Client,
   createTenantUser,
   createTestUser,
@@ -147,7 +148,7 @@ describe("set_company_words", () => {
     expect(await wordsOf(owner.orgId)).toEqual({ place: "outlet", people: "staff" });
     expect((await set(owner, "outlet", "staff")).data).toMatchObject({ changed: false });
     expect((await set(superAdmin, "plant", "staff")).data).toMatchObject({ changed: true });
-    expect((await set(companyAdmin)).data).toMatchObject({ changed: true });
+    expect((await set(companyAdmin, "default", "default")).data).toMatchObject({ changed: true });
     expect(await wordsOf(owner.orgId)).toEqual(NONE);
     const w = (place_word: string | null, people_word: string | null) => ({
       place_word,
@@ -160,6 +161,39 @@ describe("set_company_words", () => {
     ]);
   });
 
+  it("changes only the word it is given, and leaves the other as it is", async () => {
+    expect((await set(owner, "outlet", "staff")).error).toBeNull();
+    // Someone else's change to the other word stands.
+    expect((await set(companyAdmin, "plant")).data).toEqual({
+      place_word: "plant",
+      people_word: "staff",
+      changed: true,
+    });
+    expect((await set(owner, undefined, "workers")).data).toEqual({
+      place_word: "plant",
+      people_word: "workers",
+      changed: true,
+    });
+    const audited = (await auditRows(owner.orgId)).at(-1)!;
+    expect(audited.before).toEqual({ place_word: "plant", people_word: "staff" });
+    expect(audited.after).toEqual({ place_word: "plant", people_word: "workers" });
+    const count = (await auditRows(owner.orgId)).length;
+    expect((await set(owner)).data).toEqual({
+      place_word: "plant",
+      people_word: "workers",
+      changed: false,
+    });
+    expect((await set(owner, "default")).data).toEqual({
+      place_word: null,
+      people_word: "workers",
+      changed: true,
+    });
+    expect((await set(owner, "default")).data).toMatchObject({ changed: false });
+    expect(await auditRows(owner.orgId)).toHaveLength(count + 1);
+    expect((await set(owner, undefined, "default")).error).toBeNull();
+    expect(await wordsOf(owner.orgId)).toEqual(NONE);
+  });
+
   it("refuses a word that isn't on its list", async () => {
     for (const [place, people] of [
       ["shop", undefined],
@@ -169,6 +203,12 @@ describe("set_company_words", () => {
       ["staff", "outlet"],
     ] as const)
       expect((await set(owner, place, people)).error?.code, `${place} ${people}`).toBe("22023");
+    // The table never holds the function's "default": the app's own word is null there.
+    await expect(
+      db.query("update public.organisations set place_word = 'default' where id = $1", [
+        owner.orgId,
+      ]),
+    ).rejects.toMatchObject({ code: "23514" });
     expect(await wordsOf(owner.orgId)).toEqual(NONE);
   });
 
@@ -234,11 +274,9 @@ describe("set_company_words", () => {
   });
 
   it("is not callable without signing in", async () => {
-    const { error } = await adminClient().rpc("set_company_words", {
-      p_organisation_id: owner.orgId,
-      p_place_word: "outlet",
-    });
-    expect(error).not.toBeNull();
+    const words = { p_organisation_id: owner.orgId, p_place_word: "outlet" };
+    expect((await anonClient().rpc("set_company_words", words)).error?.code).toBe(DENIED);
+    expect((await adminClient().rpc("set_company_words", words)).error).not.toBeNull();
     expect(await wordsOf(owner.orgId)).toEqual(NONE);
   });
 });
@@ -261,6 +299,21 @@ describe("through the server's spec", () => {
       ...NONE,
       changed: true,
     });
+    // Only the word the person changed is sent; null is the app's own word.
+    await runMutation(ctx(owner, "owner"), setCompanyWordsSpec, chosen);
+    expect(
+      await runMutation(ctx(companyAdmin, "admin"), setCompanyWordsSpec, { place: "outlet" }),
+    ).toEqual({ place: "outlet", people: "employees", changed: true });
+    expect(
+      await runMutation(ctx(companyAdmin, "admin"), setCompanyWordsSpec, { people: null }),
+    ).toEqual({ place: "outlet", people: null, changed: true });
+    expect(await runMutation(ctx(owner, "owner"), setCompanyWordsSpec, { place: null })).toEqual({
+      ...NONE,
+      changed: true,
+    });
+    expect(await refusedCode(() => runMutation(ctx(owner, "owner"), setCompanyWordsSpec, {}))).toBe(
+      "invalid",
+    );
     for (const [user, role] of [
       [ops, "ops_manager"],
       [finance, "finance"],

@@ -503,7 +503,7 @@ existing function redefined, nothing filled in on any stored row, so every exist
 **Left with the app's words in this version:** refusals, help pages, emails, PDFs and legal notices (as planned); the subscription
 page (what the plan charges for); payroll rules (the law's words); the first-day questions and the older setup steps (before a company
 has chosen); the offline incident and checkpoint screens; choices, reasons and flags that screens share with Lira and emails
-(timesheet flags such as "Outside the site", the roster publish summary, bulk mapping's preview, module descriptions, role names);
+(timesheet flags such as "Outside the site", the roster publish summary, bulk mapping's preview, role names);
 Lira's own cards.
 
 **Claude defaults under the owner's delegation (22 Dec 2026):**
@@ -521,7 +521,27 @@ Settings > Your outlets, People > Add staff member, and the phone app's Me page.
 before. Repeat at 390px.
 
 **Tests:** `tests/unit/words/words.test.ts`, `tests/unit/words/covered-screens.test.ts`, `tests/rls/company-words.test.ts`,
-`tests/e2e/own-words.spec.ts` (a shop, and a security company that sees no change, at 390px and 1440px).
+`tests/unit/words/provider.test.ts`, `tests/e2e/own-words.spec.ts` (a shop, a security company that sees no change, and a person who
+switches between two companies, at 390px and 1440px).
+
+**Review fixes (22 Dec 2026; no High, 3 Medium, 8 Low):**
+- **M1.** Only the word the person changed is saved: in `set_company_words` null leaves a word as it is and `'default'` goes back to
+  the app's own (same migration, same signature). The form belongs to one company, so after a switch it shows the other company's
+  words, and it takes new values when the page comes back with some.
+- **M2.** The top bar's site filter and search have their own slot, Suspense boundary and provider (`TopBarFiltersSlot`); the static
+  layout still reads no session. `provider.test.ts` follows every page's and layout's imports and fails when a component that says
+  the words can render outside a provider.
+- **M3.** The import page names the file's real columns ("site", "staff category"). No new names are accepted for `site`: a file with
+  a bank "Branch" column, or with both "Site" and "Outlet", imports today and would be refused as a duplicate or read wrongly.
+  Costs, Stores, the roster's suggestions and the other shared labels go through `labelInWords` (`src/lib/label-words.ts`); Lira,
+  emails and the database keep the plain text.
+- **L1, L2.** "Staff it on a plan" is a verb and stays; the bank file example reads "Bank changes for two workers ended their hold".
+- **L3.** The guard also reads one word on its own (`n === 1 ? "site" : "sites"`) and text beside a bracket, and every shared label map
+  a covered screen prints must go through `labelInWords` or be listed with its reason.
+- **L4.** A company that works for clients is offered no suggestion, whatever its kind.
+- **L5.** The notes shown after saving follow the words (`actionSay`). Refusals still don't.
+- **L6.** Settings > Overhead can't be opened while Clients and billing is off (Revenue closes with it), so "client sites" is right there.
+- **L7.** A test that a signed-out caller is refused (42501). **L8.** The test no longer builds a pattern from a path (CodeQL).
 
 ### 12.6 Department levels
 
