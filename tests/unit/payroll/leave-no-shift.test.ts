@@ -51,6 +51,11 @@ interface Case {
   plan: (d: string) => boolean;
   rotation?: boolean;
   answer?: string[];
+  /** Which days the answer is for; the whole leave when left out. */
+  answerFor?: string[];
+  /** The last day the roster was planned to. */
+  until?: string;
+  holidays?: string[];
 }
 
 function build(c: Case, pay: Pay, mode: "before" | "after" | "planned") {
@@ -58,29 +63,40 @@ function build(c: Case, pay: Pay, mode: "before" | "after" | "planned") {
   const endDate = c.end ?? null;
   const planned = dates(
     startDate > "2026-08-20" ? startDate : "2026-08-20",
-    endDate ?? NEXT_END,
+    c.until ?? endDate ?? NEXT_END,
   ).filter(c.plan);
   const onLeave = (d: string) => d >= c.leave.from && d <= c.leave.to;
   const kept = planned.filter((d) => !onLeave(d));
-  const noShift: LeaveNoShiftInput[] =
-    mode === "planned"
-      ? []
-      : leaveDaysWithoutShift({
-          ...{ from: OCT.start, to: OCT.end, asked: [c.leave], leave: [c.leave] },
-          shifts: kept,
-          holidays: [],
-          skip: [],
-          rotationOn: c.rotation ? dates("2026-08-20", NEXT_END).filter(c.plan) : [],
-          rotationOff: c.rotation ? dates("2026-08-20", NEXT_END).filter((d) => !c.plan(d)) : [],
-          answeredOn: c.answer ?? [],
-          answeredOff: c.answer
-            ? dates(c.leave.from, c.leave.to).filter((d) => !c.answer!.includes(d))
-            : [],
-          usual: MON_FRI,
-          perWeek: 5,
-          startDate,
-          endDate,
-        }).map((d) => ({ ...d, applies: mode === "after" || d.how === "answer" }));
+  const rostered = mode === "planned" ? planned : kept;
+  const applies = mode !== "before";
+  const judge = (answered: boolean) =>
+    leaveDaysWithoutShift({
+      ...{ from: OCT.start, to: OCT.end, asked: [c.leave], leave: [c.leave] },
+      shifts: rostered,
+      holidays: c.holidays ?? [],
+      skip: [],
+      rotationOn: c.rotation ? dates("2026-08-20", NEXT_END).filter(c.plan) : [],
+      rotationOff: c.rotation ? dates("2026-08-20", NEXT_END).filter((d) => !c.plan(d)) : [],
+      answeredOn: answered ? (c.answer ?? []) : [],
+      answeredOff:
+        answered && c.answer
+          ? (c.answerFor ?? dates(c.leave.from, c.leave.to)).filter((d) => !c.answer!.includes(d))
+          : [],
+      usual: MON_FRI,
+      perWeek: 5,
+      startDate,
+      endDate,
+    });
+  // As the database gives them: an answered day with what the rule says without the answer.
+  const bare = new Map(judge(false).map((d) => [d.date, d]));
+  const noShift: LeaveNoShiftInput[] = judge(true).map((d) => {
+    const b = bare.get(d.date);
+    return {
+      ...d,
+      applies: applies || d.how === "answer",
+      ...(d.how === "answer" && b ? { instead: { how: b.how, working: b.working, applies } } : {}),
+    };
+  });
   const leave: LeaveInput = {
     requestId: ID,
     typeCode: pay === "paid" ? "annual" : "unpaid",
@@ -90,7 +106,6 @@ function build(c: Case, pay: Pay, mode: "before" | "after" | "planned") {
     payPercent: PERCENT[pay],
     payBelowService: false,
   } as LeaveInput;
-  const shifts = mode === "planned" ? planned : kept;
   const worker: EarningsWorker = {
     workerId: ID,
     employmentType: "permanent",
@@ -111,11 +126,11 @@ function build(c: Case, pay: Pay, mode: "before" | "after" | "planned") {
         effectiveTo: null,
       },
     ],
-    shifts: shifts
+    shifts: rostered
       .filter((d) => d >= OCT.start && d <= OCT.end)
       .map((date) => ({ date, onLeave: mode === "planned" && onLeave(date) })),
     // The read counts shifts leave took off as part of the roster.
-    lastRostered: (mode === "planned" ? planned : kept).at(-1) ?? null,
+    lastRostered: rostered.at(-1) ?? null,
     lines: [],
     arrears: [],
     leave: [leave],
@@ -126,8 +141,8 @@ function build(c: Case, pay: Pay, mode: "before" | "after" | "planned") {
   return worker;
 }
 
-const run = (worker: EarningsWorker) =>
-  computeEarnings({ period: OCT, holidays: [], defaultWorkDays: MON_FRI, worker }, POLICY);
+const run = (worker: EarningsWorker, holidays: string[] = []) =>
+  computeEarnings({ period: OCT, holidays, defaultWorkDays: MON_FRI, worker }, POLICY);
 const gross = (r: EarningsResult) => sumKobo(r.lines.map((l) => l.amountKobo));
 
 function warnings(worker: EarningsWorker, r: EarningsResult) {
@@ -234,6 +249,73 @@ describe("the owner's cases, ₦200,000 a month", () => {
     }
     expect(gross(run(build(c, "half", "after")))).toBe(naira(125_000));
     expect(gross(run(build(c, "unpaid", "after")))).toBe(naira(100_000));
+  });
+});
+
+describe("a changing week when the rota ends before the leave does", () => {
+  const leave = { from: "2026-10-06", to: "2026-10-13" };
+  const working = dates("2026-10-06", "2026-10-09");
+  /** Everyone's order of planning, unanswered and then answered as each run asks. */
+  const both = (c: Case) =>
+    (["planned", "after"] as const).map((mode) => {
+      const asked = build(c, "unpaid", mode);
+      const days = (asked.leaveNoShift ?? []).map((d) => d.date);
+      const r = run(asked);
+      expect(r.days.leaveNoShift).toMatchObject({ unclear: true, dates: days });
+      const [a] = warnings(asked, r);
+      expect(describeAnomaly(a!.code, a!.detail, "Ada Obi").body).toContain("usual working days");
+      return run(
+        build(
+          { ...c, answer: working.filter((d) => days.includes(d)), answerFor: days },
+          "unpaid",
+          mode,
+        ),
+      );
+    });
+
+  it("a leaver on 13 October: asks, and the answer pays the same either way", () => {
+    const [first, second] = both({ end: "2026-10-13", leave, plan: fourFour });
+    expect(gross(first!)).toBe(gross(second!));
+    // 12 working days to 13 October, 4 of them leave, and 4 in what is left of the cycle: 8 of 16.
+    expect(gross(second!)).toBe(naira(100_000));
+    expect(second!.flags).not.toContain("leave_no_shift");
+  });
+
+  it("still employed, the rota planned only to 13 October: the same", () => {
+    const [first, second] = both({ until: "2026-10-13", leave, plan: fourFour });
+    expect(gross(first!)).toBe(gross(second!));
+    // The same 12, and 4 usual days from 14 to 19 October: 12 of 16.
+    expect(gross(second!)).toBe(naira(150_000));
+  });
+});
+
+describe("an answer left behind", () => {
+  it("decides only its own day once the rota is cut back: the days before it stay usual days", () => {
+    const c: Case = {
+      leave: { from: "2026-10-13", to: "2026-10-17" },
+      plan: tueSat,
+      until: "2026-10-03",
+      answer: dates("2026-10-13", "2026-10-17"),
+    };
+    const r = run(build(c, "unpaid", "after"));
+    // 10 shifts to 3 October, 6 usual days to 12 October, the 5 answered, and 19 October.
+    expect(r.days.rostered).toBe(22);
+    expect(gross(r)).toBe(naira(154_545.45));
+  });
+});
+
+describe("a public holiday inside the leave that was a working day", () => {
+  it("counts in the cycle's working days, never as leave: 3 of 16, by the rotation or an answer", () => {
+    const c: Case = {
+      leave: { from: "2026-10-06", to: "2026-10-13" },
+      plan: fourFour,
+      holidays: ["2026-10-08"],
+    };
+    const right = naira(162_500);
+    expect(gross(run(build(c, "unpaid", "planned"), c.holidays))).toBe(right);
+    expect(gross(run(build({ ...c, rotation: true }, "unpaid", "after"), c.holidays))).toBe(right);
+    const answered = { ...c, answer: dates("2026-10-06", "2026-10-09") };
+    expect(gross(run(build(answered, "unpaid", "after"), c.holidays))).toBe(right);
   });
 });
 
@@ -404,5 +486,171 @@ describe("leave approved after its cycle was paid", () => {
     const r = november({}, true, "unclear");
     expect(gross(r)).toBe(naira(200_000));
     expect(r.flags).toContain("leave_no_shift");
+  });
+});
+
+describe("several late leaves of one paid cycle", () => {
+  const A = { from: "2026-09-29", to: "2026-10-03" };
+  const B = { from: "2026-10-06", to: "2026-10-10" };
+  const FIRST = "00000000-0000-4000-8000-0000000000b1";
+  const SECOND = "00000000-0000-4000-8000-0000000000b2";
+  interface Late {
+    id: string;
+    at: { from: string; to: string };
+    percent: number;
+    /** What an earlier run took for it. */
+    taken?: bigint;
+    known?: boolean;
+  }
+  const judged = (at: { from: string; to: string }) =>
+    dates(at.from, at.to).map((date) => ({
+      date,
+      how: "weekly" as const,
+      working: true,
+      applies: true,
+    }));
+  /** The next run, with those leaves; the paid run had `rosteredDays` working days. */
+  const next = (leaves: Late[], over: Partial<EarningsWorker> = {}, rosteredDays = 10) => {
+    const plan = dates("2026-08-20", NEXT_END).filter(tueSat);
+    const { leaveNoShift: _none, ...rest } = build({ leave: A, plan: tueSat }, "unpaid", "after");
+    void _none;
+    const off = (d: string) => leaves.some((l) => l.at.from <= d && d <= l.at.to);
+    return computeEarnings(
+      {
+        period: { start: "2026-10-20", end: NEXT_END },
+        holidays: [],
+        defaultWorkDays: MON_FRI,
+        preTaxArrearsYear: 2026,
+        worker: {
+          ...rest,
+          leave: [],
+          shifts: plan.filter((d) => d >= "2026-10-20").map((date) => ({ date, onLeave: false })),
+          lastRostered: plan.at(-1)!,
+          leaveArrears: leaves
+            .filter((l) => l.taken === undefined && l.percent < 100)
+            .map((l) => ({
+              requestId: l.id,
+              typeCode: "unpaid",
+              counting: "working_days" as const,
+              payPercent: l.percent,
+              payBelowService: false,
+              periodStart: OCT.start,
+              periodEnd: OCT.end,
+              ...l.at,
+              rosteredDays,
+              shifts: plan
+                .filter((d) => d >= OCT.start && d <= OCT.end && !off(d))
+                .map((date) => ({ date, onLeave: false })),
+              leaveNoShift: judged(l.at),
+              others: leaves
+                .filter((o) => o.id !== l.id)
+                .map((o) => ({
+                  requestId: o.id,
+                  late: !o.known,
+                  counting: "working_days" as const,
+                  payPercent: o.percent,
+                  payBelowService: false,
+                  ...o.at,
+                  takenKobo: o.taken ?? null,
+                  leaveNoShift: judged(o.at),
+                })),
+            })),
+          ...over,
+        },
+      },
+      POLICY,
+    );
+  };
+  const a = (over: Partial<Late> = {}): Late => ({ id: FIRST, at: A, percent: 0, ...over });
+  const b = (over: Partial<Late> = {}): Late => ({ id: SECOND, at: B, percent: 0, ...over });
+  const took = (r: EarningsResult) => naira(200_000) - gross(r);
+
+  it("approved together: 5 of 20 days, twice", () => {
+    expect(gross(next([a(), b()]))).toBe(naira(100_000));
+  });
+
+  it("one paid, or half paid: every late leave's days are in the 20", () => {
+    expect(gross(next([a({ percent: 100 }), b()]))).toBe(naira(150_000));
+    expect(gross(next([a({ percent: 50 }), b()]))).toBe(naira(125_000));
+    expect(gross(next([a({ percent: 50 }), b({ percent: 50 })]))).toBe(naira(150_000));
+  });
+
+  it("the second a month later: the two together take what they take at once", () => {
+    const first = took(next([a()]));
+    // Alone it was 5 of 15 days.
+    expect(first).toBe(naira(66_666.67));
+    const second = next([a({ taken: first }), b()]);
+    expect(first + took(second)).toBe(naira(100_000));
+    expect(second.trace.find((t) => t.step === "leave_arrears")!.formula).toContain(
+      "already taken for other leave of that cycle",
+    );
+    const half = took(next([a({ taken: first }), b({ percent: 50 })]));
+    expect(first + half).toBe(naira(75_000));
+  });
+
+  it("leave the paid run took already counts the same way", () => {
+    // 5 of 15 days: the run knew A, whose days were in its base.
+    const r = next([a({ known: true, taken: naira(66_666.67) }), b()], {}, 15);
+    expect(naira(66_666.67) + took(r)).toBe(naira(100_000));
+  });
+
+  it("never gives money back: at least ₦0, and it is settled", () => {
+    const r = next([a({ taken: naira(120_000) }), b()]);
+    expect(took(r)).toBe(0n);
+    expect(r.deductions).toMatchObject([
+      { amountKobo: 0n, label: expect.stringContaining("other leave") },
+    ]);
+  });
+
+  it("one cancelled before the other is taken back is out of the base; after, it gives back what it took", () => {
+    const first = took(next([a()]));
+    const refund = {
+      requestId: FIRST,
+      ...A,
+      periodStart: OCT.start,
+      periodEnd: OCT.end,
+      lines: [
+        {
+          code: "leave_deduction",
+          label: "Unpaid leave, basic",
+          amountKobo: -first,
+          pensionable: true,
+          taxable: true,
+        },
+      ],
+    };
+    // A was taken, then cancelled as B is approved: A comes back and B is 5 of 15.
+    const swapped = next([b()], { leaveRefunds: [refund] as never });
+    expect(first + took(swapped)).toBe(naira(66_666.67));
+  });
+
+  it("rounds the days together: never a kobo more than the pay for them", () => {
+    const one = (id: string, day: string): Late => ({
+      id,
+      at: { from: day, to: day },
+      percent: 0,
+    });
+    // 2 of 13 days of ₦200,000 is ₦30,769.23; each alone rounds up to ₦15,384.62.
+    const pair = [one(FIRST, "2026-10-06"), one(SECOND, "2026-10-07")];
+    expect(took(next(pair, {}, 11))).toBe(3_076_923n);
+    const first = 1_538_462n;
+    expect(took(next([{ ...pair[0]!, taken: first }, pair[1]!], {}, 11))).toBe(3_076_923n - first);
+  });
+
+  it("someone who joined in that cycle is told to settle it by hand", () => {
+    const r = next([a(), b()], { startDate: "2026-09-25" });
+    expect(took(r)).toBe(0n);
+    expect(r.days.leaveNoShift).toMatchObject({
+      late: [],
+      latePart: [...dates(A.from, A.to), ...dates(B.from, B.to)],
+    });
+    const text = describeAnomaly(
+      "leave_no_shift",
+      { late_part: r.days.leaveNoShift!.latePart },
+      "Ada Obi",
+    );
+    expect(text.title).toBe("10 leave days with no shift · Ada Obi");
+    expect(text.body).toContain("add an earning adjustment");
+    expect(text.body).not.toContain("Say which were working days");
   });
 });

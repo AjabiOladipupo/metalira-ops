@@ -72,9 +72,9 @@ export const LB_OW: RefusalEntries = {
   ],
   MLLN1: ["An answer about leave days is kept as it was written.", "", "Add a new one instead."],
   MLLN2: [
-    "Those days can't be answered: only approved leave with no shift, and never a public holiday.",
+    "Those days can't be answered: only days of approved leave with no shift, and not in a paid cycle they joined or left in.",
     "",
-    "Reload the run: the leave or the rota may have changed.",
+    "Reload the run: the leave or the rota may have changed. For a paid cycle they joined or left in, settle it by hand.",
   ],
   MLLN3: [
     "A payroll run that is submitted, approved or released already pays that leave.",

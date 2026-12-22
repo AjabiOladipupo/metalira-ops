@@ -199,9 +199,32 @@ describe("a changing week", () => {
     expect(days.find((d) => d.date === "2026-10-09")!.how).toBe("unclear");
   });
 
-  it("doesn't ask about a public holiday", () => {
+  it("asks about a public holiday too: it counts among the cycle's working days", () => {
     const days = ask({ asked: [leave], shifts, holidays: ["2026-10-08"] });
-    expect(days.map((d) => d.date)).not.toContain("2026-10-08");
+    expect(days.find((d) => d.date === "2026-10-08")!.how).toBe("unclear");
+  });
+
+  describe("after their last shift", () => {
+    const before = cycle("2026-09-01", "2026-10-03"); // on until 28 September, off to 2 October, on 3
+
+    it("asks when the leave starts on or before it, or straight after a run of days off", () => {
+      const late = { from: "2026-10-04", to: "2026-10-13" };
+      expect(hows(ask({ asked: [late], shifts: before }))).toEqual(["unclear"]);
+      expect(ask({ asked: [late], shifts: before })).toHaveLength(10);
+      // Off for 4 days at a time before, so 4 days between still follow on; 5 don't.
+      const gap = (n: number) => ({ from: addDays("2026-10-04", n), to: "2026-10-13" });
+      expect(hows(ask({ asked: [gap(4)], shifts: before }))).toEqual(["unclear"]);
+      expect(ask({ asked: [gap(5)], shifts: before })).toEqual([]);
+      // A public holiday or other leave between them doesn't count.
+      expect(hows(ask({ asked: [gap(5)], shifts: before, holidays: ["2026-10-05"] }))).toEqual([
+        "unclear",
+      ]);
+      const other = { from: "2026-10-05", to: "2026-10-05" };
+      expect(hows(ask({ asked: [gap(5)], leave: [gap(5), other], shifts: before }))).toEqual([
+        "unclear",
+      ]);
+      expect(ask({ asked: [gap(2)], shifts: before, skip: [other] })).toEqual([]);
+    });
   });
 });
 
@@ -256,9 +279,13 @@ describe("after their last shift", () => {
     expect(ask({ asked: [leave], shifts: before })).toEqual([]);
   });
 
-  it("nothing when their week isn't steady", () => {
+  it("asks when their week isn't steady and the leave follows straight on", () => {
     const shifts = before.filter((d) => d !== "2026-09-17");
-    expect(ask({ shifts })).toEqual([]);
+    const days = ask({ shifts });
+    expect(hows(days)).toEqual(["unclear"]);
+    expect(days).toHaveLength(5);
+    // Days they were due to work lie between: the usual days already count.
+    expect(ask({ asked: [{ from: "2026-10-13", to: "2026-10-17" }], shifts })).toEqual([]);
   });
 
   it("a rotation answers from the day after their last shift", () => {

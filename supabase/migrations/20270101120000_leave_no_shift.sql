@@ -166,6 +166,10 @@ declare
   v_planned_to date;
   v_follows_rotation boolean;
   v_follows_week boolean;
+  v_asks boolean;
+  v_gap integer;
+  v_run integer;
+  v_longest integer;
   v_day date;
   v_how text;
   v_working boolean;
@@ -217,6 +221,32 @@ begin
       ) g;
     end if;
     v_follows_week := v_follows_week and v_week.kind = 'weekly';
+    -- A changing week: the days between are no more than a run of days off they had before.
+    v_asks := v_week.kind = 'unclear' and v_last + 84 >= v_asked.f;
+    if v_asks and v_asked.f > v_last then
+      select
+        count(*) filter (where not g.d = any (p_holidays)
+          and not exists (select 1 from unnest(p_leave) s where s @> g.d)),
+        not coalesce(bool_or(exists (select 1 from unnest(p_skip) s where s @> g.d)), false)
+      into v_gap, v_asks
+      from (
+        select x::date as d from generate_series(v_last + 1, v_asked.f - 1, interval '1 day') x
+      ) g;
+      v_run := 0;
+      v_longest := 0;
+      v_day := greatest(v_lo, v_asked.f - 84);
+      while v_day <= v_last loop
+        if v_day = any (p_shifts) or exists (select 1 from unnest(p_skip || p_leave) s where s @> v_day)
+        then
+          v_run := 0;
+        elsif not v_day = any (p_holidays) then
+          v_run := v_run + 1;
+        end if;
+        v_longest := greatest(v_longest, v_run);
+        v_day := v_day + 1;
+      end loop;
+      v_asks := v_asks and v_gap <= v_longest;
+    end if;
     v_day := v_from - 1;
     while v_day < v_to loop
       v_day := v_day + 1;
@@ -235,18 +265,15 @@ begin
         v_how := 'weekly';
         v_working := extract(isodow from v_day)::integer = any (v_week.days);
         v_cap := greatest(p_per_week, cardinality(v_week.days));
-      elsif v_day > v_last then
-        continue;
-      elsif v_week.kind = 'usual' then
+      elsif v_asks then
+        v_how := 'unclear';
+        v_working := false;
+      elsif v_day <= v_last then
         v_how := 'usual';
         v_working := extract(isodow from v_day)::integer = any (p_usual);
         v_cap := p_per_week;
-      elsif v_day = any (p_holidays) then
-        -- Nothing to ask about a public holiday.
-        continue;
       else
-        v_how := 'unclear';
-        v_working := false;
+        continue;
       end if;
       v_days := v_days || v_day;
       v_hows := v_hows || v_how;
@@ -671,12 +698,45 @@ $$;
 revoke all on function private.leave_no_shift_json(uuid, uuid, date, date, timestamptz, daterange)
   from public, anon, authenticated;
 
+-- What posted payslips took for a leave's days between p_from and p_to, carried parts included (as a
+-- refund would give it back). Null when no standing payslip but p_run_id's settled them.
+create function private.leave_taken_kobo(
+  p_organisation_id uuid, p_request_id uuid, p_from date, p_to date, p_run_id uuid
+)
+returns bigint
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select sum(coalesce((
+    select sum(case when l.code = 'leave_arrears'
+      then coalesce(
+        private.leave_arrears_wanted(l.organisation_id, l.payslip_id, l.label), l.amount_kobo)
+      else private.recovery_carried_kobo(l.organisation_id, l.payslip_id, l.label) - l.amount_kobo
+    end)
+    from public.payslip_lines l
+    where l.organisation_id = s.organisation_id and l.payslip_id = s.payslip_id
+      and l.position = any (s.line_positions) and l.code in ('leave_deduction', 'leave_arrears')
+  ), 0))::bigint
+  from public.payslip_sources s
+  where s.organisation_id = p_organisation_id and s.source_kind = 'leave_request'
+    and s.source_id = p_request_id and s.stands
+    and daterange(s.from_date, s.to_date, '[]') && daterange(p_from, p_to, '[]')
+    and (p_run_id is null or s.run_id <> p_run_id)
+$$;
+
+revoke all on function private.leave_taken_kobo(uuid, uuid, date, date, uuid)
+  from public, anon, authenticated;
+
 -- What leave approved after its cycle was paid adds to its item in payroll_leave_corrections: its days
--- with no shift as that run stood, and, once the rule is in force for the cycle, how far the roster
--- went then (later shifts would turn its last days into days off).
+-- with no shift as that run stood; how far the roster went then, once the rule is in force for the
+-- cycle (later shifts would turn its last days into days off); and, when any late leave of that cycle
+-- adds working days to it, the person's other leave there with what was already taken for it: the days
+-- of every late leave join the cycle's working days.
 create function private.leave_arrears_extras(
-  p_organisation_id uuid, p_worker_id uuid, p_start date, p_end date, p_period_start date,
-  p_period_end date, p_approved_at timestamptz
+  p_organisation_id uuid, p_worker_id uuid, p_request_id uuid, p_period_start date,
+  p_period_end date, p_approved_at timestamptz, p_run_id uuid
 )
 returns jsonb
 language sql
@@ -684,11 +744,43 @@ stable
 security definer
 set search_path = ''
 as $$
-  with days as (
-    select private.leave_no_shift_json(
-      p_organisation_id, p_worker_id, greatest(p_start, p_period_start), least(p_end, p_period_end),
-      p_approved_at, daterange(p_start, p_end, '[]')
+  with cycle as materialized (
+    select q.id, q.start_date, t.counting, lp.pay_percent, lp.pay_below_service,
+      q.decided_at > p_approved_at as late, c.f, c.t,
+      private.leave_no_shift_json(
+        p_organisation_id, p_worker_id, c.f, c.t, p_approved_at,
+        daterange(q.start_date, q.end_date, '[]')
+      ) as j
+    from public.leave_requests q
+    join public.leave_types t on t.organisation_id = q.organisation_id and t.id = q.leave_type_id
+    left join public.leave_request_pay lp
+      on lp.organisation_id = q.organisation_id and lp.request_id = q.id
+    cross join lateral (
+      select greatest(q.start_date, p_period_start) as f, least(q.end_date, p_period_end) as t
+    ) c
+    where q.organisation_id = p_organisation_id and q.worker_id = p_worker_id
+      and q.status = 'approved' and q.start_date <= p_period_end and q.end_date >= p_period_start
+  ),
+  -- Leave that run already knew asks nothing again.
+  days as (select max(c.j::text) filter (where c.id = p_request_id and c.late)::jsonb as j from cycle c),
+  others as (
+    select jsonb_agg(
+      jsonb_build_object(
+        'request_id', c.id, 'late', c.late, 'counting', c.counting, 'pay_percent', c.pay_percent,
+        'pay_below_service', c.pay_below_service, 'from', c.f, 'to', c.t,
+        'taken_kobo',
+          private.leave_taken_kobo(p_organisation_id, c.id, c.f, c.t, p_run_id)::text,
+        'leave_no_shift', coalesce(c.j, '[]'::jsonb)
+      ) order by c.start_date, c.id
     ) as j
+    from cycle c
+    where c.id <> p_request_id
+      and (c.late or c.pay_percent is null or c.pay_percent < 100 or c.pay_below_service)
+      and exists (
+        select 1 from cycle x
+        cross join lateral jsonb_array_elements(x.j) d
+        where x.late and (d ->> 'working')::boolean and (d ->> 'applies')::boolean
+      )
   ),
   last as (
     select max(a.shift_date) filter (
@@ -709,10 +801,11 @@ as $$
         then jsonb_build_object('rostered_to', coalesce(l.then_day, p_period_start - 1))
       else '{}'::jsonb
     end
-  from days d, last l
+    || case when o.j is null then '{}'::jsonb else jsonb_build_object('others', o.j) end
+  from days d, last l, others o
 $$;
 
-revoke all on function private.leave_arrears_extras(uuid, uuid, date, date, date, date, timestamptz)
+revoke all on function private.leave_arrears_extras(uuid, uuid, uuid, date, date, timestamptz, uuid)
   from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------------------------
@@ -720,8 +813,9 @@ revoke all on function private.leave_arrears_extras(uuid, uuid, date, date, date
 -- ---------------------------------------------------------------------------------------------
 
 -- A leave's days with no shift, as payroll can answer them. state: 'open' (an answer counts), 'paid' (a
--- posted run already paid the day knowing the leave, or took it back since), 'review' (on a run waiting
--- for approval). Public holidays are never asked about.
+-- posted run already paid the day knowing the leave, or took it back since), 'part' (as 'open', but they
+-- joined or left inside that paid cycle, so payroll can't take it back by itself), 'review' (on a run
+-- waiting for approval).
 create function private.leave_answer_days(p_organisation_id uuid, p_request_id uuid)
 returns table (day date, how text, working boolean, applies boolean, instead jsonb, state text)
 language sql
@@ -755,8 +849,12 @@ as $$
         and not private.payroll_source_paid(
           p_organisation_id, 'leave_request', q.id, greatest(q.start_date, p.period_start),
           least(q.end_date, p.period_end), null
-        ) then 'open' else 'paid' end as state
-    from paid p, q
+        ) then case when w.start_date <= p.period_start
+          and coalesce(w.end_date, p.period_end) >= p.period_end then 'open' else 'part' end
+        else 'paid' end as state
+    from q
+    join public.workers w on w.organisation_id = p_organisation_id and w.id = q.worker_id
+    cross join paid p
     union all
     select null, null, null, 'open'
   ),
@@ -785,10 +883,6 @@ as $$
     ) then 'review' else d.state end
   from days d
   cross join q
-  where not exists (
-    select 1 from public.public_holidays h
-    where h.organisation_id = p_organisation_id and h.removed_at is null and h.holiday_date = d.day
-  )
 $$;
 
 revoke all on function private.leave_answer_days(uuid, uuid) from public, anon, authenticated;
@@ -973,7 +1067,11 @@ begin
   from unnest(v_days) d
   left join private.leave_answer_days(p_organisation_id, p_request_id) l on l.day = d;
   if 'none' = any (v_states) then
-    raise exception 'Only days of approved leave with no shift, and no public holiday, can be answered. The leave or the roster may have changed: reload the page.'
+    raise exception 'Only days of approved leave with no shift can be answered. The leave or the roster may have changed: reload the page.'
+      using errcode = 'MLLN2';
+  end if;
+  if 'part' = any (v_states) then
+    raise exception 'They joined or left inside a cycle that is already paid, so an answer would change nothing. Settle those days by hand.'
       using errcode = 'MLLN2';
   end if;
   if v_states && array['paid', 'review'] then
@@ -1033,11 +1131,16 @@ begin
           p_organisation_id, v_worker, v_run.period_start, v_run.period_end
         ), '[]'::jsonb),
         'arrears', coalesce((
-          select jsonb_agg(jsonb_build_object('period_start', r.period_start) || x.extra
-            order by r.period_start)
+          select jsonb_agg(
+            jsonb_build_object('request_id', o.id, 'period_start', r.period_start) || x.extra
+            order by r.period_start, o.id)
           from public.leave_requests q
+          join public.leave_requests o
+            on o.organisation_id = q.organisation_id and o.worker_id = q.worker_id
+              and o.status = 'approved'
           join public.payroll_runs r
             on r.organisation_id = q.organisation_id and r.kind = 'regular'
+              and r.period_start <= o.end_date and r.period_end >= o.start_date
               and r.status in ('approved', 'released') and r.period_end < v_run.period_start
               and r.period_start <= q.end_date and r.period_end >= q.start_date
           join public.payslips s
@@ -1045,8 +1148,7 @@ begin
               and s.worker_id = q.worker_id
           cross join lateral (
             select private.leave_arrears_extras(
-              p_organisation_id, v_worker, q.start_date, q.end_date, r.period_start, r.period_end,
-              r.approved_at
+              p_organisation_id, v_worker, o.id, r.period_start, r.period_end, r.approved_at, v_run.id
             ) as extra
           ) x
           where q.organisation_id = p_organisation_id and q.id = p_request_id
@@ -1177,7 +1279,12 @@ begin
         select jsonb_agg(
           jsonb_build_object(
             'date', x.day, 'how', x.how, 'working', x.working, 'applies', x.applies,
-            'can_answer', x.state = 'open' and v_run.status = 'draft'
+            'can_answer', x.state = 'open' and v_run.status = 'draft', 'part', x.state = 'part',
+            'holiday', exists (
+              select 1 from public.public_holidays h
+              where h.organisation_id = p_organisation_id and h.removed_at is null
+                and h.holiday_date = x.day
+            )
           ) order by x.day
         ) as open_days
         from private.leave_answer_days(p_organisation_id, l.id) x
@@ -1273,8 +1380,7 @@ begin
 
   perform private.patch_once(v_late, '      ) as item
     from public.leave_requests q', '      ) || private.leave_arrears_extras( -- 12.10
-        p_organisation_id, q.worker_id, q.start_date, q.end_date, r.period_start, r.period_end,
-        r.approved_at
+        p_organisation_id, q.worker_id, q.id, r.period_start, r.period_end, r.approved_at, p_run_id
       ) as item
     from public.leave_requests q');
 

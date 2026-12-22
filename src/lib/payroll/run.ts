@@ -522,7 +522,9 @@ export function workerAnomalies(w: WorkerAnomalyInput): RunAnomaly[] {
         dates: n.dates,
         ...(n.wholeCycle ? { whole_cycle: true } : {}),
         ...(n.unclear ? { unclear: true } : {}),
+        ...(n.usual ? { usual: true } : {}),
         ...(n.late.length > 0 ? { late: n.late } : {}),
+        ...(n.latePart.length > 0 ? { late_part: n.latePart } : {}),
       }),
     );
   }

@@ -48,6 +48,8 @@ const person = (over: Partial<LeaveDaysPerson> = {}): LeaveDaysPerson => ({
     working: false,
     applies: true,
     canAnswer: true,
+    part: false,
+    holiday: false,
   })),
   answers: [],
   effectKobo: null,
@@ -83,6 +85,19 @@ describe("leave days with no shift on a run", () => {
     expect(html).toContain("3 days nobody has answered for: 6 to 8 Oct 2026");
   });
 
+  it("says a public holiday counts in the cycle only, and offers no answer in a cycle they joined in", () => {
+    const [first, ...rest] = person().days;
+    const holiday = show(person({ days: [{ ...first!, holiday: true }, ...rest] }));
+    expect(holiday).toContain("public holiday: never taken as leave");
+    const part = show(
+      person({ days: person().days.map((d) => ({ ...d, canAnswer: false, part: true })) }),
+    );
+    expect(part).not.toContain("<form");
+    expect(part).not.toContain("nobody has answered");
+    expect(part).toContain("3 days of a paid cycle they joined or left in: 6 to 8 Oct 2026");
+    expect(part).toContain("add an earning adjustment");
+  });
+
   it("gives no form to the approver, or on one's own leave", () => {
     expect(show(person(), false)).not.toContain("<form");
     const own = show(person({ own: true }));
@@ -94,8 +109,24 @@ describe("leave days with no shift on a run", () => {
     const html = show(
       person({
         days: [
-          { date: "2026-10-06", how: "answer", working: true, applies: true, canAnswer: false },
-          { date: "2026-10-07", how: "answer", working: false, applies: true, canAnswer: false },
+          {
+            date: "2026-10-06",
+            how: "answer",
+            working: true,
+            applies: true,
+            canAnswer: false,
+            part: false,
+            holiday: false,
+          },
+          {
+            date: "2026-10-07",
+            how: "answer",
+            working: false,
+            applies: true,
+            canAnswer: false,
+            part: false,
+            holiday: false,
+          },
         ],
         answers: [
           {

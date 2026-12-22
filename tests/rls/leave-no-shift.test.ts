@@ -287,7 +287,8 @@ function generated(seed: number): NoShiftInput {
           ? i % (cycle * 2) < cycle
           : r() < 0.6;
   const from = near(-110, 0);
-  const last = near(-10, 100);
+  // A third of them end their shifts near a leave, so it runs past the last one or follows it.
+  const last = r() < 0.35 ? addDays(leaves[0]!.from, int(-7, 3)) : near(-10, 100);
   const keepOnLeave = r() < 0.3;
   const noise = r() < 0.3 ? 0.04 : 0;
   const on = dates(from, last).filter(
@@ -341,10 +342,18 @@ describe("the rule in SQL and TypeScript", () => {
       [JSON.stringify(cases)],
     );
     const seen = new Set<string>();
+    // Leave past the last shift: decided or asked about, for leavers and with two leaves too.
+    const past = { decided: 0, asked: 0, leaver: 0, two: 0 };
     for (const row of rows) {
       const input = cases[row.i - 1]!;
       const ts = leaveDaysWithoutShift(input);
       for (const d of ts) seen.add(`${d.how}:${d.working}`);
+      const end = [...input.shifts].sort().at(-1) ?? "";
+      const after = ts.filter((d) => d.date > end);
+      if (after.some((d) => d.how !== "unclear")) past.decided += 1;
+      if (after.some((d) => d.how === "unclear")) past.asked += 1;
+      if (after.length > 0 && input.endDate) past.leaver += 1;
+      if (after.length > 0 && input.asked.length > 1) past.two += 1;
       expect(row.days, `case ${row.i}`).toEqual(ts);
     }
     expect([...seen].sort()).toEqual([
@@ -358,6 +367,7 @@ describe("the rule in SQL and TypeScript", () => {
       "weekly:false",
       "weekly:true",
     ]);
+    for (const n of Object.values(past)) expect(n).toBeGreaterThan(20);
   });
 });
 
@@ -504,6 +514,38 @@ describe("the owner's cases through the payroll read and the engine", () => {
       [fresh.owner.orgId, id, pattern, post, fresh.hr.id],
     );
     expect(pay(await read(fresh, OCT.start, [id]), id).gross).toBe(naira(150_000));
+  });
+
+  it("asks about a changing week past the last shift, and the answer pays the same either way", async () => {
+    const from = "2026-10-06";
+    const to = "2026-10-13";
+    for (const first of [true, false]) {
+      const id = await worker(fresh, undefined, to);
+      const planned = dates("2026-08-20", to).filter(fourFour);
+      const onLeave = planned.filter((d) => d >= from);
+      if (first) await shifts(fresh, id, planned, onLeave);
+      else
+        await shifts(
+          fresh,
+          id,
+          planned.filter((d) => d < from),
+        );
+      const q = await leave(fresh, id, "unpaid", from, to);
+      const asked = pay(await read(fresh, OCT.start, [id]), id);
+      const days = asked.input.leaveNoShift.map((d) => d.date);
+      expect(days).toEqual(dates(first ? "2026-10-10" : from, to));
+      expect(asked.result.days.leaveNoShift).toMatchObject({ unclear: true, dates: days });
+      const said = await fresh.hr.client.rpc("answer_leave_days", {
+        p_organisation_id: fresh.owner.orgId,
+        p_request_id: q,
+        p_days: days,
+        p_working: days.filter(fourFour),
+        p_reason: "On until 9 October",
+      });
+      expect(said.error).toBeNull();
+      // 8 of 16: 12 working days to 13 October, 4 of them leave, and 4 in the rest of the cycle.
+      expect(pay(await read(fresh, OCT.start, [id]), id).gross).toBe(naira(100_000));
+    }
   });
 
   it("changes nothing in what is read about someone with no such leave", async () => {
@@ -670,9 +712,14 @@ describe("the recorded answer and the run", () => {
        values ($1, '2026-10-12', 'Company day')`,
       [c.owner.orgId],
     );
-    expect((await answer(c.hr.client, { p_days: ["2026-10-12"], p_working: [] })).error?.code).toBe(
-      "MLLN2",
-    );
+    // A public holiday can be answered: it counts among the cycle's working days, never as leave.
+    const holiday = await answer(c.hr.client, {
+      p_days: ["2026-10-12"],
+      p_working: ["2026-10-12"],
+      p_dry_run: true,
+    });
+    expect(holiday.error).toBeNull();
+    expect(holiday.data).toMatchObject({ counted_days: 0 });
     await raw(
       "delete from public.public_holidays where organisation_id = $1 and name = 'Company day'",
       [c.owner.orgId],
@@ -887,6 +934,111 @@ describe("leave approved after its cycle was paid", () => {
     // October had 15 rostered days; the leave's 5 make 20: 5 of 20 of ₦200,000 back.
     expect(results).toEqual([naira(150_000), naira(200_000)]);
   }, 120_000);
+});
+
+describe("several late leaves of a cycle already paid", () => {
+  let c: Company;
+  const DEC = { start: "2026-11-20", end: "2026-12-19" };
+  const ctx = (user: TestUser, role: Role) => ({
+    supabase: user.client,
+    userId: user.id,
+    organisationId: c.owner.orgId,
+    role,
+  });
+  const prepare = async (start: string) =>
+    (await runMutation(ctx(c.hr, "hr"), createRunSpec, { periodStart: start })).runId;
+  const post = async (runId: string) => {
+    const org = { p_organisation_id: c.owner.orgId, p_run_id: runId };
+    const { data } = await admin.from("payroll_anomalies").select("id").eq("run_id", runId);
+    await c.hr.client.rpc("acknowledge_payroll_anomalies", {
+      ...org,
+      p_anomaly_ids: data!.map((a) => a.id),
+    });
+    expect((await c.hr.client.rpc("submit_payroll_run", org)).error).toBeNull();
+    await runMutation(ctx(c.finance, "finance"), approveRunSpec, { runId });
+  };
+  const gross = async (runId: string, id: string) => {
+    const { data } = await admin
+      .from("payslips")
+      .select("gross_kobo::text")
+      .eq("run_id", runId)
+      .eq("worker_id", id)
+      .single();
+    return BigInt(data!.gross_kobo);
+  };
+  const A = ["2026-09-29", "2026-10-03"] as const;
+  const B = ["2026-10-06", "2026-10-10"] as const;
+  const person = async (start?: string) => {
+    const id = await worker(c, start);
+    await shifts(
+      c,
+      id,
+      dates(start ?? "2026-08-20", DEC.end).filter(
+        (d) => tueSat(d) && !(d >= A[0] && d <= A[1]) && !(d >= B[0] && d <= B[1]),
+      ),
+    );
+    return id;
+  };
+
+  it("takes them on one base, whichever run takes them, and says who to settle by hand", async () => {
+    c = await company("ns-two-late");
+    const together = await person();
+    const apart = await person();
+    const paidToo = await person();
+    const joiner = await person("2026-09-25");
+    await post(await prepare(OCT.start));
+    const now = () => new Date().toISOString();
+    for (const id of [together, joiner]) {
+      await leave(c, id, "unpaid", ...A, now());
+      await leave(c, id, "unpaid", ...B, now());
+    }
+    await leave(c, paidToo, "paid", ...A, now());
+    await leave(c, paidToo, "unpaid", ...B, now());
+    await leave(c, apart, "unpaid", ...A, now());
+
+    const nov = await prepare(NOV.start);
+    // 10 shifts and 10 days of late leave: 5 of 20 days each.
+    expect(await gross(nov, together)).toBe(naira(100_000));
+    expect(await gross(nov, paidToo)).toBe(naira(150_000));
+    // Alone so far: 5 of 15.
+    expect(await gross(nov, apart)).toBe(naira(133_333.33));
+
+    expect(await gross(nov, joiner)).toBe(naira(200_000));
+    const { data: warned } = await admin
+      .from("payroll_anomalies")
+      .select("detail")
+      .eq("run_id", nov)
+      .eq("worker_id", joiner)
+      .eq("code", "leave_no_shift");
+    expect(warned).toMatchObject([
+      { detail: { late_part: [...dates(...A), ...dates(...B)], days: 0 } },
+    ]);
+    const { data: list } = await c.hr.client.rpc("payroll_leave_days", {
+      p_organisation_id: c.owner.orgId,
+      p_run_id: nov,
+    });
+    const theirs = (
+      list as { worker_id: string; request_id: string; days: Record<string, unknown>[] }[]
+    ).filter((p) => p.worker_id === joiner);
+    expect(theirs).toHaveLength(2);
+    expect(theirs.flatMap((p) => p.days).every((d) => d.part && !d.can_answer)).toBe(true);
+    const refused = await c.hr.client.rpc("answer_leave_days", {
+      p_organisation_id: c.owner.orgId,
+      p_request_id: theirs[0]!.request_id,
+      p_days: [String(theirs[0]!.days[0]!.date)],
+      p_working: [],
+      p_reason: "Not then",
+    });
+    expect(refused.error?.code).toBe("MLLN2");
+    expect(refused.error?.message).toContain("Settle those days by hand");
+
+    await post(nov);
+    await leave(c, apart, "unpaid", ...B, now());
+    const dec = await prepare(DEC.start);
+    // The two together take ₦100,000: ₦66,666.67 in November, the rest now.
+    expect(await gross(dec, apart)).toBe(naira(166_666.67));
+    expect(await gross(dec, together)).toBe(naira(200_000));
+  }, 180_000);
 });
 
 describe("balances and the worker's form", () => {
