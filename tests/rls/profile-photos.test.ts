@@ -216,7 +216,7 @@ describe("adding one's own", () => {
   });
 
   it("refuses a file type we don't take, a missing file and someone else's upload", async () => {
-    expect((await begin(guard.client, "svg")).error?.code).toBe("MLPH6");
+    expect((await begin(guard.client, "svg")).error?.code).toBe("MLPH8");
     const begun = (await begin(guard.client)).data![0]!;
     expect((await finish(guard.client, begun.photo_id)).error?.code).toBe("MLPH6");
     await admin.storage.from(BUCKET).upload(begun.storage_path, FACE, { contentType: "image/png" });
@@ -544,7 +544,7 @@ describe("leaving, the daily job and the history", () => {
     }
     await expect(
       db.query("delete from public.profile_photo_notices where user_id = $1", [guard.id]),
-    ).rejects.toMatchObject({ code: "MLPH1" });
+    ).rejects.toMatchObject({ code: "MLPH9" });
   });
 });
 

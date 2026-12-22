@@ -20,7 +20,8 @@
 --    out, as clock-in selfies.
 --
 -- Refusals: MLPH0 through Lira; MLPH1 the history is kept; MLPH2 not an employee here now; MLPH3
--- the notice first; MLPH4 too many today; MLPH5 the reason; MLPH6 the file; MLPH7 no picture.
+-- the notice first; MLPH4 too many today; MLPH5 the reason; MLPH6 the file didn't arrive; MLPH7 no
+-- picture; MLPH8 not a JPEG, PNG or WebP; MLPH9 a notice reading is kept.
 
 -- ---------------------------------------------------------------------------------------------
 -- 1. The tables
@@ -132,7 +133,7 @@ language plpgsql
 set search_path = ''
 as $$
 begin
-  raise exception 'A notice reading is kept as it was written.' using errcode = 'MLPH1';
+  raise exception 'A notice reading is kept as it was written.' using errcode = 'MLPH9';
 end;
 $$;
 
@@ -392,8 +393,8 @@ begin
   from public.memberships m
   where m.organisation_id = p_organisation_id
     and m.user_id = private.session_uid()
-    and m.role::text <> 'client_approver'
-    and (m.role::text <> 'worker' or m.worker_id is not null);
+    -- A worker or supervisor with a record, or anyone holding a manager's pack.
+    and (m.packs && private.manager_packs() or (m.role::text = 'worker' and m.worker_id is not null));
   if membership_id is null then
     raise exception 'Only someone in this company can do this, for themselves.' using errcode = '42501';
   end if;
@@ -448,7 +449,7 @@ begin
     raise exception 'You have left this company.' using errcode = 'MLPH2';
   end if;
   if p_file_ext is null or p_file_ext not in ('jpg', 'png', 'webp') then
-    raise exception 'Choose a JPEG, PNG or WebP picture.' using errcode = 'MLPH6';
+    raise exception 'Choose a JPEG, PNG or WebP picture.' using errcode = 'MLPH8';
   end if;
   if not private.profile_photo_notice_known(p_version) or not exists (
     select 1 from public.profile_photo_notices n

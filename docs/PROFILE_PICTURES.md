@@ -32,7 +32,8 @@ then "Yes, put the bell fix and profile pictures live". Branch `slice/profile-ph
 - **Lira:** none (`agent: false`; the database refuses with MLPH0).
 
 Refusals: MLPH0 through Lira, MLPH1 history, MLPH2 no longer with the company, MLPH3 notice not read, MLPH4 10 a
-day, MLPH5 reason missing or not plain words, MLPH6 file, MLPH7 no picture to remove.
+day, MLPH5 reason missing or not plain words, MLPH6 the file didn't arrive, MLPH7 no
+picture to remove, MLPH8 not a JPEG, PNG or WebP, MLPH9 a notice reading is kept.
 
 ## Claude defaults for the owner to confirm (22 Dec 2026)
 

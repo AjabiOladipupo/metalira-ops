@@ -231,6 +231,12 @@ export const PA_PX: RefusalEntries = {
   ],
   MLPH6: ["That picture didn't arrive.", "", "Choose it again."],
   MLPH7: ["There's no picture to remove.", "", "Refresh the page."],
+  MLPH8: ["That file isn't a picture we can use.", "", "Choose a JPEG, PNG or WebP."],
+  MLPH9: [
+    "The record of who read the profile picture notice is kept as it was written.",
+    "",
+    "Open the page again and read the notice there.",
+  ],
   MLPJ1: ["A project's client and type never change.", "", "Start a new project instead."],
   MLPJ2: [
     "Choose one of the project's client's contracts or one of your clients. An internal project has no client.",

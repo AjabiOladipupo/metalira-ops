@@ -113,7 +113,7 @@ async function Account({
             Profile picture
           </h2>
           <p className="m-0 max-w-2xl text-sm text-fg-muted">
-            {`Optional. People at ${companyName} see it next to your name${session.active.linkedWorkerId ? ", here and on your employee record" : ""}.`}
+            {`Optional. People at ${companyName} see it next to your name.`}
           </p>
         </div>
         <ProfilePhotoEditor
