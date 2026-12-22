@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { PageTabs } from "@/components/dashboard/page-tabs";
 import { EmptyState } from "@/components/empty-state";
 import { KpiTile } from "@/components/kpi-tile";
 import { PageHeader } from "@/components/page-header";
@@ -129,7 +130,8 @@ async function loadNames(
 /**
  * Costs (slice 7.1; docs/PHASE_7.md "What 7.1 built"): a month's costs by category and by what
  * they are for, the entries that count in it, and for writers (owner, super admin, Finance, the
- * operations manager) the Log a cost form, Reverse and the categories. Admins read only.
+ * operations manager) the Log a cost form first, Reverse, and the categories in Set up (slice
+ * 13.4). Admins read only.
  */
 async function Costs({ searchParams }: { searchParams: PageProps<"/app/costs">["searchParams"] }) {
   const say = await pageSay();
@@ -202,6 +204,8 @@ async function Costs({ searchParams }: { searchParams: PageProps<"/app/costs">["
     if (rebillFilter) p.set("rebillable", rebillFilter);
     return `/app/costs?${p.toString()}`;
   };
+  // Slice 13.4: the daily form first, the categories in a tab of their own (writers only).
+  const setUp = canWrite && first(query.tab) === "setup";
   const filtersOn = [categoryFilter, tagFilter, rebillFilter].filter(Boolean).length;
   const thisMonth = `${today.slice(0, 7)}-01`;
 
@@ -228,224 +232,18 @@ async function Costs({ searchParams }: { searchParams: PageProps<"/app/costs">["
         }
       />
 
-      <form
-        method="get"
-        action="/app/costs"
-        aria-label="Filter costs"
-        className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] items-end gap-3"
-      >
-        <label className="flex flex-col gap-1.5 text-[13px] font-medium">
-          Month
-          <input
-            type="month"
-            name="month"
-            defaultValue={month.slice(0, 7)}
-            className="h-11 rounded-lg border border-line bg-background px-3 text-[15px]"
-          />
-        </label>
-        <label className="flex flex-col gap-1.5 text-[13px] font-medium">
-          Category
-          <select
-            name="category"
-            defaultValue={categoryFilter}
-            className="h-11 rounded-lg border border-line bg-background px-3 text-[15px]"
-          >
-            <option value="">Any</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1.5 text-[13px] font-medium">
-          For
-          <select
-            name="tag"
-            defaultValue={tagFilter ?? ""}
-            className="h-11 rounded-lg border border-line bg-background px-3 text-[15px]"
-          >
-            <option value="">Any</option>
-            {tagKinds.map((k) => (
-              <option key={k} value={k}>
-                {labelInWords(COST_TAG_LABELS[k], say)}
-              </option>
-            ))}
-          </select>
-        </label>
-        {billing ? (
-          <label className="flex flex-col gap-1.5 text-[13px] font-medium">
-            Rebillable
-            <select
-              name="rebillable"
-              defaultValue={rebillFilter ?? ""}
-              className="h-11 rounded-lg border border-line bg-background px-3 text-[15px]"
-            >
-              <option value="">Any</option>
-              <option value="yes">Rebillable</option>
-              <option value="no">Not rebillable</option>
-            </select>
-          </label>
-        ) : null}
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" variant="outline">
-            Show
-          </Button>
-          {filtersOn > 0 ? (
-            <Button asChild variant="ghost">
-              <Link href={`/app/costs?month=${month.slice(0, 7)}`}>Clear filters</Link>
-            </Button>
-          ) : null}
-        </div>
-      </form>
-
-      <section aria-labelledby="month-view" className="flex flex-col gap-4">
-        <h2 id="month-view" className="m-0 type-h3">
-          {monthLabel(month)}
-        </h2>
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] gap-3">
-          <KpiTile label="Total" value={money(total)} variant="filled" />
-          <KpiTile label="Direct" value={money(direct)} variant="filled" />
-          <KpiTile label="Overhead" value={money(total - direct)} variant="filled" />
-          {billing ? (
-            <KpiTile label="Rebillable" value={money(rebillable)} variant="filled" />
-          ) : null}
-        </div>
-        {canAccessHref(access, "/app/revenue/overhead") ? (
-          <p className="m-0 text-sm">
-            <Link href={`/app/revenue/overhead?month=${month.slice(0, 7)}`}>
-              {say("Overhead shares by {site}")}
-            </Link>
-          </p>
-        ) : null}
-        {lines.length === 0 ? null : (
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,320px),1fr))] gap-6">
-            <TotalsTable
-              caption="By category"
-              testId="costs-by-category"
-              rows={byCategory.map((t) => ({
-                label: categoryName.get(t.key) ?? "Not found",
-                amount: money(t.amountKobo),
-              }))}
-            />
-            <TotalsTable
-              caption="By what it is for"
-              testId="costs-by-tag"
-              rows={byTag.map((t) => ({ label: t.key, amount: money(t.amountKobo) }))}
-            />
-          </div>
-        )}
-      </section>
-
-      <section aria-labelledby="cost-list" className="flex flex-col gap-3">
-        <h2 id="cost-list" className="m-0 type-h3">
-          {shown.length} {shown.length === 1 ? "cost" : "costs"} in {monthLabel(month)}
-        </h2>
-        {shown.length === 0 ? (
-          <EmptyState
-            message={
-              filtersOn > 0
-                ? "No costs match these filters this month."
-                : `No costs count in ${monthLabel(month)}.`
-            }
-            action={
-              filtersOn > 0 ? (
-                <Button asChild variant="outline" className="h-11 rounded-lg px-5">
-                  <Link href={`/app/costs?month=${month.slice(0, 7)}`}>
-                    Show every cost this month
-                  </Link>
-                </Button>
-              ) : canWrite ? (
-                <Button asChild className="h-11 rounded-lg px-5">
-                  <Link href="#log-cost">Log a cost</Link>
-                </Button>
-              ) : undefined
-            }
-            noAction="Roles that may not log costs see the sentence only."
-          />
-        ) : (
-          <ul className="m-0 flex list-none flex-col gap-2 p-0" data-testid="cost-entries">
-            {shown.map((e) => (
-              <li
-                key={e.id}
-                className="flex flex-col gap-2 rounded-xl border border-line px-4 py-3"
-                data-testid="cost-entry"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-1">
-                  <div className="flex min-w-0 flex-col gap-1">
-                    <span className="font-semibold">{e.description}</span>
-                    <span className="text-sm text-fg-muted">
-                      {categoryName.get(e.categoryId) ?? "Not found"} ·{" "}
-                      {e.tagKind === "overhead"
-                        ? "Overhead"
-                        : `${labelInWords(COST_TAG_LABELS[e.tagKind], say)}: ${tagName(e.tagKind, e.tagId)}`}
-                      {billing && e.rebillable ? " · Rebillable" : ""}
-                    </span>
-                    {e.projectId && projectName.has(e.projectId) ? (
-                      <span className="text-sm text-fg-muted">
-                        Project:{" "}
-                        <Link href={`/app/projects/${e.projectId}`}>
-                          {projectName.get(e.projectId)}
-                        </Link>
-                      </span>
-                    ) : null}
-                    <span className="text-sm text-fg-muted">{scheduleLine(e)}</span>
-                    {e.reversesId ? (
-                      <Status tone="partial">Reversal: {e.reason}</Status>
-                    ) : reversed.has(e.id) ? (
-                      <Status tone="pending">Reversed</Status>
-                    ) : null}
-                  </div>
-                  <span className="font-semibold tabular-nums" data-testid="cost-month-amount">
-                    {money(amountOf.get(e.id) ?? 0n)}
-                  </span>
-                </div>
-                <div className="flex flex-wrap items-start gap-4">
-                  {e.hasEvidence ? <CostEvidenceButton entryId={e.id} /> : null}
-                  {canWrite && !e.reversesId && !reversed.has(e.id) ? (
-                    <details className="w-full max-w-md">
-                      <summary className="cursor-pointer text-sm font-semibold">Reverse</summary>
-                      <div className="pt-2">
-                        <ReverseCostForm entryId={e.id} />
-                      </div>
-                    </details>
-                  ) : null}
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
       {canWrite ? (
-        <section aria-labelledby="log-cost" className="flex flex-col gap-3">
-          <h2 id="log-cost" className="m-0 type-h3">
-            Log a cost
-          </h2>
-          {activeCategories.length === 0 ? (
-            <EmptyState
-              message="No cost categories yet. Add the suggested ones, or your own below."
-              action={<SeedCategoriesForm />}
-            />
-          ) : (
-            <LogCostForm
-              categories={activeCategories.map((c) => ({
-                value: c.id,
-                label: `${c.name} (${c.kind})`,
-              }))}
-              overheadCategoryIds={activeCategories
-                .filter((c) => c.kind === "overhead")
-                .map((c) => c.id)}
-              tags={tags}
-              billing={billing}
-              projects={projects}
-              today={today}
-            />
-          )}
-        </section>
+        <PageTabs
+          label="Costs"
+          current={setUp ? "setup" : "month"}
+          tabs={[
+            { id: "month", label: "Costs", href: href(month) },
+            { id: "setup", label: "Set up", href: "/app/costs?tab=setup" },
+          ]}
+        />
       ) : null}
 
-      {canWrite ? (
+      {setUp ? (
         <section aria-labelledby="cost-categories" className="flex flex-col gap-3">
           <h2 id="cost-categories" className="m-0 type-h3">
             Categories
@@ -476,7 +274,228 @@ async function Costs({ searchParams }: { searchParams: PageProps<"/app/costs">["
           ) : null}
           <AddCategoryForm />
         </section>
-      ) : null}
+      ) : (
+        <>
+          {canWrite ? (
+            <section aria-labelledby="log-cost" className="flex flex-col gap-3">
+              <h2 id="log-cost" className="m-0 type-h3">
+                Log a cost
+              </h2>
+              {activeCategories.length === 0 ? (
+                <EmptyState
+                  message="No cost categories yet. Add the suggested ones, or your own in Set up."
+                  action={<SeedCategoriesForm />}
+                />
+              ) : (
+                <LogCostForm
+                  categories={activeCategories.map((c) => ({
+                    value: c.id,
+                    label: `${c.name} (${c.kind})`,
+                  }))}
+                  overheadCategoryIds={activeCategories
+                    .filter((c) => c.kind === "overhead")
+                    .map((c) => c.id)}
+                  tags={tags}
+                  billing={billing}
+                  projects={projects}
+                  today={today}
+                />
+              )}
+            </section>
+          ) : null}
+
+          <form
+            method="get"
+            action="/app/costs"
+            aria-label="Filter costs"
+            className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] items-end gap-3"
+          >
+            <label className="flex flex-col gap-1.5 text-[13px] font-medium">
+              Month
+              <input
+                type="month"
+                name="month"
+                defaultValue={month.slice(0, 7)}
+                className="h-11 rounded-lg border border-line bg-background px-3 text-[15px]"
+              />
+            </label>
+            <label className="flex flex-col gap-1.5 text-[13px] font-medium">
+              Category
+              <select
+                name="category"
+                defaultValue={categoryFilter}
+                className="h-11 rounded-lg border border-line bg-background px-3 text-[15px]"
+              >
+                <option value="">Any</option>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1.5 text-[13px] font-medium">
+              For
+              <select
+                name="tag"
+                defaultValue={tagFilter ?? ""}
+                className="h-11 rounded-lg border border-line bg-background px-3 text-[15px]"
+              >
+                <option value="">Any</option>
+                {tagKinds.map((k) => (
+                  <option key={k} value={k}>
+                    {labelInWords(COST_TAG_LABELS[k], say)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {billing ? (
+              <label className="flex flex-col gap-1.5 text-[13px] font-medium">
+                Rebillable
+                <select
+                  name="rebillable"
+                  defaultValue={rebillFilter ?? ""}
+                  className="h-11 rounded-lg border border-line bg-background px-3 text-[15px]"
+                >
+                  <option value="">Any</option>
+                  <option value="yes">Rebillable</option>
+                  <option value="no">Not rebillable</option>
+                </select>
+              </label>
+            ) : null}
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" variant="outline">
+                Show
+              </Button>
+              {filtersOn > 0 ? (
+                <Button asChild variant="ghost">
+                  <Link href={`/app/costs?month=${month.slice(0, 7)}`}>Clear filters</Link>
+                </Button>
+              ) : null}
+            </div>
+          </form>
+
+          <section aria-labelledby="month-view" className="flex flex-col gap-4">
+            <h2 id="month-view" className="m-0 type-h3">
+              {monthLabel(month)}
+            </h2>
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] gap-3">
+              <KpiTile label="Total" value={money(total)} variant="filled" />
+              <KpiTile label="Direct" value={money(direct)} variant="filled" />
+              <KpiTile label="Overhead" value={money(total - direct)} variant="filled" />
+              {billing ? (
+                <KpiTile label="Rebillable" value={money(rebillable)} variant="filled" />
+              ) : null}
+            </div>
+            {canAccessHref(access, "/app/revenue/overhead") ? (
+              <p className="m-0 text-sm">
+                <Link href={`/app/revenue/overhead?month=${month.slice(0, 7)}`}>
+                  {say("Overhead shares by {site}")}
+                </Link>
+              </p>
+            ) : null}
+            {lines.length === 0 ? null : (
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,320px),1fr))] gap-6">
+                <TotalsTable
+                  caption="By category"
+                  testId="costs-by-category"
+                  rows={byCategory.map((t) => ({
+                    label: categoryName.get(t.key) ?? "Not found",
+                    amount: money(t.amountKobo),
+                  }))}
+                />
+                <TotalsTable
+                  caption="By what it is for"
+                  testId="costs-by-tag"
+                  rows={byTag.map((t) => ({ label: t.key, amount: money(t.amountKobo) }))}
+                />
+              </div>
+            )}
+          </section>
+
+          <section aria-labelledby="cost-list" className="flex flex-col gap-3">
+            <h2 id="cost-list" className="m-0 type-h3">
+              {shown.length} {shown.length === 1 ? "cost" : "costs"} in {monthLabel(month)}
+            </h2>
+            {shown.length === 0 ? (
+              <EmptyState
+                message={
+                  filtersOn > 0
+                    ? "No costs match these filters this month."
+                    : `No costs count in ${monthLabel(month)}.`
+                }
+                action={
+                  filtersOn > 0 ? (
+                    <Button asChild variant="outline" className="h-11 rounded-lg px-5">
+                      <Link href={`/app/costs?month=${month.slice(0, 7)}`}>
+                        Show every cost this month
+                      </Link>
+                    </Button>
+                  ) : canWrite ? (
+                    <Button asChild className="h-11 rounded-lg px-5">
+                      <Link href="#log-cost">Log a cost</Link>
+                    </Button>
+                  ) : undefined
+                }
+                noAction="Roles that may not log costs see the sentence only."
+              />
+            ) : (
+              <ul className="m-0 flex list-none flex-col gap-2 p-0" data-testid="cost-entries">
+                {shown.map((e) => (
+                  <li
+                    key={e.id}
+                    className="flex flex-col gap-2 rounded-xl border border-line px-4 py-3"
+                    data-testid="cost-entry"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-1">
+                      <div className="flex min-w-0 flex-col gap-1">
+                        <span className="font-semibold">{e.description}</span>
+                        <span className="text-sm text-fg-muted">
+                          {categoryName.get(e.categoryId) ?? "Not found"} ·{" "}
+                          {e.tagKind === "overhead"
+                            ? "Overhead"
+                            : `${labelInWords(COST_TAG_LABELS[e.tagKind], say)}: ${tagName(e.tagKind, e.tagId)}`}
+                          {billing && e.rebillable ? " · Rebillable" : ""}
+                        </span>
+                        {e.projectId && projectName.has(e.projectId) ? (
+                          <span className="text-sm text-fg-muted">
+                            Project:{" "}
+                            <Link href={`/app/projects/${e.projectId}`}>
+                              {projectName.get(e.projectId)}
+                            </Link>
+                          </span>
+                        ) : null}
+                        <span className="text-sm text-fg-muted">{scheduleLine(e)}</span>
+                        {e.reversesId ? (
+                          <Status tone="partial">Reversal: {e.reason}</Status>
+                        ) : reversed.has(e.id) ? (
+                          <Status tone="pending">Reversed</Status>
+                        ) : null}
+                      </div>
+                      <span className="font-semibold tabular-nums" data-testid="cost-month-amount">
+                        {money(amountOf.get(e.id) ?? 0n)}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-start gap-4">
+                      {e.hasEvidence ? <CostEvidenceButton entryId={e.id} /> : null}
+                      {canWrite && !e.reversesId && !reversed.has(e.id) ? (
+                        <details className="w-full max-w-md">
+                          <summary className="cursor-pointer text-sm font-semibold">
+                            Reverse
+                          </summary>
+                          <div className="pt-2">
+                            <ReverseCostForm entryId={e.id} />
+                          </div>
+                        </details>
+                      ) : null}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </>
+      )}
     </>
   );
 }

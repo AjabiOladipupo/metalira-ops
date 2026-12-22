@@ -6,6 +6,7 @@ import { z } from "zod";
 import { canSeeArea, hasAnyPack, type Access } from "@/lib/access";
 import { toKobo } from "@/lib/money";
 import { canReadPay } from "@/lib/pay-access";
+import { exclusionOn } from "@/lib/payroll/left-out";
 import { COST_READERS, addMonths, type Month } from "@/lib/revenue/costs";
 import {
   LABOUR_TOTAL_PARTIAL_TEXT,
@@ -27,13 +28,15 @@ import {
   type Measure,
   type RevenueLineInput,
 } from "@/lib/revenue/margins";
+import { monthsWithPay, payStates, type PayState } from "@/lib/revenue/pay-state";
 import { allocateOverhead, type PoolPart } from "@/lib/revenue/overhead";
 import { MutationError } from "@/server/identity/mutate";
+import { loadExclusionVersions } from "@/server/payroll/pay-exclusions";
 import { readAllPages } from "@/server/supabase/read-all";
 import type { Database } from "@/types/db";
 
 import { costLinesInput, loadCostCategories, loadCostLines } from "./costs";
-import { loadLabourCost } from "./labour-cost";
+import { loadLabourCost, type LabourCostResult } from "./labour-cost";
 import { loadMaterialMovements } from "./material-movements";
 import { loadOverheadBasis, loadOverheadRules, monthList } from "./overhead";
 
@@ -238,6 +241,11 @@ export interface MarginsResult {
   names: MarginNames;
   /** Workers whose open pay the engine couldn't estimate: labour may be short. */
   unpricedWorkers: number;
+  /** The same people by the months that hold their days. */
+  unpriced: readonly Pick<
+    LabourCostResult["unpriced"][number],
+    "workerId" | "periodStart" | "months"
+  >[];
 }
 
 async function readNames(
@@ -401,7 +409,109 @@ export async function loadMargins(
       costs: new Map((costs?.entries ?? []).map((e) => [e.id, e.description])),
     },
     unpricedWorkers: new Set((labour?.unpriced ?? []).map((u) => u.workerId)).size,
+    unpriced: labour?.unpriced ?? [],
   };
+}
+
+/** Who reads every timesheet day in the company (the table's own policy; a line manager doesn't). */
+const TIMESHEET_DAY_READERS = ["owner", "super_admin", "admin", "hr", "ops_manager"] as const;
+
+/**
+ * Slice 13.4 (money review M1): the months with a day still waiting for approval, a yes or no each,
+ * read as the signed-in person. Null when their role can't read the company's timesheets (Finance,
+ * or a custom role hiding Timesheets): the page then claims nothing about waiting days.
+ */
+export async function loadWaitingMonths(
+  supabase: Client,
+  organisationId: string,
+  months: readonly Month[],
+  access: Access,
+): Promise<Set<Month> | null> {
+  if (!hasAnyPack(access, TIMESHEET_DAY_READERS) || !canSeeArea(access, "timesheets")) return null;
+  const found = await Promise.all(
+    months.map(async (month) => {
+      const { data, error } = await supabase
+        .from("timesheet_lines")
+        .select("id")
+        .eq("organisation_id", organisationId)
+        .in("status", ["pending", "disputed"])
+        .gte("work_date", month)
+        .lte("work_date", lastDay(month))
+        .limit(1);
+      if (error) throw new Error(`Could not read waiting days (${error.code})`);
+      return data.length > 0 ? [month] : [];
+    }),
+  );
+  return new Set(found.flat());
+}
+
+/** Everyone employed on a day of the range, with their dates. */
+async function loadEmployed(supabase: Client, organisationId: string, from: string, to: string) {
+  const { data, error } = await readAllPages(
+    (after, limit) => {
+      let q = supabase
+        .from("workers")
+        .select("id, start_date, end_date")
+        .eq("organisation_id", organisationId)
+        .lte("start_date", to)
+        .or(`end_date.is.null,end_date.gte.${from}`);
+      if (after !== null) q = q.gt("id", after);
+      return q.order("id", { ascending: true }).limit(limit);
+    },
+    (row) => row.id,
+  );
+  if (error) throw new Error(`Could not read who was employed (${error.code})`);
+  return data.map((w) => ({ id: w.id, startDate: w.start_date, endDate: w.end_date }));
+}
+
+/**
+ * How each month's pay stands, for the marks on its margins. Empty when pay isn't seen at all.
+ *
+ * People not paid through payroll here (slice 12.4) never keep a month an estimate. Who they are is
+ * read under the person's own row-level security, by exactly the roles that see pay by person; an
+ * operations manager can't read it, so for them such a person still counts as someone to pay.
+ */
+export async function loadPayStates(
+  supabase: Client,
+  organisationId: string,
+  result: Pick<MarginsResult, "months" | "seen" | "parts" | "unpriced">,
+  access: Access,
+  thisMonth: Month,
+): Promise<Map<Month, PayState>> {
+  if (result.seen.labour === "none") return new Map();
+  // Only an ended month with something in it and no wages at all asks who there was to pay.
+  const monthsOf = (measure?: string) =>
+    new Set(result.parts.filter((p) => !measure || p.measure === measure).map((p) => p.month));
+  const [any, paid] = [monthsOf(), monthsOf("labour")];
+  const unsure = result.months.filter((m) => m < thisMonth && any.has(m) && !paid.has(m));
+  const [first, last] = [unsure[0], unsure.at(-1)];
+  const [waiting, people, versions] = await Promise.all([
+    loadWaitingMonths(supabase, organisationId, result.months, access),
+    first && last ? loadEmployed(supabase, organisationId, first, lastDay(last)) : [],
+    result.seen.labour === "full" && (first || result.unpriced.length > 0)
+      ? loadExclusionVersions(supabase, organisationId, lastDay(result.months.at(-1) ?? thisMonth))
+      : [],
+  ]);
+  const paidHere = result.unpriced.filter(
+    (u) =>
+      !exclusionOn(
+        versions.filter((v) => v.workerId === u.workerId),
+        u.periodStart,
+      )?.excluded,
+  );
+  return payStates({
+    months: result.months,
+    thisMonth,
+    waiting,
+    unpriced: new Map(
+      result.months.map((m) => [
+        m,
+        new Set(paidHere.filter((u) => u.months.includes(m)).map((u) => u.workerId)).size,
+      ]),
+    ),
+    parts: result.parts,
+    toPay: monthsWithPay(unsure, people, versions),
+  });
 }
 
 // ---------------------------------------------------------------------------

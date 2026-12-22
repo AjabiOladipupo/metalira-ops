@@ -32,6 +32,13 @@ test("an owner logs a cost, sees it in the month view and reverses it", async ({
   await expect(page.getByRole("heading", { level: 1, name: "Costs" })).toBeVisible();
   await page.getByRole("button", { name: "Add the suggested categories" }).click();
 
+  // Slice 13.4: the categories are in Set up, the daily form is first.
+  const tabs = page.getByTestId("page-tabs");
+  await tabs.getByRole("link", { name: "Set up" }).click();
+  await expect(page.getByRole("heading", { name: "Categories" })).toBeVisible();
+  await expect(page.getByRole("form", { name: "Log a cost" })).toHaveCount(0);
+  await tabs.getByRole("link", { name: "Costs" }).click();
+
   const form = page.getByRole("form", { name: "Log a cost" });
   await expect(form.getByLabel("Category")).toBeVisible();
   await form.getByLabel("Category").selectOption({ label: "Utilities (overhead)" });

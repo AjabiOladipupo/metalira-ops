@@ -14,6 +14,7 @@ import { ALL_MODULES_ON } from "@/lib/modules";
 import { accessFromRole } from "@/lib/access";
 import type { ManagerRole } from "@/lib/roles";
 import type { Month } from "@/lib/revenue/costs";
+import { APPROVED_DAYS_ONLY, type PayState } from "@/lib/revenue/pay-state";
 import { findCapability } from "@/server/capabilities/registry";
 import type { ReadContext } from "@/server/capabilities/types";
 import type { MutationContext } from "@/server/identity/mutate";
@@ -67,6 +68,13 @@ const deps: RevenueReadDeps = {
   },
 };
 
+const WAITING: ReadonlyMap<Month, PayState> = new Map([
+  [
+    "2026-11-01",
+    { month: "2026-11-01", time: "ended", waiting: "yes", unpriced: 0, noWages: false },
+  ],
+]);
+
 const json = (v: unknown) => JSON.parse(JSON.stringify(v)) as unknown;
 
 describe("revenue reads are registered for Lira", () => {
@@ -80,7 +88,7 @@ describe("revenue reads are registered for Lira", () => {
       );
       expect(PAY_AWARE_READS.has(name), name).toBe(true);
       expect(LIRA_READ_AREAS[name], name).toEqual(["revenue"]);
-      expect(LIRA_LINKS[name], name).toEqual({ href: "/app/revenue", label: "Revenue" });
+      expect(LIRA_LINKS[name], name).toEqual({ href: "/app/revenue", label: "Money overview" });
     }
     const low = findCapability("stock.low")!;
     expect(low.agent).toBe(true);
@@ -289,6 +297,37 @@ describe("revenue.losers", () => {
   });
 });
 
+describe("a month whose pay isn't all in (slice 13.4)", () => {
+  it("is an estimate in every read, with the page's reason", async () => {
+    const waiting = { ...deps, pay: async () => WAITING };
+    const ctx = readCtx("owner");
+    const margins = await revenueMarginsRead(ctx, { month: "2026-11" }, waiting);
+    expect(margins.total.trueMargin).toBe("-₦120,000.00 (estimate)");
+    expect(margins.total.revenue).toBe("₦7,700,000.00");
+    const losers = await revenueLosersRead(ctx, { month: "2026-11" }, waiting);
+    expect(losers.sites.losingMoney[0]!.margin).toMatch(/ \(estimate\)$/);
+    const trend = await revenueTrendRead(ctx, { month: "2026-11" }, waiting);
+    expect(trend.months.at(-1)!.trueMargin).toMatch(/ \(estimate\)$/);
+    expect(trend.months[0]!.trueMargin).not.toContain("estimate");
+    for (const out of [margins, losers, trend]) {
+      expect(out.notes).toContain("November 2026 is an estimate. Some days aren't approved yet.");
+    }
+  });
+
+  it("claims nothing about waiting days to a role that can't read them", async () => {
+    const unknown = new Map([
+      ["2026-11-01", { ...WAITING.get("2026-11-01")!, waiting: "unknown" as const }],
+    ]);
+    const out = await revenueMarginsRead(
+      readCtx("finance"),
+      { month: "2026-11" },
+      { ...deps, pay: async () => unknown },
+    );
+    expect(out.total.trueMargin).toBe("-₦120,000.00");
+    expect(out.notes).toEqual([APPROVED_DAYS_ONLY]);
+  });
+});
+
 describe("revenue.trend", () => {
   it("gives six months for one client and the change worked out on the server", async () => {
     const out = await revenueTrendRead(
@@ -489,7 +528,9 @@ describe("recorded revenue replays match the reads", () => {
           .find((c) => c.tool === name);
         expect(call, `${id}: ${name} is called`).toBeDefined();
         const read = READS[name as keyof typeof READS];
-        const out = await read(readCtx(rec.role), call!.input as never, deps);
+        // Row 14 is asked while days of November still wait for approval.
+        const pay = id === "revenue#14" ? { pay: async () => WAITING } : {};
+        const out = await read(readCtx(rec.role), call!.input as never, { ...deps, ...pay });
         expect(recorded, `${id}: ${name}`).toEqual(json(out));
         checked += 1;
       }

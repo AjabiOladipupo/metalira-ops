@@ -49,7 +49,7 @@ describe("the menu's top items", () => {
       "Invoices",
       "Money in",
     ]);
-    expect(tabs("Money overview")).toEqual(["Revenue", "Costs", "Stores", "Reports"]);
+    expect(tabs("Money overview")).toEqual(["Money overview", "Costs", "Stores", "Reports"]);
   });
 
   it("keeps every role at 8 top items or fewer, with no empty section", () => {

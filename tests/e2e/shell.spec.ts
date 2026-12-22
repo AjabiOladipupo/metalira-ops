@@ -32,9 +32,9 @@ const BUILT_EMPTY: Record<string, string> = {
   // Slice 6.5: Money in (Collections until slice 11.2); a new company has nothing outstanding.
   "/app/collections": "Nothing is outstanding. Import a bank statement to match new payments.",
   // Slice 7.1: Costs; a new company has no cost categories yet.
-  "/app/costs": "No cost categories yet. Add the suggested ones, or your own below.",
+  "/app/costs": "No cost categories yet. Add the suggested ones, or your own in Set up.",
   // Slice 7.2: Stores; a new company has no stores yet.
-  "/app/stores": "No stores yet. Add one at a site or office below.",
+  "/app/stores": "No stores yet. Add the first one in Set up.",
   // Settings has no empty box (the old "Connections" line was removed): its first section shows.
   "/app/settings": "Business details, logo, pay cycle, invoices, modules and plan.",
 };
@@ -118,7 +118,7 @@ test("an owner's menu has 7 plain top items, the rest are tabs", async ({ page }
   const tabs = page.getByRole("navigation", { name: "Money overview" });
   // The tabs stream in behind their own Suspense boundary: assert with auto-waiting, never
   // allInnerTexts() (it reads once and found none in CI).
-  await expect(tabs.getByRole("link")).toHaveText(["Revenue", "Costs", "Stores", "Reports"]);
+  await expect(tabs.getByRole("link")).toHaveText(["Money overview", "Costs", "Stores", "Reports"]);
   await tabs.getByRole("link", { name: "Reports" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Reports");
   // Five tabs fit at 390px by scrolling the tab row, never the page.
