@@ -7535,8 +7535,8 @@ isOneToOne: false
                            },
 "payroll_run_deciders":
 { Args: { "p_organisation_id": string,"p_run_id": string }; Returns: {
-"barred": boolean,"step": string,"user_id": string
-}[]
+              "barred": boolean,"step": string,"user_id": string
+            }[]
                            },
 "payroll_run_finishable":
 { Args: { "p_organisation_id": string,"p_run_id": string }; Returns: string
