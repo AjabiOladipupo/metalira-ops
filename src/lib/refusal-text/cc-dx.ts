@@ -85,6 +85,62 @@ export const CC_DX: RefusalEntries = {
     "An owner, super admin, admin, HR or operations manager other than you.",
     "Ask one of them to check it.",
   ],
+  MLCH0: [
+    "Team chat is used and switched on screen, not through Lira.",
+    "",
+    "Do it on screen. The switch is in Settings, Company.",
+  ],
+  MLCH1: [
+    "Team chat is off for you.",
+    "An owner of your company.",
+    "Ask an owner to turn it on in Settings, Company.",
+  ],
+  MLCH2: [
+    "Team chat isn't on the Services plan.",
+    "",
+    "Choose another plan in Settings, Subscription first.",
+  ],
+  MLCH3: [
+    "You can't message this person.",
+    "",
+    "On the phone app you can message your team, your supervisor, your line manager and HR.",
+  ],
+  MLCH4: ["That chat or message isn't there for you.", "", "Go back to your chats."],
+  MLCH5: ["A message is between 1 and 4,000 characters.", "", "Shorten it, or send it in parts."],
+  MLCH6: [
+    "You can send 20 messages a minute.",
+    "",
+    "Wait a minute, then send it again.",
+  ],
+  MLCH7: ["You can send 1,000 messages a day.", "", "Send it again tomorrow."],
+  MLCH8: [
+    "You've started many chats, or added many people, this hour.",
+    "",
+    "Wait an hour, then try again.",
+  ],
+  MLCH9: ["A group has between 2 and 100 people.", "", "Choose fewer people, or make a second group."],
+  MLCHA: [
+    "A message can be edited for 15 minutes after it's sent, and not once it's removed.",
+    "",
+    "Send a new message, or remove this one.",
+  ],
+  MLCHB: [
+    "Only managers make groups, and only managers in a group change who is in it.",
+    "A manager in the group.",
+    "Ask a manager in the group.",
+  ],
+  MLCHC: [
+    "A group's name is 1 to 80 plain characters, with no personal numbers.",
+    "",
+    "Change the name and try again.",
+  ],
+  MLCHD: ["Messages, and who was in a chat, are kept as they were.", "", "Send a new message."],
+  MLCHE: ["That message was already sent in another chat.", "", "Write it again in this chat."],
+  MLCHF: [
+    "You can read this chat, but you can't send in it now.",
+    "HR or your line manager.",
+    "Message HR or your line manager if you need to reach them.",
+  ],
   MLCK1: ["This code isn't a checkpoint you can scan.", "", "Scan a checkpoint at your own site."],
   MLCK2: [
     "You aren't on a shift at this site now.",
