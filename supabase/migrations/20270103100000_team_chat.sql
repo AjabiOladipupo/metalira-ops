@@ -29,7 +29,7 @@
 -- long; MLCH6 too many this minute; MLCH7 too many today; MLCH8 too many new chats or people added
 -- this hour; MLCH9 a group's size; MLCHA too late to change; MLCHB only managers in the group;
 -- MLCHC the group's name; MLCHD kept as written; MLCHE the key was used in another chat; MLCHF read,
--- not send. MLFK1 paused by Metalira support and MLSU1 read-only or suspended, as elsewhere.
+-- not send; MLCHG can't leave this kind of chat. MLFK1 paused by Metalira support and MLSU1 read-only or suspended, as elsewhere.
 
 -- ---------------------------------------------------------------------------------------------
 -- 1. The switch
@@ -289,7 +289,7 @@ begin
     and (to_jsonb(new) - array['last_seq', 'active_at']) = (to_jsonb(old) - array['last_seq', 'active_at']) then
     return new;
   end if;
-  raise exception 'A chat is kept as it was made.' using errcode = 'MLCHD';
+  raise exception 'Messages, and who was in a chat, are kept as they were.' using errcode = 'MLCHD';
 end;
 $$;
 
@@ -304,7 +304,7 @@ begin
     and (to_jsonb(new) - array['left_at', 'removed_by']) = (to_jsonb(old) - array['left_at', 'removed_by']) then
     return new;
   end if;
-  raise exception 'Who was in a chat is kept as it was written.' using errcode = 'MLCHD';
+  raise exception 'Messages, and who was in a chat, are kept as they were.' using errcode = 'MLCHD';
 end;
 $$;
 
@@ -320,7 +320,7 @@ begin
   if tg_op <> 'UPDATE'
     or (to_jsonb(new) - array['body', 'edited_at', 'removed_at'])
       <> (to_jsonb(old) - array['body', 'edited_at', 'removed_at']) then
-    raise exception 'A message is kept as it was sent.' using errcode = 'MLCHD';
+    raise exception 'Messages, and who was in a chat, are kept as they were.' using errcode = 'MLCHD';
   end if;
   if old.removed_at is not null then
     raise exception 'That message was removed.' using errcode = 'MLCHA';
@@ -330,7 +330,7 @@ begin
     raise exception 'A message can be edited for 15 minutes after it is sent.' using errcode = 'MLCHA';
   end if;
   if new.removed_at is null and (new.edited_at is null or new.body is not distinct from old.body) then
-    raise exception 'A message is kept as it was sent.' using errcode = 'MLCHD';
+    raise exception 'Messages, and who was in a chat, are kept as they were.' using errcode = 'MLCHD';
   end if;
   insert into private.chat_message_history (organisation_id, message_id, body, change, changed_by)
   values (old.organisation_id, old.id, old.body,
@@ -350,7 +350,7 @@ begin
     and (to_jsonb(new) - array['read_seq', 'read_at']) = (to_jsonb(old) - array['read_seq', 'read_at']) then
     return new;
   end if;
-  raise exception 'A read mark only goes forward.' using errcode = 'MLCHD';
+  raise exception 'Messages, and who was in a chat, are kept as they were.' using errcode = 'MLCHD';
 end;
 $$;
 
@@ -360,7 +360,7 @@ language plpgsql
 set search_path = ''
 as $$
 begin
-  raise exception 'The words before a change are kept as they were.' using errcode = 'MLCHD';
+  raise exception 'Messages, and who was in a chat, are kept as they were.' using errcode = 'MLCHD';
 end;
 $$;
 
@@ -1008,7 +1008,7 @@ declare
   v_id uuid;
 begin
   if not (select p.is_manager from private.chat_people(p_organisation_id, array[v_uid]) p) then
-    raise exception 'Only managers make groups.' using errcode = 'MLCHB';
+    raise exception 'Only managers make groups, and change who is in them.' using errcode = 'MLCHB';
   end if;
   if v_title = '' or char_length(v_title) > private.chat_limit('group_name_chars')
     or v_title ~ '[\x01-\x1f\x7f-\x9f<>]' or private.has_personal_number(v_title) then
@@ -1054,7 +1054,7 @@ begin
   perform private.chat_stay(p_organisation_id, p_conversation_id, p_uid);
   if v_chat.kind <> 'group'
     or not (select p.is_manager from private.chat_people(p_organisation_id, array[p_uid]) p) then
-    raise exception 'Only managers in the group change who is in it.' using errcode = 'MLCHB';
+    raise exception 'Only managers make groups, and change who is in them.' using errcode = 'MLCHB';
   end if;
   return v_chat;
 end;
@@ -1126,7 +1126,7 @@ begin
     for update;
     perform private.chat_stay(p_organisation_id, p_conversation_id, v_uid);
     if v_kind <> 'group' then
-      raise exception 'You can leave a group someone made, not this chat.' using errcode = 'MLCHB';
+      raise exception 'You can leave a group someone made, not this chat.' using errcode = 'MLCHG';
     end if;
   else
     perform private.chat_group_for_change(p_organisation_id, p_conversation_id, v_uid);

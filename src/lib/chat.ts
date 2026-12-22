@@ -53,6 +53,8 @@ export const PRIVATE_NUMBER_WARNINGS: Record<PrivateNumberKind, string> = {
 };
 
 const RSA_PIN = /PEN[\s.\-/]{0,2}(?:\d[\s.\-/]{0,2}){11}\d(?!\d)/i;
+/** A date as people write one ("22/12/2026"): never part of a number next to it. */
+const DATE = /(?<!\d)\d{1,2}([/.-])\d{1,2}\1(?:\d{4}|\d{2})(?!\d)/g;
 /** A Nigerian mobile number: people send these to each other all day. */
 const MOBILE = /^(?:0|234)[789][01]\d{8}$/;
 
@@ -91,7 +93,7 @@ function kindInRun(run: string): PrivateNumberKind | null {
  * way (a mobile number is left alone, so a BVN written like one isn't caught).
  */
 export function privateNumberIn(text: string): PrivateNumberKind | null {
-  const plain = normaliseDigits(text);
+  const plain = normaliseDigits(text).replace(DATE, " date ");
   if (RSA_PIN.test(plain)) return "pension_pin";
   let found: PrivateNumberKind | null = null;
   scanOutsideProtected(plain, (marked) => {

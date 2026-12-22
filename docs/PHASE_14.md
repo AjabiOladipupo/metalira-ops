@@ -193,8 +193,54 @@ group.
 | MLCHD | Chat records are kept as written |
 | MLCHE | The same key used for another chat |
 | MLCHF | You can read this chat, not send |
+| MLCHG | This kind of chat can't be left |
 
 A paused feature is MLFK1 and a read-only or suspended company MLSU1, as everywhere else.
+
+## What 14.0 built
+
+Built 22 Dec 2026 on `slice/14-0-chat-foundations`, migration `20270103100000_team_chat.sql`. Nothing shows except the switch in Settings,
+Company, Team chat. The design above is as built.
+
+- **Database.** The five tables, `organisations.chat_mode`, the functions, one policy on `realtime.messages`, and three functions restated with
+  lines marked "14.0": `private.platform_feature_names`, `private.feature_kill_refuse` (the `chat` off-switch) and
+  `private.data_export_tables` (the company export leaves chats out; its README says so).
+- **App.** `src/lib/chat.ts` (modes, limits, the personal number warning, which 14.1 shows before sending), `src/server/chat/` (inputs, reads, actions for manager and worker logins,
+  the switch) and the form. Registry entries are all `agent: false`.
+- **Deleting a company** removes its chats with everything else, with no extra code: the tables carry `organisation_id`.
+- **CI** now starts Realtime for the rls job, so the channel tests run against the real service.
+
+**Defaults taken under the owner's delegation, 22 Dec 2026** (say if any is wrong):
+
+1. "Team" is the same crew supervisor, the same site or office today, or the same department when neither is at a client's site today. People
+   who only share a line manager with a manager login aren't a team by that alone.
+2. A direct chat whose two people may no longer message each other stays readable by both and can't be sent in. It stays open while either
+   may message the other, so a manager can always write to a worker and be answered.
+3. A worker can't start a chat with a manager who isn't their line manager or HR. That manager can start one.
+4. A super admin isn't HR for a worker's list, though they hold the HR pack.
+5. Any manager in a group adds and takes out people. A group's name can't change yet.
+6. Someone added to a group reads from then on. Someone who leaves or is taken out can't read any of it any more, their own messages included.
+7. The audit log records the switch, chats started, groups made, people added or taken out (how many, never who), edits and removals, with
+   who did it. It doesn't record each message sent: the message row is that record, and an entry for each would tell an owner who writes when.
+8. The words before an edit or a removal are kept where nobody signed in can read them, for 14.6's reports.
+9. A suspended, banned or paused company, and one on Services, has no chat at all. A read-only company reads.
+10. Everyone in a chat sees how far each person has read.
+11. The limits in the table above.
+12. The warning leaves Nigerian mobile numbers alone, because people send those all day; a BVN written like one isn't caught.
+
+**Speed**, with 500 people, 2,000 chats and 200,000 messages, on the local stack while other work ran: TIMINGS
+
+**Left for later slices, on purpose.** An edit or a removal doesn't change a message's number, so 14.1 reads the page on screen again on a
+signal, not only what came after. A person whose session is ended keeps an open channel until Realtime next checks it (at the latest when
+their sign-in would have been renewed); all it carries is a chat's id, and every fetch is refused. A person's own copy of their data doesn't
+hold their messages until 14.6.
+
+**Owner's steps.** None before merging: chat is off for every company, and the code is safe with "Allow public access" on, because the database
+sends to private channels only and the app will listen to private ones only (tested). Before the pilot uses it: Supabase, Realtime, Settings,
+turn "Allow public access" off, so nobody can open a public channel and use up the plan's connections.
+
+**How to check on the preview.** Settings, Company, Team chat: off. Turn it on for managers, reload, turn it on for everyone, then off. A super
+admin sees the choice and can't change it.
 
 ## Risks
 

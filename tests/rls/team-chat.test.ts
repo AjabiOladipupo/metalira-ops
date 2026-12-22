@@ -197,9 +197,11 @@ const page = (name: string, chat: string, after: number | null = null) =>
   );
 const contacts = async (name: string) =>
   (
-    await as<{ user_id: string }>(name, "select * from public.chat_contacts($1, null, null, null, 100)", [
-      org,
-    ])
+    await as<{ user_id: string }>(
+      name,
+      "select * from public.chat_contacts($1, null, null, null, 100)",
+      [org],
+    )
   )
     .map((r) => Object.keys(U).find((k) => U[k] === r.user_id) ?? "someone else")
     .sort();
@@ -254,7 +256,9 @@ beforeAll(async () => {
   // Nobody's: no team, no site.
   await addWorker("gozi", { lineMember: line });
   await addManager("stranger", "owner", otherOrg);
-  await db.query("update public.organisations set chat_mode = 'everyone' where id = $1", [otherOrg]);
+  await db.query("update public.organisations set chat_mode = 'everyone' where id = $1", [
+    otherOrg,
+  ]);
 }, 60_000);
 
 afterAll(async () => {
@@ -263,7 +267,9 @@ afterAll(async () => {
 
 describe("the switch", () => {
   it("is off for a new company, and nobody can use chat", async () => {
-    const { rows } = await db.query("select chat_mode from public.organisations where id = $1", [org]);
+    const { rows } = await db.query("select chat_mode from public.organisations where id = $1", [
+      org,
+    ]);
     expect(rows[0].chat_mode).toBe("off");
     expect(await codeOf(start("owner", "hr"))).toBe("MLCH1");
     const [state] = await as<{ s: Record<string, unknown> }>(
@@ -398,10 +404,10 @@ describe("who can message whom", () => {
         "update public.memberships set worker_id = $2 where user_id = $1",
         [U.opsmanager, worker],
       ]);
-    await db.query("update public.workers set line_manager_worker_id = $2, line_manager_membership_id = null where id = $1", [
-      W.gozi,
-      rows[0]!.id,
-    ]);
+    await db.query(
+      "update public.workers set line_manager_worker_id = $2, line_manager_membership_id = null where id = $1",
+      [W.gozi, rows[0]!.id],
+    );
     expect(await contacts("gozi")).toEqual(["hr"]);
     await link(rows[0]!.id);
     expect(await contacts("gozi")).toEqual(["hr", "opsmanager"]);
@@ -435,10 +441,7 @@ describe("who can message whom", () => {
           {},
           conn,
         );
-      const [a, b] = await Promise.all([
-        open("ada", "bola", db),
-        open("bola", "ada", second),
-      ]);
+      const [a, b] = await Promise.all([open("ada", "bola", db), open("bola", "ada", second)]);
       expect(a[0]!.id).toBe(b[0]!.id);
       expect(await start("ada", "bola")).toBe(a[0]!.id);
       const { rows } = await db.query(
@@ -462,7 +465,15 @@ describe("only the people in a chat read it", () => {
   });
 
   it("no owner, HR, manager or other company reads it, by any route", async () => {
-    for (const who of ["owner", "superadmin", "hr", "line", "opsmanager", "supervisor", "stranger"]) {
+    for (const who of [
+      "owner",
+      "superadmin",
+      "hr",
+      "line",
+      "opsmanager",
+      "supervisor",
+      "stranger",
+    ]) {
       for (const table of ["chat_conversations", "chat_members", "chat_messages", "chat_reads"]) {
         const column = table === "chat_conversations" ? "id" : "conversation_id";
         const rows = await as(who, `select * from public.${table} where ${column} = $1`, [chat]);
@@ -485,14 +496,20 @@ describe("only the people in a chat read it", () => {
       await codeOf(as("stranger", "select * from public.chat_messages_page($1, $2)", [org, chat])),
     ).toBe("MLCH1");
     // The people in it do.
-    const rows = await as("chidi", "select body from public.chat_messages where conversation_id = $1", [
-      chat,
-    ]);
+    const rows = await as(
+      "chidi",
+      "select body from public.chat_messages where conversation_id = $1",
+      [chat],
+    );
     expect(rows).toEqual([{ body: SECRET }]);
   });
 
   it("the audit log says a chat was started or a message changed, never the words or the other person", async () => {
-    await as("ada", "select public.chat_edit_message($1, $2, $3)", [org, message, `${SECRET} twice`]);
+    await as("ada", "select public.chat_edit_message($1, $2, $3)", [
+      org,
+      message,
+      `${SECRET} twice`,
+    ]);
     const { rows } = await db.query<{ action: string; row: string }>(
       `select action, to_jsonb(a)::text as row from public.audit_log a
        where organisation_id = $1 and entity_id = $2 order by at`,
@@ -608,7 +625,7 @@ describe("access ends at once", () => {
     const direct = await start("ada", "bola");
     expect(
       await codeOf(as("ada", "select public.chat_remove_member($1, $2, $3)", [org, direct, U.ada])),
-    ).toBe("MLCHB");
+    ).toBe("MLCHG");
     expect(await codeOf(group("ada", ["bola"]))).toBe("MLCHB");
   });
 
@@ -616,7 +633,10 @@ describe("access ends at once", () => {
     const chat = await group("owner", ["femi", "finance"]);
     await send("owner", chat, "Hello both");
     await aside(
-      ["update public.workers set status = 'ended', end_date = current_date - 1 where id = $1", [W.femi]],
+      [
+        "update public.workers set status = 'ended', end_date = current_date - 1 where id = $1",
+        [W.femi],
+      ],
       ["delete from public.memberships where user_id = $1", [U.finance]],
     );
     for (const who of ["femi", "finance"]) {
@@ -854,7 +874,9 @@ describe("limits", () => {
     await as("superadmin", "select public.chat_edit_message($1, $2, 'Twenty')", [org, last.id]);
     expect(await codeOf(send("superadmin", chat))).toBe("MLCH6");
     expect(
-      await codeOf(as("superadmin", "select public.chat_edit_message($1, $2, 'More')", [org, last.id])),
+      await codeOf(
+        as("superadmin", "select public.chat_edit_message($1, $2, 'More')", [org, last.id]),
+      ),
     ).toBe("MLCH6");
     // A resend of what was sent still gets its answer.
     const day = await start("opsmanager", "line");
@@ -931,7 +953,9 @@ describe("signals", () => {
       private: boolean;
       event: string;
     }>("select topic, payload, private, event from realtime.messages where topic like 'chat:%'");
-    expect(rows.map((r) => r.topic).sort()).toEqual([`chat:${U.bola}`, `chat:${U.supervisor}`].sort());
+    expect(rows.map((r) => r.topic).sort()).toEqual(
+      [`chat:${U.bola}`, `chat:${U.supervisor}`].sort(),
+    );
     for (const r of rows) {
       expect(r.private).toBe(true);
       expect(r.event).toBe("chat");
@@ -1038,7 +1062,10 @@ describe("deleting a company", () => {
       "chat_reads",
       "chat_message_history",
     ]) {
-      expect(rows.some((r) => r.t.includes(table)), table).toBe(true);
+      expect(
+        rows.some((r) => r.t.includes(table)),
+        table,
+      ).toBe(true);
     }
   });
 });
@@ -1095,7 +1122,13 @@ describe("speed", () => {
          from c, generate_series(1, 100) m`,
         [big],
       );
-      for (const t of ["chat_conversations", "chat_members", "chat_messages", "memberships", "workers"]) {
+      for (const t of [
+        "chat_conversations",
+        "chat_members",
+        "chat_messages",
+        "memberships",
+        "workers",
+      ]) {
         await db.query(`analyze public.${t}`);
       }
       await db.query("set local session_replication_role = origin");
@@ -1121,7 +1154,10 @@ describe("speed", () => {
         await db.query("set local role authenticated");
         times[`${who} list`] = await timed("select * from public.chat_list($1)", [big]);
         times[`${who} open`] = await timed("select public.chat_conversation($1, $2)", [big, chat]);
-        times[`${who} page`] = await timed("select * from public.chat_messages_page($1, $2)", [big, chat]);
+        times[`${who} page`] = await timed("select * from public.chat_messages_page($1, $2)", [
+          big,
+          chat,
+        ]);
         times[`${who} send`] = await timed(
           "select public.chat_send($1, $2, gen_random_uuid(), 'Hello')",
           [big, chat],

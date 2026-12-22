@@ -779,6 +779,7 @@ Contact Metalira support for more." (`private.feature_kill_guard`), and in the a
 | `payment_reminders` | a pending `invoice_sends` row of kind `reminder`; `reminder_candidates` skips the company | No automatic reminder; other client emails go. |
 | `imports` | `import_batches` insert and its commit | No new employee file and no commit; people can still be added one by one. |
 | `self_onboarding` | `onboarding_invites` insert, its submission and a resend (a new `token_hash`, review L2) | No new self-onboarding invite, no resend and no submission. |
+| `chat` (slice 14.0) | `private.chat_company_state`, which every chat function and policy reads | Nobody opens, reads or sends in team chat, and no owner turns it on. Messages already sent are kept. |
 
 Never on the list: payroll (final pay, reversals and every run), bank files, and a company's own data export
 (a customer's right). `private.my_paused_features(org)` gives a member their own company's paused features.

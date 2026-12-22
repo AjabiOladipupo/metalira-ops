@@ -181,12 +181,14 @@ describe("boundaries", () => {
 
   it("the database's chat refusals never quote what was typed", () => {
     const sql = readFileSync("supabase/migrations/20270103100000_team_chat.sql", "utf8");
-    const raised = [...sql.matchAll(/raise exception '((?:[^']|'')*)'([^;]*)using errcode = 'MLCH/g)];
+    const raised = [
+      ...sql.matchAll(/raise exception '((?:[^']|'')*)'([^;]*)using errcode = 'MLCH/g),
+    ];
     expect(raised.length).toBeGreaterThan(25);
     for (const [, text, args] of raised) {
       expect(text).not.toContain("%");
       expect(args!.trim()).toBe("");
     }
-    for (const code of "0123456789ABCDEF") expect(REFUSALS).toHaveProperty(`MLCH${code}`);
+    for (const code of "0123456789ABCDEFG") expect(REFUSALS).toHaveProperty(`MLCH${code}`);
   });
 });

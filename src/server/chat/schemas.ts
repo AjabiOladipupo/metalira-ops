@@ -58,7 +58,7 @@ export const sendMessageSchema = z.strictObject({
 });
 export const editMessageSchema = z.strictObject({ messageId: message, body: messageBody });
 export const removeMessageSchema = z.strictObject({ messageId: message });
-export const markReadSchema = z.strictObject({ conversationId: chat, seq });
+export const markChatReadSchema = z.strictObject({ conversationId: chat, seq });
 
 export const listChatsSchema = z.strictObject({
   before: z

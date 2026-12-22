@@ -24,7 +24,7 @@ import {
   findPeopleSchema,
   leaveChatSchema,
   listChatsSchema,
-  markReadSchema,
+  markChatReadSchema,
   openChatSchema,
   readMessagesSchema,
   removeMessageSchema,
@@ -41,9 +41,7 @@ import {
  * carry a code only.
  */
 
-export type ChatResult<T> =
-  | { ok: true; data: T }
-  | { ok: false; code: string; message: string };
+export type ChatResult<T> = { ok: true; data: T } | { ok: false; code: string; message: string };
 
 const FAILED = "That didn't work. Try again in a minute.";
 
@@ -66,7 +64,8 @@ async function run<S extends z.ZodType, T>(
     }
     return { ok: true, data: await work(ctx, data) };
   } catch (error) {
-    if (error instanceof ChatRefusal) return { ok: false, code: error.code, message: error.message };
+    if (error instanceof ChatRefusal)
+      return { ok: false, code: error.code, message: error.message };
     console.error(`chat.${name}_failed:`, errorSummary(error));
     return { ok: false, code: "failed", message: FAILED };
   }
@@ -203,7 +202,7 @@ export async function removeMessageAction(
 }
 
 export async function markReadAction(input: unknown): Promise<ChatResult<{ readSeq: number }>> {
-  return run("mark_read", markReadSchema, input, async (ctx, data) => {
+  return run("mark_read", markChatReadSchema, input, async (ctx, data) => {
     const { data: readSeq, error } = await ctx.supabase.rpc("chat_mark_read", {
       p_organisation_id: ctx.organisationId,
       p_conversation_id: data.conversationId,

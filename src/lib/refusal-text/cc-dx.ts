@@ -107,18 +107,18 @@ export const CC_DX: RefusalEntries = {
   ],
   MLCH4: ["That chat or message isn't there for you.", "", "Go back to your chats."],
   MLCH5: ["A message is between 1 and 4,000 characters.", "", "Shorten it, or send it in parts."],
-  MLCH6: [
-    "You can send 20 messages a minute.",
-    "",
-    "Wait a minute, then send it again.",
-  ],
+  MLCH6: ["You can send 20 messages a minute.", "", "Wait a minute, then send it again."],
   MLCH7: ["You can send 1,000 messages a day.", "", "Send it again tomorrow."],
   MLCH8: [
     "You've started many chats, or added many people, this hour.",
     "",
     "Wait an hour, then try again.",
   ],
-  MLCH9: ["A group has between 2 and 100 people.", "", "Choose fewer people, or make a second group."],
+  MLCH9: [
+    "A group has between 2 and 100 people.",
+    "",
+    "Choose fewer people, or make a second group.",
+  ],
   MLCHA: [
     "A message can be edited for 15 minutes after it's sent, and not once it's removed.",
     "",
@@ -140,6 +140,11 @@ export const CC_DX: RefusalEntries = {
     "You can read this chat, but you can't send in it now.",
     "HR or your line manager.",
     "Message HR or your line manager if you need to reach them.",
+  ],
+  MLCHG: [
+    "You can leave a group someone made, not this chat.",
+    "",
+    "Stop replying, or tell HR if someone is bothering you.",
   ],
   MLCK1: ["This code isn't a checkpoint you can scan.", "", "Scan a checkpoint at your own site."],
   MLCK2: [
