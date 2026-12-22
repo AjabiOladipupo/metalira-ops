@@ -872,10 +872,16 @@ The payroll read adds a key only to someone who is off on some day it reads, so 
 12. Someone off who is mapped to a client's site keeps their cost on that site; with no Work Unit there is no contract, so it shows under
     the site, not a contract.
 13. One standard shift of weight a working day, so a long shift worked before a mid-cycle switch weighs more than a day off.
+    A person's usual days and the company's standard shift are read as they are today, so changing either can move past labour splits
+    between places a little. The total never changes, nor does anyone's pay.
+14. Someone mapped to two client sites on one day while off: that day's cost goes to the site mapped latest.
+15. Approval looks 10 seconds further back than its own check for attendance changes, since a change is stamped just before it is saved.
+    An approval within 10 seconds of one is refused; trying again works.
 
 **Review fixes** (22 Dec 2026, same migration; security and money reviews of PR #273, no High)
 - Security: M1 the neutral sentence above; M2 MLTG0 now reads the card header a real Lira card sends; L1 `attendance_off_people` needs
-  People, Roster or Payroll shown; L2 the bulk mapping preview shows who can't move; L3 bulk changes lock people in one order; L4 someone
+  People, Roster or Payroll shown; L2 the bulk mapping preview shows who can't move (with a general reason to
+  anyone who doesn't see pay); L3 bulk changes lock people in one order; L4 someone
   off isn't asked for location consent before MLTGA.
 - Money: M1 a held shift is never an off day for pay (a Saturday worked on the day of the move paid ₦210,000, now ₦200,000); M2 labour
   cost and overhead; M3 leave days; L1 approval; L2 the "no approved day" check for joiners and leavers; L3 the review's worked pay as

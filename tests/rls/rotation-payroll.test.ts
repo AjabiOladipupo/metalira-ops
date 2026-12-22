@@ -583,6 +583,10 @@ describe("a deducted day is paid once (review H1)", () => {
       );
     });
     expect(moved.error?.code).toBe("MLPRF");
+    // Stamped just before the read began, as one committed during it would be: refused too.
+    const justBefore = await checkThenApprove(finance, async () => {});
+    expect(justBefore.error?.code).toBe("MLPRF");
+    await db.query("select pg_sleep(10.5)");
     await runMutation(ctxOf(finance, "finance"), approveRunSpec, { runId: octRun });
     expect((await rotationDays()).get(tunde)!.absent_dates).toEqual([]);
     expect((await rotationDays()).get(kemi)!.absent_dates).toEqual([]);

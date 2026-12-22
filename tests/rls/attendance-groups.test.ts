@@ -102,6 +102,28 @@ async function withCard(user: TestUser): Promise<Client> {
 
 const NEUTRAL = "Someone here has to clock in, so this can't be saved. Ask the owner or HR.";
 
+/** Someone who joined with a custom role of these packs, showing these parts of the app only. */
+async function customRole(packs: Role[], areas: string[]): Promise<TestUser> {
+  made += 1;
+  const role = await owner.client.rpc("create_custom_role", {
+    p_organisation_id: owner.orgId,
+    p_name: `Part view ${made}`,
+    p_packs: packs,
+    p_areas: areas,
+  });
+  expect(role.error).toBeNull();
+  const user = await createTestUser(`ag-custom-${made}`);
+  const { data: token, error } = await owner.client.rpc("create_membership_invite", {
+    p_organisation_id: owner.orgId,
+    p_email: user.email,
+    p_role: "custom",
+    p_custom_role_id: role.data!,
+  });
+  expect(error).toBeNull();
+  await ok(user.client.rpc("accept_membership_invite", { p_token: token! }));
+  return user;
+}
+
 /** Off or not, as the one database function answers it. */
 async function off(workerId: string, date = TODAY, orgId = owner.orgId): Promise<boolean> {
   const { rows } = await db.query<{ off: boolean }>(
@@ -310,6 +332,24 @@ describe("the one answer", () => {
       p_worker_id: id,
     });
     expect(data).toEqual([{ from_date: TODAY, off: false, source: "department", source_id: unit }]);
+  });
+
+  it("is listed only for a role showing People, Roster or Payroll (security review L1)", async () => {
+    const id = await person("Listed");
+    await ok(set(owner.client, "worker", id, "off"));
+    const list = (user: TestUser) =>
+      user.client.rpc("attendance_off_people", {
+        p_organisation_id: owner.orgId,
+        p_from: TODAY,
+        p_to: day(5),
+      });
+    const hidden = await list(await customRole(["ops_manager"], ["clients", "timesheets"]));
+    expect(hidden.data).toBeNull();
+    // The area code, as every area check gives.
+    expect(hidden.error?.code).toBe("MLAR1");
+    const roster = await list(await customRole(["ops_manager"], ["roster"]));
+    expect(roster.error).toBeNull();
+    expect(roster.data!.map((r) => r.worker_id)).toContain(id);
   });
 
   it("is dated: the days before a start, between two changes and after them", async () => {
@@ -674,21 +714,28 @@ describe("nobody paid by the day or hour is off, on any route", () => {
       expect(bulk.error).toMatchObject({ code: "MLTG2", message: NEUTRAL, details: null });
     }
     // Finance sees pay on screen, but only while its role shows it.
+    // Each is a real session's own claims, so a "false" is about the role, not a missing sign-in.
     const asked = async (user: TestUser) => {
+      const { data } = await user.client.auth.getSession();
+      const claims = Buffer.from(data.session!.access_token.split(".")[1]!, "base64url").toString();
       await db.query("begin");
       try {
-        await db.query("select set_config('request.jwt.claims', $1, true)", [
-          JSON.stringify({ sub: user.id, role: "authenticated" }),
-        ]);
-        const { rows } = await db.query<{ named: boolean }>(
-          "select private.may_name_pay_type($1) as named",
+        await db.query("select set_config('request.jwt.claims', $1, true)", [claims]);
+        const { rows } = await db.query<{ uid: string | null; named: boolean }>(
+          "select private.session_uid() as uid, private.may_name_pay_type($1) as named",
           [owner.orgId],
         );
+        expect(rows[0]!.uid).toBe(user.id);
         return rows[0]!.named;
       } finally {
         await db.query("rollback");
       }
     };
+    expect(await asked(owner)).toBe(true);
+    expect(await asked(staff.hr)).toBe(true);
+    expect(await asked(staff.finance)).toBe(true);
+    expect(await asked(await customRole(["finance"], ["payroll", "settings"]))).toBe(true);
+    expect(await asked(await customRole(["finance"], ["invoices", "settings"]))).toBe(false);
     expect(await asked(staff.admin)).toBe(false);
     expect(await asked(staff.ops_manager)).toBe(false);
     expect(await asked(other)).toBe(false);
@@ -724,6 +771,13 @@ describe("nobody paid by the day or hour is off, on any route", () => {
       "Can't go there while clocking in is off there. Ask the owner or HR.",
     );
     expect(why.get(booked)).toMatch(/shift/);
+    // An admin, or a card, gets the general reason: nothing about how anyone is paid.
+    for (const by of [staff.admin.client, await withCard(staff.hr)]) {
+      const general = (await run(true, ids, by)).data as unknown as typeof seen;
+      expect(general.refusals.find((r) => r.worker_id === paidDaily)!.reason).toBe(
+        "Their mapping couldn't be changed here. Open their page to map them.",
+      );
+    }
     expect(code(await run(false, ids))).toBe("MLBM2");
     await ok(run(false, [fine]));
     expect(await off(fine, day(1))).toBe(true);

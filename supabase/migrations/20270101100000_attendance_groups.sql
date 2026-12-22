@@ -1865,7 +1865,8 @@ begin');
         set constraints public.worker_assignments_attendance,
           public.worker_assignments_attendance_delete deferred;
       exception');
-  perform private.patch_once(v_bulk, '            when v_state in (''MLAS1'',', '            when v_state = ''MLTG2'' -- 12.9
+  perform private.patch_once(v_bulk, '            when v_state in (''MLAS1'',', '            -- 12.9: only to someone who sees how people are paid; others read the line below.
+            when v_state = ''MLTG2'' and private.may_name_pay_type(p_organisation_id)
               then ''Can''''t go there while clocking in is off there. Ask the owner or HR.''
             when v_state in (''MLTG3'', ''MLTG7'')
               then v_message
@@ -1891,26 +1892,27 @@ begin');
 
   -- approve_payroll_run: a change to who clocks in, for a day of the cycle or before it, since the
   -- run was read (money review L1).
-  perform private.patch_once(v_approve, '    -- The contract clause confirmed or withdrawn since the run was read.', '    -- 12.9: who clocks in changed since the run was read.
+  perform private.patch_once(v_approve, '    -- The contract clause confirmed or withdrawn since the run was read.', '    -- 12.9: who clocks in changed since the run was read. Ten seconds more, since a
+    -- change is stamped before it commits (a request ends within 8), so the read may have missed it.
     union all
     select 1
     from public.attendance_settings s
     where s.organisation_id = p_organisation_id and s.effective_from <= v_run.period_end
       and (s.worker_id is null or s.worker_id in (select worker_id from scope))
-      and s.created_at > v_check.read_started_at
+      and s.created_at > v_check.read_started_at - interval ''10 seconds''
     union all
     select 1
     from private.attendance_moves m
     where m.organisation_id = p_organisation_id and m.moved_on <= v_run.period_end
       and (m.worker_id is null or m.worker_id in (select worker_id from scope))
-      and m.created_at > v_check.read_started_at
+      and m.created_at > v_check.read_started_at - interval ''10 seconds''
     union all
     select 1
     from public.worker_assignments a
     where a.organisation_id = p_organisation_id and a.site_id is not null
       and a.worker_id in (select worker_id from scope)
       and a.effective_from <= v_run.period_end
-      and greatest(a.created_at, a.updated_at) > v_check.read_started_at
+      and greatest(a.created_at, a.updated_at) > v_check.read_started_at - interval ''10 seconds''
       and exists (
         select 1 from public.attendance_settings s
         where s.organisation_id = p_organisation_id and s.scope = ''site''
