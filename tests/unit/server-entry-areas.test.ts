@@ -269,6 +269,9 @@ const AREA_NULL_SPECS: Record<
 > = {
   "src/server/capabilities/crew-card-previews.ts liraClockInSpec": "worker app",
   "src/server/capabilities/crew-card-previews.ts approveDaysSpec": "worker app",
+  // Slice ID.1: one's own ID card notice, and taking one's own card picture away.
+  "src/server/people/id-cards.ts readIdCardNoticeSpec": "own record",
+  "src/server/people/id-cards.ts removeMyIdCardPictureSpec": "own record",
   "src/server/lira/supervisor/specs.ts makeAskSupervisorLiraSpec": "worker app",
   // Slice 9.6: a worker's own Lira choices (the notice, their own switch).
   "src/server/lira/worker/choices.ts recordWorkerLiraChoiceSpec": "worker app",
