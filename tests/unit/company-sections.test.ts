@@ -18,12 +18,8 @@ import { canAccessHref, homeCopy, navForRole, sectionSwitchedOff } from "@/lib/n
 import { MANAGER_ROLES, type Role } from "@/lib/roles";
 import { visibleSettings } from "@/lib/settings-sections";
 import { buildChecklist, checklistKeys, EMPTY_FACTS } from "@/lib/setup/checklist";
-<<<<<<< HEAD
 import { billChecklistApplies } from "@/lib/setup/later-checklists";
-import { waitingLines, WAITING_ITEMS } from "@/lib/billing-waiting";
-=======
 import { NOTHING_UNPRICED, waitingLines, WAITING_ITEMS } from "@/lib/billing-waiting";
->>>>>>> origin/slice/12-0-company-sections
 import { liraInstructions } from "@/server/lira/prompt";
 import { validateImportTable } from "@/server/people/import";
 

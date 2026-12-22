@@ -235,7 +235,6 @@ begin
       p_organisation_id,
       (v_plan ->> 'billing')::boolean,
       (v_plan ->> 'projects')::boolean,
-      null,
       null
     );
   end if;
