@@ -714,6 +714,7 @@ export const workerMessagesIn = (say: Say) =>
       paidReleased: "Your payslip for this cycle is ready.",
       preparing:
         "Your final pay for this cycle is being prepared. Your payslip shows here once it is released.",
+      notPaidHere: "Your company pays you outside this app for this cycle. Ask HR about your pay.",
       failed: "Your pay estimate couldn't load. Try again later.",
       tooMany: "Too many refreshes. Try again in a minute.",
     },

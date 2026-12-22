@@ -39,17 +39,20 @@ interface Fake {
     staff_id: string;
     pay_rates: unknown[];
   }[];
+  /** Slice 12.4: people paid outside Metalira, as `worker_pay_exclusions` rows. */
+  notPaidHere?: { worker_id: string; excluded: boolean }[];
   error?: { table: "workers"; on: "head" | "named" | "page" };
 }
 
 function fakeClient(f: Fake) {
   const calls: Call[] = [];
   const from = (table: string) => {
-    expect(table).toBe("workers");
+    const exclusions = table === "worker_pay_exclusions";
+    if (!exclusions) expect(table).toBe("workers");
     const call: Call = { select: [], ops: [] };
-    calls.push(call);
+    if (!exclusions) calls.push(call);
     const builder: Record<string, unknown> = {};
-    for (const op of ["eq", "lte", "or", "gt", "is", "order", "limit"]) {
+    for (const op of ["eq", "lte", "or", "gt", "is", "in", "order", "limit"]) {
       builder[op] = (...args: unknown[]) => {
         call.ops.push([op, args]);
         return builder;
@@ -60,11 +63,24 @@ function fakeClient(f: Fake) {
       return builder;
     };
     builder.then = (resolve: (value: unknown) => void) => {
+      if (exclusions) {
+        const rows = (f.notPaidHere ?? []).map((x, i) => ({
+          id: `x${i}`,
+          version: i + 1,
+          effective_from: PERIOD.start,
+          ...x,
+        }));
+        const more = call.ops.some(([op]) => op === "gt");
+        return resolve({ data: more ? [] : rows, error: null });
+      }
       const nullCol = call.ops.find(([op]) => op === "is")?.[1][0] as string | undefined;
       const head = (call.select[1] as { head?: boolean } | undefined)?.head === true;
       if (head) {
         if (f.error?.on === "head")
           return resolve({ data: null, count: null, error: { code: "XX" } });
+        // Every one of the people asked for by id has the gap in this fake.
+        const ids = call.ops.find(([op]) => op === "in")?.[1][1] as string[] | undefined;
+        if (ids) return resolve({ data: null, count: ids.length, error: null });
         return resolve({ data: null, count: f.counts[nullCol ?? ""] ?? 0, error: null });
       }
       if (nullCol) {
@@ -153,6 +169,27 @@ describe("loadPayrollPeopleCheap", () => {
           c.ops.some(([op]) => op === "is"),
       ),
     ).toEqual([]);
+  });
+
+  it("leaves out people the company pays outside Metalira (slice 12.4)", async () => {
+    const f = fake({
+      named: {
+        bank_account_last4: [
+          { id: "w1", first_name: "Ada", last_name: "Obi", staff_id: "S001" },
+          { id: "w2", first_name: "Bola", last_name: "Musa", staff_id: "S002" },
+        ],
+      },
+      // w1 is left out; w3 was, and is paid here again.
+      notPaidHere: [
+        { worker_id: "w1", excluded: true },
+        { worker_id: "w3", excluded: true },
+        { worker_id: "w3", excluded: false },
+      ],
+    });
+    const r = await loadPayrollPeopleCheap(f.client, ORG, PERIOD, true);
+    expect(r.workers).toBe(5);
+    expect(r.missingPayRate).toMatchObject({ count: 3, ids: ["w3", "w5", "w6"] });
+    expect(r.missingBankDetails).toMatchObject({ count: 1, names: ["Bola Musa"] });
   });
 
   it("reads no names for a gap that has none", async () => {

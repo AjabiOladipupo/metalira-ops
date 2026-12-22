@@ -2987,14 +2987,14 @@ isOneToOne: false
                   ]
                 },"payroll_runs": {
                   Row: {
-                    "approved_at": string | null,"approved_by": string | null,"calculated_at": string | null,"calculated_by": string | null,"carried_forward_kobo": number,"created_at": string,"currency": string,"discard_reason": string | null,"discarded_at": string | null,"discarded_by": string | null,"employer_cost_kobo": number,"gross_kobo": number,"id": string,"inputs_sha256": string | null,"itf_applies": boolean,"itf_kobo": number,"kind": string,"needs_recalculation": boolean,"net_kobo": number,"nhf_kobo": number,"nsitf_kobo": number,"off_cycle_note": string | null,"off_cycle_reason": string | null,"organisation_id": string,"other_deductions_kobo": number,"pay_date": string,"paye_kobo": number,"pension_employee_kobo": number,"pension_employer_kobo": number,"period_end": string,"period_start": string,"prepared_by": string,"released_at": string | null,"released_by": string | null,"reverses_run_id": string | null,"rule_set_id": string,"status": string,"submitted_at": string | null,"submitted_by": string | null,"updated_at": string,"worker_count": number
+                    "approved_at": string | null,"approved_by": string | null,"calculated_at": string | null,"calculated_by": string | null,"carried_forward_kobo": number,"created_at": string,"currency": string,"discard_reason": string | null,"discarded_at": string | null,"discarded_by": string | null,"employer_cost_kobo": number,"gross_kobo": number,"id": string,"inputs_sha256": string | null,"itf_applies": boolean,"itf_kobo": number,"kind": string,"left_out": Json | null,"needs_recalculation": boolean,"net_kobo": number,"nhf_kobo": number,"nsitf_kobo": number,"off_cycle_note": string | null,"off_cycle_reason": string | null,"organisation_id": string,"other_deductions_kobo": number,"pay_date": string,"paye_kobo": number,"pension_employee_kobo": number,"pension_employer_kobo": number,"period_end": string,"period_start": string,"prepared_by": string,"released_at": string | null,"released_by": string | null,"reverses_run_id": string | null,"rule_set_id": string,"status": string,"submitted_at": string | null,"submitted_by": string | null,"updated_at": string,"worker_count": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "approved_at"?: string | null,"approved_by"?: string | null,"calculated_at"?: string | null,"calculated_by"?: string | null,"carried_forward_kobo"?: number,"created_at"?: string,"currency"?: string,"discard_reason"?: string | null,"discarded_at"?: string | null,"discarded_by"?: string | null,"employer_cost_kobo"?: number,"gross_kobo"?: number,"id"?: string,"inputs_sha256"?: string | null,"itf_applies"?: boolean,"itf_kobo"?: number,"kind"?: string,"needs_recalculation"?: boolean,"net_kobo"?: number,"nhf_kobo"?: number,"nsitf_kobo"?: number,"off_cycle_note"?: string | null,"off_cycle_reason"?: string | null,"organisation_id": string,"other_deductions_kobo"?: number,"pay_date": string,"paye_kobo"?: number,"pension_employee_kobo"?: number,"pension_employer_kobo"?: number,"period_end": string,"period_start": string,"prepared_by": string,"released_at"?: string | null,"released_by"?: string | null,"reverses_run_id"?: string | null,"rule_set_id": string,"status"?: string,"submitted_at"?: string | null,"submitted_by"?: string | null,"updated_at"?: string,"worker_count"?: number
+                    "approved_at"?: string | null,"approved_by"?: string | null,"calculated_at"?: string | null,"calculated_by"?: string | null,"carried_forward_kobo"?: number,"created_at"?: string,"currency"?: string,"discard_reason"?: string | null,"discarded_at"?: string | null,"discarded_by"?: string | null,"employer_cost_kobo"?: number,"gross_kobo"?: number,"id"?: string,"inputs_sha256"?: string | null,"itf_applies"?: boolean,"itf_kobo"?: number,"kind"?: string,"left_out"?: Json | null,"needs_recalculation"?: boolean,"net_kobo"?: number,"nhf_kobo"?: number,"nsitf_kobo"?: number,"off_cycle_note"?: string | null,"off_cycle_reason"?: string | null,"organisation_id": string,"other_deductions_kobo"?: number,"pay_date": string,"paye_kobo"?: number,"pension_employee_kobo"?: number,"pension_employer_kobo"?: number,"period_end": string,"period_start": string,"prepared_by": string,"released_at"?: string | null,"released_by"?: string | null,"reverses_run_id"?: string | null,"rule_set_id": string,"status"?: string,"submitted_at"?: string | null,"submitted_by"?: string | null,"updated_at"?: string,"worker_count"?: number
                   }
                   Update: {
-                    "approved_at"?: string | null,"approved_by"?: string | null,"calculated_at"?: string | null,"calculated_by"?: string | null,"carried_forward_kobo"?: number,"created_at"?: string,"currency"?: string,"discard_reason"?: string | null,"discarded_at"?: string | null,"discarded_by"?: string | null,"employer_cost_kobo"?: number,"gross_kobo"?: number,"id"?: string,"inputs_sha256"?: string | null,"itf_applies"?: boolean,"itf_kobo"?: number,"kind"?: string,"needs_recalculation"?: boolean,"net_kobo"?: number,"nhf_kobo"?: number,"nsitf_kobo"?: number,"off_cycle_note"?: string | null,"off_cycle_reason"?: string | null,"organisation_id"?: string,"other_deductions_kobo"?: number,"pay_date"?: string,"paye_kobo"?: number,"pension_employee_kobo"?: number,"pension_employer_kobo"?: number,"period_end"?: string,"period_start"?: string,"prepared_by"?: string,"released_at"?: string | null,"released_by"?: string | null,"reverses_run_id"?: string | null,"rule_set_id"?: string,"status"?: string,"submitted_at"?: string | null,"submitted_by"?: string | null,"updated_at"?: string,"worker_count"?: number
+                    "approved_at"?: string | null,"approved_by"?: string | null,"calculated_at"?: string | null,"calculated_by"?: string | null,"carried_forward_kobo"?: number,"created_at"?: string,"currency"?: string,"discard_reason"?: string | null,"discarded_at"?: string | null,"discarded_by"?: string | null,"employer_cost_kobo"?: number,"gross_kobo"?: number,"id"?: string,"inputs_sha256"?: string | null,"itf_applies"?: boolean,"itf_kobo"?: number,"kind"?: string,"left_out"?: Json | null,"needs_recalculation"?: boolean,"net_kobo"?: number,"nhf_kobo"?: number,"nsitf_kobo"?: number,"off_cycle_note"?: string | null,"off_cycle_reason"?: string | null,"organisation_id"?: string,"other_deductions_kobo"?: number,"pay_date"?: string,"paye_kobo"?: number,"pension_employee_kobo"?: number,"pension_employer_kobo"?: number,"period_end"?: string,"period_start"?: string,"prepared_by"?: string,"released_at"?: string | null,"released_by"?: string | null,"reverses_run_id"?: string | null,"rule_set_id"?: string,"status"?: string,"submitted_at"?: string | null,"submitted_by"?: string | null,"updated_at"?: string,"worker_count"?: number
                   }
                   Relationships: [
                     {
@@ -5957,6 +5957,70 @@ isOneToOne: false
       referencedColumns: ["organisation_id","id"]
     }
                   ]
+                },"worker_pay_exclusions": {
+                  Row: {
+                    "created_at": string,"created_by": string,"effective_from": string,"excluded": boolean,"id": string,"organisation_id": string,"reason": string,"version": number,"worker_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by": string,"effective_from": string,"excluded": boolean,"id"?: string,"organisation_id": string,"reason": string,"version": number,"worker_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string,"effective_from"?: string,"excluded"?: boolean,"id"?: string,"organisation_id"?: string,"reason"?: string,"version"?: number,"worker_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "worker_pay_exclusions_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "worker_pay_exclusions_worker_fkey"
+      columns: ["organisation_id","worker_id"]
+isOneToOne: false
+      referencedRelation: "workers"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
+                },"worker_pay_settlements": {
+                  Row: {
+                    "created_at": string,"created_by": string,"days": (string)[] | null,"id": string,"organisation_id": string,"reason": string,"run_id": string | null,"undoes": string | null,"worker_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by": string,"days"?: (string)[] | null,"id"?: string,"organisation_id": string,"reason": string,"run_id"?: string | null,"undoes"?: string | null,"worker_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string,"days"?: (string)[] | null,"id"?: string,"organisation_id"?: string,"reason"?: string,"run_id"?: string | null,"undoes"?: string | null,"worker_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "worker_pay_settlements_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "worker_pay_settlements_run_fkey"
+      columns: ["organisation_id","run_id"]
+isOneToOne: false
+      referencedRelation: "payroll_runs"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "worker_pay_settlements_undoes_fkey"
+      columns: ["organisation_id","undoes"]
+isOneToOne: true
+      referencedRelation: "worker_pay_settlements"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "worker_pay_settlements_worker_fkey"
+      columns: ["organisation_id","worker_id"]
+isOneToOne: false
+      referencedRelation: "workers"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
                 },"worker_probations": {
                   Row: {
                     "created_at": string,"ends_on": string,"id": string,"months": number,"organisation_id": string,"policy_id": string,"starts_on": string,"updated_at": string,"worker_id": string
@@ -7356,6 +7420,9 @@ isOneToOne: false
 "pay_rate_earliest_start":
 { Args: { "p_organisation_id": string }; Returns: string
                            },
+"pay_settled_people":
+{ Args: { "p_end": string,"p_organisation_id": string,"p_start": string }; Returns: Json
+                           },
 "payout_file_download":
 { Args: { "p_batch_id": string,"p_organisation_id": string,"p_reason"?: string }; Returns: string
                            },
@@ -7387,6 +7454,9 @@ isOneToOne: false
               "account_name": string,"bank_account_enc": string,"bank_account_last4": string,"bank_code": string,"bank_code_from_name": boolean,"bank_detail_change_id": string,"bank_name": string,"in_hold": boolean,"left_out_reason": string,"net_kobo": string,"on_file": boolean,"original_item_id": string,"payslip_id": string,"ready": boolean,"staff_id": string,"worker_id": string,"worker_name": string
             }[]
                            },
+"payroll_brought_back":
+{ Args: { "p_organisation_id": string,"p_period_start": string,"p_run_id"?: string }; Returns: Json
+                           },
 "payroll_clock":
 { Args: Record<PropertyKey, never>; Returns: string
                            },
@@ -7408,6 +7478,9 @@ isOneToOne: false
                            },
 "payroll_leave_corrections":
 { Args: { "p_organisation_id": string,"p_period_start": string,"p_run_id"?: string,"p_worker_ids"?: (string)[] }; Returns: Json
+                           },
+"payroll_left_out":
+{ Args: { "p_organisation_id": string,"p_period_start": string,"p_run_id"?: string }; Returns: Json
                            },
 "payroll_period":
 { Args: { "p_date": string,"p_organisation_id": string }; Returns: {
@@ -8232,8 +8305,14 @@ isOneToOne: false
 "set_worker_lira":
 { Args: { "p_daily_cap": number,"p_enabled": boolean,"p_organisation_id": string,"p_privacy_version": string }; Returns: Json
                            },
+"set_worker_pay_exclusion":
+{ Args: { "p_dry_run"?: boolean,"p_effective_from": string,"p_excluded": boolean,"p_no_approver_known"?: boolean,"p_organisation_id": string,"p_reason": string,"p_worker_id": string }; Returns: Json
+                           },
 "set_worker_rotation":
 { Args: { "p_anchor_date": string,"p_effective_from": string,"p_night_post_id": string,"p_organisation_id": string,"p_pattern_id": string,"p_post_id": string,"p_worker_id": string }; Returns: string
+                           },
+"settle_worker_pay":
+{ Args: { "p_days"?: (string)[],"p_dry_run"?: boolean,"p_no_approver_known"?: boolean,"p_organisation_id": string,"p_reason": string,"p_run_id"?: string,"p_undoes"?: string,"p_worker_id": string }; Returns: Json
                            },
 "site_checkpoint_tokens":
 { Args: { "p_organisation_id": string,"p_site_id": string }; Returns: {
@@ -8507,6 +8586,9 @@ isOneToOne: false
                            },
 "worker_lira_state":
 { Args: { "p_organisation_id": string }; Returns: Json
+                           },
+"worker_pay_open":
+{ Args: { "p_organisation_id": string,"p_worker_id": string }; Returns: Json
                            },
 "worker_sign_in_begin":
 { Args: { "p_company_code": string,"p_ip_key": string,"p_staff_id": string }; Returns: {

@@ -372,7 +372,7 @@ export const PA_PX: RefusalEntries = {
     "Ask one of them to approve it.",
   ],
   MLPRF: [
-    "Something this run was worked out from changed (a timesheet day, a pay rate, leave or bank details), or the inputs must be checked again.",
+    "Something this run was worked out from changed (a timesheet day, a pay rate, leave, bank details or who is paid here), or the inputs must be checked again.",
     "HR can recalculate.",
     "Try again, or return the run to HR to recalculate.",
   ],

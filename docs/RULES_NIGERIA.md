@@ -503,6 +503,29 @@ company's.
 - **Incident reports that name the person asking:** the app never shows a report to the person it names (FU.1), so
   their copy leaves them out and says how many. Whether, and in what form, to give them is for HR with an adviser.
 
+## People not paid through payroll (slice 12.4, gap note 22 Dec 2026; confirm with an adviser)
+
+A company can say a person isn't paid through Metalira from a pay cycle (docs/PHASE_12.md "What 12.4 built"). Nothing here is a
+rule of law we found; each line says what the app does and what an adviser should confirm.
+
+1. **Headcount for ITF (5 or more) and pension (3 or more).** People left out are still counted, because the thresholds are about
+   employees, not about who runs their pay. If a volunteer or an outside worker shouldn't count, an adviser should say so. **Open.**
+2. **PAYE for the year.** PAYE is worked out on the pay recorded here only, and months paid elsewhere count as months with no pay.
+   - *Outside months before their first payslip here that year:* HR records that pay and PAYE as an opening balance. Whether that is right
+     when another company was the employer in those months. **Open.**
+   - *Outside months after they were already paid here that year* (for example here January to August, outside September to November, back
+     in December): the app can't record that pay yet (an opening balance is refused for months after a payslip here), so PAYE on return
+     may be too low, even ₦0 for a month. The run warns by name and invents no rule. **Question for the adviser:** when an employee is
+     paid by the company outside the app, or by another employer, in the middle of a tax year and then returns, how should PAYE for the
+     remaining months be worked out: on this payroll's own pay as if those months had none, on the year's total from both, or month by
+     month from the return? And whose figures must the company hold for it? **Open.**
+3. **NSITF and ITF amounts** are worked out from payslips only, so pay made outside Metalira is in neither. The company remits on
+   that pay itself. **Open.**
+4. **Minimum wage** isn't checked for people left out: the app doesn't know what they are paid. **Open.**
+5. **A whole missed pay cycle paid late as a one-off payment** (more than 45 days after the cycle, or after the pay calendar moved). PAYE
+   follows the pay date, as for any one-off; pension follows what HR ticks on the item; NSITF isn't worked out on one-offs. Whether late
+   regular pay should carry NSITF and pension as it would have on time. **Open.**
+
 ## Bank account verification documents (slice 9.5, gap note 12 Dec 2026; confirm with an adviser)
 
 Owner decision 3 (docs/PHASE_9.md, 11 Dec 2026): a registered business shows its CAC documents; an unregistered

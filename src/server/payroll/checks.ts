@@ -17,6 +17,7 @@ import {
   payrollReadiness,
   sharedAccountCounts,
   sharedAccountGroups,
+  READINESS_LIST_CAP,
   VARIANCE_LIST_CAP,
   VARIANCE_LIST_CAP_WITH_PAY,
   totalsChange,
@@ -256,6 +257,17 @@ async function loadReadinessParts(supabase: Client, organisationId: string, date
     anomalies,
     names,
   );
+  // Slice 12.4: said by name, so nobody left out goes unnoticed.
+  if (inputs.notPaidHere.length > 0) {
+    readiness.notPaidHere = {
+      count: inputs.notPaidHere.length,
+      ...namedList(
+        inputs.notPaidHere,
+        await loadNames(supabase, organisationId, inputs.notPaidHere),
+        READINESS_LIST_CAP,
+      ),
+    };
+  }
   return { readiness, inputs, facts, names };
 }
 

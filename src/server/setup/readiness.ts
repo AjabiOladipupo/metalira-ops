@@ -30,6 +30,7 @@ import {
   type PayGapPerson,
   type PayrollReadiness,
 } from "@/lib/payroll/checks";
+import { loadExcludedWorkerIds } from "@/server/payroll/pay-exclusions";
 import { readAllPages } from "@/server/supabase/read-all";
 import type { Database } from "@/types/db";
 
@@ -262,8 +263,18 @@ export async function loadBankChangesOnTheWay(
     .or(`end_date.is.null,end_date.gte.${period.start}`, { referencedTable: "workers" })
     .limit(1000);
   if (error) throw new Error(`Could not read bank changes (${error.code})`);
+  // Slice 12.4: someone paid outside Metalira needs no bank details for this cycle's pay.
+  const rows = data ?? [];
+  const notPaidHere =
+    rows.length > 0
+      ? await loadExcludedWorkerIds(supabase, organisationId, period.start)
+      : new Set<string>();
   const of = (status: "pending" | "approved") =>
-    new Set((data ?? []).filter((c) => c.status === status).map((c) => c.worker_id)).size;
+    new Set(
+      rows
+        .filter((c) => c.status === status && !notPaidHere.has(c.worker_id))
+        .map((c) => c.worker_id),
+    ).size;
   return { waiting: of("pending"), onHold: of("approved") };
 }
 
@@ -317,7 +328,15 @@ export async function loadPayrollPeopleCheap(
   ): Promise<PeopleGap> => {
     const head = await inPeriod().is(column, null);
     if (head.error) return fail(what, head.error.code);
-    const count = head.count ?? 0;
+    let count = head.count ?? 0;
+    // Slice 12.4: people paid outside Metalira this cycle need nothing for pay day.
+    for (let i = 0; count > 0 && i < left.length; i += 100) {
+      const out = await inPeriod()
+        .is(column, null)
+        .in("id", left.slice(i, i + 100));
+      if (out.error) return fail(what, out.error.code);
+      count -= out.count ?? 0;
+    }
     if (count <= 0 || !showNames) return gapOf(count, [], showNames);
     const named = await supabase
       .from("workers")
@@ -327,9 +346,13 @@ export async function loadPayrollPeopleCheap(
       .or(`end_date.is.null,end_date.gte.${period.start}`)
       .is(column, null)
       .order("staff_id", { ascending: true })
-      .limit(GAP_NAMES_SHOWN);
+      .limit(GAP_NAMES_SHOWN + Math.min(left.length, 900));
     if (named.error) return fail(what, named.error.code);
-    return gapOf(count, named.data ?? [], showNames);
+    return gapOf(
+      count,
+      (named.data ?? []).filter((w) => !notPaidHere.has(w.id)),
+      showNames,
+    );
   };
 
   const payRates = async (): Promise<{ workers: number; gap: PeopleGap }> => {
@@ -352,12 +375,15 @@ export async function loadPayrollPeopleCheap(
       (row) => row.id,
     );
     if (error) return fail("pay rates", error.code);
-    const missing = data
+    const paidHere = data.filter((w) => !notPaidHere.has(w.id));
+    const missing = paidHere
       .filter((w) => (w.pay_rates ?? []).length === 0)
       .sort((a, b) => (a.staff_id < b.staff_id ? -1 : a.staff_id > b.staff_id ? 1 : 0));
-    return { workers: data.length, gap: gapOf(missing.length, missing, showNames) };
+    return { workers: paidHere.length, gap: gapOf(missing.length, missing, showNames) };
   };
 
+  const notPaidHere = await loadExcludedWorkerIds(supabase, organisationId, period.start);
+  const left = [...notPaidHere];
   const [rates, bank, rsa] = await Promise.all([
     payRates(),
     counted("bank details", "bank_account_last4"),

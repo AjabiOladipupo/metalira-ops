@@ -456,6 +456,159 @@ audit row are the controls.
 
 **Reviews:** money and security. **Size:** medium. **Needs:** nothing, but don't build at the same time as 12.7 (same function).
 
+##### What 12.4 built
+
+Branch `slice/12-4-pay-exclusions`, migration `20261231110000_pay_exclusions.sql`.
+
+- **On a person.** "Paid through Metalira" on their page (owner, super admin, HR and Finance with Payroll shown) says whether pay runs
+  include them, since when and why, with the history. The owner, a super admin or HR changes it from a pay cycle, with a reason, after a
+  preview that says what the company settles itself and what stays owed here.
+- **Kept as dated versions.** `worker_pay_exclusions` is insert-only: from a pay cycle's first day the newest version decides
+  (`private.pay_excluded`). Only `set_worker_pay_exclusion` writes it: a trusted session, owner, super admin or HR with Payroll shown,
+  never one's own record (MLPOW, a linked manager login included), never through Lira (MLNP0). Owner, HR and Finance read it; admins read
+  neither it nor its audit rows. CR.4 area row, truncate guard, 9.2 deletion bypass, isolation registry; a company's export and a person's
+  copy both hold it.
+- **On a run.** `private.payroll_run_inputs` leaves the person out and lists them in `excluded` (a key that is only there when somebody is
+  left out, so every other company's inputs and hash are the same as before). Every step of the run page, the prepare, recalculate, submit
+  and approve previews name them with the reason. Someone with approved days, approved leave or earlier days still owed is also a warning
+  HR acknowledges ("Not paid here, but has days or leave"): the cycle's own days and leave are the company's to pay, earlier days stay
+  owed here. Their own open days never hold the run up.
+- **Back on a run.** "Paid here again" names whoever the last approved run left out, since when, why and who said so, with the earlier
+  days this run pays and any cycle only a missed-worker run still pays (`payroll_brought_back`), on the run page, the previews and as a
+  warning.
+- **Approval.** The list is part of the hash the approver's server checks, and the database refuses on its own too: a change written after
+  the run was worked out, or a payslip for someone left out, refuses submitting (MLPRD) and approving (MLPRF). At approval the names left
+  out are kept in the audit log (`payroll.run_left_out`). An approved run goes on showing the list as it stood then, with the days, kept on the run (`payroll_runs.left_out`).
+- **When it can start.** Never in a cycle whose regular run, or a later one, is submitted, approved or released (MLNP3); not while an
+  off-cycle run (MLNP5) or items on the draft (MLNP6) hold them. It marks the drafts it reaches as needing recalculation.
+
+| Case | What happens |
+| --- | --- |
+| Final pay, missed-worker and other off-cycle runs | Refused for that cycle until they are paid here again (MLNP7, on the run's people, its items and its payslips) |
+| Reversals | Unchanged: a reversal copies what was paid |
+| Days worked while left out | What the approved run did decides (see "Review fixes"): never arrears here, even after a backdated return. A missed-worker run for that cycle pays them here; too late for one, a one-off payment, then marked settled |
+| Days from cycles they were paid here in, approved late | Stay owed here, are said on every run, and are paid on the first run after they are paid here again. A run reaches 400 days back, as for everyone; older days stay listed until marked settled |
+| Loans and recurring items | Pause, and pick up at the next instalment when they are paid here again, on a draft already made too |
+| PAYE for the year | Worked out from pay recorded here only. Outside pay before their first payslip here in the year goes in as an opening balance. Outside pay **after** they were already paid here that year can't be recorded yet (an opening balance is refused, MLYA3): the run warns by name that PAYE may be too low. **Confirm with an adviser** |
+| Starting or ending mid-cycle | Whole cycles only |
+| Rotation deduction | None: there is no payslip to take it from |
+| ITF and pension headcount | Still counted. NSITF and ITF amounts come from payslips only. **Confirm with an adviser** |
+| Minimum wage | Not checked for them. **Confirm with an adviser** |
+| Labour cost and margins | No cost for their days: the existing note "1 person's open pay couldn't be estimated, so labour may be short" covers them |
+| Worker app pay estimate | "Your company pays you outside this app for this cycle. Ask HR about your pay." Never the reason |
+| Readiness, checklists, Home | They need no pay rate, bank details or RSA PIN here, and aren't in those counts |
+| Lira | Reads leave them out; the readiness read names them, never the reason. Changing it isn't offered |
+
+**Claude defaults under the owner's delegation, 22 Dec 2026**
+1. The newest change wins from its date on, whatever an older one said about a later cycle.
+2. Ending may go back into cycles already paid, so a mistake can be put right with a missed-worker run. Starting may not. Ending waits
+   while a run that leaves them out is waiting for approval (MLNP3): it is returned to HR first.
+3. Whoever changed who a run pays, compared with the last approved run that listed the person, counts as someone who changed it, so they
+   can't approve it; likewise who recorded pay settled outside since the last approved run. Someone who takes their own change back is
+   clear again. An approved run keeps to what was written by its approval.
+4. A change may be up to a year back or ahead.
+5. The reason (3 to 300 characters, no long numbers or links) is shown to the owner, HR and Finance only.
+6. It is allowed while the company's subscription is read-only: it takes no money and makes no new run.
+7. Someone who has left can still be marked, up to the cycle that holds their last day.
+8. If the company moves its pay day, a version is read by its date: it counts from the first cycle that starts on or after it.
+
+##### Review fixes (12.4)
+
+Money and security reviews of PR #271 (1 High, 5 Medium, 13 Low), fixed 22 Dec 2026 in the same migration. The defaults here are Claude
+defaults under the owner's delegation.
+
+**One rule for late days** (money H1, M2; security M1), in `private.pay_day_left_out`: what an approved run did decides, never today's
+versions or today's pay calendar. The approved regular run whose period covers the day either paid the person or left them out, as it
+stood when it was approved.
+- It left them out: the day was settled outside and is never arrears, whatever is said later. A missed-worker run for the cycle pays it
+  here; once that is approved, a day approved later follows the normal rules.
+- It paid them: a day approved late stays owed here. The start preview, the run and the warning say so and say not to pay it outside; the
+  return preview says how many days go on the next run.
+- If the pay calendar moved and two approved runs cover a day, the earlier one decides.
+
+**A return is never quiet** (security M1, money L4). The run, submit and approve previews and the run page name who is paid here again,
+since when, why and who said so. The warning "Paid here again" also names each returned cycle no payslip has paid, and comes back on every
+run until a missed-worker run is approved or the cycle is marked settled outside (second round, below).
+
+**Money**
+- M1: the app no longer says an opening balance fixes a gap in the middle of the tax year. The previews and a new warning ("Paid elsewhere
+  in the middle of the tax year: check PAYE") say it can't be recorded yet. The question is in docs/RULES_NIGERIA.md; no rule is invented.
+- M3: a return onto a draft made without them puts back what `create_payroll_run` would have given them: the items of the cycle's reversed
+  run and the next instalment of each running loan or recurring item, each once. The preview says how many.
+- M4: the person page offers both changes whenever any cycle from a year back to a year ahead is paid outside, and a return can start from
+  any of those cycles.
+- L1 exact refusal codes with otherwise valid calls (MLNP5; MLNP7 on an item, an off-cycle run and a payslip). L2 everyone else's payslips
+  and lines are the same to the kobo before and after someone is left out; two-connection tests both ways. L3 the preview names a planned
+  change the new one cancels. L5 the audit row and the screen use one list (an approved run's is kept on the run: third round).
+  L6 the start preview says when a deduction is still being recovered and that an old overpayment may be written off.
+
+**Security**
+- L1 and L2: who counts as having changed a run (default 3; narrowed again in the second round, N2). One
+  owner and one Finance person can still finish a run (tested to release).
+- L3 the reason refuses invisible and direction characters, in the database and the form. L4 a Lira card shows names and day counts in one
+  short row each, never the reasons. L5 the guards fire whatever the session's replication role. L7 tests for a custom role that hides
+  Payroll, a record linked in the past, a super admin, and the two-connection race.
+- L6, follow-up, no change here: MLNP0 (like MLMCD, MLDX0 and MLPA0) reads a setting that real Lira cards don't set; they carry a request
+  header. No Lira card offers this change, so nothing reaches it today. One shared check for every "never through Lira" refusal is a slice
+  of its own.
+
+**Second round** (22 Dec 2026: no High, 6 Medium, 7 Low), fixed in the same migration.
+
+One record does most of it. `worker_pay_settlements` is insert-only and says, with a reason, that named owed days or a whole returned
+cycle were settled outside Metalira. `settle_worker_pay` alone writes it, with the roles and refusals of "Not paid through Metalira"
+(own record MLPOW, Lira MLNP0, no hidden characters); another record undoes it. Nothing owed and no returned cycle leaves a list until it
+is paid or settled.
+- N-M1: arrears skip a settled day until its record is undone. Owed days are listed however old. A run reaches 400 days back, so older ones are said apart,
+  with what to do: outside, or a one-off payment in a cycle they are paid here in, then settled.
+- N-M2: a settled cycle refuses a missed-worker, final-pay or regular run for it (MLNP9) until undone, and its reminders stop. The next
+  run names every such record, or undoing, to the approver with why and by whom, and submitting or approving refuses one written after
+  the run was worked out. Someone can be returned from a cycle an approved run left them out of even after the pay calendar moved. A
+  missed-worker run that is reversed puts the cycle back on the list and can be made again. **Not done here, see "Proposed next".**
+- N-M3: a returned cycle is listed whatever the person's state today, in the stop preview too, under "Still to settle".
+- N1: an approved run's list is the one kept on the run at its approval (third round), never the audit log. `log_audit`,
+  restated, refuses `payroll.run_left_out`, `payroll.exclusion_*` and `payroll.settlement_*` from anyone.
+- N2: `private.pay_change_authors`. A change counts only for a run that concerns the person, and only when it differs from what the last
+  approved run did; taking it back clears its author, and someone else can then make it. When a change would leave nobody who can
+  approve, the preview says so and needs a tick; the database refuses it without (MLNPA). Two owners, and an owner with a Finance person
+  who was HR, are both tested through to approval.
+- N3: a missed-worker or final-pay run for a cycle the approved run left someone out of says who set that, when and why, in the prepare,
+  submit and approve previews, on the run page and as a warning HR acknowledges (`was_paid_outside`).
+- Lows: N4 and N-L3 the instalment series are locked in series order before they are read; N-L1 a day two approved cycles share is counted
+  once, in the earlier; N-L2 a leaver back only for owed days is named; N-L5 the overpayment limit in the stop preview comes from the
+  rule set in force; N5 and N-L4 the missing tests.
+
+**Proposed next, as its own slice (cut from this one).** A missed-worker run still needs a pay date at most 45 days after its cycle, a
+cycle the pay calendar still has, and no payslip that already paid one of its days. Lifting those means restating, for every company, how
+runs are created and dated and four of the reads they are worked out from. Until then the screens say when a missed-worker run is no
+longer possible and what to do: pay it as a one-off payment (any later pay date, PAYE by that date as now), then mark the cycle settled.
+A one-off payment is typed in by hand and NSITF isn't worked out on it: docs/RULES_NIGERIA.md, question 5.
+
+**Third round** (22 Dec 2026: no High, 1 Medium, 8 Low), fixed in the same migration.
+- M1: a settled day was paid again by a run that covers its own cycle (a regular run reversed and made again, or a missed-worker run).
+  Now a regular, final-pay or missed-worker run refuses a person with a settled day in its cycle, as it does for a settled cycle
+  (`private.pay_settled_in`, MLNP9). Days aren't left out one by one: a monthly salary doesn't come from its days, and they count towards
+  the weekly off day.
+- The refusal names the person before anything is saved (`pay_settled_people`, the preview, preparing and recalculating) and gives both
+  ways on: paid outside, leave them out of that cycle; not paid outside, undo the record.
+- A missed-worker or final-pay run shows its own people's settlement records, undone ones too, and everyone who undid one for the run's
+  own cycle counts as having changed the run, so they can't approve it. The same holds for a regular run made again. Submitting and
+  approving such a run is refused when a record for its people was written after it was worked out.
+- Undoing a record warns, with the "nobody could approve" tick (MLNPA), when the run that would then pay the person has no approver left:
+  the check looks at the record's own cycle, whether its run is made yet or not.
+- An approved run's list is kept on the run at approval, so a corrected leaving date or a later record can't change it. "Paid here again"
+  on an approved run says that its days and cycles are as they stand today.
+- The owed-days form starts with no day ticked. The words about a one-off payment say to choose a cycle they are paid here in. Reversing
+  a run names its people with pay marked settled, to undo the record if this run was what paid it: nothing links the two.
+
+**Known limits:** moving the pay calendar so that two cycles overlap pays the shared days in both for everyone, as before 12.4. When only
+part of a cycle was paid outside and its run is made again, the person is left out of the whole cycle and the rest is a one-off payment.
+The owed-days read (`private.pay_owed_days`) has no lower date on purpose, because old days stay listed; it runs over the past days of each
+person ever left out, which is fine for a few people and should be batched if a company marks hundreds.
+
+**How to check:** as HR, open a person, "Paid through Metalira", choose "Stop paying them here" from the current cycle, preview and save.
+Prepare the run: "1 person not paid here" shows on every step with the reason, and they have no payslip. Submit it, then open the person
+again: starting it for that cycle is refused.
+
 ### 12.5 Your own words
 
 **Customer sees:** Settings > Company > Words. "What do you call your premises?" Office, Branch, Outlet, Plant, Facility.

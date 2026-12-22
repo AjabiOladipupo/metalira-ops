@@ -51,6 +51,16 @@ export interface CapabilityPreview {
   /** The rows that will change. Masked values only; never personal data in clear. */
   changes: { label: string; before?: string; after: string }[];
   /**
+   * The same rows for a Lira card, when some of `changes` are too long or too many for one (a card
+   * never shortens a value, it refuses). The screens show `changes`.
+   */
+  cardChanges?: { label: string; before?: string; after: string }[];
+  /**
+   * Something the person must tick to confirm, sent as this field (slice 12.4: nobody left who can
+   * approve payroll). The database refuses the change without it.
+   */
+  mustTick?: { name: string; label: string };
+  /**
    * Rows the person may untick before confirming (Lira decision 28, the reusable pick card): each
    * keyed, so Confirm sends only the keys still ticked. Shown on a Lira card only for a card
    * config with `pick`; the screens don't use it.

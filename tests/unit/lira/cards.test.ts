@@ -1302,6 +1302,23 @@ describe("what a card shows is what Confirm writes", () => {
     expect(calls).toEqual([]);
   });
 
+  it("shows a preview's own short rows for a card, when it has them (slice 12.4)", async () => {
+    const { store } = fakeStore();
+    const out = await proposeCard(
+      ctx("ops_manager"),
+      withPreview("clients.quick_add", {
+        summary: "Adds a client.",
+        changes: [{ label: "Client", after: "x".repeat(201) }],
+        cardChanges: [{ label: "Client", after: "Short" }],
+      }),
+      QUICK_ADD,
+      store,
+    );
+    expect(out).toMatchObject({ ok: true });
+    expect(JSON.stringify(out)).toContain("Short");
+    expect(JSON.stringify(out)).not.toContain("xxx");
+  });
+
   it("refuses more rows than a card holds, except invoice drafts, which say how many more", async () => {
     const rows = Array.from({ length: 35 }, (_, i) => ({ label: `Row ${i}`, after: "₦1.00" }));
     const { store } = fakeStore();
