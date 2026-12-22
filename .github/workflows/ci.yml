@@ -91,7 +91,7 @@ jobs:
       # publishable key from `supabase status`, and the specs read the secret key the same way, so
       # nothing secret is set here.
       - name: Start local Supabase
-        run: pnpm exec supabase start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,realtime,postgres-meta
+        run: pnpm exec supabase start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta
       - run: pnpm test:e2e
         env:
           # A fixed dummy key for the app under test, so the People specs can save and reveal

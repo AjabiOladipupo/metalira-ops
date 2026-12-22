@@ -281,6 +281,42 @@ stays in view. New messages never move the page while someone is reading further
 
 **Not here:** search inside messages, photos and files, mentions, replies, reactions, phone alerts, report and block (14.4 to 14.6).
 
+## What 14.1 built
+
+Built on `slice/14-1-chat-screens`, on top of 14.0. No migration.
+
+- **Screens.** Chat under Home in the manager app (`/app/chat`) and a Chat row on the worker's Home (`/m/chat`), each with the unread number, and
+  only for someone who can read team chat now. One screen for both apps (`src/components/chat/`): the list, one chat, New chat, New group, and a
+  group's people. What is open is in the address (`?c=`, `?new=`, `&people=1`), so Back works and a tap asks the server for no page.
+- **One way in.** `POST /app/chat/api/<op>` and `/m/chat/api/<op>` (`src/server/chat/http.ts`) instead of Server Actions, which run one at a
+  time in the browser: a message stuck on a bad network would hold up everything else. The functions behind it are 14.0's. Each call says who
+  the page was drawn for, and is refused if someone else has signed in on that phone since.
+- **Sending.** A message shows at once, goes one at a time and in order, and is sent again with the same key until there is an answer, so it is
+  saved once. "Waiting for network" while it can't go; "Not sent", with the reason, Try again and Delete, when it is refused. It goes on while
+  the person uses other pages of the app; closing the app loses it (the browser asks first), until 14.2 keeps it on the phone.
+- **Live.** One private channel a person, shared by the menu and the chat, opened after the page is drawn. A signal carries only a chat's id;
+  the page then reads again as that person. With no channel it says "Reconnecting…" and reads every 15 seconds. A page out of sight for a
+  minute gives its connection back, and a page out of sight reads nothing.
+- **Size.** No new library; the live client loads after the page. Fifty messages at a time, older ones on scrolling up without a jump.
+- **CI** starts Realtime for the e2e job too, so the tests with two browsers use the real channel.
+
+**Defaults taken under the owner's delegation, 22 Dec 2026** (say if any is wrong):
+
+1. The notice before first use is remembered on the device, by person and version, because this slice has no migration. Someone reads it again
+   on a new phone. 14.6 records the reading in the database, with the lawyer's wording.
+2. "Read by 3 of 11" counts people; it doesn't name them. **Owner, 22 Dec 2026: people see who has read a message.** A direct chat says so by
+   itself. A list of names in a group needs no new data and can come with 14.3 if wanted.
+3. Read marks on one's own newest message are read again every 30 seconds while it waits for readers, because a read sends no signal.
+4. Any message a person writes is kept in the box while the page is open, chat by chat; it isn't kept after the app is closed.
+5. On a computer Enter sends; on a phone Enter starts a new line.
+6. The bell and the worker's inbox don't count chat messages. Phone alerts are 14.5.
+
+**For the lawyer:** the notice's five or six sentences (`src/components/chat/chat-notice.tsx`), with the two questions already asked.
+
+**How to check on the preview.** As the owner, turn on Team chat for everyone in Settings, Company. Open Chat, press New and write to a person.
+Sign in as that person in another browser: the unread number is on Home, and an answer arrives in the first browser without a reload. Then
+switch the phone to flight mode, send, and switch it back.
+
 ## Risks
 
 - **People share private things in chat.** The app warns before a message that looks like a BVN, NIN or account number is sent, and chat text

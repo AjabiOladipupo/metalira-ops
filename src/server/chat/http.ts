@@ -1,0 +1,81 @@
+import "server-only";
+
+import type { ChatResult } from "@/lib/chat-types";
+import { isCrossSiteRequest } from "@/lib/cross-site";
+
+import {
+  addPeopleAction,
+  createGroupAction,
+  editMessageAction,
+  findPeopleAction,
+  leaveChatAction,
+  listChatsAction,
+  markReadAction,
+  openChatAction,
+  readMessagesAction,
+  removeMessageAction,
+  removePersonAction,
+  sendMessageAction,
+  startDirectAction,
+} from "./actions";
+import { chatContext, type ChatContext } from "./context";
+
+/**
+ * Slice 14.1: the chat screens' one way in, `POST <chat page>/api/<op>`, for the manager app and
+ * the worker app alike. A route and not Server Actions called from the page: those run one at a
+ * time in the browser, so a message stuck on a bad network would hold up everything else, and they
+ * can't be given up on and sent again. POST also keeps ids and searched names out of addresses, and
+ * so out of request logs. It runs the same functions as before: each checks the session, parses
+ * its input with Zod and lets the database decide.
+ */
+const OPS = {
+  list: listChatsAction,
+  open: openChatAction,
+  messages: readMessagesAction,
+  people: findPeopleAction,
+  start: startDirectAction,
+  group: createGroupAction,
+  add: addPeopleAction,
+  "take-out": removePersonAction,
+  leave: leaveChatAction,
+  send: sendMessageAction,
+  edit: editMessageAction,
+  remove: removeMessageAction,
+  read: markReadAction,
+} as const satisfies Record<
+  string,
+  (input: unknown, me?: ChatContext) => Promise<ChatResult<unknown>>
+>;
+
+/** A message of 4,000 characters is at most 16 KB; 100 people's ids are under 4 KB. */
+const MAX_BODY_BYTES = 40_000;
+
+const answer = (body: ChatResult<unknown>, status = 200) =>
+  Response.json(body, { status, headers: { "cache-control": "private, no-store" } });
+
+const refuse = (code: string, message: string, status: number) =>
+  answer({ ok: false, code, message }, status);
+
+export async function handleChatRequest(request: Request, op: string): Promise<Response> {
+  if (!Object.hasOwn(OPS, op)) return refuse("unknown", "That isn't here.", 404);
+  // The session cookie is SameSite=Lax; a JSON body also can't come from another site's form.
+  const json = request.headers.get("content-type")?.toLowerCase().startsWith("application/json");
+  if (isCrossSiteRequest(request) || !json) {
+    return refuse("cross_site", "Open team chat in Metalira Ops and try again.", 403);
+  }
+  let body: { as?: unknown; input?: unknown } | null;
+  try {
+    const text = await request.text();
+    if (text.length > MAX_BODY_BYTES) return refuse("invalid", "That is too long to send.", 413);
+    body = JSON.parse(text) as typeof body;
+  } catch {
+    return refuse("invalid", "That didn't arrive whole. Try again.", 400);
+  }
+  // The page says who it was drawn for. On a shared phone someone else may have signed in since,
+  // and a message still waiting must never go out under their name.
+  const me = await chatContext();
+  if (!me || body?.as !== `${me.organisationId}:${me.userId}`) {
+    return refuse("signed_out", "Sign in again to use team chat.", 401);
+  }
+  return answer(await OPS[op as keyof typeof OPS](body.input, me));
+}

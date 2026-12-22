@@ -1,0 +1,149 @@
+"use client";
+
+import { MoreHorizontal } from "lucide-react";
+import { memo } from "react";
+
+import { Button } from "@/components/ui/button";
+import type { ChatMessage } from "@/lib/chat-types";
+import { chatTime, type Outgoing } from "@/lib/chat-view";
+import { cn } from "@/lib/utils";
+
+const BUBBLE =
+  "w-fit max-w-full rounded-lg px-3 py-2 text-[15px] leading-[1.4] [overflow-wrap:anywhere] whitespace-pre-wrap";
+const MINE = "bg-foreground text-background";
+const THEIRS = "bg-surface text-foreground";
+
+export const MessageRow = memo(function MessageRow({
+  message,
+  showName,
+  first,
+  onOptions,
+}: {
+  message: ChatMessage;
+  showName: boolean;
+  first: boolean;
+  onOptions?: (message: ChatMessage) => void;
+}) {
+  const removed = message.removedAt !== null;
+  return (
+    <div
+      data-testid="chat-message"
+      data-mine={message.mine}
+      className={cn(
+        "flex max-w-[86%] flex-col lg:max-w-[70%]",
+        message.mine ? "items-end self-end" : "items-start self-start",
+        first ? "mt-3" : "mt-1",
+      )}
+    >
+      {showName && first && !message.mine ? (
+        <span className="mb-1 px-1 type-caption font-medium text-fg-muted">
+          {message.senderName}
+        </span>
+      ) : null}
+      <div className="flex max-w-full items-center gap-0.5">
+        {message.mine && !removed && onOptions ? (
+          <button
+            type="button"
+            onClick={() => onOptions(message)}
+            aria-label={`Change or remove your message of ${chatTime(message.createdAt)}`}
+            data-testid="chat-options"
+            className="flex h-11 w-9 shrink-0 items-center justify-center rounded-lg text-fg-muted hover:bg-surface hover:text-foreground"
+          >
+            <MoreHorizontal strokeWidth={1.75} className="size-4" aria-hidden />
+          </button>
+        ) : null}
+        <div
+          className={cn(
+            BUBBLE,
+            "min-w-0",
+            removed
+              ? "border border-dashed border-line text-fg-muted"
+              : message.mine
+                ? MINE
+                : THEIRS,
+          )}
+        >
+          <span className="sr-only">{message.mine ? "You: " : `${message.senderName}: `}</span>
+          {removed ? "Message removed" : message.body}
+          <span
+            className={cn(
+              "float-right mt-1 ml-3 text-[11px] leading-4 whitespace-nowrap tabular-nums",
+              removed || !message.mine ? "text-fg-muted" : "opacity-75",
+            )}
+          >
+            {message.editedAt && !removed ? "Edited " : ""}
+            {chatTime(message.createdAt)}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+});
+
+const GOING: Record<Outgoing["state"], string> = {
+  sending: "Sending…",
+  waiting: "Waiting for network. Keep the app open and it sends by itself.",
+  failed: "Not sent.",
+};
+
+/** One's own message before it is saved, in the same place and shape. */
+export function OutgoingRow({
+  message,
+  first,
+  last,
+  onRetry,
+  onDiscard,
+}: {
+  message: Outgoing;
+  first: boolean;
+  /** Only the last says it is on its way: the others are the same. */
+  last: boolean;
+  onRetry: () => void;
+  onDiscard: () => void;
+}) {
+  const failed = message.state === "failed";
+  return (
+    <div
+      data-testid="chat-outgoing"
+      data-state={message.state}
+      className={cn(
+        "flex max-w-[86%] flex-col items-end self-end lg:max-w-[70%]",
+        first ? "mt-3" : "mt-1",
+      )}
+    >
+      <div className={cn(BUBBLE, MINE, failed && "opacity-60")}>
+        {message.body}
+        <span className="float-right mt-1 ml-3 text-[11px] leading-4 whitespace-nowrap tabular-nums opacity-75">
+          {chatTime(message.at)}
+        </span>
+      </div>
+      {failed ? (
+        <div role="alert" className="flex flex-wrap items-center justify-end gap-x-1 text-sm">
+          <span className="pt-1 text-right">
+            {GOING.failed} {message.error}
+          </span>
+          <Button variant="ghost" className="h-11" onClick={onRetry}>
+            Try again
+          </Button>
+          <Button variant="ghost" className="h-11" onClick={onDiscard}>
+            Delete
+          </Button>
+        </div>
+      ) : last ? (
+        <StatusLine>{GOING[message.state]}</StatusLine>
+      ) : null}
+    </div>
+  );
+}
+
+/** Under one's own newest message. */
+export function StatusLine({ children }: { children: React.ReactNode }) {
+  return (
+    <span
+      data-testid="chat-status"
+      className="min-h-5 self-end px-1 pt-0.5 text-right type-caption text-fg-muted"
+    >
+      {children}
+    </span>
+  );
+}

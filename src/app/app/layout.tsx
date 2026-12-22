@@ -7,6 +7,7 @@ import {
   AccessGate,
   AnnouncementsSlot,
   BellSlot,
+  ChatSlot,
   LiraSlot,
   OrgSwitcherSlot,
   PlanCardSlot,
@@ -51,6 +52,7 @@ export default function AppLayout({ children }: LayoutProps<"/app">) {
         </div>
         {/* Lira's floating button (bottom-left until dragged) and panel, for managers while Lira is offered. */}
         <LiraSlot />
+        <ChatSlot />
         <Effects />
       </div>
     </TodayBellProvider>

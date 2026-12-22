@@ -5,6 +5,7 @@ import {
   CircleHelp,
   ClipboardCheck,
   Clock,
+  MessageCircle,
   Plane,
   ShieldAlert,
   Users,
@@ -14,12 +15,14 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
+import { UnreadBadge } from "@/components/chat/chat-unread";
 import { LogoMark } from "@/components/logo";
 import { ThemeButton } from "@/components/theme/theme-button";
 import { APP_HOME_PATH, WORKER_INCIDENT_PATH, WORKER_SIGN_IN_PATH } from "@/lib/auth/routes";
 import { workerMessages } from "@/lib/messages/worker";
 import { initials } from "@/lib/people";
 import { createServerSupabase } from "@/lib/supabase/server";
+import { firstChats, workerPageChat } from "@/server/chat/page";
 import { signOutWorker } from "@/server/identity/worker-actions";
 import { lookupWorkerPageSession } from "@/server/identity/worker-session";
 import { loadClockContext, type ClockContext } from "@/server/workforce/clock-data";
@@ -195,6 +198,10 @@ async function HomeBody() {
         </Link>
       ) : null}
 
+      <Suspense fallback={null}>
+        <ChatRow />
+      </Suspense>
+
       <nav aria-label={workerMessages.home.shortcuts} className="grid grid-cols-2 gap-3 pt-2">
         {tiles.map(({ href, label, Icon }) => (
           <Link
@@ -211,6 +218,25 @@ async function HomeBody() {
         ))}
       </nav>
     </>
+  );
+}
+
+/** Team chat and its unread messages (slice 14.1), while it is on for this worker. */
+async function ChatRow() {
+  const chat = await workerPageChat();
+  if (!chat?.state.canRead) return null;
+  const unread = (await firstChats(chat))?.reduce((sum, c) => sum + c.unread, 0) ?? 0;
+  return (
+    <Link
+      href="/m/chat"
+      data-testid="chat-home-row"
+      className="flex min-h-14 items-center gap-3.5 rounded-xl border border-line px-4 text-base font-medium text-foreground no-underline hover:bg-surface hover:text-foreground"
+    >
+      <MessageCircle strokeWidth={1.75} className="size-[22px] shrink-0" aria-hidden />
+      <span className="flex-1">Chat</span>
+      <UnreadBadge count={unread} />
+      <ChevronRight strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" aria-hidden />
+    </Link>
   );
 }
 

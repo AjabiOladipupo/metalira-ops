@@ -2,6 +2,15 @@ import "server-only";
 
 import { z } from "zod";
 
+import type {
+  ChatConversation,
+  ChatKind,
+  ChatMessage,
+  ChatPerson,
+  ChatState,
+  ChatSummary,
+} from "@/lib/chat-types";
+
 import { chatError, type ChatContext } from "./context";
 import type {
   findPeopleSchema,
@@ -14,16 +23,6 @@ import type {
  * Slice 14.0: team chat's reads, each one database function that returns only chats the signed-in
  * person is in, a page at a time by key. Names only: no phone, no email.
  */
-
-export type ChatKind = "direct" | "group" | "team" | "site" | "department" | "project";
-
-export interface ChatState {
-  canRead: boolean;
-  canSend: boolean;
-  canMakeGroups: boolean;
-  /** Why not, when they can't: off, paused, held, plan or read_only. */
-  state: string;
-}
 
 const stateSchema = z.object({
   can_read: z.boolean(),
@@ -45,18 +44,6 @@ export async function loadChatState(ctx: ChatContext): Promise<ChatState> {
     canMakeGroups: row.can_make_groups,
     state: row.state,
   };
-}
-
-export interface ChatSummary {
-  id: string;
-  kind: ChatKind;
-  title: string;
-  otherUserId: string | null;
-  activeAt: string;
-  lastSeq: number;
-  unread: number;
-  /** The newest message the person may read. `body` is its first 140 characters, null once removed. */
-  last: { senderId: string; senderName: string; body: string | null; removed: boolean } | null;
 }
 
 /** The person's chats, newest first. */
@@ -88,19 +75,6 @@ export async function listChats(
         }
       : null,
   }));
-}
-
-export interface ChatMessage {
-  id: string;
-  seq: number;
-  senderId: string;
-  senderName: string;
-  mine: boolean;
-  /** Null once removed. Plain text, never HTML. */
-  body: string | null;
-  createdAt: string;
-  editedAt: string | null;
-  removedAt: string | null;
 }
 
 /** A page of messages, oldest first: the newest, those before `beforeSeq`, or after `afterSeq`. */
@@ -170,7 +144,6 @@ const conversationSchema = z
     canManage: c.can_manage,
     people: c.people,
   }));
-export type ChatConversation = z.output<typeof conversationSchema>;
 
 /** One chat: its people by name, how far each has read, and what the person can do in it. */
 export async function openChat(
@@ -183,13 +156,6 @@ export async function openChat(
   });
   if (error) throw chatError(error, "open the chat");
   return conversationSchema.parse(data);
-}
-
-export interface ChatPerson {
-  userId: string;
-  name: string;
-  jobTitle: string | null;
-  isManager: boolean;
 }
 
 /** People the person may message, by name. */

@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 
 import { canSeeArea, hasAnyPack, roleLabel } from "@/lib/access";
+import { ChatUnreadWatch } from "@/components/chat/chat-unread";
 import { PlanCard } from "@/components/shell/app-sidebar";
 import { TodayBell, TodayBellFallback } from "@/components/shell/today-bell";
 import { NavLinks, NavSkeleton } from "@/components/shell/nav-links";
@@ -14,11 +15,19 @@ import { liraButtonStatus } from "@/lib/lira";
 import { PEOPLE_IMPORTERS } from "@/lib/pay-access";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { loadMyAttendance } from "@/server/people/attendance";
-import { moduleForHref, navForRole, navInWords, withMyTime, type NavGroup } from "@/lib/nav";
+import {
+  moduleForHref,
+  navForRole,
+  navInWords,
+  withChat,
+  withMyTime,
+  type NavGroup,
+} from "@/lib/nav";
 import { WordsProvider } from "@/components/words";
 import { sayWith } from "@/lib/words";
 import { pageWords } from "@/server/identity/company-words";
 import { signOut, switchOrganisation } from "@/server/identity/actions";
+import { managerPageChat } from "@/server/chat/page";
 import { getActiveCompany, getActiveCompanyLogoUrl } from "@/server/identity/company-data";
 import { getPageSession, requireAppAccess } from "@/server/identity/session";
 import { subscriptionCard } from "@/server/billing/subscription-card";
@@ -37,10 +46,11 @@ import { LiraPanel } from "./lira-panel";
 
 /** The viewer's menu sections, or null with no active company. */
 async function roleGroups(): Promise<NavGroup[] | null> {
-  const [session, company, words] = await Promise.all([
+  const [session, company, words, chat] = await Promise.all([
     getPageSession(),
     getActiveCompany(),
     pageWords(),
+    managerPageChat(),
   ]);
   if (!session?.active) return null;
   const linked = Boolean(session.active.linkedWorkerId);
@@ -59,7 +69,8 @@ async function roleGroups(): Promise<NavGroup[] | null> {
     company?.modules,
     attendance,
   );
-  return navInWords(groups, sayWith(words));
+  // Slice 14.1: Chat under Home, while this person can read it.
+  return navInWords(withChat(groups, chat?.state.canRead ?? false), sayWith(words));
 }
 
 async function RoleNavInner() {
@@ -90,6 +101,22 @@ export function SectionTabsSlot() {
   return (
     <Suspense fallback={null}>
       <SectionTabsInner />
+    </Suspense>
+  );
+}
+
+async function ChatInner() {
+  const chat = await managerPageChat();
+  return chat?.state.canRead ? (
+    <ChatUnreadWatch organisationId={chat.ctx.organisationId} userId={chat.ctx.userId} />
+  ) : null;
+}
+
+/** Slice 14.1: keeps the menu's unread number right while team chat is open to this person. */
+export function ChatSlot() {
+  return (
+    <Suspense fallback={null}>
+      <ChatInner />
     </Suspense>
   );
 }
