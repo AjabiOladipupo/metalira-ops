@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import type { ChatConversation, ChatMember, ChatPerson } from "@/lib/chat-types";
 
 import { chatCall, type ChatMe } from "./chat-client";
-import { ChatFace, PanelBar } from "./chat-parts";
+import { ChatFace, PanelBar, personDetail } from "./chat-parts";
 import { PeoplePicker } from "./chat-new";
 
 /** Who is in a group. Anyone can leave; a manager in it adds people and takes them out. */
@@ -71,8 +71,10 @@ export function ChatMembers({
   }
 
   const confirm = (question: string, yes: string, onYes: () => void) => (
-    <div role="group" aria-label={question} className="flex flex-wrap items-center gap-2 px-4 pb-3">
-      <span className="basis-full text-sm">{question}</span>
+    <div role="group" aria-label="Confirm" className="flex flex-wrap items-center gap-2 px-4 pb-3">
+      <span className="basis-full text-sm" dir="auto">
+        {question}
+      </span>
       <Button variant="outline" className="h-11" disabled={busy} onClick={() => setAsking(null)}>
         Cancel
       </Button>
@@ -88,16 +90,17 @@ export function ChatMembers({
         <ChatFace name={person.name} userId={person.userId} />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-[15px] font-medium">
-            {person.userId === me.userId ? `${person.name} (you)` : person.name}
+            <bdi>{person.name}</bdi>
+            {person.userId === me.userId ? " (you)" : null}
           </span>
           <span className="truncate type-caption text-fg-muted">
-            {person.active ? person.jobTitle : "Not using team chat now"}
+            <bdi>{person.active ? personDetail(person) : "Not using team chat now"}</bdi>
           </span>
         </span>
         {chat.canManage && person.userId !== me.userId ? (
           <Button variant="ghost" className="h-11" onClick={() => setAsking(person.userId)}>
             Take out
-            <span className="sr-only"> {person.name}</span>
+            <bdi className="sr-only"> {person.name}</bdi>
           </Button>
         ) : null}
       </div>

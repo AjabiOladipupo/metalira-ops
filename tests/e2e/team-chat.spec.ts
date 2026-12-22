@@ -172,6 +172,27 @@ test("a manager and a worker message each other", async ({ page, browser, baseUR
   if (page.viewportSize()!.width < 1024) await seen(page, "chat-back").click();
   await expect(seen(page, "chat-row")).toContainText("On my way now", NAV);
   await expect(seen(page, "chat-row").getByTestId("chat-unread")).toHaveCount(0);
+
+  // After signing out, Back shows none of it, in either app.
+  await page.getByRole("button", { name: "Account menu" }).filter({ visible: true }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/sign-in/, NAV);
+  await phone.goto("/m/chat");
+  await seen(phone, "chat-row").click();
+  await expect(message(phone, "On my way now")).toBeVisible(NAV);
+  await seen(phone, "chat-back").click();
+  await phone.getByRole("link", { name: "Back to Home" }).filter({ visible: true }).click();
+  await expect(phone).toHaveURL(/\/m$/, NAV);
+  await phone.getByRole("link", { name: "Me", exact: true }).filter({ visible: true }).click();
+  await phone.getByRole("button", { name: "Sign out" }).filter({ visible: true }).click();
+  await expect(phone).toHaveURL(/\/m\/sign-in/, NAV);
+  for (const signedOut of [page, phone]) {
+    for (let i = 0; i < 4; i += 1) {
+      await signedOut.goBack().catch(() => null);
+      await expect(seen(signedOut, "chat-row")).toHaveCount(0);
+      await expect(signedOut.getByText("On my way now").filter({ visible: true })).toHaveCount(0);
+    }
+  }
   await context.close();
 });
 

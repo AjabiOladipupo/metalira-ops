@@ -39,6 +39,11 @@ export function ChatFace({
   );
 }
 
+/** Under a person's name: whether it is a manager's login, as another person may share the name. */
+export function personDetail(person: { isManager: boolean; jobTitle: string | null }): string {
+  return [person.isManager ? "Manager" : null, person.jobTitle].filter(Boolean).join(" · ");
+}
+
 /**
  * One chat, New chat or the people of a group. On a phone it fills the part of the screen the
  * keyboard leaves free, over the app's own bars; from lg up it is the right-hand column. On iPhones
@@ -118,11 +123,13 @@ export function PanelBar({
         <ChevronLeft strokeWidth={1.75} className="size-[22px]" aria-hidden />
       </button>
       <div className="flex min-w-0 flex-1 flex-col px-1 lg:pl-3">
-        <h2 className="m-0 truncate font-display text-lg leading-tight font-bold">{title}</h2>
+        <h2 className="m-0 truncate font-display text-lg leading-tight font-bold">
+          <bdi>{title}</bdi>
+        </h2>
         {/* The bar's height is fixed, so only the name moves when the words arrive. */}
         {detail ? (
           <span className="h-5 truncate type-caption text-fg-muted" data-testid="chat-detail">
-            {detail}
+            <bdi>{detail}</bdi>
           </span>
         ) : null}
       </div>
@@ -155,9 +162,13 @@ export function PersonRow({
     >
       <ChatFace name={person.name} userId={person.userId} />
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-[15px] font-medium">{person.name}</span>
-        {person.jobTitle ? (
-          <span className="truncate type-caption text-fg-muted">{person.jobTitle}</span>
+        <span className="truncate text-[15px] font-medium">
+          <bdi>{person.name}</bdi>
+        </span>
+        {personDetail(person) ? (
+          <span className="truncate type-caption text-fg-muted">
+            <bdi>{personDetail(person)}</bdi>
+          </span>
         ) : null}
       </span>
       {chosen === undefined ? null : (

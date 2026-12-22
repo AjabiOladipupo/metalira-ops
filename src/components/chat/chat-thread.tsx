@@ -13,12 +13,11 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { CHAT_LIMITS } from "@/lib/chat";
-import type { ChatConversation, ChatMessage } from "@/lib/chat-types";
+import type { ChatMessage } from "@/lib/chat-types";
 import {
   canStillEdit,
   CHAT_PAGE,
   chatTitle,
-  gapAfter,
   mergeMessages,
   sentLine,
   stillGoing,
@@ -27,24 +26,19 @@ import {
   waitingForReaders,
 } from "@/lib/chat-view";
 
-import { chatCall, NO_ANSWER, type ChatMe } from "./chat-client";
+import { chatCall, type ChatMe } from "./chat-client";
 import { ChatComposer } from "./chat-composer";
 import { ChatMembers } from "./chat-members";
+import { UnsentMessages } from "./chat-unsent";
 import { MessageRow, OutgoingRow, StatusLine } from "./chat-message";
-import type { ChatOutbox } from "./chat-outbox";
-import { ChatPanel, PanelBar, PanelNote } from "./chat-parts";
-import { useOneAtATime, useChatSignals, useIsOnline } from "./use-chat-signals";
+import { ChatPanel, PanelBar, PanelNote, personDetail } from "./chat-parts";
+import { isRefusal, readThread, type ReadWhat, type ThreadMemory } from "./chat-read";
+import type { ChatSession } from "./chat-session";
+import { usePaced, useChatSignals, useIsOnline } from "./use-chat-signals";
 
-/** A chat as it was last read, kept while the page is open so it opens again at once. */
-export interface ThreadMemory {
-  chat: ChatConversation;
-  messages: ChatMessage[];
-}
-
-/** Pages read back on a refresh before the older ones on screen are let go. */
-const MAX_BACK = 4;
 /** How long before one's own newest message is checked again for who has read it. */
 const READERS_EVERY_MS = 30_000;
+const NOBODY = { isManager: false, jobTitle: null };
 
 export function ChatThread({
   id,
@@ -53,9 +47,7 @@ export function ChatThread({
   worker,
   paused,
   today,
-  outbox,
-  memory,
-  drafts,
+  session,
   titleHint,
   showPeople,
   onPeople,
@@ -70,9 +62,7 @@ export function ChatThread({
   /** The company is read-only: every chat reads and none sends. */
   paused: boolean;
   today: string;
-  outbox: ChatOutbox;
-  memory: Map<string, ThreadMemory>;
-  drafts: Map<string, string>;
+  session: ChatSession;
   /** The name from the list, shown until the chat itself is read. */
   titleHint: string;
   showPeople: boolean;
@@ -82,6 +72,7 @@ export function ChatThread({
   onRead: (id: string) => void;
 }) {
   const { organisationId, userId } = me;
+  const { memory, drafts, outbox } = session;
   const [data, setData] = useState<ThreadMemory | null>(() => memory.get(id) ?? null);
   const [refused, setRefused] = useState<string | null>(null);
   const [unreachable, setUnreachable] = useState(false);
@@ -119,52 +110,52 @@ export function ChatThread({
   const letGo = useCallback(
     (message: string) => {
       now.current = null;
-      memory.delete(id);
+      session.forget(id);
       if (!alive.current) return;
       setData(null);
+      setDraft("");
+      setEditing(null);
       setRefused(message);
     },
-    [id, memory],
+    [id, session],
   );
 
-  const refresh = useOneAtATime(async () => {
-    const [chat, page] = await Promise.all([
-      call<ChatConversation>("open", { conversationId: id }),
-      call<ChatMessage[]>("messages", { conversationId: id, limit: CHAT_PAGE }),
-    ]);
-    const failed = !chat.ok ? chat : !page.ok ? page : null;
-    if (failed || !chat.ok || !page.ok) {
-      if (failed!.code !== NO_ANSWER && failed!.code !== "failed") letGo(failed!.message);
-      else if (alive.current) setUnreachable(true);
+  /** What to read at the next turn: everything, or only what this many signals brought. */
+  const todo = useRef({ all: true, signals: 0 });
+  const trigger = usePaced(async () => {
+    const { all, signals } = todo.current;
+    todo.current = { all: false, signals: 0 };
+    const what: ReadWhat = all
+      ? { type: "all" }
+      : signals > 0
+        ? { type: "new", signals }
+        : { type: "people" };
+    const result = await readThread(call, id, () => now.current, what);
+    if (session.endedAt !== null) return;
+    if (!result.ok) {
+      if (isRefusal(result.code)) return letGo(result.message);
+      // Not read: the next turn makes up for it.
+      todo.current.all = true;
+      if (alive.current) setUnreachable(true);
       return;
     }
-    // Back to the oldest one on screen: an edit or a removal there has no new number.
-    let messages = page.data;
-    const oldest = now.current?.messages[0]?.seq;
-    for (let i = 0; i < MAX_BACK; i += 1) {
-      const first = messages[0]?.seq;
-      if (oldest === undefined || first === undefined || first <= oldest) break;
-      const back = await call<ChatMessage[]>("messages", {
-        conversationId: id,
-        beforeSeq: first,
-        limit: CHAT_PAGE,
-      });
-      if (!back.ok || back.data.length === 0) break;
-      messages = [...back.data, ...messages];
-    }
-    let merged = mergeMessages(now.current?.messages ?? [], messages);
-    const gap = gapAfter(merged);
-    // Too far behind: what is older comes again on scrolling up.
-    if (gap !== null) merged = merged.filter((m) => m.seq > gap);
-    keep({ chat: chat.data, messages: merged });
+    keep(result.data);
     if (alive.current) {
       setUnreachable(false);
       setRefused(null);
     }
   });
+  const refresh = useCallback(() => {
+    todo.current.all = true;
+    trigger();
+  }, [trigger]);
 
   const live = useChatSignals(userId, (changed) => {
-    if (changed === null || changed === id) refresh();
+    if (changed === null) refresh();
+    else if (changed === id) {
+      todo.current.signals += 1;
+      trigger();
+    }
   });
   const online = useIsOnline();
 
@@ -207,6 +198,7 @@ export function ChatThread({
   );
 
   const chat = data?.chat ?? null;
+  const title = chat ? chatTitle(chat, userId) : titleHint;
   const messages = useMemo(() => data?.messages ?? [], [data]);
   const going = useMemo(() => stillGoing(queue, messages), [queue, messages]);
   const items = useMemo(() => timeline(messages, today), [messages, today]);
@@ -237,19 +229,19 @@ export function ChatThread({
   useEffect(() => {
     if (!wait) return;
     const timer = setInterval(() => {
-      if (document.visibilityState === "visible") refresh();
+      if (document.visibilityState === "visible") trigger();
     }, READERS_EVERY_MS);
     return () => clearInterval(timer);
-  }, [wait, refresh]);
+  }, [wait, trigger]);
 
-  // The newest message stays in view at the bottom; older ones arrive without a jump.
+  // The newest message stays in view at the bottom; older ones come and go without a jump.
   useLayoutEffect(() => {
     const element = scroller.current;
     if (!element) return;
     const first = messages[0]?.seq ?? 0;
     const before = shown.current;
     if (stick.current) element.scrollTop = element.scrollHeight;
-    else if (before.first > 0 && first < before.first) {
+    else if (before.first > 0 && first !== before.first) {
       element.scrollTop += element.scrollHeight - before.height;
     }
     shown.current = { first, height: element.scrollHeight };
@@ -335,6 +327,7 @@ export function ChatThread({
       changeDraft("");
       outbox.add(id, {
         key: crypto.randomUUID(),
+        title,
         body: text,
         afterSeq: newestSeq,
         at: new Date().toISOString(),
@@ -366,7 +359,6 @@ export function ChatThread({
     );
   }, []);
 
-  const title = chat ? chatTitle(chat, userId) : titleHint;
   const detail = !online
     ? "No network"
     : live === "down" || unreachable
@@ -374,7 +366,7 @@ export function ChatThread({
       : chat === null
         ? ""
         : chat.kind === "direct"
-          ? (chat.people.find((p) => p.userId !== userId)?.jobTitle ?? "")
+          ? personDetail(chat.people.find((p) => p.userId !== userId) ?? NOBODY)
           : `${chat.people.length} people`;
   const fresh = away === null ? 0 : messages.filter((m) => !m.mine && m.seq > away).length;
   const canSend = chat?.canSend === true && !paused;
@@ -389,8 +381,7 @@ export function ChatThread({
           onBack={() => onPeople(false)}
           onChanged={refresh}
           onLeft={() => {
-            memory.delete(id);
-            drafts.delete(id);
+            session.forget(id);
             onLeft();
           }}
         />
@@ -399,7 +390,7 @@ export function ChatThread({
   }
 
   return (
-    <ChatPanel label={title || "Chat"} testId="chat-thread" worker={worker}>
+    <ChatPanel label="Chat" testId="chat-thread" worker={worker}>
       <PanelBar
         title={title}
         detail={detail}
@@ -421,7 +412,10 @@ export function ChatThread({
       </PanelBar>
 
       {refused ? (
-        <PanelNote alert>{refused}</PanelNote>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <PanelNote alert>{refused}</PanelNote>
+          <UnsentMessages outbox={outbox} only={id} />
+        </div>
       ) : (
         <div className="relative flex min-h-0 flex-1 flex-col">
           <div
@@ -429,7 +423,7 @@ export function ChatThread({
             onScroll={onScroll}
             tabIndex={0}
             role="log"
-            aria-label={`Messages with ${title}`}
+            aria-label="Messages"
             data-testid="chat-messages"
             className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-3 pb-2 outline-none [overflow-anchor:none] focus-visible:ring-2 focus-visible:ring-signal focus-visible:ring-inset"
           >

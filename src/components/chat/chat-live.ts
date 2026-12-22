@@ -145,6 +145,12 @@ class LiveChannel {
 
 let current: LiveChannel | null = null;
 
+/** Signing out: the connection closes now, whoever still listens. */
+export function endLiveChat() {
+  current?.end();
+  current = null;
+}
+
 /** Listens until the returned function is called. One channel a person, however many listen. */
 export function listenToChat(userId: string, listener: Listener): () => void {
   if (current?.userId !== userId) {

@@ -52,29 +52,46 @@ export function useIsOnline(): boolean {
   );
 }
 
-/** Runs `work` one at a time; calls while it runs become one more run after it. */
-export function useOneAtATime(work: () => Promise<void>): () => void {
-  const running = useRef(false);
-  const again = useRef(false);
+/** The least time between two reads, however fast the signals come. */
+export const PAUSE_MS = 1_000;
+
+/**
+ * Runs `work` one at a time and at most once in `pauseMs`: the first call at once, and all the
+ * calls made meanwhile as one more run.
+ */
+export function paced(work: () => Promise<void>, pauseMs = PAUSE_MS): () => void {
+  let running = false;
+  let again = false;
+  let last = -Infinity;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const run = async () => {
+    timer = undefined;
+    running = true;
+    again = false;
+    last = Date.now();
+    try {
+      await work();
+    } finally {
+      running = false;
+      if (again) next();
+    }
+  };
+  const next = () => {
+    if (running) again = true;
+    else timer ??= setTimeout(() => void run(), Math.max(0, last + pauseMs - Date.now()));
+  };
+  return next;
+}
+
+/** `paced`, for a component's newest `work`. */
+export function usePaced(work: () => Promise<void>): () => void {
   const latest = useRef(work);
   useEffect(() => {
     latest.current = work;
   });
+  const trigger = useRef<(() => void) | null>(null);
   return useCallback(() => {
-    if (running.current) {
-      again.current = true;
-      return;
-    }
-    running.current = true;
-    void (async () => {
-      try {
-        do {
-          again.current = false;
-          await latest.current();
-        } while (again.current);
-      } finally {
-        running.current = false;
-      }
-    })();
+    trigger.current ??= paced(() => latest.current());
+    trigger.current();
   }, []);
 }

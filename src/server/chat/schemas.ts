@@ -30,7 +30,11 @@ const groupName = z
     z
       .string()
       .min(1, "Name the group.")
-      .refine((v) => v.isWellFormed() && !/[\p{Cc}<>]/u.test(v), "Use plain text for the name.")
+      // Nor invisible or direction marks, which can make one name look like another.
+      .refine(
+        (v) => v.isWellFormed() && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}<>]/u.test(v),
+        "Use plain text for the name.",
+      )
       .refine(
         (v) => length(v) <= CHAT_LIMITS.groupNameChars,
         "A group's name can be up to 80 characters.",
