@@ -53,6 +53,11 @@ export interface RunTurnFacts {
    * pay rate, leave, who clocks in): the database refuses to approve it until it is recalculated.
    */
   outOfDate: boolean;
+  /**
+   * When that check was made, as shown. The change may have been undone since: only checking again
+   * says whether it still stands, so the screen never says more than what the check found.
+   */
+  checkedAt: string | null;
   /** Finance's reason when the run was returned and hasn't been worked out again since. */
   returned: string | null;
   /** Problems still open: ones to fix, and ones to check. */
@@ -209,12 +214,11 @@ export function runTurn(f: RunTurnFacts): RunTurn {
       if (f.outOfDate && !reversal) {
         return {
           who: "you",
-          title: "Your turn: return this run to be recalculated",
-          detail:
-            "Something it was worked out from changed after it was submitted, so it can't be approved as it is.",
+          title: "Your turn: check this run again",
+          detail: `${lastChecked()}. Checking again shows whether it still has. If it has, return the run to be recalculated.`,
           by: due,
           step: "submit",
-          action: { label: "Return the run", href: at("submit") },
+          action: { label: "Check it again", href: at("submit") },
         };
       }
       return {
@@ -236,9 +240,10 @@ export function runTurn(f: RunTurnFacts): RunTurn {
       DECIDE_ORDER,
       (who) =>
         f.outOfDate && !reversal
-          ? `Waiting for ${who} to return it: something changed since it was worked out`
+          ? `Waiting for ${who} to check it again`
           : `Waiting for ${who} to approve`,
-      viewer && decides(viewer) ? whyNotViewer(what) : null,
+      (viewer && decides(viewer) ? whyNotViewer(what) : null) ??
+        (f.outOfDate && !reversal ? `${lastChecked()}.` : null),
       "submit",
       due,
     );
@@ -314,6 +319,15 @@ export function runTurn(f: RunTurnFacts): RunTurn {
   if (f.unpaid > 0) {
     const n = people(f.unpaid, "person", "people");
     const detail = "Everyone else is paid. This run is released.";
+    // Nobody can make a file and leave someone else to confirm it.
+    if (!(pays && !f.barred.has(f.viewerId)) && safeMakers().length === 0) {
+      return nobodyConfirms(
+        pays
+          ? "Add a second person, or pay them yourself and mark them paid outside the file."
+          : "Add a second person.",
+        pays,
+      );
+    }
     if (viewerMakesNext()) {
       return {
         who: "you",
@@ -347,6 +361,21 @@ export function runTurn(f: RunTurnFacts): RunTurn {
     };
   }
   return done("This run is finished", "pay", "Everyone is paid and the payslips are out.");
+
+  function lastChecked(): string {
+    return `When last checked${f.checkedAt ? `, on ${f.checkedAt}` : ""}, something it was worked out from had changed`;
+  }
+
+  function nobodyConfirms(detail: string, pays: boolean): RunTurn {
+    return {
+      who: "nobody",
+      title: "Nobody is left to confirm a supplementary file",
+      detail,
+      by: null,
+      step: "pay",
+      action: pays ? { label: "See who is left", href: at("pay") } : null,
+    };
+  }
 
   /** Why nobody can finish it, by the database's own answer; the team's gap is said first. */
   function stuckText(isApproved: boolean): string | null {
@@ -434,6 +463,10 @@ export function runTurn(f: RunTurnFacts): RunTurn {
   /** A supplementary file waiting: download it, upload it, then someone else confirms it. */
   function supplementTurn(file: { madeBy: string; downloaded: boolean }): RunTurn {
     if (!file.downloaded) {
+      // The people on a waiting file can't be marked paid outside it (MLPM7), so that isn't offered.
+      if (!f.members.some((m) => canApproveRun(m) && !f.barred.has(m.userId))) {
+        return nobodyConfirms("Add a second person before this one goes to your bank.", false);
+      }
       if (pays) {
         return {
           who: "you",

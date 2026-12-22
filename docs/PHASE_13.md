@@ -137,7 +137,7 @@ screen explains, the database still decides).
   | Draft, nothing left | Whoever prepares: submit | Approve |
   | Returned | Whoever prepares, with the reason | Pay period |
   | In review | Someone who may approve and didn't change it | Approve |
-  | In review, but its inputs changed since | The approver returns it; it can't be approved as it is | Approve |
+  | In review, and its last check found a change | The approver checks it again, and returns it if the change stands | Approve |
   | Approved | Make the file, then download and upload it, then someone else releases | Pay |
   | Approved, a reversal waiting | On hold until the reversal is decided | Pay |
   | Released, a supplementary file waiting | Download and upload it, then someone else confirms it | Pay |
@@ -154,7 +154,7 @@ screen explains, the database still decides).
 - **File details**: the bank file's security code (SHA-256), format and maker sit one click away on the run and on a later file. The count, total,
   left-out figure, warnings and the download's own check stay in view; release still names the file by its code.
 - **Changed inputs** (12.9 and before): when an approval check finds the run's inputs changed (a timesheet day, a pay rate, leave, who clocks in),
-  the approver is told to return it, HR to recalculate it, and Check loses its tick. The check row is the database's own
+  the approver is told what that check found, when, and to check again, returning the run if it still has; Check loses its tick. The check row is the database's own
   (`payroll_approval_checks`), so nothing is guessed. "Something changed while you were approving. Try again." leaves it the approver's turn.
 
 Claude defaults under the owner's delegation (22 Dec 2026):
@@ -187,14 +187,18 @@ already see every payslip on the run; no figure is worked out in floats.
   checked a rent proof, left someone out of pay, settled them outside, attested a set-off or set the annual working days is never waited for.
   Others read neutral wording; the person concerned is told it is something they entered or checked. "Making" is barred only as routing: the
   database still lets that person make the file.
-- **A preview that finds changed inputs records it** (M3), as the approval itself does, so the run asks to be returned and Check loses its tick.
+- **A preview that finds changed inputs records it** (M3), as the approval itself does, so the run asks to be checked again and Check loses its tick.
   Only a check that found a change is recorded; approving still makes its own.
 - **A supplementary file waiting** (M4) follows the main file's order: download and upload, then someone else confirms. Its maker is told not to
   make another if it is already at the bank.
 - **As last worked out** (money L1): a draft's ticks and "Nothing is left to fix" give the date and time.
-- **The comparison** says when the run needs recalculating, and then calls the figure "Difference before recalculating" (money L2); it names a
+- **The comparison** says when the run needs recalculating, and then calls the figure "Difference, not final" (money L2); it names a
   later run that is approved but not released and so wasn't used (money L3).
 - **Owners and super admins are named as such** (money L4), though a super admin's packs hold HR and Finance.
+- **Re-check** (22 Dec 2026, no High or Medium, 2 Low, fixed): a supplementary file nobody is left to confirm is never asked for. Before one is
+  made the card says to add a second person or pay them yourself and mark them paid outside the file; once one waits, only the first, since the
+  database refuses marking people on a waiting file (MLPM7). A failed check is worded as what it found and when, since the change may have
+  been undone; a preview still never records a matching check.
 - **What a team lacks** (security L1a): a missing confirmation or a hidden Payroll is named only to owners and super admins, on the run and on Pay
   staff alike.
 - Tests: `tests/rls/run-deciders.test.ts` (each case against the real refusal, access, and `previewApprove` for a timesheet correction and an

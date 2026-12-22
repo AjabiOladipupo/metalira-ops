@@ -142,9 +142,9 @@ describe("a run prepared by the owner, with HR and Finance", () => {
     expect(refused.error?.code).toBe("MLPRF");
 
     const f = await turnFor(finance, owner.orgId, runId);
-    expect(f.turn.title).toBe("Your turn: return this run to be recalculated");
+    expect(f.turn.title).toBe("Your turn: check this run again");
     expect(f.progress.stages.check).toBe("todo");
-    expect((await turnFor(hr, owner.orgId, runId)).turn.title).toContain("to return it");
+    expect((await turnFor(hr, owner.orgId, runId)).turn.title).toContain("to check it again");
 
     const back = await finance.client.rpc("return_payroll_run", {
       p_organisation_id: owner.orgId,

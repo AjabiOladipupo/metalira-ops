@@ -99,7 +99,9 @@ export async function ComparePanel({
     detail: `${naira(x.beforeKobo)} to ${naira(x.afterKobo)}`,
   }));
   const stale = outOfDate
-    ? "This run needs recalculating, so these figures aren't final."
+    ? run.needsRecalculation
+      ? "This run needs recalculating, so these figures aren't final."
+      : "When last checked, something this run was worked out from had changed, so these figures may not be final."
     : run.status === "draft"
       ? "This run is still a draft, so these figures can change."
       : null;
@@ -140,7 +142,7 @@ export async function ComparePanel({
           {naira(c.afterKobo)}
         </dd>
         <dt className="border-t border-line pt-2 font-semibold">
-          {outOfDate ? "Difference before recalculating" : "Difference"}
+          {outOfDate ? "Difference, not final" : "Difference"}
         </dt>
         <dd
           className="m-0 border-t border-line pt-2 pl-4 text-right font-semibold tabular-nums"

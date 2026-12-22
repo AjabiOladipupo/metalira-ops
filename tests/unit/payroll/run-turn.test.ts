@@ -108,6 +108,7 @@ function facts({ touchers = new Set(["hr"]), records, ...over }: Given = {}): Ru
     calculated: true,
     needsRecalculation: false,
     outOfDate: false,
+    checkedAt: null,
     returned: null,
     mustFix: 0,
     toCheck: 0,
@@ -441,22 +442,30 @@ it("names a person who holds several roles once", () => {
 });
 
 describe("the inputs changed after it was worked out (an approval refused, 12.9's included)", () => {
-  const inReview = { status: "review", outOfDate: true } as const;
+  const inReview = {
+    status: "review",
+    outOfDate: true,
+    checkedAt: "20 Oct 2026, 09:12",
+  } as const;
 
-  it("asks the approver to return it, and still opens at Approve", () => {
+  it("asks the approver to check it again, says no more than the check found, and still opens at Approve", () => {
     const t = turn({ ...inReview, viewerId: "finance" });
     expect(t).toMatchObject({
       who: "you",
-      title: "Your turn: return this run to be recalculated",
+      title: "Your turn: check this run again",
       step: "submit",
     });
+    expect(t.detail).toBe(
+      "When last checked, on 20 Oct 2026, 09:12, something it was worked out from had changed. Checking again shows whether it still has. If it has, return the run to be recalculated.",
+    );
   });
 
-  it("tells HR it is coming back, not that it waits for approval", () => {
+  it("tells HR it waits to be checked again, not for approval", () => {
     expect(turn({ ...inReview, viewerId: "hr" })).toMatchObject({
       who: "others",
-      title:
-        "Waiting for Finance or an owner to return it: something changed since it was worked out",
+      title: "Waiting for Finance or an owner to check it again",
+      detail:
+        "When last checked, on 20 Oct 2026, 09:12, something it was worked out from had changed.",
     });
   });
 
@@ -566,6 +575,32 @@ describe("a supplementary file for people left out", () => {
       "Waiting for an owner to pay 1 person left out of the bank file",
     );
     expect(released({ ...over, viewerId: "owner" }).who).toBe("you");
+  });
+
+  it("asks nobody to make or upload one that nobody is left to confirm", () => {
+    const over = { records: new Set(["owner", "finance"]) };
+    for (const viewerId of ["owner", "finance"]) {
+      expect(released({ ...over, viewerId })).toMatchObject({
+        who: "nobody",
+        title: "Nobody is left to confirm a supplementary file",
+        detail: "Add a second person, or pay them yourself and mark them paid outside the file.",
+      });
+    }
+    expect(released({ ...over, viewerId: "hr" })).toMatchObject({
+      who: "nobody",
+      detail: "Add a second person.",
+      action: null,
+    });
+    // Once a file waits, the people on it can't be marked paid outside it (MLPM7).
+    const waiting = { madeBy: "finance", downloaded: false };
+    for (const viewerId of ["owner", "finance", "hr"]) {
+      expect(released({ ...over, supplement: waiting, viewerId })).toMatchObject({
+        who: "nobody",
+        title: "Nobody is left to confirm a supplementary file",
+        detail: "Add a second person before this one goes to your bank.",
+        action: null,
+      });
+    }
   });
 });
 

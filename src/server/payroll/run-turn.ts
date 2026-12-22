@@ -41,7 +41,7 @@ export interface RunTurnResult {
   team: PayrollTeam;
   /** The database refuses the viewer this run's next decision: they changed it or its records. */
   viewerBarred: boolean;
-  /** Something it was worked out from has changed, or it was never worked out since. */
+  /** It needs recalculating, or its last check found a change. */
   outOfDate: boolean;
   finishable: RunTurnFacts["finishable"];
   holidays: string[];
@@ -86,7 +86,7 @@ async function read(
   const open = live && ["draft", "review", "approved"].includes(run.status);
   const approved = kind !== "reversal" && run.status === "approved";
   const released = run.status === "released";
-  const [members, finishable, holidays, problems, file, downloads, after, outOfDate] =
+  const [members, finishable, holidays, problems, file, downloads, after, changeFoundAt] =
     await Promise.all([
       loadPayrollMembers(supabase, organisationId),
       open && kind !== "reversal" ? loadRunFinishable(supabase, organisationId, run.id) : null,
@@ -101,13 +101,14 @@ async function read(
         : { unpaid: 0, payslipsToMake: 0, supplement: null },
       live && kind !== "reversal" && (run.status === "draft" || run.status === "review")
         ? checkFoundChange(supabase, organisationId, run)
-        : false,
+        : null,
     ]);
   // Asked only while someone is still to approve, make, release or confirm something.
   const barred =
     open || after.unpaid > 0 || after.supplement
       ? await loadBarred(supabase, organisationId, run.id)
       : new Set<string>();
+  const outOfDate = changeFoundAt !== null;
   const team = payrollTeam(members);
   const facts: RunTurnFacts = {
     runId: run.id,
@@ -117,6 +118,7 @@ async function read(
     calculated: run.calculatedAt !== null,
     needsRecalculation: run.needsRecalculation,
     outOfDate,
+    checkedAt: changeFoundAt ? formatDateTime(changeFoundAt) : null,
     returned: run.status === "draft" ? returnedReason(d) : null,
     mustFix: problems.blocking,
     toCheck: problems.warnings,
@@ -165,17 +167,17 @@ function workedOn(d: Pick<RunDetail, "run" | "adjustments" | "anomalies">): Set<
 
 /**
  * The latest approval check made since the run was worked out read different inputs, so approving
- * it is refused (MLPRF) until it is recalculated. Working it out again makes the check old.
+ * it was refused (MLPRF); when that was, else null. Working it out again makes the check old.
  */
 async function checkFoundChange(
   supabase: Client,
   organisationId: string,
   run: PayrollRunRow,
-): Promise<boolean> {
-  if (!run.calculatedAt) return false;
+): Promise<string | null> {
+  if (!run.calculatedAt) return null;
   const { data, error } = await supabase
     .from("payroll_approval_checks")
-    .select("matches")
+    .select("matches, created_at")
     .eq("organisation_id", organisationId)
     .eq("run_id", run.id)
     .gt("created_at", run.calculatedAt)
@@ -183,7 +185,7 @@ async function checkFoundChange(
     .limit(1)
     .maybeSingle();
   if (error) throw error;
-  return data !== null && !data.matches;
+  return data && !data.matches ? data.created_at : null;
 }
 
 /** A released run: people its bank file left out and still not paid, and payslips with no PDF. */

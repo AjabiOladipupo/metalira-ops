@@ -427,7 +427,8 @@ describe("previewApprove finds a change", () => {
     await expect(previewApprove(finance, { runId })).rejects.toThrow(INPUTS_CHANGED_MESSAGE);
     expect((await checks()).data).toEqual([{ matches: false }]);
     const seen = await turnFor(co.finance, co.owner.orgId, runId);
-    expect(seen.turn.title).toBe("Your turn: return this run to be recalculated");
+    expect(seen.turn.title).toBe("Your turn: check this run again");
+    expect(seen.turn.detail).toContain("When last checked, on ");
     expect(seen.progress.stages.check).toBe("todo");
     expect(seen.outOfDate).toBe(true);
     // The failed check never lets an approval through, directly or by the action.
