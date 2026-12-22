@@ -380,17 +380,21 @@ describe("one's own card", () => {
     const solo = await createTenantUser("id-solo", "Card Solo");
     const me = await worker("Solo", {}, solo.orgId);
     await turn(solo.client, true, solo.orgId);
+    await asTableOwner(
+      `insert into public.manager_clock_links
+         (organisation_id, worker_id, membership_id, manager_user_id, requested_by, expires_at)
+       select organisation_id, $2, id, user_id, user_id, now() + interval '1 day'
+       from public.memberships where user_id = $1`,
+      [solo.id, me.id],
+    );
+    await asTableOwner(
+      "update public.manager_clock_links set status = 'accepted', accepted_at = now() where worker_id = $1",
+      [me.id],
+    );
     await asTableOwner("update public.memberships set worker_id = $1 where user_id = $2", [
       me.id,
       solo.id,
     ]);
-    await asTableOwner(
-      `insert into public.manager_clock_links
-         (organisation_id, worker_id, membership_id, manager_user_id, status, started_by, accepted_at)
-       select organisation_id, worker_id, id, user_id, 'accepted', user_id, now()
-       from public.memberships where user_id = $1`,
-      [solo.id],
-    );
     const own = await solo.client.rpc("record_id_card_notice_given", {
       p_organisation_id: solo.orgId,
       p_worker_id: me.id,
