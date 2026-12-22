@@ -1,10 +1,12 @@
 /**
  * Slice 13.2: whose turn a run is, what is finished on it and which step it opens at, for every
  * run status, kind and the team shapes of slice 13.1. Finishable answers come from a small copy of
- * `payroll_run_finishable`'s rule; the database twin is `tests/rls/run-turn.test.ts`.
+ * `payroll_run_finishable`'s and `payroll_run_deciders`' rules; the database twin is `tests/rls/run-turn.test.ts`.
  */
 import { describe, expect, it } from "vitest";
 
+import { SUPER_ADMIN_PACKS } from "@/lib/access";
+import { skippedText } from "@/lib/payroll/run-compare";
 import { RUN_STEPS, type RunStatusName } from "@/lib/payroll/run-format";
 import {
   dueText,
@@ -20,6 +22,9 @@ import {
   canMakeBankFile,
   canPrepareRun,
   payrollTeam,
+  payrollTeamFix,
+  payrollTeamFixFor,
+  seesTeamGap,
   type PayrollMember,
   type RunFinishable,
 } from "@/lib/setup/readiness";
@@ -37,7 +42,7 @@ const finance = member("finance", ["finance"]);
 const finance2 = member("finance2", ["finance"]);
 const unconfirmed = member("waiting", ["finance"], { confirmed: false });
 const hiding = member("hiding", ["finance"], { payrollShown: false });
-const superAdmin = member("super", ["super_admin"]);
+const superAdmin = member("super", [...SUPER_ADMIN_PACKS]);
 const both = member("both", ["hr", "finance"]);
 
 /** 13.1's teams (tests/rls/payroll-team.test.ts). */
@@ -68,9 +73,33 @@ function finishableOf(
   return makers.some((k) => deciders.some((d) => d.userId !== k.userId)) ? "yes" : "no_releaser";
 }
 
-function facts(over: Partial<RunTurnFacts> = {}): RunTurnFacts {
+/** `payroll_run_deciders`' rule: who the run's next step can't wait for. */
+function barredOf(
+  members: readonly PayrollMember[],
+  touched: ReadonlySet<string>,
+  status: RunStatusName,
+  maker: string | null,
+): Set<string> {
+  const bars = (m: PayrollMember) => {
+    if (status === "draft" || status === "review") return touched.has(m.userId);
+    if (maker !== null) return touched.has(m.userId) || m.userId === maker;
+    return !members.some(
+      (y) => y.userId !== m.userId && canApproveRun(y) && !touched.has(y.userId),
+    );
+  };
+  return new Set(members.filter((m) => canMakeBankFile(m) && bars(m)).map((m) => m.userId));
+}
+
+/** The facts of a run: `touchers` did its work, `records` hold something it was worked out from. */
+type Given = Partial<RunTurnFacts> & {
+  touchers?: ReadonlySet<string>;
+  records?: ReadonlySet<string>;
+};
+
+function facts({ touchers = new Set(["hr"]), records, ...over }: Given = {}): RunTurnFacts {
   const members = over.members ?? TEAMS["owner, HR and Finance"]!;
-  const touchers = over.touchers ?? new Set(["hr"]);
+  const touched = new Set([...touchers, ...(records ?? [])]);
+  const file = (over.status === "released" ? over.supplement : over.file) ?? null;
   return {
     runId: "run",
     kind: "regular",
@@ -87,10 +116,12 @@ function facts(over: Partial<RunTurnFacts> = {}): RunTurnFacts {
     file: null,
     unpaid: 0,
     payslipsToMake: 0,
-    finishable: finishableOf(members, touchers, over.file?.madeBy ?? null),
+    finishable: finishableOf(members, touched, over.file?.madeBy ?? null),
     teamGap: payrollTeam(members).gap,
-    touchers,
-    viewerTouchedTax: false,
+    workedOn: touchers,
+    barred: barredOf(members, touched, over.status ?? "draft", file?.madeBy ?? null),
+    supplement: null,
+    calculatedAt: "19 Oct 2026, 14:05",
     members,
     viewerId: "hr",
     payDate: "2026-10-25",
@@ -99,7 +130,7 @@ function facts(over: Partial<RunTurnFacts> = {}): RunTurnFacts {
     ...over,
   };
 }
-const turn = (over: Partial<RunTurnFacts> = {}) => runTurn(facts(over));
+const turn = (over: Given = {}) => runTurn(facts(over));
 
 describe("a draft", () => {
   it.each([
@@ -145,7 +176,7 @@ describe("a draft", () => {
 });
 
 describe("waiting for approval", () => {
-  const review = (over: Partial<RunTurnFacts>) => turn({ status: "review", ...over });
+  const review = (over: Given) => turn({ status: "review", ...over });
   it("is the approver's turn, and names roles to everyone else", () => {
     expect(review({ viewerId: "finance" })).toMatchObject({
       who: "you",
@@ -164,7 +195,7 @@ describe("waiting for approval", () => {
     const own = review({ viewerId: "owner", touchers: new Set(["owner"]) });
     expect(own).toMatchObject({ who: "others", title: "Waiting for Finance to approve" });
     expect(own.detail).toContain("You prepared or changed this run");
-    const tax = review({ viewerId: "owner", viewerTouchedTax: true });
+    const tax = review({ viewerId: "owner", records: new Set(["owner"]) });
     expect(tax.who).toBe("others");
     expect(tax.detail).toContain("tax records");
   });
@@ -201,7 +232,7 @@ describe("waiting for approval", () => {
 });
 
 describe("approved", () => {
-  const approved = (over: Partial<RunTurnFacts>) => turn({ status: "approved", ...over });
+  const approved = (over: Given) => turn({ status: "approved", ...over });
   it("the file is made by someone who leaves a releaser", () => {
     expect(approved({ viewerId: "finance" })).toMatchObject({
       who: "you",
@@ -219,7 +250,7 @@ describe("approved", () => {
       who: "others",
       title: "Waiting for another owner to make the bank file",
     });
-    expect(other.detail).toBe("If you make the file, you can't release the run.");
+    expect(other.detail).toBe("If you make the file, nobody is left to release the run.");
   });
 
   it("then it is uploaded, then released by someone else", () => {
@@ -360,7 +391,7 @@ describe("a tick means finished", () => {
   });
 
   it("on a draft, only what is really finished", () => {
-    const steps = (over: Partial<RunTurnFacts>) => {
+    const steps = (over: Given) => {
       const s = runProgress({ ...base, ...over }).steps;
       return RUN_STEPS.filter((x) => s[x.id] === "done").map((x) => x.id);
     };
@@ -445,4 +476,132 @@ describe("the inputs changed after it was worked out (an approval refused, 12.9'
     const t = turn({ ...inReview, kind: "reversal", viewerId: "finance" });
     expect(t.title).toBe("Your turn: approve or return this reversal");
   });
+});
+
+describe("records only the database sees (a rent proof, who is paid, an agreement)", () => {
+  it("HR prepared, an owner checked a proof: the owner makes the file, so Finance can release", () => {
+    const over = {
+      status: "approved",
+      records: new Set(["owner"]),
+      members: [owner, hr, finance],
+    } as const;
+    expect(turn({ ...over, viewerId: "finance" })).toMatchObject({
+      who: "others",
+      title: "Waiting for an owner to make the bank file",
+    });
+    expect(turn({ ...over, viewerId: "owner" }).who).toBe("you");
+    const file = { madeBy: "owner", downloaded: true };
+    expect(turn({ ...over, file, viewerId: "hr" }).title).toBe("Waiting for Finance to release");
+  });
+
+  it("the others get neutral wording; only the person concerned is told why", () => {
+    const over = { status: "review", records: new Set(["owner"]) } as const;
+    expect(turn({ ...over, viewerId: "hr" })).toMatchObject({
+      title: "Waiting for Finance to approve",
+      detail: null,
+    });
+    expect(turn({ ...over, viewerId: "owner" }).detail).toContain("You entered or checked");
+  });
+});
+
+describe("an unconfirmed Finance person on an approved run", () => {
+  const over = {
+    status: "approved",
+    members: [owner, owner2, unconfirmed],
+    touchers: new Set(["owner"]),
+  } as const;
+
+  it("the file goes to someone who leaves a real releaser, and nothing says why", () => {
+    const second = turn({ ...over, viewerId: "owner2" });
+    expect(second.title).toBe("Waiting for Finance or another owner to make the bank file");
+    expect(turn({ ...over, viewerId: "waiting" }).who).toBe("you");
+    for (const t of [second, turn({ ...over, viewerId: "owner" })]) {
+      expect(JSON.stringify(t)).not.toMatch(/confirm/i);
+    }
+  });
+
+  it("releasing waits on it by role, confirmed or not", () => {
+    const file = { madeBy: "owner", downloaded: true };
+    expect(turn({ ...over, file, viewerId: "owner" }).title).toBe(
+      "Waiting for Finance or another owner to release",
+    );
+  });
+});
+
+describe("a supplementary file for people left out", () => {
+  const released = (over: Given) => turn({ status: "released", unpaid: 1, ...over });
+  it("is downloaded and uploaded first, then confirmed by someone else", () => {
+    const waiting = { madeBy: "finance", downloaded: false };
+    expect(released({ supplement: waiting, viewerId: "finance" }).title).toContain("download");
+    expect(released({ supplement: waiting, viewerId: "hr" }).title).toBe(
+      "Waiting for Finance or an owner to upload the supplementary file",
+    );
+    const sent = { madeBy: "finance", downloaded: true };
+    expect(released({ supplement: sent, viewerId: "owner" })).toMatchObject({
+      who: "you",
+      title: "Your turn: confirm the supplementary file went to the bank",
+    });
+    const maker = released({ supplement: sent, viewerId: "finance" });
+    expect(maker).toMatchObject({
+      who: "others",
+      title: "Waiting for an owner to confirm the supplementary file",
+      action: null,
+    });
+    // Never nudged into replacing a file that may already be at the bank.
+    expect(maker.detail).toContain("don't make another");
+  });
+
+  it("nobody left to confirm it is said, not blamed on the maker", () => {
+    const sent = { madeBy: "finance", downloaded: true };
+    const over = { supplement: sent, records: new Set(["owner"]) };
+    expect(released({ ...over, viewerId: "finance" })).toMatchObject({
+      who: "nobody",
+      action: null,
+    });
+  });
+
+  it("one not made yet goes to someone who leaves a person to confirm it", () => {
+    const over = { records: new Set(["owner"]) };
+    expect(released({ ...over, viewerId: "finance" }).title).toBe(
+      "Waiting for an owner to pay 1 person left out of the bank file",
+    );
+    expect(released({ ...over, viewerId: "owner" }).who).toBe("you");
+  });
+});
+
+it("a super admin, whose packs hold HR and Finance too, is called a super admin", () => {
+  const members = [owner, superAdmin, finance];
+  const touchers = new Set(["owner"]);
+  expect(turn({ status: "review", members, touchers, viewerId: "owner" }).title).toBe(
+    "Waiting for Finance or a super admin to approve",
+  );
+  expect(
+    turn({ status: "review", members, touchers: new Set(["super"]), viewerId: "super" }).title,
+  ).toBe("Waiting for Finance or an owner to approve");
+  expect(turn({ members, touchers: new Set(["super"]), viewerId: "owner" }).title).toBe(
+    "Waiting for a super admin to finish checking",
+  );
+});
+
+it("a finished check says when it was worked out", () => {
+  expect(turn().detail).toContain("as last worked out on 19 Oct 2026, 14:05");
+});
+
+it("says which approved runs the comparison skipped", () => {
+  expect(skippedText(["2026-11-19"])).toBe(
+    "November 2026 is approved but not released, so it isn't used here.",
+  );
+  expect(skippedText(["2026-10-19", "2026-11-19"])).toBe(
+    "October 2026 and November 2026 are approved but not released, so they aren't used here.",
+  );
+});
+
+it("names a confirmation or a hidden Payroll only to owners and super admins", () => {
+  for (const gap of ["confirm_finance", "show_payroll", "confirm_and_show"] as const) {
+    expect(payrollTeamFixFor(gap, false)).toBe("Your team can't take a run to release yet.");
+    expect(payrollTeamFixFor(gap, true)).toBe(payrollTeamFix(gap));
+  }
+  expect(payrollTeamFixFor("add_person", false)).toBe(payrollTeamFix("add_person"));
+  expect(seesTeamGap(["hr", "finance", "admin"])).toBe(false);
+  expect(seesTeamGap(SUPER_ADMIN_PACKS)).toBe(true);
 });

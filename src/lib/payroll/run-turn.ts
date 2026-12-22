@@ -5,7 +5,9 @@ import {
   canMakeBankFile,
   canPrepareRun,
   payrollTeamFix,
+  payrollTeamFixFor,
   runFinishableText,
+  seesTeamGap,
   type PayrollMember,
   type PayrollTeamGap,
   type RunFinishable,
@@ -17,8 +19,10 @@ import {
  * is still decided by the database.
  *
  * Whoever isn't this person is named by role ("Finance", "another owner", "someone else in
- * Finance"), from every member with that role whether or not an owner has confirmed them, so the
- * sentence never tells who is waiting for a confirmation.
+ * Finance"), and for approving and releasing from every member with that role, confirmed or not. Who
+ * should make the bank file is the exception: it goes by who can really release after them, so a
+ * file nobody can release isn't made, and a careful reader may infer from it that a colleague can't
+ * release yet. It never says who or why.
  */
 
 export const RUN_STAGES = [
@@ -60,6 +64,10 @@ export interface RunTurnFacts {
   reversalWaitingId: string | null;
   /** The bank file in force: who made it, and whether anyone has downloaded it. */
   file: { madeBy: string; downloaded: boolean } | null;
+  /** A released run's supplementary file waiting to be confirmed, as `file`. */
+  supplement: { madeBy: string; downloaded: boolean } | null;
+  /** When the run was last worked out, as shown ("19 Nov 2026, 14:05"). */
+  calculatedAt: string | null;
   /** People a released run hasn't paid yet (left out of its bank file). */
   unpaid: number;
   /** A released run's payslips without a PDF. */
@@ -68,10 +76,17 @@ export interface RunTurnFacts {
   finishable: RunFinishable | null;
   /** What this company's team lacks (`payrollTeam`): put right before anything about one run. */
   teamGap: PayrollTeamGap | null;
-  /** Who prepared or changed the run, as far as the viewer can read. */
-  touchers: ReadonlySet<string>;
-  /** The viewer entered or checked tax records that count as changing this run. */
-  viewerTouchedTax: boolean;
+  /**
+   * Who is working on the run, read off the run itself: whose turn a draft is, and what to tell
+   * the viewer about their own part. Who may decide comes from `barred`, never from this.
+   */
+  workedOn: ReadonlySet<string>;
+  /**
+   * Who the run's next step can't wait for (`payroll_run_deciders`): on a run in review and one
+   * being released, whoever changed it or made the file; before a file is made, whoever would
+   * leave nobody to release it. The database gives no reason.
+   */
+  barred: ReadonlySet<string>;
   members: readonly PayrollMember[];
   viewerId: string;
   payDate: string;
@@ -113,6 +128,15 @@ const SAME: Record<Pack, string> = {
   hr: "someone else in HR",
 };
 
+/**
+ * The role a person is known by here. An owner or super admin first: a super admin's packs hold HR
+ * and Finance too, and nobody should be sent to look for them in Finance.
+ */
+function mainPack(m: PayrollMember, order: readonly Pack[]): Pack | null {
+  const top = (["owner", "super_admin"] as const).find((p) => m.packs.includes(p));
+  return top ?? order.find((p) => m.packs.includes(p)) ?? null;
+}
+
 /** "Finance or another owner": the others' roles, never a name. */
 export function rolePhrase(
   others: readonly PayrollMember[],
@@ -121,12 +145,11 @@ export function rolePhrase(
 ): string | null {
   const roles = new Set<Pack>();
   for (const m of others) {
-    const pack = order.find((p) => m.packs.includes(p));
+    const pack = mainPack(m, order);
     if (pack) roles.add(pack);
   }
-  const words = order
-    .filter((p) => roles.has(p))
-    .map((p) => (viewer?.packs.includes(p) ? SAME[p] : PLAIN[p]));
+  const own = viewer ? mainPack(viewer, order) : null;
+  const words = order.filter((p) => roles.has(p)).map((p) => (own === p ? SAME[p] : PLAIN[p]));
   if (words.length === 0) return null;
   return words.length === 1
     ? words[0]!
@@ -182,7 +205,7 @@ export function runTurn(f: RunTurnFacts): RunTurn {
   if (f.status === "review") {
     const what = reversal ? "reversal" : "run";
     const due = reversal ? null : by;
-    if (viewer && canApproveRun(viewer) && !changedIt(f.viewerId)) {
+    if (viewer && canApproveRun(viewer) && !f.barred.has(f.viewerId)) {
       if (f.outOfDate && !reversal) {
         return {
           who: "you",
@@ -209,7 +232,7 @@ export function runTurn(f: RunTurnFacts): RunTurn {
       };
     }
     return waiting(
-      others.filter((m) => decides(m) && !f.touchers.has(m.userId)),
+      others.filter((m) => decides(m) && !f.barred.has(m.userId)),
       DECIDE_ORDER,
       (who) =>
         f.outOfDate && !reversal
@@ -261,7 +284,7 @@ export function runTurn(f: RunTurnFacts): RunTurn {
       );
     }
     const maker = f.file.madeBy;
-    if (viewer && canApproveRun(viewer) && !changedIt(f.viewerId) && maker !== f.viewerId) {
+    if (viewer && canApproveRun(viewer) && !f.barred.has(f.viewerId)) {
       return {
         who: "you",
         title: "Your turn: release this run",
@@ -272,7 +295,7 @@ export function runTurn(f: RunTurnFacts): RunTurn {
       };
     }
     return waiting(
-      others.filter((m) => decides(m) && !f.touchers.has(m.userId) && m.userId !== maker),
+      others.filter((m) => decides(m) && !f.barred.has(m.userId)),
       DECIDE_ORDER,
       (who) => `Waiting for ${who} to release`,
       viewer && maker === f.viewerId && decides(viewer)
@@ -287,18 +310,28 @@ export function runTurn(f: RunTurnFacts): RunTurn {
 
   // Released.
   const pays = viewer !== null && canMakeBankFile(viewer);
+  if (f.supplement) return supplementTurn(f.supplement);
   if (f.unpaid > 0) {
     const n = people(f.unpaid, "person", "people");
-    return {
-      who: pays ? "you" : "others",
-      title: pays
-        ? `Your turn: pay ${n} left out of the bank file`
-        : `Waiting for ${rolePhrase(others.filter(canMakeBankFile), viewer, DECIDE_ORDER) ?? "Finance"} to pay ${n} left out of the bank file`,
-      detail: "Everyone else is paid. This run is released.",
-      by: null,
-      step: "pay",
-      action: pays ? { label: "See who is left", href: at("pay") } : null,
-    };
+    const detail = "Everyone else is paid. This run is released.";
+    if (viewerMakesNext()) {
+      return {
+        who: "you",
+        title: `Your turn: pay ${n} left out of the bank file`,
+        detail,
+        by: null,
+        step: "pay",
+        action: { label: "See who is left", href: at("pay") },
+      };
+    }
+    return waiting(
+      safeMakers(),
+      DECIDE_ORDER,
+      (who) => `Waiting for ${who} to pay ${n} left out of the bank file`,
+      pays ? "If you make the supplementary file, nobody is left to confirm it." : detail,
+      "pay",
+      null,
+    );
   }
   if (f.payslipsToMake > 0) {
     const n = people(f.payslipsToMake, "payslip PDF", "payslip PDFs");
@@ -319,25 +352,27 @@ export function runTurn(f: RunTurnFacts): RunTurn {
   function stuckText(isApproved: boolean): string | null {
     const text = runFinishableText(f.finishable, isApproved);
     if (!text || !f.teamGap) return text;
-    // Whose confirmation is missing is for those who can give it, never for the rest of the team.
-    const runsTeam = ["owner", "super_admin"].some((p) => viewer?.packs.includes(p));
-    return runsTeam || f.teamGap === "add_person"
-      ? payrollTeamFix(f.teamGap)
-      : "Your team can't take a run to release yet.";
-  }
-
-  /** Prepared or changed the run, or the viewer's own tax records count as changing it. */
-  function changedIt(userId: string): boolean {
-    return f.touchers.has(userId) || (userId === f.viewerId && f.viewerTouchedTax);
+    return payrollTeamFixFor(f.teamGap, seesTeamGap(viewer?.packs ?? []));
   }
 
   function whyNotViewer(what: string): string | null {
-    if (f.touchers.has(f.viewerId)) {
+    if (f.workedOn.has(f.viewerId)) {
       return `You prepared or changed this ${what}, so someone else decides it.`;
     }
-    return f.viewerTouchedTax
-      ? "You entered or checked tax records of someone on this run, so someone else decides it."
+    return f.barred.has(f.viewerId)
+      ? `You entered or checked something this ${what} was worked out from (tax records, an agreement, pay settings or who is paid), so someone else decides it.`
       : null;
+  }
+
+  /** The others who can make the next file and still leave someone to release or confirm it. */
+  function safeMakers(): PayrollMember[] {
+    const makers = others.filter(canMakeBankFile);
+    return makers.filter((m) => !f.barred.has(m.userId));
+  }
+
+  function viewerMakesNext(): boolean {
+    if (!viewer || !canMakeBankFile(viewer)) return false;
+    return !f.barred.has(f.viewerId) || safeMakers().length === 0;
   }
 
   function waiting(
@@ -368,9 +403,9 @@ export function runTurn(f: RunTurnFacts): RunTurn {
     const step = task.step;
     // Whoever is already on it carries on. Someone who could also prepare is told what touching
     // the run would cost, because it may be their approval the run needs.
-    const onIt = f.members.filter((m) => canPrepareRun(m) && f.touchers.has(m.userId));
+    const onIt = f.members.filter((m) => canPrepareRun(m) && f.workedOn.has(m.userId));
     const viewerPrepares = viewer !== null && canPrepareRun(viewer);
-    if (viewerPrepares && (f.touchers.has(f.viewerId) || onIt.length === 0)) {
+    if (viewerPrepares && (f.workedOn.has(f.viewerId) || onIt.length === 0)) {
       return {
         who: "you",
         title: `Your turn: ${task.title}`,
@@ -387,7 +422,7 @@ export function runTurn(f: RunTurnFacts): RunTurn {
       who: "others",
       title: `Waiting for ${who} to finish checking`,
       detail:
-        viewer && decides(viewer) && viewerPrepares
+        viewer && decides(viewer) && viewerPrepares && !f.barred.has(f.viewerId)
           ? "If you change this draft yourself, you can't approve it."
           : null,
       by,
@@ -396,14 +431,56 @@ export function runTurn(f: RunTurnFacts): RunTurn {
     };
   }
 
+  /** A supplementary file waiting: download it, upload it, then someone else confirms it. */
+  function supplementTurn(file: { madeBy: string; downloaded: boolean }): RunTurn {
+    if (!file.downloaded) {
+      if (pays) {
+        return {
+          who: "you",
+          title: "Your turn: download the supplementary file and upload it to your bank",
+          detail: "Then someone who didn't prepare the run or make the file confirms it.",
+          by: null,
+          step: "pay",
+          action: { label: "Open the supplementary file", href: at("pay") },
+        };
+      }
+      return waiting(
+        others.filter(canMakeBankFile),
+        DECIDE_ORDER,
+        (who) => `Waiting for ${who} to upload the supplementary file`,
+        null,
+        "pay",
+        null,
+      );
+    }
+    if (viewer && canApproveRun(viewer) && !f.barred.has(f.viewerId)) {
+      return {
+        who: "you",
+        title: "Your turn: confirm the supplementary file went to the bank",
+        detail: "Once it is at your bank, confirm it here.",
+        by: null,
+        step: "pay",
+        action: { label: "Confirm the file", href: at("pay") },
+      };
+    }
+    return waiting(
+      others.filter((m) => decides(m) && !f.barred.has(m.userId)),
+      DECIDE_ORDER,
+      (who) => `Waiting for ${who} to confirm the supplementary file`,
+      file.madeBy === f.viewerId
+        ? "You made this file, so someone else confirms it. If it is already at your bank, don't make another."
+        : viewer && decides(viewer)
+          ? whyNotViewer("run")
+          : null,
+      "pay",
+      null,
+    );
+  }
+
   function makeFileTurn(): RunTurn {
-    // Someone may make the file only if another person is then left to release the run.
-    const leavesReleaser = (maker: PayrollMember) =>
-      f.members.some((m) => m.userId !== maker.userId && canApproveRun(m) && !changedIt(m.userId));
-    const makers = f.members.filter(canMakeBankFile);
-    const safe = makers.filter(leavesReleaser);
-    const viewerMakes = viewer !== null && canMakeBankFile(viewer);
-    if (viewerMakes && (safe.length === 0 || leavesReleaser(viewer))) {
+    // Someone is asked to make the file only if another person is then left to release the run:
+    // really able to, so an unconfirmed Finance person doesn't count (see the note at the top).
+    if (viewerMakesNext()) {
       return {
         who: "you",
         title: "Your turn: make the bank file",
@@ -414,10 +491,12 @@ export function runTurn(f: RunTurnFacts): RunTurn {
       };
     }
     return waiting(
-      others.filter((m) => safe.some((s) => s.userId === m.userId)),
+      safeMakers(),
       DECIDE_ORDER,
       (who) => `Waiting for ${who} to make the bank file`,
-      viewerMakes ? "If you make the file, you can't release the run." : null,
+      viewer && canMakeBankFile(viewer)
+        ? "If you make the file, nobody is left to release the run."
+        : null,
       "pay",
       by,
     );
@@ -472,7 +551,7 @@ function draftTask(f: RunTurnFacts): DraftTask {
   return {
     step: "submit",
     title: "submit it for approval",
-    detail: "Nothing is left to fix. A different person approves it.",
+    detail: `Nothing is left to fix, as last worked out on ${f.calculatedAt ?? "an earlier day"}. A different person approves it.`,
     button: "Go to submit",
   };
 }

@@ -110,6 +110,7 @@ export function RunNav({
   place,
   progress,
   opensAt,
+  asOf,
 }: {
   runId: string;
   place: RunPlace;
@@ -117,6 +118,8 @@ export function RunNav({
   progress: RunProgress | null;
   /** The step whose turn it is, so Check opens at the part that needs doing. */
   opensAt: RunStepId | null;
+  /** When a draft was last worked out: its ticks say nothing about changes since. */
+  asOf: string | null;
 }) {
   const stage: RunStageId = place === "payslips" ? "payslips" : stageOf(place);
   const at = (step: RunStepId) => `/app/payroll/${runId}?step=${step}`;
@@ -185,6 +188,11 @@ export function RunNav({
             );
           })}
         </ol>
+      ) : null}
+      {stage === "check" && asOf ? (
+        <p className="m-0 px-3 text-sm text-fg-muted" data-testid="run-ticks-as-of">
+          Ticks are as last worked out on {asOf}.
+        </p>
       ) : null}
     </nav>
   );

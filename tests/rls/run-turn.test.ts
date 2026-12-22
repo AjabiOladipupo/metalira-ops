@@ -12,7 +12,7 @@ import { loadRunDetail } from "@/server/payroll/run-data";
 import { loadRunTurn } from "@/server/payroll/run-turn";
 
 import { noError } from "./helpers/no-error";
-import { addPayrollWorker, resultsFor, saveResults, seedPayrollRun } from "./helpers/payroll";
+import { addPayrollWorker, resultsFor, saveResults, seedPayrollRun, SHA } from "./helpers/payroll";
 import {
   approveRun,
   download,
@@ -22,6 +22,7 @@ import {
   releaseThroughBankFile,
   seedSubmittedRun,
 } from "./helpers/payout";
+import { joinSeat, linkToWorker } from "./helpers/payroll-seats";
 import { verifyRelief } from "./helpers/reliefs";
 import {
   adminClient,
@@ -46,6 +47,32 @@ beforeAll(async () => {
 afterAll(async () => {
   await db?.end();
 });
+
+/** A run prepared and submitted by the owner for people already added. */
+async function submitFor(owner: TenantUser, w: { workerId: string; payRateId: string }) {
+  const created = await owner.client.rpc("create_payroll_run", {
+    p_organisation_id: owner.orgId,
+    p_period_start: "2026-09-20",
+  });
+  noError(created.error, "created");
+  const runId = created.data!;
+  const saved = await saveResults(
+    admin,
+    owner,
+    runId,
+    resultsFor({ ...w, adjustmentId: null }, { anomalies: [] }),
+  );
+  noError(saved.error, "saved");
+  const sent = await owner.client.rpc("submit_payroll_run", {
+    p_organisation_id: owner.orgId,
+    p_run_id: runId,
+  });
+  noError(sent.error, "submitted");
+  return runId;
+}
+
+const approve = (user: TestUser, orgId: string, runId: string) =>
+  user.client.rpc("approve_payroll_run", { p_organisation_id: orgId, p_run_id: runId });
 
 async function join(owner: TenantUser, role: "owner" | "hr" | "finance" | "ops_manager") {
   const user = await createTestUser(`rturn-${role}`);
@@ -212,32 +239,13 @@ describe("a run nobody can finish", () => {
       "rent",
       50_000_000n,
     );
-    const created = await owner.client.rpc("create_payroll_run", {
-      p_organisation_id: owner.orgId,
-      p_period_start: "2026-09-20",
-    });
-    noError(created.error, "created");
-    const saved = await saveResults(
-      admin,
-      owner,
-      created.data!,
-      resultsFor({ ...w, adjustmentId: null }, { anomalies: [] }),
-    );
-    noError(saved.error, "saved");
-    const sent = await owner.client.rpc("submit_payroll_run", {
-      p_organisation_id: owner.orgId,
-      p_run_id: created.data!,
-    });
-    noError(sent.error, "submitted");
-    const s = await turnFor(second, owner.orgId, created.data!);
+    const runId = await submitFor(owner, w);
+    const s = await turnFor(second, owner.orgId, runId);
     expect(s.turn.who).toBe("others");
     expect(s.turn.detail).toContain("tax records");
-    expect(s.viewerTouched).toBe(true);
-    expect((await turnFor(finance, owner.orgId, created.data!)).turn.who).toBe("you");
-    const refused = await second.client.rpc("approve_payroll_run", {
-      p_organisation_id: owner.orgId,
-      p_run_id: created.data!,
-    });
+    expect(s.viewerBarred).toBe(true);
+    expect((await turnFor(finance, owner.orgId, runId)).turn.who).toBe("you");
+    const refused = await approve(second, owner.orgId, runId);
     expect(refused.error?.code).toBe("MLPRE");
   });
 });
@@ -275,9 +283,11 @@ describe("this run against the last released one", () => {
       return loadRunComparison(user.client, owner.orgId, d!.run);
     };
     // September isn't released yet: October has nothing to be compared with.
-    expect(await compare(finance, oct)).toEqual({ kind: "first" });
+    expect(await compare(finance, oct)).toEqual({ kind: "first", skipped: [] });
 
     await approveRun(admin, owner.orgId, sept, finance);
+    // Approved but not released: still not used, and the screen says so.
+    expect(await compare(finance, oct)).toEqual({ kind: "first", skipped: [PERIOD.end] });
     await releaseThroughBankFile(admin, owner, sept, finance);
     for (const user of [owner, hr, finance]) {
       const c = await compare(user, oct);
@@ -287,9 +297,65 @@ describe("this run against the last released one", () => {
       expect(c.comparison.gone.map((g) => g.netKobo)).toEqual([BigInt(NET)]);
       expect(c.comparison.gone[0]!.workerId).toBe(musa.workerId);
     }
-    expect(await compare(finance, sept)).toEqual({ kind: "first" });
+    expect(await compare(finance, sept)).toEqual({ kind: "first", skipped: [] });
     const ops = await join(owner, "ops_manager");
     const d = await loadRunDetail(finance.client, owner.orgId, oct);
-    expect(await loadRunComparison(ops.client, owner.orgId, d!.run)).toEqual({ kind: "first" });
+    expect(await loadRunComparison(ops.client, owner.orgId, d!.run)).toEqual({
+      kind: "first",
+      skipped: [],
+    });
   }, 60_000);
+});
+
+describe("each kind of member on a run in review", () => {
+  let owner: TenantUser;
+  let worker: { workerId: string; payRateId: string };
+  let runId: string;
+
+  beforeAll(async () => {
+    owner = await createTenantUser("rturn-seats", "Benin Guards");
+    worker = await addPayrollWorker(admin, owner.orgId);
+    runId = await submitFor(owner, worker);
+  });
+
+  it("a role hiding Payroll reads no run", async () => {
+    const hiding = await joinSeat(admin, db, owner, "finance hiding payroll");
+    expect(await loadRunDetail(hiding.client, owner.orgId, runId)).toBeNull();
+    expect((await approve(hiding, owner.orgId, runId)).error?.code).toBe("MLAR1");
+  });
+
+  it("an unconfirmed Finance person isn't told it is their turn, and nobody is told why", async () => {
+    const waiting = await joinSeat(admin, db, owner, "unconfirmed finance");
+    const w = await turnFor(waiting, owner.orgId, runId);
+    expect(w.turn.who).toBe("nobody");
+    expect(w.turn.detail).toBe("Your team can't take a run to release yet.");
+    expect((await turnFor(owner, owner.orgId, runId)).turn.detail).toContain("confirm");
+    const hr = await join(owner, "hr");
+    expect(JSON.stringify((await turnFor(hr, owner.orgId, runId)).turn)).not.toMatch(/confirm/i);
+    expect((await approve(waiting, owner.orgId, runId)).error?.code).toBe("MLCR6");
+  });
+
+  it("a Finance role hiding People still sees whose turn it is", async () => {
+    const f = await joinSeat(admin, db, owner, "finance hiding people");
+    expect((await turnFor(f, owner.orgId, runId)).turn).toMatchObject({
+      who: "you",
+      step: "submit",
+    });
+  });
+
+  it("a linked manager whose own pay is on the run: their turn, once they tick it", async () => {
+    const linked = await join(owner, "finance");
+    await linkToWorker(db, owner, linked, worker.workerId);
+    expect((await turnFor(linked, owner.orgId, runId)).turn.who).toBe("you");
+    const clock = await admin.rpc("payroll_clock");
+    const check = await admin.rpc("record_payroll_approval_check", {
+      p_organisation_id: owner.orgId,
+      p_run_id: runId,
+      p_actor: linked.id,
+      p_inputs_sha256: SHA,
+      p_read_started_at: clock.data!,
+    });
+    noError(check.error, "check");
+    expect((await approve(linked, owner.orgId, runId)).error?.code).toBe("MLPOA");
+  });
 });

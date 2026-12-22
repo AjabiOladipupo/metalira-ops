@@ -3,6 +3,7 @@ import Link from "next/link";
 import { formatDate } from "@/lib/dates";
 import { formatNaira, type Kobo } from "@/lib/money";
 import type { LeftOutPerson } from "@/lib/payroll/left-out";
+import { skippedText } from "@/lib/payroll/run-compare";
 import { runMonth } from "@/lib/payroll/run-format";
 import { pageSay } from "@/server/identity/company-words";
 import type { RunComparisonResult } from "@/server/payroll/run-compare";
@@ -31,11 +32,14 @@ export async function ComparePanel({
   result,
   leftOut,
   linkPeople,
+  outOfDate,
 }: {
   run: PayrollRunRow;
   result: RunComparisonResult;
   leftOut: readonly LeftOutPerson[];
   linkPeople: boolean;
+  /** The run needs recalculating, so its figures aren't final. */
+  outOfDate: boolean;
 }) {
   const say = await pageSay();
   if (result.kind !== "compared") {
@@ -53,6 +57,9 @@ export async function ComparePanel({
         data-reason={result.kind}
       >
         {text}
+        {result.kind === "first" && result.skipped.length > 0
+          ? ` ${skippedText(result.skipped)}`
+          : ""}
       </p>
     );
   }
@@ -91,8 +98,11 @@ export async function ComparePanel({
     figure: signed(x.changeKobo),
     detail: `${naira(x.beforeKobo)} to ${naira(x.afterKobo)}`,
   }));
-  const stale =
-    run.status === "draft" ? "This run is still a draft, so these figures can change." : null;
+  const stale = outOfDate
+    ? "This run needs recalculating, so these figures aren't final."
+    : run.status === "draft"
+      ? "This run is still a draft, so these figures can change."
+      : null;
   return (
     <section
       aria-labelledby="compare"
@@ -105,8 +115,16 @@ export async function ComparePanel({
         </h3>
         <p className="m-0 text-sm text-fg-muted">
           Net pay against the last released monthly run. Off-cycle runs in between aren&apos;t
-          counted.{stale ? ` ${stale}` : ""}
+          counted.{result.skipped.length > 0 ? ` ${skippedText(result.skipped)}` : ""}
         </p>
+        {stale ? (
+          <p
+            className={outOfDate ? "m-0 text-sm font-semibold" : "m-0 text-sm text-fg-muted"}
+            data-testid="compare-stale"
+          >
+            {stale}
+          </p>
+        ) : null}
       </div>
       <dl className="m-0 grid grid-cols-[minmax(0,1fr)_auto] gap-y-2 text-[15px]">
         <dt>
@@ -121,7 +139,9 @@ export async function ComparePanel({
         <dd className="m-0 text-right tabular-nums" data-testid="compare-after">
           {naira(c.afterKobo)}
         </dd>
-        <dt className="border-t border-line pt-2 font-semibold">Difference</dt>
+        <dt className="border-t border-line pt-2 font-semibold">
+          {outOfDate ? "Difference before recalculating" : "Difference"}
+        </dt>
         <dd
           className="m-0 border-t border-line pt-2 pl-4 text-right font-semibold tabular-nums"
           data-testid="compare-change"

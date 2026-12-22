@@ -120,13 +120,15 @@ says whose turn it is and by when. The approver sees this run against the last: 
 and "Please check" replace "Anomalies", each linking to the person. The bank file's security code sits under "File details". **Reviews:** money
 and security.
 
-**What 13.2 built** (branch `slice/13-2-pay-run`; no migration, and no approval, release, bank-file, own-pay or bank-detail rule changed: the
+**What 13.2 built** (branch `slice/13-2-pay-run`; one read-only function from the reviews, and no approval, release, bank-file, own-pay or bank-detail rule changed: the
 screen explains, the database still decides).
 
 - **Whose turn** (`src/lib/payroll/run-turn.ts`, pure; facts read under the viewer's own row-level security by `src/server/payroll/run-turn.ts`).
   The top of a run and of its payslips says whose turn it is, what they do next (one button) and by when. A run opened without `?step=` opens at
   that step and the address then says so; every step and every old link still works. Other people are named by role ("Waiting for Finance to
-  release", "someone else in Finance"), never by name and never which of them is unconfirmed.
+  release", "someone else in Finance"), never by name, and never why someone can't act. For approving and releasing, a role is named whether or
+  not that person is confirmed. Who should make the bank file goes by who can really release after them, so a careful reader may infer that a
+  colleague can't release yet; it is never said.
 
   | The run | Whose turn | Opens at |
   | --- | --- | --- |
@@ -138,6 +140,7 @@ screen explains, the database still decides).
   | In review, but its inputs changed since | The approver returns it; it can't be approved as it is | Approve |
   | Approved | Make the file, then download and upload it, then someone else releases | Pay |
   | Approved, a reversal waiting | On hold until the reversal is decided | Pay |
+  | Released, a supplementary file waiting | Download and upload it, then someone else confirms it | Pay |
   | Released | Pay anyone left out, then make payslip PDFs, then finished | Pay |
   | Nobody can finish it | Says who to add, from 13.1's `payrollTeam` and `payroll_run_finishable` | The step it is stuck at |
 
@@ -164,14 +167,39 @@ Claude defaults under the owner's delegation (22 Dec 2026):
 6. Only owners and super admins are told that a confirmation or a hidden Payroll is what is missing; others read "Your team can't take a run to
    release yet."
 7. If whose turn it is can't be read, the page shows no card and no ticks and opens at Pay period; nothing is blocked.
-8. The preview sentences for a bank file and a release no longer print its security code; it is under File details.
+8. The preview sentences for a bank file and a release no longer print its security code. It is under File details, and its first 12 characters
+   are a row of the release and supplementary confirmations (security review L3).
 
 How to check on the preview: prepare a month as HR, open the run from Pay staff, clear the problems and submit; as Finance open the same link, read the
 comparison, return it with a reason, then approve the second time; as the owner make and download the file; as Finance release it.
 Tests: `tests/unit/payroll/run-turn.test.ts` (every status, kind and 13.1's teams), `run-compare.test.ts` (the golden month to the kobo),
 `problem-words.test.ts`, `tests/rls/run-turn.test.ts` (each role against the database's answers), `tests/e2e/pay-run-turns.spec.ts` (1440px and 390px).
-Own security and money check (22 Dec 2026): no new write, table, function or secret-key read; the comparison and turn are read only by those who
+Own security and money check (22 Dec 2026, before the reviews): no new write, table or secret-key read; the comparison and turn are read only by those who
 already see every payslip on the run; no figure is worked out in floats.
+
+**13.2 Review fixes** (money and security reviews of PR #278, 22 Dec 2026: no High, 4 Medium and 7 Low, all fixed)
+
+- **One list of who changed a run** (money M1, M2; security L2). The app no longer keeps its own. Migration
+  `20270101105000_payroll_run_deciders.sql` adds `payroll_run_deciders(company, run)`, read-only and advisory: for the run's next step (approve,
+  make the file, release or confirm) each member whose role can take it, and whether they are barred, from `private.payroll_run_touchers` and
+  the bank-file rules themselves. Never the reason or the source. Same access as `payroll_run_finishable`: payroll readers with Payroll shown.
+  "Whose turn", and the previews of approving a run or a reversal, releasing, and confirming a supplementary file, all read it. So an owner who
+  checked a rent proof, left someone out of pay, settled them outside, attested a set-off or set the annual working days is never waited for.
+  Others read neutral wording; the person concerned is told it is something they entered or checked. "Making" is barred only as routing: the
+  database still lets that person make the file.
+- **A preview that finds changed inputs records it** (M3), as the approval itself does, so the run asks to be returned and Check loses its tick.
+  Only a check that found a change is recorded; approving still makes its own.
+- **A supplementary file waiting** (M4) follows the main file's order: download and upload, then someone else confirms. Its maker is told not to
+  make another if it is already at the bank.
+- **As last worked out** (money L1): a draft's ticks and "Nothing is left to fix" give the date and time.
+- **The comparison** says when the run needs recalculating, and then calls the figure "Difference before recalculating" (money L2); it names a
+  later run that is approved but not released and so wasn't used (money L3).
+- **Owners and super admins are named as such** (money L4), though a super admin's packs hold HR and Finance.
+- **What a team lacks** (security L1a): a missing confirmation or a hidden Payroll is named only to owners and super admins, on the run and on Pay
+  staff alike.
+- Tests: `tests/rls/run-deciders.test.ts` (each case against the real refusal, access, and `previewApprove` for a timesheet correction and an
+  attendance change through the real engine), more in `run-turn.test.ts` (a role hiding Payroll, one hiding People, unconfirmed Finance, a linked
+  manager) and `payout-supplements.test.ts`.
 
 ### 13.3 One set of words (small)
 

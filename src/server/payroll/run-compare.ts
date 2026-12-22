@@ -20,10 +20,12 @@ export type RunComparisonResult =
   /** An off-cycle run: a monthly run isn't something to compare it with. */
   | { kind: "off_cycle" }
   /** No monthly run has been released for an earlier period. */
-  | { kind: "first" }
+  | { kind: "first"; skipped: string[] }
   | {
       kind: "compared";
       previous: PayrollRunRow;
+      /** Later runs (their period ends) approved but not released, so not compared with. */
+      skipped: string[];
       comparison: RunComparison;
       people: Map<string, { name: string; startDate: string; endDate: string | null }>;
     }
@@ -50,6 +52,27 @@ export async function loadLastReleasedRun(
   return data ? loadRun(supabase, organisationId, data.id) : null;
 }
 
+/** Period ends of the monthly runs approved but not released after `afterPeriod`, oldest first. */
+async function loadSkippedRuns(
+  supabase: Client,
+  organisationId: string,
+  beforePeriod: string,
+  afterPeriod: string | null,
+): Promise<string[]> {
+  let q = supabase
+    .from("payroll_runs")
+    .select("period_end")
+    .eq("organisation_id", organisationId)
+    .eq("kind", "regular")
+    .eq("status", "approved")
+    .is("discarded_at", null)
+    .lt("period_start", beforePeriod);
+  if (afterPeriod !== null) q = q.gt("period_start", afterPeriod);
+  const { data, error } = await q.order("period_start", { ascending: true }).limit(24);
+  if (error) throw new Error(`Could not read earlier runs (${error.code})`);
+  return data.map((r) => r.period_end);
+}
+
 /** Null for a run with nothing to compare yet: a reversal, a discarded run, one never worked out. */
 export async function loadRunComparison(
   supabase: Client,
@@ -61,7 +84,13 @@ export async function loadRunComparison(
   if (run.calculatedAt === null) return null;
   try {
     const previous = await loadLastReleasedRun(supabase, organisationId, run.periodStart);
-    if (!previous) return { kind: "first" };
+    const skipped = await loadSkippedRuns(
+      supabase,
+      organisationId,
+      run.periodStart,
+      previous?.periodStart ?? null,
+    );
+    if (!previous) return { kind: "first", skipped };
     const [before, after] = await Promise.all([
       payslipWorkers(supabase, organisationId, previous.id),
       payslipWorkers(supabase, organisationId, run.id),
@@ -89,7 +118,7 @@ export async function loadRunComparison(
         });
       }
     }
-    return { kind: "compared", previous, comparison, people };
+    return { kind: "compared", previous, skipped, comparison, people };
   } catch (e) {
     console.error(`payroll.run_comparison_failed: ${e instanceof Error ? e.name : "unknown"}`);
     return { kind: "unavailable" };

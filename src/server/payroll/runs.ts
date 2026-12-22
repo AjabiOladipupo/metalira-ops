@@ -45,6 +45,7 @@ import {
 } from "./pay-exclusions";
 import { calculateRun, checkInputsForApproval, saveCalculation, type RunCalculation } from "./run";
 import { loadLastPostedRun, loadRun, type PayrollRunRow } from "./run-data";
+import { refuseBarred } from "./run-deciders";
 
 /**
  * The payroll run's writes (slices 5.2 and 5.3; docs/PHASE_5.md "Roles and access"): owner and hr
@@ -853,51 +854,6 @@ export async function previewReturn(
   };
 }
 
-/**
- * Who prepared or changed the run, as far as the signed-in approver can read it (the preparer, the
- * last recalculator, the submitters, adjusters and acknowledgers). The database checks the full
- * list (private.payroll_run_touchers, with every earlier recalculation from the audit log); this
- * only lets the preview say so before anything is worked out.
- */
-export async function visibleTouchers(
-  supabase: Client,
-  organisationId: string,
-  run: PayrollRunRow,
-): Promise<Set<string>> {
-  const [adjustments, anomalies, decisions] = await Promise.all([
-    supabase
-      .from("payroll_adjustments")
-      .select("created_by")
-      .eq("organisation_id", organisationId)
-      .eq("run_id", run.id),
-    supabase
-      .from("payroll_anomalies")
-      .select("acknowledged_by")
-      .eq("organisation_id", organisationId)
-      .eq("run_id", run.id)
-      .not("acknowledged_by", "is", null),
-    supabase
-      .from("payroll_run_decisions")
-      .select("actor_id")
-      .eq("organisation_id", organisationId)
-      .eq("run_id", run.id)
-      .eq("decision", "submitted"),
-  ]);
-  if (adjustments.error) fromPayrollRunDbError(adjustments.error);
-  if (anomalies.error) fromPayrollRunDbError(anomalies.error);
-  if (decisions.error) fromPayrollRunDbError(decisions.error);
-  return new Set(
-    [
-      run.preparedBy,
-      run.calculatedBy,
-      run.submittedBy,
-      ...(adjustments.data ?? []).map((a) => a.created_by),
-      ...(anomalies.data ?? []).map((a) => a.acknowledged_by),
-      ...(decisions.data ?? []).map((d) => d.actor_id),
-    ].filter((id): id is string => typeof id === "string"),
-  );
-}
-
 async function runInReview(
   supabase: Client,
   organisationId: string,
@@ -911,19 +867,36 @@ async function runInReview(
   return run;
 }
 
+/** Re-gathers the run's inputs as this approver and records whether they still match. */
+async function recordCheck(
+  ctx: Pick<MutationContext, "supabase" | "organisationId" | "userId">,
+  run: PayrollRunRow,
+) {
+  try {
+    return await checkInputsForApproval(ctx.supabase, ctx.organisationId, run, ctx.userId);
+  } catch (error) {
+    const e = error as { code?: string };
+    if (e.code === "MLPRD" || e.code === "P0002") {
+      throw new MutationError("invalid", "This run isn't waiting for approval. Reload the page.");
+    }
+    if (e.code === "42501") {
+      throw new MutationError("forbidden", "Only Finance or an owner approves payroll.");
+    }
+    throw error;
+  }
+}
+
 /**
  * "Approve": the control totals and every acknowledged anomaly, after re-gathering the inputs (as
- * approval does, without recording anything). Refused up front to someone who prepared or
- * changed the run, and when the inputs changed since it was worked out.
+ * approval does). Refused up front to someone who prepared or changed the run, and when the inputs
+ * changed since it was worked out: that check is recorded, so the run shows it is out of date.
  */
 export async function previewApprove(
   ctx: Pick<MutationContext, "supabase" | "organisationId" | "userId">,
   data: z.output<typeof runIdSchema>,
 ): Promise<CapabilityPreview> {
   const run = await runInReview(ctx.supabase, ctx.organisationId, data.runId);
-  if ((await visibleTouchers(ctx.supabase, ctx.organisationId, run)).has(ctx.userId)) {
-    throw new MutationError("invalid", TWO_PERSON_MESSAGE);
-  }
+  await refuseBarred(ctx, run.id, TWO_PERSON_MESSAGE);
   const [calc, anomalies] = await Promise.all([
     calculateRun(ctx.supabase, ctx.organisationId, targetOf(run)),
     ctx.supabase
@@ -934,7 +907,13 @@ export async function previewApprove(
   ]);
   if (anomalies.error) fromPayrollRunDbError(anomalies.error);
   if (calc.inputsSha256 !== run.inputsSha256) {
-    throw new MutationError("invalid", INPUTS_CHANGED_MESSAGE);
+    // Recorded, so the run says it needs returning. Only a check that found a change: approving
+    // always makes its own.
+    const { matches } = await recordCheck(ctx, run);
+    throw new MutationError(
+      "invalid",
+      matches ? "Something changed while this was checked. Try again." : INPUTS_CHANGED_MESSAGE,
+    );
   }
   const acked = (anomalies.data ?? []).filter((a) => a.acknowledged_at !== null);
   const byCode = new Map<string, number>();
@@ -1559,21 +1538,8 @@ export const approveRunSpec: MutationSpec<
   roles: PAYROLL_APPROVERS,
   run: async (ctx) => {
     const run = await runInReview(ctx.supabase, ctx.organisationId, ctx.data.runId);
-    if ((await visibleTouchers(ctx.supabase, ctx.organisationId, run)).has(ctx.userId)) {
-      throw new MutationError("invalid", TWO_PERSON_MESSAGE);
-    }
-    try {
-      await checkInputsForApproval(ctx.supabase, ctx.organisationId, run, ctx.userId);
-    } catch (error) {
-      const e = error as { code?: string };
-      if (e.code === "MLPRD" || e.code === "P0002") {
-        throw new MutationError("invalid", "This run isn't waiting for approval. Reload the page.");
-      }
-      if (e.code === "42501") {
-        throw new MutationError("forbidden", "Only Finance or an owner approves payroll.");
-      }
-      throw error;
-    }
+    await refuseBarred(ctx, run.id, TWO_PERSON_MESSAGE);
+    await recordCheck(ctx, run);
     const { data: decisionId, error } = await ctx.supabase.rpc(
       ctx.data.ownPayAcknowledged ? "approve_payroll_run_own_pay" : "approve_payroll_run",
       { p_organisation_id: ctx.organisationId, p_run_id: run.id },

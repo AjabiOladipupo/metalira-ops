@@ -19,6 +19,7 @@ import {
   APPROVER_TAX_NOTE,
   payrollTeamHow,
   runFinishableText,
+  seesTeamGap,
   type PayrollTeam,
 } from "@/lib/setup/readiness";
 import {
@@ -895,6 +896,7 @@ async function SubmitStep({
   canOpenPeople,
   canOpenTimesheets,
   canOpenTeam,
+  seesGap,
   turnWho,
   compare,
 }: StepProps & { compare: React.ReactNode }) {
@@ -964,7 +966,12 @@ async function SubmitStep({
       </p>
       {/* The top of the run already says it when nobody can finish it. */}
       {turnWho === "nobody" ? null : (
-        <PayrollTeamNotice team={team} blocked={blocked} canOpenTeam={canOpenTeam} />
+        <PayrollTeamNotice
+          team={team}
+          blocked={blocked}
+          canOpenTeam={canOpenTeam}
+          seesGap={seesGap}
+        />
       )}
       {run.status === "draft" && canPrepare && !run.discardedAt ? (
         <SubmitRunForm runId={run.id} />
@@ -1454,6 +1461,8 @@ interface StepProps {
   canOpenPeople: boolean;
   canOpenTimesheets: boolean;
   canOpenTeam: boolean;
+  /** Told exactly what the team lacks (`seesTeamGap`). */
+  seesGap: boolean;
   today: string;
 }
 
@@ -1501,13 +1510,14 @@ async function RunPage({
     canOpenPeople: opens["/app/people"],
     canOpenTimesheets: opens["/app/timesheets"],
     canOpenTeam: opens["/app/settings/team"],
+    seesGap: seesTeamGap([...ctx.access.packs]),
     today: ctx.today,
     // A reversal run is made whole by the database: nobody prepares, adjusts or submits it.
     canPrepare: canPreparePayroll(ctx.access) && !reversal,
     canDecide: canDecidePayroll(ctx.access) && !confirmationPending,
     // Only the explainer depends on it: the database still decides.
     viewerTouchedReversal:
-      reversal && d.run.status === "review" && !confirmationPending && top?.viewerTouched === true,
+      reversal && d.run.status === "review" && !confirmationPending && top?.viewerBarred === true,
   };
   const status = d.run.discardedAt
     ? ({ label: "Discarded", tone: "partial" } as const)
@@ -1670,6 +1680,11 @@ async function RunPage({
         place={step}
         progress={top?.progress ?? null}
         opensAt={top?.turn.step ?? null}
+        asOf={
+          d.run.status === "draft" && !d.run.discardedAt && top && d.run.calculatedAt
+            ? formatDateTime(d.run.calculatedAt)
+            : null
+        }
       />
       <LeftOutPanel people={d.leftOut} linkPeople={opens["/app/people"]} />
       <BroughtBackPanel
@@ -1706,6 +1721,7 @@ async function RunPage({
                 result={comparison}
                 leftOut={d.leftOut}
                 linkPeople={opens["/app/people"]}
+                outOfDate={d.run.needsRecalculation || top?.outOfDate === true}
               />
             ) : null
           }

@@ -400,7 +400,7 @@ export async function approveRunAction(
 ): Promise<RunFormState> {
   const input = formFields(formData);
   const organisationId = (await getSession())?.active?.organisationId ?? null;
-  return twoStep(
+  const state = await twoStep(
     formData,
     input,
     previewApproveSpec as MutationSpec<z.ZodType, CapabilityPreview>,
@@ -416,4 +416,7 @@ export async function approveRunAction(
       };
     },
   );
+  // A check that found a change is recorded, so whose turn it is and the ticks have moved.
+  if (state && !state.ok) revalidatePath(`${PAYROLL_PATH}/${String(input.runId ?? "")}`);
+  return state;
 }

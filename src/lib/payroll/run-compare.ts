@@ -1,4 +1,5 @@
 import type { Kobo } from "@/lib/money";
+import { runMonth } from "@/lib/payroll/run-format";
 
 /**
  * Slice 13.2 (docs/PHASE_13.md): a monthly run against the last released monthly run, for the
@@ -77,4 +78,14 @@ export function compareRuns(before: RunSide, after: RunSide): RunComparison {
     changedKobo: add(changed.map((c) => c.changeKobo)),
     unchanged,
   };
+}
+
+/** "November 2026 is approved but not released, so it isn't used here." */
+export function skippedText(periodEnds: readonly string[]): string {
+  const months = periodEnds.map(runMonth);
+  if (months.length === 1) {
+    return `${months[0]} is approved but not released, so it isn't used here.`;
+  }
+  const list = `${months.slice(0, -1).join(", ")} and ${months[months.length - 1]}`;
+  return `${list} are approved but not released, so they aren't used here.`;
 }

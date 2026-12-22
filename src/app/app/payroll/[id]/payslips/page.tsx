@@ -97,6 +97,7 @@ async function PayslipsPage({
         place="payslips"
         progress={top?.progress ?? null}
         opensAt={top?.turn.step ?? null}
+        asOf={null}
       />
       {released &&
       canPublish &&

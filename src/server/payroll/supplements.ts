@@ -32,6 +32,7 @@ import { BANK_FORMAT_IDS, bankFormat } from "./bank-formats";
 import { PAYROLL_FILES_BUCKET, sweepPayrollFiles } from "./payout-sweep";
 import { BANK_FILE_URL_SECONDS, decryptForFile, PAYOUT_MAKERS } from "./payouts";
 import { loadRun, type PayrollRunRow } from "./run-data";
+import { refuseBarred } from "./run-deciders";
 
 /**
  * Supplementary payout files (slice 5.7c, carried from 5.4): a bank file for the workers a
@@ -632,9 +633,6 @@ export async function previewConfirmSupplement(
   data: z.output<typeof confirmSupplementSchema>,
 ): Promise<CapabilityPreview> {
   const run = await releasedRun(ctx.supabase, ctx.organisationId, data.runId);
-  if ([run.preparedBy, run.submittedBy, run.calculatedBy].includes(ctx.userId)) {
-    throw new MutationError("invalid", SUPPLEMENT_TWO_PERSON_MESSAGE);
-  }
   const detail = await loadSupplements(ctx.supabase, ctx.organisationId, run.id);
   const file = detail.active;
   if (!file || file.id !== data.supplementId || file.fileSha256 !== data.fileSha256) {
@@ -644,6 +642,7 @@ export async function previewConfirmSupplement(
     );
   }
   if (file.madeBy === ctx.userId) throw new MutationError("invalid", SUPPLEMENT_MAKER_MESSAGE);
+  await refuseBarred(ctx, run.id, SUPPLEMENT_TWO_PERSON_MESSAGE);
   if (!detail.downloads.some((d) => d.supplementId === file.id)) {
     throw new MutationError(
       "invalid",
@@ -656,6 +655,7 @@ export async function previewConfirmSupplement(
       { label: "Status", before: "Waiting", after: "Uploaded to the bank" },
       { label: "Workers in the file", after: String(file.itemCount) },
       { label: "Total", after: money(file.totalKobo) },
+      { label: "Security code", after: `${file.fileSha256.slice(0, 12)}…` },
     ],
   };
 }

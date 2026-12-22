@@ -2,6 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { formatDateTime } from "@/lib/dates";
 import { toKobo } from "@/lib/money";
 import type { LeftOutReason } from "@/lib/payroll/payout";
 import { bankFileDay } from "@/lib/payroll/bank-cutoff";
@@ -13,7 +14,7 @@ import {
   type RunTurnFacts,
 } from "@/lib/payroll/run-turn";
 import { paidBySupplement, stillOutstanding } from "@/lib/payroll/supplement";
-import { canApproveRun, payrollTeam, type PayrollTeam } from "@/lib/setup/readiness";
+import { payrollTeam, type PayrollTeam } from "@/lib/setup/readiness";
 import { loadRunPayoutMatches } from "@/server/business/collections/payout-matches-data";
 import { loadPayrollMembers, loadRunFinishable } from "@/server/setup/readiness";
 import { readAllPages } from "@/server/supabase/read-all";
@@ -23,7 +24,7 @@ import { openAnomalies } from "./checks";
 import { loadHolidaysBefore } from "./next-pay-day";
 import { loadActiveBatch, loadFileDownloads } from "./payouts";
 import type { PayrollRunRow, RunDetail } from "./run-data";
-import { visibleTouchers } from "./runs";
+import { loadBarred } from "./run-deciders";
 import { loadSupplements } from "./supplements";
 
 /**
@@ -38,8 +39,10 @@ export interface RunTurnResult {
   turn: RunTurn;
   progress: RunProgress;
   team: PayrollTeam;
-  /** Finance's or the owner's own standing on this run: they changed it, or its tax records. */
-  viewerTouched: boolean;
+  /** The database refuses the viewer this run's next decision: they changed it or its records. */
+  viewerBarred: boolean;
+  /** Something it was worked out from has changed, or it was never worked out since. */
+  outOfDate: boolean;
   finishable: RunTurnFacts["finishable"];
   holidays: string[];
 }
@@ -83,10 +86,9 @@ async function read(
   const open = live && ["draft", "review", "approved"].includes(run.status);
   const approved = kind !== "reversal" && run.status === "approved";
   const released = run.status === "released";
-  const [members, touchers, finishable, holidays, problems, file, downloads, after, outOfDate] =
+  const [members, finishable, holidays, problems, file, downloads, after, outOfDate] =
     await Promise.all([
       loadPayrollMembers(supabase, organisationId),
-      open ? visibleTouchers(supabase, organisationId, run) : new Set<string>(),
       open && kind !== "reversal" ? loadRunFinishable(supabase, organisationId, run.id) : null,
       open ? loadHolidaysBefore(supabase, organisationId, run.payDate) : [],
       live && run.status === "draft"
@@ -94,18 +96,18 @@ async function read(
         : { blocking: 0, warnings: 0 },
       approved ? loadActiveBatch(supabase, organisationId, run.id) : null,
       approved ? loadFileDownloads(supabase, organisationId, run.id) : [],
-      released ? afterRelease(supabase, organisationId, run) : { unpaid: 0, payslipsToMake: 0 },
+      released
+        ? afterRelease(supabase, organisationId, run)
+        : { unpaid: 0, payslipsToMake: 0, supplement: null },
       live && kind !== "reversal" && (run.status === "draft" || run.status === "review")
         ? checkFoundChange(supabase, organisationId, run)
         : false,
     ]);
-  const viewer = members.find((m) => m.userId === viewerId);
-  const viewerTouchedTax =
-    viewer !== undefined &&
-    canApproveRun(viewer) &&
-    !touchers.has(viewerId) &&
-    (run.status === "review" || run.status === "approved") &&
-    (await touchedRecords(supabase, organisationId, d, viewerId));
+  // Asked only while someone is still to approve, make, release or confirm something.
+  const barred =
+    open || after.unpaid > 0 || after.supplement
+      ? await loadBarred(supabase, organisationId, run.id)
+      : new Set<string>();
   const team = payrollTeam(members);
   const facts: RunTurnFacts = {
     runId: run.id,
@@ -126,10 +128,11 @@ async function read(
       ? { madeBy: file.madeBy, downloaded: downloads.some((x) => x.batchId === file.id) }
       : null,
     ...after,
+    calculatedAt: run.calculatedAt ? formatDateTime(run.calculatedAt) : null,
     finishable,
     teamGap: team.gap,
-    touchers,
-    viewerTouchedTax,
+    workedOn: workedOn(d),
+    barred,
     members,
     viewerId,
     payDate: run.payDate,
@@ -140,10 +143,24 @@ async function read(
     turn: runTurn(facts),
     progress: runProgress(facts),
     team,
-    viewerTouched: touchers.has(viewerId) || viewerTouchedTax,
+    viewerBarred: barred.has(viewerId),
+    outOfDate: outOfDate || run.needsRecalculation,
     finishable,
     holidays,
   };
+}
+
+/** The people whose work is on the run itself: who carries on with a draft. Never who may decide. */
+function workedOn(d: Pick<RunDetail, "run" | "adjustments" | "anomalies">): Set<string> {
+  return new Set(
+    [
+      d.run.preparedBy,
+      d.run.calculatedBy,
+      d.run.submittedBy,
+      ...d.adjustments.map((a) => a.createdBy),
+      ...d.anomalies.map((a) => a.acknowledgedBy),
+    ].filter((id): id is string => id !== null),
+  );
 }
 
 /**
@@ -174,7 +191,7 @@ async function afterRelease(
   supabase: Client,
   organisationId: string,
   run: PayrollRunRow,
-): Promise<{ unpaid: number; payslipsToMake: number }> {
+): Promise<Pick<RunTurnFacts, "unpaid" | "payslipsToMake" | "supplement">> {
   const [leftOut, documents] = await Promise.all([
     supabase
       .from("payout_items")
@@ -206,7 +223,7 @@ async function afterRelease(
     payslipId: i.payslip_id,
     leftOutReason: i.left_out_reason as LeftOutReason | null,
   }));
-  if (items.length === 0) return { unpaid: 0, payslipsToMake };
+  if (items.length === 0) return { unpaid: 0, payslipsToMake, supplement: null };
 
   const [supplements, matches] = await Promise.all([
     loadSupplements(supabase, organisationId, run.id),
@@ -234,161 +251,11 @@ async function afterRelease(
   return {
     unpaid: stillOutstanding(items, net, paidBySupplement(supplements), paidOutside).length,
     payslipsToMake,
+    supplement: supplements.active
+      ? {
+          madeBy: supplements.active.madeBy,
+          downloaded: supplements.downloads.some((x) => x.supplementId === supplements.active?.id),
+        }
+      : null,
   };
-}
-
-/**
- * Whether the signed-in person changed something else that counts as changing this run
- * (`private.payroll_run_touchers`: its workers' tax records of the pay date's year, or an earlier
- * recalculation), from the rows they may read. Without it an owner who checked a rent proof would
- * be told it is their turn, then be refused.
- */
-async function touchedRecords(
-  supabase: Client,
-  organisationId: string,
-  d: RunDetail,
-  userId: string,
-): Promise<boolean> {
-  const { run } = d;
-  const year = Number(run.payDate.slice(0, 4));
-  const onRun = new Set([
-    ...d.payslips.map((p) => p.workerId),
-    ...d.adjustments.map((a) => a.workerId),
-  ]);
-  const mine = <T extends { id: string; worker_id: string }>(
-    query: (
-      after: string | null,
-      limit: number,
-    ) => PromiseLike<{
-      data: T[] | null;
-      error: { code: string } | null;
-    }>,
-  ) => readAllPages<T>(query, (r) => r.id);
-  const [balances, declared, proofs, verified, numbers, rent, audited] = await Promise.all([
-    mine((after, limit) => {
-      let q = supabase
-        .from("payroll_opening_balances")
-        .select("id, worker_id")
-        .eq("organisation_id", organisationId)
-        .eq("tax_year", year)
-        .eq("created_by", userId);
-      if (after !== null) q = q.gt("id", after);
-      return q.order("id").limit(limit);
-    }),
-    mine((after, limit) => {
-      let q = supabase
-        .from("payroll_relief_declarations")
-        .select("id, worker_id")
-        .eq("organisation_id", organisationId)
-        .eq("tax_year", year)
-        .eq("created_by", userId);
-      if (after !== null) q = q.gt("id", after);
-      return q.order("id").limit(limit);
-    }),
-    mine((after, limit) => {
-      let q = supabase
-        .from("payroll_relief_proofs")
-        .select("id, worker_id, payroll_relief_declarations!inner(tax_year)")
-        .eq("organisation_id", organisationId)
-        .eq("payroll_relief_declarations.tax_year", year)
-        .eq("checked_by", userId);
-      if (after !== null) q = q.gt("id", after);
-      return q.order("id").limit(limit);
-    }),
-    mine((after, limit) => {
-      let q = supabase
-        .from("payroll_relief_verifications")
-        .select("id, worker_id, payroll_relief_declarations!inner(tax_year)")
-        .eq("organisation_id", organisationId)
-        .eq("payroll_relief_declarations.tax_year", year)
-        .eq("created_by", userId);
-      if (after !== null) q = q.gt("id", after);
-      return q.order("id").limit(limit);
-    }),
-    mine((after, limit) => {
-      let q = supabase
-        .from("payroll_nhf_numbers")
-        .select("id, worker_id")
-        .eq("organisation_id", organisationId)
-        .eq("created_by", userId);
-      if (after !== null) q = q.gt("id", after);
-      return q.order("id").limit(limit);
-    }),
-    readAllPages(
-      (after, limit) => {
-        let q = supabase
-          .from("workers")
-          .select("id")
-          .eq("organisation_id", organisationId)
-          .eq("rent_declared_by", userId)
-          // The database reads the year of the Lagos date.
-          .gte("rent_declared_at", `${year}-01-01T00:00:00+01:00`)
-          .lt("rent_declared_at", `${year + 1}-01-01T00:00:00+01:00`);
-        if (after !== null) q = q.gt("id", after);
-        return q.order("id").limit(limit);
-      },
-      (r) => r.id,
-    ),
-    supabase
-      .from("audit_log")
-      .select("id")
-      .eq("organisation_id", organisationId)
-      .eq("entity", "payroll_runs")
-      .eq("entity_id", run.id)
-      .eq("actor_id", userId)
-      .in("action", [
-        "payroll.results_saved",
-        "payroll.run_created",
-        "payroll.run_submitted",
-        "payroll.adjustment_added",
-        "payroll.adjustment_removed",
-        "payroll.anomalies_acknowledged",
-        "payroll.instalment_carried",
-      ])
-      .limit(1),
-  ]);
-  for (const r of [balances, declared, proofs, verified, numbers, rent, audited]) {
-    if (r.error) throw new Error(`Could not read the run's records (${r.error.code})`);
-  }
-  if ((audited.data ?? []).length > 0) return true;
-  if (rent.data.some((w) => onRun.has(w.id))) return true;
-  for (const rows of [balances, declared, proofs, verified]) {
-    if (rows.data.some((r) => onRun.has(r.worker_id))) return true;
-  }
-  return latestNhfByViewer(
-    supabase,
-    organisationId,
-    [...new Set(numbers.data.map((n) => n.worker_id))].filter((id) => onRun.has(id)),
-    userId,
-  );
-}
-
-/** Only whoever saved or removed the NHF number now on file counts. */
-async function latestNhfByViewer(
-  supabase: Client,
-  organisationId: string,
-  workerIds: readonly string[],
-  userId: string,
-): Promise<boolean> {
-  for (let i = 0; i < workerIds.length; i += 25) {
-    const answers = await Promise.all(
-      workerIds
-        .slice(i, i + 25)
-        .map((workerId) =>
-          supabase
-            .from("payroll_nhf_numbers")
-            .select("created_by")
-            .eq("organisation_id", organisationId)
-            .eq("worker_id", workerId)
-            .order("created_at", { ascending: false })
-            .order("id", { ascending: false })
-            .limit(1),
-        ),
-    );
-    for (const a of answers) {
-      if (a.error) throw new Error(`Could not read the NHF numbers (${a.error.code})`);
-      if (a.data?.[0]?.created_by === userId) return true;
-    }
-  }
-  return false;
 }

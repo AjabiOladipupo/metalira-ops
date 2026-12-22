@@ -18,6 +18,7 @@ import {
   PAYOUT_MAKERS,
   RELEASE_TWO_PERSON_MESSAGE,
 } from "./payouts";
+import { refuseBarred } from "./run-deciders";
 
 /**
  * Release (slice 5.4, docs/PHASE_5.md decision 9): Finance or the owner confirms the run's bank
@@ -81,10 +82,6 @@ export async function previewRelease(
   ) {
     throw new MutationError("invalid", UPLOAD_DATE_MESSAGE, { uploadedOn: UPLOAD_DATE_MESSAGE });
   }
-  // The database checks the full list (every recalculation, adjustment and acknowledgement too).
-  if ([run.preparedBy, run.submittedBy, run.calculatedBy].includes(ctx.userId)) {
-    throw new MutationError("invalid", RELEASE_TWO_PERSON_MESSAGE);
-  }
   const batch = await loadActiveBatch(ctx.supabase, ctx.organisationId, run.id);
   if (!batch) {
     throw new MutationError(
@@ -99,6 +96,7 @@ export async function previewRelease(
     );
   }
   if (batch.madeBy === ctx.userId) throw new MutationError("invalid", RELEASE_MAKER_MESSAGE);
+  await refuseBarred(ctx, run.id, RELEASE_TWO_PERSON_MESSAGE);
   const downloads = await loadFileDownloads(ctx.supabase, ctx.organisationId, run.id);
   if (!downloads.some((d) => d.batchId === batch.id)) {
     throw new MutationError(
@@ -118,6 +116,7 @@ export async function previewRelease(
       { label: "Uploaded to the bank on", after: formatDate(data.uploadedOn) },
       { label: "Workers in the file", after: String(batch.itemCount) },
       { label: "Total", after: money(batch.totalKobo) },
+      { label: "Security code", after: `${batch.fileSha256.slice(0, 12)}…` },
       {
         label: "Left out (outstanding)",
         after: `${batch.leftOutCount} · ${money(batch.leftOutKobo)}`,
