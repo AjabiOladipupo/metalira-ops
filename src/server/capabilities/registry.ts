@@ -710,6 +710,7 @@ import {
 } from "@/server/payroll/tax-records";
 import { attendanceSpec } from "@/server/people/attendance";
 import { payExclusionSpec } from "@/server/payroll/pay-exclusions";
+import { payExclusionSpec, paySettlementSpec } from "@/server/payroll/pay-exclusions";
 import { rotationClauseSpec } from "@/server/payroll/rotation-clause";
 import { annualWorkingDaysSpec } from "@/server/payroll/annual-working-days";
 import {
@@ -844,6 +845,7 @@ import {
   previewSetItfTurnover,
   previewSetAttendance,
   previewSetPayExclusion,
+  previewSettleWorkerPay,
   previewSetRotationClause,
   previewSetAnnualWorkingDays,
   previewSetNhfNumber,
@@ -8357,6 +8359,20 @@ export const CAPABILITIES: readonly Capability[] = [
     agent: false,
     agentNote:
       "Who the company pays outside Metalira is the owner's or HR's own statement, made on the person's page; the database refuses it through Lira (slice 12.4).",
+  },
+  {
+    name: "payroll.settle_worker_pay",
+    description:
+      "Records that days owed to a person, or a pay cycle a run left them out of, were settled outside Metalira, or undoes that record.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(paySettlementSpec),
+    changes: "one",
+    action: at("payroll/tax-records-actions", "setPaySettlementAction"),
+    preview: previewSettleWorkerPay,
+    agent: false,
+    agentNote:
+      "What the company settled outside Metalira is the owner's or HR's own statement, made on the person's page; the database refuses it through Lira (slice 12.4).",
   },
   {
     name: "payroll.set_annual_working_days",

@@ -51,6 +51,7 @@ export const ANOMALY_TYPE_LABEL: Record<AnomalyCode, string> = {
   not_paid_here_has_days: "Not paid here, has days or leave",
   paid_here_again: "Paid here again",
   paye_gap_outside: "Paid elsewhere mid-year, check PAYE",
+  was_paid_outside: "Was paid outside in this cycle",
   carry_settled_later: "Carried deduction already taken",
   refund_uncollected_carry: "Refund not yet recovered",
   deduction_capped: "Deductions capped at a third",

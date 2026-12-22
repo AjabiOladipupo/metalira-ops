@@ -6,6 +6,7 @@
  *   run pays a returned cycle;
  * - a return is named, with why and by whom, and an unpaid returned cycle is said on every run;
  * - back on a draft made without them, they get their loan instalment and reversed-run items;
+ * - pay settled outside is one insert-only record; until then nothing owed or missed drops off;
  * - who counts as having changed a run; a custom role that hides Payroll; a super admin;
  * - everyone else's payslips are the same to the kobo; two connections can't cross.
  */
@@ -17,6 +18,8 @@ import {
   loadBroughtBack,
   loadLeftOut,
   loadPayExclusionView,
+  paySettlementSpec,
+  previewPaySettlement,
   previewPayExclusion,
 } from "@/server/payroll/pay-exclusions";
 import {
@@ -24,6 +27,7 @@ import {
   createOffCycleRunSpec,
   createRunSpec,
   previewApprove,
+  previewCreateOffCycleRun,
   previewSubmit,
   recalculateRunSpec,
   submitRunSpec,
@@ -114,6 +118,7 @@ const preview = (co: Co, workerId: string, from: string, excluded: boolean) =>
     excluded,
     effectiveFrom: from,
     reason: "Moved",
+    noApproverKnown: false,
   });
 
 async function monthly(co: Co, firstName: string, extra: Record<string, unknown> = {}) {
@@ -165,7 +170,7 @@ async function asReplica(run: () => Promise<void>) {
   }
 }
 
-const approvedDay = (co: Co, workerId: string, date: string) =>
+const approvedDay = (co: Co, workerId: string, date: string, overtime = 0) =>
   asReplica(async () => {
     await db.query(
       `insert into public.timesheets (organisation_id, worker_id, period_start, period_end)
@@ -177,11 +182,11 @@ const approvedDay = (co: Co, workerId: string, date: string) =>
     await db.query(
       `insert into public.timesheet_lines (id, organisation_id, timesheet_id, worker_id, work_date,
          no_shift_punch_id, scheduled_minutes, worked_minutes, ot_minutes, status, exceptions)
-       select gen_random_uuid(), $1, t.id, $2, $3::date, gen_random_uuid(), 0, 480, 0, 'pending', '{}'
+       select gen_random_uuid(), $1, t.id, $2, $3::date, gen_random_uuid(), 0, 480, $4, 'pending', '{}'
        from public.timesheets t
        where t.organisation_id = $1 and t.worker_id = $2
          and t.period_start = private.timesheet_period_start($3::date, 20)`,
-      [co.owner.orgId, workerId, date],
+      [co.owner.orgId, workerId, date, overtime],
     );
     // A day of a posted cycle may still be approved late (it becomes arrears), as here.
     await db.query(
@@ -333,7 +338,7 @@ describe("late days follow what the posted run did", () => {
     const p = await preview(co, chidi, current.start, false);
     expect(p.changes).toContainEqual({ label: "Paid on the next run", after: "1 day" });
     expect(p.changes).toContainEqual({ label: "Stays unpaid here", after: "1 day" });
-    expect(p.changes.map((c) => c.label)).not.toContain("Needs a missed-worker run");
+    expect(p.changes.map((c) => c.label)).not.toContain("Still to pay or settle");
     expect((await exclude(co, co.hr, chidi, current.start, false, "Moved back")).error).toBeNull();
     expect(await arrears(co, current.start, chidi)).toEqual([day(first, 2)]);
   });
@@ -358,8 +363,8 @@ describe("late days follow what the posted run did", () => {
 
   it("a backdated return names the cycle a missed-worker run must pay, and turns nothing into arrears", async () => {
     const p = await preview(co, chidi, second.start, false);
-    expect(p.summary).toContain("only a missed-worker run does");
-    expect(p.changes.map((c) => c.label)).toContain("Needs a missed-worker run");
+    expect(p.summary).toContain("pay it on a missed-worker run");
+    expect(p.changes.map((c) => c.label)).toContain("Still to pay or settle");
     expect(
       (await exclude(co, co.hr, chidi, second.start, false, "Never moved after all")).error,
     ).toBeNull();
@@ -372,7 +377,13 @@ describe("late days follow what the posted run did", () => {
       {
         worker_id: chidi,
         severity: "warning",
-        detail: { since: second.start, missed: [`${second.start}/${second.end}/1`] },
+        detail: {
+          since: second.start,
+          excluded: false,
+          missed: [`${second.start}/${second.end}/1`],
+          old_days: 0,
+          settled: 0,
+        },
       },
     ]);
     const back = await loadBroughtBack(
@@ -387,13 +398,13 @@ describe("late days follow what the posted run did", () => {
         since: second.start,
         reason: "Never moved after all",
         sinceLast: true,
-        missed: [{ start: second.start, end: second.end, days: 1 }],
+        missed: [{ start: second.start, end: second.end, days: 1, canRun: true }],
         owedDays: 1,
       },
     ]);
     const label = `Paid here again: Chidi Okoro (PXR-Chidi)`;
     const s = await previewSubmit(ctxOf(co.hr, "hr", co.owner.orgId), { runId: currentRun });
-    expect(s.summary).toContain("1 person paid here again");
+    expect(s.summary).toContain("1 person paid outside Metalira before");
     expect(s.changes.find((c) => c.label === label)?.after).toContain("Never moved after all");
     await submit(co, currentRun);
     const a = await previewApprove(ctxOf(co.finance, "finance", co.owner.orgId), {
@@ -420,16 +431,40 @@ describe("late days follow what the posted run did", () => {
     await approvedDay(co, chidi, day(second, 8));
     expect(await arrears(co, next, chidi)).toEqual([]);
 
-    const missed = await runMutation(ctxOf(co.hr, "hr", co.owner.orgId), createOffCycleRunSpec, {
+    const offCycle = {
       periodStart: second.start,
       reason: "missed_worker",
       workerIds: [chidi],
       payDate: current.end,
       note: "Left out by mistake",
-    } as never);
+    } as never;
+    // Whoever prepares and approves it sees that the approved run left them out, by whom and why.
+    const label = "Was paid outside in this cycle: Chidi Okoro (PXR-Chidi)";
+    const says = "left them out as paid outside Metalira: Paid by the head office. Set by";
+    const before = await previewCreateOffCycleRun(ctxOf(co.hr, "hr", co.owner.orgId), offCycle);
+    expect(before.changes.find((c) => c.label === label)?.after).toContain(says);
+    const missed = await runMutation(
+      ctxOf(co.hr, "hr", co.owner.orgId),
+      createOffCycleRunSpec,
+      offCycle,
+    );
     expect(await slip(missed.runId, chidi)).toBe("2000000");
+    expect(await anomaly(missed.runId, "was_paid_outside")).toMatchObject([
+      {
+        worker_id: chidi,
+        severity: "warning",
+        detail: {
+          cycle: [`${second.start}/${second.end}`],
+          reason: "Paid by the head office",
+        },
+      },
+    ]);
     expect(await remind()).toEqual([[chidi, false, 1]]);
     await submit(co, missed.runId);
+    const agreed = await previewApprove(ctxOf(co.finance, "finance", co.owner.orgId), {
+      runId: missed.runId,
+    } as never);
+    expect(agreed.changes.find((c) => c.label === label)?.after).toContain(says);
     await approve(co, missed.runId);
     expect(await remind()).toEqual([]);
     await approvedDay(co, chidi, day(second, 9));
@@ -609,7 +644,7 @@ describe("PAYE after months paid elsewhere in the middle of the tax year", () =>
 });
 
 describe("who counts as having changed a run", () => {
-  it("each author since the last approved run that listed the person, and nobody after approval", async () => {
+  it("only those who changed what the last approved run did, and nobody after approval", async () => {
     const co = await company("touch");
     const w = await monthly(co, "Musa");
     await monthly(co, "Ada");
@@ -623,8 +658,9 @@ describe("who counts as having changed a run", () => {
     });
     expect((await exclude(co, co.owner, later, first.start)).error).toBeNull();
     const one = await post(co, first.start);
-    expect(await touchers(co, one)).toContain(co.owner.id);
-    // A second author's return over the owner's stop: both count, not only the newest.
+    // The first run is no concern of someone who starts later.
+    expect(await touchers(co, one)).not.toContain(co.owner.id);
+    // A stop taken back before any run: nobody decided anything about who is paid.
     const w2 = await monthly(co, "Two");
     expect((await exclude(co, co.owner, w2, second.start)).error).toBeNull();
     expect((await exclude(co, co.hr, w2, second.start, false)).error).toBeNull();
@@ -840,5 +876,510 @@ describe("two connections", () => {
     expect(code(await changing)).toBe("MLNP3");
     // And a start for someone else finds it submitted too.
     expect(code(await exclude(co, co.owner, w, first.start))).toBe("MLNP3");
+  });
+});
+
+describe("settled outside", () => {
+  let co: Co;
+  let chidi = "";
+  let secondRun = "";
+  const day = (c: { start: string }, n: number) => shift(c.start, 0, n);
+  const settle = (
+    by: TestUser,
+    what: Record<string, unknown>,
+    over: Record<string, unknown> = {},
+  ) =>
+    by.client.rpc("settle_worker_pay", {
+      p_organisation_id: co.owner.orgId,
+      p_worker_id: chidi,
+      p_reason: "Paid in cash",
+      ...what,
+      ...over,
+    } as never);
+  const open = async () =>
+    (
+      await co.hr.client.rpc("worker_pay_open", {
+        p_organisation_id: co.owner.orgId,
+        p_worker_id: chidi,
+      })
+    ).data as unknown as { missed: { run_id: string; can_run: boolean }[]; owed: string[] };
+  const listed = async (runId: string | null = null) =>
+    (await loadBroughtBack(co.finance.client, co.owner.orgId, current.start, runId)).find(
+      (p) => p.workerId === chidi,
+    );
+  const asHr = () => ctxOf(co.hr, "hr" as Role, co.owner.orgId);
+
+  beforeAll(async () => {
+    co = await company("settle");
+    chidi = await daily(co, "Chidi");
+    await monthly(co, "Bisi");
+    await approvedDay(co, chidi, day(first, 1));
+    await post(co, first.start);
+    // Approved late: owed here.
+    await approvedDay(co, chidi, day(first, 2));
+    await approvedDay(co, chidi, day(first, 3));
+    expect((await exclude(co, co.hr, chidi, second.start)).error).toBeNull();
+    await approvedDay(co, chidi, day(second, 7));
+    secondRun = await post(co, second.start);
+  });
+
+  it("only the same people write it, with a plain reason, for what is really open", async () => {
+    const days = { p_days: [day(first, 2)] };
+    expect(code(await settle(co.finance, days))).toBe("42501");
+    expect(code(await settle(co.hr, days, { p_reason: "Paid\u202Ein cash" }))).toBe("MLNP2");
+    expect(code(await settle(co.hr, days, { p_reason: "To 0123456789" }))).toBe("MLNP2");
+    expect(code(await settle(co.hr, {}))).toBe("22023");
+    expect(code(await settle(co.hr, { ...days, p_run_id: secondRun }))).toBe("22023");
+    // Already paid; worked in the cycle paid outside; never worked.
+    for (const d of [day(first, 1), day(second, 7), day(first, 9)]) {
+      expect(code(await settle(co.hr, { p_days: [d] }))).toBe("MLNP8");
+    }
+    // Paid outside in it as it stands: nothing is waiting.
+    expect(code(await settle(co.hr, { p_run_id: secondRun }))).toBe("MLNP8");
+    await db.query("begin");
+    try {
+      const claims = await liveClaims(db, { sub: co.hr.id, role: "authenticated" });
+      await db.query("select set_config('request.jwt.claims', $1, true)", [claims]);
+      await db.query("select set_config('metalira.audit_channel', 'lira', true)");
+      await expect(
+        db.query("select public.settle_worker_pay($1, $2, 'Paid in cash', null, $3::date[])", [
+          co.owner.orgId,
+          chidi,
+          [day(first, 2)],
+        ]),
+      ).rejects.toMatchObject({ code: "MLNP0" });
+    } finally {
+      await db.query("rollback");
+    }
+    // Their own record.
+    const own = await asReplicaMembership(chidi);
+    expect(code(await settle(co.hr, days))).toBe("MLPOW");
+    await own();
+    expect((await open()).owed).toEqual([day(first, 2), day(first, 3)]);
+  });
+
+  /** Links HR's login to a record for a moment. */
+  async function asReplicaMembership(workerId: string) {
+    const set = (id: string | null) =>
+      asReplica(async () => {
+        await db.query(
+          "update public.memberships set worker_id = $3 where organisation_id = $1 and user_id = $2",
+          [co.owner.orgId, co.hr.id, id],
+        );
+      });
+    await set(workerId);
+    return () => set(null);
+  }
+
+  it("a settled day is never paid here, and shows on nobody's list again", async () => {
+    const data = {
+      workerId: chidi,
+      days: [day(first, 2)],
+      reason: "Paid in cash",
+      noApproverKnown: false,
+    };
+    const p = await previewPaySettlement(asHr(), data as never);
+    expect(p.summary).toContain("1 day owed here was settled outside Metalira for Chidi Okoro");
+    expect(p.mustTick).toBeUndefined();
+    await runMutation(asHr(), paySettlementSpec, {
+      workerId: chidi,
+      days: day(first, 2),
+      reason: "Paid in cash",
+    } as never);
+    expect((await open()).owed).toEqual([day(first, 3)]);
+    expect(code(await settle(co.hr, { p_days: [day(first, 2)] }))).toBe("MLNP8");
+    const { data: log } = await admin
+      .from("audit_log")
+      .select("actor_id, reason")
+      .eq("organisation_id", co.owner.orgId)
+      .eq("action", "payroll.settlement_recorded");
+    expect(log).toEqual([{ actor_id: co.hr.id, reason: "Paid in cash" }]);
+    for (const sql of [
+      "update public.worker_pay_settlements set reason = 'Other' where organisation_id = $1",
+      "delete from public.worker_pay_settlements where organisation_id = $1",
+    ]) {
+      await expect(db.query(sql, [co.owner.orgId])).rejects.toMatchObject({ code: "MLNP1" });
+    }
+  });
+
+  it("a second stop never silences a cycle still waiting", async () => {
+    expect((await exclude(co, co.hr, chidi, second.start, false, "Back")).error).toBeNull();
+    expect((await open()).missed).toMatchObject([{ run_id: secondRun, can_run: true }]);
+    const p = await preview(co, chidi, current.start, true);
+    expect(p.changes.map((c) => c.label)).toContain("Still to pay or settle");
+    expect((await exclude(co, co.hr, chidi, current.start)).error).toBeNull();
+    expect(await listed()).toMatchObject({ excluded: true, missed: [{ days: 1, canRun: true }] });
+    const run = await create(co, current.start);
+    expect(await slip(run, chidi)).toBeNull();
+    expect(await anomaly(run, "paid_here_again")).toMatchObject([
+      { worker_id: chidi, detail: { excluded: true, missed: [`${second.start}/${second.end}/1`] } },
+    ]);
+  });
+
+  it("a settled cycle stops the reminders and refuses a missed-worker run, until undone", async () => {
+    const missed = {
+      periodStart: second.start,
+      reason: "missed_worker",
+      workerIds: [chidi],
+      payDate: current.end,
+      note: "Left out by mistake",
+    } as never;
+    // Not while a run already holds them for it.
+    const { runId } = await runMutation(asHr(), createOffCycleRunSpec, missed);
+    expect(code(await settle(co.hr, { p_run_id: secondRun }))).toBe("MLNP5");
+    const gone = await co.hr.client.rpc("discard_off_cycle_run", {
+      p_organisation_id: co.owner.orgId,
+      p_run_id: runId,
+      p_reason: "Paid outside after all",
+    });
+    expect(gone.error).toBeNull();
+    expect((await settle(co.hr, { p_run_id: secondRun })).error).toBeNull();
+    expect((await open()).missed).toEqual([]);
+    await expect(previewCreateOffCycleRun(asHr(), missed)).rejects.toThrow(/settled outside/);
+    const refused = await co.hr.client.rpc("create_off_cycle_run", {
+      p_organisation_id: co.owner.orgId,
+      p_period_start: second.start,
+      p_pay_date: current.end,
+      p_reason: "missed_worker",
+      p_note: "Left out by mistake",
+      p_worker_ids: [chidi],
+    });
+    expect(refused.error?.code).toBe("MLNP9");
+
+    // The next run names it to the approver, with why and by whom.
+    const { data: draft } = await admin
+      .from("payroll_runs")
+      .select("id, needs_recalculation")
+      .eq("organisation_id", co.owner.orgId)
+      .eq("status", "draft")
+      .eq("kind", "regular")
+      .single();
+    expect(draft!.needs_recalculation).toBe(true);
+    await recalculate(co, draft!.id);
+    const says = await previewSubmit(asHr(), { runId: draft!.id });
+    expect(says.changes.find((c) => c.label.includes("Chidi"))?.after).toBeDefined();
+    expect((await listed(draft!.id))?.settled).toMatchObject([
+      { undone: false, days: 1, reason: "Paid in cash" },
+      { undone: false, cycle: { start: second.start, end: second.end }, reason: "Paid in cash" },
+    ]);
+    expect(await touchers(co, draft!.id)).toContain(co.hr.id);
+
+    const { data: made } = await co.hr.client
+      .from("worker_pay_settlements")
+      .select("id, run_id")
+      .eq("organisation_id", co.owner.orgId);
+    const cycleRecord = made!.find((m) => m.run_id === secondRun)!.id;
+    expect((await settle(co.hr, { p_undoes: cycleRecord })).error).toBeNull();
+    expect(code(await settle(co.hr, { p_undoes: cycleRecord }))).toBe("MLNP8");
+    expect((await open()).missed).toMatchObject([{ run_id: secondRun }]);
+    // The day's own record is untouched: once back, only the other late day is paid.
+    expect(
+      (await exclude(co, co.hr, chidi, current.start, false, "Back for good")).error,
+    ).toBeNull();
+    expect(await arrears(co, current.start, chidi)).toEqual([day(first, 3)]);
+    const view = await loadPayExclusionView(co.hr.client, co.owner.orgId, chidi, current.start);
+    expect(view.missed).toHaveLength(1);
+    expect(view.settlements.map((t) => [t.undone, t.undoes !== null])).toEqual([
+      [false, true],
+      [true, false],
+      [false, false],
+    ]);
+
+    // A change after the figures were worked out refuses the submit.
+    await recalculate(co, draft!.id);
+    expect((await settle(co.hr, { p_run_id: secondRun })).error).toBeNull();
+    await expect(submit(co, draft!.id)).rejects.toThrow();
+    await recalculate(co, draft!.id);
+    await submit(co, draft!.id);
+    // And nothing is written while someone is deciding.
+    expect(code(await settle(co.hr, { p_days: [day(first, 3)] }))).toBe("MLNP3");
+    await approve(co, draft!.id);
+    // Said once: the next run is quiet about what the last one named.
+    const next = shift(current.start, 1);
+    expect(await loadBroughtBack(co.hr.client, co.owner.orgId, next, null)).toEqual([]);
+  });
+
+  it("a missed-worker run that is reversed puts the cycle back on the list, and can be made again", async () => {
+    const co2 = await company("again");
+    const w = await daily(co2, "Rekiya");
+    await monthly(co2, "Bisi");
+    expect((await exclude(co2, co2.hr, w, second.start)).error).toBeNull();
+    await approvedDay(co2, w, day(second, 4));
+    await post(co2, second.start);
+    expect((await exclude(co2, co2.hr, w, second.start, false)).error).toBeNull();
+    const make = async () => {
+      const { runId } = await runMutation(
+        ctxOf(co2.hr, "hr", co2.owner.orgId),
+        createOffCycleRunSpec,
+        {
+          periodStart: second.start,
+          reason: "missed_worker",
+          workerIds: [w],
+          payDate: current.end,
+          note: "Left out by mistake",
+        } as never,
+      );
+      await submit(co2, runId);
+      await approve(co2, runId);
+      return runId;
+    };
+    const waiting = async () =>
+      (await loadBroughtBack(co2.hr.client, co2.owner.orgId, current.start, null)).map((p) =>
+        p.missed.map((m) => m.canRun),
+      );
+    const one = await make();
+    // Still named on the next run as back since the last one, with nothing waiting.
+    expect(await waiting()).toEqual([[]]);
+    const reversed = await co2.owner.client.rpc("reverse_payroll_run", {
+      p_organisation_id: co2.owner.orgId,
+      p_run_id: one,
+      p_reason: "Wrong bank",
+    });
+    expect(reversed.error).toBeNull();
+    const agreed = await co2.finance.client.rpc("approve_payroll_reversal", {
+      p_organisation_id: co2.owner.orgId,
+      p_run_id: reversed.data as unknown as string,
+    });
+    expect(agreed.error).toBeNull();
+    expect(await waiting()).toEqual([[true]]);
+    expect(await slip(await make(), w)).toBe("1000000");
+    expect(await waiting()).toEqual([[]]);
+  });
+
+  it("after the pay calendar moves, a cycle is still returned and settled, never dropped", async () => {
+    const co7 = await company("moved");
+    const w = await monthly(co7, "Moved");
+    await monthly(co7, "Bisi");
+    expect((await exclude(co7, co7.hr, w, second.start)).error).toBeNull();
+    const left = await post(co7, second.start);
+    await asReplica(async () => {
+      await db.query("update public.organisations set pay_cycle_start_day = 10 where id = $1", [
+        co7.owner.orgId,
+      ]);
+    });
+    const p = await preview(co7, w, second.start, false);
+    expect(p.summary).toContain("A missed-worker run can't pay it any more");
+    expect((await exclude(co7, co7.hr, w, second.start, false)).error).toBeNull();
+    const view = await loadPayExclusionView(co7.hr.client, co7.owner.orgId, w, current.start);
+    expect(view.missed).toMatchObject([{ runId: left, canRun: false }]);
+    const done = await co7.hr.client.rpc("settle_worker_pay", {
+      p_organisation_id: co7.owner.orgId,
+      p_worker_id: w,
+      p_reason: "Paid as a one-off",
+      p_run_id: left,
+    });
+    expect(done.error).toBeNull();
+    const after = await loadPayExclusionView(co7.hr.client, co7.owner.orgId, w, current.start);
+    expect(after.missed).toEqual([]);
+  });
+
+  it("names a leaver who comes back only for days still owed", async () => {
+    const co3 = await company("leaver");
+    const w = await daily(co3, "Femi");
+    await monthly(co3, "Bisi");
+    await approvedDay(co3, w, day(first, 1));
+    await post(co3, first.start);
+    await approvedDay(co3, w, day(first, 2));
+    expect((await exclude(co3, co3.hr, w, second.start)).error).toBeNull();
+    await post(co3, second.start);
+    await asReplica(async () => {
+      await db.query("update public.workers set end_date = $2 where id = $1", [w, second.end]);
+    });
+    expect((await exclude(co3, co3.hr, w, current.start, false, "Owed days")).error).toBeNull();
+    const run = await create(co3, current.start);
+    expect(await slip(run, w)).toBe("1000000");
+    expect(
+      await loadBroughtBack(co3.finance.client, co3.owner.orgId, current.start, run),
+    ).toMatchObject([{ workerId: w, sinceLast: true, owedDays: 1, reason: "Owed days" }]);
+  });
+
+  it("counts a monthly worker's late overtime as owed, and only that", async () => {
+    const co4 = await company("ot");
+    const w = await monthly(co4, "Ngozi");
+    await monthly(co4, "Bisi");
+    await post(co4, first.start);
+    await approvedDay(co4, w, day(first, 2));
+    await approvedDay(co4, w, day(first, 3), 60);
+    const p = await preview(co4, w, second.start, true);
+    expect(p.changes).toContainEqual({ label: "Still owed here", after: "1 day" });
+  });
+
+  it("keeps days no run reaches any more on the list, and settles them", async () => {
+    const co5 = await company("old");
+    const w = await daily(co5, "Old");
+    await monthly(co5, "Bisi");
+    // A cycle of 14 months ago, and a day of it approved late.
+    const old = shift(current.start, -14);
+    // No payroll rules go back that far, so the run is a copy written by the table's owner.
+    await post(co5, first.start);
+    await asReplica(async () => {
+      await db.query("alter table public.payroll_runs disable trigger payroll_runs_guard");
+      await db.query(
+        `insert into public.payroll_runs
+         select (jsonb_populate_record(r, jsonb_build_object('id', gen_random_uuid(),
+           'period_start', $2::date, 'period_end', $3::date, 'pay_date', $3::date,
+           'approved_at', $3::date, 'reference', null))).*
+         from public.payroll_runs r where r.organisation_id = $1 limit 1`,
+        [co5.owner.orgId, old, shift(old, 1, -1)],
+      );
+      await db.query("alter table public.payroll_runs enable always trigger payroll_runs_guard");
+    });
+    expect((await exclude(co5, co5.hr, w, second.start)).error).toBeNull();
+    expect((await exclude(co5, co5.hr, w, second.start, false)).error).toBeNull();
+    await approvedDay(co5, w, shift(old, 0, 3));
+    const list = async () =>
+      (await loadBroughtBack(co5.hr.client, co5.owner.orgId, current.start, null)).map((x) => [
+        x.workerId,
+        x.owedDays,
+        x.oldDays,
+      ]);
+    expect(await list()).toEqual([[w, 0, 1]]);
+    expect(await arrears(co5, current.start, w)).toEqual([]);
+    const done = await co5.hr.client.rpc("settle_worker_pay", {
+      p_organisation_id: co5.owner.orgId,
+      p_worker_id: w,
+      p_reason: "Paid as a one-off",
+      p_days: [shift(old, 0, 3)],
+    });
+    expect(done.error).toBeNull();
+    expect(await list()).toEqual([[w, 0, 0]]);
+  });
+
+  it("two approved cycles that overlap: the earlier one's days aren't counted again", async () => {
+    const co6 = await company("overlap");
+    const w = await daily(co6, "Dayo");
+    await monthly(co6, "Bisi");
+    await approvedDay(co6, w, day(first, 25));
+    await approvedDay(co6, w, day(second, 5));
+    await post(co6, first.start);
+    // The calendar moved to the 10th: that cycle starts inside the first one.
+    const start = shift(first.start, 0, 20);
+    const { rows } = await db.query<{ n: number; all: number }>(
+      `select private.pay_days_approved($1, $2, $3, $4) as n,
+         private.pay_days_approved($1, $2, $5, $4) as all`,
+      [co6.owner.orgId, w, start, second.end, first.start],
+    );
+    expect(rows[0]).toEqual({ n: 1, all: 2 });
+  });
+});
+
+describe("the approved run's list", () => {
+  it("comes from the versions as they stood, whatever anyone writes in the audit log", async () => {
+    const co = await company("forge");
+    const w = await monthly(co, "Musa");
+    await monthly(co, "Ada");
+    expect((await exclude(co, co.hr, w, first.start)).error).toBeNull();
+    const run = await post(co, first.start);
+    for (const action of [
+      "payroll.run_left_out",
+      "payroll.exclusion_set",
+      "payroll.settlement_recorded",
+    ]) {
+      const forged = await co.hr.client.rpc("log_audit", {
+        p_organisation_id: co.owner.orgId,
+        p_action: action,
+        p_entity: "payroll_runs",
+        p_entity_id: run,
+        p_after: { people: [] },
+      } as never);
+      expect(forged.error).not.toBeNull();
+      expect(forged.error!.code).not.toBe("PGRST202");
+    }
+    // Even a row that did get in changes nothing.
+    await asReplica(async () => {
+      await db.query(
+        `insert into public.audit_log (organisation_id, action, entity, entity_id, after)
+         values ($1, 'payroll.run_left_out', 'payroll_runs', $2, '{"people": "x"}')`,
+        [co.owner.orgId, run],
+      );
+    });
+    // Nor does a return written later.
+    expect((await exclude(co, co.hr, w, first.start, false)).error).toBeNull();
+    const left = await loadLeftOut(co.finance.client, co.owner.orgId, first.start, run);
+    expect(left.map((p) => [p.workerId, p.reason])).toEqual([[w, "Paid by the head office"]]);
+  });
+});
+
+describe("when everyone who could approve has changed who is paid", () => {
+  /** Prepares as one person and approves as another, whatever their other roles. */
+  async function finish(co: Co, runId: string, by: TestUser, role: Role) {
+    await submit(co, runId);
+    await runMutation(ctxOf(by, role, co.owner.orgId), approveRunSpec, { runId });
+  }
+
+  it("two owners are warned, and taking a change back lets the other approve", async () => {
+    const owner = await createTenantUser("pxr-two", "Exclusion Two Owners");
+    const second = await createTestUser("pxr-two-b");
+    await insertMembership(admin, {
+      organisation_id: owner.orgId,
+      user_id: second.id,
+      role: "owner",
+    });
+    const co: Co = { owner, hr: owner, finance: second };
+    const a = await monthly(co, "Musa");
+    const b = await monthly(co, "Bisi");
+    await monthly(co, "Ada");
+    expect((await exclude(co, owner, a, first.start)).error).toBeNull();
+    const ask = {
+      workerId: b,
+      excluded: true,
+      effectiveFrom: first.start,
+      reason: "Paid by the head office",
+      noApproverKnown: false,
+    };
+    const p = await previewPayExclusion(ctxOf(second, "owner", owner.orgId), ask);
+    expect(p.mustTick?.name).toBe("noApproverKnown");
+    expect(code(await exclude(co, second, b, first.start))).toBe("MLNPA");
+    const known = await second.client.rpc("set_worker_pay_exclusion", {
+      p_organisation_id: owner.orgId,
+      p_worker_id: b,
+      p_excluded: true,
+      p_effective_from: first.start,
+      p_reason: "Paid by the head office",
+      p_dry_run: false,
+      p_no_approver_known: true,
+    });
+    expect(known.error).toBeNull();
+    const run = await create(co, first.start);
+    expect((await touchers(co, run)).sort()).toEqual([owner.id, second.id].sort());
+    // The way out: the second owner takes theirs back, and the first makes it instead.
+    expect((await exclude(co, second, b, first.start, false, "Asked for it")).error).toBeNull();
+    expect((await exclude(co, owner, b, first.start)).error).toBeNull();
+    expect(await touchers(co, run)).toEqual([owner.id]);
+    await recalculate(co, run);
+    await finish(co, run, second, "owner");
+    const { data } = await admin.from("payroll_runs").select("status").eq("id", run).single();
+    expect(data!.status).toBe("approved");
+  });
+
+  it("an owner and a Finance person who was HR finish a run the same way", async () => {
+    const owner = await createTenantUser("pxr-was", "Exclusion Was HR");
+    const finance = await createTestUser("pxr-was-fin");
+    await insertMembership(admin, {
+      organisation_id: owner.orgId,
+      user_id: finance.id,
+      role: "hr",
+    });
+    const co: Co = { owner, hr: owner, finance };
+    const w = await monthly(co, "Musa");
+    await monthly(co, "Ada");
+    // Written as HR, before they moved to Finance.
+    expect((await exclude(co, finance, w, first.start)).error).toBeNull();
+    await asReplica(async () => {
+      await db.query(
+        `update public.memberships set role = 'finance', packs = '{finance}'
+         where organisation_id = $1 and user_id = $2`,
+        [owner.orgId, finance.id],
+      );
+    });
+    const run = await create(co, first.start);
+    expect(await touchers(co, run)).toContain(finance.id);
+    expect((await exclude(co, owner, w, first.start, false, "Written again")).error).toBeNull();
+    expect(await touchers(co, run)).not.toContain(finance.id);
+    expect((await exclude(co, owner, w, first.start)).error).toBeNull();
+    expect(await touchers(co, run)).toEqual([owner.id]);
+    await recalculate(co, run);
+    await finish(co, run, finance, "finance");
+    expect(await slip(run, w)).toBeNull();
   });
 });

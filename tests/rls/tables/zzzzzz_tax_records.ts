@@ -11,7 +11,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { TableSpec } from "../helpers/registry";
 import { addPayrollWorker } from "../helpers/payroll";
 import { reliefChecker, verifyRelief } from "../helpers/reliefs";
-import type { Client } from "../helpers/supabase";
+import { pgClient, type Client } from "../helpers/supabase";
 
 async function firstId(admin: Client, table: string, orgId: string): Promise<string> {
   const { data, error } = await (admin as unknown as SupabaseClient)
@@ -223,6 +223,31 @@ export const tables: TableSpec[] = [
       version: 1,
       excluded: true,
       effective_from: "2026-01-20",
+      reason: "Attack",
+      created_by: randomUUID(),
+    }),
+    patch: { reason: "Attack" },
+  },
+  // Its settlements need a run approved without someone, so the table's owner writes the row.
+  {
+    ...base("worker_pay_settlements"),
+    seed: async ({ admin, side }) => {
+      const { workerId } = await addPayrollWorker(admin, side.orgId);
+      const db = await pgClient();
+      try {
+        await db.query(
+          `insert into public.worker_pay_settlements (organisation_id, worker_id, days, reason, created_by)
+           values ($1, $2, array[date '2026-01-20'], 'Isolation seed', $3)`,
+          [side.orgId, workerId, randomUUID()],
+        );
+      } finally {
+        await db.end();
+      }
+    },
+    attackInsert: ({ victim }) => ({
+      organisation_id: victim.orgId,
+      worker_id: randomUUID(),
+      days: ["2026-01-20"],
       reason: "Attack",
       created_by: randomUUID(),
     }),

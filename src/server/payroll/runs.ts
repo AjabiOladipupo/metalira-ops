@@ -35,7 +35,13 @@ import type { CapabilityPreview } from "@/server/capabilities/types";
 import { MutationError, type MutationContext, type MutationSpec } from "@/server/identity/mutate";
 import type { Database } from "@/types/db";
 
-import { loadBroughtBack, loadExcludedWorkerIds, loadLeftOut } from "./pay-exclusions";
+import {
+  anySettledCycle,
+  loadBroughtBack,
+  loadExcludedWorkerIds,
+  loadLeftOut,
+  loadPaidOutside,
+} from "./pay-exclusions";
 import { calculateRun, checkInputsForApproval, saveCalculation, type RunCalculation } from "./run";
 import { loadLastPostedRun, loadRun, type PayrollRunRow } from "./run-data";
 
@@ -270,7 +276,9 @@ export function fromPayrollRunDbError(error: Pick<PostgrestError, "code" | "mess
     // Slice PR.1: discarding a regular draft (MLRG1 to MLRG5; MLSU1 while read-only, review M1).
     /^MLRG[1-5]$/.test(error.code) ||
     // Slice 12.4: someone not paid through Metalira in this pay cycle.
+    // Or whose cycle was settled outside.
     error.code === "MLNP7" ||
+    error.code === "MLNP9" ||
     error.code === "MLSU1" ||
     error.code === "22023"
   ) {
@@ -324,7 +332,10 @@ export async function recalculateAndSave(
         "Another payslip already pays some of these days. If the worker is on this period's regular run, recalculate that run first (it then leaves them out), then recalculate this one.",
       );
     }
-    if (e.code && (/^MLPR[CD]$/.test(e.code) || /^MLOC[5-9]$/.test(e.code) || e.code === "MLNP7")) {
+    if (
+      e.code &&
+      (/^MLPR[CD]$/.test(e.code) || /^MLOC[5-9]$/.test(e.code) || /^MLNP[79]$/.test(e.code))
+    ) {
       throw new MutationError("invalid", e.detail ?? "The run changed. Reload the page.");
     }
     if (e.code === "MLPR6") {
@@ -442,7 +453,7 @@ export async function previewCreateOffCycleRun(
   if (data.payDate < p.period_start || (!later && data.payDate > addDays(p.period_end, 45))) {
     throw new MutationError(
       "invalid",
-      "The pay date falls in the period or up to 45 days after it (any later date for a correction or one-off payment).",
+      "The pay date falls in the period or up to 45 days after it (any later date for a correction or one-off payment). For an older pay period, use a one-off payment.",
     );
   }
   const { data: picked, error: workerError } = await ctx.supabase
@@ -483,6 +494,15 @@ export async function previewCreateOffCycleRun(
       "Someone you chose isn't paid through Metalira in this pay period. Leave them out, or say on their page that they're paid here again.",
     );
   }
+  if (
+    OFF_CYCLE_REASONS[data.reason].fullPay &&
+    (await anySettledCycle(ctx.supabase, ctx.organisationId, data.workerIds, p.period_start))
+  ) {
+    throw new MutationError(
+      "invalid",
+      "Someone you chose has this pay period marked as settled outside Metalira. Undo that on their page first, if it was a mistake.",
+    );
+  }
   const calc = await calculateRun(ctx.supabase, ctx.organisationId, {
     runId: null,
     periodStart: p.period_start,
@@ -497,8 +517,8 @@ export async function previewCreateOffCycleRun(
     ? `net pay ${money(calc.totals.netKobo)} for ${calc.totals.workerCount} of ${chosen} ${chosen === 1 ? "worker" : "workers"}, ${calc.anomalies.length} anomalies (${blockingOf(calc)} blocking)`
     : `nothing is paid until you add the one-off earnings, each with a reason, on the Earnings step`;
   return {
-    summary: `Prepares an off-cycle run (${what.label.toLowerCase()}) for ${range}, paid ${formatDate(data.payDate)}, with ${calc.ruleSet.name}: ${body}. It has its own payslips and bank file, and a different person in Finance must approve it.`,
-    changes: totalsChanges(null, calc.totals),
+    summary: `Prepares an off-cycle run (${what.label.toLowerCase()}) for ${range}, paid ${formatDate(data.payDate)}, with ${calc.ruleSet.name}: ${body}. It has its own payslips and bank file, and a different person in Finance must approve it.${peopleSentence(calc)}`,
+    ...withPeople(totalsChanges(null, calc.totals), calc),
   };
 }
 
@@ -767,7 +787,7 @@ export async function previewSubmit(
           loadLeftOut(ctx.supabase, ctx.organisationId, run.periodStart, run.id),
           loadBroughtBack(ctx.supabase, ctx.organisationId, run.periodStart, run.id),
         ])
-      : [[], []];
+      : [[], await loadPaidOutside(ctx.supabase, ctx.organisationId, run.periodStart, run.id)];
   const who = { leftOut, broughtBack };
   const all = anomalies ?? [];
   const blocking = all.filter((a) => a.severity === "blocking").length;

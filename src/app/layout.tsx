@@ -19,7 +19,8 @@ export const metadata: Metadata = {
   // Absolute URLs for the social card (app/opengraph-image.tsx) and canonical links.
   metadataBase: new URL(siteUrl()),
   title: { default: "Metalira Ops", template: "%s · Metalira Ops" },
-  description: "Workforce and business operations for Nigerian organisations: people, attendance, leave, payroll, clients and invoices.",
+  description:
+    "Workforce and business operations for Nigerian organisations: people, attendance, leave, payroll, clients and invoices.",
   openGraph: { siteName: "Metalira Ops", type: "website", locale: "en_NG" },
 };
 

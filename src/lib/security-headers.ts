@@ -38,7 +38,10 @@ function origin(url: string | undefined): string | null {
 const SENTRY = "https://*.sentry.io";
 const MAPTILER = "https://api.maptiler.com";
 
-export function contentSecurityPolicy({ supabaseUrl, isDev = false }: SecurityHeaderOptions = {}): string {
+export function contentSecurityPolicy({
+  supabaseUrl,
+  isDev = false,
+}: SecurityHeaderOptions = {}): string {
   const supabase = origin(supabaseUrl);
   const supabaseWs = supabase ? supabase.replace(/^http/, "ws") : null;
   const list = (...items: (string | null | false)[]) => items.filter(Boolean).join(" ");

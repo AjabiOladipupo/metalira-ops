@@ -120,36 +120,142 @@ describe("people not paid here (slice 12.4)", () => {
         reason: "Never moved after all",
         set_at: "2026-12-21T10:00:00Z",
         set_by: "Hauwa Bello",
+        excluded: false,
         since_last: true,
         missed: [],
         gap: [],
         owed_days: 0,
+        old_days: 0,
+        settled: [],
+        outside: null,
         ...over,
       },
     ])[0]!;
 
+  const missedCycle = (over: Record<string, unknown> = {}) => ({
+    run_id: ID,
+    start: "2026-10-20",
+    end: "2026-11-19",
+    days: 2,
+    can_run: true,
+    ...over,
+  });
+
   it("names who is paid here again, who said so and what a missed-worker run still pays", () => {
-    const missed = [{ start: "2026-10-20", end: "2026-11-19", days: 2 }];
+    const missed = [missedCycle()];
     const person = back({ missed, owed_days: 1 });
     expect(broughtBackRows([person])).toEqual([
       {
         label: "Paid here again: Musa Ibrahim (PR-1)",
         after:
-          "Never moved after all. From 20 Oct 2026, set by Hauwa Bello. This run pays 1 day still owed from earlier pay cycles they were paid here in. An approved run left them out of 20 Oct to 19 Nov 2026, with 2 days approved. This run doesn't pay that cycle: only a missed-worker run does. Pay it there only if it wasn't paid outside.",
+          "Never moved after all. From 20 Oct 2026, set by Hauwa Bello. This run pays 1 day still owed from earlier pay cycles they were paid here in. An approved run left them out of 20 Oct to 19 Nov 2026, with 2 days approved. A regular run never pays that cycle. If it's owed here, pay it on a missed-worker run. If it was paid outside, mark it settled there.",
       },
     ]);
     expect(broughtBackSentence([person])).toBe(
-      " 1 person paid here again after being paid outside Metalira; 1 still has a missed cycle to pay.",
+      " 1 person paid outside Metalira before: check each one; 1 still has a missed cycle to pay or settle.",
     );
     // Someone here only for the PAYE warning isn't news on every run.
-    expect(broughtBackRows([back({ since_last: false, gap: [missed[0]] })])).toEqual([]);
+    expect(
+      broughtBackRows([
+        back({ since_last: false, gap: [{ start: "2026-10-20", end: "2026-11-19" }] }),
+      ]),
+    ).toEqual([]);
     const text = describeAnomaly(
       "paid_here_again",
       { since: "2026-10-20", missed: ["2026-10-20/2026-11-19/2"] },
       "Musa Ibrahim",
     );
     expect(text.body).toContain("20 Oct to 19 Nov 2026, with 2 days approved");
-    expect(text.body).toContain("on every run until one does");
+    expect(text.body).toContain("on every run until then");
+    const late = describeAnomaly(
+      "paid_here_again",
+      { since: "2026-10-20", missed: ["2026-10-20/2026-11-19/2/late"], old_days: 1, settled: 1 },
+      "Musa Ibrahim",
+    );
+    expect(late.body).toContain("A missed-worker run can't pay it any more");
+    expect(late.body).toContain("1 day owed here is more than 400 days old");
+    expect(late.body).toContain("marked as settled outside");
+  });
+
+  it("says a cycle too late for a missed-worker run is paid as a one-off, then settled", () => {
+    const text = broughtBackRows([
+      back({
+        missed: [
+          missedCycle(),
+          missedCycle({ start: "2026-08-20", end: "2026-09-19", can_run: false }),
+        ],
+      }),
+    ])[0]!.after;
+    expect(text).toContain("If it's owed here, pay 20 Oct to 19 Nov 2026 on a missed-worker run.");
+    expect(text).toContain(
+      "A missed-worker run can't pay 20 Aug to 19 Sep 2026 any more: pay it as a one-off payment, then mark it settled on their page.",
+    );
+  });
+
+  it("keeps naming someone stopped again with a cycle still open, and says what was settled", () => {
+    const [row] = broughtBackRows([
+      back({
+        excluded: true,
+        since_last: false,
+        missed: [missedCycle()],
+        owed_days: 2,
+        settled: [
+          {
+            undone: false,
+            days: 3,
+            start: null,
+            end: null,
+            reason: "Paid in cash",
+            set_by: "Hauwa Bello",
+          },
+          {
+            undone: true,
+            days: null,
+            start: "2026-08-20",
+            end: "2026-09-19",
+            reason: "Mistake",
+            set_by: null,
+          },
+        ],
+      }),
+    ]);
+    expect(row!.label).toBe("Still to settle: Musa Ibrahim (PR-1)");
+    expect(row!.after).toContain("Not paid here from 20 Oct 2026");
+    // The run pays nothing for someone it leaves out.
+    expect(row!.after).not.toContain("This run pays");
+    expect(row!.after).toContain(
+      "Marked settled outside: 3 days owed here, by Hauwa Bello (Paid in cash).",
+    );
+    expect(row!.after).toContain(
+      "No longer marked settled: the pay cycle 20 Aug to 19 Sep 2026, by a manager (Mistake).",
+    );
+  });
+
+  it("tells whoever approves a missed-worker run that the approved run left them out, and why", () => {
+    const outside = {
+      start: "2026-10-20",
+      end: "2026-11-19",
+      reason: "Paid by the head office",
+      set_at: "2026-11-18T10:00:00Z",
+      set_by: "Hauwa Bello",
+    };
+    const [row] = broughtBackRows([back({ outside })]);
+    expect(row!.label).toBe("Was paid outside in this cycle: Musa Ibrahim (PR-1)");
+    const says =
+      "The approved run for 20 Oct to 19 Nov 2026 left them out as paid outside Metalira: Paid by the head office. Set by Hauwa Bello on 18 Nov 2026. Check they weren't already paid.";
+    expect(row!.after).toContain(says);
+    expect(
+      describeAnomaly(
+        "was_paid_outside",
+        {
+          cycle: ["2026-10-20/2026-11-19"],
+          reason: outside.reason,
+          set_on: "2026-11-18",
+          set_by: outside.set_by,
+        },
+        "Musa",
+      ).body,
+    ).toBe(says);
   });
 
   it("says plainly that a mid-year gap can't be recorded, and never offers the opening balance", () => {
@@ -169,7 +275,7 @@ describe("people not paid here (slice 12.4)", () => {
     const again = Array.from({ length: 40 }, () =>
       back({
         reason: "y".repeat(300),
-        missed: [{ start: "2026-10-20", end: "2026-11-19", days: 0 }],
+        missed: [missedCycle({ days: 0 })],
       }),
     );
     const rows = runPeopleCardRows(many, again);

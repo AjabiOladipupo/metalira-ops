@@ -15,6 +15,7 @@ import {
   reliefProofLinkAction,
   setItfTurnoverAction,
   setPayExclusionAction,
+  setPaySettlementAction,
   setRotationClauseAction,
   setAnnualWorkingDaysAction,
   setNhfNumberAction,
@@ -55,6 +56,18 @@ function PreviewCard({ preview }: { preview: CapabilityPreview }) {
             </div>
           ))}
         </dl>
+      ) : null}
+      {preview.mustTick ? (
+        // Ticking it confirms the preview on screen, so it never sends the form back to previewing.
+        <label className="flex items-start gap-2.5 text-sm" onChange={(e) => e.stopPropagation()}>
+          <input
+            type="checkbox"
+            name={preview.mustTick.name}
+            required
+            className="mt-0.5 size-[18px] shrink-0 accent-foreground"
+          />
+          <span>{preview.mustTick.label}</span>
+        </label>
       ) : null}
     </div>
   );
@@ -764,5 +777,110 @@ export function PayExclusionForm({
         </div>
       )}
     </PreviewSaveForm>
+  );
+}
+
+/** A person's page: a returned pay cycle, or days owed here, settled outside Metalira (12.4). */
+export function SettleOutsideForm({
+  workerId,
+  cycles,
+  owed,
+}: {
+  workerId: string;
+  /** Returned cycles nothing has paid yet, by the run that left them out. Empty: owed days. */
+  cycles: { value: string; label: string }[];
+  /** The days owed here, oldest first, with their dates in words. */
+  owed: { value: string; label: string }[];
+}) {
+  const ofDays = owed.length > 0;
+  return (
+    <PreviewSaveForm
+      action={setPaySettlementAction}
+      label={ofDays ? "Owed days settled outside" : "Pay cycle settled outside"}
+      hidden={{ workerId }}
+      previewLabel="Check: settled outside"
+      saveLabel="Confirm and save"
+    >
+      {(state) => (
+        <div className="flex flex-col gap-4">
+          {ofDays ? (
+            <OwedDays owed={owed} ticked={val(state, "days", owed.map((d) => d.value).join(","))} />
+          ) : (
+            <SelectField
+              label="Pay cycle"
+              name="runId"
+              options={cycles}
+              defaultValue={val(state, "runId", cycles[0]?.value ?? "")}
+              error={err(state, "runId")}
+            />
+          )}
+          <SettlementReason state={state} hint="For example, paid by bank transfer on 3 Dec." />
+        </div>
+      )}
+    </PreviewSaveForm>
+  );
+}
+
+/** Undoes one "settled outside" record. */
+export function UndoSettlementForm({ workerId, undoes }: { workerId: string; undoes: string }) {
+  return (
+    <PreviewSaveForm
+      action={setPaySettlementAction}
+      label="Undo settled outside"
+      hidden={{ workerId, undoes }}
+      previewLabel="Check: undo"
+      saveLabel="Confirm and undo"
+    >
+      {(state) => <SettlementReason state={state} hint="For example, recorded by mistake." />}
+    </PreviewSaveForm>
+  );
+}
+
+function SettlementReason({ state, hint }: { state: TaxFormState; hint: string }) {
+  return (
+    <Field
+      label="Reason"
+      name="reason"
+      required
+      maxLength={300}
+      hint={`${hint} Whoever approves the next run sees it.`}
+      defaultValue={val(state, "reason")}
+      error={err(state, "reason")}
+    />
+  );
+}
+
+function OwedDays({ owed, ticked }: { owed: { value: string; label: string }[]; ticked: string }) {
+  const [chosen, setChosen] = useState(() => new Set(ticked.split(",")));
+  return (
+    <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
+      <legend className="mb-1 text-[13px] font-medium">Days settled outside</legend>
+      <input
+        type="hidden"
+        name="days"
+        value={owed
+          .filter((d) => chosen.has(d.value))
+          .map((d) => d.value)
+          .join(",")}
+      />
+      <div className="flex max-h-60 flex-col gap-1.5 overflow-y-auto">
+        {owed.map((d) => (
+          <label key={d.value} className="flex items-center gap-2.5 text-sm">
+            <input
+              type="checkbox"
+              checked={chosen.has(d.value)}
+              onChange={(e) => {
+                const next = new Set(chosen);
+                if (e.currentTarget.checked) next.add(d.value);
+                else next.delete(d.value);
+                setChosen(next);
+              }}
+              className="size-[18px] shrink-0 accent-foreground"
+            />
+            {d.label}
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 }

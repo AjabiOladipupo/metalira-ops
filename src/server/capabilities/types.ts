@@ -56,6 +56,11 @@ export interface CapabilityPreview {
    */
   cardChanges?: { label: string; before?: string; after: string }[];
   /**
+   * Something the person must tick to confirm, sent as this field (slice 12.4: nobody left who can
+   * approve payroll). The database refuses the change without it.
+   */
+  mustTick?: { name: string; label: string };
+  /**
    * Rows the person may untick before confirming (Lira decision 28, the reusable pick card): each
    * keyed, so Confirm sends only the keys still ticked. Shown on a Lira card only for a card
    * config with `pick`; the screens don't use it.

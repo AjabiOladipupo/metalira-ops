@@ -42,7 +42,12 @@ import {
   type openingBalanceSchema,
   type verifyReliefSchema,
 } from "@/server/payroll/tax-records";
-import { previewPayExclusion, type payExclusionSchema } from "@/server/payroll/pay-exclusions";
+import {
+  previewPayExclusion,
+  previewPaySettlement,
+  type payExclusionSchema,
+  paySettlementSchema,
+} from "@/server/payroll/pay-exclusions";
 import { previewRotationClause, type rotationClauseSchema } from "@/server/payroll/rotation-clause";
 import {
   previewAnnualWorkingDays,
@@ -221,6 +226,9 @@ export const previewSetAttendance: PreviewFn<typeof attendanceSchema> = (ctx) =>
 /** Slice 12.4: someone the company pays outside Metalira. */
 export const previewSetPayExclusion: PreviewFn<typeof payExclusionSchema> = (ctx) =>
   previewPayExclusion(ctx, ctx.data);
+/** Slice 12.4 review: pay the company settled outside Metalira. */
+export const previewSettleWorkerPay: PreviewFn<typeof paySettlementSchema> = (ctx) =>
+  previewPaySettlement(ctx, ctx.data);
 /** Slice LW.1 (employment lawyer, 4 Dec 2026): the annual working days for leave in lieu. */
 export const previewSetAnnualWorkingDays: PreviewFn<typeof annualWorkingDaysSchema> = (ctx) =>
   previewAnnualWorkingDays(ctx, ctx.data);
