@@ -168,7 +168,7 @@ export function ChatApp({
         className={cn(
           "flex min-h-0 flex-1",
           !worker &&
-            "lg:h-[calc(100dvh-10rem)] lg:min-h-[28rem] lg:flex-none lg:overflow-hidden lg:rounded-xl lg:border lg:border-line lg:bg-background",
+            "lg:h-[calc(100dvh-12.5rem)] lg:min-h-[28rem] lg:flex-none lg:overflow-hidden lg:rounded-xl lg:border lg:border-line lg:bg-background",
         )}
         data-no-fx
       >
