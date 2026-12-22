@@ -5951,6 +5951,32 @@ isOneToOne: false
       referencedColumns: ["organisation_id","id"]
     }
                   ]
+                },"worker_pay_exclusions": {
+                  Row: {
+                    "created_at": string,"created_by": string,"effective_from": string,"excluded": boolean,"id": string,"organisation_id": string,"reason": string,"version": number,"worker_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by": string,"effective_from": string,"excluded": boolean,"id"?: string,"organisation_id": string,"reason": string,"version": number,"worker_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string,"effective_from"?: string,"excluded"?: boolean,"id"?: string,"organisation_id"?: string,"reason"?: string,"version"?: number,"worker_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "worker_pay_exclusions_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "worker_pay_exclusions_worker_fkey"
+      columns: ["organisation_id","worker_id"]
+isOneToOne: false
+      referencedRelation: "workers"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
                 },"worker_probations": {
                   Row: {
                     "created_at": string,"ends_on": string,"id": string,"months": number,"organisation_id": string,"policy_id": string,"starts_on": string,"updated_at": string,"worker_id": string
@@ -7400,6 +7426,9 @@ isOneToOne: false
 "payroll_leave_corrections":
 { Args: { "p_organisation_id": string,"p_period_start": string,"p_run_id"?: string,"p_worker_ids"?: (string)[] }; Returns: Json
                            },
+"payroll_left_out":
+{ Args: { "p_organisation_id": string,"p_period_start": string,"p_run_id"?: string }; Returns: Json
+                           },
 "payroll_period":
 { Args: { "p_date": string,"p_organisation_id": string }; Returns: {
               "pay_date": string,"period_end": string,"period_start": string
@@ -8219,6 +8248,9 @@ isOneToOne: false
                            },
 "set_worker_lira":
 { Args: { "p_daily_cap": number,"p_enabled": boolean,"p_organisation_id": string,"p_privacy_version": string }; Returns: Json
+                           },
+"set_worker_pay_exclusion":
+{ Args: { "p_dry_run"?: boolean,"p_effective_from": string,"p_excluded": boolean,"p_organisation_id": string,"p_reason": string,"p_worker_id": string }; Returns: Json
                            },
 "set_worker_rotation":
 { Args: { "p_anchor_date": string,"p_effective_from": string,"p_night_post_id": string,"p_organisation_id": string,"p_pattern_id": string,"p_post_id": string,"p_worker_id": string }; Returns: string
