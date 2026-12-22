@@ -141,7 +141,7 @@ export function RolePage({ slug }: { slug: RoleSlug }) {
           <>
             <h2 id="role-cta" className="m-0 max-w-[640px] type-mkt-h3 lg:type-mkt-h2">
               {role.cta ??
-                "Bring last month's staff list. Leave with a payroll and an invoice run."}
+                "Bring last month's staff list. Leave with your first payroll."}
             </h2>
             <CtaLink href="/sign-up" className="self-start lg:self-auto">
               Start setup

@@ -5,11 +5,11 @@ import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
 export const WEEK_STEPS = [
-  { title: "Roster", body: "Shifts are built against each site's headcount and published to workers." },
-  { title: "Clock-in", body: "Workers clock in on their phones at the site, with location and a selfie." },
+  { title: "Roster", body: "Shifts are built against the headcount at each branch or site and published to workers." },
+  { title: "Clock-in", body: "Workers clock in on their phones at work, with location and a selfie." },
   { title: "Timesheet", body: "Punches become timesheet days that line managers approve." },
   { title: "Payroll", body: "Approved days flow into payroll, and you upload the bank file to your bank." },
-  { title: "Invoice", body: "The same approved hours become client invoices at contract rates." },
+  { title: "Invoice", body: "If you bill clients, the same approved hours become invoices at contract rates." },
 ] as const;
 
 /** How many steps are lit for a share of the section scrolled past (0 to 1). */
@@ -18,7 +18,7 @@ export function stepsLit(progress: number, count: number): number {
 }
 
 /**
- * "How a week runs" (slice LP.1): roster to invoice, lit one step at a time as the strip scrolls
+ * "How a week runs" (slice LP.1): roster to payday and invoice, lit one step at a time as the strip scrolls
  * up the screen. The server renders every step lit; once this runs, steps below the reading line
  * dim (marketing.css, never with reduced motion). Opacity and transform only.
  */

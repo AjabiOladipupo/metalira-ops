@@ -13,8 +13,8 @@ export const LIRA = {
   capabilities: [
     {
       title: "Today's attendance",
-      request: "Who hasn't clocked in at Lekki today?",
-      body: "Answers come from today's rosters and clock-ins, site by site, with a reminder ready to send.",
+      request: "Who hasn't clocked in at the Ikeja branch today?",
+      body: "Answers come from today's rosters and clock-ins, branch by branch or site by site, with a reminder ready to send.",
     },
     {
       title: "Payroll check",
@@ -29,7 +29,7 @@ export const LIRA = {
     {
       title: "Roster gaps",
       request: "Fill tomorrow's gaps at Ikeja Retail Park.",
-      body: "Lira suggests guards who are off that day and mapped to the site. You untick anyone you don't want.",
+      body: "Lira suggests people who are off that day and mapped to the site. You untick anyone you don't want.",
     },
   ],
   safetyTitle: "Lira checks with you first",
@@ -44,12 +44,12 @@ export const LIRA = {
 /** The Lira line on each manager role page. Workers do not use Lira on the marketing pages. */
 export const LIRA_FOR_ROLE = {
   owners:
-    "Ask “How did each site do this month?” and Lira answers with margin, unbilled work and cash collected against the next payroll.",
-  hr: "Hand Lira your staff spreadsheet and it lists everyone it will add, mapped to sites and line managers, for you to confirm.",
+    "Ask “Who is on leave today?” or “How did each site do this month?” and Lira answers from your own records, with margins where you bill clients.",
+  hr: "Hand Lira your staff spreadsheet and it lists everyone it will add, mapped to departments and line managers, for you to confirm.",
   finance:
-    "Ask Lira to prepare the pay run or this month's invoices for your approval, and to match bank-statement payments to invoices. It never moves money.",
+    "Ask Lira to check the pay run, draft this month's invoices for you to post, and match bank-statement payments to invoices. It never moves money.",
   operations:
-    "Ask “Who hasn't clocked in at Lekki today?” or “Which posts are short this week?” and Lira answers from your rosters and clock-ins.",
+    "Ask “Who hasn't clocked in at the Ikeja branch today?” or “Which shifts are short this week?” and Lira answers from your rosters and clock-ins.",
   freelancers:
     "Ask “Which invoices are still unpaid?” and Lira answers from your bank statement matches, then drafts a reminder for you to send.",
 } as const;
