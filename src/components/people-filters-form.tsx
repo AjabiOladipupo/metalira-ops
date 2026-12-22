@@ -78,6 +78,8 @@ export function PeopleFiltersForm({
   label,
   extra = null,
   extraActive = 0,
+  siteLabel,
+  underBar = false,
 }: {
   /** The company's own words (slice 12.5). */
   say: Say;
@@ -95,9 +97,19 @@ export function PeopleFiltersForm({
   extra?: React.ReactNode;
   /** How many of the `extra` fields are on. */
   extraActive?: number;
+  /** Slice 13.10: what the site filter says, on a page that also filters by where a day was. */
+  siteLabel?: string;
+  /**
+   * Slice 13.10: these are the filters left after the page's filter bar, which has the department
+   * and "Clear filters": closed at first, called "More filters", counting only its own.
+   */
+  underBar?: boolean;
 }) {
   const active =
-    activeFilterCount(filters, defaultStatus) + (search && filters.q ? 1 : 0) + extraActive;
+    activeFilterCount(filters, defaultStatus) +
+    (search && filters.q ? 1 : 0) +
+    extraActive -
+    (underBar && filters.dept ? 1 : 0);
   const clear = new URLSearchParams(keep);
   if (filters.q && !search) clear.set("q", filters.q);
   if (size) clear.set("size", String(size));
@@ -111,7 +123,9 @@ export function PeopleFiltersForm({
   return (
     <FilterDisclosure
       active={active}
-      clear={active > 0 ? <Link href={clearHref}>Clear filters</Link> : null}
+      label={underBar ? "More filters" : undefined}
+      closed={underBar}
+      clear={active > 0 && !underBar ? <Link href={clearHref}>Clear filters</Link> : null}
     >
       <form
         action={action}
@@ -144,7 +158,7 @@ export function PeopleFiltersForm({
         <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
           <FilterSelect
             name="site"
-            label={say("{Site}")}
+            label={siteLabel ?? say("{Site}")}
             value={filters.site}
             options={[...options.sites, { value: NONE, label: say("No {site}") }]}
           />

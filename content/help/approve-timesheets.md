@@ -7,9 +7,15 @@ order: 3
 roles: owner, super_admin, admin, ops_manager, hr, line_manager
 industries: all
 screens: /app/timesheets
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 Every shift worked becomes a day on [Timesheets](/app/timesheets). Nothing is paid or billed until the day is approved.
+
+## Who came, and who didn't
+
+The top of the page counts the days you can see: present, late, missed and waiting for approval. Choose the dates, the site or the department to narrow everything on the page. **By site** shows the same days for each site.
+
+A **missed** shift is one with no clock-in. Check it before you decide: the person may have worked with a phone problem. People on approved leave, on a public holiday or who don't clock in are not counted as missed.
 
 ## The quick way
 

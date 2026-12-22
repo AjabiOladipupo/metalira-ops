@@ -288,3 +288,121 @@ test("a worker says a day is wrong from /m/hours", async ({ browser }, testInfo)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await context.close();
 });
+
+// Slice 13.10: the cards, the charts and the list come from the same days.
+test("see who came, who was late and who was missed, by dates and site", async ({ page }) => {
+  test.setTimeout(120_000);
+  const { owner, ids } = await seed();
+  // A second site: one shift nobody clocked in for, and one by someone who doesn't clock in.
+  const admin = adminClient();
+  const main = await admin
+    .from("sites")
+    .select("client_id")
+    .eq("organisation_id", owner.orgId)
+    .eq("name", "Apapa Warehouse 3")
+    .single();
+  expect(main.error).toBeNull();
+  const ikeja = await admin
+    .from("sites")
+    .insert({
+      organisation_id: owner.orgId,
+      client_id: main.data!.client_id,
+      name: "Ikeja Depot",
+      centre: CENTRE,
+    } as never)
+    .select("id")
+    .single();
+  expect(ikeja.error).toBeNull();
+  const extra = await admin
+    .from("workers")
+    .insert(
+      ["Tunde", "Bisi"].map((first, i) => ({
+        organisation_id: owner.orgId,
+        staff_id: `EMP-20${i}`,
+        first_name: first,
+        last_name: "Okafor",
+        employment_type: "permanent" as const,
+        start_date: "2025-01-06",
+      })),
+    )
+    .select("id, first_name");
+  expect(extra.error).toBeNull();
+  const db = await pgClient();
+  try {
+    await db.query("begin");
+    await db.query("set local session_replication_role = replica");
+    for (const w of extra.data!) {
+      const [post, shift] = [randomUUID(), randomUUID()];
+      const contract = (
+        await db.query<{ id: string }>(
+          "select id from public.contracts where organisation_id = $1",
+          [owner.orgId],
+        )
+      ).rows[0]!.id;
+      await db.query(
+        `insert into public.posts (id, organisation_id, contract_id, site_id, name, role, band, unit, opened_on)
+         values ($1, $2, $3, $4, $5, 'Guard', 'Day', 'shift', $6)`,
+        [post, owner.orgId, contract, ikeja.data!.id, `Yard ${w.first_name}`, DAY],
+      );
+      await db.query(
+        `insert into public.shifts (id, organisation_id, post_id, contract_id, site_id, shift_date, starts_at, ends_at, required_count)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, 1)`,
+        [shift, owner.orgId, post, contract, ikeja.data!.id, DAY, at("07:00"), at("19:00")],
+      );
+      await db.query(
+        `insert into public.shift_assignments (organisation_id, shift_id, site_id, shift_date, worker_id, starts_at, ends_at)
+         values ($1, $2, $3, $4, $5, $6, $7)`,
+        [owner.orgId, shift, ikeja.data!.id, DAY, w.id, at("07:00"), at("19:00")],
+      );
+      if (w.first_name === "Bisi") {
+        await db.query(
+          `insert into public.attendance_settings (organisation_id, version, scope, worker_id, attendance, effective_from, created_by)
+           values ($1, 1, 'worker', $2, 'off', $3, $4)`,
+          [owner.orgId, w.id, DAY, randomUUID()],
+        );
+      }
+    }
+    await db.query("commit");
+  } finally {
+    await db.end();
+  }
+  expect(Object.keys(ids)).toHaveLength(3);
+
+  await signInViaUi(page, owner.email, owner.password);
+  await expect(page).toHaveURL(/\/app$/, { timeout: 15_000 });
+  await page.goto(`/app/timesheets?period=${DAY}`);
+  const card = (id: string) => page.getByTestId(`card-${id}`).filter({ visible: true });
+  await expect(card("present")).toContainText("3");
+  await expect(card("present")).toContainText("of 5 days");
+  await expect(card("late")).toContainText("0");
+  await expect(card("missed")).toContainText("1");
+  await expect(card("waiting")).toContainText("5");
+  await expect(page.getByTestId("attendance-notes")).toContainText(
+    "1 for people who don't clock in",
+  );
+  await expect(page.getByTestId("attendance-sentence")).toContainText("1 shift missed");
+  await expect(page.getByTestId("chart-by-day")).toBeVisible();
+  await expect(page.getByTestId("chart-by-site")).toContainText("Ikeja Depot");
+  await expect(page.getByTestId("timesheet-row")).toHaveCount(5);
+  await expect(page.getByRole("main")).not.toContainText("₦");
+  await expectNoHorizontalScroll(page);
+
+  // By site adds up to the same total, and a site opens its own days.
+  await page.goto(`/app/timesheets?period=${DAY}&table=site`);
+  await expect(page.getByTestId("timesheet-row")).toHaveCount(0);
+  await expectNoHorizontalScroll(page);
+  await page
+    .getByTestId("site-attendance")
+    .getByRole("link", { name: "Ikeja Depot" })
+    .filter({ visible: true })
+    .click();
+  await expect(page).toHaveURL(new RegExp(`at=${ikeja.data!.id}`));
+  await expect(page.getByTestId("timesheet-row")).toHaveCount(2);
+  await expect(card("present")).toContainText("of 2 days");
+
+  // The bar goes back to every site, and the dates stay.
+  await page.getByTestId("filter-site").click();
+  await page.getByRole("menuitem", { name: "All sites" }).click();
+  await expect(page.getByTestId("timesheet-row")).toHaveCount(5);
+  await expect(page).toHaveURL(/period=/);
+});
