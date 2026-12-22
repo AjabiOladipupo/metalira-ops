@@ -31,12 +31,10 @@ function minutes(worked: number, ot: number): string {
 export function describeCleanResult(result: CleanResult): CapabilityPreview {
   const approved = result.approved.length;
   const refused = result.refused.length;
-  const units = result.approved.filter((a) => a.workUnitId !== null).length;
   const billable = result.approved.filter((a) => a.billable === true).length;
   let summary = `Approves ${days(approved)}`;
   if (approved > 0) {
-    summary += units > 0 ? ` and makes ${units} Work ${units === 1 ? "Unit" : "Units"}` : "";
-    summary += billable > 0 ? ` (${billable} billable)` : "";
+    summary += billable > 0 ? ` (${billable} ready to bill)` : "";
   }
   summary += refused > 0 ? `; ${days(refused)} left for you to decide one by one.` : ".";
   return {

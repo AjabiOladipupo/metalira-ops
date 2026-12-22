@@ -182,7 +182,8 @@ async function MyTimePage() {
             />
           )}
           <p className="m-0 text-xs text-fg-muted">
-            Online only. Your punches go to your timesheet, which another manager approves.
+            Online only. Your clock-ins and clock-outs go to your timesheet, which another manager
+            approves.
           </p>
           <p className="m-0 text-sm">
             <Link href={`${PATH}/notices`}>Location and selfie notices</Link>
@@ -193,8 +194,8 @@ async function MyTimePage() {
       <Card title={`Next ${MY_TIME_DAYS_AHEAD} days`} testId="my-time-upcoming">
         {upcoming.length === 0 ? (
           <p className="m-0 text-sm text-fg-muted">
-            No shifts in the next {MY_TIME_DAYS_AHEAD} days. They show here once a roster with you
-            on it is published.
+            No shifts in the next {MY_TIME_DAYS_AHEAD} days. They show here once a rota with you on
+            it is published.
           </p>
         ) : (
           <ul className="m-0 flex list-none flex-col gap-2 p-0">

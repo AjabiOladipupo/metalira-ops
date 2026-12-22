@@ -324,7 +324,7 @@ async function LeaveBoardPage({
             <p className="m-0 text-[13px] text-fg-muted">
               Requests go to the line manager first, then HR. The balance drops when HR approves.
               {hasOnlyPacks(ctx.access, ["ops_manager"])
-                ? " You see dates and type only, for the roster."
+                ? " You see dates and type only, for the rota."
                 : ""}
             </p>
           </div>

@@ -289,7 +289,7 @@ async function SubscriptionPage({
               Nothing is deleted. Workers keep clocking in; timesheets and leave can be approved;
               payroll already approved can be released; invoices already posted, statements and
               every export keep working. Paused: new payroll runs, invoices and credit notes, adding
-              people, publishing rosters, Lira and client emails.
+              people, publishing rotas, Lira and client emails.
             </p>
           ) : null}
           {sub.status === "active" && sub.periodEnd && !cancelPending ? (

@@ -203,7 +203,7 @@ export function composeCreditNote(
     }
     if (pick.billAgain && (amount !== left || line.kind === "manual")) {
       throw new CreditNoteError(
-        "Only a line with Work Units or days, credited in full, can be billed again.",
+        "Only a line with approved work or days, credited in full, can be billed again.",
       );
     }
     let credited = creditLine(asPriced(line), amount, {
@@ -236,7 +236,7 @@ export function composeCreditNote(
       amountKobo: credited.amountKobo,
       whtKobo: credited.expectedWhtKobo,
       vatable: line.vatable,
-      // Slice 7.4: a rebilled cost credited in full always goes back to the unbilled queue (as
+      // Slice 7.4: a rebilled cost credited in full always goes back to Ready to bill (as
       // the database's post_credit_note); a part credit keeps it billed. Slice 8.5: so does a
       // project milestone.
       billAgain:

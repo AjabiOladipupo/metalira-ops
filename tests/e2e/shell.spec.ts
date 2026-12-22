@@ -17,9 +17,9 @@ async function expectNoHorizontalScroll(page: Page) {
 /** Pages built past the placeholder, with the empty state a new company sees instead. */
 const BUILT_EMPTY: Record<string, string> = {
   // Slice 3.2: the roster grid; a company with no live contract has no posts to roster.
-  "/app/roster": "No posts to roster yet.",
+  "/app/roster": "No posts on the rota yet.",
   // Slice 3.7: the live board; nobody is rostered in a new company.
-  "/app/attendance": "No one is rostered for today yet. Publish a roster to see it here.",
+  "/app/attendance": "No one is on the rota for today yet. Publish a rota to see it here.",
   // Slice 4.4: the Leave board; a new company has no requests.
   "/app/leave": "No leave requests yet. Workers ask from Leave in the worker app.",
   // Slice 4.3: the timesheet board; nobody has worked a shift in a new company.
@@ -39,20 +39,10 @@ const BUILT_EMPTY: Record<string, string> = {
   "/app/settings": "Business details, logo, pay cycle, invoices, modules and plan.",
 };
 
-/** Built pages whose heading is a number, as on their prototype. */
-const BUILT_HEADING: Record<string, string> = {
-  "/app/attendance": "0 on shift now",
-  "/app/timesheets": "No timesheet days yet",
-  "/app/team": "No one reports to you yet",
-  "/app/unbilled": "₦0 of work not yet billed",
-};
-
 for (const item of NAV_ITEMS) {
   test(`${item.href} loads with its heading`, async ({ page }) => {
     await page.goto(item.href);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      BUILT_HEADING[item.href] ?? item.label,
-    );
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(item.label);
     if (item.href === "/app") {
       // Slice 11.1: Home's body is "Needs you today", not the placeholder's empty sentence. It shows
       // either the calm "All clear" line or one row for each thing waiting (the shared owner's

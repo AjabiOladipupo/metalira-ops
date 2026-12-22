@@ -200,8 +200,8 @@ export function holidayEffectRows(effects: DateEffects | null, change: "added" |
     {
       label: "Monthly pay",
       after: added
-        ? "A rostered holiday not worked keeps full pay"
-        : "A rostered day not worked is an absence again",
+        ? "A holiday on the rota not worked keeps full pay"
+        : "A day on the rota not worked is an absence again",
     },
   ];
 }
@@ -312,7 +312,7 @@ export function describeWorkWeek(
         : "Employees with no usual days of their own, on days they have no shift",
     },
     {
-      label: "Rostered days",
+      label: "Rota days",
       after: "Unchanged: a day with a shift is always a working day",
     },
     ...periodRows(pay).map((r) => ({
@@ -602,7 +602,7 @@ export const CORRECTION_KIND_LABELS: Record<string, string> = {
   set_clock_in: "Clock-in",
   set_clock_out: "Clock-out",
   set_minutes: "Minutes worked",
-  void_punch: "Punch set aside",
+  void_punch: "Clock-in or clock-out set aside",
 };
 
 const minutes = (worked: number, ot: number) =>
@@ -657,7 +657,7 @@ export function correctionWhat(
       return {
         label: `${side} set aside`,
         before: shown(punch?.recordedAt),
-        after: "Not counted; the punch itself is kept",
+        after: "Not counted; it stays on record",
       };
     }
   }

@@ -89,7 +89,7 @@ export const addCorrectionSchema = z
     ),
     minutes: minutesField,
     otMinutes: minutesField,
-    punchId: z.preprocess(blank, z.uuid("Choose a punch").optional()),
+    punchId: z.preprocess(blank, z.uuid("Choose a clock-in or clock-out").optional()),
     reason: correctionReasonField,
   })
   .superRefine((value, ctx) => {
@@ -109,7 +109,7 @@ export const addCorrectionSchema = z
         });
       }
     } else {
-      need("punchId", "Choose the punch to set aside");
+      need("punchId", "Choose the clock-in or clock-out to set aside");
     }
   })
   .transform((value) => ({
@@ -252,7 +252,7 @@ export const adjustHoursSchema = z
     outDay: z.preprocess(blank, z.enum(["same", "next"]).optional()),
     minutes: minutesField,
     otMinutes: minutesField,
-    punchId: z.preprocess(blank, z.uuid("Choose a punch").optional()),
+    punchId: z.preprocess(blank, z.uuid("Choose a clock-in or clock-out").optional()),
     reason: correctionReasonField,
   })
   .superRefine((value, ctx) => {
@@ -286,7 +286,8 @@ export const adjustHoursSchema = z
         });
       }
     }
-    if (value.kind === "void_punch") need("punchId", "Choose the punch to set aside");
+    if (value.kind === "void_punch")
+      need("punchId", "Choose the clock-in or clock-out to set aside");
   });
 
 export type AdjustHoursInput = z.output<typeof adjustHoursSchema>;

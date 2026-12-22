@@ -414,7 +414,7 @@ export async function previewPostCreditNote(
   if (freed > 0) {
     changes.push({
       label: "Billed again",
-      after: `${freed} ${freed === 1 ? "Work Unit or period goes" : "Work Units and periods go"} back to the unbilled queue`,
+      after: `${freed} ${freed === 1 ? "approved day or period goes" : "approved days and periods go"} back to Ready to bill`,
     });
   }
   return {

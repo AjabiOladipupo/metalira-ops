@@ -165,7 +165,7 @@ export function describeHrDecision(result: HrDecisionResult): CapabilityPreview 
       ? ` ${formatOpenedShifts(opened)}; they go back to uncovered and ops is emailed.`
       : "";
   return {
-    summary: `Approves ${days(result.days)}: the balance goes from ${result.balanceBefore} to ${result.balanceAfter}.${shifts}${result.payBelowService ? " Below the service the pay needs: Phase 5 pays it as unpaid." : ""}`,
+    summary: `Approves ${days(result.days)}: the balance goes from ${result.balanceBefore} to ${result.balanceAfter}.${shifts}${result.payBelowService ? " Below the service the pay needs, so it is unpaid." : ""}`,
     changes: [
       { label: "Request", before: "With HR", after: "Approved" },
       {

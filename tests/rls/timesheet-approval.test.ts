@@ -849,7 +849,7 @@ describe("must-do 3 and 6: late punches", () => {
 });
 
 describe("disputes from the worker", () => {
-  it("the worker disputes their own day; an approved day's Work Unit is cancelled; 3 at most", async () => {
+  it("the worker disputes their own day; an approved day's work is cancelled; 3 at most", async () => {
     const w = await addWorker();
     await addMember(staff.worker, "worker", owner.orgId, w);
     const d = await cleanDay({ worker: w });

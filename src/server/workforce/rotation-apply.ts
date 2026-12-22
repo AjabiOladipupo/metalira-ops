@@ -247,10 +247,10 @@ const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
 export function noPlanReason(plans: readonly WorkerPlan[], weeks: number): string | null {
   const total = plans.reduce((n, p) => n + p.shifts.length, 0);
   if (plans.length === 0) {
-    return `Nothing to add: nobody has a rotation in the next ${weeks} ${weeks === 1 ? "week" : "weeks"}, or their shifts are already on the roster.`;
+    return `Nothing to add: nobody has a rotation in the next ${weeks} ${weeks === 1 ? "week" : "weeks"}, or their shifts are already on the rota.`;
   }
   if (total === 0) {
-    return `Every rotation day in the next ${weeks} ${weeks === 1 ? "week" : "weeks"} is already on the roster or can't be filled. Look on the roster.`;
+    return `Every rotation day in the next ${weeks} ${weeks === 1 ? "week" : "weeks"} is already on the rota or can't be filled. Look on the rota.`;
   }
   if (plans.length > ROTATION_MAX_ROWS) {
     return `${people(plans.length)} have rotation days to add: more than one list shows (${ROTATION_MAX_ROWS}). Name one site.`;
@@ -329,7 +329,7 @@ function pickRow(
       : "No shifts to add";
   const notes = [
     plan.patternName,
-    plan.already > 0 ? `${plan.already} already on the roster` : "",
+    plan.already > 0 ? `${plan.already} already on the rota` : "",
     plan.skipped.length > 0 ? `Skips ${skippedText(plan)}` : "",
     warning ?? "",
   ].filter(Boolean);
@@ -338,11 +338,11 @@ function pickRow(
 
 /** The site the list is for, with its client, or every client site the person rosters. */
 async function siteText(ctx: ReadCtx, siteId: string | null): Promise<string> {
-  if (!siteId) return "Every client site you roster";
+  if (!siteId) return "Every client site whose rota you plan";
   const site = (await loadRosterSites(ctx.supabase, ctx.organisationId)).find(
     (s) => s.id === siteId,
   );
-  return site ? siteLabel(site) : "A site you roster";
+  return site ? siteLabel(site) : "A site whose rota you plan";
 }
 
 /**
@@ -360,7 +360,7 @@ export async function applyRotationsPreviewOf(
     const plan = byKey.get(row.key);
     if (!plan || plan.workerId !== row.workerId || rotationPin(plan) !== row.pin) {
       return {
-        summary: "The roster or a rotation changed while the list was being made. Ask again.",
+        summary: "The rota or a rotation changed while the list was being made. Ask again.",
         changes: [],
       };
     }
@@ -510,8 +510,7 @@ export async function runApplyRotations(
     };
     if (!plan || plan.workerId !== stored.workerId || rotationPin(plan) !== stored.pin) {
       row.outcome = "changed";
-      row.reason =
-        "Their rotation or the roster changed since the list was made. Nothing assigned.";
+      row.reason = "Their rotation or the rota changed since the list was made. Nothing assigned.";
     } else {
       todo.push({ row, plan });
     }

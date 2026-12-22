@@ -513,7 +513,7 @@ export const FIXTURE_COMPANIES: readonly FixtureCompany[] = [
   {
     id: "construction",
     name: "Ironbridge Builders",
-    sector: "Construction firm: site crews on client projects, paid daily; no rosters or clock-in.",
+    sector: "Construction firm: site crews on client projects, paid daily; no rotas or clock-in.",
     businessType: "services",
     modules: { shifts: false, people: true, payroll: true },
     fixtureFile: "sector-construction.md",

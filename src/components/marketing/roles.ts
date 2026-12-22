@@ -35,7 +35,7 @@ export const ROLES: readonly Role[] = [
       "See who works for you, who is in today and what payroll comes to. If you bill clients, see the margin on each site and the work you have not billed yet.",
     title: "For owners",
     description:
-      "Your people, attendance and payroll in one record, with margin per site and client, unbilled work and collections if you bill clients.",
+      "Your people, attendance and payroll in one record, with margin per site and client, work ready to bill and money in if you bill clients.",
     blocks: [
       {
         problem: "Staff records, leave and pay sit in different files, and nobody has the full picture.",
@@ -145,15 +145,15 @@ export const ROLES: readonly Role[] = [
     illustration: "role-operations",
     headline: "Every shift covered, every clock-in seen.",
     subline:
-      "Build rosters for your branches and client sites, watch clock-ins as they happen and fill uncovered shifts before anyone has to call you.",
+      "Build rotas for your branches and client sites, watch clock-ins as they happen and fill uncovered shifts before anyone has to call you.",
     title: "For operations",
     description:
-      "Rosters for your own branches and client sites, live attendance by location, and one tray for uncovered shifts.",
+      "Rotas for your own branches and client sites, live attendance by location, and one tray for uncovered shifts.",
     blocks: [
       {
-        problem: "Rosters live in a spreadsheet that does not know how many people each place needs.",
+        problem: "Rotas live in a spreadsheet that does not know how many people each place needs.",
         outcome:
-          "Rosters are built against the headcount for each branch or contract, so gaps show before you publish.",
+          "Rotas are built against the headcount for each branch or contract, so gaps show before you publish.",
       },
       {
         problem: "You learn someone did not turn up when a customer or client complains.",
@@ -163,11 +163,11 @@ export const ROLES: readonly Role[] = [
       {
         problem: "Uncovered shifts get lost between supervisors.",
         outcome:
-          "Uncovered shifts sit in one tray until someone is assigned. Publishing a roster emails the workers.",
+          "Uncovered shifts sit in one tray until someone is assigned. Publishing a rota emails the workers.",
       },
     ],
     tasks: [
-      "Build and publish rosters",
+      "Build and publish rotas",
       "Set up clients, sites and contracts if you bill for your work",
       "Watch live attendance by branch or site",
       "Fill uncovered shifts",

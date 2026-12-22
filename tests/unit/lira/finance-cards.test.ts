@@ -386,9 +386,9 @@ describe("record a client payment from a statement credit", () => {
   it("refuses other invoices than suggested, no suggestion, an unknown or ambiguous credit", async () => {
     expect(
       await prepare("payments.confirm", { amount: "417780", invoices: "INV-0414, INV-0412" }),
-    ).toContain("only as Collections suggests it");
+    ).toContain("only as the Money in page suggests it");
     expect(await prepare("payments.confirm", { amount: "417780", invoices: "INV-0412" })).toContain(
-      "only as Collections suggests it",
+      "only as the Money in page suggests it",
     );
     expect(await prepare("payments.confirm", { amount: "1,000", invoices: "INV-0414" })).toContain(
       "No bank credit of ₦1,000.00",
@@ -453,7 +453,7 @@ describe("record a client payment from a statement credit", () => {
         balances: new Map([[FIN.invoice, balance0414()]]),
         today: FIN.today,
       }),
-    ).toThrow("Decide it on Collections");
+    ).toThrow("Decide it on Money in");
     expect(() =>
       balanceChanges(
         [{ invoiceId: FIN.invoice, amountKobo: FIN.total, whtKobo: 1n, vatWithheldKobo: 0n }],

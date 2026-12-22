@@ -117,7 +117,7 @@ export function isAppArea(value: unknown): value is AppArea {
 
 /** How each area reads on screen (Settings, Team), in APP_AREAS order. */
 export const AREA_LABELS: Record<AppArea, string> = {
-  roster: "Roster",
+  roster: "Rota",
   attendance: "Live attendance",
   timesheets: "Timesheets",
   people: "People",

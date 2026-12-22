@@ -118,12 +118,16 @@ test.describe("offline queue", () => {
     // Offline: the punch is saved on the phone and counted in the banner.
     await context.setOffline(true);
     await page.evaluate(() => window.__metaliraQueue!.queuePing("offline punch"));
-    await expect(page.getByTestId("offline-count")).toHaveText("1 punch saved on phone");
+    await expect(page.getByTestId("offline-count")).toHaveText(
+      "1 clock-in or clock-out saved on phone",
+    );
 
     // A reload with no network lands on the offline screen, which still counts it.
     await page.reload();
     await expect(page.getByRole("heading", { level: 1, name: "No network" })).toBeVisible();
-    await expect(page.getByTestId("offline-page-count")).toHaveText("1 punch saved on phone");
+    await expect(page.getByTestId("offline-page-count")).toHaveText(
+      "1 clock-in or clock-out saved on phone",
+    );
 
     // Network back: the worker app drains the queue through the test sender.
     await context.setOffline(false);

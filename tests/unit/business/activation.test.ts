@@ -1,7 +1,7 @@
 /**
  * Slice 2.7: the pure activation library (src/lib/activation.ts): the checklist and preview
  * before "Activate contract", a database refusal turned back into its list, the expansion of
- * roster requirements into required shifts (a night shift across midnight, a Mon–Fri post, dates
+ * rota requirements into required shifts (a night shift across midnight, a Mon–Fri post, dates
  * outside the post and the contract), and the "End contract" preview.
  */
 import { describe, expect, it } from "vitest";
@@ -97,7 +97,7 @@ describe("planActivation", () => {
     expect(plan.ready).toBe(true);
     expect(plan.issues).toEqual([]);
     expect(plan.goLiveDate).toBe("2026-12-01");
-    expect(plan.summary).toBe("Creates 4 posts and 4 roster requirements from 1 Dec 2026.");
+    expect(plan.summary).toBe("Creates 4 posts and 4 rota requirements from 1 Dec 2026.");
     expect(plan.posts.map((p) => `${p.name} at ${p.siteName}`)).toEqual([
       "Gate A · Day at Apapa Warehouse 3",
       "Gate A · Night at Apapa Warehouse 3",
@@ -239,7 +239,7 @@ describe("planActivation", () => {
       }),
     );
     expect(none.ready).toBe(true);
-    expect(none.summary).toBe("Creates 0 posts and 0 roster requirements from 1 Dec 2026.");
+    expect(none.summary).toBe("Creates 0 posts and 0 rota requirements from 1 Dec 2026.");
   });
 
   it("refuses two rows at a site that would open posts of the same name", () => {
@@ -434,7 +434,7 @@ describe("planEndContract", () => {
     expect(planEndContract(base)).toEqual({
       ok: true,
       summary:
-        "Closes 4 posts, their roster requirements and the rate card on 31 Dec 2026. The contract ends after that day.",
+        "Closes 4 posts, their rota requirements and the rate card on 31 Dec 2026. The contract ends after that day.",
     });
   });
 

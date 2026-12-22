@@ -137,7 +137,7 @@ function LeaveCard({ request, timeZone }: { request: CrewLeave; timeZone: string
           </ul>
         </div>
       ) : (
-        <span className="text-sm text-fg-muted">No rostered shifts in these dates.</span>
+        <span className="text-sm text-fg-muted">No shifts on the rota in these dates.</span>
       )}
       {request.reason ? <p className="m-0 text-sm break-words">Reason: {request.reason}</p> : null}
       <CrewLeaveActions requestId={request.id} needsCertificate={request.needsCertificate} />

@@ -32,7 +32,7 @@ export function describeCopyPreview(result: {
   const noun = (n: number) => (n === 1 ? "assignment" : "assignments");
   const parts = [`Copies ${result.copied} ${noun(result.copied)} into the week of ${week}`];
   if (result.skipped.length > 0) parts.push(`${result.skipped.length} can't be copied`);
-  if (result.already > 0) parts.push(`${result.already} already on the roster`);
+  if (result.already > 0) parts.push(`${result.already} already on the rota`);
   const outside = result.outsideTeam ?? 0;
   if (outside > 0) parts.push(outsideTeamText(outside));
   const summary =

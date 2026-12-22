@@ -206,7 +206,7 @@ test.describe("crew clock-in", () => {
       "Saved on phone. Will send when network returns.",
     );
     await expect(page.getByTestId("crew-photo-note")).toHaveText(
-      "No group photo, so these punches are flagged for review",
+      "No group photo, so these clock-ins are flagged for review",
     );
     await expect(page.getByText("Not marked: Sani")).toBeVisible();
     expect(await punchesOf(setup.crewIds)).toEqual([]);

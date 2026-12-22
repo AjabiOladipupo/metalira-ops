@@ -135,7 +135,7 @@ test("a services business has no Roster, People or Payroll", async ({ page }, te
   expect(labels).toEqual(expect.arrayContaining(["Home", "Clients and billing", "Settings"]));
   for (const hidden of [
     "Rota and attendance",
-    "Roster",
+    "Rota",
     "Live attendance",
     "People",
     "Timesheets",
@@ -171,7 +171,7 @@ test("turning Shifts off hides Roster and shows the switched-off page by direct 
   await page.goto("/app/timesheets");
   await expect(
     page.getByRole("navigation", { name: "Rota and attendance" }).getByRole("link", {
-      name: "Roster",
+      name: "Rota",
     }),
   ).toBeVisible();
 
@@ -201,7 +201,7 @@ test("turning Shifts off hides Roster and shows the switched-off page by direct 
 
   await page.goto("/app");
   const labels = await menuLabels(page, testInfo);
-  expect(labels).not.toContain("Roster");
+  expect(labels).not.toContain("Rota");
   expect(labels).not.toContain("Live attendance");
   expect(labels).toContain("People");
   expect(labels).toContain("Pay staff");

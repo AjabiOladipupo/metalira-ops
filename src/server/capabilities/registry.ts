@@ -1095,7 +1095,8 @@ const BANK_VERIFICATION =
   "Bank account verification is a person's on screen (slice 9.5): one sends the documents, another checks and approves them; Lira never sees identity or company documents (docs/LIRA.md safety rules).";
 const SOLO_BANK =
   "Changes the company bank account without a second approver (FP.3): kept to the owner, after signing in again. The agent may only say a change is on hold and link to Settings.";
-const ID_CARDS = "ID cards and their pictures are handled on screen by a person, never through Lira.";
+const ID_CARDS =
+  "ID cards and their pictures are handled on screen by a person, never through Lira.";
 const PICTURE = "Profile pictures are changed on screen by a person, and never reach the model.";
 const LOOKUP =
   "Exposes an account holder's name from the bank network (personal data), and each lookup is rate-limited and may cost money: people only.";
@@ -1103,11 +1104,11 @@ const RATES = "Changes what clients are billed (kind money): kept to people.";
 const FILES = "Takes a file from the person's device: uploads are made on the screen.";
 const OPEN_FILE = "Hands out a link to a stored file: the agent never opens or passes on files.";
 const GO_LIVE =
-  "Makes a contract live or ends it, which starts or stops rosters and billing: kept to people for now (the owner may enable it later).";
+  "Makes a contract live or ends it, which starts or stops rotas and billing: kept to people for now (the owner may enable it later).";
 const LIVE_CHANGE =
-  "Changes a live contract's staffing over several dated rows, which rosters and billing follow: kept to people for now (the owner may enable it later).";
+  "Changes a live contract's staffing over several dated rows, which rotas and billing follow: kept to people for now (the owner may enable it later).";
 const OFFICE_POSTS =
-  "Sets up an office's posts and hours, which its rosters follow: screen only, owner decision 9 (slice HO.2).";
+  "Sets up an office's posts and hours, which its rotas follow: screen only, owner decision 9 (slice HO.2).";
 const QUERY_DECISION =
   "A query is a disciplinary record about a person: raising, following up and closing one are a manager's decision.";
 // Owner decision 44 (3 Dec 2026) reversed the Phase 4 rule for Lira's own cards only: the
@@ -1115,7 +1116,7 @@ const QUERY_DECISION =
 // days card (L2.15, timesheets.approve_clean_strict). The screen's bulk approvals and reopening
 // stay with people.
 const APPROVE_TIMESHEET =
-  "Approving, rejecting or reopening a day decides what a person is paid and a client is billed: a person's decision (owner, Phase 4), with the preview on the screen. Lira's own cards (fill-and-approve, one day, strictly clean days) are the owner's named exceptions (decision 44).";
+  "Approving, rejecting or reopening a day decides what a person is paid and a client is billed: a person's decision, with the preview on the screen. Lira's own cards (fill-and-approve, one day, strictly clean days) are the owner's named exceptions (decision 44).";
 const BULK_PEOPLE =
   "Changes many employees at once (owner decision, slice U.1): a person confirms the preview on the screen.";
 const BULK_LIST =
@@ -1533,7 +1534,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "billing.cash_pipeline",
     description:
-      "Where cash is stuck: unbilled work, drafts, unpaid invoices by age, matches waiting, and what came in a month.",
+      "Where cash is stuck: work ready to bill, drafts, unpaid invoices by age, matches waiting, and what came in a month.",
     kind: "read",
     audience: "manager",
     roles: CASH_PIPELINE_READERS,
@@ -1585,7 +1586,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "coverage.vs_contract",
     description:
-      "People the contracts' posts require against people rostered, by site and day, for a week (this week by default).",
+      "People the contracts' posts require against people on the rota, by site and day, for a week (this week by default).",
     kind: "read",
     audience: "manager",
     roles: ROSTER_EDITORS,
@@ -3031,7 +3032,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "credit_notes.post",
     description:
-      "Credits a posted invoice's lines in full or in part with a reason, optionally freeing their Work Units to bill again.",
+      "Credits a posted invoice's lines in full or in part with a reason, optionally freeing their approved work to bill again.",
     kind: "money",
     audience: "manager",
     ...fromSpec(postCreditNoteSpec),
@@ -3957,7 +3958,7 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "one",
     action: at("workforce/punch-actions", "recordPunchAction"),
     agent: false,
-    agentNote: "A punch is the worker's own, made on their phone at the site.",
+    agentNote: "A clock-in is the worker's own, made on their phone at the site.",
   },
   {
     name: "me.upload_punch_selfie",
@@ -4001,7 +4002,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "people.unlink_clock_link",
     description:
-      "Unlinks a manager login from their employee record (owner or super admin), never on a day with punches.",
+      "Unlinks a manager login from their employee record (owner or super admin), never on a day with clock-ins.",
     kind: "write",
     audience: "manager",
     ...fromSpec(unlinkManagerClockLinkSpec),
@@ -4056,7 +4057,7 @@ export const CAPABILITIES: readonly Capability[] = [
     changes: "one",
     action: at("workforce/my-time-actions", "recordMyPunchAction"),
     agent: false,
-    agentNote: "A punch is the person's own, made at the site with their location.",
+    agentNote: "A clock-in is the person's own, made at the site with their location.",
   },
   {
     name: "me.upload_punch_selfie_manager",
@@ -4199,7 +4200,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "crew.record_punch",
     description:
-      "Records a supervisor's crew clock-in or clock-out from the phone's queue: one punch per person, marked by supervisor.",
+      "Records a supervisor's crew clock-in or clock-out from the phone's queue: one entry per person, marked by supervisor.",
     kind: "write",
     audience: "worker",
     roles: [],
@@ -4208,7 +4209,7 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("workforce/crew-actions", "recordCrewPunchAction"),
     agent: false,
     agentNote:
-      "A crew punch is made by the supervisor at the site, on their phone; the database checks the crew and the shift.",
+      "A crew clock-in is made by the supervisor at the site, on their phone; the database checks the crew and the shift.",
   },
   {
     name: "crew.lira_clock_in",
@@ -4295,7 +4296,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "crew.today",
     description:
-      "Shows a supervisor's crew today: each person's shift, site and client, leave, last punch and who is late and not in.",
+      "Shows a supervisor's crew today: each person's shift, site and client, leave, last clock-in and who is late and not in.",
     kind: "read",
     audience: "worker",
     roles: [],
@@ -4801,7 +4802,7 @@ export const CAPABILITIES: readonly Capability[] = [
   // "What 8.5 built")
   // -------------------------------------------------------------------------
   // Slice PJ.S (docs/PHASE_8.md "What PJ.S built"): the company's project tools, and "Mark done
-  // and bill" on a Simple project (one person; the stage's amount goes to Unbilled once).
+  // and bill" on a Simple project (one person; the stage's amount goes to Ready to bill once).
   {
     name: "company.set_project_tools",
     description: "Sets the company's project tools to Simple or Advanced (owner or super admin).",
@@ -4842,7 +4843,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "projects.mark_stage_done",
     description:
-      "Marks a Simple project's stage done in one step; its amount goes to Unbilled once.",
+      "Marks a Simple project's stage done in one step; its amount goes to Ready to bill once.",
     kind: "money",
     audience: "manager",
     ...fromSpec(markStageDoneSpec),
@@ -4933,7 +4934,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "projects.decide_review",
     description:
-      "Signs off or returns another person's phase review, or withdraws one's own; the milestone goes to Unbilled.",
+      "Signs off or returns another person's phase review, or withdraws one's own; the milestone goes to Ready to bill.",
     kind: "money",
     audience: "manager",
     ...fromSpec(decideReviewSpec),
@@ -5748,7 +5749,7 @@ export const CAPABILITIES: readonly Capability[] = [
   },
   {
     name: "certificate_types.add_role",
-    description: "Says a post role needs a certificate type, so the roster warns.",
+    description: "Says a post role needs a certificate type, so the rota warns.",
     kind: "write",
     audience: "manager",
     ...fromSpec(addRoleRequirementSpec),
@@ -6470,7 +6471,7 @@ export const CAPABILITIES: readonly Capability[] = [
   },
 
   // -------------------------------------------------------------------------
-  // Unbilled work and recorded jobs (business/invoicing, slice 6.1)
+  // Ready to bill and recorded jobs (business/invoicing, slice 6.1)
   // -------------------------------------------------------------------------
   {
     name: "unbilled.summary",
@@ -6606,7 +6607,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "contracts.activate",
     description:
-      "Makes a draft contract live: checks it, then opens a post and roster requirement per headcount row.",
+      "Makes a draft contract live: checks it, then opens a post and rota requirement per headcount row.",
     kind: "write",
     audience: "manager",
     ...fromSpec(activateContractSpec),
@@ -6618,7 +6619,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "contracts.end",
     description:
-      "Ends a live contract on a last day, closing its posts, roster requirements and rate card.",
+      "Ends a live contract on a last day, closing its posts, rota requirements and rate card.",
     kind: "write",
     audience: "manager",
     ...fromSpec(endContractSpec),
@@ -6790,7 +6791,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "roster.week",
     description:
-      "Shows one site's roster for a week: each post's people required and assigned per day, and the uncovered shifts.",
+      "Shows one site's rota for a week: each post's people required and assigned per day, and the uncovered shifts.",
     kind: "read",
     audience: "manager",
     roles: ROSTER_SITE_ROLES,
@@ -6899,7 +6900,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "roster.fill_gaps",
     description:
-      "Assigns the roster's suggested person to each open shift on a day, for the rows the person keeps ticked.",
+      "Assigns the rota's suggested person to each open shift on a day, for the rows the person keeps ticked.",
     kind: "write",
     audience: "manager",
     ...fromSpec(fillGapsSpec),
@@ -7140,7 +7141,7 @@ export const CAPABILITIES: readonly Capability[] = [
   },
   {
     name: "calendar.set_work_week",
-    description: "Sets the company's working days, which leave counts when a worker has no roster.",
+    description: "Sets the company's working days, which leave counts when a worker has no rota.",
     kind: "write",
     audience: "manager",
     ...fromSpec(setWorkWeekSpec),
@@ -7356,7 +7357,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "invoices.draft_from_unbilled",
     description:
-      "Drafts one invoice per contract and billing period from the picked clients' unbilled work.",
+      "Drafts one invoice per contract and billing period from the picked clients' work ready to bill.",
     kind: "write",
     audience: "manager",
     ...fromSpec(createDraftsSpec),
@@ -7455,8 +7456,7 @@ export const CAPABILITIES: readonly Capability[] = [
   },
   {
     name: "invoices.discard_draft",
-    description:
-      "Discards a draft invoice with a reason; its work goes back to the unbilled queue.",
+    description: "Discards a draft invoice with a reason; its work goes back to Ready to bill.",
     kind: "write",
     audience: "manager",
     ...fromSpec(discardDraftSpec),
@@ -7631,7 +7631,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "timesheets.correct",
     description:
-      "Corrects one timesheet day with a reason (clock-in, clock-out, minutes or a punch set aside); never your own day.",
+      "Corrects one timesheet day with a reason (clock-in, clock-out, minutes or one set aside); never your own day.",
     kind: "write",
     audience: "manager",
     ...fromSpec(addCorrectionSpec),
@@ -7661,7 +7661,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "timesheets.review",
     description:
-      "Counts a pay period's days to decide, clean, flagged, disputed and approved, with Work Units made and billable.",
+      "Counts a pay period's days to decide, clean, flagged, disputed and approved, with approved work made and billable.",
     kind: "read",
     audience: "manager",
     roles: TIMESHEET_READERS,
@@ -7677,7 +7677,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "timesheets.approve",
     description:
-      "Approves one timesheet day; on a post with minutes it makes the day's Work Unit. Never your own day.",
+      "Approves one timesheet day; on a post with minutes it records the day's approved work. Never your own day.",
     kind: "write",
     audience: "manager",
     ...fromSpec(approveLineSpec),
@@ -7793,7 +7793,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "timesheets.reopen",
     description:
-      "Reopens an approved or rejected day with a reason, cancelling its Work Unit so it can be decided again.",
+      "Reopens an approved or rejected day with a reason, cancelling its approved work so it can be decided again.",
     kind: "write",
     audience: "manager",
     ...fromSpec(reopenLineSpec),
@@ -7822,7 +7822,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "timesheets.fill_and_approve",
     description:
-      "Fills incomplete rostered days to the shift's hours with a reason, then approves them and the clean days.",
+      "Fills incomplete days on the rota to the shift's hours with a reason, then approves them and the clean days.",
     kind: "write",
     audience: "manager",
     ...fromSpec(fillApproveSpec),
@@ -7851,12 +7851,12 @@ export const CAPABILITIES: readonly Capability[] = [
     agent: true,
   },
   // Lira's adjust-day card (owner's decision of 3 Dec 2026): a no-show (no clock-in) or other
-  // day the person names is set to its rostered hours with their reason, and approved only when
+  // day the person names is set to its rota hours with their reason, and approved only when
   // they asked. Whoever may correct the day on the screen; never their own day or a posted period.
   {
     name: "timesheets.adjust_day",
     description:
-      "Sets one named employee's day to its rostered hours, no overtime, with your reason; approves it only if you ask.",
+      "Sets one named employee's day to its rota hours, no overtime, with your reason; approves it only if you ask.",
     kind: "write",
     audience: "manager",
     ...fromSpec(adjustDaySpec),

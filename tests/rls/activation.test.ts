@@ -1,7 +1,7 @@
 /**
- * Slice 2.7: activation, posts, roster requirements, required shifts and ending a contract,
+ * Slice 2.7: activation, posts, rota requirements, required shifts and ending a contract,
  * against the real database.
- * - activate_contract turns each headcount row into a post and a roster requirement from the
+ * - activate_contract turns each headcount row into a post and a rota requirement from the
  *   go-live date, is idempotent (also when two run at once), and refuses with every missing item
  *   listed (MLCT1-MLCT8). Only owner, admin and ops_manager; another company can't.
  * - required_shifts for next week returns exactly the shifts the headcount describes (a night
@@ -188,7 +188,7 @@ afterAll(async () => {
 });
 
 describe("activate_contract", () => {
-  it("turns each headcount row into a post and a roster requirement from the go-live date", async () => {
+  it("turns each headcount row into a post and a rota requirement from the go-live date", async () => {
     const id = await draftContract();
     const { data, error } = await activate(id);
     expect(error).toBeNull();
@@ -541,7 +541,7 @@ describe("rate keys compared as private.rate_key_part compares them", () => {
   });
 });
 
-describe("posts and roster requirements", () => {
+describe("posts and rota requirements", () => {
   let contractId: string;
   let postId: string;
   let requirementId: string;

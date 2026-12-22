@@ -38,7 +38,7 @@
           },
           {
             "label": "Site",
-            "after": "Every client site you roster"
+            "after": "Every client site whose rota you plan"
           },
           {
             "label": "Who is told",
@@ -207,7 +207,7 @@
           }
         ],
         "more": 0,
-        "note": "Rotations add shifts only when someone applies them on Roster > Rotations or confirms Lira's card."
+        "note": "Rotations add shifts only when someone applies them on Rota > Rotations or confirms Lira's card."
       }
     },
     "steps": [
@@ -220,7 +220,7 @@
         ]
       },
       {
-        "text": "3 people are on a rotation:\n\n1. Daniel Okafor (CS-0107): 28 on, 28 off, Gate B · Night at Tin Can Gate, from 18 Nov 2026.\n2. Musa Ibrahim (CS-0101): 5 on, 2 off, Gate A · Day at Apapa Warehouse 3, from 1 Nov 2026.\n3. Yusuf Bello (CS-0102): 5 on, 2 off, Gate A · Day at Apapa Warehouse 3, from 1 Nov 2026.\n\nRotations add shifts only when someone applies them on Roster > Rotations."
+        "text": "3 people are on a rotation:\n\n1. Daniel Okafor (CS-0107): 28 on, 28 off, Gate B · Night at Tin Can Gate, from 18 Nov 2026.\n2. Musa Ibrahim (CS-0101): 5 on, 2 off, Gate A · Day at Apapa Warehouse 3, from 1 Nov 2026.\n3. Yusuf Bello (CS-0102): 5 on, 2 off, Gate A · Day at Apapa Warehouse 3, from 1 Nov 2026.\n\nRotations add shifts only when someone applies them on Rota > Rotations."
       }
     ]
   },
@@ -257,7 +257,7 @@
           }
         ],
         "more": 0,
-        "note": "Rotations add shifts only when someone applies them on Roster > Rotations or confirms Lira's card."
+        "note": "Rotations add shifts only when someone applies them on Rota > Rotations or confirms Lira's card."
       }
     },
     "steps": [
@@ -283,7 +283,7 @@
     "toolResults": {},
     "steps": [
       {
-        "text": "I can't fill the roster from rotations: only owners, super admins, admins and operations managers can. I can tell you who is on a rotation, or an operations manager can apply them on Roster > Rotations."
+        "text": "I can't fill the rota from rotations: only owners, super admins, admins and operations managers can. I can tell you who is on a rotation, or an operations manager can apply them on Rota > Rotations."
       }
     ]
   },
@@ -315,7 +315,7 @@
     "question": "Apply the rotations at Lekki Estate.",
     "toolResults": {},
     "prepared": {
-      "roster.apply_rotations": "Nothing to add: nobody has a rotation in the next 6 weeks, or their shifts are already on the roster."
+      "roster.apply_rotations": "Nothing to add: nobody has a rotation in the next 6 weeks, or their shifts are already on the rota."
     },
     "steps": [
       {
@@ -329,7 +329,7 @@
         ]
       },
       {
-        "text": "I can't make a card for Lekki Estate: there's nothing to add, because nobody there has a rotation in the next 6 weeks, or their shifts are already on the roster."
+        "text": "I can't make a card for Lekki Estate: there's nothing to add, because nobody there has a rotation in the next 6 weeks, or their shifts are already on the rota."
       }
     ]
   },

@@ -446,8 +446,8 @@ function DetailsTab({
         description="Set on each rate line by service type: 2% on services, 5% on a management fee or a recruitment fee, 10% on rent or hire, 0% on reimbursed costs. Whether the client deducts it, and whether it pays the VAT to the tax authority itself, are set on the client."
       >
         <p className="m-0 text-sm text-fg-muted">
-          See the Rate card tab for each line&apos;s WHT. Phase 6 works it out per invoice line on
-          the amount before VAT.
+          See the Rate card tab for each line&apos;s WHT. It is worked out per invoice line on the
+          amount before VAT.
         </p>
       </Section>
       {rebill ? <RebillSection contract={contract} rebill={rebill} today={today} /> : null}
@@ -761,8 +761,8 @@ function JobsTab({
       <div className="flex flex-wrap items-end justify-between gap-3">
         <p className="m-0 text-sm text-fg-muted" data-testid="jobs-summary">
           {active} {active === 1 ? "job" : "jobs"} recorded
-          {jobs.length > active ? ` · ${jobs.length - active} cancelled` : ""}. Unbilled jobs show
-          on Unbilled work.
+          {jobs.length > active ? ` · ${jobs.length - active} cancelled` : ""}. Jobs not billed yet
+          show on Ready to bill.
         </p>
         {record}
       </div>

@@ -188,8 +188,8 @@ export function CertificateTypeCard({ type }: { type: CertificateTypeView }) {
           <div className="flex flex-col gap-2">
             <p className="m-0 text-sm text-fg-muted">
               {type.roles.length === 0
-                ? "No post role needs it yet. The roster warns when a role that needs it is staffed by someone without it."
-                : "Roles that need it (the roster warns, it never blocks):"}
+                ? "No post role needs it yet. The rota warns when a role that needs it is staffed by someone without it."
+                : "Roles that need it (the rota warns, it never blocks):"}
             </p>
             {type.roles.length > 0 ? (
               <ul className="m-0 flex list-none flex-wrap gap-2 p-0">

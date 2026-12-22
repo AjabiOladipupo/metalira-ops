@@ -82,5 +82,5 @@ export async function removeTeamShiftAction(
   }
   revalidatePath(TEAM_PATH);
   revalidatePath("/app/roster");
-  return { ok: true, status: 200, message: "Taken off the shift. It shows as open on the roster." };
+  return { ok: true, status: 200, message: "Taken off the shift. It shows as open on the rota." };
 }

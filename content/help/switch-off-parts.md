@@ -25,7 +25,7 @@ All of it stays saved, but none of it is billed or chased while the part is off.
 
 ## What stays
 
-- Your offices and branches, with their posts, rosters, clock-in and timesheets.
+- Your offices and branches, with their posts, rotas, clock-in and timesheets.
 - Payroll, payslips and leave.
 - **Bank statements** and **Salary payments**, now under **Pay staff**, so you can still match salaries to your bank statement.
 - Reports, with the accountant pack for payroll.

@@ -95,6 +95,6 @@ export async function loadRotationsRead(
     count: rows.length,
     rotations: rows.slice(0, MAX_ROWS),
     more: Math.max(0, rows.length - MAX_ROWS),
-    note: "Rotations add shifts only when someone applies them on Roster > Rotations or confirms Lira's card.",
+    note: "Rotations add shifts only when someone applies them on Rota > Rotations or confirms Lira's card.",
   };
 }

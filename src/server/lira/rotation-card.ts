@@ -107,7 +107,7 @@ export const ROTATION_CARDS: Readonly<Record<string, CardConfig>> = {
     refuse: {
       rows: "Lira works out the rotations itself. Name the weeks and, if you like, a site.",
       selected: "The person unticks rows on the card.",
-      from: "Rotations fill the roster from tomorrow.",
+      from: "Rotations fill the rota from tomorrow.",
       siteId: "Name the site; Lira finds it.",
     },
     prepare: prepareApplyRotations,

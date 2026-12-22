@@ -1150,7 +1150,7 @@ export const HR2_CARDS: Readonly<Record<string, CardConfig>> = {
     revalidate: LEAVE_SETUP_PAGES,
   },
 
-  // One timesheet day, any times (timesheets.adjust_day sets a day to its rostered hours).
+  // One timesheet day, any times (timesheets.adjust_day sets a day to its rota hours).
   "timesheets.correct": {
     spec: addCorrectionSpec,
     title: "Correct a timesheet day",

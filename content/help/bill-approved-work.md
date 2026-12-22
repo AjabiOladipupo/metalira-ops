@@ -1,6 +1,6 @@
 ---
 title: Bill approved work
-summary: Approved days wait on Unbilled. Draft invoices from them, post, then send.
+summary: Approved days wait in Ready to bill. Draft invoices from them, post, then send.
 audience: manager
 group: Clients and billing
 order: 2
@@ -13,11 +13,11 @@ Once you have a client, Home shows a **Get ready to bill** checklist until your 
 
 ## Where the work comes from
 
-Every approved timesheet day at a client's site is priced from the contract's rate card and waits on [Unbilled](/app/unbilled): completed, approved, not yet on an invoice. A line saying there is no rate (for example "No rate for Guard · Night") needs the rate card fixed first.
+Every approved timesheet day at a client's site is priced from the contract's rate card and waits in [Ready to bill](/app/unbilled): completed, approved, not yet on an invoice. A line saying there is no rate (for example "No rate for Guard · Night") needs the rate card fixed first.
 
 ## Draft, post, send
 
-1. On [Unbilled](/app/unbilled), pick the clients and choose **Draft invoices**.
+1. In [Ready to bill](/app/unbilled), pick the clients and choose **Draft invoices**.
 2. Open each draft on [Invoices](/app/invoices). Check the lines, VAT and totals. If something changed since the draft was made, refresh it.
 3. **Post invoice**. An owner or Finance user posts. A posted invoice gets its number and is never edited again.
 4. **Send invoice** emails it to the client's billing contacts, or choose **Post and send** to do both. You can also download the PDF.

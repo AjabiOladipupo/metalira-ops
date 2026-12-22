@@ -273,7 +273,7 @@
           },
           {
             "label": "Live contracts",
-            "after": "1 contract stays live and billed. End a contract on its page to stop its rosters and billing."
+            "after": "1 contract stays live and billed. End a contract on its page to stop its rotas and billing."
           }
         ]
       }

@@ -29,7 +29,11 @@ import {
   ReversePayoutMatchForm,
 } from "./_components/payout-forms";
 
-export const metadata: Metadata = { title: "Money out" };
+/** The same name as the heading and the menu (slice 13.3). */
+export async function generateMetadata(): Promise<Metadata> {
+  const active = (await getPageSession())?.active;
+  return { title: active && billingOff(active.access) ? "Salary payments" : "Money out" };
+}
 
 const PATH = "/app/collections/money-out";
 const TABS = ["suggested", "matched", "unmatched"] as const;

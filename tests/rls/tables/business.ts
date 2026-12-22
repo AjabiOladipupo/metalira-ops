@@ -248,7 +248,7 @@ export const tables: TableSpec[] = [
     patch: { required_count: 2 },
   },
   // Slice 2.7: a live contract of its own per organisation (the 2.4 one stays a draft), with one
-  // post and its roster requirement, written with the secret key (no role has write grants).
+  // post and its rota requirement, written with the secret key (no role has write grants).
   {
     table: "posts",
     ...byOrg,

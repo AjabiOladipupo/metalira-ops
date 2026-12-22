@@ -141,7 +141,7 @@ export function CompanyBankRequestForm({
         <Field
           label="Reason"
           name="reason"
-          hint="Optional. Shown to the approver, for example “Moved collections to GTBank”."
+          hint="Optional. Shown to the approver, for example “Client payments now go to GTBank”."
           maxLength={500}
           defaultValue={typed?.reason ?? ""}
           error={errors?.reason}

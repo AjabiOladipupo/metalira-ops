@@ -347,8 +347,8 @@ async function PayrollRulesPage({
             Rotation deduction clause
           </h2>
           <p className="m-0 text-sm text-fg-muted">
-            An unapproved day off on a rotation is deducted at monthly gross × days ÷ rostered
-            working days only when your employment contracts or handbook say so. Without this
+            An unapproved day off on a rotation is deducted at monthly gross × days ÷ working days
+            on the rota only when your employment contracts or handbook say so. Without this
             confirmed, a run deducts nothing and shows each day as a warning.
           </p>
           <p className="m-0 text-sm" data-testid="rotation-clause-state">

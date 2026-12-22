@@ -459,8 +459,8 @@ export function LiraPanel({
                   rows={2}
                   placeholder={
                     billing
-                      ? say("Ask about clients, {sites}, rosters, leave…")
-                      : "Ask about people, rosters, leave, payroll…"
+                      ? say("Ask about clients, {sites}, rotas, leave…")
+                      : "Ask about people, rotas, leave, payroll…"
                   }
                   className="min-h-11 w-full resize-none rounded-lg border border-line bg-background px-3 py-2.5 text-[15px] outline-none placeholder:text-fg-muted focus-visible:outline-2 focus-visible:outline-signal"
                 />

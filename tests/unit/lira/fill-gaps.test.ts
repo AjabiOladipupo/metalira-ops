@@ -255,7 +255,7 @@ describe("pins: each row is checked again against the day as it is now", () => {
     const { rows } = picked();
     expect(
       changedReason(checkGapRows(gapState({ slots: [NIGHT_SLOT] }), rows)[0]!, rows[0]!, gapPin),
-    ).toBe("That shift is no longer on the roster.");
+    ).toBe("That shift is no longer on the rota.");
     expect(
       changedReason(
         checkGapRows(gapState({ now: lagos(GAP_DATE, "06:00") }), rows)[0]!,
@@ -269,7 +269,7 @@ describe("pins: each row is checked again against the day as it is now", () => {
         rows[0]!,
         gapPin,
       ),
-    ).toBe("That person can no longer be rostered here.");
+    ).toBe("That person can no longer be put on the rota here.");
   });
 });
 
@@ -562,7 +562,7 @@ describe("the card", () => {
     );
     expect(await proposeCard(ctx("owner"), cap, {}, store)).toEqual({
       ok: false,
-      refusal: "No open shifts on Mon 7 Dec at the sites you roster.",
+      refusal: "No open shifts on Mon 7 Dec at the sites whose rota you plan.",
     });
   });
 
@@ -578,7 +578,7 @@ describe("the card", () => {
     const out = await proposeCard(ctx("owner"), findCapability("roster.fill_gaps")!, {}, store);
     expect(out).toEqual({
       ok: false,
-      refusal: "The roster changed while the card was being made. Ask Lira again.",
+      refusal: "The rota changed while the card was being made. Ask Lira again.",
     });
   });
 
@@ -690,7 +690,7 @@ describe("the card", () => {
     ).toEqual({
       message:
         "1 of 2 ticked shifts assigned. 1 not assigned: see why below. Nothing is published yet.",
-      link: { href: `/app/roster?site=${GAP_SITE}&week=${GAP_DATE}`, label: "Open the roster" },
+      link: { href: `/app/roster?site=${GAP_SITE}&week=${GAP_DATE}`, label: "Open the rota" },
       rows: [
         { label: "Gate A · Day, Apapa Warehouse 1", after: "Musa Ibrahim (EMP-0001): assigned" },
         {

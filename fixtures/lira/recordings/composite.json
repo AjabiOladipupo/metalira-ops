@@ -9,22 +9,22 @@
         "sections": [
           { "key": "team", "label": "My team today", "needsAttention": false, "counts": { "reportees": 2, "late": 0, "noShow": 0, "onLeaveToday": 0, "leaveToDecide": 0, "timesheetDaysOpen": 0, "overdueQueries": 0, "openShifts": 0 } },
           { "key": "attendance", "label": "Clock-ins today", "needsAttention": false, "counts": { "clockIns": 42, "workers": 42, "late": 0, "outsideSite": 0, "noSelfie": 0 } },
-          { "key": "roster", "label": "Roster this week", "needsAttention": true, "counts": { "weekStart": "2026-11-30", "required": 140, "open": 8 } },
+          { "key": "roster", "label": "Rota this week", "needsAttention": true, "counts": { "weekStart": "2026-11-30", "required": 140, "open": 8 } },
           { "key": "timesheets", "label": "Timesheets this pay period", "needsAttention": true, "counts": { "pending": 37, "disputed": 3, "flagged": 5, "needsReview": 2 } },
           { "key": "leave", "label": "Leave", "needsAttention": true, "counts": { "waitingForYou": 2, "onLeaveToday": 2, "startingIn14Days": 4 } },
           { "key": "payroll", "label": "Payroll", "needsAttention": false, "counts": { "latestRunStatus": "released", "latestRunPeriodEnd": "2026-11-30", "anomaliesOpen": 0, "offCycleRunsOpen": 0 } },
-          { "key": "unbilled", "label": "Unbilled work", "needsAttention": false, "counts": { "invoicesToCreate": 0, "heldOutWorkUnits": 0, "pendingTimesheetDays": 0 } },
+          { "key": "unbilled", "label": "Ready to bill", "needsAttention": false, "counts": { "invoicesToCreate": 0, "heldOutWorkUnits": 0, "pendingTimesheetDays": 0 } },
           { "key": "invoices", "label": "Invoices", "needsAttention": true, "counts": { "drafts": 2, "overdue": 3 } },
-          { "key": "collections", "label": "Collections", "needsAttention": true, "counts": { "paymentsWaitingToMatch": 3, "overdueInvoices": 3 } },
+          { "key": "collections", "label": "Money in", "needsAttention": true, "counts": { "paymentsWaitingToMatch": 3, "overdueInvoices": 3 } },
           { "key": "settings", "label": "Billing setup", "needsAttention": false, "counts": { "itemsToFix": 0 } }
         ],
         "needingAttention": 5,
         "links": [
-          { "href": "/app/roster", "label": "Roster" },
+          { "href": "/app/roster", "label": "Rota" },
           { "href": "/app/timesheets", "label": "Timesheets" },
           { "href": "/app/leave", "label": "Leave" },
           { "href": "/app/invoices", "label": "Invoices" },
-          { "href": "/app/collections", "label": "Collections" }
+          { "href": "/app/collections", "label": "Money in" }
         ]
       }
     },
@@ -146,10 +146,10 @@
           { "key": "came_in", "label": "Came in", "month": "2026-12", "payments": 0, "confirmedAutomatically": 0, "totalKobo": "0" }
         ],
         "links": [
-          { "href": "/app/unbilled", "label": "Unbilled work" },
+          { "href": "/app/unbilled", "label": "Ready to bill" },
           { "href": "/app/invoices", "label": "Invoices" },
           { "href": "/app/collections/ageing", "label": "Ageing" },
-          { "href": "/app/collections", "label": "Collections" }
+          { "href": "/app/collections", "label": "Money in" }
         ]
       }
     },
@@ -172,7 +172,7 @@
           { "key": "matches", "label": "Payments waiting to be matched", "waiting": 3, "byLevel": { "exact": 1, "high": 2, "medium": 0, "low": 0 } },
           { "key": "came_in", "label": "Came in", "month": "2026-10", "payments": 2, "confirmedAutomatically": 1, "totalKobo": "120000000" }
         ],
-        "links": [{ "href": "/app/collections", "label": "Collections" }]
+        "links": [{ "href": "/app/collections", "label": "Money in" }]
       }
     },
     "steps": [
@@ -239,7 +239,7 @@
         "more": 0,
         "billingContactsKnown": true,
         "links": [
-          { "href": "/app/unbilled", "label": "Unbilled work" },
+          { "href": "/app/unbilled", "label": "Ready to bill" },
           { "href": "/app/clients", "label": "Clients" },
           { "href": "/app/timesheets", "label": "Timesheets" }
         ]
@@ -299,13 +299,13 @@
           { "site": "Apapa Warehouse 1", "posts": 1, "required": 1, "covered": 1, "open": 0, "gaps": [] }
         ],
         "more": 0,
-        "links": [{ "href": "/app/roster", "label": "Roster" }]
+        "links": [{ "href": "/app/roster", "label": "Rota" }]
       }
     },
     "steps": [
       { "toolCalls": [{ "tool": "coverage.vs_contract", "input": {} }] },
       {
-        "text": "Marina Tower is short: on Tuesday 1 Dec its contract needs 3 people and 1 is rostered, so 2 places are open. Apapa Warehouse 1 is fully covered this week."
+        "text": "Marina Tower is short: on Tuesday 1 Dec its contract needs 3 people and 1 is on the rota, so 2 places are open. Apapa Warehouse 1 is fully covered this week."
       }
     ]
   },
@@ -316,7 +316,7 @@
     "steps": [
       { "toolCalls": [{ "tool": "coverage.vs_contract", "input": {} }] },
       {
-        "text": "The HR role can't see the roster or coverage. The owner, admins and ops managers can."
+        "text": "The HR role can't see the rota or coverage. The owner, admins and ops managers can."
       }
     ]
   },

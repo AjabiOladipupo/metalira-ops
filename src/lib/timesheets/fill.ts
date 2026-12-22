@@ -1,7 +1,7 @@
 /**
  * Lira's timesheet fill-and-approve card (slice L2.7, owner's answers of 3 Dec 2026 in
  * docs/LIRA.md "Timesheet fill-and-approve"). Pure: which pending days are filled to their
- * rostered hours, which are approved as clean, and which stay for a person, with why.
+ * rota hours, which are approved as clean, and which stay for a person, with why.
  *
  * - **Incomplete** (filled): a pending day on a rostered shift with a clock-in and no clock-out,
  *   or with fewer minutes worked than the shift (late or left early). It is brought up to the
@@ -93,7 +93,7 @@ export const LEFT_REASON_TEXT: Record<LeftReason, string> = {
   posted: "in a posted pay period",
   disputed: "disputed by the worker",
   running: "shift not finished",
-  no_shift: "no rostered shift",
+  no_shift: "no shift on the rota",
   crew: "crew clock-in by a supervisor",
   device_time: "phone time to check",
   corrected: "already corrected",

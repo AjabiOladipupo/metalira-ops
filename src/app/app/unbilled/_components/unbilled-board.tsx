@@ -180,7 +180,7 @@ function DraftForm({
         </p>
       )}
       <p className="m-0 text-[13px] text-fg-muted">
-        Drafts stay editable until you post them. Each invoice line links to its Work Units.
+        Drafts stay editable until you post them. Each invoice line links to its approved days.
         {openDrafts > 0 ? (
           <>
             {" "}
@@ -358,9 +358,10 @@ export function UnbilledBoard({
       </header>
 
       <div className="flex flex-col gap-1.5">
-        <h1 className="m-0 type-h1" data-testid="unbilled-headline">
+        <h1 className="m-0 type-h1">Ready to bill</h1>
+        <p className="m-0 type-h2" data-testid="unbilled-headline">
           {naira(subtotalKobo)} of work not yet billed
-        </h1>
+        </p>
         <p className="m-0 max-w-3xl type-body-lg text-fg-muted">
           Approved hours, finished jobs and rebillable costs up to {upToLabel}, priced at each
           contract&apos;s rate card, before VAT. Pick clients to draft one invoice each.

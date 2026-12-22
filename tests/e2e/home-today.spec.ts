@@ -288,8 +288,7 @@ for (const width of [1440, 390] as const) {
         // The script has taken the bell over; the company it is for hasn't arrived.
         await expect
           .poll(
-            () =>
-              bell.evaluate((el) => Object.keys(el).some((k) => k.startsWith("__reactProps"))),
+            () => bell.evaluate((el) => Object.keys(el).some((k) => k.startsWith("__reactProps"))),
             NAV,
           )
           .toBe(true);

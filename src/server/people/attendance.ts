@@ -168,7 +168,7 @@ export async function checkAttendance(
       ? `This can't be saved yet: ${people(pay.length)} paid by the day or hour would be paid nothing. Move them to monthly pay first, or set clocking in to on for them.`
       : null,
     booked.length > 0
-      ? `This can't be saved yet: ${people(booked.length)} ${booked.length === 1 ? "holds" : "hold"} ${shifts} ${shifts === 1 ? "shift" : "shifts"} after the start. Take them off the roster first, or choose a later date.`
+      ? `This can't be saved yet: ${people(booked.length)} ${booked.length === 1 ? "holds" : "hold"} ${shifts} ${shifts === 1 ? "shift" : "shifts"} after the start. Take them off the rota first, or choose a later date.`
       : null,
     r.kept_own
       ? "You are in this group. You stay as you are now: someone else sets it for you."

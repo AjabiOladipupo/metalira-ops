@@ -1,6 +1,6 @@
 ---
 title: Clients and contracts
-summary: A client, its sites, and a contract with a rate card. Activating the contract makes the posts you roster.
+summary: A client, its sites, and a contract with a rate card. Activating the contract makes the posts you put on the rota.
 audience: manager
 group: Clients and billing
 order: 1
@@ -20,7 +20,7 @@ Owners, super admins, admins and operations managers add and change clients and 
 1. On the client's page, choose **Add contract**. It is saved as a draft.
 2. Add the **rate card**: what the client pays per shift, hour, visit, month or job, without VAT.
 3. Add the **headcount**: each post the client wants staffed, where, which role, which days and hours, and how many people.
-4. Choose **Activate contract**. The page lists anything still missing, such as a billing contact. Activation turns the headcount into posts, ready to roster.
+4. Choose **Activate contract**. The page lists anything still missing, such as a billing contact. Activation turns the headcount into posts, ready for the rota.
 
 Nothing is billed until the contract is active.
 

@@ -481,7 +481,7 @@ describe("the card (what the person sees)", () => {
     );
     expect(rows).toContain("Filled |  | 1 day, 12 h added, 12 h in all");
     expect(rows).toContain(
-      "Reason on each correction |  | Filled to rostered hours via Lira on request of Ada Obi",
+      "Reason on each correction |  | Filled to rota hours via Lira on request of Ada Obi",
     );
     expect(rows).toContain("Approved |  | 2 days, 24 h");
   });
@@ -495,7 +495,7 @@ describe("the card (what the person sees)", () => {
       ]),
     );
     expect(preview.summary).toBe(
-      "Fills 1 day to their rostered hours (12 h added, no overtime), then approves 2 days (1 filled, 1 clean), 20 Nov 2026 to 21 Nov 2026. 1 day left for a person on the Timesheets screen: your own days 1.",
+      "Fills 1 day to their rota hours (12 h added, no overtime), then approves 2 days (1 filled, 1 clean), 20 Nov 2026 to 21 Nov 2026. 1 day left for a person on the Timesheets screen: your own days 1.",
     );
     for (const name of ["Ngozi", "Musa", "Tunde", "Apapa", "Coastline", "EMP-"]) {
       expect(preview.summary).not.toContain(name);
@@ -522,11 +522,9 @@ describe("the card (what the person sees)", () => {
 
   it("puts the person's name only in a plain-text reason the database accepts", () => {
     expect(fillReasons("Ada Obi").reason).toBe(
-      "Filled to rostered hours via Lira on request of Ada Obi",
+      "Filled to rota hours via Lira on request of Ada Obi",
     );
-    expect(fillReasons("").reason).toBe(
-      "Filled to rostered hours via Lira on request of the manager",
-    );
+    expect(fillReasons("").reason).toBe("Filled to rota hours via Lira on request of the manager");
     expect(fillReasons("see www.example.com").reason).toContain("the manager");
   });
 });
@@ -709,7 +707,7 @@ describe("propose and confirm", () => {
         shift_assignment_id: SHIFT_A,
         post_id: POST_A,
       },
-      p_reason: "Filled to rostered hours via Lira on request of Ada Obi",
+      p_reason: "Filled to rota hours via Lira on request of Ada Obi",
       p_approve_reason: "Approved via Lira on request of Ada Obi",
     });
     // A clean day is approved as it is: its own minutes.
@@ -794,7 +792,7 @@ describe("writing the days (review 1 to 3)", () => {
       `worker-of-${a.id}`,
       expect.objectContaining({
         kind: "timesheet_adjusted",
-        body: expect.stringContaining("Now 12 h worked. Reason: Filled to rostered hours via Lira"),
+        body: expect.stringContaining("Now 12 h worked. Reason: Filled to rota hours via Lira"),
       }),
     );
   });
@@ -847,7 +845,7 @@ describe("writing the days (review 1 to 3)", () => {
       kind: "fill",
       minutes: 720,
       pinned: pinnedDayOf(d),
-      reason: "Filled to rostered hours via Lira on request of Ada Obi",
+      reason: "Filled to rota hours via Lira on request of Ada Obi",
       approveReason: "Approved via Lira on request of Ada Obi",
     };
     for (const role of ["admin", "finance", "line_manager"] as const) {
@@ -1075,7 +1073,7 @@ describe("the adjust-day card: the plan", () => {
     );
     await expect(
       planned({ review: [noShowRow({ shift_assignment_id: null, scheduled_minutes: 0 })] }),
-    ).rejects.toThrow("no rostered shift");
+    ).rejects.toThrow("no shift on the rota");
     await expect(planned({ review: [noShowRow({ ot_minutes: 30 })] })).rejects.toThrow(
       "has overtime",
     );
@@ -1171,7 +1169,7 @@ describe("the adjust-day card: the write", () => {
     role,
   });
 
-  it("sets the day to its rostered minutes in one database call, approving only when asked", async () => {
+  it("sets the day to its rota minutes in one database call, approving only when asked", async () => {
     const { supabase, rpc } = fakeDb();
     await expect(writeAdjustDay(mctx(supabase), adjustPlanOf())).resolves.toMatchObject({
       filled: true,

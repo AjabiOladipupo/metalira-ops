@@ -516,8 +516,9 @@ export function serviceReportView(
     const t = report.coverage.totals;
     tables.push({
       heading: "Shift coverage",
-      intro: "Shifts your contract requires at each site this month, and how many we rostered.",
-      columns: ["Site", "Required", "Rostered", "Open"],
+      intro:
+        "Shifts your contract requires at each site this month, and how many we put on the rota.",
+      columns: ["Site", "Required", "On the rota", "Open"],
       numeric: [false, true, true, true],
       rows: report.coverage.rows.map((r) => [
         r.site,
@@ -538,9 +539,9 @@ export function serviceReportView(
     tables.push({
       heading: "Attendance",
       intro: counted
-        ? `Rostered shifts worked, ${counted}.`
+        ? `Shifts on the rota that were worked, ${counted}.`
         : "Attendance counts from the month's first full day.",
-      columns: ["Site", "Rostered", "Worked", "Attendance"],
+      columns: ["Site", "On the rota", "Worked", "Attendance"],
       numeric: [false, true, true, true],
       rows: report.attendance.rows.map((r) => [
         r.site,
@@ -552,7 +553,7 @@ export function serviceReportView(
         report.attendance.rows.length > 1
           ? ["Total", String(t.rostered), String(t.worked), t.rate ?? "–"]
           : null,
-      empty: "No rostered shifts to count yet.",
+      empty: "No shifts on the rota to count yet.",
     });
   }
 

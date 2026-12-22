@@ -266,7 +266,7 @@ describe("the accept line", () => {
     expect(Number(standing[0]!.n)).toBeGreaterThan(0);
   });
 
-  it("puts the freed Work Units back in the unbilled queue", async () => {
+  it("puts the freed Work Units back in Ready to bill", async () => {
     const { data, error } = await finance.client.rpc("unbilled_inputs", {
       p_organisation_id: owner.orgId,
       p_up_to: "2026-10-31",

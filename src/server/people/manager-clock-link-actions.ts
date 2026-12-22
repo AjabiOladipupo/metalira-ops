@@ -110,7 +110,7 @@ export async function unlinkManagerClockLinkAction(
   return {
     ok: true,
     status: 200,
-    message: "Unlinked. Their punches and timesheets stay on the record.",
+    message: "Unlinked. Their clock-ins and timesheets stay on the record.",
   };
 }
 

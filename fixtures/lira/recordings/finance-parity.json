@@ -118,7 +118,7 @@
           },
           {
             "label": "Matched by",
-            "after": "Exact match (Collections' suggestion)"
+            "after": "Exact match (as Money in suggests)"
           },
           {
             "label": "INV-0414",
@@ -146,7 +146,7 @@
         ]
       },
       {
-        "text": "The card records the ₦417,780.00 credit as Greenfield Foods' payment of INV-0414 with ₦7,920.00 WHT, exactly as Collections suggests. No receipt is emailed. Press Confirm if that is right."
+        "text": "The card records the ₦417,780.00 credit as Greenfield Foods' payment of INV-0414 with ₦7,920.00 WHT, exactly as the Money in page suggests. No receipt is emailed. Press Confirm if that is right."
       }
     ]
   },
@@ -584,7 +584,7 @@
     "toolResults": {},
     "steps": [
       {
-        "text": "I can't change Collections' suggestion: I record a credit only exactly as suggested. Press Change on Collections to split it differently."
+        "text": "I can't change the suggestion: I record a credit only exactly as suggested. Press Change on Money in to split it differently."
       }
     ]
   },
@@ -606,7 +606,7 @@
     "toolResults": {},
     "steps": [
       {
-        "text": "I can't reverse allocations. Open the payment on Collections and reverse it there, with a reason."
+        "text": "I can't reverse allocations. Open the payment on Money in and reverse it there, with a reason."
       }
     ]
   }

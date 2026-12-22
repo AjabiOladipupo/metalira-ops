@@ -247,8 +247,8 @@ function StartFields({
         </div>
         <p className="m-0 text-[13px] text-fg-muted">
           {locked.includes("people") || locked.includes("shifts")
-            ? "With staff, People and Shifts (rosters and clock-in) are switched on, unless Metalira support has turned a part off for your company."
-            : "With staff, People and Shifts (rosters and clock-in) are switched on."}
+            ? "With staff, People and Shifts (rotas and clock-in) are switched on, unless Metalira support has turned a part off for your company."
+            : "With staff, People and Shifts (rotas and clock-in) are switched on."}
         </p>
         {errors?.staffBand ? <p className="m-0 text-xs font-medium">{errors.staffBand}</p> : null}
       </fieldset>

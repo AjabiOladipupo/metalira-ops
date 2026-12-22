@@ -12,17 +12,17 @@
           {
             "label": "Apapa Warehouse 3",
             "before": "9 days pending",
-            "after": "Approved: 9 days, 108 h, 9 billable Work Units"
+            "after": "Approved: 9 days, 108 h, 9 ready to bill"
           },
           {
             "label": "Gate B",
             "before": "5 days pending",
-            "after": "Approved: 5 days, 60 h, 5 billable Work Units"
+            "after": "Approved: 5 days, 60 h, 5 ready to bill"
           },
           { "label": "Approved", "after": "14 days, 168 h (14 billable)" },
           {
             "label": "Clean means",
-            "after": "No flag at all: rostered, clocked in and out on the worker's own phone inside the site, no late, early, missing punch, overtime or phone-time warning"
+            "after": "No flag at all: on the rota, clocked in and out on the worker's own phone inside the site, no late, early, missing clock-in or clock-out, overtime or phone-time warning"
           },
           {
             "label": "At Confirm",
@@ -62,12 +62,12 @@
           {
             "label": "Apapa Warehouse 3",
             "before": "4 days pending",
-            "after": "Approved: 4 days, 48 h, 4 billable Work Units"
+            "after": "Approved: 4 days, 48 h, 4 ready to bill"
           },
           { "label": "Approved", "after": "4 days, 48 h (4 billable)" },
           {
             "label": "Clean means",
-            "after": "No flag at all: rostered, clocked in and out on the worker's own phone inside the site, no late, early, missing punch, overtime or phone-time warning"
+            "after": "No flag at all: on the rota, clocked in and out on the worker's own phone inside the site, no late, early, missing clock-in or clock-out, overtime or phone-time warning"
           },
           {
             "label": "At Confirm",
@@ -108,12 +108,12 @@
           {
             "label": "Apapa Warehouse 3",
             "before": "3 days pending",
-            "after": "Approved: 3 days, 36 h, 3 billable Work Units"
+            "after": "Approved: 3 days, 36 h, 3 ready to bill"
           },
           { "label": "Approved", "after": "3 days, 36 h (3 billable)" },
           {
             "label": "Clean means",
-            "after": "No flag at all: rostered, clocked in and out on the worker's own phone inside the site, no late, early, missing punch, overtime or phone-time warning"
+            "after": "No flag at all: on the rota, clocked in and out on the worker's own phone inside the site, no late, early, missing clock-in or clock-out, overtime or phone-time warning"
           },
           {
             "label": "At Confirm",
@@ -173,7 +173,7 @@
               "to": "2026-11-30",
               "replyBy": "2026-12-04",
               "subject": "Lateness on {dates}",
-              "body": "Dear {worker_first_name},\n\nOur attendance record shows you arrived after the start of your rostered shift at {site} on {dates}. You are expected to be on post at the start of each rostered shift.\n\nPlease explain in writing the reason for this by {reply_by}."
+              "body": "Dear {worker_first_name},\n\nOur attendance record shows you arrived after the start of your shift at {site} on {dates}. You are expected to be on post at the start of each on the rota shift.\n\nPlease explain in writing the reason for this by {reply_by}."
             }
           }
         ]
