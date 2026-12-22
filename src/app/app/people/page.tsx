@@ -45,6 +45,7 @@ import {
   loadWorkerFormOptions,
   type PeopleRow,
 } from "@/server/people/people-data";
+import { idCardsOn } from "@/server/people/id-cards";
 import { peoplePageContext } from "@/server/people/page-context";
 import { countProbationsToDecide } from "@/server/people/probation";
 import { loadTeamPeople, teamFilterOptions } from "@/server/people/people-scope";
@@ -247,7 +248,7 @@ async function PeopleList({
       />
     );
   }
-  const [directory, pendingBankChanges, bulkOptions, bulkTargets, probationsToDecide] =
+  const [directory, pendingBankChanges, bulkOptions, bulkTargets, probationsToDecide, cardsOn] =
     await Promise.all([
       loadPeopleDirectory(
         ctx.supabase,
@@ -267,6 +268,10 @@ async function PeopleList({
       canAccessHref(ctx.access, "/app/people/probation")
         ? countProbationsToDecide(ctx.supabase, ctx.organisationId, ctx.today)
         : Promise.resolve(0),
+      // Slice ID.1: the button shows once the company uses cards.
+      canAccessHref(ctx.access, "/app/people/id-cards")
+        ? idCardsOn(ctx.supabase, ctx.organisationId)
+        : Promise.resolve(false),
     ]);
   const actions = (
     <>
@@ -278,6 +283,7 @@ async function PeopleList({
         canInvite={canAccessHref(ctx.access, "/app/people/invites")}
         canOnboard={canAccessHref(ctx.access, "/app/people/onboarding")}
         canDetails={canAccessHref(ctx.access, "/app/people/details")}
+        canIdCards={cardsOn}
         canCertificates={canAccessHref(ctx.access, "/app/people/certificates")}
       />
     </>

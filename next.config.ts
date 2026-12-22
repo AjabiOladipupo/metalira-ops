@@ -38,6 +38,8 @@ const nextConfig: NextConfig = {
     "/api/cron/billing": ["src/server/payroll/fonts/*.ttf"],
     // Slice L2.12: the client service report PDF.
     "/app/reports/**": ["src/server/payroll/fonts/*.ttf"],
+    // Slice ID.2: printed ID cards.
+    "/app/people/id-cards/**": ["src/server/payroll/fonts/*.ttf"],
     // Slice 9.4: Metalira's own subscription invoices.
     "/app/settings/subscription/**": ["src/server/payroll/fonts/*.ttf"],
     // Slice PDF.1: sample PDFs on Settings > Documents and PDFs.
@@ -53,6 +55,16 @@ const nextConfig: NextConfig = {
           supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
           isDev: process.env.NODE_ENV === "development",
         }),
+      },
+      {
+        // Slice ID.1: the public check of an ID card. The code is in the path, so it never goes
+        // to another site or a search engine, and no browser or cache keeps an old answer.
+        source: "/id/:path*",
+        headers: [
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" },
+          { key: "Cache-Control", value: "private, no-store" },
+        ],
       },
       {
         // The worker app's service worker (slice 3.4, built by scripts/build-sw.mjs). Never

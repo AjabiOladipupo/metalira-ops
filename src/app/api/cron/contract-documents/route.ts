@@ -7,6 +7,7 @@ import { runSetOffUploadSweep } from "@/server/payroll/set-off-sweep";
 import { runCostEvidenceSweep } from "@/server/revenue/cost-sweep";
 import { runBankVerificationSweep } from "@/server/billing/bank-verification-sweep";
 import { runCertificateUploadSweep } from "@/server/people/certificate-sweep";
+import { runIdCardPhotoSweep } from "@/server/people/id-card-photos";
 import { runProfilePhotoSweep } from "@/server/people/profile-photos";
 import { isCronRequest } from "@/server/people/imports/sweep";
 import { cronRoute } from "@/server/ops/cron-runs";
@@ -108,6 +109,16 @@ async function handle(request: Request): Promise<Response> {
       error instanceof Error ? error.name : "unknown error",
     );
   }
+  // Slice ID.1: ID card pictures of stopped cards, and of leavers and expired cards after 30 days.
+  let idCardPhotosDeleted: number | null = null;
+  try {
+    idCardPhotosDeleted = (await runIdCardPhotoSweep()).deleted;
+  } catch (error) {
+    console.error(
+      "people.id_card_sweep_failed:",
+      error instanceof Error ? error.name : "unknown error",
+    );
+  }
   // Client receipts are retried by /api/cron/billing (slice 6.8 moved 6.6's step there).
   return Response.json({
     ...result,
@@ -120,6 +131,7 @@ async function handle(request: Request): Promise<Response> {
     costUploadsDeleted,
     verificationUploadsDeleted,
     profilePhotosDeleted,
+    idCardPhotosDeleted,
   });
 }
 

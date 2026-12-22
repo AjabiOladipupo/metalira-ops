@@ -5,6 +5,7 @@ import { workerMessages } from "@/lib/messages/worker";
 import { EndChat } from "@/components/chat/end-chat";
 import { WorkerBrand } from "../_components/worker-brand";
 import { WorkerTopBar } from "../_components/worker-top-bar";
+import { ForgetCards } from "./forget-cards";
 import { WorkerSignInForm } from "./worker-sign-in-form";
 
 export const metadata: Metadata = { title: "Staff sign-in" };
@@ -20,6 +21,7 @@ export default function WorkerSignInPage() {
     <main className="flex flex-1 flex-col gap-6 px-4 pt-4 pb-[calc(2rem+env(safe-area-inset-bottom))]">
       {/* A session that ended, by itself or from another phone, comes here (slice 14.2). */}
       <EndChat />
+      <ForgetCards />
       {/* /m sends a signed-out worker back here, so the parent is the public workers page. */}
       <WorkerTopBar back={{ href: "/for/workers", label: workerMessages.back.workersPage }}>
         <WorkerBrand />

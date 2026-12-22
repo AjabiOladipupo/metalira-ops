@@ -26,6 +26,7 @@ import {
   SiteDetailsForm,
 } from "../../../clients/_components/site-forms";
 import { DetailList, Section, plural } from "../../../people/_components/display";
+import { OfficePaySection } from "../_components/office-pay-section";
 import { OfficePosts } from "../_components/office-posts";
 
 export const generateMetadata = titleInWords("{Office}");
@@ -170,6 +171,8 @@ async function OfficePage({
           }))}
         />
       </Section>
+
+      <OfficePaySection ctx={ctx} siteId={site.id} active={site.status === "active"} />
 
       <Section
         id="checkpoints"

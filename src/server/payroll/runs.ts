@@ -43,6 +43,7 @@ import {
   loadPaidOutside,
   refuseSettledCycle,
 } from "./pay-exclusions";
+import { rotaChangedMessage } from "./office-pay";
 import { calculateRun, checkInputsForApproval, saveCalculation, type RunCalculation } from "./run";
 import { loadLastPostedRun, loadRun, type PayrollRunRow } from "./run-data";
 import { refuseBarred } from "./run-deciders";
@@ -912,7 +913,10 @@ export async function previewApprove(
     const { matches } = await recordCheck(ctx, run);
     throw new MutationError(
       "invalid",
-      matches ? "Something changed while this was checked. Try again." : INPUTS_CHANGED_MESSAGE,
+      matches
+        ? "Something changed while this was checked. Try again."
+        : ((await rotaChangedMessage(ctx.supabase, ctx.organisationId, run.id)) ??
+            INPUTS_CHANGED_MESSAGE),
     );
   }
   const acked = (anomalies.data ?? []).filter((a) => a.acknowledged_at !== null);
@@ -1552,7 +1556,12 @@ export const approveRunSpec: MutationSpec<
       }
       // MLPRF says which: the inputs changed since HR worked the run out ("return it to HR"), or
       // something changed while this approval ran ("try again").
-      if (error.code === "MLPRF") throw new MutationError("invalid", error.message);
+      if (error.code === "MLPRF") {
+        const rota = error.message.includes("Return it to HR")
+          ? await rotaChangedMessage(ctx.supabase, ctx.organisationId, run.id)
+          : null;
+        throw new MutationError("invalid", rota ?? error.message);
+      }
       fromPayrollRunDbError(error);
     }
     return { runId: run.id, decisionId: decisionId! };

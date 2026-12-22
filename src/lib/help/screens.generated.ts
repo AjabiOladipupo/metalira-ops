@@ -173,6 +173,16 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "Sign in with Google"
   },
   {
+    "screen": "/app/people/id-cards",
+    "slug": "id-cards",
+    "title": "ID cards"
+  },
+  {
+    "screen": "/app/settings/id-cards",
+    "slug": "id-cards",
+    "title": "ID cards"
+  },
+  {
     "screen": "/app/incidents",
     "slug": "incidents",
     "title": "Incidents"
@@ -316,5 +326,15 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "screen": "/app/settings/attendance",
     "slug": "who-clocks-in",
     "title": "Choose who clocks in"
+  },
+  {
+    "screen": "/app/settings/offices",
+    "slug": "working-days-at-your-premises",
+    "title": "Let the rota decide working days for pay"
+  },
+  {
+    "screen": "/app/payroll",
+    "slug": "working-days-at-your-premises",
+    "title": "Let the rota decide working days for pay"
   }
 ];

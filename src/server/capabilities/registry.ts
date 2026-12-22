@@ -66,6 +66,16 @@ import {
   previewUpdateWorker,
 } from "./hr-card-previews";
 import {
+  giveIdCardNoticeSpec,
+  makeIdCardSpec,
+  makeIdCardsSpec,
+  readIdCardNoticeSpec,
+  removeMyIdCardPictureSpec,
+  replaceIdCardSpec,
+  setIdCardsSpec,
+  stopIdCardSpec,
+} from "@/server/people/id-cards";
+import {
   readPhotoNoticeSpec,
   removeMemberPhotoSpec,
   removeMyPhotoSpec,
@@ -718,6 +728,8 @@ import {
 import { attendanceSpec } from "@/server/people/attendance";
 import { leaveDaysSpec } from "@/server/payroll/leave-days";
 import { payExclusionSpec, paySettlementSpec } from "@/server/payroll/pay-exclusions";
+import { officePaySpec } from "@/server/payroll/office-pay";
+import { rotaPayExceptionSpec } from "@/server/payroll/rota-pay-exception";
 import { rotationClauseSpec } from "@/server/payroll/rotation-clause";
 import { annualWorkingDaysSpec } from "@/server/payroll/annual-working-days";
 import {
@@ -851,6 +863,8 @@ import {
   previewRecordOpeningBalance,
   previewSetItfTurnover,
   previewSetAttendance,
+  previewSetOfficePayRule,
+  previewSetRotaPayException,
   previewSetPayExclusion,
   previewSettleWorkerPay,
   previewAnswerLeaveDays,
@@ -1081,6 +1095,7 @@ const BANK_VERIFICATION =
   "Bank account verification is a person's on screen (slice 9.5): one sends the documents, another checks and approves them; Lira never sees identity or company documents (docs/LIRA.md safety rules).";
 const SOLO_BANK =
   "Changes the company bank account without a second approver (FP.3): kept to the owner, after signing in again. The agent may only say a change is on hold and link to Settings.";
+const ID_CARDS = "ID cards and their pictures are handled on screen by a person, never through Lira.";
 const PICTURE = "Profile pictures are changed on screen by a person, and never reach the model.";
 const LOOKUP =
   "Exposes an account holder's name from the bank network (personal data), and each lookup is rate-limited and may cost money: people only.";
@@ -3686,6 +3701,118 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("workforce/consent-actions", "withdrawConsentAction"),
     agent: false,
     agentNote: "Reading a notice is the worker's own act, in the worker app.",
+  },
+  {
+    name: "id_cards.set_enabled",
+    description: "Turn employee ID cards on or off for the company.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(setIdCardsSpec),
+    changes: "one",
+    action: at("people/id-card-actions", "setIdCardsAction"),
+    agent: false,
+    agentNote: ID_CARDS,
+  },
+  {
+    name: "id_cards.make",
+    description: "Make one person's ID card after checking the picture.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(makeIdCardSpec),
+    changes: "one",
+    action: at("people/id-card-actions", "makeIdCardAction"),
+    agent: false,
+    agentNote: ID_CARDS,
+  },
+  {
+    name: "id_cards.make_many",
+    description: "Make ID cards for up to 50 people whose pictures were each checked.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(makeIdCardsSpec),
+    changes: "many",
+    action: at("people/id-card-actions", "makeIdCardsAction"),
+    agent: false,
+    agentNote: ID_CARDS,
+  },
+  {
+    name: "id_cards.replace",
+    description: "Renew or replace one person's ID card.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(replaceIdCardSpec),
+    changes: "one",
+    action: at("people/id-card-actions", "replaceIdCardAction"),
+    agent: false,
+    agentNote: ID_CARDS,
+  },
+  {
+    name: "id_cards.stop",
+    description: "Stop a lost or unwanted ID card.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(stopIdCardSpec),
+    changes: "one",
+    action: at("people/id-card-actions", "stopIdCardAction"),
+    agent: false,
+    agentNote: ID_CARDS,
+  },
+  {
+    name: "id_cards.give_notice",
+    description: "Record giving somebody the ID card notice.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(giveIdCardNoticeSpec),
+    changes: "one",
+    action: at("people/id-card-actions", "giveIdCardNoticeAction"),
+    agent: false,
+    agentNote: ID_CARDS,
+  },
+  {
+    name: "me.read_id_card_notice",
+    description: "A manager records reading the ID card notice.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(readIdCardNoticeSpec),
+    changes: "one",
+    action: at("people/id-card-actions", "readManagerIdCardNoticeAction"),
+    agent: false,
+    agentNote: ID_CARDS,
+  },
+  {
+    name: "me.remove_id_card_picture",
+    description: "A manager removes the picture on their own ID card, which stops it.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(removeMyIdCardPictureSpec),
+    changes: "one",
+    action: at("people/id-card-actions", "removeManagerIdCardPictureAction"),
+    agent: false,
+    agentNote: ID_CARDS,
+  },
+  {
+    name: "me.worker_read_id_card_notice",
+    description: "A worker records reading the ID card notice.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: null,
+    changes: "one",
+    action: at("people/id-card-actions", "readWorkerIdCardNoticeAction"),
+    agent: false,
+    agentNote: ID_CARDS,
+  },
+  {
+    name: "me.worker_remove_id_card_picture",
+    description: "A worker removes the picture on their own ID card, which stops it.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: null,
+    changes: "one",
+    action: at("people/id-card-actions", "removeWorkerIdCardPictureAction"),
+    agent: false,
+    agentNote: ID_CARDS,
   },
   {
     name: "me.read_photo_notice",
@@ -8476,6 +8603,34 @@ export const CAPABILITIES: readonly Capability[] = [
     agent: false,
     agentNote:
       "Who the company pays outside Metalira is the owner's or HR's own statement, made on the person's page; the database refuses it through Lira (slice 12.4).",
+  },
+  {
+    name: "payroll.set_office_pay_rule",
+    description:
+      "Sets whether working days at one of the company's own premises count by the usual days or the rota.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(officePaySpec),
+    changes: "one",
+    action: at("payroll/office-pay-actions", "setOfficePayRuleAction"),
+    preview: previewSetOfficePayRule,
+    agent: false,
+    agentNote:
+      "It changes what joiners, leavers and extra days are paid, so the owner or HR sets it on the place's page; the database refuses it through Lira (slice 12.7).",
+  },
+  {
+    name: "payroll.set_rota_pay_exception",
+    description:
+      "Counts one person's working days by their usual days for one pay cycle at a place on the rota, or puts it back.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(rotaPayExceptionSpec),
+    changes: "one",
+    action: at("payroll/run-actions", "setRotaPayExceptionAction"),
+    preview: previewSetRotaPayException,
+    agent: false,
+    agentNote:
+      "It changes what someone is paid, so the owner or HR sets it on the pay run; the database refuses it through Lira (slice 12.7).",
   },
   {
     name: "payroll.settle_worker_pay",

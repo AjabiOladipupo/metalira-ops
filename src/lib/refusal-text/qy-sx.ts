@@ -121,7 +121,7 @@ export const QY_SX: RefusalEntries = {
   MLRS0: [
     "The reason is too long or not allowed.",
     "",
-    "Keep it to 500 characters of plain text, without web addresses.",
+    "Say it in your own words, in up to 500 characters of plain text, without web addresses.",
   ],
   MLRS1: [
     "That shift can't be changed: shifts are never deleted, the post closed, or it isn't staffed that day.",

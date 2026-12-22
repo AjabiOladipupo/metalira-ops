@@ -108,6 +108,9 @@ export const PERMISSION_REFUSALS: ReadonlySet<string> = new Set([
   "MLMSA",
   "MLMSB",
   "MLMSI",
+  "MLOR0",
+  "MLOR5",
+  "MLOR7",
   "MLOS2",
   "MLOW1",
   "MLOW2",
@@ -157,6 +160,9 @@ export const PERMISSION_REFUSALS: ReadonlySet<string> = new Set([
  * place) and keeps every other code that differs between places on a reviewed baseline.
  */
 export const OVERLOADED_REFUSALS: Readonly<Record<string, string>> = {
+  MLID2: "cards off, told to a person asking for their own card or to a maker (slice ID.1)",
+  MLID5:
+    "one's own card notice recorded as a maker, and one's own picture confirmed or taken (slice ID.1)",
   MLNP2: "a pay cycle that can't be chosen, or a reason that can't be read (slice 12.4)",
   MLNP3:
     "a run in review or approved, for who is paid here or for pay settled outside (slice 12.4)",
@@ -169,6 +175,9 @@ export const OVERLOADED_REFUSALS: Readonly<Record<string, string>> = {
   MLOB3: "company bank account holds and email, and the redundancy points",
   MLOB4: "company bank account requests, and notice details when ending employment",
   MLOB5: "company bank account requests, and ending one's own employment",
+  MLOR1: "a rota setting or a usual-days correction, both kept as they were written (slice 12.7)",
+  MLOR2:
+    "a place, a pay cycle or switched-off shifts that can't be used for the rota setting (slice 12.7)",
   MLOS2: "the several reasons a company bank account change can't be confirmed alone",
   MLPRD: "every state a payroll run can be in",
   MLPRF:
