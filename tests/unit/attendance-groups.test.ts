@@ -17,6 +17,7 @@ import {
 } from "@/lib/attendance-groups";
 import { addDays } from "@/lib/dates";
 import { sumKobo } from "@/lib/money";
+import { zeroApprovedDayIds } from "@/lib/payroll/checks";
 import {
   computeEarnings,
   POLICY_DEFAULTS,
@@ -155,5 +156,183 @@ describe("pay for someone who doesn't clock in", () => {
       expect(plain).toBeLessThan(SALARY);
       expect(total(person({ ...over, officeDays: ALL }))).toBe(plain);
     }
+  });
+});
+
+describe("pay in naira, cycle 20 Nov to 19 Dec (money review of PR #273)", () => {
+  const NOV = { start: "2026-11-20", end: "2026-12-19" };
+  const POLICY: PayPolicy = {
+    standardShiftMinutes: 480,
+    hourlyRateDivisorDays: 20,
+    workDaysPerWeek: 5,
+    ...POLICY_DEFAULTS,
+  };
+  type Rate = EarningsWorker["payRates"][number];
+  const monthly = (naira: number, from = "2025-01-01", to: string | null = null): Rate => ({
+    id: randomUUID(),
+    payType: "monthly",
+    basic: BigInt(naira) * 100n,
+    housing: 0n,
+    transport: 0n,
+    otherAllowances: 0n,
+    dailyRate: 0n,
+    hourlyRate: 0n,
+    effectiveFrom: from,
+    effectiveTo: to,
+  });
+  const daily = (naira: number, from: string, to: string | null = null): Rate => ({
+    ...monthly(0, from, to),
+    payType: "daily",
+    dailyRate: BigInt(naira) * 100n,
+  });
+  const ALL = [{ from: NOV.start, to: NOV.end }];
+  const kobo = (over: Partial<EarningsWorker>) =>
+    sumKobo(
+      computeEarnings(
+        {
+          period: NOV,
+          holidays: [],
+          defaultWorkDays: [1, 2, 3, 4, 5],
+          worker: {
+            workerId: "00000000-0000-4000-8000-000000000001",
+            employmentType: "permanent",
+            startDate: "2025-01-06",
+            endDate: null,
+            usualWorkDays: null,
+            payRates: [monthly(200_000)],
+            shifts: [],
+            lastRostered: null,
+            lines: [],
+            arrears: [],
+            leave: [],
+            noShowDates: [],
+            openLineCount: 0,
+            ...over,
+          },
+        },
+        POLICY,
+      ).lines.map((l) => l.amountKobo),
+    );
+  const span = (from: string, to: string, weekdays: number[]) => {
+    const out: string[] = [];
+    for (let d = from; d <= to; d = addDays(d, 1)) {
+      if (weekdays.includes(new Date(`${d}T00:00:00Z`).getUTCDay() || 7)) out.push(d);
+    }
+    return out;
+  };
+  const rostered = (dates: string[]) => dates.map((date) => ({ date, onLeave: false }));
+  const worked = (dates: string[]) =>
+    dates.map((workDate) => ({
+      id: randomUUID(),
+      workDate,
+      workedMinutes: 480,
+      otMinutes: 0,
+      hasShift: true,
+      projectId: null,
+    }));
+
+  it("off all cycle is the whole salary", () => {
+    expect(kobo({ officeDays: ALL })).toBe(20_000_000n);
+  });
+
+  it("works joiners and leavers out on the usual days", () => {
+    expect(kobo({ startDate: "2026-12-01", officeDays: ALL })).toBe(13_333_333n);
+    expect(kobo({ endDate: "2026-12-11", officeDays: ALL })).toBe(15_238_095n);
+  });
+
+  it("pays a leaver with a six-day roster before they were off as if never off", () => {
+    const days = span("2026-11-20", "2026-11-30", [1, 2, 3, 4, 5, 6]);
+    const over = {
+      endDate: "2026-12-11",
+      shifts: rostered(days),
+      lastRostered: "2026-11-30",
+      lines: worked(days),
+    };
+    const off = kobo({ ...over, officeDays: [{ from: "2026-12-01", to: NOV.end }] });
+    expect(off).toBe(kobo(over));
+    expect(off).toBe(15_400_000n);
+  });
+
+  it("takes off five days of unpaid leave", () => {
+    expect(
+      kobo({
+        officeDays: ALL,
+        leave: [
+          {
+            requestId: randomUUID(),
+            typeCode: "unpaid",
+            counting: "working_days",
+            startDate: "2026-12-07",
+            endDate: "2026-12-11",
+            payPercent: 0,
+            payBelowService: null,
+          },
+        ],
+      }),
+    ).toBe(15_238_095n);
+  });
+
+  it("follows a raise, and a move between monthly and daily pay, in the middle", () => {
+    expect(
+      kobo({
+        officeDays: ALL,
+        payRates: [monthly(200_000, "2025-01-01", "2026-11-30"), monthly(300_000, "2026-12-01")],
+      }),
+    ).toBe(26_666_667n);
+    const after = span("2026-12-01", NOV.end, [1, 2, 3, 4, 5]);
+    expect(
+      kobo({
+        officeDays: [{ from: NOV.start, to: "2026-11-30" }],
+        payRates: [monthly(200_000, "2025-01-01", "2026-11-30"), daily(10_000, "2026-12-01")],
+        lines: worked(after),
+      }),
+    ).toBe(20_666_667n);
+    const before = span(NOV.start, "2026-11-30", [1, 2, 3, 4, 5]);
+    expect(
+      kobo({
+        officeDays: [{ from: "2026-12-01", to: NOV.end }],
+        payRates: [daily(10_000, "2025-01-01", "2026-11-30"), monthly(200_000, "2026-12-01")],
+        lines: worked(before),
+      }),
+    ).toBe(20_333_333n);
+  });
+
+  it("pays a Saturday shift worked on the day of the move once (M1)", () => {
+    // Tuesday to Saturday; the category becomes one that is off on Saturday 5 December, and the
+    // database leaves that day out because the shift is still held.
+    const days = span(NOV.start, "2026-12-05", [2, 3, 4, 5, 6]);
+    const over = { shifts: rostered(days), lines: worked(days) };
+    expect(
+      kobo({
+        ...over,
+        lastRostered: "2026-12-05",
+        officeDays: [{ from: "2026-12-06", to: NOV.end }],
+      }),
+    ).toBe(20_000_000n);
+    // What it was before the fix.
+    expect(
+      kobo({
+        ...over,
+        lastRostered: "2026-12-04",
+        officeDays: [{ from: "2026-12-05", to: NOV.end }],
+      }),
+    ).toBe(21_000_000n);
+  });
+});
+
+describe("the 'paid with no approved day' check", () => {
+  it("leaves out someone off for the whole employed part of the cycle", () => {
+    const period = { start: "2026-11-20", end: "2026-12-19" };
+    const base = { lines: [], startDate: "2025-01-06", endDate: null };
+    const ids = (w: object) =>
+      zeroApprovedDayIds(["w"], [{ workerId: "w", ...base, ...w }], period);
+    const from = (d: string) => [{ from: d, to: period.end }];
+    expect(ids({})).toEqual(["w"]);
+    expect(ids({ attendanceOff: from(period.start) })).toEqual([]);
+    expect(ids({ attendanceOff: from("2026-12-01") })).toEqual(["w"]);
+    expect(ids({ startDate: "2026-12-01", attendanceOff: from("2026-12-01") })).toEqual([]);
+    expect(
+      ids({ endDate: "2026-12-04", attendanceOff: [{ from: period.start, to: "2026-12-04" }] }),
+    ).toEqual([]);
   });
 });

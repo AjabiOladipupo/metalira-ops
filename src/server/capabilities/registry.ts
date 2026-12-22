@@ -8343,7 +8343,7 @@ export const CAPABILITIES: readonly Capability[] = [
     preview: previewSetAttendance,
     agent: false,
     agentNote:
-      "Who clocks in decides who has shifts and hours, so the owner or HR sets it on screen; the database refuses it through Lira (slice 12.9).",
+      "Who clocks in decides who has shifts and hours, so the owner or HR sets it on screen; the database refuses any request carrying a Lira card (slice 12.9).",
   },
   {
     name: "payroll.set_pay_exclusion",

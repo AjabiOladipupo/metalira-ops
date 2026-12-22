@@ -6,7 +6,8 @@
  *   one is in keeps oneself as one was, so a sole owner is never stuck. One's own staff category
  *   and one's own moves that would switch oneself are refused.
  * - Nobody paid by the day or hour is ever off, on any route or date: the setting, a move, a new
- *   person, a mapping, a rate now or later, a department moved under another.
+ *   person, a mapping, a rate now or later, a department moved under another. Only the owner, HR and
+ *   Finance are told who and why; anyone else, and a Lira card, gets one neutral sentence.
  * - Booked shifts come off first; nobody who is off is put on one.
  * - The clock-in, the worker app's own answer, rotas, rotations and the pay inputs follow it.
  */
@@ -14,6 +15,8 @@ import { randomUUID } from "node:crypto";
 
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { createClient } from "@supabase/supabase-js";
 
 import { addDays, lagosToday } from "@/lib/dates";
 import { parsePayrollInputs } from "@/lib/payroll/inputs";
@@ -81,6 +84,23 @@ async function ok(call: PromiseLike<{ error: { code?: string; message: string } 
   const { error } = await call;
   expect(error).toBeNull();
 }
+
+/** The person's own session, sending the card header as the app server does inside a Lira card. */
+async function withCard(user: TestUser): Promise<Client> {
+  const { data } = await user.client.auth.getSession();
+  const env = loadLocalEnv();
+  return createClient<Database>(env.apiUrl, env.publishableKey, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    global: {
+      headers: {
+        Authorization: `Bearer ${data.session!.access_token}`,
+        "x-metalira-lira-card": randomUUID(),
+      },
+    },
+  });
+}
+
+const NEUTRAL = "Someone here has to clock in, so this can't be saved. Ask the owner or HR.";
 
 /** Off or not, as the one database function answers it. */
 async function off(workerId: string, date = TODAY, orgId = owner.orgId): Promise<boolean> {
@@ -328,7 +348,9 @@ describe("the one answer", () => {
     // Written as if it all began ten days ago.
     await db.query("begin");
     await db.query("set local session_replication_role = replica");
-    await db.query("alter table public.attendance_settings disable trigger attendance_settings_stamp");
+    await db.query(
+      "alter table public.attendance_settings disable trigger attendance_settings_stamp",
+    );
     await db.query(
       "update public.attendance_settings set effective_from = $1 where department_id = $2",
       [day(-10), quiet],
@@ -389,19 +411,26 @@ describe("who sets it", () => {
 
   it("is refused through Lira", async () => {
     const id = await person("Lira");
-    await db.query("begin");
-    try {
-      await db.query("select set_config('metalira.audit_channel', 'lira', true)");
-      await expect(
-        db.query("select private.set_attendance($1, 'worker', $2, 'off', $3::date, false)", [
-          owner.orgId,
-          id,
-          TODAY,
-        ]),
-      ).rejects.toMatchObject({ code: "MLTG0" });
-    } finally {
-      await db.query("rollback");
+    // The header every request of a confirmed card carries, for each role that may set it.
+    for (const user of [owner, staff.hr]) {
+      const card = await withCard(user);
+      expect(code(await set(card, "worker", id, "off"))).toBe("MLTG0");
+      expect(code(await set(card, "worker", id, "off", TODAY, { dryRun: true }))).toBe("MLTG0");
     }
+    // Headers nobody can read count as a card (fail closed); none at all doesn't.
+    for (const [headers, expected] of [
+      ["not json", true],
+      ['{"x-metalira-lira-card":""}', true],
+      ['{"accept":"*/*"}', false],
+      ["", false],
+    ] as const) {
+      await db.query("begin");
+      await db.query("select set_config('request.headers', $1, true)", [headers]);
+      const { rows } = await db.query("select private.from_lira_card() as card");
+      await db.query("rollback");
+      expect(rows[0]).toEqual({ card: expected });
+    }
+    expect(await off(id)).toBe(false);
   });
 
   it("is never written, changed or deleted directly, and is audited", async () => {
@@ -617,11 +646,87 @@ describe("nobody paid by the day or hour is off, on any route", () => {
       p_worker_ids: [id],
       p_site_id: branch,
       p_project_ids: [],
-      p_mode: "move",
+      p_mode: "replace",
       p_dry_run: false,
     });
-    expect(bulkMap.error).not.toBeNull();
+    expect(code(bulkMap)).toBe("MLBM2");
     expect(await off(id, day(6))).toBe(false);
+  });
+
+  it("tells the owner and HR who, and everyone else nothing (security review M1)", async () => {
+    const quiet = await department("Told");
+    await ok(set(owner.client, "department", quiet, "off", day(5)));
+    const id = await daily("Halima");
+    const move = { department_id: quiet };
+    for (const by of [owner.client, staff.hr.client]) {
+      const { error } = await patch(by, id, move);
+      expect(error).toMatchObject({ code: "MLTG2" });
+      expect(error!.message).toContain("Halima Daily");
+    }
+    // An admin edits people but never sees pay; a Lira card is never told, whoever confirms it.
+    for (const by of [staff.admin.client, await withCard(staff.hr), await withCard(owner)]) {
+      expect((await patch(by, id, move)).error).toMatchObject({ code: "MLTG2", message: NEUTRAL });
+      const bulk = await by.rpc("bulk_set_department", {
+        p_organisation_id: owner.orgId,
+        p_worker_ids: [id],
+        p_department_id: quiet,
+      });
+      expect(bulk.error).toMatchObject({ code: "MLTG2", message: NEUTRAL, details: null });
+    }
+    // Finance sees pay on screen, but only while its role shows it.
+    const asked = async (user: TestUser) => {
+      await db.query("begin");
+      try {
+        await db.query("select set_config('request.jwt.claims', $1, true)", [
+          JSON.stringify({ sub: user.id, role: "authenticated" }),
+        ]);
+        const { rows } = await db.query<{ named: boolean }>(
+          "select private.may_name_pay_type($1) as named",
+          [owner.orgId],
+        );
+        return rows[0]!.named;
+      } finally {
+        await db.query("rollback");
+      }
+    };
+    expect(await asked(staff.admin)).toBe(false);
+    expect(await asked(staff.ops_manager)).toBe(false);
+    expect(await asked(other)).toBe(false);
+  });
+
+  it("shows who can't be moved in the bulk preview (security review L2)", async () => {
+    const branch = await office("Preview");
+    await ok(set(owner.client, "site", branch, "off"));
+    const fine = await person("Preview");
+    const paidDaily = await daily("Sade");
+    const booked = await person("Booked");
+    const desk = await post(await office("Elsewhere"));
+    await ok(assign(owner.client, desk, day(3), booked));
+    const ids = [paidDaily, fine, booked];
+    const run = (dry: boolean, workers: string[], by = staff.hr.client) =>
+      by.rpc("bulk_map_workers", {
+        p_organisation_id: owner.orgId,
+        p_worker_ids: workers,
+        p_site_id: branch,
+        p_project_ids: [],
+        p_mode: "replace",
+        p_dry_run: dry,
+      });
+    const preview = await run(true, ids);
+    expect(preview.error).toBeNull();
+    const seen = preview.data as unknown as {
+      refusals: { worker_id: string; reason: string }[];
+      people: { worker_id: string }[];
+    };
+    expect(seen.people.map((p) => p.worker_id)).toEqual([fine]);
+    const why = new Map(seen.refusals.map((r) => [r.worker_id, r.reason]));
+    expect(why.get(paidDaily)).toBe(
+      "Can't go there while clocking in is off there. Ask the owner or HR.",
+    );
+    expect(why.get(booked)).toMatch(/shift/);
+    expect(code(await run(false, ids))).toBe("MLBM2");
+    await ok(run(false, [fine]));
+    expect(await off(fine, day(1))).toBe(true);
   });
 
   it("refuses adding a person who would be off and paid by the hour", async () => {
@@ -751,7 +856,7 @@ describe("shifts", () => {
 });
 
 describe("clocking in", () => {
-  async function signIn(workerId: string): Promise<Client> {
+  async function signIn(workerId: string, location = true): Promise<Client> {
     const invite = await staff.hr.client.rpc("create_worker_invites", {
       p_organisation_id: owner.orgId,
       p_worker_ids: [workerId],
@@ -779,6 +884,7 @@ describe("clocking in", () => {
       token_hash: link.data.properties!.hashed_token,
     });
     expect(verified.error).toBeNull();
+    if (!location) return client;
     await ok(
       client.rpc("accept_worker_consent", {
         p_organisation_id: owner.orgId,
@@ -826,6 +932,15 @@ describe("clocking in", () => {
     // On again: they clock in again.
     await ok(set(owner.client, "worker", id, "on"));
     await ok(punch(client, id, "in"));
+  });
+
+  it("isn't asked to share location first (security review L4)", async () => {
+    const id = await person("Tayo");
+    const client = await signIn(id, false);
+    expect(code(await punch(client, id, "in"))).not.toBe("MLTGA");
+    await ok(set(owner.client, "worker", id, "off"));
+    expect(code(await punch(client, id, "in"))).toBe("MLTGA");
+    expect(code(await punch(client, id, "out"))).toBe("MLTGA");
   });
 
   it("doesn't count another person's setting", async () => {
@@ -877,6 +992,47 @@ describe("pay", () => {
     ]);
     // The other company is untouched by all of the above.
     expect(await off(stays, end, payOrg.orgId)).toBe(false);
+  });
+
+  const extras = async (id: string, from: string, to: string) =>
+    (
+      await db.query<{ x: Record<string, unknown> }>(
+        "select private.payroll_attendance_extras($1, array[$2::uuid], $3, $4) as x",
+        [owner.orgId, id, from, to],
+      )
+    ).rows[0]!.x;
+
+  it("keeps a day they still hold a shift as a rostered day (money review M1)", async () => {
+    const id = await person("Ladi");
+    const desk = await post(await office("Handover"));
+    await ok(assign(owner.client, desk, TODAY, id));
+    await ok(set(owner.client, "category", "corps_member", "off"));
+    // Moved today: today's shift stays theirs, and off starts tomorrow for pay.
+    await ok(patch(staff.hr.client, id, { category: "corps_member" as Category }));
+    expect(await off(id)).toBe(true);
+    expect(await extras(id, day(-10), day(10))).toEqual({
+      [id]: { attendance_off: [{ from: day(1), to: day(10) }], last_rostered: TODAY },
+    });
+    expect(await extras(id, day(-10), TODAY)).toEqual({});
+  });
+
+  it("counts leave on the usual days while off, whatever is booked after (M3)", async () => {
+    const id = await person("Ada", { usual_work_days: [1, 2, 3, 4, 5, 6, 7] });
+    const desk = await post(await office("Back"));
+    await ok(set(owner.client, "worker", id, "off", day(3)));
+    await ok(set(owner.client, "worker", id, "on", day(20)));
+    const count = async (from: number, to: number) =>
+      (
+        await db.query<{ days: number }>(
+          "select days from private.leave_count_days($1, $2, 'working_days', $3, $4)",
+          [owner.orgId, id, day(from), day(to)],
+        )
+      ).rows[0]!.days;
+    expect(await count(8, 12)).toBe(5);
+    await ok(assign(owner.client, desk, day(20), id));
+    expect(await count(8, 12)).toBe(5);
+    // Before they are off, the roster still says: no shift, no working day.
+    expect(await count(1, 4)).toBe(2);
   });
 });
 

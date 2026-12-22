@@ -803,7 +803,8 @@ and whose merge is held.
 **Never off and paid by the day or hour (MLTG2), on every route and date ahead.** Checked in the database on: the setting itself; a new
 person (Add employee, import, invite approval); a change of department, category, status or dates (one or many people, the import); a mapping
 to or from an office, now or later; a new, scheduled, backdated or reopened daily or hourly rate (cancelling a planned move to monthly pay
-included); and a department moved under another. The refusal names up to five people. Two changes at the same moment take turns, so two that
+included); and a department moved under another. The refusal names up to five people to the owner, HR and Finance (who see pay on screen, with People or Payroll shown);
+anyone else, and every Lira card, reads "Someone here has to clock in, so this can't be saved. Ask the owner or HR." Two changes at the same moment take turns, so two that
 are each fine alone can't meet.
 
 **Never off and on a shift.** A setting or move is refused while shifts are booked after it starts (MLTG3); nobody who is off is put on one
@@ -831,22 +832,28 @@ confirm. Registry `attendance.set`, `agent: false`.
 | Rota, picker, fill gaps, copy last week, rotations | As today | Not offered when off all week; refused on an off day; a copy or rotation skips them and says so |
 | Late, no-show and missing-punch flags, no-show nudge, Live attendance | As today | None: each needs a shift |
 | Timesheets, their reminders, the morning email, Home counts | As today | No days are made, so nothing to approve or count. Days already worked stay, can be approved and are paid |
-| Payroll run | As today | Working days are the usual days, as for office staff: full monthly salary, joiners, leavers and unpaid leave as today. No rotation deduction and no "working week guessed" warning for those days |
-| "Paid with no approved day" check (run page, Lira) | Counts them | Leaves out someone off for the whole cycle |
+| Payroll run | As today | Working days are the usual days, as for office staff: full monthly salary, joiners, leavers and unpaid leave as today. No rotation deduction and no "working week guessed" warning for those days. A day they still hold a shift (the day they were moved) stays a rostered day, so it is paid once |
+| Payroll approval | As today | Refused ("Something changed while you were approving") when a setting or a move for that cycle or earlier was made after the approver's check began |
+| Labour cost, overhead and margins | As today, to the kobo | Pay follows their working days: a standard shift each, next to any approved hours. At an office, or with no client site, it is overhead, as while they clocked in. Mapped to a client's site, it stays on that site with no contract. A switch in the middle of a cycle leaves the client only the days before it. Holidays and approved leave weigh nothing |
+| "Paid with no approved day" check (run page, Lira) | Counts them | Leaves out someone off for every day of the cycle they are employed |
 | Pay estimate, final-pay estimate | As today | The same reads as the run |
 | Readiness checks (13.1) | No attendance check there | The same |
-| Leave days, balances | As today | The same: usual working days |
-| Lira | As today | The same reads and refusals as the screens. No tool changes who clocks in (MLTG0) |
+| Leave days, balances | As today | Usual working days, even when a shift is booked after they are back on |
+| Lira | As today | The same reads and refusals as the screens. No tool changes who clocks in; the database refuses any request carrying a Lira card (MLTG0), and a card is never told who is paid by the day or hour |
 | Company export | Settings and history included | The same |
 
-**New functions:** `private.attendance_answers`, `attendance_off`, `clocks_in`, `attendance_off_ranges`, `attendance_breaks`,
+**New functions:** `private.attendance_at` (people and days in pairs), `attendance_answers`, `attendance_off`, `clocks_in`, `attendance_off_ranges`,
+`attendance_pay_off_ranges` (without the days they hold a shift), `attendance_person_breaks`, `attendance_breaks`, `labour_off_days`,
+`from_lira_card` (any Lira card header, fail closed; other functions can move to it), `may_name_pay_type`,
 `attendance_in_use`, `attendance_pay_conflicts`, `attendance_shift_conflicts`, `attendance_names`, `assert_attendance_pay`,
 `assert_attendance_shifts`, `attendance_lock_person`, `attendance_own_ids`, `attendance_keep_own`, `attendance_assert_own`,
 `my_attendance_state`, `payroll_attendance_extras`, the trigger functions, and `set_attendance`, `my_attendance`, `attendance_off_people`,
 `person_attendance` with their public wrappers.
 
 **Restated,** each by replacing named lines of the live function (marked "12.9"; the migration stops if a line isn't there exactly once):
-`payroll_run_inputs`, `record_punch`, `my_clock_context`, `shift_assignments_guard`, `copy_last_week`, `crew_today`, `rotation_plan_context`.
+`payroll_run_inputs`, `record_punch`, `my_clock_context`, `shift_assignments_guard`, `copy_last_week`, `crew_today`, `rotation_plan_context`,
+`bulk_map_workers`, `leave_count_days`, `my_leave_calendar`, `approve_payroll_run` (from 12.4's), and `labour_cost_lines` (one more column,
+`off_minutes`, so it is made again) with 7.5's copy `labour_cost_rows_all`. `labour_cost_split` is written out whole.
 The payroll read adds a key only to someone who is off on some day it reads, so every other run keeps the same inputs and fingerprint.
 
 **Claude defaults** (under the owner's delegation, 22 Dec 2026)
@@ -856,12 +863,31 @@ The payroll read adds a key only to someone who is off on some day it reads, so 
 4. One's own category is refused even in a company with no settings.
 5. Someone moved into a group that is off keeps today's shift; later ones come off first. A setting looks from its start date.
 6. My hours stays for 62 days after the last day worked.
-7. The refusals and the check name people paid by the day or hour to whoever makes the change. An admin or ops manager can learn that
-   way how someone is paid (not how much).
+7. Only the owner, a super admin, HR and Finance are told who is paid by the day or hour, and never through Lira. What is left: a refused
+   move still hints at how someone is paid (not how much), and "doesn't clock in" always means monthly pay.
 8. A category, department or office with no setting shows "No setting of its own". A deleted department's history keeps its name.
 9. With the company's Shifts off, settings can still be made and apply once it is on.
 10. A failed read of one's own answer shows the app as before; the database still decides each clock-in.
 11. Before a manager's login is linked to their record it isn't "their own", as with pay (MC.1).
+12. Someone off who is mapped to a client's site keeps their cost on that site; with no Work Unit there is no contract, so it shows under
+    the site, not a contract.
+13. One standard shift of weight a working day, so a long shift worked before a mid-cycle switch weighs more than a day off.
+
+**Review fixes** (22 Dec 2026, same migration; security and money reviews of PR #273, no High)
+- Security: M1 the neutral sentence above; M2 MLTG0 now reads the card header a real Lira card sends; L1 `attendance_off_people` needs
+  People, Roster or Payroll shown; L2 the bulk mapping preview shows who can't move; L3 bulk changes lock people in one order; L4 someone
+  off isn't asked for location consent before MLTGA.
+- Money: M1 a held shift is never an off day for pay (a Saturday worked on the day of the move paid ₦210,000, now ₦200,000); M2 labour
+  cost and overhead; M3 leave days; L1 approval; L2 the "no approved day" check for joiners and leavers; L3 the review's worked pay as
+  tests; L4 the payroll read asks about each person's own dates only (2,000 people, each with their own start: 3.8 s before, 0.07 s now); L6 the labour row above.
+- Found while fixing: a setting was refused while anyone in the company, not only the people it changes, kept a shift on the day they
+  were moved. It now looks only at the people it changes.
+
+**Open**
+- Older functions, 12.4's `set_worker_pay_exclusion` among them, still look for Lira in a setting nothing writes. Move them to
+  `private.from_lira_card`.
+- A project's labour (8.8) is still shared over approved days only, so a mid-cycle switch leaves the whole cycle's pay on the projects
+  worked before it. Owner to decide whether days off should weigh there too.
 
 **How to check** (Vercel preview, fake data)
 1. Settings > Who clocks in: change a department to "Doesn't clock in". Someone paid by the day in it is named and it can't be saved.

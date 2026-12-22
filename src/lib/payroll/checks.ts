@@ -753,24 +753,31 @@ export function capIntegrityPeople(people: IntegrityPeople): IntegrityPeople {
 }
 
 type ZeroDayFacts = Pick<WorkerPayInputs, "workerId" | "lines"> & {
+  startDate?: string;
+  endDate?: string | null;
   attendanceOff?: readonly { from: string; to: string }[];
 };
 
 /**
  * Paid workers with no approved timesheet day in the period, by id (server-side). Someone who
- * doesn't clock in on any day of it (slice 12.9) has no timesheet days, so they are left out.
+ * doesn't clock in on any day of it they are employed (slice 12.9) has no timesheet days, so they
+ * are left out.
  */
 export function zeroApprovedDayIds(
   paidWorkerIds: readonly string[],
   workers: readonly ZeroDayFacts[],
   period: { start: string; end: string },
 ): string[] {
+  const employedFrom = (w: ZeroDayFacts) =>
+    w.startDate && w.startDate > period.start ? w.startDate : period.start;
+  const employedTo = (w: ZeroDayFacts) =>
+    w.endDate && w.endDate < period.end ? w.endDate : period.end;
   const withDays = new Set(
     workers
       .filter(
         (w) =>
           w.lines.some((l) => l.workDate >= period.start && l.workDate <= period.end) ||
-          (w.attendanceOff ?? []).some((o) => o.from <= period.start && o.to >= period.end),
+          (w.attendanceOff ?? []).some((o) => o.from <= employedFrom(w) && o.to >= employedTo(w)),
       )
       .map((w) => w.workerId),
   );

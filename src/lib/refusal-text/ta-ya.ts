@@ -91,9 +91,9 @@ export const TA_YA: RefusalEntries = {
   ],
   MLTG1: ["Who clocks in is kept as it was written.", "", "Add a change instead."],
   MLTG2: [
-    "Someone paid by the day or hour has to clock in, or they'd be paid nothing.",
+    "Someone here has to clock in, so this can't be saved.",
     "An owner, a super admin or HR.",
-    "Move them to monthly pay first, or set clocking in to on for them.",
+    "Ask one of them to check who clocks in.",
   ],
   MLTG3: [
     "Someone who wouldn't clock in is still on shifts.",

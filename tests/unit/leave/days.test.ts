@@ -178,3 +178,19 @@ describe("words and text", () => {
     expect(cleanLeaveText("x".repeat(501))).toBeNull();
   });
 });
+
+describe("days someone doesn't clock in (slice 12.9)", () => {
+  it("counts their usual days, whatever shift comes after they are back on", () => {
+    // Ada: off from 4 January, back on 15 February with a shift that day.
+    const ada = calendar({
+      lastRostered: "2027-02-15",
+      shifts: [{ date: "2027-02-15", site: "Gate A" }],
+    });
+    const count = (cal: LeaveCalendar) =>
+      countLeaveDays("2027-01-11", "2027-01-15", "working_days", cal).days;
+    expect(count(ada)).toBe(0);
+    expect(count({ ...ada, attendanceOff: [{ from: "2027-01-04", to: "2027-02-14" }] })).toBe(5);
+    // Only the days off: from Wednesday on.
+    expect(count({ ...ada, attendanceOff: [{ from: "2027-01-13", to: "2027-02-14" }] })).toBe(3);
+  });
+});

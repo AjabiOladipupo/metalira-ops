@@ -17,6 +17,7 @@
 --    (MLTG2, they would be paid nothing), and nobody who is off holds a shift (MLTG3, MLTG9).
 --    Checked when a setting is made and whenever someone's department, category, office, pay rate
 --    or dates change, or a department moves, on every date ahead where an answer can change.
+--    Who is paid by the day or hour is named only to someone who sees pay, never to a Lira card.
 -- 5. set_attendance: owner, super admin and HR; never through Lira (MLTG0); never on one's own
 --    record (MLTG5). A group one belongs to may be set, but the person setting it stays as they
 --    were: their own answer is written down beside it. One's own category is refused on every
@@ -25,7 +26,9 @@
 --    person_attendance (the person page).
 -- 7. Restated from their latest definitions with the lines marked "12.9" only:
 --    record_punch, my_clock_context, shift_assignments_guard, copy_last_week, crew_today,
---    rotation_plan_context, payroll_run_inputs.
+--    rotation_plan_context, payroll_run_inputs, bulk_map_workers, leave_count_days,
+--    my_leave_calendar, approve_payroll_run; 7.0's labour_cost_split (whole) and
+--    labour_cost_lines (one more column), and 7.5's copy labour_cost_rows_all.
 --
 -- Refusals: MLTG0 through Lira; MLTG1 the history is kept; MLTG2 paid by the day or hour; MLTG3
 -- booked on shifts; MLTG4 the target or date isn't usable; MLTG5 one's own setting; MLTG6 one's
@@ -185,9 +188,11 @@ $$;
 revoke all on function private.attendance_in_use(uuid) from public, anon, authenticated;
 
 -- Each person on each day: off or not, and what says so (worker, category, department, site; null
--- when nothing does, which is on). p_worker_ids null: everyone. p_version: only the versions up to
--- that one (null: all), so a change can be compared with what held before it.
-create function private.attendance_answers(
+-- when nothing does, which is on). p_version: only the versions up to that one (null: all), so a
+-- change can be compared with what held before it.
+-- p_worker_ids and p_days are pairs (the same length), so people who change on different days are
+-- asked about their own days only. attendance_answers below asks about everyone on every day.
+create function private.attendance_at(
   p_organisation_id uuid, p_worker_ids uuid[], p_days date[], p_version integer default null
 )
 returns table (worker_id uuid, day date, off boolean, source text, source_id text)
@@ -196,18 +201,22 @@ stable
 security definer
 set search_path = ''
 as $$
-  with recursive days as (
-    select distinct d as day from unnest(p_days) as x(d) where d is not null
+  with recursive pairs as (
+    select distinct x.w, x.d as day from unnest(p_worker_ids, p_days) as x(w, d)
+    where x.w is not null and x.d is not null
+  ),
+  days as (
+    select distinct p.day from pairs p
   ),
   held as (
-    select distinct on (d.day, s.scope, s.worker_id, s.category, s.department_id, s.site_id)
-      d.day, s.scope, s.worker_id, s.category, s.department_id, s.site_id, s.attendance
+    select distinct on (d.day, s.scope, s.category, s.department_id, s.site_id)
+      d.day, s.scope, s.category, s.department_id, s.site_id, s.attendance
     from days d
     join public.attendance_settings s
       on s.organisation_id = p_organisation_id and s.effective_from <= d.day
       and (p_version is null or s.version <= p_version)
-      and (s.worker_id is null or p_worker_ids is null or s.worker_id = any (p_worker_ids))
-    order by d.day, s.scope, s.worker_id, s.category, s.department_id, s.site_id, s.version desc
+      and s.scope <> 'worker'
+    order by d.day, s.scope, s.category, s.department_id, s.site_id, s.version desc
   ),
   says as (
     select h.* from held h where h.attendance <> 'follow'
@@ -215,9 +224,18 @@ as $$
   people as (
     select w.id, d.day,
       case when m.id is null then w.department_id else m.old_department_id end as department_id,
-      case when m.id is null then w.category else m.old_category end as category
-    from public.workers w
-    cross join days d
+      case when m.id is null then w.category else m.old_category end as category,
+      own.attendance as own
+    from pairs d
+    join public.workers w on w.organisation_id = p_organisation_id and w.id = d.w
+    left join lateral (
+      select nullif(s.attendance, 'follow') as attendance
+      from public.attendance_settings s
+      where s.organisation_id = p_organisation_id and s.worker_id = d.w
+        and s.effective_from <= d.day and (p_version is null or s.version <= p_version)
+      order by s.version desc
+      limit 1
+    ) own on true
     left join lateral (
       select x.id, x.old_department_id, x.old_category
       from private.attendance_moves x
@@ -225,8 +243,6 @@ as $$
       order by x.moved_on, x.id
       limit 1
     ) m on true
-    where w.organisation_id = p_organisation_id
-      and (p_worker_ids is null or w.id = any (p_worker_ids))
   ),
   -- Each department up to the top, as the tree stood that day. The step limit only stops a loop,
   -- which the departments guard already refuses.
@@ -270,25 +286,48 @@ as $$
     order by a.worker_id, p.day, a.effective_from desc, a.id
   )
   select p.id, p.day,
-    coalesce(o.attendance, c.attendance, d.attendance, f.attendance, 'on') = 'off',
+    coalesce(p.own, c.attendance, d.attendance, f.attendance, 'on') = 'off',
     case
-      when o.attendance is not null then 'worker'
+      when p.own is not null then 'worker'
       when c.attendance is not null then 'category'
       when d.attendance is not null then 'department'
       when f.attendance is not null then 'site'
     end,
     case
-      when o.attendance is not null then p.id::text
+      when p.own is not null then p.id::text
       when c.attendance is not null then p.category::text
       when d.attendance is not null then d.at_id::text
       when f.attendance is not null then f.site_id::text
     end
   from people p
-  left join says o on o.scope = 'worker' and o.day = p.day and o.worker_id = p.id
   left join says c on c.scope = 'category' and c.day = p.day and c.category = p.category
   left join by_department d on d.day = p.day and d.start_id = p.department_id
   left join by_office b on b.day = p.day and b.worker_id = p.id
   left join says f on f.scope = 'site' and f.day = p.day and f.site_id = b.site_id
+$$;
+
+revoke all on function private.attendance_at(uuid, uuid[], date[], integer)
+  from public, anon, authenticated;
+
+-- The same for every one of these people (null: everyone) on every one of these days.
+create function private.attendance_answers(
+  p_organisation_id uuid, p_worker_ids uuid[], p_days date[], p_version integer default null
+)
+returns table (worker_id uuid, day date, off boolean, source text, source_id text)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select a.*
+  from (
+    select array_agg(w.id) as ws, array_agg(d.day) as ds
+    from public.workers w
+    cross join (select distinct x as day from unnest(p_days) x where x is not null) d
+    where w.organisation_id = p_organisation_id
+      and (p_worker_ids is null or w.id = any (p_worker_ids))
+  ) p
+  cross join lateral private.attendance_at(p_organisation_id, p.ws, p.ds, p_version) a
 $$;
 
 revoke all on function private.attendance_answers(uuid, uuid[], date[], integer)
@@ -329,8 +368,63 @@ $$;
 
 revoke all on function private.clocks_in(uuid, uuid, date) from public, anon, authenticated;
 
--- The days from p_from on which an answer, or whether it matters, can change: between two of them
--- nothing does. p_worker_ids null: everyone's.
+-- The days from p_from on which a person's answer, or whether it matters, can change: between two
+-- of them nothing does. p_worker_ids null: everyone's.
+create function private.attendance_person_breaks(
+  p_organisation_id uuid, p_worker_ids uuid[], p_from date
+)
+returns table (worker_id uuid, day date)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with people as (
+    select w.id, w.start_date from public.workers w
+    where w.organisation_id = p_organisation_id
+      and (p_worker_ids is null or w.id = any (p_worker_ids))
+  ),
+  everyones as (
+    select p_from as d
+    union
+    select s.effective_from from public.attendance_settings s
+    where s.organisation_id = p_organisation_id and s.worker_id is null
+    union
+    select m.moved_on from private.attendance_moves m
+    where m.organisation_id = p_organisation_id and m.worker_id is null
+  )
+  select p.id, e.d from people p cross join everyones e where e.d >= p_from
+  union
+  select s.worker_id, s.effective_from
+  from public.attendance_settings s join people p on p.id = s.worker_id
+  where s.organisation_id = p_organisation_id and s.effective_from >= p_from
+  union
+  select m.worker_id, m.moved_on
+  from private.attendance_moves m join people p on p.id = m.worker_id
+  where m.organisation_id = p_organisation_id and m.moved_on >= p_from
+  union
+  select a.worker_id, e.d
+  from public.worker_assignments a
+  join people p on p.id = a.worker_id
+  cross join lateral (values (a.effective_from), (a.effective_to + 1)) as e(d)
+  where a.organisation_id = p_organisation_id and a.site_id is not null and e.d >= p_from
+    and exists (
+      select 1 from public.attendance_settings s
+      where s.organisation_id = p_organisation_id and s.scope = 'site'
+    )
+  union
+  select r.worker_id, r.effective_from
+  from public.pay_rates r join people p on p.id = r.worker_id
+  where r.organisation_id = p_organisation_id and r.pay_type <> 'monthly'
+    and r.effective_from >= p_from
+  union
+  select p.id, p.start_date from people p where p.start_date >= p_from
+$$;
+
+revoke all on function private.attendance_person_breaks(uuid, uuid[], date)
+  from public, anon, authenticated;
+
+-- The same days for all of them together.
 create function private.attendance_breaks(p_organisation_id uuid, p_worker_ids uuid[], p_from date)
 returns date[]
 language sql
@@ -338,37 +432,8 @@ stable
 security definer
 set search_path = ''
 as $$
-  select array_agg(distinct x.d order by x.d)
-  from (
-    select p_from as d
-    union all
-    select s.effective_from from public.attendance_settings s
-    where s.organisation_id = p_organisation_id
-      and (s.worker_id is null or p_worker_ids is null or s.worker_id = any (p_worker_ids))
-    union all
-    select m.moved_on from private.attendance_moves m
-    where m.organisation_id = p_organisation_id
-      and (m.worker_id is null or p_worker_ids is null or m.worker_id = any (p_worker_ids))
-    union all
-    select e.d
-    from public.worker_assignments a
-    cross join lateral (values (a.effective_from), (a.effective_to + 1)) as e(d)
-    where a.organisation_id = p_organisation_id and a.site_id is not null
-      and (p_worker_ids is null or a.worker_id = any (p_worker_ids))
-      and exists (
-        select 1 from public.attendance_settings s
-        where s.organisation_id = p_organisation_id and s.scope = 'site'
-      )
-    union all
-    select r.effective_from from public.pay_rates r
-    where r.organisation_id = p_organisation_id and r.pay_type <> 'monthly'
-      and (p_worker_ids is null or r.worker_id = any (p_worker_ids))
-    union all
-    select w.start_date from public.workers w
-    where w.organisation_id = p_organisation_id
-      and (p_worker_ids is null or w.id = any (p_worker_ids))
-  ) x
-  where x.d >= p_from
+  select array_agg(distinct b.day order by b.day)
+  from private.attendance_person_breaks(p_organisation_id, p_worker_ids, p_from) b
 $$;
 
 revoke all on function private.attendance_breaks(uuid, uuid[], date) from public, anon, authenticated;
@@ -391,13 +456,12 @@ begin
   with a as (
     select x.worker_id, x.day, x.off,
       lead(x.day) over (partition by x.worker_id order by x.day) - 1 as last_day
-    from private.attendance_answers(
-      p_organisation_id, p_worker_ids,
-      array(
-        select b from unnest(private.attendance_breaks(p_organisation_id, p_worker_ids, p_from)) b
-        where b <= p_to
-      )
-    ) x
+    from (
+      select array_agg(b.worker_id) as ws, array_agg(b.day) as ds
+      from private.attendance_person_breaks(p_organisation_id, p_worker_ids, p_from) b
+      where b.day <= p_to
+    ) p
+    cross join lateral private.attendance_at(p_organisation_id, p.ws, p.ds) x
   ),
   g as (
     select a.*, count(*) filter (where not a.off)
@@ -413,6 +477,43 @@ end;
 $$;
 
 revoke all on function private.attendance_off_ranges(uuid, uuid[], date, date)
+  from public, anon, authenticated;
+
+-- The same for pay and labour cost: a day the person still holds a shift (one left on the day they
+-- were moved) is a rostered day, never an off day, so working it is paid once (money review M1).
+create function private.attendance_pay_off_ranges(
+  p_organisation_id uuid, p_worker_ids uuid[], p_from date, p_to date
+)
+returns table (worker_id uuid, from_date date, to_date date)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with r as (
+    select x.* from private.attendance_off_ranges(p_organisation_id, p_worker_ids, p_from, p_to) x
+  ),
+  starts as (
+    select r.worker_id, r.from_date as run, r.to_date, r.from_date as day from r
+    union
+    select r.worker_id, r.from_date, r.to_date, a.shift_date + 1
+    from r
+    join public.shift_assignments a
+      on a.organisation_id = p_organisation_id and a.worker_id = r.worker_id
+      and a.status = 'assigned' and a.shift_date between r.from_date and r.to_date
+  ),
+  pieces as (
+    select st.worker_id, st.day,
+      -- Up to the day before the next shift: the next piece starts the day after it.
+      coalesce(
+        lead(st.day) over (partition by st.worker_id, st.run order by st.day) - 2, st.to_date
+      ) as last_day
+    from starts st
+  )
+  select p.worker_id, p.day, p.last_day from pieces p where p.day <= p.last_day
+$$;
+
+revoke all on function private.attendance_pay_off_ranges(uuid, uuid[], date, date)
   from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------------------------
@@ -431,10 +532,11 @@ security definer
 set search_path = ''
 as $$
   select a.worker_id, min(a.day)
-  from private.attendance_answers(
-    p_organisation_id, p_worker_ids,
-    private.attendance_breaks(p_organisation_id, p_worker_ids, p_from)
-  ) a
+  from (
+    select array_agg(b.worker_id) as ws, array_agg(b.day) as ds
+    from private.attendance_person_breaks(p_organisation_id, p_worker_ids, p_from) b
+  ) p
+  cross join lateral private.attendance_at(p_organisation_id, p.ws, p.ds) a
   join public.workers w on w.organisation_id = p_organisation_id and w.id = a.worker_id
   where a.off
     and w.start_date <= a.day and (w.end_date is null or w.end_date >= a.day)
@@ -461,7 +563,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  with booked as (
+  with booked as materialized (
     select a.worker_id, a.shift_date
     from public.shift_assignments a
     where a.organisation_id = p_organisation_id and a.status = 'assigned'
@@ -469,12 +571,9 @@ as $$
       and (p_worker_ids is null or a.worker_id = any (p_worker_ids))
   )
   select b.worker_id, min(b.shift_date), count(*)::integer
-  from booked b
-  join private.attendance_answers(
-    p_organisation_id,
-    array(select distinct x.worker_id from booked x),
-    array(select distinct x.shift_date from booked x)
-  ) a on a.worker_id = b.worker_id and a.day = b.shift_date
+  from (select array_agg(x.worker_id) as ws, array_agg(x.shift_date) as ds from booked x) p
+  cross join lateral private.attendance_at(p_organisation_id, p.ws, p.ds) a
+  join booked b on b.worker_id = a.worker_id and b.shift_date = a.day
   where a.off
   group by b.worker_id
 $$;
@@ -512,6 +611,45 @@ $$;
 
 revoke all on function private.attendance_names(uuid, uuid[]) from public, anon, authenticated;
 
+-- Whether this request comes from a Lira card. Fail closed: any card header at all, or headers that
+-- can't be read, count as one (as private.confirm_payroll_approver_impl). One place, so other
+-- functions that are never for Lira can ask it too.
+create function private.from_lira_card()
+returns boolean
+language plpgsql
+stable
+set search_path = ''
+as $$
+begin
+  return coalesce(
+    nullif(current_setting('request.headers', true), '')::jsonb ? 'x-metalira-lira-card', false
+  );
+exception when others then
+  return true;
+end;
+$$;
+
+revoke all on function private.from_lira_card() from public, anon, authenticated;
+
+-- Who may be told, by name, that someone is paid by the day or hour: the roles that see pay on
+-- screen (owner, super admin, HR, Finance, with People or Payroll shown), and never through Lira.
+create function private.may_name_pay_type(p_organisation_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select private.session_uid() is not null
+    and private.has_role(p_organisation_id, array['owner', 'hr', 'finance'])
+    and p_organisation_id not in (
+      select private.hidden_all_area_org_ids(array['people', 'payroll'])
+    )
+    and not private.from_lira_card()
+$$;
+
+revoke all on function private.may_name_pay_type(uuid) from public, anon, authenticated;
+
 create function private.assert_attendance_pay(p_organisation_id uuid, p_worker_ids uuid[], p_from date)
 returns void
 language plpgsql
@@ -527,6 +665,11 @@ begin
   end if;
   select array_agg(c.worker_id), min(c.day) into v_ids, v_first
   from private.attendance_pay_conflicts(p_organisation_id, p_worker_ids, p_from) c;
+  if v_ids is not null and not coalesce(private.may_name_pay_type(p_organisation_id), false) then
+    -- Security review M1: no names and no reason to someone who doesn't see pay.
+    raise exception 'Someone here has to clock in, so this can''t be saved. Ask the owner or HR.'
+      using errcode = 'MLTG2';
+  end if;
   if v_ids is not null then
     raise exception 'Paid by the day or hour, so clocking in can''t be off from %: %. Move them to monthly pay first, or set clocking in to on for them.',
       to_char(v_first, 'FMDD Mon YYYY'), private.attendance_names(p_organisation_id, v_ids)
@@ -975,6 +1118,7 @@ declare
   v_version integer;
   v_id uuid;
   v_before text;
+  v_ids uuid[];
   v_own uuid[];
   v_cancels jsonb;
   v_changed jsonb;
@@ -984,7 +1128,7 @@ declare
   v_step record;
   v_result jsonb;
 begin
-  if coalesce(current_setting('metalira.audit_channel', true), '') = 'lira' then
+  if private.from_lira_card() then
     raise exception 'Who clocks in is set on screen, not through Lira.' using errcode = 'MLTG0';
   end if;
   if v_uid is null or p_organisation_id is null
@@ -1135,7 +1279,7 @@ begin
         and (p.end_date is null or p.end_date >= b.day)
       group by b.worker_id
     )
-    select jsonb_build_object(
+    select coalesce((select array_agg(diff.worker_id) from diff), '{}'), jsonb_build_object(
       'count', (select count(*) from diff),
       'names', coalesce((
         select jsonb_agg(x.name order by x.i) from (
@@ -1144,7 +1288,7 @@ begin
           from diff join public.workers p on p.id = diff.worker_id
         ) x where x.i <= 20
       ), '[]'::jsonb)
-    ) into v_changed;
+    ) into v_ids, v_changed;
     select coalesce(jsonb_agg(jsonb_build_object(
       'worker_id', c.worker_id, 'name', btrim(p.first_name || ' ' || p.last_name),
       'staff_id', p.staff_id, 'from', c.day
@@ -1155,7 +1299,9 @@ begin
       'worker_id', c.worker_id, 'name', btrim(p.first_name || ' ' || p.last_name),
       'staff_id', p.staff_id, 'first', c.first_day, 'shifts', c.shifts
     ) order by p.last_name, p.first_name, p.id), '[]'::jsonb) into v_shifts
-    from private.attendance_shift_conflicts(p_organisation_id, null, p_effective_from) c
+    -- Only of the people it changes: someone moved while on a shift today keeps that shift, and
+    -- doesn't stop anyone else's change.
+    from private.attendance_shift_conflicts(p_organisation_id, v_ids, p_effective_from) c
     join public.workers p on p.id = c.worker_id;
 
     v_result := jsonb_build_object(
@@ -1167,7 +1313,7 @@ begin
       raise exception 'preview' using errcode = 'MLTAP';
     end if;
     perform private.assert_attendance_pay(p_organisation_id, null, p_effective_from);
-    perform private.assert_attendance_shifts(p_organisation_id, null, p_effective_from);
+    perform private.assert_attendance_shifts(p_organisation_id, v_ids, p_effective_from);
   exception
     when sqlstate 'MLTAP' then
       return v_result;
@@ -1313,6 +1459,10 @@ begin
     or not (v_all or private.is_line_manager_in(p_organisation_id)) then
     raise exception 'Your role can''t see who clocks in.' using errcode = '42501';
   end if;
+  -- The parts of the app that show it: the person page and settings, rotas, and the pay checks.
+  perform private.assert_any_area_visible(
+    p_organisation_id, array['people', 'roster', 'payroll']
+  );
   if p_from is null or p_to is null or p_to < p_from or p_to - p_from > 400 then
     raise exception 'Ask for 400 days or fewer at a time.' using errcode = '22023';
   end if;
@@ -1400,7 +1550,8 @@ comment on function public.person_attendance(uuid, uuid) is
 -- ---------------------------------------------------------------------------------------------
 
 -- Pay: the run's inputs gain, only for someone who is off on some day it reads, those days (their
--- working days are their usual days, as at an office) and their last rostered day without them.
+-- working days are their usual days, as at an office) and their last rostered day without them. A
+-- day they still hold a shift stays a rostered day.
 create function private.payroll_attendance_extras(
   p_organisation_id uuid, p_worker_ids uuid[], p_from date, p_to date
 )
@@ -1410,17 +1561,22 @@ stable
 security definer
 set search_path = ''
 as $$
-  with r as (
-    select x.* from private.attendance_off_ranges(p_organisation_id, p_worker_ids, p_from, '2100-12-31') x
+  with r as materialized (
+    select x.*
+    from private.attendance_pay_off_ranges(p_organisation_id, p_worker_ids, p_from, '2100-12-31') x
+  ),
+  who as materialized (
+    select r.worker_id as id,
+      jsonb_agg(jsonb_build_object('from', r.from_date, 'to', least(r.to_date, p_to))
+        order by r.from_date) as days
+    from r
+    where r.from_date <= p_to
+    group by r.worker_id
   )
   select coalesce(jsonb_object_agg(w.id, jsonb_build_object(
-    'attendance_off', (
-      select jsonb_agg(jsonb_build_object('from', r.from_date, 'to', least(r.to_date, p_to))
-        order by r.from_date)
-      from r where r.worker_id = w.id and r.from_date <= p_to
-    ),
+    'attendance_off', w.days,
     'last_rostered', (
-      select max(a.shift_date)
+      select a.shift_date
       from public.shift_assignments a
       where a.organisation_id = p_organisation_id and a.worker_id = w.id
         and (a.status = 'assigned' or a.removed_reason = 'on_leave')
@@ -1428,13 +1584,154 @@ as $$
         and not exists (
           select 1 from r where r.worker_id = w.id and a.shift_date between r.from_date and r.to_date
         )
+      order by a.shift_date desc
+      limit 1
     )
   )), '{}'::jsonb)
-  from (select distinct r.worker_id as id from r where r.from_date <= p_to) w
+  from who w
 $$;
 
 revoke all on function private.payroll_attendance_extras(uuid, uuid[], date, date)
   from public, anon, authenticated;
+
+-- Labour cost: the working days someone off would have clocked in, so their pay is placed as it is
+-- while they clock in (money review M2). One standard shift each, on a usual working day they are
+-- employed and paid by the month, not a public holiday or approved leave, and with no approved
+-- hours of its own. The site is the one they are mapped to that day; null when there is none.
+create function private.labour_off_days(p_organisation_id uuid, p_from date, p_to date)
+returns table (worker_id uuid, day date, site_id uuid, site_kind text, minutes bigint)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select w.id, d.day, m.site_id, m.kind, o.standard_shift_minutes::bigint
+  from private.attendance_pay_off_ranges(p_organisation_id, null, p_from, p_to) r
+  join public.workers w on w.organisation_id = p_organisation_id and w.id = r.worker_id
+  join public.organisations o on o.id = p_organisation_id
+  cross join lateral (
+    select g::date as day from generate_series(
+      greatest(r.from_date, w.start_date), least(r.to_date, w.end_date), interval '1 day'
+    ) g
+  ) d
+  left join lateral (
+    select a.site_id, si.kind::text as kind
+    from public.worker_assignments a
+    join public.sites si on si.organisation_id = a.organisation_id and si.id = a.site_id
+    where a.organisation_id = p_organisation_id and a.worker_id = w.id
+      and a.effective_from <= d.day and (a.effective_to is null or a.effective_to >= d.day)
+    order by a.effective_from desc, a.id
+    limit 1
+  ) m on true
+  where extract(isodow from d.day)::smallint = any (coalesce(w.usual_work_days, o.default_work_days))
+    and exists (
+      select 1 from public.pay_rates p
+      where p.organisation_id = p_organisation_id and p.worker_id = w.id and p.pay_type = 'monthly'
+        and p.effective_from <= d.day and (p.effective_to is null or p.effective_to >= d.day)
+    )
+    and not exists (
+      select 1 from public.public_holidays h
+      where h.organisation_id = p_organisation_id and h.removed_at is null and h.holiday_date = d.day
+    )
+    and not exists (
+      select 1 from public.leave_requests q
+      where q.organisation_id = p_organisation_id and q.worker_id = w.id and q.status = 'approved'
+        and d.day between q.start_date and q.end_date
+    )
+    and not exists (
+      select 1 from public.timesheet_lines l
+      where l.organisation_id = p_organisation_id and l.worker_id = w.id and l.work_date = d.day
+        and l.status = 'approved' and l.worked_minutes + l.ot_minutes > 0
+    )
+$$;
+
+revoke all on function private.labour_off_days(uuid, date, date) from public, anon, authenticated;
+
+-- 7.0's split, plus days marked "off": they weigh in the shares and are never counted as approved
+-- minutes. With no site they are overhead (`office`), as office days are. Without any such line it
+-- is 7.0's rule unchanged. src/lib/revenue/labour.ts is the same rule; both run the fixture.
+create or replace function private.labour_cost_split(
+  p_cost bigint, p_fallback_month date, p_lines jsonb
+)
+returns table (
+  month date, bucket text, site_id uuid, contract_id uuid, minutes bigint, cost_kobo bigint
+)
+language plpgsql
+immutable
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_months date[];
+  v_buckets text[];
+  v_sites uuid[];
+  v_contracts uuid[];
+  v_minutes bigint[];
+  v_weights bigint[];
+  v_parts bigint[];
+begin
+  if p_cost is null or p_cost < 0 or p_fallback_month is null then
+    raise exception 'labour_cost_split: a cost of 0 or more and a month are needed.'
+      using errcode = '22023';
+  end if;
+  if p_lines is null or jsonb_typeof(p_lines) <> 'array' then
+    raise exception 'labour_cost_split: lines must be an array.' using errcode = '22023';
+  end if;
+
+  with l as (
+    select
+      (e ->> 'workDate')::date as d,
+      case
+        when coalesce((e ->> 'off')::boolean, false) and e ->> 'siteId' is null then 'office'
+        else private.labour_bucket((e ->> 'siteId')::uuid, e ->> 'siteKind')
+      end as b,
+      (e ->> 'siteId')::uuid as s,
+      (e ->> 'contractId')::uuid as c,
+      (e ->> 'minutes')::bigint as m,
+      coalesce((e ->> 'off')::boolean, false) as off
+    from jsonb_array_elements(p_lines) as e
+  ),
+  g as (
+    select
+      date_trunc('month', l.d)::date as mo,
+      l.b,
+      case when l.b = 'site' then l.s end as s,
+      case when l.b = 'site' then l.c end as c,
+      coalesce(sum(l.m) filter (where not l.off), 0)::bigint as m,
+      sum(l.m)::bigint as weight
+    from l
+    where l.m > 0
+    group by 1, 2, 3, 4
+  ),
+  k as (
+    select g.*,
+      to_char(g.mo, 'YYYY-MM-DD') || '|' || g.b || '|' || coalesce(g.s::text, '') || '|'
+        || coalesce(g.c::text, '') as sort_key
+    from g
+  )
+  select
+    array_agg(k.mo order by k.sort_key collate "C"),
+    array_agg(k.b order by k.sort_key collate "C"),
+    array_agg(k.s order by k.sort_key collate "C"),
+    array_agg(k.c order by k.sort_key collate "C"),
+    array_agg(k.m order by k.sort_key collate "C"),
+    array_agg(k.weight order by k.sort_key collate "C")
+  into v_months, v_buckets, v_sites, v_contracts, v_minutes, v_weights
+  from k;
+
+  if v_weights is null then
+    return query select date_trunc('month', p_fallback_month)::date, 'unallocated'::text,
+      null::uuid, null::uuid, 0::bigint, p_cost;
+    return;
+  end if;
+
+  v_parts := private.allocate_kobo(p_cost, v_weights);
+  return query
+    select u.mo, u.b, u.s, u.c, u.m, u.p
+    from unnest(v_months, v_buckets, v_sites, v_contracts, v_minutes, v_parts)
+      as u(mo, b, s, c, m, p);
+end;
+$$;
 
 create function private.patch_once(p_function regprocedure, p_line text, p_new text)
 returns void
@@ -1460,6 +1757,10 @@ declare
   v_crew constant regprocedure := 'private.crew_today(uuid)'::regprocedure;
   v_plan constant regprocedure := 'private.rotation_plan_context(uuid, date, date, uuid)'::regprocedure;
   v_clock constant regprocedure := 'private.my_clock_context(uuid)'::regprocedure;
+  v_bulk constant regprocedure := 'private.bulk_map_workers(uuid, uuid[], uuid, uuid[], text, boolean)'::regprocedure;
+  v_leave constant regprocedure := 'private.leave_count_days(uuid, uuid, text, date, date)'::regprocedure;
+  v_calendar constant regprocedure := 'private.my_leave_calendar(uuid, date, date)'::regprocedure;
+  v_approve constant regprocedure := 'private.approve_payroll_run(uuid, uuid)'::regprocedure;
 begin
   -- payroll_run_inputs
   perform private.patch_once(v_run, '  v_excluded jsonb;
@@ -1491,6 +1792,36 @@ begin');
 
   -- The site: the shift''s; else one the worker is mapped to or rostered at (never another');
 
+  -- And before anything is asked of them (security review L4): someone off with no shift near the
+  -- punch and no clock-in to close isn't asked to share their location first.
+  perform private.patch_once(v_punch, '  if not private.worker_has_consent(v_org, v_worker, ''location'') then
+    raise exception ''Agree to share', '  -- 12.9
+  select t.recorded_at into v_recorded
+  from private.punch_corrected_time(p_device_time, p_sent_device_time, p_elapsed_ms, v_received) t;
+  if private.attendance_off(v_org, v_worker, (v_recorded at time zone coalesce(
+      (select o.timezone from public.organisations o where o.id = v_org), ''Africa/Lagos''
+    ))::date)
+    and not exists (
+      select 1 from public.shift_assignments a
+      where a.organisation_id = v_org and a.worker_id = v_worker and a.status = ''assigned''
+        and v_recorded >= a.starts_at - interval ''2 hours''
+        and v_recorded <= a.ends_at + interval ''4 hours''
+    )
+    and not (p_kind = ''out'' and coalesce((
+      select p.kind = ''in'' and p.recorded_at > v_recorded - interval ''20 hours''
+      from public.punches p
+      where p.organisation_id = v_org and p.worker_id = v_worker and p.recorded_at <= v_recorded
+        and p.kind in (''in'', ''out'')
+      order by p.recorded_at desc, p.created_at desc
+      limit 1
+    ), false)) then
+    raise exception ''You don''''t need to clock in. Your company has switched clocking in off for you.''
+      using errcode = ''MLTGA'';
+  end if;
+
+  if not private.worker_has_consent(v_org, v_worker, ''location'') then
+    raise exception ''Agree to share');
+
   -- my_clock_context
   perform private.patch_once(v_clock, '    ''late_grace_minutes'',', '    ''attendance'', private.my_attendance_state(p_organisation_id, v_worker), -- 12.9
     ''late_grace_minutes'',');
@@ -1511,6 +1842,80 @@ begin');
     select 1 from public.shift_assignments a
     where a.shift_id = v_shift.id and a.worker_id = new.worker_id and a.status = ''assigned''
   ) then');
+
+  -- Bulk changes take each person's lock in one order (security review L3).
+  perform private.patch_once(v_copy, '    perform pg_advisory_xact_lock_shared(hashtextextended(''leave_requests:'' || v_lock_worker::text, 0));', '    perform pg_advisory_xact_lock_shared(hashtextextended(''leave_requests:'' || v_lock_worker::text, 0));
+    perform private.attendance_lock_person(p_organisation_id, v_lock_worker); -- 12.9');
+
+  -- bulk_map_workers: the same order; and each person's mapping is judged as it is made, not when
+  -- the save ends, so the preview shows who can't move (security review L2). How someone is paid
+  -- isn't said in the list.
+  perform private.patch_once(v_bulk, '  -- Not in this company, or left: the single save''s own words (P0002, MLAS2).', '  -- 12.9
+  perform private.attendance_lock_person(p_organisation_id, x.id)
+  from (select u.id from unnest(v_ids) as u (id) order by u.id) x;
+
+  -- Not in this company, or left: the single save''s own words (P0002, MLAS2).');
+  perform private.patch_once(v_bulk, '          v_save_projects
+        );
+      exception', '          v_save_projects
+        );
+        -- 12.9
+        set constraints public.worker_assignments_attendance,
+          public.worker_assignments_attendance_delete immediate;
+        set constraints public.worker_assignments_attendance,
+          public.worker_assignments_attendance_delete deferred;
+      exception');
+  perform private.patch_once(v_bulk, '            when v_state in (''MLAS1'',', '            when v_state = ''MLTG2'' -- 12.9
+              then ''Can''''t go there while clocking in is off there. Ask the owner or HR.''
+            when v_state in (''MLTG3'', ''MLTG7'')
+              then v_message
+            when v_state in (''MLAS1'',');
+
+  -- Leave: a day someone doesn't clock in has no roster, so their usual days count, as after
+  -- the last rostered day (money review M3). A shift they still hold counts as a shift.
+  perform private.patch_once(v_leave, '  span as (', '  -- 12.9
+  off as (
+    select r.from_date, r.to_date
+    from private.attendance_off_ranges(p_organisation_id, array[p_worker_id], p_from, p_to) r
+  ),
+  span as (');
+  perform private.patch_once(v_leave, '              (lr.last_day is null or s.day > lr.last_day)', '              (lr.last_day is null or s.day > lr.last_day
+                or exists (select 1 from off where s.day between off.from_date and off.to_date))');
+  perform private.patch_once(v_calendar, '    ''holidays'', coalesce((', '    -- 12.9
+    ''attendance_off'', coalesce((
+      select jsonb_agg(jsonb_build_object(''from'', r.from_date, ''to'', r.to_date)
+        order by r.from_date)
+      from private.attendance_off_ranges(p_organisation_id, array[v_worker], p_from, p_to) r
+    ), ''[]''::jsonb),
+    ''holidays'', coalesce((');
+
+  -- approve_payroll_run: a change to who clocks in, for a day of the cycle or before it, since the
+  -- run was read (money review L1).
+  perform private.patch_once(v_approve, '    -- The contract clause confirmed or withdrawn since the run was read.', '    -- 12.9: who clocks in changed since the run was read.
+    union all
+    select 1
+    from public.attendance_settings s
+    where s.organisation_id = p_organisation_id and s.effective_from <= v_run.period_end
+      and (s.worker_id is null or s.worker_id in (select worker_id from scope))
+      and s.created_at > v_check.read_started_at
+    union all
+    select 1
+    from private.attendance_moves m
+    where m.organisation_id = p_organisation_id and m.moved_on <= v_run.period_end
+      and (m.worker_id is null or m.worker_id in (select worker_id from scope))
+      and m.created_at > v_check.read_started_at
+    union all
+    select 1
+    from public.worker_assignments a
+    where a.organisation_id = p_organisation_id and a.site_id is not null
+      and a.worker_id in (select worker_id from scope)
+      and a.effective_from <= v_run.period_end
+      and greatest(a.created_at, a.updated_at) > v_check.read_started_at
+      and exists (
+        select 1 from public.attendance_settings s
+        where s.organisation_id = p_organisation_id and s.scope = ''site''
+      )
+    -- The contract clause confirmed or withdrawn since the run was read.');
 
   -- copy_last_week: such a shift is skipped with the reason.
   perform private.patch_once(v_copy, 'or sqlstate ''MLHO6'' or', 'or sqlstate ''MLHO6'' or sqlstate ''MLTG9'' or');
@@ -1542,5 +1947,177 @@ begin');
     ''leave'', coalesce((');
 end;
 $patch$;
+
+-- labour_cost_lines (7.0) gains off_minutes: the days someone off weighs in an estimate, which the
+-- server prices. A new column needs a new function, so the live one is read, changed and made again;
+-- then 7.5's copy without the gate, as that migration made it.
+do $labour$
+declare
+  v_def text := pg_catalog.pg_get_functiondef(
+    'private.labour_cost_lines(uuid, date, date, text, integer)'::regprocedure
+  );
+  v_gate constant text := 'perform private.require_payroll_reader(p_organisation_id);';
+  v_head constant text := 'FUNCTION private.labour_cost_lines(';
+  v_step record;
+begin
+  for v_step in
+    select * from (values
+      ('run_id uuid, currency text)', 'run_id uuid, currency text, off_minutes bigint)'),
+      ('  slips as (', '  -- 12.9: the working days of people who don''t clock in.
+  off_days as materialized (
+    select o.worker_id as w, o.day as d, o.site_id as s, o.site_kind as k, o.minutes as m
+    from private.labour_off_days(p_organisation_id, v_lo, v_hi) o
+  ),
+  slips as ('),
+      ('          where li.w = sl.w and li.d between sl.ps and sl.pe
+        ),
+        ''[]''::jsonb
+      )', '          where li.w = sl.w and li.d between sl.ps and sl.pe
+        ),
+        ''[]''::jsonb
+      ) || coalesce(fo.days, ''[]''::jsonb)'),
+      ('  actual as (', '  -- Once for every payslip, not once each: a large company has many of both.
+  slip_off as materialized (
+    select sl.rid, sl.w, jsonb_agg(jsonb_build_object(
+      ''workDate'', f.d, ''siteId'', f.s, ''siteKind'', f.k, ''minutes'', f.m, ''off'', true
+    )) as days
+    from slips sl
+    join off_days f on f.w = sl.w and f.d between sl.ps and sl.pe
+    group by sl.rid, sl.w
+  ),
+  actual as ('),
+      ('    from slips sl
+    cross join lateral private.labour_cost_split(', '    from slips sl
+    left join slip_off fo on fo.rid = sl.rid and fo.w = sl.w
+    cross join lateral private.labour_cost_split('),
+      ('  estimate as (
+    select
+      o.w,
+      o.tps as ps,
+      o.tpe as pe,
+      date_trunc(''month'', o.d)::date as mo,
+      private.labour_bucket(o.s, o.k) as b,
+      case when private.labour_bucket(o.s, o.k) = ''site'' then o.s end as s,
+      case when private.labour_bucket(o.s, o.k) = ''site'' then o.c end as c,
+      sum(o.m)::bigint as m
+    from open_days o', '  -- Up to today, as approved days are; never for someone paid outside Metalira.
+  off_periods as (
+    select x.w, x.d, p.period_start as tps, p.period_end as tpe
+    from (select f.w, f.d from off_days f where f.d <= private.org_today(p_organisation_id)) x
+    join (
+      select g.d, q.period_start, q.period_end
+      from (select distinct f.d from off_days f) g
+      cross join lateral private.payroll_period_for(p_organisation_id, g.d) q
+    ) p on p.d = x.d
+    where p.period_start <= v_to and p.period_end >= v_from
+      and not exists (
+        select 1 from slips sl
+        where sl.full_pay and sl.w = x.w and x.d between sl.ps and sl.pe
+      )
+  ),
+  off_people as (
+    select z.w, z.tps
+    from (select distinct f.w, f.tps from off_periods f) z
+    where not private.pay_excluded(p_organisation_id, z.w, z.tps)
+  ),
+  weighed as (
+    select li.w, li.tps, li.tpe, li.d, li.s, li.c, private.labour_bucket(li.s, li.k) as b, li.m,
+      0::bigint as off
+    from open_days li
+    union all
+    select f.w, p.tps, p.tpe, f.d, f.s, null::uuid,
+      case when f.s is null then ''office'' else private.labour_bucket(f.s, f.k) end, 0::bigint, f.m
+    from off_periods p
+    join off_people u on u.w = p.w and u.tps = p.tps
+    join off_days f on f.w = p.w and f.d = p.d
+  ),
+  estimate as (
+    select
+      o.w,
+      o.tps as ps,
+      o.tpe as pe,
+      date_trunc(''month'', o.d)::date as mo,
+      o.b,
+      case when o.b = ''site'' then o.s end as s,
+      case when o.b = ''site'' then o.c end as c,
+      sum(o.m)::bigint as m,
+      sum(o.off)::bigint as off
+    from weighed o'),
+      ('a.m, a.kobo, ''actual''::text as basis, a.rid', 'a.m, a.kobo, ''actual''::text as basis, a.rid,
+      0::bigint as off'),
+      ('null::bigint, ''estimate''::text, null::uuid', 'null::bigint, ''estimate''::text, null::uuid,
+      e.off'),
+      ('    ''NGN''::text
+', '    ''NGN''::text, kk.off
+')
+    ) as v (line, new)
+  loop
+    if (length(v_def) - length(replace(v_def, v_step.line, ''))) / length(v_step.line) <> 1 then
+      raise exception 'private.labour_cost_lines: expected this exactly once: %', v_step.line;
+    end if;
+    v_def := replace(v_def, v_step.line, v_step.new);
+  end loop;
+  if (length(v_def) - length(replace(v_def, v_gate, ''))) / length(v_gate) <> 1
+    or (length(v_def) - length(replace(v_def, v_head, ''))) / length(v_head) <> 1 then
+    raise exception 'private.labour_cost_lines: expected the gate and the header once';
+  end if;
+  drop function public.labour_cost_lines(uuid, date, date, text, integer);
+  drop function private.labour_cost_lines(uuid, date, date, text, integer);
+  drop function private.labour_cost_rows_all(uuid, date, date, text, integer);
+  execute v_def;
+  v_def := replace(
+    v_def, v_gate,
+    '-- No gate: only private.site_labour_totals (slice 7.5) calls this, after its own.'
+  );
+  execute replace(v_def, v_head, 'FUNCTION private.labour_cost_rows_all(');
+end;
+$labour$;
+
+revoke all on function private.labour_cost_lines(uuid, date, date, text, integer) from public, anon;
+grant execute on function private.labour_cost_lines(uuid, date, date, text, integer)
+  to authenticated, service_role;
+revoke all on function private.labour_cost_rows_all(uuid, date, date, text, integer)
+  from public, anon, authenticated, service_role;
+
+comment on function private.labour_cost_rows_all(uuid, date, date, text, integer) is
+  'Slice 7.5, made again by 12.9: private.labour_cost_lines without its payroll-reader gate. Executed only by private.site_labour_totals, which checks the reader and returns totals of 3 or more workers, none above half, only. tests/rls/margins.test.ts checks its body equals the original''s with the gate replaced.';
+
+create function public.labour_cost_lines(
+  p_organisation_id uuid,
+  p_from date,
+  p_to date,
+  p_after text default null,
+  p_limit integer default null
+)
+returns table (
+  line_key text,
+  worker_id uuid,
+  month date,
+  bucket text,
+  site_id uuid,
+  contract_id uuid,
+  period_start date,
+  period_end date,
+  approved_minutes bigint,
+  cost_kobo bigint,
+  basis text,
+  run_id uuid,
+  currency text,
+  off_minutes bigint
+)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select * from private.labour_cost_lines(p_organisation_id, p_from, p_to, p_after, p_limit)
+$$;
+
+revoke all on function public.labour_cost_lines(uuid, date, date, text, integer) from public, anon;
+grant execute on function public.labour_cost_lines(uuid, date, date, text, integer)
+  to authenticated, service_role;
+
+comment on function public.labour_cost_lines(uuid, date, date, text, integer) is
+  'Slices 7.0 and 12.9: loaded labour cost (gross + employer pension + NSITF + ITF) per worker, month, site and contract. Actual rows share a released payslip''s employer_cost_kobo by approved minutes, and by one standard shift for each working day of someone who doesn''t clock in (largest remainder); estimate rows carry minutes only (off_minutes apart) and are priced by the server with the payroll engine. Paged by line_key. Owner, super admin, HR and Finance with Payroll shown.';
 
 drop function private.patch_once(regprocedure, text, text);
