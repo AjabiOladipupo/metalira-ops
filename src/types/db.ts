@@ -7404,6 +7404,9 @@ isOneToOne: false
               "account_name": string,"bank_account_enc": string,"bank_account_last4": string,"bank_code": string,"bank_code_from_name": boolean,"bank_detail_change_id": string,"bank_name": string,"in_hold": boolean,"left_out_reason": string,"net_kobo": string,"on_file": boolean,"original_item_id": string,"payslip_id": string,"ready": boolean,"staff_id": string,"worker_id": string,"worker_name": string
             }[]
                            },
+"payroll_brought_back":
+{ Args: { "p_organisation_id": string,"p_period_start": string,"p_run_id"?: string }; Returns: Json
+                           },
 "payroll_clock":
 { Args: Record<PropertyKey, never>; Returns: string
                            },
