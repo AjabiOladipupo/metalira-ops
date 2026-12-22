@@ -846,7 +846,7 @@ create trigger worker_assignments_attendance_before before insert or update
   execute function private.worker_assignments_attendance_before();
 create trigger worker_assignments_attendance_before_delete before delete
   on public.worker_assignments
-  for each row when (old.site_id is not null and not private.deleting_company_row(old.organisation_id))
+  for each row when (not private.deleting_company_row(old.organisation_id) and (old.site_id is not null))
   execute function private.worker_assignments_attendance_before();
 create constraint trigger worker_assignments_attendance after insert or update
   on public.worker_assignments deferrable initially deferred
@@ -854,7 +854,7 @@ create constraint trigger worker_assignments_attendance after insert or update
   execute function private.worker_assignments_attendance_after();
 create constraint trigger worker_assignments_attendance_delete after delete
   on public.worker_assignments deferrable initially deferred
-  for each row when (old.site_id is not null and not private.deleting_company_row(old.organisation_id))
+  for each row when (not private.deleting_company_row(old.organisation_id) and (old.site_id is not null))
   execute function private.worker_assignments_attendance_after();
 alter table public.worker_assignments enable always trigger worker_assignments_attendance_before;
 alter table public.worker_assignments enable always trigger worker_assignments_attendance_before_delete;
