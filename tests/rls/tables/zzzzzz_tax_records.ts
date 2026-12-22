@@ -279,4 +279,38 @@ export const tables: TableSpec[] = [
     }),
     patch: { reason: "Attack" },
   },
+  // Slice 12.10: which leave days with no shift were working days. Its leave needs a type and a
+  // roster, so the owner writes the row with triggers off.
+  {
+    ...base("leave_day_answers"),
+    seed: async ({ admin, side }) => {
+      const { workerId } = await addPayrollWorker(admin, side.orgId);
+      const db = await pgClient();
+      try {
+        await db.query("begin");
+        await db.query("set local session_replication_role = replica");
+        await db.query(
+          `insert into public.leave_day_answers (organisation_id, worker_id, leave_request_id, version,
+             days, working, reason, created_by)
+           values ($1, $2, $3, 1, array[date '2026-10-06'], array[date '2026-10-06'],
+             'Isolation seed', $4)`,
+          [side.orgId, workerId, randomUUID(), randomUUID()],
+        );
+        await db.query("commit");
+      } finally {
+        await db.end();
+      }
+    },
+    attackInsert: ({ victim }) => ({
+      organisation_id: victim.orgId,
+      worker_id: randomUUID(),
+      leave_request_id: randomUUID(),
+      version: 1,
+      days: ["2026-10-06"],
+      working: [],
+      reason: "Attack",
+      created_by: randomUUID(),
+    }),
+    patch: { reason: "Attack" },
+  },
 ];

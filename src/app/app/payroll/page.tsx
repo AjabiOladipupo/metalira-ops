@@ -2,6 +2,7 @@ import { labelInWords } from "@/lib/label-words";
 import { pageSay, titleInWords } from "@/server/identity/company-words";
 import Link from "next/link";
 
+import { FilterBar, type DashboardFilter } from "@/components/dashboard/filter-bar";
 import { EmptyState } from "@/components/empty-state";
 import { ListSelectionBar } from "@/components/list-export";
 import { PageHeader } from "@/components/page-header";
@@ -14,31 +15,131 @@ import {
 import { Status } from "@/components/status";
 import { Button } from "@/components/ui/button";
 import { addDays, formatDate } from "@/lib/dates";
+import { countUnder, departmentOptions, withUnderLabel } from "@/lib/departments";
 import { payCycleText } from "@/lib/home/today";
 import { formatLeaveRange } from "@/lib/leave/requests";
 import { formatNaira } from "@/lib/money";
+import { buildPayDashboard, howCounted, monthOfRun, paySentence } from "@/lib/payroll/dashboard";
 import { OFF_CYCLE_REASONS, REVERSAL_STATUS, RUN_STATUS, runMonth } from "@/lib/payroll/run-format";
+import { NONE } from "@/lib/people-filters";
+import { addMonths, monthLabel, parseMonthParam, type Month } from "@/lib/revenue/costs";
 import { seesTeamGap } from "@/lib/setup/readiness";
 import { getActiveCompany } from "@/server/identity/company-data";
 import { loadCarriedDeductions } from "@/server/payroll/carried-data";
-import { listRuns } from "@/server/payroll/run-data";
+import {
+  isOpenRun,
+  loadOpenTurns,
+  loadPayDashboard,
+  OPEN_RUNS_SHOWN,
+} from "@/server/payroll/dashboard-data";
+import { listAllRuns, type PayrollRunRow } from "@/server/payroll/run-data";
 import { canPreparePayroll } from "@/server/payroll/runs";
-import { peoplePageContext } from "@/server/people/page-context";
+import { peoplePageContext, type PeoplePageContext } from "@/server/people/page-context";
 import { loadPayrollTeam } from "@/server/setup/readiness";
 
 import { canOpenPages } from "../_shell/can-open";
 import { RouteGate } from "../_shell/slots";
 import { CarriedPanel } from "./_components/carried-panel";
+import { PayOverview, runWords } from "./_components/pay-overview";
 import { CreateRunForm, OffCycleRunForm, type OffCycleWorkerOption } from "./_components/run-forms";
+import { RunTurnCard } from "./_components/run-top";
 import { PayrollApproverTaxNote, PayrollTeamNotice } from "./_components/team-notice";
 
 export const generateMetadata = titleInWords("Pay {staff}");
 
-async function PayrollRunsPage() {
+/** Runs in the list until "Show all runs" (?runs=all). */
+const LISTED = 60;
+
+const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
+
+/**
+ * The dashboard's month, filters and figures (slice 13.9), or null when there is no counted run
+ * yet. A read that fails only takes the figures away: the open runs, the forms and the list stay.
+ */
+async function loadDashboard(
+  ctx: PeoplePageContext,
+  runs: readonly PayrollRunRow[],
+  asked: { month?: string; dept?: string },
+  thisMonth: Month,
+) {
+  const months = runs.filter((r) => howCounted(r) !== null).map(monthOfRun);
+  const newest = months.reduce<Month | null>((m, x) => (m === null || x > m ? x : m), null);
+  if (newest === null) return null;
+  const oldest = months.reduce((m, x) => (x < m ? x : m), newest);
+  const month = parseMonthParam(asked.month) ?? newest;
+  const data = await loadPayDashboard(ctx.supabase, ctx.organisationId, runs, month);
+  const options = departmentOptions(data.departments);
+  // Filters only narrow: a department that isn't the company's is ignored.
+  const chosen =
+    asked.dept === NONE
+      ? { value: NONE, label: "No department" }
+      : (options.find((o) => o.value === asked.dept) ?? null);
+  const dashboard = buildPayDashboard({
+    runs,
+    ...data,
+    month,
+    department: chosen?.value ?? null,
+  });
+  const last = [newest, thisMonth, month].sort().at(-1) ?? newest;
+  const choices: Month[] = [];
+  for (let m = last; m >= oldest || m >= month; m = addMonths(m, -1)) {
+    choices.push(m);
+    // Ten years of months, then the menu stops; an address can still ask for an older one.
+    if (choices.length >= 120) break;
+  }
+  if (!choices.includes(month)) choices.push(month);
+  const href = (to: { month?: Month; dept?: string | null }) => {
+    const p = new URLSearchParams({ month: (to.month ?? month).slice(0, 7) });
+    const dept = to.dept === undefined ? chosen?.value : to.dept;
+    if (dept) p.set("dept", dept);
+    return `/app/payroll?${p.toString()}`;
+  };
+  const filters: DashboardFilter[] = [
+    {
+      id: "month",
+      label: "Month",
+      value: month,
+      on: true,
+      short: `${monthLabel(month).slice(0, 3)} ${month.slice(0, 4)}`,
+      options: choices.map((m) => ({ value: m, label: monthLabel(m), href: href({ month: m }) })),
+    },
+    {
+      id: "department",
+      label: "Department",
+      value: chosen?.value ?? "",
+      on: chosen !== null,
+      options: [
+        { value: "", label: "All departments", href: href({ dept: null }) },
+        ...options.map((o) => ({ ...o, href: href({ dept: o.value }) })),
+        { value: NONE, label: "No department", href: href({ dept: NONE }) },
+      ],
+    },
+  ];
+  return {
+    dashboard,
+    month,
+    newest,
+    filters,
+    nested: data.departments.some((d) => d.parentId !== null),
+    unpaidRead: data.stillUnpaid !== null,
+    // "Operations and 2 departments under it": the figures take those in.
+    department: chosen
+      ? chosen.value === NONE
+        ? chosen.label
+        : withUnderLabel(chosen.label, countUnder(data.departments, chosen.value))
+      : null,
+    departmentKey: chosen?.value ?? null,
+    href,
+  };
+}
+
+async function PayrollRunsPage({ searchParams }: Pick<PageProps<"/app/payroll">, "searchParams">) {
   const say = await pageSay();
+  const query = await searchParams;
   const ctx = await peoplePageContext();
   const [runs, company] = await Promise.all([
-    listRuns(ctx.supabase, ctx.organisationId),
+    // Read once: the open runs, the figures and the list all come from every run.
+    listAllRuns(ctx.supabase, ctx.organisationId),
     // A failed company read only drops the cycle text; the runs page never breaks for it.
     getActiveCompany().catch(() => null),
   ]);
@@ -121,10 +222,35 @@ async function PayrollRunsPage() {
     }
   }
 
-  const [opens, team] = await Promise.all([
-    canOpenPages("/app/timesheets", "/app/settings/team"),
+  const thisMonth: Month = `${ctx.today.slice(0, 7)}-01`;
+  const open = runs.filter(isOpenRun);
+  const [opens, team, turns, board] = await Promise.all([
+    canOpenPages("/app/timesheets", "/app/settings/team", "/app/revenue"),
     loadPayrollTeam(ctx.supabase, ctx.organisationId),
+    loadOpenTurns(ctx.supabase, ctx.organisationId, open, ctx.userId, ctx.today),
+    runs.length === 0
+      ? null
+      : loadDashboard(
+          ctx,
+          runs,
+          { month: first(query.month), dept: first(query.dept) },
+          thisMonth,
+        ).catch((e: unknown) => {
+          console.error("payroll.dashboard_failed:", e instanceof Error ? e.name : "unknown");
+          return "unavailable" as const;
+        }),
   ]);
+  const shown = board === "unavailable" ? null : board;
+  const all = first(query.runs) === "all";
+  const listed = all ? runs : runs.slice(0, LISTED);
+  const restHref = `/app/payroll?${new URLSearchParams({
+    ...(shown ? { month: shown.month.slice(0, 7) } : {}),
+    ...(shown?.departmentKey ? { dept: shown.departmentKey } : {}),
+    runs: "all",
+  }).toString()}#runs`;
+  const cycle = `${runs.length} ${runs.length === 1 ? "run" : "runs"} · ${cycleText}One person prepares; a different person approves and releases.`;
+  const remittances = runs.some((r) => r.status === "approved" || r.status === "released");
+  const prepare = runs.length > 0 && canPrepare && periods.length > 0;
 
   return (
     <>
@@ -132,12 +258,22 @@ async function PayrollRunsPage() {
         back={{ href: "/app", label: "dashboard" }}
         eyebrow="Payroll"
         title={say("Pay {staff}")}
-        description={`${runs.length} ${runs.length === 1 ? "run" : "runs"} · ${cycleText}One person prepares; a different person approves and releases.`}
+        description={shown ? paySentence(shown.dashboard, shown.department, thisMonth) : cycle}
         actions={
-          runs.some((r) => r.status === "approved" || r.status === "released") ? (
-            <Button asChild variant="outline">
-              <Link href="/app/payroll/remittances">Statutory remittances</Link>
-            </Button>
+          remittances || prepare ? (
+            <>
+              {remittances ? (
+                <Button asChild variant="outline">
+                  <Link href="/app/payroll/remittances">Statutory remittances</Link>
+                </Button>
+              ) : null}
+              {prepare ? (
+                // The main button only while no run is waiting for someone.
+                <Button asChild variant={open.length > 0 ? "outline" : "default"}>
+                  <Link href="#prepare">Prepare a run</Link>
+                </Button>
+              ) : null}
+            </>
           ) : undefined
         }
       />
@@ -148,6 +284,106 @@ async function PayrollRunsPage() {
         seesGap={seesTeamGap([...ctx.access.packs])}
       />
       <PayrollApproverTaxNote team={team} />
+
+      {open.length > 0 ? (
+        <section
+          aria-label="Runs still open"
+          className="flex flex-col gap-3"
+          data-testid="open-runs"
+        >
+          {turns.map(({ run, result }) => {
+            const name = `${monthLabel(monthOfRun(run))}: ${runWords(run, say)}`;
+            return result ? (
+              <RunTurnCard
+                key={run.id}
+                runId={run.id}
+                turn={result.turn}
+                place={null}
+                canOpenTeam={opens["/app/settings/team"]}
+                name={name}
+              />
+            ) : (
+              <p key={run.id} className="m-0 rounded-xl border border-line p-4">
+                <Link href={`/app/payroll/${run.id}`}>{name}</Link> is open. Open it to see what is
+                next.
+              </p>
+            );
+          })}
+          {open.length > OPEN_RUNS_SHOWN ? (
+            <p className="m-0 text-sm text-fg-muted">
+              {open.length - OPEN_RUNS_SHOWN} more open in the <a href="#runs">list of runs</a>.
+            </p>
+          ) : null}
+        </section>
+      ) : null}
+
+      {board === "unavailable" ? (
+        <p
+          role="alert"
+          data-testid="pay-unavailable"
+          className="m-0 rounded-lg border border-line bg-surface px-4 py-3 text-sm"
+        >
+          The figures couldn&apos;t be worked out just now, so none are shown. Open this page again
+          in a minute. Your runs are below.
+        </p>
+      ) : null}
+      {shown ? (
+        <>
+          <FilterBar
+            label="Filter pay"
+            filters={shown.filters}
+            clearHref={shown.department ? shown.href({ dept: null }) : undefined}
+            extra={
+              <nav aria-label="Month" className="flex flex-wrap items-center gap-2">
+                {(
+                  [
+                    [addMonths(shown.month, -1), "Previous month"],
+                    ...(shown.month === shown.newest
+                      ? []
+                      : [[shown.newest, "Newest run"] as const]),
+                    [addMonths(shown.month, 1), "Next month"],
+                  ] as const
+                ).map(([m, text]) => (
+                  <Button
+                    key={text}
+                    asChild
+                    variant="outline"
+                    size="sm"
+                    className="rounded-full max-sm:h-11 max-sm:px-4"
+                  >
+                    <Link href={shown.href({ month: m })} scroll={false}>
+                      {text}
+                    </Link>
+                  </Button>
+                ))}
+              </nav>
+            }
+          />
+          {shown.dashboard.month.runs > 0 ? (
+            <PayOverview
+              dashboard={shown.dashboard}
+              thisMonth={thisMonth}
+              department={shown.department}
+              departmentHref={(key) => shown.href({ dept: key })}
+              moneyOverview={opens["/app/revenue"]}
+              nested={shown.nested}
+              unpaidRead={shown.unpaidRead}
+              say={say}
+            />
+          ) : (
+            <EmptyState
+              message={`No pay run counts in ${monthLabel(shown.month)} yet.`}
+              action={
+                <Button asChild className="h-11 rounded-lg px-5">
+                  <Link href={shown.href({ month: shown.newest })}>
+                    See {monthLabel(shown.newest)}
+                  </Link>
+                </Button>
+              }
+            />
+          )}
+        </>
+      ) : null}
 
       {canPrepare && periods.length > 0 ? (
         <section
@@ -213,96 +449,125 @@ async function PayrollRunsPage() {
           help="first-payroll-run"
         />
       ) : (
-        // Slice U.2: tick runs to export them (totals in naira; owner, hr and finance only).
-        <RowSelection
-          rowIds={runs.map((r) => r.id)}
-          matchingCount={runs.length}
-          noun={{ one: "run", many: "runs" }}
-        >
-          <ListSelectionBar params={{ list: "payroll_runs" }} noun={{ one: "run", many: "runs" }} />
-          <div className="relative overflow-x-auto rounded-xl border border-line">
-            <table className="w-full border-collapse text-sm" aria-label="Payroll runs">
-              <thead className="bg-surface">
-                <tr>
-                  <th scope="col" className="w-10 px-4 py-2.5">
-                    <SelectAllCheckbox label="Select all runs" />
-                  </th>
-                  <th scope="col" className="px-4 py-2.5 text-left font-semibold whitespace-nowrap">
-                    Period
-                  </th>
-                  <th scope="col" className="px-4 py-2.5 text-left font-semibold whitespace-nowrap">
-                    Pay date
-                  </th>
-                  <th scope="col" className="px-4 py-2.5 text-right font-semibold">
-                    {say("{Workers}")}
-                  </th>
-                  <th
-                    scope="col"
-                    className="px-4 py-2.5 text-right font-semibold whitespace-nowrap"
-                  >
-                    Net pay
-                  </th>
-                  <th scope="col" className="px-4 py-2.5 text-left font-semibold">
-                    Status
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {runs.map((r) => {
-                  const reversal = r.kind === "reversal";
-                  const status = r.discardedAt
-                    ? ({ label: "Discarded", tone: "partial" } as const)
-                    : (reversal ? REVERSAL_STATUS : RUN_STATUS)[r.status];
-                  return (
-                    <tr key={r.id} className={`border-t border-line ${selectableRowClass}`}>
-                      <td className="px-4 py-3">
-                        <RowCheckbox
-                          rowId={r.id}
-                          label={`Select ${reversal ? "reversal of " : ""}${runMonth(r.periodEnd)}`}
-                        />
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        <Link
-                          href={`/app/payroll/${r.id}`}
-                          className="inline-flex min-h-11 items-center font-semibold text-signal"
-                        >
-                          {reversal
-                            ? `Reversal of ${runMonth(r.periodEnd)}`
-                            : runMonth(r.periodEnd)}
-                        </Link>
-                        {r.kind === "off_cycle" ? (
-                          <span
-                            data-testid="off-cycle-label"
-                            className="ml-2 rounded-sm border border-line px-1.5 py-0.5 text-xs font-medium"
-                          >
-                            Off-cycle
-                          </span>
-                        ) : null}
-                        <span className="block text-xs text-fg-muted">
-                          {formatLeaveRange(r.periodStart, r.periodEnd)}
-                          {r.offCycleReason
-                            ? ` · ${labelInWords(OFF_CYCLE_REASONS[r.offCycleReason].label, say)}`
-                            : ""}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap">{formatDate(r.payDate)}</td>
-                      <td className="px-4 py-3 text-right tabular-nums">{r.totals.workerCount}</td>
-                      <td className="px-4 py-3 text-right tabular-nums">
-                        {/* A reversal's totals count negatively (slice 5.7a's sign convention). */}
-                        {formatNaira(reversal ? -r.totals.netKobo : r.totals.netKobo, {
-                          whole: true,
-                        })}
-                      </td>
-                      <td className="px-4 py-3">
-                        <Status tone={status.tone}>{status.label}</Status>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+        <section aria-labelledby="runs" className="flex min-w-0 flex-col gap-3">
+          <div className="flex flex-col gap-1">
+            <h2 id="runs" className="m-0 type-h3">
+              Every run
+            </h2>
+            {shown ? <p className="m-0 text-sm text-fg-muted">{cycle}</p> : null}
           </div>
-        </RowSelection>
+          {/* Slice U.2: tick runs to export them (totals in naira; owner, hr and finance only). */}
+          <RowSelection
+            rowIds={listed.map((r) => r.id)}
+            matchingCount={listed.length}
+            noun={{ one: "run", many: "runs" }}
+          >
+            <ListSelectionBar
+              params={{ list: "payroll_runs" }}
+              noun={{ one: "run", many: "runs" }}
+            />
+            <div className="relative overflow-x-auto rounded-xl border border-line">
+              <table className="w-full border-collapse text-sm" aria-label="Payroll runs">
+                <thead className="bg-surface">
+                  <tr>
+                    <th scope="col" className="w-10 px-4 py-2.5">
+                      <SelectAllCheckbox label="Select all runs" />
+                    </th>
+                    <th
+                      scope="col"
+                      className="px-4 py-2.5 text-left font-semibold whitespace-nowrap"
+                    >
+                      Period
+                    </th>
+                    <th
+                      scope="col"
+                      className="px-4 py-2.5 text-left font-semibold whitespace-nowrap"
+                    >
+                      Pay date
+                    </th>
+                    <th scope="col" className="px-4 py-2.5 text-right font-semibold">
+                      {say("{Workers}")}
+                    </th>
+                    <th
+                      scope="col"
+                      className="px-4 py-2.5 text-right font-semibold whitespace-nowrap"
+                    >
+                      Net pay
+                    </th>
+                    <th scope="col" className="px-4 py-2.5 text-left font-semibold">
+                      Status
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {listed.map((r) => {
+                    const reversal = r.kind === "reversal";
+                    const status = r.discardedAt
+                      ? ({ label: "Discarded", tone: "partial" } as const)
+                      : (reversal ? REVERSAL_STATUS : RUN_STATUS)[r.status];
+                    return (
+                      <tr key={r.id} className={`border-t border-line ${selectableRowClass}`}>
+                        <td className="px-4 py-3">
+                          <RowCheckbox
+                            rowId={r.id}
+                            label={`Select ${reversal ? "reversal of " : ""}${runMonth(r.periodEnd)}`}
+                          />
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          <Link
+                            href={`/app/payroll/${r.id}`}
+                            className="inline-flex min-h-11 items-center font-semibold text-signal"
+                          >
+                            {reversal
+                              ? `Reversal of ${runMonth(r.periodEnd)}`
+                              : runMonth(r.periodEnd)}
+                          </Link>
+                          {r.kind === "off_cycle" ? (
+                            <span
+                              data-testid="off-cycle-label"
+                              className="ml-2 rounded-sm border border-line px-1.5 py-0.5 text-xs font-medium"
+                            >
+                              Off-cycle
+                            </span>
+                          ) : null}
+                          <span className="block text-xs text-fg-muted">
+                            {formatLeaveRange(r.periodStart, r.periodEnd)}
+                            {r.offCycleReason
+                              ? ` · ${labelInWords(OFF_CYCLE_REASONS[r.offCycleReason].label, say)}`
+                              : ""}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap">{formatDate(r.payDate)}</td>
+                        <td className="px-4 py-3 text-right tabular-nums">
+                          {r.totals.workerCount}
+                        </td>
+                        <td className="px-4 py-3 text-right tabular-nums">
+                          {/* A reversal's totals count negatively (slice 5.7a's sign convention). */}
+                          {formatNaira(reversal ? -r.totals.netKobo : r.totals.netKobo, {
+                            whole: true,
+                          })}
+                        </td>
+                        <td className="px-4 py-3">
+                          <Status tone={status.tone}>{status.label}</Status>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </RowSelection>
+          {listed.length < runs.length ? (
+            <p className="m-0 flex flex-wrap items-center gap-3 text-sm text-fg-muted">
+              Showing the newest {listed.length} of {runs.length} runs.
+              <Button asChild variant="outline" className="max-sm:h-11">
+                <Link href={restHref} scroll={false}>
+                  Show all runs
+                </Link>
+              </Button>
+            </p>
+          ) : null}
+        </section>
       )}
 
       <CarriedPanel data={carried} />
@@ -310,10 +575,10 @@ async function PayrollRunsPage() {
   );
 }
 
-export default function Page() {
+export default function Page({ searchParams }: PageProps<"/app/payroll">) {
   return (
     <RouteGate href="/app/payroll">
-      <PayrollRunsPage />
+      <PayrollRunsPage searchParams={searchParams} />
     </RouteGate>
   );
 }
