@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 
 import { z } from "zod";
 
-import { accessFromRole, type Access } from "@/lib/access";
+import { accessFromRole, billingOff, projectsOff, type Access } from "@/lib/access";
 import { formatDate, lagosToday } from "@/lib/dates";
 import { decodeLineManager, encodeLineManager } from "@/lib/people";
 import { importReviewHref } from "@/lib/people-import";
@@ -413,6 +413,15 @@ async function prepareBulkLineManager(ctx: Ctx, raw: Raw): Promise<Raw | string>
   return { selection, lineManager, expectedDigest: preview.selection.digest };
 }
 
+/** Slice 12.0: while Projects or Clients and billing is off, projects are neither offered nor changed. */
+const PROJECTS_KEPT =
+  "Projects can't be chosen while Projects or Clients and billing is switched off for the company. The projects people are on stay as they are.";
+
+function projectsKept(ctx: Ctx): boolean {
+  const access = accessOf(ctx);
+  return projectsOff(access) || billingOff(access);
+}
+
 async function prepareBulkMap(ctx: Ctx, raw: Raw): Promise<Raw | string> {
   const index = await loadIndex(ctx);
   const ids = selectionIds(index, raw);
@@ -420,6 +429,7 @@ async function prepareBulkMap(ctx: Ctx, raw: Raw): Promise<Raw | string> {
   const site = findSite(index, text(raw, "site"), text(raw, "client"));
   if (typeof site === "string") return site;
   const names = text(raw, "projects", MAX_LIST);
+  if (names && projectsKept(ctx)) return PROJECTS_KEPT;
   const projectIds = names ? findProjects(index, names, site) : [];
   if (typeof projectIds === "string") return projectIds;
   const mode = text(raw, "mode") === "add" ? "add" : "replace";
@@ -495,7 +505,11 @@ async function prepareSaveMapping(ctx: Ctx, raw: Raw): Promise<Raw | string> {
     }
   }
 
-  let projectIds: string[] = siteChanged ? [] : [...person.projectIds];
+  const kept = projectsKept(ctx);
+  if (given("projects") && kept) return PROJECTS_KEPT;
+  // Slice 12.0: with a part off only a move to an office (no client) ends the person's projects.
+  const endsProjects = siteChanged && (!kept || (site !== null && !site.clientId));
+  let projectIds: string[] = endsProjects ? [] : [...person.projectIds];
   if (given("projects")) {
     const value = text(raw, "projects", MAX_LIST);
     if (isNone(value)) projectIds = [];

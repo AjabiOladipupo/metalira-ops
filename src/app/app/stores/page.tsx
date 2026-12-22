@@ -7,7 +7,7 @@ import { KpiTile } from "@/components/kpi-tile";
 import { PageHeader } from "@/components/page-header";
 import { Status } from "@/components/status";
 import { Button } from "@/components/ui/button";
-import { billingOff, hasAnyPack } from "@/lib/access";
+import { billingOff, hasAnyPack, projectsOff } from "@/lib/access";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { formatDate, lagosToday } from "@/lib/dates";
 import {
@@ -24,7 +24,13 @@ import { createServerSupabase } from "@/lib/supabase/server";
 import { canAccessHref } from "@/lib/nav";
 import { getPageSession } from "@/server/identity/session";
 import { loadTaggableProjects } from "@/server/projects/projects";
-import { loadItems, loadOnHand, loadRecentMovements, loadStores } from "@/server/materials/stock";
+import {
+  loadItems,
+  loadOnHand,
+  loadRecentMovements,
+  loadReturnOptions,
+  loadStores,
+} from "@/server/materials/stock";
 
 import { RouteGate } from "../_shell/slots";
 import {
@@ -66,7 +72,7 @@ async function Stores({
   const today = lagosToday();
   const query = await searchParams;
 
-  const [stores, items, onHand, movements, sites, me, projects] = await Promise.all([
+  const [stores, items, onHand, movements, sites, me, projects, returns] = await Promise.all([
     loadStores(supabase, organisationId),
     loadItems(supabase, organisationId),
     loadOnHand(supabase, organisationId),
@@ -86,6 +92,10 @@ async function Stores({
     canAccessHref(access, "/app/projects")
       ? loadTaggableProjects(supabase, organisationId)
       : Promise.resolve([]),
+    // Slice 12.0: what was issued before a part was switched off may still come back.
+    billingOff(access) || projectsOff(access)
+      ? loadReturnOptions(supabase, organisationId)
+      : Promise.resolve({ sites: [], projects: [] }),
   ]);
   if (sites.error) throw new Error(`Could not read sites (${sites.error.code})`);
   const [team, categories] = isManager
@@ -370,6 +380,8 @@ async function Stores({
             }))}
             sites={siteOptions}
             projects={projects}
+            returnSites={returns.sites.filter((s) => !siteOptions.some((o) => o.value === s.value))}
+            returnProjects={returns.projects}
             canOverride={isManager}
             today={today}
           />

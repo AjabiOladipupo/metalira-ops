@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
-import { canSeeArea, hasAnyPack, isOwner } from "@/lib/access";
+import { canSeeArea, companyOffParts, hasAnyPack, isOwner } from "@/lib/access";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import {
   COMPANY_EXPORTERS,
@@ -78,6 +78,7 @@ async function DataSettings() {
     .eq("id", organisationId)
     .maybeSingle();
   const today = todayIn(org?.timezone ?? "Africa/Lagos");
+  const offParts = companyOffParts(access);
   const exportsCompany = hasAnyPack(access, COMPANY_EXPORTERS) && canSeeArea(access, "settings");
   const seesRequests = hasAnyPack(access, WORKER_EXPORTERS) && canSeeArea(access, "people");
   const owner = isOwner(access);
@@ -140,6 +141,11 @@ async function DataSettings() {
             <li>
               Personal numbers (NIN, bank account, RSA PIN) stay encrypted. A person&apos;s own
               export, from their page, has theirs in full.
+            </li>
+            <li>
+              Included even when switched off: parts of the app turned off for your company
+              {offParts.length > 0 ? ` (now ${offParts.join(", ")})` : ""}, with their records and
+              files. Parts your own role hides are left out, and the README names them.
             </li>
             <li>
               Left out: {LEFT_OUT_BUCKETS.map((b) => b.split(" (")[0]!.toLowerCase()).join(", ")}.

@@ -29,6 +29,8 @@ export interface ReadmeBase {
   incomplete: string | null;
   /** What the builder's role left out, and why (review fix M1): one line each. */
   leftOut?: readonly string[];
+  /** Parts of the app switched off for the company, whose records are here all the same (12.0). */
+  switchedOff?: readonly string[];
 }
 
 export interface CompanyReadme extends ReadmeBase {
@@ -88,7 +90,7 @@ export function buildReadme(info: CompanyReadme | WorkerReadme): string {
       "",
       "What is in it",
       "- data/<area>/<table>.csv: every table that holds the company's records, as your role reads",
-      "  them, grouped by the part of the app it belongs to.",
+      "  them, grouped by the part of the app it belongs to, switched on or off.",
       "- data/company/team-members.csv: the people with a manager login, by name.",
       info.withFiles
         ? "- files/<store>/...: documents and photos kept for the company, in the same folders."
@@ -127,6 +129,14 @@ export function buildReadme(info: CompanyReadme | WorkerReadme): string {
         "  what form (confirm with an adviser).",
       );
     }
+  }
+  if (info.kind === "company" && info.switchedOff && info.switchedOff.length > 0) {
+    lines.push(
+      "",
+      "Switched off in the app, and still in this export",
+      `- ${info.switchedOff.join(", ")}. Switching a part off hides it on screen and deletes nothing:`,
+      `  its records${info.withFiles ? " and files" : ""} are here in the same folders as when it is on.`,
+    );
   }
   if (info.leftOut && info.leftOut.length > 0) {
     lines.push("", "Left out for your role", ...info.leftOut.map((l) => `- ${l}`));

@@ -73,6 +73,10 @@ export const SECTIONS = [
   },
 ] as const;
 
+/** Said of a stage while Clients and billing is off: never the figure (money review of 12.0). */
+export const STAGE_AMOUNT_KEPT =
+  "Has an amount that will be billed if Clients and billing is switched on";
+
 export type SectionId = (typeof SECTIONS)[number]["id"];
 
 export type Sections = Record<SectionId, boolean>;

@@ -30,6 +30,44 @@ export interface ExportTable {
   workerColumns: string[];
 }
 
+/**
+ * The tables an export reads through `data_export_rows` because the company, or Metalira support,
+ * switched off their part (slice 12.0): each table, and the part it belongs to. Row-level security
+ * reads them empty while the part is off; the definer reads them for this export only.
+ */
+export interface OffTables {
+  exportId: string;
+  kind: "company" | "worker";
+  parts: ReadonlyMap<string, string>;
+}
+
+export async function loadOffTables(
+  supabase: SupabaseClient<Database>,
+  exportId: string,
+  kind: OffTables["kind"],
+): Promise<OffTables> {
+  const { data, error } = await supabase.rpc("data_export_off_tables", {
+    p_export_id: exportId,
+    p_kind: kind,
+  });
+  if (error) throw new Error(`Could not read the switched-off parts (${error.code})`);
+  return { exportId, kind, parts: new Map((data ?? []).map((t) => [t.table_name, t.part])) };
+}
+
+/** Whether a part was switched off since `off` was read: its tables may have come out empty. */
+export async function partsChanged(
+  supabase: SupabaseClient<Database>,
+  off: OffTables | undefined,
+): Promise<boolean> {
+  if (!off) return false;
+  try {
+    const now = await loadOffTables(supabase, off.exportId, off.kind);
+    return [...now.parts.keys()].some((table) => !off.parts.has(table));
+  } catch {
+    return true;
+  }
+}
+
 /** How many rows one read asks for (the Data API's own cap is 1,000). */
 export const PAGE_ROWS = 1000;
 
@@ -91,25 +129,16 @@ export async function* tablePages(
   filters: readonly PageFilter[],
   stats: RowStats,
   shouldStop: () => boolean = () => false,
+  off?: OffTables,
 ): AsyncGenerator<Record<string, unknown>[]> {
-  const untyped = supabase as unknown as SupabaseClient;
-  const select = selectList(table.columns);
   const byId = table.key.length === 1 && table.key[0] === "id";
-  const order = table.key.length > 0 ? table.key : table.columns.map((c) => c.name);
   let after: string | null = null;
   let offset = 0;
   for (;;) {
     if (shouldStop()) return;
-    let query = untyped.from(table.name).select(select);
-    for (const f of filters) query = query.eq(f.column, f.value);
-    if (byId) {
-      if (after !== null) query = query.gt("id", after);
-      query = query.order("id", { ascending: true }).limit(PAGE_ROWS);
-    } else {
-      for (const column of order) query = query.order(column, { ascending: true });
-      query = query.range(offset, offset + PAGE_ROWS - 1);
-    }
-    const { data, error } = await query;
+    const { data, error } = off?.parts.has(table.name)
+      ? await offPage(supabase, off, table, filters, byId ? after : null, byId ? 0 : offset)
+      : await tablePage(supabase, table, filters, byId, after, offset);
     if (error) throw new TableReadError(table.name, error.code ?? "unknown");
     const rows = (data ?? []) as unknown as Record<string, unknown>[];
     for (const row of rows) {
@@ -125,6 +154,53 @@ export async function* tablePages(
     if (byId) after = String(rows[rows.length - 1]!.id);
     else offset += rows.length;
   }
+}
+
+interface Page {
+  data: unknown;
+  error: { code?: string } | null;
+}
+
+async function tablePage(
+  supabase: SupabaseClient<Database>,
+  table: ExportTable,
+  filters: readonly PageFilter[],
+  byId: boolean,
+  after: string | null,
+  offset: number,
+): Promise<Page> {
+  const untyped = supabase as unknown as SupabaseClient;
+  const order = table.key.length > 0 ? table.key : table.columns.map((c) => c.name);
+  let query = untyped.from(table.name).select(selectList(table.columns));
+  for (const f of filters) query = query.eq(f.column, f.value);
+  if (byId) {
+    if (after !== null) query = query.gt("id", after);
+    query = query.order("id", { ascending: true }).limit(PAGE_ROWS);
+  } else {
+    for (const column of order) query = query.order(column, { ascending: true });
+    query = query.range(offset, offset + PAGE_ROWS - 1);
+  }
+  return await query;
+}
+
+/** The same page from a switched-off part: the database fixes the company and the person itself. */
+async function offPage(
+  supabase: SupabaseClient<Database>,
+  off: OffTables,
+  table: ExportTable,
+  filters: readonly PageFilter[],
+  after: string | null,
+  offset: number,
+): Promise<Page> {
+  return await supabase.rpc("data_export_rows", {
+    p_export_id: off.exportId,
+    p_kind: off.kind,
+    p_table: table.name,
+    p_worker_column: filters.find((f) => f.column !== "organisation_id")?.column,
+    p_after: after ?? undefined,
+    p_offset: offset,
+    p_limit: PAGE_ROWS,
+  });
 }
 
 /** A read the database refused or failed (the code only: never the query or the data). */

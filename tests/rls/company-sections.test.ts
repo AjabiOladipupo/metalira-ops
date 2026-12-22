@@ -55,11 +55,18 @@ afterAll(async () => {
   await db?.end();
 });
 
-function setSections(as: Client, orgId: string, billing: boolean, projects: boolean) {
+async function setSections(as: Client, orgId: string, billing: boolean, projects: boolean) {
+  // As the screen does it: what still waits is read first and confirmed.
+  const waiting = billing
+    ? null
+    : ((await as.rpc("billing_waiting", { p_organisation_id: orgId })).data as {
+        digest: string;
+      } | null);
   return as.rpc("set_company_sections", {
     p_organisation_id: orgId,
     p_billing_enabled: billing,
     p_projects_enabled: projects,
+    p_waiting_seen: waiting?.digest,
   });
 }
 
@@ -367,7 +374,15 @@ describe("Clients and billing", () => {
       {
         actor_id: adminUser.id,
         before: { billing_enabled: true, projects_enabled: true },
-        after: { billing_enabled: false, projects_enabled: true },
+        after: {
+          billing_enabled: false,
+          projects_enabled: true,
+          // Money review M1: what was still waiting, as the person confirmed it.
+          waiting: [
+            { item: "work", count: 96 },
+            { item: "receipt_emails", count: 3 },
+          ],
+        },
       },
     ]);
     // Saving the same again changes and logs nothing.
@@ -428,7 +443,8 @@ describe("Clients and billing", () => {
       .from("contracts")
       .update({ status: "active" } as never)
       .eq("organisation_id", owner.orgId);
-    expect(restart.error).not.toBeNull();
+    // An ended contract never starts again, part or no part (its own guard, MLCO1).
+    expect(restart.error?.code).toBe("MLCO1");
   });
 
   it("leaves the company out of the invoice reminders", async () => {

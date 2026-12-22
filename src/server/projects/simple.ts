@@ -269,7 +269,8 @@ export const addStageSpec: MutationSpec<typeof addStageSchema, { id: string; bil
 // Where each done stage's amount stands (money review L3)
 // ---------------------------------------------------------------------------
 
-export type StageBillingState = "unbilled" | "drafted" | "billed" | "returned" | "stopped";
+/** `kept`: Clients and billing is off (12.0) and the stage has an amount still to be billed. */
+export type StageBillingState = "unbilled" | "drafted" | "billed" | "returned" | "stopped" | "kept";
 
 /** By stage (phase) id; empty when the reader can't see it. */
 export async function loadStageBilling(
@@ -294,7 +295,8 @@ export async function loadStageBilling(
         r.state === "drafted" ||
         r.state === "billed" ||
         r.state === "returned" ||
-        r.state === "stopped")
+        r.state === "stopped" ||
+        r.state === "kept")
     ) {
       states.set(r.phase_id, r.state);
     }

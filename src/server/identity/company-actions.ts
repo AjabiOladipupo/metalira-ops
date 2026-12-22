@@ -7,6 +7,9 @@ import type { z } from "zod";
 import { SIGN_IN_PATH } from "@/lib/auth/routes";
 import { setupStepHref, type SetupSlug } from "@/lib/company";
 
+import type { BillingWaiting } from "@/lib/billing-waiting";
+import { refreshProposalsAfterSwitchOn } from "@/server/business/collections/payments";
+
 import { LOGO_MAX_BYTES } from "./company";
 import type { CompanyFormState } from "./company-form-state";
 import {
@@ -18,6 +21,8 @@ import {
   setModulesSpec,
   setSectionsSpec,
   uploadLogoSpec,
+  waitingBeforeSwitchOffSpec,
+  type SectionsResult,
 } from "./company-mutations";
 import { MutationError, mutate, type MutationSpec } from "./mutate";
 import { formFields } from "./schemas";
@@ -149,18 +154,33 @@ export async function saveModules(
   return { ok: true, status: 200, message: changed ? "Saved" : "Nothing changed" };
 }
 
+/** What still waits in Clients and billing, read before the switch is confirmed; null: not read. */
+export async function readBillingWaiting(): Promise<BillingWaiting | null> {
+  try {
+    return await mutate(waitingBeforeSwitchOffSpec, {});
+  } catch (error) {
+    if (!(error instanceof MutationError)) {
+      console.error("company.waiting_failed:", errorSummary(error));
+    }
+    return null;
+  }
+}
+
 /** Settings > Company > Modules: Clients and billing, and Projects (slice 12.0). */
 export async function saveSections(
   _prev: CompanyFormState,
   formData: FormData,
 ): Promise<CompanyFormState> {
   const values = formFields(formData);
-  let changed: boolean;
+  let result: SectionsResult;
   try {
-    ({ changed } = await mutate(setSectionsSpec, values));
+    result = await mutate(setSectionsSpec, values);
   } catch (error) {
     return refusal(error, values);
   }
+  const { changed } = result;
+  // Bank statements uploaded while billing was off were never compared with an invoice.
+  if (result.billingBackOn) await refreshProposalsAfterSwitchOn(result.organisationId);
   refreshApp();
   return { ok: true, status: 200, message: changed ? "Saved" : "Nothing changed" };
 }

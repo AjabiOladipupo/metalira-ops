@@ -310,6 +310,25 @@ $$;
 
 revoke all on function private.assert_billing_can_be_switched_off(uuid) from public, anon, authenticated, service_role;
 
+-- Whether the person's own role hides every one of these areas (CR.4), whatever the company switched off.
+create function private.role_hides_areas(p_organisation_id uuid, p_user_id uuid, p_areas text[])
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.memberships m
+    left join public.custom_roles r
+      on r.organisation_id = m.organisation_id and r.id = m.custom_role_id
+    where m.organisation_id = p_organisation_id and m.user_id = p_user_id
+      and m.custom_role_id is not null
+      and not coalesce(r.areas && p_areas, false)
+  )
+$$;
+
 CREATE OR REPLACE FUNCTION private.assert_module_not_locked(p_org organisations, p_module text, p_enabled boolean)
  RETURNS void
  LANGUAGE plpgsql
@@ -325,10 +344,191 @@ begin
 end;
 $function$;
 
+-- What still waits in Clients and billing (money review M1). None of it stops the switch: the person is
+-- told first, because it stays saved but is neither billed nor chased while the part is off.
+create function private.billing_waiting_items(p_organisation_id uuid)
+returns table (position_no integer, item text, waiting bigint, kobo numeric)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with today as (select private.org_today(p_organisation_id) as d),
+  standing as (
+    select a.id, a.wht_kobo, a.vat_withheld_kobo
+    from public.payment_allocations a
+    where a.organisation_id = p_organisation_id and a.entry = 'allocation'
+      and not exists (
+        select 1 from public.payment_allocations r
+        where r.organisation_id = a.organisation_id and r.reverses_id = a.id
+      )
+  )
+  -- Approved work, as unbilled_inputs reads it. Its price is the billing engine's, so the server adds it.
+  select 1, 'work', count(*), null::numeric
+  from public.work_units u
+  join public.contracts c on c.organisation_id = u.organisation_id and c.id = u.contract_id
+  join public.sites s on s.organisation_id = u.organisation_id and s.id = u.site_id
+  where u.organisation_id = p_organisation_id
+    and c.status in ('active', 'ended') and c.go_live_date is not null
+    and c.go_live_date <= (select d from today)
+    and u.status = 'approved' and u.billable and u.work_date <= (select d from today)
+    and s.kind = 'client'
+    and (u.kind = 'job' or u.post_id is not null)
+    and not private.work_unit_on_invoice(p_organisation_id, u.id)
+  union all
+  select 2, 'periods', count(*), null
+  from public.contracts c
+  where c.organisation_id = p_organisation_id and c.type = 'fixed_monthly'
+    and c.status in ('active', 'ended') and c.go_live_date is not null
+    and c.go_live_date <= (select d from today)
+    and least(c.end_date, (select d from today)) >= c.go_live_date
+    and not isempty(
+      datemultirange(daterange(c.go_live_date, least(c.end_date, (select d from today)), '[]'))
+      - coalesce((
+        select range_agg(r) from private.fixed_period_billed_ranges(p_organisation_id, c.id) as r
+      ), '{}'::datemultirange)
+    )
+  union all
+  select 3, 'drafts', count(*), coalesce(sum(i.total_kobo), 0)
+  from public.invoices i
+  where i.organisation_id = p_organisation_id and i.lifecycle = 'draft'
+  union all
+  select 4, 'milestones', count(*), coalesce(sum(m.amount_kobo), 0)
+  from private.billable_milestone_items(p_organisation_id, null, null, (select d from today)) m
+  union all
+  select 5, 'costs', count(*), coalesce(sum(r.cost_kobo), 0)
+  from private.rebillable_cost_items(p_organisation_id, null, null, (select d from today)) r
+  union all
+  select 6, 'client_credit', count(*), coalesce(sum(b.kobo), 0)
+  from (
+    select sum(ce.amount_kobo) as kobo
+    from public.client_credit_entries ce
+    where ce.organisation_id = p_organisation_id
+    group by ce.client_id
+    having sum(ce.amount_kobo) > 0
+  ) b
+  union all
+  select 7, 'statement_credits', count(*), coalesce(sum(l.amount_kobo), 0)
+  from public.bank_statement_lines l
+  where l.organisation_id = p_organisation_id and l.direction = 'credit'
+    and l.status in ('new', 'suspected_duplicate')
+  union all
+  select 8, 'wht_proofs', count(*), coalesce(sum(a.wht_kobo), 0)
+  from standing a
+  where a.wht_kobo > 0 and not private.wht_note_covers(p_organisation_id, a.id)
+  union all
+  select 9, 'vat_proofs', count(*), coalesce(sum(a.vat_withheld_kobo), 0)
+  from standing a
+  where a.vat_withheld_kobo > 0 and not private.vat_proof_covers(p_organisation_id, a.id)
+  union all
+  -- Receipts the daily job would still email. They are recorded as "not sent" while the part is off.
+  select 10, 'receipt_emails', count(*), null
+  from public.receipts r
+  join public.organisations o on o.id = r.organisation_id
+  where r.organisation_id = p_organisation_id and o.auto_email_receipts
+    and r.issued_at > now() - interval '14 days'
+    and exists (
+      select 1 from public.receipt_lines rl
+      where rl.organisation_id = r.organisation_id and rl.receipt_id = r.id
+    )
+    and not exists (
+      select 1 from public.receipt_cancellations c
+      where c.organisation_id = r.organisation_id and c.receipt_id = r.id
+    )
+    and not exists (
+      select 1 from public.invoice_sends s
+      where s.organisation_id = r.organisation_id and s.receipt_id = r.id
+        and s.status in ('sent', 'not_configured', 'off')
+    )
+  union all
+  select 11, 'bank_verification', count(*), null
+  from (
+    select distinct on (v.account_id) v.id
+    from public.bank_verifications v
+    where v.organisation_id = p_organisation_id
+    order by v.account_id, v.created_at desc, v.id desc
+  ) latest
+  cross join lateral private.bank_verification_state(latest.id, clock_timestamp()) st
+  where st.status in ('pending', 'on_hold')
+$$;
+
+-- The same, as this person may see it: naira only where their role already shows it (the statement lines'
+-- total only to the owner and Finance), otherwise the count alone. The digest is of what they were shown.
+create function private.billing_waiting_for(p_organisation_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.session_uid();
+  v_items jsonb;
+begin
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'item', i.item,
+    'count', i.waiting,
+    'kobo', case when i.kobo is null then null
+      when case i.item
+        when 'drafts' then not private.role_hides_areas(p_organisation_id, v_uid, array['invoices'])
+        when 'milestones' then not private.role_hides_areas(p_organisation_id, v_uid, array['unbilled', 'invoices'])
+        when 'costs' then not private.role_hides_areas(p_organisation_id, v_uid, array['unbilled', 'invoices'])
+          and not private.role_hides_areas(p_organisation_id, v_uid, array['costs'])
+          and not private.role_hides_areas(p_organisation_id, v_uid, array['stores'])
+        when 'statement_credits' then private.has_role(p_organisation_id, array['owner', 'finance'])
+          and not private.role_hides_areas(p_organisation_id, v_uid, array['collections'])
+        else not private.role_hides_areas(p_organisation_id, v_uid, array['collections'])
+      end then i.kobo::text end
+  ) order by i.position_no), '[]'::jsonb)
+  into v_items
+  from private.billing_waiting_items(p_organisation_id) i
+  where i.waiting > 0;
+  return jsonb_build_object('items', v_items, 'digest', md5(v_items::text));
+end;
+$$;
+
+-- Read by Settings > Company before the switch is confirmed (owner, super admin, admin).
+create function private.billing_waiting(p_organisation_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if private.session_uid() is null or p_organisation_id is null
+    or not private.has_role(p_organisation_id, array['owner', 'admin']) then
+    raise exception 'Only an owner or an admin can switch parts of the app on or off.'
+      using errcode = '42501';
+  end if;
+  perform private.assert_area_visible(p_organisation_id, 'settings');
+  return private.billing_waiting_for(p_organisation_id);
+end;
+$$;
+
+create function public.billing_waiting(p_organisation_id uuid)
+returns jsonb
+language sql
+stable
+set search_path = ''
+as $$
+  select private.billing_waiting(p_organisation_id)
+$$;
+
+revoke all on function private.role_hides_areas(uuid, uuid, text[]) from public, anon, authenticated, service_role;
+revoke all on function private.billing_waiting_items(uuid) from public, anon, authenticated, service_role;
+revoke all on function private.billing_waiting_for(uuid) from public, anon, authenticated, service_role;
+revoke all on function private.billing_waiting(uuid) from public, anon, authenticated, service_role;
+revoke all on function public.billing_waiting(uuid) from public, anon, authenticated, service_role;
+grant execute on function private.billing_waiting(uuid) to authenticated;
+grant execute on function public.billing_waiting(uuid) to authenticated;
+
 create function private.set_company_sections(
   p_organisation_id uuid,
   p_billing_enabled boolean,
-  p_projects_enabled boolean
+  p_projects_enabled boolean,
+  p_waiting_seen text,
+  p_work_kobo text
 )
 returns jsonb
 language plpgsql
@@ -339,7 +539,12 @@ declare
   v_org public.organisations%rowtype;
   v_before jsonb;
   v_after jsonb;
+  v_waiting jsonb;
+  v_audit jsonb;
 begin
+  if coalesce(current_setting('metalira.audit_channel', true), '') = 'lira' then
+    raise exception 'Parts of the app are switched on or off on screen, not through Lira.' using errcode = 'MLDX0';
+  end if;
   if private.session_uid() is null or p_organisation_id is null
     or not private.has_role(p_organisation_id, array['owner', 'admin']) then
     raise exception 'Only an owner or an admin can switch parts of the app on or off.'
@@ -348,6 +553,9 @@ begin
   perform private.assert_area_visible(p_organisation_id, 'settings');
   if p_billing_enabled is null or p_projects_enabled is null then
     raise exception 'Choose on or off for each part.' using errcode = '22023';
+  end if;
+  if p_work_kobo is not null and p_work_kobo !~ '^[0-9]{1,15}$' then
+    raise exception 'Check the figures again.' using errcode = '22023';
   end if;
 
   -- The company row is locked first. A contract starting or an invoice being posted takes a key
@@ -372,6 +580,16 @@ begin
 
   if v_org.billing_enabled and not p_billing_enabled then
     perform private.assert_billing_can_be_switched_off(p_organisation_id);
+    -- Money review M1: what still waits is read again under the lock. Anything the person wasn't shown,
+    -- or that changed since, sends them back to look.
+    v_waiting := private.billing_waiting_for(p_organisation_id);
+    if jsonb_array_length(v_waiting -> 'items') > 0
+      and p_waiting_seen is distinct from (v_waiting ->> 'digest') then
+      raise exception '%', case when p_waiting_seen is null
+        then 'Some work or money is still waiting in Clients and billing. Check it in Settings, Company, then tick to confirm.'
+        else 'What is waiting in Clients and billing has changed. Check the figures again.' end
+        using errcode = 'MLSW2';
+    end if;
   end if;
 
   -- Only the switches change. No client, invoice or project is touched.
@@ -380,9 +598,20 @@ begin
       projects_enabled = p_projects_enabled
   where o.id = p_organisation_id;
 
+  -- The audit row keeps what the person confirmed. Admins read this row, so the statement lines' total
+  -- (owner and Finance only) is left out, and the priced work says it is the figure from the screen.
+  v_audit := v_after;
+  if jsonb_array_length(coalesce(v_waiting -> 'items', '[]'::jsonb)) > 0 then
+    v_audit := v_audit || jsonb_build_object('waiting', (
+      select jsonb_agg(case when w ->> 'item' = 'statement_credits' then w - 'kobo' else jsonb_strip_nulls(w) end
+        order by o)
+      from jsonb_array_elements(v_waiting -> 'items') with ordinality as x (w, o)
+    )) || case when p_work_kobo is null then '{}'::jsonb
+      else jsonb_build_object('work_kobo_on_screen', p_work_kobo) end;
+  end if;
   perform private.log_audit_impl(
     p_organisation_id, 'company.sections_changed', 'organisations', p_organisation_id,
-    v_before, v_after, null
+    v_before, v_audit, null
   );
   return v_after || jsonb_build_object('changed', true);
 end;
@@ -391,19 +620,23 @@ $$;
 create function public.set_company_sections(
   p_organisation_id uuid,
   p_billing_enabled boolean,
-  p_projects_enabled boolean
+  p_projects_enabled boolean,
+  p_waiting_seen text default null,
+  p_work_kobo text default null
 )
 returns jsonb
 language sql
 set search_path = ''
 as $$
-  select private.set_company_sections(p_organisation_id, p_billing_enabled, p_projects_enabled)
+  select private.set_company_sections(
+    p_organisation_id, p_billing_enabled, p_projects_enabled, p_waiting_seen, p_work_kobo
+  )
 $$;
 
-revoke all on function private.set_company_sections(uuid, boolean, boolean) from public, anon, authenticated, service_role;
-revoke all on function public.set_company_sections(uuid, boolean, boolean) from public, anon, authenticated, service_role;
-grant execute on function private.set_company_sections(uuid, boolean, boolean) to authenticated;
-grant execute on function public.set_company_sections(uuid, boolean, boolean) to authenticated;
+revoke all on function private.set_company_sections(uuid, boolean, boolean, text, text) from public, anon, authenticated, service_role;
+revoke all on function public.set_company_sections(uuid, boolean, boolean, text, text) from public, anon, authenticated, service_role;
+grant execute on function private.set_company_sections(uuid, boolean, boolean, text, text) to authenticated;
+grant execute on function public.set_company_sections(uuid, boolean, boolean, text, text) to authenticated;
 
 -- ---------------------------------------------------------------------------------------------
 -- 4. Every table of the two parts
@@ -539,6 +772,19 @@ declare
 begin
   if v_uid is null then
     return null;
+  end if;
+  -- Slice 12.0 (review S-M1): when someone else who can approve joins, the database itself ends a solo
+  -- bank verification (private.memberships_bank_verification_revert, rule 10). That must work whatever
+  -- is switched off. Only a row written from inside another trigger, saying "reverted" with nobody named
+  -- as deciding, passes: no signed-in person can insert here, and no function writes such a row for one.
+  if tg_table_name = 'bank_verification_decisions' and tg_op = 'INSERT' and pg_trigger_depth() > 1 then
+    -- Apart from the test above: only an insert has new_rows here.
+    if not exists (
+      select 1 from new_rows n
+      where to_jsonb(n) ->> 'decision' is distinct from 'reverted' or to_jsonb(n) ->> 'decided_by' is not null
+    ) then
+      return null;
+    end if;
   end if;
   if not exists (
     select 1 from public.memberships m
@@ -686,12 +932,343 @@ create trigger cost_entries_section_new_billing before insert on public.cost_ent
 create trigger cost_entries_section_new_projects before insert on public.cost_entries
   for each row when (new.reverses_id is null and new.project_id is not null)
   execute function private.section_new_row_guard('projects');
+-- Money review M3: materials issued before the switch may still come back. Nothing new is issued to a
+-- client's site or a project while its part is off, but a return is taken up to what is still out there
+-- (a project's own balance is private.stock_movements_project_return's, always checked).
+create function private.stock_movements_section_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_net bigint;
+begin
+  perform 1 from public.organisations o where o.id = new.organisation_id for key share;
+  if new.project_id is not null and new.kind = 'issue' then
+    perform private.assert_section_on(new.organisation_id, 'projects');
+  end if;
+  if not private.section_off(new.organisation_id, 'billing') or not exists (
+    select 1 from public.sites s
+    where s.organisation_id = new.organisation_id and s.id = new.site_id and s.kind = 'client'
+  ) then
+    return new;
+  end if;
+  if new.kind = 'issue' then
+    perform private.assert_section_on(new.organisation_id, 'billing');
+  end if;
+  perform pg_advisory_xact_lock(
+    hashtextextended('stock_out:' || new.site_id::text || ':' || new.item_id::text, 0));
+  select coalesce(-sum(m.qty_milli), 0)::bigint into v_net
+  from public.stock_movements m
+  where m.organisation_id = new.organisation_id and m.site_id = new.site_id and m.item_id = new.item_id
+    and m.kind in ('issue', 'return');
+  if v_net < new.qty_milli then
+    raise exception 'Only % of this item is still out at that site. Clients and billing is switched off, so no more than that can come back from it.',
+      trim(to_char(greatest(v_net, 0)::numeric / 1000, 'FM999G999G999G990D999'), '.')
+      using errcode = 'MLSKC';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function private.stock_movements_section_guard() from public, anon, authenticated, service_role;
 create trigger stock_movements_section_new before insert on public.stock_movements
-  for each row when (new.project_id is not null)
-  execute function private.section_new_row_guard('projects');
+  for each row when (new.kind in ('issue', 'return'))
+  execute function private.stock_movements_section_guard();
 create trigger incidents_section_share before update of client_visible on public.incidents
   for each row when (new.client_visible and not old.client_visible)
   execute function private.section_new_row_guard('billing');
+
+CREATE OR REPLACE FUNCTION private.record_stock_movement(p_organisation_id uuid, p_store_id uuid, p_item_id uuid, p_kind text, p_qty_milli text, p_movement_date date, p_total_kobo text DEFAULT NULL::text, p_site_id uuid DEFAULT NULL::uuid, p_to_store_id uuid DEFAULT NULL::uuid, p_reason text DEFAULT NULL::text, p_override boolean DEFAULT false, p_supplier text DEFAULT NULL::text, p_project_id uuid DEFAULT NULL::uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_uid uuid := private.session_uid();
+  v_manager boolean;
+  v_store public.stores%rowtype;
+  v_to public.stores%rowtype;
+  v_item public.items%rowtype;
+  v_qty bigint;
+  v_total bigint;
+  v_value bigint;
+  v_unit bigint;
+  v_on_hand bigint;
+  v_on_hand_value bigint;
+  v_reason text;
+  v_supplier text;
+  v_override boolean := coalesce(p_override, false);
+  v_out boolean;
+  v_id uuid;
+  v_in_id uuid;
+  v_transfer uuid;
+  v_cost jsonb;
+  v_cost_id uuid;
+  v_category public.cost_categories%rowtype;
+  v_to_qty bigint;
+  v_to_value bigint;
+  v_in_value bigint;
+begin
+  v_manager := private.assert_stock_mover(p_organisation_id, p_store_id, v_uid);
+  if p_kind is null
+    or p_kind not in ('purchase', 'issue', 'return', 'transfer', 'adjustment', 'write_off') then
+    raise exception 'Choose what kind of movement.' using errcode = '22023';
+  end if;
+  v_qty := private.stock_qty(p_qty_milli, p_kind = 'adjustment');
+  v_reason := private.stock_text(p_reason, 3, 500,
+    'Say why in 3 to 500 characters of plain text, without web addresses or personal numbers.', true);
+  if p_kind = 'purchase' then
+    v_supplier := private.stock_text(p_supplier, 2, 120,
+      'Name the supplier in 2 to 120 characters of plain text.', true);
+  end if;
+  if (p_kind in ('adjustment', 'write_off') or v_override) and v_reason is null then
+    raise exception 'Say why.' using errcode = '22023';
+  end if;
+  if v_override and not v_manager then
+    raise exception 'Only an owner, a super admin or an operations manager takes a store below zero.'
+      using errcode = 'MLSK4';
+  end if;
+  if p_movement_date is null or p_movement_date < date '2000-01-01'
+    or p_movement_date > private.org_today(p_organisation_id) then
+    raise exception 'Use a date from 2000 to today.' using errcode = 'MLSK9';
+  end if;
+
+  select s.* into v_store from public.stores s
+  where s.organisation_id = p_organisation_id and s.id = p_store_id;
+  select i.* into v_item from public.items i
+  where i.organisation_id = p_organisation_id and i.id = p_item_id;
+  if v_store.id is null or v_store.status <> 'active' then
+    raise exception 'Choose a store in use.' using errcode = 'MLSK2';
+  end if;
+  if v_item.id is null or v_item.status <> 'active' then
+    raise exception 'Choose an item in use.' using errcode = 'MLSK2';
+  end if;
+  if p_kind in ('issue', 'return') then
+    if p_site_id is null or not exists (
+      select 1 from public.sites s where s.organisation_id = p_organisation_id and s.id = p_site_id
+    ) then
+      raise exception 'Choose the site in your company.' using errcode = 'MLSK7';
+    end if;
+  elsif p_site_id is not null then
+    raise exception 'Only an issue or a return names a site.' using errcode = 'MLSK7';
+  end if;
+  if p_project_id is not null then
+    if p_kind not in ('issue', 'return') then
+      raise exception 'Only an issue or a return names a project.' using errcode = 'MLSK7';
+    end if;
+    -- 12.0 (money review M3): materials issued to a project come back while Projects is off, as far as
+    -- the person's own role shows Projects; the trigger holds them to what the project still has.
+    if p_kind = 'return' and private.section_off(p_organisation_id, 'projects') then
+      if private.role_hides_areas(p_organisation_id, v_uid, array['projects']) then
+        raise exception 'This part of the app is hidden for your role (projects). Ask an owner to show it in Settings, Team.'
+          using errcode = 'MLAR1';
+      end if;
+      if not exists (
+        select 1 from public.projects p
+        where p.organisation_id = p_organisation_id and p.id = p_project_id and p.status <> 'cancelled'
+      ) then
+        raise exception 'Choose a project of your company that isn''t cancelled.' using errcode = 'MLPJ8';
+      end if;
+    else
+      perform private.assert_section_on(p_organisation_id, 'projects');
+      perform private.assert_project_tag(p_organisation_id, p_project_id, v_uid);
+    end if;
+  end if;
+  if p_kind = 'transfer' then
+    select s.* into v_to from public.stores s
+    where s.organisation_id = p_organisation_id and s.id = p_to_store_id;
+    if v_to.id is null or v_to.status <> 'active' or v_to.id = v_store.id then
+      raise exception 'Choose another store in use to transfer to.' using errcode = 'MLSK7';
+    end if;
+    -- Both stores, in one order, so two transfers never wait on each other.
+    if v_store.id < v_to.id then
+      perform private.stock_lock(v_store.id, v_item.id);
+      perform private.stock_lock(v_to.id, v_item.id);
+    else
+      perform private.stock_lock(v_to.id, v_item.id);
+      perform private.stock_lock(v_store.id, v_item.id);
+    end if;
+  else
+    if p_to_store_id is not null then
+      raise exception 'Only a transfer names another store.' using errcode = 'MLSK7';
+    end if;
+    perform private.stock_lock(v_store.id, v_item.id);
+  end if;
+
+  select p.qty_milli, p.value_kobo into v_on_hand, v_on_hand_value
+  from private.stock_position(v_store.id, v_item.id) p;
+  v_out := p_kind in ('issue', 'transfer', 'write_off') or (p_kind = 'adjustment' and v_qty < 0);
+  if v_out and abs(v_qty) > v_on_hand and not v_override then
+    raise exception 'Only % on hand. An owner, a super admin or an operations manager can override with a reason.',
+      trim(to_char(greatest(v_on_hand, 0)::numeric / 1000, 'FM999G999G999G990D999'), '.')
+      using errcode = 'MLSK3';
+  end if;
+  if not v_out then
+    v_override := false;
+  end if;
+
+  if p_kind = 'purchase' then
+    if p_total_kobo is null or p_total_kobo !~ '^[0-9]{1,13}$'
+      or p_total_kobo::bigint > 1000000000000 then
+      raise exception 'Enter what was paid, ₦0 or more.' using errcode = '22023';
+    end if;
+    v_total := p_total_kobo::bigint;
+    -- The unit cost keeps what was paid (the next fallback); the value settles a store brought
+    -- back to exactly 0 (review L3).
+    v_unit := round(v_total::numeric * 1000 / v_qty)::bigint;
+    v_value := private.stock_settle_value(v_on_hand, v_on_hand_value, v_qty, v_total);
+    v_id := private.stock_insert(p_organisation_id, v_store.id, v_item.id, 'purchase', v_qty,
+      v_value, v_unit, p_movement_date, v_uid, p_supplier => v_supplier, p_reason => v_reason);
+    return jsonb_build_object('id', v_id, 'value_kobo', v_value::text);
+  elsif p_total_kobo is not null then
+    raise exception 'Only a purchase takes what was paid; the rest move at the average cost.'
+      using errcode = '22023';
+  end if;
+
+  v_unit := private.stock_fallback_unit(v_store.id, v_item.id);
+  if v_out then
+    v_value := private.stock_out_value(v_store.id, v_item.id, abs(v_qty));
+  else
+    -- In at the average (a return or an upward adjustment), the one function again; an in that
+    -- brings the store to exactly 0 takes the value left (review L3).
+    v_value := private.stock_settle_value(v_on_hand, v_on_hand_value, v_qty,
+      private.stock_average_value(v_on_hand, v_on_hand_value, v_qty, v_unit));
+  end if;
+
+  if p_kind = 'issue' then
+    if v_item.is_equipment and v_value::numeric * 1000 > 10000000::numeric * v_qty then
+      -- Review L1: only an owner, a super admin or an operations manager (not every cost writer).
+      if not v_manager then
+        raise exception 'Equipment above ₦100,000 a unit goes to costs. Ask an owner or an operations manager to issue it.'
+          using errcode = 'MLSK5';
+      end if;
+      select c.* into v_category from public.cost_categories c
+      where c.organisation_id = p_organisation_id and c.id = v_item.category_id;
+      if v_category.id is null or v_category.kind <> 'direct' or v_category.status <> 'active' then
+        raise exception 'Give this equipment a direct cost category first, so it goes to costs.'
+          using errcode = 'MLSK6';
+      end if;
+      v_cost := private.cost_entry_write(
+        v_uid, p_organisation_id, v_category.id, v_value::text, p_movement_date, 'spread', null,
+        12, 'site', p_site_id, false,
+        left('Equipment from ' || v_store.name || ': ' || v_item.name, 200), null, p_project_id
+      );
+      v_cost_id := (v_cost ->> 'id')::uuid;
+    end if;
+    v_id := private.stock_insert(p_organisation_id, v_store.id, v_item.id, 'issue', -v_qty,
+      -v_value, v_unit, p_movement_date, v_uid, p_site_id => p_site_id,
+      p_cost_entry_id => v_cost_id, p_reason => v_reason, p_override => v_override,
+      p_project_id => p_project_id);
+  elsif p_kind = 'return' then
+    -- Review M1: equipment issued to this site as a cost (and not reversed on Costs) never comes
+    -- back into a store as stock, or it would be counted twice.
+    if exists (
+      select 1 from public.stock_movements m
+      join public.cost_entries c
+        on c.organisation_id = m.organisation_id and c.id = m.cost_entry_id
+      where m.organisation_id = p_organisation_id and m.item_id = v_item.id
+        and m.site_id = p_site_id and m.kind = 'issue' and m.cost_entry_id is not null
+        and not exists (select 1 from public.cost_entries r where r.reverses_id = c.id)
+    ) then
+      raise exception 'This equipment went to costs when it was issued to the site. Reverse its cost entry on Costs instead of returning it.'
+        using errcode = 'MLSKB';
+    end if;
+    v_id := private.stock_insert(p_organisation_id, v_store.id, v_item.id, 'return', v_qty,
+      v_value, v_unit, p_movement_date, v_uid, p_site_id => p_site_id, p_reason => v_reason,
+      p_project_id => p_project_id);
+  elsif p_kind = 'transfer' then
+    v_transfer := gen_random_uuid();
+    -- The in carries the out's value, unless it brings the other store to exactly 0 (review L3).
+    select p.qty_milli, p.value_kobo into v_to_qty, v_to_value
+    from private.stock_position(v_to.id, v_item.id) p;
+    v_in_value := private.stock_settle_value(v_to_qty, v_to_value, v_qty, v_value);
+    v_id := private.stock_insert(p_organisation_id, v_store.id, v_item.id, 'transfer_out', -v_qty,
+      -v_value, v_unit, p_movement_date, v_uid, p_transfer_id => v_transfer,
+      p_reason => v_reason, p_override => v_override);
+    v_in_id := private.stock_insert(p_organisation_id, v_to.id, v_item.id, 'transfer_in', v_qty,
+      v_in_value, v_unit, p_movement_date, v_uid, p_transfer_id => v_transfer, p_reason => v_reason);
+  elsif p_kind = 'adjustment' then
+    v_id := private.stock_insert(p_organisation_id, v_store.id, v_item.id, 'adjustment', v_qty,
+      case when v_qty < 0 then -v_value else v_value end, v_unit, p_movement_date, v_uid,
+      p_reason => v_reason, p_override => v_override);
+  else
+    v_id := private.stock_insert(p_organisation_id, v_store.id, v_item.id, 'write_off', -v_qty,
+      -v_value, v_unit, p_movement_date, v_uid, p_reason => v_reason, p_override => v_override);
+  end if;
+  return jsonb_strip_nulls(jsonb_build_object(
+    'id', v_id,
+    'in_id', v_in_id,
+    'value_kobo', v_value::text,
+    'cost_entry_id', v_cost_id
+  ));
+end;
+$function$;
+
+-- What may still come back while a part is off, for the return form: the sites and projects whose own list
+-- is hidden by the switch. Only people who move stock, a project only to a role that reads projects.
+create function private.stock_return_options(p_organisation_id uuid)
+returns table (site_id uuid, site_name text, project_id uuid, project_name text)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_uid uuid := private.session_uid();
+  v_manager boolean := private.stock_is_manager(p_organisation_id, private.session_uid());
+  v_billing_off boolean := private.section_off(p_organisation_id, 'billing');
+  v_projects_off boolean := private.section_off(p_organisation_id, 'projects');
+  v_projects boolean;
+begin
+  if v_uid is null or (not v_manager and not exists (
+    select 1 from public.stores s
+    where s.organisation_id = p_organisation_id and s.id in (select private.my_kept_store_ids())
+  )) then
+    raise exception 'Only an owner, a super admin, an operations manager or the store''s keeper moves its stock.'
+      using errcode = '42501';
+  end if;
+  perform private.assert_stores_area(p_organisation_id, v_uid);
+  v_projects := not private.role_hides_areas(p_organisation_id, v_uid, array['projects']) and exists (
+    select 1 from public.memberships m
+    where m.organisation_id = p_organisation_id and m.user_id = v_uid
+      and m.packs::text[] && private.project_reader_packs()
+  );
+  return query
+  select o.site_id, s.name,
+         case when v_projects and v_projects_off and p.status <> 'cancelled' then o.project_id end,
+         case when v_projects and v_projects_off and p.status <> 'cancelled' then p.name end
+  from (
+    select m.site_id, m.project_id
+    from public.stock_movements m
+    where m.organisation_id = p_organisation_id and m.kind in ('issue', 'return')
+      and (v_manager or m.store_id in (select private.my_kept_store_ids()))
+    group by m.site_id, m.project_id, m.item_id
+    having sum(m.qty_milli) < 0
+  ) o
+  join public.sites s on s.organisation_id = p_organisation_id and s.id = o.site_id
+  left join public.projects p on p.organisation_id = p_organisation_id and p.id = o.project_id
+  where (v_billing_off and s.kind = 'client') or (v_projects_off and o.project_id is not null)
+  group by 1, 2, 3, 4
+  order by 2, 4;
+end;
+$$;
+
+create function public.stock_return_options(p_organisation_id uuid)
+returns table (site_id uuid, site_name text, project_id uuid, project_name text)
+language sql
+stable
+set search_path = ''
+as $$
+  select * from private.stock_return_options(p_organisation_id)
+$$;
+
+revoke all on function private.stock_return_options(uuid) from public, anon, authenticated, service_role;
+revoke all on function public.stock_return_options(uuid) from public, anon, authenticated, service_role;
+grant execute on function private.stock_return_options(uuid) to authenticated;
+grant execute on function public.stock_return_options(uuid) to authenticated;
 
 alter table public.clients enable always trigger clients_section_new;
 alter table public.cost_entries enable always trigger cost_entries_section_new_billing;
@@ -1372,9 +1949,31 @@ CREATE OR REPLACE FUNCTION private.project_stage_billing(p_organisation_id uuid,
 AS $function$
 begin
   perform private.assert_project_reader(p_organisation_id, private.session_uid());
-  -- 12.0: nothing to say about invoices while Clients and billing is off.
+  -- 12.0: while Clients and billing is off, only that a stage has an amount kept for it, never the figure
+  -- or where it stands on an invoice.
   if private.section_off(p_organisation_id, 'billing') then
-    return '[]'::jsonb;
+    return coalesce((
+      select jsonb_agg(jsonb_build_object('phase_id', h.id, 'state', 'kept'))
+      from public.project_phases h
+      where h.organisation_id = p_organisation_id and h.project_id = p_project_id
+        and exists (
+          select 1 from public.project_milestones m
+          where m.organisation_id = h.organisation_id
+            and m.id = private.project_milestone_in_force(h.organisation_id, h.id)
+        )
+        and not exists (
+          select 1 from public.project_phase_reviews r
+          where r.organisation_id = h.organisation_id and r.phase_id = h.id
+            and (exists (
+              select 1 from public.project_milestone_billing_stops b
+              where b.organisation_id = r.organisation_id and b.review_id = r.id
+            ) or exists (
+              select 1 from public.invoice_line_sources s
+              where s.organisation_id = r.organisation_id and s.kind = 'project_milestone'
+                and s.phase_review_id = r.id and s.stands
+            ))
+        )
+    ), '[]'::jsonb);
   end if;
   return coalesce((
     select jsonb_agg(jsonb_build_object('phase_id', r.phase_id, 'review_id', r.id, 'state',
@@ -1491,6 +2090,194 @@ begin
     left join public.sites s on s.organisation_id = p_organisation_id and s.id = l.site_id
     left join public.clients c on c.organisation_id = s.organisation_id and c.id = s.client_id
       and not private.section_off(p_organisation_id, 'billing'); -- 12.0
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION private.crew_today(p_organisation_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_uid uuid := private.session_uid();
+  v_sup uuid;
+  v_today date;
+  v_shifts boolean;
+  v_grace integer;
+  v_crew uuid[];
+begin
+  select m.worker_id into v_sup
+  from public.memberships m
+  where m.organisation_id = p_organisation_id
+    and m.user_id = v_uid
+    and m.role = 'worker'
+    and m.worker_id is not null;
+  if v_uid is null or v_sup is null
+    or not private.lira_is_supervisor(p_organisation_id, v_uid) then
+    raise exception 'Only a crew supervisor can read the crew.' using errcode = 'MLCR1';
+  end if;
+
+  v_today := private.org_today(p_organisation_id);
+  v_shifts := private.org_shifts_enabled(p_organisation_id);
+  select o.late_grace_minutes into v_grace from public.organisations o where o.id = p_organisation_id;
+
+  select coalesce(array_agg(w.id), '{}') into v_crew
+  from public.workers w
+  where w.organisation_id = p_organisation_id
+    and w.status <> 'ended'
+    and w.id in (select private.my_supervised_crew_ids());
+
+  return (
+    with asg as (
+      select distinct on (a.worker_id)
+        a.id, a.worker_id, a.site_id, a.starts_at, a.ends_at,
+        p.name as post_name, s.name as site_name,
+        -- 12.0: no client is named while Clients and billing is off.
+        case when not private.section_off(p_organisation_id, 'billing') then c.name end as client_name,
+        s.geofence is not null as has_geofence
+      from public.shift_assignments a
+      join public.shifts sh on sh.organisation_id = a.organisation_id and sh.id = a.shift_id
+      join public.posts p on p.organisation_id = sh.organisation_id and p.id = sh.post_id
+      join public.sites s on s.organisation_id = a.organisation_id and s.id = a.site_id
+      join public.clients c on c.organisation_id = s.organisation_id and c.id = s.client_id
+      where v_shifts
+        and a.organisation_id = p_organisation_id
+        and a.status = 'assigned'
+        and (a.worker_id = any (v_crew) or a.worker_id = v_sup)
+        and (
+          a.shift_date = v_today
+          or (now() >= a.starts_at - interval '2 hours' and now() <= a.ends_at + interval '4 hours')
+        )
+      order by a.worker_id,
+        (now() >= a.starts_at - interval '2 hours' and now() <= a.ends_at + interval '4 hours') desc,
+        abs(extract(epoch from (now() - a.starts_at))), a.starts_at, a.id
+    ),
+    last_punch as (
+      select distinct on (p.worker_id) p.worker_id, p.id, p.kind, p.recorded_at, p.source
+      from public.punches p
+      where v_shifts
+        and p.organisation_id = p_organisation_id
+        and p.worker_id = any (v_crew)
+        and p.recorded_at > now() - interval '20 hours'
+        and p.kind in ('in', 'out')
+      order by p.worker_id, p.recorded_at desc, p.created_at desc
+    ),
+    on_leave as (
+      select distinct on (r.worker_id) r.worker_id, t.name as leave_type
+      from public.leave_requests r
+      join public.leave_types t on t.organisation_id = r.organisation_id and t.id = r.leave_type_id
+      where r.organisation_id = p_organisation_id
+        and r.worker_id = any (v_crew)
+        and r.status = 'approved'
+        and v_today between r.start_date and r.end_date
+      order by r.worker_id, r.start_date
+    ),
+    own as (
+      select a.* from asg a
+      where a.worker_id = v_sup
+        and now() >= a.starts_at - interval '2 hours'
+        and now() <= a.ends_at + interval '4 hours'
+    )
+    select jsonb_build_object(
+      'today', v_today,
+      'shifts_enabled', v_shifts,
+      'location_consent', private.worker_has_consent(p_organisation_id, v_sup, 'location'),
+      'crew_size', cardinality(v_crew),
+      'my_shift', (
+        select jsonb_build_object(
+          'site_id', o.site_id, 'site_name', o.site_name, 'client_name', o.client_name,
+          'post_name', o.post_name, 'starts_at', o.starts_at, 'ends_at', o.ends_at,
+          'has_geofence', o.has_geofence
+        )
+        from own o
+      ),
+      'crew', coalesce((
+        select jsonb_agg(jsonb_build_object(
+          'worker_id', w.id,
+          'first_name', w.first_name,
+          'last_name', w.last_name,
+          'staff_id', w.staff_id,
+          'on_leave', l.worker_id is not null,
+          'leave_type', l.leave_type,
+          'shift', case when a.id is null then null else jsonb_build_object(
+            'assignment_id', a.id, 'site_id', a.site_id, 'site_name', a.site_name,
+            'client_name', a.client_name, 'post_name', a.post_name,
+            'starts_at', a.starts_at, 'ends_at', a.ends_at,
+            'now', now() >= a.starts_at - interval '2 hours' and now() <= a.ends_at + interval '4 hours'
+          ) end,
+          'last_punch', case when lp.id is null then null else jsonb_build_object(
+            'id', lp.id, 'kind', lp.kind, 'at', lp.recorded_at,
+            'by_supervisor', lp.source = 'supervisor'
+          ) end,
+          'late_not_in', a.id is not null
+            and now() > a.starts_at + make_interval(mins => coalesce(v_grace, 0))
+            and now() < a.ends_at
+            and not (lp.kind is not distinct from 'in' and lp.recorded_at >= a.starts_at - interval '2 hours')
+        ) order by w.first_name, w.last_name, w.id)
+        from public.workers w
+        left join asg a on a.worker_id = w.id
+        left join last_punch lp on lp.worker_id = w.id
+        left join on_leave l on l.worker_id = w.id
+        where w.organisation_id = p_organisation_id and w.id = any (v_crew)
+      ), '[]'::jsonb)
+    )
+  );
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION private.small_business_turnover(p_organisation_id uuid, p_from date, p_to date)
+ RETURNS TABLE(day date, net_kobo text)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  if private.session_uid() is null or p_organisation_id is null
+    or not private.has_role(p_organisation_id,
+      array['owner', 'super_admin', 'admin', 'finance', 'ops_manager']) then
+    raise exception 'Your role can''t read what the company invoiced.' using errcode = '42501';
+  end if;
+  perform private.assert_any_area_visible(p_organisation_id, array['settings', 'invoices']);
+  perform private.assert_section_on(p_organisation_id, 'billing'); -- 12.0
+  if p_from is null or p_to is null or p_to < p_from or p_to - p_from > 400 then
+    raise exception 'Choose dates at most 400 days apart.' using errcode = '22023';
+  end if;
+  -- A role that can't read credit notes (only owner, admin and Finance do) gets one total for the
+  -- window, dated its last day, never the credit notes by day (review L2).
+  if not private.has_role(p_organisation_id, array['owner', 'super_admin', 'admin', 'finance']) then
+    return query
+    select p_to, coalesce(sum(x.kobo), 0)::text
+    from (
+      select i.subtotal_kobo::numeric as kobo
+      from public.invoices i
+      where i.organisation_id = p_organisation_id
+        and i.lifecycle = 'posted'
+        and i.issue_date between p_from and p_to
+      union all
+      select c.subtotal_kobo::numeric
+      from public.credit_notes c
+      where c.organisation_id = p_organisation_id
+        and c.issue_date between p_from and p_to
+    ) x;
+    return;
+  end if;
+  return query
+  select x.day, sum(x.kobo)::text
+  from (
+    select i.issue_date as day, i.subtotal_kobo::numeric as kobo
+    from public.invoices i
+    where i.organisation_id = p_organisation_id
+      and i.lifecycle = 'posted'
+      and i.issue_date between p_from and p_to
+    union all
+    select c.issue_date, c.subtotal_kobo::numeric
+    from public.credit_notes c
+    where c.organisation_id = p_organisation_id
+      and c.issue_date between p_from and p_to
+  ) x
+  group by x.day
+  order by x.day;
 end;
 $function$;
 
@@ -1755,6 +2542,7 @@ declare
   v_assignments_changed boolean := false;
   v_inserted integer;
   v_released jsonb := '[]'::jsonb;
+  v_keep_projects boolean; -- 12.0
 begin
   if p_line_manager_worker_id is not null and p_line_manager_membership_id is not null then
     raise exception 'Choose one line manager.' using errcode = '22023';
@@ -1781,10 +2569,23 @@ begin
     raise exception 'This employee has left, so their mapping can''t change.' using errcode = 'MLAS2';
   end if;
 
-  -- Slice 12.0: with Projects off nobody sees or picks projects, so the person's own stay as they are
-  -- (switching back on shows them again), except on a move to an office, which has none. With Clients
-  -- and billing off, nobody newly goes to a client's site.
-  if private.section_off(p_organisation_id, 'projects') then
+  -- Slice 12.0 (money review M2): with Projects or Clients and billing off, no screen offers projects, so
+  -- the person's own stay as they are, except on a move to an office, which has none. A new project is
+  -- refused rather than quietly dropped. With Clients and billing off, nobody newly goes to a client's site.
+  v_keep_projects := private.section_off(p_organisation_id, 'projects')
+    or private.section_off(p_organisation_id, 'billing');
+  if v_keep_projects then
+    if exists (
+      select 1 from unnest(v_projects) as x (id)
+      where not exists (
+        select 1 from public.worker_assignments a
+        where a.worker_id = p_worker_id and a.organisation_id = p_organisation_id
+          and a.project_id = x.id and (a.effective_to is null or a.effective_to > v_today)
+      )
+    ) then
+      raise exception 'People can''t be put on a project while Projects or Clients and billing is switched off for your company.'
+        using errcode = 'MLAS5';
+    end if;
     select coalesce(array_agg(distinct a.project_id), '{}') into v_projects
     from public.worker_assignments a
     where a.worker_id = p_worker_id and a.organisation_id = p_organisation_id
@@ -1817,7 +2618,7 @@ begin
   if exists (
     select 1
     from unnest(v_projects) as x (id)
-    where not private.section_off(p_organisation_id, 'projects') and not exists ( -- 12.0
+    where not v_keep_projects and not exists ( -- 12.0
       select 1 from public.projects p where p.id = x.id and p.organisation_id = p_organisation_id
     )
   ) then
@@ -2484,5 +3285,291 @@ begin
       using errcode = 'MLPJ7';
   end;
   return jsonb_build_object('id', v_id);
+end;
+$function$;
+
+-- ---------------------------------------------------------------------------------------------
+-- 10. Exports carry what the company switched off (security review M2 and M3)
+-- ---------------------------------------------------------------------------------------------
+
+-- A part being off is the company's choice about its screens, never a reason to leave its records out of
+-- the company's own export or a person's copy. The tables below read empty under row-level security while
+-- a part is off, so these definers read them, only for an export the caller began (data_export_mine: the
+-- builder, their role checked again, 20 minutes). What a person's own role hides stays hidden.
+
+-- The tables this export reads through data_export_rows, and the part each belongs to.
+create function private.data_export_off_tables(p_export_id uuid, p_kind text)
+returns table (table_name text, part text)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_export public.data_exports := private.data_export_mine(p_export_id, p_kind);
+  v_org uuid := v_export.organisation_id;
+  v_uid uuid := private.session_uid();
+  v_off text[] := private.company_areas_off(v_export.organisation_id);
+  v_sections text[];
+  v_payroll boolean;
+  v_owner boolean := private.has_role(v_export.organisation_id, array['owner', 'super_admin']);
+begin
+  select array_remove(array[
+      case when not o.billing_enabled then 'billing' end,
+      case when not o.projects_enabled then 'projects' end], null), o.payroll_enabled
+  into v_sections, v_payroll
+  from public.organisations o where o.id = v_org;
+  return query
+  select x.table_name, x.part
+  from (
+    select t.table_name, t.read_areas,
+      case
+        when t.sections && v_sections then
+          case when 'projects' = any (t.sections) then 'projects' else 'billing' end
+        -- Statements are Payroll's while billing is off, and hidden only when Payroll is off as well.
+        when t.split = 'statement' then
+          case when 'billing' = any (v_sections) and not v_payroll then 'billing' end
+        when t.read_areas <@ v_off then
+          case when t.read_areas && array['costs', 'stores', 'projects', 'revenue'] then t.read_areas[1]
+            else 'billing' end
+        -- A person's copy always carries their own tasks, whoever in HR makes it.
+        when p_kind = 'worker' and t.table_name = 'project_tasks' then 'projects'
+      end as part
+    from (
+      select a.table_name, a.read_areas, a.split, s.sections
+      from private.area_tables a
+      left join private.section_tables s on s.table_name = a.table_name
+      union all
+      select 'reminder_send_invoices', array['collections'], null, array['billing']
+    ) t
+  ) x
+  join private.data_export_tables() c on c.table_name = x.table_name and c.columns is not null
+  where x.part is not null
+    and not private.role_hides_areas(v_org, v_uid, x.read_areas)
+    and (p_kind = 'company' or (cardinality(c.worker_columns) > 0 and (v_owner or x.part = 'projects')))
+  order by x.table_name;
+end;
+$$;
+
+-- One page of one of those tables, as the Data API would write it: the catalogue's columns, big numbers as
+-- text. A person's copy reads only rows pointing at that person.
+create function private.data_export_rows(
+  p_export_id uuid,
+  p_kind text,
+  p_table text,
+  p_worker_column text,
+  p_after uuid,
+  p_offset integer,
+  p_limit integer
+)
+returns setof jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_export public.data_exports := private.data_export_mine(p_export_id, p_kind);
+  v_table record;
+  v_columns text;
+  v_order text;
+  v_by_id boolean;
+begin
+  if p_table is null or not exists (
+    select 1 from private.data_export_off_tables(p_export_id, p_kind) t where t.table_name = p_table
+  ) then
+    raise exception 'That table isn''t read this way.' using errcode = '42501';
+  end if;
+  select c.* into v_table from private.data_export_tables() c where c.table_name = p_table;
+  if (p_kind = 'worker') <> (p_worker_column is not null)
+    or (p_worker_column is not null and not p_worker_column = any (v_table.worker_columns)) then
+    raise exception 'Name the column that points at the person.' using errcode = '22023';
+  end if;
+  select string_agg(case when x.c ->> 'type' ~ '^(bigint|numeric|money)'
+           then format('t.%1$I::text as %1$I', x.c ->> 'name') else format('t.%I', x.c ->> 'name') end,
+           ', ' order by x.o)
+  into v_columns
+  from jsonb_array_elements(v_table.columns) with ordinality as x (c, o);
+  v_by_id := v_table.key_columns = array['id'];
+  select string_agg(format('t.%I', k), ', ') into v_order
+  from unnest(case when cardinality(v_table.key_columns) > 0 then v_table.key_columns
+    else array(select c ->> 'name' from jsonb_array_elements(v_table.columns) c) end) as k;
+  return query execute format(
+    'select to_jsonb(r) from (select %s from public.%I t where t.organisation_id = $1 %s %s order by %s %s limit $5) r',
+    v_columns, p_table,
+    case when p_worker_column is not null then format('and t.%I = $2', p_worker_column) else '' end,
+    case when v_by_id then 'and ($3 is null or t.id > $3)' else '' end,
+    v_order,
+    case when v_by_id then '' else 'offset $4' end)
+  using v_export.organisation_id, v_export.worker_id, p_after, greatest(coalesce(p_offset, 0), 0),
+    least(greatest(coalesce(p_limit, 1000), 1), 1000);
+end;
+$$;
+
+create function public.data_export_off_tables(p_export_id uuid, p_kind text)
+returns table (table_name text, part text)
+language sql
+stable
+set search_path = ''
+as $$
+  select * from private.data_export_off_tables(p_export_id, p_kind)
+$$;
+
+create function public.data_export_rows(
+  p_export_id uuid,
+  p_kind text,
+  p_table text,
+  p_worker_column text default null,
+  p_after uuid default null,
+  p_offset integer default 0,
+  p_limit integer default 1000
+)
+returns setof jsonb
+language sql
+stable
+set search_path = ''
+as $$
+  select * from private.data_export_rows(
+    p_export_id, p_kind, p_table, p_worker_column, p_after, p_offset, p_limit
+  )
+$$;
+
+revoke all on function private.data_export_off_tables(uuid, text) from public, anon, authenticated, service_role;
+revoke all on function public.data_export_off_tables(uuid, text) from public, anon, authenticated, service_role;
+revoke all on function private.data_export_rows(uuid, text, text, text, uuid, integer, integer) from public, anon, authenticated, service_role;
+revoke all on function public.data_export_rows(uuid, text, text, text, uuid, integer, integer) from public, anon, authenticated, service_role;
+grant execute on function private.data_export_off_tables(uuid, text) to authenticated;
+grant execute on function public.data_export_off_tables(uuid, text) to authenticated;
+grant execute on function private.data_export_rows(uuid, text, text, text, uuid, integer, integer) to authenticated;
+grant execute on function public.data_export_rows(uuid, text, text, text, uuid, integer, integer) to authenticated;
+
+CREATE OR REPLACE FUNCTION private.data_export_object_shown(p_organisation_id uuid, p_bucket text, p_name text)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select private.data_export_name_ok(p_organisation_id, p_name)
+    -- 12.0: a part the company switched off keeps its files in the export; one the person's role hides
+    -- doesn't.
+    and private.data_export_bucket_area(p_bucket) is not null
+    and not private.role_hides_areas(
+      p_organisation_id, private.session_uid(), array[private.data_export_bucket_area(p_bucket)]
+    )
+    and (
+      p_bucket <> 'incident-photos'
+      or exists (
+        select 1 from public.incident_photos ph
+        where ph.organisation_id = p_organisation_id
+          and ph.storage_path = p_name
+          and (
+            private.has_role(p_organisation_id, array['owner'])
+            or (
+              private.has_role(p_organisation_id, array['admin', 'hr', 'ops_manager'])
+              and ph.incident_id not in (select private.incidents_about_me())
+            )
+          )
+      )
+    )
+$function$;
+
+CREATE OR REPLACE FUNCTION private.data_export_worker_files(p_export_id uuid)
+ RETURNS TABLE(bucket text, name text, size_bytes bigint, source text)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+#variable_conflict use_column
+declare
+  v_export public.data_exports := private.data_export_mine(p_export_id, 'worker');
+  v_org uuid := v_export.organisation_id;
+  v_worker uuid := v_export.worker_id;
+  v_owner boolean := private.has_role(v_export.organisation_id, array['owner']);
+begin
+  return query
+  select f.bucket, f.name, f.size_bytes, f.source
+  from (
+    select 'certificates'::text as bucket, c.storage_path as name, c.size_bytes::bigint as size_bytes,
+           'certificate'::text as source, null::uuid as incident_id
+    from public.certificate_files c
+    where c.organisation_id = v_org and c.worker_id = v_worker
+    union all
+    select 'set-off-agreements', a.storage_path, a.size_bytes::bigint, 'set_off_agreement', null
+    from public.set_off_agreement_files a
+    where a.organisation_id = v_org and a.worker_id = v_worker
+    union all
+    select 'payroll-relief-proofs', r.storage_path, r.size_bytes::bigint, 'relief_proof', null
+    from public.payroll_relief_proofs r
+    where r.organisation_id = v_org and r.worker_id = v_worker
+    union all
+    select 'payslips', d.storage_path, d.size_bytes::bigint, 'payslip', null
+    from public.payslip_documents d
+    join public.payslips s on s.organisation_id = d.organisation_id and s.id = d.payslip_id
+    where d.organisation_id = v_org and s.worker_id = v_worker
+    union all
+    select 'punch-photos', p.selfie_path, 0::bigint, 'selfie', null
+    from public.punches p
+    where p.organisation_id = v_org and p.worker_id = v_worker
+      and p.selfie_path is not null and p.selfie_deleted_at is null
+    union all
+    select 'incident-photos', ph.storage_path, ph.size_bytes::bigint, 'incident_photo', i.id
+    from public.incident_photos ph
+    join public.incidents i on i.organisation_id = ph.organisation_id and i.id = ph.incident_id
+    where ph.organisation_id = v_org
+      and i.reporter_worker_id = v_worker
+      and i.id not in (select private.data_export_named_incident_ids(v_org, v_worker))
+      and ph.uploaded_by in (
+        select m.user_id from public.memberships m
+        where m.organisation_id = v_org and m.worker_id = v_worker
+      )
+  ) f
+  where private.data_export_name_ok(v_org, f.name)
+    -- Review fix M1: each file only when the builder's role shows its area; a clock-in selfie
+    -- when it shows Timesheets or Attendance.
+    -- 12.0: whatever the company switched off.
+    and not private.role_hides_areas(
+      v_org, private.session_uid(),
+      case when f.source = 'selfie' then array['timesheets', 'attendance']
+           else array[private.data_export_bucket_area(f.bucket)] end
+    )
+    -- Review fix H1: never a photo of a report that names the builder (FU.1), unless an owner.
+    and (f.incident_id is null or v_owner or f.incident_id not in (select private.incidents_about_me()));
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION private.data_export_worker_audit(p_export_id uuid, p_after_at timestamp with time zone, p_after_id uuid, p_limit integer)
+ RETURNS TABLE(id uuid, at timestamp with time zone, action text, entity text, entity_id uuid, actor_id uuid, channel text, reason text, before jsonb, after jsonb)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+#variable_conflict use_column
+declare
+  v_export public.data_exports := private.data_export_mine(p_export_id, 'worker');
+  v_worker text := v_export.worker_id::text;
+begin
+  return query
+  select a.id, a.at, a.action, a.entity, a.entity_id, a.actor_id, a.channel, a.reason,
+         a.before, a.after
+  from public.audit_log a
+  where a.organisation_id = v_export.organisation_id
+    and (
+      (a.entity = 'workers' and a.entity_id = v_export.worker_id)
+      or a.after ->> 'worker_id' = v_worker
+      or a.before ->> 'worker_id' = v_worker
+    )
+    and a.entity not in ('incidents', 'incident_notes', 'incident_photos')
+    -- Review fix M1: rows of a table whose every area the builder's role hides are left out.
+    and not exists (
+      select 1 from private.area_tables t
+      where t.table_name = a.entity
+        and private.role_hides_areas( -- 12.0: whatever the company switched off
+          v_export.organisation_id, private.session_uid(), t.read_areas
+        )
+    )
+    and (p_after_at is null or (a.at, a.id) > (p_after_at, p_after_id))
+  order by a.at, a.id
+  limit least(greatest(coalesce(p_limit, 1000), 1), 1000);
 end;
 $function$;

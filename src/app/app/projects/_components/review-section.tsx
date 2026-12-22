@@ -1,3 +1,4 @@
+import { STAGE_AMOUNT_KEPT } from "@/lib/modules";
 import Link from "next/link";
 
 import { Status, type StatusTone } from "@/components/status";
@@ -154,6 +155,7 @@ export function ProjectReviewSection({
   projectId,
   overview,
   billing = true,
+  kept,
   canRun,
   canSetWht = false,
   closed,
@@ -164,6 +166,8 @@ export function ProjectReviewSection({
   overview: PhaseReviewOverview | null;
   /** Slice 12.0: false while Clients and billing is off, so no word about amounts. */
   billing?: boolean;
+  /** Slice 12.0: with billing off, the stages that still have an amount kept (never the figure). */
+  kept?: ReadonlySet<string>;
   canRun: boolean;
   /** Slice 8.7 (review L2): owner, super admin or Finance set a WHT rate other than the usual. */
   canSetWht?: boolean;
@@ -218,6 +222,8 @@ export function ProjectReviewSection({
                     before VAT · {SERVICE_TYPE_LABELS[m.serviceType] ?? m.serviceType} · WHT{" "}
                     {formatPercentBps(m.whtRateBps)}
                   </>
+                ) : kept?.has(phase.phaseId) ? (
+                  <span className="text-fg-muted">{STAGE_AMOUNT_KEPT}</span>
                 ) : (
                   <span className="text-fg-muted">No amount</span>
                 )}
