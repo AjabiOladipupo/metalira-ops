@@ -127,10 +127,14 @@ async function Projects({
   };
   const narrowed = href({}) !== "/app/projects";
   const me = { membershipId: myMembership, memberOf, today };
+  // Mine and Overdue also read tasks, which come with the figures. Without them the list says it
+  // isn't narrowed rather than leave projects out in silence.
+  const listed = totals ? mineOrOverdue : "all";
+  const notNarrowed = !totals && mineOrOverdue !== "all";
   const shown = projects.filter(
     (p) =>
       matchesFilter(p, filter) &&
-      projectMatches(mineOrOverdue, p, totals?.projects.get(p.id)?.tasks ?? null, me),
+      projectMatches(listed, p, totals?.projects.get(p.id)?.tasks ?? null, me),
   );
   const photos = await loadPeoplePhotos(supabase, organisationId, {
     membershipIds: shown.flatMap((p) => p.managerMembershipId ?? []),
@@ -256,7 +260,11 @@ async function Projects({
             />
           ) : (
             <p role="status" className="m-0 text-sm" data-testid="figures-failed">
-              The figures couldn&apos;t be read, so none are shown. Reload the page to try again.
+              The figures couldn&apos;t be read, so none are shown.{" "}
+              {notNarrowed
+                ? `The list isn't narrowed to ${mineOrOverdue === "mine" ? "your" : "overdue"} projects either. `
+                : ""}
+              Reload the page to try again.
             </p>
           )}
           <p className="m-0 text-sm">

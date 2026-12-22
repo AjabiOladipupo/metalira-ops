@@ -250,4 +250,42 @@ describe("project_totals", () => {
     expect(data).toBeNull();
     expect(error?.code).toBe("42501");
   });
+
+  it("follows the parts Metalira support switches off for the company, as project_budget does", async () => {
+    const set = (column: "projects_enabled" | "costs_enabled" | "stores_enabled", on: boolean) =>
+      db.query(`update public.organisations set ${column} = $2 where id = $1`, [owner.orgId, on]);
+    const totals = async () => (await loadProjectTotals(owner.client, owner.orgId)).seen;
+    try {
+      await set("costs_enabled", false);
+      expect(await totals()).toEqual({ costs: false, materials: false, labour: true });
+      await expectTotalsMatchBudgets(owner.client, db, owner.orgId);
+      await set("costs_enabled", true);
+
+      await set("stores_enabled", false);
+      expect(await totals()).toEqual({ costs: true, materials: false, labour: true });
+      await expectTotalsMatchBudgets(owner.client, db, owner.orgId);
+      await set("stores_enabled", true);
+
+      await set("projects_enabled", false);
+      const { data, error } = await owner.client.rpc("project_totals", {
+        p_organisation_id: owner.orgId,
+      });
+      expect(data).toBeNull();
+      expect(error).not.toBeNull();
+    } finally {
+      await set("costs_enabled", true);
+      await set("stores_enabled", true);
+      await set("projects_enabled", true);
+    }
+    expect(await totals()).toEqual({ costs: true, materials: true, labour: true });
+  });
+
+  it("refuses a session that has ended", async () => {
+    await db.query("delete from auth.sessions where user_id = $1", [other.id]);
+    const { data, error } = await other.client.rpc("project_totals", {
+      p_organisation_id: other.orgId,
+    });
+    expect(data).toBeNull();
+    expect(error?.code).toBe("42501");
+  });
 });

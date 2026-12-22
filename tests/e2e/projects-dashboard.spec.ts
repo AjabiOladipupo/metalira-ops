@@ -92,8 +92,9 @@ test("the projects dashboard, with Simple and then Advanced tools", async ({ pag
 
   await page.goto("/app/projects");
   const main = page.getByRole("main");
-  await expect(page.getByTestId("card-active")).toContainText("2");
-  await expect(page.getByTestId("card-active")).toContainText("1 active, 1 planning");
+  await expect(page.getByTestId("card-open")).toContainText("2");
+  await expect(page.getByTestId("card-open")).toContainText("1 active, 1 planning");
+  await expect(page.getByTestId("project-row").first()).toContainText("No manager");
   await expect(page.getByTestId("card-overdue-tasks")).toContainText("1");
   await expect(page.getByTestId("card-off-track")).toContainText("Past the end date");
   await expect(page.getByTestId("card-cost-so-far")).toContainText("₦150,000.00");
@@ -123,7 +124,7 @@ test("the projects dashboard, with Simple and then Advanced tools", async ({ pag
   await page.getByRole("menuitem", { name: "Done" }).click();
   await expect(page).toHaveURL(/[?&]status=done/);
   await expect(page.getByTestId("project-row")).toHaveCount(1);
-  await expect(page.getByTestId("card-active")).toContainText("Only open projects count");
+  await expect(page.getByTestId("card-open")).toContainText("Only open projects count");
   await expect(page.getByTestId("card-budget-used")).toContainText("No budgets yet");
   await page.getByRole("link", { name: "Clear filters" }).click();
   await expect(page.getByTestId("project-row")).toHaveCount(3);
@@ -134,7 +135,7 @@ test("the projects dashboard, with Simple and then Advanced tools", async ({ pag
   await page.goto("/app/projects?show=overdue");
   await expect(page.getByTestId("project-row")).toHaveCount(1);
   await expect(page.getByTestId("project-row")).toContainText("Head office move");
-  await expect(page.getByTestId("card-active")).toContainText("1");
+  await expect(page.getByTestId("card-open")).toContainText("1");
 
   await page.setViewportSize({ width: 390, height: 900 });
   await page.goto("/app/projects");

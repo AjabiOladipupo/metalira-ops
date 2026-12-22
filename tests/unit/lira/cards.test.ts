@@ -1142,6 +1142,11 @@ function fakeDb(tables: Record<string, Row[]>) {
       };
       // Slice PR.1: `is` filters as `eq` (the draft lookup leaves out discarded runs).
       builder.is = builder.eq;
+      // Slice 13.13: the project list is read in pages by id, so the page after the last is empty.
+      builder.gt = (column: string, value: string) => {
+        rows = rows.filter((r) => String(r[column]) > value);
+        return builder;
+      };
       builder.maybeSingle = async () => ({ data: rows[0] ?? null, error: null });
       builder.then = (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) =>
         Promise.resolve({ data: rows, error: null }).then(resolve, reject);

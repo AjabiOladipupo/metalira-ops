@@ -59,9 +59,12 @@ export async function loadProjectTotals(
   supabase: SupabaseClient<Database>,
   organisationId: string,
 ): Promise<CompanyProjectTotals> {
+  const started = performance.now();
   const { data, error } = await supabase.rpc("project_totals", {
     p_organisation_id: organisationId,
   });
+  // How long it took, and nothing about whose company it is (docs/PHASE_13.md, 13.13 follow-up).
+  console.info("projects dashboard: totals read", { ms: Math.round(performance.now() - started) });
   if (error) throw new Error(`Could not read the projects' totals (${error.code})`);
   return toProjectTotals(data);
 }

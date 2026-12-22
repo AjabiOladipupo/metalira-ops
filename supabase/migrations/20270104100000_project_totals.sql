@@ -7,7 +7,11 @@
 -- this month from the project's first day, labour from released payslips. project_budget works out
 -- the whole company's paid days on every call; here they are worked out once and each payslip is
 -- split once over all its projects. tests/rls holds the two equal, project by project and role by
--- role (tests/rls/helpers/project-totals.ts): change one and the other must follow.
+-- role (tests/rls/helpers/project-totals.ts).
+--
+-- WARNING: who sees costs, materials and labour is copied here from private.project_budget. A
+-- change to one, to its checks or to how it counts, must be made to the other in the same
+-- migration.
 --
 -- Task counts are here too, because the API returns at most 1,000 rows a request and a company may
 -- have more tasks than that. One JSON document, so that cap never cuts it.

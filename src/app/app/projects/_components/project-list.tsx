@@ -140,19 +140,22 @@ export function ProjectList({
                       <span className="text-fg-muted">{tasks ? "No dates" : "Not read"}</span>
                     )}
                   </span>
-                  <span
-                    className="inline-flex size-8 items-center justify-center rounded-full border border-line bg-surface text-[11px] font-semibold"
-                    title={manager ? `Manager: ${manager}` : "No manager"}
-                    aria-label={manager ? `Manager: ${manager}` : "No manager"}
-                  >
-                    {managerPhoto ? (
-                      <PhotoFace src={managerPhoto} size={30} />
-                    ) : manager ? (
-                      initialsOf(manager)
-                    ) : (
-                      ""
-                    )}
-                  </span>
+                  {manager ? (
+                    <span
+                      role="img"
+                      className="inline-flex size-8 items-center justify-center rounded-full border border-line bg-surface text-[11px] font-semibold"
+                      title={`Manager: ${manager}`}
+                      aria-label={`Manager: ${manager}`}
+                    >
+                      {managerPhoto ? (
+                        <PhotoFace src={managerPhoto} size={30} />
+                      ) : (
+                        initialsOf(manager)
+                      )}
+                    </span>
+                  ) : (
+                    <span className="text-sm text-fg-muted">No manager</span>
+                  )}
                   <span className="flex flex-wrap gap-x-3">
                     <Status tone={PROJECT_STATUS_TONES[p.status]}>
                       {PROJECT_STATUS_LABELS[p.status]}

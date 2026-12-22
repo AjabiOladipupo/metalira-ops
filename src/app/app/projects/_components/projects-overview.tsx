@@ -70,8 +70,8 @@ export function ProjectsOverview({
   const onlyOpen = d.covers === "open" ? null : "Only open projects count";
   const cards: NumberCard[] = [
     {
-      id: "active",
-      label: "Active projects",
+      id: "open",
+      label: "Open projects",
       value: count(d.active),
       note:
         onlyOpen ??

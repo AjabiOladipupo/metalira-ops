@@ -484,7 +484,7 @@ site filter leaves out is said, never shown as ₦0; (6) "Log a cost" is a tab, 
   covers that status instead. Internal projects count like any other. A cancelled project counts nowhere unless Status is Cancelled.
 
 **Definitions** ("today" is the company's own day, `organisationToday`; the page uses Lagos's day now)
-- **Active projects:** open projects, as the list's "Active" filter counts them, with the split under it ("3 active, 1 on hold").
+- **Open projects:** counted as the list's "Active" filter did, with the split under it ("3 active, 1 on hold").
 - **Overdue tasks:** tasks of open projects with a due date before today that are to do, in progress or blocked (8.1's `isTaskOverdue`). Due today
   isn't overdue. A task waiting for another task still counts. Done and cancelled tasks don't.
 - **Off track:** an open project past its end date, or (Advanced) with a target in use whose latest reading not since corrected is "Off track".
@@ -502,7 +502,7 @@ site filter leaves out is said, never shown as ₦0; (6) "Log a cost" is a tab, 
 budgets, with "n more in the table below"; table view), and the same projects' tasks by status (to do, in progress, blocked, done; cancelled left out), with the overdue count in words.
 
 **Simple project tools** (the default: no budgets, no targets)
-- Cards: Active projects, Overdue tasks, Off track (end date only), and "Cost so far" in place of "Budget used".
+- Cards: Open projects, Overdue tasks, Off track (end date only), and "Cost so far" in place of "Budget used".
 - "Cost so far" is the project page's own line (`costSoFar`): the parts the role sees, naming those left out ("Without labour"). First chart: cost so
   far by project. Nothing says budget or target, even when rows from an earlier Advanced period exist.
 - No cost on any project: the chart gives way to one line with a link to Costs. No projects: today's empty screen alone, no cards.
@@ -537,6 +537,13 @@ As designed. The coordinator agreed the definitions, the function and its number
   (reversal, late days, arrears) in `tests/rls/project-labour-engine.test.ts`; `tests/e2e/projects-dashboard.spec.ts`.
 - **Timing** (local database, 200 projects, 500 workers, 12 released pay runs, 130,000 approved days): 2.7 seconds for the whole company; `project_budget` takes 1.5 seconds for one project on the
   same data. Most of it is working out which days each payslip paid.
+
+**Review fixes (security review of `b4c2ba6`, 22 Dec 2026: no High or Medium, four Low):** L1 if the figures can't be read while Show is Mine or Overdue, the list isn't narrowed and
+the page says so; L2 the read's time is logged, with nothing about the company; L3 database tests with Projects, Costs and Stores switched off for the company, and a session that has
+ended; L4 the migration and project-state warn that `project_budget` and `project_totals` must change together. Lira's two project cards read the project list in pages too.
+
+**Follow-up:** `project_totals` and `project_budget` work out every released payslip's paid days on each call. Store each released payslip's split, or cache it briefly, once the logged
+time says a company needs it.
 
 **Claude defaults under the owner's delegation, 22 Dec 2026:** (1) **off track** is an open project past its end date or (Advanced) with a target off track; overdue tasks and the budget
 aren't part of it (**flagged for the owner**; the rule is printed on the card); (2) cards and charts count open projects unless the status is Done or Cancelled; (3) projects with no
