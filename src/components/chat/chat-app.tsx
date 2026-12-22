@@ -6,7 +6,8 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 
 import { Button } from "@/components/ui/button";
 import type { ChatState, ChatSummary } from "@/lib/chat-types";
-import { chatListTime, chatPreview, FIRST_CHATS, mergeChats } from "@/lib/chat-view";
+import { chatListTime, chatPreview, chatSavedTime, FIRST_CHATS, mergeChats } from "@/lib/chat-view";
+import type { SavedCopy, SavedThread } from "@/lib/offline/chat-store";
 import { LAGOS_TIME_ZONE, todayIn } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 
@@ -15,13 +16,14 @@ import { NewChat } from "./chat-new";
 import { FacesContext, faceStore } from "./chat-faces";
 import { ChatNotice, useChatNoticeRead } from "./chat-notice";
 import { ChatFace, ChatPanel, FIELD, PanelNote, PersonRow } from "./chat-parts";
-import { isRefusal } from "./chat-read";
+import type { OpenChatPhone } from "./chat-phone";
+import { isRefusal, type ThreadMemory } from "./chat-read";
 import { chatSession, type ChatSession } from "./chat-session";
 import { ChatThread } from "./chat-thread";
 import { setChatUnread, sumUnread, UnreadBadge } from "./chat-unread";
 import { UnsentMessages } from "./chat-unsent";
 import { usePeople } from "./use-people";
-import { usePaced, useChatSignals } from "./use-chat-signals";
+import { usePaced, useChatSignals, useRetries } from "./use-chat-signals";
 
 const MOST_CHATS = 100;
 
@@ -41,8 +43,12 @@ export function ChatApp(props: ChatAppProps) {
 }
 
 function OwnChats(props: ChatAppProps) {
-  const { base, me } = props;
-  const [session] = useState(() => chatSession(base, me));
+  const { base, me, openPhone, saved } = props;
+  const [session] = useState(() => {
+    const own = chatSession(base, me, openPhone);
+    for (const [id, thread] of saved?.threads ?? []) own.memory.set(id, withReadTo(thread));
+    return own;
+  });
   const endedAt = useSyncExternalStore(
     session.subscribe,
     () => session.endedAt,
@@ -68,6 +74,12 @@ function ChatEnded({ base, at }: { base: string; at: number }) {
   );
 }
 
+/** A saved chat as the screen holds one. */
+const withReadTo = (thread: SavedThread): ThreadMemory => ({
+  ...thread,
+  readTo: thread.messages.at(-1)?.seq ?? 0,
+});
+
 interface ChatAppProps {
   base: "/app/chat" | "/m/chat";
   me: ChatMe;
@@ -75,6 +87,10 @@ interface ChatAppProps {
   /** Null when the server couldn't read them: the page tries again. */
   initial: ChatSummary[] | null;
   today: string;
+  /** The worker app's: recent chats and unsent messages stay on the phone (slice 14.2). */
+  openPhone?: OpenChatPhone;
+  /** The phone's copy, when the page was opened with no network. */
+  saved?: SavedCopy;
 }
 
 function Chats({
@@ -83,6 +99,7 @@ function Chats({
   state,
   initial,
   today: firstToday,
+  saved,
   session,
 }: ChatAppProps & { session: ChatSession }) {
   const worker = base === "/m/chat";
@@ -101,20 +118,70 @@ function Chats({
   /** Goes up when every chat was closed to this person, so an open one starts again with nothing. */
   const [closings, setClosings] = useState(0);
   const [faces] = useState(() => (worker ? null : faceStore(base, me)));
+  /** When the copy on screen was last checked; null once the server has answered. */
+  const [checkedAt, setCheckedAt] = useState(saved?.checkedAt ?? null);
   const now = useRef(chats);
+  const { phone } = session;
+  /**
+   * Chats a signal named since the phone was last told, or all when signals were missed: also at
+   * first, since those heard on other pages of the app told the phone nothing.
+   */
+  const changed = useRef<Set<string> | "all">("all");
+  /** When the server gave the list on screen, by this phone's clock; null for one it kept. */
+  const answeredAt = useRef<number | null>(null);
+  const openNow = useRef(openId);
+  useEffect(() => {
+    openNow.current = openId;
+  }, [openId]);
 
-  const show = useCallback((next: ChatSummary[]) => {
-    now.current = next;
-    setChats(next);
-    setChatUnread(sumUnread(next));
-  }, []);
+  /** The list as the server gave it, onto the phone; then the chats in it that are behind. */
+  const onPhone = usePaced(async () => {
+    // Nothing is kept for someone who hasn't read the notice, which says that it is.
+    if (!phone || !read || now.current === null || answeredAt.current === null) return;
+    const { canSend, canMakeGroups } = state;
+    const signalled = changed.current;
+    changed.current = new Set();
+    await phone.saveList(now.current, { canSend, canMakeGroups }, answeredAt.current, signalled);
+    const copy = await phone.read();
+    for (const [id, thread] of copy?.threads ?? []) {
+      const listed = now.current.some((c) => c.id === id);
+      if (listed && !session.memory.has(id)) session.memory.set(id, withReadTo(thread));
+    }
+    await phone.catchUp({
+      reader: (id) => {
+        const mark = session.mark(id);
+        if (mark === "ended" || document.visibilityState !== "visible" || id === openNow.current) {
+          return null;
+        }
+        return (thread) => {
+          if (session.mark(id) === mark) session.memory.set(id, thread);
+        };
+      },
+      onRefused: (id) => session.forget(id),
+    });
+  });
+
+  const show = useCallback(
+    (next: ChatSummary[]) => {
+      if (session.endedAt !== null) return;
+      now.current = next;
+      setChats(next);
+      setChatUnread(sumUnread(next));
+    },
+    [session],
+  );
+  /** Says how the last read of the list went; one that failed is tried again. */
+  const again = useRef<() => void>(() => {});
+  const wentWell = useRetries(() => again.current());
 
   const refresh = usePaced(async () => {
+    const askedAt = Date.now();
     const limit = Math.min(MOST_CHATS, Math.max(FIRST_CHATS, now.current?.length ?? 0));
     const result = await chatCall<ChatSummary[]>(base, { organisationId, userId }, "list", {
       limit,
     });
     if (session.endedAt !== null) return;
+    wentWell(result.ok || isRefusal(result.code));
     if (!result.ok) {
       // A refusal means chat is closed to this person: nothing stays on screen.
       if (isRefusal(result.code)) {
@@ -122,22 +189,51 @@ function Chats({
         setClosings((n) => n + 1);
         show([]);
       }
-      return setError(result.message);
+      // With the phone's copy on screen, the line above it already says there is no network.
+      return checkedAt === null || isRefusal(result.code) ? setError(result.message) : undefined;
     }
+    answeredAt.current = askedAt;
     setError(null);
+    setCheckedAt(null);
     setToday(todayIn(LAGOS_TIME_ZONE));
     const all = result.data.length < limit;
     if (all) {
       setWhole(true);
       session.keepOnly(result.data);
     }
-    show(mergeChats(now.current ?? [], result.data, all));
+    const next = mergeChats(now.current ?? [], result.data, all);
+    // Also when the list wasn't read whole: one that should be in it and isn't was closed to them.
+    const listed = new Set(next.map((c) => c.id));
+    for (const chat of now.current ?? []) if (!listed.has(chat.id)) session.forget(chat.id);
+    show(next);
+    onPhone();
   });
-  useChatSignals(userId, refresh);
+  useEffect(() => {
+    again.current = refresh;
+  }, [refresh]);
+  useChatSignals(userId, (id, missed) => {
+    if (missed) changed.current = "all";
+    else if (id && changed.current !== "all") changed.current.add(id);
+    refresh();
+  });
   useEffect(() => {
     if (now.current) setChatUnread(sumUnread(now.current));
-    else refresh();
-  }, [refresh]);
+    // A page the browser kept looks like one just drawn, so what goes on the phone is asked for
+    // here: its time is then the server's answer, never the page being looked at again.
+    if (phone || !now.current) refresh();
+  }, [refresh, phone]);
+  useEffect(() => {
+    if (read) onPhone();
+  }, [read, onPhone]);
+
+  const outgoing = useSyncExternalStore(
+    session.outbox.subscribe,
+    session.outbox.all,
+    session.outbox.all,
+  );
+  const stuck = new Set(
+    outgoing.filter((o) => o.message.state === "failed").map((o) => o.conversationId),
+  );
 
   const loadMore = useCallback(async () => {
     const last = now.current?.at(-1);
@@ -208,7 +304,7 @@ function Chats({
   }, [covered]);
 
   if (read === null) return <ListSkeleton />;
-  if (!read) return <ChatNotice userId={userId} />;
+  if (!read) return <ChatNotice userId={userId} onPhone={phone !== null} />;
 
   const found = term ? chats?.filter((c) => c.title.toLowerCase().includes(term)) : chats;
   const known = new Set(chats?.map((c) => c.otherUserId));
@@ -250,6 +346,16 @@ function Chats({
               </Button>
             ) : null}
           </div>
+          {checkedAt !== null ? (
+            <p
+              role="status"
+              data-testid="chat-saved"
+              className="m-0 border-y border-line px-4 py-3 text-sm text-fg-muted"
+            >
+              No network. These chats are saved on this phone, last updated{" "}
+              {chatSavedTime(checkedAt, today)}.
+            </p>
+          ) : null}
           {error ? (
             <p role="alert" className="m-0 border-y border-line px-4 py-3 text-sm text-fg-muted">
               {error}
@@ -303,7 +409,11 @@ function Chats({
                               chat.unread > 0 ? "font-medium text-foreground" : "text-fg-muted",
                             )}
                           >
-                            <bdi>{chatPreview(chat, userId)}</bdi>
+                            <bdi>
+                              {stuck.has(chat.id)
+                                ? "Your message wasn't sent. Open to see why."
+                                : chatPreview(chat, userId)}
+                            </bdi>
                           </span>
                           <UnreadBadge count={chat.unread} />
                         </span>
@@ -362,6 +472,7 @@ function Chats({
             paused={!state.canSend}
             today={today}
             session={session}
+            savedAt={checkedAt === null ? null : chatSavedTime(checkedAt, today)}
             titleHint={chats?.find((c) => c.id === openId)?.title ?? ""}
             showPeople={showPeople}
             onPeople={(open) => (open ? go(`?c=${openId}&people=1`) : back(`?c=${openId}`))}

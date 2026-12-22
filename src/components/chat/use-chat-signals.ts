@@ -14,7 +14,7 @@ const DOWN_EVERY_MS = 15_000;
  */
 export function useChatSignals(
   userId: string,
-  onSignal: (conversationId: string | null) => void,
+  onSignal: (conversationId: string | null, missed?: boolean) => void,
 ): LiveState {
   const latest = useRef(onSignal);
   useEffect(() => {
@@ -22,7 +22,11 @@ export function useChatSignals(
   });
   const [state, setState] = useState<LiveState>("connecting");
   useEffect(
-    () => listenToChat(userId, { onSignal: (id) => latest.current(id), onState: setState }),
+    () =>
+      listenToChat(userId, {
+        onSignal: (id, missed) => latest.current(id, missed),
+        onState: setState,
+      }),
     [userId],
   );
   useEffect(() => {
@@ -81,6 +85,54 @@ export function paced(work: () => Promise<void>, pauseMs = PAUSE_MS): () => void
     else timer ??= setTimeout(() => void run(), Math.max(0, last + pauseMs - Date.now()));
   };
   return next;
+}
+
+/**
+ * After a read that failed: `failed` asks for another one soon, then less and less often, until one
+ * has `worked`.
+ */
+export function retries(run: () => void, firstMs = 3_000, mostMs = 60_000) {
+  let wait = firstMs;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const stop = () => {
+    clearTimeout(timer);
+    timer = undefined;
+  };
+  return {
+    stop,
+    worked() {
+      stop();
+      wait = firstMs;
+    },
+    failed() {
+      if (timer !== undefined) return;
+      timer = setTimeout(() => {
+        timer = undefined;
+        run();
+      }, wait);
+      wait = Math.min(mostMs, wait * 2);
+    },
+  };
+}
+
+/**
+ * `retries` for a component's read, which says after each whether it `worked`. Out of sight or with
+ * no network nothing is asked: coming back reads anyway (useChatSignals).
+ */
+export function useRetries(run: () => void): (worked: boolean) => void {
+  const latest = useRef(run);
+  const own = useRef<ReturnType<typeof retries> | null>(null);
+  useEffect(() => {
+    latest.current = run;
+  });
+  useEffect(() => () => own.current?.stop(), []);
+  return useCallback((worked: boolean) => {
+    own.current ??= retries(() => {
+      if (document.visibilityState === "visible" && navigator.onLine) latest.current();
+    });
+    if (worked) own.current.worked();
+    else own.current.failed();
+  }, []);
 }
 
 /** `paced`, for a component's newest `work`. */

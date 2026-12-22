@@ -5,7 +5,8 @@ import { useActionState, useId } from "react";
 import { Field, FormAlert, SubmitButton } from "@/components/form";
 import type { AppNotice } from "@/lib/messages/consent";
 import { workerMessages } from "@/lib/messages/worker";
-import { acceptWorkerInvite } from "@/server/identity/worker-actions";
+
+import { acceptInvite } from "./accept-invite";
 
 const copy = workerMessages.invite;
 
@@ -22,7 +23,7 @@ export function AcceptInviteForm({
   notice: Pick<AppNotice, "title" | "body" | "fullNotice">;
 }) {
   const fullNotice = notice.fullNotice;
-  const [state, action] = useActionState(acceptWorkerInvite, null);
+  const [state, action] = useActionState(acceptInvite, null);
   const noticeId = useId();
   const noticeError = state?.fieldErrors?.notice;
   return (

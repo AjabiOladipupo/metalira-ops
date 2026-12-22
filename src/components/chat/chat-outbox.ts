@@ -1,7 +1,7 @@
 import type { ChatResult, SentMessage } from "@/lib/chat-types";
 import { retryDelayMs, type Outgoing } from "@/lib/chat-view";
 
-import { NO_ANSWER } from "./chat-client";
+import { NO_ANSWER, SIGNED_OUT } from "./chat-client";
 
 export type SendCall = (input: {
   conversationId: string;
@@ -9,15 +9,25 @@ export type SendCall = (input: {
   body: string;
 }) => Promise<ChatResult<SentMessage>>;
 
+/** Where messages wait when the app is closed: the worker's phone (slice 14.2, chat-phone.ts). */
+export interface OutboxKeeper {
+  /** Resolves once the message is safe; rejects when the phone can't keep it. */
+  put(conversationId: string, message: Outgoing): Promise<void>;
+  drop(key: string): Promise<void>;
+  /** Asks the server whether the person is still in that chat, before a message from last time. */
+  mayStillSend(conversationId: string): Promise<ChatResult<unknown>>;
+}
+
 type Sent = (conversationId: string, message: Outgoing, saved: SentMessage) => void;
 
 const NONE: readonly Outgoing[] = [];
 
 /**
  * Messages on their way out (slice 14.1). Kept outside the screen, so one written on a bad network
- * still goes after the person moves to another page of the app; closing the app loses it, and the
- * screen says so. One at a time and in order for each chat. No answer means try again with the same
- * key, so the message is saved once; a refusal stops it, with the reason.
+ * still goes after the person moves to another page of the app. With a keeper (the worker's phone) it
+ * also outlives closing the app; without one, closing loses it and the screen says so. One at a time
+ * and in order for each chat. No answer means try again with the same key, so the message is saved
+ * once; a refusal stops it, with the reason.
  */
 export class ChatOutbox {
   private queues = new Map<string, readonly Outgoing[]>();
@@ -26,11 +36,14 @@ export class ChatOutbox {
   private timers = new Map<string, ReturnType<typeof setTimeout>>();
   private listeners = new Set<() => void>();
   private sentListeners = new Set<Sent>();
+  /** Chats with messages from before the app was closed: checked before anything goes. */
+  private unchecked = new Set<string>();
   private closed = false;
 
   constructor(
     private readonly send: SendCall,
     private readonly online: () => boolean = () => true,
+    private readonly keeper: OutboxKeeper | null = null,
   ) {}
 
   subscribe = (listener: () => void) => {
@@ -56,6 +69,11 @@ export class ChatOutbox {
   };
   private everything: readonly { conversationId: string; message: Outgoing }[] | null = null;
 
+  /** Messages closing the page would lose. */
+  get atRisk(): number {
+    return this.all().filter(({ message }) => !message.kept).length;
+  }
+
   get size(): number {
     return this.all().length;
   }
@@ -64,15 +82,33 @@ export class ChatOutbox {
     conversationId: string,
     message: Pick<Outgoing, "key" | "body" | "afterSeq" | "at" | "title">,
   ) {
-    this.set(conversationId, [
-      ...this.of(conversationId),
-      { ...message, state: this.online() ? "sending" : "waiting" },
-    ]);
+    const next: Outgoing = { ...message, state: this.online() ? "sending" : "waiting" };
+    this.set(conversationId, [...this.of(conversationId), next]);
+    this.keep(conversationId, next);
     void this.run(conversationId);
+  }
+
+  /** Messages the phone kept while the app was closed, before any written since. */
+  restore(rows: readonly { conversationId: string; message: Outgoing }[]) {
+    if (this.closed) return;
+    for (const conversationId of new Set(rows.map((row) => row.conversationId))) {
+      const here = this.of(conversationId);
+      const older = rows
+        .filter((row) => row.conversationId === conversationId)
+        .map((row) => row.message)
+        .filter((message) => !here.some((o) => o.key === message.key));
+      if (older.length === 0) continue;
+      this.unchecked.add(conversationId);
+      this.set(conversationId, [...older, ...here]);
+      void this.run(conversationId);
+    }
   }
 
   retry(conversationId: string, key: string) {
     this.change(conversationId, key, { state: "sending", error: undefined });
+    // The phone forgets the refusal too, or it would come back with it.
+    const again = this.of(conversationId).find((o) => o.key === key);
+    if (again) this.keep(conversationId, again);
     this.tries.delete(conversationId);
     void this.run(conversationId);
   }
@@ -82,6 +118,7 @@ export class ChatOutbox {
       conversationId,
       this.of(conversationId).filter((o) => o.key !== key),
     );
+    void this.keeper?.drop(key).catch(() => {});
   }
 
   /** The network is back, or the page is shown again: try now, not when the timer says. */
@@ -98,6 +135,7 @@ export class ChatOutbox {
     for (const timer of this.timers.values()) clearTimeout(timer);
     this.timers.clear();
     this.queues.clear();
+    this.unchecked.clear();
     this.changed();
   }
 
@@ -114,7 +152,15 @@ export class ChatOutbox {
     if (next.state === "waiting") this.change(conversationId, next.key, { state: "sending" });
     let result: ChatResult<SentMessage>;
     try {
-      result = await this.send({ conversationId, clientKey: next.key, body: next.body });
+      const may = this.unchecked.has(conversationId)
+        ? await this.keeper?.mayStillSend(conversationId)
+        : undefined;
+      if (this.closed) return;
+      if (may && !may.ok) result = may;
+      else {
+        this.unchecked.delete(conversationId);
+        result = await this.send({ conversationId, clientKey: next.key, body: next.body });
+      }
     } catch {
       result = { ok: false, code: NO_ANSWER, message: "" };
     } finally {
@@ -130,8 +176,21 @@ export class ChatOutbox {
       return this.later(conversationId);
     } else {
       this.change(conversationId, next.key, { state: "failed", error: result.message });
+      const refused = this.of(conversationId).find((o) => o.key === next.key);
+      // A sign-in that ended refuses nothing: the message goes at their next one.
+      if (refused && result.code !== SIGNED_OUT) this.keep(conversationId, refused);
     }
     return this.run(conversationId);
+  }
+
+  private keep(conversationId: string, message: Outgoing) {
+    this.keeper?.put(conversationId, message).then(
+      () => {
+        if (!message.kept) this.change(conversationId, message.key, { kept: true });
+      },
+      // A full phone or a private window: it goes on as without a keeper, and the screen says so.
+      () => {},
+    );
   }
 
   private later(conversationId: string) {

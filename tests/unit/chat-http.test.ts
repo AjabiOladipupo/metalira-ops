@@ -66,6 +66,29 @@ describe("the chat route", () => {
     expect(hoisted.rpc).not.toHaveBeenCalled();
   });
 
+  it("a read the asker already has comes back as a few bytes, once something changed in full", async () => {
+    const people = [{ user_id: "a", name: "Ada" }];
+    const row = (body: string) => ({ id: "m", seq: 1, body, created_at: "t", people });
+    hoisted.rpc.mockResolvedValue({ data: [row("hello")], error: null });
+    const ask = async (have?: string) => {
+      const read = { conversationId: input.conversationId };
+      const text = await (
+        await handleChatRequest(post({ as: "o:u", input: read, have }), "messages")
+      ).text();
+      return { text, json: JSON.parse(text) as { tag?: string; same?: boolean; data?: unknown } };
+    };
+    const first = await ask();
+    expect(first.json.data).toHaveLength(1);
+    const again = await ask(first.json.tag);
+    expect(again.text).toBe('{"ok":true,"same":true}');
+    // The database was still asked, as this person, before "same" was said.
+    expect(hoisted.rpc).toHaveBeenCalledTimes(2);
+    hoisted.rpc.mockResolvedValue({ data: [row("changed")], error: null });
+    expect((await ask(first.json.tag)).json.data).toMatchObject([{ body: "changed" }]);
+    hoisted.rpc.mockResolvedValue({ data: null, error: { code: "42501" } });
+    expect((await ask(first.json.tag)).json).toMatchObject({ ok: false, code: "42501" });
+  });
+
   it("checks what it is given", async () => {
     const bad = { as: "o:u", input: { ...input, conversationId: "x" } };
     const response = await handleChatRequest(post(bad), "send");

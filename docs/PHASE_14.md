@@ -356,14 +356,60 @@ Built on `slice/14-1-chat-screens`, on top of 14.0. No migration.
 - **L6.** No name in a label the error log's click trail could read.
 - **L7.** At most one read a second, however fast signals come, and only the newer messages for a plain new one.
 
-**For 14.6:** a signal when chat is switched off or someone's employment ends (today an open page notices within 2 minutes), and the database
-check for a group's name.
+**For 14.6:** a signal when chat is switched off or someone's employment ends (today an open page notices within 2 minutes), and the rule for a
+group's name in the database with its migration: no hidden characters, and at least one that can be seen (U+3164 and U+2800 don't count, in
+the app's own rule too).
 
 **For the lawyer:** the notice's five or six sentences (`src/components/chat/chat-notice.tsx`), with the two questions already asked.
 
 **How to check on the preview.** As the owner, turn on Team chat for everyone in Settings, Company. Open Chat, press New and write to a person.
 Sign in as that person in another browser: the unread number is on Home, and an answer arrives in the first browser without a reload. Then
 switch the phone to flight mode, send, and switch it back.
+
+## What 14.2 built
+
+22 Dec 2026, on `slice/14-2-chat-offline`. No migration. The worker app's chat works with no network; the manager app is unchanged.
+
+- **Reading with no network.** The phone keeps the 20 newest chats with the last 50 messages of each, in a database of its own (one per person
+  and company, apart from the clock-in queue): `src/lib/offline/chat-store.ts`. After the list is read, chats that are missing, behind, changed (all of them after a break in the connection) or
+  12 hours old are read one after the other, never marked as read, and not on a phone with data saving on. `/m/chat` with no network opens
+  `/m/chat/offline`, a fixed page with nobody's data in it, which reads that copy and shows "saved on this phone" with the time. Signed-in
+  pages are still never cached.
+- **3 days.** The list is deleted 3 days after the server last gave it, and each chat's messages 3 days after that chat was last read whole, so a
+  message removed since is never readable for longer. Any page of the worker app does this when it is opened or looked at again, not only Chat. Words already on a
+  screen left open with no network stay there until it is closed. Looking at the copy with no network
+  never starts the 3 days again. A clock put back by more than 10 minutes deletes the copy, but a phone whose clock is set back before the app
+  is next opened, to a time after the copy was last looked at, can't be told apart: this can't be fully prevented.
+- **Saved only after the notice** has been read, and never on a phone low on room. If a clock-in can't be saved for lack of room, every saved
+  chat is deleted and the clock-in is saved again: chat never costs anyone a clock-in.
+- **Messages wait on the phone.** One written with no network outlives closing the app and goes from any page of the worker app, with the same
+  key, so it is saved once. Before one from last time goes, the server is asked whether the person is still in that chat; if not, nothing is
+  sent and it says why. After 7 days it isn't sent by itself: the person sends or deletes it. A phone that can't keep it (a private window, no
+  room) says nothing about saving, and the browser asks before the page closes, as in 14.1.
+- **Shared phones.** Signing out deletes the copy and the waiting messages, after a warning when there are any. Someone else signing in, or a
+  session that ended by itself, deletes the copy; the waiting messages stay for their writer for 7 days, never shown to, counted for or sent
+  by anyone else, and are then deleted. Accepting an invite on the phone clears the last person's copy and ID card too.
+- **Losing access.** Chat closed to the person: the copy goes on the next page of the worker app they open, or look at again, with a network. Taken out of one
+  group: that chat goes when they next open Chat with a network. A read that failed isn't a no, and deletes nothing.
+- **Less data.** A repeated read carries the mark of the last answer (`have`), and the server answers "same" in 23 bytes when nothing changed
+  (measured: a list of two chats was 708 bytes, and it grows with every chat). It still reads as that person first, so a refusal is never
+  hidden.
+- **The notice** (version 0.2, shown again once) tells workers that recent chats are kept on the phone. 14.6 owns the final text.
+
+**14.1's re-check, six Lows fixed here (N4 is on 14.6's list):** a list read that lands after chat ended doesn't bring the unread number back, and
+a failed change of company listens again (N1); the sign-in and no-access pages end chat and delete every saved copy, whichever sign-out led
+there (N2); a chat let go while a read was on its way isn't kept again (N3, `mark` in `chat-session.ts`); a page of older messages is
+dropped when the chat was read again meanwhile (N5); a failed read is tried again after 3 seconds, then with longer pauses up to a minute (N6).
+
+**Claude defaults under the owner's delegation, 22 Dec 2026:** 20 chats and 50 messages; 3 days to read and 7 days to send (the 3 was the
+coordinator's change from 7); a waiting message is deleted after those 7 days once someone else uses the phone; one's own is kept until its writer sends or deletes it; the manager app keeps nothing.
+
+**Accepted:** a phone with no network can't know that someone was taken out of a chat or left the company. It shows the copy until it has a
+network again or the 3 days end. The copy isn't encrypted, as the clock-in queue isn't: someone who can unlock the phone can read it.
+
+**How to check on the preview.** As a worker, open Chat once, then switch the phone to flight mode and open the app again: Chat, your chats and the
+time they were saved. Write a message, close the app, switch flight mode off and open the app: it goes. Sign out, switch flight mode on: no
+chats.
 
 ## Risks
 

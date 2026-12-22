@@ -5,6 +5,7 @@ import { Illustration } from "@/components/illustration";
 import { Button } from "@/components/ui/button";
 import { workerMessages } from "@/lib/messages/worker";
 
+import { SavedChatsLink } from "../_components/chat/saved-chat";
 import { WorkerTopBar } from "../_components/worker-top-bar";
 import { WorkerBrand } from "../_components/worker-brand";
 import { RetryButton } from "./retry-button";
@@ -37,6 +38,7 @@ export default function OfflinePage() {
         <SavedCount />
         <div className="flex w-full max-w-xs flex-col gap-2 pt-2">
           <RetryButton />
+          <SavedChatsLink />
           <Button asChild variant="outline" className="h-11 rounded-lg">
             <Link href="/m" prefetch={false}>
               {copy.home}

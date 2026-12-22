@@ -34,7 +34,7 @@ import { MessageRow, OutgoingRow, StatusLine } from "./chat-message";
 import { ChatPanel, PanelBar, PanelNote, personDetail } from "./chat-parts";
 import { isRefusal, readThread, type ReadWhat, type ThreadMemory } from "./chat-read";
 import type { ChatSession } from "./chat-session";
-import { usePaced, useChatSignals, useIsOnline } from "./use-chat-signals";
+import { usePaced, useChatSignals, useIsOnline, useRetries } from "./use-chat-signals";
 
 /** How long before one's own newest message is checked again for who has read it. */
 const READERS_EVERY_MS = 30_000;
@@ -49,6 +49,7 @@ export function ChatThread({
   today,
   session,
   titleHint,
+  savedAt,
   showPeople,
   onPeople,
   onBack,
@@ -65,6 +66,8 @@ export function ChatThread({
   session: ChatSession;
   /** The name from the list, shown until the chat itself is read. */
   titleHint: string;
+  /** When the phone's copy on screen was last checked, or null once the server has answered. */
+  savedAt: string | null;
   showPeople: boolean;
   onPeople: (open: boolean) => void;
   onBack: () => void;
@@ -97,13 +100,20 @@ export function ChatThread({
     [base, organisationId, userId],
   );
 
+  /** The session's mark for what is held here (chat-session.ts). */
+  const held = useRef(session.mark(id));
+
+  /** Keeps what was read since `mark`, unless the chat was let go meanwhile. */
   const keep = useCallback(
-    (next: ThreadMemory) => {
+    (next: ThreadMemory, mark: string) => {
+      if (mark === "ended" || session.mark(id) !== mark) return;
+      held.current = mark;
       now.current = next;
       memory.set(id, next);
+      session.phone?.saveThread(id, next);
       if (alive.current) setData(next);
     },
-    [id, memory],
+    [id, memory, session],
   );
 
   /** No longer theirs to read: nothing of it stays on the device. */
@@ -122,6 +132,10 @@ export function ChatThread({
 
   /** What to read at the next turn: everything, or only what this many signals brought. */
   const todo = useRef({ all: true, signals: 0 });
+  /** Goes up with each read of the messages, for a page of older ones asked for meanwhile. */
+  const reads = useRef(0);
+  const again = useRef<() => void>(() => {});
+  const wentWell = useRetries(() => again.current());
   const trigger = usePaced(async () => {
     const { all, signals } = todo.current;
     todo.current = { all: false, signals: 0 };
@@ -130,8 +144,17 @@ export function ChatThread({
       : signals > 0
         ? { type: "new", signals }
         : { type: "people" };
+    const mark = session.mark(id);
+    if (mark !== held.current) now.current = null;
     const result = await readThread(call, id, () => now.current, what);
     if (session.endedAt !== null) return;
+    if (session.mark(id) !== mark) {
+      // Let go while this was on its way: asked again, and the server says whether it is theirs.
+      todo.current.all = true;
+      now.current = null;
+      return again.current();
+    }
+    wentWell(result.ok || isRefusal(result.code));
     if (!result.ok) {
       if (isRefusal(result.code)) return letGo(result.message);
       // Not read: the next turn makes up for it.
@@ -139,7 +162,8 @@ export function ChatThread({
       if (alive.current) setUnreachable(true);
       return;
     }
-    keep(result.data);
+    if (what.type !== "people") reads.current += 1;
+    keep(result.data, mark);
     if (alive.current) {
       setUnreachable(false);
       setRefused(null);
@@ -148,6 +172,9 @@ export function ChatThread({
   const refresh = useCallback(() => {
     todo.current.all = true;
     trigger();
+  }, [trigger]);
+  useEffect(() => {
+    again.current = trigger;
   }, [trigger]);
 
   const live = useChatSignals(userId, (changed) => {
@@ -177,7 +204,7 @@ export function ChatThread({
       outbox.onSent((conversationId, sent, saved) => {
         const current = now.current;
         if (conversationId !== id || !current) return;
-        keep({
+        const next = {
           ...current,
           messages: mergeMessages(current.messages, [
             {
@@ -192,7 +219,8 @@ export function ChatThread({
               removedAt: null,
             },
           ]),
-        });
+        };
+        keep(next, held.current);
       }),
     [id, keep, outbox, userId],
   );
@@ -263,6 +291,7 @@ export function ChatThread({
     const current = now.current;
     const first = current?.messages[0]?.seq;
     if (!current || first === undefined) return;
+    const begun = reads.current;
     setLoadingOlder(true);
     const result = await call<ChatMessage[]>("messages", {
       conversationId: id,
@@ -271,10 +300,12 @@ export function ChatThread({
     });
     if (!alive.current) return;
     setLoadingOlder(false);
+    if (!result.ok) return setNotice(result.message);
+    // What is on screen was read again meanwhile: this page may be older than that, or leave a gap
+    // before it. Scrolling asks again.
     const latest = now.current;
-    if (result.ok && latest) {
-      keep({ ...latest, messages: mergeMessages(latest.messages, result.data) });
-    } else if (!result.ok) setNotice(result.message);
+    if (!latest || reads.current !== begun || latest.messages[0]?.seq !== first) return;
+    keep({ ...latest, messages: mergeMessages(latest.messages, result.data) }, held.current);
   }, [call, id, keep]);
 
   useEffect(() => {
@@ -360,7 +391,9 @@ export function ChatThread({
   }, []);
 
   const detail = !online
-    ? "No network"
+    ? savedAt
+      ? `No network. Saved ${savedAt}`
+      : "No network"
     : live === "down" || unreachable
       ? "Reconnecting…"
       : chat === null
@@ -441,7 +474,11 @@ export function ChatThread({
             <div className="mt-auto flex flex-col">
               {data === null ? (
                 <p className="m-0 py-6 text-center text-sm text-fg-muted">
-                  {unreachable ? "Can't read this chat yet. It tries again by itself." : "Reading…"}
+                  {!online && worker
+                    ? "This chat isn't saved on this phone yet. It opens once you have a network."
+                    : unreachable
+                      ? "Can't read this chat yet. It tries again by itself."
+                      : "Reading…"}
                 </p>
               ) : messages.length === 0 && going.length === 0 ? (
                 <p className="m-0 py-6 text-center text-[15px] text-fg-muted">

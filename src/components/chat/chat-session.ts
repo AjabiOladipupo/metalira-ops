@@ -1,10 +1,11 @@
 import type { ChatSummary, SentMessage } from "@/lib/chat-types";
 
-import { chatCall, type ChatMe } from "./chat-client";
+import { chatCall, forgetAnswers, type ChatMe } from "./chat-client";
 import { endLiveChat } from "./chat-live";
 import { ChatOutbox } from "./chat-outbox";
+import type { ChatPhone, OpenChatPhone } from "./chat-phone";
 import type { ThreadMemory } from "./chat-read";
-import { setChatUnread } from "./chat-unread";
+import { endChatUnread } from "./chat-unread";
 
 /**
  * All the open app holds of one person's chat in one company, in one place so that signing out or
@@ -22,6 +23,8 @@ export class ChatSession {
   constructor(
     readonly who: string,
     readonly outbox: ChatOutbox,
+    /** What the worker's phone keeps (slice 14.2); null in the manager app. */
+    readonly phone: ChatPhone | null = null,
   ) {}
 
   subscribe = (listener: () => void) => {
@@ -29,16 +32,38 @@ export class ChatSession {
     return () => void this.listeners.delete(listener);
   };
 
+  /** How often each chat was let go here, and all of them. */
+  private gone = new Map<string, number>();
+  private allGone = 0;
+
+  /**
+   * Taken when a read of a chat begins. When it isn't the same at the end, the chat was let go
+   * meanwhile, or the session ended, and what was read isn't kept.
+   */
+  mark(id: string): string {
+    return this.endedAt === null ? `${this.allGone}.${this.gone.get(id) ?? 0}` : "ended";
+  }
+
   /** Every chat is closed to this person: nothing of any of them stays. */
   forgetAll() {
-    this.memory.clear();
-    this.drafts.clear();
+    this.clear();
+    this.phone?.forgetAll();
   }
 
   /** One chat is no longer theirs to read. */
   forget(id: string) {
+    this.gone.set(id, (this.gone.get(id) ?? 0) + 1);
     this.memory.delete(id);
     this.drafts.delete(id);
+    forgetAnswers();
+    this.phone?.forget(id);
+  }
+
+  private clear() {
+    this.allGone += 1;
+    this.memory.clear();
+    this.drafts.clear();
+    forgetAnswers();
   }
 
   /** The whole list was read: a chat that isn't in it is no longer theirs. */
@@ -51,7 +76,8 @@ export class ChatSession {
 
   end() {
     this.outbox.close();
-    this.forgetAll();
+    // The phone's own copy is the sign-out's to delete: a session can also end for another page.
+    this.clear();
     this.endedAt = Date.now();
     for (const listener of this.listeners) listener();
   }
@@ -61,32 +87,33 @@ let current: ChatSession | null = null;
 let watching = false;
 
 /** This person's, in this company. Someone else's is ended first, its messages unsent. */
-export function chatSession(base: string, me: ChatMe): ChatSession {
+export function chatSession(base: string, me: ChatMe, openPhone?: OpenChatPhone): ChatSession {
   const who = `${me.organisationId}:${me.userId}`;
   if (current?.who === who) return current;
   current?.end();
-  current = new ChatSession(
-    who,
-    new ChatOutbox(
-      (input) => chatCall<SentMessage>(base, me, "send", input),
-      () => navigator.onLine,
-    ),
+  const phone = openPhone?.(base, me) ?? null;
+  const outbox = new ChatOutbox(
+    (input) => chatCall<SentMessage>(base, me, "send", input),
+    () => navigator.onLine,
+    phone,
   );
+  current = new ChatSession(who, outbox, phone);
+  void phone?.start(outbox);
   if (!watching) {
     watching = true;
     window.addEventListener("online", () => current?.outbox.wake());
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") current?.outbox.wake();
     });
-    // The browser's own "Leave site?" while a message is still to go.
+    // The browser's own "Leave site?" while a message would be lost.
     window.addEventListener("beforeunload", (event) => {
-      if (unsentChatMessages() > 0) event.preventDefault();
+      if (current && current.outbox.atRisk > 0) event.preventDefault();
     });
   }
   return current;
 }
 
-/** Messages that signing out or closing the app would lose. */
+/** Messages that signing out would lose. */
 export function unsentChatMessages(): number {
   return current?.outbox.size ?? 0;
 }
@@ -99,7 +126,7 @@ export function endChat() {
   endLiveChat();
   current?.end();
   current = null;
-  setChatUnread(0);
+  endChatUnread();
 }
 
 /** Asks first when that would lose a message. True to go on. */

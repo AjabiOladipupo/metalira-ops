@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { WordsProvider } from "@/components/words";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { workerPageWords } from "@/server/identity/company-words";
+import { workerPageChat } from "@/server/chat/page";
 import { lookupWorkerPageSession } from "@/server/identity/worker-session";
 import {
   appNoticeReadingIsCurrent,
@@ -14,6 +15,8 @@ import { lookupCrewPageSession } from "@/server/workforce/crew-page-session";
 
 import { AppNoticeScreen } from "../_components/app-notice-screen";
 import { BottomNav } from "../_components/bottom-nav";
+import { EndChat } from "@/components/chat/end-chat";
+import { ChatPhoneOwner } from "../_components/chat/worker-chat";
 import { QueueOwnerSync } from "../_components/offline/queue-owner";
 
 /**
@@ -42,6 +45,26 @@ async function QueueOwner() {
       userId={crew.session.userId}
     />
   );
+}
+
+/**
+ * Whose saved chats this phone may keep (slice 14.2): the signed-in worker's. A login that isn't a
+ * linked worker has none; a signed-out one is sent to the sign-in page, which clears them.
+ */
+async function ChatPhone() {
+  const lookup = await lookupWorkerPageSession();
+  if (lookup.type === "worker") {
+    const { organisationId, userId } = lookup.session;
+    const chat = await workerPageChat();
+    return (
+      <ChatPhoneOwner
+        organisationId={organisationId}
+        userId={userId}
+        canRead={chat?.state.canRead ?? null}
+      />
+    );
+  }
+  return lookup.type === "signed_out" ? null : <EndChat />;
 }
 
 /** The bottom nav without Clock when the worker's company has Shifts off (slice 3.0). */
@@ -94,6 +117,9 @@ export default function WorkerAppLayout({ children }: { children: React.ReactNod
     <>
       <Suspense fallback={null}>
         <QueueOwner />
+      </Suspense>
+      <Suspense fallback={null}>
+        <ChatPhone />
       </Suspense>
       <div className="flex flex-1 flex-col pb-[calc(4rem+env(safe-area-inset-bottom))]">
         <Suspense fallback={null}>

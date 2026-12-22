@@ -19,18 +19,34 @@ export function setChatUnread(count: number) {
   for (const listener of listeners) listener();
 }
 
+/** Goes up each time chat ends here: a read begun before that says nothing any more. */
+let endings = 0;
+
+export function endChatUnread() {
+  endings += 1;
+  unread = 0;
+  for (const listener of listeners) listener();
+}
+
+/** The number from the list, for a page that doesn't show the list itself. */
+export async function readChatUnread(me: ChatMe): Promise<void> {
+  const begun = endings;
+  const result = await chatCall<ChatSummary[]>("/app/chat", me, "list", { limit: 100 });
+  if (result.ok && begun === endings) setChatUnread(sumUnread(result.data));
+}
+
+export const chatUnreadNow = () => unread;
+
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+};
+
 export const sumUnread = (chats: readonly ChatSummary[]) =>
   chats.reduce((sum, chat) => sum + chat.unread, 0);
 
 export function useChatUnread(): number {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    () => unread,
-    () => 0,
-  );
+  return useSyncExternalStore(subscribe, chatUnreadNow, () => 0);
 }
 
 /** Between two reads for the menu's number, however many messages arrive. */
@@ -42,22 +58,21 @@ const PAUSE_MS = 3_000;
  */
 export function ChatUnreadWatch({ organisationId, userId }: ChatMe) {
   const onChat = usePathname().startsWith("/app/chat");
+  // Ending chat closes the live channel. When the person stays after all (a change of company that
+  // failed), this listens and reads again.
+  const ended = useSyncExternalStore(
+    subscribe,
+    () => endings,
+    () => 0,
+  );
   useEffect(() => {
     if (onChat) return;
-    let stopped = false;
     let last = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const read = async () => {
       timer = undefined;
       last = Date.now();
-      const result = await chatCall<ChatSummary[]>(
-        "/app/chat",
-        { organisationId, userId },
-        "list",
-        { limit: 100 },
-      );
-      if (stopped) return;
-      if (result.ok) setChatUnread(sumUnread(result.data));
+      await readChatUnread({ organisationId, userId });
     };
     const soon = () => {
       timer ??= setTimeout(() => void read(), Math.max(0, last + PAUSE_MS - Date.now()));
@@ -69,12 +84,11 @@ export function ChatUnreadWatch({ organisationId, userId }: ChatMe) {
       stop = listenToChat(userId, { onSignal: soon });
     }, 1_500);
     return () => {
-      stopped = true;
       clearTimeout(start);
       clearTimeout(timer);
       stop();
     };
-  }, [onChat, organisationId, userId]);
+  }, [onChat, ended, organisationId, userId]);
   return null;
 }
 

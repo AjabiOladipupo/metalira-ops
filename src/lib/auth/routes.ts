@@ -35,6 +35,9 @@ export const WORKER_CHECKPOINT_PATH = "/m/checkpoint";
  * the server who is signed in (or uses the phone's last signed-in worker) and queues the report.
  */
 export const WORKER_INCIDENT_PATH = "/m/incident";
+/** The worker's chat, and the static page shown for it with no network (slice 14.2). */
+export const WORKER_CHAT_PATH = "/m/chat";
+export const WORKER_CHAT_OFFLINE_PATH = "/m/chat/offline";
 /**
  * user_metadata key for the path the sign-up confirmation email links back to. The template
  * (supabase/templates/confirmation.html) reads it as `{{ .Data.next_path }}`; the confirm route
@@ -89,6 +92,7 @@ function isWorkerPublic(pathname: string): boolean {
     pathname === WORKER_OFFLINE_PATH ||
     pathname === WORKER_CHECKPOINT_PATH ||
     pathname === WORKER_INCIDENT_PATH ||
+    pathname === WORKER_CHAT_OFFLINE_PATH ||
     pathname.startsWith(`${WORKER_INVITE_PATH}/`)
   );
 }

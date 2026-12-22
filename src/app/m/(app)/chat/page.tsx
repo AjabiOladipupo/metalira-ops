@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import { ChatApp, ListSkeleton } from "@/components/chat/chat-app";
+import { ListSkeleton } from "@/components/chat/chat-app";
 import { ChatClosed } from "@/components/chat/chat-closed";
 import { LAGOS_TIME_ZONE, todayIn } from "@/lib/dates";
 import { workerMessages } from "@/lib/messages/worker";
 import { firstChats, workerPageChat } from "@/server/chat/page";
 import { requireWorkerPageSession } from "@/server/identity/worker-session";
 
+import { WorkerChat, WorkerChatClosed } from "../../_components/chat/worker-chat";
 import { WorkerTopBar } from "../../_components/worker-top-bar";
 
 export const metadata: Metadata = { title: "Chat" };
@@ -15,12 +16,20 @@ export const metadata: Metadata = { title: "Chat" };
 async function Chats() {
   await requireWorkerPageSession();
   const chat = await workerPageChat();
-  if (!chat?.state.canRead) return <ChatClosed state={chat?.state ?? null} />;
+  if (!chat?.state.canRead) {
+    return (
+      <div className="flex flex-col gap-4">
+        <ChatClosed state={chat?.state ?? null} />
+        {chat ? (
+          <WorkerChatClosed organisationId={chat.ctx.organisationId} userId={chat.ctx.userId} />
+        ) : null}
+      </div>
+    );
+  }
   const { organisationId, userId } = chat.ctx;
   return (
-    <ChatApp
+    <WorkerChat
       key={`${organisationId}:${userId}`}
-      base="/m/chat"
       me={{ organisationId, userId }}
       state={chat.state}
       initial={await firstChats(chat)}

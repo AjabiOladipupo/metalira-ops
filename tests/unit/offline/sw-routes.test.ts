@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   WORKER_CHECKPOINT_PATH,
+  WORKER_CHAT_OFFLINE_PATH,
   WORKER_INCIDENT_PATH,
   WORKER_OFFLINE_PATH,
 } from "@/lib/auth/routes";
@@ -114,23 +115,27 @@ describe("isIosSafari", () => {
 
 describe("service worker build", () => {
   it("precaches the offline page the proxy lets through, and the worker icons", async () => {
-    const { CHECKPOINT_URL, INCIDENT_URL, OFFLINE_URL, precacheEntries } =
+    const { CHAT_URL, CHECKPOINT_URL, INCIDENT_URL, OFFLINE_URL, precacheEntries } =
       await import("../../../scripts/build-sw.mjs");
     expect(OFFLINE_URL).toBe(WORKER_OFFLINE_PATH);
     expect(CHECKPOINT_URL).toBe(WORKER_CHECKPOINT_PATH);
     expect(INCIDENT_URL).toBe(WORKER_INCIDENT_PATH);
+    expect(CHAT_URL).toBe(WORKER_CHAT_OFFLINE_PATH);
     const urls = (precacheEntries() as { url: string }[]).map((e) => e.url);
     expect(urls).toContain("/m/offline");
     // Slice 3.8: the static checkpoint scan page, so a patrol scan works with no network.
     expect(urls).toContain("/m/checkpoint");
     // Slice L2.17: the static incident report page, so a report works with no network.
     expect(urls).toContain("/m/incident");
+    // Slice 14.2: the static page for team chat, never /m/chat itself.
+    expect(urls).toContain("/m/chat/offline");
     expect(urls).toContain("/worker.webmanifest");
     expect(urls).toContain("/icons/worker-192.png");
     expect(
       urls.every(
         (u) =>
-          u === "/m/offline" || u === "/m/checkpoint" || u === "/m/incident" || !u.startsWith("/m"),
+          ["/m/offline", "/m/checkpoint", "/m/incident", "/m/chat/offline"].includes(u) ||
+          !u.startsWith("/m"),
       ),
     ).toBe(true);
   });

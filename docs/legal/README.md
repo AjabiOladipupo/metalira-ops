@@ -56,6 +56,10 @@ company's published ones.
    job title and staff ID to anyone who scans the card; whether, for staff who don't use the app, HR's record
    that they gave the notice is enough (owner, 22 Dec 2026: HR may take the picture for the card only); the 30
    days; and whether a licensed guard company's card needs anything more.
+10. **Team chat (docs/PHASE_14.md, 22 Dec 2026):** chat isn't in the Worker Privacy Notice or the DPIA yet: say what
+   each must add, and confirm the notice read before a first use (`src/components/chat/chat-notice.tsx`, a draft). The
+   worker's phone keeps, not encrypted, the 20 newest chats for up to 3 days (messages, names, job titles and how far
+   each person has read) and messages not yet sent (7 days once someone else uses the phone).
 
 ## What the owner must do
 

@@ -1,6 +1,8 @@
 import "server-only";
 
-import type { ChatResult } from "@/lib/chat-types";
+import { createHash } from "node:crypto";
+
+import type { ChatReply } from "@/lib/chat-types";
 import { isCrossSiteRequest } from "@/lib/cross-site";
 
 import {
@@ -46,13 +48,16 @@ const OPS = {
   read: markReadAction,
 } as const satisfies Record<
   string,
-  (input: unknown, me?: ChatContext) => Promise<ChatResult<unknown>>
+  (input: unknown, me?: ChatContext) => Promise<ChatReply<unknown>>
 >;
+
+/** Reads a page repeats: each goes out with a mark, and not again to someone who has it. */
+const MARKED: ReadonlySet<string> = new Set(["list", "open", "messages"]);
 
 /** A message of 4,000 characters is at most 16 KB; 100 people's ids are under 4 KB. */
 const MAX_BODY_BYTES = 40_000;
 
-const answer = (body: ChatResult<unknown>, status = 200) =>
+const answer = (body: ChatReply<unknown>, status = 200) =>
   Response.json(body, { status, headers: { "cache-control": "private, no-store" } });
 
 const refuse = (code: string, message: string, status: number) =>
@@ -65,7 +70,7 @@ export async function handleChatRequest(request: Request, op: string): Promise<R
   if (isCrossSiteRequest(request) || !json) {
     return refuse("cross_site", "Open team chat in Metalira Ops and try again.", 403);
   }
-  let body: { as?: unknown; input?: unknown } | null;
+  let body: { as?: unknown; input?: unknown; have?: unknown } | null;
   try {
     const text = await request.text();
     if (text.length > MAX_BODY_BYTES) return refuse("invalid", "That is too long to send.", 413);
@@ -79,5 +84,12 @@ export async function handleChatRequest(request: Request, op: string): Promise<R
   if (!me || body?.as !== `${me.organisationId}:${me.userId}`) {
     return refuse("signed_out", "Sign in again to use team chat.", 401);
   }
-  return answer(await OPS[op as keyof typeof OPS](body.input, me));
+  const reply: ChatReply<unknown> = await OPS[op as keyof typeof OPS](body.input, me);
+  if (!MARKED.has(op) || !reply.ok || !("data" in reply)) return answer(reply);
+  // Read as this person, now, before the marks are compared: "same" says only that it hasn't changed.
+  const tag = createHash("sha256")
+    .update(JSON.stringify(reply.data))
+    .digest("base64url")
+    .slice(0, 22);
+  return answer(body.have === tag ? { ok: true, same: true } : { ...reply, tag });
 }

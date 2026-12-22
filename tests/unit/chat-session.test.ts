@@ -21,7 +21,8 @@ import {
   mayEndChat,
   unsentChatMessages,
 } from "@/components/chat/chat-session";
-import { paced } from "@/components/chat/use-chat-signals";
+import { chatUnreadNow, readChatUnread, setChatUnread } from "@/components/chat/chat-unread";
+import { paced, retries } from "@/components/chat/use-chat-signals";
 import type { ChatConversation, ChatMessage, ChatSummary } from "@/lib/chat-types";
 
 /** Slice 14.1's security review: what the open app holds, and when it lets it go. */
@@ -32,6 +33,7 @@ const thread = (messages: ChatMessage[] = []): ThreadMemory => ({
   chat: conversation,
   messages,
   readTo: messages.at(-1)?.seq ?? 0,
+  checkedAt: 0,
 });
 const summary = (id: string) => ({ id }) as ChatSummary;
 const written = { key: "k", body: "words", afterSeq: 0, at: "2026-12-22T10:00:00Z" };
@@ -103,6 +105,36 @@ describe("one person's chat in the open app", () => {
     expect(session.drafts.size).toBe(0);
     session.forgetAll();
     expect(session.memory.size).toBe(0);
+  });
+
+  it("a list read that lands after chat ended doesn't bring the number back", async () => {
+    let land: (response: Response) => void = () => {};
+    vi.stubGlobal("fetch", () => new Promise<Response>((resolve) => (land = resolve)));
+    setChatUnread(4);
+    const list = () => Response.json({ ok: true, data: [{ id: "a", unread: 4 }] });
+    const late = readChatUnread(me);
+    endChat();
+    expect(chatUnreadNow()).toBe(0);
+    land(list());
+    await late;
+    expect(chatUnreadNow()).toBe(0);
+    // One begun afterwards counts.
+    const next = readChatUnread(me);
+    land(list());
+    await next;
+    expect(chatUnreadNow()).toBe(4);
+  });
+
+  it("a chat let go, or a session ended, while a read was on its way: the mark differs", () => {
+    const session = chatSession("/app/chat", me);
+    const [a, b] = [session.mark("a"), session.mark("b")];
+    session.forget("a");
+    expect(session.mark("a")).not.toBe(a);
+    expect(session.mark("b")).toBe(b);
+    session.forgetAll();
+    expect(session.mark("b")).not.toBe(b);
+    session.end();
+    expect(session.mark("b")).toBe("ended");
   });
 
   it("a refused message stays to be read, until it is deleted", async () => {
@@ -187,6 +219,51 @@ describe("reading a chat again", () => {
     const next = await read(call, "c", () => had, { type: "new", signals: 2 });
     expect(next.messages.find((m) => m.seq === 2)?.body).toBeNull();
     expect(next.readTo).toBe(4);
+  });
+});
+
+describe("an edit, and a message that came before its own signal", () => {
+  it("the late signal reads everything again, so the edit isn't missed", async () => {
+    const message = (seq: number, body: string) => ({ id: `m${seq}`, seq, body }) as ChatMessage;
+    const server = [message(1, "edited"), message(2, "new")];
+    const call = async (op: string, input: unknown) => {
+      const { afterSeq = 0 } = input as { afterSeq?: number };
+      const data = op === "open" ? conversation : server.filter((m) => m.seq > afterSeq);
+      return { ok: true, data } as never;
+    };
+    let had = thread([message(1, "first words")]);
+    // One signal, the edit's; one new message, whose signal is still on its way.
+    for (const expected of ["first words", "edited"]) {
+      const result = await readThread(call, "c", () => had, { type: "new", signals: 1 });
+      if (!result.ok) throw new Error(result.message);
+      had = result.data;
+      expect(had.messages.map((m) => m.body)).toEqual([expected, "new"]);
+    }
+  });
+});
+
+describe("a read that failed", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it("is tried again after 3 seconds, then with longer pauses, up to a minute", async () => {
+    const at: number[] = [];
+    const begun = Date.now();
+    const own = retries(() => {
+      at.push((Date.now() - begun) / 1_000);
+      own.failed();
+    });
+    own.failed();
+    own.failed();
+    await vi.advanceTimersByTimeAsync(220_000);
+    expect(at).toEqual([3, 9, 21, 45, 93, 153, 213]);
+    own.worked();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(at).toHaveLength(7);
+    own.failed();
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(at).toHaveLength(8);
+    own.stop();
   });
 });
 
