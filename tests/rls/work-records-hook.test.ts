@@ -26,6 +26,8 @@ const NOT_WORK_RECORDS: Record<string, string> = {
   profile_photo_notices: "a person's reading of the profile picture notice; nothing worked or paid",
   profile_photos: "a person's own profile picture; nothing worked or paid",
   worker_probations: "an employee's probation dates (slice L2.18); nothing worked or paid",
+  rota_pay_exceptions:
+    "whose usual days count instead of the rota in a pay cycle, as dated versions (slice 12.7); nothing worked or paid",
   leave_day_answers:
     "which leave days with no shift were working days (slice 12.10); a decision about leave, nothing worked or paid",
   worker_pay_settlements:
