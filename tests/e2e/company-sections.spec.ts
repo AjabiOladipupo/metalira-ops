@@ -253,6 +253,33 @@ test("a running contract keeps billing on, and the screen says what is in the wa
   // Nothing was saved, Projects included.
   expect(await sectionsOf(owner.orgId)).toEqual({ billing_enabled: true, projects_enabled: true });
   await expectNoHorizontalScroll(page);
+
+  // Once the contracts end, the work nobody billed is counted, and it goes off only with a tick.
+  const db = await pgClient();
+  try {
+    await db.query("begin");
+    await db.query("set local session_replication_role = replica");
+    await db.query(
+      "update public.contracts set status = 'ended', end_date = current_date + 60 where organisation_id = $1",
+      [owner.orgId],
+    );
+    await db.query("commit");
+  } finally {
+    await db.end();
+  }
+  await switchBothOff(page);
+  const waiting = page.getByTestId("billing-waiting");
+  await expect(waiting).toContainText(/approved pieces of work not billed, ₦[\d,.]+ before VAT/);
+  await expect(waiting).toContainText("none of it is billed or chased");
+  await expectNoHorizontalScroll(page);
+  // The browser holds the form back until the box is ticked.
+  expect(await sectionsOf(owner.orgId)).toEqual({ billing_enabled: true, projects_enabled: true });
+  await page.screenshot({ path: info.outputPath("waiting-390.png") });
+  await waiting.getByRole("checkbox", { name: "I've seen what is waiting" }).check();
+  await modules(page).getByRole("button", { name: "Turn them off" }).click();
+  await expect
+    .poll(() => sectionsOf(owner.orgId), NAV)
+    .toEqual({ billing_enabled: false, projects_enabled: false });
 });
 
 test("a company that switched nothing keeps its whole menu", async ({ page }, info) => {

@@ -33,6 +33,7 @@ import { createDraftsSpec, postInvoiceSpec } from "@/server/business/invoicing/i
 import { companyExportSpec, writeCompanyExport } from "@/server/data-export/company-export";
 import { workerExportSpec, writeWorkerExport } from "@/server/data-export/worker-export";
 import { loadBillingWaiting } from "@/server/identity/billing-waiting";
+import { setSectionsSpec } from "@/server/identity/company-mutations";
 import { MutationError, runMutation } from "@/server/identity/mutate";
 import {
   loadReturnOptions,
@@ -511,6 +512,28 @@ describe("what still waits (money review M1)", () => {
     );
     await db.query("rollback");
     expect(lira.code).toBe("MLDX0");
+  });
+
+  it("the screen asks for the tick, and checks the figures shown against the ones now", async () => {
+    const shown = await loadBillingWaiting(owner.client, owner.orgId, accessFromRole("owner"));
+    expect(BigInt(shown.workKobo ?? "0")).toBeGreaterThanOrEqual(0n);
+    const ctx = ctxOf(owner, "owner", accessFromRole("owner"));
+    const save = (fields: Record<string, string>) =>
+      runMutation(ctx, setSectionsSpec, { projects: "on", confirmed: "yes", ...fields });
+    const noTick = await refused(() => save({ waitingSeen: shown.digest }));
+    expect(noTick.message).toMatch(/tick to confirm/);
+    for (const fields of [
+      { waitingSeen: "0".repeat(32), workKobo: shown.workKobo ?? "" },
+      { waitingSeen: shown.digest, workKobo: "1" },
+    ]) {
+      const old = await refused(() => save({ waitingAccepted: "on", ...fields }));
+      expect(old.message).toMatch(/has changed/);
+    }
+    const { rows } = await db.query<{ on: boolean }>(
+      'select billing_enabled as "on" from public.organisations where id = $1',
+      [owner.orgId],
+    );
+    expect(rows[0]!.on).toBe(true);
   });
 
   it("comes back exactly as it was, and the audit row keeps what was confirmed", async () => {

@@ -18,6 +18,7 @@ import { canAccessHref, homeCopy, navForRole, sectionSwitchedOff } from "@/lib/n
 import { MANAGER_ROLES, type Role } from "@/lib/roles";
 import { visibleSettings } from "@/lib/settings-sections";
 import { buildChecklist, checklistKeys, EMPTY_FACTS } from "@/lib/setup/checklist";
+import { waitingLines, WAITING_ITEMS } from "@/lib/billing-waiting";
 import { liraInstructions } from "@/server/lira/prompt";
 import { validateImportTable } from "@/server/people/import";
 
@@ -271,5 +272,55 @@ describe("the people import", () => {
     );
     expect(check([...person, "", "", ""], { billingOn: false, projectsOn: false })).toEqual([]);
     expect(check([...person, "Coastline Logistics", "Guarding", "Apapa"], {})).toEqual([]);
+  });
+});
+
+describe("the warning before Clients and billing goes off (money review M1)", () => {
+  const digest = "0".repeat(32);
+
+  it("says each count, and its naira only when there is a figure to show", () => {
+    expect(
+      waitingLines({
+        digest,
+        workKobo: null,
+        items: [
+          { item: "drafts", count: 3, kobo: "125000000" },
+          { item: "statement_credits", count: 1, kobo: null },
+          { item: "receipt_emails", count: 2, kobo: null },
+        ],
+      }),
+    ).toEqual([
+      "3 draft invoices, ₦1,250,000.00",
+      "1 bank statement credit not matched to an invoice",
+      "2 receipts not emailed yet. They won't be emailed later either",
+    ]);
+  });
+
+  it("prices approved work once, with the monthly contracts in the same figure", () => {
+    const lines = waitingLines({
+      digest,
+      workKobo: "50000000",
+      items: [
+        { item: "work", count: 1234, kobo: null },
+        { item: "periods", count: 1, kobo: null },
+      ],
+    });
+    expect(lines).toEqual([
+      "1,234 approved pieces of work not billed, ₦500,000.00 before VAT, with the monthly contracts below",
+      "1 fixed monthly contract with days not billed",
+    ]);
+  });
+
+  it("has words for every item the database counts", () => {
+    for (const item of WAITING_ITEMS) {
+      for (const count of [1, 2]) {
+        const [line] = waitingLines({
+          digest,
+          workKobo: null,
+          items: [{ item, count, kobo: null }],
+        });
+        expect(line, item).toMatch(new RegExp(`^${count} [a-z]`));
+      }
+    }
   });
 });

@@ -345,6 +345,23 @@ describe("README", () => {
       incomplete: null,
     });
     expect(text).toContain("Covers everything from 2026-01-05");
+    // Slice 12.0: a part the company switched off is still here, and the README says so.
+    expect(text).not.toContain("Switched off in the app");
+    const off = buildReadme({
+      kind: "company",
+      companyName: "Acme Guards",
+      madeAt: "2026-12-11T10:00:00.000Z",
+      madeBy: "Ada Owner",
+      since: "2026-01-05T09:00:00+00:00",
+      withFiles: true,
+      skippedBuckets: [],
+      files: [],
+      attachments: null,
+      incomplete: null,
+      switchedOff: ["Clients and billing", "Projects"],
+    });
+    expect(off).toContain("Switched off in the app, and still in this export");
+    expect(off).toContain("- Clients and billing, Projects.");
     expect(text).toContain("stay encrypted");
     expect(text).toContain("No files");
     expect(text).not.toContain("NOT COMPLETE");
