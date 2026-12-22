@@ -427,9 +427,9 @@ export const QY_SX: RefusalEntries = {
     "Ask one of them.",
   ],
   MLSQ2: [
-    "That isn't one of the industries.",
+    "That isn't one of the kinds of organisation.",
     "",
-    "Choose Security, Cleaning, Facility management or Other.",
+    "Choose one from the list, or Other.",
   ],
   MLSQ3: ["That isn't one of the staff sizes.", "", "Choose how many staff you have."],
   MLSQ4: ["One of the yes or no questions is not answered.", "", "Answer both, then continue."],
@@ -446,6 +446,11 @@ export const QY_SX: RefusalEntries = {
   MLSQ7: ["A hidden checklist stays hidden.", "", "Find each step in the menu or in Help."],
   MLSQ8: ["The company name is missing.", "", "Enter your company name."],
   MLSQ9: ["The head office state is missing.", "", "Choose the state your head office is in."],
+  MLSQB: [
+    "You said you don't work for other organisations, so there is nobody to invoice.",
+    "",
+    "Choose one of the three answers again.",
+  ],
   MLSQA: [
     "Only the people who use this Home checklist can hide it.",
     "Get ready to bill: an owner, a super admin, an admin or Finance. Get ready for payroll: an owner, a super admin or HR.",

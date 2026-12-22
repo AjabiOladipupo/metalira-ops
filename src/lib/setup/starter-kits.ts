@@ -13,8 +13,8 @@ import type { SetupIndustry } from "./answers";
  * tests/unit/setup/starter-kits.test.ts checks every line is in its guide, so the two stay in step.
  */
 
-/** A kit exists for these industries; "Other" has none. */
-export type StarterKitIndustry = Exclude<SetupIndustry, "other">;
+/** A kit exists for these industries; the other kinds of organisation have none yet (slice 12.8). */
+export type StarterKitIndustry = Extract<SetupIndustry, "security" | "cleaning" | "facility">;
 
 /** One post to add on a contract's Headcount tab, with its hours as the form takes them. */
 export interface KitPostExample {
@@ -144,7 +144,7 @@ export const STARTER_KITS: Readonly<Record<StarterKitIndustry, StarterKit>> = {
   },
 };
 
-/** The kit for an industry answer, or null for "Other" and anything unknown. */
+/** The kit for an industry answer, or null for every other kind and anything unknown. */
 export function starterKitFor(industry: string | null | undefined): StarterKit | null {
   if (industry === "security" || industry === "cleaning" || industry === "facility") {
     return STARTER_KITS[industry];

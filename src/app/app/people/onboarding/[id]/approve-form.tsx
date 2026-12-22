@@ -3,7 +3,12 @@
 import { useActionState, useState } from "react";
 
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
-import { EMPLOYMENT_TYPE_LABELS, PAY_TYPE_LABELS } from "@/lib/people";
+import {
+  EMPLOYMENT_TYPE_LABELS,
+  PAY_TYPE_LABELS,
+  WORKER_CATEGORY_NOTE,
+  WORKER_CATEGORY_OPTIONS,
+} from "@/lib/people";
 import { approveOnboardingAction } from "@/server/people/self-onboarding-actions";
 
 const EMPLOYMENT_OPTIONS = Object.entries(EMPLOYMENT_TYPE_LABELS).map(([value, label]) => ({
@@ -79,6 +84,15 @@ export function ApproveOnboardingForm({
               options={EMPLOYMENT_OPTIONS}
               defaultValue={v.employmentType ?? "permanent"}
               error={e.employmentType}
+            />
+            <SelectField
+              label="Category (optional)"
+              name="category"
+              placeholder="No category"
+              options={WORKER_CATEGORY_OPTIONS}
+              hint={WORKER_CATEGORY_NOTE}
+              defaultValue={v.category ?? ""}
+              error={e.category}
             />
           </div>
           {canSetPay ? (

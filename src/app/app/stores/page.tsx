@@ -484,7 +484,7 @@ async function Stores({
           </h2>
           {items.length === 0 ? (
             <EmptyState
-              message="No items yet. Add the suggested ones for your industry, or your own below."
+              message="No items yet. Add the suggested ones, or your own below."
               action={<SeedItemsForm />}
             />
           ) : (

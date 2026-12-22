@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useState, useSyncExternalStore } from "react";
 import { useFormStatus } from "react-dom";
 
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
@@ -8,9 +8,9 @@ import { Button } from "@/components/ui/button";
 import {
   isManagerOnboardingRole,
   isOnboardingRole,
-  ONBOARDING_ROLE_HINTS,
+  ONBOARDING_MANAGER_HINTS,
+  ONBOARDING_MANAGER_ROLES,
   ONBOARDING_ROLE_LABELS,
-  type OnboardingRole,
 } from "@/lib/self-onboarding";
 import {
   cancelOnboardingInviteAction,
@@ -62,31 +62,208 @@ function ShareLink({ link }: { link: string }) {
   );
 }
 
-/** Invite by email with one role. The invitee can never change it. */
+const noopSubscribe = () => () => {};
+
+/** False on the server and while React hydrates, true once the page is interactive. */
+function useHydrated(): boolean {
+  return useSyncExternalStore(
+    noopSubscribe,
+    () => true,
+    () => false,
+  );
+}
+
+function Choice({
+  name,
+  value,
+  label,
+  hint,
+  checked,
+  onChoose,
+}: {
+  name: string;
+  value: string;
+  label: string;
+  hint: string;
+  checked: boolean;
+  onChoose: () => void;
+}) {
+  return (
+    <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-line bg-background p-3 has-checked:border-foreground has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-signal">
+      <input
+        type="radio"
+        name={name}
+        value={value}
+        defaultChecked={checked}
+        onChange={onChoose}
+        className="mt-0.5 size-4 shrink-0 accent-signal"
+      />
+      <span className="flex min-w-0 flex-col">
+        <span className="text-[15px] font-medium">{label}</span>
+        <span className="text-xs text-fg-muted">{hint}</span>
+      </span>
+    </label>
+  );
+}
+
+type InviteValues = Partial<Record<string, string>>;
+
+const CHOICES = "grid grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] gap-3";
+
+/**
+ * "Manager app or phone app?", then the manager role, or the job title typed for the phone app
+ * (slice 12.2). Nothing is chosen to start with; HR invites to the phone app only.
+ */
+function WhoFields({
+  values,
+  errors,
+  canInviteManagers,
+}: {
+  values: InviteValues;
+  errors: Partial<Record<string, string>>;
+  canInviteManagers: boolean;
+}) {
+  const [app, setApp] = useState(canInviteManagers ? (values.app ?? "") : "phone");
+  const [kind, setKind] = useState(values.role === "supervisor" ? "supervisor" : "staff");
+  const [managerRole, setManagerRole] = useState<string>(
+    isOnboardingRole(values.role) && isManagerOnboardingRole(values.role) ? values.role : "",
+  );
+  const hint =
+    isOnboardingRole(managerRole) && isManagerOnboardingRole(managerRole)
+      ? ONBOARDING_MANAGER_HINTS[managerRole]
+      : "The role decides what they can see and do.";
+  const appError = app === "" ? errors.role : undefined;
+  return (
+    <>
+      {canInviteManagers ? (
+        <fieldset
+          className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0"
+          aria-describedby={appError ? "invite-app-error" : undefined}
+        >
+          <legend className="mb-2 p-0 text-[13px] font-medium">Manager app or phone app?</legend>
+          <div className={CHOICES}>
+            <Choice
+              name="app"
+              value="phone"
+              label="Phone app"
+              hint="Clocks in, sees shifts, leave and payslips."
+              checked={app === "phone"}
+              onChoose={() => setApp("phone")}
+            />
+            <Choice
+              name="app"
+              value="manager"
+              label="Manager app"
+              hint="HR, Finance, operations or line manager."
+              checked={app === "manager"}
+              onChoose={() => setApp("manager")}
+            />
+          </div>
+          {appError ? (
+            <p id="invite-app-error" className="m-0 text-xs font-medium">
+              {appError}
+            </p>
+          ) : null}
+        </fieldset>
+      ) : null}
+
+      {app === "phone" ? (
+        <fieldset className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
+          <legend className="mb-2 p-0 text-[13px] font-medium">What will they do?</legend>
+          <div className={CHOICES}>
+            <Choice
+              name="role"
+              value="staff"
+              label="A job you name"
+              hint="Cashier, driver, guard: you type it below."
+              checked={kind === "staff"}
+              onChoose={() => setKind("staff")}
+            />
+            <Choice
+              name="role"
+              value="supervisor"
+              label="Crew supervisor"
+              hint="Leads a crew. Shown as Supervisor."
+              checked={kind === "supervisor"}
+              onChoose={() => setKind("supervisor")}
+            />
+          </div>
+          {kind === "staff" ? (
+            <Field
+              label="Job title"
+              name="jobTitle"
+              autoComplete="off"
+              placeholder="Cashier"
+              hint="For example Machine operator or Store keeper. It is in their email and can't change once sent."
+              required
+              className="max-w-[440px]"
+              defaultValue={values.jobTitle ?? ""}
+              error={errors.jobTitle}
+            />
+          ) : null}
+        </fieldset>
+      ) : null}
+
+      {app === "manager" ? (
+        <>
+          <SelectField
+            label="Role"
+            name="role"
+            options={ONBOARDING_MANAGER_ROLES.map((r) => ({
+              value: r,
+              label: ONBOARDING_ROLE_LABELS[r],
+            }))}
+            placeholder="Choose a role"
+            className="max-w-[440px]"
+            defaultValue={managerRole}
+            onChange={(e) => setManagerRole(e.currentTarget.value)}
+            hint={hint}
+            error={errors.role ? "Choose their role" : undefined}
+          />
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              name="onPayroll"
+              value="true"
+              defaultChecked={values.onPayroll === "true"}
+              className="mt-0.5 size-4"
+            />
+            <span>Also paid through payroll (they can add employee details too)</span>
+          </label>
+        </>
+      ) : null}
+    </>
+  );
+}
+
+/** Invite by email with one role or job title. The invitee can never change it. */
 export function OnboardInviteForm({
   departments,
   lineManagers,
   emailsLeft,
   emailCap,
-  roles,
+  canInviteManagers,
 }: {
   departments: Option[];
   lineManagers: Option[];
   emailsLeft: number;
   emailCap: number;
-  /** The roles this caller may offer (owner: all; HR: worker roles). */
-  roles: readonly OnboardingRole[];
+  /** The owner and super admins; HR invites to the phone app only. */
+  canInviteManagers: boolean;
 }) {
   const [state, action] = useActionState(inviteToOnboardAction, null);
+  const hydrated = useHydrated();
   const failed = state && !state.ok ? state : null;
-  const [role, setRole] = useState<string>(failed?.values?.role ?? "guard");
-  const manager = isOnboardingRole(role) && isManagerOnboardingRole(role);
+  const values: InviteValues = failed?.values ?? {};
+  const errors = failed?.fieldErrors ?? {};
   return (
     <form
-      key={state?.ok ? state.message : "invite"}
+      // Mounted again with what was typed after a refusal, and empty after an invite goes.
+      key={state?.ok ? state.message : JSON.stringify(values)}
       action={action}
       noValidate
       aria-label="Invite to onboard"
+      data-ready={hydrated ? "true" : "false"}
       className="flex flex-col gap-4 rounded-xl bg-surface p-4 sm:p-5"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -96,59 +273,41 @@ export function OnboardInviteForm({
         </span>
       </div>
       <p className="m-0 text-sm text-fg-muted">
-        They get an email link, fill in their own details for this role and send them to you. The
-        role is fixed: they can&apos;t change it. Nothing starts until you approve.
+        They get an email link, fill in their own details and send them to you. The role or job
+        title is fixed once sent: to change it, cancel the invite and send a new one. Nothing starts
+        until you approve.
       </p>
+      <Field
+        label="Email"
+        name="email"
+        type="email"
+        inputMode="email"
+        autoComplete="off"
+        placeholder="musa@example.com"
+        required
+        className="max-w-[440px]"
+        defaultValue={values.email ?? ""}
+        error={errors.email}
+      />
+      <WhoFields values={values} errors={errors} canInviteManagers={canInviteManagers} />
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] items-start gap-4">
-        <Field
-          label="Email"
-          name="email"
-          type="email"
-          inputMode="email"
-          autoComplete="off"
-          placeholder="musa@example.com"
-          required
-          defaultValue={failed?.values?.email ?? ""}
-          error={failed?.fieldErrors?.email}
-        />
-        <SelectField
-          label="Role"
-          name="role"
-          options={roles.map((r) => ({ value: r, label: ONBOARDING_ROLE_LABELS[r] }))}
-          value={role}
-          onChange={(e) => setRole(e.currentTarget.value)}
-          hint={isOnboardingRole(role) ? ONBOARDING_ROLE_HINTS[role] : undefined}
-          error={failed?.fieldErrors?.role}
-        />
         <SelectField
           label="Department (optional)"
           name="departmentId"
           options={departments}
           placeholder="None"
-          defaultValue={failed?.values?.departmentId ?? ""}
-          error={failed?.fieldErrors?.departmentId}
+          defaultValue={values.departmentId ?? ""}
+          error={errors.departmentId}
         />
         <SelectField
           label="Line manager (optional)"
           name="lineManager"
           options={lineManagers}
           placeholder="None"
-          defaultValue={failed?.values?.lineManager ?? ""}
-          error={failed?.fieldErrors?.lineManagerWorkerId}
+          defaultValue={values.lineManager ?? ""}
+          error={errors.lineManagerWorkerId}
         />
       </div>
-      {manager ? (
-        <label className="flex items-start gap-2 text-sm">
-          <input
-            type="checkbox"
-            name="onPayroll"
-            value="true"
-            defaultChecked={failed?.values?.onPayroll === "true"}
-            className="mt-0.5 size-4"
-          />
-          <span>Also paid through payroll (they can add employee details too)</span>
-        </label>
-      ) : null}
       <FormAlert message={failed?.formError} />
       {emailsLeft === 0 ? (
         <p className="m-0 text-sm font-medium">

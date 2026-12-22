@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { isNinFormat } from "@/lib/mask";
+import { WORKER_CATEGORIES } from "@/lib/people";
 import { parseNairaToKobo, type Kobo } from "@/lib/money";
 import {
   bankCheckFields,
@@ -26,6 +27,8 @@ import { Constants } from "@/types/db";
  */
 
 export const EMPLOYMENT_TYPES = Constants.public.Enums.employment_type;
+/** Slice 12.3: an optional label. It decides nothing about pay, tax, leave or probation. */
+export const workerCategorySchema = z.enum(WORKER_CATEGORIES, "Choose a category from the list");
 export const PAY_TYPES = Constants.public.Enums.pay_type;
 export type EmploymentType = (typeof EMPLOYMENT_TYPES)[number];
 export type PayType = (typeof PAY_TYPES)[number];
@@ -293,6 +296,8 @@ export const createWorkerSchema = z
     lineManagerWorkerId: optional(z.uuid("Choose a line manager")),
     lineManagerMembershipId: optional(z.uuid("Choose a line manager")),
     employmentType: z.enum(EMPLOYMENT_TYPES, "Choose permanent, contract, casual or daily"),
+    /** Staff category (slice 12.3), a label only. */
+    category: optional(workerCategorySchema),
     startDate: isoDateSchema,
 
     /** Bank details (slice 2.3b): the bank's code, the number, and the account name check. */
@@ -419,6 +424,7 @@ export const updateWorkerSchema = z
     employmentType: z
       .enum(EMPLOYMENT_TYPES, "Choose permanent, contract, casual or daily")
       .optional(),
+    category: clearable(workerCategorySchema),
     startDate: isoDateSchema.optional(),
     nin: secretUpdate(ninSchema),
     tin: clearable(note("TIN")),
@@ -468,15 +474,23 @@ export const createDepartmentSchema = z.object({
   name: text("Department name"),
   /** The worker who heads the department. Optional. */
   headWorkerId: optional(z.uuid("Choose a department head")),
+  /** Slice 12.6: the department it sits under. Blank or missing: at the top. */
+  parentId: optional(z.uuid("Choose a department")),
 });
 
 export type CreateDepartmentInput = z.input<typeof createDepartmentSchema>;
 
-/** Renames a department and sets (or clears, when blank) its head. */
+/**
+ * Renames a department and sets (or clears, when blank) its head. Slice 12.6: `parentId` moves it
+ * under another department, or to the top when blank; left out, it stays where it is.
+ */
 export const updateDepartmentSchema = z.object({
   departmentId: z.uuid("Choose a department"),
   name: text("Department name"),
   headWorkerId: optional(z.uuid("Choose a department head")),
+  parentId: clearable(z.uuid("Choose a department")),
+  /** What the form was filled from: saved only while the department is still as it was then. */
+  expectedUpdatedAt: z.iso.datetime({ offset: true, error: "Reload the page" }).optional(),
 });
 
 export type UpdateDepartmentInput = z.input<typeof updateDepartmentSchema>;

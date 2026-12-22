@@ -20,6 +20,8 @@ import { maskAccount, maskRsaPin, ninStatus } from "@/lib/mask";
 import { formatNaira, koboToMajorString, type Kobo } from "@/lib/money";
 import {
   EMPLOYMENT_TYPE_LABELS,
+  WORKER_CATEGORY_LABELS,
+  WORKER_CATEGORY_NOTE,
   PAY_PERIOD,
   PAY_TYPE_LABELS,
   currentPayVersion,
@@ -310,14 +312,24 @@ function Profile({
         <DetailList
           items={[
             { label: "Department", value: worker.departmentName },
+            // Slice 12.6: only when it sits under another department.
+            ...(worker.departmentParent
+              ? [{ label: "Under", value: worker.departmentParent }]
+              : []),
             { label: "Line manager", value: worker.lineManagerName },
             { label: "Site", value: worker.siteNames.join(", ") },
             ...(showProjects ? [{ label: "Projects", value: worker.projectNames.join(", ") }] : []),
             { label: "Employment type", value: EMPLOYMENT_TYPE_LABELS[worker.employmentType] },
+            ...(worker.category
+              ? [{ label: "Category", value: WORKER_CATEGORY_LABELS[worker.category] }]
+              : []),
             { label: "Start date", value: formatDate(worker.startDate) },
             ...(worker.endDate ? [{ label: "End date", value: formatDate(worker.endDate) }] : []),
           ]}
         />
+        {worker.category ? (
+          <p className="m-0 text-sm text-fg-muted">Category: {WORKER_CATEGORY_NOTE}</p>
+        ) : null}
       </Section>
 
       <Section id="contact" title="Identity and contact">
@@ -522,7 +534,7 @@ function Profile({
             ) : null}
           </Section>
 
-          <Section id="tax" title="Tax and pension">
+          <Section id="tax-pension" title="Tax and pension">
             <DetailList
               items={[
                 {

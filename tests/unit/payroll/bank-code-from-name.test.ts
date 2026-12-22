@@ -264,6 +264,7 @@ const BASE: Record<ColumnKey, string> = {
   annual_rent_declared: "",
   next_of_kin_name: "",
   next_of_kin_phone: "",
+  staff_category: "",
 };
 
 function checkOne(bankName: string): RowResult {

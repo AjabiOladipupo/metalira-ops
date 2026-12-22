@@ -2,7 +2,7 @@
 
 export type OnboardingActionState = {
   ok: boolean;
-  /** One sentence after a change ("Invite sent to ada@example.com as Guard."). */
+  /** One sentence after a change ("Invite sent to ada@example.com as Cashier."). */
   message?: string;
   /** One sentence above the button, for problems that belong to no single field. */
   formError?: string;

@@ -15,6 +15,7 @@ import { RowCheckbox, RowSelection, SelectAllCheckbox } from "@/components/row-s
 import { Status } from "@/components/status";
 import { Button } from "@/components/ui/button";
 import { WorkerAvatar } from "@/components/worker-avatar";
+import { departmentOptions } from "@/lib/departments";
 import { canAccessHref, findNavItem } from "@/lib/nav";
 import {
   DEFAULT_PAGE_SIZE,
@@ -49,6 +50,7 @@ import { liraReadyForPage } from "../_shell/lira-ready";
 import { RouteGate } from "../_shell/slots";
 import { BankApprovalsLink } from "./_components/bank-approvals-link";
 import { ProbationDueLink } from "./_components/probation-due-link";
+import { DepartmentCell } from "./_components/department-cell";
 import { DepartmentTiles } from "./_components/department-tiles";
 import { NotSet, plural } from "./_components/display";
 import { MappingPanel, type MappingWorker } from "./_components/mapping-panel";
@@ -109,13 +111,18 @@ function columns(
         </Link>
       ),
     },
-    { key: "department", header: "Department", cell: (row) => row.departmentName ?? <NotSet /> },
-    { key: "manager", header: "Line manager", cell: (row) => row.lineManagerName ?? <NotSet /> },
+    // Slice 12.6: department and branch (site) side by side, then the line manager.
+    {
+      key: "department",
+      header: "Department",
+      cell: (row) => <DepartmentCell path={row.departmentPath} />,
+    },
     {
       key: "site",
       header: "Site",
       cell: (row) => (row.siteNames.length ? row.siteNames.join(", ") : <NotSet />),
     },
+    { key: "manager", header: "Line manager", cell: (row) => row.lineManagerName ?? <NotSet /> },
     ...(showProjects
       ? [
           {
@@ -339,7 +346,6 @@ async function PeopleList({
   // Slice 12.0: people map to projects of their site's client, so both parts must be on.
   const showProjects = !billingOff(ctx.access) && !projectsOff(ctx.access);
   const mapHref = ctx.canEdit ? (row: PeopleRow) => peopleHref({ ...here, map: row.id }) : null;
-  const departmentOptions = directory.departments.map((d) => ({ value: d.id, label: d.name }));
 
   return (
     <>
@@ -368,7 +374,7 @@ async function PeopleList({
           <PeopleFiltersForm
             filters={filters}
             options={directory.filterOptions}
-            departments={departmentOptions}
+            departments={departmentOptions(directory.departments)}
             size={sizeInLinks}
           />
           {/* Search results are announced (the live region stays in the page, hidden while empty,

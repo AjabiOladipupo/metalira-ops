@@ -1,9 +1,10 @@
 /**
- * The 32 columns of `fixtures/employee_import_template.csv`, in template order.
+ * The 33 columns of `fixtures/employee_import_template.csv`, in template order.
  *
  * The first 15 are enough to import a worker. Pay, bank, tax, pension and next-of-kin columns
  * may be left out of the file; workers then import flagged "needs pay details before payroll"
- * (owner decision 14). `employee_id` is the company's own staff ID (`workers.staff_id`).
+ * (owner decision 14). `staff_category` (slice 12.3) is optional and last: a plain `category`
+ * column of the company's own is still ignored, as before. `employee_id` is the company's own staff ID (`workers.staff_id`).
  */
 export const TEMPLATE_COLUMNS = [
   "employee_id",
@@ -38,6 +39,7 @@ export const TEMPLATE_COLUMNS = [
   "annual_rent_declared",
   "next_of_kin_name",
   "next_of_kin_phone",
+  "staff_category",
 ] as const;
 
 export type ColumnKey = (typeof TEMPLATE_COLUMNS)[number];
@@ -97,6 +99,7 @@ export const COLUMN_LABELS: Record<ColumnKey, string> = {
   annual_rent_declared: "Annual rent declared",
   next_of_kin_name: "Next of kin name",
   next_of_kin_phone: "Next of kin phone",
+  staff_category: "Category",
 };
 
 /** Other spellings people use for a template column. Keys are already normalised. */

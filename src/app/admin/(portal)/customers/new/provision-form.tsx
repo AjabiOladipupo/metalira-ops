@@ -41,7 +41,7 @@ export function ProvisionForm() {
             }}
             className="h-11 rounded-lg border border-line bg-background px-3 text-[15px] font-normal"
           >
-            <option value="workforce">Runs staff at client sites</option>
+            <option value="workforce">Runs staff on shifts</option>
             <option value="services">Delivers services or projects</option>
           </select>
         </label>

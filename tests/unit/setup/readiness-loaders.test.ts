@@ -55,14 +55,21 @@ function fakeClient(
     calls.push(call);
     const result = tables[table] ?? { rows: [] };
     const builder: Record<string, unknown> = {};
-    for (const op of ["select", "eq", "neq", "in", "is", "order", "limit"]) {
+    for (const op of ["select", "eq", "neq", "in", "is", "order", "limit", "overlaps", "gt"]) {
       builder[op] = (...args: unknown[]) => {
         call.ops.push([op, args]);
         return builder;
       };
     }
-    builder.then = (resolve: (value: unknown) => void) =>
-      resolve({ data: result.rows ?? [], error: result.error ?? null });
+    builder.then = (resolve: (value: unknown) => void) => {
+      // Keyset paging (`readAllPages`): rows after the last id, at most `limit`.
+      const arg = (op: string) => call.ops.find(([name]) => name === op)?.[1];
+      const after = arg("gt")?.[1] as string | undefined;
+      const rows = ((result.rows ?? []) as { id?: string }[])
+        .filter((r) => after === undefined || r.id! > after)
+        .slice(0, arg("limit")?.[0] as number | undefined);
+      resolve({ data: rows, error: result.error ?? null });
+    };
     return builder;
   };
   const rpcFn = vi.fn().mockResolvedValue(rpc ?? { data: [], error: null });
@@ -308,18 +315,21 @@ describe("loadPayrollMembers", () => {
       memberships: {
         rows: [
           {
+            id: "m1",
             user_id: "o",
             custom_role_id: null,
             packs: ["owner"],
             payroll_approver_confirmed_at: null,
           },
           {
+            id: "m2",
             user_id: "f",
             custom_role_id: "r1",
             packs: ["finance"],
             payroll_approver_confirmed_at: "2026-12-01T00:00:00Z",
           },
           {
+            id: "m3",
             user_id: "g",
             custom_role_id: "r2",
             packs: ["hr"],
@@ -339,6 +349,26 @@ describe("loadPayrollMembers", () => {
       { userId: "f", packs: ["finance"], confirmed: true, payrollShown: true },
       { userId: "g", packs: ["hr"], confirmed: false, payrollShown: false },
     ]);
+  });
+
+  it("asks only for payroll's packs, in order, and reads every page (review M4)", async () => {
+    const rows = Array.from({ length: 2300 }, (_, i) => ({
+      id: String(i).padStart(5, "0"),
+      user_id: `u${i}`,
+      custom_role_id: null,
+      packs: ["finance"],
+      payroll_approver_confirmed_at: null,
+    }));
+    const fake = fakeClient({ memberships: { rows } });
+    expect(await loadPayrollMembers(fake.client, ORG)).toHaveLength(2300);
+    for (const call of fake.calls.filter((c) => c.table === "memberships")) {
+      expect(call.ops).toContainEqual(["eq", ["organisation_id", ORG]]);
+      expect(call.ops).toContainEqual([
+        "overlaps",
+        ["packs", ["owner", "super_admin", "hr", "finance"]],
+      ]);
+      expect(call.ops).toContainEqual(["order", ["id", { ascending: true }]]);
+    }
   });
 
   it("throws when the members can't be read", async () => {

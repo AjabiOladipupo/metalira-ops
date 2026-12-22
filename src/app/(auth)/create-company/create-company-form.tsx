@@ -35,7 +35,7 @@ export function CreateCompanyForm({
         name="companyName"
         autoComplete="organization"
         required
-        hint="As your staff and clients know it. You can add the registered name later."
+        hint="As your staff and customers know it. You can add the registered name later."
         defaultValue={state?.values?.companyName}
         error={state?.fieldErrors?.companyName}
       />

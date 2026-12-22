@@ -1,7 +1,14 @@
 import { z } from "zod";
 
 import { bankFromNameExact, searchBanks, type Bank } from "@/lib/banks";
+import {
+  DEPARTMENT_PATH_SEPARATOR,
+  MAX_DEPARTMENT_LEVELS,
+  departmentPaths,
+  pathLabel,
+} from "@/lib/departments";
 import { formatNaira, type Kobo } from "@/lib/money";
+import { WORKER_CATEGORY_LABELS, type WorkerCategory } from "@/lib/people";
 import {
   PERSONAL_NUMBER_MESSAGE,
   hasPersonalNumber as holdsPersonalDigits,
@@ -53,6 +60,7 @@ import {
   parsePayType,
   parseRsaPin,
   parseTin,
+  parseWorkerCategory,
   parseYesNo,
   type DigitsCheck,
 } from "./values";
@@ -107,6 +115,11 @@ const AMOUNT_COLUMNS = [
   "annual_rent_declared",
 ] as const satisfies readonly ColumnKey[];
 
+/** "Full time, Part time, Intern, …, Consultant or Board member". */
+const CATEGORY_CHOICES = Object.values(WORKER_CATEGORY_LABELS)
+  .join(", ")
+  .replace(/, ([^,]*)$/, " or $1");
+
 type AmountColumn = (typeof AMOUNT_COLUMNS)[number];
 
 function plural(count: number, one: string, many: string): string {
@@ -138,6 +151,7 @@ interface Draft {
   tin: string | null;
   nextOfKinPhone: string | null;
   employmentType: EmploymentType | null;
+  category: WorkerCategory | null;
   startDate: string | null;
   amounts: Partial<Record<AmountColumn, Kobo>>;
   payRate: NormalisedPayRate | null;
@@ -180,6 +194,14 @@ function resolvedKey(name: ResolvedName): string {
 // Single-row checks
 // ---------------------------------------------------------------------------------------------
 
+/**
+ * Slice 12.6: "Operations > Warehouse" in the department column, as the People export writes it. A
+ * department's own name can never hold ">", so the sign always means "under". Null otherwise.
+ */
+function departmentPathCell(value: string): string[] | null {
+  return value.includes(">") ? value.split(">").map((part) => part.trim()) : null;
+}
+
 function checkCells(draft: Draft): void {
   const { v } = draft;
   if (draft.record.extraValues && draft.record.extraValues > 0) {
@@ -191,18 +213,26 @@ function checkCells(draft: Draft): void {
     );
   }
   for (const key of TEMPLATE_COLUMNS) {
-    if (v[key].length > IMPORT_LIMITS.maxCellLength) {
+    // A path is up to 3 names long.
+    const limit =
+      key === "department" && departmentPathCell(v[key])
+        ? (IMPORT_LIMITS.maxCellLength + DEPARTMENT_PATH_SEPARATOR.length) * MAX_DEPARTMENT_LEVELS
+        : IMPORT_LIMITS.maxCellLength;
+    if (v[key].length > limit) {
       addProblem(
         draft,
         "value_too_long",
         key,
-        `${COLUMN_LABELS[key]} is longer than ${IMPORT_LIMITS.maxCellLength} characters.`,
+        `${COLUMN_LABELS[key]} is longer than ${limit} characters.`,
       );
     }
   }
   for (const key of TEXT_COLUMNS) {
     if (draft.badColumns.has(key) || v[key] === "") continue;
-    const parsed = plainText(z.string(), COLUMN_LABELS[key]).safeParse(v[key]);
+    const path = key === "department" ? departmentPathCell(v[key]) : null;
+    const parsed = plainText(z.string(), COLUMN_LABELS[key]).safeParse(
+      path ? path.join(" ") : v[key],
+    );
     if (!parsed.success) {
       addProblem(
         draft,
@@ -312,6 +342,21 @@ function checkIdentity(draft: Draft): void {
         "employment_type_invalid",
         "employment_type",
         `Employment type "${v.employment_type}" is not one of Permanent, Contract, Casual or Daily.`,
+      );
+    }
+  }
+
+  // Slice 12.3: a label only, so an unknown one can also be left blank with one click.
+  if (v.staff_category !== "" && !draft.badColumns.has("staff_category")) {
+    const category = parseWorkerCategory(v.staff_category);
+    if (category.ok) draft.category = category.value;
+    else {
+      addProblem(
+        draft,
+        "category_invalid",
+        "staff_category",
+        `Category "${v.staff_category}" is not one of ${CATEGORY_CHOICES}.`,
+        { label: "Leave category blank", patch: { staff_category: "" } },
       );
     }
   }
@@ -735,13 +780,76 @@ function toResolved(resolution: NameResolution | undefined, fallback: string): R
 }
 
 function checkNames(drafts: Draft[], ctx: ImportContext): void {
-  // Departments: exact match (case, spacing and punctuation ignored) or a new department.
-  const departmentsByKey = new Map(ctx.departments.map((d) => [nameKey(d.name), d]));
+  // Departments: the exact name (only case and spacing ignored), else the one name that matches
+  // with punctuation ignored too, else a new department. "R&D" and "RD" can both be departments:
+  // a name that fits several and is exactly none of them is held (review L5). A new one starts at
+  // the top; Settings > Departments moves it under another (slice 12.6).
   const newDepartments = new Map<string, string>();
+  const paths = departmentPaths(ctx.departments);
+  const labelOf = (d: ImportContext["departments"][number]) => pathLabel(paths.get(d.id) ?? [d]);
+  const exactKey = (name: string) =>
+    name.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
+  const finder = (
+    keyOf: (names: readonly string[]) => string,
+    namesOf: (d: ImportContext["departments"][number]) => readonly string[],
+  ) => {
+    const byKey = new Map<string, ImportContext["departments"]>();
+    for (const d of ctx.departments) {
+      const k = keyOf(namesOf(d));
+      byKey.set(k, [...(byKey.get(k) ?? []), d]);
+    }
+    return (names: readonly string[]) => byKey.get(keyOf(names)) ?? [];
+  };
+  const finders = (namesOf: (d: ImportContext["departments"][number]) => readonly string[]) => {
+    const exact = finder((names) => names.map(exactKey).join(">"), namesOf);
+    const loose = finder((names) => names.map(nameKey).join(">"), namesOf);
+    return (names: readonly string[]) => {
+      const found = exact(names);
+      return found.length === 1 ? found : loose(names);
+    };
+  };
+  const byName = finders((d) => [d.name]);
+  const byPath = finders((d) => (paths.get(d.id) ?? [d]).map((p) => p.name));
+  const holdSeveral = (draft: Draft, found: ImportContext["departments"]) =>
+    addProblem(
+      draft,
+      "department_ambiguous",
+      "department",
+      `"${draft.v.department}" fits ${found.length} departments. Write one of these: ${found.map(labelOf).sort().join("; ")}.`,
+    );
   for (const draft of drafts) {
     if (draft.v.department === "" || draft.badColumns.has("department")) continue;
+    const path = departmentPathCell(draft.v.department);
+    if (path) {
+      // A path names a department that is already there. Nothing is moved or made from one: a
+      // wrong path is held back rather than read as a new department.
+      const known = byPath(path);
+      if (known.length === 1) {
+        draft.department = { kind: "existing", id: known[0]!.id, name: known[0]!.name };
+        continue;
+      }
+      if (known.length > 1) {
+        holdSeveral(draft, known);
+        continue;
+      }
+      const named = byName([path.at(-1) ?? ""]);
+      const last = named.length === 1 ? named[0]! : null;
+      addProblem(
+        draft,
+        "department_not_found",
+        "department",
+        `Department "${draft.v.department}" not found. Add it in Settings > Departments, or write only the department's own name.`,
+        last ? { label: `Match to ${labelOf(last)}`, patch: { department: last.name } } : null,
+      );
+      continue;
+    }
+    const found = byName([draft.v.department]);
+    if (found.length > 1) {
+      holdSeveral(draft, found);
+      continue;
+    }
+    const match = found[0];
     const key = nameKey(draft.v.department);
-    const match = departmentsByKey.get(key);
     if (match) draft.department = { kind: "existing", id: match.id, name: match.name };
     else {
       if (!newDepartments.has(key)) newDepartments.set(key, draft.v.department);
@@ -1157,6 +1265,7 @@ function normalise(draft: Draft): NormalisedRow | null {
     email: draft.email,
     jobTitle: v.job_title,
     employmentType: draft.employmentType,
+    category: draft.category,
     startDate: draft.startDate,
     shiftPattern: orNull(v.shift_pattern),
     // BK.1: the list's name and code for a recognised bank (checkBank holds any other name).
@@ -1285,6 +1394,7 @@ export function validateImportRecords(
       tin: null,
       nextOfKinPhone: null,
       employmentType: null,
+      category: null,
       startDate: null,
       amounts: {},
       payRate: null,

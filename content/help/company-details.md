@@ -13,7 +13,7 @@ Open [Settings > Company](/app/settings/company). Owners, super admins and admin
 
 ## What to fill in first
 
-1. **Business details.** Your registered business name, trading name, CAC RC number, TIN, industry, head office state, address and phone. These print on payslips, invoices and receipts.
+1. **Business details.** Your registered business name, trading name, CAC RC number, TIN, kind of organisation, head office state, address and phone. These print on payslips, invoices and receipts.
 2. **Logo.** Upload it once; it goes on your PDFs.
 3. **Pay cycle starts on** and **Pay day.** Payroll uses these for every run.
 4. **Invoices and payments** (only if you bill clients from Metalira): invoice email, the first invoice number, payment terms and VAT.

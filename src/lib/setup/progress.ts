@@ -90,6 +90,8 @@ export interface ProgressItem {
   title: string;
   detail: string;
   note?: string;
+  /** A line for a step still open (the last safe day for bank details). */
+  hint?: string;
   href?: string;
   done: boolean;
   advisory?: boolean;
@@ -117,19 +119,19 @@ export const NOTE_HIDDEN_ASK_OWNER =
 
 function stepOf(item: ProgressItem, mode: AppMode, canSwitchMode: boolean): ProgressStep {
   const alt = item.alt ? progressLink(item.alt.label, item.alt.href, mode) : null;
-  const link = progressLink(item.title, item.href, mode);
+  // The panel draws plain paths: a step that opens one tab or section opens its screen here.
+  const href = item.href?.split(/[?#]/)[0];
+  const link = progressLink(item.title, href, mode);
   // The screen exists and the role may open it, but Simple leaves it out: say so, in plain words.
   const hidden =
-    !item.done &&
-    !link &&
-    item.href !== undefined &&
-    APP_PATH.test(item.href) &&
-    !shownIn(mode, item.href);
-  const note = hidden
-    ? [item.note, canSwitchMode ? NOTE_HIDDEN_CAN_SWITCH : NOTE_HIDDEN_ASK_OWNER]
-        .filter(Boolean)
-        .join(" ")
-    : item.note;
+    !item.done && !link && href !== undefined && APP_PATH.test(href) && !shownIn(mode, href);
+  const note = [
+    item.note && item.hint && !item.done && !/[.!?]$/.test(item.note) ? `${item.note}.` : item.note,
+    item.done ? undefined : item.hint,
+    hidden ? (canSwitchMode ? NOTE_HIDDEN_CAN_SWITCH : NOTE_HIDDEN_ASK_OWNER) : undefined,
+  ]
+    .filter(Boolean)
+    .join(" ");
   return {
     title: item.title,
     ...(item.done ? {} : { detail: item.detail }),

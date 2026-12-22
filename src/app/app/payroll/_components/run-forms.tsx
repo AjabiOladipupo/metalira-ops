@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useState } from "react";
 
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
@@ -349,8 +350,11 @@ export interface AnomalyItem {
   id: string;
   title: string;
   body: string;
+  workerName?: string | null;
   severity: "blocking" | "warning";
   acknowledged: boolean;
+  /** Where it is put right: the person's page at the right section (slice 13.1). */
+  fixes?: { label: string; href: string }[];
 }
 
 /**
@@ -437,6 +441,21 @@ export function AcknowledgeForm({
                 <span className="text-sm text-fg-muted">{a.body}</span>
               </span>
             </label>
+            {/* Outside the label, so opening a person never ticks the box. */}
+            {a.fixes && a.fixes.length > 0 ? (
+              <p className="m-0 flex flex-wrap gap-x-4 px-4 text-sm" data-testid="anomaly-fix">
+                {a.fixes.map((fix) => (
+                  <Link
+                    key={fix.href}
+                    href={fix.href}
+                    className="inline-flex min-h-11 items-center"
+                  >
+                    {fix.label}
+                    {a.workerName ? <span className="sr-only"> · {a.workerName}</span> : null}
+                  </Link>
+                ))}
+              </p>
+            ) : null}
           </li>
         ))}
       </ul>

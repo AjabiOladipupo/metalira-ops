@@ -8,7 +8,13 @@ import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { NIGERIAN_STATES } from "@/lib/company";
 import { maskRsaPin, ninStatus } from "@/lib/mask";
-import { EMPLOYMENT_TYPE_LABELS, PAY_TYPE_LABELS, type PayType } from "@/lib/people";
+import {
+  EMPLOYMENT_TYPE_LABELS,
+  PAY_TYPE_LABELS,
+  WORKER_CATEGORY_NOTE,
+  WORKER_CATEGORY_OPTIONS,
+  type PayType,
+} from "@/lib/people";
 import { createWorkerAction, updateWorkerAction } from "@/server/people/actions";
 import { lookupWorkerBankAccountAction } from "@/server/people/bank-change-actions";
 import type { Option } from "@/server/people/people-data";
@@ -38,6 +44,7 @@ export interface WorkerFormValues {
   departmentId: string | null;
   lineManager: string;
   employmentType: string;
+  category: string | null;
   startDate: string;
   ninOnFile: boolean;
   tin: string | null;
@@ -55,16 +62,22 @@ export interface WorkerFormValues {
 }
 
 function Fieldset({
+  id,
   legend,
   note,
   children,
 }: {
+  /** For a link straight to the part of the form that needs filling in (slice 13.1). */
+  id?: string;
   legend: string;
   note?: string;
   children: React.ReactNode;
 }) {
   return (
-    <fieldset className="m-0 flex min-w-0 flex-col gap-4 border-0 border-t border-line p-0 pt-6">
+    <fieldset
+      id={id}
+      className="m-0 flex min-w-0 scroll-mt-24 flex-col gap-4 border-0 border-t border-line p-0 pt-6"
+    >
       <legend className="float-left mb-1 w-full type-h3">{legend}</legend>
       {note ? <p className="m-0 text-sm text-fg-muted">{note}</p> : null}
       {children}
@@ -188,6 +201,7 @@ export function WorkerForm({
     departmentId: fieldValue(state, "departmentId", worker?.departmentId),
     lineManager: fieldValue(state, "lineManager", worker?.lineManager),
     employmentType: fieldValue(state, "employmentType", worker?.employmentType ?? "permanent"),
+    category: fieldValue(state, "category", worker?.category),
     startDate: fieldValue(state, "startDate", worker?.startDate ?? today),
     payType: fieldValue(state, "payType", ""),
     payEffectiveFrom: fieldValue(state, "payEffectiveFrom", ""),
@@ -300,7 +314,7 @@ export function WorkerForm({
         />
       </Fieldset>
 
-      <Fieldset legend="Job">
+      <Fieldset id="job" legend="Job">
         <div className={GRID}>
           <Field
             label="Job title"
@@ -331,6 +345,15 @@ export function WorkerForm({
             options={EMPLOYMENT_OPTIONS}
             defaultValue={defaults.employmentType}
             error={errors?.employmentType}
+          />
+          <SelectField
+            label="Category (optional)"
+            name="category"
+            placeholder="No category"
+            options={WORKER_CATEGORY_OPTIONS}
+            hint={WORKER_CATEGORY_NOTE}
+            defaultValue={defaults.category}
+            error={errors?.category}
           />
           <Field
             label="Start date"
@@ -418,7 +441,7 @@ export function WorkerForm({
           </Fieldset>
         )}
 
-        <Fieldset legend="Tax and pension">
+        <Fieldset id="tax" legend="Tax and pension">
           <div className={GRID}>
             <Field
               label="NIN"

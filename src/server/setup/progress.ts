@@ -6,6 +6,7 @@ import { actsAsOwner, billingOff, canSeeArea, hasAnyPack, type Access } from "@/
 import type { AppMode } from "@/lib/app-mode";
 import type { Modules } from "@/lib/modules";
 import { canAccessHref } from "@/lib/nav";
+import { invoicesFromMetalira } from "@/lib/setup/answers";
 import { checklistItems } from "@/lib/setup/checklist";
 import { PAYROLL_CHECKLIST_ROLES } from "@/lib/setup/later-checklists";
 import {
@@ -89,7 +90,10 @@ export async function loadSetupProgress(ctx: ProgressContext): Promise<SetupProg
       // The first-day answers are Settings' own facts: only a role that shows Settings gets them.
       company = canSeeArea(access, "settings")
         ? companyFacts(
-            { ...read.answers, sendsInvoices: read.answers.sendsInvoices && !billingOff(access) },
+            {
+              ...read.answers,
+              sendsInvoices: invoicesFromMetalira(read.answers, !billingOff(access)),
+            },
             modules,
           )
         : null;

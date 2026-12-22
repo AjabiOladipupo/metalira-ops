@@ -17,7 +17,7 @@ import {
 } from "./helpers/auth";
 
 /**
- * Lira stage 2, slice L2.6 (docs/LIRA.md decisions 5 and 6): HR asks Lira to invite a guard and
+ * Lira stage 2, slice L2.6 (docs/LIRA.md decisions 5 and 6): HR asks Lira to invite a cashier and
  * to prepare the October run; each is a card, and only the person's Confirm makes the change,
  * through the screen's own spec, audited with channel `lira`. A manager invite gets no card, and
  * Finance has no tool to approve, release or make a bank file. The model is the scripted test
@@ -86,7 +86,7 @@ async function seedGoldenWorkers(orgId: string): Promise<void> {
   }
 }
 
-test("HR invites a guard through a card; a manager invite gets no card", async ({ page }) => {
+test("HR invites a cashier through a card; a manager invite gets no card", async ({ page }) => {
   test.setTimeout(120_000);
   const owner = await createOwner("lira-invite", `Lira Invite Co ${uniqueSuffix()}`);
   const hr = await createAccount("lira-invite-hr", "Test HR");
@@ -102,17 +102,23 @@ test("HR invites a guard through a card; a manager invite gets no card", async (
     page,
     `propose onboarding.invite ${JSON.stringify({ email: managerEmail, role: "finance" })}`,
   );
-  await expect(panel.getByText("Lira invites guards, cleaners and supervisors only.")).toBeVisible({
+  await expect(panel.getByText("Lira invites people to the phone app only.")).toBeVisible({
     timeout: 20_000,
   });
   await expect(panel.getByTestId("lira-card")).toHaveCount(0);
 
   const email = `bisi-${uniqueSuffix()}@example.com`;
-  await ask(page, `propose onboarding.invite ${JSON.stringify({ email, role: "guard" })}`);
+  await ask(
+    page,
+    `propose onboarding.invite ${JSON.stringify({ email, role: "staff", jobTitle: "Cashier" })}`,
+  );
   const card = panel.getByTestId("lira-card");
-  await expect(card).toContainText(`Emails ${email} a link to fill in their details as Guard.`, {
-    timeout: 20_000,
-  });
+  await expect(card).toContainText(
+    `Emails ${email} a link to fill in their details as Cashier (phone app).`,
+    {
+      timeout: 20_000,
+    },
+  );
   await expect(card).toContainText("Role (fixed)");
 
   const admin = adminClient();
@@ -123,14 +129,16 @@ test("HR invites a guard through a card; a manager invite gets no card", async (
   expect(before.data).toEqual([]);
 
   await card.getByRole("button", { name: "Confirm" }).click();
-  await expect(card.getByTestId("lira-card-state")).toContainText("as Guard", { timeout: 20_000 });
+  await expect(card.getByTestId("lira-card-state")).toContainText("as Cashier (phone app)", {
+    timeout: 20_000,
+  });
 
   const { data: invites } = await admin
     .from("onboarding_invites")
-    .select("id, email, role")
+    .select("id, email, role, job_title")
     .eq("organisation_id", owner.orgId);
   expect(invites).toHaveLength(1);
-  expect(invites![0]).toMatchObject({ email, role: "guard" });
+  expect(invites![0]).toMatchObject({ email, role: "staff", job_title: "Cashier" });
 
   const { data: audit } = await admin
     .from("audit_log")

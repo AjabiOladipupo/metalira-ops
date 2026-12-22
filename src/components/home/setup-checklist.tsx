@@ -28,7 +28,7 @@ export function SetupChecklist({
   /** Each item's test id is `<itemTestId>-<key>`. */
   itemTestId?: string;
 }) {
-  const { items, done, total, next, guide } = checklist;
+  const { items, done, total, next, guide, wayBack } = checklist;
   return (
     <section
       aria-labelledby={`${testId}-title`}
@@ -91,12 +91,36 @@ export function SetupChecklist({
                     {item.done ? <span className="sr-only">, done</span> : null}
                   </span>
                   {item.done ? null : <span className="text-sm text-fg-muted">{item.detail}</span>}
-                  {item.note ? (
+                  {item.people && !item.done ? (
+                    <span
+                      data-testid={`${itemTestId}-${item.key}-people`}
+                      className="flex flex-wrap items-center gap-x-3 text-sm text-fg-muted"
+                    >
+                      {item.people.links.map((person) => (
+                        <Link
+                          key={person.href}
+                          href={person.href}
+                          className="inline-flex min-h-11 items-center sm:min-h-0"
+                        >
+                          {person.label}
+                        </Link>
+                      ))}
+                      {item.people.more > 0 ? <span>and {item.people.more} more</span> : null}
+                    </span>
+                  ) : item.note ? (
                     <span
                       data-testid={`${itemTestId}-${item.key}-note`}
                       className="text-sm text-fg-muted"
                     >
                       {item.note}
+                    </span>
+                  ) : null}
+                  {item.hint && !item.done ? (
+                    <span
+                      data-testid={`${itemTestId}-${item.key}-hint`}
+                      className="text-sm text-fg-muted"
+                    >
+                      {item.hint}
                     </span>
                   ) : null}
                 </span>
@@ -113,7 +137,7 @@ export function SetupChecklist({
                     variant={isNext ? "default" : "outline"}
                     className="h-11 w-full sm:w-auto"
                   >
-                    <Link href={item.href}>
+                    <Link href={item.people?.links[0]?.href ?? item.href}>
                       {isNext ? "Start" : "Open"}
                       <span className="sr-only"> {item.title}</span>
                     </Link>
@@ -136,6 +160,12 @@ export function SetupChecklist({
             {guide.title}
           </Link>
         </div>
+      ) : null}
+
+      {wayBack ? (
+        <p data-testid="setup-way-back" className="m-0 text-sm text-fg-muted">
+          {wayBack.text} <Link href={wayBack.href}>{wayBack.label}</Link>
+        </p>
       ) : null}
 
       {dismiss}

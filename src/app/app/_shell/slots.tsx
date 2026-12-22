@@ -44,8 +44,10 @@ async function roleGroups(): Promise<NavGroup[] | null> {
 }
 
 async function RoleNavInner() {
-  const groups = await roleGroups();
-  return groups ? <NavLinks groups={groups} /> : null;
+  const [groups, company] = await Promise.all([roleGroups(), getActiveCompany()]);
+  return groups ? (
+    <NavLinks groups={groups} setupPending={company?.setupCompletedAt === null} />
+  ) : null;
 }
 
 export function RoleNav() {

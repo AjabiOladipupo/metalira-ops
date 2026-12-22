@@ -42,9 +42,15 @@ const build = (a: SetupAnswers, canOpen: (href: string) => boolean = () => true)
   });
 
 describe("kit definitions", () => {
-  it("has a kit for security, cleaning and facility management, and none for Other", () => {
+  it("has a kit for security, cleaning and facility management, and none for the other five kinds", () => {
     expect(KIT_INDUSTRIES.sort()).toEqual(["cleaning", "facility", "security"]);
-    expect(SETUP_INDUSTRIES.map((i) => i.id).filter((i) => !starterKitFor(i))).toEqual(["other"]);
+    expect(SETUP_INDUSTRIES.map((i) => i.id).filter((i) => !starterKitFor(i))).toEqual([
+      "charity",
+      "retail",
+      "factory",
+      "office",
+      "other",
+    ]);
     expect(starterKitFor("other")).toBeNull();
     expect(starterKitFor("anything")).toBeNull();
     expect(starterKitFor(null)).toBeNull();

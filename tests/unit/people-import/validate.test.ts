@@ -49,6 +49,7 @@ const BASE: Record<ColumnKey, string> = {
   annual_rent_declared: "",
   next_of_kin_name: "",
   next_of_kin_phone: "",
+  staff_category: "",
 };
 
 /** Builds rows with unique staff IDs and phones unless a test sets them. */
@@ -240,6 +241,32 @@ describe("single-row checks", () => {
       'Start date "31/02/2024" is not a date. Use YYYY-MM-DD, for example 2024-03-01.',
     );
     expect(codes(row(result, 6))).toEqual(["yes_no_invalid"]);
+  });
+
+  it("reads the optional staff category, and offers to leave an unknown one blank", () => {
+    const result = check(
+      rows(
+        {},
+        { staff_category: "part-time" },
+        { staff_category: " CORPS  member " },
+        { staff_category: "Board" },
+        { staff_category: "board member" },
+        { staff_category: "Apprentice" },
+      ),
+    );
+    expect(row(result, 2).normalised?.worker.category).toBeNull();
+    expect(row(result, 3).normalised?.worker.category).toBe("part_time");
+    expect(row(result, 4).normalised?.worker.category).toBe("corps_member");
+    expect(row(result, 5).normalised?.worker.category).toBe("board");
+    expect(row(result, 6).normalised?.worker.category).toBe("board");
+    expect(row(result, 7).problems).toEqual([
+      expect.objectContaining({
+        code: "category_invalid",
+        message:
+          'Category "Apprentice" is not one of Full time, Part time, Intern, Corps member, Volunteer, Consultant or Board member.',
+        fix: { label: "Leave category blank", patch: { staff_category: "" } },
+      }),
+    ]);
   });
 
   it("never shows NIN or bank account digits in a message", () => {
@@ -730,6 +757,78 @@ describe("clients, projects and sites", () => {
       name: "Security services",
     });
     expect(result.summary.newNames.departments).toEqual(["Cleaning services"]);
+  });
+
+  it("reads a department with what it sits under, and never makes or moves one from it (12.6)", () => {
+    const departments = [
+      { id: "d1", name: "Operations" },
+      { id: "d2", name: "Warehouse", parentId: "d1" },
+      { id: "d3", name: "Dispatch", parentId: "d2" },
+    ];
+    const result = check(
+      rows(
+        { department: "Operations > Warehouse > Dispatch" },
+        { department: "operations>warehouse" },
+        { department: "Dispatch" },
+        { department: "Operations > Dispatch" },
+        { department: "Operations > Cleaning" },
+      ),
+      { departments },
+    );
+    const dept = (n: number) => row(result, n).normalised?.department;
+    expect(dept(2)).toEqual({ kind: "existing", id: "d3", name: "Dispatch" });
+    expect(dept(3)).toEqual({ kind: "existing", id: "d2", name: "Warehouse" });
+    expect(dept(4)).toEqual({ kind: "existing", id: "d3", name: "Dispatch" });
+    expect(row(result, 5).problems).toEqual([
+      expect.objectContaining({
+        code: "department_not_found",
+        fix: {
+          label: "Match to Operations > Warehouse > Dispatch",
+          patch: { department: "Dispatch" },
+        },
+      }),
+    ]);
+    expect(row(result, 6).problems).toEqual([
+      expect.objectContaining({ code: "department_not_found", fix: null }),
+    ]);
+    expect(result.summary.newNames.departments).toEqual([]);
+  });
+
+  it("takes the exact name first, and holds a name that fits several departments", () => {
+    const departments = [
+      { id: "d0", name: "Operations" },
+      { id: "d1", name: "R&D", parentId: "d0" },
+      { id: "d2", name: "RD" },
+    ];
+    const result = check(
+      rows(
+        { department: "r&d" },
+        { department: "rd" },
+        { department: "R.D." },
+        { department: "Operations > R&D" },
+      ),
+      { departments },
+    );
+    const dept = (n: number) => row(result, n).normalised?.department;
+    expect(dept(2)).toEqual({ kind: "existing", id: "d1", name: "R&D" });
+    expect(dept(3)).toEqual({ kind: "existing", id: "d2", name: "RD" });
+    expect(dept(5)).toEqual({ kind: "existing", id: "d1", name: "R&D" });
+    expect(row(result, 4).status).not.toBe("ready");
+    expect(row(result, 4).problems).toEqual([
+      {
+        code: "department_ambiguous",
+        column: "department",
+        message: '"R.D." fits 2 departments. Write one of these: Operations > R&D; RD.',
+        fix: null,
+      },
+    ]);
+    expect(result.summary.newNames.departments).toEqual([]);
+  });
+
+  it("still refuses markup in a department, and a name over 200 characters", () => {
+    const result = check(rows({ department: "<b>Ops" }, { department: "A".repeat(201) }));
+    expect(row(result, 2).problems[0]?.code).toBe("not_plain_text");
+    expect(row(result, 3).problems[0]?.code).toBe("value_too_long");
   });
 });
 

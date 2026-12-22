@@ -62,7 +62,7 @@ export function describeBusinessChange(
   if (before.industry !== data.industry) {
     changed.push("industry");
     rows.push({
-      label: "Industry",
+      label: "Kind of organisation",
       before: industryName(before.industry),
       after: industryName(data.industry),
     });

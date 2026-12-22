@@ -44,6 +44,7 @@ const SAFE_COLUMNS = [
   "phone",
   "email",
   "job_title",
+  "category",
   "department_id",
   "department_name",
   "employment_type",

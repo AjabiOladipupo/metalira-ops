@@ -597,14 +597,14 @@ isOneToOne: false
                   ]
                 },"company_setup_answers": {
                   Row: {
-                    "created_at": string,"created_by": string,"id": string,"industry": string,"organisation_id": string,"runs_payroll": boolean,"sends_invoices": boolean,"staff_band": string
+                    "created_at": string,"created_by": string,"has_clients": boolean | null,"id": string,"industry": string,"organisation_id": string,"runs_payroll": boolean,"sends_invoices": boolean,"staff_band": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by": string,"id"?: string,"industry": string,"organisation_id": string,"runs_payroll": boolean,"sends_invoices": boolean,"staff_band": string
+                    "created_at"?: string,"created_by": string,"has_clients"?: boolean | null,"id"?: string,"industry": string,"organisation_id": string,"runs_payroll": boolean,"sends_invoices": boolean,"staff_band": string
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string,"id"?: string,"industry"?: string,"organisation_id"?: string,"runs_payroll"?: boolean,"sends_invoices"?: boolean,"staff_band"?: string
+                    "created_at"?: string,"created_by"?: string,"has_clients"?: boolean | null,"id"?: string,"industry"?: string,"organisation_id"?: string,"runs_payroll"?: boolean,"sends_invoices"?: boolean,"staff_band"?: string
                   }
                   Relationships: [
                     {
@@ -1113,14 +1113,14 @@ isOneToOne: false
                   ]
                 },"departments": {
                   Row: {
-                    "created_at": string,"created_by": string | null,"head_worker_id": string | null,"id": string,"name": string,"organisation_id": string,"updated_at": string
+                    "created_at": string,"created_by": string | null,"head_worker_id": string | null,"id": string,"name": string,"organisation_id": string,"parent_id": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string | null,"head_worker_id"?: string | null,"id"?: string,"name": string,"organisation_id": string,"updated_at"?: string
+                    "created_at"?: string,"created_by"?: string | null,"head_worker_id"?: string | null,"id"?: string,"name": string,"organisation_id": string,"parent_id"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string | null,"head_worker_id"?: string | null,"id"?: string,"name"?: string,"organisation_id"?: string,"updated_at"?: string
+                    "created_at"?: string,"created_by"?: string | null,"head_worker_id"?: string | null,"id"?: string,"name"?: string,"organisation_id"?: string,"parent_id"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -1135,6 +1135,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "organisations"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "departments_parent_fkey"
+      columns: ["organisation_id","parent_id"]
+isOneToOne: false
+      referencedRelation: "departments"
+      referencedColumns: ["organisation_id","id"]
     }
                   ]
                 },"dpa_acceptances": {
@@ -2089,14 +2095,14 @@ isOneToOne: true
                   ]
                 },"onboarding_invites": {
                   Row: {
-                    "account_name": string | null,"annual_rent_declared_kobo": number | null,"bank_account_digest": string | null,"bank_account_enc": string | null,"bank_account_last4": string | null,"bank_code": string | null,"bank_name": string | null,"created_at": string,"created_by": string,"currency": string,"date_of_birth": string | null,"decided_at": string | null,"decided_by": string | null,"department_id": string | null,"email": string,"expires_at": string,"first_name": string | null,"home_address": string | null,"id": string,"last_name": string | null,"line_manager_membership_id": string | null,"line_manager_worker_id": string | null,"location_consent_at": string | null,"location_consent_version": string | null,"membership_id": string | null,"next_of_kin_name": string | null,"next_of_kin_phone": string | null,"nhf_number_enc": string | null,"nhf_number_last4": string | null,"nhf_opt_in": boolean,"nin_enc": string | null,"nin_last4": string | null,"on_payroll": boolean,"opened_at": string | null,"organisation_id": string,"pfa_name": string | null,"phone": string | null,"role": string,"rsa_pin_enc": string | null,"rsa_pin_last4": string | null,"selfie_consent_at": string | null,"selfie_consent_version": string | null,"sent_at": string,"status": string,"submitted_at": string | null,"tax_state": string | null,"token_hash": string,"user_id": string | null,"worker_id": string | null
+                    "account_name": string | null,"annual_rent_declared_kobo": number | null,"bank_account_digest": string | null,"bank_account_enc": string | null,"bank_account_last4": string | null,"bank_code": string | null,"bank_name": string | null,"created_at": string,"created_by": string,"currency": string,"date_of_birth": string | null,"decided_at": string | null,"decided_by": string | null,"department_id": string | null,"email": string,"expires_at": string,"first_name": string | null,"home_address": string | null,"id": string,"job_title": string | null,"last_name": string | null,"line_manager_membership_id": string | null,"line_manager_worker_id": string | null,"location_consent_at": string | null,"location_consent_version": string | null,"membership_id": string | null,"next_of_kin_name": string | null,"next_of_kin_phone": string | null,"nhf_number_enc": string | null,"nhf_number_last4": string | null,"nhf_opt_in": boolean,"nin_enc": string | null,"nin_last4": string | null,"on_payroll": boolean,"opened_at": string | null,"organisation_id": string,"pfa_name": string | null,"phone": string | null,"role": string,"rsa_pin_enc": string | null,"rsa_pin_last4": string | null,"selfie_consent_at": string | null,"selfie_consent_version": string | null,"sent_at": string,"status": string,"submitted_at": string | null,"tax_state": string | null,"token_hash": string,"user_id": string | null,"worker_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "account_name"?: string | null,"annual_rent_declared_kobo"?: number | null,"bank_account_digest"?: string | null,"bank_account_enc"?: string | null,"bank_account_last4"?: string | null,"bank_code"?: string | null,"bank_name"?: string | null,"created_at"?: string,"created_by": string,"currency"?: string,"date_of_birth"?: string | null,"decided_at"?: string | null,"decided_by"?: string | null,"department_id"?: string | null,"email": string,"expires_at"?: string,"first_name"?: string | null,"home_address"?: string | null,"id"?: string,"last_name"?: string | null,"line_manager_membership_id"?: string | null,"line_manager_worker_id"?: string | null,"location_consent_at"?: string | null,"location_consent_version"?: string | null,"membership_id"?: string | null,"next_of_kin_name"?: string | null,"next_of_kin_phone"?: string | null,"nhf_number_enc"?: string | null,"nhf_number_last4"?: string | null,"nhf_opt_in"?: boolean,"nin_enc"?: string | null,"nin_last4"?: string | null,"on_payroll"?: boolean,"opened_at"?: string | null,"organisation_id": string,"pfa_name"?: string | null,"phone"?: string | null,"role": string,"rsa_pin_enc"?: string | null,"rsa_pin_last4"?: string | null,"selfie_consent_at"?: string | null,"selfie_consent_version"?: string | null,"sent_at"?: string,"status"?: string,"submitted_at"?: string | null,"tax_state"?: string | null,"token_hash": string,"user_id"?: string | null,"worker_id"?: string | null
+                    "account_name"?: string | null,"annual_rent_declared_kobo"?: number | null,"bank_account_digest"?: string | null,"bank_account_enc"?: string | null,"bank_account_last4"?: string | null,"bank_code"?: string | null,"bank_name"?: string | null,"created_at"?: string,"created_by": string,"currency"?: string,"date_of_birth"?: string | null,"decided_at"?: string | null,"decided_by"?: string | null,"department_id"?: string | null,"email": string,"expires_at"?: string,"first_name"?: string | null,"home_address"?: string | null,"id"?: string,"job_title"?: string | null,"last_name"?: string | null,"line_manager_membership_id"?: string | null,"line_manager_worker_id"?: string | null,"location_consent_at"?: string | null,"location_consent_version"?: string | null,"membership_id"?: string | null,"next_of_kin_name"?: string | null,"next_of_kin_phone"?: string | null,"nhf_number_enc"?: string | null,"nhf_number_last4"?: string | null,"nhf_opt_in"?: boolean,"nin_enc"?: string | null,"nin_last4"?: string | null,"on_payroll"?: boolean,"opened_at"?: string | null,"organisation_id": string,"pfa_name"?: string | null,"phone"?: string | null,"role": string,"rsa_pin_enc"?: string | null,"rsa_pin_last4"?: string | null,"selfie_consent_at"?: string | null,"selfie_consent_version"?: string | null,"sent_at"?: string,"status"?: string,"submitted_at"?: string | null,"tax_state"?: string | null,"token_hash": string,"user_id"?: string | null,"worker_id"?: string | null
                   }
                   Update: {
-                    "account_name"?: string | null,"annual_rent_declared_kobo"?: number | null,"bank_account_digest"?: string | null,"bank_account_enc"?: string | null,"bank_account_last4"?: string | null,"bank_code"?: string | null,"bank_name"?: string | null,"created_at"?: string,"created_by"?: string,"currency"?: string,"date_of_birth"?: string | null,"decided_at"?: string | null,"decided_by"?: string | null,"department_id"?: string | null,"email"?: string,"expires_at"?: string,"first_name"?: string | null,"home_address"?: string | null,"id"?: string,"last_name"?: string | null,"line_manager_membership_id"?: string | null,"line_manager_worker_id"?: string | null,"location_consent_at"?: string | null,"location_consent_version"?: string | null,"membership_id"?: string | null,"next_of_kin_name"?: string | null,"next_of_kin_phone"?: string | null,"nhf_number_enc"?: string | null,"nhf_number_last4"?: string | null,"nhf_opt_in"?: boolean,"nin_enc"?: string | null,"nin_last4"?: string | null,"on_payroll"?: boolean,"opened_at"?: string | null,"organisation_id"?: string,"pfa_name"?: string | null,"phone"?: string | null,"role"?: string,"rsa_pin_enc"?: string | null,"rsa_pin_last4"?: string | null,"selfie_consent_at"?: string | null,"selfie_consent_version"?: string | null,"sent_at"?: string,"status"?: string,"submitted_at"?: string | null,"tax_state"?: string | null,"token_hash"?: string,"user_id"?: string | null,"worker_id"?: string | null
+                    "account_name"?: string | null,"annual_rent_declared_kobo"?: number | null,"bank_account_digest"?: string | null,"bank_account_enc"?: string | null,"bank_account_last4"?: string | null,"bank_code"?: string | null,"bank_name"?: string | null,"created_at"?: string,"created_by"?: string,"currency"?: string,"date_of_birth"?: string | null,"decided_at"?: string | null,"decided_by"?: string | null,"department_id"?: string | null,"email"?: string,"expires_at"?: string,"first_name"?: string | null,"home_address"?: string | null,"id"?: string,"job_title"?: string | null,"last_name"?: string | null,"line_manager_membership_id"?: string | null,"line_manager_worker_id"?: string | null,"location_consent_at"?: string | null,"location_consent_version"?: string | null,"membership_id"?: string | null,"next_of_kin_name"?: string | null,"next_of_kin_phone"?: string | null,"nhf_number_enc"?: string | null,"nhf_number_last4"?: string | null,"nhf_opt_in"?: boolean,"nin_enc"?: string | null,"nin_last4"?: string | null,"on_payroll"?: boolean,"opened_at"?: string | null,"organisation_id"?: string,"pfa_name"?: string | null,"phone"?: string | null,"role"?: string,"rsa_pin_enc"?: string | null,"rsa_pin_last4"?: string | null,"selfie_consent_at"?: string | null,"selfie_consent_version"?: string | null,"sent_at"?: string,"status"?: string,"submitted_at"?: string | null,"tax_state"?: string | null,"token_hash"?: string,"user_id"?: string | null,"worker_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -6087,14 +6093,14 @@ isOneToOne: false
                   ]
                 },"workers": {
                   Row: {
-                    "account_name": string | null,"annual_rent_declared_kobo": number | null,"bank_account_enc": string | null,"bank_account_last4": string | null,"bank_checked_at": string | null,"bank_checked_by": string | null,"bank_checked_code": string | null,"bank_checked_name": string | null,"bank_checked_source": string | null,"bank_code": string | null,"bank_name": string | null,"created_at": string,"created_by": string | null,"currency": string,"date_of_birth": string | null,"department_id": string | null,"email": string | null,"employment_type": Database["public"]['Enums']["employment_type"],"end_date": string | null,"first_name": string,"home_address": string | null,"id": string,"job_title": string | null,"last_name": string,"line_manager_membership_id": string | null,"line_manager_worker_id": string | null,"needs_pay_details": boolean,"next_of_kin_name": string | null,"next_of_kin_phone": string | null,"nhf_opt_in": boolean,"nin_enc": string | null,"organisation_id": string,"pfa_name": string | null,"phone": string | null,"rent_declared_at": string | null,"rent_declared_by": string | null,"rsa_pin_enc": string | null,"rsa_pin_last4": string | null,"staff_id": string,"start_date": string,"status": Database["public"]['Enums']["worker_status"],"supervisor_clock_in": boolean,"tax_state": string | null,"tin": string | null,"updated_at": string,"usual_work_days": (number)[] | null
+                    "account_name": string | null,"annual_rent_declared_kobo": number | null,"bank_account_enc": string | null,"bank_account_last4": string | null,"bank_checked_at": string | null,"bank_checked_by": string | null,"bank_checked_code": string | null,"bank_checked_name": string | null,"bank_checked_source": string | null,"bank_code": string | null,"bank_name": string | null,"category": Database["public"]['Enums']["worker_category"] | null,"created_at": string,"created_by": string | null,"currency": string,"date_of_birth": string | null,"department_id": string | null,"email": string | null,"employment_type": Database["public"]['Enums']["employment_type"],"end_date": string | null,"first_name": string,"home_address": string | null,"id": string,"job_title": string | null,"last_name": string,"line_manager_membership_id": string | null,"line_manager_worker_id": string | null,"needs_pay_details": boolean,"next_of_kin_name": string | null,"next_of_kin_phone": string | null,"nhf_opt_in": boolean,"nin_enc": string | null,"organisation_id": string,"pfa_name": string | null,"phone": string | null,"rent_declared_at": string | null,"rent_declared_by": string | null,"rsa_pin_enc": string | null,"rsa_pin_last4": string | null,"staff_id": string,"start_date": string,"status": Database["public"]['Enums']["worker_status"],"supervisor_clock_in": boolean,"tax_state": string | null,"tin": string | null,"updated_at": string,"usual_work_days": (number)[] | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "account_name"?: string | null,"annual_rent_declared_kobo"?: number | null,"bank_account_enc"?: string | null,"bank_account_last4"?: string | null,"bank_checked_at"?: string | null,"bank_checked_by"?: string | null,"bank_checked_code"?: string | null,"bank_checked_name"?: string | null,"bank_checked_source"?: string | null,"bank_code"?: string | null,"bank_name"?: string | null,"created_at"?: string,"created_by"?: string | null,"currency"?: string,"date_of_birth"?: string | null,"department_id"?: string | null,"email"?: string | null,"employment_type": Database["public"]['Enums']["employment_type"],"end_date"?: string | null,"first_name": string,"home_address"?: string | null,"id"?: string,"job_title"?: string | null,"last_name": string,"line_manager_membership_id"?: string | null,"line_manager_worker_id"?: string | null,"needs_pay_details"?: boolean,"next_of_kin_name"?: string | null,"next_of_kin_phone"?: string | null,"nhf_opt_in"?: boolean,"nin_enc"?: string | null,"organisation_id": string,"pfa_name"?: string | null,"phone"?: string | null,"rent_declared_at"?: string | null,"rent_declared_by"?: string | null,"rsa_pin_enc"?: string | null,"rsa_pin_last4"?: string | null,"staff_id": string,"start_date": string,"status"?: Database["public"]['Enums']["worker_status"],"supervisor_clock_in"?: boolean,"tax_state"?: string | null,"tin"?: string | null,"updated_at"?: string,"usual_work_days"?: (number)[] | null
+                    "account_name"?: string | null,"annual_rent_declared_kobo"?: number | null,"bank_account_enc"?: string | null,"bank_account_last4"?: string | null,"bank_checked_at"?: string | null,"bank_checked_by"?: string | null,"bank_checked_code"?: string | null,"bank_checked_name"?: string | null,"bank_checked_source"?: string | null,"bank_code"?: string | null,"bank_name"?: string | null,"category"?: Database["public"]['Enums']["worker_category"] | null,"created_at"?: string,"created_by"?: string | null,"currency"?: string,"date_of_birth"?: string | null,"department_id"?: string | null,"email"?: string | null,"employment_type": Database["public"]['Enums']["employment_type"],"end_date"?: string | null,"first_name": string,"home_address"?: string | null,"id"?: string,"job_title"?: string | null,"last_name": string,"line_manager_membership_id"?: string | null,"line_manager_worker_id"?: string | null,"needs_pay_details"?: boolean,"next_of_kin_name"?: string | null,"next_of_kin_phone"?: string | null,"nhf_opt_in"?: boolean,"nin_enc"?: string | null,"organisation_id": string,"pfa_name"?: string | null,"phone"?: string | null,"rent_declared_at"?: string | null,"rent_declared_by"?: string | null,"rsa_pin_enc"?: string | null,"rsa_pin_last4"?: string | null,"staff_id": string,"start_date": string,"status"?: Database["public"]['Enums']["worker_status"],"supervisor_clock_in"?: boolean,"tax_state"?: string | null,"tin"?: string | null,"updated_at"?: string,"usual_work_days"?: (number)[] | null
                   }
                   Update: {
-                    "account_name"?: string | null,"annual_rent_declared_kobo"?: number | null,"bank_account_enc"?: string | null,"bank_account_last4"?: string | null,"bank_checked_at"?: string | null,"bank_checked_by"?: string | null,"bank_checked_code"?: string | null,"bank_checked_name"?: string | null,"bank_checked_source"?: string | null,"bank_code"?: string | null,"bank_name"?: string | null,"created_at"?: string,"created_by"?: string | null,"currency"?: string,"date_of_birth"?: string | null,"department_id"?: string | null,"email"?: string | null,"employment_type"?: Database["public"]['Enums']["employment_type"],"end_date"?: string | null,"first_name"?: string,"home_address"?: string | null,"id"?: string,"job_title"?: string | null,"last_name"?: string,"line_manager_membership_id"?: string | null,"line_manager_worker_id"?: string | null,"needs_pay_details"?: boolean,"next_of_kin_name"?: string | null,"next_of_kin_phone"?: string | null,"nhf_opt_in"?: boolean,"nin_enc"?: string | null,"organisation_id"?: string,"pfa_name"?: string | null,"phone"?: string | null,"rent_declared_at"?: string | null,"rent_declared_by"?: string | null,"rsa_pin_enc"?: string | null,"rsa_pin_last4"?: string | null,"staff_id"?: string,"start_date"?: string,"status"?: Database["public"]['Enums']["worker_status"],"supervisor_clock_in"?: boolean,"tax_state"?: string | null,"tin"?: string | null,"updated_at"?: string,"usual_work_days"?: (number)[] | null
+                    "account_name"?: string | null,"annual_rent_declared_kobo"?: number | null,"bank_account_enc"?: string | null,"bank_account_last4"?: string | null,"bank_checked_at"?: string | null,"bank_checked_by"?: string | null,"bank_checked_code"?: string | null,"bank_checked_name"?: string | null,"bank_checked_source"?: string | null,"bank_code"?: string | null,"bank_name"?: string | null,"category"?: Database["public"]['Enums']["worker_category"] | null,"created_at"?: string,"created_by"?: string | null,"currency"?: string,"date_of_birth"?: string | null,"department_id"?: string | null,"email"?: string | null,"employment_type"?: Database["public"]['Enums']["employment_type"],"end_date"?: string | null,"first_name"?: string,"home_address"?: string | null,"id"?: string,"job_title"?: string | null,"last_name"?: string,"line_manager_membership_id"?: string | null,"line_manager_worker_id"?: string | null,"needs_pay_details"?: boolean,"next_of_kin_name"?: string | null,"next_of_kin_phone"?: string | null,"nhf_opt_in"?: boolean,"nin_enc"?: string | null,"organisation_id"?: string,"pfa_name"?: string | null,"phone"?: string | null,"rent_declared_at"?: string | null,"rent_declared_by"?: string | null,"rsa_pin_enc"?: string | null,"rsa_pin_last4"?: string | null,"staff_id"?: string,"start_date"?: string,"status"?: Database["public"]['Enums']["worker_status"],"supervisor_clock_in"?: boolean,"tax_state"?: string | null,"tin"?: string | null,"updated_at"?: string,"usual_work_days"?: (number)[] | null
                   }
                   Relationships: [
                     {
@@ -6698,7 +6704,7 @@ isOneToOne: false
 { Args: { "p_organisation_id": string,"p_pay_date"?: string,"p_period_start": string }; Returns: string
                            },
 "create_self_onboarding_invite":
-{ Args: { "p_department_id"?: string,"p_email": string,"p_line_manager_membership_id"?: string,"p_line_manager_worker_id"?: string,"p_on_payroll"?: boolean,"p_organisation_id": string,"p_role": string }; Returns: {
+{ Args: { "p_department_id"?: string,"p_email": string,"p_job_title"?: string,"p_line_manager_membership_id"?: string,"p_line_manager_worker_id"?: string,"p_on_payroll"?: boolean,"p_organisation_id": string,"p_role": string }; Returns: {
               "invite_expires_at": string,"invite_id": string,"token": string
             }[]
                            },
@@ -6834,6 +6840,9 @@ isOneToOne: false
                            },
 "delete_company_data":
 { Args: { "p_confirm": string,"p_organisation_id": string }; Returns: Json
+                           },
+"department_subtree":
+{ Args: { "p_department_id": string,"p_organisation_id": string }; Returns: string[]
                            },
 "discard_invoice_draft":
 { Args: { "p_expected_sha": string,"p_invoice_id": string,"p_organisation_id": string,"p_reason": string }; Returns: Json
@@ -7217,7 +7226,7 @@ isOneToOne: false
                            },
 "my_reportees":
 { Args: { "p_organisation_id": string }; Returns: {
-              "department_id": string,"department_name": string,"email": string,"employment_type": Database["public"]['Enums']["employment_type"],"end_date": string,"first_name": string,"id": string,"job_title": string,"last_name": string,"line_manager_membership_id": string,"line_manager_name": string,"line_manager_worker_id": string,"phone": string,"site_ids": (string)[],"site_names": (string)[],"staff_id": string,"start_date": string,"status": Database["public"]['Enums']["worker_status"],"supervisor_clock_in": boolean,"usual_work_days": (number)[]
+              "category": Database["public"]['Enums']["worker_category"],"department_id": string,"department_name": string,"email": string,"employment_type": Database["public"]['Enums']["employment_type"],"end_date": string,"first_name": string,"id": string,"job_title": string,"last_name": string,"line_manager_membership_id": string,"line_manager_name": string,"line_manager_worker_id": string,"phone": string,"site_ids": (string)[],"site_names": (string)[],"staff_id": string,"start_date": string,"status": Database["public"]['Enums']["worker_status"],"supervisor_clock_in": boolean,"usual_work_days": (number)[]
             }[]
                            },
 "my_subscription_status":
@@ -7410,6 +7419,9 @@ isOneToOne: false
                            },
 "payroll_rotation_days":
 { Args: { "p_organisation_id": string,"p_period_start": string,"p_run_id"?: string,"p_worker_ids"?: (string)[] }; Returns: Json
+                           },
+"payroll_run_finishable":
+{ Args: { "p_organisation_id": string,"p_run_id": string }; Returns: string
                            },
 "payroll_run_has_own_pay":
 { Args: { "p_organisation_id": string,"p_run_id": string }; Returns: boolean
@@ -7991,7 +8003,7 @@ isOneToOne: false
                            },
 "resend_self_onboarding_invite":
 { Args: { "p_invite_id": string,"p_organisation_id": string }; Returns: {
-              "invite_email": string,"invite_expires_at": string,"invite_role": string,"token": string
+              "invite_email": string,"invite_expires_at": string,"invite_job_title": string,"invite_role": string,"token": string
             }[]
                            },
 "resolve_suspected_duplicate":
@@ -8094,7 +8106,7 @@ isOneToOne: false
 { Args: { "p_assignee_membership_id"?: string,"p_assignee_worker_id"?: string,"p_due_date"?: string,"p_expected_updated_at"?: string,"p_notes"?: string,"p_organisation_id": string,"p_phase_id"?: string,"p_priority"?: string,"p_project_id": string,"p_start_date"?: string,"p_status"?: string,"p_task_id"?: string,"p_title"?: string }; Returns: Json
                            },
 "save_setup_answers":
-{ Args: { "p_company_name": string,"p_head_office_state": string,"p_industry": string,"p_organisation_id": string,"p_runs_payroll": boolean,"p_sends_invoices": boolean,"p_staff_band": string }; Returns: Json
+{ Args: { "p_company_name": string,"p_has_clients"?: boolean,"p_head_office_state": string,"p_industry": string,"p_organisation_id": string,"p_runs_payroll": boolean,"p_sends_invoices": boolean,"p_staff_band": string }; Returns: Json
                            },
 "save_stock_item":
 { Args: { "p_archived"?: boolean,"p_category_id"?: string,"p_clear_category"?: boolean,"p_is_equipment"?: boolean,"p_item_id"?: string,"p_name"?: string,"p_organisation_id": string,"p_reorder_level_milli"?: string,"p_unit"?: string }; Returns: Json
@@ -8118,7 +8130,7 @@ isOneToOne: false
                            },
 "self_onboarding_lookup":
 { Args: { "p_mark_opened"?: boolean,"p_token": string }; Returns: {
-              "email": string,"expires_at": string,"invite_id": string,"on_payroll": boolean,"organisation_id": string,"organisation_name": string,"role": string,"state": string,"user_id": string
+              "email": string,"expires_at": string,"invite_id": string,"job_title": string,"on_payroll": boolean,"organisation_id": string,"organisation_name": string,"role": string,"state": string,"user_id": string
             }[]
                            },
 "set_annual_working_days":
@@ -8510,7 +8522,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "bank_detail_change_status": "pending"|"approved"|"rejected"|"applied"|"cancelled","bank_lookup_purpose": "company_bank"|"worker_bank"|"worker_check","bank_lookup_status": "pending"|"resolved"|"not_found"|"failed","bank_name_check": "match"|"near"|"no_match"|"not_checked","employment_type": "permanent"|"contract"|"casual"|"daily","import_batch_status": "uploaded"|"validated"|"committed"|"cancelled","import_row_status": "ready"|"held"|"fixed"|"imported","membership_role": "owner"|"admin"|"hr"|"finance"|"ops_manager"|"line_manager"|"worker"|"client_approver"|"super_admin"|"custom"|"projects","org_bank_account_status": "pending"|"approved"|"active"|"retired"|"rejected"|"cancelled","owner_change_kind": "add"|"invite"|"remove"|"demote","owner_change_status": "pending"|"approved"|"rejected"|"cancelled","pay_type": "monthly"|"daily"|"hourly","staff_id_correction_status": "pending"|"approved"|"rejected"|"cancelled","worker_change_request_status": "open"|"done"|"declined","worker_change_topic": "name"|"phone"|"email"|"next_of_kin"|"nin"|"tax_pension"|"work"|"other","worker_status": "active"|"ended"
+            "bank_detail_change_status": "pending"|"approved"|"rejected"|"applied"|"cancelled","bank_lookup_purpose": "company_bank"|"worker_bank"|"worker_check","bank_lookup_status": "pending"|"resolved"|"not_found"|"failed","bank_name_check": "match"|"near"|"no_match"|"not_checked","employment_type": "permanent"|"contract"|"casual"|"daily","import_batch_status": "uploaded"|"validated"|"committed"|"cancelled","import_row_status": "ready"|"held"|"fixed"|"imported","membership_role": "owner"|"admin"|"hr"|"finance"|"ops_manager"|"line_manager"|"worker"|"client_approver"|"super_admin"|"custom"|"projects","org_bank_account_status": "pending"|"approved"|"active"|"retired"|"rejected"|"cancelled","owner_change_kind": "add"|"invite"|"remove"|"demote","owner_change_status": "pending"|"approved"|"rejected"|"cancelled","pay_type": "monthly"|"daily"|"hourly","staff_id_correction_status": "pending"|"approved"|"rejected"|"cancelled","worker_category": "full_time"|"part_time"|"intern"|"corps_member"|"volunteer"|"consultant"|"board","worker_change_request_status": "open"|"done"|"declined","worker_change_topic": "name"|"phone"|"email"|"next_of_kin"|"nin"|"tax_pension"|"work"|"other","worker_status": "active"|"ended"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -8626,7 +8638,7 @@ export type CompositeTypes<
 export const Constants = {
   "public": {
           Enums: {
-            "bank_detail_change_status": ["pending", "approved", "rejected", "applied", "cancelled"],"bank_lookup_purpose": ["company_bank", "worker_bank", "worker_check"],"bank_lookup_status": ["pending", "resolved", "not_found", "failed"],"bank_name_check": ["match", "near", "no_match", "not_checked"],"employment_type": ["permanent", "contract", "casual", "daily"],"import_batch_status": ["uploaded", "validated", "committed", "cancelled"],"import_row_status": ["ready", "held", "fixed", "imported"],"membership_role": ["owner", "admin", "hr", "finance", "ops_manager", "line_manager", "worker", "client_approver", "super_admin", "custom", "projects"],"org_bank_account_status": ["pending", "approved", "active", "retired", "rejected", "cancelled"],"owner_change_kind": ["add", "invite", "remove", "demote"],"owner_change_status": ["pending", "approved", "rejected", "cancelled"],"pay_type": ["monthly", "daily", "hourly"],"staff_id_correction_status": ["pending", "approved", "rejected", "cancelled"],"worker_change_request_status": ["open", "done", "declined"],"worker_change_topic": ["name", "phone", "email", "next_of_kin", "nin", "tax_pension", "work", "other"],"worker_status": ["active", "ended"]
+            "bank_detail_change_status": ["pending", "approved", "rejected", "applied", "cancelled"],"bank_lookup_purpose": ["company_bank", "worker_bank", "worker_check"],"bank_lookup_status": ["pending", "resolved", "not_found", "failed"],"bank_name_check": ["match", "near", "no_match", "not_checked"],"employment_type": ["permanent", "contract", "casual", "daily"],"import_batch_status": ["uploaded", "validated", "committed", "cancelled"],"import_row_status": ["ready", "held", "fixed", "imported"],"membership_role": ["owner", "admin", "hr", "finance", "ops_manager", "line_manager", "worker", "client_approver", "super_admin", "custom", "projects"],"org_bank_account_status": ["pending", "approved", "active", "retired", "rejected", "cancelled"],"owner_change_kind": ["add", "invite", "remove", "demote"],"owner_change_status": ["pending", "approved", "rejected", "cancelled"],"pay_type": ["monthly", "daily", "hourly"],"staff_id_correction_status": ["pending", "approved", "rejected", "cancelled"],"worker_category": ["full_time", "part_time", "intern", "corps_member", "volunteer", "consultant", "board"],"worker_change_request_status": ["open", "done", "declined"],"worker_change_topic": ["name", "phone", "email", "next_of_kin", "nin", "tax_pension", "work", "other"],"worker_status": ["active", "ended"]
           }
         }
 } as const
