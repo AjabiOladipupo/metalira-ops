@@ -535,7 +535,8 @@ As designed. The coordinator agreed the definitions, the function and its number
 - **Past 1,000 rows:** the project list, its client names, "my projects", and the client, contract and site choices on the new and project pages.
 - **Tests:** `tests/unit/projects/dashboard.test.ts`; `tests/rls/project-totals.test.ts`; every figure against `project_budget` for each role in `tests/rls/project-budget.test.ts`, and at each step
   (reversal, late days, arrears) in `tests/rls/project-labour-engine.test.ts`; `tests/e2e/projects-dashboard.spec.ts`.
-@@TIMING@@
+- **Timing** (local database, 200 projects, 500 workers, 12 released pay runs, 130,000 approved days): 2.7 seconds for the whole company; `project_budget` takes 1.5 seconds for one project on the
+  same data. Most of it is working out which days each payslip paid.
 
 **Claude defaults under the owner's delegation, 22 Dec 2026:** (1) **off track** is an open project past its end date or (Advanced) with a target off track; overdue tasks and the budget
 aren't part of it (**flagged for the owner**; the rule is printed on the card); (2) cards and charts count open projects unless the status is Done or Cancelled; (3) projects with no
