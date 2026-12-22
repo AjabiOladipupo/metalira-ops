@@ -11,6 +11,7 @@ import type { Database } from "@/types/db";
 
 import { loadPayPeriod } from "./inputs";
 import { NOT_THERE_YET, OFFICE_PAY_WRITERS } from "./office-pay";
+import { payChangeReason } from "./pay-exclusions";
 
 /**
  * "Use usual days" for one person for one pay cycle (slice 12.7, money review H3), or back to the
@@ -24,11 +25,7 @@ export const rotaPayExceptionSchema = z.object({
   workerId: z.uuid("Choose the person"),
   periodStart: z.iso.date("Choose the pay cycle"),
   usualDays: z.enum(["yes", "no"], "Choose one"),
-  reason: z
-    .string("Give a reason")
-    .trim()
-    .min(3, "Give a reason")
-    .max(300, "Keep the reason to 300 characters"),
+  reason: payChangeReason,
   noApproverKnown: z
     .string()
     .optional()
@@ -59,7 +56,7 @@ async function callSet(ctx: Ctx, data: Input, dryRun: boolean) {
     if (["MLOR0", "MLPOW", "MLAR1"].includes(error.code)) {
       throw new MutationError("forbidden", error.message);
     }
-    if (/^MLOR[0-9]$/.test(error.code) || error.code === "22023" || error.code === "P0002") {
+    if (/^MLOR[0-9]$/.test(error.code) || ["MLNP2", "22023"].includes(error.code)) {
       throw new MutationError("invalid", error.message);
     }
     throw new Error(`Database refused the change (${error.code})`);
@@ -85,7 +82,7 @@ export async function previewRotaPayException(ctx: Ctx, data: Input): Promise<Ca
   return {
     summary: usual
       ? `${name}'s usual days decide their working days in this pay cycle, whatever the rota says. The rota isn't changed, and the next pay cycle follows it again. Whoever approves the run sees this and your reason, and you can't approve it yourself. Recalculate the run afterwards to see their pay.`
-      : `The rota decides ${name}'s working days in this pay cycle again. Recalculate the run afterwards to see their pay.`,
+      : `The rota decides ${name}'s working days in this pay cycle again. Whoever approves the run sees this and your reason, and unless only you had set it, you can't approve it yourself. Recalculate the run afterwards to see their pay.`,
     changes: [
       {
         label: `Working days, ${cycle}`,
@@ -128,7 +125,10 @@ export const rotaPayExceptionSpec: MutationSpec<typeof rotaPayExceptionSchema, n
   },
 };
 
-/** Everyone on their usual days for a pay cycle although their place follows the rota. */
+/**
+ * Everyone on their usual days for a pay cycle although their place follows the rota, and everyone
+ * put back on the rota after it (`putBack`), so whoever approves sees both.
+ */
 export async function loadRotaPayExceptions(
   supabase: SupabaseClient<Database>,
   organisationId: string,
@@ -147,7 +147,7 @@ export async function loadRotaPayExceptions(
   }
   const newest = new Map<string, (typeof data)[number]>();
   for (const r of data) if (!newest.has(r.worker_id)) newest.set(r.worker_id, r);
-  const rows = [...newest.values()].filter((r) => r.usual_days);
+  const rows = [...newest.values()];
   const names = new Map<string, string>();
   if (rows.length > 0) {
     const { data: profiles } = await supabase
@@ -163,6 +163,7 @@ export async function loadRotaPayExceptions(
       reason: r.reason,
       byName: names.get(r.created_by) ?? null,
       at: r.created_at,
+      putBack: !r.usual_days,
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }

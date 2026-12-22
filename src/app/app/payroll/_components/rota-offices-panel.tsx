@@ -59,7 +59,7 @@ export function RotaPayExceptionsPanel({
       className="flex flex-col gap-3 rounded-xl border border-line p-4"
     >
       <h2 id="rota-exceptions" className="m-0 text-[15px] font-semibold">
-        On usual days this cycle, not the rota
+        Usual days instead of the rota
       </h2>
       {exceptions.length > 0 ? (
         <ul className="m-0 flex list-none flex-col gap-3 p-0 text-sm">
@@ -68,11 +68,14 @@ export function RotaPayExceptionsPanel({
               <span>
                 <span className="font-medium">{e.name}</span>{" "}
                 <span className="text-fg-muted">
-                  · {e.reason} · {e.byName ? `${e.byName}, ` : ""}
-                  {formatDate(e.at.slice(0, 10))}
+                  ·{" "}
+                  {e.putBack
+                    ? `Put back on the rota${e.byName ? ` by ${e.byName}` : ""}, ${formatDate(e.at.slice(0, 10))}`
+                    : `On usual days this cycle, not the rota${e.byName ? `, set by ${e.byName}` : ""}, ${formatDate(e.at.slice(0, 10))}`}{" "}
+                  · {e.reason}
                 </span>
               </span>
-              {canEdit ? (
+              {canEdit && !e.putBack ? (
                 <details>
                   <summary className="cursor-pointer text-sm">Back to the rota</summary>
                   <div className="pt-3">

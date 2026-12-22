@@ -907,11 +907,21 @@ pay estimate follows, from the same read. Registry `payroll.set_office_pay_rule`
   under "Leave days with no shift", or uses "Use usual days", which sits under it. A steady leave, or an answer that agrees with one, carries the rota to its last
   day; an answer the rule can't back up (the rota ended before that leave) decides its own day only, and such a day is asked about; a cycle that is all leave and all answered isn't "nothing planned". Client sites read exactly as 12.10 left them.
 
+**Second security review (22 Dec 2026, no High or Medium), fixed in the same migration**
+- L1: whoever takes back "Use usual days" that somebody else set can't approve the run either; taking back one's own bars nobody. The run
+  lists it ("Put back on the rota by …").
+- L2: a change for an earlier pay cycle bars its author from the run that is first to see it: set since the last approved run, or with
+  days this run pays late.
+- L3: the reason goes through 12.4's checks (`private.pay_change_start`, MLNP2): no links, long numbers or hidden characters.
+- L4: nobody can type `on_leave` as the reason for a removed shift (MLRS0): it is approved leave's own mark, and payroll counts such a day
+  as rostered.
+- L5: `public.log_audit` refuses `office_pay_rule.set`, `rota_pay_exception.set` and 12.9's `attendance.set`.
+
 **Slice 12.10 lands first.** This migration changes these of its functions, by named lines: `leave_no_shift_data` (one more parameter),
 `leave_days_without_shift`, `leave_no_shift_json`, `leave_days_expected`, `leave_count_days`, `my_leave_calendar` and `answer_leave_days`.
 
 **A later migration must keep** the lines marked "12.7" in those, `payroll_run_inputs`, `approve_payroll_run`, `payroll_anomaly_severity`,
-`pay_change_authors`, `copy_last_week` and `bulk_map_workers`, and both always-on triggers.
+`pay_change_authors`, `copy_last_week`, `bulk_map_workers`, `remove_assignment` and `public.log_audit`, and both always-on triggers.
 
 **Known gap.** Rotation patterns can only name a client's posts (MLRT5), so nobody has a recorded rotation at the company's own premises. The rule reads one if there ever is one.
 

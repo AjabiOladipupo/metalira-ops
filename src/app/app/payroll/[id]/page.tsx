@@ -1688,7 +1688,7 @@ async function RunPage({
         : [],
     ),
   );
-  for (const e of rotaExceptions) rotaWarned.delete(e.workerId);
+  for (const e of rotaExceptions) if (!e.putBack) rotaWarned.delete(e.workerId);
 
   return (
     <>

@@ -39,6 +39,8 @@ export interface RotaPayException {
   reason: string;
   byName: string | null;
   at: string;
+  /** Put back on the rota: the row says so, and nothing more is needed. */
+  putBack: boolean;
 }
 
 /** The warnings "Use usual days" for the cycle can put right. */

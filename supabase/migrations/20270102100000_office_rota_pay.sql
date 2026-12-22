@@ -611,18 +611,57 @@ as $$
     where n.site_id = p.site_id and n.effective_from <= p.day and n.follows = b.follows
   ), 0)
   union
-  -- And whoever put someone it pays on their usual days for the cycle, unless it was put back.
+  -- And whoever last put someone it pays on their usual days, or back on the rota when somebody else
+  -- had set it (12.10's rule for an answer taken back). For the run's own cycle, and for an earlier
+  -- one it is the first to see: set since the last approved run, or with days this run pays late.
   select e.created_by
-  from public.rota_pay_exceptions e
-  join people w on w.id = e.worker_id
-  where e.organisation_id = p_organisation_id and e.period_start between p_start and p_end
-    and (p_approved_at is null or e.created_at <= p_approved_at)
-    and e.version > coalesce((
-      select max(n.version) from public.rota_pay_exceptions n
-      where n.organisation_id = p_organisation_id and n.worker_id = e.worker_id
-        and n.period_start = e.period_start and not n.usual_days
-        and (p_approved_at is null or n.created_at <= p_approved_at)
-    ), 0)
+  from (
+    select x.*, row_number() over (
+      partition by x.worker_id, x.period_start order by x.version desc
+    ) as rn
+    from public.rota_pay_exceptions x
+    where x.organisation_id = p_organisation_id and x.period_start <= p_end
+      and (p_approved_at is null or x.created_at <= p_approved_at)
+  ) e
+  cross join (
+    select max(a.approved_at) as approved_at
+    from public.payroll_runs a
+    where a.organisation_id = p_organisation_id and a.kind = 'regular'
+      and a.status in ('approved', 'released') and a.id is distinct from p_run_id
+      and (p_approved_at is null or a.approved_at < p_approved_at)
+  ) last
+  where e.rn = 1
+    and (e.usual_days or exists (
+      select 1 from public.rota_pay_exceptions o
+      where o.organisation_id = p_organisation_id and o.worker_id = e.worker_id
+        and o.period_start = e.period_start and o.version < e.version
+        and o.created_by <> e.created_by
+    ))
+    and (
+      e.period_start >= p_start
+      or last.approved_at is null or e.created_at > last.approved_at
+      or exists (
+        select 1 from public.payslip_sources s
+        where s.organisation_id = p_organisation_id and s.run_id = p_run_id
+          and s.worker_id = e.worker_id and s.to_date >= e.period_start
+          and s.from_date <= private.timesheet_period_end(e.period_start)
+      )
+    )
+    and case
+      when p_kind = 'regular' then not exists (
+        select 1 from public.payslips s
+        where s.organisation_id = p_organisation_id and s.run_id = p_run_id
+      ) or exists (
+        select 1 from public.payslips s
+        where s.organisation_id = p_organisation_id and s.run_id = p_run_id
+          and s.worker_id = e.worker_id
+      )
+      else private.pay_run_whole_cycle(p_organisation_id, p_run_id) and exists (
+        select 1 from public.payroll_run_workers x
+        where x.organisation_id = p_organisation_id and x.run_id = p_run_id
+          and x.worker_id = e.worker_id
+      )
+    end
 $$;
 
 revoke all on function private.office_pay_authors(uuid, uuid, text, date, date, timestamptz)
@@ -852,7 +891,7 @@ set search_path = ''
 as $$
 declare
   v_uid uuid;
-  v_reason text := btrim(regexp_replace(coalesce(p_reason, ''), '\s+', ' ', 'g'));
+  v_reason text;
   v_start date;
   v_end date;
   v_before boolean;
@@ -864,19 +903,11 @@ begin
     raise exception 'How someone''s working days count for pay is set on the pay run, not through Lira.'
       using errcode = 'MLOR0';
   end if;
-  v_uid := private.require_payroll_preparer(p_organisation_id);
-  if p_usual_days is null or char_length(v_reason) not between 3 and 300 then
-    raise exception 'Give a reason, in 3 to 300 characters.' using errcode = '22023';
-  end if;
-  perform pg_advisory_xact_lock(hashtextextended('payroll_runs:' || p_organisation_id::text, 0));
-  if not exists (
-    select 1 from public.workers w
-    where w.organisation_id = p_organisation_id and w.id = p_worker_id
-  ) then
-    raise exception 'That employee wasn''t found.' using errcode = 'P0002';
-  end if;
-  if p_worker_id in (select private.my_identity_worker_ids()) then
-    raise exception 'This is your own pay, so someone else must change it.' using errcode = 'MLPOW';
+  -- 12.4's checks: who may write it, never one's own, a reason the approver can read, and the lock.
+  select c.by_user, c.reason into v_uid, v_reason
+  from private.pay_change_start(p_organisation_id, p_worker_id, p_reason) c;
+  if p_usual_days is null then
+    raise exception 'Choose the usual days or the rota.' using errcode = '22023';
   end if;
   select p.period_start, p.period_end into v_start, v_end
   from private.payroll_period_for(p_organisation_id, p_period_start) p;
@@ -931,8 +962,7 @@ begin
       organisation_id, worker_id, period_start, version, usual_days, reason, created_by
     )
     values (p_organisation_id, p_worker_id, v_start, v_version, p_usual_days, v_reason, v_uid);
-    v_no_approver := p_usual_days
-      and not private.pay_change_leaves_approver(p_organisation_id, v_start, null);
+    v_no_approver := not private.pay_change_leaves_approver(p_organisation_id, v_start, null);
     raise exception 'tried' using errcode = 'NPTRY';
   exception when sqlstate 'NPTRY' then null;
   end;
@@ -1303,7 +1333,25 @@ declare
   v_severity constant regprocedure := 'private.payroll_anomaly_severity(text)'::regprocedure;
   v_authors constant regprocedure :=
     'private.pay_change_authors(uuid, uuid, text, date, date, timestamptz)'::regprocedure;
+  v_remove constant regprocedure := 'private.remove_assignment(uuid, uuid, text)'::regprocedure;
+  v_audit constant regprocedure := 'public.log_audit(uuid, text, text, uuid, jsonb, jsonb, text)'::regprocedure;
 begin
+  -- 12.7: "on_leave" is approved leave's own mark on a shift (payroll still counts that day as
+  -- rostered), so nobody types it as their reason.
+  perform private.patch_times(v_remove, '  if v_reason is not null and (
+    char_length(v_reason) > 500', '  if lower(v_reason) = ''on_leave'' then -- 12.7
+    raise exception ''Say why in your own words: that word is kept for approved leave.''
+      using errcode = ''MLRS0'';
+  end if;
+  if v_reason is not null and (
+    char_length(v_reason) > 500');
+  -- 12.7: only the change itself writes these (and 12.9's), never a member directly.
+  perform private.patch_times(v_audit, '  -- 12.10
+  or p_action like ''payroll.leave\_days\_%'' then', '  -- 12.10
+  or p_action like ''payroll.leave\_days\_%''
+  -- 12.7, and 12.9''s own
+  or p_action in (''office_pay_rule.set'', ''rota_pay_exception.set'', ''attendance.set'') then');
+
   perform private.patch_times(v_run, '  v_attendance jsonb; -- 12.9', '  v_attendance jsonb; -- 12.9
   v_rota jsonb; -- 12.7');
   perform private.patch_times(v_run, '    p_organisation_id, v_workers, v_arrears_from, v_end

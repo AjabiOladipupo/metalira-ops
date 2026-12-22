@@ -43,12 +43,12 @@ For someone on ₦200,000 who works Tuesday to Saturday, four Saturdays pay ₦4
 
 A shift can't be added once its day has passed. Use their usual days for this pay cycle instead.
 
-1. Open the draft pay run and find **On usual days this cycle, not the rota**.
+1. Open the draft pay run and find **Usual days instead of the rota**.
 2. Open **Use usual days for someone**, choose the person and give a reason.
 3. Press **Use usual days**, check it, then press **Confirm**.
 4. Recalculate the run.
 
-It lasts for that pay cycle only. The approver sees who did it and why. Whoever did it can't approve the run, and nobody can do it for themselves.
+It lasts for that pay cycle only. The approver sees who did it and why. Whoever did it can't approve the run, and nobody can do it for themselves. **Back to the rota** undoes it. The pay run shows that too, and someone who undoes another person's change can't approve the run either.
 
 ## Leave approved before the rota is planned
 

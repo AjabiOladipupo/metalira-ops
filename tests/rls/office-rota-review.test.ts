@@ -475,7 +475,16 @@ describe("a gap in the rota (money H3)", () => {
     expect(code(await usual(co, { ...co.owner, client: await withCard(co.owner) }, peace))).toBe(
       "MLOR0",
     );
-    expect(code(await usual(co, co.hr, peace, { reason: " " }))).toBe("22023");
+    // What the approver reads: no links, long numbers or hidden characters (second review, L3).
+    for (const reason of [
+      " ",
+      "See www.example.com for why",
+      "Her number is 08031234567",
+      "Not plan\u200Bned in time",
+      "Not \u202Eplanned",
+    ]) {
+      expect(code(await usual(co, co.hr, peace, { reason })), reason).toBe("MLNP2");
+    }
     expect(code(await usual(co, co.hr, peace, { start: addDays(current.start, 1) }))).toBe("MLOR2");
     expect(code(await usual(co, co.hr, peace, { start: next.start }))).toBe("MLOR2");
     expect(code(await usual(co, co.hr, peace, { start: months(current.start, -2) }))).toBe("MLOR2");
@@ -542,6 +551,102 @@ describe("a gap in the rota (money H3)", () => {
     await ownRecord(own, own.hr, workerId);
     expect(code(await usual(own, own.hr, workerId))).toBe(OWN);
     expect((await usual(own, own.owner, workerId)).error).toBeNull();
+  });
+});
+
+describe("who can't approve after usual days are set or taken back (second review, L1, L2)", () => {
+  it("whoever takes back someone else's change, never their own, and the run says so", async () => {
+    const co = await company("undo");
+    const second = await member(co, "hr");
+    const [theirs, own] = [await assistant(co, "Bisi"), await assistant(co, "Chidi")];
+    for (const w of [theirs, own]) await work(co, w, [tueSat(current)[0]!]);
+    expect((await set(co, co.hr.client, "rota", current.start)).error).toBeNull();
+    const runId = await create(co, current.start);
+
+    expect((await usual(co, second, own)).error).toBeNull();
+    expect((await usual(co, second, own, { yes: false })).error).toBeNull();
+    expect(await authors(co, runId)).toEqual([co.hr.id]);
+
+    expect((await usual(co, co.owner, theirs)).error).toBeNull();
+    expect((await authors(co, runId)).sort()).toEqual([co.hr.id, co.owner.id].sort());
+    expect(
+      (await usual(co, second, theirs, { yes: false, reason: "Her rota was right" })).error,
+    ).toBeNull();
+    expect((await authors(co, runId)).sort()).toEqual([co.hr.id, second.id].sort());
+
+    const shown = await loadRotaPayExceptions(co.finance.client, co.owner.orgId, current.start);
+    expect(shown.find((e) => e.workerId === theirs)).toMatchObject({
+      putBack: true,
+      reason: "Her rota was right",
+    });
+  }, 60_000);
+
+  it("whoever set it for an earlier cycle, on the run that pays those days late", async () => {
+    const co = await company("late");
+    const second = await member(co, "hr");
+    const w = await assistant(co, "Dayo");
+    const days = tueSat(last);
+    await work(co, w, days);
+    await raw(async () => {
+      await db.query(
+        `insert into public.office_pay_rules (organisation_id, site_id, version, follows,
+           effective_from, created_by, created_at) values ($1, $2, 1, 'rota', $3, $4, now() - interval '1 day')`,
+        [co.owner.orgId, co.shop, last.start, co.hr.id],
+      );
+    });
+    expect((await usual(co, second, w, { start: last.start })).error).toBeNull();
+    // No run approved yet: this cycle's run would be the first to pay by it.
+    const early = await create(co, current.start);
+    expect(await authors(co, early)).toContain(second.id);
+    const paid = await create(co, last.start);
+    await submit(co, paid);
+    await wait();
+    await approve(co, paid);
+
+    // Seen by that run already, so nobody is kept from the next one for it.
+    await recalculate(co, early);
+    expect(await authors(co, early)).not.toContain(second.id);
+    // Until a day of that cycle is approved late and this run pays it.
+    const sunday = addDays(
+      days.find((d) => new Date(d).getUTCDay() === 6)!,
+      1,
+    );
+    await work(co, w, [sunday]);
+    await recalculate(co, early);
+    const { data: late } = await admin
+      .from("payslip_sources")
+      .select("from_date")
+      .eq("run_id", early)
+      .eq("worker_id", w)
+      .lt("from_date", current.start);
+    expect(late).toEqual([{ from_date: sunday }]);
+    expect(await authors(co, early)).toContain(second.id);
+  }, 90_000);
+});
+
+describe("why someone came off a shift (second review, L4)", () => {
+  it("is never the mark approved leave leaves, however it is typed", async () => {
+    const co = await company("mark");
+    await openPosts(co);
+    const w = await assistant(co, "Efe");
+    const day = addDays(next.start, 2);
+    expect((await assign(co, co.owner, w, day)).error).toBeNull();
+    const { data } = await admin
+      .from("shift_assignments")
+      .select("id")
+      .eq("worker_id", w)
+      .eq("shift_date", day)
+      .single();
+    const off = (reason: string) =>
+      co.owner.client.rpc("remove_assignment", {
+        p_organisation_id: co.owner.orgId,
+        p_assignment_id: data!.id,
+        p_reason: reason,
+      });
+    for (const reason of ["on_leave", "  On_Leave ", "ON_LEAVE"]) {
+      expect(code(await off(reason)), reason).toBe("MLRS0");
+    }
+    expect((await off("On leave from Monday")).error).toBeNull();
   });
 });
 
