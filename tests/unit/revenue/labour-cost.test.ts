@@ -167,8 +167,18 @@ describe("loadLabourCost", () => {
     });
     const result = await loadLabourCost(client, ORG, input("2026-10-01", "2026-10-31"));
     expect(result.unpriced).toEqual([
-      { workerId: worker(1), periodStart: "2026-10-20", reason: "engine" },
-      { workerId: worker(2), periodStart: "2026-10-20", reason: "engine" },
+      {
+        workerId: worker(1),
+        periodStart: "2026-10-20",
+        months: ["2026-10-01"],
+        reason: "engine",
+      },
+      {
+        workerId: worker(2),
+        periodStart: "2026-10-20",
+        months: ["2026-10-01"],
+        reason: "engine",
+      },
     ]);
     expect(result.lines.map((l) => [l.workerId, l.costKobo])).toEqual([[worker(3), 500n]]);
   });
@@ -190,7 +200,12 @@ describe("loadLabourCost", () => {
     });
     const result = await loadLabourCost(client, ORG, input("2026-10-01", "2026-10-31"));
     expect(result.unpriced).toEqual([
-      { workerId: worker(1), periodStart: "2026-10-15", reason: "cycle_changed" },
+      {
+        workerId: worker(1),
+        periodStart: "2026-10-15",
+        months: ["2026-10-01"],
+        reason: "cycle_changed",
+      },
     ]);
     expect(result.lines).toEqual([]);
     expect(calculateRun).not.toHaveBeenCalled();

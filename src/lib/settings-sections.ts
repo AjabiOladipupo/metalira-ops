@@ -164,7 +164,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
  * the company's switches), with empty headings dropped.
  *
  * Slice 11.8: in Simple mode (`appMode`, default Full) Overhead is left out of the index: it
- * shares costs across the sites of Money overview, which Simple hides. The other rarely used
+ * shares the costs of Costs and Stores, which Simple hides. The other rarely used
  * pages are already closed under "More settings" in both modes. A hidden page still opens by its
  * link for anyone allowed.
  */

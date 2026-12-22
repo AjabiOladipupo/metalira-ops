@@ -16,8 +16,8 @@ export const APP_MODE_LABELS: Record<AppMode, string> = {
 };
 
 export const APP_MODE_HINTS: Record<AppMode, string> = {
-  simple: "A shorter menu: Money overview is left out and Ready to bill sits inside Invoices.",
-  full: "The whole menu: Money overview (revenue, costs, stores) and Ready to bill as its own page.",
+  simple: "A shorter menu: Costs and Stores are left out and Ready to bill sits inside Invoices.",
+  full: "The whole menu: Costs and Stores beside Money overview, and Ready to bill as its own page.",
 };
 
 export function isAppMode(value: unknown): value is AppMode {
@@ -36,12 +36,13 @@ export function appModeOf(value: unknown): AppMode {
 export const APP_MODE_SETTERS = ["owner", "super_admin"] as const satisfies readonly Role[];
 
 /**
- * The screens Simple mode leaves out of the menu and out of what Lira points to: Money overview
- * (Revenue and its pages, Costs, Stores) and Overhead, which only makes sense with them. Pages
+ * The screens Simple mode leaves out of the menu and out of what Lira points to: Costs, Stores and
+ * Overhead. Money overview itself shows in Simple since slice 13.4 (owner, 21 Dec 2026: "Simple
+ * mode shows the short profit sum"), so its page and its rows' P&Ls aren't on this list. Pages
  * under each prefix still open for the people who are allowed (nothing here is a permission).
  */
 export const SIMPLE_HIDDEN_PAGES = [
-  "/app/revenue",
+  "/app/revenue/overhead",
   "/app/costs",
   "/app/stores",
   "/app/settings/overhead",

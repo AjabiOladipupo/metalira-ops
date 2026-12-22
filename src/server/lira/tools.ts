@@ -47,7 +47,7 @@ export interface LiraCompany {
   businessType: BusinessType;
   /**
    * Simple or Full (slice 11.8). In Simple, the links under an answer leave out the screens the
-   * menu hides (Money overview, Overhead). Only the offer changes: a read stays allowed by role
+   * menu hides (Costs, Stores, Overhead). Only the offer changes: a read stays allowed by role
    * and area exactly as before. Left out (tests, the eval harness), nothing is left out.
    */
   appMode?: AppMode;
