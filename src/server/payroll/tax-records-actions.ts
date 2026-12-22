@@ -38,6 +38,14 @@ import {
 } from "./tax-records";
 import { previewRotationClause, rotationClauseSchema, rotationClauseSpec } from "./rotation-clause";
 import {
+  payExclusionSchema,
+  paySettlementSchema,
+  payExclusionSpec,
+  paySettlementSpec,
+  previewPayExclusion,
+  previewPaySettlement,
+} from "./pay-exclusions";
+import {
   annualWorkingDaysSchema,
   annualWorkingDaysSpec,
   previewAnnualWorkingDays,
@@ -317,4 +325,47 @@ export async function reliefProofLinkAction(input: { proofId: string }): Promise
   } catch (error) {
     return failure(error);
   }
+}
+
+/**
+ * A person's page: "Not paid through Metalira" from a pay cycle, or paid here again (slice 12.4).
+ * The owner, a super admin or HR, never on their own record.
+ */
+export async function setPayExclusionAction(
+  _prev: TaxFormState,
+  formData: FormData,
+): Promise<TaxFormState> {
+  return previewThenSave(
+    formData,
+    previewSpec(payExclusionSchema, previewPayExclusion),
+    payExclusionSpec,
+    (values) => ({
+      message:
+        values.excluded === "true"
+          ? "Saved. Pay runs leave them out from that pay cycle and list them by name."
+          : "Saved. They're paid here again from that pay cycle.",
+      paths: [`/app/people/${values.workerId ?? ""}`, "/app/payroll", "/app"],
+    }),
+  );
+}
+
+/**
+ * A person's page: owed days or a returned pay cycle settled outside Metalira, or undoing that
+ * record (slice 12.4). The same people and refusals as "Not paid through Metalira".
+ */
+export async function setPaySettlementAction(
+  _prev: TaxFormState,
+  formData: FormData,
+): Promise<TaxFormState> {
+  return previewThenSave(
+    formData,
+    previewSpec(paySettlementSchema, previewPaySettlement),
+    paySettlementSpec,
+    (values) => ({
+      message: values.undoes
+        ? "Undone. Runs pay or list it as before."
+        : "Saved. No run here pays it, and the reminders stop.",
+      paths: [`/app/people/${values.workerId ?? ""}`, "/app/payroll", "/app"],
+    }),
+  );
 }

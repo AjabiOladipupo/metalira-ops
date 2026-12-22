@@ -3,10 +3,13 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { toKobo, type Kobo } from "@/lib/money";
+import type { BroughtBackPerson, LeftOutPerson } from "@/lib/payroll/left-out";
 import type { StoredTrace } from "@/lib/payroll/trace";
 import type { RunTotals } from "@/lib/payroll/run";
 import { isOffCycleReason, type OffCycleReason } from "@/lib/payroll/run-format";
 import type { Database } from "@/types/db";
+
+import { loadBroughtBack, loadLeftOut, loadPaidOutside } from "./pay-exclusions";
 
 /**
  * Reads for the payroll run screens (slice 5.2), under RLS as the signed-in member: owner, hr
@@ -281,6 +284,10 @@ export interface RunDetail {
   /** An off-cycle run's chosen workers (slice 5.7b); empty for a regular run. */
   offCycleWorkers: RunWorker[];
   names: Map<string, string>;
+  /** Slice 12.4: people this regular run leaves out (paid outside Metalira), by name. */
+  leftOut: LeftOutPerson[];
+  /** Slice 12.4: people paid outside Metalira before, whom this run pays. */
+  broughtBack: BroughtBackPerson[];
   /** Reversal runs that name this run (slice 5.7a), newest first. */
   reversals: { id: string; status: RunStatus; createdAt: string }[];
   /** For a reversal run: the run it reverses. */
@@ -354,7 +361,17 @@ export async function loadRunDetail(
   if (reversalRows.error) {
     throw new Error(`Could not read the payroll run (${reversalRows.error.code})`);
   }
-  const [ruleSet, slips, anomalies, adjustments, decisions, itemRows, chosen] = await Promise.all([
+  const [
+    ruleSet,
+    slips,
+    anomalies,
+    adjustments,
+    decisions,
+    itemRows,
+    chosen,
+    leftOut,
+    broughtBack,
+  ] = await Promise.all([
     supabase
       .from("tax_rule_sets")
       .select("name, effective_from, adviser_confirmed_at")
@@ -412,6 +429,14 @@ export async function loadRunDetail(
       .eq("organisation_id", organisationId)
       .eq("run_id", runId)
       .limit(500),
+    run.kind === "regular"
+      ? loadLeftOut(supabase, organisationId, run.periodStart, run.id)
+      : Promise.resolve([]),
+    run.kind === "regular"
+      ? loadBroughtBack(supabase, organisationId, run.periodStart, run.id)
+      : run.kind === "off_cycle"
+        ? loadPaidOutside(supabase, organisationId, run.periodStart, run.id)
+        : Promise.resolve([]),
   ]);
   for (const r of [slips, anomalies, adjustments, decisions, itemRows, chosen]) {
     if (r.error) throw new Error(`Could not read the payroll run (${r.error.code})`);
@@ -516,6 +541,8 @@ export async function loadRunDetail(
 
   return {
     run,
+    leftOut,
+    broughtBack,
     ruleSet: ruleSet.data
       ? {
           name: ruleSet.data.name,

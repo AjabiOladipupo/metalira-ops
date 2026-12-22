@@ -151,6 +151,9 @@ export const PERMISSION_REFUSALS: ReadonlySet<string> = new Set([
  * place) and keeps every other code that differs between places on a reviewed baseline.
  */
 export const OVERLOADED_REFUSALS: Readonly<Record<string, string>> = {
+  MLNP2: "a pay cycle that can't be chosen, or a reason that can't be read (slice 12.4)",
+  MLNP3:
+    "a run in review or approved, for who is paid here or for pay settled outside (slice 12.4)",
   MLAR1:
     "a hidden area (role), a part the company switched off, and a module Metalira support switched off",
   MLAR2: "supplementary bank files, and a run no one else can approve while Payroll is hidden",
@@ -162,6 +165,8 @@ export const OVERLOADED_REFUSALS: Readonly<Record<string, string>> = {
   MLOB5: "company bank account requests, and ending one's own employment",
   MLOS2: "the several reasons a company bank account change can't be confirmed alone",
   MLPRD: "every state a payroll run can be in",
+  MLPRF:
+    "what a payroll run was worked out from changed before the approval, who is paid outside Metalira included",
   MLPU6: "clock-in, checkpoint scans and crew clock-in notices",
   MLSU9: "issuing and paying subscription invoices",
   MLTA5: "reopening, disputing, adding to and leave in a posted pay period",

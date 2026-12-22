@@ -1231,6 +1231,7 @@ export async function proposeWith<R extends Role>(
       preview = await capability.preview!({ ...cctx, data: parsed.data });
       if (config.pin) pin = await config.pin(cctx, parsed.data);
     }
+    if (preview.cardChanges) preview = { ...preview, changes: preview.cardChanges };
     if (preview.changes.length === 0) return { ok: false, refusal: preview.summary };
     const context =
       config.context && !options.recorded ? await config.context(cctx, parsed.data) : null;
@@ -1283,7 +1284,7 @@ export async function proposeWith<R extends Role>(
     };
   } catch (error) {
     if (error instanceof MutationError && error.code !== "failed") {
-      return { ok: false, refusal: error.message };
+      return { ok: false, refusal: error.forModel ?? error.message };
     }
     // Never log the error or the input: either may carry the company's data.
     return { ok: false, refusal: "That preview didn't work just now." };

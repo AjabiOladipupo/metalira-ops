@@ -77,6 +77,7 @@ import {
 import { PayStep } from "../_components/pay-step";
 import { PayrollTeamNotice } from "../_components/team-notice";
 import { canOpenPages } from "../../_shell/can-open";
+import { BroughtBackPanel, LeftOutPanel } from "../_components/left-out-panel";
 import { AnomalyFilterForm } from "../_components/anomaly-filter-form";
 import { AddFinalPayItemForm, type FinalPayWorker } from "../_components/final-pay-form";
 import { finalPayDue } from "@/lib/payroll/final-pay";
@@ -1604,6 +1605,12 @@ async function RunPage({
         </p>
       ) : null}
       <StepNav runId={d.run.id} step={step} />
+      <LeftOutPanel people={d.leftOut} linkPeople={opens["/app/people"]} />
+      <BroughtBackPanel
+        people={d.broughtBack}
+        linkPeople={opens["/app/people"]}
+        approved={d.run.approvedAt !== null}
+      />
       {step === "period" ? <PeriodStep {...props} /> : null}
       {step === "timesheets" ? <TimesheetsStep {...props} /> : null}
       {step === "earnings" ? (

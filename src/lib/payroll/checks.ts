@@ -175,6 +175,11 @@ export interface PayrollReadiness {
   anomaliesOpen: OpenAnomalyCounts | null;
   /** Who is behind each count (slice L2.R); present when the loader read names. */
   people?: ReadinessPeople;
+  /**
+   * Slice 12.4: people the company pays outside Metalira in this period, whom the run leaves out
+   * and no count above includes. Only when there are any; names, never the reason.
+   */
+  notPaidHere?: { count: number } & NamedList;
 }
 
 export interface ReadinessPeople {

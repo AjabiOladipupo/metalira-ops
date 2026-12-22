@@ -45,10 +45,14 @@ export class MutationError extends Error {
     readonly code: MutationErrorCode,
     message: string,
     readonly fieldErrors: Partial<Record<string, string>> = {},
-    options?: { cause?: unknown },
+    options?: { cause?: unknown; forModel?: string },
   ) {
     super(message, options);
+    this.forModel = options?.forModel;
   }
+
+  /** What Lira's model is told instead, when the message names people it shouldn't be sent. */
+  readonly forModel: string | undefined;
 }
 
 export interface MutationContext {

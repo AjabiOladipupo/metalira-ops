@@ -5,6 +5,15 @@
 
 import { formatDate } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
+import {
+  cyclesText,
+  leftOutDaysText,
+  missedText,
+  owedHereText,
+  backTitle,
+  oldDaysText,
+  outsideText,
+} from "@/lib/payroll/left-out";
 
 export interface AnomalyText {
   title: string;
@@ -16,6 +25,18 @@ const plural = (n: number, word: string, many = `${word}s`) => `${n} ${n === 1 ?
 function num(detail: Record<string, unknown>, key: string): number {
   const v = detail[key];
   return typeof v === "number" ? v : 0;
+}
+
+/** Pay cycles an anomaly names: "2026-10-20/2026-11-19", with the days worked in them or not. */
+function cycleList(detail: Record<string, unknown>, key: string) {
+  const v = detail[key];
+  return (Array.isArray(v) ? v : []).flatMap((x: unknown) => {
+    const m =
+      typeof x === "string"
+        ? /^(\d{4}-\d\d-\d\d)\/(\d{4}-\d\d-\d\d)(?:\/(\d+))?(\/late)?$/.exec(x)
+        : null;
+    return m ? [{ start: m[1]!, end: m[2]!, days: Number(m[3] ?? 0), canRun: !m[4] }] : [];
+  });
 }
 
 function str(detail: Record<string, unknown>, key: string): string | null {
@@ -249,6 +270,74 @@ export function describeAnomaly(
         title: `Leave correction waiting, not in this run · ${name}`,
         body: `${num(detail, "arrears")} leave arrears and ${num(detail, "refunds")} leave refunds are waiting for this worker, who isn't in this run (they left, or a final-pay or missed-worker run pays them). Settle it with a correction run, or on their final pay.`,
       };
+    case "not_paid_here_has_days": {
+      // Slice 12.4: people paid outside Metalira are listed, never hidden.
+      const has = leftOutDaysText({
+        approvedDays: num(detail, "approved_days"),
+        openDays: 0,
+        leaveDays: num(detail, "leave_days"),
+      });
+      const owed = owedHereText(num(detail, "earlier_days"));
+      return {
+        title: `Not paid here, but has days or leave · ${name}`,
+        body: [
+          "The company pays them outside Metalira this pay cycle.",
+          has
+            ? `In it they have ${has}. This run pays none of that: pay it yourself, or say on their page that they're paid here again and recalculate.`
+            : null,
+          owed || null,
+        ]
+          .filter((x) => x !== null)
+          .join(" "),
+      };
+    }
+    case "paid_here_again": {
+      // 12.4 review: a return is never quiet, and an unpaid returned cycle is said on every run.
+      const since = str(detail, "since");
+      const out = detail.excluded === true;
+      const open = [missedText(cycleList(detail, "missed")), oldDaysText(num(detail, "old_days"))]
+        .filter((x) => x !== "")
+        .join(" ");
+      const settled = num(detail, "settled");
+      return {
+        title: `${backTitle({ excluded: out, outside: null })} · ${name}`,
+        body: [
+          out
+            ? "The company pays them outside Metalira in this pay cycle."
+            : `The company paid them outside Metalira before. They're paid here again${since ? ` from ${formatDate(since)}` : ""}.`,
+          open ? `${open} You see this on every run until then.` : null,
+          settled > 0
+            ? "Pay was marked as settled outside, or that was undone, since the last approved run: see the list on this run."
+            : null,
+        ]
+          .filter((x) => x !== null)
+          .join(" "),
+      };
+    }
+    case "was_paid_outside": {
+      const [c] = cycleList(detail, "cycle");
+      return {
+        title: `Was paid outside in this cycle · ${name}`,
+        body: `${
+          c
+            ? outsideText({
+                start: c.start,
+                end: c.end,
+                reason: str(detail, "reason") ?? "no reason kept",
+                setAt: str(detail, "set_on") ?? c.start,
+                setBy: str(detail, "set_by"),
+              })
+            : "The approved run left them out as paid outside Metalira. Check they weren't already paid."
+        }${num(detail, "settled") > 0 ? " It was marked as settled outside, then undone: see the list on this run." : ""}`,
+      };
+    }
+    case "paye_gap_outside": {
+      const gap = cycleList(detail, "gap");
+      return {
+        title: `Paid elsewhere in the middle of the tax year: check PAYE · ${name}`,
+        body: `They were paid here, then outside Metalira${gap.length > 0 ? ` (${cyclesText(gap)})` : ""}, then here again. The pay and PAYE from outside can't be recorded here yet, so those months count as months with no pay and this run may take too little PAYE. Work out what is due with your accountant.`,
+      };
+    }
     case "carry_settled_later": {
       // Slice 5.8: a full-pay off-cycle run for an earlier period than a posted run.
       const later = str(detail, "period_start");

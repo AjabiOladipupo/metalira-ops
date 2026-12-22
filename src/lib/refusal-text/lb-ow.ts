@@ -354,6 +354,53 @@ export const LB_OW: RefusalEntries = {
     "Call them if they still haven't come.",
   ],
   MLNN6: ["That site's name can't go in a message.", "", "Call the worker instead."],
+  MLNP0: [
+    "Who is paid outside Metalira is set on their page, not through Lira.",
+    "An owner, a super admin or HR changes it.",
+    "Open the person's page.",
+  ],
+  MLNP1: ["Who is paid outside Metalira is kept as it was written.", "", "Add a change instead."],
+  MLNP2: [
+    "The pay cycle or the reason isn't right for this.",
+    "",
+    "Choose a pay cycle by its first day, up to a year back or ahead, and give a short, plain reason.",
+  ],
+  MLNP3: [
+    "A payroll run this would change is already submitted or approved.",
+    "",
+    "Ask for a submitted run to be returned to HR first, or choose a later pay cycle.",
+  ],
+  MLNP4: ["They're already paid here in that pay cycle.", "", "Nothing more to do."],
+  MLNP5: [
+    "An off-cycle run from that pay cycle on already holds them.",
+    "",
+    "Discard that run first, or choose a later pay cycle.",
+  ],
+  MLNP6: [
+    "The draft run holds items for them.",
+    "",
+    "Remove the items on the run first, then try again.",
+  ],
+  MLNP7: [
+    "Someone on this run isn't paid through Metalira in this pay cycle.",
+    "An owner, a super admin or HR can say they're paid here again.",
+    "Recalculate the run, or leave that person out.",
+  ],
+  MLNP8: [
+    "That was already paid, settled or undone.",
+    "",
+    "Reload their page to see what is still open.",
+  ],
+  MLNP9: [
+    "Someone on this run has this pay cycle, or days in it, marked as settled outside Metalira.",
+    "An owner, a super admin or HR changes it on their page.",
+    "If they were paid outside, leave them out of this pay cycle. If they weren't, undo the settled record.",
+  ],
+  MLNPA: [
+    "After this change, nobody could approve payroll.",
+    "",
+    "Tick that you know, or ask someone who doesn't approve payroll to make the change.",
+  ],
   MLNS1: ["The No fixed site placeholder never changes.", "", "Nothing more to do."],
   MLNS2: [
     "There's no fixed site here, so it takes no posts, people or clock-ins.",
