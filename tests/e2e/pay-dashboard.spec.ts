@@ -8,7 +8,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { seedSubmittedRun } from "../rls/helpers/payout";
 import { giveRuleSetV1 } from "../rls/helpers/rule-sets";
-import { adminClient, anonClient, type TenantUser } from "../rls/helpers/supabase";
+import { adminClient, anonClient, pgClient, type TenantUser } from "../rls/helpers/supabase";
 import {
   NEEDS_SUPABASE,
   addMembership,
@@ -110,4 +110,52 @@ test("Pay staff answers first, filters by department and keeps every tool", asyn
   await expect(
     page.getByRole("table", { name: "Payroll runs" }).filter({ visible: true }),
   ).toBeVisible();
+
+  // Another company's department and a month that doesn't exist: every department, newest month.
+  const other = await createOwner("pdash-other", `Eko Clean ${uniqueSuffix()}`);
+  const theirs = await admin
+    .from("departments")
+    .insert({ organisation_id: other.orgId, name: "Their department" })
+    .select("id")
+    .single();
+  expect(theirs.error).toBeNull();
+  await page.goto(`/app/payroll?dept=${theirs.data!.id}&month=9999-99`);
+  await expect(page.getByTestId("filter-month").filter({ visible: true })).toContainText("Oct");
+  await expect(page.getByTestId("filter-department").filter({ visible: true })).toContainText(
+    "All departments",
+  );
+  await expect(page.getByTestId("card-total-pay").filter({ visible: true })).toContainText(
+    "₦360,000.00",
+  );
+  await expect(page.locator("main")).not.toContainText("Their department");
+});
+
+test("a company with more than 60 runs sees the newest 60, then all of them", async ({ page }) => {
+  const account = await createOwner("pdash-many", `Harbour Guard ${uniqueSuffix()}`);
+  await giveRuleSetV1(adminClient(), account.orgId);
+  const db = await pgClient();
+  await db.query(
+    `insert into public.payroll_runs (organisation_id, rule_set_id, prepared_by, kind, status,
+       period_start, period_end, pay_date)
+     select $1, (select id from public.tax_rule_sets where organisation_id = $1 limit 1), $2,
+       'regular', 'draft', d::date, (d + interval '1 month' - interval '1 day')::date,
+       (d + interval '1 month' + interval '5 days')::date
+     from generate_series('2020-01-20'::timestamp, '2025-05-20', interval '1 month') d`,
+    [account.orgId, account.userId],
+  );
+  await db.end();
+  await signInViaUi(page, account.email, account.password);
+  await expect(page).toHaveURL(/\/app(\/|$)/, { timeout: 15_000 });
+  await page.goto("/app/payroll");
+  const rows = page
+    .getByRole("table", { name: "Payroll runs" })
+    .filter({ visible: true })
+    .locator("tbody tr");
+  await expect(rows).toHaveCount(60, { timeout: 20_000 });
+  await expect(page.getByTestId("open-runs").filter({ visible: true })).toContainText(
+    "62 more open",
+  );
+  await expect(page.getByText("Showing the newest 60 of 65 runs.")).toBeVisible();
+  await page.getByRole("link", { name: "Show all runs" }).click();
+  await expect(rows).toHaveCount(65);
 });

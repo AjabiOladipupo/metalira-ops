@@ -31,6 +31,7 @@ export interface DashboardRun {
   status: RunStatusName;
   reversesRunId: string | null;
   periodEnd: string;
+  payDate: string;
   offCycleReason: OffCycleReason | null;
   discardedAt: string | null;
   calculatedAt: string | null;
@@ -78,11 +79,15 @@ export type MonthGap =
 export interface PayMonth extends PayRow {
   /** Runs that count in it. */
   runs: number;
-  hasMainRun: boolean;
+  /** Main (monthly) runs that count in it: two when the pay calendar moved, usually one. */
+  mainRuns: number;
+  /** A counted run isn't released, or the main run exists only as a draft not worked out. */
   estimate: boolean;
   gaps: MonthGap[];
   /** Reversed runs left out of it. */
   reversed: number;
+  /** Released runs with someone (in the filter) left out of the bank file and still not paid. */
+  stillUnpaid: DashboardRun[];
   /** Runs whose payslips don't equal their own totals: the month shows no figures. */
   broken: DashboardRun[];
 }
@@ -118,6 +123,8 @@ export function buildPayDashboard(input: {
   /** Everyone's department today; null for none. */
   departmentOf: ReadonlyMap<string, string | null>;
   departments: readonly DepartmentNode[];
+  /** By run: people left out of a released run's bank file and still not paid. */
+  stillUnpaid?: ReadonlyMap<string, readonly string[]> | null;
   month: Month;
   /** A department (with those under it), `NONE`, or null for everyone. */
   department: string | null;
@@ -147,9 +154,9 @@ export function buildPayDashboard(input: {
   const monthOf = (key: Month): PayMonth => {
     const inMonth = runs.filter((r) => monthOfRun(r) === key);
     const counted = inMonth.filter((r) => howCounted(r) !== null);
-    const hasMainRun = counted.some((r) => r.kind === "regular");
+    const mainRuns = counted.filter((r) => r.kind === "regular").length;
     const gaps: MonthGap[] = [
-      ...(hasMainRun
+      ...(mainRuns > 0
         ? []
         : [
             {
@@ -173,10 +180,12 @@ export function buildPayDashboard(input: {
         counted.flatMap((r) => byRun.get(r.id) ?? []),
       ),
       runs: counted.length,
-      hasMainRun,
-      estimate: counted.length > 0 && gaps.length > 0,
+      mainRuns,
+      // A released month with only off-cycle pay is final for what it holds; a note says the rest.
+      estimate: counted.length > 0 && gaps.some((g) => g.kind === "not_released" || g.prepared),
       gaps,
       reversed: inMonth.filter((r) => r.kind !== "reversal" && r.status === "reversed").length,
+      stillUnpaid: counted.filter((r) => (input.stillUnpaid?.get(r.id) ?? []).some(wanted)),
       broken: counted.filter((r) => broken.has(r.id)),
     };
   };
@@ -227,12 +236,23 @@ function missingMainRun(m: PayMonth, thisMonth: Month): string {
       : `${monthLabel(m.key)} has no pay run`;
 }
 
+/** "two main runs". */
+export const mainRunsText = (n: number): string => `${n === 2 ? "two" : n} main runs`;
+
 export function payChange(d: PayDashboard, thisMonth: Month): PayChange {
   const { month, previous } = d;
   const broken = [month, previous].find((m) => m.broken.length > 0);
   if (broken) return { kind: "none", why: `${monthLabel(broken.key)}'s figures aren't shown` };
-  const missing = [month, previous].find((m) => !m.hasMainRun);
+  const missing = [month, previous].find((m) => m.mainRuns === 0);
   if (missing) return { kind: "none", why: missingMainRun(missing, thisMonth) };
+  // The pay calendar moved: two monthly runs end in one month, so one side holds two months' pay.
+  if (month.mainRuns !== previous.mainRuns) {
+    const more = month.mainRuns > previous.mainRuns ? month : previous;
+    return {
+      kind: "none",
+      why: `${monthLabel(more.key)} has ${mainRunsText(more.mainRuns)}`,
+    };
+  }
   const before = previous.amounts.gross;
   const kobo = month.amounts.gross - before;
   const abs = kobo < 0n ? -kobo : kobo;

@@ -49,7 +49,10 @@ async function read(user: TestUser, orgId: string, department: string | null = n
   };
 }
 
-async function join(owner: TenantUser, role: "hr" | "finance" | "admin" | "ops_manager") {
+async function join(
+  owner: TenantUser,
+  role: "hr" | "finance" | "admin" | "ops_manager" | "line_manager",
+) {
   const user = await createTestUser(`pdash-${role}`);
   const { error } = await insertMembership(admin, {
     organisation_id: owner.orgId,
@@ -119,12 +122,19 @@ describe("a run of two people, one in a department under another", () => {
     expect(board.month.amounts.gross).toBe(GROSS);
   });
 
-  it("gives nothing to an admin, an ops manager, a role hiding Payroll or another company", async () => {
+  it("gives nothing to an admin, an ops manager, a line manager, a role hiding Payroll, an ended session or another company", async () => {
     const hidden = await joinSeat(admin, db, owner, "finance hiding payroll");
+    // Finance whose session was ended (signed out everywhere): their old token reads nothing.
+    const revoked = await join(owner, "finance");
+    expect((await read(revoked, owner.orgId)).data.slips).toHaveLength(2);
+    const ended = await db.query("delete from auth.sessions where user_id = $1", [revoked.id]);
+    expect(ended.rowCount).toBeGreaterThan(0);
     const other = await createTenantUser("pdash-other", "Eko Clean Services");
     for (const user of [
       await join(owner, "admin"),
       await join(owner, "ops_manager"),
+      await join(owner, "line_manager"),
+      revoked,
       hidden,
       other,
     ]) {

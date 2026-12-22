@@ -16,7 +16,7 @@ import { readAllPages } from "@/server/supabase/read-all";
 import type { Database } from "@/types/db";
 
 import type { PayrollRunRow } from "./run-data";
-import { loadRunTurn, type RunTurnDetail, type RunTurnResult } from "./run-turn";
+import { loadRunTurn, loadStillUnpaid, type RunTurnDetail, type RunTurnResult } from "./run-turn";
 
 /**
  * Reads behind the Pay staff dashboard (slice 13.9), all under the viewer's own RLS: owner, super
@@ -98,6 +98,8 @@ export interface PayDashboardData {
   broken: Set<string>;
   departmentOf: Map<string, string | null>;
   departments: DepartmentNode[];
+  /** People the month's released runs left out of the bank file and nobody paid; null: not read. */
+  stillUnpaid: Map<string, string[]> | null;
 }
 
 /** The payslips of every counted run in the 6 months to `month`, and everyone's department today. */
@@ -150,6 +152,20 @@ export async function loadPayDashboard(
       else broken.add(run.id);
     });
   }
+  // Only a note hangs on this one, so a failed read says so there and keeps the figures.
+  const released = counted.filter((r) => r.status === "released" && monthOfRun(r) === month);
+  const stillUnpaid = await Promise.all(
+    released.map(
+      async (r) =>
+        [r.id, (await loadStillUnpaid(supabase, organisationId, r.id)).workerIds] as const,
+    ),
+  ).then(
+    (all) => new Map(all),
+    (e: unknown) => {
+      console.error(`payroll.still_unpaid_failed: ${e instanceof Error ? e.name : "unknown"}`);
+      return null;
+    },
+  );
   if (broken.size > 0) console.error(`payroll.dashboard_not_equal: ${broken.size}`);
   const departmentOf = new Map(workers.data.map((w) => [w.id, w.department_id]));
   // A person who can't be read would sit under "No department": refuse rather than guess.
@@ -159,6 +175,7 @@ export async function loadPayDashboard(
   return {
     slips,
     broken,
+    stillUnpaid,
     departmentOf,
     departments: departments.data.map((d) => ({ id: d.id, name: d.name, parentId: d.parent_id })),
   };

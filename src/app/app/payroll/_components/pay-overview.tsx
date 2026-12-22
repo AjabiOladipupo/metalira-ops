@@ -7,9 +7,11 @@ import { DetailTable } from "@/components/dashboard/detail-table";
 import { LineChart } from "@/components/dashboard/line-chart";
 import { NumberCards, type NumberCard } from "@/components/dashboard/number-cards";
 import { pickBars } from "@/lib/charts";
+import { formatDate } from "@/lib/dates";
 import { labelInWords } from "@/lib/label-words";
 import { formatNaira } from "@/lib/money";
 import {
+  mainRunsText,
   payChange,
   peopleText,
   signedNaira,
@@ -44,15 +46,36 @@ const stateOf = (run: DashboardRun) =>
       ? "is waiting for approval"
       : "is approved and not released yet";
 
-function gapText(gap: MonthGap, month: Month, say: Say): string {
+type Note = { key: string; text: React.ReactNode };
+
+function gapNote(gap: MonthGap, month: Month, say: Say): Note {
   if (gap.kind === "no_main_run") {
-    return gap.prepared
-      ? `${monthLabel(month)}'s main run isn't worked out yet, so its pay isn't in these figures.`
-      : `${monthLabel(month)} has no main run, only off-cycle pay.`;
+    return {
+      key: "no-main-run",
+      text: gap.prepared
+        ? `${monthLabel(month)}'s main run isn't worked out yet, so its pay isn't in these figures.`
+        : `${monthLabel(month)} has no main run, only off-cycle pay.`,
+    };
   }
-  return `${runWords(gap.run, say)} ${stateOf(gap.run)}${
-    gap.reversalWaiting ? ", and a reversal of it is waiting" : ""
-  }, so its figures can still change.`;
+  return {
+    key: gap.run.id,
+    text: (
+      <>
+        <RunLink run={gap.run} say={say} /> {stateOf(gap.run)}
+        {gap.reversalWaiting ? ", and a reversal of it is waiting" : ""}, so its figures can still
+        change.
+      </>
+    ),
+  };
+}
+
+/** "Main run, paid 25 Dec 2026", so two runs of a kind are told apart. */
+function RunLink({ run, say }: { run: DashboardRun; say: Say }) {
+  return (
+    <Link href={`/app/payroll/${run.id}`}>
+      {runWords(run, say)}, pay date {formatDate(run.payDate)}
+    </Link>
+  );
 }
 
 const pension = (a: Amounts) => a.pensionEmployee + a.pensionEmployer;
@@ -116,6 +139,8 @@ export function PayOverview({
   department,
   departmentHref,
   moneyOverview,
+  nested,
+  unpaidRead,
   say,
 }: {
   dashboard: PayDashboard;
@@ -125,17 +150,51 @@ export function PayOverview({
   departmentHref: (key: string) => string;
   /** The reader can open Money overview, so how the two fit is worth saying. */
   moneyOverview: boolean;
+  /** The company has departments under others, so what a row counts is worth saying. */
+  nested: boolean;
+  /** False when who is still unpaid couldn't be read. */
+  unpaidRead: boolean;
   say: Say;
 }) {
   const { month, trend, departments } = d;
   const name = monthLabel(month.key);
   const broken = [...new Map(trend.flatMap((m) => m.broken).map((r) => [r.id, r])).values()];
   const hidden = month.broken.length > 0;
-  const notes = [
-    ...(hidden ? [] : month.gaps.map((g) => gapText(g, month.key, say))),
+  const notes: Note[] = [
+    ...(!hidden && month.mainRuns > 1
+      ? [
+          {
+            key: "main-runs",
+            text: `${name} has ${mainRunsText(month.mainRuns)}, because the pay calendar moved, so it holds more than one month's pay.`,
+          },
+        ]
+      : []),
+    ...(!hidden
+      ? month.stillUnpaid.map((r) => ({
+          key: `unpaid-${r.id}`,
+          text: (
+            <>
+              Someone left out of the bank file counts here. <RunLink run={r} say={say} /> shows who
+              is still waiting.
+            </>
+          ),
+        }))
+      : []),
+    ...(!hidden && !unpaidRead && month.runs > 0
+      ? [
+          {
+            key: "unpaid-not-read",
+            text: "People left out of a bank file count here. Whether anyone is still waiting couldn't be read just now; the run shows it.",
+          },
+        ]
+      : []),
+    ...(hidden ? [] : month.gaps.map((g) => gapNote(g, month.key, say))),
     ...(month.reversed > 0
       ? [
-          `${month.reversed} reversed ${month.reversed === 1 ? "run isn't" : "runs aren't"} counted.`,
+          {
+            key: "reversed",
+            text: `${month.reversed} reversed ${month.reversed === 1 ? "run isn't" : "runs aren't"} counted.`,
+          },
         ]
       : []),
   ];
@@ -183,7 +242,7 @@ export function PayOverview({
         className="m-0 flex list-none flex-col gap-1 p-0 text-sm text-fg-muted"
       >
         {notes.slice(0, NOTES_SHOWN).map((n) => (
-          <li key={n}>{n}</li>
+          <li key={n.key}>{n.text}</li>
         ))}
         {more > 0 ? <li>And {more} more. Every run is in the list below.</li> : null}
         <li>
@@ -229,7 +288,7 @@ export function PayOverview({
               kobo: amount(m),
               estimate: m.estimate,
             }))}
-            estimateNote="Estimate: a run isn't released, or the main run isn't in yet"
+            estimateNote="Estimate: a run isn't released, or the main run isn't worked out yet"
           />
         </ChartCard>
         <ChartCard
@@ -255,6 +314,12 @@ export function PayOverview({
           }}
         >
           <BarChart label="Total pay by department" rows={bars} />
+          {nested ? (
+            <p className="m-0 type-caption text-fg-muted" data-testid="row-counts">
+              Each department counts only the people placed directly in it. Open one to see it with
+              those under it.
+            </p>
+          ) : null}
           {left > 0 ? (
             <p className="m-0 type-caption text-fg-muted">{left} more in the table below.</p>
           ) : null}

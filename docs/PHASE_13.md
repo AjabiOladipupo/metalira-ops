@@ -364,6 +364,19 @@ other deductions is take-home, on every payslip and so on every row.
 - **Order on the page:** the answer in a sentence; up to three open runs, each with whose turn it is and its next step (13.2's answer); filters; cards; charts;
   every department; then "Prepare a run", "New off-cycle run", every run with its export, and carried deductions. "Prepare a run" is also a button at the top.
   With no run yet the page is as it was.
+- **The list of runs:** every run is read once, for the open runs, the figures and the list. The list shows the newest 60 with "Showing the newest 60 of N runs" and
+  "Show all runs" (security review L1; before, runs past 60 couldn't be reached from the page). The export takes any of them.
+
+**Review fixes (money and security reviews, 22 Dec 2026; no High):**
+
+- A month with two main runs (the pay calendar moved: 20 Nov to 19 Dec, then 1 to 31 Dec) isn't compared with a month that has one: "Not compared: December 2026
+  has two main runs", with a note under the cards.
+- "Estimate" shows only when a counted run isn't released, or the main run exists as a draft not worked out yet. A released month with only off-cycle pay is final for what it
+  holds, and a note says it has no main run.
+- A department's row and bar count only the people placed directly in it; the chart says so, and the filtered view is named "Operations and 2 departments under it".
+- A note says when someone left out of a released run's bank file is still waiting, with a link to that run (the same read as the run's own "whose turn").
+- Each unfinished run in the notes is a link with its pay date.
+- Open runs, figures and list come from one read of every run (the list paragraph above).
 
 **Claude defaults under the owner's delegation, 22 Dec 2026:** (1) total pay is gross, with take-home beside it; (2) unreleased runs count as estimates rather than
 waiting for release; (3) a month is the pay period's, not the pay date's; (4) today's department; (5) the two forms sit below the figures, with a button at the top;

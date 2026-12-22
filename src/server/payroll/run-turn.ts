@@ -197,21 +197,80 @@ async function checkFoundChange(
   return data && !data.matches ? data.created_at : null;
 }
 
+/**
+ * The people a released run's bank file left out and nobody has paid since, with the run's
+ * supplementary files (read only when somebody was left out). Also the note on the Pay staff
+ * dashboard (slice 13.9).
+ */
+export async function loadStillUnpaid(
+  supabase: Client,
+  organisationId: string,
+  runId: string,
+): Promise<{
+  workerIds: string[];
+  supplements: Awaited<ReturnType<typeof loadSupplements>> | null;
+}> {
+  const leftOut = await supabase
+    .from("payout_items")
+    .select("id, payslip_id, left_out_reason, payout_batches!inner(status)")
+    .eq("organisation_id", organisationId)
+    .eq("run_id", runId)
+    .eq("status", "left_out")
+    .eq("payout_batches.status", "active")
+    .limit(1000);
+  if (leftOut.error) throw new Error(`Could not read who was left out (${leftOut.error.code})`);
+  const items = leftOut.data.map((i) => ({
+    id: i.id,
+    payslipId: i.payslip_id,
+    leftOutReason: i.left_out_reason as LeftOutReason | null,
+  }));
+  if (items.length === 0) return { workerIds: [], supplements: null };
+
+  const [supplements, matches] = await Promise.all([
+    loadSupplements(supabase, organisationId, runId),
+    loadRunPayoutMatches(supabase, organisationId, runId),
+  ]);
+  const net = new Map<string, bigint>();
+  const workerOf = new Map<string, string>();
+  for (let i = 0; i < items.length; i += 200) {
+    const { data, error } = await supabase
+      .from("payslips")
+      .select("id, worker_id, net_kobo::text")
+      .eq("organisation_id", organisationId)
+      .eq("run_id", runId)
+      .in(
+        "id",
+        items.slice(i, i + 200).map((x) => x.payslipId),
+      );
+    if (error) throw new Error(`Could not read payslips (${error.code})`);
+    for (const p of (data ?? []) as unknown as {
+      id: string;
+      worker_id: string;
+      net_kobo: string;
+    }[]) {
+      net.set(p.id, toKobo(p.net_kobo));
+      workerOf.set(p.id, p.worker_id);
+    }
+  }
+  const paidOutside = new Set(
+    matches.filter((g) => g.basis === "outside_file").flatMap((g) => g.itemIds),
+  );
+  return {
+    workerIds: stillOutstanding(items, net, paidBySupplement(supplements), paidOutside).map(
+      (x) => workerOf.get(x.payslipId) ?? x.payslipId,
+    ),
+    supplements,
+  };
+}
+
 /** A released run: people its bank file left out and still not paid, and payslips with no PDF. */
 async function afterRelease(
   supabase: Client,
   organisationId: string,
   run: PayrollRunRow,
 ): Promise<Pick<RunTurnFacts, "unpaid" | "payslipsToMake" | "supplement">> {
-  const [leftOut, documents] = await Promise.all([
-    supabase
-      .from("payout_items")
-      .select("id, payslip_id, left_out_reason, payout_batches!inner(status)")
-      .eq("organisation_id", organisationId)
-      .eq("run_id", run.id)
-      .eq("status", "left_out")
-      .eq("payout_batches.status", "active")
-      .limit(1000),
+  const [{ workerIds, supplements }, documents] = await Promise.all([
+    loadStillUnpaid(supabase, organisationId, run.id),
     readAllPages(
       (after, limit) => {
         let q = supabase
@@ -225,44 +284,13 @@ async function afterRelease(
       (r) => r.id,
     ),
   ]);
-  if (leftOut.error) throw new Error(`Could not read who was left out (${leftOut.error.code})`);
   if (documents.error) throw new Error(`Could not read the PDFs (${documents.error.code})`);
   const made = new Set(documents.data.map((x) => x.payslip_id)).size;
   const payslipsToMake = Math.max(0, run.totals.workerCount - made);
-  const items = leftOut.data.map((i) => ({
-    id: i.id,
-    payslipId: i.payslip_id,
-    leftOutReason: i.left_out_reason as LeftOutReason | null,
-  }));
-  if (items.length === 0) return { unpaid: 0, payslipsToMake, supplement: null };
-
-  const [supplements, matches] = await Promise.all([
-    loadSupplements(supabase, organisationId, run.id),
-    loadRunPayoutMatches(supabase, organisationId, run.id),
-  ]);
-  const net = new Map<string, bigint>();
-  for (let i = 0; i < items.length; i += 200) {
-    const { data, error } = await supabase
-      .from("payslips")
-      .select("id, net_kobo::text")
-      .eq("organisation_id", organisationId)
-      .eq("run_id", run.id)
-      .in(
-        "id",
-        items.slice(i, i + 200).map((x) => x.payslipId),
-      );
-    if (error) throw new Error(`Could not read payslips (${error.code})`);
-    for (const p of (data ?? []) as unknown as { id: string; net_kobo: string }[]) {
-      net.set(p.id, toKobo(p.net_kobo));
-    }
-  }
-  const paidOutside = new Set(
-    matches.filter((g) => g.basis === "outside_file").flatMap((g) => g.itemIds),
-  );
   return {
-    unpaid: stillOutstanding(items, net, paidBySupplement(supplements), paidOutside).length,
+    unpaid: workerIds.length,
     payslipsToMake,
-    supplement: supplements.active
+    supplement: supplements?.active
       ? {
           madeBy: supplements.active.madeBy,
           downloaded: supplements.downloads.some((x) => x.supplementId === supplements.active?.id),

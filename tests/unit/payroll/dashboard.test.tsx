@@ -30,6 +30,7 @@ const run = (id: string, over: Partial<DashboardRun> = {}): DashboardRun => ({
   status: "released",
   reversesRunId: null,
   periodEnd: "2026-12-19",
+  payDate: "2026-12-24",
   offCycleReason: null,
   discardedAt: null,
   calculatedAt: "2026-12-14T09:00:00Z",
@@ -75,7 +76,12 @@ const departmentOf = new Map<string, string | null>([
 const build = (
   runs: DashboardRun[],
   slips: DashboardSlip[],
-  over: { department?: string; month?: string; broken?: string[] } = {},
+  over: {
+    department?: string;
+    month?: string;
+    broken?: string[];
+    unpaid?: Record<string, string[]>;
+  } = {},
 ) =>
   buildPayDashboard({
     runs,
@@ -83,6 +89,7 @@ const build = (
     broken: new Set(over.broken ?? []),
     departmentOf,
     departments,
+    stillUnpaid: new Map(Object.entries(over.unpaid ?? {})),
     month: over.month ?? DEC,
     department: over.department ?? null,
   });
@@ -216,7 +223,12 @@ describe("the change from last month", () => {
     });
     expect(d.month.estimate).toBe(true);
     expect(paySentence(d, null, DEC)).toBe("Estimate: December 2026 pay is ₦30,000 for 1 person.");
-    expect(payChange(build([final, nov], slips), DEC)).toEqual({
+    // Released, and no main run exists: final for what it holds, not an estimate for good.
+    const only = build([final, nov], slips);
+    expect(only.month.estimate).toBe(false);
+    expect(draw(only)).toContain("People paid");
+    expect(draw(only)).toContain("December 2026 has no main run, only off-cycle pay.");
+    expect(payChange(only, DEC)).toEqual({
       kind: "none",
       why: "This month's main run isn't there, only off-cycle pay",
     });
@@ -224,6 +236,34 @@ describe("the change from last month", () => {
       kind: "none",
       why: "October 2026 has no pay run",
     });
+  });
+});
+
+describe("two main runs in one month (the pay calendar moved)", () => {
+  // 20 Nov to 19 Dec, then 1 to 31 Dec, then January: the same people on the same pay.
+  const JAN = "2027-01-01";
+  const runs = [
+    run("jan", { periodEnd: "2027-01-31" }),
+    run("dec2", { periodEnd: "2026-12-31" }),
+    run("dec"),
+    nov,
+  ];
+  const slips = ["jan", "dec2", "dec", "nov"].map((id) => slip(id, "ada", 100_000));
+
+  it("compares neither December nor January, and says why under the cards", () => {
+    const why = "December 2026 has two main runs";
+    const december = build(runs, slips);
+    expect(december.month.amounts.gross).toBe(200_000_00n);
+    expect(payChange(december, DEC)).toEqual({ kind: "none", why });
+    expect(payChange(build(runs, slips, { month: JAN }), JAN)).toEqual({ kind: "none", why });
+    expect(draw(december)).toContain("December 2026 has two main runs, because the pay calendar");
+    expect(paySentence(december, null, DEC)).toBe("December 2026 pay is ₦200,000 for 1 person.");
+  });
+
+  it("compares again once both months have one", () => {
+    const after = [run("feb", { periodEnd: "2027-02-28" }), ...runs];
+    const d = build(after, [...slips, slip("feb", "ada", 100_000)], { month: "2027-02-01" });
+    expect(payChange(d, DEC)).toMatchObject({ kind: "change", kobo: 0n });
   });
 });
 
@@ -268,6 +308,8 @@ function draw(d: ReturnType<typeof build>) {
       department={null}
       departmentHref={(k) => `/app/payroll?dept=${k}`}
       moneyOverview
+      nested
+      unpaidRead
       say={plainSay}
     />,
   );
@@ -288,12 +330,24 @@ describe("the page's words", () => {
     );
     expect(html).toContain("which isn&#x27;t part of total pay");
     expect(html).toContain(
-      "Main run is approved and not released yet, and a reversal of it is waiting",
+      '<a href="/app/payroll/dec">Main run, pay date 24 Dec 2026</a> is approved and not released yet, and a reversal of it is waiting',
     );
+    expect(html).toContain("Each department counts only the people placed directly in it.");
     expect(html).toContain("People to pay");
     expect(html).toContain("No department");
     // Both charts have a table.
     expect(html.match(/Show as a table/g)).toHaveLength(2);
     expect(html).toContain("Money overview");
+  });
+
+  it("says when someone paid here was left out of the bank file, under the same filter", () => {
+    const { runs, slips } = twoMonths();
+    const unpaid = { dec: ["bola"] };
+    expect(draw(build(runs, slips, { unpaid }))).toContain(
+      "Someone left out of the bank file counts here.",
+    );
+    expect(build(runs, slips, { unpaid, department: "ops" }).month.stillUnpaid).toHaveLength(1);
+    expect(build(runs, slips, { unpaid, department: "hq" }).month.stillUnpaid).toEqual([]);
+    expect(draw(build(runs, slips))).not.toContain("left out of the bank file");
   });
 });

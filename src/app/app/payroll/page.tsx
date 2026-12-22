@@ -15,7 +15,7 @@ import {
 import { Status } from "@/components/status";
 import { Button } from "@/components/ui/button";
 import { addDays, formatDate } from "@/lib/dates";
-import { departmentOptions } from "@/lib/departments";
+import { countUnder, departmentOptions, withUnderLabel } from "@/lib/departments";
 import { payCycleText } from "@/lib/home/today";
 import { formatLeaveRange } from "@/lib/leave/requests";
 import { formatNaira } from "@/lib/money";
@@ -32,7 +32,7 @@ import {
   loadPayDashboard,
   OPEN_RUNS_SHOWN,
 } from "@/server/payroll/dashboard-data";
-import { listAllRuns, listRuns } from "@/server/payroll/run-data";
+import { listAllRuns, type PayrollRunRow } from "@/server/payroll/run-data";
 import { canPreparePayroll } from "@/server/payroll/runs";
 import { peoplePageContext, type PeoplePageContext } from "@/server/people/page-context";
 import { loadPayrollTeam } from "@/server/setup/readiness";
@@ -47,6 +47,9 @@ import { PayrollApproverTaxNote, PayrollTeamNotice } from "./_components/team-no
 
 export const generateMetadata = titleInWords("Pay {staff}");
 
+/** Runs in the list until "Show all runs" (?runs=all). */
+const LISTED = 60;
+
 const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
 
 /**
@@ -55,10 +58,10 @@ const first = (value: string | string[] | undefined) => (Array.isArray(value) ? 
  */
 async function loadDashboard(
   ctx: PeoplePageContext,
+  runs: readonly PayrollRunRow[],
   asked: { month?: string; dept?: string },
   thisMonth: Month,
 ) {
-  const runs = await listAllRuns(ctx.supabase, ctx.organisationId);
   const months = runs.filter((r) => howCounted(r) !== null).map(monthOfRun);
   const newest = months.reduce<Month | null>((m, x) => (m === null || x > m ? x : m), null);
   if (newest === null) return null;
@@ -112,7 +115,22 @@ async function loadDashboard(
       ],
     },
   ];
-  return { dashboard, month, newest, filters, department: chosen?.label ?? null, href };
+  return {
+    dashboard,
+    month,
+    newest,
+    filters,
+    nested: data.departments.some((d) => d.parentId !== null),
+    unpaidRead: data.stillUnpaid !== null,
+    // "Operations and 2 departments under it": the figures take those in.
+    department: chosen
+      ? chosen.value === NONE
+        ? chosen.label
+        : withUnderLabel(chosen.label, countUnder(data.departments, chosen.value))
+      : null,
+    departmentKey: chosen?.value ?? null,
+    href,
+  };
 }
 
 async function PayrollRunsPage({ searchParams }: Pick<PageProps<"/app/payroll">, "searchParams">) {
@@ -120,7 +138,8 @@ async function PayrollRunsPage({ searchParams }: Pick<PageProps<"/app/payroll">,
   const query = await searchParams;
   const ctx = await peoplePageContext();
   const [runs, company] = await Promise.all([
-    listRuns(ctx.supabase, ctx.organisationId),
+    // Read once: the open runs, the figures and the list all come from every run.
+    listAllRuns(ctx.supabase, ctx.organisationId),
     // A failed company read only drops the cycle text; the runs page never breaks for it.
     getActiveCompany().catch(() => null),
   ]);
@@ -211,14 +230,24 @@ async function PayrollRunsPage({ searchParams }: Pick<PageProps<"/app/payroll">,
     loadOpenTurns(ctx.supabase, ctx.organisationId, open, ctx.userId, ctx.today),
     runs.length === 0
       ? null
-      : loadDashboard(ctx, { month: first(query.month), dept: first(query.dept) }, thisMonth).catch(
-          (e: unknown) => {
-            console.error("payroll.dashboard_failed:", e instanceof Error ? e.name : "unknown");
-            return "unavailable" as const;
-          },
-        ),
+      : loadDashboard(
+          ctx,
+          runs,
+          { month: first(query.month), dept: first(query.dept) },
+          thisMonth,
+        ).catch((e: unknown) => {
+          console.error("payroll.dashboard_failed:", e instanceof Error ? e.name : "unknown");
+          return "unavailable" as const;
+        }),
   ]);
   const shown = board === "unavailable" ? null : board;
+  const all = first(query.runs) === "all";
+  const listed = all ? runs : runs.slice(0, LISTED);
+  const restHref = `/app/payroll?${new URLSearchParams({
+    ...(shown ? { month: shown.month.slice(0, 7) } : {}),
+    ...(shown?.departmentKey ? { dept: shown.departmentKey } : {}),
+    runs: "all",
+  }).toString()}#runs`;
   const cycle = `${runs.length} ${runs.length === 1 ? "run" : "runs"} · ${cycleText}One person prepares; a different person approves and releases.`;
   const remittances = runs.some((r) => r.status === "approved" || r.status === "released");
   const prepare = runs.length > 0 && canPrepare && periods.length > 0;
@@ -337,6 +366,8 @@ async function PayrollRunsPage({ searchParams }: Pick<PageProps<"/app/payroll">,
               department={shown.department}
               departmentHref={(key) => shown.href({ dept: key })}
               moneyOverview={opens["/app/revenue"]}
+              nested={shown.nested}
+              unpaidRead={shown.unpaidRead}
               say={say}
             />
           ) : (
@@ -427,8 +458,8 @@ async function PayrollRunsPage({ searchParams }: Pick<PageProps<"/app/payroll">,
           </div>
           {/* Slice U.2: tick runs to export them (totals in naira; owner, hr and finance only). */}
           <RowSelection
-            rowIds={runs.map((r) => r.id)}
-            matchingCount={runs.length}
+            rowIds={listed.map((r) => r.id)}
+            matchingCount={listed.length}
             noun={{ one: "run", many: "runs" }}
           >
             <ListSelectionBar
@@ -469,7 +500,7 @@ async function PayrollRunsPage({ searchParams }: Pick<PageProps<"/app/payroll">,
                   </tr>
                 </thead>
                 <tbody>
-                  {runs.map((r) => {
+                  {listed.map((r) => {
                     const reversal = r.kind === "reversal";
                     const status = r.discardedAt
                       ? ({ label: "Discarded", tone: "partial" } as const)
@@ -526,6 +557,16 @@ async function PayrollRunsPage({ searchParams }: Pick<PageProps<"/app/payroll">,
               </table>
             </div>
           </RowSelection>
+          {listed.length < runs.length ? (
+            <p className="m-0 flex flex-wrap items-center gap-3 text-sm text-fg-muted">
+              Showing the newest {listed.length} of {runs.length} runs.
+              <Button asChild variant="outline" className="max-sm:h-11">
+                <Link href={restHref} scroll={false}>
+                  Show all runs
+                </Link>
+              </Button>
+            </p>
+          ) : null}
         </section>
       )}
 
