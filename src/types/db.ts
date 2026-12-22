@@ -7208,6 +7208,9 @@ isOneToOne: false
               "full_name": string,"job_title": string,"organisation_logo_path": string,"organisation_name": string,"organisation_phone": string,"photo_path": string,"staff_id": string,"state": string,"timezone": string,"valid_until": string
             }[]
                            },
+"id_card_download_allowed":
+{ Args: { "p_organisation_id": string }; Returns: boolean
+                           },
 "id_card_files_to_delete":
 { Args: { "p_limit"?: number }; Returns: {
               "photo_path": string
