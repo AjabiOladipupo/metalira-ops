@@ -277,7 +277,7 @@ export function AddStoreForm({
       <div className={GRID}>
         <Field label="Store name" name="name" required maxLength={80} error={errors?.name} />
         <SelectField
-          label={say("{Site} or {office}")}
+          label={say("{Site or office}")}
           name="siteId"
           placeholder="Choose where it is"
           required

@@ -237,7 +237,8 @@ async function Pnl({
   );
   const parts = partsFor(result.parts, view, key, month);
   const row = marginRow(key, parts, result.hidden);
-  const name = rowName(view, key, result.names);
+  const say = await pageSay();
+  const name = rowName(view, key, result.names, say);
   const statement: StatementLine[] = [
     { key: "revenue", label: "Revenue", figure: row.figures.revenue, marked: false, total: false },
     {

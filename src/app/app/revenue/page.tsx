@@ -174,7 +174,7 @@ async function Revenue({
           {rows.length > 0 ? (
             <DataTable
               caption={`Margins ${MARGIN_VIEW_LABELS[view].toLowerCase()}`}
-              columns={marginColumns(view, month, result.names)}
+              columns={marginColumns(view, month, result.names, say)}
               rows={rows}
               getRowId={(r) => r.key}
             />
@@ -192,7 +192,7 @@ async function Revenue({
         </h2>
         <DataTable
           caption="Margins by month"
-          columns={marginColumns("month", month, result.names)}
+          columns={marginColumns("month", month, result.names, say)}
           rows={trendRows}
           getRowId={(r) => r.key}
         />

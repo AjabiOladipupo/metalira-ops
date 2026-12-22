@@ -164,6 +164,7 @@ export function SiteStatusForm({
   siteId: string;
   status: "active" | "archived";
 }) {
+  const say = useSay();
   const [state, action] = useActionState<CompanyFormState, FormData>(setSiteStatusAction, null);
   const next = status === "active" ? "archived" : "active";
   return (
@@ -174,7 +175,7 @@ export function SiteStatusForm({
         pendingLabel={next === "archived" ? "Archiving…" : "Restoring…"}
         className="w-auto px-5"
       >
-        {next === "archived" ? "Archive site" : "Restore site"}
+        {next === "archived" ? say("Archive {site}") : say("Restore {site}")}
       </SubmitButton>
       <p role="status" className="m-0 text-sm text-fg-muted">
         {state?.ok ? state.message : state?.formError}

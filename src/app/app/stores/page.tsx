@@ -191,7 +191,7 @@ async function Stores({
         <EmptyState
           message={
             isManager
-              ? say("No stores yet. Add one at {a site} or {office} below.")
+              ? say("No stores yet. Add one at {a site or office} below.")
               : "No stores you keep yet. An owner or operations manager names a store's keeper."
           }
           action={

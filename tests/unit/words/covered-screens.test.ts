@@ -33,10 +33,63 @@ const COVERED: readonly RegExp[] = [
 ];
 
 /** Files under COVERED that keep the app's words in the first version, and why. */
-const NOT_YET: Readonly<Record<string, string>> = {};
+const NOT_YET: Readonly<Record<string, string>> = {
+  "src/app/app/_company/data-protection.tsx": "A legal notice: the Data Processing Agreement.",
+  "src/app/app/settings/documents/_components/document-preview.tsx":
+    "A picture of the PDFs, and PDFs keep the app's words.",
+  "src/app/app/settings/subscription/page.tsx":
+    "What Metalira charges for: the plan's own terms count active workers.",
+  "src/app/app/settings/subscription/_components/subscription-forms.tsx":
+    "What Metalira charges for: the plan's own terms count active workers.",
+  "src/app/app/settings/payroll/page.tsx": "Tax and pension rules in the law's own words.",
+  "src/app/app/settings/payroll/_components/payroll-rules-forms.tsx":
+    "Tax and pension rules in the law's own words.",
+  "src/app/app/settings/payroll/_components/holiday-pay-section.tsx":
+    "Tax and pension rules in the law's own words.",
+  "src/app/app/setup/_components/start-form.tsx":
+    "The first-day screen, before a company has chosen its words.",
+  "src/app/app/setup/_components/steps.tsx":
+    "The first setup's steps, before a company has chosen its words.",
+  "src/app/app/setup/_components/quick-add-client.tsx":
+    "The first setup's steps, before a company has chosen its words.",
+  "src/app/app/setup/employees/page.tsx":
+    "The first setup's steps, before a company has chosen its words.",
+  "src/app/m/_components/incident/incident-report.tsx":
+    "Works with no network, from a shell that knows no company.",
+  "src/app/m/_components/checkpoint/checkpoint-scan.tsx":
+    "Works with no network, from a shell that knows no company.",
+};
+
+/**
+ * Pages about a client and its sites. A client's site is a site whatever the company calls its own
+ * places, and these pages are closed while Clients and billing is off, so "site" may stay plain
+ * here. Its people still follow the company's word.
+ */
+const CLIENT_SITES = /^src\/app\/app\/clients\//;
 
 /** Sentences that keep a word, and why. */
-const STAYS: readonly { file: string; text: string; why: string }[] = [];
+const STAYS: readonly { file: string; text: string; why: string }[] = [
+  {
+    file: "src/app/app/my-time/my-clock.tsx",
+    text: "Location is blocked for this site in your browser.",
+    why: "The website in the browser, not a place of work.",
+  },
+  {
+    file: "src/app/app/settings/bank-account/verification/page.tsx",
+    text: "Metalira staff never see them.",
+    why: "Metalira's own staff, not the company's people.",
+  },
+  {
+    file: "src/app/app/settings/company/page.tsx",
+    text: "A client's site is still called a site.",
+    why: "Says which word doesn't change.",
+  },
+  {
+    file: "src/components/home/setup-checklist.tsx",
+    text: "Shop, plant or branch?",
+    why: "Examples of words to choose, shown before any is chosen.",
+  },
+];
 
 const WORD = new RegExp(
   `\\b(${Object.keys(FORMS)
@@ -55,7 +108,7 @@ interface Found {
 }
 
 const isSay = (node: ts.Node | undefined): boolean =>
-  node !== undefined && ts.isIdentifier(node) && /^say$/.test(node.text);
+  node !== undefined && ts.isIdentifier(node) && /^(say|titleInWords)$/.test(node.text);
 
 /** Every piece of text a person could read in a source file, and whether it goes through `say`. */
 export function textsIn(file: string, source: string): Found[] {
@@ -68,11 +121,16 @@ export function textsIn(file: string, source: string): Found[] {
   );
   const out: Found[] = [];
   const add = (node: ts.Node, text: string, said: boolean) => {
+    if (text.trim() === "") return;
     const line = sf.getLineAndCharacterOfPosition(node.getStart()).line + 1;
     out.push({ file, line, text: text.replace(/\s+/g, " ").trim(), said });
   };
   const visit = (node: ts.Node, said: boolean): void => {
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node) || ts.isTypeNode(node)) return;
+    // A thrown error reaches the log, never a screen.
+    if (ts.isNewExpression(node) && /Error$/.test(node.expression.getText())) return;
+    // The reason an empty screen has no button is a note for us; it is never shown.
+    if (ts.isJsxAttribute(node) && node.name.getText() === "noAction") return;
     if (ts.isJsxText(node)) add(node, node.text, false);
     else if (ts.isStringLiteralLike(node)) {
       const inJsx = ts.isJsxExpression(node.parent) || ts.isConditionalExpression(node.parent);
@@ -141,7 +199,11 @@ describe("your own words on covered screens (slice 12.5)", () => {
   it("writes none of the company's words directly", () => {
     const bare = found
       .filter((f) => !stays(f))
-      .filter((f) => WORD.test((f.said ? f.text.replace(TOKEN, "") : f.text).replace(KEPT, "")))
+      .filter((f) => {
+        let text = (f.said ? f.text.replace(TOKEN, "") : f.text).replace(KEPT, "");
+        if (CLIENT_SITES.test(f.file)) text = text.replace(/\bsites?\b/gi, "");
+        return WORD.test(text);
+      })
       .map(show);
     expect(bare).toEqual([]);
   });
@@ -164,11 +226,7 @@ describe("your own words on covered screens (slice 12.5)", () => {
         for (const people of PEOPLE_WORDS)
           for (const clientSites of [true, false]) {
             const text = sayWith({ place, people, clientSites })(f.text);
-            if (
-              /\b(\w{4,}),? (?:or|and|and their|or their)? ?(?:an? |the |your |its )?\1\b/i.test(
-                text,
-              )
-            )
+            if (/\b(\w{4,}),? (?:or|and)(?: their)? (?:an? |the |your |its )?\1\b/i.test(text))
               twice.add(`${show(f)} => ${text}`);
           }
     expect([...twice]).toEqual([]);

@@ -1,3 +1,5 @@
+import { workerPageWords } from "@/server/identity/company-words";
+import { sayWith } from "@/lib/words";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
@@ -49,7 +51,8 @@ function Empty({ children, testId }: { children: React.ReactNode; testId: string
   );
 }
 
-function DayCard({ day, timeZone }: { day: CrewDay; timeZone: string }) {
+async function DayCard({ day, timeZone }: { day: CrewDay; timeZone: string }) {
+  const say = sayWith(await workerPageWords());
   const labels = exceptionLabels(day.exceptions.filter((e) => e !== "supervisor"));
   return (
     <li
@@ -86,7 +89,7 @@ function DayCard({ day, timeZone }: { day: CrewDay; timeZone: string }) {
       ) : null}
       {day.disputeReason ? (
         <p className="m-0 rounded-lg bg-surface px-3 py-2 text-sm break-words">
-          The worker said: {day.disputeReason}
+          {say("The {worker} said:")} {day.disputeReason}
         </p>
       ) : null}
       <CrewDayActions lineId={day.id} running={day.running} />
@@ -142,7 +145,8 @@ function LeaveCard({ request, timeZone }: { request: CrewLeave; timeZone: string
   );
 }
 
-function Sections({ queue }: { queue: CrewQueue }) {
+async function Sections({ queue }: { queue: CrewQueue }) {
+  const say = sayWith(await workerPageWords());
   const count = crewApprovalCount(queue);
   return (
     <div className="flex flex-col gap-3">
@@ -194,7 +198,7 @@ function Sections({ queue }: { queue: CrewQueue }) {
           </ul>
         )}
         <p className="m-0 text-[13px] text-fg-muted">
-          You decide step 1. HR decides next, and the worker is told at each step.
+          {say("You decide step 1. HR decides next, and the {worker} is told at each step.")}
         </p>
       </section>
     </div>

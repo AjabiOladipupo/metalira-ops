@@ -71,13 +71,16 @@ const PEOPLE_FORMS: Readonly<Record<PeopleWord, Forms>> = {
 
 /** The words a screen may write in braces: what each stands for, and its form. */
 export const FORMS: Readonly<
-  Record<string, { kind: "own" | "site" | "people"; form: "one" | "many" }>
+  Record<string, { kind: "own" | "site" | "either" | "people"; form: "one" | "many" }>
 > = {
   office: { kind: "own", form: "one" },
   offices: { kind: "own", form: "many" },
   branch: { kind: "own", form: "one" },
   branches: { kind: "own", form: "many" },
   "branch office": { kind: "own", form: "one" },
+  "branches and offices": { kind: "own", form: "many" },
+  // A client's site or the company's own place: one word where there are no client sites.
+  "site or office": { kind: "either", form: "one" },
   site: { kind: "site", form: "one" },
   sites: { kind: "site", form: "many" },
   worker: { kind: "people", form: "one" },
@@ -116,7 +119,9 @@ function replacement(words: CompanyWords, word: string, adj: boolean): string | 
   const as: Form = adj ? "adj" : form.form;
   if (form.kind === "people") return words.people ? PEOPLE_FORMS[words.people][as] : null;
   if (form.kind === "site" && words.clientSites) return null;
-  return words.place ? PLACE_FORMS[words.place][as] : null;
+  if (!words.place) return null;
+  const own = PLACE_FORMS[words.place][as];
+  return form.kind === "either" && words.clientSites ? `site or ${own}` : own;
 }
 
 function fill(words: CompanyWords, text: string): string {

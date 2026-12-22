@@ -42,7 +42,7 @@ async function Offices() {
                 "Where {staff} who don't work at a client's site are mapped. They clock in here, and their pay is overhead, never a client's labour cost.",
               )
             : say(
-                "Your {branches} and {offices}. Map people to one, add posts and they clock in here.",
+                "Your {branches and offices}. Map people to one, add posts and they clock in here.",
               )
         }
       />

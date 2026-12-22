@@ -181,7 +181,7 @@ async function PeriodStep({ d, canPrepare, canDecide }: StepProps) {
         <Tile label="Pay date" value={formatDate(run.payDate)} />
         <Tile
           label={say("{Workers} in run")}
-          value={`${run.totals.workerCount}${sites.size > 0 ? ` · ${sites.size} sites with open days` : ""}`}
+          value={`${run.totals.workerCount}${sites.size > 0 ? say` · ${sites.size} {sites} with open days` : ""}`}
           testId="workers-in-run"
         />
       </div>
