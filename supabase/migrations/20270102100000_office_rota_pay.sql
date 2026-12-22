@@ -1183,7 +1183,9 @@ grant execute on function public.office_rota_what_if(uuid, uuid, date) to authen
 -- 4. One's own shifts and mapping, and who changed shifts there
 -- ---------------------------------------------------------------------------------------------
 
--- Under the assign, copy, rotation and fill-a-gap routes alike. Taking someone off for approved leave
+-- Under the assign, copy, rotation and fill-a-gap routes alike. A week either side of being based there
+-- counts too: a shift there decides whether the days at the move are days off (private.rostered_next).
+-- Taking someone off for approved leave
 -- (decide_leave_hr) passes: that day still counts as rostered.
 create function private.shift_assignments_not_own()
 returns trigger
@@ -1195,8 +1197,23 @@ declare
   v_name text;
 begin
   if coalesce(private.session_uid(), auth.uid()) is null
-    or new.worker_id not in (select private.my_identity_worker_ids())
-    or not private.on_rota_day(new.organisation_id, new.worker_id, new.shift_date) then
+    or new.worker_id not in (select private.my_identity_worker_ids()) then
+    return new;
+  end if;
+  -- The place on the rota they are based at that day, else the nearest one within the week.
+  select s.name into v_name
+  from public.worker_assignments wa
+  join private.office_rota_ranges(new.organisation_id) r on r.site_id = wa.site_id
+  join public.sites s on s.organisation_id = wa.organisation_id and s.id = wa.site_id
+  cross join lateral (
+    select greatest(wa.effective_from, r.from_date) as f,
+      least(coalesce(wa.effective_to, r.to_date), r.to_date) as t
+  ) d
+  where wa.organisation_id = new.organisation_id and wa.worker_id = new.worker_id
+    and d.f <= d.t and d.f <= new.shift_date + 7 and d.t >= new.shift_date - 7
+  order by greatest(d.f - new.shift_date, new.shift_date - d.t, 0), s.name
+  limit 1;
+  if not found then
     return new;
   end if;
   if tg_op = 'UPDATE' and new.removed_reason = 'on_leave' and exists (
@@ -1206,14 +1223,6 @@ begin
   ) then
     return new;
   end if;
-  select s.name into v_name
-  from public.worker_assignments wa
-  join public.sites s on s.organisation_id = wa.organisation_id and s.id = wa.site_id
-  where wa.organisation_id = new.organisation_id and wa.worker_id = new.worker_id
-    and wa.effective_from <= new.shift_date
-    and (wa.effective_to is null or wa.effective_to >= new.shift_date)
-  order by wa.effective_from desc
-  limit 1;
   raise exception 'The rota decides your own pay at %, so someone else must change your shifts.', v_name
     using errcode = 'MLPOW';
 end;
@@ -1401,6 +1410,76 @@ $$;
 
 revoke all on function public.office_rota_editors(uuid, uuid) from public, anon;
 grant execute on function public.office_rota_editors(uuid, uuid) to authenticated;
+
+-- Whose shifts or place changed after a run was worked out, where the rota decides pay, up to a week
+-- after its cycle: so a refused approval can say so. For those who read payroll; it decides nothing.
+create function private.office_rota_changes(p_organisation_id uuid, p_run_id uuid)
+returns table (worker_name text, site_name text)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  perform private.require_payroll_reader(p_organisation_id);
+  return query
+  with run as (
+    select r.period_start, r.period_end, r.calculated_at
+    from public.payroll_runs r
+    where r.organisation_id = p_organisation_id and r.id = p_run_id
+      and exists (
+        select 1 from public.office_pay_rules o where o.organisation_id = p_organisation_id
+      )
+  ),
+  people as (
+    select x.worker_id from public.payslips x
+    where x.organisation_id = p_organisation_id and x.run_id = p_run_id
+  ),
+  changed as (
+    select a.worker_id, a.site_id
+    from run
+    join public.shift_assignments a
+      on a.organisation_id = p_organisation_id
+        and a.shift_date between run.period_start and run.period_end + 7
+        and greatest(a.assigned_at, a.created_at, a.removed_at) > run.calculated_at
+    where a.worker_id in (select p.worker_id from people p)
+      and (private.on_rota_day(p_organisation_id, a.worker_id, a.shift_date)
+        or (a.shift_date > run.period_end
+          and private.on_rota_day(p_organisation_id, a.worker_id, run.period_end)))
+    union
+    select wa.worker_id, wa.site_id
+    from run
+    join public.worker_assignments wa
+      on wa.organisation_id = p_organisation_id
+        and wa.effective_from between run.period_start and run.period_end + 7
+        and greatest(wa.created_at, wa.updated_at) > run.calculated_at
+    where wa.worker_id in (select p.worker_id from people p)
+      and (private.on_rota_day(p_organisation_id, wa.worker_id, wa.effective_from)
+        or private.on_rota_day(p_organisation_id, wa.worker_id, wa.effective_from - 1))
+  )
+  select concat_ws(' ', w.first_name, w.last_name), s.name
+  from changed c
+  join public.workers w on w.organisation_id = p_organisation_id and w.id = c.worker_id
+  join public.sites s on s.organisation_id = p_organisation_id and s.id = c.site_id
+  order by 1, 2;
+end;
+$$;
+
+revoke all on function private.office_rota_changes(uuid, uuid) from public, anon;
+grant execute on function private.office_rota_changes(uuid, uuid) to authenticated;
+
+create function public.office_rota_changes(p_organisation_id uuid, p_run_id uuid)
+returns table (worker_name text, site_name text)
+language sql
+stable
+set search_path = ''
+as $$
+  select c.worker_name, c.site_name
+  from private.office_rota_changes(p_organisation_id, p_run_id) c
+$$;
+
+revoke all on function public.office_rota_changes(uuid, uuid) from public, anon;
+grant execute on function public.office_rota_changes(uuid, uuid) to authenticated;
 
 -- ---------------------------------------------------------------------------------------------
 -- 5. The payroll read and the approval

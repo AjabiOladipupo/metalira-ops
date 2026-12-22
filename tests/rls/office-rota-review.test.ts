@@ -201,6 +201,51 @@ describe("one's own shifts where the rota decides one's own pay (security M1)", 
     60_000,
   );
 
+  it("a week either side of being based there counts too (security L2)", async () => {
+    const boss = await member(co, "ops_manager");
+    const own = await assistant(co, "Own week");
+    const quiet = await office(co.owner.orgId, "Ajah office");
+    await ownRecord(co, boss, own);
+    const from = addDays(next.start, 20);
+    const to = addDays(from, 5);
+    // Based at the shop from `from` to `to` only; at the quiet office before and after.
+    await based(co, own, quiet, "2025-02-03");
+    await based(co, own, co.shop, from);
+    await based(co, own, quiet, addDays(to, 1));
+    const at = async (date: string) => {
+      await db.query("begin");
+      try {
+        await db.query("set local session_replication_role = replica");
+        const post = await db.query<{ id: string }>(
+          `insert into public.shifts (organisation_id, post_id, contract_id, site_id, shift_date,
+             starts_at, ends_at, required_count)
+           values ($1, $2, null, $3, $4, $4::date + time '08:00', $4::date + time '16:00', 9)
+           on conflict (post_id, shift_date) do update set required_count = 9 returning id`,
+          [co.owner.orgId, co.post, co.shop, date],
+        );
+        await db.query("select set_config('request.jwt.claims', $1, true)", [
+          JSON.stringify({ sub: boss.id, role: "authenticated" }),
+        ]);
+        await db.query(
+          `insert into public.shift_assignments (organisation_id, shift_id, site_id, shift_date,
+             worker_id, starts_at, ends_at, status)
+           values ($1, $2, $3, $4, $5, $4::date + time '08:00', $4::date + time '16:00', 'assigned')`,
+          [co.owner.orgId, post.rows[0]!.id, co.shop, date, own],
+        );
+        return null;
+      } catch (e) {
+        return (e as { code: string }).code;
+      } finally {
+        await db.query("rollback");
+      }
+    };
+    expect(await at(addDays(from, -8))).toBeNull();
+    expect(await at(addDays(from, -7))).toBe(OWN);
+    expect(await at(from)).toBe(OWN);
+    expect(await at(addDays(to, 7))).toBe(OWN);
+    expect(await at(addDays(to, 8))).toBeNull();
+  });
+
   it("whatever writes the row: gap filling and rotations go through the same table", async () => {
     const boss = await member(co, "ops_manager");
     const own = await assistant(co, "Own row");

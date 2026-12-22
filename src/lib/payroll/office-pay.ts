@@ -46,6 +46,18 @@ export interface RotaPayException {
 /** The warnings "Use usual days" for the cycle can put right. */
 const ROTA_ANOMALY_CODES: readonly string[] = ["rota_ends_early", "rota_days_unrostered"];
 
+/** Why a submitted run went back: the rota, or where someone is based, changed under it. */
+export function rotaChangedText(
+  changes: readonly { name: string; place: string }[],
+): string | null {
+  if (changes.length === 0) return null;
+  const shown = changes.slice(0, 3).map((c) => `${c.name} (${c.place})`);
+  const more = changes.length - shown.length;
+  const last = more > 0 ? `${more} more` : shown.pop()!;
+  const who = shown.length > 0 ? `${shown.join(", ")} and ${last}` : last;
+  return `The rota, or where someone is based, has changed since this run was worked out: ${who}. Return it to HR to recalculate.`;
+}
+
 export function usualDaysCanFix(code: string, detail: Record<string, unknown>): boolean {
   return (
     ROTA_ANOMALY_CODES.includes(code) || (code === "leave_no_shift" && detail.on_a_rota === true)

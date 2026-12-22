@@ -820,8 +820,8 @@ the money review is addressed and the owner has checked the worked examples.
 
 ##### What 12.7 built
 
-Branch `slice/12-7-rota-pay` (from 12.9), migration `20270102100000_office_rota_pay.sql`. **Not to be merged until the owner has checked
-`docs/examples/rota-pay-examples.md`:** 12 worked naira examples, every figure from the payroll engine and pinned by
+Branch `slice/12-7-rota-pay` (from 12.9), migration `20270102100000_office_rota_pay.sql`. **The owner checked
+`docs/examples/rota-pay-examples.md` and answered "Go with recommended rota" (22 Dec 2026):** 12 worked naira examples, every figure from the payroll engine and pinned by
 `tests/unit/payroll/rota-pay-examples.test.ts`. `tests/rls/office-rota-examples.test.ts` seeds each person in the database and checks that
 the real payroll read gives the same pay and the same warnings, so the examples' helper can't drift from it.
 
@@ -882,6 +882,8 @@ pay estimate follows, from the same read. Registry `payroll.set_office_pay_rule`
 10. "Use usual days for this person for this cycle": owner, super admin or HR with Payroll shown, with a reason, until the run is submitted.
     Whoever sets it can't approve that run. Taking it back is another row.
 11. A cycle already approved is judged by the shifts there were when it was approved, so planning later ones never pays a day twice.
+12. Moving between a client's site and a place on the rota: up to six days with no shift at the move are days off. With seven days or more to the
+    next shift, or none planned, they stay on the usual days and the run asks.
 
 **Review fixes (security and money reviews, 22 Dec 2026; no High in security, 3 High in money)**
 - Security M1: trigger `shift_assignments_not_own` (always on) refuses one's own shift on a day the rota decides (MLPOW), so assigning,
@@ -930,6 +932,11 @@ pay estimate follows, from the same read. Registry `payroll.set_office_pay_rule`
 - L2: someone employed for under two weeks of the cycle there, with leave in it, gets a warning ("Under two weeks, with leave"): their
   pay can depend on which was planned first, the rota or the leave.
 
+**Security last look (22 Dec 2026, two Lows), fixed in the same migration**
+- L1: a refused approval names who and where when the rota or a move changed under the run (`office_rota_changes`), and a draft says to settle
+  moves and the week after the cycle before submitting.
+- L2: one's own shift is refused also when one was based at a place on the rota in the 7 days before it, or will be in the 7 days after.
+
 **Slice 12.10 lands first.** This migration changes these of its functions, by named lines: `leave_no_shift_data` (one more parameter),
 `leave_days_without_shift`, `leave_no_shift_json`, `leave_days_expected`, `leave_count_days`, `my_leave_calendar` and `answer_leave_days`.
 
@@ -939,9 +946,9 @@ pay estimate follows, from the same read. Registry `payroll.set_office_pay_rule`
 **Known gap.** Rotation patterns can only name a client's posts (MLRT5), so nobody has a recorded rotation at the company's own premises. The rule reads one if there ever is one.
 
 **Open for the owner**
-1. Example 12: someone on salary who is given one shift on a place's rota has every other day counted as a day off, so ₦200,000 becomes
-   ₦400,000. As built it is a warning, and HR puts it right with "Use usual days" (₦210,000). The other choices: stop the run until then,
-   or never pay extra for a day with no shift.
+1. Decided (owner, 22 Dec 2026: "Go with recommended rota"), choice A in example 12: someone on salary given one shift on a place's rota has
+   every other day counted as a day off (₦200,000 becomes ₦400,000). The run warns and someone confirms, or HR puts it right with "Use usual
+   days" (₦210,000). Stopping the run, or never paying extra for a day with no shift, were not chosen.
 2. Joiners and leavers whose rota changes from week to week: every weekday they were ever on counts for the days outside their employment
    (the client-site rule), so their share comes out a little lower.
 3. A line manager's rota for their own team now changes joiners', leavers' and unpaid-leave pay there, as at client sites.

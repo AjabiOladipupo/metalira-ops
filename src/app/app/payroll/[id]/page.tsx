@@ -1747,7 +1747,10 @@ async function RunPage({
             : null
         }
       />
-      <RotaOfficesPanel offices={rotaOffices} />
+      <RotaOfficesPanel
+        offices={rotaOffices}
+        draft={d.run.status === "draft" && !d.run.discardedAt}
+      />
       <LeftOutPanel people={d.leftOut} linkPeople={opens["/app/people"]} />
       <BroughtBackPanel
         people={d.broughtBack}

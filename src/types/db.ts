@@ -7673,6 +7673,11 @@ isOneToOne: false
 "offboarding_unworked_notice_days":
 { Args: { "p_days": number,"p_end": string,"p_notice_on": string }; Returns: number
                            },
+"office_rota_changes":
+{ Args: { "p_organisation_id": string,"p_run_id": string }; Returns: {
+              "site_name": string,"worker_name": string
+            }[]
+                           },
 "office_rota_editors":
 { Args: { "p_organisation_id": string,"p_run_id": string }; Returns: {
               "full_name": string,"site_id": string,"site_name": string,"user_id": string

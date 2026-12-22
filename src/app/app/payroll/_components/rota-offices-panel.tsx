@@ -4,7 +4,14 @@ import type { RotaOffice, RotaPayException } from "@/lib/payroll/office-pay";
 import { RotaPayExceptionForm } from "./run-forms";
 
 /** The company's own premises whose rota decides working days in this run (slice 12.7). */
-export function RotaOfficesPanel({ offices }: { offices: readonly RotaOffice[] }) {
+export function RotaOfficesPanel({
+  offices,
+  draft,
+}: {
+  offices: readonly RotaOffice[];
+  /** Still to be submitted: say what to settle first. */
+  draft: boolean;
+}) {
   if (offices.length === 0) return null;
   return (
     <section
@@ -18,6 +25,12 @@ export function RotaOfficesPanel({ offices }: { offices: readonly RotaOffice[] }
       <p className="m-0 text-sm text-fg-muted">
         At these places a day with a shift is a working day and a day without one is an off day.
       </p>
+      {draft ? (
+        <p className="m-0 text-sm">
+          Before you submit, settle who is moving and the shifts in the week after this pay cycle. A
+          change there after you submit can send the run back.
+        </p>
+      ) : null}
       <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm">
         {offices.map((o) => (
           <li key={`${o.siteId} ${o.since}`} className="break-words">

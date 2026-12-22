@@ -29,6 +29,7 @@ import {
   type Co,
   type Cycle,
 } from "./helpers/rota-pay";
+import { createTestUser, insertMembership } from "./helpers/supabase";
 
 const EARLY = "2025-06-01";
 const wait = () => new Promise((r) => setTimeout(r, 10_500));
@@ -179,8 +180,30 @@ describe("a move at the end of the cycle", () => {
     await wait();
     const runId = await create(co, current.start);
     await submit(co, runId);
+    const changes = () =>
+      co.finance.client.rpc("office_rota_changes", {
+        p_organisation_id: co.owner.orgId,
+        p_run_id: runId,
+      });
+    expect((await changes()).data).toEqual([]);
     await rostered(co, w, site, [addDays(current.end, 2)]);
     await expect(approve(co, runId)).rejects.toThrow("has changed since");
+    // The refusal can say who and where (security L1), to those who read payroll only.
+    const { data } = await changes();
+    expect(data).toHaveLength(1);
+    expect(data![0]!.worker_name).toContain("Jide");
+    expect(data![0]!.site_name).toBe("Warehouse 1");
+    const ops = await createTestUser("orm-ops");
+    await insertMembership(admin, {
+      organisation_id: co.owner.orgId,
+      user_id: ops.id,
+      role: "ops_manager",
+    });
+    const refused = await ops.client.rpc("office_rota_changes", {
+      p_organisation_id: co.owner.orgId,
+      p_run_id: runId,
+    });
+    expect(refused.error?.code).toBe("42501");
   }, 60_000);
 
   it("refuses it when the move itself was made after the figures", async () => {

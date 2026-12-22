@@ -22,6 +22,7 @@ import {
   rotaEditorText,
   rotaSpans,
   type OfficePayVersion,
+  rotaChangedText,
 } from "@/lib/payroll/office-pay";
 import { applyOfficeRota } from "@/lib/payroll/what-if";
 
@@ -405,5 +406,19 @@ describe("the places a pay run lists", () => {
     const e = { place: "Ikeja shop", name: "Tunde Ade", you: false };
     expect(rotaEditorText(e)).toMatch(/^Tunde Ade changed shifts at Ikeja shop in this cycle/);
     expect(rotaEditorText({ ...e, you: true })).toMatch(/^You changed shifts at Ikeja shop/);
+  });
+});
+
+describe("a refused approval says whose rota changed", () => {
+  const c = (name: string) => ({ name, place: "Ikeja shop" });
+  it("names up to three people, then counts", () => {
+    expect(rotaChangedText([])).toBeNull();
+    expect(rotaChangedText([c("Ify")])).toContain(": Ify (Ikeja shop). Return it to HR");
+    expect(rotaChangedText([c("Ify"), c("Jide")])).toContain(
+      ": Ify (Ikeja shop) and Jide (Ikeja shop).",
+    );
+    expect(rotaChangedText(["A", "B", "C", "D", "E"].map(c))).toContain(
+      "A (Ikeja shop), B (Ikeja shop), C (Ikeja shop) and 2 more.",
+    );
   });
 });

@@ -6,6 +6,7 @@ import { z } from "zod";
 import { formatDate } from "@/lib/dates";
 import {
   OFFICE_FOLLOWS_LABEL,
+  rotaChangedText,
   rotaSpans,
   type OfficePayVersion,
   type RotaEditor,
@@ -300,6 +301,21 @@ export async function loadRotaOffices(
   return held
     .map((v) => ({ ...v, name: names.get(v.siteId) ?? "One of your premises" }))
     .sort((a, b) => a.name.localeCompare(b.name) || a.since.localeCompare(b.since));
+}
+
+/** Whose shifts or place changed after the run was worked out, in words; null when nobody's did. */
+export async function rotaChangedMessage(
+  supabase: Client,
+  organisationId: string,
+  runId: string,
+): Promise<string | null> {
+  const { data, error } = await supabase.rpc("office_rota_changes", {
+    p_organisation_id: organisationId,
+    p_run_id: runId,
+  });
+  // It only explains a refusal, which stands either way.
+  if (error) return null;
+  return rotaChangedText(data.map((r) => ({ name: r.worker_name, place: r.site_name })));
 }
 
 /**
