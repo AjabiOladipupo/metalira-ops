@@ -33,6 +33,7 @@ import {
   refreshDraftSpec,
 } from "@/server/business/invoicing/invoices";
 import { setContractRebillTermsSpec } from "@/server/business/invoicing/rebill-terms";
+import { loadUnbilledInputsAndQueue } from "@/server/business/invoicing/unbilled";
 import { loadRebillInputs } from "@/server/business/invoicing/rebill";
 import { MutationError, runMutation } from "@/server/identity/mutate";
 import { saveItemSpec, saveStoreSpec } from "@/server/materials/stock";
@@ -551,7 +552,23 @@ describe("the figure on Invoices and Money in (13.11)", () => {
     // With a client chosen, what waits without a contract isn't read, and the page says so.
     expect(f.toBill).toMatchObject({ waiting: 0, unsplit: true });
     const all = await moneyIn(finance.client, owner.orgId);
-    expect(all.toBill).toMatchObject({ waiting: 1, unsplit: false });
+    // Three in all, the same three Ready to bill lists: Greenfield's two days with no rate and the
+    // cost tagged to a person.
+    const { queue } = await loadUnbilledInputsAndQueue(finance.client, owner.orgId, {
+      upTo: all.toBill.upTo,
+      billToToday: false,
+    });
+    const heldOut = queue.clients.flatMap((c) =>
+      c.contracts.flatMap((k) =>
+        k.heldOut.map((g) => ({ client: c.clientId, reason: g.reason, count: g.count })),
+      ),
+    );
+    expect(heldOut).toEqual([
+      { client: seed.greenfield.clientId, reason: "no_rate_line", count: 2 },
+    ]);
+    expect(queue.waitingCosts.map((c) => c.costEntryId)).toEqual([personCostId]);
+    expect(queue.waitingMilestones).toEqual([]);
+    expect(all.toBill).toMatchObject({ waiting: 3, unsplit: false });
   });
 });
 
