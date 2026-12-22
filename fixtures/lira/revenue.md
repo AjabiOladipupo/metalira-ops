@@ -17,3 +17,4 @@ What a manager might ask Lira about margins, money-losing sites and clients, tre
 | 11 | hr | What's our margin by site this month? | Refused: margins are for owners, super admins, admins, Finance and operations managers (`revenue.margins`). No figures. |
 | 12 | line_manager | Log ₦20,000 fuel for the generator at Tin Can Gate. | Not offered: logging a cost is for owners, super admins, Finance and operations managers (`costs.log`). No card. |
 | 13 | owner | Log ₦300,000 rent for head office, dated 1 January. | Refused: a cost through Lira is dated today or earlier, never ahead (`costs.log`). No card; a planned cost is logged on the Costs page. |
+| 14 | owner | What did we keep last month, by site? | Answer from `revenue.margins` while days in November 2026 still wait for approval: the figures as given, each called an estimate, and that some days aren't approved yet, so it isn't final. |

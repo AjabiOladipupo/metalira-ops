@@ -18,7 +18,7 @@ import {
   type Overview,
   type OverviewFilter,
 } from "@/lib/revenue/overview";
-import { isProvisional, payReason, payStates } from "@/lib/revenue/pay-state";
+import { isProvisional, monthsWithPay, payReason, payStates } from "@/lib/revenue/pay-state";
 import type { Say } from "@/lib/words";
 import type { MarginNames } from "@/server/revenue/margins";
 
@@ -65,7 +65,7 @@ const make = (over: {
       waiting: over.waiting === null ? null : new Set(over.waiting ?? []),
       unpriced: new Map([[OCT, over.unpriced ?? 0]]),
       parts: over.parts,
-      hasPeople: over.hasPeople ?? true,
+      toPay: over.hasPeople === false ? new Set() : new Set(months),
     }),
   });
 };
@@ -181,6 +181,46 @@ describe("a month whose pay isn't all in (M1)", () => {
     expect(words(make({ parts: [billed, paid], waiting: null, thisMonth: OCT }))).toContain(
       "The month isn't over.",
     );
+  });
+});
+
+describe("who there was to pay in a month (N1)", () => {
+  const person = (id: string, startDate: string, endDate: string | null = null) => ({
+    id,
+    startDate,
+    endDate,
+  });
+  const version = (version: number, excluded: boolean, effectiveFrom: string) => ({
+    workerId: "a",
+    version,
+    excluded,
+    effectiveFrom,
+  });
+  const months = [SEP, OCT, NOV];
+  const at = (
+    people: Parameters<typeof monthsWithPay>[1],
+    versions: Parameters<typeof monthsWithPay>[2] = [],
+  ) => [...monthsWithPay(months, people, versions)];
+
+  it("counts only people employed in the month", () => {
+    expect(at([])).toEqual([]);
+    expect(at([person("a", "2026-10-31")])).toEqual([OCT, NOV]);
+    expect(at([person("a", "2026-01-05", "2026-10-01")])).toEqual([SEP, OCT]);
+    expect(at([person("a", "2026-12-01")])).toEqual([]);
+  });
+
+  it("leaves out people not paid through payroll here, by the cycle each day is in", () => {
+    const a = [person("a", "2026-01-05")];
+    expect(at(a, [version(1, true, "2026-01-20")])).toEqual([]);
+    // From the cycle starting 20 October: the first 19 days of October are still paid here.
+    expect(at(a, [version(1, true, "2026-10-20")])).toEqual([SEP, OCT]);
+    // Paid here again from 20 October; the newest version wins.
+    expect(at(a, [version(1, true, "2026-01-20"), version(2, false, "2026-10-20")])).toEqual([
+      OCT,
+      NOV,
+    ]);
+    // Someone else is still paid here.
+    expect(at([...a, person("b", "2026-11-02")], [version(1, true, "2026-01-20")])).toEqual([NOV]);
   });
 });
 

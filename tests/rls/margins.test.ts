@@ -587,6 +587,84 @@ describe("site_labour_totals", () => {
   });
 });
 
+describe("who there was to pay in a month (13.4 re-check N1)", () => {
+  it("asks only for people employed and paid here then, as far as the reader may see", async () => {
+    const owner = await createTenantUser("margins-paid", "Margins Paid Here Org");
+    const finance = await createTestUser("margins-paid-fin");
+    const ops = await createTestUser("margins-paid-ops");
+    await addMember(finance, "finance", owner.orgId);
+    await addMember(ops, "ops_manager", owner.orgId);
+    const { data: hired, error } = await admin
+      .from("workers")
+      .insert({
+        organisation_id: owner.orgId,
+        staff_id: "MG-1",
+        first_name: "Musa",
+        last_name: "Bello",
+        employment_type: "permanent",
+        start_date: "2026-10-05",
+      })
+      .select("id")
+      .single();
+    expect(error).toBeNull();
+    const months = ["2026-09-01", "2026-10-01"];
+    // Both months billed something and hold no wages.
+    const parts = months.map((month) => ({ month, measure: "revenue" })) as never;
+    const noWages = async (user: TestUser | TenantUser, role: Role, unpriced: never[] = []) => {
+      const access = accessFromRole(role);
+      const pay = await loadPayStates(
+        user.client,
+        owner.orgId,
+        { months, seen: marginsSeen(access), parts, unpriced },
+        access,
+        "2026-12-01",
+      );
+      return months.map((m) => [pay.get(m)!.noWages, pay.get(m)!.unpriced]);
+    };
+    const odd = [
+      { workerId: hired!.id, periodStart: "2026-09-20", months: ["2026-10-01"] },
+    ] as never[];
+    // September is before the first hire.
+    for (const [user, role] of [
+      [owner, "owner"],
+      [finance, "finance"],
+      [ops, "ops_manager"],
+    ] as const) {
+      expect(await noWages(user, role), role).toEqual([
+        [false, 0],
+        [true, 0],
+      ]);
+    }
+    expect(await noWages(owner, "owner", odd)).toEqual([
+      [false, 0],
+      [true, 1],
+    ]);
+
+    await asReplica(async () => {
+      await db.query(
+        `insert into public.worker_pay_exclusions
+           (organisation_id, worker_id, version, excluded, effective_from, reason, created_by)
+         values ($1, $2, 1, true, '2026-09-20', 'Paid by the parent company', $3)`,
+        [owner.orgId, hired!.id, owner.id],
+      );
+    });
+    for (const [user, role] of [
+      [owner, "owner"],
+      [finance, "finance"],
+    ] as const) {
+      expect(await noWages(user, role, odd), role).toEqual([
+        [false, 0],
+        [false, 0],
+      ]);
+    }
+    // The operations manager can't read who is paid outside, so October stays an estimate.
+    expect(await noWages(ops, "ops_manager")).toEqual([
+      [false, 0],
+      [true, 0],
+    ]);
+  }, 60_000);
+});
+
 describe("one person's pay never shows through a total (review M1, M2)", () => {
   let owner: TenantUser;
   let finance: TestUser;
