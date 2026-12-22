@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { Currency, Kobo } from "@/lib/money";
+import type { WorkerCategory } from "@/lib/people";
 
 import type { ColumnKey } from "./columns";
 
@@ -103,6 +104,7 @@ export type ProblemCode =
   | "phone_invalid"
   | "email_invalid"
   | "employment_type_invalid"
+  | "category_invalid"
   | "date_invalid"
   | "pay_type_invalid"
   | "pay_type_hourly"
@@ -179,6 +181,8 @@ export interface NormalisedWorker {
   email: string | null;
   jobTitle: string;
   employmentType: EmploymentType;
+  /** Staff category (slice 12.3), a label only; null when blank. */
+  category: WorkerCategory | null;
   /** ISO date, YYYY-MM-DD. */
   startDate: string;
   shiftPattern: string | null;

@@ -14,9 +14,14 @@ import {
   emailsLeft,
   isManagerOnboardingRole,
   listStatus,
+  ONBOARDING_INVITE_ROLES,
   ONBOARDING_ROLES,
+  onboardingApp,
+  onboardingLabel,
+  onboardingSentenceLabel,
   rolesFor,
 } from "@/lib/self-onboarding";
+import { cleanInviteJobTitle, inviteJobTitleProblem } from "@/lib/invite-job-title";
 import { buildSubmission } from "@/server/people/self-onboarding-public";
 import {
   approveOnboardingSchema,
@@ -24,6 +29,8 @@ import {
   onboardingInviteSchema,
   workerOnboardingSchema,
 } from "@/server/people/self-onboarding-schemas";
+
+import titles from "../../../fixtures/people/invite-job-titles.json";
 
 const TODAY = "2026-11-25";
 
@@ -50,7 +57,7 @@ const WORKER = {
   selfieConsent: "",
 };
 
-describe("worker form (guard, cleaner, supervisor)", () => {
+describe("worker form (phone app staff, supervisor)", () => {
   it("accepts complete details with the create-employee rules", () => {
     const parsed = workerOnboardingSchema(TODAY).parse(WORKER);
     expect(parsed.confirmEmail).toBe("musa@example.com");
@@ -145,16 +152,18 @@ describe("manager form (HR, finance, ops manager, line manager)", () => {
 });
 
 describe("invite form", () => {
-  it("takes one of the seven roles and decodes the line manager", () => {
+  it("takes a phone app job title and decodes the line manager", () => {
     const id = randomUUID();
     const parsed = onboardingInviteSchema.parse({
       email: " Musa@Example.com",
-      role: "guard",
+      role: "staff",
+      jobTitle: "  Machine   operator ",
       lineManager: `w:${id}`,
     });
     expect(parsed).toMatchObject({
       email: "musa@example.com",
-      role: "guard",
+      role: "staff",
+      jobTitle: "Machine operator",
       lineManagerWorkerId: id,
       lineManagerMembershipId: null,
       onPayroll: false,
@@ -169,6 +178,27 @@ describe("invite form", () => {
     }
   });
 
+  it("starts on nothing: no role, no title and Guard is not a role to pick", () => {
+    const issues = (input: Record<string, string>) =>
+      onboardingInviteSchema
+        .safeParse({ email: "a@b.co", ...input })
+        .error?.issues.map((i) => i.path[0]);
+    expect(issues({})).toEqual(["role"]);
+    expect(issues({ role: "staff" })).toEqual(["jobTitle"]);
+    expect(issues({ role: "guard" })).toEqual(["role"]);
+    expect(issues({ role: "staff", jobTitle: "Guard" })).toBeUndefined();
+  });
+
+  it("takes a title for phone app staff only, so a title never sits beside a role", () => {
+    for (const role of ONBOARDING_INVITE_ROLES.filter((r) => r !== "staff")) {
+      const base = { email: "a@b.co", role };
+      expect(onboardingInviteSchema.parse(base).jobTitle, role).toBeNull();
+      expect(onboardingInviteSchema.safeParse({ ...base, jobTitle: "Cashier" }).success).toBe(
+        false,
+      );
+    }
+  });
+
   it("maps manager roles to memberships and the rest to workers", () => {
     expect(ONBOARDING_ROLES.filter(isManagerOnboardingRole)).toEqual([
       "hr",
@@ -176,6 +206,39 @@ describe("invite form", () => {
       "ops_manager",
       "line_manager",
     ]);
+  });
+});
+
+describe("a typed job title (slice 12.2; the database runs the same fixture)", () => {
+  it("accepts ordinary titles, Nigerian languages included, as typed", () => {
+    for (const title of titles.accepted) {
+      expect(cleanInviteJobTitle(title), title).toBe(title);
+      expect(inviteJobTitleProblem(title), title).toBeNull();
+    }
+    for (const { typed, kept } of titles.cleaned) {
+      expect(cleanInviteJobTitle(typed)).toBe(kept);
+      expect(inviteJobTitleProblem(kept)).toBeNull();
+    }
+  });
+
+  it("refuses links, look-alikes, hidden characters and long numbers", () => {
+    for (const title of titles.refused) {
+      expect(inviteJobTitleProblem(cleanInviteJobTitle(title)), JSON.stringify(title)).not.toBe(
+        null,
+      );
+    }
+  });
+
+  it("names the invite by its title, and says which app so a title is never read as a role", () => {
+    expect(onboardingLabel("staff", "Finance")).toBe("Finance");
+    expect(onboardingSentenceLabel("staff", "Finance")).toBe("Finance (phone app)");
+    expect(onboardingSentenceLabel("finance", null)).toBe("Finance");
+    expect(onboardingApp("staff")).toBe("Phone app");
+    expect(onboardingApp("finance")).toBe("Manager app");
+    expect(isManagerOnboardingRole("staff")).toBe(false);
+    // Invites from before keep their names.
+    expect(onboardingLabel("guard", null)).toBe("Guard");
+    expect(onboardingLabel("cleaner", null)).toBe("Cleaner");
   });
 });
 
@@ -198,15 +261,30 @@ describe("approve form", () => {
       dailyRate: "7,500",
     });
     expect(ok.dailyRate).toBe(750_000n);
+    // Slice 12.3: an optional label from the fixed list.
+    const base = {
+      inviteId: id,
+      startDate: TODAY,
+      employmentType: "contract",
+      payType: "daily",
+      dailyRate: "7,500",
+    };
+    expect(ok.category ?? null).toBeNull();
+    expect(approveOnboardingSchema.parse({ ...base, category: "" }).category ?? null).toBeNull();
+    expect(approveOnboardingSchema.parse({ ...base, category: "consultant" }).category).toBe(
+      "consultant",
+    );
+    expect(approveOnboardingSchema.safeParse({ ...base, category: "temp" }).success).toBe(false);
   });
 });
 
 describe("who may onboard which role (security review H1)", () => {
-  it("keeps manager roles for the owner; HR offers worker roles only", () => {
-    expect(rolesFor("owner")).toEqual([...ONBOARDING_ROLES]);
-    expect(rolesFor("hr")).toEqual(["supervisor", "guard", "cleaner"]);
+  it("keeps manager roles for the owner; HR offers phone app roles only", () => {
+    expect(rolesFor("owner")).toEqual([...ONBOARDING_INVITE_ROLES]);
+    expect(rolesFor("hr")).toEqual(["supervisor", "staff"]);
     expect(canOnboardRole("hr", "finance")).toBe(false);
     expect(canOnboardRole("hr", "guard")).toBe(true);
+    expect(canOnboardRole("hr", "staff")).toBe(true);
   });
 
   it("keeps date of birth and home address out of audit rows (L5)", () => {

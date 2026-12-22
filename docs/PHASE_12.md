@@ -267,10 +267,61 @@ firm (unchanged). Done when a shop reaches its first branch without seeing the w
 
 **Reviews:** security. **Size:** small. **Needs:** nothing.
 
+##### What 12.2 built
+
+Branch `slice/12-2-invite-job-titles`, migration `20261229100000_invite_job_titles.sql` (no new table, no new refusal code).
+
+- **The form (People > Onboard).** "Manager app or phone app?" with nothing chosen. Phone app: type any job title, or choose Crew
+  supervisor. Manager app: choose the role from a list that starts empty. HR sees no manager app and gets the phone app part only.
+- **The database.** `onboarding_invites.role` (text with a check, not an enum) takes `staff`; `job_title` holds the typed title, on `staff`
+  invites only. `guard` and `cleaner` stay valid, so invites already sent can be opened, sent again and approved. Nothing is backfilled.
+- **A title never grants a role.** The title and the role are two columns; `onboarding_is_manager_role` is unchanged and reads the role
+  only. A title sent with any other role is refused, so "HR" typed as a title makes an employee called HR, with no membership. The list,
+  the review page and Lira's card show which app next to the title. Who may invite managers is unchanged (owner and super admin).
+- **Checks on the title**, the same in the form (`src/lib/invite-job-title.ts`), the function, a table check and the email sender, tested
+  on one fixture (`fixtures/people/invite-job-titles.json`): 60 characters; Latin letters with the Yoruba, Igbo and Hausa ones, digits and
+  `& / , ' ( ) . -`; no web address (a dot must be followed by a space or the end); at most 4 digits; look-alike letters, invisible
+  characters and stacked marks refused; full-width letters turned into plain ones before the check.
+- **Fixed once sent.** `onboarding_invites_guard` holds `job_title` with the role (MLSO8, every database role). Approval writes the invite's
+  title on the employee; a title in the submission is ignored.
+- **Lira.** The invite card takes `staff` with a title, or `supervisor`; managers are still refused when the card is made and at Confirm.
+  Send again also covers old Guard and Cleaner invites. New fixture rows 8 and 9 in `fixtures/lira/worker-invites.md`; no live model run.
+- **Functions.** New: `private.invite_job_title_clean`, `private.invite_job_title_ok`. Dropped and made again with a new signature:
+  `create_self_onboarding_invite` (`p_job_title`, optional), `resend_self_onboarding_invite` and `self_onboarding_lookup` (return the title),
+  each private and public, with the same grants, and `private.onboarding_job_title` (now role and title). Restated:
+  `private.onboarding_invites_guard`. One expression replaced in place: `private.approve_self_onboarding`.
+- **Checked and unchanged:** worker sign-in, imports, the support desk, crew and clock-in logic, sample setups, certificates and the data
+  export never read the invite's role.
+
+Claude defaults under the owner's delegation, 22 Dec 2026:
+
+1. 60 characters, against 120 on the employee page, because the title is in an email to someone new.
+2. The dot rule also refuses "Asst.Manager"; "Asst. Manager" is fine.
+3. Crew supervisor and the manager roles keep their fixed titles; the employee page can change a title after approval, as before.
+4. Guard and Cleaner are no longer in the form or offered by Lira for a new invite; both are typed. The database still accepts them, so a
+   page open during the deploy works.
+5. The audit rows keep ids and the role only, as before; the title is on the invite.
+
+**How to check it:** People > Onboard as the owner: nothing is chosen; invite a Cashier, open the link, send details, approve; the person
+shows as Cashier. Type "Cashier paypal.co" as the title: refused, and what was typed stays. As HR: no manager app.
+
+##### Review fixes
+
+Independent security review of PR #269 (22 Dec 2026): no High or Medium, 3 Lows, fixed in the same migration.
+
+- **L1, the email.** The typed title is no longer in our own sentence or the preview line. It has its own line: Job title (typed by the
+  company): "Cashier". The join page does the same. Our own role names (HR, Supervisor) stay in the sentence. Titles with BVN, NIN, PIN,
+  OTP, password or passcode as a whole word are refused, and so are web addresses split by spaces or spelled out ("paypal. com",
+  "paypal.c om", "paypal dot com") with the endings com, net, org, ng, co, io, ly, biz or xyz. "Asst. co-ordinator" passes; "Asst. co
+  manager" doesn't. App, site, info and it aren't on the list, because "Asst. site engineer" is an ordinary title.
+- **L2, which app.** Lira's resend card has the App row, and every sentence about a typed title says the app: "Approved as HR (phone app)."
+- **L3, look-alikes.** Letters past Latin-1 are listed one by one: Yoruba, Igbo and Hausa letters, macron vowels, n and m with tones, and the
+  French ligature. Dotless i, the capital iota and the rest are refused. New cases are in the shared fixture.
+
 ### 12.3 Staff categories
 
 **Customer sees:** an optional "Category" on each person: full time, part time, intern, corps member, volunteer, consultant, board.
-The screen says: "This label doesn't change pay, tax, leave or probation."
+The screen says: "This label doesn't change pay, tax, pension, leave or probation."
 
 **What changes**
 - Migration `..._worker_categories.sql`: `workers.category` (fixed list). The 4 employment types stay and still drive the rules.
@@ -282,6 +333,54 @@ The screen says: "This label doesn't change pay, tax, leave or probation."
 
 **Tests and done when:** a test shows a pay run is identical before and after adding categories. **Reviews:** standard.
 **Size:** small. **Needs:** nothing.
+
+##### What 12.3 built
+
+Branch `slice/12-3-staff-categories`, migration `20261229110000_worker_categories.sql`.
+
+- **The column.** `workers.category`, a new enum `worker_category` (full_time, part_time, intern, corps_member, volunteer, consultant,
+  board), empty for everyone. Index `workers_category_idx` on (organisation_id, category) where it is set, for 12.9.
+- **A label only.** Nothing in payroll, leave, probation or offboarding reads it. `tests/rls/worker-categories.test.ts` runs 8 people
+  (monthly, daily, hourly, a joiner, one under the full minimum wage) through the real engine, gives everyone a category, and works the
+  run out again: payslips, lines, traces, warnings, totals and the inputs' fingerprint are the same to the kobo. Categories changed
+  while the run waits for approval don't stop it either.
+- **On screen.** "Category (optional)" on Add employee, Edit employee and the approval of someone's own details, with "This label doesn't
+  change pay, tax, pension, leave or probation." The person's page shows it when set, with the same sentence.
+- **Filters.** People and Timesheets gain "Category" with "No category" (`?category=`), once anyone in the list has one. The bulk
+  actions and the export follow the filter as they do the others.
+- **Import and export.** The template has a 33rd, last column, `staff_category`, never required: older files import as before. "Part
+  time", "part-time" and "part_time" all work. An unknown value holds the row, with "Leave category blank" as the one-click fix. The
+  People export has "Category" after "Employment type".
+- **Who.** The same people as the job title: owner, super admin, admin and HR change it; a line manager reads it for their own people
+  (`my_reportees`). The People area guard and row-level security cover it unchanged. Every change is in the audit log, before and after.
+- **Functions.** `public.create_worker` restated with one more column; `private.my_reportees` and `public.my_reportees` made again with
+  one more result column; `private.approve_self_onboarding` patched by one line. No new function and no new refusal code.
+- **Adviser questions** are in docs/RULES_NIGERIA.md "Staff categories (slice 12.3)". No rule was added.
+
+**Claude defaults** (under the owner's delegation, 22 Dec 2026)
+1. "Board" reads "Board member" on screen; an import accepts both.
+2. The import column is `staff_category`, not `category`: a company file with its own `category` column has it ignored, as before.
+3. The filter appears only once someone has a category, so a company that doesn't use them sees no change there.
+4. Lira doesn't offer it: its employee cards don't show or change a category.
+5. The worker app doesn't show it. A person's own data copy includes it.
+6. HR may set a category on their own record, as with their job title, because it decides nothing. **12.9 must refuse this** before a
+   category switches attendance (recorded there).
+7. No bulk action to set it for many people; the form, the import and invite approval do.
+
+**Merge order.** 13.1, 12.2, 12.3, 12.6, 12.1. 12.2 also changes invite approval, by replacing a different line of the live function, so the
+two patches don't touch each other.
+
+**Review fixes** (22 Dec 2026; no High or Medium, 5 Low)
+- L1: the test that nothing reads the category now looks for any use of the word in payroll, leave, probation, offboarding and
+  timesheet code, with the known unrelated uses named, and for a person's category in billing and revenue. A missing path fails it.
+  A database test lists every function that touches both `workers` and a category.
+- L2: a test follows `staff_category` from the file to the commit payload, and its absence to an empty category.
+- L3: the help page says pay details and the employment type still decide pay, tax, pension, leave and probation.
+- L4: the on-screen sentence now names pension too.
+- L5: adviser questions 5, 7 and 12 corrected, and a test comment.
+
+**How to check.** People > Add employee: choose a category and read the sentence. Filter People by it, then "No category". Edit the
+person and clear it. Import a file with and without the last column. Open the audit log for the change.
 
 ### 12.4 People not paid through payroll
 
@@ -473,6 +572,9 @@ and hourly pay needs approved hours. So this slice adds the switch and shouldn't
   One database function answers "does this person clock in on this date?" and everything reads it.
 - A person's own setting beats their groups'. Where groups disagree: category, then department, then office (Claude default).
 - Set by owner, super admin and HR, never on one's own record (Claude default). Never through Lira (Claude default).
+- **Before a category can switch attendance, setting one's own category must be refused** (review of 12.3). Today HR, an admin or an owner
+  may set the category on their own record, because it decides nothing. Once a category switches attendance, that would let someone switch
+  their own clock-in off. Refuse it in the database for every route (person form, import, a linked manager login), as with one's own pay.
 - Off is refused while anyone in the group is paid by the day or hour, naming them, because they would be paid ₦0. The same check runs when a pay rate
   changes to daily or hourly, or a person moves into a group that is off.
 - Starts from today or later (Claude default). Shifts already on the rota after the start date are listed and must be removed first

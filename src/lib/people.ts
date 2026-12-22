@@ -17,6 +17,33 @@ export const EMPLOYMENT_TYPE_LABELS: Record<EmploymentType, string> = {
   daily: "Daily",
 };
 
+/**
+ * Slice 12.3: the optional staff category. A label only: no pay, tax, pension, leave or
+ * probation rule reads it (the employment type drives those). Never branch on it for money.
+ */
+export type WorkerCategory = Database["public"]["Enums"]["worker_category"];
+
+export const WORKER_CATEGORY_LABELS: Record<WorkerCategory, string> = {
+  full_time: "Full time",
+  part_time: "Part time",
+  intern: "Intern",
+  corps_member: "Corps member",
+  volunteer: "Volunteer",
+  consultant: "Consultant",
+  board: "Board member",
+};
+
+export const WORKER_CATEGORIES = Object.keys(WORKER_CATEGORY_LABELS) as readonly WorkerCategory[];
+
+export const WORKER_CATEGORY_OPTIONS = WORKER_CATEGORIES.map((value) => ({
+  value,
+  label: WORKER_CATEGORY_LABELS[value],
+}));
+
+/** Shown wherever a category is chosen. */
+export const WORKER_CATEGORY_NOTE =
+  "This label doesn't change pay, tax, pension, leave or probation.";
+
 export const PAY_TYPE_LABELS: Record<PayType, string> = {
   monthly: "Monthly",
   daily: "Daily",

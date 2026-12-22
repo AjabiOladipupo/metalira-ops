@@ -34,6 +34,7 @@ export type OnboardingView =
       /** Server only: never rendered (the page shows the company and the role). */
       email: string;
       role: OnboardingRole;
+      jobTitle: string | null;
       onPayroll: boolean;
       userId: string | null;
       expiresAt: string;
@@ -42,6 +43,7 @@ export type OnboardingView =
       state: "submitted" | "approved" | "cancelled" | "expired";
       organisationName: string;
       role: OnboardingRole;
+      jobTitle: string | null;
     }
   | { state: "invalid" | "unavailable" | "limited" };
 
@@ -99,6 +101,7 @@ export async function lookupOnboarding(
         organisationName: data.organisation_name,
         email: data.email,
         role: data.role,
+        jobTitle: data.job_title,
         onPayroll: data.on_payroll,
         userId: data.user_id,
         expiresAt: data.expires_at,
@@ -110,7 +113,12 @@ export async function lookupOnboarding(
       data.state === "cancelled" ||
       data.state === "expired"
     ) {
-      return { state: data.state, organisationName: data.organisation_name, role: data.role };
+      return {
+        state: data.state,
+        organisationName: data.organisation_name,
+        role: data.role,
+        jobTitle: data.job_title,
+      };
     }
     return { state: "invalid" };
   } catch (error) {

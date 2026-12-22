@@ -385,6 +385,7 @@ describe("timesheet filters", () => {
     lineManager: "",
     lineManagerName: null,
     jobTitle: "Guard",
+    category: null,
     appRole: null,
     payType: null,
     status: "active",

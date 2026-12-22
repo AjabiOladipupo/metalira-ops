@@ -1879,8 +1879,8 @@ const SHOWN: Record<
     texts: { assignmentId: "Musa Bello (EMP-1)", reason: "Sick" },
   },
   "onboarding.invite": {
-    input: { email: "ada@example.ng", role: "guard" },
-    texts: { email: "ada@example.ng", role: "Guard" },
+    input: { email: "ada@example.ng", role: "staff", jobTitle: "Cashier" },
+    texts: { email: "ada@example.ng", role: "Phone app", jobTitle: "Cashier" },
   },
   "onboarding.resend": {
     input: { email: "ada@example.ng" },

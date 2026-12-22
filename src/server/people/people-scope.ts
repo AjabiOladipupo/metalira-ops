@@ -68,6 +68,7 @@ export function teamPerson(
     lastName: member.lastName,
     staffId: member.staffId,
     jobTitle: member.jobTitle,
+    category: member.category,
     departmentId: member.departmentId,
     departmentName: member.departmentName,
     // Without a path (a department the caller can't read), their own department alone.
@@ -192,6 +193,7 @@ export function toExportRow(person: ScopedPerson): PeopleExportRow {
     sites: person.siteNames,
     lineManager: person.lineManagerName,
     employmentType: person.employmentType,
+    category: person.category,
     status,
     startDate: person.startDate,
     endDate: person.endDate,

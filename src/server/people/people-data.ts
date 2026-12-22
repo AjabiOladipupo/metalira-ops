@@ -27,9 +27,11 @@ import {
   encodeLineManager,
   fullName,
   isMapped,
+  WORKER_CATEGORY_OPTIONS,
   type EmploymentType,
   type LineManagerRef,
   type PayType,
+  type WorkerCategory,
 } from "@/lib/people";
 import type { Kobo } from "@/lib/money";
 import { clientSitesOffered } from "@/server/sites/billing-scope";
@@ -254,6 +256,8 @@ export interface PeopleRow {
   lastName: string;
   name: string;
   jobTitle: string | null;
+  /** Staff category (slice 12.3), a label only. */
+  category: WorkerCategory | null;
   departmentId: string | null;
   departmentName: string | null;
   /** Their department and the ones above it, top first (slice 12.6). */
@@ -321,6 +325,7 @@ interface WorkerListRow {
   first_name: string;
   last_name: string;
   job_title: string | null;
+  category: WorkerCategory | null;
   department_id: string | null;
   line_manager_worker_id: string | null;
   line_manager_membership_id: string | null;
@@ -434,7 +439,7 @@ export async function loadPeopleDirectory(
         supabase
           .from("workers")
           .select(
-            "id, staff_id, first_name, last_name, job_title, department_id, line_manager_worker_id, line_manager_membership_id, status, employment_type, start_date, end_date",
+            "id, staff_id, first_name, last_name, job_title, category, department_id, line_manager_worker_id, line_manager_membership_id, status, employment_type, start_date, end_date",
           )
           .eq("organisation_id", organisationId)
           .order("id")
@@ -486,6 +491,7 @@ export async function loadPeopleDirectory(
       lastName: w.last_name,
       name: fullName({ firstName: w.first_name, lastName: w.last_name }),
       jobTitle: w.job_title,
+      category: w.category,
       departmentId: w.department_id,
       departmentName: w.department_id ? (paths.get(w.department_id)?.at(-1)?.name ?? null) : null,
       departmentPath: w.department_id ? (paths.get(w.department_id) ?? []) : [],
@@ -568,6 +574,7 @@ export function withDefaults(filters: Partial<PeopleFilters>): PeopleFilters {
     dept: filters.dept ?? EMPTY_FILTERS.dept,
     site: filters.site ?? EMPTY_FILTERS.site,
     manager: filters.manager ?? EMPTY_FILTERS.manager,
+    category: filters.category ?? EMPTY_FILTERS.category,
     title: filters.title ?? EMPTY_FILTERS.title,
     role: filters.role ?? EMPTY_FILTERS.role,
     type: filters.type ?? EMPTY_FILTERS.type,
@@ -579,7 +586,7 @@ const byLabel = (a: FilterOption, b: FilterOption) =>
   a.label.localeCompare(b.label, "en", { sensitivity: "base" });
 
 /**
- * The site, line-manager and job-title choices: the ones in use by the people the caller can
+ * The site, line-manager, job-title and category choices: the ones in use by the people the caller can
  * see (a select of every worker in the company would be unusable), by name.
  */
 export function filterOptionsFor(
@@ -588,12 +595,14 @@ export function filterOptionsFor(
     lineManager: string;
     lineManagerName: string | null;
     jobTitle: string | null;
+    category: WorkerCategory | null;
   }[],
   siteNames: ReadonlyMap<string, string>,
-): Pick<PeopleFilterOptions, "sites" | "lineManagers" | "jobTitles"> {
+): Pick<PeopleFilterOptions, "sites" | "lineManagers" | "jobTitles" | "categories"> {
   const sites = new Map<string, string>();
   const managers = new Map<string, string>();
   const titles = new Map<string, string>();
+  const categories = new Set(people.flatMap((p) => (p.category ? [p.category] : [])));
   for (const p of people) {
     for (const id of p.siteIds) sites.set(id, siteNames.get(id) ?? "Site");
     if (p.lineManager) managers.set(p.lineManager, p.lineManagerName ?? "Manager");
@@ -604,6 +613,7 @@ export function filterOptionsFor(
     sites: [...sites].map(([value, label]) => ({ value, label })).sort(byLabel),
     lineManagers: [...managers].map(([value, label]) => ({ value, label })).sort(byLabel),
     jobTitles: [...titles.values()].map((t) => ({ value: t, label: t })).sort(byLabel),
+    categories: WORKER_CATEGORY_OPTIONS.filter((o) => categories.has(o.value)),
   };
 }
 
@@ -850,6 +860,8 @@ export interface WorkerProfile {
   phone: string | null;
   email: string | null;
   jobTitle: string | null;
+  /** Staff category (slice 12.3), a label only. */
+  category: WorkerCategory | null;
   departmentId: string | null;
   departmentName: string | null;
   /** What their department sits under ("Operations > Warehouse"); null for the worker app. */
@@ -890,7 +902,7 @@ export interface WorkerProfile {
 }
 
 const PROFILE_COLUMNS =
-  "id, staff_id, first_name, last_name, phone, email, job_title, department_id, line_manager_worker_id, line_manager_membership_id, employment_type, start_date, end_date, status, bank_name, account_name, bank_account_last4, bank_code, bank_checked_name, bank_checked_at, bank_checked_source, nin_enc, tin, tax_state, pfa_name, rsa_pin_enc, rsa_pin_last4, nhf_opt_in, annual_rent_declared_kobo::text, next_of_kin_name, next_of_kin_phone, needs_pay_details, supervisor_clock_in, usual_work_days" as const;
+  "id, staff_id, first_name, last_name, phone, email, job_title, category, department_id, line_manager_worker_id, line_manager_membership_id, employment_type, start_date, end_date, status, bank_name, account_name, bank_account_last4, bank_code, bank_checked_name, bank_checked_at, bank_checked_source, nin_enc, tin, tax_state, pfa_name, rsa_pin_enc, rsa_pin_last4, nhf_opt_in, annual_rent_declared_kobo::text, next_of_kin_name, next_of_kin_phone, needs_pay_details, supervisor_clock_in, usual_work_days" as const;
 
 /** The columns every reader of a profile gets, a line manager included (slice 4.0). */
 type SafeProfileRow = {
@@ -901,6 +913,7 @@ type SafeProfileRow = {
   phone: string | null;
   email: string | null;
   job_title: string | null;
+  category: WorkerCategory | null;
   department_id: string | null;
   line_manager_worker_id: string | null;
   line_manager_membership_id: string | null;
@@ -974,6 +987,7 @@ async function loadProfileRow(
       phone: member.phone,
       email: member.email,
       job_title: member.jobTitle,
+      category: member.category,
       department_id: member.departmentId,
       line_manager_worker_id: member.lineManagerWorkerId,
       line_manager_membership_id: member.lineManagerMembershipId,
@@ -1068,6 +1082,7 @@ export async function loadWorkerProfile(
     phone: w.phone,
     email: w.email,
     jobTitle: w.job_title,
+    category: w.category,
     departmentId: w.department_id,
     departmentName: department.name,
     departmentParent: department.parent,

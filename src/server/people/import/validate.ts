@@ -8,6 +8,7 @@ import {
   pathLabel,
 } from "@/lib/departments";
 import { formatNaira, type Kobo } from "@/lib/money";
+import { WORKER_CATEGORY_LABELS, type WorkerCategory } from "@/lib/people";
 import {
   PERSONAL_NUMBER_MESSAGE,
   hasPersonalNumber as holdsPersonalDigits,
@@ -59,6 +60,7 @@ import {
   parsePayType,
   parseRsaPin,
   parseTin,
+  parseWorkerCategory,
   parseYesNo,
   type DigitsCheck,
 } from "./values";
@@ -113,6 +115,11 @@ const AMOUNT_COLUMNS = [
   "annual_rent_declared",
 ] as const satisfies readonly ColumnKey[];
 
+/** "Full time, Part time, Intern, …, Consultant or Board member". */
+const CATEGORY_CHOICES = Object.values(WORKER_CATEGORY_LABELS)
+  .join(", ")
+  .replace(/, ([^,]*)$/, " or $1");
+
 type AmountColumn = (typeof AMOUNT_COLUMNS)[number];
 
 function plural(count: number, one: string, many: string): string {
@@ -144,6 +151,7 @@ interface Draft {
   tin: string | null;
   nextOfKinPhone: string | null;
   employmentType: EmploymentType | null;
+  category: WorkerCategory | null;
   startDate: string | null;
   amounts: Partial<Record<AmountColumn, Kobo>>;
   payRate: NormalisedPayRate | null;
@@ -334,6 +342,21 @@ function checkIdentity(draft: Draft): void {
         "employment_type_invalid",
         "employment_type",
         `Employment type "${v.employment_type}" is not one of Permanent, Contract, Casual or Daily.`,
+      );
+    }
+  }
+
+  // Slice 12.3: a label only, so an unknown one can also be left blank with one click.
+  if (v.staff_category !== "" && !draft.badColumns.has("staff_category")) {
+    const category = parseWorkerCategory(v.staff_category);
+    if (category.ok) draft.category = category.value;
+    else {
+      addProblem(
+        draft,
+        "category_invalid",
+        "staff_category",
+        `Category "${v.staff_category}" is not one of ${CATEGORY_CHOICES}.`,
+        { label: "Leave category blank", patch: { staff_category: "" } },
       );
     }
   }
@@ -1242,6 +1265,7 @@ function normalise(draft: Draft): NormalisedRow | null {
     email: draft.email,
     jobTitle: v.job_title,
     employmentType: draft.employmentType,
+    category: draft.category,
     startDate: draft.startDate,
     shiftPattern: orNull(v.shift_pattern),
     // BK.1: the list's name and code for a recognised bank (checkBank holds any other name).
@@ -1370,6 +1394,7 @@ export function validateImportRecords(
       tin: null,
       nextOfKinPhone: null,
       employmentType: null,
+      category: null,
       startDate: null,
       amounts: {},
       payRate: null,

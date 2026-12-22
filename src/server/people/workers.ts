@@ -244,6 +244,7 @@ export const createWorkerSpec: MutationSpec<typeof createWorkerSchema, CreatedWo
       line_manager_worker_id: data.lineManagerWorkerId,
       line_manager_membership_id: data.lineManagerMembershipId,
       employment_type: data.employmentType,
+      category: data.category,
       start_date: data.startDate,
       bank_name: checked?.bankName ?? null,
       account_name: checked?.accountName ?? null,
@@ -390,6 +391,7 @@ export const updateWorkerSpec: MutationSpec<typeof updateWorkerSchema, UpdatedWo
     if (data.jobTitle !== undefined) patch.job_title = data.jobTitle;
     if (data.departmentId !== undefined) patch.department_id = data.departmentId;
     if (data.employmentType !== undefined) patch.employment_type = data.employmentType;
+    if (data.category !== undefined) patch.category = data.category;
     if (data.startDate !== undefined) patch.start_date = data.startDate;
     if (data.tin !== undefined) patch.tin = data.tin;
     if (data.taxState !== undefined) patch.tax_state = data.taxState;
