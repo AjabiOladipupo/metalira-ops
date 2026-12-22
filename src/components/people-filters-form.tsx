@@ -101,15 +101,12 @@ export function PeopleFiltersForm({
   siteLabel?: string;
   /**
    * Slice 13.10: these are the filters left after the page's filter bar, which has the department
-   * and "Clear filters": closed at first, called "More filters", counting only its own.
+   * and "Clear filters". Only the form: the bar opens it (`FilterBar`'s `more`, slice 13.12).
    */
   underBar?: boolean;
 }) {
   const active =
-    activeFilterCount(filters, defaultStatus) +
-    (search && filters.q ? 1 : 0) +
-    extraActive -
-    (underBar && filters.dept ? 1 : 0);
+    activeFilterCount(filters, defaultStatus) + (search && filters.q ? 1 : 0) + extraActive;
   const clear = new URLSearchParams(keep);
   if (filters.q && !search) clear.set("q", filters.q);
   if (size) clear.set("size", String(size));
@@ -120,107 +117,109 @@ export function PeopleFiltersForm({
     ...statuses.map((s) => ({ value: s, label: PEOPLE_STATUS_LABELS[s] })),
   ];
 
+  const form = (
+    <form
+      action={action}
+      method="get"
+      aria-label={label ?? say("Filter {employees}")}
+      className="flex flex-col gap-3 rounded-xl border border-line p-4"
+    >
+      {Object.entries(keep).map(([name, value]) => (
+        <input key={name} type="hidden" name={name} value={value} />
+      ))}
+      {filters.q && !search ? <input type="hidden" name="q" value={filters.q} /> : null}
+      {size ? <input type="hidden" name="size" value={size} /> : null}
+      {search ? (
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <label htmlFor="people-filter-q" className="text-[13px] font-medium">
+            Name or staff ID
+          </label>
+          <input
+            id="people-filter-q"
+            name="q"
+            type="search"
+            defaultValue={filters.q}
+            maxLength={100}
+            autoComplete="off"
+            className={FILTER_FIELD}
+          />
+        </div>
+      ) : null}
+      {extra}
+      <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
+        <FilterSelect
+          name="site"
+          label={siteLabel ?? say("{Site}")}
+          value={filters.site}
+          options={[...options.sites, { value: NONE, label: say("No {site}") }]}
+        />
+        <FilterSelect
+          name="manager"
+          label="Line manager"
+          value={filters.manager}
+          options={[...options.lineManagers, { value: NONE, label: "No line manager" }]}
+        />
+        <FilterSelect
+          name="title"
+          label="Job title"
+          value={filters.title}
+          options={[...options.jobTitles, { value: NONE, label: "No job title" }]}
+        />
+        {options.categories.length > 0 || filters.category ? (
+          <FilterSelect
+            name="category"
+            label="Category"
+            value={filters.category}
+            options={[
+              ...(options.categories.length > 0 ? options.categories : WORKER_CATEGORY_OPTIONS),
+              { value: NONE, label: "No category" },
+            ]}
+          />
+        ) : null}
+        <FilterSelect
+          name="role"
+          label="App access"
+          value={filters.role}
+          options={APP_ROLES.map((r) => ({ value: r, label: APP_ROLE_LABELS[r] }))}
+        />
+        {showDepartment ? (
+          <FilterSelect
+            name="dept"
+            label="Department"
+            value={filters.dept}
+            options={[...departments, { value: NONE, label: "No department" }]}
+          />
+        ) : null}
+        {options.payTypes ? (
+          <FilterSelect
+            name="type"
+            label="Employment type"
+            value={filters.type}
+            options={PAY_TYPES.map((t) => ({ value: t, label: PAY_TYPE_LABELS[t] }))}
+          />
+        ) : null}
+        <FilterSelect
+          name="status"
+          label="Status"
+          value={filters.status}
+          any={null}
+          options={statusOptions}
+        />
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="submit" variant="outline" className="h-10 rounded-lg">
+          Apply filters
+        </Button>
+      </div>
+    </form>
+  );
+  if (underBar) return form;
   return (
     <FilterDisclosure
       active={active}
-      label={underBar ? "More filters" : undefined}
-      closed={underBar}
-      clear={active > 0 && !underBar ? <Link href={clearHref}>Clear filters</Link> : null}
+      clear={active > 0 ? <Link href={clearHref}>Clear filters</Link> : null}
     >
-      <form
-        action={action}
-        method="get"
-        aria-label={label ?? say("Filter {employees}")}
-        className="flex flex-col gap-3 rounded-xl border border-line p-4"
-      >
-        {Object.entries(keep).map(([name, value]) => (
-          <input key={name} type="hidden" name={name} value={value} />
-        ))}
-        {filters.q && !search ? <input type="hidden" name="q" value={filters.q} /> : null}
-        {size ? <input type="hidden" name="size" value={size} /> : null}
-        {search ? (
-          <div className="flex min-w-0 flex-col gap-1.5">
-            <label htmlFor="people-filter-q" className="text-[13px] font-medium">
-              Name or staff ID
-            </label>
-            <input
-              id="people-filter-q"
-              name="q"
-              type="search"
-              defaultValue={filters.q}
-              maxLength={100}
-              autoComplete="off"
-              className={FILTER_FIELD}
-            />
-          </div>
-        ) : null}
-        {extra}
-        <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
-          <FilterSelect
-            name="site"
-            label={siteLabel ?? say("{Site}")}
-            value={filters.site}
-            options={[...options.sites, { value: NONE, label: say("No {site}") }]}
-          />
-          <FilterSelect
-            name="manager"
-            label="Line manager"
-            value={filters.manager}
-            options={[...options.lineManagers, { value: NONE, label: "No line manager" }]}
-          />
-          <FilterSelect
-            name="title"
-            label="Job title"
-            value={filters.title}
-            options={[...options.jobTitles, { value: NONE, label: "No job title" }]}
-          />
-          {options.categories.length > 0 || filters.category ? (
-            <FilterSelect
-              name="category"
-              label="Category"
-              value={filters.category}
-              options={[
-                ...(options.categories.length > 0 ? options.categories : WORKER_CATEGORY_OPTIONS),
-                { value: NONE, label: "No category" },
-              ]}
-            />
-          ) : null}
-          <FilterSelect
-            name="role"
-            label="App access"
-            value={filters.role}
-            options={APP_ROLES.map((r) => ({ value: r, label: APP_ROLE_LABELS[r] }))}
-          />
-          {showDepartment ? (
-            <FilterSelect
-              name="dept"
-              label="Department"
-              value={filters.dept}
-              options={[...departments, { value: NONE, label: "No department" }]}
-            />
-          ) : null}
-          {options.payTypes ? (
-            <FilterSelect
-              name="type"
-              label="Employment type"
-              value={filters.type}
-              options={PAY_TYPES.map((t) => ({ value: t, label: PAY_TYPE_LABELS[t] }))}
-            />
-          ) : null}
-          <FilterSelect
-            name="status"
-            label="Status"
-            value={filters.status}
-            any={null}
-            options={statusOptions}
-          />
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" variant="outline" className="h-10 rounded-lg">
-            Apply filters
-          </Button>
-        </div>
-      </form>
+      {form}
     </FilterDisclosure>
   );
 }
