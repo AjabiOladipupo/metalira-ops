@@ -4,7 +4,6 @@ import { labelInWords } from "@/lib/label-words";
 import type { Say } from "@/lib/words";
 import { useSay } from "@/components/words";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useActionState, useMemo, useRef, useState, useTransition } from "react";
 
 import { CorrectionExplainer } from "@/components/correction-explainer";
@@ -18,7 +17,6 @@ import {
   selectableRowClass,
 } from "@/components/row-selection";
 import { Status, type StatusTone } from "@/components/status";
-import { periodQuery } from "@/lib/timesheet-day-filters";
 import { Button } from "@/components/ui/button";
 import { adjustDayExplainer, reopenDayExplainer } from "@/lib/corrections/timesheets";
 import { formatDate } from "@/lib/dates";
@@ -57,8 +55,8 @@ import { AdjustForm } from "./adjust-form";
 import { TimesheetBulkBar } from "./timesheet-bulk";
 
 /**
- * The timesheet board (slice 4.3, prototype Timesheets.dc.html): the period picker and "Approve
- * N clean" in the header, "N timesheets to decide", the list (disputed, then needs review with
+ * The timesheet board (slice 4.3, prototype Timesheets.dc.html): the period and "Approve N clean" in
+ * the header, the attendance figures (slice 13.10), "N timesheets to decide", the list (disputed, then needs review with
  * why, then flagged, then clean, then decided) and the detail panel (clock in and out, distance,
  * device against server time, method, the selfie by a 60-second link, the Work Unit it makes)
  * with Approve, Adjust hours, Reject and Reopen. Times in the company's zone. No money: pay is
@@ -139,13 +137,18 @@ function punchLine(p: ReviewPunch | null, zone: string): string {
 
 export function TimesheetBoard({
   review,
-  periods,
   canCorrect,
   canReopen,
   canSeeSelfie,
   filtered = false,
+  hidden = false,
   filterQuery = "",
+  filterBar = null,
   filtersForm = null,
+  sentence = null,
+  overview = null,
+  tabs = null,
+  bySite = null,
   canOpenRoster = false,
   billing = true,
 }: {
@@ -154,18 +157,29 @@ export function TimesheetBoard({
   /** Slice 11.3: the person may open the roster, so the empty screen can point there. */
   canOpenRoster?: boolean;
   review: TimesheetReview;
-  periods: string[];
   canCorrect: boolean;
   canReopen: boolean;
   canSeeSelfie: boolean;
   /** Slice TS.1: the People filters narrow the days (the page has already applied them). */
   filtered?: boolean;
-  /** The filters as URL params, kept when the period changes. */
+  /** Slice 13.10: the filters need people this role can't see, so no day can be matched. */
+  hidden?: boolean;
+  /** The filters as URL params: another set starts with nothing ticked. */
   filterQuery?: string;
+  /** Slice 13.10: dates, site and department, above everything they narrow. */
+  filterBar?: React.ReactNode;
+  /** The other filters, under the bar. */
   filtersForm?: React.ReactNode;
+  /** Slice 13.10: the answer in one sentence, under the headline. */
+  sentence?: string | null;
+  /** Slice 13.10: the number cards and charts, from the same days as the list. */
+  overview?: React.ReactNode;
+  /** Slice 13.10: "Every day" and "By site". */
+  tabs?: React.ReactNode;
+  /** Slice 13.10: the days by site, shown in place of the list. */
+  bySite?: React.ReactNode;
 }) {
   const say = useSay();
-  const router = useRouter();
   const zone = review.timeZone;
   const days = review.days;
   const toDecide = days.filter(
@@ -199,25 +213,6 @@ export function TimesheetBoard({
           Period {formatDate(review.period.start)} – {formatDate(review.period.end)}
         </span>
         <span className="hidden flex-1 sm:block" />
-        <label className="flex max-w-full min-w-0">
-          <span className="sr-only">Pay period</span>
-          <select
-            value={review.period.start}
-            onChange={(e) =>
-              router.push(`/app/timesheets?${periodQuery(e.target.value, filterQuery)}`)
-            }
-            className="h-11 max-w-full min-w-0 rounded-lg border border-line bg-background px-3 text-sm font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
-          >
-            {(periods.includes(review.period.start)
-              ? periods
-              : [review.period.start, ...periods]
-            ).map((start) => (
-              <option key={start} value={start}>
-                From {formatDate(start)}
-              </option>
-            ))}
-          </select>
-        </label>
         {canCorrect ? <ApproveClean lineIds={cleanIds} /> : null}
       </header>
 
@@ -225,20 +220,43 @@ export function TimesheetBoard({
         <h1 className="m-0 type-h1" data-testid="timesheets-headline">
           {headline}
         </h1>
-        <p className="m-0 max-w-3xl type-body-lg text-fg-muted">
+        {sentence ? (
+          <p className="m-0 max-w-3xl type-body-lg text-fg-muted" data-testid="attendance-sentence">
+            {sentence}
+          </p>
+        ) : null}
+        {review.refreshed ? null : (
+          <p className="m-0 text-sm">
+            Couldn&apos;t bring the latest punches in; showing what was saved.
+          </p>
+        )}
+      </div>
+
+      <div className="flex min-w-0 flex-col gap-3">
+        {filterBar}
+        {filtersForm}
+      </div>
+
+      {overview}
+
+      {tabs}
+
+      {bySite ? null : (
+        <p className="m-0 max-w-3xl text-sm text-fg-muted">
           Clean days match the roster with nothing to check. Flagged days need a decision.{" "}
           {billing
             ? "Approved days on a post become Work Units for billing; pay follows in payroll."
             : "Approved days are paid in payroll."}
-          {review.refreshed ? "" : " Couldn't bring the latest punches in; showing what was saved."}
         </p>
-      </div>
-
-      {filtersForm}
+      )}
 
       {days.length === 0 && filtered ? (
         <EmptyState
-          message="No days in this period match these filters."
+          message={
+            hidden
+              ? "These filters can't be checked for the days here."
+              : "No days in this period match these filters."
+          }
           action={
             <Button asChild variant="outline" className="h-11 rounded-lg px-5">
               <Link href={`/app/timesheets?period=${review.period.start}`}>
@@ -262,7 +280,8 @@ export function TimesheetBoard({
           help="approve-timesheets"
         />
       ) : (canCorrect ? toDecide : openForAll) === 0 &&
-        days.every((d) => d.status !== "pending") ? (
+        days.every((d) => d.status !== "pending") &&
+        !bySite ? (
         <EmptyState
           illustration={<Illustration name="all-covered" size="empty" decorative />}
           message={`Every day in this period is decided: ${days.filter((d) => d.status === "approved").length} approved.`}
@@ -270,7 +289,9 @@ export function TimesheetBoard({
         />
       ) : null}
 
-      {days.length > 0 ? (
+      {bySite ? <div data-testid="site-attendance">{bySite}</div> : null}
+
+      {days.length > 0 && !bySite ? (
         // Slice U.2: tick days to approve them together or export them. Keyed by the period, so
         // another period starts with nothing ticked.
         <RowSelection

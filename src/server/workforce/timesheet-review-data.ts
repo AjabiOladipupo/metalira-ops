@@ -3,7 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
-import { todayIn } from "@/lib/dates";
+import { addDays, todayIn } from "@/lib/dates";
 import {
   cleanLineIds,
   type ContractType,
@@ -65,6 +65,7 @@ export interface ReviewDay {
    * shift. Paid like any day; never a Work Unit, never billed.
    */
   office: boolean;
+  siteId: string | null;
   siteName: string | null;
   postName: string | null;
   postUnit: string | null;
@@ -129,6 +130,7 @@ export function toReviewDay(row: ReviewRow, offices?: ReadonlySet<string>): Revi
     status: row.status as LineStatus,
     hasShift: s(r.shift_assignment_id) !== null,
     office: siteId !== null && (offices?.has(siteId) ?? false),
+    siteId,
     siteName: s(r.site_name),
     postName: s(r.post_name),
     postUnit: s(r.post_unit),
@@ -189,6 +191,46 @@ export async function loadOfficeSiteIds(
   }
 }
 
+const ROWS_AN_ANSWER = 1000;
+const DAYS_A_READ = 7;
+
+/**
+ * Every day of the period (slice 13.10). One answer holds 1,000 rows at most, and a total made from
+ * the first ones only would be wrong without saying so. The function works its answer out whole
+ * each time it is asked, so the period is read a week at a time, side by side: every day is worked
+ * out once. Only a week with more than 1,000 days is read page by page.
+ */
+export async function loadReviewRows(
+  supabase: Client,
+  organisationId: string,
+  period: { start: string; end: string },
+): Promise<ReviewRow[]> {
+  const weeks: { from: string; to: string }[] = [];
+  for (let from = period.start; from <= period.end; from = addDays(from, DAYS_A_READ)) {
+    const to = addDays(from, DAYS_A_READ - 1);
+    weeks.push({ from, to: to < period.end ? to : period.end });
+  }
+  const read = async (week: { from: string; to: string }) => {
+    // By id: a day decided between two pages never appears twice.
+    const rows = new Map<string, ReviewRow>();
+    for (let start = 0; ; start += ROWS_AN_ANSWER) {
+      const { data, error } = await supabase
+        .rpc("timesheet_review_days", {
+          p_organisation_id: organisationId,
+          p_from: week.from,
+          p_to: week.to,
+        })
+        .order("work_date")
+        .order("line_id")
+        .range(start, start + ROWS_AN_ANSWER - 1);
+      if (error) throw new Error(`Could not read timesheet days (${error.code})`);
+      for (const row of data) rows.set(row.line_id, row);
+      if (data.length < ROWS_AN_ANSWER) return [...rows.values()];
+    }
+  };
+  return (await Promise.all(weeks.map(read))).flat();
+}
+
 /**
  * The pay period holding `date` (today when left out): refreshed up to today, then read. The
  * days are sorted for the list: undecided first (disputed, then flagged, then needs review,
@@ -212,16 +254,11 @@ export async function loadTimesheetReview(
       console.error("timesheets.refresh_on_open_failed:", errorCode(error));
     }
   }
-  const [{ data, error }, offices] = await Promise.all([
-    supabase.rpc("timesheet_review_days", {
-      p_organisation_id: organisationId,
-      p_from: period.start,
-      p_to: period.end,
-    }),
+  const [rows, offices] = await Promise.all([
+    loadReviewRows(supabase, organisationId, period),
     loadOfficeSiteIds(supabase, organisationId),
   ]);
-  if (error) throw new Error(`Could not read timesheet days (${error.code})`);
-  const days = (data ?? []).map((row) => toReviewDay(row, offices)).sort(reviewOrder);
+  const days = rows.map((row) => toReviewDay(row, offices)).sort(reviewOrder);
   return { timeZone: settings.timeZone, today, period, days, refreshed };
 }
 
