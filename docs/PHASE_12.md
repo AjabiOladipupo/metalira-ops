@@ -228,6 +228,43 @@ firm (unchanged). Done when a shop reaches its first branch without seeing the w
 
 **Reviews:** standard. **Size:** medium. **Needs:** 12.0.
 
+#### What 12.1 built
+
+**In plain words.** The first-day screen offers 8 kinds of organisation and asks "Do you do work for other organisations?" A shop answers
+"No": Clients and billing, and Projects, start off, and its first step is its own branch. The word "client" doesn't appear on the way
+there. The screen says what it left off and where to turn it on.
+
+| Answer | Stored as | What it does |
+| --- | --- | --- |
+| Yes, and we invoice them from Metalira | `has_clients` true, `sends_invoices` true | Both parts stay on; invoice steps in the checklist when there is no staff to roster |
+| Yes, but we invoice them somewhere else | true, false | Both parts stay on (client sites need them); no invoice steps |
+| No | false, false | Both parts off |
+
+| Part | What changed |
+| --- | --- |
+| Database (`20261229130000_organisation_types.sql`) | Both industry checks widened; `company_setup_answers.has_clients` (null for everyone who answered before); `setup_answers_plan` and `save_setup_answers` restated from 11.5 with one more argument |
+| "No" | Runs 12.0's own `set_company_sections`: same lock, audit row, support locks and refusals. An active contract or unpaid invoice (MLSW1), or work or money waiting (MLSW2), refuses the whole save and the screen says what to do |
+| New refusal | MLSQB: invoices from a company that said it works for nobody |
+| App twin | `planSetup` in `src/lib/setup/answers.ts`; the RLS test compares all 8 kinds, 5 staff bands, payroll and the 3 client values under 8 sets of support locks |
+| Settings > Company | "Industry" is now "Kind of organisation", with charity, shop and factory added. Changing it moves no switch; the checklist's guide, help and Lira follow the new kind |
+| Changed answers | The first-day answers are never edited. A company that said "No" and later switches billing on is treated as one that invoices: it gets the invoice steps and "Get ready to bill" |
+| Wording | Lira's instructions say "Nigerian organisations"; `docs/PRODUCT.md` has the wider audience; "We run staff at client sites" is now "We run staff on shifts" |
+
+**Existing companies** aren't asked again, and the migration changes no row of theirs.
+
+**How to check:** sign up as a new company, choose Shop or retail and "No", then follow "Add your first branch". Turn Clients and billing
+on in Settings > Company > Modules and see it come back.
+
+**Claude defaults, for the owner to confirm**
+1. The question says "other organisations", not "client organisations" as planned, because a shop would have read the word "client"
+   before its first branch.
+2. "We invoice elsewhere" keeps billing on, because client sites and their rotas belong to that part.
+3. An office is stored as the existing "professional services". With no staff and no payroll it starts as a services business, like
+   Other; with staff, as a workforce business. Charity, shop and factory are always workforce.
+4. "Other" keeps an earlier industry only when the list has no answer for it (staffing, field sales, logistics, digital services).
+5. Work or money waiting also blocks "No" on the first day, because that screen doesn't show the list a person must confirm.
+6. The four new kinds have no starter examples or guide yet (slice 12.8).
+
 ### 12.2 Any job title on invites
 
 **Customer sees:** People > Onboard asks "Manager app or phone app?", then a job title typed freely: "Cashier", "Machine operator",

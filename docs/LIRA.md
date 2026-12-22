@@ -4,7 +4,7 @@ Lira is the in-product ops agent Metalira Ops plans to ship: a manager types "ad
 
 ## Goal
 
-A manager at a 50 to 500-person service company gets an answer or a ready-to-confirm change in one message, instead of finding the right screen. Lira never knows more, and never does more, than the person asking could do on the screens themselves.
+A manager at a Nigerian organisation of 10 to 500 people gets an answer or a ready-to-confirm change in one message, instead of finding the right screen. Lira never knows more, and never does more, than the person asking could do on the screens themselves.
 
 ## Stages
 
