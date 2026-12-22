@@ -59,12 +59,28 @@ Supabase's published prices, 22 Dec 2026. Chat shares these limits across all cu
 | People connected at the same moment | 500 | $10 for each further 1,000 |
 | Live signals a month | 5 million | $2.50 for each further million |
 
-A message to a chat with 10 people online counts as 11 signals: 1 sent and 10 received.
+Each member has their own private channel, so a message to 10 people counts as about 20 signals: 10 sent and 10 received. (An earlier
+version of this plan said 11, which is the count for one shared channel.)
 
-**Example:** 300 people each send 20 messages a day, 26 days a month, to chats with 10 people online. That is 300 × 20 × 26 × 11 = about
-1.7 million signals, inside the 5 million. If 1,200 people were connected at once, the extra 700 would cost $10 that month.
+**What chat adds each month**, on top of the plans the app already needs. Assumes 2.5 staff for each person connected at the same moment,
+20 messages a person a day, 26 days, 10 people a chat, one message in 20 with a file of about 300 KB, and 12 months of messages kept.
 
-Web push has no charge per message. Photos and files add to Storage, so they are made smaller first and capped.
+| Connected at the same moment | Staff in all | Live signals and connections | Files, data transfer, disk | Bigger database server | App server | Added a month |
+|---|---|---|---|---|---|---|
+| 100 | 250 | $0 | $0 | $0 | under $1 | about $0 |
+| 500 | 1,250 | $20 | $0 | $50 | $2 | about $70 |
+| 1,000 | 2,500 | $62 | $4 | $50 | $4 | about $120 |
+| 5,000 | 12,500 | $362 | $109 | $200 | $20 | about $690 |
+| 10,000 | 25,000 | $738 | $242 | $400 | $39 | about $1,420 |
+
+The server sizes are estimates until the load test in 14.7. Past 500 connected at once the Supabase spend cap must be off. Pro without a
+spend cap allows 10,000 connections and 2,500 signals a second; the 10,000 row's busy moments are estimated at about 1,400 a second, so
+going further needs Supabase to raise the limits. Cost follows use: twice the messages is about twice the signals and files.
+
+Web push has no charge per message. Photos and files are made smaller first and capped.
+
+**Pay runs in chat:** a message can carry a link card to a pay run. It shows the run's name and status only, and opens only for people who
+may already see that run. Pay figures and payslips are never copied into a chat by the app.
 
 ## Decisions for the owner
 
