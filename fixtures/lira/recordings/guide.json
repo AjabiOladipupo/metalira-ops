@@ -23,7 +23,7 @@
             "title": "Set up your company",
             "status": "in_progress",
             "done": 1,
-            "total": 5,
+            "total": 7,
             "next": {
               "title": "Add your first site",
               "detail": "Add the client first, then its site. Your own office works too.",
@@ -73,12 +73,30 @@
                 }
               },
               {
+                "title": "Say who you need and what you charge",
+                "detail": "Add the client first, then its contract with the people it needs and your rates.",
+                "done": false,
+                "link": {
+                  "href": "/app/clients/new",
+                  "label": "Say who you need and what you charge"
+                }
+              },
+              {
                 "title": "Publish a roster",
                 "detail": "Give each worker a shift, then publish the week.",
                 "done": false,
                 "link": {
                   "href": "/app/roster",
                   "label": "Publish a roster"
+                }
+              },
+              {
+                "title": "Get workers onto the app",
+                "detail": "Invite your people so they can clock in on their phones.",
+                "done": false,
+                "link": {
+                  "href": "/app/people/invites",
+                  "label": "Get workers onto the app"
                 }
               },
               {
@@ -158,7 +176,7 @@
         ]
       },
       {
-        "text": "Your next step is to add your first site. Add the client first, then its site: your own office works too. Setup is 1 of 5 steps done, and the button opens the form. After that come your people, a published roster and a first clock-in."
+        "text": "Your next step is to add your first site. Add the client first, then its site: your own office works too. Setup is 1 of 7 steps done, and the button opens the form. After that come your people, who you need and what you charge, a published roster, getting workers onto the app and a first clock-in."
       }
     ]
   },
@@ -185,8 +203,8 @@
             "checklist": "setup",
             "title": "Set up your company",
             "status": "complete",
-            "done": 5,
-            "total": 5,
+            "done": 7,
+            "total": 7,
             "next": null,
             "steps": [
               {
@@ -214,11 +232,27 @@
                 }
               },
               {
+                "title": "Say who you need and what you charge",
+                "done": true,
+                "link": {
+                  "href": "/app/clients/00000000-0000-4000-8000-0000000000c1/contracts/new",
+                  "label": "Say who you need and what you charge"
+                }
+              },
+              {
                 "title": "Publish a roster",
                 "done": true,
                 "link": {
                   "href": "/app/roster",
                   "label": "Publish a roster"
+                }
+              },
+              {
+                "title": "Get workers onto the app",
+                "done": true,
+                "link": {
+                  "href": "/app/people/invites",
+                  "label": "Get workers onto the app"
                 }
               },
               {
@@ -349,12 +383,12 @@
                 }
               },
               {
-                "title": "Add a second person to approve payroll",
-                "detail": "The person who prepares a run can't approve it. Add an owner, a super admin or Finance.",
+                "title": "Add a Finance person or a second owner",
+                "detail": "Whoever prepares a run, or makes its bank file, can't release it. Add a Finance person or a second owner.",
                 "done": false,
                 "link": {
                   "href": "/app/settings/team",
-                  "label": "Add a second person to approve payroll"
+                  "label": "Add a Finance person or a second owner"
                 }
               },
               {
@@ -462,8 +496,8 @@
                 }
               },
               {
-                "title": "Ask an owner to add a second approver",
-                "detail": "The person who prepares a run can't approve it. An owner can add an owner, a super admin or Finance.",
+                "title": "Ask an owner to add a Finance person or a second owner",
+                "detail": "Whoever prepares a run, or makes its bank file, can't release it. Add a Finance person or a second owner.",
                 "done": false,
                 "link": null
               },
@@ -509,7 +543,7 @@
         ]
       },
       {
-        "text": "1 of 4 payroll steps is done. Next, set a pay rate for everyone: 2 people have none yet, Ada Obi and Bola Musa. Bank details are in. One person has no RSA PIN, which is optional and doesn't stop a run. Then ask an owner to add a second person to approve payroll, and prepare the run."
+        "text": "1 of 4 payroll steps is done. Next, set a pay rate for everyone: 2 people have none yet, Ada Obi and Bola Musa. Bank details are in. One person has no RSA PIN, which is optional and doesn't stop a run. Then ask an owner to add a Finance person or a second owner, because whoever prepares a run can't release it, and prepare the run."
       }
     ]
   },
@@ -536,8 +570,8 @@
             "checklist": "setup",
             "title": "Set up your company",
             "status": "complete",
-            "done": 5,
-            "total": 5,
+            "done": 7,
+            "total": 7,
             "next": null,
             "steps": [
               {
@@ -565,11 +599,27 @@
                 }
               },
               {
+                "title": "Say who you need and what you charge",
+                "done": true,
+                "link": {
+                  "href": "/app/clients/00000000-0000-4000-8000-0000000000c1/contracts/new",
+                  "label": "Say who you need and what you charge"
+                }
+              },
+              {
                 "title": "Publish a roster",
                 "done": true,
                 "link": {
                   "href": "/app/roster",
                   "label": "Publish a roster"
+                }
+              },
+              {
+                "title": "Get workers onto the app",
+                "done": true,
+                "link": {
+                  "href": "/app/people/invites",
+                  "label": "Get workers onto the app"
                 }
               },
               {
@@ -790,7 +840,7 @@
             "title": "Set up your company",
             "status": "in_progress",
             "done": 1,
-            "total": 5,
+            "total": 7,
             "next": {
               "title": "Add your first site",
               "detail": "Add the client first, then its site. Your own office works too.",
@@ -840,12 +890,30 @@
                 }
               },
               {
+                "title": "Say who you need and what you charge",
+                "detail": "Add the client first, then its contract with the people it needs and your rates.",
+                "done": false,
+                "link": {
+                  "href": "/app/clients/new",
+                  "label": "Say who you need and what you charge"
+                }
+              },
+              {
                 "title": "Publish a roster",
                 "detail": "Give each worker a shift, then publish the week.",
                 "done": false,
                 "link": {
                   "href": "/app/roster",
                   "label": "Publish a roster"
+                }
+              },
+              {
+                "title": "Get workers onto the app",
+                "detail": "Invite your people so they can clock in on their phones.",
+                "done": false,
+                "link": {
+                  "href": "/app/people/invites",
+                  "label": "Get workers onto the app"
                 }
               },
               {
@@ -1204,8 +1272,8 @@
                 }
               },
               {
-                "title": "Ask an owner to add a second approver",
-                "detail": "The person who prepares a run can't approve it. An owner can add an owner, a super admin or Finance.",
+                "title": "Ask an owner to add a Finance person or a second owner",
+                "detail": "Whoever prepares a run, or makes its bank file, can't release it. Add a Finance person or a second owner.",
                 "done": false,
                 "link": null
               },

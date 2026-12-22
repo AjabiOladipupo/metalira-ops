@@ -69,7 +69,7 @@ for (const kit of KITS) {
     await expect(page).toHaveURL(/\/app$/, { timeout: 15_000 });
 
     const checklist = page.getByTestId("setup-checklist");
-    await expect(checklist.getByTestId("setup-checklist-count")).toHaveText("1 of 5 done");
+    await expect(checklist.getByTestId("setup-checklist-count")).toHaveText("1 of 7 done");
     const guide = checklist.getByTestId("setup-guide");
     await expect(guide).toContainText("An example setup for your company");
     await expectNoHorizontalScroll(page);

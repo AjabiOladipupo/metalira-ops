@@ -119,23 +119,50 @@ export function payDateFor(periodEnd: string, payDay: number): string {
   return `${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
+export interface PayPeriod {
+  start: string;
+  end: string;
+  payDate: string;
+}
+
 /**
- * The pay period whose default pay date is the next one on or after `today`: the period before
- * today's (its pay day often falls after it ends), today's, or the next.
+ * The periods whose pay day may be the next one, oldest first, each with its default pay date: the
+ * period before today's (its pay day often falls after it ends), today's, and the two after.
  */
-export function nextPayPeriod(
-  today: string,
-  startDay: number,
-  payDay: number,
-): { start: string; end: string; payDate: string } {
+export function payPeriodsAround(today: string, startDay: number, payDay: number): PayPeriod[] {
   const current = periodFor(today, startDay);
-  const previous = periodFor(addDays(current.start, -1), startDay);
   const next = periodFor(addDays(current.end, 1), startDay);
-  for (const p of [previous, current, next]) {
-    const payDate = payDateFor(p.end, payDay);
-    if (payDate >= today) return { ...p, payDate };
+  return [
+    periodFor(addDays(current.start, -1), startDay),
+    current,
+    next,
+    periodFor(addDays(next.end, 1), startDay),
+  ].map((p) => ({ ...p, payDate: payDateFor(p.end, payDay) }));
+}
+
+/**
+ * The first period still to be paid: one with its run waiting, or a default pay date from `today`
+ * on. A regular run's own pay date replaces the default, and a released run's period is left behind
+ * (slice 13.1 review M3). A run not released yet keeps its period even once its pay date has gone:
+ * those people are still owed.
+ */
+export function pickPayPeriod(
+  periods: readonly PayPeriod[],
+  today: string,
+  runs: readonly { start: string; payDate: string; released: boolean }[] = [],
+): PayPeriod {
+  for (const p of periods) {
+    const run = runs.find((r) => r.start === p.start);
+    if (run?.released) continue;
+    if (run) return { ...p, payDate: run.payDate };
+    if (p.payDate >= today) return p;
   }
-  return { ...next, payDate: payDateFor(next.end, payDay) };
+  return periods[periods.length - 1]!;
+}
+
+/** The pay period whose default pay date is the next one on or after `today`. */
+export function nextPayPeriod(today: string, startDay: number, payDay: number): PayPeriod {
+  return pickPayPeriod(payPeriodsAround(today, startDay, payDay), today);
 }
 
 /** "pay cycle 20th to 19th, paid on the 25th", from the company's own settings. */

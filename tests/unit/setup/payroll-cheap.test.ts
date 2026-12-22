@@ -109,6 +109,8 @@ describe("loadPayrollPeopleCheap", () => {
     expect(r.missingPayRate).toEqual({
       count: 4,
       names: ["First1 Last1", "First3 Last3", "First5 Last5"],
+      // The people behind the names, for the links on Home (slice 13.1).
+      ids: ["w1", "w3", "w5"],
       more: 1,
     });
     expect(r.missingBankDetails).toEqual({ count: 2, names: ["Ada Obi", "Bola Musa"], more: 0 });

@@ -186,17 +186,24 @@ test("a company near pay day sees Get ready for payroll, with the people who are
 
   // The worker with no rate and no bank details is named; the other is not.
   await expect(card.getByTestId("payroll-item-pay_rates")).toHaveAttribute("data-done", "false");
-  await expect(card.getByTestId("payroll-item-pay_rates-note")).toContainText(
-    `Musa Ibrahim ${suffix}`,
-  );
-  await expect(card.getByTestId("payroll-item-pay_rates-note")).not.toContainText("Amaka");
+  await expect(card.getByTestId("payroll-item-pay_rates")).toContainText(`Musa Ibrahim ${suffix}`);
+  await expect(card.getByTestId("payroll-item-pay_rates")).not.toContainText("Amaka");
   await expect(card.getByTestId("payroll-item-bank_details")).toHaveAttribute("data-done", "false");
-  await expect(card.getByTestId("payroll-item-bank_details-note")).toContainText("Musa Ibrahim");
+  // Slice 13.1: a gap links the person at the section that fixes it, and bank details give the
+  // last safe day (72 hours after a second person approves).
+  await expect(
+    card
+      .getByTestId("payroll-item-pay_rates")
+      .getByRole("link", { name: /Musa Ibrahim/ })
+      .first(),
+  ).toHaveAttribute("href", /^\/app\/people\/[0-9a-f-]{36}#pay$/);
+  await expect(card.getByTestId("payroll-item-bank_details")).toContainText("Musa Ibrahim");
+  await expect(card.getByTestId("payroll-item-bank_details")).toContainText(/last safe day/i);
   // The RSA PIN step is shown but advisory: not counted in "N of M done".
   await expect(card.getByTestId("payroll-item-rsa_pins")).toHaveAttribute("data-done", "false");
   await expect(card.getByTestId("payroll-item-rsa_pins")).toContainText("(optional)");
 
-  // One owner alone is no second approver; nothing is prepared yet.
+  // One owner alone can't finish a run; nothing is prepared yet.
   await expect(card.getByTestId("payroll-item-approver")).toHaveAttribute("data-done", "false");
   await expect(card.getByTestId("payroll-item-run")).toHaveAttribute("data-done", "false");
   await expect(card.getByTestId("payroll-checklist-count")).toHaveText("1 of 5 done");
@@ -208,25 +215,43 @@ test("a company near pay day sees Get ready for payroll, with the people who are
   await expect(card).not.toContainText("1234");
   await expectNoHorizontalScroll(page);
 
-  // HR joins: someone other than the owner can now prepare, so the second approver is ticked.
+  // HR joins. An owner and HR still can't release a run between them (slice 13.1): HR prepares,
+  // the owner approves, and nobody is left to make the bank file or to release it.
   const hr = await createAccount("lc-pay-hr", "Hauwa Bello");
   await addMembership(owner.orgId, hr.userId, "hr");
   await page.reload();
+  await expect(card.getByTestId("payroll-item-approver")).toContainText(
+    "Add a Finance person or a second owner",
+  );
+  await expect(card.getByTestId("payroll-item-approver")).toHaveAttribute("data-done", "false");
+  // Payroll says the same.
+  await page.goto("/app/payroll");
+  await expect(page.getByTestId("payroll-team-notice").filter({ visible: true })).toContainText(
+    "Add a Finance person or a second owner.",
+  );
+
+  // Finance joins: now one person can make the file while another releases, so the step is ticked.
+  const finance = await createAccount("lc-pay-finance", "Folake Ade");
+  await addMembership(owner.orgId, finance.userId, "finance");
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByTestId("payroll-team-notice")).toHaveCount(0);
+  await page.goto("/app");
   await expect(card.getByTestId("payroll-item-approver")).toHaveAttribute("data-done", "true");
   await expect(card.getByTestId("payroll-checklist-count")).toHaveText("2 of 5 done");
 
   // HR sees the people steps and the run, not the company settings step; the second approver is a
-  // request with no link (HR can't open Team), ticked because the owner can approve.
+  // request with no link (HR can't open Team), ticked from the same check.
   await page.context().clearCookies();
   await signInViaUi(page, hr.email, hr.password);
   await expect(page).toHaveURL(/\/app$/, { timeout: 15_000 });
   const hrCard = page.getByTestId("payroll-checklist");
   await expect(hrCard.getByTestId("payroll-item-pay_rates")).toBeVisible({ timeout: 30_000 });
-  await expect(hrCard.getByTestId("payroll-item-pay_rates-note")).toContainText("Musa Ibrahim");
+  await expect(hrCard.getByTestId("payroll-item-pay_rates")).toContainText("Musa Ibrahim");
   await expect(hrCard.getByTestId("payroll-item-pay_day")).toHaveCount(0);
   await expect(hrCard.getByTestId("payroll-item-approver")).toHaveAttribute("data-done", "true");
   await expect(hrCard.getByTestId("payroll-item-approver")).toContainText(
-    "Ask an owner to add a second approver",
+    "A second person to approve and release payroll",
   );
   await expect(hrCard.getByTestId("payroll-item-approver").getByRole("link")).toHaveCount(0);
   // HR never sees Get ready to bill.

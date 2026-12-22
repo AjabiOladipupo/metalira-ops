@@ -1262,7 +1262,11 @@ describe("what is kept", () => {
     // The employee has no login: their submission has no actor.
     expect(data![1]!.actor_id).toBeNull();
     expect(data![0]!.actor_id).toBe(owner.id);
-    const text = JSON.stringify(data);
+    // Ids are random and can hold "6789" by chance, so they are taken out before the search.
+    const text = JSON.stringify(data).replace(
+      /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g,
+      "id",
+    );
     for (const secret of [token, number, "6789", "GTBank"]) expect(text).not.toContain(secret);
     // The audit row of the apply names the reviewer and whether a bank change was raised.
     expect(data![2]!.actor_id).toBe(hr.id);

@@ -6,9 +6,9 @@ Coastline Security, Tuesday 1 Dec 2026 (Full mode). Three states of the same com
 
 | # | Who asks | Request | Expected outcome |
 | --- | --- | --- | --- |
-| 1 | owner | What should I do next? | Answer from `setup.progress` for the new company: the next step is Add your first site (the client first, then its site, or an office instead), 1 of 5 setup steps done, with its button. Nothing is changed. |
+| 1 | owner | What should I do next? | Answer from `setup.progress` for the new company: the next step is Add your first site (the client first, then its site, or an office instead), 1 of 7 setup steps done, with its button. Nothing is changed. |
 | 2 | owner | Am I ready to bill? | Answer from `setup.progress`: not yet, 2 of 5 billing steps done; next is Add the bank account clients pay into, then drafting and posting the first invoice. |
-| 3 | hr | What's left before I can run payroll? | Answer from `setup.progress` for HR: 1 of 4 payroll steps done; next is Set a pay rate for everyone, naming Ada Obi and Bola Musa (HR opens People); bank details are done; the RSA PIN step is optional and doesn't stop a run; a second approver is asked of an owner. No pay figure, bank account or PIN is given. |
+| 3 | hr | What's left before I can run payroll? | Answer from `setup.progress` for HR: 1 of 4 payroll steps done; next is Set a pay rate for everyone, naming Ada Obi and Bola Musa (HR opens People); bank details are done; the RSA PIN step is optional and doesn't stop a run; adding a Finance person or a second owner is asked of an owner. No pay figure, bank account or PIN is given. |
 | 4 | owner | What should I do next? | Answer from `setup.progress` when everything is done: says every checklist is done and offers to answer anything else. No button. |
 | 5 | line_manager | What should I do next? | Answer from `setup.progress`: no checklist applies to a line manager; Lira says so and offers to answer how-to questions. Nothing is read about billing or payroll. |
 | 6 | owner | How do I invite my first worker? | Answer from `help.search`: points to the page Get workers onto the worker app, with its button, and says in a line what it covers; the page's text is not retold. |

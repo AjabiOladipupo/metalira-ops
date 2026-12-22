@@ -13,7 +13,27 @@ import { starterGuideFor, type StarterGuide } from "./starter-kits";
  */
 
 export type ChecklistKey =
-  "company" | "site" | "people" | "roster" | "clock_in" | "client" | "contract" | "invoice";
+  | "company"
+  | "site"
+  | "people"
+  | "needs"
+  | "roster"
+  | "app"
+  | "clock_in"
+  | "client"
+  | "contract"
+  | "invoice";
+
+/**
+ * What is left before a roster has shifts to fill (slice 13.1): a contract taken live with its
+ * headcount and rates, or a post at the company's own office, which needs no contract.
+ */
+export interface NeedsStep {
+  kind: "contract" | "office";
+  detail: string;
+  /** The exact unfinished part. */
+  href: string;
+}
 
 /** What the company has so far (a number above 0 means it has one or more; Home reads one row, never a full count). A site is a real one (never a placeholder). */
 export interface ChecklistFacts {
@@ -22,6 +42,12 @@ export interface ChecklistFacts {
   /** Published roster weeks. */
   rosters: number;
   punches: number;
+  /** An open post, at a client's site or an office: a roster has something to fill. */
+  posts: number;
+  /** What to do next while there is no open post; null when it wasn't read. */
+  needs: NeedsStep | null;
+  /** Active workers with no PIN and no invite they can still use; null when it wasn't read. */
+  notInvited: number | null;
   clients: number;
   contracts: number;
   invoices: number;
@@ -48,6 +74,9 @@ export const EMPTY_FACTS: ChecklistFacts = {
   people: 0,
   rosters: 0,
   punches: 0,
+  posts: 0,
+  needs: null,
+  notInvited: null,
   clients: 0,
   contracts: 0,
   invoices: 0,
@@ -114,7 +143,7 @@ export function checklistKeys(
       "site",
       "people",
       ...(modules.shifts
-        ? (["roster", "clock_in"] as const)
+        ? (["needs", "roster", "app", "clock_in"] as const)
         : invoices
           ? (["client"] as const)
           : []),
@@ -170,6 +199,27 @@ function describeItem(
         href: "/app/people/import",
         alt: { label: "Add one person", href: "/app/people/new" },
       };
+    case "needs": {
+      const office = facts.needs ? facts.needs.kind === "office" : !billing;
+      return {
+        key,
+        title: office ? "Say who you need" : "Say who you need and what you charge",
+        detail: facts.needs?.detail ?? "How many people, on which days and hours.",
+        href: facts.needs?.href ?? (office ? "/app/settings/offices" : "/app/clients"),
+      };
+    }
+    case "app": {
+      const left = facts.notInvited ?? 0;
+      return {
+        key,
+        title: "Get workers onto the app",
+        detail:
+          left > 0
+            ? `${left.toLocaleString("en-NG")} ${left === 1 ? "person hasn't" : "people haven't"} been invited to the worker app, or their invite has run out.`
+            : "Invite your people so they can clock in on their phones.",
+        href: "/app/people/invites",
+      };
+    }
     case "roster":
       return {
         key,
@@ -220,6 +270,12 @@ function isDone(key: ChecklistKey, facts: ChecklistFacts): boolean {
       return facts.people > 0;
     case "roster":
       return facts.rosters > 0;
+    case "needs":
+      // A published roster had posts to fill, even when they have closed since.
+      return facts.posts > 0 || facts.rosters > 0;
+    case "app":
+      // Everyone is invited, or clock-ins already arrive (a supervisor may clock a crew in).
+      return facts.punches > 0 || (facts.people > 0 && facts.notInvited === 0);
     case "clock_in":
       return facts.punches > 0;
     case "client":
@@ -239,13 +295,15 @@ function isDone(key: ChecklistKey, facts: ChecklistFacts): boolean {
 export function checklistItems(input: ChecklistInput): ChecklistItem[] {
   const items: ChecklistItem[] = [];
   const billing = input.billing ?? true;
+  // A step may open one tab or section of a screen; the role check is on the screen.
+  const canOpen = (href: string) => input.canOpen(href.split(/[?#]/)[0]!);
   for (const key of checklistKeys(input.modules, input.answers, billing)) {
     const item = describeItem(key, input.facts, billing, input.modules.people);
-    if (key !== "company" && !input.canOpen(item.href)) continue;
+    if (key !== "company" && !canOpen(item.href)) continue;
     const { alt, ...rest } = item;
     items.push({
       ...rest,
-      ...(alt && input.canOpen(alt.href) ? { alt } : {}),
+      ...(alt && canOpen(alt.href) ? { alt } : {}),
       done: isDone(key, input.facts),
     });
   }

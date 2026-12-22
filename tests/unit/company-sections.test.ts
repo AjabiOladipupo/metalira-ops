@@ -228,7 +228,9 @@ describe("a company that said it works for no other organisation (slice 12.1)", 
       "company",
       "site",
       "people",
+      "needs",
       "roster",
+      "app",
       "clock_in",
     ]);
     expect(list.next.title).toBe("Add your first branch");
