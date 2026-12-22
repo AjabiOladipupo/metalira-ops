@@ -235,6 +235,7 @@ const FILE_FOLDERS: Record<string, string> = {
   payslip: "payslips",
   selfie: "clock-in-selfies",
   incident_photo: "incident-photos",
+  profile_photo: "profile-picture",
 };
 
 /** True when an encrypted value on `row` is the subject's own (review fix L3). */

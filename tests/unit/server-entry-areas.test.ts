@@ -25,6 +25,10 @@ const AREA_FREE: Record<string, string> = {
   "src/server/identity/actions.ts switchOrganisation": "auth",
   "src/server/identity/password-actions.ts setPasswordAction": "auth",
   "src/server/identity/password-actions.ts sendSetPasswordLinkAction": "auth",
+  // Profile pictures: a worker's or supervisor's own, from the worker app.
+  "src/server/people/profile-photo-actions.ts readWorkerPhotoNoticeAction": "worker app",
+  "src/server/people/profile-photo-actions.ts saveWorkerPhotoAction": "worker app",
+  "src/server/people/profile-photo-actions.ts removeWorkerOwnPhotoAction": "worker app",
   // Slice GS.1: Sign in with Google, and the person's own sign-in methods (their own login only).
   "src/app/auth/google/route.ts GET": "auth",
   "src/app/auth/google/callback/route.ts GET": "auth",
@@ -303,6 +307,10 @@ const AREA_NULL_SPECS: Record<
   // role that hides parts of it never loses the way to stop an email; the database checks the
   // caller is a manager of that company and writes only their own row.
   "src/server/home/email-preference.ts setDailyEmailSpec": "own setting",
+  // A manager's own profile picture: whose it is comes from the session (private.my_photo_place).
+  "src/server/people/profile-photos.ts readPhotoNoticeSpec": "own setting",
+  "src/server/people/profile-photos.ts saveMyPhotoSpec": "own setting",
+  "src/server/people/profile-photos.ts removeMyPhotoSpec": "own setting",
 };
 
 describe("specs that name no area (CR.4, security re-review L5)", () => {
