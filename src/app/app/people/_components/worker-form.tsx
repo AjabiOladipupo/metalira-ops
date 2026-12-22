@@ -8,7 +8,13 @@ import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { NIGERIAN_STATES } from "@/lib/company";
 import { maskRsaPin, ninStatus } from "@/lib/mask";
-import { EMPLOYMENT_TYPE_LABELS, PAY_TYPE_LABELS, type PayType } from "@/lib/people";
+import {
+  EMPLOYMENT_TYPE_LABELS,
+  PAY_TYPE_LABELS,
+  WORKER_CATEGORY_NOTE,
+  WORKER_CATEGORY_OPTIONS,
+  type PayType,
+} from "@/lib/people";
 import { createWorkerAction, updateWorkerAction } from "@/server/people/actions";
 import { lookupWorkerBankAccountAction } from "@/server/people/bank-change-actions";
 import type { Option } from "@/server/people/people-data";
@@ -38,6 +44,7 @@ export interface WorkerFormValues {
   departmentId: string | null;
   lineManager: string;
   employmentType: string;
+  category: string | null;
   startDate: string;
   ninOnFile: boolean;
   tin: string | null;
@@ -188,6 +195,7 @@ export function WorkerForm({
     departmentId: fieldValue(state, "departmentId", worker?.departmentId),
     lineManager: fieldValue(state, "lineManager", worker?.lineManager),
     employmentType: fieldValue(state, "employmentType", worker?.employmentType ?? "permanent"),
+    category: fieldValue(state, "category", worker?.category),
     startDate: fieldValue(state, "startDate", worker?.startDate ?? today),
     payType: fieldValue(state, "payType", ""),
     payEffectiveFrom: fieldValue(state, "payEffectiveFrom", ""),
@@ -331,6 +339,15 @@ export function WorkerForm({
             options={EMPLOYMENT_OPTIONS}
             defaultValue={defaults.employmentType}
             error={errors?.employmentType}
+          />
+          <SelectField
+            label="Category (optional)"
+            name="category"
+            placeholder="No category"
+            options={WORKER_CATEGORY_OPTIONS}
+            hint={WORKER_CATEGORY_NOTE}
+            defaultValue={defaults.category}
+            error={errors?.category}
           />
           <Field
             label="Start date"

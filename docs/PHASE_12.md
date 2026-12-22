@@ -263,6 +263,45 @@ The screen says: "This label doesn't change pay, tax, leave or probation."
 **Tests and done when:** a test shows a pay run is identical before and after adding categories. **Reviews:** standard.
 **Size:** small. **Needs:** nothing.
 
+##### What 12.3 built
+
+Branch `slice/12-3-staff-categories`, migration `20261229110000_worker_categories.sql`.
+
+- **The column.** `workers.category`, a new enum `worker_category` (full_time, part_time, intern, corps_member, volunteer, consultant,
+  board), empty for everyone. Index `workers_category_idx` on (organisation_id, category) where it is set, for 12.9.
+- **A label only.** Nothing in payroll, leave, probation or offboarding reads it. `tests/rls/worker-categories.test.ts` runs 8 people
+  (monthly, daily, hourly, a joiner, one under the full minimum wage) through the real engine, gives everyone a category, and works the
+  run out again: payslips, lines, traces, warnings, totals and the inputs' fingerprint are the same to the kobo. Categories changed
+  while the run waits for approval don't stop it either.
+- **On screen.** "Category (optional)" on Add employee, Edit employee and the approval of someone's own details, with "This label doesn't
+  change pay, tax, leave or probation." The person's page shows it when set, with the same sentence.
+- **Filters.** People and Timesheets gain "Category" with "No category" (`?category=`), once anyone in the list has one. The bulk
+  actions and the export follow the filter as they do the others.
+- **Import and export.** The template has a 33rd, last column, `staff_category`, never required: older files import as before. "Part
+  time", "part-time" and "part_time" all work. An unknown value holds the row, with "Leave category blank" as the one-click fix. The
+  People export has "Category" after "Employment type".
+- **Who.** The same people as the job title: owner, super admin, admin and HR change it; a line manager reads it for their own people
+  (`my_reportees`). The People area guard and row-level security cover it unchanged. Every change is in the audit log, before and after.
+- **Functions.** `public.create_worker` restated with one more column; `private.my_reportees` and `public.my_reportees` made again with
+  one more result column; `private.approve_self_onboarding` patched by one line. No new function and no new refusal code.
+- **Adviser questions** are in docs/RULES_NIGERIA.md "Staff categories (slice 12.3)". No rule was added.
+
+**Claude defaults** (under the owner's delegation, 22 Dec 2026)
+1. "Board" reads "Board member" on screen; an import accepts both.
+2. The import column is `staff_category`, not `category`: a company file with its own `category` column has it ignored, as before.
+3. The filter appears only once someone has a category, so a company that doesn't use them sees no change there.
+4. Lira doesn't offer it: its employee cards don't show or change a category.
+5. The worker app doesn't show it. A person's own data copy includes it.
+6. HR may set a category on their own record, as with their job title, because it decides nothing. **12.9 must revisit this** before a
+   category switches attendance.
+7. No bulk action to set it for many people; the form, the import and invite approval do.
+
+**Merge order.** 12.2 also changes invite approval. The patch here looks for the employment type line, not the job title line, so either
+can go first as a patch. If 12.2 restates `approve_self_onboarding` whole and merges after this, it must keep the `category` line.
+
+**How to check.** People > Add employee: choose a category and read the sentence. Filter People by it, then "No category". Edit the
+person and clear it. Import a file with and without the last column. Open the audit log for the change.
+
 ### 12.4 People not paid through payroll
 
 **Customer sees:** on a person, "Not paid through Metalira", from a pay cycle, with a reason. The pay run lists them by name

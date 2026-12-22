@@ -723,3 +723,35 @@ How the app uses them:
 - FRSC, National Road Traffic Regulations 2012 (driver's licence classes and renewal)
 - Nursing and Midwifery Council of Nigeria, practising licence renewal
 - OPITO, BOSIET and FOET standards (industry, not law)
+
+## Staff categories (slice 12.3, open questions, 22 Dec 2026; confirm with an adviser)
+
+An employee can carry an optional category: full time, part time, intern, corps member, volunteer, consultant or board member. **It is a
+label only.** The app applies the same pay, tax, pension, levy, leave and probation rules to everyone on payroll, from the employment
+type and pay details, whatever the category. No rule below is built, and none should be read as law. Each question is open:
+**confirm with an adviser**.
+
+**For the tax adviser**
+1. **PAYE.** Is an intern's stipend, a corps member's allowance from the organisation, a volunteer's allowance or expenses, and a board
+   member's fee or sitting allowance taxed under PAYE like a salary? If not, how?
+2. **Consultants.** When is a person paid as a consultant outside PAYE, with WHT taken instead, and at what rate? What proof should the
+   organisation keep that they aren't an employee?
+3. **Pension.** Which of these categories are covered by the Pension Reform Act 2014? Do they count towards the 3-employee test?
+4. **NSITF.** Is pay to interns, corps members, volunteers, consultants and board members part of the payroll the 1% is worked out on?
+5. **ITF.** Do they count towards the 5-employee test, and is their pay part of the payroll the 1% is worked out on?
+6. **NHF.** Which of them may be deducted, and does part-time pay under the minimum wage take someone out?
+
+**For the employment lawyer**
+7. **Minimum wage, part time.** Today a monthly worker's full contracted pay is compared with the full monthly minimum wage, so a
+   part-time person on a fair part-time salary is flagged as below it. The 4 Dec 2026 answer 8 says the floor is prorated by hours or
+   days worked. Which hours should a part-time monthly salary be measured on: the contract's hours, or the hours worked?
+8. **Minimum wage, others.** Does the minimum wage apply to interns, corps members and volunteers who get an allowance?
+9. **Leave.** Do part-time staff earn full statutory leave or a share of it, and worked out how? Do interns, corps members and
+   volunteers earn statutory annual, sick or maternity leave from the organisation?
+10. **Probation and notice.** Do the Labour Act bands apply to interns, corps members and volunteers? What governs a corps member's
+    posting ending early?
+11. **Board members.** Can a board member who isn't an employee be on payroll at all, or are fees always paid outside it?
+12. **Injury at work.** Is the organisation's duty under the Employee's Compensation Act the same for interns, corps members and
+    volunteers?
+
+Until these are answered, someone who shouldn't be paid through payroll should be left out of it rather than labelled.

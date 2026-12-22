@@ -1,4 +1,9 @@
-import { EMPLOYMENT_TYPE_LABELS, type EmploymentType } from "@/lib/people";
+import {
+  EMPLOYMENT_TYPE_LABELS,
+  WORKER_CATEGORY_LABELS,
+  type EmploymentType,
+  type WorkerCategory,
+} from "@/lib/people";
 import { PEOPLE_STATUS_LABELS, type PeopleStatus } from "@/lib/people-filters";
 
 import { formatCsv } from "./import/csv";
@@ -18,6 +23,7 @@ export interface PeopleExportRow {
   sites: readonly string[];
   lineManager: string | null;
   employmentType: EmploymentType;
+  category: WorkerCategory | null;
   status: PeopleStatus;
   startDate: string;
   endDate: string | null;
@@ -31,6 +37,7 @@ export const PEOPLE_EXPORT_COLUMNS = [
   "Site",
   "Line manager",
   "Employment type",
+  "Category",
   "Status",
   "Start date",
   "End date",
@@ -48,6 +55,7 @@ export function peopleExportCsv(rows: readonly PeopleExportRow[]): string {
       r.sites.join("; "),
       r.lineManager ?? "",
       EMPLOYMENT_TYPE_LABELS[r.employmentType],
+      r.category ? WORKER_CATEGORY_LABELS[r.category] : "",
       PEOPLE_STATUS_LABELS[r.status],
       r.startDate,
       r.endDate ?? "",

@@ -1,3 +1,6 @@
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import {
@@ -9,8 +12,12 @@ import {
   matchesPeopleSearch,
   payHeadline,
   payVersionState,
+  WORKER_CATEGORIES,
+  WORKER_CATEGORY_LABELS,
+  WORKER_CATEGORY_NOTE,
   type PayAmounts,
 } from "@/lib/people";
+import { Constants } from "@/types/db";
 
 const W = "b0000000-0000-4000-8000-000000000002";
 const M = "c0000000-0000-4000-8000-000000000003";
@@ -106,5 +113,36 @@ describe("people search", () => {
 
   it("gives initials", () => {
     expect(initials(musa)).toBe("MI");
+  });
+});
+
+describe("staff categories (slice 12.3)", () => {
+  it("cover the database's list, each with a label", () => {
+    expect([...WORKER_CATEGORIES]).toEqual([...Constants.public.Enums.worker_category]);
+    for (const category of WORKER_CATEGORIES) expect(WORKER_CATEGORY_LABELS[category]).toBeTruthy();
+  });
+
+  it("say that the label changes nothing", () => {
+    expect(WORKER_CATEGORY_NOTE).toBe("This label doesn't change pay, tax, leave or probation.");
+  });
+
+  it("are read by nothing under payroll, leave, probation or offboarding", () => {
+    const folders = [
+      "src/lib/payroll",
+      "src/server/payroll",
+      "src/lib/leave",
+      "src/lib/offboarding",
+    ];
+    const files = folders.flatMap((folder) =>
+      existsSync(folder)
+        ? readdirSync(folder, { recursive: true, encoding: "utf8" })
+            .filter((name) => /\.tsx?$/.test(name))
+            .map((name) => join(folder, name))
+        : [],
+    );
+    expect(files.length).toBeGreaterThan(20);
+    for (const file of files) {
+      expect(readFileSync(file, "utf8"), file).not.toMatch(/worker_?categor|staff_categor/i);
+    }
   });
 });

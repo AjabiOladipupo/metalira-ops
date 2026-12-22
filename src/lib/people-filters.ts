@@ -1,4 +1,9 @@
-import { matchesPeopleSearch, type PayType } from "@/lib/people";
+import {
+  matchesPeopleSearch,
+  WORKER_CATEGORIES,
+  type PayType,
+  type WorkerCategory,
+} from "@/lib/people";
 
 /**
  * People list filters (slice U.1): pure and browser-safe. The filters live in the URL next to
@@ -9,6 +14,7 @@ import { matchesPeopleSearch, type PayType } from "@/lib/people";
  *   site     site id (where the person is mapped now, or from the next shift), or "none"
  *   manager  line manager as the forms encode it (`w:<worker>` or `m:<membership>`), or "none"
  *   title    job title (exact, ignoring case and spaces), or "none"
+ *   category staff category (slice 12.3, a label only), or "none"
  *   role     app access: owner, admin, hr, finance, ops_manager, line_manager, supervisor, worker
  *   type     employment type as paid: monthly, daily or hourly (the pay version in force today)
  *   status   active (the default), ended or invited (active, invited, not signed in yet); "any"
@@ -65,6 +71,8 @@ export interface PeopleFilterOptions {
   sites: FilterOption[];
   lineManagers: FilterOption[];
   jobTitles: FilterOption[];
+  /** Staff categories in use (slice 12.3). Empty: nobody has one, so the filter isn't offered. */
+  categories: FilterOption[];
   /** Whether the employment type (as paid) filter applies: the roles that see pay. */
   payTypes: boolean;
   /** Whether "Invited" applies: the roles that read worker invites. */
@@ -80,6 +88,7 @@ export interface PeopleFilters {
   site: string;
   manager: string;
   title: string;
+  category: WorkerCategory | typeof NONE | "";
   role: AppRole | "";
   type: PayType | "";
   status: PeopleStatusFilter;
@@ -98,6 +107,7 @@ export const EMPTY_FILTERS: PeopleFilters = {
   site: "",
   manager: "",
   title: "",
+  category: "",
   role: "",
   type: "",
   status: DEFAULT_STATUS,
@@ -142,6 +152,7 @@ export function parsePeopleFilters(
     site: idOrNone(first(params.site)),
     manager: managerValue(first(params.manager)),
     title,
+    category: oneOf(first(params.category), [...WORKER_CATEGORIES, NONE]),
     role: oneOf(first(params.role), APP_ROLES),
     type: oneOf(first(params.type), PAY_TYPES),
     status: oneOf(first(params.status), [...PEOPLE_STATUSES, ANY_STATUS]) || defaultStatus,
@@ -159,6 +170,7 @@ export function peopleFilterParams(
   if (filters.site) search.set("site", filters.site);
   if (filters.manager) search.set("manager", filters.manager);
   if (filters.title) search.set("title", filters.title);
+  if (filters.category) search.set("category", filters.category);
   if (filters.role) search.set("role", filters.role);
   if (filters.type) search.set("type", filters.type);
   if (filters.status !== defaultStatus) search.set("status", filters.status);
@@ -171,9 +183,15 @@ export function activeFilterCount(
   defaultStatus: PeopleStatusFilter = DEFAULT_STATUS,
 ): number {
   return (
-    [filters.dept, filters.site, filters.manager, filters.title, filters.role, filters.type].filter(
-      Boolean,
-    ).length + (filters.status !== defaultStatus ? 1 : 0)
+    [
+      filters.dept,
+      filters.site,
+      filters.manager,
+      filters.title,
+      filters.category,
+      filters.role,
+      filters.type,
+    ].filter(Boolean).length + (filters.status !== defaultStatus ? 1 : 0)
   );
 }
 
@@ -195,6 +213,8 @@ export interface FilterablePerson {
   /** Encoded as the forms do (`w:<id>`, `m:<id>`), or "" for none. */
   lineManager: string;
   jobTitle: string | null;
+  /** Staff category (slice 12.3), or null when not set. */
+  category: WorkerCategory | null;
   /** App access, or null without a login. */
   appRole: AppRole | null;
   /** The pay version in force today, or null when unknown to the caller or not set. */
@@ -231,6 +251,7 @@ export function matchesPeopleFilters(person: FilterablePerson, filters: PeopleFi
     if (filters.title === NONE ? title !== "" : title !== normaliseTitle(filters.title))
       return false;
   }
+  if (filters.category && (person.category ?? NONE) !== filters.category) return false;
   if (filters.role && person.appRole !== filters.role) return false;
   if (filters.type && person.payType !== filters.type) return false;
   return true;

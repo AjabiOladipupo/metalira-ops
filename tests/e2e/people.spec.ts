@@ -89,6 +89,11 @@ test("HR adds an employee and changes pay; other roles see masked, read-only vie
   await form.getByLabel("Phone", { exact: true }).fill("0803 555 0114");
   await form.getByLabel("Job title", { exact: true }).fill("Security guard");
   await form.getByLabel("Department", { exact: true }).selectOption({ label: "Security services" });
+  // Slice 12.3: an optional label, with the sentence that says what it doesn't change.
+  await form.getByLabel("Category (optional)", { exact: true }).selectOption({ label: "Intern" });
+  await expect(
+    form.getByText("This label doesn't change pay, tax, leave or probation."),
+  ).toBeVisible();
   await form
     .getByLabel("Line manager", { exact: true })
     .selectOption({ label: "Kola Adebayo · Line manager" });
@@ -114,6 +119,9 @@ test("HR adds an employee and changes pay; other roles see masked, read-only vie
   const workerId = page.url().split("/").at(-1)!;
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
   await expect(page.getByTestId("current-pay")).toHaveText("₦200,000.00 a month");
+  await expect(
+    page.getByText("Category: This label doesn't change pay, tax, leave or probation."),
+  ).toBeVisible();
   // Bank details entered when adding wait for a second approver (slice 1.7): the worker has
   // none on file yet, and the request shows the new account masked.
   await expect(page.getByTestId("bank-account")).toHaveCount(0);
@@ -177,9 +185,18 @@ test("HR adds an employee and changes pay; other roles see masked, read-only vie
   await expect(edit.getByLabel("Account number", { exact: true })).toHaveCount(0);
   await expect(edit.getByLabel("NIN", { exact: true })).toHaveValue("");
   await edit.getByLabel("Job title", { exact: true }).fill("Senior security guard");
+  await expect(edit.getByLabel("Category (optional)", { exact: true })).toHaveValue("intern");
+  await edit
+    .getByLabel("Category (optional)", { exact: true })
+    .selectOption({ label: "Part time" });
   await edit.getByRole("button", { name: "Save changes" }).click();
   await expect(page).toHaveURL(new RegExp(`/app/people/${workerId}$`), { timeout: 15_000 });
   await expect(page.getByText("Senior security guard ·")).toBeVisible();
+  // The People list narrows to a category.
+  await page.goto("/app/people?category=part_time");
+  await expect(page.getByText(name).filter({ visible: true }).first()).toBeVisible();
+  await page.goto("/app/people?category=intern");
+  await expect(page.getByText(name).filter({ visible: true })).toHaveCount(0);
   await page.context().close();
 
   // The audit log has the worker's rows, with no personal data in clear.

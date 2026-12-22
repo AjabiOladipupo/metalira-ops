@@ -32,6 +32,7 @@ function person(overrides: Partial<FilterablePerson> = {}): FilterablePerson {
     siteIds: [SITE_A],
     lineManager: `w:${LM}`,
     jobTitle: "Security guard",
+    category: null,
     appRole: "worker",
     payType: "monthly",
     status: "active",
@@ -51,6 +52,7 @@ describe("parsePeopleFilters", () => {
         site: SITE_A,
         manager: `m:${LM}`,
         title: "  Security   guard ",
+        category: "part_time",
         role: "line_manager",
         type: "daily",
         status: "ended",
@@ -61,6 +63,7 @@ describe("parsePeopleFilters", () => {
       site: SITE_A,
       manager: `m:${LM}`,
       title: "Security guard",
+      category: "part_time",
       role: "line_manager",
       type: "daily",
       status: "ended",
@@ -73,6 +76,7 @@ describe("parsePeopleFilters", () => {
         dept: "'; drop table workers",
         site: "not-a-uuid",
         manager: "x:123",
+        category: "contractor",
         role: "superuser",
         type: "weekly",
         status: "deleted",
@@ -104,6 +108,7 @@ describe("peopleFilterParams", () => {
       site: SITE_B,
       manager: `w:${LM}`,
       title: "Cleaner",
+      category: "corps_member",
       role: "supervisor",
       type: "hourly",
       status: "ended",
@@ -134,6 +139,16 @@ describe("matchesPeopleFilters", () => {
       true,
     );
     expect(matchesPeopleFilters(person(), filters({ status: "invited" }))).toBe(false);
+  });
+
+  it("matches a staff category, and people with none (slice 12.3)", () => {
+    const intern = person({ category: "intern" });
+    expect(matchesPeopleFilters(intern, EMPTY_FILTERS)).toBe(true);
+    expect(matchesPeopleFilters(intern, filters({ category: "intern" }))).toBe(true);
+    expect(matchesPeopleFilters(intern, filters({ category: "volunteer" }))).toBe(false);
+    expect(matchesPeopleFilters(intern, filters({ category: "none" }))).toBe(false);
+    expect(matchesPeopleFilters(person(), filters({ category: "none" }))).toBe(true);
+    expect(activeFilterCount(filters({ category: "none" }))).toBe(1);
   });
 
   it("matches site, line manager, job title, role, department and pay type", () => {

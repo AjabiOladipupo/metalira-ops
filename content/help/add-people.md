@@ -24,6 +24,12 @@ Bank details in an import wait for a second person to approve them in Bank-detai
 
 Open [Add employee](/app/people/new) (owners, super admins, admins and HR). Fill in their name, phone, job and pay, then save. Then ask them for their bank account, NIN, RSA PIN and the rest: they fill it in on their phone and you check it. See [Ask your people for their details](/app/help/ask-for-details).
 
+## Give someone a category
+
+**Category** is optional: full time, part time, intern, corps member, volunteer, consultant or board member. It helps you find and list people. This label doesn't change pay, tax, leave or probation. The employment type (permanent, contract, casual or daily) still decides those.
+
+Set it on the person's form, in the last column of the import file, or when you approve someone's details. Once anyone has a category, the filters on [People](/app/people) and [Timesheets](/app/timesheets) offer it.
+
 ## Map them to a site
 
 A worker can be rostered at a site only when they are mapped to it. On the person's page, choose **Map to site and project**. An import maps people for you.

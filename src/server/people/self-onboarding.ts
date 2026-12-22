@@ -491,6 +491,7 @@ export const approveOnboardingSpec: MutationSpec<
       worker = {
         id: workerId,
         employment_type: data.employmentType,
+        category: data.category,
         start_date: data.startDate,
         nin_enc: inv.nin_enc
           ? encryptPiiForDb(decryptPii(inv.nin_enc, from("nin_enc")), workerCtx("nin_enc"))

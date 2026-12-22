@@ -305,7 +305,7 @@ describe("the commit payload", () => {
 });
 
 describe("downloads", () => {
-  it("serves the template's 32 columns", () => {
+  it("serves the template's 33 columns", () => {
     const header = readFileSync(fixture("employee_import_template.csv"), "utf8").split(/\r?\n/)[0];
     expect(importTemplateCsv()).toBe(`﻿${header}\r\n`);
   });
