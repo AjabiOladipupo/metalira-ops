@@ -70,7 +70,11 @@ async function seedGoldenWorkers(orgId: string): Promise<void> {
 }
 
 async function goToStep(page: Page, label: RegExp, step: string) {
-  await page.getByRole("link", { name: label }).first().click();
+  await page
+    .getByRole("navigation", { name: "Run steps" })
+    .filter({ visible: true })
+    .getByRole("link", { name: label })
+    .click();
   await expect(page).toHaveURL(new RegExp(`step=${step}`));
 }
 
@@ -107,8 +111,8 @@ test("the preparer can't approve their own run; Finance approves it after seeing
   });
   const runPath = new URL(page.url()).pathname;
 
-  await goToStep(page, /Anomalies$/, "anomalies");
-  const ack = page.getByRole("form", { name: "Acknowledge anomalies" });
+  await goToStep(page, /Problems$/, "anomalies");
+  const ack = page.getByRole("form", { name: "Mark as checked" });
   await expect(ack.getByRole("checkbox").first()).toBeVisible();
   const boxes = ack.getByRole("checkbox");
   const count = await boxes.count();
@@ -116,10 +120,10 @@ test("the preparer can't approve their own run; Finance approves it after seeing
     const box = boxes.nth(i);
     if (await box.isEnabled()) await box.check();
   }
-  await ack.getByRole("button", { name: /^Acknowledge selected/ }).click();
-  await expect(ack.getByRole("status")).toContainText("acknowledged");
+  await ack.getByRole("button", { name: /^Mark selected as checked/ }).click();
+  await expect(ack.getByRole("status")).toContainText("marked as checked");
 
-  await goToStep(page, /Submit$/, "submit");
+  await goToStep(page, /Approve$/, "submit");
   const submit = page.getByRole("form", { name: "Submit to Finance" });
   await submit.getByRole("button", { name: "Submit to Finance" }).click();
   await submit.getByRole("button", { name: "Confirm and submit" }).click();
@@ -146,8 +150,8 @@ test("the preparer can't approve their own run; Finance approves it after seeing
   await expect(financePage.getByTestId("control-totals")).toContainText("Net pay to 6 workers");
   await expect(financePage.getByTestId("control-totals")).toContainText("₦745,250");
   const panel = financePage.getByTestId("approval-panel");
-  await expect(panel.getByRole("list", { name: "Acknowledged anomalies" })).toBeVisible();
-  await expect(panel.getByRole("listitem").first()).toContainText("Acknowledged by");
+  await expect(panel.getByRole("list", { name: "Checked by HR" })).toBeVisible();
+  await expect(panel.getByRole("listitem").first()).toContainText("Checked by");
 
   const approval = financePage.getByRole("form", { name: "Approve the run" });
   await approval.getByRole("button", { name: "Check and approve" }).click();
@@ -159,7 +163,7 @@ test("the preparer can't approve their own run; Finance approves it after seeing
     },
   );
   await expect(preview).toContainText("Nothing it was worked out from has changed");
-  await expect(preview).toContainText("Anomalies acknowledged");
+  await expect(preview).toContainText(/Checked\s*\d+/);
   await approval.getByRole("button", { name: "Confirm and approve" }).click();
   await expect(financePage.getByTestId("posted-note")).toContainText("Approved", {
     timeout: 30_000,

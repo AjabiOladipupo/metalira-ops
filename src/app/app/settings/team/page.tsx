@@ -1,3 +1,4 @@
+import { loadPeoplePhotos } from "@/server/people/profile-photos";
 import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 
@@ -54,6 +55,9 @@ async function TeamSettings() {
       ? loadAreaApprovalInputs(supabase, organisationId)
       : Promise.resolve({ waiting: [], members: [] }),
   ]);
+  const photos = await loadPeoplePhotos(supabase, organisationId, {
+    membershipIds: team.members.map((m) => m.membershipId),
+  });
   const isOwner = isOwnerKind(role);
   // The built-in roles, then (owners only) Owner (slice 1.13) and Super admin (CR.2), then the
   // company's own roles (CR.3).
@@ -128,6 +132,7 @@ async function TeamSettings() {
               <MemberRow
                 key={m.membershipId}
                 member={m}
+                photo={photos.members.get(m.membershipId)}
                 actor={actor}
                 options={options}
                 ownerActions={ownerActions}

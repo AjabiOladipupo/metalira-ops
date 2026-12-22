@@ -318,6 +318,21 @@ export function payrollTeamFix(gap: PayrollTeamGap): string {
   }
 }
 
+/** Whether someone is told exactly what the team lacks: those who can put a confirmation right. */
+export function seesTeamGap(packs: readonly string[]): boolean {
+  return packs.includes("owner") || packs.includes("super_admin");
+}
+
+/**
+ * `payrollTeamFix` for the person reading it. A missing confirmation or a role hiding Payroll is
+ * named only to owners and super admins; everyone else learns only that the team can't finish.
+ */
+export function payrollTeamFixFor(gap: PayrollTeamGap, seesGap: boolean): string {
+  return seesGap || gap === "add_person"
+    ? payrollTeamFix(gap)
+    : "Your team can't take a run to release yet.";
+}
+
 /** Why it takes a second person, in the words every screen uses. */
 export const PAYROLL_TEAM_RULE =
   "Whoever prepares a run, or makes its bank file, can't release it.";

@@ -20,6 +20,20 @@ export const CHAT_MODE_LABELS: Record<ChatMode, string> = {
   everyone: "Everyone",
 };
 
+/**
+ * What an owner is told before "managers only": who leaves their groups. `null` is a count that
+ * couldn't be read, and they are still told.
+ */
+export function managersOnlyWarning(people: number | null): string {
+  const who =
+    people === null
+      ? "Anyone on the phone app who is in a group leaves it."
+      : people === 1
+        ? "1 person on the phone app is in a group and leaves it."
+        : `${people.toLocaleString("en-NG")} people on the phone app are in groups and leave them.`;
+  return `${who} If you turn chat back on for everyone, a manager adds them again, and they read only what is said from then on. Chats between two people stay.`;
+}
+
 export const CHAT_MODE_HINTS: Record<ChatMode, string> = {
   off: "Nobody can open team chat. Messages already sent are kept.",
   managers: "People with a manager login can message each other.",

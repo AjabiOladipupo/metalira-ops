@@ -88,6 +88,7 @@ export const tables: TableSpec[] = [
   {
     ...base,
     table: "chat_messages",
+    readAsOwner: true,
     key: "id",
     rowOf: async ({ side }) => (await seed(side)).message,
     attackInsert: ({ victim, attacker }) => ({

@@ -138,6 +138,8 @@ const conversationSchema = z
     from_seq: z.number(),
     can_send: z.boolean(),
     can_manage: z.boolean(),
+    closed: z.enum(["pair", "no_manager"]).nullable(),
+    last_manager: z.boolean(),
     people: z.array(
       z
         .object({
@@ -168,6 +170,10 @@ const conversationSchema = z
     fromSeq: c.from_seq,
     canSend: c.can_send,
     canManage: c.can_manage,
+    /** Why nobody can send here: its two people may no longer message, or nobody runs the group. */
+    closed: c.closed,
+    /** The only manager in a group with other people: they add another before leaving (MLCHH). */
+    lastManager: c.last_manager,
     people: c.people,
   }));
 export type ChatConversation = z.output<typeof conversationSchema>;

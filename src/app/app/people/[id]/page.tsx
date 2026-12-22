@@ -6,7 +6,14 @@ import { notFound } from "next/navigation";
 import { after } from "next/server";
 import { Suspense } from "react";
 
-import { billingOff, hasOnlyPacks, hasAnyPack, projectsOff, type Access } from "@/lib/access";
+import {
+  canSeeArea,
+  billingOff,
+  hasOnlyPacks,
+  hasAnyPack,
+  projectsOff,
+  type Access,
+} from "@/lib/access";
 import { BackLink } from "@/components/back-link";
 import { DataTable, type Column } from "@/components/data-table";
 import { NameCheckStatus, TestLookupBadge } from "@/components/name-check";
@@ -64,6 +71,9 @@ import {
   type StaffIdCorrectionView,
 } from "@/server/people/staff-id-corrections";
 
+import { RemovePhotoForm } from "@/components/profile-photo";
+import { removeWorkerPhotoAction } from "@/server/people/profile-photo-actions";
+import { PHOTO_REMOVERS, loadPeoplePhotos } from "@/server/people/profile-photos";
 import { RouteGate } from "../../_shell/slots";
 import { BankChangeCard } from "../_components/bank-change-card";
 import { BankChangeRequestForm, CheckBankDetails } from "../_components/bank-change-forms";
@@ -203,6 +213,7 @@ async function Profile({
   payFloor,
   probation,
   probationNoticeDays,
+  photo,
 }: {
   worker: WorkerProfile;
   ctx: Awaited<ReturnType<typeof peoplePageContext>>;
@@ -224,6 +235,8 @@ async function Profile({
   probation: Awaited<ReturnType<typeof loadWorkerProbation>>;
   /** Slice L2.14: the company's notice during probation (offboarding preset A's first band). */
   probationNoticeDays: number;
+  /** Their profile picture, a short-lived link. */
+  photo: string | null;
 }) {
   const say = await pageSay();
   const { today, canEdit, canSeePay, canEditPay, access } = ctx;
@@ -249,13 +262,25 @@ async function Profile({
         {limited ? null : <BackLink href="/app/people" label="People" className="-my-2" />}
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex min-w-0 items-start gap-4 sm:items-center">
-            <WorkerAvatar workerId={worker.id} name={worker.name} size={56} />
+            <WorkerAvatar workerId={worker.id} name={worker.name} photo={photo} size={56} />
             <div className="flex min-w-0 flex-col gap-1">
               <h1 className="m-0 type-h1 break-words">{worker.name}</h1>
               <p className="m-0 type-body-lg text-fg-muted" data-testid="worker-staff-id">
                 {worker.jobTitle ? `${worker.jobTitle} · ` : ""}
                 {worker.staffId}
               </p>
+              {/* Somebody else's picture: removed with a reason they see, never added. */}
+              {photo &&
+              has(PHOTO_REMOVERS, access) &&
+              canSeeArea(access, "people") &&
+              !staffIdViewer.ownWorkerIds.includes(worker.id) ? (
+                <RemovePhotoForm
+                  field="workerId"
+                  id={worker.id}
+                  name={worker.name}
+                  action={removeWorkerPhotoAction}
+                />
+              ) : null}
             </div>
           </div>
           {canEdit && active ? (
@@ -710,8 +735,13 @@ async function WorkerPage({ params }: { params: PageProps<"/app/people/[id]">["p
       ? probationNoticeDaysOn(ctx.supabase, ctx.organisationId, ctx.today)
       : Promise.resolve({ policyId: null, days: DEFAULT_PROBATION_NOTICE_DAYS }),
   ]);
+  const photo =
+    (await loadPeoplePhotos(ctx.supabase, ctx.organisationId, { workerIds: [id] })).workers.get(
+      id,
+    ) ?? null;
   return (
     <Profile
+      photo={photo}
       worker={worker}
       ctx={ctx}
       bankChanges={bankChanges}

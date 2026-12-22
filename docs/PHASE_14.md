@@ -122,7 +122,7 @@ database broadcast), read the same day, and against the local stack's `realtime.
 project's "Allow public access" setting couldn't be looked at: it is an owner step below.
 
 **Who a person is.** A login (`user_id`) in one company. A manager login has any manager pack; a worker login is a worker-app login whose
-employment is active today. Client approvers are not in chat.
+employment has started and is active today. Client approvers are not in chat.
 
 ### Tables
 
@@ -167,7 +167,7 @@ sign-in is renewed, not for each signal, so the fetch checks again every time.
 
 ### Functions
 
-`set_company_chat`, `chat_state`, `chat_contacts`, `chat_start_direct`, `chat_create_group`, `chat_add_members`, `chat_remove_member`,
+`set_company_chat`, `chat_switch_preview`, `chat_state`, `chat_contacts`, `chat_start_direct`, `chat_create_group`, `chat_add_members`, `chat_remove_member`,
 `chat_send`, `chat_edit_message`, `chat_remove_message`, `chat_mark_read`, `chat_list`, `chat_messages_page`, `chat_conversation`. Definers in
 `private` with public invoker wrappers. None works from a Lira card.
 
@@ -194,6 +194,8 @@ group.
 | MLCHE | The same key used for another chat |
 | MLCHF | You can read this chat, not send |
 | MLCHG | This kind of chat can't be left |
+| MLCHH | The last manager in a group leaving the others without one |
+| MLCHI | A send in a group no manager is in any more |
 
 A paused feature is MLFK1 and a read-only or suspended company MLSU1, as everywhere else.
 
@@ -221,7 +223,7 @@ Company, Team chat. The design above is as built.
 5. Any manager in a group adds and takes out people. A group's name can't change yet.
 6. Someone added to a group reads from then on. Someone who leaves or is taken out can't read any of it any more, their own messages included.
 7. The audit log records the switch, chats started, groups made, people added or taken out (how many, never who), edits and removals, with
-   who did it. It doesn't record each message sent: the message row is that record, and an entry for each would tell an owner who writes when.
+   who did it, and never which chat. It doesn't record each message sent: the message row is that record, and an entry for each would tell an owner who writes when.
    **Owner, 22 Dec 2026 ("Yes to all three", as the coordinator passed it on): approved.** Ordinary messages and read marks get no activity
    log entry; new chats, people added or taken out, edits and removals keep theirs, without the words. This is an exception to the rule
    that every change writes an `audit_log` row.
@@ -231,6 +233,11 @@ Company, Team chat. The design above is as built.
     **Owner, 22 Dec 2026 ("Yes to all three"): yes, as built**, and the notice before first use (14.1) says so in plain words.
 11. The limits in the table above.
 12. The warning leaves Nigerian mobile numbers alone, because people send those all day; a BVN written like one isn't caught.
+13. **A group always has a manager to run it.** Its last manager can't leave until they add another ("Add another manager to run this group
+    first"), unless nobody else is in it. If the last one loses access, another manager already in the group runs it; with none, everyone
+    in it can still read it, nobody can send, and the screen says why.
+14. **Switching from everyone to managers only takes people on the phone app out of their groups.** The owner is told how many before they
+    confirm. Switching chat off and on again takes nobody out, because nobody can write while it's off.
 
 **Speed**, with 500 people, 2,000 chats and 200,000 messages, on the local stack while other work ran: opening the
 list took 13 to 39 ms, a page of messages 9 to 11 ms, a chat's people 12 ms, sending to a chat of 12 people 13 to 33 ms, and finding people 17
@@ -240,6 +247,22 @@ to 41 ms. Sending to a chat of 100 is in the speed test, which fails at 200 ms.
 signal, not only what came after. A person whose session is ended keeps an open channel until Realtime next checks it (at the latest when
 their sign-in would have been renewed); all it carries is a chat's id, and every fetch is refused. A person's own copy of their data doesn't
 hold their messages until 14.6.
+
+**Review fixes** (security review of 61669f1, 22 Dec 2026: no High, 2 Medium, 6 Low), in the same migration:
+
+- **M1. Coming back is a new stay.** Triggers on `memberships` and `workers` end a person's group stays when they lose the right to chat (a
+  login removed, employment ended, a start date moved ahead, a role that no longer gives chat) and again when it comes back, which catches an
+  end date that passed by itself and someone added at the very moment they were removed. Everyone to managers only ends the workers' group
+  stays, with the count shown first (`chat_switch_preview`). Direct chats are left alone. Someone who left no longer shows in a group's list
+  of people; what they wrote stays, as "Someone who left" once their login is gone.
+- **M2.** No activity log row for chat names the chat (`entity_id` is empty on all of them, group changes included: two managers changing one
+  group would have been joined by it), so no two rows show who talks with whom.
+- **L1.** `my_chat_ids_whole()` and an index: reading the messages table directly is no longer a look-up per message.
+- **L2.** Conversations are locked `for no key update`, so a first read mark never waits for a send.
+- **L3.** Someone whose start date is still ahead isn't in chat.
+- **L4.** The secret key can't read `chat_messages`.
+- **L5.** Default 13 above; MLCHH, MLCHI.
+- **L6.** The tables return nothing to a request that comes from a Lira card.
 
 **Owner's steps.** None before merging: chat is off for every company, and the code is safe with "Allow public access" on, because the database
 sends to private channels only and the app will listen to private ones only (tested). Before the pilot uses it: Supabase, Realtime, Settings,

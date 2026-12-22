@@ -20,6 +20,9 @@ import { randomUUID } from "node:crypto";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { lagosToday } from "@/lib/dates";
+import { loadRunDetail } from "@/server/payroll/run-data";
+import { loadRunTurn } from "@/server/payroll/run-turn";
 import type { Database, Json } from "@/types/db";
 
 import {
@@ -153,6 +156,12 @@ async function makeSupplement(
     ...(options.notUploaded ? { p_not_uploaded: true } : {}),
   });
   return { ...result, id, path };
+}
+
+/** Whose turn the released run is, as each person's own screen says it (slice 13.2). */
+async function turnOf(user: TestUser) {
+  const d = await loadRunDetail(user.client, owner.orgId, run.runId);
+  return (await loadRunTurn(user.client, owner.orgId, d!, user.id, lagosToday()))!.turn;
 }
 
 const confirm = (by: Client, id: string, sha = SHA) =>
@@ -333,8 +342,24 @@ describe("making, downloading and confirming a supplementary file", () => {
     expect((await confirm(finance.client, second)).error?.code).toBe("MLAR8");
     expect((await confirm(owner.client, second)).error?.code).toBe("MLAR9");
     expect((await confirm(finance2.client, second)).error?.code).toBe("MLARA");
+    // Slice 13.2: until then the screen asks for the upload, as the main file's.
+    expect((await turnOf(finance2)).title).toContain("download the supplementary file");
     expect((await confirm(hr.client, second)).error?.code).toBe(DENIED);
     expect((await downloadSupplement(finance.client, second)).error).toBeNull();
+    // Then someone else confirms it: never the maker, who isn't told to make it again, nor the
+    // owner who prepared the run.
+    const maker = await turnOf(finance);
+    expect(maker.title).toBe(
+      "Waiting for someone else in Finance to confirm the supplementary file",
+    );
+    expect(maker).toMatchObject({ who: "others", action: null });
+    expect(maker.detail).toContain("don't make another");
+    expect((await turnOf(owner)).title).toBe(
+      "Waiting for Finance to confirm the supplementary file",
+    );
+    expect((await turnOf(finance2)).title).toBe(
+      "Your turn: confirm the supplementary file went to the bank",
+    );
     expect((await confirm(finance2.client, second, "e".repeat(64))).error?.code).toBe("MLAR7");
     // Finance no owner confirmed can't say the file went to the bank.
     expect((await confirm(finance3.client, second)).error?.code).toBe("MLCR6");

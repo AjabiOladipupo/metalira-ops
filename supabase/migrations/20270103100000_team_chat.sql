@@ -209,6 +209,9 @@ create unique index chat_members_now_key
   on public.chat_members (conversation_id, user_id) where left_at is null;
 create index chat_members_user_idx
   on public.chat_members (user_id, organisation_id) include (conversation_id, from_seq) where left_at is null;
+-- For the policies: a person's chats, one probe each.
+create index chat_members_open_idx
+  on public.chat_members (user_id, conversation_id) where left_at is null;
 create index chat_members_added_idx
   on public.chat_members (added_by, joined_at) where added_by is not null;
 
@@ -427,7 +430,7 @@ alter table private.chat_message_history enable always trigger chat_message_hist
 -- ---------------------------------------------------------------------------------------------
 
 -- Everyone who can use chat in this company now, or those of p_user_ids who can. A manager login
--- (any manager pack), or a worker-app login whose employment is active today when chat is on for
+-- (any manager pack), or a worker-app login whose employment has started and is active today when chat is on for
 -- everyone. No name shown is ever an email or a phone number.
 create function private.chat_people(p_organisation_id uuid, p_user_ids uuid[] default null)
 returns table (
@@ -456,6 +459,7 @@ as $$
     and (select private.chat_company_state(p_organisation_id)) in ('on', 'read_only')
     and case when m.role = 'worker'
       then o.chat_mode = 'everyone' and w.status = 'active'
+        and w.start_date <= (select private.org_today(p_organisation_id))
         and (w.end_date is null or w.end_date >= (select private.org_today(p_organisation_id)))
       else m.packs && private.manager_packs() end
 $$;
@@ -574,6 +578,7 @@ as $$
   from public.memberships m
   cross join lateral private.chat_people(m.organisation_id, array[m.user_id]) p
   where m.user_id = (select private.session_uid())
+    and not private.from_lira_card()
 $$;
 
 -- The chats the caller is in now, in companies where they can use chat now.
@@ -591,8 +596,27 @@ as $$
     and c.organisation_id in (select private.my_chat_org_ids())
 $$;
 
+-- Those the caller reads from the first message. Nearly every chat is one, and the messages policy
+-- then has nothing to look up row by row.
+create function private.my_chat_ids_whole()
+returns setof uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select c.conversation_id
+  from public.chat_members c
+  where c.user_id = (select private.session_uid())
+    and c.left_at is null
+    and c.from_seq = 1
+    and c.organisation_id in (select private.my_chat_org_ids())
+$$;
+
 revoke all on function private.my_chat_org_ids() from public, anon;
 revoke all on function private.my_chat_ids() from public, anon;
+revoke all on function private.my_chat_ids_whole() from public, anon;
+grant execute on function private.my_chat_ids_whole() to authenticated;
 grant execute on function private.my_chat_org_ids() to authenticated;
 grant execute on function private.my_chat_ids() to authenticated;
 
@@ -609,20 +633,141 @@ create policy chat_reads_select on public.chat_reads for select to authenticated
   using (conversation_id in (select private.my_chat_ids()));
 create policy chat_messages_select on public.chat_messages for select to authenticated
   using (
-    conversation_id in (select private.my_chat_ids())
-    and exists (
-      select 1 from public.chat_members c
-      where c.conversation_id = chat_messages.conversation_id
-        and c.user_id = (select private.session_uid())
-        and c.left_at is null
-        and c.from_seq <= chat_messages.seq
+    conversation_id in (select private.my_chat_ids_whole())
+    or (
+      conversation_id in (select private.my_chat_ids())
+      and exists (
+        select 1 from public.chat_members c
+        where c.conversation_id = chat_messages.conversation_id
+          and c.user_id = (select private.session_uid())
+          and c.left_at is null
+          and c.from_seq <= chat_messages.seq
+      )
     )
   );
 
 revoke all on table public.chat_conversations, public.chat_members, public.chat_messages, public.chat_reads
   from anon, authenticated, service_role;
 grant select on table public.chat_conversations, public.chat_members, public.chat_messages, public.chat_reads
-  to authenticated, service_role;
+  to authenticated;
+-- The server key reads who is in a chat, never the words.
+grant select on table public.chat_conversations, public.chat_members, public.chat_reads to service_role;
+
+-- ---------------------------------------------------------------------------------------------
+-- 4b. Losing the right to chat ends every group stay
+-- ---------------------------------------------------------------------------------------------
+
+-- Whether this login may chat, the company's switch and plan aside. While chat is off nobody writes,
+-- so nothing is missed and no stay ends. Under "managers only" a worker login may not.
+create function private.chat_login_ok(
+  p_organisation_id uuid, p_role public.membership_role, p_packs public.membership_role[], p_worker_id uuid
+)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select case when p_role = 'worker'
+    then exists (
+      select 1 from public.organisations o
+      join public.workers w on w.organisation_id = o.id and w.id = p_worker_id
+      where o.id = p_organisation_id and o.chat_mode <> 'managers' and w.status = 'active'
+        and w.start_date <= private.org_today(p_organisation_id)
+        and (w.end_date is null or w.end_date >= private.org_today(p_organisation_id))
+    )
+    else coalesce(p_packs && private.manager_packs(), false) end
+$$;
+
+revoke all on function private.chat_login_ok(uuid, public.membership_role, public.membership_role[], uuid)
+  from public, anon, authenticated;
+
+-- Direct chats are left alone: nobody else writes in one, and its two people see all of it.
+create function private.chat_end_stays(p_organisation_id uuid, p_user_ids uuid[])
+returns void
+language sql
+volatile
+security definer
+set search_path = ''
+as $$
+  update public.chat_members s
+  set left_at = greatest(clock_timestamp(), s.joined_at)
+  from public.chat_conversations c
+  where s.organisation_id = p_organisation_id and s.user_id = any (p_user_ids) and s.left_at is null
+    and c.id = s.conversation_id and c.kind <> 'direct'
+$$;
+
+revoke all on function private.chat_end_stays(uuid, uuid[]) from public, anon, authenticated;
+
+-- Fires when the right to chat is lost, and again when it comes back: an end date that passed by
+-- itself, or someone added to a group at the very moment they were removed, is caught on return.
+create function private.memberships_end_chat_stays()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if tg_op = 'DELETE' then
+    perform private.chat_end_stays(old.organisation_id, array[old.user_id]);
+  elsif tg_op = 'INSERT' then
+    perform private.chat_end_stays(new.organisation_id, array[new.user_id]);
+  elsif not private.chat_login_ok(old.organisation_id, old.role, old.packs, old.worker_id)
+    or not private.chat_login_ok(new.organisation_id, new.role, new.packs, new.worker_id) then
+    perform private.chat_end_stays(new.organisation_id, array[new.user_id]);
+  end if;
+  return null;
+end;
+$$;
+
+create function private.workers_end_chat_stays()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_today date := private.org_today(new.organisation_id);
+begin
+  if old.status = 'active' and new.status = 'active'
+    and old.start_date <= v_today and new.start_date <= v_today
+    and coalesce(old.end_date, v_today) >= v_today and coalesce(new.end_date, v_today) >= v_today then
+    return null;
+  end if;
+  -- A manager's own record isn't what lets them chat.
+  perform private.chat_end_stays(new.organisation_id, array(
+    select m.user_id from public.memberships m
+    where m.organisation_id = new.organisation_id and m.worker_id = new.id and m.role = 'worker'
+  ));
+  return null;
+end;
+$$;
+
+revoke all on function private.memberships_end_chat_stays() from public, anon, authenticated;
+revoke all on function private.workers_end_chat_stays() from public, anon, authenticated;
+
+create trigger memberships_end_chat_stays_insert after insert on public.memberships
+  for each row execute function private.memberships_end_chat_stays();
+create trigger memberships_end_chat_stays_update after update on public.memberships
+  for each row when (
+    old.role is distinct from new.role or old.packs is distinct from new.packs
+    or old.worker_id is distinct from new.worker_id
+  )
+  execute function private.memberships_end_chat_stays();
+create trigger memberships_end_chat_stays_delete after delete on public.memberships
+  for each row when (not private.deleting_company_row(old.organisation_id))
+  execute function private.memberships_end_chat_stays();
+create trigger workers_end_chat_stays after update on public.workers
+  for each row when (
+    old.status is distinct from new.status or old.start_date is distinct from new.start_date
+    or old.end_date is distinct from new.end_date
+  )
+  execute function private.workers_end_chat_stays();
+
+alter table public.memberships enable always trigger memberships_end_chat_stays_insert;
+alter table public.memberships enable always trigger memberships_end_chat_stays_update;
+alter table public.memberships enable always trigger memberships_end_chat_stays_delete;
+alter table public.workers enable always trigger workers_end_chat_stays;
 
 -- ---------------------------------------------------------------------------------------------
 -- 5. Live signals
@@ -736,22 +881,19 @@ $$;
 revoke all on function private.chat_stay(uuid, uuid, uuid) from public, anon, authenticated;
 
 -- What happened, who and when, for the company's log: never the words, a group's name or who else
--- was in it.
-create function private.chat_audit(
-  p_organisation_id uuid, p_action text, p_conversation_id uuid, p_after jsonb default null
-)
+-- was in it, and never which chat. Two rows naming one chat would say who is in it together.
+create function private.chat_audit(p_organisation_id uuid, p_action text, p_after jsonb default null)
 returns void
 language sql
 volatile
 security definer
 set search_path = ''
 as $$
-  insert into public.audit_log (organisation_id, actor_id, action, entity, entity_id, after)
-  values (p_organisation_id, (select private.session_uid()), p_action, 'chat_conversations',
-    p_conversation_id, p_after)
+  insert into public.audit_log (organisation_id, actor_id, action, entity, after)
+  values (p_organisation_id, (select private.session_uid()), p_action, 'chat_conversations', p_after)
 $$;
 
-revoke all on function private.chat_audit(uuid, text, uuid, jsonb) from public, anon, authenticated;
+revoke all on function private.chat_audit(uuid, text, jsonb) from public, anon, authenticated;
 
 -- The text as it is saved, or a refusal. The refusal never quotes it.
 create function private.chat_clean_body(p_body text)
@@ -846,6 +988,24 @@ revoke all on function private.chat_check_new(uuid, boolean, integer) from publi
 -- 7. The switch and what a person can do
 -- ---------------------------------------------------------------------------------------------
 
+-- Worker-app logins now in groups, and in how many.
+create function private.chat_worker_stays(p_organisation_id uuid)
+returns table (user_id uuid, stays bigint)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select s.user_id, count(*)
+  from public.chat_members s
+  join public.chat_conversations c on c.id = s.conversation_id and c.kind <> 'direct'
+  join public.memberships m on m.organisation_id = s.organisation_id and m.user_id = s.user_id
+  where s.organisation_id = p_organisation_id and s.left_at is null and m.role = 'worker'
+  group by s.user_id
+$$;
+
+revoke all on function private.chat_worker_stays(uuid) from public, anon, authenticated;
+
 create function private.set_company_chat(p_organisation_id uuid, p_mode text)
 returns jsonb
 language plpgsql
@@ -855,6 +1015,7 @@ set search_path = ''
 as $$
 declare
   v_old text;
+  v_out uuid[] := '{}';
 begin
   if private.from_lira_card()
     or coalesce(current_setting('metalira.audit_channel', true), '') = 'lira' then
@@ -880,10 +1041,38 @@ begin
       raise exception 'Team chat isn''t on the Services plan.' using errcode = 'MLCH2';
     end if;
   end if;
+  -- Managers write on without them, so a worker's group stays end. On the way out too, for one added
+  -- at the moment of the switch. Off ends none.
+  if 'managers' in (v_old, p_mode) then
+    v_out := array(select s.user_id from private.chat_worker_stays(p_organisation_id) s);
+    perform private.chat_end_stays(p_organisation_id, v_out);
+  end if;
   perform private.log_audit_impl(
     p_organisation_id, 'company.chat_changed', 'organisations', p_organisation_id,
     jsonb_build_object('chat_mode', v_old), jsonb_build_object('chat_mode', p_mode), null);
-  return jsonb_build_object('mode', p_mode, 'changed', true);
+  return jsonb_build_object('mode', p_mode, 'changed', true, 'people_out', cardinality(v_out));
+end;
+$$;
+
+-- What "managers only" would do now, for the owner before they choose it: how many people on the
+-- phone app are in groups, and in how many. No names.
+create function private.chat_switch_preview(p_organisation_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if private.from_lira_card() or private.session_uid() is null or p_organisation_id is null
+    or not private.has_role(p_organisation_id, array['owner']) then
+    raise exception 'Only an owner can switch team chat.' using errcode = '42501';
+  end if;
+  perform private.assert_area_visible(p_organisation_id, 'settings');
+  return (
+    select jsonb_build_object('people', count(*), 'stays', coalesce(sum(s.stays), 0))
+    from private.chat_worker_stays(p_organisation_id) s
+  );
 end;
 $$;
 
@@ -989,7 +1178,7 @@ begin
   end if;
   insert into public.chat_members (organisation_id, conversation_id, user_id, from_seq, added_by)
   values (p_organisation_id, v_id, v_low, 1, null), (p_organisation_id, v_id, v_high, 1, null);
-  perform private.chat_audit(p_organisation_id, 'chat.direct_started', v_id);
+  perform private.chat_audit(p_organisation_id, 'chat.direct_started');
   return v_id;
 end;
 $$;
@@ -1029,7 +1218,7 @@ begin
   insert into public.chat_members (organisation_id, conversation_id, user_id, from_seq, added_by)
   select p_organisation_id, v_id, u, 1, case when u <> v_uid then v_uid end
   from unnest(v_users || v_uid) u;
-  perform private.chat_audit(p_organisation_id, 'chat.group_created', v_id,
+  perform private.chat_audit(p_organisation_id, 'chat.group_created',
     jsonb_build_object('people', cardinality(v_users) + 1));
   perform private.chat_signal(p_organisation_id, v_id);
   return v_id;
@@ -1049,7 +1238,7 @@ declare
 begin
   select c.* into v_chat from public.chat_conversations c
   where c.organisation_id = p_organisation_id and c.id = p_conversation_id
-  for update;
+  for no key update;
   -- A new statement after the lock: a removal that was being made is seen.
   perform private.chat_stay(p_organisation_id, p_conversation_id, p_uid);
   if v_chat.kind <> 'group'
@@ -1099,12 +1288,46 @@ begin
   perform private.chat_check_new(v_uid, false, cardinality(v_users));
   insert into public.chat_members (organisation_id, conversation_id, user_id, from_seq, added_by)
   select p_organisation_id, p_conversation_id, u, v_chat.last_seq + 1, v_uid from unnest(v_users) u;
-  perform private.chat_audit(p_organisation_id, 'chat.people_added', p_conversation_id,
+  perform private.chat_audit(p_organisation_id, 'chat.people_added',
     jsonb_build_object('people', cardinality(v_users)));
   perform private.chat_signal(p_organisation_id, p_conversation_id);
   return cardinality(v_users);
 end;
 $$;
+
+-- Managers in this chat who can use chat now. Any of them runs the group.
+create function private.chat_group_managers(p_organisation_id uuid, p_conversation_id uuid)
+returns bigint
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select count(*) from private.chat_people(p_organisation_id, array(
+    select c.user_id from public.chat_members c
+    where c.conversation_id = p_conversation_id and c.left_at is null
+  )) p where p.is_manager
+$$;
+
+revoke all on function private.chat_group_managers(uuid, uuid) from public, anon, authenticated;
+
+-- A group's last manager may not leave the others without one. Alone in it, they may.
+create function private.chat_last_manager(p_organisation_id uuid, p_conversation_id uuid, p_uid uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(bool_or(p.is_manager) filter (where p.user_id = p_uid), false)
+    and coalesce(not bool_or(p.is_manager) filter (where p.user_id <> p_uid), false)
+  from private.chat_people(p_organisation_id, array(
+    select c.user_id from public.chat_members c
+    where c.conversation_id = p_conversation_id and c.left_at is null
+  )) p
+$$;
+
+revoke all on function private.chat_last_manager(uuid, uuid, uuid) from public, anon, authenticated;
 
 -- Takes someone out of a group (a manager in it), or leaves it (oneself: anyone, even when the
 -- company is read-only). Reading ends at once.
@@ -1123,10 +1346,13 @@ begin
   if v_self then
     select c.kind into v_kind from public.chat_conversations c
     where c.organisation_id = p_organisation_id and c.id = p_conversation_id
-    for update;
+    for no key update;
     perform private.chat_stay(p_organisation_id, p_conversation_id, v_uid);
     if v_kind <> 'group' then
       raise exception 'You can leave a group someone made, not this chat.' using errcode = 'MLCHG';
+    end if;
+    if private.chat_last_manager(p_organisation_id, p_conversation_id, v_uid) then
+      raise exception 'Add another manager to run this group first.' using errcode = 'MLCHH';
     end if;
   else
     perform private.chat_group_for_change(p_organisation_id, p_conversation_id, v_uid);
@@ -1138,7 +1364,7 @@ begin
     return false;
   end if;
   perform private.chat_audit(p_organisation_id,
-    case when v_self then 'chat.left' else 'chat.person_removed' end, p_conversation_id);
+    case when v_self then 'chat.left' else 'chat.person_removed' end);
   perform private.chat_signal(p_organisation_id, p_conversation_id, array[p_user_id]);
   return true;
 end;
@@ -1148,7 +1374,8 @@ $$;
 -- 9. Messages
 -- ---------------------------------------------------------------------------------------------
 
--- Raises MLCHF when the pair of a direct chat may no longer message each other.
+-- Raises MLCHF when the pair of a direct chat may no longer message each other, and MLCHI when a
+-- group has nobody left to run it.
 create function private.chat_assert_open(p_chat public.chat_conversations)
 returns void
 language plpgsql
@@ -1160,6 +1387,9 @@ begin
   if p_chat.kind = 'direct'
     and not private.chat_pair_open(p_chat.organisation_id, p_chat.user_low, p_chat.user_high) then
     raise exception 'You can read this chat, not send in it.' using errcode = 'MLCHF';
+  end if;
+  if p_chat.kind = 'group' and private.chat_group_managers(p_chat.organisation_id, p_chat.id) = 0 then
+    raise exception 'This group has no manager now, so it can only be read.' using errcode = 'MLCHI';
   end if;
 end;
 $$;
@@ -1186,10 +1416,11 @@ begin
   end if;
   perform private.chat_lock_sender(v_uid);
   -- The conversation, locked: its messages are numbered one at a time, and someone being removed
-  -- at this moment is either still in it or not.
+  -- at this moment is either still in it or not. "No key": a first read mark, whose foreign key
+  -- looks at this row, never waits for a send.
   select c.* into v_chat from public.chat_conversations c
   where c.organisation_id = p_organisation_id and c.id = p_conversation_id
-  for update;
+  for no key update;
   perform private.chat_stay(p_organisation_id, p_conversation_id, v_uid);
 
   select m.* into v_msg from public.chat_messages m
@@ -1271,7 +1502,7 @@ begin
   perform private.chat_assert_open(v_chat);
   perform private.chat_check_pace(v_uid);
   update public.chat_messages m set body = v_body, edited_at = clock_timestamp() where m.id = v_msg.id;
-  perform private.chat_audit(p_organisation_id, 'chat.message_edited', v_msg.conversation_id);
+  perform private.chat_audit(p_organisation_id, 'chat.message_edited');
   perform private.chat_signal(p_organisation_id, v_msg.conversation_id);
   return true;
 end;
@@ -1294,7 +1525,7 @@ begin
     return false;
   end if;
   update public.chat_messages m set body = null, removed_at = clock_timestamp() where m.id = v_msg.id;
-  perform private.chat_audit(p_organisation_id, 'chat.message_removed', v_msg.conversation_id);
+  perform private.chat_audit(p_organisation_id, 'chat.message_removed');
   perform private.chat_signal(p_organisation_id, v_msg.conversation_id);
   return true;
 end;
@@ -1440,16 +1671,25 @@ declare
   v_users uuid[];
   v_on boolean := private.chat_company_state(p_organisation_id) = 'on';
   v_manager boolean;
+  v_closed text;
 begin
   select c.* into v_chat from public.chat_conversations c where c.id = p_conversation_id;
   v_users := array(select m.user_id from public.chat_members m
     where m.conversation_id = p_conversation_id and m.left_at is null);
   select p.is_manager into v_manager from private.chat_people(p_organisation_id, array[v_uid]) p;
+  v_closed := case
+    when v_chat.kind = 'direct'
+      and not private.chat_pair_open(p_organisation_id, v_chat.user_low, v_chat.user_high) then 'pair'
+    when v_chat.kind = 'group'
+      and private.chat_group_managers(p_organisation_id, p_conversation_id) = 0 then 'no_manager' end;
   return jsonb_build_object(
     'id', v_chat.id, 'kind', v_chat.kind, 'title', v_chat.title, 'last_seq', v_chat.last_seq,
     'from_seq', v_stay.from_seq,
-    'can_send', v_on and (v_chat.kind <> 'direct'
-      or private.chat_pair_open(p_organisation_id, v_chat.user_low, v_chat.user_high)),
+    'can_send', v_on and v_closed is null,
+    -- Why nobody can send in this chat, the company's switch aside: pair or no_manager.
+    'closed', v_closed,
+    'last_manager', v_chat.kind = 'group'
+      and private.chat_last_manager(p_organisation_id, p_conversation_id, v_uid),
     'can_manage', v_on and v_manager and v_chat.kind = 'group',
     'people', (
       select jsonb_agg(jsonb_build_object(
@@ -1471,6 +1711,10 @@ $$;
 create function public.set_company_chat(p_organisation_id uuid, p_mode text)
 returns jsonb language sql volatile security invoker set search_path = ''
 as $$ select private.set_company_chat(p_organisation_id, p_mode) $$;
+
+create function public.chat_switch_preview(p_organisation_id uuid)
+returns jsonb language sql stable security invoker set search_path = ''
+as $$ select private.chat_switch_preview(p_organisation_id) $$;
 
 create function public.chat_state(p_organisation_id uuid)
 returns jsonb language sql stable security invoker set search_path = ''
@@ -1555,7 +1799,7 @@ begin
   for v_fn in
     select p.oid::regprocedure from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and p.proname in (
-      'set_company_chat', 'chat_state', 'chat_contacts', 'chat_start_direct', 'chat_create_group',
+      'set_company_chat', 'chat_switch_preview', 'chat_state', 'chat_contacts', 'chat_start_direct', 'chat_create_group',
       'chat_add_members', 'chat_remove_member', 'chat_send', 'chat_edit_message', 'chat_remove_message',
       'chat_mark_read', 'chat_list', 'chat_messages_page', 'chat_conversation')
   loop

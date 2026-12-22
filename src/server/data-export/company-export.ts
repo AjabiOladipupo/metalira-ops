@@ -65,6 +65,7 @@ export const LEFT_OUT_BUCKETS = [
   "Uploaded people import files (they can hold personal numbers in full)",
   "Bank statements (you have them from your bank; they can hold workers' account numbers)",
   "Clock-in selfies (each person's own data request export carries theirs)",
+  "Profile pictures (each person's own data request export carries theirs)",
   // Slice 9.5 (Claude default under the owner's delegation, 12 Dec 2026): identity and CAC
   // documents stay on their page, where each opening is audited.
   "Bank account verification documents (identity and CAC documents; open them on Settings > Bank account verification)",

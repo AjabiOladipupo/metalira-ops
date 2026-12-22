@@ -146,6 +146,16 @@ export const CC_DX: RefusalEntries = {
     "",
     "Stop replying, or tell HR if someone is bothering you.",
   ],
+  MLCHH: [
+    "Add another manager to run this group first.",
+    "",
+    "Add a manager to the group, then leave it.",
+  ],
+  MLCHI: [
+    "This group has no manager now, so it can only be read.",
+    "Any manager.",
+    "Ask a manager to make a new group.",
+  ],
   MLCK1: ["This code isn't a checkpoint you can scan.", "", "Scan a checkpoint at your own site."],
   MLCK2: [
     "You aren't on a shift at this site now.",
