@@ -16,6 +16,7 @@ import { refusalText } from "@/lib/refusals";
 import { MutationError, type MutationSpec } from "@/server/identity/mutate";
 import { fromReviewDbError, naira } from "@/server/projects/reviews";
 import { fromTaskDbError } from "@/server/projects/tasks";
+import { readAllPages } from "@/server/supabase/read-all";
 
 import { simpleRefusal } from "./simple-refusal";
 
@@ -170,35 +171,6 @@ export async function loadMyMembershipId(
   return data?.id ?? null;
 }
 
-export interface ProjectTaskStats {
-  /** Every task of the project, with what the list needs. */
-  tasks: { status: string; dueDate: string | null; assigneeMembershipId: string | null }[];
-}
-
-/** Each project's tasks (status, due date, who) for the list's progress and next due date. */
-export async function loadProjectTaskStats(
-  supabase: Client,
-  organisationId: string,
-): Promise<Map<string, ProjectTaskStats["tasks"]>> {
-  const { data, error } = await supabase
-    .from("project_tasks")
-    .select("project_id, status, due_date, assignee_membership_id")
-    .eq("organisation_id", organisationId)
-    .limit(20000);
-  if (error) throw new Error(`Could not read the project tasks (${error.code})`);
-  const byProject = new Map<string, ProjectTaskStats["tasks"]>();
-  for (const r of data ?? []) {
-    const list = byProject.get(r.project_id) ?? [];
-    list.push({
-      status: r.status,
-      dueDate: r.due_date,
-      assigneeMembershipId: r.assignee_membership_id,
-    });
-    byProject.set(r.project_id, list);
-  }
-  return byProject;
-}
-
 /** The projects the reader is on (an active member). */
 export async function loadMyProjectIds(
   supabase: Client,
@@ -206,15 +178,21 @@ export async function loadMyProjectIds(
   membershipId: string | null,
 ): Promise<Set<string>> {
   if (!membershipId) return new Set();
-  const { data, error } = await supabase
-    .from("project_members")
-    .select("project_id")
-    .eq("organisation_id", organisationId)
-    .eq("membership_id", membershipId)
-    .is("removed_at", null)
-    .limit(5000);
+  const { data, error } = await readAllPages(
+    (after, limit) => {
+      let q = supabase
+        .from("project_members")
+        .select("project_id")
+        .eq("organisation_id", organisationId)
+        .eq("membership_id", membershipId)
+        .is("removed_at", null);
+      if (after !== null) q = q.gt("project_id", after);
+      return q.order("project_id").limit(limit);
+    },
+    (row) => row.project_id,
+  );
   if (error) throw new Error(`Could not read the project members (${error.code})`);
-  return new Set((data ?? []).map((r) => r.project_id));
+  return new Set(data.map((r) => r.project_id));
 }
 
 // ---------------------------------------------------------------------------

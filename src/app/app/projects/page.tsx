@@ -1,51 +1,81 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Suspense } from "react";
 
+import { FilterBar, type DashboardFilter } from "@/components/dashboard/filter-bar";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
-import { Status, StatusDot } from "@/components/status";
 import { Button } from "@/components/ui/button";
 import { billingOff, hasAnyPack } from "@/lib/access";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
-import { formatDate, lagosToday } from "@/lib/dates";
+import { errorSummary } from "@/lib/observability/scrub";
 import {
-  PROJECT_FILTERS,
-  PROJECT_FILTER_LABELS,
+  INTERNAL,
+  NOBODY,
+  isOpenProject,
+  listedProjects,
+  projectDashboard,
+  statusFilterOf,
+  type CompanyProjectTotals,
+  type ProjectDashboard,
+  type ProjectDashboardFilter,
+} from "@/lib/project-dashboard";
+import {
   PROJECT_RUNNERS,
+  PROJECT_STATUSES,
   PROJECT_STATUS_LABELS,
-  PROJECT_STATUS_TONES,
-  initialsOf,
-  isProjectOverdue,
-  nextDueTask,
   projectFilterOf,
-  projectMatches,
-  taskProgress,
+  type ProjectTools,
 } from "@/lib/projects";
-import { cn } from "@/lib/utils";
 import { createServerSupabase } from "@/lib/supabase/server";
+import { organisationToday } from "@/server/business/contracts-data";
 import { getPageSession } from "@/server/identity/session";
-import { PhotoFace } from "@/components/profile-photo";
 import { loadPeoplePhotos } from "@/server/people/profile-photos";
-import { loadProjectChoices, loadProjectPeople, loadProjects } from "@/server/projects/projects";
 import {
-  loadMyMembershipId,
-  loadMyProjectIds,
-  loadProjectTaskStats,
-} from "@/server/projects/simple";
+  loadProjectClientNames,
+  loadProjectPeople,
+  loadProjects,
+} from "@/server/projects/projects";
+import { loadMyMembershipId, loadMyProjectIds, loadProjectTools } from "@/server/projects/simple";
+import { loadProjectTotals, loadProjectWork } from "@/server/projects/totals";
 
+import { canOpenPages } from "../_shell/can-open";
 import { RouteGate } from "../_shell/slots";
+import { ProjectList } from "./_components/project-list";
+import { ProjectsBreakdown, ProjectsOverview } from "./_components/projects-overview";
 
 export const metadata: Metadata = { title: "Projects" };
 
 const count = (n: number) => n.toLocaleString("en-NG");
 
-const COLUMNS = "lg:grid-cols-[minmax(0,2fr)_minmax(0,1.3fr)_minmax(0,1fr)_4.5rem_minmax(0,1fr)]";
+function first(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+interface MoneyProps {
+  tools: ProjectTools;
+  totals: Promise<CompanyProjectTotals | null>;
+  dashboardWith: (totals: CompanyProjectTotals | null) => ProjectDashboard;
+}
+
+async function OverviewWithMoney({
+  totals,
+  dashboardWith,
+  ...overview
+}: MoneyProps & Omit<React.ComponentProps<typeof ProjectsOverview>, "dashboard" | "reading">) {
+  return <ProjectsOverview {...overview} dashboard={dashboardWith(await totals)} />;
+}
+
+async function BreakdownWithMoney({ tools, totals, dashboardWith }: MoneyProps) {
+  const { covers, money } = dashboardWith(await totals);
+  return money ? <ProjectsBreakdown money={money.projects} covers={covers} tools={tools} /> : null;
+}
 
 /**
- * Projects (slice 8.0; slice PJ.S, docs/PHASE_8.md "What PJ.S built"): one list with the name,
- * client, progress ("7 of 12 done"), the next due date, the manager and the status, quick filters
- * (All, Active, Mine, Overdue) and one "New project" button. Runners add projects; Finance reads.
+ * Projects (slices 8.0 and PJ.S; the dashboard format from slice 13.13, docs/PHASE_13.md): filters,
+ * number cards, budget against spend (Simple tools: cost so far), tasks by status, then the list and
+ * each project's money part by part. Runners add projects; Finance reads.
  */
 async function Projects({
   searchParams,
@@ -59,27 +89,143 @@ async function Projects({
   // Slice 12.0: with Clients and billing off, projects are the company's own.
   const billing = !billingOff(access);
   const supabase = await createServerSupabase();
-  const today = lagosToday();
   const query = await searchParams;
-  const filter = projectFilterOf(Array.isArray(query.show) ? query.show[0] : query.show);
 
-  const [projects, choices, people, stats, myMembership] = await Promise.all([
-    loadProjects(supabase, organisationId),
-    loadProjectChoices(supabase, organisationId),
-    loadProjectPeople(supabase, organisationId),
-    loadProjectTaskStats(supabase, organisationId),
-    loadMyMembershipId(supabase, organisationId, session.user.id),
-  ]);
+  // The money takes longer in a big company, so nothing else waits for it, and it fails alone.
+  const totals = loadProjectTotals(supabase, organisationId).catch((error: unknown) => {
+    console.error("projects dashboard: totals", errorSummary(error));
+    return null;
+  });
+  const [today, tools, projects, clientNames, people, work, myMembership, opens] =
+    await Promise.all([
+      organisationToday(supabase, organisationId),
+      loadProjectTools(supabase, organisationId),
+      loadProjects(supabase, organisationId),
+      // Slice 12.0: clients aren't named while Clients and billing is off.
+      billing ? loadProjectClientNames(supabase, organisationId) : new Map<string, string>(),
+      loadProjectPeople(supabase, organisationId),
+      // The list stays when the figures can't be read; no figure is guessed.
+      loadProjectWork(supabase, organisationId).catch((error: unknown) => {
+        console.error("projects dashboard: tasks", errorSummary(error));
+        return null;
+      }),
+      loadMyMembershipId(supabase, organisationId, session.user.id),
+      canOpenPages("/app/costs"),
+    ]);
   const memberOf = await loadMyProjectIds(supabase, organisationId, myMembership);
   const personName = new Map(people.map((p) => [p.membershipId, p.name]));
+
+  // Filters only narrow: anything in the address that isn't on offer is ignored.
+  const byLabel = (a: { label: string }, b: { label: string }) => a.label.localeCompare(b.label);
+  const managers = [...new Set(projects.flatMap((p) => p.managerMembershipId ?? []))]
+    .map((value) => ({ value, label: personName.get(value) ?? "A team member" }))
+    .sort(byLabel);
+  if (projects.some((p) => p.managerMembershipId === null)) {
+    managers.push({ value: NOBODY, label: "No manager" });
+  }
+  const clients = [...new Set(projects.flatMap((p) => p.clientId ?? []))]
+    .flatMap((value) => {
+      const label = clientNames.get(value);
+      return label ? [{ value, label }] : [];
+    })
+    .sort(byLabel);
+  if (projects.some((p) => p.projectType === "internal")) {
+    clients.unshift({ value: INTERNAL, label: "Internal" });
+  }
+  const show = projectFilterOf(first(query.show));
+  const mineOrOverdue = show === "active" ? "all" : show;
+  const filter: ProjectDashboardFilter = {
+    status: statusFilterOf(first(query.status), show),
+    manager: managers.find((m) => m.value === first(query.manager))?.value ?? null,
+    client: billing ? (clients.find((c) => c.value === first(query.client))?.value ?? null) : null,
+  };
+  const href = (change: Record<string, string | null>) => {
+    const p = new URLSearchParams();
+    if (filter.status !== "all") p.set("status", filter.status);
+    if (filter.manager) p.set("manager", filter.manager);
+    if (filter.client) p.set("client", filter.client);
+    if (mineOrOverdue !== "all") p.set("show", mineOrOverdue);
+    for (const [k, v] of Object.entries(change)) {
+      if (v) p.set(k, v);
+      else p.delete(k);
+    }
+    const text = p.toString();
+    return text ? `/app/projects?${text}` : "/app/projects";
+  };
+  const narrowed = href({}) !== "/app/projects";
   const me = { membershipId: myMembership, memberOf, today };
-  const shown = projects.filter((p) => projectMatches(filter, p, stats.get(p.id) ?? [], me));
+  const { shown, notNarrowed } = listedProjects(projects, filter, mineOrOverdue, work, me);
   const photos = await loadPeoplePhotos(supabase, organisationId, {
     membershipIds: shown.flatMap((p) => p.managerMembershipId ?? []),
   });
-  const open = projects.filter(
-    (p) => p.status === "planning" || p.status === "active" || p.status === "on_hold",
-  ).length;
+  const dashboardWith = (t: CompanyProjectTotals | null) =>
+    projectDashboard(shown, t, work, { status: filter.status, tools, today });
+  const dashboard = dashboardWith(null);
+  const open = shown.filter((p) => isOpenProject(p.status)).length;
+
+  const filters: DashboardFilter[] = [
+    {
+      id: "status",
+      label: "Status",
+      value: filter.status,
+      on: filter.status !== "all",
+      options: [
+        { value: "all", label: "Any status", href: href({ status: null }) },
+        { value: "open", label: "Open", href: href({ status: "open" }) },
+        ...PROJECT_STATUSES.map((s) => ({
+          value: s,
+          label: PROJECT_STATUS_LABELS[s],
+          href: href({ status: s }),
+        })),
+      ],
+    },
+    {
+      id: "manager",
+      label: "Manager",
+      value: filter.manager ?? "",
+      on: filter.manager !== null,
+      options: [
+        { value: "", label: "Any manager", href: href({ manager: null }) },
+        ...managers.map((m) => ({ ...m, href: href({ manager: m.value }) })),
+      ],
+    },
+    ...(billing
+      ? [
+          {
+            id: "client",
+            label: "Client",
+            value: filter.client ?? "",
+            on: filter.client !== null,
+            options: [
+              { value: "", label: "Any client", href: href({ client: null }) },
+              ...clients.map((c) => ({ ...c, href: href({ client: c.value }) })),
+            ],
+          },
+        ]
+      : []),
+    {
+      id: "show",
+      label: "Show",
+      value: mineOrOverdue,
+      on: mineOrOverdue !== "all",
+      options: [
+        { value: "all", label: "Everyone's projects", href: href({ show: null }) },
+        { value: "mine", label: "Mine", href: href({ show: "mine" }) },
+        { value: "overdue", label: "Overdue", href: href({ show: "overdue" }) },
+      ],
+    },
+  ];
+  const overview = {
+    notNarrowed,
+    tools,
+    costsHref: opens["/app/costs"] ? "/app/costs" : null,
+  };
+  const n = (value: number, one: string, many: string) =>
+    `${count(value)} ${value === 1 ? one : many}`;
+  const headline =
+    dashboard.work && dashboard.offTrack !== null && dashboard.covers === "open" && open > 0
+      ? `${n(dashboard.work.overdueTasks, "overdue task", "overdue tasks")} and ${n(dashboard.offTrack, "project", "projects")} off track, of ${count(open)} open.`
+      : `${n(shown.length, "project", "projects")}${narrowed ? " with these filters" : ""}, ${count(open)} open.`;
 
   return (
     <>
@@ -91,7 +237,7 @@ async function Projects({
             ? billing
               ? "Plan work for a client or for the company, as tasks and stages."
               : "Plan the company's own work, as tasks and stages."
-            : `${count(open)} open of ${count(projects.length)} ${projects.length === 1 ? "project" : "projects"}`
+            : headline
         }
         actions={
           canRun ? (
@@ -125,151 +271,32 @@ async function Projects({
         />
       ) : (
         <>
-          <nav aria-label="Show projects" className="flex flex-wrap items-center gap-2">
-            {PROJECT_FILTERS.map((f) => (
-              <Link
-                key={f}
-                href={f === "all" ? "/app/projects" : `/app/projects?show=${f}`}
-                aria-current={f === filter ? "true" : undefined}
-                className={cn(
-                  "inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-medium no-underline",
-                  f === filter
-                    ? "border-signal bg-signal/10 text-foreground hover:text-foreground"
-                    : "border-line text-foreground hover:bg-surface hover:text-foreground",
-                )}
-                data-testid={`project-filter-${f}`}
-              >
-                {PROJECT_FILTER_LABELS[f]}
-              </Link>
-            ))}
-            <Link
-              href="/app/my-tasks"
-              className="ml-auto inline-flex min-h-11 items-center text-sm"
-            >
+          <FilterBar
+            label="Filter projects"
+            filters={filters}
+            clearHref={narrowed ? "/app/projects" : undefined}
+          />
+          <Suspense fallback={<ProjectsOverview {...overview} dashboard={dashboard} reading />}>
+            <OverviewWithMoney {...overview} totals={totals} dashboardWith={dashboardWith} />
+          </Suspense>
+          <p className="m-0 text-sm">
+            <Link href="/app/my-tasks" className="inline-flex min-h-11 items-center">
               My tasks
             </Link>
-          </nav>
-
-          <section
-            aria-label={`${count(shown.length)} ${shown.length === 1 ? "project" : "projects"}`}
-            className="overflow-hidden rounded-xl border border-line bg-background shadow-[var(--shadow-card)]"
-          >
-            <div
-              className={cn(
-                "hidden gap-4 border-b border-line px-4 py-2 type-label text-fg-muted lg:grid",
-                COLUMNS,
-              )}
-              aria-hidden
-            >
-              <span>Project</span>
-              <span>Progress</span>
-              <span>Next due</span>
-              <span>Manager</span>
-              <span>Status</span>
-            </div>
-            {shown.length === 0 ? (
-              <p className="m-0 px-4 py-6 text-sm text-fg-muted">
-                No projects here. Choose All to see every project.
-              </p>
-            ) : (
-              <ul className="m-0 flex list-none flex-col p-0" data-testid="project-list">
-                {shown.map((p) => {
-                  const tasks = stats.get(p.id) ?? [];
-                  const progress = taskProgress(tasks);
-                  const next = nextDueTask(tasks);
-                  const manager = p.managerMembershipId
-                    ? (personName.get(p.managerMembershipId) ?? "A team member")
-                    : null;
-                  const managerPhoto = p.managerMembershipId
-                    ? photos.members.get(p.managerMembershipId)
-                    : undefined;
-                  const client =
-                    p.projectType === "internal"
-                      ? "Internal"
-                      : (choices.names.get(p.clientId ?? "") ??
-                        (billing ? "Client" : "Kept from before"));
-                  const nextOverdue = next?.dueDate ? next.dueDate < today : false;
-                  return (
-                    <li
-                      key={p.id}
-                      className={cn(
-                        "flex flex-col gap-1.5 border-b border-line px-4 py-3 last:border-b-0 hover:bg-surface/60 lg:grid lg:items-center lg:gap-4",
-                        COLUMNS,
-                      )}
-                      data-testid="project-row"
-                    >
-                      <div className="flex min-w-0 flex-col">
-                        <Link
-                          href={`/app/projects/${p.id}`}
-                          className="font-semibold break-words text-foreground no-underline hover:text-signal"
-                        >
-                          {p.name}
-                        </Link>
-                        <span className="text-sm text-fg-muted">{client}</span>
-                      </div>
-                      {/* On a phone the rest is one row under the name; on a computer, columns. */}
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 lg:contents">
-                        <div
-                          className="flex min-w-0 items-center gap-2 lg:flex-col lg:items-start lg:gap-1"
-                          data-testid="project-progress"
-                        >
-                          <span className="text-sm tabular-nums">{progress.label}</span>
-                          <span
-                            className="h-1.5 w-12 overflow-hidden rounded-full bg-surface lg:w-full lg:max-w-48"
-                            role="img"
-                            aria-label={`${progress.percent}% of tasks done`}
-                          >
-                            <span
-                              className="block h-full rounded-full bg-foreground"
-                              style={{ width: `${progress.percent}%` }}
-                            />
-                          </span>
-                        </div>
-                        <span className="text-sm">
-                          {next?.dueDate ? (
-                            <span className="inline-flex items-center gap-1.5">
-                              {nextOverdue ? (
-                                <>
-                                  <StatusDot tone="action" />
-                                  <span className="font-semibold">Overdue</span>
-                                </>
-                              ) : (
-                                <span className="text-fg-muted lg:hidden">Due</span>
-                              )}
-                              {formatDate(next.dueDate)}
-                            </span>
-                          ) : (
-                            <span className="text-fg-muted">No dates</span>
-                          )}
-                        </span>
-                        <span
-                          className="inline-flex size-8 items-center justify-center rounded-full border border-line bg-surface text-[11px] font-semibold"
-                          title={manager ? `Manager: ${manager}` : "No manager"}
-                          aria-label={manager ? `Manager: ${manager}` : "No manager"}
-                        >
-                          {managerPhoto ? (
-                            <PhotoFace src={managerPhoto} size={30} />
-                          ) : manager ? (
-                            initialsOf(manager)
-                          ) : (
-                            ""
-                          )}
-                        </span>
-                        <span className="flex flex-wrap gap-x-3">
-                          <Status tone={PROJECT_STATUS_TONES[p.status]}>
-                            {PROJECT_STATUS_LABELS[p.status]}
-                          </Status>
-                          {isProjectOverdue(p, today) ? (
-                            <Status tone="action">Past end date</Status>
-                          ) : null}
-                        </span>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
+          </p>
+          <ProjectList
+            shown={shown}
+            work={work}
+            tools={tools}
+            today={today}
+            billing={billing}
+            clientNames={clientNames}
+            personName={personName}
+            photos={photos}
+          />
+          <Suspense fallback={null}>
+            <BreakdownWithMoney tools={tools} totals={totals} dashboardWith={dashboardWith} />
+          </Suspense>
         </>
       )}
     </>

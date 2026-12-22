@@ -8348,10 +8348,16 @@ isOneToOne: false
 "project_stage_billing":
 { Args: { "p_organisation_id": string,"p_project_id": string }; Returns: Json
                            },
+"project_task_totals":
+{ Args: { "p_organisation_id": string }; Returns: Json
+                           },
 "project_task_workers":
 { Args: { "p_organisation_id": string }; Returns: {
               "full_name": string,"staff_id": string,"worker_id": string,"working": boolean
             }[]
+                           },
+"project_totals":
+{ Args: { "p_organisation_id": string }; Returns: Json
                            },
 "project_work_summary":
 { Args: { "p_organisation_id": string,"p_project_id": string }; Returns: Json
