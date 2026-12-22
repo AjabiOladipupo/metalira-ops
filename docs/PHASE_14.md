@@ -115,6 +115,87 @@ may already see that run. Pay figures and payslips are never copied into a chat 
 **First release:** 14.0, 14.1 and 14.2 for the pilot company, with 14.6's report, notice and deletion parts ready before any live customer
 uses it. Search inside messages waits until after the first release.
 
+## 14.0 design
+
+Committed before the build, 22 Dec 2026. Checked against Supabase's own documentation through its search tool (Realtime authorization, Broadcast,
+database broadcast), read the same day, and against the local stack's `realtime.send`. supabase.com itself wasn't reachable, so the production
+project's "Allow public access" setting couldn't be looked at: it is an owner step below.
+
+**Who a person is.** A login (`user_id`) in one company. A manager login has any manager pack; a worker login is a worker-app login whose
+employment is active today. Client approvers are not in chat.
+
+### Tables
+
+| Table | Holds | Notes |
+|---|---|---|
+| `chat_conversations` | One chat: `direct` or `group` now; `team`, `site`, `department`, `project` with a `source_id` are allowed for 14.3 | One direct chat for each pair (unique index on the ordered pair). `last_seq` numbers its messages |
+| `chat_members` | One stay in a chat: joined, left, who added and removed, `from_seq` (the first message they may read) | Rejoining is a new row. `left_at` is set once |
+| `chat_messages` | One message with its number in the chat, its sender and the client's key | Text changes only by an edit within 15 minutes or a removal. Unique sender and key, so a resend is the same message |
+| `chat_reads` | How far each person has read | Only goes forward |
+| `private.chat_message_history` | The words before each edit or removal, for reports (14.6) | No signed-in person can read it, senders included |
+
+Attachments, reactions, reports and push subscriptions come with their own slices (14.4 to 14.6): each brings its own rules, and nothing here
+has to change for them. Every table has `organisation_id`, RLS, a guard, a truncate guard and 9.2's deletion bypass. No `area_tables` row: chat
+belongs to a person, not to a part of the app a custom role shows or hides.
+
+### Who can message whom
+
+One database function decides, `private.chat_reach(company, from, to[])`. Everything else asks it.
+
+- A manager reaches everyone in the company who can use chat.
+- A worker reaches: anyone with the HR pack (a super admin isn't HR for this), their line manager, their crew supervisor, and their team.
+- **Team** is any of: the same crew supervisor (their record's line manager is the same worker, who isn't a manager); mapped to the same site or
+  office today; or the same department when neither is mapped to a client's site today. A guard company often puts every guard in one
+  department, so department alone would mean every colleague.
+- A direct chat stays open for both while either may message the other, so a worker can answer a manager who wrote first.
+- When neither may any more (a worker changed team), both can read the chat and neither can send. It opens again if they are teammates again.
+- Read again on every send, from the records as they are: nothing is copied, so a change counts at once.
+
+### Access
+
+A read or a send needs: a trusted, live session; chat on for the company and for that person; and a current `chat_members` row. RLS on the
+tables says the same thing the functions do, with set helpers that run once a statement. Leaving or removal ends reading of the whole chat.
+Someone added to a group reads from the moment they joined. No role reads a chat it isn't in: there is no owner, HR or admin branch in any
+policy. Suspended, banned, paused (AP.4) and Services companies have no chat at all; a read-only company reads and can't send.
+
+### Live signals
+
+One private channel a person, `chat:<user id>`. The database calls `realtime.send` in the transaction that saves the message, so a signal is
+never sent for a message that wasn't saved. The payload is the conversation id only. `realtime.messages` gets one policy, for receiving, on
+one's own channel; none for sending, so no client can broadcast on a private channel. Realtime checks when a person connects and when their
+sign-in is renewed, not for each signal, so the fetch checks again every time.
+
+### Functions
+
+`set_company_chat`, `chat_state`, `chat_contacts`, `chat_start_direct`, `chat_create_group`, `chat_add_members`, `chat_remove_member`,
+`chat_send`, `chat_edit_message`, `chat_remove_message`, `chat_mark_read`, `chat_list`, `chat_messages_page`, `chat_conversation`. Definers in
+`private` with public invoker wrappers. None works from a Lira card.
+
+### Limits and refusals
+
+20 messages a minute and 1,000 a day (edits count), 20 new chats an hour, 500 people added an hour, 4,000 characters a message, 100 people in a
+group.
+
+| Code | When |
+|---|---|
+| MLCH0 | Through Lira |
+| MLCH1 | Chat is off for the company or for this person |
+| MLCH2 | The Services plan |
+| MLCH3 | You can't message this person (the same words when there is no such person) |
+| MLCH4 | That chat or message isn't there for you |
+| MLCH5 | The message is empty or too long |
+| MLCH6, MLCH7 | Too many messages this minute, today |
+| MLCH8 | Too many new chats, or people added, this hour |
+| MLCH9 | The group is full, or has nobody else in it |
+| MLCHA | An edit after 15 minutes, or a change to a removed message |
+| MLCHB | Only managers in the group change it; only managers make one |
+| MLCHC | The group's name |
+| MLCHD | Chat records are kept as written |
+| MLCHE | The same key used for another chat |
+| MLCHF | You can read this chat, not send |
+
+A paused feature is MLFK1 and a read-only or suspended company MLSU1, as everywhere else.
+
 ## Risks
 
 - **People share private things in chat.** The app warns before a message that looks like a BVN, NIN or account number is sent, and chat text
