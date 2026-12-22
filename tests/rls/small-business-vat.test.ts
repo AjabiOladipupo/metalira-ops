@@ -487,6 +487,26 @@ describe("what the company invoiced", () => {
     expect(opsRows).toEqual([{ day: today, net_kobo: expected }]);
   });
 
+  it("is refused while Clients and billing is off (slice 12.0 review)", async () => {
+    const set = async (on: boolean) => {
+      await db.query("begin");
+      await db.query("set local session_replication_role = replica");
+      await db.query("update public.organisations set billing_enabled = $2 where id = $1", [
+        owner.orgId,
+        on,
+      ]);
+      await db.query("commit");
+    };
+    await set(false);
+    const { error } = await owner.client.rpc("small_business_turnover", {
+      p_organisation_id: owner.orgId,
+      p_from: "2026-01-01",
+      p_to: today,
+    });
+    await set(true);
+    expect(error?.code).toBe("MLAR1");
+  });
+
   it("refuses HR, another company and more than 400 days", async () => {
     for (const user of [hr, other]) {
       const { error } = await user.client.rpc("small_business_turnover", {

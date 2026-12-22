@@ -181,7 +181,7 @@ describe("every table of a part is covered", () => {
   it("keeps the new-row guards on for every writer, the secret key and restores included", async () => {
     const { rows } = await db.query<{ tgname: string; tgenabled: string }>(
       `select t.tgname, t.tgenabled::text from pg_trigger t join pg_proc p on p.oid = t.tgfoid
-       where p.proname = 'section_new_row_guard' order by 1`,
+       where p.proname in ('section_new_row_guard', 'stock_movements_section_guard') order by 1`,
     );
     expect(rows.filter((r) => r.tgenabled !== "A")).toEqual([]);
     const names = rows.map((r) => r.tgname);

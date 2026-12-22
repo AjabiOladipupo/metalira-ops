@@ -50,7 +50,7 @@ import {
   setMilestoneSpec,
 } from "@/server/projects/reviews";
 import { loadStageBilling } from "@/server/projects/simple";
-import { logCostSpec, seedCostCategoriesSpec } from "@/server/revenue/costs";
+import { logCostSpec, reverseCostSpec, seedCostCategoriesSpec } from "@/server/revenue/costs";
 import type { Database } from "@/types/db";
 
 import { collector, unzip } from "../helpers/unzip";
@@ -265,6 +265,7 @@ beforeAll(async () => {
     upTo: TODAY,
     billToToday: "on",
     reason: "Year end",
+    clientIds: [seed.coastline, seed.marina, seed.greenfield].map((c) => c.clientId).join(","),
   });
   const drafts = await db.query<{ id: string; client_id: string; sha: string }>(
     `select id::text, client_id::text, inputs_sha256 as sha from public.invoices
@@ -288,21 +289,18 @@ beforeAll(async () => {
   const note = {
     invoiceId: posted.coastline!,
     reason: "One shift short",
-    [`amount:${creditLine[0]!.id}`]: "1000",
+    [`line_${creditLine[0]!.id}`]: "on",
+    [`amount_${creditLine[0]!.id}`]: "1,000",
   };
-  const parsed = postCreditNoteSchema.safeParse(note);
-  if (parsed.success) {
-    const preview = await previewPostCreditNote(ctxOf(finance, "finance"), parsed.data).catch(
-      () => null,
-    );
-    if (preview) {
-      await runMutation(ctxOf(finance, "finance"), postCreditNoteSpec, {
-        ...note,
-        expectedTotal: preview.expectedTotal,
-        expectedOutstanding: preview.expectedOutstanding,
-      });
-    }
-  }
+  const preview = await previewPostCreditNote(
+    ctxOf(finance, "finance"),
+    postCreditNoteSchema.parse(note),
+  );
+  await runMutation(ctxOf(finance, "finance"), postCreditNoteSpec, {
+    ...note,
+    expectedTotal: preview.expectedTotal,
+    expectedOutstanding: preview.expectedOutstanding,
+  });
   const { rows: account } = await db.query<{ id: string }>(
     "select id::text from public.organisation_bank_accounts where organisation_id = $1 and status = 'active'",
     [owner.orgId],
@@ -381,6 +379,9 @@ beforeAll(async () => {
     p_decision: "approved",
   });
   expect(approved.error).toBeNull();
+  await db.query("update public.organisations set industry = 'cleaning' where id = $1", [
+    owner.orgId,
+  ]);
   await runMutation(ctxOf(finance, "finance"), seedCostCategoriesSpec, {});
   const { data: categories } = await finance.client
     .from("cost_categories")
@@ -396,9 +397,6 @@ beforeAll(async () => {
     rebillable: "on",
     description: "Radio repair at the gate",
   });
-  await db.query("update public.organisations set industry = 'cleaning' where id = $1", [
-    owner.orgId,
-  ]);
   await runMutation(ctxOf(owner, "owner"), seedItemsSpec, {});
   ({ id: storeId } = await runMutation(ctxOf(owner, "owner"), saveStoreSpec, {
     name: "Main store",
@@ -474,24 +472,36 @@ describe("what still waits (money review M1)", () => {
 
   it("isn't switched off without the figures, with old ones, or through Lira", async () => {
     await raw(
-      "update public.contracts set status = 'ended', end_date = current_date where organisation_id = $1 and status = 'active'",
+      "update public.contracts set status = 'ended', end_date = current_date + 60 where organisation_id = $1 and status = 'active'",
       [owner.orgId],
     );
     const unseen = await setBillingOff(owner.client);
     expect(unseen.error?.code).toBe("MLSW2");
     expect(unseen.error?.message).toMatch(/still waiting/);
     const old = await loadBillingWaiting(owner.client, owner.orgId, accessFromRole("owner"));
-    await raw(
-      "update public.bank_statement_lines set amount_kobo = amount_kobo + 100 where id = $1",
-      [lineCredit],
-    );
+    const { data: category } = await finance.client
+      .from("cost_categories")
+      .select("id")
+      .eq("organisation_id", owner.orgId)
+      .eq("name", "Cleaning materials")
+      .single();
+    const late = await runMutation(ctxOf(finance, "finance"), logCostSpec, {
+      categoryId: category!.id,
+      amount: "100.00",
+      entryDate: "2026-10-15",
+      schedule: "one_off",
+      tagKind: "site",
+      tagId: seed.coastline.siteId,
+      rebillable: "on",
+      description: "Logged after the figures were shown",
+    });
     const stale = await setBillingOff(owner.client, old.digest);
     expect(stale.error?.code).toBe("MLSW2");
     expect(stale.error?.message).toMatch(/has changed/);
-    await raw(
-      "update public.bank_statement_lines set amount_kobo = amount_kobo - 100 where id = $1",
-      [lineCredit],
-    );
+    await runMutation(ctxOf(finance, "finance"), reverseCostSpec, {
+      entryId: late.id,
+      reason: "Logged for the test",
+    });
     await asUser(db, owner, "lira");
     const lira = await refused(() =>
       db.query("select public.set_company_sections($1, false, true, $2)", [
@@ -727,8 +737,8 @@ describe("stages while billing is off", () => {
     ] as const) {
       await parts(owner.orgId, billing, projects);
       expect((await lookupReviewLink(token, IP)).state).toBe("invalid");
-      const accepted = await acceptReviewByLink(token, IP, "Ngozi Eze").catch(() => null);
-      expect(JSON.stringify(accepted) ?? "").not.toMatch(/accepted":true|"done"/);
+      const accepted = await acceptReviewByLink(token, IP);
+      expect(accepted.ok).toBe(false);
       const { rows } = await db.query(
         "select 1 from public.project_phase_review_decisions where review_id = $1",
         [reviewB],
@@ -783,11 +793,22 @@ describe("statements and custom roles", () => {
 
 describe("exports carry what is switched off (security review M2 and M3)", () => {
   /** The limits have their own tests; each case here needs a copy of its own. */
-  const clearLimits = () =>
-    raw(
-      "update public.data_exports set begun_at = begun_at - interval '2 days' where organisation_id = $1",
-      [owner.orgId],
-    );
+  const clearLimits = async () => {
+    // In one transaction, so no other test file ever sees the guard off.
+    await db.query("begin");
+    try {
+      await db.query("alter table public.data_exports disable trigger data_exports_guard");
+      await db.query(
+        "update public.data_exports set built_at = built_at - interval '2 days' where organisation_id = $1",
+        [owner.orgId],
+      );
+      await db.query("alter table public.data_exports enable always trigger data_exports_guard");
+      await db.query("commit");
+    } catch (error) {
+      await db.query("rollback");
+      throw error;
+    }
+  };
 
   async function addContractFile() {
     const name = `${owner.orgId}/${seed.coastline.contractId}/${randomUUID()}.pdf`;
@@ -846,7 +867,7 @@ describe("exports carry what is switched off (security review M2 and M3)", () =>
     ] as const;
     for (const c of cases) {
       await parts(owner.orgId, c.set[0], c.set[1], [...c.set[2]]);
-      const zip = await companyZip(owner, "owner", accessFromRole("owner", c.by));
+      const zip = await companyZip(owner, "owner", accessFromRole("owner", undefined, c.by));
       expect(zip.result.incomplete).toBe(false);
       expect(
         paths.map((p) => rowsIn(zip.files, p)),
@@ -920,7 +941,7 @@ describe("exports carry what is switched off (security review M2 and M3)", () =>
     const copy = async (client: Client) => {
       await clearLimits();
       const plan = await runMutation(
-        ctxOf(hr, "hr", accessFromRole("hr", off("company", "projects"))),
+        ctxOf(hr, "hr", accessFromRole("hr", undefined, off("company", "projects"))),
         workerExportSpec,
         { workerId: worker },
       );
@@ -1007,18 +1028,24 @@ describe("two connections", () => {
   const SWITCH = "set_company_sections($1, false, true";
 
   const post = async (c: pg.Client) => {
-    const { rows } = await c.query<{ id: string; sha: string }>(
-      "select id::text, inputs_sha256 as sha from public.invoices where organisation_id = $1 and lifecycle = 'draft'",
+    const { rows } = await c.query<{ id: string; sha: string; terms: number }>(
+      `select i.id::text, i.inputs_sha256 as sha,
+         coalesce(c.billing_terms_days, cl.billing_terms_days, o.payment_terms_days) as terms
+       from public.invoices i join public.contracts c on c.id = i.contract_id
+       join public.clients cl on cl.id = i.client_id join public.organisations o on o.id = i.organisation_id
+       where i.organisation_id = $1 and i.lifecycle = 'draft'`,
       [owner.orgId],
     );
     await c.query("begin");
+    await c.query("select set_config('request.jwt.claims', '{\"role\":\"service_role\"}', true)");
     await c.query("set local role service_role");
-    await c.query("select public.post_invoice($1, $2, $3, $4, $5, null) as posting", [
+    await c.query("select public.post_invoice($1, $2, $3, $4, $5, $6) as posting", [
       owner.orgId,
       finance.id,
       rows[0]!.id,
       TODAY,
       rows[0]!.sha,
+      rows[0]!.terms,
     ]);
   };
   const reverse = async (c: pg.Client) => {
@@ -1049,8 +1076,8 @@ describe("two connections", () => {
   });
 
   it("starting a contract: whichever is second is refused", async () => {
-    // A contract ready to go live but for the switch: Greenfield's, put back to a draft.
-    const contract = seed.greenfield.contractId;
+    // A contract ready to go live but for the switch: Marina's, put back to a draft.
+    const contract = seed.marina.contractId;
     const draft = () =>
       raw(
         "update public.contracts set status = 'draft', go_live_date = null, end_date = null where id = $1",
@@ -1078,7 +1105,6 @@ describe("two connections", () => {
 
   it("reversing or posting first: the switch waits, then is refused for the unpaid invoice", async () => {
     const reversed = await race(reverse, { text: SWITCH, run: switchOff });
-    expect(["MLSW1", "MLSW2"]).toContain(reversed.code);
     expect(reversed.code).toBe("MLSW1");
     expect(await isOn()).toBe(true);
     const posted = await race(post, { text: SWITCH, run: switchOff });

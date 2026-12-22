@@ -422,6 +422,37 @@ describe("provisioning a company", () => {
 });
 
 describe("modules", () => {
+  it("can't switch billing off under a running contract (MLSW1, slice 12.0)", async () => {
+    const t = await company("billing-on");
+    const contract = randomUUID();
+    await db.query("begin");
+    await db.query("set local session_replication_role = replica");
+    await db.query(
+      `insert into public.contracts (id, organisation_id, client_id, reference, name, type,
+         start_date, vat_applies, status)
+       values ($1, $2, gen_random_uuid(), 'AP3-1', 'Guarding', 'manned_post', '2026-01-01', false, 'active')`,
+      [contract, t.orgId],
+    );
+    await db.query("commit");
+    const off = () =>
+      code(ownerB, "select public.platform_admin_set_module($1, 'billing', false, $2)", [
+        t.orgId,
+        REASON,
+      ]);
+    expect(await off()).toBe("MLSW1");
+    expect((await org(t.orgId)).billing_enabled).toBe(true);
+    await db.query("begin");
+    await db.query("set local session_replication_role = replica");
+    await db.query(
+      "update public.contracts set status = 'ended', end_date = current_date where id = $1",
+      [contract],
+    );
+    await db.query("commit");
+    expect(await off()).toBe("none");
+    expect((await org(t.orgId)).billing_enabled).toBe(false);
+    expect((await org(t.orgId)).modules_locked).toEqual(["billing"]);
+  });
+
   it("removing turns a module off and locks it; adding turns it on again", async () => {
     const t = await company("modules");
     const id = t.orgId;
