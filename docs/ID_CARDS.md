@@ -9,8 +9,9 @@ Design: [cards](design/id-card/cards.png), [phones](design/id-card/phones.png), 
 
 ## The owner's decisions
 
-1. Scanning a card shows the picture, name, job title, staff ID, company and valid-until date. The employee reads a
-   short notice first.
+1. Scanning a card shows the picture, name, job title, staff ID, company, the company's own phone number (if it
+   has one saved) and the valid-until date. The employee reads a short notice first. The company's number is an
+   addition to the list the owner saw: someone at a gate can call to ask.
 2. The owner, a super admin and HR make, replace, renew, end and download cards. Never through Lira.
 3. A card is valid for one year. HR renews it.
 4. The card uses the company's own Main colour and its text colour (PDF.1), black by default.
@@ -21,7 +22,7 @@ Design: [cards](design/id-card/cards.png), [phones](design/id-card/phones.png), 
    card picture for staff who don't use the app"). HR takes the photo, for the ID card only; HR records that the person
    was told how it will be used; it never becomes their profile picture. Built in ID.1.
 
-A card never shows a phone number of the person, home address, date of birth, NIN, bank details or a client's site.
+A card never shows the person's own phone number, home address, date of birth, NIN, bank details or a client's site.
 Changing a profile picture later doesn't change the card. A card stops when the person leaves, when HR reports it lost
 and when it is replaced. A card that isn't valid shows no name and no reason.
 
@@ -57,6 +58,9 @@ ticked for them. People who can't have a card yet are counted by reason: no pict
 | `id_card_notices` | Insert-only readings of the notice, by version: `app` (they read it) or `given` (HR recorded giving it), and who recorded it. |
 | `id_cards` | Insert-only: the copied name, job title, department and staff ID, the picture's file and source (`profile`, or `card` for one HR took), issued and valid-until dates, who confirmed the picture, the code's hash, the card's number for that person. |
 | `id_card_events` | Insert-only, what stopped a card: `replaced`, `renewed`, `lost`, `ended`, `left`, `photo_removed`; actor, reason, and for an old card kept working, its last day (`keep_until`). |
+
+**The card follows employment, not the login.** Blocking or removing somebody's sign-in leaves their card as it is: HR
+stops the card too. Somebody whose last day is still ahead keeps a valid card until the end of that day.
 
 One current card a person, plus at most one older card inside its 14 days, held by a lock on the person and checked in
 the database. Both stop when the person leaves. RLS: owner, super admin, admin and HR
@@ -105,29 +109,31 @@ card records it. Nobody records their own notice or adds their own picture for a
 
 | Threat | Answer |
 |---|---|
-| Guessing codes to list staff | 130 random-looking bits; one lookup by hash; limits on misses. |
+| Guessing codes to list staff | 130 random-looking bits; one lookup by hash; 30 misses an hour an address. |
 | Learning that someone left, or lost a card | One answer for an unknown, ended, lost, replaced or expired card, a person who left, the switch off, and a suspended, banned or closed company. Same words, same status, no company name. |
 | A code photographed or shared | It shows only what the card shows. HR reports it lost and the code dies. The page tells the checker to match the face. |
 | A copied card used by someone else | The picture and "Check that the person in front of you matches this picture". |
 | A screenshot shown as a card | The moving clock on the phone; the scan is the real check. |
 | A fake card with a code to a fake site | The back prints the real address under the code. |
-| Following someone by their scans | Scans aren't recorded for the company. Rate limit rows hold a keyed hash of the address, for one day. |
+| Following someone by their scans | Scans of a working card aren't recorded at all. A miss keeps a keyed hash of the address, for one day. |
 | The code leaking from the page | No referrer, no-store, noindex, no third-party scripts, no framing; the path is removed from error reports. |
 | The picture outliving the card | It is sent inside the page, only while valid. It has no address of its own. |
 | A stale "valid" | Nothing is cached; validity is worked out at each scan from today's records. |
-| A flood of scans | 300 an hour an address, 30 misses an hour an address, 120 an hour a card. Over it: "We couldn't check this card just now", never "not valid". |
+| A flood of scans | The card is looked up first, and one that works is always answered, so nobody can block a gate or somebody's card. After 30 codes that don't work in an hour, an address gets "We couldn't check this card just now" for more of those, never "not valid". |
 | A lookup that fails | "We couldn't check this card just now", never "valid" and never "not valid". |
 
 The page is read by one function that only the server's secret key can call. It returns the picture's path to the server,
 never to the browser.
 
 **Left over, accepted:** anyone who holds a valid code sees what is printed on the card, and the host's own request logs
-hold the address for as long as the host keeps them.
+hold the address for as long as the host keeps them. Somebody who holds a valid code can open the page as often as they
+like: a limit there would let them stop the real card.
 
 ## The card on the phone
 
-The card opens offline from the last load, kept on that phone for that login only and removed on sign-out. Offline it says
-"Last checked <time>" with a hollow dot, never "Active".
+The card opens offline from the last load, kept on that phone for that login only. It is removed at sign-out, and when
+the app asks for sign-in because the session has ended. Offline it says "Last checked <time>" with a hollow dot, never
+"Active", and it isn't shown at all more than 24 hours after the last check.
 
 ## Printing (ID.2)
 
@@ -137,12 +143,18 @@ The card opens offline from the last load, kept on that phone for that login onl
   is left out silently: the page counts who has no card and why, with a button to make the ones that can be made.
 - Where: People > ID cards > Print cards (everyone, a department, a site or office, or ticked people), and "Print this
   card" on a person's page. The page names every card in every file, so a list that changes meanwhile loses nobody; a
-  card that stopped since is counted on screen, never dropped silently.
-- At most 60 files an hour a person (`id_card_download_allowed`, migration `20270103120000`). A file is made on request
+  card that stopped since is counted on screen, never dropped silently. A working card whose picture doesn't load is
+  left out of the file and named by staff ID, and the others still print.
+- At most 60 files an hour a person (`id_card_download_allowed`, migration `20270103120000`). The counts go after a
+  day, there and in the daily documents job. A file is made on request, sent in pieces because a full one is about 9 MB,
   and never stored or emailed. Pages need two-sided printing at 100% size.
 - The gap between cards on a sheet is 4 mm, and the top colour runs 1.5 mm past each edge, so a cut slightly out leaves
   no white line. An SVG logo prints as the company's first letter, as on the other PDFs.
-- Every download is counted and in the audit log: who, how many, which layout, no names.
+- Every download is in the audit log: who, when, which layout and the cards' ids, never a name or a code. A card's
+  history on the person's page says when it was last downloaded to print. **If a file or a laptop holding one is lost,**
+  the audit row lists the cards to replace.
+- The page says beside the button: "This file holds working cards. Send it only to your printer and delete it
+  afterwards."
 - A test draws the PDF at 300 dots an inch and reads the code back at its real size.
 
 ## Claude defaults, for the owner to confirm (22 Dec 2026)
@@ -151,7 +163,7 @@ The card opens offline from the last load, kept on that phone for that login onl
    an unknown code has no company to name, so showing them would tell a stranger the card was once real. The page says
    "ask their company to confirm who they are, using a phone number you already have". Unknown and ended cards look the
    same (confirmed by the coordinator, 22 Dec 2026).
-2. Lost ends the old card at once. Renewing or replacing does too, unless the person making the card ticks "Keep the old
+2. Lost ends the card at once, and an older one still in its 14 days with it (the screen says so). Renewing or replacing does too, unless the person making the card ticks "Keep the old
    card working for 14 days" (off by default), never past the old card's own last day.
 3. Removing one's profile picture ends the card.
 4. A job title, name, department or staff ID changed after issue doesn't change the card. The person page says "Details
@@ -159,7 +171,7 @@ The card opens offline from the last load, kept on that phone for that login onl
 5. A valid card must have a job title; the department may be empty.
 6. Someone who comes back after leaving needs a new card.
 7. While a company is read-only nobody can make a card; checks, reporting lost and ending still work.
-8. Admins see cards and can't make, end or download them.
+8. Admins see cards without the code to scan, and can't make, end or download them.
 9. The back prints "Opens ops.metaliratech.com" under the code: four words the design doesn't have.
 10. Only employees have cards. A manager with no linked employee record has none.
 11. HR's own picture is only for someone with no profile picture; a replacement card can use HR's last picture again.

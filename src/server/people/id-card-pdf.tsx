@@ -1,15 +1,6 @@
 import "server-only";
 
-import {
-  Document,
-  Image,
-  Page,
-  Path,
-  Svg,
-  Text,
-  View,
-  renderToBuffer,
-} from "@react-pdf/renderer";
+import { Document, Image, Page, Path, Svg, Text, View, renderToBuffer } from "@react-pdf/renderer";
 import type { Styles } from "@react-pdf/renderer";
 
 import {
@@ -66,15 +57,7 @@ const at = (left: number, top: number, width: number, height?: number): Style =>
   ...(height === undefined ? {} : { height: u(height) }),
 });
 
-function Words({
-  children,
-  fit,
-  style,
-}: {
-  children: string;
-  fit: TextFit;
-  style?: Style;
-}) {
+function Words({ children, fit, style }: { children: string; fit: TextFit; style?: Style }) {
   return (
     <Text
       style={{
@@ -109,9 +92,7 @@ const printable = (picture: string | null) =>
 
 function Slot({ color, opacity }: { color: string; opacity: number }) {
   return (
-    <View
-      style={{ ...at(141, 14, 58, 10), borderRadius: u(5), backgroundColor: color, opacity }}
-    />
+    <View style={{ ...at(141, 14, 58, 10), borderRadius: u(5), backgroundColor: color, opacity }} />
   );
 }
 
@@ -175,23 +156,14 @@ function Front({ face, bleed }: { face: IdCardFace; bleed: number }) {
           </Words>
         </View>
       </View>
-      <View
-        style={{ ...at(84, 96, 172, 172), borderRadius: u(24), backgroundColor: "#ffffff" }}
-      />
-      <View
-        style={{ ...at(89, 101, 162, 162), borderRadius: u(19), overflow: "hidden" }}
-      >
+      <View style={{ ...at(84, 96, 172, 172), borderRadius: u(24), backgroundColor: "#ffffff" }} />
+      <View style={{ ...at(89, 101, 162, 162), borderRadius: u(19), overflow: "hidden" }}>
         {face.photo ? (
           // eslint-disable-next-line jsx-a11y/alt-text -- a PDF picture takes no alt
-          <Image
-            src={face.photo}
-            style={{ width: u(162), height: u(162), objectFit: "cover" }}
-          />
+          <Image src={face.photo} style={{ width: u(162), height: u(162), objectFit: "cover" }} />
         ) : null}
       </View>
-      <View
-        style={{ ...at(18, 272, 304, 118), alignItems: "center", justifyContent: "center" }}
-      >
+      <View style={{ ...at(18, 272, 304, 118), alignItems: "center", justifyContent: "center" }}>
         <Words
           fit={cardFits.name(face.fullName)}
           style={{ ...display, color: INK, textAlign: "center" }}

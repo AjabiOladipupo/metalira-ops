@@ -9,7 +9,7 @@ import { IdCardBack, IdCardFront, ScanCode } from "@/components/id-card";
 import { Button } from "@/components/ui/button";
 import { ID_CARD_NOTICE } from "@/lib/id-card-notice";
 import type { IdCardActionState } from "@/lib/id-card-state";
-import { FRESH_MINUTES, type IdCardFace } from "@/lib/id-cards";
+import { FRESH_MINUTES, checkedLately, type IdCardFace } from "@/lib/id-cards";
 import { cn } from "@/lib/utils";
 
 const say = (at: Date, timeZone: string, more: Intl.DateTimeFormatOptions = {}) =>
@@ -71,6 +71,13 @@ export function IdCardPhone({
   const checked = new Date(checkedAt);
   const age = now ? now.getTime() - checked.getTime() : 0;
   const fresh = live && online && age < FRESH_MINUTES * 60_000;
+  if (now && !checkedLately(checkedAt, now.getTime())) {
+    return (
+      <p className="m-0 text-[15px]" data-testid="my-id-card-old">
+        Your card was last checked {say(checked, timeZone)}. Connect to the internet to show it.
+      </p>
+    );
+  }
   return (
     <div
       className="flex flex-col items-center gap-4"

@@ -105,7 +105,7 @@ async function codesOnPage(bytes: Uint8Array, pageNumber: number): Promise<Shape
           bottom: Math.max(...ys),
         });
       };
-      for (let k = 0; k < data.length; ) {
+      for (let k = 0; k < data.length;) {
         const op = data[k]!;
         if (op === 0) {
           end();
@@ -198,7 +198,8 @@ describe("card size", () => {
       const [shapes, ...others] = await codesOnPage(bytes, page);
       expect(others).toEqual([]);
       const size = face.code!.size;
-      const width = Math.max(...shapes!.map((s) => s.right)) - Math.min(...shapes!.map((s) => s.left));
+      const width =
+        Math.max(...shapes!.map((s) => s.right)) - Math.min(...shapes!.map((s) => s.left));
       // Millimetres a square. Phones read 0.33 mm at arm's length; 0.4 leaves room for wear.
       expect(width / MM / size).toBeGreaterThan(least);
       expect(scan(shapes!, size)).toBe(cardCheckUrl(code));
@@ -207,12 +208,14 @@ describe("card size", () => {
 
   it("keeps the longest details on their two pages", async () => {
     const { face } = card(1, {
-      companyName: "The Very Long Named Integrated Facilities Management Company of Nigeria Limited",
+      companyName:
+        "The Very Long Named Integrated Facilities Management Company of Nigeria Limited",
       fullName: "Oluwafunmilayo Chukwuemeka-Adebayo Nnamdi-Okonkwo Ibironke",
       jobTitle: "Assistant deputy regional operations and quality assurance supervisor",
       department: "Facilities, cleaning and grounds maintenance (Lagos Mainland)",
       staffId: "LAGOS-MAINLAND-2026-000123",
-      address: "Suite 14, Third Floor, The Commerce Building, 205 Herbert Macaulay Way, Yaba, Lagos",
+      address:
+        "Suite 14, Third Floor, The Commerce Building, 205 Herbert Macaulay Way, Yaba, Lagos",
     });
     const pages = await pdfPages(await renderIdCardsPdf([face], "card"));
     expect(pages).toHaveLength(2);

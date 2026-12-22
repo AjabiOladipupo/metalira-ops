@@ -35,7 +35,11 @@ export function GiveNoticeForm({
 }) {
   const [state, submit] = useActionState(giveIdCardNoticeAction, null);
   return (
-    <form action={submit} className="flex max-w-xl flex-col gap-2" data-testid="give-id-card-notice">
+    <form
+      action={submit}
+      className="flex max-w-xl flex-col gap-2"
+      data-testid="give-id-card-notice"
+    >
       <input type="hidden" name="workerId" value={workerId} />
       <p className="m-0 text-sm">
         {again
@@ -217,7 +221,10 @@ export function MakeCardForm({
           ) : null}
           <label className={TICK}>
             <input type="checkbox" name="keepOld" className={BOX} />
-            <span>Keep the old card working for {KEEP_OLD_CARD_DAYS} days, while you hand over the new one</span>
+            <span>
+              Keep the old card working for {KEEP_OLD_CARD_DAYS} days, while you hand over the new
+              one
+            </span>
           </label>
         </>
       ) : null}
@@ -226,14 +233,27 @@ export function MakeCardForm({
         <span>This is {name}, and the face is clear enough to recognise.</span>
       </label>
       <FormAlert message={answer?.ok === false ? answer.message : undefined} />
-      <Button type="submit" className="h-11 self-start rounded-lg px-5" disabled={pending || !ready}>
+      <Button
+        type="submit"
+        className="h-11 self-start rounded-lg px-5"
+        disabled={pending || !ready}
+      >
         {pending ? "Making the card…" : replace ? "Make the new card" : "Make the card"}
       </Button>
     </form>
   );
 }
 
-export function StopCardForm({ cardId, name }: { cardId: string; name: string }) {
+export function StopCardForm({
+  cardId,
+  name,
+  older,
+}: {
+  cardId: string;
+  name: string;
+  /** Their older card still works, for up to 14 days. */
+  older: boolean;
+}) {
   const [state, submit] = useActionState(stopIdCardAction, null);
   const reasonId = useId();
   return (
@@ -276,7 +296,9 @@ export function StopCardForm({ cardId, name }: { cardId: string; name: string })
           />
         </div>
         <p className="m-0 text-sm text-fg-muted">
-          The card stops working at once and its picture is deleted. You can make a new one.
+          {older
+            ? "This card and their older one, which still works, both stop at once. The pictures are deleted. You can make a new card."
+            : "The card stops working at once and its picture is deleted. You can make a new one."}
         </p>
         <FormAlert message={state?.ok === false ? state.message : undefined} />
         <SubmitButton pendingLabel="Stopping…" className="w-auto self-start px-5">

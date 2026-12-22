@@ -20,9 +20,9 @@ Open [Me](/m/me), then **My ID card**.
 ## Show it
 
 - **Turn over** shows the back. **Bigger code** makes it easy to scan.
-- With no network, your card still opens. It says when it was last checked.
+- With no network, your card still opens for 24 hours after it was last checked. It says when that was.
 
-Anyone who scans the code sees your picture, name, job title, staff ID and company. They never see your phone number, address or pay.
+Anyone who scans the code sees your picture, name, job title, staff ID and company, and your company's phone number. They never see your phone number, address or pay.
 
 ## Lost phone or card
 

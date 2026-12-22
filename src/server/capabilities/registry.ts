@@ -726,6 +726,7 @@ import {
   verifyReliefSpec,
 } from "@/server/payroll/tax-records";
 import { attendanceSpec } from "@/server/people/attendance";
+import { leaveDaysSpec } from "@/server/payroll/leave-days";
 import { payExclusionSpec, paySettlementSpec } from "@/server/payroll/pay-exclusions";
 import { rotationClauseSpec } from "@/server/payroll/rotation-clause";
 import { annualWorkingDaysSpec } from "@/server/payroll/annual-working-days";
@@ -862,6 +863,7 @@ import {
   previewSetAttendance,
   previewSetPayExclusion,
   previewSettleWorkerPay,
+  previewAnswerLeaveDays,
   previewSetRotationClause,
   previewSetAnnualWorkingDays,
   previewSetNhfNumber,
@@ -8608,6 +8610,20 @@ export const CAPABILITIES: readonly Capability[] = [
     agent: false,
     agentNote:
       "What the company settled outside Metalira is the owner's or HR's own statement, made on the person's page; the database refuses it through Lira (slice 12.4).",
+  },
+  {
+    name: "payroll.answer_leave_days",
+    description:
+      "Says which days of an approved leave with no shift were working days, for a draft run, with a reason, or takes that back.",
+    kind: "money",
+    audience: "manager",
+    ...fromSpec(leaveDaysSpec),
+    changes: "one",
+    action: at("payroll/run-actions", "answerLeaveDaysAction"),
+    preview: previewAnswerLeaveDays,
+    agent: false,
+    agentNote:
+      "Which leave days were working days changes someone's pay: whoever prepares payroll says it on the run; the database refuses it through Lira (slice 12.10).",
   },
   {
     name: "payroll.set_annual_working_days",

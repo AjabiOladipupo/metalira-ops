@@ -6,7 +6,7 @@ import { departmentOptionsOf } from "@/lib/departments";
 import {
   CARDS_A_FILE,
   PRINT_LAYOUTS,
-  type IdCardFace,
+  noPictureText,
   type IdCardState,
   type PrintLayout,
 } from "@/lib/id-cards";
@@ -14,7 +14,7 @@ import { refusalText } from "@/lib/refusals";
 import { MutationError, type MutationSpec } from "@/server/identity/mutate";
 
 import { renderIdCardsPdf } from "./id-card-pdf";
-import { ID_CARD_MAKERS, loadCardFaces, loadCardPeople } from "./id-cards";
+import { ID_CARD_MAKERS, loadCardCompany, loadCardFaces, loadCardPeople } from "./id-cards";
 import type { PeoplePageContext } from "./page-context";
 import { loadPeopleDirectory } from "./people-data";
 
@@ -61,7 +61,9 @@ export async function loadPrintPeople(ctx: PeoplePageContext): Promise<{
     };
   });
   return {
-    people: people.sort((a, b) => a.name.localeCompare(b.name) || a.staffId.localeCompare(b.staffId)),
+    people: people.sort(
+      (a, b) => a.name.localeCompare(b.name) || a.staffId.localeCompare(b.staffId),
+    ),
     departments: departmentOptionsOf(directory.everyone),
     sites: directory.filterOptions.sites,
   };
@@ -79,9 +81,12 @@ export const printIdCardsSchema = z.object({
 export interface PrintedCards {
   bytes: Uint8Array;
   layout: PrintLayout;
-  printed: number;
+  /** The cards in the file, in order. */
+  printed: string[];
   /** Stopped since the page was opened, or their code can't be drawn again. */
   left: number;
+  /** Staff IDs of working cards whose picture didn't load, so they aren't in the file. */
+  noPicture: string[];
 }
 
 export const LIMITED = "You've made 60 files in the last hour. Try again in an hour.";
@@ -112,24 +117,31 @@ export const printIdCardsSpec = {
       supabase,
       organisationId,
       data.cardIds.filter((id) => works.has(id)),
+      "with codes",
+      await loadCardCompany(supabase, organisationId, "pdf"),
     );
-    const faces: IdCardFace[] = cards.map((c) => c.face).filter((face) => face.code !== null);
-    if (faces.length === 0) throw new MutationError("invalid", refusalText("MLIDD") ?? "");
-    // Never a card with an empty picture.
-    if (faces.some((face) => !face.photo)) {
-      throw new MutationError("invalid", "A picture didn't load. Try again in a minute.");
-    }
+    const drawn = cards.filter((c) => c.face.code !== null);
+    if (drawn.length === 0) throw new MutationError("invalid", refusalText("MLIDD") ?? "");
+    // Never a card with an empty picture: the others still print, and the page names this one.
+    const ready = drawn.filter((c) => c.face.photo);
+    const noPicture = drawn.filter((c) => !c.face.photo).map((c) => c.face.staffId);
+    if (ready.length === 0) throw new MutationError("invalid", noPictureText(noPicture));
     return {
-      bytes: await renderIdCardsPdf(faces, data.layout),
+      bytes: await renderIdCardsPdf(
+        ready.map((c) => c.face),
+        data.layout,
+      ),
       layout: data.layout,
-      printed: faces.length,
-      left: data.cardIds.length - faces.length,
+      printed: ready.map((c) => c.id),
+      left: data.cardIds.length - drawn.length,
+      noPicture,
     };
   },
   event: ({ result }) => ({
     action: "people.id_cards_downloaded",
     entity: "id_cards",
-    entityId: null,
-    after: { cards: result.printed, layout: result.layout },
+    entityId: result.printed.length === 1 ? result.printed[0]! : null,
+    // Which cards, so HR can replace the right ones if the file is lost. Never a name or a code.
+    after: { cards: result.printed.length, card_ids: result.printed, layout: result.layout },
   }),
 } satisfies MutationSpec<typeof printIdCardsSchema, PrintedCards>;

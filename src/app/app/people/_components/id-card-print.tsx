@@ -10,6 +10,7 @@ import { useSay } from "@/components/words";
 import {
   CARDS_A_FILE,
   CARDS_A_SHEET,
+  noPictureText,
   printFiles,
   type IdCardState,
   type PrintLayout,
@@ -44,7 +45,22 @@ async function download(cardIds: readonly string[], layout: PrintLayout, name: s
   } catch {
     return { ok: false as const, message: LOST };
   }
-  return { ok: true as const, left: Number(response.headers.get("x-cards-left") ?? "0") };
+  return {
+    ok: true as const,
+    left: Number(response.headers.get("x-cards-left") ?? "0"),
+    noPicture: JSON.parse(
+      decodeURIComponent(response.headers.get("x-cards-no-picture") ?? "[]"),
+    ) as string[],
+  };
+}
+
+/** A lost file is a stack of working cards. */
+function KeepSafe() {
+  return (
+    <p className="m-0 text-sm text-fg-muted" data-testid="print-keep-safe">
+      This file holds working cards. Send it only to your printer and delete it afterwards.
+    </p>
+  );
 }
 
 function LayoutChoice({
@@ -102,6 +118,7 @@ export function PrintOneCard({ cardId }: { cardId: string }) {
       </summary>
       <div className="flex max-w-xl flex-col gap-3 pt-1">
         <LayoutChoice value={layout} onChange={setLayout} />
+        <KeepSafe />
         <FormAlert message={problem} />
         <Button
           type="button"
@@ -161,6 +178,7 @@ export function PrintManyCards({
   const [done, setDone] = useState<ReadonlySet<number>>(new Set());
   const [problem, setProblem] = useState("");
   const [left, setLeft] = useState(0);
+  const [noPicture, setNoPicture] = useState<readonly string[]>([]);
 
   const chosen = useMemo(() => {
     if (who === "everyone") return people;
@@ -186,6 +204,7 @@ export function PrintManyCards({
     setDone(new Set());
     setProblem("");
     setLeft(0);
+    setNoPicture([]);
   }
 
   async function get(which: readonly number[]) {
@@ -203,6 +222,7 @@ export function PrintManyCards({
       }
       setDone((before) => new Set(before).add(i));
       setLeft((n) => n + answer.left);
+      setNoPicture((before) => [...new Set([...before, ...answer.noPicture])]);
     }
     setBusy(null);
   }
@@ -322,6 +342,7 @@ export function PrintManyCards({
             </Link>
           </div>
         ) : null}
+        {total > 0 ? <KeepSafe /> : null}
         <FormAlert message={problem} />
         {files.length > 1 ? (
           <ol className="m-0 flex list-none flex-col p-0 text-sm" data-testid="print-files">
@@ -369,6 +390,11 @@ export function PrintManyCards({
               : "Downloaded. Check one printed card with your phone's camera before you print the rest."
             : ""}
         </p>
+        {noPicture.length > 0 ? (
+          <p className="m-0 text-sm" role="status" data-testid="print-no-picture">
+            {noPictureText(noPicture)}
+          </p>
+        ) : null}
         {files.length > 1 ? (
           <p className="m-0 text-sm text-fg-muted">
             Each file holds up to {CARDS_A_FILE} cards. Your browser may ask to allow more than one

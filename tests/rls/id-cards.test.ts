@@ -5,7 +5,8 @@
  * - The notice first: read in the app, or HR's record of giving it. HR's own picture only for
  *   somebody with none, and after a removal only once the notice was given again.
  * - One current card, plus at most one older one inside its 14 days; both stop on leaving.
- * - The public check gives one answer for every card that doesn't work, and is limited.
+ * - The public check gives one answer for every card that doesn't work, limits those tries by
+ *   address, and always answers a card that works.
  * - Rows are kept, the audit never holds the code or the path, and the person's copy has the card.
  */
 import { createHash, randomBytes, randomUUID } from "node:crypto";
@@ -364,7 +365,9 @@ describe("the notice and the picture", () => {
       await db.query("begin");
       try {
         await db.query("select set_config('request.jwt.claims', $1, true)", [claims]);
-        await db.query(`select set_config('request.headers', '{"x-metalira-lira-card":"1"}', true)`);
+        await db.query(
+          `select set_config('request.headers', '{"x-metalira-lira-card":"1"}', true)`,
+        );
         await db.query("set local role authenticated");
         await expect(db.query(sql, [...params])).rejects.toMatchObject({ code: "MLID0" });
       } finally {
@@ -375,32 +378,61 @@ describe("the notice and the picture", () => {
 });
 
 describe("one's own card", () => {
-  it("is made by somebody else while there is one, and never with a picture one took for it", async () => {
-    // A small company: the owner has an employee record, linked as MC.1 leaves it.
+  /** An employee record for a manager's login, old enough to link (MC.1 re-review L-C). */
+  async function recordFor(user: TestUser, org: string) {
+    const record = await worker("Own", { email: user.email }, org);
+    await asTableOwner(
+      `update public.audit_log set at = now() - interval '8 days'
+       where entity = 'workers' and entity_id = $1`,
+      [record.id],
+    );
+    return record;
+  }
+
+  it("is never made by oneself while somebody else can", async () => {
+    // Linked as people do it: the owner starts, HR accepts from their own login.
+    const maker = await createTestUser("id-own-hr", "Card Own HR");
+    await member(maker, "hr");
+    const me = await recordFor(maker, owner.orgId);
+    const started = await owner.client.rpc("start_manager_clock_link", {
+      p_organisation_id: owner.orgId,
+      p_worker_id: me.id,
+    });
+    expect(started.error).toBeNull();
+    const accepted = await maker.client.rpc("accept_manager_clock_link", {
+      p_link_id: (started.data as { link_id: string }).link_id,
+    });
+    expect(accepted.error).toBeNull();
+    expect(await recordOf(maker)).toBe(me.id);
+
+    expect((await give(maker.client, me.id)).error?.code).toBe("MLID5");
+    expect((await read(maker.client)).error).toBeNull();
+    const photoId = await addPicture(maker.client);
+    // Their own profile picture, and one they took for the card: both refused.
+    for (const options of [{ photoId }, {}]) {
+      expect((await issue(maker.client, me.id, options)).error).toMatchObject({
+        code: "MLID5",
+        message: expect.stringContaining("Ask another"),
+      });
+    }
+    // The same picture, confirmed by somebody else.
+    const made = await issue(users.hr.client, me.id, { photoId });
+    expect(made.error).toBeNull();
+    // Nor renewed by oneself.
+    const again = await issue(maker.client, me.id, { photoId, replaces: made.id });
+    expect(again.error?.code).toBe("MLID5");
+    expect(await state(made.code)).toBe("valid");
+  });
+
+  it("is made by a company's only maker, from their own profile picture only", async () => {
     const solo = await createTenantUser("id-solo", "Card Solo");
-    const me = await worker("Solo", {}, solo.orgId);
+    const me = await recordFor(solo, solo.orgId);
     await turn(solo.client, true, solo.orgId);
-    await asTableOwner(
-      `insert into public.manager_clock_links
-         (organisation_id, worker_id, membership_id, manager_user_id, requested_by, expires_at)
-       select organisation_id, $2, id, user_id, user_id, now() + interval '1 day'
-       from public.memberships where user_id = $1`,
-      [solo.id, me.id],
-    );
-    await asTableOwner(
-      "update public.manager_clock_links set status = 'accepted', accepted_at = now() where worker_id = $1",
-      [me.id],
-    );
-    await asTableOwner("update public.memberships set worker_id = $1 where user_id = $2", [
-      me.id,
-      solo.id,
-    ]);
-    const own = await solo.client.rpc("record_id_card_notice_given", {
+    const linked = await solo.client.rpc("link_own_clock_record_sole_owner", {
       p_organisation_id: solo.orgId,
       p_worker_id: me.id,
-      p_version: NOTICE,
     });
-    expect(own.error?.code).toBe("MLID5");
+    expect(linked.error).toBeNull();
     const readOwn = await solo.client.rpc("read_id_card_notice", {
       p_organisation_id: solo.orgId,
       p_version: NOTICE,
@@ -417,7 +449,6 @@ describe("one's own card", () => {
         p_photo_source: "card",
         p_photo_ext: "png",
       });
-    // The only person who could: their own profile picture only.
     expect(await make()).toMatchObject({
       error: { code: "MLID5", message: expect.stringContaining("Add your own profile picture") },
     });
@@ -449,6 +480,64 @@ describe("stopping, renewing and leaving", () => {
       { card_number: 1, kind: "lost", reason: "Said so at the gate", actor_id: users.hr.id },
       { card_number: 2, kind: null, reason: null, actor_id: null },
     ]);
+  });
+
+  it("stops the older card too when the newer one is lost", async () => {
+    const { person, card } = await holder("Twice");
+    const next = await issue(users.hr.client, person.id, { replaces: card.id, keepOld: true });
+    expect(next.error).toBeNull();
+    expect([await state(card.code), await state(next.code)]).toEqual(["valid", "valid"]);
+    expect((await stop(users.hr.client, next.id, "lost")).error).toBeNull();
+    expect([await state(card.code), await state(next.code)]).toEqual(["invalid", "invalid"]);
+  });
+
+  it("keeps working until the last day of somebody who is leaving later", async () => {
+    const { person, card } = await holder("Notice");
+    const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+    const leave = (end: string) =>
+      admin
+        .from("workers")
+        .update({ status: "ended", end_date: end } as never)
+        .eq("id", person.id);
+    expect((await leave(day(10))).error).toBeNull();
+    expect(await state(card.code)).toBe("valid");
+    expect((await leave(day(-2))).error).toBeNull();
+    expect(await state(card.code)).toBe("invalid");
+  });
+
+  it("never fails somebody's leaving because their card is being stopped at that moment", async () => {
+    const { person, card } = await holder("Meanwhile");
+    const second = await pgClient();
+    try {
+      // HR's report is written but not finished when the person's leaving is saved.
+      await db.query("begin");
+      await db.query(
+        `insert into public.id_card_events (organisation_id, card_id, worker_id, kind, reason, actor_id)
+         values ($1, $2, $3, 'lost', 'Left on a bus', $4)`,
+        [owner.orgId, card.id, person.id, users.hr.id],
+      );
+      const leaving = second
+        .query(
+          "update public.workers set status = 'ended', end_date = '2026-01-31' where id = $1",
+          [person.id],
+        )
+        .then(
+          () => null,
+          (error: unknown) => error,
+        );
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      await db.query("commit");
+      expect(await leaving).toBeNull();
+    } finally {
+      await db.query("rollback").catch(() => {});
+      await second.end();
+    }
+    const { rows } = await db.query<{ kind: string }>(
+      "select kind from public.id_card_events where card_id = $1",
+      [card.id],
+    );
+    expect(rows).toEqual([{ kind: "lost" }]);
+    expect(await state(card.code)).toBe("invalid");
   });
 
   it("keeps an old card working only when asked, one at a time, never past its own end", async () => {
@@ -563,21 +652,54 @@ describe("the public check", () => {
     }
   });
 
-  it("stops one address after 30 misses in an hour, valid cards too, and no other address", async () => {
+  it("limits an address to 30 misses an hour, and still answers every card that works", async () => {
     const { card } = await holder("Busy");
+    const { card: lost } = await holder("Busylost");
+    expect((await stop(users.hr.client, lost.id, "lost")).error).toBeNull();
     const address = ip();
     for (let i = 0; i < 30; i += 1) {
       expect((await check(randomUUID(), address)).state).toBe("invalid");
     }
-    expect((await check(randomUUID(), address)).state).toBe("limited");
-    expect((await check(card.code, address)).state).toBe("limited");
-    expect(await state(card.code)).toBe("valid");
+    const limited = await check(randomUUID(), address);
+    expect(Object.entries(limited).filter(([, v]) => v !== null)).toEqual([["state", "limited"]]);
+    expect(await check(lost.code, address)).toEqual(limited);
+    // The gate's own scans go on, at the same address.
+    expect((await check(card.code, address)).state).toBe("valid");
+    expect((await check(randomUUID())).state).toBe("invalid");
   });
 
-  it("stops a card scanned more than 120 times in an hour", async () => {
+  it("answers a card scanned over and over, from one address or many, and writes none down", async () => {
     const { card } = await holder("Popular");
-    for (let i = 0; i < 120; i += 1) expect(await state(card.code)).toBe("valid");
-    expect(await state(card.code)).toBe("limited");
+    const address = ip();
+    const other = ip();
+    for (let batch = 0; batch < 8; batch += 1) {
+      const answers = await Promise.all(
+        Array.from({ length: 40 }, (_, i) => check(card.code, i % 4 ? address : other)),
+      );
+      expect(new Set(answers.map((a) => a.state))).toEqual(new Set(["valid"]));
+    }
+    const kept = await db.query("select 1 from private.id_card_tries where key = any ($1)", [
+      [`miss:${address}`, `miss:${other}`],
+    ]);
+    expect(kept.rowCount).toBe(0);
+  });
+
+  it("forgets the misses after a day", async () => {
+    const address = ip();
+    await check(randomUUID(), address);
+    const left = async () =>
+      (await db.query("select 1 from private.id_card_tries where key = $1", [`miss:${address}`]))
+        .rowCount;
+    const sweep = async () =>
+      expect((await admin.rpc("id_card_files_to_delete", { p_limit: 1 })).error).toBeNull();
+    await sweep();
+    expect(await left()).toBe(1);
+    await db.query(
+      "update private.id_card_tries set at = now() - interval '25 hours' where key = $1",
+      [`miss:${address}`],
+    );
+    await sweep();
+    expect(await left()).toBe(0);
   });
 });
 
@@ -598,6 +720,46 @@ describe("printing (slice ID.2)", () => {
     );
     expect(await ask(users.hr.client)).toMatchObject({ data: false, error: null });
     expect(await ask(owner.client)).toMatchObject({ data: true, error: null });
+    // Yesterday's are forgotten by the next download, whoever makes it.
+    await db.query(
+      "update private.id_card_tries set at = now() - interval '25 hours' where key = 'print:' || $1::text",
+      [users.hr.id],
+    );
+    await ask(owner.client);
+    const kept = await db.query(
+      "select 1 from private.id_card_tries where key = 'print:' || $1::text",
+      [users.hr.id],
+    );
+    expect(kept.rowCount).toBe(0);
+  });
+
+  it("says when each card was last put in a file, to those who may read the cards", async () => {
+    const { card } = await holder("Printed");
+    const { card: never } = await holder("Unprinted");
+    const logged = await users.hr.client.rpc("log_audit", {
+      p_organisation_id: owner.orgId,
+      p_action: "people.id_cards_downloaded",
+      p_entity: "id_cards",
+      p_entity_id: card.id,
+      p_after: { cards: 1, card_ids: [card.id], layout: "a4" },
+    } as never);
+    expect(logged.error).toBeNull();
+    const asked = async (who: Client, org = owner.orgId) =>
+      (
+        await who.rpc("id_cards_printed", {
+          p_organisation_id: org,
+          p_card_ids: [card.id, never.id],
+        })
+      ).data;
+    for (const who of [users.hr, users.adminUser, owner]) {
+      expect(await asked(who.client)).toEqual([
+        { card_id: card.id, printed_at: expect.any(String) },
+      ]);
+    }
+    for (const who of [users.finance, users.colleague, other]) {
+      expect(await asked(who.client)).toEqual([]);
+    }
+    expect(await asked(other.client, other.orgId)).toEqual([]);
   });
 });
 

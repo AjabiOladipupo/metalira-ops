@@ -11,6 +11,13 @@ export const KEEP_OLD_CARD_DAYS = 14;
 export const CARDS_AT_ONCE = 50;
 /** A card on a screen says "Active" only this long after the server last said so. */
 export const FRESH_MINUTES = 10;
+/** With no network, a card stays on the screen only this long after the server last checked it. */
+export const SHOWN_HOURS = 24;
+
+/** Whether a card may still be shown. A phone's clock set back doesn't make an old check new. */
+export function checkedLately(checkedAt: string, now: number): boolean {
+  return Math.abs(now - new Date(checkedAt).getTime()) <= SHOWN_HOURS * 3_600_000;
+}
 
 export type IdCardState = "ready" | "card" | "no_picture" | "notice" | "no_job_title";
 
@@ -62,7 +69,8 @@ export const MY_STOP_TEXT: Record<IdCardStop, string> = {
   lost: "Your last card was reported lost. Ask HR for a new one.",
   ended: "Your last card was ended. Ask HR if you need a new one.",
   left: "Your last card stopped when you left. Ask HR for a new one.",
-  photo_removed: "Your last card stopped when your profile picture was removed. Ask HR for a new one.",
+  photo_removed:
+    "Your last card stopped when your profile picture was removed. Ask HR for a new one.",
   replaced: "Your last card was replaced.",
   renewed: "Your last card was renewed.",
 };
@@ -117,7 +125,15 @@ const two = (size: number): TextFit => ({ size, lines: 2 });
 export const cardFits = {
   company: (text: string) => fitText(text, 250, [one(15), two(13), two(11), { size: 9, lines: 3 }]),
   name: (text: string) =>
-    fitText(text, 300, [one(31), one(27), one(23), two(23), two(20), two(17), { size: 14, lines: 3 }]),
+    fitText(text, 300, [
+      one(31),
+      one(27),
+      one(23),
+      two(23),
+      two(20),
+      two(17),
+      { size: 14, lines: 3 },
+    ]),
   job: (text: string) => fitText(text, 300, [one(16), one(14), two(13), two(11)], 0.55),
   staffId: (text: string) =>
     fitText(text, 180, [one(20), one(16), one(13), one(10), { size: 8, lines: 3 }], 0.62),
@@ -140,6 +156,13 @@ export type PrintLayout = (typeof PRINT_LAYOUTS)[number];
 /** Cards in one file: ten A4 sheets. More people become more files, never fewer cards. */
 export const CARDS_A_FILE = 90;
 export const CARDS_A_SHEET = 9;
+
+/** Working cards left out of a file because their picture didn't load, by staff ID. */
+export function noPictureText(staffIds: readonly string[]): string {
+  return staffIds.length === 1
+    ? `The picture for ${staffIds[0]} didn't load, so that card isn't in the file. Print it again in a minute.`
+    : `The pictures for ${staffIds.join(", ")} didn't load, so those cards aren't in the file. Print them again in a minute.`;
+}
 
 /** Everyone, in files of `CARDS_A_FILE`. */
 export function printFiles<T>(cards: readonly T[]): T[][] {

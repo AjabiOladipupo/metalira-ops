@@ -9,13 +9,27 @@ export const maxDuration = 120;
 /**
  * One PDF of ID cards to print (slice ID.2, docs/ID_CARDS.md "Printing"), from the print page or
  * one person's page: `{ cardIds, layout }` as JSON, from this site only. `mutate()` checks the
- * person makes cards, builds the file and records how many, never whose. Nothing is stored and
- * nothing is logged.
+ * person makes cards, builds the file and records which cards, never a name or a code. Nothing is
+ * stored and nothing is logged. A full file is about 9 MB, more than the host sends in one piece
+ * (4.5 MB), so it is streamed.
  */
 function plain(message: string, status: number): Response {
   return new Response(message, {
     status,
     headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "private, no-store" },
+  });
+}
+
+const PIECE = 256 * 1024;
+
+function pieces(bytes: Uint8Array): ReadableStream<Uint8Array> {
+  let sent = 0;
+  return new ReadableStream({
+    pull(controller) {
+      if (sent >= bytes.length) return controller.close();
+      controller.enqueue(bytes.subarray(sent, sent + PIECE));
+      sent += PIECE;
+    },
   });
 }
 
@@ -42,7 +56,7 @@ export async function POST(request: Request) {
     console.error("id_cards.print_failed:", error instanceof Error ? error.name : "unknown error");
     return plain("The file couldn't be made. Try again in a minute.", 500);
   }
-  return new Response(file.bytes as BodyInit, {
+  return new Response(pieces(file.bytes), {
     status: 200,
     headers: {
       "content-type": "application/pdf",
@@ -50,8 +64,10 @@ export async function POST(request: Request) {
       "cache-control": "private, no-store, max-age=0",
       "x-content-type-options": "nosniff",
       "referrer-policy": "no-referrer",
-      "x-cards-printed": String(file.printed),
+      "x-cards-printed": String(file.printed.length),
       "x-cards-left": String(file.left),
+      // Staff IDs may hold any letter, so the list is encoded.
+      "x-cards-no-picture": encodeURIComponent(JSON.stringify(file.noPicture)),
     },
   });
 }
