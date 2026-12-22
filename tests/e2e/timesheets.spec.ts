@@ -299,7 +299,9 @@ test("see who came, who was late and who was missed, by dates and site", async (
     .from("sites")
     .select("client_id")
     .eq("organisation_id", owner.orgId)
+    .eq("name", "Apapa Warehouse 3")
     .single();
+  expect(main.error).toBeNull();
   const ikeja = await admin
     .from("sites")
     .insert({
