@@ -1,7 +1,15 @@
 /** Slice 13.4: the dashboards' scales, axis labels, chosen bars and short amounts. */
 import { describe, expect, it } from "vitest";
 
-import { axisLabels, chartPercent, chartScale, pickBars } from "@/lib/charts";
+import {
+  axisLabels,
+  chartPercent,
+  chartScale,
+  chartValue,
+  chartWords,
+  pickBars,
+  showsLabel,
+} from "@/lib/charts";
 import { formatNairaShort } from "@/lib/money";
 
 const M = 100_000_000n; // ₦1m in kobo
@@ -63,6 +71,54 @@ describe("the bars", () => {
     expect(bars).toHaveLength(8);
     expect(bars.at(-1)?.label).toBe("Loss");
     expect(left).toBe(6);
+  });
+});
+
+describe("counts (slice 13.10)", () => {
+  const people = chartWords({ one: "person", many: "people" });
+
+  it("are said with their noun, never in naira", () => {
+    expect(people.exact(1n)).toBe("1 person");
+    expect(people.exact(0n)).toBe("0 people");
+    expect(people.exact(1204n)).toBe("1,204 people");
+    expect(people.short(1204n)).toBe("1,204");
+  });
+
+  it.each([
+    [1n, ["0", "1"]],
+    [3n, ["0", "1", "2", "3"]],
+    [9n, ["0", "5", "10"]],
+    [142n, ["0", "50", "100", "150"]],
+  ])("have whole-number ticks up to %s", (top, labels) => {
+    expect(people.axis(chartScale([top], people.step).ticks)).toEqual(labels);
+  });
+
+  it("keep hidden apart from zero, in the scale's value and in the chosen bars", () => {
+    expect(chartValue({ count: null })).toBeNull();
+    expect(chartValue({ count: 0 })).toBe(0n);
+    const { bars, left } = pickBars(
+      [
+        { label: "B", count: 2 },
+        { label: "Hidden", count: null },
+        { label: "A", count: 2 },
+        { label: "C", count: 7 },
+      ],
+      3,
+    );
+    expect(bars.map((b) => b.label)).toEqual(["C", "A", "B"]);
+    expect(left).toBe(1);
+  });
+
+  it("name every point up to 7, then evenly and always the last", () => {
+    const named = (n: number) => [...Array(n).keys()].filter((i) => showsLabel(i, n));
+    expect(named(1)).toEqual([0]);
+    expect(named(6)).toHaveLength(6);
+    expect(named(7)).toHaveLength(7);
+    expect(named(31)).toEqual([0, 5, 10, 15, 20, 25, 30]);
+    for (const n of [8, 13, 28, 30]) {
+      expect(named(n).length).toBeLessThanOrEqual(7);
+      expect(named(n).at(-1)).toBe(n - 1);
+    }
   });
 });
 

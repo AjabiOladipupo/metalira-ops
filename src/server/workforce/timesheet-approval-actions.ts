@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { SIGN_IN_PATH, WORKER_SIGN_IN_PATH } from "@/lib/auth/routes";
+import { cleanRunText } from "@/lib/timesheets/clean-chunks";
 import { formatMinutes } from "@/lib/timesheets/minutes";
 import { noteInWords } from "@/server/identity/action-words";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
@@ -152,11 +153,13 @@ export async function approveCleanTimesheetLinesAction(
     }
     const result = await mutate(approveCleanSpec, fields);
     revalidatePath(TIMESHEETS_PATH);
-    const n = result.approved.length;
     return {
       ok: true,
       result,
-      message: `${n} ${n === 1 ? "day" : "days"} approved${result.refused.length > 0 ? ` · ${result.refused.length} left for you to decide` : ""}`,
+      message: cleanRunText({
+        approved: result.approved.length,
+        refused: result.refused.length,
+      }),
     };
   } catch (error) {
     const state = refusal(error);
