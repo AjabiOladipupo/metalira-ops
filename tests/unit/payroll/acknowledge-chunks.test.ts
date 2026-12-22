@@ -49,7 +49,7 @@ describe("acknowledging in chunks", () => {
     const out = run(client, ids(800));
     await expect(out).rejects.toBeInstanceOf(MutationError);
     await expect(out).rejects.toThrow(
-      "500 anomalies were acknowledged before this stopped. The rest weren't saved: A blocking anomaly is fixed, not acknowledged.",
+      "500 were marked as checked before this stopped. The rest weren't saved: A problem under Must fix is fixed, not marked as checked.",
     );
     expect(sent).toHaveLength(2);
   });
@@ -59,13 +59,13 @@ describe("acknowledging in chunks", () => {
       { error: { code: "MLPRB", message: "A blocking anomaly is fixed, not acknowledged." } },
     ]);
     await expect(run(client, ids(2))).rejects.toThrow(
-      "A blocking anomaly is fixed, not acknowledged.",
+      "A problem under Must fix is fixed, not marked as checked.",
     );
   });
 
   it("words an unknown refusal plainly", () => {
     expect(partialAcknowledgementMessage(1, { code: "XX000", message: "boom" })).toBe(
-      "1 anomaly was acknowledged before this stopped. The rest weren't saved. Reload the page and try again.",
+      "1 was marked as checked before this stopped. The rest weren't saved. Reload the page and try again.",
     );
   });
 });

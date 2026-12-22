@@ -85,7 +85,7 @@ export function ChatMembers({
   const row = (person: ChatMember) => (
     <li key={person.userId} data-testid="chat-member">
       <div className="flex min-h-16 items-center gap-3 px-4">
-        <ChatFace name={person.name} />
+        <ChatFace name={person.name} userId={person.userId} />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-[15px] font-medium">
             {person.userId === me.userId ? `${person.name} (you)` : person.name}
@@ -131,7 +131,11 @@ export function ChatMembers({
         <ul className="m-0 list-none divide-y divide-line p-0">{chat.people.map(row)}</ul>
         {chat.kind === "group" ? (
           <div className="border-t border-line pt-3 pb-6">
-            {asking === "leave" ? (
+            {chat.lastManager ? (
+              <p className="m-0 px-4 text-sm text-fg-muted" data-testid="chat-last-manager">
+                You run this group. Add another manager before you leave it.
+              </p>
+            ) : asking === "leave" ? (
               confirm(
                 "Leave this group? You can't read any of it any more, your own messages included.",
                 "Leave group",

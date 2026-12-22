@@ -3,7 +3,14 @@
 import { useState, useTransition } from "react";
 
 import { FormAlert } from "@/components/form";
-import { CHAT_MODES, CHAT_MODE_HINTS, CHAT_MODE_LABELS, type ChatMode } from "@/lib/chat";
+import { Button } from "@/components/ui/button";
+import {
+  CHAT_MODES,
+  CHAT_MODE_HINTS,
+  CHAT_MODE_LABELS,
+  managersOnlyWarning,
+  type ChatMode,
+} from "@/lib/chat";
 import { cn } from "@/lib/utils";
 import { setCompanyChatAction } from "@/server/chat/settings-actions";
 
@@ -14,14 +21,35 @@ const SAVED: Record<ChatMode, string> = {
 };
 
 /** Settings > Company > Team chat (slice 14.0): off, managers only or everyone. Owners only. */
-export function ChatForm({ mode, canSwitch }: { mode: ChatMode; canSwitch: boolean }) {
+export function ChatForm({
+  mode,
+  canSwitch,
+  preview,
+}: {
+  mode: ChatMode;
+  canSwitch: boolean;
+  /** Who leaves their groups on "managers only"; null when it couldn't be read. */
+  preview: { people: number } | null;
+}) {
+  const [asking, setAsking] = useState(false);
   const [current, setCurrent] = useState(mode);
   const [error, setError] = useState<string | undefined>();
   const [saved, setSaved] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   function choose(next: ChatMode) {
-    if (next === current || pending) return;
+    if (pending) return;
+    setAsking(false);
+    if (next === current) return;
+    setSaved(null);
+    setError(undefined);
+    // People leave groups for good on this one, so it is said first.
+    if (next === "managers" && preview?.people !== 0) setAsking(true);
+    else save(next);
+  }
+
+  function save(next: ChatMode) {
+    setAsking(false);
     setError(undefined);
     setSaved(null);
     const before = current;
@@ -74,6 +102,24 @@ export function ChatForm({ mode, canSwitch }: { mode: ChatMode; canSwitch: boole
           );
         })}
       </div>
+      {asking ? (
+        <div
+          role="alertdialog"
+          aria-label="Managers only"
+          className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4"
+          data-testid="team-chat-warning"
+        >
+          <p className="m-0 text-sm">{managersOnlyWarning(preview?.people ?? null)}</p>
+          <div className="flex flex-wrap gap-3">
+            <Button type="button" onClick={() => save("managers")}>
+              Managers only
+            </Button>
+            <Button type="button" variant="outline" onClick={() => setAsking(false)}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      ) : null}
       {canSwitch ? null : (
         <p className="m-0 text-sm text-fg-muted">Only an owner can change this.</p>
       )}

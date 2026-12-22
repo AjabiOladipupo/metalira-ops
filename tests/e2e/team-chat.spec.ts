@@ -254,6 +254,9 @@ test("a group: made, read by those in it, and gone for someone taken out", async
   await expect(message(other, "Welcome")).toContainText("Test Owner", NAV);
 
   await seen(page, "chat-open-people").click();
+  await expect(
+    page.getByRole("button", { name: "Leave group" }).filter({ visible: true }),
+  ).toBeVisible();
   await seen(page, "chat-member").filter({ hasText: "Bola" }).getByRole("button").click();
   await expectFits(page);
   await page.getByRole("button", { name: "Take out", exact: true }).last().click();

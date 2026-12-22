@@ -35,4 +35,5 @@ Press the three dots beside your message. You can edit it for 15 minutes and rem
 - Only the people in a chat can read it. Owners and HR can't open a chat they aren't in.
 - People in a chat can see when you have read a message.
 - Someone you add to a group reads what is sent from then on.
+- A group needs a manager. If you are its only one, add another before you leave it.
 - Someone who leaves or is taken out can't read any of it any more.

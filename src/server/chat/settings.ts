@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
 
 import { isChatMode, type ChatMode } from "@/lib/chat";
 import { errorSummary } from "@/lib/observability/scrub";
@@ -42,6 +43,26 @@ export const setCompanyChatSpec: MutationSpec<
     };
   },
 };
+
+const switchPreviewSchema = z.object({ people: z.number(), stays: z.number() });
+export type ChatSwitchPreview = z.output<typeof switchPreviewSchema>;
+
+/**
+ * What "managers only" would do now: how many people on the phone app leave groups, and how many
+ * places in groups that ends. For owners; null when it couldn't be read.
+ */
+export async function loadChatSwitchPreview(
+  supabase: SupabaseClient<Database>,
+  organisationId: string,
+): Promise<ChatSwitchPreview | null> {
+  const { data, error } = await supabase.rpc("chat_switch_preview", {
+    p_organisation_id: organisationId,
+  });
+  const read = error ? null : switchPreviewSchema.safeParse(data);
+  if (read?.success) return read.data;
+  console.error("chat.switch_preview_failed:", errorSummary(new Error(error?.code ?? "shape")));
+  return null;
+}
 
 /**
  * The company's switch, read apart from the rest of the company: until the column is there (between

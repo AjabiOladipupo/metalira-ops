@@ -535,7 +535,9 @@ export function ChatThread({
         >
           {paused
             ? "You can read your chats. Sending is paused until the subscription is paid."
-            : "You can read this chat, but not send in it now."}
+            : chat.closed === "no_manager"
+              ? "This group has no manager now, so it can only be read. Ask a manager to make a new group."
+              : "You can read this chat, but not send in it now."}
         </p>
       ) : (
         <ChatComposer

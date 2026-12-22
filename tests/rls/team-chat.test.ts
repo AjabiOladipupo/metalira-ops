@@ -118,7 +118,7 @@ async function aside(...steps: [sql: string, params: unknown[]][]): Promise<void
   }
 }
 
-type Extra = { channel?: string; app_metadata?: unknown };
+type Extra = { channel?: string; headers?: string };
 
 /** Runs one statement as a signed-in person and keeps what it wrote. */
 async function as<T extends pg.QueryResultRow>(
@@ -134,6 +134,9 @@ async function as<T extends pg.QueryResultRow>(
     await conn.query("select set_config('request.jwt.claims', $1, true)", [claims]);
     if (extra.channel) {
       await conn.query("select set_config('metalira.audit_channel', $1, true)", [extra.channel]);
+    }
+    if (extra.headers) {
+      await conn.query("select set_config('request.headers', $1, true)", [extra.headers]);
     }
     await conn.query("set local role authenticated");
     const { rows } = await conn.query<T>(sql, params);
@@ -504,24 +507,54 @@ describe("only the people in a chat read it", () => {
     expect(rows).toEqual([{ body: SECRET }]);
   });
 
-  it("the audit log says a chat was started or a message changed, never the words or the other person", async () => {
+  it("the activity log never says who chats with whom, with both people acting", async () => {
+    const { rows: before } = await db.query<{ at: string }>("select clock_timestamp()::text as at");
     await as("ada", "select public.chat_edit_message($1, $2, $3)", [
       org,
       message,
       `${SECRET} twice`,
     ]);
-    const { rows } = await db.query<{ action: string; row: string }>(
-      `select action, to_jsonb(a)::text as row from public.audit_log a
-       where organisation_id = $1 and entity_id = $2 order by at`,
-      [org, chat],
+    const direct = await start("finance", "superadmin");
+    const sent = [await send("finance", direct), await send("superadmin", direct)];
+    await as("finance", "select public.chat_edit_message($1, $2, 'Hi')", [org, sent[0]!.id]);
+    await as("superadmin", "select public.chat_edit_message($1, $2, 'Hi')", [org, sent[1]!.id]);
+    await as("superadmin", "select public.chat_remove_message($1, $2)", [org, sent[1]!.id]);
+    const team = await group("finance", ["superadmin", "hr"]);
+    const change = (who: string, fn: string, people: unknown) =>
+      as(who, `select public.${fn}($1, $2, $3)`, [org, team, people]);
+    await change("superadmin", "chat_add_members", [U.line]);
+    await change("finance", "chat_remove_member", U.line);
+    await change("superadmin", "chat_remove_member", U.superadmin);
+    const { rows } = await db.query<{ action: string; actor_id: string; row: string }>(
+      `select action, actor_id::text, to_jsonb(a)::text as row from public.audit_log a
+       where organisation_id = $1 and action like 'chat.%' and at >= $2::timestamptz order by at, id`,
+      [org, before[0]!.at],
     );
-    expect(rows.map((r) => r.action)).toEqual(["chat.direct_started", "chat.message_edited"]);
+    expect(rows.map((r) => r.action)).toEqual([
+      "chat.message_edited",
+      "chat.direct_started",
+      "chat.message_edited",
+      "chat.message_edited",
+      "chat.message_removed",
+      "chat.group_created",
+      "chat.people_added",
+      "chat.person_removed",
+      "chat.left",
+    ]);
+    // Each row names the person who acted, and nothing two rows could be joined on.
+    const others = [chat, direct, team, message, ...sent.map((m) => m.id)];
+    for (const r of rows) {
+      expect(JSON.parse(r.row)).toMatchObject({ entity: "chat_conversations", entity_id: null });
+      for (const id of others) expect(r.row, r.action).not.toContain(id);
+      for (const id of Object.values(U)) {
+        if (id !== r.actor_id) expect(r.row, r.action).not.toContain(id);
+      }
+    }
     const { rows: all } = await db.query<{ text: string }>(
       "select string_agg(to_jsonb(a)::text, ' ') as text from public.audit_log a where organisation_id = $1",
       [org],
     );
     expect(all[0]!.text).not.toContain(SECRET);
-    for (const r of rows) expect(r.row).not.toContain(U.chidi);
   });
 
   it("the words before an edit are kept, where nobody signed in and no server key reads them", async () => {
@@ -564,7 +597,11 @@ describe("only the people in a chat read it", () => {
          and not exists (select 1 from pg_proc w where w.pronamespace = 'public'::regnamespace
            and w.proname = p.proname) order by 1`,
     );
-    expect(open.map((r) => r.name)).toEqual(["my_chat_ids", "my_chat_org_ids"]);
+    expect(open.map((r) => r.name)).toEqual([
+      "my_chat_ids",
+      "my_chat_ids_whole",
+      "my_chat_org_ids",
+    ]);
   });
 
   it("nothing is used through Lira", async () => {
@@ -576,6 +613,16 @@ describe("only the people in a chat read it", () => {
     ] as const) {
       expect(await codeOf(as("ada", sql, [...params], { channel: "lira" })), sql).toBe("MLCH0");
     }
+    // Nor by reading the tables with a card's header on.
+    const read = (extra: Extra) =>
+      as("ada", "select 1 from public.chat_messages where conversation_id = $1", [chat], extra);
+    expect(await read({})).not.toEqual([]);
+    expect(await read({ headers: '{"x-metalira-lira-card":"1"}' })).toEqual([]);
+  });
+
+  it("the secret key can't read the words", async () => {
+    const { error } = await adminClient().from("chat_messages").select("id").limit(1);
+    expect(error?.code).toBe("42501");
   });
 });
 
@@ -644,16 +691,14 @@ describe("access ends at once", () => {
       expect(await as(who, "select 1 from public.chat_messages"), who).toEqual([]);
       expect(await contacts("owner")).not.toContain(who);
     }
-    // The others still see who was there, by name, and the chat goes on.
+    // They are out of the group, which goes on.
     const [row] = await as<{ c: { people: { name: string; active: boolean }[] } }>(
       "owner",
       "select public.chat_conversation($1, $2) as c",
       [org, chat],
     );
     expect(row!.c.people).toEqual([
-      expect.objectContaining({ name: "femi Worker", active: false }),
       expect.objectContaining({ name: "owner Manager", active: true }),
-      expect.objectContaining({ name: "Someone who left", active: false }),
     ]);
 
     await db.query("begin");
@@ -715,7 +760,253 @@ describe("access ends at once", () => {
   });
 });
 
+describe("coming back is a new stay", () => {
+  let chat: string;
+  const bodies = async (who: string) => (await page(who, chat)).map((m) => m.body);
+  const add = (who: string) =>
+    as("grace", "select public.chat_add_members($1, $2, $3)", [org, chat, [U[who]]]);
+  /** What was said while they were out stays unread, back in the company and back in the group. */
+  const missed = async (who: string, said: string) => {
+    expect(await codeOf(page(who, chat)), who).toBe("MLCH4");
+    const table = () =>
+      as<{ body: string }>(
+        who,
+        "select body from public.chat_messages where conversation_id = $1",
+        [chat],
+      );
+    expect(await table()).toEqual([]);
+    await add(who);
+    expect(await bodies(who)).toEqual([]);
+    await send("grace", chat, `After ${said}`);
+    expect(await bodies(who)).toEqual([`After ${said}`]);
+    expect((await table()).map((m) => m.body)).toEqual([`After ${said}`]);
+  };
+
+  beforeAll(async () => {
+    for (const name of ["grace", "henry"]) await addManager(name, "ops_manager");
+    for (const name of ["ifeoma", "jide", "kemi"]) await addWorker(name);
+    chat = await group("grace", ["henry", "ifeoma", "jide", "kemi"], "Coming back");
+  });
+
+  it("a login removed and added again", async () => {
+    const direct = await start("grace", "henry");
+    await send("grace", direct, "Between us");
+    const away = async (setup?: () => Promise<unknown>) => {
+      await db.query("delete from public.memberships where user_id = $1", [U.henry]);
+      await setup?.();
+      await send("grace", chat, "While henry was out");
+      await db.query(
+        "insert into public.memberships (organisation_id, user_id, role) values ($1, $2, 'ops_manager')",
+        [org, U.henry],
+      );
+    };
+    await away();
+    await missed("henry", "henry");
+    // Added by someone at the very moment they were removed: the stay ends when they come back.
+    await away(() =>
+      db.query(
+        `insert into public.chat_members (organisation_id, conversation_id, user_id, from_seq)
+         values ($1, $2, $3, 1)`,
+        [org, chat, U.henry],
+      ),
+    );
+    await missed("henry", "the second time");
+    // The chat between two is theirs as it was: nobody else could write in it.
+    expect(await codeOf(send("henry", direct, "I'm back"))).toBe("none");
+    const rows = await as("henry", "select * from public.chat_messages_page($1, $2)", [
+      org,
+      direct,
+    ]);
+    expect(rows).toHaveLength(2);
+  });
+
+  it("employment ended and started again, by hand and by a date that passed", async () => {
+    const set = (who: string, sql: string) =>
+      db.query(`update public.workers set ${sql} where id = $1`, [W[who]]);
+    await set("ifeoma", "status = 'ended', end_date = current_date - 1");
+    await send("grace", chat, "While ifeoma was out");
+    await set("ifeoma", "status = 'active', end_date = null");
+    await missed("ifeoma", "ifeoma");
+    // An end date still ahead changes nothing.
+    await set("ifeoma", "end_date = current_date + 30");
+    await set("ifeoma", "end_date = null");
+    expect(await bodies("ifeoma")).toHaveLength(1);
+
+    // As if the date had passed by itself: nothing is written on that day.
+    await db.query("begin");
+    await db.query("alter table public.workers disable trigger workers_end_chat_stays");
+    await set("jide", "end_date = current_date - 2");
+    await db.query("alter table public.workers enable always trigger workers_end_chat_stays");
+    await db.query("commit");
+    expect(await codeOf(page("jide", chat))).toBe("MLCH1");
+    await send("grace", chat, "While jide was out");
+    await set("jide", "end_date = null");
+    await missed("jide", "jide");
+  });
+
+  it("a start date still ahead isn't in chat yet", async () => {
+    await db.query("update public.workers set start_date = current_date + 7 where id = $1", [
+      W.jide,
+    ]);
+    expect(await contacts("grace")).not.toContain("jide");
+    expect(await codeOf(page("jide", chat))).toBe("MLCH1");
+    expect(await codeOf(add("jide"))).toBe("MLCH3");
+    await db.query("update public.workers set start_date = '2025-01-06' where id = $1", [W.jide]);
+    await missed("jide", "the early start");
+  });
+
+  it("another manager role keeps the stay", async () => {
+    const before = await bodies("henry");
+    await db.query("update public.memberships set role = 'line_manager' where user_id = $1", [
+      U.henry,
+    ]);
+    expect(await bodies("henry")).toEqual(before);
+  });
+
+  it("everyone to managers only ends the workers' group stays, and says how many first", async () => {
+    const preview = async (who = "owner") =>
+      (
+        await as<{ p: { people: number; stays: number } }>(
+          who,
+          "select public.chat_switch_preview($1) as p",
+          [org],
+        )
+      )[0]!.p;
+    const open = async (role: string) =>
+      (
+        await db.query<{ people: number; stays: number }>(
+          `select count(distinct s.user_id)::int as people, count(*)::int as stays
+           from public.chat_members s join public.chat_conversations c on c.id = s.conversation_id
+           join public.memberships m on m.organisation_id = s.organisation_id and m.user_id = s.user_id
+           where s.organisation_id = $1 and s.left_at is null and c.kind <> 'direct'
+             and (m.role = 'worker') = ($2 = 'worker')`,
+          [org, role],
+        )
+      ).rows[0]!;
+    for (const who of ["superadmin", "hr", "kemi", "stranger"]) {
+      expect(await codeOf(preview(who)), who).toBe("42501");
+    }
+    const [workers, managers] = [await open("worker"), await open("manager")];
+    expect(workers.people).toBeGreaterThanOrEqual(3);
+    expect(await preview()).toEqual(workers);
+    const direct = await start("grace", "kemi");
+    await send("grace", direct, "Between us");
+
+    // Off and on again: nobody could write meanwhile.
+    const whole = await bodies("kemi");
+    await setMode("owner", "off");
+    await setMode("owner", "everyone");
+    expect(await bodies("kemi")).toEqual(whole);
+
+    const [changed] = await as<{ r: { people_out: number } }>(
+      "owner",
+      "select public.set_company_chat($1, 'managers') as r",
+      [org],
+    );
+    expect(changed!.r.people_out).toBe(workers.people);
+    expect(await open("worker")).toEqual({ people: 0, stays: 0 });
+    expect(await open("manager")).toEqual(managers);
+    await send("grace", chat, "Managers only");
+    // By way of off, too.
+    await setMode("owner", "off");
+    await setMode("owner", "everyone");
+    await missed("kemi", "kemi");
+    expect(await codeOf(send("kemi", direct, "Hello again"))).toBe("none");
+  });
+});
+
+describe("a group always has a manager to run it", () => {
+  const leave = (who: string, chat: string) =>
+    codeOf(as(who, "select public.chat_remove_member($1, $2, $3)", [org, chat, U[who]]));
+  const opened = async (who: string, chat: string) =>
+    (
+      await as<{ c: Record<string, unknown> }>(
+        who,
+        "select public.chat_conversation($1, $2) as c",
+        [org, chat],
+      )
+    )[0]!.c;
+
+  beforeAll(async () => {
+    for (const name of ["lola", "musa"]) await addManager(name, "ops_manager");
+    await addWorker("ngozi");
+  });
+
+  it("the last manager can't leave until another is added", async () => {
+    const chat = await group("lola", ["ngozi"]);
+    expect(await opened("lola", chat)).toMatchObject({ last_manager: true, can_send: true });
+    expect(await leave("lola", chat)).toBe("MLCHH");
+    await as("lola", "select public.chat_add_members($1, $2, $3)", [org, chat, [U.musa]]);
+    expect(await opened("lola", chat)).toMatchObject({ last_manager: false });
+    expect(await leave("lola", chat)).toBe("none");
+    expect(await leave("musa", chat)).toBe("MLCHH");
+    // Anyone else leaves when they like, and a manager with nobody left in it.
+    expect(await leave("ngozi", chat)).toBe("none");
+    expect(await leave("musa", chat)).toBe("none");
+  });
+
+  it("two managers leaving at once: one stays", async () => {
+    const chat = await group("lola", ["musa", "ngozi"]);
+    const second = await pgClient();
+    try {
+      const go = (who: string, conn: pg.Client) =>
+        codeOf(
+          as(who, "select public.chat_remove_member($1, $2, $3)", [org, chat, U[who]], {}, conn),
+        );
+      const codes = await Promise.all([go("lola", db), go("musa", second)]);
+      expect(codes.sort()).toEqual(["MLCHH", "none"]);
+    } finally {
+      await second.end();
+    }
+  });
+
+  it("when the last one loses access: another in it takes over; with none it is only read", async () => {
+    const chat = await group("lola", ["musa", "ngozi"]);
+    const sent = await send("ngozi", chat, "Before");
+    await db.query("delete from public.memberships where user_id = $1", [U.lola]);
+    expect(await opened("musa", chat)).toMatchObject({ can_manage: true, last_manager: true });
+    expect(await codeOf(send("ngozi", chat))).toBe("none");
+    await db.query("delete from public.memberships where user_id = $1", [U.musa]);
+    expect(await opened("ngozi", chat)).toMatchObject({ can_send: false, closed: "no_manager" });
+    expect(await codeOf(send("ngozi", chat))).toBe("MLCHI");
+    expect(
+      await codeOf(as("ngozi", "select public.chat_edit_message($1, $2, 'New')", [org, sent.id])),
+    ).toBe("MLCHI");
+    expect(await page("ngozi", chat)).toHaveLength(2);
+    expect(await leave("ngozi", chat)).toBe("none");
+  });
+});
+
 describe("messages", () => {
+  it("a first read mark doesn't wait for a send, so the two can't block each other", async () => {
+    const chat = await start("hr", "opsmanager");
+    await send("hr", chat, "First");
+    const second = await pgClient();
+    try {
+      // A send that has done its work and not finished.
+      await second.query("begin");
+      await second.query("select set_config('request.jwt.claims', $1, true)", [
+        await liveClaims(second, { sub: U.hr!, role: "authenticated" }),
+      ]);
+      await second.query("select public.chat_send($1, $2, gen_random_uuid(), 'Second')", [
+        org,
+        chat,
+      ]);
+      await db.query("set lock_timeout = '3s'");
+      const [mark] = await as<{ n: string }>(
+        "opsmanager",
+        "select public.chat_mark_read($1, $2, 1) as n",
+        [org, chat],
+      );
+      expect(Number(mark!.n)).toBe(1);
+      await second.query("commit");
+      expect(await page("opsmanager", chat)).toHaveLength(2);
+    } finally {
+      await db.query("reset lock_timeout");
+      await second.end();
+    }
+  });
+
   it("one message a key, however often and from however many connections it is sent", async () => {
     const chat = await start("chidi", "line");
     const key = randomUUID();
@@ -1175,6 +1466,10 @@ describe("speed", () => {
           "select * from public.chat_messages where conversation_id = $1 order by seq desc limit 50",
           [chat],
         );
+        // Someone in 2,000 chats reading the table with no filter: not a look-up per message.
+        const all = await timed("select count(*) from public.chat_messages", []);
+        console.info(`team chat, ${who}, every message in the table (ms)`, all);
+        expect(all, `${who} every message`).toBeLessThan(1500);
         await db.query("reset role");
       }
       console.info("team chat timings (ms)", JSON.stringify(times));

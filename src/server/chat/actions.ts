@@ -4,6 +4,7 @@ import type { z } from "zod";
 
 import type {
   ChatConversation,
+  ChatFaces,
   ChatMessage,
   ChatPerson,
   ChatResult,
@@ -14,9 +15,17 @@ import type {
 import { errorSummary } from "@/lib/observability/scrub";
 
 import { ChatRefusal, chatContext, chatError, type ChatContext } from "./context";
-import { findPeople, listChats, loadChatState, openChat, readMessages } from "./reads";
+import {
+  findPeople,
+  listChats,
+  loadChatFaces,
+  loadChatState,
+  openChat,
+  readMessages,
+} from "./reads";
 import {
   addPeopleSchema,
+  chatFacesSchema,
   createGroupSchema,
   editMessageSchema,
   findPeopleSchema,
@@ -101,6 +110,13 @@ export async function findPeopleAction(
   me?: ChatContext,
 ): Promise<ChatResult<ChatPerson[]>> {
   return run("find_people", findPeopleSchema, input, me, findPeople);
+}
+
+export async function chatFacesAction(
+  input: unknown,
+  me?: ChatContext,
+): Promise<ChatResult<ChatFaces>> {
+  return run("faces", chatFacesSchema, input, me, loadChatFaces);
 }
 
 /** Opens the one direct chat with a person, starting it if there is none. */

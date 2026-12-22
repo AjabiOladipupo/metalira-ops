@@ -17,6 +17,7 @@ import { Suspense } from "react";
 
 import { UnreadBadge } from "@/components/chat/chat-unread";
 import { LogoMark } from "@/components/logo";
+import { PhotoFace } from "@/components/profile-photo";
 import { ThemeButton } from "@/components/theme/theme-button";
 import { APP_HOME_PATH, WORKER_INCIDENT_PATH, WORKER_SIGN_IN_PATH } from "@/lib/auth/routes";
 import { workerMessages } from "@/lib/messages/worker";
@@ -30,6 +31,7 @@ import { loadCrewContext } from "@/server/workforce/crew-data";
 import { lookupWorkerAttendance } from "@/server/workforce/my-attendance";
 import { loadCrewTile } from "@/server/workforce/crew-team";
 import { formatShortDay } from "@/lib/roster";
+import { loadMyPhotoForPage } from "@/server/people/profile-photo-page";
 import { loadMyQueries } from "@/server/people/queries";
 
 import { ClockButton } from "../_components/clock/clock-button";
@@ -79,6 +81,7 @@ async function Header() {
     );
   }
   const worker = lookup.session;
+  const photo = (await loadMyPhotoForPage(worker.organisationId)).url;
   return (
     <div className="flex items-center justify-between gap-3">
       <span className="flex min-w-0 items-center gap-2">
@@ -95,7 +98,7 @@ async function Header() {
           aria-label={workerMessages.home.myProfile}
           className="flex size-11 shrink-0 items-center justify-center rounded-full bg-foreground text-sm font-semibold text-background no-underline hover:text-background"
         >
-          {initials(worker)}
+          {photo ? <PhotoFace src={photo} size={44} /> : initials(worker)}
         </Link>
       </span>
     </div>

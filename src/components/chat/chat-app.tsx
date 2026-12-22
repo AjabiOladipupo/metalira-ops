@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 
 import { chatCall, NO_ANSWER, type ChatMe } from "./chat-client";
 import { NewChat } from "./chat-new";
+import { FacesContext, faceStore } from "./chat-faces";
 import { ChatNotice, useChatNoticeRead } from "./chat-notice";
 import { outboxFor } from "./chat-outbox";
 import { ChatFace, ChatPanel, FIELD, PanelNote, PersonRow } from "./chat-parts";
@@ -56,6 +57,7 @@ export function ChatApp({
   const [search, setSearch] = useState("");
   const [memory] = useState(() => new Map<string, ThreadMemory>());
   const [drafts] = useState(() => new Map<string, string>());
+  const [faces] = useState(() => (worker ? null : faceStore(base, me)));
   const now = useRef(chats);
 
   const show = useCallback((next: ChatSummary[]) => {
@@ -165,171 +167,176 @@ export function ChatApp({
   const known = new Set(chats?.map((c) => c.otherUserId));
 
   return (
-    <div
-      className={cn(
-        "flex min-h-0 flex-1",
-        !worker &&
-          "lg:h-[calc(100dvh-10rem)] lg:min-h-[28rem] lg:flex-none lg:overflow-hidden lg:rounded-xl lg:border lg:border-line lg:bg-background",
-      )}
-      data-no-fx
-    >
-      <section
-        aria-label="Chats"
-        data-testid="chat-list"
+    <FacesContext value={faces}>
+      <div
         className={cn(
-          "flex min-w-0 flex-1 flex-col",
-          worker ? "-mx-4" : "-mx-4 lg:mx-0 lg:w-[340px] lg:flex-none lg:border-r lg:border-line",
+          "flex min-h-0 flex-1",
+          !worker &&
+            "lg:h-[calc(100dvh-10rem)] lg:min-h-[28rem] lg:flex-none lg:overflow-hidden lg:rounded-xl lg:border lg:border-line lg:bg-background",
         )}
+        data-no-fx
       >
-        <div className="flex shrink-0 items-center gap-2 px-4 pb-3 lg:pt-3">
-          <input
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Find a chat or a person"
-            aria-label="Find a chat or a person"
-            autoComplete="off"
-            data-testid="chat-search"
-            className={FIELD}
-          />
-          {state.canSend ? (
-            <Button className="h-11 px-3" onClick={() => go("?new=chat")} data-testid="chat-new">
-              <SquarePen strokeWidth={1.75} aria-hidden />
-              New
-              <span className="sr-only"> chat</span>
-            </Button>
-          ) : null}
-        </div>
-        {error ? (
-          <p role="alert" className="m-0 border-y border-line px-4 py-3 text-sm text-fg-muted">
-            {error}
-          </p>
-        ) : null}
-        <div className="min-h-0 flex-1 lg:overflow-y-auto lg:overscroll-contain">
-          {found === null || found === undefined ? (
-            error ? null : (
-              <ListRowsSkeleton />
-            )
-          ) : found.length === 0 && !term ? (
-            <PanelNote>
-              {state.canSend
-                ? "No chats yet. Press New to message someone."
-                : "No chats yet. They show here when someone messages you."}
-            </PanelNote>
-          ) : (
-            <ul className="m-0 list-none divide-y divide-line p-0">
-              {found.map((chat) => (
-                <li key={chat.id}>
-                  <a
-                    href={`${base}?c=${chat.id}`}
-                    aria-current={chat.id === openId ? "true" : undefined}
-                    data-testid="chat-row"
-                    onClick={(event) => {
-                      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-                      event.preventDefault();
-                      if (chat.id !== openId) go(`?c=${chat.id}`);
-                    }}
-                    className={cn(
-                      "flex min-h-[72px] items-center gap-3 px-4 py-2 text-foreground no-underline hover:bg-surface hover:text-foreground",
-                      chat.id === openId && "lg:bg-surface",
-                    )}
-                  >
-                    <ChatFace name={chat.title} kind={chat.kind} />
-                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <span className="flex items-baseline gap-2">
-                        <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">
-                          {chat.title}
-                        </span>
-                        <span className="shrink-0 text-xs text-fg-muted tabular-nums">
-                          {chatListTime(chat.activeAt, today)}
-                        </span>
-                      </span>
-                      <span className="flex h-5 items-center gap-2">
-                        <span
-                          className={cn(
-                            "min-w-0 flex-1 truncate text-sm",
-                            chat.unread > 0 ? "font-medium text-foreground" : "text-fg-muted",
-                          )}
-                        >
-                          {chatPreview(chat, userId)}
-                        </span>
-                        <UnreadBadge count={chat.unread} />
-                      </span>
-                    </span>
-                  </a>
-                </li>
-              ))}
-            </ul>
+        <section
+          aria-label="Chats"
+          data-testid="chat-list"
+          className={cn(
+            "flex min-w-0 flex-1 flex-col",
+            worker ? "-mx-4" : "-mx-4 lg:mx-0 lg:w-[340px] lg:flex-none lg:border-r lg:border-line",
           )}
-          {!term && !whole && count > 0 ? (
-            <div className="p-4">
-              <Button variant="outline" className="h-11 w-full" onClick={() => void loadMore()}>
-                Show more
+        >
+          <div className="flex shrink-0 items-center gap-2 px-4 pb-3 lg:pt-3">
+            <input
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Find a chat or a person"
+              aria-label="Find a chat or a person"
+              autoComplete="off"
+              data-testid="chat-search"
+              className={FIELD}
+            />
+            {state.canSend ? (
+              <Button className="h-11 px-3" onClick={() => go("?new=chat")} data-testid="chat-new">
+                <SquarePen strokeWidth={1.75} aria-hidden />
+                New
+                <span className="sr-only"> chat</span>
               </Button>
-            </div>
+            ) : null}
+          </div>
+          {error ? (
+            <p role="alert" className="m-0 border-y border-line px-4 py-3 text-sm text-fg-muted">
+              {error}
+            </p>
           ) : null}
-          {term ? (
-            <PeopleFound
+          <div className="min-h-0 flex-1 lg:overflow-y-auto lg:overscroll-contain">
+            {found === null || found === undefined ? (
+              error ? null : (
+                <ListRowsSkeleton />
+              )
+            ) : found.length === 0 && !term ? (
+              <PanelNote>
+                {state.canSend
+                  ? "No chats yet. Press New to message someone."
+                  : "No chats yet. They show here when someone messages you."}
+              </PanelNote>
+            ) : (
+              <ul className="m-0 list-none divide-y divide-line p-0">
+                {found.map((chat) => (
+                  <li key={chat.id}>
+                    <a
+                      href={`${base}?c=${chat.id}`}
+                      aria-current={chat.id === openId ? "true" : undefined}
+                      data-testid="chat-row"
+                      onClick={(event) => {
+                        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+                          return;
+                        event.preventDefault();
+                        if (chat.id !== openId) go(`?c=${chat.id}`);
+                      }}
+                      className={cn(
+                        "flex min-h-[72px] items-center gap-3 px-4 py-2 text-foreground no-underline hover:bg-surface hover:text-foreground",
+                        chat.id === openId && "lg:bg-surface",
+                      )}
+                    >
+                      <ChatFace name={chat.title} kind={chat.kind} userId={chat.otherUserId} />
+                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span className="flex items-baseline gap-2">
+                          <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">
+                            {chat.title}
+                          </span>
+                          <span className="shrink-0 text-xs text-fg-muted tabular-nums">
+                            {chatListTime(chat.activeAt, today)}
+                          </span>
+                        </span>
+                        <span className="flex h-5 items-center gap-2">
+                          <span
+                            className={cn(
+                              "min-w-0 flex-1 truncate text-sm",
+                              chat.unread > 0 ? "font-medium text-foreground" : "text-fg-muted",
+                            )}
+                          >
+                            {chatPreview(chat, userId)}
+                          </span>
+                          <UnreadBadge count={chat.unread} />
+                        </span>
+                      </span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {!term && !whole && count > 0 ? (
+              <div className="p-4">
+                <Button variant="outline" className="h-11 w-full" onClick={() => void loadMore()}>
+                  Show more
+                </Button>
+              </div>
+            ) : null}
+            {term ? (
+              <PeopleFound
+                base={base}
+                me={me}
+                search={search}
+                skip={known}
+                nothingElse={found?.length === 0}
+                canStart={state.canSend}
+                onOpen={(id) => {
+                  setSearch("");
+                  go(`?c=${id}`);
+                }}
+              />
+            ) : null}
+          </div>
+        </section>
+
+        {making !== null && state.canSend ? (
+          <ChatPanel label="New chat" testId="chat-new-panel" worker={worker}>
+            <NewChat
               base={base}
               me={me}
-              search={search}
-              skip={known}
-              nothingElse={found?.length === 0}
-              canStart={state.canSend}
+              canMakeGroups={state.canMakeGroups}
+              group={making === "group" && state.canMakeGroups}
+              onGroup={() => go("?new=group")}
+              onBack={() => back(making === "group" ? "?new=chat" : "")}
               onOpen={(id) => {
-                setSearch("");
-                go(`?c=${id}`);
+                go(`?c=${id}`, true);
+                refresh();
               }}
             />
-          ) : null}
-        </div>
-      </section>
-
-      {making !== null && state.canSend ? (
-        <ChatPanel label="New chat" testId="chat-new-panel" worker={worker}>
-          <NewChat
+          </ChatPanel>
+        ) : openId ? (
+          <ChatThread
+            key={openId}
+            id={openId}
             base={base}
             me={me}
-            canMakeGroups={state.canMakeGroups}
-            group={making === "group" && state.canMakeGroups}
-            onGroup={() => go("?new=group")}
-            onBack={() => back(making === "group" ? "?new=chat" : "")}
-            onOpen={(id) => {
-              go(`?c=${id}`, true);
+            worker={worker}
+            paused={!state.canSend}
+            today={today}
+            outbox={outboxFor(base, me)}
+            memory={memory}
+            drafts={drafts}
+            titleHint={chats?.find((c) => c.id === openId)?.title ?? ""}
+            showPeople={showPeople}
+            onPeople={(open) => (open ? go(`?c=${openId}&people=1`) : back(`?c=${openId}`))}
+            onBack={() => back()}
+            onLeft={() => {
+              go("", true);
               refresh();
             }}
+            onRead={onRead}
           />
-        </ChatPanel>
-      ) : openId ? (
-        <ChatThread
-          key={openId}
-          id={openId}
-          base={base}
-          me={me}
-          worker={worker}
-          paused={!state.canSend}
-          today={today}
-          outbox={outboxFor(base, me)}
-          memory={memory}
-          drafts={drafts}
-          titleHint={chats?.find((c) => c.id === openId)?.title ?? ""}
-          showPeople={showPeople}
-          onPeople={(open) => (open ? go(`?c=${openId}&people=1`) : back(`?c=${openId}`))}
-          onBack={() => back()}
-          onLeft={() => {
-            go("", true);
-            refresh();
-          }}
-          onRead={onRead}
-        />
-      ) : worker ? null : (
-        <div className="hidden flex-1 items-center justify-center p-6 lg:flex">
-          <p className="m-0 max-w-xs text-center text-[15px] text-fg-muted">
-            {state.canSend ? "Choose a chat, or press New to start one." : "Choose a chat to read."}
-          </p>
-        </div>
-      )}
-    </div>
+        ) : worker ? null : (
+          <div className="hidden flex-1 items-center justify-center p-6 lg:flex">
+            <p className="m-0 max-w-xs text-center text-[15px] text-fg-muted">
+              {state.canSend
+                ? "Choose a chat, or press New to start one."
+                : "Choose a chat to read."}
+            </p>
+          </div>
+        )}
+      </div>
+    </FacesContext>
   );
 }
 

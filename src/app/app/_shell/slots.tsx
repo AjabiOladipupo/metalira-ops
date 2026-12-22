@@ -29,6 +29,7 @@ import { pageWords } from "@/server/identity/company-words";
 import { signOut, switchOrganisation } from "@/server/identity/actions";
 import { managerPageChat } from "@/server/chat/page";
 import { getActiveCompany, getActiveCompanyLogoUrl } from "@/server/identity/company-data";
+import { loadMyPhotoForPage } from "@/server/people/profile-photo-page";
 import { getPageSession, requireAppAccess } from "@/server/identity/session";
 import { subscriptionCard } from "@/server/billing/subscription-card";
 import { liraConnected } from "@/server/lira/config";
@@ -167,8 +168,10 @@ export function PlanCardSlot() {
 async function UserMenuInner() {
   const session = await getPageSession();
   if (!session) return <UserMenuFallback />;
+  const photo = session.active ? await loadMyPhotoForPage(session.active.organisationId) : null;
   return (
     <UserMenu
+      photo={photo?.url ?? null}
       name={session.user.fullName}
       email={session.user.email}
       roleLabel={session.active ? roleLabel(session.active.access) : null}

@@ -3,12 +3,28 @@
 import { ChevronLeft, Users } from "lucide-react";
 import { useEffect, useRef } from "react";
 
+import { PhotoFace } from "@/components/profile-photo";
 import type { ChatKind, ChatPerson } from "@/lib/chat-types";
 import { chatInitials } from "@/lib/chat-view";
 import { cn } from "@/lib/utils";
 
-/** A person's initials, or the people mark for a group. The name is always beside it. */
-export function ChatFace({ name, kind = "direct" }: { name: string; kind?: ChatKind }) {
+import { useFace } from "./chat-faces";
+
+/**
+ * A person's picture when the reader may see it, else their initials; the people mark for a group.
+ * The name is always beside it.
+ */
+export function ChatFace({
+  name,
+  kind = "direct",
+  userId,
+}: {
+  name: string;
+  kind?: ChatKind;
+  userId?: string | null;
+}) {
+  const photo = useFace(kind === "direct" ? userId : null);
+  if (photo) return <PhotoFace src={photo} size={44} className="border border-line" />;
   return (
     <span
       aria-hidden
@@ -135,7 +151,7 @@ export function PersonRow({
       data-testid="chat-person"
       className="flex min-h-16 w-full items-center gap-3 px-4 text-left hover:bg-surface disabled:opacity-60"
     >
-      <ChatFace name={person.name} />
+      <ChatFace name={person.name} userId={person.userId} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-[15px] font-medium">{person.name}</span>
         {person.jobTitle ? (

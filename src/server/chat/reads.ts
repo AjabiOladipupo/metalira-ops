@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import type {
   ChatConversation,
+  ChatFaces,
   ChatKind,
   ChatMessage,
   ChatPerson,
@@ -11,8 +12,11 @@ import type {
   ChatSummary,
 } from "@/lib/chat-types";
 
+import { loadPeoplePhotos } from "@/server/people/profile-photos";
+
 import { chatError, type ChatContext } from "./context";
 import type {
+  chatFacesSchema,
   findPeopleSchema,
   listChatsSchema,
   openChatSchema,
@@ -112,6 +116,8 @@ const conversationSchema = z
     from_seq: z.number(),
     can_send: z.boolean(),
     can_manage: z.boolean(),
+    closed: z.enum(["pair", "no_manager"]).nullable(),
+    last_manager: z.boolean(),
     people: z.array(
       z
         .object({
@@ -142,6 +148,10 @@ const conversationSchema = z
     fromSeq: c.from_seq,
     canSend: c.can_send,
     canManage: c.can_manage,
+    /** Why nobody can send here: its two people may no longer message, or nobody runs the group. */
+    closed: c.closed,
+    /** The only manager in a group with other people: they add another before leaving (MLCHH). */
+    lastManager: c.last_manager,
     people: c.people,
   }));
 
@@ -177,4 +187,29 @@ export async function findPeople(
     jobTitle: r.job_title,
     isManager: r.is_manager,
   }));
+}
+
+/**
+ * Profile pictures of these people, as the reader may see them (docs/PROFILE_PICTURES.md): a
+ * manager who reads the person on other screens. Anyone else gets none, and the initials stay.
+ */
+export async function loadChatFaces(
+  ctx: ChatContext,
+  input: z.output<typeof chatFacesSchema>,
+): Promise<ChatFaces> {
+  const { data, error } = await ctx.supabase
+    .from("memberships")
+    .select("id, user_id")
+    .eq("organisation_id", ctx.organisationId)
+    .in("user_id", input.userIds);
+  if (error) throw chatError(error, "read the pictures");
+  const { members } = await loadPeoplePhotos(ctx.supabase, ctx.organisationId, {
+    membershipIds: data.map((m) => m.id),
+  });
+  return Object.fromEntries(
+    data.flatMap((m) => {
+      const link = members.get(m.id);
+      return link ? [[m.user_id, link]] : [];
+    }),
+  );
 }

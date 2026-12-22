@@ -57,6 +57,10 @@ export interface ChatConversation {
   fromSeq: number;
   canSend: boolean;
   canManage: boolean;
+  /** Why nobody can send here: its two people may no longer message, or nobody runs the group. */
+  closed: "pair" | "no_manager" | null;
+  /** The only manager in a group with other people: they add another before leaving. */
+  lastManager: boolean;
   people: ChatMember[];
 }
 
@@ -66,6 +70,9 @@ export interface ChatPerson {
   jobTitle: string | null;
   isManager: boolean;
 }
+
+/** Short-lived links to profile pictures, by login. Someone without one isn't in it. */
+export type ChatFaces = Record<string, string>;
 
 export interface SentMessage {
   id: string;

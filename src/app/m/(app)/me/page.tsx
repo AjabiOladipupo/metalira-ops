@@ -5,6 +5,7 @@ import Link from "next/link";
 import { cache, Suspense } from "react";
 
 import { Illustration } from "@/components/illustration";
+import { ProfilePhotoEditor } from "@/components/profile-photo";
 import { Status, type StatusTone } from "@/components/status";
 import { Button } from "@/components/ui/button";
 import { WorkerAvatar } from "@/components/worker-avatar";
@@ -16,6 +17,12 @@ import type { WorkerChangeRequestStatus } from "@/lib/worker-requests";
 import { signOutWorker } from "@/server/identity/worker-actions";
 import { requireWorkerPageSession } from "@/server/identity/worker-session";
 import type { BankChangeStatus } from "@/server/people/bank-changes";
+import { loadMyPhotoForPage } from "@/server/people/profile-photo-page";
+import {
+  readWorkerPhotoNoticeAction,
+  removeWorkerOwnPhotoAction,
+  saveWorkerPhotoAction,
+} from "@/server/people/profile-photo-actions";
 import { loadMyProfile, type MyBankChange, type MyChangeRequest } from "@/server/people/my-profile";
 import { isQueryOpen } from "@/lib/queries";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -192,7 +199,12 @@ async function MeHeader() {
   const { profile } = me;
   return (
     <div className="flex items-center gap-3.5 px-4 pt-2 pb-3">
-      <WorkerAvatar workerId={session.workerId} name={profile.name} size={56} />
+      <WorkerAvatar
+        workerId={session.workerId}
+        name={profile.name}
+        photo={(await loadMyPhotoForPage(session.organisationId)).url}
+        size={56}
+      />
       <span className="flex min-w-0 flex-col gap-0.5">
         <span className="font-display text-[22px] leading-tight font-bold break-words">
           {profile.name}
@@ -248,6 +260,7 @@ async function ProfilePanel() {
       {sections.map((section) => (
         <Rows key={section.id} section={section} />
       ))}
+      <MyPicture organisationId={session.organisationId} workerId={session.workerId} />
       <Requests bankChanges={me.bankChanges} requests={me.requests} />
       {session.projectsEnabled ? (
         <Link
@@ -299,6 +312,47 @@ async function ProfilePanel() {
         buttonClassName="h-11 w-full rounded-lg"
       />
     </>
+  );
+}
+
+/** "Profile picture": the worker's or supervisor's own, optional. */
+async function MyPicture({
+  organisationId,
+  workerId,
+}: {
+  organisationId: string;
+  workerId: string;
+}) {
+  const photo = await loadMyPhotoForPage(organisationId);
+  return (
+    <section
+      aria-labelledby="me-picture"
+      className="flex flex-col gap-3 rounded-xl border border-line px-4 py-3"
+    >
+      <div className="flex flex-col gap-0.5">
+        <h2 id="me-picture" className="m-0 text-[15px] font-semibold">
+          Profile picture
+        </h2>
+        <p className="m-0 text-sm text-fg-muted">
+          Optional. Your managers see it next to your name.
+        </p>
+      </div>
+      <ProfilePhotoEditor
+        url={photo.url}
+        noticeRead={photo.noticeRead}
+        removed={
+          photo.removedByCompany
+            ? { on: sentDate(photo.removedByCompany.at), reason: photo.removedByCompany.reason }
+            : null
+        }
+        fallback={<WorkerAvatar workerId={workerId} name="" size={80} />}
+        actions={{
+          readNotice: readWorkerPhotoNoticeAction,
+          save: saveWorkerPhotoAction,
+          remove: removeWorkerOwnPhotoAction,
+        }}
+      />
+    </section>
   );
 }
 

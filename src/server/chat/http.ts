@@ -5,6 +5,7 @@ import { isCrossSiteRequest } from "@/lib/cross-site";
 
 import {
   addPeopleAction,
+  chatFacesAction,
   createGroupAction,
   editMessageAction,
   findPeopleAction,
@@ -33,6 +34,7 @@ const OPS = {
   open: openChatAction,
   messages: readMessagesAction,
   people: findPeopleAction,
+  faces: chatFacesAction,
   start: startDirectAction,
   group: createGroupAction,
   add: addPeopleAction,

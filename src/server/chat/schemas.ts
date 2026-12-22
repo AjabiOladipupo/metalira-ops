@@ -77,6 +77,7 @@ export const readMessagesSchema = z
     (v) => v.beforeSeq === undefined || v.afterSeq === undefined,
     "Read messages before or after one, not both.",
   );
+export const chatFacesSchema = z.strictObject({ userIds: z.array(person).min(1).max(100) });
 export const openChatSchema = z.strictObject({ conversationId: chat });
 export const findPeopleSchema = z.strictObject({
   search: z.string().trim().max(80).optional(),
