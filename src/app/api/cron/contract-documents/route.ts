@@ -7,6 +7,7 @@ import { runSetOffUploadSweep } from "@/server/payroll/set-off-sweep";
 import { runCostEvidenceSweep } from "@/server/revenue/cost-sweep";
 import { runBankVerificationSweep } from "@/server/billing/bank-verification-sweep";
 import { runCertificateUploadSweep } from "@/server/people/certificate-sweep";
+import { runProfilePhotoSweep } from "@/server/people/profile-photos";
 import { isCronRequest } from "@/server/people/imports/sweep";
 import { cronRoute } from "@/server/ops/cron-runs";
 
@@ -97,6 +98,16 @@ async function handle(request: Request): Promise<Response> {
       error instanceof Error ? error.name : "unknown error",
     );
   }
+  // Profile pictures: replaced, removed and never finished ones, and a leaver's after 30 days.
+  let profilePhotosDeleted: number | null = null;
+  try {
+    profilePhotosDeleted = (await runProfilePhotoSweep()).deleted;
+  } catch (error) {
+    console.error(
+      "people.profile_photo_sweep_failed:",
+      error instanceof Error ? error.name : "unknown error",
+    );
+  }
   // Client receipts are retried by /api/cron/billing (slice 6.8 moved 6.6's step there).
   return Response.json({
     ...result,
@@ -108,6 +119,7 @@ async function handle(request: Request): Promise<Response> {
     setOffUploadsDeleted,
     costUploadsDeleted,
     verificationUploadsDeleted,
+    profilePhotosDeleted,
   });
 }
 

@@ -449,6 +449,34 @@ const leaveArrearsSchema = z
     ...(q.others ? { others: q.others } : {}),
   }));
 
+/**
+ * Slice 12.10: a paid cycle with leave already taken back and other leave approved late since. All of
+ * it, so the engine can say when more was taken than the pay for those days. `toldKobo`: what earlier
+ * approved runs already warned of.
+ */
+const leaveCycleSchema = z
+  .object({
+    period_start: isoDate,
+    period_end: isoDate,
+    rostered_days: z.number().int().min(0).max(62),
+    shifts: z.array(z.object({ date: isoDate, on_leave: z.boolean() })),
+    rostered_to: isoDate.nullable().optional(),
+    told_kobo: signedKobo,
+    after_tax: z.boolean(),
+    others: z.array(otherLeaveSchema),
+  })
+  .transform((c) => ({
+    periodStart: c.period_start,
+    periodEnd: c.period_end,
+    rosteredDays: c.rostered_days,
+    shifts: c.shifts.map((s) => ({ date: s.date, onLeave: s.on_leave })),
+    ...(c.rostered_to ? { rosteredTo: c.rostered_to } : {}),
+    toldKobo: c.told_kobo,
+    /** All of it was taken after tax, so it never lowered the pension base. */
+    afterTax: c.after_tax,
+    leave: c.others,
+  }));
+
 const leaveRefundSchema = z
   .object({
     request_id: z.uuid(),
@@ -498,6 +526,7 @@ export const leaveCorrectionsSchema = z
         worker_id: z.uuid(),
         leave_arrears: z.array(leaveArrearsSchema),
         leave_refunds: z.array(leaveRefundSchema),
+        leave_cycles: z.array(leaveCycleSchema).optional(),
       }),
     ),
   })
@@ -506,13 +535,18 @@ export const leaveCorrectionsSchema = z
     byWorker: new Map(
       x.workers.map((w) => [
         w.worker_id,
-        { leaveArrears: w.leave_arrears, leaveRefunds: w.leave_refunds },
+        {
+          leaveArrears: w.leave_arrears,
+          leaveRefunds: w.leave_refunds,
+          ...(w.leave_cycles ? { leaveCycles: w.leave_cycles } : {}),
+        },
       ]),
     ),
   }));
 
 export type LeaveCorrections = z.output<typeof leaveCorrectionsSchema>;
 export type LeaveArrearsInput = z.output<typeof leaveArrearsSchema>;
+export type LeaveCycleInput = z.output<typeof leaveCycleSchema>;
 export type LeaveRefundInput = z.output<typeof leaveRefundSchema>;
 
 /** Parses `public.payroll_leave_corrections`'s jsonb; throws a ZodError when the shape is wrong. */

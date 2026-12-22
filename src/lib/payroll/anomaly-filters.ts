@@ -1,5 +1,5 @@
 /**
- * Slice PR.1 (owner, 13 Dec 2026): the run's Anomalies step filters by kind, by type and by
+ * Slice PR.1 (owner, 13 Dec 2026): the run's Problems step filters by kind, by type and by
  * worker name, with a count beside each choice, all kept in the URL (`sev`, `type`, `who`). Pure.
  *
  * The kinds are the run's real categories (src/lib/payroll/run.ts `ANOMALY_SEVERITY`): blocking
@@ -14,9 +14,9 @@ export type AnomalyKindFilter = (typeof ANOMALY_KIND_FILTERS)[number];
 
 export const ANOMALY_KIND_LABEL: Record<AnomalyKindFilter, string> = {
   all: "All",
-  blocking: "Blocking",
-  to_acknowledge: "To acknowledge",
-  acknowledged: "Acknowledged",
+  blocking: "Must fix",
+  to_acknowledge: "Please check",
+  acknowledged: "Checked",
 };
 
 /** One label a type, for the Type filter (sentence case, no names or amounts). */
@@ -38,6 +38,7 @@ export const ANOMALY_TYPE_LABEL: Record<AnomalyCode, string> = {
   rota_days_unrostered: "Worked without a shift, paid as off days",
   rota_nothing_planned: "Nothing planned on the rota this cycle",
   leave_no_shift: "Leave days with no shift",
+  leave_over_taken: "Too much taken back for leave",
   bank_missing: "No bank details",
   bank_in_hold: "Bank details changing",
   bank_not_checked: "Bank details not checked",

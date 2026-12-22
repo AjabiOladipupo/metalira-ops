@@ -49,17 +49,14 @@ export const RUN_STEPS = [
   { id: "period", label: "Period" },
   { id: "timesheets", label: "Timesheets" },
   { id: "earnings", label: "Earnings" },
-  { id: "anomalies", label: "Anomalies" },
+  // The id stays, so links sent before 13.2 still open it.
+  { id: "anomalies", label: "Problems" },
   { id: "gross-to-net", label: "Gross to net" },
-  { id: "submit", label: "Submit" },
+  { id: "submit", label: "Approve" },
   { id: "pay", label: "Pay" },
 ] as const;
 
 export type RunStepId = (typeof RUN_STEPS)[number]["id"];
-
-export function runStep(value: string | undefined): RunStepId {
-  return RUN_STEPS.find((s) => s.id === value)?.id ?? "period";
-}
 
 // ---------------------------------------------------------------------------
 // Off-cycle runs (slice 5.7b)

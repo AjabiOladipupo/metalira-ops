@@ -207,6 +207,36 @@ export const PA_PX: RefusalEntries = {
   MLPD3: ["The PDF isn't ready yet.", "", "Try again in a minute."],
   MLPD4: ["That document doesn't match its payslip.", "", "Reload the page."],
   MLPE1: ["Too many refreshes.", "", "Try again in a minute."],
+  MLPH0: [
+    "A profile picture is changed on screen, not through Lira.",
+    "",
+    "Add or remove it yourself.",
+  ],
+  MLPH1: [
+    "The record of a profile picture is kept as it was written.",
+    "",
+    "Add a new picture instead.",
+  ],
+  MLPH2: [
+    "Your employment here has ended, so you can't add a picture.",
+    "",
+    "You can still remove the one you had.",
+  ],
+  MLPH3: ["The notice about profile pictures comes first.", "", "Read it, then add your picture."],
+  MLPH4: ["That's 10 pictures in a day, the most allowed.", "", "Try again tomorrow."],
+  MLPH5: [
+    "Say why in 3 to 200 characters of plain words, with no links, phone or ID numbers. They will see it.",
+    "",
+    "Change the reason and try again.",
+  ],
+  MLPH6: ["That picture didn't arrive.", "", "Choose it again."],
+  MLPH7: ["There's no picture to remove.", "", "Refresh the page."],
+  MLPH8: ["That file isn't a picture we can use.", "", "Choose a JPEG, PNG or WebP."],
+  MLPH9: [
+    "The record of who read the profile picture notice is kept as it was written.",
+    "",
+    "Open the page again and read the notice there.",
+  ],
   MLPJ1: ["A project's client and type never change.", "", "Start a new project instead."],
   MLPJ2: [
     "Choose one of the project's client's contracts or one of your clients. An internal project has no client.",
@@ -326,9 +356,9 @@ export const PA_PX: RefusalEntries = {
     "Cancel that version first, or change its amounts.",
   ],
   MLPR4: [
-    "Anomalies on this run block it or aren't acknowledged.",
-    "HR can fix or acknowledge them.",
-    "Fix the blocking ones, acknowledge the rest, then submit, or return the run to HR.",
+    "This run still has problems to fix or check.",
+    "HR can fix or check them.",
+    "Fix the ones under Must fix, mark the rest as checked, then submit, or return the run to HR.",
   ],
   MLPR6: [
     "The payroll results arrived in a shape the database can't accept.",
@@ -352,7 +382,7 @@ export const PA_PX: RefusalEntries = {
   ],
   MLPRA: ["A payroll run for this period already exists.", "", "Open the existing run."],
   MLPRB: [
-    "A blocking anomaly is fixed, not acknowledged.",
+    "A problem under Must fix is fixed, not marked as checked.",
     "",
     "Fix the cause, then recalculate the run.",
   ],

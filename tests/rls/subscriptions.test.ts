@@ -418,6 +418,7 @@ describe("read-only", () => {
       "lira_usage_allowance",
       "memberships_subscription",
       "payroll_runs_subscription",
+      "profile_photos_subscription",
       "roster_publications_subscription",
       // 11.11: a new self-details link, a link made again, a submission and an apply are paused
       // while read-only or suspended (review L3); cancelling and expiring are not.

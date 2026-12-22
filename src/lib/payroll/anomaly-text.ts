@@ -1,5 +1,5 @@
 /**
- * What each payroll anomaly says on the run's Anomalies step (slice 5.2). Pure. Sentence case,
+ * What each payroll anomaly says on the run's Problems step (slice 5.2). Pure. Sentence case,
  * numbers first, no personal numbers: the detail holds ids, dates, counts and percentages.
  */
 
@@ -133,7 +133,7 @@ export function describeAnomaly(
         : [];
       return {
         title: `${plural(days, "timesheet day")} still open · ${str(detail, "site_name") ?? (str(detail, "site_id") ? "A site" : "No site")}`,
-        body: `Pending or disputed days aren't paid in this run.${reasons.length > 0 ? ` Flags: ${reasons.join(", ").replace(/_/g, " ")}.` : ""} Acknowledge to pay them next run.`,
+        body: `Pending or disputed days aren't paid in this run.${reasons.length > 0 ? ` Flags: ${reasons.join(", ").replace(/_/g, " ")}.` : ""} Mark this as checked to pay them next run.`,
       };
     }
     case "no_show_days":
@@ -184,6 +184,20 @@ export function describeAnomaly(
       return {
         title: `${plural(total, "leave day")} with no shift · ${name}`,
         body: `${parts.join(" ")} ${ask}`,
+      };
+    }
+    case "leave_over_taken": {
+      const amount = formatNaira(BigInt(str(detail, "amount_kobo") ?? "0"));
+      const start = str(detail, "period_start");
+      const end = str(detail, "period_end");
+      const cycle = start && end ? ` in ${formatLeaveRange(start, end)}` : "";
+      const pension =
+        detail.after_tax === true
+          ? ""
+          : " Tick Counts toward pension if it came off basic, housing or transport.";
+      return {
+        title: `${amount} too much taken back for leave · ${name}`,
+        body: `Leave${cycle} was taken back before other leave in that cycle was approved, so more came off than the pay for those days. To put it right, add an earning adjustment of ${amount} for them on this run, then acknowledge. First check it isn't already in this person's adjustments on this run (a reversed run's adjustments are copied across).${pension} Nothing is paid back by itself, and later runs won't ask about this amount again.`,
       };
     }
     case "rotation_leave_refused":

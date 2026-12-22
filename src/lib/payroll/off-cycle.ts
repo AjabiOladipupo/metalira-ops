@@ -79,6 +79,7 @@ export function correctionEarnings(e: EarningsResult): EarningsResult {
   // Slice 12.10: leave days with no shift are the salary's run's to ask about and pay.
   const days = { ...e.days };
   delete days.leaveNoShift;
+  delete days.leaveOverTaken;
   delete days.leaveNoShiftDecided;
   return {
     workerId: e.workerId,
