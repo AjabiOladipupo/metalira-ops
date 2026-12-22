@@ -1,11 +1,12 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { cache } from "react";
 
+import { COMPANY_HEADER, WRONG_COMPANY, companyVerdict } from "@/lib/company-check";
 import { getSupabasePublicEnv } from "@/lib/supabase/env";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { accessFromRole } from "@/lib/access";
@@ -22,6 +23,7 @@ import {
   type Membership,
 } from "./active-org";
 import { claimsUser } from "./claims";
+import { MutationError } from "./mutation-error";
 
 export interface SessionUser {
   id: string;
@@ -170,6 +172,10 @@ async function loadSession(
  * Auth server, so a revoked session is not trusted here even if its JWT has not expired.
  * Every Server Action, Route Handler and write uses this one.
  *
+ * Slice 13.15: it throws when the request says it was made for another company than the active
+ * one, so no action can save on a page's behalf in a company the page wasn't drawn for. This is
+ * the check that decides; the proxy's is only an earlier, friendlier one.
+ *
  * Reads cookies: call it inside a <Suspense> boundary, a Server Function or a Route Handler.
  */
 export const getSession = cache(async (): Promise<Session | null> => {
@@ -183,7 +189,12 @@ export const getSession = cache(async (): Promise<Session | null> => {
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user) return null;
-  return loadSession(supabase, { id: data.user.id, email: data.user.email ?? "" });
+  const session = await loadSession(supabase, { id: data.user.id, email: data.user.email ?? "" });
+  const madeFor = (await headers()).get(COMPANY_HEADER);
+  if (companyVerdict(madeFor, session.active?.organisationId) === "differs") {
+    throw new MutationError("forbidden", WRONG_COMPANY);
+  }
+  return session;
 });
 
 /**

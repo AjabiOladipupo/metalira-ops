@@ -133,6 +133,46 @@ test("minutes later, switching back doesn't save by itself", async ({ page }) =>
   await expect.poll(() => departmentsNamed(name)).toEqual([a.orgId]);
 });
 
+/** The browser's own check is made blind: its cookie says A while the server has B. */
+const blind = (page: Page, a: TestOwner) =>
+  page.context().addCookies([{ name: "mo_org_open", value: a.orgId, url: page.url() }]);
+
+test("the server stops it when the tab couldn't tell, and the save goes on once", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const { a, b } = await twoTabs(page);
+  await blind(page, a);
+  const name = `Server stop ${uniqueSuffix()}`;
+  await page.getByRole("textbox", { name: "New department" }).first().fill(name);
+  await page.getByRole("button", { name: "Add department" }).click();
+  const stop = page.getByTestId("company-stop");
+  await expect(stop).toContainText(`You're now in ${b.orgName}`);
+  expect(await departmentsNamed(name)).toEqual([]);
+  await stop.getByRole("button", { name: `Switch back to ${a.orgName}` }).click();
+  await expect(stop).toBeHidden();
+  await expect.poll(() => departmentsNamed(name)).toEqual([a.orgId]);
+});
+
+test("the action itself refuses when neither the tab nor the proxy did", async ({ page }) => {
+  test.setTimeout(90_000);
+  const { a } = await twoTabs(page);
+  await blind(page, a);
+  await page.route("**/app/settings/departments", async (route) => {
+    const request = route.request();
+    await route.continue(
+      request.method() === "POST"
+        ? { headers: { ...request.headers(), "x-mo-company-ask-session": "1" } }
+        : {},
+    );
+  });
+  const name = `Action stop ${uniqueSuffix()}`;
+  await page.getByRole("textbox", { name: "New department" }).first().fill(name);
+  await page.getByRole("button", { name: "Add department" }).click();
+  await expect(page.getByText("Nothing was saved. Reload the page")).toBeVisible();
+  expect(await departmentsNamed(name)).toEqual([]);
+});
+
 test("following a link, then Back, never mixes the two companies", async ({ page }) => {
   test.setTimeout(90_000);
   const { a, b } = await twoTabs(page);

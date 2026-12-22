@@ -9,6 +9,8 @@
  * the server's own choice of company, its role checks and row-level security.
  */
 
+import { NO_COMPANY } from "./company-check";
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Holds the same id as the server's httpOnly `mo_org`; readable by the page. The server never acts on it. */
@@ -62,6 +64,8 @@ export function twinToSet(chosen: string | undefined, twin: string | undefined):
 }
 
 let marks: Omit<TabMarks, "current"> = { shell: null, page: null, companies: [] };
+/** What the server said the browser is in, when the readable copy says otherwise (13.15). */
+let told: { now: string; cookie: string | null } | null = null;
 /** Off while the person is leaving on purpose (switching company, signing out). */
 let leaving = false;
 let version = 0;
@@ -91,6 +95,20 @@ export const companyTab = {
     marks = { ...marks, [part]: null };
     changed();
   },
+  /** The server refused: it has the browser in `now`. False when the person isn't in it. */
+  serverSays(now: string): boolean {
+    if (!marks.companies.some((c) => c.id === now)) return false;
+    told = { now, cookie: readOpenCompany(document.cookie) };
+    changed();
+    return companyTab.state().kind === "stale";
+  },
+  /** Back in the page's company. */
+  back(): void {
+    told = null;
+    changed();
+  },
+  /** The company a save from this page is for (13.15); null when the page doesn't say. */
+  madeFor: (): string | null => (leaving ? NO_COMPANY : marks.page),
   leave(): void {
     leaving = true;
     changed();
@@ -99,7 +117,10 @@ export const companyTab = {
   shown: (): TabCompany | null => marks.companies.find((c) => c.id === marks.page) ?? null,
   state(): TabState {
     if (leaving || typeof document === "undefined") return { kind: "same" };
-    return tabState({ ...marks, current: readOpenCompany(document.cookie) });
+    const cookie = readOpenCompany(document.cookie);
+    // The server's word holds until the readable copy changes: then another choice was made.
+    if (told && told.cookie !== cookie) told = null;
+    return tabState({ ...marks, current: told?.now ?? cookie });
   },
 };
 

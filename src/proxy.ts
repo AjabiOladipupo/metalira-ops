@@ -1,6 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { proxyDecision } from "@/lib/auth/routes";
+import {
+  COMPANY_ASK_SESSION_HEADER,
+  COMPANY_HEADER,
+  COMPANY_NOW_HEADER,
+  WRONG_COMPANY,
+  proxyCompanyVerdict,
+} from "@/lib/company-check";
 import { OPEN_COMPANY_COOKIE, twinToSet } from "@/lib/company-tab";
 import { isMaintenancePath, MAINTENANCE_PATH } from "@/lib/maintenance";
 import { redirectWithCookies, updateSession } from "@/lib/supabase/proxy";
@@ -42,7 +49,27 @@ export async function proxy(request: NextRequest) {
       });
     }
   }
+  // Slice 13.15: a save from a tab left on another company stops here, before anything runs.
+  const company = proxyCompanyVerdict({
+    method: request.method,
+    pathname,
+    header: request.headers.get(COMPANY_HEADER),
+    askSession: request.headers.has(COMPANY_ASK_SESSION_HEADER),
+    chosen: request.cookies.get(ACTIVE_ORG_COOKIE)?.value,
+  });
+  if (company.kind === "refuse") {
+    return new NextResponse(WRONG_COMPANY, {
+      status: 409,
+      headers: {
+        [COMPANY_NOW_HEADER]: company.now,
+        "Cache-Control": "no-store",
+        "Content-Type": "text/plain; charset=utf-8",
+      },
+    });
+  }
   const { response, userId, isWorker, needsPassword } = await updateSession(request);
+  // Old tabs, let through for now: a bare count, to know when refusing them would harm nobody.
+  if (company.kind === "count-missing" && userId !== null) console.warn("company.header_missing");
   const decision = proxyDecision(pathname, search, userId !== null, isWorker, needsPassword);
   if (decision.type === "redirect") {
     return redirectWithCookies(request, decision.location, response);

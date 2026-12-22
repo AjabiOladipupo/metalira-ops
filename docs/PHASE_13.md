@@ -450,6 +450,27 @@ No migration; nothing changes for someone in one company.
 
 **For the security review:** the readable cookie, the switch route, and the fact that the stop runs in the browser only.
 
+### 13.15 The server refuses a save made for another company (small)
+
+13.14 stops it on screen. This is the real stop: a save made on a page of company A never runs in company B, whatever the browser did.
+
+#### What 13.15 built
+
+No migration; no form or action was edited.
+
+- **The header:** 13.14's one gate in the /app layout adds `x-mo-company`, the company the page was drawn for, to every request that could save (Server Actions, exports, Lira's Confirm).
+- **The check that decides, `getSession()`:** it refuses when the header names another company than the active one: "This page is for another company than the one you're now in. Nothing was
+  saved." Every manager action and route reads its company there, so `mutate()` and the actions outside it are covered in one place. `tests/unit/server-entry-areas.test.ts` lists
+  every entry point that goes another way (signing in, signed-out pages, the worker app, the admin portal).
+- **An earlier look, `src/proxy.ts`:** where the cookie already shows another company, it answers 409 before anything runs. The page then asks as in 13.14, and sends the same save once after
+  "Switch back" (within 3 minutes). When the cookie names a company the person was removed from, the page asks for the session's answer instead.
+- **It only refuses.** Nothing ever runs in the company the header names, so changing the header gains nothing.
+- **Old tabs:** no header is allowed for now and logged as `company.header_missing`, with no ids. Refusing them is a later decision.
+- **Reads:** links and downloads carry no header; a record of A isn't found while in B, and signed report links are bound to the person and company.
+- **Worker app:** untouched. It has no gate, the proxy looks at /app only, and its actions read the worker session, so a queued punch is never refused by this.
+- **Lira's cards:** a card already worked only in the company it was made in; the page now offers to switch back.
+- **On purpose, no company:** the company menu and signing out send `none`, and `POST /app/switch-company` isn't checked.
+
 ## Owner decisions (21 Dec 2026)
 
 1. Build and merge Phase 13, 13.1 first: yes.

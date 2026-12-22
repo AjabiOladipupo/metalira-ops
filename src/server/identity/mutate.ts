@@ -19,6 +19,7 @@ import type { Role } from "@/lib/roles";
 import type { Database } from "@/types/db";
 
 import { logAuditEvent, type AuditEvent } from "./audit";
+import { MutationError, type MutationErrorCode } from "./mutation-error";
 import { getSession } from "./session";
 
 /**
@@ -37,23 +38,7 @@ import { getSession } from "./session";
  * (private definer behind a public invoker wrapper), because supabase-js has no transactions.
  */
 
-export type MutationErrorCode = "unauthenticated" | "forbidden" | "invalid" | "failed";
-
-export class MutationError extends Error {
-  override name = "MutationError";
-  constructor(
-    readonly code: MutationErrorCode,
-    message: string,
-    readonly fieldErrors: Partial<Record<string, string>> = {},
-    options?: { cause?: unknown; forModel?: string },
-  ) {
-    super(message, options);
-    this.forModel = options?.forModel;
-  }
-
-  /** What Lira's model is told instead, when the message names people it shouldn't be sent. */
-  readonly forModel: string | undefined;
-}
+export { MutationError, type MutationErrorCode };
 
 export interface MutationContext {
   supabase: SupabaseClient<Database>;

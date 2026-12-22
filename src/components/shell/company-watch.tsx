@@ -12,6 +12,11 @@ import {
 } from "react";
 
 import { Button } from "@/components/ui/button";
+import {
+  COMPANY_ASK_SESSION_HEADER,
+  COMPANY_HEADER,
+  COMPANY_NOW_HEADER,
+} from "@/lib/company-check";
 import { companyTab, mightSave, type TabCompany } from "@/lib/company-tab";
 
 /** Says which company a part of the page was drawn for. Draws nothing. */
@@ -115,14 +120,30 @@ export function CompanyWatch() {
       const request = input instanceof Request ? input : null;
       const url = request?.url ?? String(input);
       const method = init?.method ?? request?.method ?? "GET";
-      if (mightSave(method, url, window.location.origin) && companyTab.state().kind === "stale") {
-        await new Promise<void>((resolve) => {
+      if (!mightSave(method, url, window.location.origin)) return original(input, init);
+      const answered = () =>
+        new Promise<void>((resolve) => {
           waiting.current.push({ go: resolve, at: Date.now() });
           setAsking(true);
           companyTab.look();
         });
-      }
-      return original(input, init);
+      if (companyTab.state().kind === "stale") await answered();
+      // Slice 13.15: says which company the page is for; the server refuses when it is another.
+      const sendIt = (extra?: string) => {
+        const headers = new Headers(init?.headers ?? request?.headers);
+        const company = companyTab.madeFor();
+        if (company) headers.set(COMPANY_HEADER, company);
+        if (extra) headers.set(extra, "1");
+        // A Request's body can be read once, so a copy goes and the request stays.
+        return original(request ? request.clone() : input, { ...init, headers });
+      };
+      const response = await sendIt();
+      const now = response.status === 409 ? response.headers.get(COMPANY_NOW_HEADER) : null;
+      // The proxy answered before anything ran, so sending it again can't save it twice.
+      if (now === null) return response;
+      if (!companyTab.serverSays(now)) return sendIt(COMPANY_ASK_SESSION_HEADER);
+      await answered();
+      return sendIt();
     };
     send.current = original;
     window.fetch = gate;
@@ -166,7 +187,7 @@ export function CompanyWatch() {
         return;
       }
       setAsking(false);
-      companyTab.look();
+      companyTab.back();
       for (const { go } of waiting.current.splice(0)) go();
       const form = stopped.current;
       stopped.current = null;
