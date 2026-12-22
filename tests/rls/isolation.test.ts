@@ -45,7 +45,7 @@ function user(key: "a" | "b"): TenantUser {
 
 const ownerOnly = new Set(TABLES.filter((spec) => spec.readAsOwner).map((spec) => spec.table));
 
-async function readRow(table: string, key: string, value: string): Promise<unknown[]> {
+async function readRow(table: string, key: string, value: string) {
   if (ownerOnly.has(table)) {
     return (await db.query(`select * from public.${table} where ${key} = $1`, [value])).rows;
   }
