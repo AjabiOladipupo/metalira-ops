@@ -63,11 +63,14 @@ export function PairChart({
         {name}: {value === null ? "Not shown" : formatNaira(value)}
       </span>
       {value === null ? (
-        <span aria-hidden className="text-fg-muted">
+        <span aria-hidden className="ml-2 text-fg-muted">
           Not shown
         </span>
       ) : (
-        <span aria-hidden className="font-semibold whitespace-nowrap tabular-nums">
+        <span
+          aria-hidden
+          className={cn("font-semibold whitespace-nowrap tabular-nums", value <= 0n && "ml-2")}
+        >
           <span className="group-focus-within/pair:hidden group-hover/pair:hidden group-focus/pair:hidden">
             {formatNairaShort(value)}
           </span>

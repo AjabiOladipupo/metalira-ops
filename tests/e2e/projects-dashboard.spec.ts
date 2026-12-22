@@ -112,7 +112,7 @@ test("the projects dashboard, with Simple and then Advanced tools", async ({ pag
   await expect(used).toContainText("1 project is over budget");
   await expect(page.getByTestId("chart-legend")).toContainText("Budget");
   await expect(page.getByTestId("chart-legend")).toContainText("Spent");
-  await expect(page.getByTestId("chart-budget")).toContainText("▼ Over by ₦50k");
+  await expect(page.getByTestId("chart-budget")).toContainText("▼ Over by ₦50,000");
   await page.getByTestId("chart-budget").getByText("Show as a table").click();
   await expect(
     page.getByTestId("chart-budget").getByRole("row", { name: /Store refit/ }),
