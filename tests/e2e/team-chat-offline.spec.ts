@@ -127,10 +127,14 @@ async function goOffline(context: BrowserContext, page: Page, words: string) {
 }
 
 /**
- * Closes the app while the network stays away. The browser ends its pretended "offline" as a page
- * closes, a moment before the page is gone, and what waits there would still go: so it leaves first.
+ * Closes the app while the network stays away. The browser ends its pretended "offline" for a page
+ * that is closing, a moment before it is gone, and what waits there would still go, rightly, as its
+ * writer. So that page loses its own way out first.
  */
 async function closeApp(page: Page) {
+  await page.evaluate(() => {
+    window.fetch = () => Promise.reject(new TypeError("No network"));
+  });
   await page.goto("about:blank");
   await page.close();
 }
@@ -139,11 +143,11 @@ async function closeApp(page: Page) {
 const sentCount = async (body: string, writerId: string) => {
   const db = await pgClient();
   try {
-    const { rows } = await db.query<{ sender_id: string }>(
-      "select sender_id from public.chat_messages where body = $1",
+    const { rows } = await db.query<{ sender_user_id: string }>(
+      "select sender_user_id from public.chat_messages where body = $1",
       [body],
     );
-    for (const row of rows) expect(row.sender_id).toBe(writerId);
+    for (const row of rows) expect(row.sender_user_id).toBe(writerId);
     return rows.length;
   } finally {
     await db.end();
