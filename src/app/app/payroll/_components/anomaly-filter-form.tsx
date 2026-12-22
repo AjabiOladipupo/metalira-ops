@@ -13,7 +13,7 @@ interface Values {
 }
 
 /**
- * The Anomalies step's filters (slice PR.1): kind, type and worker name, sent as a plain GET form
+ * The Problems step's filters (slice PR.1): kind, type and worker name, sent as a plain GET form
  * so they stay in the URL. The fields follow the URL's values: a soft navigation (Clear filters,
  * the step links) shows what the page was rendered with, never a field's old value.
  */
@@ -48,7 +48,7 @@ export function AnomalyFilterForm({
     <form
       method="get"
       action={action}
-      aria-label="Filter anomalies"
+      aria-label="Filter problems"
       className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] items-end gap-3 rounded-xl border border-line p-4"
     >
       <input type="hidden" name="step" value="anomalies" />

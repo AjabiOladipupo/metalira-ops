@@ -144,7 +144,7 @@ export function summarisePlan(rows: readonly PayoutPlanRow[]): PayoutPlanSummary
 /** The refusal for workers who can't be paid, by name, or null when everyone can. */
 export function planRefusal(summary: PayoutPlanSummary): string | null {
   if (summary.noDetails.length > 0) {
-    return `No bank details for ${nameList(summary.noDetails)}, and HR didn't acknowledge it on this run. Add their details (a second person approves them) and make the file again.`;
+    return `No bank details for ${nameList(summary.noDetails)}, and HR didn't mark it as checked on this run. Add their details (a second person approves them) and make the file again.`;
   }
   if (summary.noCode.length > 0) {
     return `No bank code for ${nameList(summary.noCode)}. Check their bank details on their page, then make the file again.`;

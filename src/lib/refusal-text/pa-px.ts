@@ -326,9 +326,9 @@ export const PA_PX: RefusalEntries = {
     "Cancel that version first, or change its amounts.",
   ],
   MLPR4: [
-    "Anomalies on this run block it or aren't acknowledged.",
-    "HR can fix or acknowledge them.",
-    "Fix the blocking ones, acknowledge the rest, then submit, or return the run to HR.",
+    "This run still has problems to fix or check.",
+    "HR can fix or check them.",
+    "Fix the ones under Must fix, mark the rest as checked, then submit, or return the run to HR.",
   ],
   MLPR6: [
     "The payroll results arrived in a shape the database can't accept.",
@@ -352,7 +352,7 @@ export const PA_PX: RefusalEntries = {
   ],
   MLPRA: ["A payroll run for this period already exists.", "", "Open the existing run."],
   MLPRB: [
-    "A blocking anomaly is fixed, not acknowledged.",
+    "A problem under Must fix is fixed, not marked as checked.",
     "",
     "Fix the cause, then recalculate the run.",
   ],

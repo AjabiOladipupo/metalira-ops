@@ -562,16 +562,16 @@ async function anomaliesRefusal(ctx: ReadCtx, runId: string): Promise<string | n
     .eq("organisation_id", ctx.organisationId)
     .eq("run_id", runId);
   if (error) {
-    throw new MutationError("failed", "Could not read the anomalies.", {}, { cause: error });
+    throw new MutationError("failed", "Could not read the run's problems.", {}, { cause: error });
   }
   const all = data ?? [];
   const blocking = all.filter((a) => a.severity === "blocking").length;
   if (blocking > 0) {
-    return `${blocking} blocking ${blocking === 1 ? "anomaly needs" : "anomalies need"} fixing on the run first. Lira can't fix or acknowledge them.`;
+    return `${blocking} ${blocking === 1 ? "problem needs" : "problems need"} fixing on the run first. Lira can't fix or check them.`;
   }
   const open = all.filter((a) => a.acknowledged_at === null).length;
   if (open > 0) {
-    return `${open} ${open === 1 ? "warning isn't" : "warnings aren't"} acknowledged yet. HR acknowledges each one on the run; Lira can't.`;
+    return `${open} ${open === 1 ? "thing isn't" : "things aren't"} checked yet. HR checks each one on the run; Lira can't.`;
   }
   return null;
 }
