@@ -16,6 +16,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { runMutation } from "@/server/identity/mutate";
 import {
   approveRunSpec,
+  createOffCycleRunSpec,
   createRunSpec,
   previewCreateOffCycleRun,
   recalculateRunSpec,
@@ -497,6 +498,26 @@ describe("a pay run", () => {
     // The second run still says who it left out.
     const left = await loadLeftOut(hr.client, owner.orgId, second.start, secondRun);
     expect(left.map((p) => p.name)).toContain("Musa Ibrahim");
+  });
+
+  it("a mistake in a cycle already paid is put right with a missed-worker run", async () => {
+    expect(code(await exclude(hr.client, musa, second.start))).toBe("MLNP3");
+    expect((await exclude(hr.client, musa, second.start, { excluded: false })).error).toBeNull();
+    const made = await runMutation(ctxOf(hr, "hr"), createOffCycleRunSpec, {
+      periodStart: second.start,
+      reason: "missed_worker",
+      workerIds: [musa],
+      payDate: current.end,
+      note: "Left out by mistake",
+    } as never);
+    const { data } = await admin
+      .from("payslips")
+      .select("worker_id, gross_kobo::text")
+      .eq("run_id", made.runId);
+    expect(data).toEqual([{ worker_id: musa, gross_kobo: "12000000" }]);
+    expect(await paidOn(secondRun)).toEqual([ada]);
+    // Held by that run now, so nobody can leave them out of it.
+    expect(code(await exclude(hr.client, musa, current.start))).toBe("MLNP6");
   });
 
   it("another company is untouched", async () => {
