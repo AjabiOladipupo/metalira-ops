@@ -166,7 +166,7 @@ export function LiveBoard({
         <p className="m-0 type-body-lg text-fg-muted">
           {board.rows.length === 0
             ? "No one is rostered for today yet."
-            : `${subline(siteRows)} · late after ${board.lateGraceMinutes} min, no-show after ${board.noShowAfterMinutes} min`}
+            : `${subline(siteRows, say)} · late after ${board.lateGraceMinutes} min, no-show after ${board.noShowAfterMinutes} min`}
         </p>
       </div>
 

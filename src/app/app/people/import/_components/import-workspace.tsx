@@ -194,7 +194,7 @@ async function ImportReview({ view, path }: { view: ImportBatchView; path: Impor
     ? [
         newNames.clients > 0 ? plural(newNames.clients, "client", "clients") : null,
         newNames.projects > 0 ? plural(newNames.projects, "project", "projects") : null,
-        newNames.sites > 0 ? plural(newNames.sites, "site", "sites") : null,
+        newNames.sites > 0 ? plural(newNames.sites, say("{site}"), say("{sites}")) : null,
         newNames.departments > 0 ? plural(newNames.departments, "department", "departments") : null,
       ].filter((part): part is string => part !== null)
     : [];
@@ -208,7 +208,8 @@ async function ImportReview({ view, path }: { view: ImportBatchView; path: Impor
           data-testid="import-result"
         >
           <span className="text-[17px] font-semibold">
-            {plural(view.rowsImported, "employee", "employees")} imported from {view.fileName}
+            {plural(view.rowsImported, say("{employee}"), say("{employees}"))} imported from{" "}
+            {view.fileName}
           </span>
           <span className="text-sm text-fg-muted">
             {view.importedMapped} {say("mapped to a department, line manager and {site}.")}
@@ -252,11 +253,7 @@ async function ImportReview({ view, path }: { view: ImportBatchView; path: Impor
           ) : null}
           {view.needsPayDetails > 0 ? (
             <p className="m-0">
-              {plural(
-                view.needsPayDetails,
-                say("{employee} imports"),
-                say("{employees} import"),
-              )}{" "}
+              {plural(view.needsPayDetails, say("{employee} imports"), say("{employees} import"))}{" "}
               without full pay or bank details, marked as needing pay details before payroll.
             </p>
           ) : null}

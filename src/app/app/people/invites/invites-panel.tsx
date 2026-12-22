@@ -348,9 +348,9 @@ export function InvitesPanel({ workers }: { workers: RosterWorker[] }) {
           <p className="m-0 text-sm" aria-live="polite">
             {noneChosen
               ? say("Choose the {employees} to invite.")
-              : `${plural(chosen.length, "employee")} chosen · ${chosenWithEmail.toLocaleString("en-NG")} with email`}
+              : `${plural(chosen.length, say("{employee}"), say("{employees}"))} chosen · ${chosenWithEmail.toLocaleString("en-NG")} with email`}
             {chosenSignedUp > 0
-              ? `. ${plural(chosenSignedUp, "employee")} already signed up: a new invite resets their PIN when they use it.`
+              ? `. ${plural(chosenSignedUp, say("{employee}"), say("{employees}"))} already signed up: a new invite resets their PIN when they use it.`
               : ""}
           </p>
           <div className="flex flex-wrap gap-2">

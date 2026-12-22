@@ -141,7 +141,7 @@ async function Overhead({
       ) : result.unpricedWorkers > 0 ? (
         <p className="m-0 text-sm text-fg-muted">
           {result.unpricedWorkers} {result.unpricedWorkers === 1 ? "person's" : "people's"}{" "}
-          {say(" open pay couldn't be estimated, so {office} {staff|adj} pay may be short.")}
+          {say("open pay couldn't be estimated, so {office} {staff|adj} pay may be short.")}
         </p>
       ) : null}
       {!result.costsShown ? (

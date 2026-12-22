@@ -53,7 +53,7 @@ async function AddPostPage({
         eyebrow={`${contract.clientName} · ${contract.reference}`}
         title="Add post"
         description={say(
-          "A new place to {staff} on this live contract, from a date. Its role and band need a line on the rate card.",
+          "A new place to staff on this live contract, from a date. Its role and band need a line on the rate card.",
         )}
       />
       <AddPostForm

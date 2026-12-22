@@ -171,15 +171,22 @@ export async function TeamPeopleList({
       />
       <section aria-label={say("{Employees}")} className="flex min-w-0 flex-col gap-3">
         <PeopleSearch query={filters.q} keep={Object.fromEntries(peopleFilterParams(filters))} />
-        <PeopleFiltersForm say={say} filters={filters} options={options} departments={departments} />
+        <PeopleFiltersForm
+          say={say}
+          filters={filters}
+          options={options}
+          departments={departments}
+        />
         <p role="status" className="m-0 text-sm text-fg-muted empty:sr-only">
-          {isFiltered(filters) ? `${plural(rows.length, "employee", "employees")} found` : ""}
+          {isFiltered(filters)
+            ? `${plural(rows.length, say("{employee}"), say("{employees}"))} found`
+            : ""}
         </p>
         <RowSelection
           key={hrefFor(pages.page)}
           rowIds={pageRows.map((m) => m.id)}
           matchingCount={rows.length}
-          noun={{ one: "employee", many: "employees" }}
+          noun={{ one: say("{employee}"), many: say("{employees}") }}
         >
           <PeopleBulkActions
             canManage={false}

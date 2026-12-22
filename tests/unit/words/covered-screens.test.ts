@@ -30,6 +30,7 @@ const COVERED: readonly RegExp[] = [
   /^src\/components\/(home|shell)\//,
   /^src\/components\/people-filters-form\.tsx$/,
   /^src\/lib\/setup\/checklist\.ts$/,
+  /^src\/lib\/home\/today\.ts$/,
 ];
 
 /** Files under COVERED that keep the app's words in the first version, and why. */
@@ -69,6 +70,16 @@ const CLIENT_SITES = /^src\/app\/app\/clients\//;
 
 /** Sentences that keep a word, and why. */
 const STAYS: readonly { file: string; text: string; why: string }[] = [
+  {
+    file: "src/app/app/clients/[clientId]/contracts/[contractId]/posts/new/page.tsx",
+    text: "A new place to staff on",
+    why: "The verb: to put people on.",
+  },
+  {
+    file: "src/app/app/payroll/_components/final-pay-form.tsx",
+    text: "loss-of-office settlement",
+    why: "The tax law's name for the payment.",
+  },
   {
     file: "src/app/app/my-time/my-clock.tsx",
     text: "Location is blocked for this site in your browser.",
@@ -160,8 +171,16 @@ export function textsIn(file: string, source: string): Found[] {
   return out;
 }
 
+/** One lower-case word a person reads: plural(n, "site", "sites") or { one: "site", many: "sites" }. */
+function named(node: ts.StringLiteralLike): boolean {
+  const p = node.parent;
+  if (ts.isCallExpression(p)) return p.expression.getText() === "plural";
+  return ts.isPropertyAssignment(p) && /^(one|many)$/.test(p.name.getText());
+}
+
 /** A sentence or a label, not a code, a class list, a path or a list of columns. */
 function readable(node: ts.StringLiteralLike, text: string): boolean {
+  if (named(node)) return true;
   if (!/[A-Z ]/.test(text) || /^\//.test(text)) return false;
   // Columns and table names: "id, site_id", "worker_credentials(pin_set_at)".
   if (/\w_\w|\w\(/.test(text)) return false;

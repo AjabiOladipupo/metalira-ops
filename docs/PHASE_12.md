@@ -476,6 +476,53 @@ audit row are the controls.
 
 **Reviews:** standard. **Size:** large. **Needs:** 12.0, 12.1. Build after 12.2 and 12.6 to avoid clashes.
 
+##### What 12.5 built
+
+Branch `slice/12-5-own-words`, migration `20261231100000_place_words.sql` (two columns, `set_company_words` and its private twin; no
+existing function redefined, nothing filled in on any stored row, so every existing company reads what it read before).
+
+- **The setting.** Settings > Company > Words: premises (Office, Branch, Outlet, Plant, Facility) and people (Employees, Staff,
+  Workers), or "The app's own words", which is where every company starts. An owner, a super admin or an admin whose role shows
+  Settings; audited as `company.words_changed`; never Lira (MLWO0); never over the Data API.
+- **One helper, `src/lib/words.ts`.** A screen writes a sentence with the word in braces and passes it through `say`:
+  `say("Add your first {branch}")`, `` say`${n} {sites}` ``. It gives one, many, a capital, "a" or "an", and the form before another word
+  (`{an employee|adj} record`). With no word chosen the braces come off, so today's text is exactly what is left. Slice 13.3 can add a
+  word with one line in `FORMS`.
+- **Client sites stay "sites".** `{site}` follows the company's word only while Clients and billing is off. A company with both
+  keeps "site" for its clients' and reads its own word for its own places ("Your plants", "Issue to a site or plant").
+- **What follows the words:** the menu and tabs, page titles (browser tab too), buttons, empty screens, Home with "Needs you today",
+  the setup checklists, Settings' cards, the manager screens and the phone app's Home, Clock, Hours, Me, My team and crew screens.
+- **Lira.** One line is added to its instructions, only once a word is chosen: use the company's word, and take office, branch,
+  outlet, shop, plant, facility and site (and worker, employee and staff) as the same thing when a person types them.
+- **Never another company's words.** They are read for the signed-in company inside each page's own Suspense boundary, next to its
+  data; nothing is kept between requests, and the offline screens keep the app's words. If the read fails, the page shows the app's
+  words.
+- **The guard.** `tests/unit/words/covered-screens.test.ts` reads every covered file and fails when one writes a word outside `say`. A
+  new screen is covered from the start; a file or phrase that must keep the app's words needs a row with its reason.
+
+**Left with the app's words in this version:** refusals, help pages, emails, PDFs and legal notices (as planned); the subscription
+page (what the plan charges for); payroll rules (the law's words); the first-day questions and the older setup steps (before a company
+has chosen); the offline incident and checkpoint screens; choices, reasons and flags that screens share with Lira and emails
+(timesheet flags such as "Outside the site", the roster publish summary, bulk mapping's preview, module descriptions, role names);
+Lira's own cards.
+
+**Claude defaults under the owner's delegation (22 Dec 2026):**
+1. A suggestion by kind of organisation (shop: outlet, staff; factory: plant, workers; charity and office: office, staff). It is offered
+   with one button and never set. Companies that work for clients get none.
+2. The checklist links to Words only while Clients and billing is off and nothing is chosen.
+3. Super admins can change the words, as they can the rest of Settings.
+4. Names stay names: worker app, staff ID, Head office, "On site".
+5. "Pay staff" in the menu follows the people word ("Pay workers").
+6. One person called "staff" is "a staff member".
+7. A client's page may write "site" plainly: it is always a client's site there.
+
+**How to check:** as a shop with Clients and billing off, Settings > Company > Words > "Use these words". Then the menu, Home,
+Settings > Your outlets, People > Add staff member, and the phone app's Me page. Choose "The app's own words" and everything reads as
+before. Repeat at 390px.
+
+**Tests:** `tests/unit/words/words.test.ts`, `tests/unit/words/covered-screens.test.ts`, `tests/rls/company-words.test.ts`,
+`tests/e2e/own-words.spec.ts` (a shop, and a security company that sees no change, at 390px and 1440px).
+
 ### 12.6 Department levels
 
 **Customer sees:** a department can sit under another (Operations > Warehouse > Dispatch), 3 levels at most. Filtering by "Operations"

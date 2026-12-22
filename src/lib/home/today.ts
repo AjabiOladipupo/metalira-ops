@@ -1,3 +1,4 @@
+import { plainSay, type Say } from "@/lib/words";
 import { addDays, formatDate } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
 import { ordinal } from "@/lib/company";
@@ -233,8 +234,10 @@ const TITLES: Record<TodayKey, string> = {
   tasks: "My tasks",
 };
 
-/** The rows in order: decisions waiting first, then pay day, money in, people, own tasks. */
-export function buildToday(facts: TodayFacts): TodayList {
+/**
+ * The rows in order, in the company's words (slice 12.5; the daily email keeps the app's): decisions waiting first, then pay day, money in, people, own tasks.
+ */
+export function buildToday(facts: TodayFacts, say: Say = plainSay): TodayList {
   const rows: TodayRow[] = [];
   const unavailable: TodayList["unavailable"] = [];
   const add = <T>(
@@ -289,7 +292,7 @@ export function buildToday(facts: TodayFacts): TodayList {
   }));
   add("certificates", facts.certificates, count, (c) => ({
     figure: n(c),
-    sentence: `${plural(c, "certificate")} uploaded by workers waiting for a check.`,
+    sentence: say`${plural(c, "certificate")} uploaded by {workers} waiting for a check.`,
     action: { label: "Check certificates", href: "/app/people/certificates" },
   }));
   add("payroll_due", facts.payrollDue, payrollDueShows, payrollDueRow);
@@ -317,7 +320,7 @@ export function buildToday(facts: TodayFacts): TodayList {
   );
   add("worker_invites", facts.workerInvites, count, (c) => ({
     figure: n(c),
-    sentence: `${plural(c, "worker")} ${c === 1 ? "hasn't" : "haven't"} used their app invite yet.`,
+    sentence: `${n(c)} ${say(c === 1 ? "{worker}" : "{workers}")} ${c === 1 ? "hasn't" : "haven't"} used their app invite yet.`,
     action: { label: "See invites", href: "/app/people/invites" },
   }));
   add("manager_invites", facts.managerInvites, count, (c) => ({

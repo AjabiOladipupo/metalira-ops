@@ -65,7 +65,7 @@ export async function CarriedPanel({ data }: { data: CarriedDeductions | null })
           <p className="m-0 font-semibold">
             {data.notCarried.length} recurring{" "}
             {data.notCarried.length === 1 ? "instalment" : "instalments"}{" "}
-            {say(" not carried: the {worker}'s final pay had already posted")}
+            {say("not carried: the {worker}'s final pay had already posted")}
           </p>
           <ul className="m-0 flex list-none flex-col gap-1 p-0">
             {data.notCarried.map((n) => (

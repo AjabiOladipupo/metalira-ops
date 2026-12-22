@@ -358,7 +358,7 @@ async function PeopleList({
       <PageHeader
         back={DASHBOARD}
         eyebrow="People and mapping"
-        title={`${plural(directory.activeCount, "employee", "employees")} · ${unmapped}`}
+        title={`${plural(directory.activeCount, say("{employee}"), say("{employees}"))} · ${unmapped}`}
         description={say`Every {employee} needs a department, a line manager and {a site}. Line managers approve their reportees' leave and timesheets${showProjects ? "; projects decide whose hours count toward which client" : ""}.`}
         actions={actions}
       />
@@ -388,14 +388,16 @@ async function PeopleList({
               so updates are read out); the full count is in the title and under the
               table ("1–25 of 162"). */}
           <p role="status" className="m-0 text-sm text-fg-muted empty:sr-only">
-            {filtered ? `${plural(directory.rows.length, "employee", "employees")} found` : ""}
+            {filtered
+              ? `${plural(directory.rows.length, say("{employee}"), say("{employees}"))} found`
+              : ""}
           </p>
           {/* Keyed by the list's URL, so another page or filter starts with nothing ticked. */}
           <RowSelection
             key={peopleHref(here)}
             rowIds={pageRows.map((row) => row.id)}
             matchingCount={directory.rows.length}
-            noun={{ one: "employee", many: "employees" }}
+            noun={{ one: say("{employee}"), many: say("{employees}") }}
           >
             <PeopleBulkActions
               canManage={ctx.canEdit}

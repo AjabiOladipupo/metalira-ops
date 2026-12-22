@@ -249,7 +249,7 @@ function Fields({ state, workers }: { state: RunFormState; workers: FinalPayWork
             onChange={(e) => setSettlement(e.target.checked)}
             className="size-4 accent-foreground"
           />
-          {say("Part of a redundancy or loss-of-{office} settlement (shares the exemption)")}
+          Part of a redundancy or loss-of-office settlement (shares the exemption)
         </label>
       ) : null}
       {needsChange ? (

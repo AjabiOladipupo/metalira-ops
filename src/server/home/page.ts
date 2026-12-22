@@ -5,6 +5,7 @@ import { cache } from "react";
 import { failedToday, type TodayList } from "@/lib/home/today";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getActiveCompany } from "@/server/identity/company-data";
+import { pageSay } from "@/server/identity/company-words";
 import { getPageSession } from "@/server/identity/session";
 
 import { loadTodayList } from "./today";
@@ -39,6 +40,7 @@ export const getTodayList = cache(async (): Promise<TodayList | null> => {
       modules: company.modules,
       payCycleStartDay: company.payCycleStartDay,
       payDay: company.payDay,
+      say: await pageSay(),
     });
   } catch (e) {
     console.error(`home.today_read_failed: load ${e instanceof Error ? e.name : "unknown"}`);

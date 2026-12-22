@@ -26,7 +26,7 @@ async function Invites() {
         back={{ href: "/app/people", label: "People" }}
         eyebrow="People"
         title={say("{Worker|adj} invites")}
-        description={`${plural(summary.total, "employee")} · ${summary.signedUp.toLocaleString("en-NG")} signed up · ${summary.invited.toLocaleString("en-NG")} invited · ${summary.notInvited.toLocaleString("en-NG")} not invited`}
+        description={`${plural(summary.total, say("{employee}"), say("{employees}"))} · ${summary.signedUp.toLocaleString("en-NG")} signed up · ${summary.invited.toLocaleString("en-NG")} invited · ${summary.notInvited.toLocaleString("en-NG")} not invited`}
       />
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl bg-surface p-5">
         <div className="flex flex-col gap-1">
