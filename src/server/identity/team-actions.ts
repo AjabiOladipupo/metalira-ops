@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { cookies, headers } from "next/headers";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
@@ -17,7 +17,7 @@ import {
   sendTeamRoleChangedEmail,
 } from "@/server/email/team";
 
-import { ACTIVE_ORG_COOKIE, ACTIVE_ORG_COOKIE_OPTIONS } from "./active-org";
+import { forgetCompany, rememberCompany } from "./company-choice";
 import { getCompany } from "./company-data";
 import { MutationError, mutate } from "./mutate";
 import { fullNameSchema } from "./names";
@@ -601,7 +601,7 @@ export async function acceptTeamInviteAction(
   }
   // Best effort: the invite path parked at sign-up (for the confirmation link) is spent now.
   await supabase.auth.updateUser({ data: { [NEXT_PATH_KEY]: null } });
-  (await cookies()).set(ACTIVE_ORG_COOKIE, data, ACTIVE_ORG_COOKIE_OPTIONS);
+  await rememberCompany(data);
   redirect(APP_HOME_PATH);
 }
 
@@ -662,7 +662,7 @@ export async function signOutForInviteAction(formData: FormData): Promise<void> 
   const token = tokenSchema.safeParse(formFields(formData).token);
   const supabase = await createServerSupabase();
   await supabase.auth.signOut();
-  (await cookies()).delete(ACTIVE_ORG_COOKIE);
+  await forgetCompany();
   redirect(
     token.success
       ? `${SIGN_IN_PATH}?next=${encodeURIComponent(teamInvitePath(token.data))}`

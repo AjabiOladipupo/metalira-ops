@@ -4,6 +4,7 @@ import { ChevronDown } from "lucide-react";
 import { useTransition } from "react";
 
 import { Button } from "@/components/ui/button";
+import { companyTab } from "@/lib/company-tab";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -70,6 +71,8 @@ export function OrgSwitcher({
     if (id === active?.id) return;
     const formData = new FormData();
     formData.set("organisationId", id);
+    // Slice 13.14: leaving on purpose, so an out-of-date tab lets this one through.
+    companyTab.leave();
     startTransition(() => switchAction(formData));
   }
 

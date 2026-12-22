@@ -426,6 +426,29 @@ site filter leaves out is said, never shown as ₦0; (6) "Log a cost" is a tab, 
 13.1 first, on top of 12.0. The rest after Phase 12 wave 1, because they change the same screens: 13.2, 13.3, 13.4, 13.5, 13.6, then 13.7
 and 13.8. The dashboards (13.9 to 13.13) follow 13.4, which builds their shared parts. One merge at a time, CI green, reviews addressed.
 
+### 13.14 One company per tab (small)
+
+Someone who manages two companies could switch in one tab while another tab still showed the first: a page could then draw company B's figures under a top bar
+saying A, and a save could land in B.
+
+#### What 13.14 built
+
+No migration; nothing changes for someone in one company.
+
+- **Mixed tab:** the top bar and the page each say which company they were drawn for (`CompanyMark`). When they differ, both are drawn again, once, with a note "You switched to
+  <company>". If that doesn't bring them together, the note offers a reload.
+- **Tab left behind:** once the browser is in another company, the tab says "This page is for <A>. You're now in <B>", and nothing can be saved there. Pressing save asks: switch back
+  to A, or go to B. What was typed stays. Checked when another tab switches (where the browser tells pages about it), when the tab is used again and at every save.
+- **After "Switch back"** a save pressed within the last 3 minutes goes on. Later than that nothing is sent: the person presses save again. A reload drops a waiting save.
+- **One place for every page:** `CompanyWatch` in the /app layout stops forms before they are sent, and holds every other request that could save (Server Actions, exports). No page
+  or form was changed.
+- **How the page knows:** `mo_org_open`, a readable copy of the httpOnly choice of company, holds the company id only, with the same Secure and SameSite settings, set and removed
+  together with it (`src/server/identity/company-choice.ts`). The server never reads it.
+- **`POST /app/switch-company`:** the company menu's own check of the person's memberships, same origin only. It is a route because Next sends actions one at a time, so an action would wait behind the held save.
+- **What it isn't:** a help on screen, not a permission check. The server refusing a save meant for another company is 13.15.
+
+**For the security review:** the readable cookie, the switch route, and the fact that the stop runs in the browser only.
+
 ## Owner decisions (21 Dec 2026)
 
 1. Build and merge Phase 13, 13.1 first: yes.

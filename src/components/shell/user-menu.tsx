@@ -6,6 +6,7 @@ import { useTransition } from "react";
 
 import { PhotoFace } from "@/components/profile-photo";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
+import { companyTab } from "@/lib/company-tab";
 import { accountInitials } from "@/lib/people";
 import {
   DropdownMenu,
@@ -75,7 +76,10 @@ export function UserMenu({ name, email, roleLabel, photo, signOutAction }: UserM
         {/* Called directly: a submit button inside the menu would unmount before submitting. */}
         <DropdownMenuItem
           disabled={pending}
-          onSelect={() => startTransition(() => signOutAction())}
+          onSelect={() => {
+            companyTab.leave();
+            startTransition(() => signOutAction());
+          }}
         >
           <LogOut strokeWidth={1.75} />
           {pending ? "Signing out…" : "Sign out"}

@@ -23,6 +23,7 @@ const AREA_FREE: Record<string, string> = {
   "src/server/identity/actions.ts signUp": "auth",
   "src/server/identity/actions.ts signOut": "auth",
   "src/server/identity/actions.ts switchOrganisation": "auth",
+  "src/app/app/switch-company/route.ts POST": "auth",
   "src/server/identity/password-actions.ts setPasswordAction": "auth",
   "src/server/identity/password-actions.ts sendSetPasswordLinkAction": "auth",
   // Profile pictures: a worker's or supervisor's own, from the worker app.

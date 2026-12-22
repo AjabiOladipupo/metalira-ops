@@ -40,6 +40,7 @@ import {
   type Board,
   type BoardRow,
 } from "@/lib/attendance-board";
+import { tabIsStale } from "@/lib/company-tab";
 import { mondayOf, timeIn } from "@/lib/roster";
 import { cn } from "@/lib/utils";
 import { attendanceBoardAction } from "@/server/workforce/board-actions";
@@ -97,7 +98,8 @@ export function LiveBoard({
 
   useEffect(() => {
     const tick = () => {
-      if (document.visibilityState === "visible") refresh();
+      // Slice 13.14: a tab showing a company the browser has left waits for the person.
+      if (document.visibilityState === "visible" && !tabIsStale()) refresh();
     };
     const timer = window.setInterval(tick, BOARD_POLL_MS);
     document.addEventListener("visibilitychange", tick);
