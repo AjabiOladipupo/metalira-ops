@@ -20,7 +20,7 @@ import {
   accessOf,
 } from "@/server/identity/mutate";
 import { loadRemittances } from "@/server/payroll/remittance-data";
-import { listRuns, loadRunDetail } from "@/server/payroll/run-data";
+import { listAllRuns, loadRunDetail } from "@/server/payroll/run-data";
 import { loadLeaveBoard } from "@/server/people/leave-data";
 import { LEAVE_READERS } from "@/server/people/leave-requests";
 import { listClientSites } from "@/server/sites/sites-data";
@@ -263,7 +263,7 @@ export const exportPayrollRunsSpec = spec({
   module: "payroll",
   audit: { action: "payroll.runs_exported", entity: "payroll_runs" },
   build: async ({ supabase, organisationId, access, data }) => {
-    const rows = pickRows(await listRuns(supabase, organisationId), (r) => r.id, data.ids);
+    const rows = pickRows(await listAllRuns(supabase, organisationId), (r) => r.id, data.ids);
     return {
       csv: runsCsv(
         rows.map((r) => ({
