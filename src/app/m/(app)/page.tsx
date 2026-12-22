@@ -24,6 +24,7 @@ import { signOutWorker } from "@/server/identity/worker-actions";
 import { lookupWorkerPageSession } from "@/server/identity/worker-session";
 import { loadClockContext, type ClockContext } from "@/server/workforce/clock-data";
 import { loadCrewContext } from "@/server/workforce/crew-data";
+import { lookupWorkerAttendance } from "@/server/workforce/my-attendance";
 import { loadCrewTile } from "@/server/workforce/crew-team";
 import { formatShortDay } from "@/lib/roster";
 import { loadMyQueries } from "@/server/people/queries";
@@ -107,8 +108,15 @@ async function Header() {
 async function HomeBody() {
   const lookup = await lookupWorkerPageSession();
   const shifts = lookup.type !== "worker" || lookup.session.shiftsEnabled;
+  // Slice 12.9: someone who doesn't clock in has no clock or shifts, and My hours only while recent
+  // days are there to check. A crew supervisor still clocks their crew in.
+  const attendance = await lookupWorkerAttendance();
   const tiles = shifts
-    ? TILES
+    ? TILES.filter(
+        (t) =>
+          (t.href !== "/m/shifts" || attendance.clock) &&
+          (t.href !== "/m/hours" || attendance.hours),
+      )
     : TILES.filter(
         (t) => t.href !== "/m/shifts" && t.href !== "/m/hours" && t.href !== WORKER_INCIDENT_PATH,
       );
@@ -136,14 +144,16 @@ async function HomeBody() {
       : null;
   return (
     <>
-      {shifts ? (
+      {shifts && attendance.clock ? (
         <Suspense
           fallback={<span aria-hidden className="block h-[118px] rounded-xl border border-line" />}
         >
           <ShiftTodayCard />
         </Suspense>
       ) : null}
-      {clock && !clock.left ? <ClockButton lastPunch={clockLastPunch(clock)} /> : null}
+      {clock && !clock.left && attendance.clock ? (
+        <ClockButton lastPunch={clockLastPunch(clock)} />
+      ) : null}
       {crewSize > 0 ? (
         <Link
           href="/m/crew"

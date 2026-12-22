@@ -121,6 +121,11 @@ export const SETTINGS_MORE: readonly SettingsSection[] = [
     body: "Add and rename departments, set who heads each one and which sits under which.",
   },
   {
+    href: "/app/settings/attendance",
+    title: "Who clocks in",
+    body: "Clocking in on or off for a department, staff category or office, from a date.",
+  },
+  {
     href: "/app/settings/certificates",
     title: "Certificates",
     body: "Licence and training types, how early to warn, and which post roles need each.",

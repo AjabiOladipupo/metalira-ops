@@ -60,6 +60,7 @@ export const MY_CLOCK_REFUSALS: Partial<Record<PunchErrorCode, string>> = {
   not_worker: "Your login isn't linked to an employee record any more. Ask HR.",
   left: copy.left,
   shifts_off: "Clock-in is switched off for your company.",
+  attendance_off: "You don't need to clock in. Clocking in is switched off for you.",
   no_consent: "Read the location notice above before you clock in.",
   rate_limited: "Too many punches in a short time. Wait a few minutes and try again.",
   invalid: "That punch couldn't be checked. Refresh the page and try again.",

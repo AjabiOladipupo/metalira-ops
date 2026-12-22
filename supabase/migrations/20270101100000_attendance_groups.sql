@@ -1164,12 +1164,12 @@ begin
       'kept_own', v_kept > 0
     );
     if coalesce(p_dry_run, false) then
-      raise exception 'dry run' using errcode = 'MLTGD';
+      raise exception 'dry run' using errcode = 'MLTAP';
     end if;
     perform private.assert_attendance_pay(p_organisation_id, null, p_effective_from);
     perform private.assert_attendance_shifts(p_organisation_id, null, p_effective_from);
   exception
-    when sqlstate 'MLTGD' then
+    when sqlstate 'MLTAP' then
       return v_result;
   end;
 

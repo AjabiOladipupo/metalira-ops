@@ -84,6 +84,53 @@ export const TA_YA: RefusalEntries = {
     "",
     "Ask Lira to adjust that one day.",
   ],
+  MLTG0: [
+    "Lira can't change who clocks in.",
+    "An owner, a super admin or HR.",
+    "Set it on screen, in Settings > Who clocks in.",
+  ],
+  MLTG1: ["Who clocks in is kept as it was written.", "", "Add a change instead."],
+  MLTG2: [
+    "Someone paid by the day or hour has to clock in, or they'd be paid nothing.",
+    "An owner, a super admin or HR.",
+    "Move them to monthly pay first, or set clocking in to on for them.",
+  ],
+  MLTG3: [
+    "Someone who wouldn't clock in is still on shifts.",
+    "",
+    "Take them off the roster first, or choose a later date.",
+  ],
+  MLTG4: [
+    "That person, group or date can't be used.",
+    "",
+    "Choose from the list, and a start from today up to a year ahead.",
+  ],
+  MLTG5: [
+    "This is your own record.",
+    "Another owner, super admin or HR.",
+    "Ask them to set whether you clock in.",
+  ],
+  MLTG6: [
+    "This is your own staff category.",
+    "Someone else who edits employees.",
+    "Ask them to change it.",
+  ],
+  MLTG7: [
+    "This would change whether you clock in yourself.",
+    "Someone else who can make this change.",
+    "Ask them to do it.",
+  ],
+  MLTG8: ["That is already how it is from that date.", "", "Nothing more to do."],
+  MLTG9: [
+    "This person doesn't clock in that day, so they can't go on a shift.",
+    "",
+    "Choose someone else.",
+  ],
+  MLTGA: [
+    "You don't need to clock in: it is switched off for you.",
+    "HR.",
+    "Ask HR if that's wrong.",
+  ],
   MLTM1: [
     "This person is already a member of the company.",
     "",

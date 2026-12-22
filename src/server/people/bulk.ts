@@ -17,6 +17,7 @@ import {
   accessOf,
 } from "@/server/identity/mutate";
 
+import { throwAttendanceRefusal } from "./attendance-refusal";
 import { peopleExportCsv, peopleExportFileName } from "./export-csv";
 import { loadManagerUsers } from "./people-data";
 import {
@@ -186,6 +187,7 @@ const problemSchema = z.object({
 });
 
 function fromDbError(error: PostgrestError): never {
+  throwAttendanceRefusal(error);
   switch (error.code) {
     case "42501":
       throw new MutationError("forbidden", "Your role can't make this change.");

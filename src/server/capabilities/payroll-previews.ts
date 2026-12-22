@@ -1,6 +1,7 @@
 import "server-only";
 
 import { formatDate } from "@/lib/dates";
+import { previewAttendance, type attendanceSchema } from "@/server/people/attendance";
 import { TAX_ADVISER_LINE } from "@/lib/payroll/rule-set";
 import type { ruleSetVersionSchema } from "@/lib/payroll/rule-set-form";
 import { fromPayrollRulesDbError } from "@/server/payroll/rule-sets";
@@ -214,6 +215,9 @@ export const previewSetItfTurnover: PreviewFn<typeof itfFlagSchema> = (ctx) =>
 /** Slice L2.19 (employment lawyer, 4 Dec 2026): the rotation deduction clause. */
 export const previewSetRotationClause: PreviewFn<typeof rotationClauseSchema> = (ctx) =>
   previewRotationClause(ctx, ctx.data);
+/** Slice 12.9: who clocks in, by group or person. */
+export const previewSetAttendance: PreviewFn<typeof attendanceSchema> = (ctx) =>
+  previewAttendance(ctx, ctx.data);
 /** Slice 12.4: someone the company pays outside Metalira. */
 export const previewSetPayExclusion: PreviewFn<typeof payExclusionSchema> = (ctx) =>
   previewPayExclusion(ctx, ctx.data);

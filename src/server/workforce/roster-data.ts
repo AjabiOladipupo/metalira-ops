@@ -19,6 +19,7 @@ import {
   type Suggestion,
 } from "@/lib/roster-suggestions";
 import { loadRequiredShifts } from "@/server/business/activation-data";
+import { loadAttendanceOff } from "@/server/people/attendance";
 import { loadTeamMembers } from "@/server/people/team";
 import type { Database } from "@/types/db";
 
@@ -448,7 +449,7 @@ export async function loadRosterCandidates(
   const end = weekEnd(start);
   const employedInWeek = (w: { start_date: string; end_date: string | null }) =>
     w.start_date <= end && (w.end_date === null || w.end_date >= start);
-  const [workers, mappings, rows, leave, offices] = await Promise.all([
+  const [workers, mappings, rows, leave, offices, offSpans] = await Promise.all([
     site?.scope === "team"
       ? loadTeamMembers(supabase, organisationId).then((members) =>
           members
@@ -502,7 +503,18 @@ export async function loadRosterCandidates(
         if (error) throw new Error(`Could not read offices: ${error.message}`);
         return new Set((data ?? []).map((s) => s.id));
       }),
+    // Slice 12.9: who doesn't clock in. Off all week isn't offered; off some days is refused then.
+    loadAttendanceOff(supabase, organisationId, start, end),
   ]);
+  const offByWorker = new Map<string, { from: string; to: string }[]>();
+  for (const o of offSpans) {
+    offByWorker.set(o.workerId, [
+      ...(offByWorker.get(o.workerId) ?? []),
+      { from: o.from, to: o.to },
+    ]);
+  }
+  const offAllWeek = (id: string) =>
+    (offByWorker.get(id) ?? []).some((o) => o.from <= start && o.to >= end);
 
   const shiftPosts = await loadShiftPosts(supabase, organisationId, [
     ...new Set(rows.map((r) => r.shift_id)),
@@ -528,7 +540,7 @@ export async function loadRosterCandidates(
   const atOffice = site?.kind === "office";
   return {
     workers: workers
-      .filter((w) => atOffice || !officeOnly(w.id))
+      .filter((w) => (atOffice || !officeOnly(w.id)) && !offAllWeek(w.id))
       .map((w) => ({
         id: w.id,
         staffId: w.staff_id,
@@ -538,6 +550,7 @@ export async function loadRosterCandidates(
         endDate: w.end_date,
         ended: w.status === "ended",
         mappings: mappingsByWorker.get(w.id) ?? [],
+        ...(offByWorker.has(w.id) ? { attendanceOff: offByWorker.get(w.id) } : {}),
       }))
       .sort(
         (a, b) => a.lastName.localeCompare(b.lastName) || a.firstName.localeCompare(b.firstName),

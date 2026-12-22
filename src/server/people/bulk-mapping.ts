@@ -32,6 +32,7 @@ import {
   accessOf,
 } from "@/server/identity/mutate";
 
+import { throwAttendanceRefusal } from "./attendance-refusal";
 import { BulkRefusal, peopleSelectionSchema } from "./bulk";
 import type { SavedMapping } from "./mapping";
 import { loadScopedPeople, selectPeople } from "./people-scope";
@@ -113,6 +114,7 @@ const problemSchema = z.array(z.object({ worker_id: z.string(), reason: z.string
 type Names = ReadonlyMap<string, { name: string; staffId: string }>;
 
 function fromDbError(error: PostgrestError, names: Names = new Map()): never {
+  throwAttendanceRefusal(error);
   switch (error.code) {
     case "42501":
       throw new MutationError("forbidden", "Your role can't make this change.");

@@ -11,6 +11,8 @@ import { SwitchedOffPage } from "@/components/shell/switched-off-page";
 import { UserMenu, UserMenuFallback } from "@/components/shell/user-menu";
 import { liraButtonStatus } from "@/lib/lira";
 import { PEOPLE_IMPORTERS } from "@/lib/pay-access";
+import { createServerSupabase } from "@/lib/supabase/server";
+import { loadMyAttendance } from "@/server/people/attendance";
 import { moduleForHref, navForRole, withMyTime, type NavGroup } from "@/lib/nav";
 import { signOut, switchOrganisation } from "@/server/identity/actions";
 import { getActiveCompany, getActiveCompanyLogoUrl } from "@/server/identity/company-data";
@@ -33,13 +35,20 @@ import { LiraPanel } from "./lira-panel";
 async function roleGroups(): Promise<NavGroup[] | null> {
   const [session, company] = await Promise.all([getPageSession(), getActiveCompany()]);
   if (!session?.active) return null;
+  const linked = Boolean(session.active.linkedWorkerId);
+  // Slice 12.9: no My time or My hours for a linked manager who doesn't clock in.
+  const attendance =
+    linked && company?.modules.shifts !== false
+      ? await loadMyAttendance(await createServerSupabase(), session.active.organisationId)
+      : undefined;
   // The company's module switches (slice 3.0) hide the parts it has turned off.
   // Slice MC.1: "My time" for a manager login linked to their own employee record.
   return withMyTime(
     // Slice 11.8: Simple mode's shorter menu (hides only; every page still checks its own access).
     navForRole(session.active.access, company?.modules, company?.appMode),
-    Boolean(session.active.linkedWorkerId),
+    linked,
     company?.modules,
+    attendance,
   );
 }
 

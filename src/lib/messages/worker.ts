@@ -132,6 +132,9 @@ export const workerMessages = {
   /** Clock and My shifts when the company has Shifts switched off (slice 3.0). */
   shiftsOff:
     "Your company doesn't use clock-in or shifts in this app. Ask your supervisor or HR how your hours are recorded.",
+  /** Clock, My shifts and My hours for someone who doesn't clock in (slice 12.9). */
+  attendanceOff:
+    "You don't need to clock in. Your company has switched clocking in off for you, so you have no shifts or hours here. Your leave and payslips are as usual.",
   /** Screens whose feature arrives in a later phase. */
   soon: {
     clock: {

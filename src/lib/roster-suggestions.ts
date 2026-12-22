@@ -3,7 +3,7 @@
  * suggestion for each card in the Uncovered tray, and the browser ranks everyone in the picker.
  *
  * The rules (shown under the tray):
- * - A worker who has left, hasn't started, is on approved leave that day (slice 4.5: `leave`
+ * - A worker who has left, hasn't started, doesn't clock in that day (slice 12.9), is on approved leave that day (slice 4.5: `leave`
  *   spans from public.roster_leave), is already on this shift or is on an overlapping shift is not
  *   suggested: the database would refuse them anyway. The picker lists them as "can't be
  *   assigned" with the reason ("On leave 4 to 6 Nov").
@@ -38,6 +38,8 @@ export interface CandidateWorker {
   ended: boolean;
   /** Site mappings (worker_assignments with a site), by date. */
   mappings: readonly { siteId: string; from: string; to: string | null }[];
+  /** Slice 12.9: days this week they don't clock in (absent: none). */
+  attendanceOff?: readonly { from: string; to: string }[];
 }
 
 /** An assignment the worker already has (any site), for overlaps and the week's hours. */
@@ -146,6 +148,8 @@ export function rankCandidates(
       blocked = `Leaves on ${formatShortDay(worker.endDate)}`;
     } else if (worker.startDate > slot.date) {
       blocked = `Starts on ${formatShortDay(worker.startDate)}`;
+    } else if (worker.attendanceOff?.some((o) => within(slot.date, o.from, o.to))) {
+      blocked = "Doesn't clock in that day";
     } else if (away) {
       blocked = onLeaveLabel(away);
     } else if (onLeave(worker.id, slot.date)) {

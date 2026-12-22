@@ -5,6 +5,7 @@ import type { PostgrestError } from "@supabase/supabase-js";
 import { refusalText } from "@/lib/refusals";
 import { MutationError, mutate, type MutationSpec } from "@/server/identity/mutate";
 
+import { throwAttendanceRefusal } from "./attendance-refusal";
 import { createDepartmentSchema, updateDepartmentSchema } from "./schemas";
 import { PEOPLE_EDITORS } from "./workers";
 
@@ -20,6 +21,7 @@ import { PEOPLE_EDITORS } from "./workers";
 
 function fromDbError(error: PostgrestError): never {
   const text = `${error.message} ${error.details ?? ""}`;
+  throwAttendanceRefusal(error);
   if (error.code === "42501") {
     throw new MutationError("forbidden", "Your role can't make this change.");
   }

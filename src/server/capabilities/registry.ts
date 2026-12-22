@@ -708,6 +708,7 @@ import {
   startProofSpec,
   verifyReliefSpec,
 } from "@/server/payroll/tax-records";
+import { attendanceSpec } from "@/server/people/attendance";
 import { payExclusionSpec } from "@/server/payroll/pay-exclusions";
 import { rotationClauseSpec } from "@/server/payroll/rotation-clause";
 import { annualWorkingDaysSpec } from "@/server/payroll/annual-working-days";
@@ -841,6 +842,7 @@ import {
   previewImportOpeningBalances,
   previewRecordOpeningBalance,
   previewSetItfTurnover,
+  previewSetAttendance,
   previewSetPayExclusion,
   previewSetRotationClause,
   previewSetAnnualWorkingDays,
@@ -8327,6 +8329,20 @@ export const CAPABILITIES: readonly Capability[] = [
     agent: false,
     agentNote:
       "Whether the employment contracts or handbook state the deduction is the owner's or HR's statement, made on the screen with the documents in hand (slice L2.19, employment lawyer 4 Dec 2026).",
+  },
+  {
+    name: "attendance.set",
+    description:
+      "Sets whether a person, staff category, department or office clocks in, from a date.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(attendanceSpec),
+    changes: "many",
+    action: at("people/attendance-actions", "setAttendanceAction"),
+    preview: previewSetAttendance,
+    agent: false,
+    agentNote:
+      "Who clocks in decides who has shifts and hours, so the owner or HR sets it on screen; the database refuses it through Lira (slice 12.9).",
   },
   {
     name: "payroll.set_pay_exclusion",
