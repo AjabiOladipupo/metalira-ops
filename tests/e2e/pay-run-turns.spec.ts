@@ -33,11 +33,17 @@ test.skip(
 
 const SEPT = { start: "2026-08-20", end: "2026-09-19" };
 
+/** Names what sticks out when something does. */
 async function expectNoHorizontalScroll(page: Page) {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  );
-  expect(overflow).toBeLessThanOrEqual(0);
+  const wide = await page.evaluate(() => {
+    const { scrollWidth, clientWidth } = document.documentElement;
+    if (scrollWidth <= clientWidth) return [];
+    return [...document.querySelectorAll("body *")]
+      .filter((e) => e.getBoundingClientRect().right > clientWidth)
+      .slice(0, 12)
+      .map((e) => `${e.tagName} ${e.className} ${e.textContent?.slice(0, 40)}`);
+  });
+  expect(wide).toEqual([]);
 }
 
 /** An account number as src/server/crypto/pii.ts stores it. */
@@ -138,15 +144,36 @@ test("a run opens at the step whose turn it is, from Check to Payslips", async (
   // Grace left on the last day of September; Ibrahim joined for October.
   const left = await admin
     .from("workers")
-    .update({ status: "left", end_date: SEPT.end })
+    .update({ status: "ended", end_date: SEPT.end })
     .eq("id", seeded.grace);
   expect(left.error).toBeNull();
-  const sani = await addPayrollWorker(admin, owner.orgId, {
-    first_name: "Ibrahim",
-    last_name: "Sani",
-    start_date: "2026-09-21",
+  const joined = "2026-09-21";
+  const sani = await admin
+    .from("workers")
+    .insert({
+      organisation_id: owner.orgId,
+      staff_id: `PR-${uniqueSuffix()}`,
+      first_name: "Ibrahim",
+      last_name: "Sani",
+      employment_type: "permanent",
+      start_date: joined,
+      tax_state: "Lagos",
+    })
+    .select("id")
+    .single();
+  expect(sani.error).toBeNull();
+  const saniPay = await admin.from("pay_rates").insert({
+    organisation_id: owner.orgId,
+    worker_id: sani.data!.id,
+    pay_type: "monthly",
+    basic_kobo: 6_000_000,
+    housing_kobo: 3_600_000,
+    transport_kobo: 2_400_000,
+    other_allowances_kobo: 0,
+    effective_from: joined,
   });
-  for (const [i, id] of [seeded.musa, sani.workerId].entries()) {
+  expect(saniPay.error).toBeNull();
+  for (const [i, id] of [seeded.musa, sani.data!.id].entries()) {
     const number = `012345678${i}`;
     const bank = await admin
       .from("workers")

@@ -44,6 +44,11 @@ export interface RunTurnFacts {
   /** The run has been worked out at least once. */
   calculated: boolean;
   needsRecalculation: boolean;
+  /**
+   * The last approval check since it was worked out found its inputs changed (a timesheet day, a
+   * pay rate, leave, who clocks in): the database refuses to approve it until it is recalculated.
+   */
+  outOfDate: boolean;
   /** Finance's reason when the run was returned and hasn't been worked out again since. */
   returned: string | null;
   /** Problems still open: ones to fix, and ones to check. */
@@ -178,6 +183,17 @@ export function runTurn(f: RunTurnFacts): RunTurn {
     const what = reversal ? "reversal" : "run";
     const due = reversal ? null : by;
     if (viewer && canApproveRun(viewer) && !changedIt(f.viewerId)) {
+      if (f.outOfDate && !reversal) {
+        return {
+          who: "you",
+          title: "Your turn: return this run to be recalculated",
+          detail:
+            "Something it was worked out from changed after it was submitted, so it can't be approved as it is.",
+          by: due,
+          step: "submit",
+          action: { label: "Return the run", href: at("submit") },
+        };
+      }
       return {
         who: "you",
         title: `Your turn: approve or return this ${what}`,
@@ -195,7 +211,10 @@ export function runTurn(f: RunTurnFacts): RunTurn {
     return waiting(
       others.filter((m) => decides(m) && !f.touchers.has(m.userId)),
       DECIDE_ORDER,
-      (who) => `Waiting for ${who} to approve`,
+      (who) =>
+        f.outOfDate && !reversal
+          ? `Waiting for ${who} to return it: something changed since it was worked out`
+          : `Waiting for ${who} to approve`,
       viewer && decides(viewer) ? whyNotViewer(what) : null,
       "submit",
       due,
@@ -417,7 +436,7 @@ interface DraftTask {
 
 function draftTask(f: RunTurnFacts): DraftTask {
   const why = f.returned ? `It was returned: “${f.returned}”` : null;
-  if (!f.calculated || f.needsRecalculation) {
+  if (!f.calculated || f.needsRecalculation || f.outOfDate) {
     return {
       step: "period",
       title: "recalculate this run",
@@ -474,6 +493,7 @@ export function runProgress(
     | "discarded"
     | "calculated"
     | "needsRecalculation"
+    | "outOfDate"
     | "returned"
     | "mustFix"
     | "toCheck"
@@ -485,9 +505,9 @@ export function runProgress(
   const is = (finished: boolean): StepState => (finished ? "done" : "todo");
   const reversal = f.kind === "reversal";
   // A reversal is made whole by the database, so there is nothing to check on it.
-  const submitted = reversal || f.status !== "draft";
+  const submitted = reversal || (f.status !== "draft" && !(f.status === "review" && f.outOfDate));
   const approved = f.status === "approved" || f.status === "released" || f.status === "reversed";
-  const fresh = f.calculated && !f.needsRecalculation;
+  const fresh = f.calculated && !f.needsRecalculation && !f.outOfDate;
   const off = f.discarded || (reversal && f.status === "draft");
   const pays = !off && !reversal && f.status !== "reversed";
   const released = f.status === "released";

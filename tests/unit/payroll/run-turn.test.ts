@@ -78,6 +78,7 @@ function facts(over: Partial<RunTurnFacts> = {}): RunTurnFacts {
     discarded: false,
     calculated: true,
     needsRecalculation: false,
+    outOfDate: false,
     returned: null,
     mustFix: 0,
     toCheck: 0,
@@ -104,6 +105,7 @@ describe("a draft", () => {
   it.each([
     [{ calculated: false }, "recalculate this run", "period"],
     [{ needsRecalculation: true, mustFix: 3 }, "recalculate this run", "period"],
+    [{ outOfDate: true, toCheck: 1 }, "recalculate this run", "period"],
     [{ mustFix: 2, toCheck: 4 }, "fix 2 problems", "anomalies"],
     [{ mustFix: 1 }, "fix 1 problem", "anomalies"],
     [{ toCheck: 4 }, "check 4 things", "anomalies"],
@@ -405,4 +407,42 @@ it("words the deadline from pay day and the last working day before it", () => {
 it("names a person who holds several roles once", () => {
   expect(rolePhrase([both, finance], null, ["finance", "owner"])).toBe("Finance");
   expect(rolePhrase([], null, ["finance"])).toBeNull();
+});
+
+describe("the inputs changed after it was worked out (an approval refused, 12.9's included)", () => {
+  const inReview = { status: "review", outOfDate: true } as const;
+
+  it("asks the approver to return it, and still opens at Approve", () => {
+    const t = turn({ ...inReview, viewerId: "finance" });
+    expect(t).toMatchObject({
+      who: "you",
+      title: "Your turn: return this run to be recalculated",
+      step: "submit",
+    });
+  });
+
+  it("tells HR it is coming back, not that it waits for approval", () => {
+    expect(turn({ ...inReview, viewerId: "hr" })).toMatchObject({
+      who: "others",
+      title:
+        "Waiting for Finance or an owner to return it: something changed since it was worked out",
+    });
+  });
+
+  it("doesn't tick Check while it is out of date, and does once it is approved", () => {
+    expect(runProgress(facts(inReview)).stages.check).toBe("todo");
+    expect(runProgress(facts({ status: "approved", outOfDate: true })).stages.check).toBe("done");
+  });
+
+  it("once returned, HR recalculates before anything else", () => {
+    const t = turn({ outOfDate: true, returned: "Who clocks in changed" });
+    expect(t.title).toBe("Your turn: recalculate this run");
+    expect(t.detail).toContain("Who clocks in changed");
+    expect(runProgress(facts({ outOfDate: true })).steps.period).toBe("todo");
+  });
+
+  it("never touches a reversal", () => {
+    const t = turn({ ...inReview, kind: "reversal", viewerId: "finance" });
+    expect(t.title).toBe("Your turn: approve or return this reversal");
+  });
 });

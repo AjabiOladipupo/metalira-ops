@@ -83,7 +83,7 @@ async function read(
   const open = live && ["draft", "review", "approved"].includes(run.status);
   const approved = kind !== "reversal" && run.status === "approved";
   const released = run.status === "released";
-  const [members, touchers, finishable, holidays, problems, file, downloads, after] =
+  const [members, touchers, finishable, holidays, problems, file, downloads, after, outOfDate] =
     await Promise.all([
       loadPayrollMembers(supabase, organisationId),
       open ? visibleTouchers(supabase, organisationId, run) : new Set<string>(),
@@ -95,6 +95,9 @@ async function read(
       approved ? loadActiveBatch(supabase, organisationId, run.id) : null,
       approved ? loadFileDownloads(supabase, organisationId, run.id) : [],
       released ? afterRelease(supabase, organisationId, run) : { unpaid: 0, payslipsToMake: 0 },
+      live && kind !== "reversal" && (run.status === "draft" || run.status === "review")
+        ? checkFoundChange(supabase, organisationId, run)
+        : false,
     ]);
   const viewer = members.find((m) => m.userId === viewerId);
   const viewerTouchedTax =
@@ -111,6 +114,7 @@ async function read(
     discarded: !live,
     calculated: run.calculatedAt !== null,
     needsRecalculation: run.needsRecalculation,
+    outOfDate,
     returned: run.status === "draft" ? returnedReason(d) : null,
     mustFix: problems.blocking,
     toCheck: problems.warnings,
@@ -140,6 +144,29 @@ async function read(
     finishable,
     holidays,
   };
+}
+
+/**
+ * The latest approval check made since the run was worked out read different inputs, so approving
+ * it is refused (MLPRF) until it is recalculated. Working it out again makes the check old.
+ */
+async function checkFoundChange(
+  supabase: Client,
+  organisationId: string,
+  run: PayrollRunRow,
+): Promise<boolean> {
+  if (!run.calculatedAt) return false;
+  const { data, error } = await supabase
+    .from("payroll_approval_checks")
+    .select("matches")
+    .eq("organisation_id", organisationId)
+    .eq("run_id", run.id)
+    .gt("created_at", run.calculatedAt)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw error;
+  return data !== null && !data.matches;
 }
 
 /** A released run: people its bank file left out and still not paid, and payslips with no PDF. */

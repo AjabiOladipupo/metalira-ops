@@ -120,6 +120,59 @@ says whose turn it is and by when. The approver sees this run against the last: 
 and "Please check" replace "Anomalies", each linking to the person. The bank file's security code sits under "File details". **Reviews:** money
 and security.
 
+**What 13.2 built** (branch `slice/13-2-pay-run`; no migration, and no approval, release, bank-file, own-pay or bank-detail rule changed: the
+screen explains, the database still decides).
+
+- **Whose turn** (`src/lib/payroll/run-turn.ts`, pure; facts read under the viewer's own row-level security by `src/server/payroll/run-turn.ts`).
+  The top of a run and of its payslips says whose turn it is, what they do next (one button) and by when. A run opened without `?step=` opens at
+  that step and the address then says so; every step and every old link still works. Other people are named by role ("Waiting for Finance to
+  release", "someone else in Finance"), never by name and never which of them is unconfirmed.
+
+  | The run | Whose turn | Opens at |
+  | --- | --- | --- |
+  | Draft, out of date | Whoever prepares: recalculate | Pay period |
+  | Draft with problems | Whoever prepares: fix, then check | Problems |
+  | Draft, nothing left | Whoever prepares: submit | Approve |
+  | Returned | Whoever prepares, with the reason | Pay period |
+  | In review | Someone who may approve and didn't change it | Approve |
+  | In review, but its inputs changed since | The approver returns it; it can't be approved as it is | Approve |
+  | Approved | Make the file, then download and upload it, then someone else releases | Pay |
+  | Approved, a reversal waiting | On hold until the reversal is decided | Pay |
+  | Released | Pay anyone left out, then make payslip PDFs, then finished | Pay |
+  | Nobody can finish it | Says who to add, from 13.1's `payrollTeam` and `payroll_run_finishable` | The step it is stuck at |
+
+- **Four parts**: Check, Approve, Pay, Payslips. A tick is worked out from the run (submitted, approved, everyone paid, every PDF made), never
+  from having been there. Under Check, Earnings and Gross to net tick only with the whole check, since nothing records that they were read.
+- **This run against the last** (`src/lib/payroll/run-compare.ts`, on Approve): total then and now, the difference, who joined, who is gone, whose
+  pay changed, to the kobo, and who is left out (12.4). Same readers as the payslips. An off-cycle run says it isn't compared; a first run says no
+  earlier run has been released; if a read fails or payslips don't add up to the run's total, no figure is shown.
+- **"Must fix" and "Please check"** replace "Anomalies" on the run, in its previews and refusals, on Lira's cards and in the submitted-run email.
+  Each problem links to the person and section; tax-record links still show only on a draft (13.1). Stored codes and names are unchanged.
+- **File details**: the bank file's security code (SHA-256), format and maker sit one click away on the run and on a later file. The count, total,
+  left-out figure, warnings and the download's own check stay in view; release still names the file by its code.
+- **Changed inputs** (12.9 and before): when an approval check finds the run's inputs changed (a timesheet day, a pay rate, leave, who clocks in),
+  the approver is told to return it, HR to recalculate it, and Check loses its tick. The check row is the database's own
+  (`payroll_approval_checks`), so nothing is guessed. "Something changed while you were approving. Try again." leaves it the approver's turn.
+
+Claude defaults under the owner's delegation (22 Dec 2026):
+
+1. Someone who could prepare but hasn't touched a draft is told it is the preparer's turn, and that changing it costs them the approval.
+2. Making the file is offered only to someone who leaves another person able to release; if nobody does, to anyone who may make it.
+3. The day given is the last working day before pay day when pay day is a weekend or holiday; it is advice and blocks nothing.
+4. The comparison is with the last released monthly run of an earlier period, never one only approved; off-cycle runs between them aren't counted.
+5. A discarded or reversed run opens at Pay period, a reversal at Approve, a finished run at Pay.
+6. Only owners and super admins are told that a confirmation or a hidden Payroll is what is missing; others read "Your team can't take a run to
+   release yet."
+7. If whose turn it is can't be read, the page shows no card and no ticks and opens at Pay period; nothing is blocked.
+8. The preview sentences for a bank file and a release no longer print its security code; it is under File details.
+
+How to check on the preview: prepare a month as HR, open the run from Pay staff, clear the problems and submit; as Finance open the same link, read the
+comparison, return it with a reason, then approve the second time; as the owner make and download the file; as Finance release it.
+Tests: `tests/unit/payroll/run-turn.test.ts` (every status, kind and 13.1's teams), `run-compare.test.ts` (the golden month to the kobo),
+`problem-words.test.ts`, `tests/rls/run-turn.test.ts` (each role against the database's answers), `tests/e2e/pay-run-turns.spec.ts` (1440px and 390px).
+Own security and money check (22 Dec 2026): no new write, table, function or secret-key read; the comparison and turn are read only by those who
+already see every payslip on the run; no figure is worked out in floats.
+
 ### 13.3 One set of words (small)
 
 "Rota" everywhere, never "Roster". Page titles match the menu. "Work Units", "Mapping incomplete", "Phase 6 works it out", "coming soon",

@@ -1235,9 +1235,9 @@ async function ApprovalPanel({
       </h3>
       <p className="m-0 text-sm text-fg-muted">
         Check the totals and the changes above, and everything HR marked as checked. Approving
-        re-checks the timesheets, pay rates, leave and bank details the run was worked out from,
-        then posts the payslips: they never change after, and the period&apos;s timesheets lock.
-        Only someone who didn&apos;t prepare or change the run can approve it.
+        re-checks the timesheets, pay rates, leave, who clocks in and bank details it was worked out
+        from, then posts the payslips: they never change after, and the period&apos;s timesheets
+        lock. Only someone who didn&apos;t prepare or change the run can approve it.
       </p>
       {acked.length > 0 ? (
         <ul className="m-0 flex list-none flex-col gap-2 p-0" aria-label="Checked by HR">
