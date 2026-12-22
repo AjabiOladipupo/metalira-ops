@@ -39,6 +39,7 @@ import { saveProjectSpec } from "@/server/projects/projects";
 import type { Database } from "@/types/db";
 
 import { releasedRun } from "./helpers/payout-matches";
+import { expectTotalsMatchBudgets } from "./helpers/project-totals";
 import {
   adminClient,
   type Client,
@@ -746,6 +747,52 @@ describe("who reads what", () => {
       await loadProjectBudget(hr.client, owner.orgId, project),
       "the page gets null and says so",
     ).toBeNull();
+  });
+});
+
+describe("every project at once (slice 13.13, project_totals)", () => {
+  it("equals project_budget to the kobo for each role, hidden parts included", async () => {
+    // A version waiting for approval counts nowhere, and shows as waiting in both.
+    const waiting = await save(ops, {
+      p_category: "labour",
+      p_description: "Extra crew, not approved",
+      p_amount_kobo: "123456",
+    });
+    expect(waiting.error).toBeNull();
+    // Three projects: one with a budget, one with none, one cancelled.
+    for (const user of [
+      owner,
+      superAdmin,
+      finance,
+      financeNoPay,
+      ops,
+      companyAdmin,
+      projectsUser,
+    ]) {
+      expect(await expectTotalsMatchBudgets(user.client, db, owner.orgId)).toBe(3);
+    }
+    const rejected = await finance.client.rpc("decide_project_budget_line", {
+      p_organisation_id: owner.orgId,
+      p_project_id: project,
+      p_version_id: (waiting.data as { id: string }).id,
+      p_decision: "rejected",
+      p_reason: "Not needed",
+    });
+    expect(rejected.error).toBeNull();
+    await expectTotalsMatchBudgets(owner.client, db, owner.orgId);
+  });
+
+  it("refuses HR, line managers, another company and a role hiding Projects", async () => {
+    const totals = (user: TestUser) =>
+      user.client.rpc("project_totals", { p_organisation_id: owner.orgId });
+    for (const user of [hr, lineManager, other]) {
+      const { data, error } = await totals(user);
+      expect(data).toBeNull();
+      expect(error?.code).toBe(DENIED);
+    }
+    expect((await totals(hidden)).error?.code).toBe("MLAR1");
+    // The other company's owner reads their own projects only: none.
+    expect(await expectTotalsMatchBudgets(other.client, db, other.orgId)).toBe(0);
   });
 });
 

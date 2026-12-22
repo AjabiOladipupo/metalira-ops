@@ -7944,6 +7944,9 @@ isOneToOne: false
               "full_name": string,"staff_id": string,"worker_id": string,"working": boolean
             }[]
                            },
+"project_totals":
+{ Args: { "p_organisation_id": string }; Returns: Json
+                           },
 "project_work_summary":
 { Args: { "p_organisation_id": string,"p_project_id": string }; Returns: Json
                            },

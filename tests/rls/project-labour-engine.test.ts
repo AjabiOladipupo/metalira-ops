@@ -41,6 +41,7 @@ import {
   type PlanRow,
 } from "./helpers/payout";
 import { giveRuleSetV1 } from "./helpers/payroll";
+import { expectTotalsMatchBudgets } from "./helpers/project-totals";
 import {
   adminClient,
   createTenantUser,
@@ -365,6 +366,8 @@ async function paidBy(line: string) {
 
 /** The invariant to the kobo, and the page's labour equal to this project's part. */
 async function checkInvariant() {
+  // Slice 13.13: every project read at once says the same at every step (a reversal, late days).
+  expect(await expectTotalsMatchBudgets(owner.client, db, owner.orgId)).toBeGreaterThan(0);
   const r = await invariant();
   expect(r.tagged + r.untagged + r.unlinked).toBe(r.total);
   expect((await budget()).actual.labourKobo).toBe(r.mine);
@@ -495,6 +498,7 @@ describe("project labour on the engine's own sources (third review M-C)", () => 
     );
     expect(Number(sources[0]!.n)).toBeGreaterThan(0);
 
+    await expectTotalsMatchBudgets(owner.client, db, owner.orgId);
     const r = await invariant();
     expect(r.total).toBeGreaterThan(0n);
     expect(r.tagged + r.untagged + r.unlinked).toBe(r.total);

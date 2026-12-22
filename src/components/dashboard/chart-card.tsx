@@ -18,8 +18,9 @@ export function ChartCard({
   /** Said instead of the chart and its table, e.g. "Not shown: your role doesn't see wages." */
   notShown?: string | null;
   table: {
-    head: readonly [string, string];
-    rows: readonly { key: string; cells: [string, string] }[];
+    /** The name column, then one or more figures (two for a chart of pairs, slice 13.13). */
+    head: readonly [string, string, ...string[]];
+    rows: readonly { key: string; cells: readonly [string, string, ...string[]] }[];
   };
   children: React.ReactNode;
   testId: string;
@@ -53,9 +54,11 @@ export function ChartCard({
                   <th scope="col" className="py-1.5 pr-3 text-left font-semibold">
                     {table.head[0]}
                   </th>
-                  <th scope="col" className="py-1.5 text-right font-semibold">
-                    {table.head[1]}
-                  </th>
+                  {table.head.slice(1).map((h) => (
+                    <th key={h} scope="col" className="py-1.5 pl-3 text-right font-semibold">
+                      {h}
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
@@ -67,7 +70,11 @@ export function ChartCard({
                     >
                       {r.cells[0]}
                     </th>
-                    <td className="py-1.5 text-right tabular-nums">{r.cells[1]}</td>
+                    {r.cells.slice(1).map((cell, i) => (
+                      <td key={table.head[i + 1]} className="py-1.5 pl-3 text-right tabular-nums">
+                        {cell}
+                      </td>
+                    ))}
                   </tr>
                 ))}
               </tbody>
