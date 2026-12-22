@@ -159,8 +159,9 @@ export function UserMenuSlot() {
 }
 
 /**
- * The top bar's bell (slice 11.1): plain everywhere; on Home it shows the number Home read
- * (src/components/shell/today-bell.tsx). It never runs the Home reads itself.
+ * The top bar's bell (slice 11.1): plain everywhere; on Home it shows the number Home read. A tap
+ * opens the "Needs you today" panel (src/components/shell/today-bell.tsx), which reads the list
+ * only then, and only off Home.
  */
 export function BellSlot() {
   // usePathname() inside TodayBell must sit in a Suspense boundary (cacheComponents); the
