@@ -16,6 +16,7 @@ import { addDays, formatDate } from "@/lib/dates";
 import { departmentPaths, inTreeOrder, pathLabel } from "@/lib/departments";
 import { WORKER_CATEGORY_OPTIONS } from "@/lib/people";
 import { getActiveCompany } from "@/server/identity/company-data";
+import { pageSay } from "@/server/identity/company-words";
 import {
   ATTENDANCE_WRITERS,
   loadAttendanceOff,
@@ -210,7 +211,8 @@ async function OffToday({ ctx }: { ctx: PeoplePageContext }) {
  */
 async function AttendanceSettings() {
   const ctx = await peoplePageContext();
-  const [versions, departments, offices, company] = await Promise.all([
+  const [say, versions, departments, offices, company] = await Promise.all([
+    pageSay(),
     loadAttendanceVersions(ctx.supabase, ctx.organisationId, "groups"),
     loadDepartments(ctx.supabase, ctx.organisationId),
     ctx.supabase
@@ -241,9 +243,9 @@ async function AttendanceSettings() {
         </p>
       ) : null}
       <p className="m-0 text-sm text-fg-muted">
-        A person&apos;s own setting, on their page, comes first. Then their staff category, then
-        their department (the nearest one above it when it has no setting), then their office.
-        People paid by the day or hour always clock in.
+        {say(
+          "A person's own setting, on their page, comes first. Then their {staff|adj} category, then their department (the nearest one above it when it has no setting), then their {office}. People paid by the day or hour always clock in.",
+        )}
       </p>
       <OffToday ctx={ctx} />
       <GroupList
@@ -260,7 +262,7 @@ async function AttendanceSettings() {
       />
       <GroupList
         id="attendance-categories"
-        title="Staff categories"
+        title={say("{Staff|adj} categories")}
         description="The category on each person's record."
         scope="category"
         groups={WORKER_CATEGORY_OPTIONS.map((o) => ({ target: o.value, name: o.label }))}
@@ -269,11 +271,11 @@ async function AttendanceSettings() {
       />
       <GroupList
         id="attendance-offices"
-        title="Offices"
-        description="People mapped to the office."
+        title={say("{Offices}")}
+        description={say("People mapped to the {office}.")}
         scope="site"
         groups={(offices.data ?? []).map((s) => ({ target: s.id, name: s.name }))}
-        empty="No offices yet. Add them in Settings > Offices."
+        empty={say("No {offices} yet. Add them in Settings > {Offices}.")}
         {...shared}
       />
     </>

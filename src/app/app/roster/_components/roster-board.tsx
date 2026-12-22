@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/components/words";
 import { useActionState, useMemo, useState } from "react";
 
 import { Field, FormAlert, SubmitButton } from "@/components/form";
@@ -108,6 +109,7 @@ export function RosterBoard({
   /** Slice L2.19: assignment id -> the worker's rotation pattern that day ("5 on, 2 off"). */
   rotationBadges?: Record<string, string>;
 }) {
+  const say = useSay();
   const changed = useMemo(() => new Set(changedCells), [changedCells]);
   const todayIndex = week.days.findIndex((d) => d.date === today);
   const replaceable = replacement !== null && canEdit && replacement.date >= today;
@@ -198,7 +200,7 @@ export function RosterBoard({
         ) : null}
         {cell.assigned.map((a) => {
           const notes = [
-            a.mapped ? null : "Not mapped to this site",
+            a.mapped ? null : say("Not mapped to this {site}"),
             a.hoursChanged ? "Hours changed" : null,
             cell.required === null ? "No longer required" : null,
           ].filter(Boolean);
@@ -529,9 +531,9 @@ export function RosterBoard({
             <FormAlert message={assignState.formError} />
           ) : null}
           <p className="m-0 text-[13px] text-fg-muted">
-            Suggestions skip anyone who has left, is on approved leave or is double-booked. People
-            mapped to the site come first, then those furthest under the weekly standard hours;
-            anyone within 4 hours of it, or with leave waiting for a decision, is noted.
+            {say(
+              "Suggestions skip anyone who has left, is on approved leave or is double-booked. People mapped to the {site} come first, then those furthest under the weekly standard hours; anyone within 4 hours of it, or with leave waiting for a decision, is noted.",
+            )}
           </p>
         </section>
       </div>
@@ -581,6 +583,7 @@ function AssignSheet({
   error?: string;
   onClose: () => void;
 }) {
+  const say = useSay();
   const [query, setQuery] = useState("");
   const ranked = useMemo<Suggestion[]>(
     () =>
@@ -589,9 +592,10 @@ function AssignSheet({
             weeklyStandardMinutes,
             timeZone,
             leave: candidates.leave,
+            say,
           })
         : [],
-    [target, siteId, weekStart, candidates, weeklyStandardMinutes, timeZone],
+    [target, siteId, weekStart, candidates, weeklyStandardMinutes, timeZone, say],
   );
   const searching = query.trim().length > 0;
   const matching = searching ? ranked.filter((s) => matchesSearch(s, query)) : ranked;
@@ -619,7 +623,7 @@ function AssignSheet({
         </SheetHeader>
         <div className="flex flex-col gap-3 px-4 pb-6">
           <label className="flex flex-col gap-1.5">
-            <span className="text-[13px] font-medium">Search all employees</span>
+            <span className="text-[13px] font-medium">{say("Search all {employees}")}</span>
             <Input
               type="search"
               value={query}

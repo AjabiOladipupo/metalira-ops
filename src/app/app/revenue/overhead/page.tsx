@@ -1,3 +1,4 @@
+import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -40,6 +41,7 @@ async function Overhead({
 }: {
   searchParams: PageProps<"/app/revenue/overhead">["searchParams"];
 }) {
+  const say = await pageSay();
   const session = await getPageSession();
   if (!session?.active) redirect(NO_ACCESS_PATH);
   const { organisationId, access } = session.active;
@@ -68,7 +70,7 @@ async function Overhead({
   const basis = basisOn(result.rules, null, month);
   const href = (to: string) => `/app/revenue/overhead?month=${to.slice(0, 7)}`;
   const columns: Column<OverheadSiteShare>[] = [
-    { key: "site", header: "Site", cell: (s) => siteName.get(s.siteId) ?? "Not found" },
+    { key: "site", header: say("{Site}"), cell: (s) => siteName.get(s.siteId) ?? "Not found" },
     {
       key: "hours",
       header: "Approved hours",
@@ -124,7 +126,7 @@ async function Overhead({
           variant="filled"
         />
         <KpiTile
-          label="Office staff"
+          label={say("{Office} {staff}")}
           value={result.labourShown ? formatNaira(m.officeLabourKobo) : "Not shown"}
           variant="filled"
         />
@@ -132,26 +134,33 @@ async function Overhead({
       </div>
       {!result.labourShown ? (
         <p className="m-0 text-sm text-fg-muted" data-testid="overhead-labour-not-shown">
-          Office staff pay is not shown to your role, so it is left out of these shares.
+          {say(
+            "{Office} {staff|adj} pay is not shown to your role, so it is left out of these shares.",
+          )}
         </p>
       ) : result.unpricedWorkers > 0 ? (
         <p className="m-0 text-sm text-fg-muted">
-          {result.unpricedWorkers} {result.unpricedWorkers === 1 ? "person's" : "people's"} open pay
-          couldn&apos;t be estimated, so office staff pay may be short.
+          {result.unpricedWorkers} {result.unpricedWorkers === 1 ? "person's" : "people's"}{" "}
+          {say("open pay couldn't be estimated, so {office} {staff|adj} pay may be short.")}
         </p>
       ) : null}
       {!result.costsShown ? (
         <p className="m-0 text-sm text-fg-muted">
-          Costs are hidden for your role, so overhead costs, costs at offices and stock issued to
-          offices are left out of these shares.
+          {say(
+            "Costs are hidden for your role, so overhead costs, costs at {offices} and stock issued to {offices} are left out of these shares.",
+          )}
         </p>
       ) : !result.materialsShown ? (
         <p className="m-0 text-sm text-fg-muted" data-testid="overhead-materials-not-shown">
-          Stores are hidden for your role, so stock issued to offices is left out of these shares.
+          {say(
+            "Stores are hidden for your role, so stock issued to {offices} is left out of these shares.",
+          )}
         </p>
       ) : (
         <p className="m-0 text-sm text-fg-muted" data-testid="overhead-office-costs">
-          Overhead costs include costs logged to an office and stock issued to one, less returns.
+          {say(
+            "Overhead costs include costs logged to {an office} and stock issued to one, less returns.",
+          )}
         </p>
       )}
       {m.sharesHidden ? (
@@ -161,7 +170,7 @@ async function Overhead({
             .filter((p) => !p.shown)
             .map((p) => OVERHEAD_BASIS_LABELS[p.basis].toLowerCase())
             .join(" and ")}
-          , which your role can&apos;t see, so the shares by site are not shown.
+          {say(", which your role can't see, so the shares by {site} are not shown.")}
         </p>
       ) : null}
       {m.unallocatedKobo !== 0n ? (
@@ -172,7 +181,7 @@ async function Overhead({
       ) : null}
       {m.sites.length > 0 ? (
         <DataTable
-          caption="Overhead share by site"
+          caption={say("Overhead share by {site}")}
           columns={columns}
           rows={m.sites}
           getRowId={(s) => s.siteId}

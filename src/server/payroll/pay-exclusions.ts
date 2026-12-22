@@ -136,10 +136,18 @@ const resultSchema = z.object({
   no_approver: z.boolean(),
 });
 
+const NO_APPROVER =
+  "I know that after this nobody can approve payroll: everyone who can has changed who it pays.";
+
 const NO_APPROVER_TICK = {
   name: "noApproverKnown",
-  label:
-    "I know that after this nobody can approve payroll: everyone who can has changed who it pays. To clear it, undo this and ask someone who doesn't approve payroll to make the change.",
+  label: `${NO_APPROVER} To clear it, undo this and ask someone who doesn't approve payroll to make the change.`,
+};
+
+/** An undo can't be undone, so it says who should do it instead. */
+const NO_APPROVER_UNDO_TICK = {
+  name: "noApproverKnown",
+  label: `${NO_APPROVER} Ask someone who doesn't approve payroll to undo it instead.`,
 };
 
 async function callSet(ctx: Ctx, data: z.output<typeof payExclusionSchema>, dryRun: boolean) {
@@ -328,7 +336,7 @@ export async function previewPaySettlement(
         : []),
       { label: "Reason", after: data.reason },
     ],
-    ...(r.no_approver ? { mustTick: NO_APPROVER_TICK } : {}),
+    ...(r.no_approver ? { mustTick: data.undoes ? NO_APPROVER_UNDO_TICK : NO_APPROVER_TICK } : {}),
   };
 }
 
@@ -379,7 +387,10 @@ export async function loadBroughtBack(
   return broughtBackSchema.parse(data);
 }
 
-/** Those a missed-worker or final-pay run pays for a cycle the approved run left them out of. */
+/**
+ * Those a missed-worker or final-pay run pays for a cycle the approved run left them out of, or whose
+ * pay was marked settled outside and then not.
+ */
 export async function loadPaidOutside(
   supabase: Client,
   organisationId: string,
@@ -387,26 +398,100 @@ export async function loadPaidOutside(
   runId: string,
 ): Promise<BroughtBackPerson[]> {
   const people = await loadBroughtBack(supabase, organisationId, periodStart, runId);
-  return people.filter((p) => p.outside !== null);
+  return people.filter((p) => p.outside !== null || p.settled.length > 0);
 }
 
-/** Whether any of these people has the cycle starting `cycleStart` marked as settled outside. */
-export async function anySettledCycle(
+/** What Lira's model reads: the names stay on the payroll screens. */
+export const SETTLED_FOR_MODEL =
+  "Someone on this run has pay marked as settled outside Metalira. Open Payroll to see who.";
+
+const settledPeopleSchema = z.array(
+  z.object({
+    worker_id: z.string(),
+    name: z.string(),
+    staff_id: z.string().nullable(),
+    due: z.boolean(),
+  }),
+);
+
+/**
+ * Refuses, by name, a run that would pay someone a cycle that is marked as settled outside Metalira,
+ * or has a day that is, before anything is saved (the database refuses it too, MLNP9), with what to
+ * do whether or not they were paid. `workerIds`: who the run pays; null, whoever a regular run of
+ * the cycle would take. Only for the people who prepare pay, who see every name.
+ */
+export async function refuseSettledCycle(
   supabase: Client,
   organisationId: string,
-  workerIds: readonly string[],
-  cycleStart: string,
-): Promise<boolean> {
+  cycle: { start: string; end: string },
+  workerIds: readonly string[] | null,
+  kind: "regular" | "off_cycle",
+): Promise<void> {
+  const { data, error } = await supabase.rpc("pay_settled_people", {
+    p_organisation_id: organisationId,
+    p_start: cycle.start,
+    p_end: cycle.end,
+  });
+  if (error) throw new Error(`Could not read what was settled outside (${error.code})`);
+  const chosen = workerIds === null ? null : new Set(workerIds);
+  const people = settledPeopleSchema
+    .parse(data)
+    .filter((p) => (chosen ? chosen.has(p.worker_id) : p.due));
+  if (people.length === 0) return;
+  const names = people.slice(0, 5).map((p) => (p.staff_id ? `${p.name} (${p.staff_id})` : p.name));
+  if (people.length > 5) names.push(`${people.length - 5} more`);
+  const one = people.length === 1;
+  throw new MutationError(
+    "invalid",
+    `${names.join(", ")} ${one ? "has" : "have"} the pay cycle ${formatLeaveRange(cycle.start, cycle.end)}, or days in it, marked as settled outside Metalira. Paying ${one ? "them" : "any of them"} here for it could pay twice. ${
+      kind === "regular"
+        ? 'If they were paid outside, choose "Stop paying them here" from this cycle on their page, then "Pay them here again" from the next one if they\'re paid here after it.'
+        : "If they were paid outside, leave them off this run."
+    } Anything else they're owed for it goes on a one-off payment, in a cycle they're paid here in. If they weren't paid outside, undo the settled record on their page.`,
+    {},
+    { forModel: SETTLED_FOR_MODEL },
+  );
+}
+
+/**
+ * On reversing a run: whose pay was marked as settled outside, in case it was this run that paid
+ * it (a one-off payment). Nothing links the two, so a person has to look.
+ */
+export async function settledReversalText(
+  supabase: Client,
+  organisationId: string,
+  runId: string,
+): Promise<string> {
+  const slips = await supabase
+    .from("payslips")
+    .select("worker_id, workers(first_name, last_name)")
+    .eq("organisation_id", organisationId)
+    .eq("run_id", runId)
+    .limit(1000);
+  if (slips.error) throw new Error(`Could not read the run's people (${slips.error.code})`);
   const { data, error } = await supabase
     .from("worker_pay_settlements")
-    .select("id, undoes, payroll_runs(period_start)")
+    .select("id, worker_id, undoes")
     .eq("organisation_id", organisationId)
-    .in("worker_id", [...workerIds])
-    .is("days", null)
-    .limit(5000);
+    .order("created_at", { ascending: false })
+    .limit(1000);
   if (error) throw new Error(`Could not read what was settled outside (${error.code})`);
   const undone = new Set(data.map((t) => t.undoes));
-  return data.some((t) => t.payroll_runs?.period_start === cycleStart && !undone.has(t.id));
+  const standing = new Set(
+    data.filter((t) => t.undoes === null && !undone.has(t.id)).map((t) => t.worker_id),
+  );
+  const names = slips.data
+    .filter((s) => standing.has(s.worker_id))
+    .map((s) => `${s.workers?.first_name ?? ""} ${s.workers?.last_name ?? ""}`.trim());
+  // Past 1,000 rows of either the list may be short, and it says so.
+  const more = slips.data.length === 1000 || data.length === 1000;
+  const check = more
+    ? " This list may be short: check people's pages for pay marked as settled outside too."
+    : "";
+  if (names.length === 0) return check;
+  const shown =
+    names.slice(0, 5).join(", ") + (names.length > 5 ? ` and ${names.length - 5} more` : "");
+  return ` ${shown} ${names.length === 1 ? "has" : "have"} pay marked as settled outside. If this run is what paid it, undo that record on their page after the reversal, or it's never listed as owed again.${check}`;
 }
 
 /** The ids of people paid outside Metalira in the cycle starting `cycleStart`. */

@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/components/words";
 import { useActionState } from "react";
 
 import { Field } from "@/components/form";
@@ -25,6 +26,7 @@ export function PlanForm({
   expectedWorkers: number | null;
   backHref?: string;
 }) {
+  const say = useSay();
   const [state, action] = useActionState(savePlan, null);
   const errors = state && !state.ok ? state.fieldErrors : undefined;
   const defaults = {
@@ -63,7 +65,7 @@ export function PlanForm({
 
       <div className="flex flex-col gap-4 rounded-xl border border-line p-5 sm:flex-row sm:items-end">
         <Field
-          label="Workers you expect each month"
+          label={say("{Workers} you expect each month")}
           name="expectedWorkers"
           type="number"
           inputMode="numeric"
@@ -75,8 +77,9 @@ export function PlanForm({
           className="sm:w-56"
         />
         <p className="m-0 text-[13px] text-fg-muted sm:flex-1">
-          Every company starts with a 30-day trial of everything, up to 50 workers. An owner chooses
-          the paid plan on Settings, Subscription.
+          {say(
+            "Every company starts with a 30-day trial of everything, up to 50 {workers}. An owner chooses the paid plan on Settings, Subscription.",
+          )}
         </p>
       </div>
 

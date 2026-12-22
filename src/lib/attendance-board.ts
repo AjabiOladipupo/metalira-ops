@@ -1,3 +1,4 @@
+import { plainSay, type Say } from "@/lib/words";
 import { LATE_GRACE, NO_SHOW_AFTER } from "@/lib/attendance";
 import { maskPhone } from "@/lib/mask";
 import {
@@ -327,13 +328,13 @@ export function headline(rows: readonly BoardRow[], now: number): string {
 }
 
 /** "5 sites · 3 punches sent late today". */
-export function subline(rows: readonly BoardRow[]): string {
+export function subline(rows: readonly BoardRow[], say: Say = plainSay): string {
   const sites = siteSummariesCount(rows);
   const lateSyncs = [...new Map(rows.map((r) => [r.siteId, r.siteLateSyncs])).values()].reduce(
     (a, b) => a + b,
     0,
   );
-  const parts = [`${sites} ${sites === 1 ? "site" : "sites"}`];
+  const parts = [`${sites} ${say(sites === 1 ? "{site}" : "{sites}")}`];
   if (lateSyncs > 0) {
     parts.push(`${lateSyncs} ${lateSyncs === 1 ? "punch" : "punches"} sent late today`);
   }

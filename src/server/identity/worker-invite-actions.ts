@@ -1,5 +1,6 @@
 "use server";
 
+import { actionSay } from "@/server/identity/action-words";
 import { hasAnyPack } from "@/lib/access";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -98,7 +99,10 @@ export async function emailWorkerInvites(
     const outcome = await emailInvites(invites, recipients, company, origin);
     revalidatePath(INVITES_PATH);
 
-    const parts = [`Invites created for ${plural(invites.length, "employee")}.`];
+    const say = await actionSay();
+    const parts = [
+      `Invites created for ${plural(invites.length, say("{employee}"), say("{employees}"))}.`,
+    ];
     if (outcome.sent > 0) parts.push(`${plural(outcome.sent, "email")} sent.`);
     if (outcome.skipped > 0) {
       parts.push(
@@ -108,7 +112,9 @@ export async function emailWorkerInvites(
     if (outcome.failed > 0) parts.push(`${plural(outcome.failed, "email")} could not be sent.`);
     const noEmail = ids.length - withEmail.length;
     if (noEmail > 0)
-      parts.push(`${plural(noEmail, "employee")} with no email address need a printed sheet.`);
+      parts.push(
+        `${plural(noEmail, say("{employee}"), say("{employees}"))} with no email address need a printed sheet.`,
+      );
     return { ok: true, kind: "email", message: parts.join(" ") };
   } catch (error) {
     return refusal(error);
@@ -135,11 +141,12 @@ export async function createInviteSheet(
     const cards = await sheetEntries(invites, recipients, sites, await inviteOrigin());
     revalidatePath(INVITES_PATH);
 
+    const say = await actionSay();
     const expiresAt = invites[0]?.expiresAt ?? new Date().toISOString();
     return {
       ok: true,
       kind: "print",
-      message: `Invite sheet ready for ${plural(cards.length, "employee")}.`,
+      message: `Invite sheet ready for ${plural(cards.length, say("{employee}"), say("{employees}"))}.`,
       companyName: company.name,
       companyCode: company.companyCode,
       expiresOn: lagosDate(expiresAt),

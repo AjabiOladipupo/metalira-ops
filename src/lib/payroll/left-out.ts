@@ -239,7 +239,7 @@ export function missedText(missed: readonly MissedCycle[]): string {
     `An approved run left them out of ${cyclesText(missed)}${worked > 0 ? `, with ${days(worked, "approved")}` : ""}. A regular run never pays ${one ? "that cycle" : "those cycles"}.`,
     run.length > 0 ? `If it's owed here, pay ${which(run)} on a missed-worker run.` : null,
     late.length > 0
-      ? `A missed-worker run can't pay ${which(late)} any more: pay ${late.length === 1 ? "it" : "them"} as a one-off payment, then mark ${late.length === 1 ? "it" : "them"} settled on their page.`
+      ? `A missed-worker run can't pay ${which(late)} any more: pay ${late.length === 1 ? "it" : "them"} as a one-off payment in a cycle they're paid here in, then mark ${late.length === 1 ? "it" : "them"} settled on their page.`
       : null,
     `If ${one ? "it was" : "they were"} paid outside, mark ${one ? "it" : "them"} settled there.`,
   ]
@@ -250,7 +250,7 @@ export function missedText(missed: readonly MissedCycle[]): string {
 /** Owed days no run reaches: said until someone settles them. */
 export function oldDaysText(n: number): string {
   return n > 0
-    ? `${days(n, "owed here")} ${n === 1 ? "is" : "are"} more than 400 days old, which no run pays: pay ${n === 1 ? "it" : "them"} as a one-off payment or outside, then mark ${n === 1 ? "it" : "them"} settled on their page.`
+    ? `${days(n, "owed here")} ${n === 1 ? "is" : "are"} more than 400 days old, which no run pays: pay ${n === 1 ? "it" : "them"} outside, or as a one-off payment in a cycle they're paid here in, then mark ${n === 1 ? "it" : "them"} settled on their page.`
     : "";
 }
 
@@ -301,7 +301,9 @@ export function backLines(
       person: p,
       title: backTitle(p),
       why: `${p.reason}. ${p.excluded ? "Not paid here from" : "From"} ${formatDate(p.since)}, set by ${p.setBy ?? "a manager"}`,
-      detail: p.outside ? outsideText(p.outside) : broughtBackDetail(p),
+      detail: p.outside
+        ? [outsideText(p.outside), settledText(p.settled)].filter((x) => x !== "").join(" ")
+        : broughtBackDetail(p),
     }));
 }
 

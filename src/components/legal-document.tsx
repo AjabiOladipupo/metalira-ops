@@ -95,16 +95,9 @@ function Block({ block, id }: { block: LegalBlock; id: string }) {
   }
 }
 
-export function LegalDocumentText({
-  text,
-  skipTitle = false,
-}: {
-  text: string;
-  skipTitle?: boolean;
-}) {
+export function LegalDocumentText({ text, skipTitle = false }: { text: string; skipTitle?: boolean }) {
   const blocks = parseLegalMarkdown(text);
-  const shown =
-    skipTitle && blocks[0]?.type === "heading" && blocks[0].level === 1 ? blocks.slice(1) : blocks;
+  const shown = skipTitle && blocks[0]?.type === "heading" && blocks[0].level === 1 ? blocks.slice(1) : blocks;
   return (
     <div className="flex min-w-0 flex-col gap-3 text-[15px] leading-relaxed break-words">
       {shown.map((block, b) => (

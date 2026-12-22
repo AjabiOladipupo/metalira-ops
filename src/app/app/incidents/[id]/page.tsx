@@ -1,3 +1,4 @@
+import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -58,6 +59,7 @@ function Section({
 }
 
 async function IncidentPage({ params }: { params: PageProps<"/app/incidents/[id]">["params"] }) {
+  const say = await pageSay();
   const { id } = await params;
   const session = await getPageSession();
   if (!session?.active) redirect(NO_ACCESS_PATH);
@@ -129,7 +131,7 @@ async function IncidentPage({ params }: { params: PageProps<"/app/incidents/[id]
                   </dd>
                 </>
               ) : null}
-              <dt className="text-fg-muted">Site</dt>
+              <dt className="text-fg-muted">{say("{Site}")}</dt>
               <dd className="m-0 break-words">
                 {siteHref ? <Link href={siteHref}>{incident.siteName}</Link> : incident.siteName}
               </dd>
@@ -146,7 +148,7 @@ async function IncidentPage({ params }: { params: PageProps<"/app/incidents/[id]
                   <dt className="text-fg-muted">Client</dt>
                   <dd className="m-0" data-testid="incident-shared">
                     {incident.siteKind === "office"
-                      ? "An office: never shared"
+                      ? say("{An office}: never shared")
                       : incident.clientVisible
                         ? "Shared with a summary"
                         : "Not shared"}

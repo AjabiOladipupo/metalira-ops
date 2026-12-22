@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/components/words";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -32,6 +33,7 @@ export function AnomalyFilterForm({
   /** The URL without filters, or null when none is set. */
   clearHref: string | null;
 }) {
+  const say = useSay();
   const [values, setValues] = useState<Values>(current);
   const [rendered, setRendered] = useState<Values>(current);
   if (
@@ -66,12 +68,12 @@ export function AnomalyFilterForm({
         options={typeOptions}
       />
       <Field
-        label="Worker name"
+        label={say("{Worker|adj} name")}
         name="who"
         maxLength={80}
         value={values.who}
         onChange={(e) => setValues((v) => ({ ...v, who: e.target.value }))}
-        placeholder="Any worker"
+        placeholder={say("Any {worker}")}
         autoComplete="off"
       />
       <div className="flex flex-wrap items-center gap-2">

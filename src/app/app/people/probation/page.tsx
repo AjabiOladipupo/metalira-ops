@@ -1,3 +1,4 @@
+import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -57,6 +58,7 @@ function Row({ row, today }: { row: ProbationView; today: string }) {
  * Owner, super admin, admin and HR read; owner and HR decide on each employee's page.
  */
 async function Probation() {
+  const say = await pageSay();
   const ctx = await peoplePageContext();
   const [versions, open, recent] = await Promise.all([
     loadProbationPolicies(ctx.supabase, ctx.organisationId),
@@ -97,8 +99,10 @@ async function Probation() {
       />
       <p className="m-0 text-sm text-fg-muted">
         {onPreset
-          ? "New permanent and contract employees are on probation for 3 months from their start date, with no extension."
-          : "No probation preset is in force: new employees get no probation."}{" "}
+          ? say(
+              "New permanent and contract {employees} are on probation for 3 months from their start date, with no extension.",
+            )
+          : say("No probation preset is in force: new {employees} get no probation.")}{" "}
         {PROBATION_ADVISER_NOTE}
       </p>
 
@@ -107,8 +111,10 @@ async function Probation() {
           illustration={<Illustration name="import-people" size="empty" decorative />}
           message={
             onPreset
-              ? "Nobody is on probation yet. Employees added from now get one from their start date."
-              : "Nobody is on probation. Choose a preset to give new employees a probation."
+              ? say(
+                  "Nobody is on probation yet. {Employees} added from now get one from their start date.",
+                )
+              : say("Nobody is on probation. Choose a preset to give new {employees} a probation.")
           }
           action={
             <Button asChild variant="outline">

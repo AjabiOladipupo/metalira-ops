@@ -458,7 +458,7 @@ audit row are the controls.
 
 ##### What 12.4 built
 
-Branch `slice/12-4-pay-exclusions`, migration `20261230100000_pay_exclusions.sql`.
+Branch `slice/12-4-pay-exclusions`, migration `20261231110000_pay_exclusions.sql`.
 
 - **On a person.** "Paid through Metalira" on their page (owner, super admin, HR and Finance with Payroll shown) says whether pay runs
   include them, since when and why, with the history. The owner, a super admin or HR changes it from a pay cycle, with a reason, after a
@@ -478,7 +478,7 @@ Branch `slice/12-4-pay-exclusions`, migration `20261230100000_pay_exclusions.sql
   warning.
 - **Approval.** The list is part of the hash the approver's server checks, and the database refuses on its own too: a change written after
   the run was worked out, or a payslip for someone left out, refuses submitting (MLPRD) and approving (MLPRF). At approval the names left
-  out are kept in the audit log (`payroll.run_left_out`). An approved run goes on showing the list as it stood then, worked out from the versions.
+  out are kept in the audit log (`payroll.run_left_out`). An approved run goes on showing the list as it stood then, with the days, kept on the run (`payroll_runs.left_out`).
 - **When it can start.** Never in a cycle whose regular run, or a later one, is submitted, approved or released (MLNP3); not while an
   off-cycle run (MLNP5) or items on the draft (MLNP6) hold them. It marks the drafts it reaches as needing recalculation.
 
@@ -539,7 +539,7 @@ run until a missed-worker run is approved or the cycle is marked settled outside
   any of those cycles.
 - L1 exact refusal codes with otherwise valid calls (MLNP5; MLNP7 on an item, an off-cycle run and a payslip). L2 everyone else's payslips
   and lines are the same to the kobo before and after someone is left out; two-connection tests both ways. L3 the preview names a planned
-  change the new one cancels. L5 the audit row and the screen use one list (second round: an approved run's is worked out again, N1).
+  change the new one cancels. L5 the audit row and the screen use one list (an approved run's is kept on the run: third round).
   L6 the start preview says when a deduction is still being recovered and that an old overpayment may be written off.
 
 **Security**
@@ -558,14 +558,14 @@ One record does most of it. `worker_pay_settlements` is insert-only and says, wi
 cycle were settled outside Metalira. `settle_worker_pay` alone writes it, with the roles and refusals of "Not paid through Metalira"
 (own record MLPOW, Lira MLNP0, no hidden characters); another record undoes it. Nothing owed and no returned cycle leaves a list until it
 is paid or settled.
-- N-M1: arrears skip a settled day for good. Owed days are listed however old. A run reaches 400 days back, so older ones are said apart,
-  with what to do: a one-off payment or outside, then settled.
+- N-M1: arrears skip a settled day until its record is undone. Owed days are listed however old. A run reaches 400 days back, so older ones are said apart,
+  with what to do: outside, or a one-off payment in a cycle they are paid here in, then settled.
 - N-M2: a settled cycle refuses a missed-worker, final-pay or regular run for it (MLNP9) until undone, and its reminders stop. The next
   run names every such record, or undoing, to the approver with why and by whom, and submitting or approving refuses one written after
   the run was worked out. Someone can be returned from a cycle an approved run left them out of even after the pay calendar moved. A
   missed-worker run that is reversed puts the cycle back on the list and can be made again. **Not done here, see "Proposed next".**
 - N-M3: a returned cycle is listed whatever the person's state today, in the stop preview too, under "Still to settle".
-- N1: an approved run's list is worked out from the versions as they stood at its approval, never from the audit log. `log_audit`,
+- N1: an approved run's list is the one kept on the run at its approval (third round), never the audit log. `log_audit`,
   restated, refuses `payroll.run_left_out`, `payroll.exclusion_*` and `payroll.settlement_*` from anyone.
 - N2: `private.pay_change_authors`. A change counts only for a run that concerns the person, and only when it differs from what the last
   approved run did; taking it back clears its author, and someone else can then make it. When a change would leave nobody who can
@@ -583,8 +583,27 @@ runs are created and dated and four of the reads they are worked out from. Until
 longer possible and what to do: pay it as a one-off payment (any later pay date, PAYE by that date as now), then mark the cycle settled.
 A one-off payment is typed in by hand and NSITF isn't worked out on it: docs/RULES_NIGERIA.md, question 5.
 
-**Known limits:** moving the pay calendar so that two cycles overlap pays the shared days in both for everyone, as before 12.4. If the
-regular run of a settled cycle is reversed and made again, it refuses that person until the record is undone.
+**Third round** (22 Dec 2026: no High, 1 Medium, 8 Low), fixed in the same migration.
+- M1: a settled day was paid again by a run that covers its own cycle (a regular run reversed and made again, or a missed-worker run).
+  Now a regular, final-pay or missed-worker run refuses a person with a settled day in its cycle, as it does for a settled cycle
+  (`private.pay_settled_in`, MLNP9). Days aren't left out one by one: a monthly salary doesn't come from its days, and they count towards
+  the weekly off day.
+- The refusal names the person before anything is saved (`pay_settled_people`, the preview, preparing and recalculating) and gives both
+  ways on: paid outside, leave them out of that cycle; not paid outside, undo the record.
+- A missed-worker or final-pay run shows its own people's settlement records, undone ones too, and everyone who undid one for the run's
+  own cycle counts as having changed the run, so they can't approve it. The same holds for a regular run made again. Submitting and
+  approving such a run is refused when a record for its people was written after it was worked out.
+- Undoing a record warns, with the "nobody could approve" tick (MLNPA), when the run that would then pay the person has no approver left:
+  the check looks at the record's own cycle, whether its run is made yet or not.
+- An approved run's list is kept on the run at approval, so a corrected leaving date or a later record can't change it. "Paid here again"
+  on an approved run says that its days and cycles are as they stand today.
+- The owed-days form starts with no day ticked. The words about a one-off payment say to choose a cycle they are paid here in. Reversing
+  a run names its people with pay marked settled, to undo the record if this run was what paid it: nothing links the two.
+
+**Known limits:** moving the pay calendar so that two cycles overlap pays the shared days in both for everyone, as before 12.4. When only
+part of a cycle was paid outside and its run is made again, the person is left out of the whole cycle and the rest is a one-off payment.
+The owed-days read (`private.pay_owed_days`) has no lower date on purpose, because old days stay listed; it runs over the past days of each
+person ever left out, which is fine for a few people and should be batched if a company marks hundreds.
 
 **How to check:** as HR, open a person, "Paid through Metalira", choose "Stop paying them here" from the current cycle, preview and save.
 Prepare the run: "1 person not paid here" shows on every step with the reason, and they have no payslip. Submit it, then open the person
@@ -609,6 +628,75 @@ again: starting it for that cycle is refused.
 **Tests and done when:** unit tests for the helper; a test that fails when a covered screen writes the word directly; e2e as a shop.
 
 **Reviews:** standard. **Size:** large. **Needs:** 12.0, 12.1. Build after 12.2 and 12.6 to avoid clashes.
+
+##### What 12.5 built
+
+Branch `slice/12-5-own-words`, migration `20261231100000_place_words.sql` (two columns, `set_company_words` and its private twin; no
+existing function redefined, nothing filled in on any stored row, so every existing company reads what it read before).
+
+- **The setting.** Settings > Company > Words: premises (Office, Branch, Outlet, Plant, Facility) and people (Employees, Staff,
+  Workers), or "The app's own words", which is where every company starts. An owner, a super admin or an admin whose role shows
+  Settings; audited as `company.words_changed`; never Lira (MLWO0); never over the Data API.
+- **One helper, `src/lib/words.ts`.** A screen writes a sentence with the word in braces and passes it through `say`:
+  `say("Add your first {branch}")`, `` say`${n} {sites}` ``. It gives one, many, a capital, "a" or "an", and the form before another word
+  (`{an employee|adj} record`). With no word chosen the braces come off, so today's text is exactly what is left. Slice 13.3 can add a
+  word with one line in `FORMS`.
+- **Client sites stay "sites".** `{site}` follows the company's word only while Clients and billing is off. A company with both
+  keeps "site" for its clients' and reads its own word for its own places ("Your plants", "Issue to a site or plant").
+- **What follows the words:** the menu and tabs, page titles (browser tab too), buttons, empty screens, Home with "Needs you today",
+  the setup checklists, Settings' cards, the manager screens and the phone app's Home, Clock, Hours, Me, My team and crew screens.
+- **Lira.** One line is added to its instructions, only once a word is chosen: use the company's word, and take office, branch,
+  outlet, shop, plant, facility and site (and worker, employee and staff) as the same thing when a person types them.
+- **Never another company's words.** They are read for the signed-in company inside each page's own Suspense boundary, next to its
+  data; nothing is kept between requests, and the offline screens keep the app's words. If the read fails, the page shows the app's
+  words.
+- **The guard.** `tests/unit/words/covered-screens.test.ts` reads every covered file and fails when one writes a word outside `say`. A
+  new screen is covered from the start; a file or phrase that must keep the app's words needs a row with its reason.
+
+**Left with the app's words in this version:** refusals, help pages, emails, PDFs and legal notices (as planned); the subscription
+page (what the plan charges for); payroll rules (the law's words); the first-day questions and the older setup steps (before a company
+has chosen); the offline incident and checkpoint screens; choices, reasons and flags that screens share with Lira and emails
+(timesheet flags such as "Outside the site", the roster publish summary, bulk mapping's preview, role names);
+Lira's own cards.
+
+**Claude defaults under the owner's delegation (22 Dec 2026):**
+1. A suggestion by kind of organisation (shop: outlet, staff; factory: plant, workers; charity and office: office, staff). It is offered
+   with one button and never set. Companies that work for clients get none.
+2. The checklist links to Words only while Clients and billing is off and nothing is chosen.
+3. Super admins can change the words, as they can the rest of Settings.
+4. Names stay names: worker app, staff ID, Head office, "On site".
+5. "Pay staff" in the menu follows the people word ("Pay workers").
+6. One person called "staff" is "a staff member".
+7. A client's page may write "site" plainly: it is always a client's site there.
+
+**How to check:** as a shop with Clients and billing off, Settings > Company > Words > "Use these words". Then the menu, Home,
+Settings > Your outlets, People > Add staff member, and the phone app's Me page. Choose "The app's own words" and everything reads as
+before. Repeat at 390px.
+
+**Tests:** `tests/unit/words/words.test.ts`, `tests/unit/words/covered-screens.test.ts`, `tests/rls/company-words.test.ts`,
+`tests/unit/words/provider.test.ts`, `tests/e2e/own-words.spec.ts` (a shop, a security company that sees no change, and a person who
+switches between two companies, at 390px and 1440px).
+
+**Review fixes (22 Dec 2026; no High, 3 Medium, 8 Low):**
+- **M1.** Only the word the person changed is saved: in `set_company_words` null leaves a word as it is and `'default'` goes back to
+  the app's own (same migration, same signature). The form belongs to one company, so after a switch it shows the other company's
+  words, and it takes new values when the page comes back with some.
+- **M2.** The top bar's site filter and search have their own slot, Suspense boundary and provider (`TopBarFiltersSlot`); the static
+  layout still reads no session. `provider.test.ts` follows every page's and layout's imports and fails when a component that says
+  the words can render outside a provider.
+- **M3.** The import page names the file's real columns ("site", "staff category"). No new names are accepted for `site`: a file with
+  a bank "Branch" column, or with both "Site" and "Outlet", imports today and would be refused as a duplicate or read wrongly.
+  Costs, Stores, the roster's suggestions and the other shared labels go through `labelInWords` (`src/lib/label-words.ts`); Lira,
+  emails and the database keep the plain text.
+- **L1, L2.** "Staff it on a plan" is a verb and stays; the bank file example reads "Bank changes for two workers ended their hold".
+- **L3.** The guard also reads one word on its own (`n === 1 ? "site" : "sites"`) and text beside a bracket, and every shared label map
+  a covered screen prints must go through `labelInWords` or be listed with its reason.
+- **L4.** A company that works for clients is offered no suggestion, whatever its kind.
+- **L5.** The notes shown after saving follow the words (`noteInWords`; if the words can't be read it says the app's own). Refusals still
+  don't. Never write an awaited call as a template tag: the production build drops its brackets and the action fails after saving. The
+  guard test refuses it.
+- **L6.** Settings > Overhead can't be opened while Clients and billing is off (Revenue closes with it), so "client sites" is right there.
+- **L7.** A test that a signed-out caller is refused (42501). **L8.** The test no longer builds a pattern from a path (CodeQL).
 
 ### 12.6 Department levels
 
@@ -852,7 +940,7 @@ confirm. Registry `attendance.set`, `agent: false`.
 
 **Restated,** each by replacing named lines of the live function (marked "12.9"; the migration stops if a line isn't there exactly once):
 `payroll_run_inputs`, `record_punch`, `my_clock_context`, `shift_assignments_guard`, `copy_last_week`, `crew_today`, `rotation_plan_context`,
-`bulk_map_workers`, `leave_count_days`, `my_leave_calendar`, `approve_payroll_run` (from 12.4's), and `labour_cost_lines` (one more column,
+`bulk_map_workers`, `leave_count_days`, `my_leave_calendar`, `approve_payroll_run` and `pay_change_start` (both 12.4's), and `labour_cost_lines` (one more column,
 `off_minutes`, so it is made again) with 7.5's copy `labour_cost_rows_all`. `labour_cost_split` is written out whole.
 The payroll read adds a key only to someone who is off on some day it reads, so every other run keeps the same inputs and fingerprint.
 
@@ -889,9 +977,15 @@ The payroll read adds a key only to someone who is off on some day it reads, so 
 - Found while fixing: a setting was refused while anyone in the company, not only the people it changes, kept a shift on the day they
   were moved. It now looks only at the people it changes.
 
+**After 12.4 and 12.5** (22 Dec 2026)
+- 12.4's `set_worker_pay_exclusion` and `settle_worker_pay` now refuse the header a Lira card really sends (MLNP0), in the one function both
+  start with.
+- 12.5's words: Settings > Who clocks in, its card and the person page say the company's own word for office and staff.
+- From 12.4's last review: undoing a settled record when nobody could approve afterwards says who should undo it instead, since an undo
+  can't be undone.
+
 **Open**
-- Older functions, 12.4's `set_worker_pay_exclusion` among them, still look for Lira in a setting nothing writes. Move them to
-  `private.from_lira_card`.
+- Functions older than 12.4 still look for Lira in a setting nothing writes. Move them to `private.from_lira_card`.
 - A project's labour (8.8) is still shared over approved days only, so a mid-cycle switch leaves the whole cycle's pay on the projects
   worked before it. Owner to decide whether days off should weigh there too.
 

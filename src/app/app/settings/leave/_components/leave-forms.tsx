@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/components/words";
 import { useActionState } from "react";
 
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
@@ -147,6 +148,7 @@ export function LeaveTypeDetailsForm({
   saved: Details;
   status: "active" | "retired";
 }) {
+  const say = useSay();
   const [state, action] = useActionState<CompanyFormState, FormData>(saveLeaveTypeAction, null);
   const errors = state && !state.ok ? state.fieldErrors : undefined;
   return (
@@ -164,7 +166,7 @@ export function LeaveTypeDetailsForm({
           label="Status"
           name="status"
           options={[
-            { value: "active", label: "Active: workers can ask for it" },
+            { value: "active", label: say("Active: {workers} can ask for it") },
             { value: "retired", label: "Retired: kept, no new requests" },
           ]}
           defaultValue={fieldValue(state, "status", status)}

@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/components/words";
 import { useActionState } from "react";
 
 import { Field, FormAlert, SubmitButton } from "@/components/form";
@@ -22,6 +23,7 @@ export function StaffIdCorrectionForm({
   workerId: string;
   currentStaffId: string;
 }) {
+  const say = useSay();
   const [state, action] = useActionState(requestStaffIdCorrectionAction, null);
   const errors = state && !state.ok ? state.fieldErrors : undefined;
   const typed = state && !state.ok ? state.values : undefined;
@@ -51,8 +53,10 @@ export function StaffIdCorrectionForm({
       >
         <input type="hidden" name="workerId" value={workerId} />
         <p className="m-0 text-sm text-fg-muted">
-          Someone other than you approves the change. After that the employee signs in with the new
-          ID, and {currentStaffId} can never be given to anyone else in your company.
+          {say(
+            "Someone other than you approves the change. After that the {employee} signs in with the new ID, and ",
+          )}
+          {currentStaffId} can never be given to anyone else in your company.
         </p>
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] gap-4">
           <Field

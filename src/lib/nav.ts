@@ -13,6 +13,7 @@ import {
 import { hiddenInSimple, type AppMode } from "@/lib/app-mode";
 import { ALL_MODULES_ON, type ModuleId, type Modules } from "@/lib/modules";
 import { MANAGER_ROLES, type Role } from "@/lib/roles";
+import { plainSay, type Say } from "@/lib/words";
 
 /**
  * The manager app's navigation, in sidebar order. Pages, the sidebar and tests all read from here.
@@ -468,6 +469,52 @@ export function navWhileSetupPending(groups: NavGroup[]): NavGroup[] {
     .filter((g) => g.items.length > 0);
 }
 
+/**
+ * Slice 12.5: the menu's sentences that hold a word a company may change, as templates
+ * (src/lib/words.ts). NAV itself keeps the app's words: its labels are keys. A test checks that
+ * every NAV sentence with such a word has its template here.
+ */
+const NAV_TEMPLATES: readonly string[] = [
+  "Pay {staff}",
+  "Nothing needs you yet. Add {a site} and your people to get started.",
+  "Clock-ins as they happen, by {site}.",
+  "Every {worker}, their pay rate and where they are mapped.",
+  "No people yet. Import {a staff|adj} list to add your team.",
+  "The {workers} who report to you.",
+  "Labour, contribution and true margin by {site} and client.",
+  "Costs by month, category and {site}, one-off, monthly or spread.",
+  "Materials on hand by store, issues to {sites} at average cost, counts.",
+];
+
+const TEMPLATE_OF: ReadonlyMap<string, string> = new Map(
+  NAV_TEMPLATES.map((template) => [plainSay(template), template]),
+);
+
+/** One of the menu's own sentences in the company's words; any other text comes back as it is. */
+export function navText(text: string, say: Say): string {
+  const template = TEMPLATE_OF.get(text);
+  return template === undefined ? text : say(template);
+}
+
+/** A menu item in the company's words. */
+export function navItemInWords(item: NavItem, say: Say): NavItem {
+  return {
+    ...item,
+    label: navText(item.label, say),
+    description: navText(item.description, say),
+    empty: navText(item.empty, say),
+  };
+}
+
+/** The whole menu in the company's words, for display only (its labels are no longer NAV's keys). */
+export function navInWords(groups: NavGroup[], say: Say): NavGroup[] {
+  return groups.map((group) => ({
+    ...group,
+    label: group.label === null ? null : navText(group.label, say),
+    items: group.items.map((item) => navItemInWords(item, say)),
+  }));
+}
+
 export function findNavItem(href: string): NavItem {
   const item = NAV_ITEMS.find((i) => i.href === href);
   if (!item) throw new Error(`No nav item for ${href}`);
@@ -641,7 +688,11 @@ export function sectionTabs(
  * Home's description and empty-state sentence, so they never point at a part that is switched
  * off (slice 3.0), Clients and billing included (`billing`, slice 12.0).
  */
-export function homeCopy(modules: Modules, billing = true): { description: string; empty: string } {
+export function homeCopy(
+  modules: Modules,
+  billing = true,
+  say: Say = plainSay,
+): { description: string; empty: string } {
   const home = findNavItem("/app");
   if (!billing) {
     if (!modules.people) {
@@ -649,10 +700,10 @@ export function homeCopy(modules: Modules, billing = true): { description: strin
     }
     return {
       description: `${modules.shifts ? "Shifts and approvals" : "Approvals"}${modules.payroll ? ", and pay," : ""} that need you today.`,
-      empty: "Nothing needs you yet. Add a branch and your people to get started.",
+      empty: say("Nothing needs you yet. Add {a branch} and your people to get started."),
     };
   }
-  if (modules.shifts) return { description: home.description, empty: home.empty };
+  if (modules.shifts) return { description: home.description, empty: navText(home.empty, say) };
   if (modules.people) {
     return {
       description: "Approvals and money that need you today.",

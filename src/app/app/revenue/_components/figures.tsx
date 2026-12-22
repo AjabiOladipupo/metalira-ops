@@ -1,3 +1,4 @@
+import type { Say } from "@/lib/words";
 import Link from "next/link";
 
 import type { Column } from "@/components/data-table";
@@ -36,16 +37,16 @@ export function FigureCell({ figure, marked = false }: { figure: Figure; marked?
   );
 }
 
-const NOT_BY: Record<MarginView, string> = {
-  site: "Not by site",
+const notBy = (say: Say): Record<MarginView, string> => ({
+  site: say("Not by {site}"),
   client: "Not by client",
   contract: "Not by contract",
   month: "Not by month",
-};
+});
 
 /** The name of a row of a view. */
-export function rowName(view: MarginView, key: string, names: MarginNames): string {
-  if (key === NONE) return NOT_BY[view];
+export function rowName(view: MarginView, key: string, names: MarginNames, say: Say): string {
+  if (key === NONE) return notBy(say)[view];
   switch (view) {
     case "site":
       return names.sites.get(key)?.name ?? "Not found";
@@ -58,12 +59,12 @@ export function rowName(view: MarginView, key: string, names: MarginNames): stri
   }
 }
 
-const NAME_HEADER: Record<MarginView, string> = {
-  site: "Site",
+const nameHeader = (say: Say): Record<MarginView, string> => ({
+  site: say("{Site}"),
   client: "Client",
   contract: "Contract",
   month: "Month",
-};
+});
 
 /** Where a row's P&L and its lines open. */
 export function rowHref(view: MarginView, key: string, month: Month): string {
@@ -77,6 +78,7 @@ export function marginColumns(
   view: MarginView,
   month: Month,
   names: MarginNames,
+  say: Say,
 ): Column<MarginRow>[] {
   const money = (
     key: string,
@@ -92,8 +94,10 @@ export function marginColumns(
   return [
     {
       key: "name",
-      header: NAME_HEADER[view],
-      cell: (r) => <Link href={rowHref(view, r.key, month)}>{rowName(view, r.key, names)}</Link>,
+      header: nameHeader(say)[view],
+      cell: (r) => (
+        <Link href={rowHref(view, r.key, month)}>{rowName(view, r.key, names, say)}</Link>
+      ),
     },
     money("revenue", "Revenue", (r) => r.figures.revenue),
     money("labour", "Loaded labour", (r) => r.figures.labour, true),

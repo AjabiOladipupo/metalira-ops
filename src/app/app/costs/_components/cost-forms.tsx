@@ -1,5 +1,7 @@
 "use client";
 
+import { labelInWords } from "@/lib/label-words";
+import { useSay } from "@/components/words";
 import { useRouter } from "next/navigation";
 import { useActionState, useState, useTransition } from "react";
 
@@ -55,6 +57,7 @@ export function LogCostForm({
   billing?: boolean;
   today: string;
 }) {
+  const say = useSay();
   const router = useRouter();
   const [, startTransition] = useTransition();
   const [schedule, setSchedule] = useState<CostSchedule>("one_off");
@@ -147,8 +150,9 @@ export function LogCostForm({
     >
       {/* 7.7 review L5: stock issued from Stores is counted already; a cost at an office is overhead. */}
       <p className="m-0 text-sm text-fg-muted" data-testid="log-cost-stores-note">
-        Stock issued from Stores is already counted as materials, so don&apos;t log the same
-        materials here. A cost tagged to an office counts as overhead.
+        {say(
+          "Stock issued from Stores is already counted as materials, so don't log the same materials here. A cost tagged to {an office} counts as overhead.",
+        )}
       </p>
       <div className={GRID}>
         <SelectField
@@ -225,19 +229,21 @@ export function LogCostForm({
             .filter((k) =>
               categoryKind === null ? true : (k === "overhead") === (categoryKind === "overhead"),
             )
-            .map((k) => ({ value: k, label: COST_TAG_LABELS[k] }))}
+            .map((k) => ({ value: k, label: labelInWords(COST_TAG_LABELS[k], say) }))}
           error={fieldError("tagKind")}
         />
         {tagKind === "overhead" ? null : (
           <SelectField
             key={tagKind}
-            label={COST_TAG_LABELS[tagKind]}
+            label={labelInWords(COST_TAG_LABELS[tagKind], say)}
             name="tagId"
             required
             placeholder={
               tagOptions.length === 0
                 ? "None yet"
-                : `Choose a ${COST_TAG_LABELS[tagKind].toLowerCase()}`
+                : tagKind === "site"
+                  ? say("Choose {a site}")
+                  : `Choose a ${labelInWords(COST_TAG_LABELS[tagKind], say).toLowerCase()}`
             }
             options={tagOptions}
             error={fieldError("tagId")}
@@ -371,6 +377,7 @@ export function SeedCategoriesForm() {
 
 /** Add a category of the company's own. */
 export function AddCategoryForm() {
+  const say = useSay();
   const [state, formAction] = useActionState<CompanyFormState, FormData>(
     saveCostCategoryAction,
     null,
@@ -385,7 +392,7 @@ export function AddCategoryForm() {
           name="kind"
           defaultValue="direct"
           options={[
-            { value: "direct", label: "Direct (a site, contract, client or person)" },
+            { value: "direct", label: say("Direct ({a site}, contract, client or person)") },
             { value: "overhead", label: "Overhead (the company)" },
           ]}
           error={errors?.kind}

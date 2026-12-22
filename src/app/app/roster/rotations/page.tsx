@@ -1,3 +1,4 @@
+import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -29,6 +30,7 @@ async function ApplyRotations({
 }: {
   searchParams: PageProps<"/app/roster/rotations">["searchParams"];
 }) {
+  const say = await pageSay();
   const query = await searchParams;
   const ctx = await peoplePageContext();
   const weeksRaw = Number(first(query.weeks) ?? ROTATION_MAX_WEEKS);
@@ -69,13 +71,13 @@ async function ApplyRotations({
           </select>
         </label>
         <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium">
-          Site
+          {say("{Site}")}
           <select
             name="site"
             defaultValue={site?.id ?? ""}
             className="h-11 max-w-full rounded-lg border border-line bg-background px-3"
           >
-            <option value="">Every site</option>
+            <option value="">{say("Every {site}")}</option>
             {sites.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name} · {s.clientName}
@@ -111,7 +113,7 @@ async function ApplyRotations({
         </>
       )}
       <p className="m-0 text-sm text-fg-muted">
-        Set a rotation on a worker&apos;s page.{" "}
+        {say("Set a rotation on {a worker}'s page.")}{" "}
         <Link href="/app/settings/rotations" className="underline underline-offset-2">
           Rotation patterns
         </Link>

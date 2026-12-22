@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/components/words";
 import { useRouter } from "next/navigation";
 import { useActionState, useState, useTransition } from "react";
 
@@ -236,6 +237,7 @@ export function DeclareReliefForm({
   /** The declaration in force per kind, to supersede. */
   current: Partial<Record<string, string>>;
 }) {
+  const say = useSay();
   const [kind, setKind] = useState("rent");
   return (
     <PreviewSaveForm
@@ -270,7 +272,7 @@ export function DeclareReliefForm({
             name="reason"
             required
             maxLength={500}
-            placeholder="Declared by the worker for this tax year"
+            placeholder={say("Declared by the {worker} for this tax year")}
             defaultValue={val(state, "reason")}
             error={err(state, "reason")}
           />
@@ -533,6 +535,7 @@ export function NhfNumberForm({ workerId, onFile }: { workerId: string; onFile: 
 
 /** Settings > Payroll rules: the company's ITF turnover switch. */
 export function ItfTurnoverForm({ value, today }: { value: boolean; today: string }) {
+  const say = useSay();
   return (
     <PreviewSaveForm
       action={setItfTurnoverAction}
@@ -547,7 +550,7 @@ export function ItfTurnoverForm({ value, today }: { value: boolean; today: strin
             label="Turnover"
             name="value"
             options={[
-              { value: "false", label: "Under ₦50 million: ITF from 5 employees" },
+              { value: "false", label: say("Under ₦50 million: ITF from 5 {employees}") },
               { value: "true", label: "₦50 million or more: ITF whatever the headcount" },
             ]}
             defaultValue={val(state, "value", value ? "true" : "false")}
@@ -630,6 +633,7 @@ export function RotationClauseForm({
  * (slice LW.1, employment lawyer 4 Dec 2026). The owner or HR sets them from today or later.
  */
 export function AnnualWorkingDaysForm({ days, today }: { days: number; today: string }) {
+  const say = useSay();
   return (
     <PreviewSaveForm
       action={setAnnualWorkingDaysAction}
@@ -658,7 +662,7 @@ export function AnnualWorkingDaysForm({ days, today }: { days: number; today: st
             type="date"
             required
             min={today}
-            hint="A final pay uses the days in force on the worker's last day."
+            hint={say("A final pay uses the days in force on the {worker}'s last day.")}
             defaultValue={val(state, "effectiveFrom", today)}
             error={err(state, "effectiveFrom")}
           />
@@ -670,6 +674,7 @@ export function AnnualWorkingDaysForm({ days, today }: { days: number; today: st
 
 /** Settings > Payroll rules: import opening balances at go-live from pasted rows. */
 export function ImportOpeningForm({ taxYear }: { taxYear: number }) {
+  const say = useSay();
   return (
     <PreviewSaveForm
       action={importOpeningBalancesAction}
@@ -693,7 +698,7 @@ export function ImportOpeningForm({ taxYear }: { taxYear: number }) {
           />
           <div className="flex flex-col gap-1.5">
             <label htmlFor="opening-rows" className="text-[13px] font-medium">
-              Rows: staff ID, gross, chargeable pay, PAYE, pension (₦, one worker a line)
+              {say("Rows: staff ID, gross, chargeable pay, PAYE, pension (₦, one {worker} a line)")}
             </label>
             <textarea
               id="opening-rows"
@@ -804,7 +809,7 @@ export function SettleOutsideForm({
       {(state) => (
         <div className="flex flex-col gap-4">
           {ofDays ? (
-            <OwedDays owed={owed} ticked={val(state, "days", owed.map((d) => d.value).join(","))} />
+            <OwedDays owed={owed} ticked={val(state, "days", "")} />
           ) : (
             <SelectField
               label="Pay cycle"
@@ -854,7 +859,7 @@ function OwedDays({ owed, ticked }: { owed: { value: string; label: string }[]; 
   const [chosen, setChosen] = useState(() => new Set(ticked.split(",")));
   return (
     <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
-      <legend className="mb-1 text-[13px] font-medium">Days settled outside</legend>
+      <legend className="mb-1 text-[13px] font-medium">Tick each day you paid outside</legend>
       <input
         type="hidden"
         name="days"

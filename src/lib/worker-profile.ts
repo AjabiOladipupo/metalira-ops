@@ -1,6 +1,6 @@
 import { formatDate } from "@/lib/dates";
 import { maskAccount, maskPhone, maskRsaPin } from "@/lib/mask";
-import { workerMessages } from "@/lib/messages/worker";
+import { workerMessages, type WorkerMessages } from "@/lib/messages/worker";
 import { formatNaira, type Kobo } from "@/lib/money";
 import type { EmploymentType } from "@/lib/people";
 
@@ -45,8 +45,6 @@ export interface ProfileSection {
   rows: ProfileRow[];
 }
 
-const copy = workerMessages.me;
-
 /** Joins the parts that are present with " · ", or null when none are. */
 function joined(...parts: (string | null | undefined)[]): string | null {
   const present = parts.map((p) => p?.trim()).filter((p): p is string => Boolean(p));
@@ -57,7 +55,12 @@ function list(values: readonly string[]): string | null {
   return values.length > 0 ? values.join(", ") : null;
 }
 
-export function myProfileSections(p: MyProfileInput): ProfileSection[] {
+/** `messages` are in the company's own words (slice 12.5); left out, the app's. */
+export function myProfileSections(
+  p: MyProfileInput,
+  messages: WorkerMessages = workerMessages,
+): ProfileSection[] {
+  const copy = messages.me;
   return [
     {
       id: "work",

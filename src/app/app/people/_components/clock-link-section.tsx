@@ -1,3 +1,5 @@
+import type { Say } from "@/lib/words";
+import { pageSay } from "@/server/identity/company-words";
 import { canSeeArea, hasAnyPack, isOwner } from "@/lib/access";
 import { isSoleOwnerOption } from "@/lib/sole-owner-link";
 import {
@@ -14,7 +16,7 @@ import { CancelClockLinkForm, StartClockLinkForm, UnlinkClockLinkForm } from "./
 import { Section } from "./display";
 import { SoleOwnerLinkPanel } from "./sole-owner-link-panel";
 
-function describe(state: ManagerClockLinkState, firstName: string): string {
+function describe(state: ManagerClockLinkState, firstName: string, say: Say): string {
   const manager = state.managerName ?? "their manager login";
   switch (state.state) {
     case "linked":
@@ -22,17 +24,19 @@ function describe(state: ManagerClockLinkState, firstName: string): string {
     case "pending":
       return `Waiting for ${manager} to accept, until ${state.expiresAt ? linkExpiryDay(state.expiresAt) : "the link ends"}.`;
     case "eligible":
-      return `${manager} has a manager login with this employee's email. Link it so they clock in from the manager app.`;
+      return say`${manager} has a manager login with this {employee}'s email. Link it so they clock in from the manager app.`;
     case "no_match":
-      return "No manager login in your company signs in with this employee's email.";
+      return say("No manager login in your company signs in with this {employee}'s email.");
     case "has_login":
-      return "This employee already has a login of their own (the worker app, a phone PIN or an invite).";
+      return say(
+        "This {employee} already has a login of their own (the worker app, a phone PIN or an invite).",
+      );
     case "manager_linked":
-      return `${manager}'s manager login is already linked to another employee record.`;
+      return say`${manager}'s manager login is already linked to another {employee|adj} record.`;
     case "self":
       return "This is your own record. Another owner, HR or admin links it for you.";
     case "ended":
-      return "This employee has left.";
+      return say("This {employee} has left.");
   }
 }
 
@@ -51,6 +55,7 @@ export async function ClockLinkSection({
   workerId: string;
   firstName: string;
 }) {
+  const say = await pageSay();
   if (!hasAnyPack(ctx.access, MANAGER_CLOCK_LINK_STARTERS) || !canSeeArea(ctx.access, "people")) {
     return null;
   }
@@ -69,13 +74,13 @@ export async function ClockLinkSection({
     <Section
       id="manager-clock-in"
       title="Manager clock-in"
-      description="A manager who is also an employee clocks in with their manager login."
+      description={say("A manager who is also {an employee} clocks in with their manager login.")}
     >
       <div className="flex flex-col gap-3" data-testid="manager-clock-link">
         <p className="m-0 text-sm" data-state={state.state}>
           {ownPanel
             ? "This is your own record. You are the company's only owner, so you link it yourself."
-            : describe(state, firstName)}
+            : describe(state, firstName, say)}
         </p>
         {ownPanel ? <SoleOwnerLinkPanel option={ownPanel} /> : null}
         {state.state === "eligible" ? (

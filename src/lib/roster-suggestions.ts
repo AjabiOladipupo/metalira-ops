@@ -21,6 +21,8 @@
  * Names and staff IDs are the only personal data used.
  */
 
+import { plainSay, type Say } from "@/lib/words";
+import { labelInWords } from "@/lib/label-words";
 import { leaveOn, onLeaveLabel, pendingLeaveLabel, type LeaveSpan } from "./leave/roster";
 import { dayLabel, formatHoursTotal, formatShortDay, minutesBetween, timeIn } from "./roster";
 
@@ -72,6 +74,8 @@ export interface SuggestionOptions {
   leave?: readonly LeaveSpan[];
   /** Extra "on leave" check beside `leave` (tests and callers without spans). */
   onLeave?: (workerId: string, date: string) => boolean;
+  /** The company's own words for a screen (slice 12.5); left out, the app's (Lira). */
+  say?: Say;
 }
 
 export type SuggestionFlag =
@@ -179,7 +183,7 @@ export function rankCandidates(
         : `Off ${day.long}`
       : reliefPool
         ? "Relief pool"
-        : "Not mapped to this site";
+        : labelInWords("Not mapped to this site", options.say ?? plainSay);
     const parts = [where, `${formatHoursTotal(weekMinutes)} this week`];
     if (flags.includes("over_standard")) parts.push("over the weekly standard with this shift");
     else if (flags.includes("near_standard")) parts.push("within 4 h of the weekly standard");

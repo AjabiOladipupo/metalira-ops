@@ -1,6 +1,7 @@
 import type { Modules, Sections } from "@/lib/modules";
 import { NO_FIXED_SITE_NAME } from "@/lib/no-fixed-site";
 import { HEAD_OFFICE_NAME } from "@/lib/office-sites";
+import { plainSay, type Say } from "@/lib/words";
 
 import { invoicesFromMetalira, sectionsWayBack, type SetupAnswers } from "./answers";
 import { starterGuideFor, type StarterGuide } from "./starter-kits";
@@ -112,6 +113,11 @@ export interface Checklist {
    * and where its switch is, for a person who can open it. Never a step.
    */
   wayBack: { text: string; label: string; href: string } | null;
+  /**
+   * Slice 12.5: for a company with Clients and billing off that uses the app's words, where to
+   * choose its own. Never a step.
+   */
+  words: { href: string } | null;
 }
 
 /** Where Clients and billing, and Projects, are switched (Settings > Company > Modules). */
@@ -125,6 +131,10 @@ export interface ChecklistInput {
   billing?: boolean;
   /** Slice 12.1: which parts the company's own switch has off (never one Metalira support locked). */
   offByCompany?: Sections;
+  /** Slice 12.5: the company's own words; left out, the app's. */
+  say?: Say;
+  /** Slice 12.5: whether the company chose a word; left out, nothing is offered. */
+  ownWords?: boolean;
   /** Whether this person may open a screen (the pages' own check, `canAccessHref`). */
   canOpen: (href: string) => boolean;
 }
@@ -160,6 +170,7 @@ function describeItem(
   facts: ChecklistFacts,
   billing: boolean,
   people: boolean,
+  say: Say,
 ): Omit<ChecklistItem, "done"> {
   switch (key) {
     case "company":
@@ -173,23 +184,23 @@ function describeItem(
       if (!billing) {
         return {
           key,
-          title: "Add your first branch",
+          title: say("Add your first {branch}"),
           detail: people
-            ? "Where your staff work and clock in: its name, address and a pin on the map."
+            ? say("Where your {staff} work and clock in: its name, address and a pin on the map.")
             : "Where you work from: its name, address and a pin on the map.",
           href: "/app/settings/offices/new",
         };
       }
       return {
         key,
-        title: "Add your first site",
+        title: say("Add your first {site}"),
         detail: facts.firstClientId
-          ? "A site for your client, where workers clock in."
-          : "Add the client first, then its site. Your own office works too.",
+          ? say("A {site} for your client, where {workers} clock in.")
+          : say("Add the client first, then its {site}. Your own {office} works too."),
         href: facts.firstClientId
           ? `/app/clients/${facts.firstClientId}/sites/new`
           : "/app/clients/new",
-        alt: { label: "Add an office instead", href: "/app/settings/offices/new" },
+        alt: { label: say("Add {an office} instead"), href: "/app/settings/offices/new" },
       };
     case "people":
       return {
@@ -212,7 +223,7 @@ function describeItem(
       const left = facts.notInvited ?? 0;
       return {
         key,
-        title: "Get workers onto the app",
+        title: say("Get {workers} onto the app"),
         detail:
           left > 0
             ? `${left.toLocaleString("en-NG")} ${left === 1 ? "person hasn't" : "people haven't"} been invited to the worker app, or their invite has run out.`
@@ -224,21 +235,21 @@ function describeItem(
       return {
         key,
         title: "Publish a roster",
-        detail: "Give each worker a shift, then publish the week.",
+        detail: say("Give each {worker} a shift, then publish the week."),
         href: "/app/roster",
       };
     case "clock_in":
       return {
         key,
         title: "See your first clock-in",
-        detail: "A worker clocks in on the worker app. It shows on Live attendance.",
+        detail: say("{A worker} clocks in on the worker app. It shows on Live attendance."),
         href: "/app/attendance",
       };
     case "client":
       return {
         key,
         title: "Add your first client",
-        detail: "The company you send staff to or invoice.",
+        detail: say("The company you send {staff} to or invoice."),
         href: "/app/clients/new",
       };
     case "contract":
@@ -298,7 +309,13 @@ export function checklistItems(input: ChecklistInput): ChecklistItem[] {
   // A step may open one tab or section of a screen; the role check is on the screen.
   const canOpen = (href: string) => input.canOpen(href.split(/[?#]/)[0]!);
   for (const key of checklistKeys(input.modules, input.answers, billing)) {
-    const item = describeItem(key, input.facts, billing, input.modules.people);
+    const item = describeItem(
+      key,
+      input.facts,
+      billing,
+      input.modules.people,
+      input.say ?? plainSay,
+    );
     if (key !== "company" && !canOpen(item.href)) continue;
     const { alt, ...rest } = item;
     items.push({
@@ -319,6 +336,10 @@ export function buildChecklist(input: ChecklistInput): Checklist | null {
   const next = items.find((i) => !i.done);
   if (!next) return null;
   const guide = starterGuideFor(input.answers.industry);
+  const words =
+    input.billing === false && input.ownWords === false && input.canOpen(MODULES_HREF)
+      ? { href: `${MODULES_HREF}#words` }
+      : null;
   const wayBack =
     input.answers.hasClients === false && input.offByCompany && input.canOpen(MODULES_HREF)
       ? sectionsWayBack(input.offByCompany)
@@ -332,5 +353,6 @@ export function buildChecklist(input: ChecklistInput): Checklist | null {
     wayBack: wayBack
       ? { text: wayBack, label: "Open Modules", href: `${MODULES_HREF}#modules` }
       : null,
+    words,
   };
 }

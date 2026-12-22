@@ -214,7 +214,7 @@ describe("empty screens (slice 11.3)", () => {
   it("gives every empty screen a main button or a stated reason for none", () => {
     const bare = uses
       .filter((u) => !(u.file in NO_ACTION_ALLOWED))
-      .filter((u) => !/\baction=/.test(u.top) && !/\bnoAction=""/.test(u.top))
+      .filter((u) => !/\baction=/.test(u.top) && !/\bnoAction=(""|\{\})/.test(u.top))
       .map((u) => `${u.file}:${u.line}`);
     expect(bare).toEqual([]);
   });
@@ -223,7 +223,9 @@ describe("empty screens (slice 11.3)", () => {
     const short = uses
       .filter((u) => /\bnoAction=/.test(u.top))
       .filter((u) => {
-        const reason = /noAction="([^"]*)"/.exec(u.raw)?.[1] ?? "";
+        // A plain sentence, or one in the company's words (slice 12.5): noAction={say("…")}.
+        const found = /noAction=(?:"([^"]*)"|\{\s*say\(\s*"([^"]*)",?\s*\)\s*\})/.exec(u.raw);
+        const reason = found?.[1] ?? found?.[2] ?? "";
         return reason.trim().length < 20;
       })
       .map((u) => `${u.file}:${u.line}`);

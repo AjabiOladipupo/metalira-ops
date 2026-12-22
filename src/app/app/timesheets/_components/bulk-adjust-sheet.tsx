@@ -1,5 +1,8 @@
 "use client";
 
+import { labelInWords } from "@/lib/label-words";
+import type { Say } from "@/lib/words";
+import { useSay } from "@/components/words";
 import { useState, useTransition } from "react";
 
 import { ItemList, type BulkItem } from "@/components/bulk-preview-sheet";
@@ -76,7 +79,7 @@ function flagsAfter(exceptions: readonly string[]): string {
   return words.length > 0 ? ` · ${words.join(", ")}` : "";
 }
 
-function plan(value: BulkAdjustResult, approve: boolean): Plan {
+function plan(value: BulkAdjustResult, approve: boolean, say: Say): Plan {
   return {
     passing: value.done.map((d) => ({
       id: d.lineId,
@@ -86,7 +89,7 @@ function plan(value: BulkAdjustResult, approve: boolean): Plan {
         ? d.approved
           ? "Will be approved"
           : d.approveCode
-            ? ADJUST_APPROVE_TEXT[d.approveCode]
+            ? labelInWords(ADJUST_APPROVE_TEXT[d.approveCode], say)
             : undefined
         : undefined,
     })),
@@ -123,6 +126,7 @@ export function BulkAdjustSheet({
   ids: readonly string[];
   onDone: (message: string) => void;
 }) {
+  const say = useSay();
   const [open, setOpen] = useState(false);
   const [values, setValues] = useState<Values>(START);
   const [current, setCurrent] = useState<Plan | null>(null);
@@ -163,7 +167,7 @@ export function BulkAdjustSheet({
         setFieldErrors(result.fieldErrors ?? {});
         return;
       }
-      setCurrent(plan(result.value, values.approve));
+      setCurrent(plan(result.value, values.approve, say));
     });
 
   const close = () => {
@@ -326,7 +330,7 @@ export function BulkAdjustSheet({
             </label>
 
             <p className="m-0 text-[13px] text-fg-muted">
-              Each worker is told their hours were corrected, by inbox and email.
+              {say("Each {worker} is told their hours were corrected, by inbox and email.")}
             </p>
 
             <FormAlert message={error ?? undefined} />
@@ -384,7 +388,7 @@ export function BulkAdjustSheet({
                         setError(result.message);
                         if (result.changed) {
                           const again = await previewBulkAdjustTimesheetAction(input());
-                          setCurrent(again.ok ? plan(again.value, values.approve) : null);
+                          setCurrent(again.ok ? plan(again.value, values.approve, say) : null);
                           if (!again.ok) setError(again.message);
                         }
                         return;

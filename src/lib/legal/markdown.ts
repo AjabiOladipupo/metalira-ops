@@ -36,8 +36,7 @@ const isTableRow = (line: string) => {
   const t = line.trim();
   return t.length >= 2 && t.startsWith("|") && t.endsWith("|");
 };
-const isTableRule = (line: string) =>
-  isTableRow(line) && cells(line).every((c) => RULE_CELL.test(c));
+const isTableRule = (line: string) => isTableRow(line) && cells(line).every((c) => RULE_CELL.test(c));
 const startsBlock = (line: string) =>
   HEADING.test(line) || BULLET.test(line) || NUMBERED.test(line) || isTableRow(line);
 
@@ -98,11 +97,7 @@ export function parseLegalMarkdown(
       continue;
     }
     const paragraph: string[] = [];
-    while (
-      i < lines.length &&
-      lines[i]!.trim() !== "" &&
-      (paragraph.length === 0 || !startsBlock(lines[i]!))
-    ) {
+    while (i < lines.length && lines[i]!.trim() !== "" && (paragraph.length === 0 || !startsBlock(lines[i]!))) {
       paragraph.push(lines[i]!.trim());
       i += 1;
     }

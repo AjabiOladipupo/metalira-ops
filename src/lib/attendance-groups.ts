@@ -5,6 +5,8 @@
  * else the nearest above it), then office. These only read one target's versions and word them.
  */
 
+import { plainSay, type Say } from "@/lib/words";
+
 export type AttendanceScope = "worker" | "category" | "department" | "site";
 export type AttendanceValue = "on" | "off" | "follow";
 
@@ -75,16 +77,20 @@ export const ATTENDANCE_LABELS: Record<AttendanceValue, string> = {
 };
 
 /** What the setting is about, in a sentence ("their department, Operations"). */
-export function attendanceSourceText(source: string | null, name: string | null): string {
+export function attendanceSourceText(
+  source: string | null,
+  name: string | null,
+  say: Say = plainSay,
+): string {
   switch (source) {
     case "worker":
       return "their own setting";
     case "category":
-      return name ? `their staff category, ${name}` : "their staff category";
+      return name ? say`their {staff|adj} category, ${name}` : say("their {staff|adj} category");
     case "department":
       return name ? `their department, ${name}` : "their department";
     case "site":
-      return name ? `their office, ${name}` : "their office";
+      return name ? say`their {office}, ${name}` : say("their {office}");
     default:
       return "everyone clocks in unless a setting says otherwise";
   }

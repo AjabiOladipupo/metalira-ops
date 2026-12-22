@@ -1,3 +1,4 @@
+import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
@@ -88,6 +89,7 @@ function SentDetails({ review }: { review: DetailsReview }) {
 }
 
 async function Review({ params }: { params: PageProps<"/app/people/details/[id]">["params"] }) {
+  const say = await pageSay();
   const { id } = await params;
   const ctx = await peoplePageContext();
   const review = /^[0-9a-f-]{36}$/.test(id)
@@ -98,8 +100,8 @@ async function Review({ params }: { params: PageProps<"/app/people/details/[id]"
   return (
     <>
       <PageHeader
-        back={{ href: "/app/people/details", label: "Details from employees" }}
-        eyebrow="Details from an employee"
+        back={{ href: "/app/people/details", label: say("Details from {employees}") }}
+        eyebrow={say("Details from {an employee}")}
         title={review.workerName}
         description={`${review.staffId} · ${DETAIL_LINK_STATUS_LABELS[review.status]} · ${review.sections
           .map((s) => DETAIL_SECTION_LABELS[s].toLowerCase())
@@ -138,7 +140,7 @@ async function Review({ params }: { params: PageProps<"/app/people/details/[id]"
       {waiting && !review.workerActive ? (
         <>
           <p className="m-0 text-sm text-fg-muted">
-            This employee has left, so their record can&apos;t change. Cancel the link.
+            {say("This {employee} has left, so their record can't change. Cancel the link.")}
           </p>
           <CancelLinkForm linkId={review.id} workerId={review.workerId} />
         </>

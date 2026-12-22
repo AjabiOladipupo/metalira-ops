@@ -1,24 +1,17 @@
 "use client";
 
-import { Menu, Search } from "lucide-react";
+import { Menu } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
 import { LogoMark } from "@/components/logo";
 import { ThemeButton } from "@/components/theme/theme-button";
 import { Button } from "@/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
 /**
  * Company switcher, site filter, search, theme, notifications and user menu. The session-dependent
- * parts (`menuNav`, `orgSwitcher`, `userMenu`) are server-rendered slots that stream in behind
+ * parts (`menuNav`, `orgSwitcher`, `filters`, `userMenu`) are server-rendered slots that stream in behind
  * their own Suspense boundaries, so the bar itself stays in the static shell. Frosted glass
  * (slice LP.2); it sticks to the top from lg up, where it is one row (on phones it wraps to two
  * and scrolls away, as before).
@@ -29,6 +22,7 @@ export function TopBar({
   userMenu,
   planCard,
   bell,
+  filters,
 }: {
   menuNav: React.ReactNode;
   orgSwitcher: React.ReactNode;
@@ -36,6 +30,8 @@ export function TopBar({
   planCard: React.ReactNode;
   /** The notifications bell: "Needs you today" with its count (slice 11.1), streamed in. */
   bell: React.ReactNode;
+  /** The site filter and the search, in the company's own words (slice 12.5), streamed in. */
+  filters: React.ReactNode;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -82,26 +78,7 @@ export function TopBar({
       {/* On phones the company name shrinks (and truncates) so the icons stay on the first row. */}
       <div className="flex min-w-0 flex-1 md:flex-none">{orgSwitcher}</div>
 
-      <div className="hidden md:block">
-        <Select defaultValue="all">
-          <SelectTrigger aria-label="Site" className="min-w-36">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All sites</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-
-      <label className="order-last flex h-10 min-w-0 basis-full items-center gap-2 rounded-lg bg-surface px-3 text-fg-muted md:order-none md:grow md:basis-60">
-        <Search strokeWidth={1.75} className="size-4 shrink-0" aria-hidden />
-        <span className="sr-only">Search</span>
-        <input
-          type="search"
-          placeholder="Search workers, sites, invoices"
-          className="min-w-0 flex-1 border-0 bg-transparent text-sm text-foreground outline-none placeholder:text-fg-muted"
-        />
-      </label>
+      {filters}
 
       <div className="ml-auto flex shrink-0 items-center gap-3 md:ml-0">
         <ThemeButton className="-mx-1.5" />
@@ -115,4 +92,17 @@ export function TopBar({
 /** Same footprint as the company switcher, while the session loads. */
 export function OrgSwitcherSkeleton() {
   return <span aria-hidden className="h-10 w-40 max-w-full rounded-lg border border-line" />;
+}
+
+/** Same footprint as the site filter and the search, while the company's words load. */
+export function TopBarFiltersSkeleton() {
+  return (
+    <>
+      <span aria-hidden className="hidden h-10 w-36 rounded-lg border border-line md:block" />
+      <span
+        aria-hidden
+        className="order-last h-10 min-w-0 basis-full rounded-lg bg-surface md:order-none md:grow md:basis-60"
+      />
+    </>
+  );
 }

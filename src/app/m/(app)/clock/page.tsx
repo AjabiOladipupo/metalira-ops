@@ -1,3 +1,4 @@
+import { workerPageMessages } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
@@ -15,11 +16,10 @@ import { WorkerTopBar } from "../../_components/worker-top-bar";
 
 export const metadata: Metadata = { title: "Clock" };
 
-const copy = workerMessages.clock;
-
 const day = (at: string | null) => (at ? formatDate(lagosToday(new Date(at))) : null);
 
 async function Clock() {
+  const copy = (await workerPageMessages()).clock;
   const session = await requireWorkerPageSession();
   const supabase = await createServerSupabase();
   const now = new Date();

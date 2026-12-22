@@ -286,6 +286,11 @@ export const TA_YA: RefusalEntries = {
     "Sign in to the worker app.",
   ],
   MLWLC: ["That notice or choice isn't known.", "", "Reload the page."],
+  MLWO0: [
+    "Your company's own words are changed in Settings, not through Lira.",
+    "An owner, a super admin or an admin.",
+    "Open Settings, Company and choose your words under Words.",
+  ],
   MLYA1: [
     "This overpayment was paid too long ago to be deducted from wages (Labour Act s.5(5)).",
     "",

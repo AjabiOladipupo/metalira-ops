@@ -1,3 +1,4 @@
+import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -37,6 +38,7 @@ async function CopyPage({
 }) {
   const query = await searchParams;
   const session = await getPageSession();
+  const say = await pageSay();
   if (!session?.active) redirect(NO_ACCESS_PATH);
   const { organisationId } = session.active;
   const supabase = await createServerSupabase();
@@ -56,7 +58,7 @@ async function CopyPage({
     <div className="flex max-w-3xl flex-col gap-5">
       <PageHeader
         back={{ href: back, label: "Roster" }}
-        eyebrow={rosterEyebrow(site)}
+        eyebrow={rosterEyebrow(site, say)}
         title="Copy last week"
         description={`From the week of ${formatDate(addDays(weekStart, -7))} into the week of ${formatDate(weekStart)}. Each person goes onto the same post on the same weekday.`}
       />

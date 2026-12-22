@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 
 import { SIGN_IN_PATH } from "@/lib/auth/routes";
+import { noteInWords } from "@/server/identity/action-words";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
 import { MutationError, mutate } from "@/server/identity/mutate";
 import { formFields } from "@/server/identity/schemas";
@@ -94,7 +95,9 @@ export async function decideLeaveLineManagerAction(
     ok: true,
     status: 200,
     message:
-      result.status === "pending_hr" ? "Approved · sent to HR" : "Declined · the worker is told",
+      result.status === "pending_hr"
+        ? "Approved · sent to HR"
+        : await noteInWords("Declined · the {worker} is told"),
   };
 }
 
@@ -132,7 +135,7 @@ export async function decideLeaveHrAction(
     message:
       result.status === "approved"
         ? `Approved · ${result.days} ${result.days === 1 ? "day" : "days"} off the balance, ${result.balanceAfter} left${result.openShifts.length > 0 ? ` · ${result.openShifts.length} ${result.openShifts.length === 1 ? "shift" : "shifts"} back to uncovered` : ""}`
-        : "Declined · the worker is told",
+        : await noteInWords("Declined · the {worker} is told"),
   };
 }
 

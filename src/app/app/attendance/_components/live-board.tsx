@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/components/words";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 
@@ -65,6 +66,7 @@ export function LiveBoard({
   /** Open incidents (slice L2.17), for roles that read them; null hides the link. */
   incidents?: { open: number; openHigh: number } | null;
 }) {
+  const say = useSay();
   const [board, setBoard] = useState(initial);
   const [stale, setStale] = useState(false);
   const [, startTransition] = useTransition();
@@ -141,13 +143,13 @@ export function LiveBoard({
           </Link>
         ) : null}
         <label className="flex max-w-full min-w-0">
-          <span className="sr-only">Site</span>
+          <span className="sr-only">{say("{Site}")}</span>
           <select
             value={siteKnown ? siteId : "all"}
             onChange={(e) => setSiteId(e.target.value)}
             className="h-10 max-w-full min-w-0 rounded-lg border border-line bg-background px-3 text-sm font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
           >
-            <option value="all">All sites</option>
+            <option value="all">{say("All {sites}")}</option>
             {sites.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name}
@@ -164,7 +166,7 @@ export function LiveBoard({
         <p className="m-0 type-body-lg text-fg-muted">
           {board.rows.length === 0
             ? "No one is rostered for today yet."
-            : `${subline(siteRows)} · late after ${board.lateGraceMinutes} min, no-show after ${board.noShowAfterMinutes} min`}
+            : `${subline(siteRows, say)} · late after ${board.lateGraceMinutes} min, no-show after ${board.noShowAfterMinutes} min`}
         </p>
       </div>
 
@@ -210,12 +212,12 @@ export function LiveBoard({
             {STATUS_LIST_TITLES[tile]} ({list.length})
           </h2>
           <label className="flex w-full max-w-xs min-w-0 flex-col gap-1 sm:w-64">
-            <span className="sr-only">Find a worker or post</span>
+            <span className="sr-only">{say("Find {a worker} or post")}</span>
             <Input
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Find a worker or post"
+              placeholder={say("Find {a worker} or post")}
             />
           </label>
         </div>
@@ -252,8 +254,8 @@ export function LiveBoard({
                     <Th>
                       <SelectAllCheckbox label="Select every shift shown" />
                     </Th>
-                    <Th>Worker</Th>
-                    <Th>Site · post</Th>
+                    <Th>{say("{Worker}")}</Th>
+                    <Th>{say("{Site} · post")}</Th>
                     <Th>Shift</Th>
                     <Th>Last punch</Th>
                     <Th>Status</Th>
@@ -339,16 +341,16 @@ export function LiveBoard({
 
       <section aria-labelledby="by-site" className="flex flex-col gap-3">
         <h2 id="by-site" className="m-0 type-h2">
-          By site
+          {say("By {site}")}
         </h2>
         {bySite.length === 0 ? (
-          <p className="m-0 text-sm text-fg-muted">No sites have shifts today.</p>
+          <p className="m-0 text-sm text-fg-muted">{say("No {sites} have shifts today.")}</p>
         ) : (
           <div className="overflow-x-auto rounded-xl border border-line">
             <table className="w-full border-collapse text-sm" data-testid="by-site">
               <thead>
                 <tr className="text-left">
-                  <Th>Site</Th>
+                  <Th>{say("{Site}")}</Th>
                   <Th num>Rostered now</Th>
                   <Th num>On site</Th>
                   <Th num>Late</Th>
@@ -375,8 +377,9 @@ export function LiveBoard({
           </div>
         )}
         <p className="m-0 text-[13px] text-fg-muted">
-          Punches made offline show here once the phone reconnects; their time is checked against
-          the server clock. Last sync is the latest punch the server received from that site.
+          {say(
+            "Punches made offline show here once the phone reconnects; their time is checked against the server clock. Last sync is the latest punch the server received from that {site}.",
+          )}
         </p>
       </section>
     </div>

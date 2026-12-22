@@ -24,6 +24,8 @@ import {
   type EarningsWorker,
   type PayPolicy,
 } from "@/lib/payroll/earnings";
+import { SETTINGS_MORE, sectionInWords } from "@/lib/settings-sections";
+import { sayWith } from "@/lib/words";
 
 let n = 0;
 function version(
@@ -71,6 +73,14 @@ describe("one target's versions", () => {
   it("says what decides", () => {
     expect(attendanceSourceText("department", "Operations")).toBe("their department, Operations");
     expect(attendanceSourceText(null, null)).toMatch(/everyone clocks in/);
+    // Slice 12.5: the company's own words, and today's text with none chosen.
+    const say = sayWith({ place: "outlet", people: "workers", clientSites: false });
+    expect(attendanceSourceText("site", "Ikeja", say)).toBe("their outlet, Ikeja");
+    expect(attendanceSourceText("category", "Intern", say)).toBe("their worker category, Intern");
+    expect(attendanceSourceText("site", "Ikeja")).toBe("their office, Ikeja");
+    expect(attendanceSourceText("category", null)).toBe("their staff category");
+    const card = SETTINGS_MORE.find((s) => s.href === "/app/settings/attendance")!;
+    expect(sectionInWords(card, say).body).toContain("worker category or outlet, from a date");
   });
 });
 

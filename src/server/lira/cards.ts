@@ -1284,7 +1284,7 @@ export async function proposeWith<R extends Role>(
     };
   } catch (error) {
     if (error instanceof MutationError && error.code !== "failed") {
-      return { ok: false, refusal: error.message };
+      return { ok: false, refusal: error.forModel ?? error.message };
     }
     // Never log the error or the input: either may carry the company's data.
     return { ok: false, refusal: "That preview didn't work just now." };

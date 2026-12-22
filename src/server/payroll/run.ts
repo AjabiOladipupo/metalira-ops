@@ -1451,7 +1451,10 @@ export async function calculateRun(
     : await loadBroughtBack(supabase, organisationId, period.start, target.runId);
   const onRun = new Set(workerIds);
   for (const p of back) {
-    if (!offCycle && isBack(p)) {
+    // On a missed-worker or final-pay run, only owed days marked settled or undone since then.
+    if (
+      offCycle ? fullPay && !p.outside && p.settled.length > 0 && onRun.has(p.workerId) : isBack(p)
+    ) {
       anomalies.push({
         workerId: p.workerId,
         code: "paid_here_again",
@@ -1476,6 +1479,7 @@ export async function calculateRun(
           reason: p.outside.reason,
           set_on: p.outside.setAt.slice(0, 10),
           ...(p.outside.setBy ? { set_by: p.outside.setBy } : {}),
+          ...(p.settled.length > 0 ? { settled: p.settled.length } : {}),
         },
       });
     }
@@ -1638,7 +1642,7 @@ export async function calculateRun(
     payload: resultsPayload(period, workers, anomalies, itfApplies),
     leftOut: people,
     broughtBack: offCycle
-      ? back.filter((p) => fullPay && p.outside && onRun.has(p.workerId))
+      ? back.filter((p) => fullPay && (p.outside || p.settled.length > 0) && onRun.has(p.workerId))
       : back,
   };
 }

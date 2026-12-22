@@ -1,3 +1,4 @@
+import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -26,6 +27,7 @@ async function NewIncidentPage({
 }: {
   searchParams: PageProps<"/app/incidents/new">["searchParams"];
 }) {
+  const say = await pageSay();
   const query = await searchParams;
   const session = await getPageSession();
   if (!session?.active) redirect(NO_ACCESS_PATH);
@@ -57,14 +59,14 @@ async function NewIncidentPage({
         <EmptyState
           message={
             billing
-              ? "No sites to log at. Add a client site or an office first."
-              : "No sites to log at. Add an office first."
+              ? say("No {sites} to log at. Add a client site or {an office} first.")
+              : say("No {sites} to log at. Add {an office} first.")
           }
           action={
             !billing ? (
               canOpen["/app/settings/offices"] ? (
                 <Button asChild variant="outline">
-                  <Link href="/app/settings/offices">Open offices</Link>
+                  <Link href="/app/settings/offices">{say("Open {offices}")}</Link>
                 </Button>
               ) : undefined
             ) : canOpen["/app/clients"] ? (

@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/components/words";
 import Link from "next/link";
 import { useActionState } from "react";
 
@@ -58,6 +59,7 @@ export function AssignPanel({
   choices: readonly AssignChoice[];
   upcoming: readonly UpcomingShift[];
 }) {
+  const say = useSay();
   const [state, action] = useActionState<CompanyFormState, FormData>(assignTeamShiftAction, null);
   return (
     <section
@@ -80,7 +82,7 @@ export function AssignPanel({
         </span>
         {choices.length === 0 ? (
           <p className="m-0 flex-[2_1_280px] text-sm text-fg-muted">
-            No open shifts at your team&apos;s sites in the next 14 days.
+            {say("No open shifts at your team's {sites} in the next 14 days.")}
           </p>
         ) : (
           <>

@@ -1,3 +1,4 @@
+import { pageSay } from "@/server/identity/company-words";
 import { Status } from "@/components/status";
 import { formatDate } from "@/lib/dates";
 import { formatNaira, koboToMajorString, type Kobo } from "@/lib/money";
@@ -59,6 +60,7 @@ export async function TaxReliefsSection({
   ctx: Pick<PeoplePageContext, "supabase" | "organisationId" | "today" | "access">;
   active: boolean;
 }) {
+  const say = await pageSay();
   const taxYear = Number(ctx.today.slice(0, 4));
   const records = await loadWorkerTaxRecords(ctx.supabase, ctx.organisationId, workerId, taxYear);
   const canEdit = canWriteTaxRecords(ctx.access) && active;
@@ -93,8 +95,9 @@ export async function TaxReliefsSection({
           </>
         ) : (
           <p className="m-0 text-sm text-fg-muted">
-            None. Add one only when this worker was paid in {taxYear} before your first payroll in
-            Metalira, so year-to-date PAYE starts from the right figures.
+            {say("None. Add one only when this {worker} was paid in ")}
+            {taxYear} before your first payroll in Metalira, so year-to-date PAYE starts from the
+            right figures.
           </p>
         )}
         {canEdit ? (
@@ -200,7 +203,9 @@ export async function TaxReliefsSection({
             </>
           ) : (
             <span className="text-fg-muted">
-              Not on file. NHF is taken only from workers who opted in and have a number on file.
+              {say(
+                "Not on file. NHF is taken only from {workers} who opted in and have a number on file.",
+              )}
             </span>
           )}
         </p>

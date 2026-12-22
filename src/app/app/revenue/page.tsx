@@ -1,3 +1,4 @@
+import { labelInWords } from "@/lib/label-words";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -9,7 +10,8 @@ import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { lagosToday } from "@/lib/dates";
-import { findNavItem } from "@/lib/nav";
+import { pageSay } from "@/server/identity/company-words";
+import { findNavItem, navItemInWords } from "@/lib/nav";
 import { addMonths, monthLabel, parseMonthParam, type Month } from "@/lib/revenue/costs";
 import {
   MARGIN_VIEW_LABELS,
@@ -55,6 +57,7 @@ async function Revenue({
 }: {
   searchParams: PageProps<"/app/revenue">["searchParams"];
 }) {
+  const say = await pageSay();
   const session = await getPageSession();
   if (!session?.active) redirect(NO_ACCESS_PATH);
   const { organisationId, access } = session.active;
@@ -147,7 +150,7 @@ async function Revenue({
       <Notes result={result} />
       {nothing ? (
         <EmptyState
-          message={findNavItem("/app/revenue").empty}
+          message={navItemInWords(findNavItem("/app/revenue"), say).empty}
           action={
             canInvoices["/app/invoices"] ? (
               <Button asChild className="h-11 rounded-lg px-5">
@@ -164,15 +167,15 @@ async function Revenue({
             {TABLE_VIEWS.map((v) => (
               <Button key={v} asChild variant={v === view ? "default" : "outline"} size="sm">
                 <Link href={href({ view: v })} aria-current={v === view ? "page" : undefined}>
-                  {MARGIN_VIEW_LABELS[v]}
+                  {labelInWords(MARGIN_VIEW_LABELS[v], say)}
                 </Link>
               </Button>
             ))}
           </nav>
           {rows.length > 0 ? (
             <DataTable
-              caption={`Margins ${MARGIN_VIEW_LABELS[view].toLowerCase()}`}
-              columns={marginColumns(view, month, result.names)}
+              caption={`Margins ${labelInWords(MARGIN_VIEW_LABELS[view], say).toLowerCase()}`}
+              columns={marginColumns(view, month, result.names, say)}
               rows={rows}
               getRowId={(r) => r.key}
             />
@@ -190,7 +193,7 @@ async function Revenue({
         </h2>
         <DataTable
           caption="Margins by month"
-          columns={marginColumns("month", month, result.names)}
+          columns={marginColumns("month", month, result.names, say)}
           rows={trendRows}
           getRowId={(r) => r.key}
         />

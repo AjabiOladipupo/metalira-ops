@@ -75,9 +75,12 @@ export function LeftOutPanel({
 export function BroughtBackPanel({
   people,
   linkPeople,
+  approved,
 }: {
   people: readonly BroughtBackPerson[];
   linkPeople: boolean;
+  /** The run is approved: what is still open is worked out again each time. */
+  approved: boolean;
 }) {
   const back = backLines(people);
   if (back.length === 0) return null;
@@ -90,6 +93,11 @@ export function BroughtBackPanel({
       <h2 id="brought-back" className="m-0 text-[15px] font-semibold">
         {broughtBackHeading(back.length)}
       </h2>
+      {approved ? (
+        <p className="m-0 text-sm text-fg-muted">
+          Days owed and cycles still to pay are as they stand today, not at approval.
+        </p>
+      ) : null}
       <ul className="m-0 flex list-none flex-col gap-2 p-0 text-sm">
         {back.map(({ person: p, title, why, detail }) => (
           <li key={p.workerId} className="flex flex-col gap-0.5 break-words">
