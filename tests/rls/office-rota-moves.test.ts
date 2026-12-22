@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { addDays } from "@/lib/dates";
 import { parsePayrollInputs, rosteredCalendar } from "@/lib/payroll/inputs";
+import { checkInputsForApproval } from "@/server/payroll/run";
 
 import { dates, MON_FRI, TUE_SAT, WED_SUN } from "../unit/payroll/rota-pay-cases";
 import {
@@ -205,6 +206,60 @@ describe("a move at the end of the cycle", () => {
     });
     expect(refused.error?.code).toBe("42501");
   }, 60_000);
+
+  it("refuses it when the rule changes in the week after the cycle", async () => {
+    const co = await company("mv-rule");
+    const site = await clientSite(co);
+    const yaba = await office(co.owner.orgId, "Yaba office");
+    await onRota(co, co.shop, current.start);
+    const moves = await assistant(co, "Lola");
+    const stays = await assistant(co, "Musa");
+    await based(co, moves, site, EARLY);
+    await based(co, moves, yaba, addDays(current.end, 1));
+    for (const [w, place] of [
+      [moves, site],
+      [stays, co.shop],
+    ] as const)
+      await rostered(co, w, place, dates(TUE_SAT, current.start, addDays(current.end, -3)));
+    await rostered(co, moves, yaba, [addDays(current.end, 3)]);
+    await rostered(co, stays, co.shop, [addDays(current.end, 3)]);
+    await wait();
+    const runId = await create(co, current.start);
+    await submit(co, runId);
+    // The place they move to goes on the rota from the next cycle's first day.
+    await onRota(co, yaba, addDays(current.end, 1));
+    await expect(approve(co, runId)).rejects.toThrow("has changed since");
+    // And one committed between the approver's own check and the approval is refused as well.
+    const { data: run } = await admin.from("payroll_runs").select("*").eq("id", runId).single();
+    await raw(async () => {
+      await db.query("delete from public.office_pay_rules where site_id = $1", [yaba]);
+    });
+    await wait();
+    const check = await checkInputsForApproval(
+      co.finance.client,
+      co.owner.orgId,
+      {
+        id: run!.id,
+        periodStart: run!.period_start,
+        payDate: run!.pay_date,
+        ruleSetId: run!.rule_set_id,
+      },
+      co.finance.id,
+    );
+    expect(check.matches).toBe(true);
+    await raw(async () => {
+      await db.query(
+        `insert into public.office_pay_rules (organisation_id, site_id, version, follows,
+           effective_from, created_by, created_at) values ($1, $2, 2, 'usual', $3, $4, clock_timestamp())`,
+        [co.owner.orgId, co.shop, addDays(current.end, 1), co.owner.id],
+      );
+    });
+    const done = await co.finance.client.rpc("approve_payroll_run", {
+      p_organisation_id: co.owner.orgId,
+      p_run_id: runId,
+    });
+    expect(done.error?.code).toBe("MLPRF");
+  }, 90_000);
 
   it("refuses it when the move itself was made after the figures", async () => {
     const co = await company("mv-stale2");
