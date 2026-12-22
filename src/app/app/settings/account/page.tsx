@@ -4,12 +4,21 @@ import { cookies } from "next/headers";
 import { z } from "zod";
 
 import { FormAlert } from "@/components/form";
+import { ProfilePhotoEditor } from "@/components/profile-photo";
 import { PageHeader } from "@/components/page-header";
 import { canUnlinkGoogle, googleIdentitiesOf } from "@/lib/auth/google";
 import { NO_ACCESS_PATH, SIGN_IN_PATH } from "@/lib/auth/routes";
+import { formatDate, lagosToday } from "@/lib/dates";
+import { accountInitials } from "@/lib/people";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { GOOGLE_TEST_COOKIE, googleEnabled, hasTrustedPassword } from "@/server/identity/google";
 import { loadDailyEmail } from "@/server/home/email-preference";
+import { loadMyPhotoForPage } from "@/server/people/profile-photo-page";
+import {
+  readPhotoNoticeAction,
+  removeMyPhotoAction,
+  saveMyPhotoAction,
+} from "@/server/people/profile-photo-actions";
 import { getPageSession } from "@/server/identity/session";
 
 import { RouteGate } from "../../_shell/slots";
@@ -94,8 +103,45 @@ async function Account({
   // everywhere, a password reset) until it is turned back on with the password.
   const { data: blockRows } = await supabase.rpc("my_google_sign_in_block");
   const block = blockRows?.[0]?.blocked ? blockRows[0] : null;
+  const photo = await loadMyPhotoForPage(session.active.organisationId);
+  const faceName = session.user.fullName?.trim() || email;
   return (
     <div className="flex flex-col gap-2">
+      <section aria-labelledby="profile-picture" className="mb-6 flex flex-col gap-4">
+        <div className="flex flex-col gap-1">
+          <h2 id="profile-picture" className="m-0 type-h2">
+            Profile picture
+          </h2>
+          <p className="m-0 max-w-2xl text-sm text-fg-muted">
+            {`Optional. People at ${companyName} see it next to your name.`}
+          </p>
+        </div>
+        <ProfilePhotoEditor
+          url={photo.url}
+          noticeRead={photo.noticeRead}
+          removed={
+            photo.removedByCompany
+              ? {
+                  on: formatDate(lagosToday(new Date(photo.removedByCompany.at))),
+                  reason: photo.removedByCompany.reason,
+                }
+              : null
+          }
+          fallback={
+            <span
+              aria-hidden
+              className="inline-flex size-20 shrink-0 items-center justify-center rounded-full bg-action text-xl font-semibold text-on-action"
+            >
+              {accountInitials(faceName)}
+            </span>
+          }
+          actions={{
+            readNotice: readPhotoNoticeAction,
+            save: saveMyPhotoAction,
+            remove: removeMyPhotoAction,
+          }}
+        />
+      </section>
       <h2 className="m-0 type-h2">Ways you sign in</h2>
       <p className="m-0 max-w-2xl text-sm text-fg-muted">
         Signed in as {email}. Steps that move money or close the company ask for your password
@@ -173,7 +219,7 @@ export default function Page({ searchParams }: PageProps<"/app/settings/account"
       <PageHeader
         back={{ href: "/app", label: "dashboard" }}
         title="Your account"
-        description="How you sign in to Metalira Ops."
+        description="Your profile picture and how you sign in to Metalira Ops."
       />
       {searchParams.then((params) => (
         <Account

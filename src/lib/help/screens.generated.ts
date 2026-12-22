@@ -148,6 +148,11 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "Set up your company details"
   },
   {
+    "screen": "/app/costs",
+    "slug": "costs",
+    "title": "See and log what the company spends"
+  },
+  {
     "screen": "/app/settings/data",
     "slug": "data-export-and-closing",
     "title": "Download your data or close the account"
@@ -241,6 +246,11 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "screen": "/app/payroll/[id]/payslips",
     "slug": "payslips",
     "title": "Payslips"
+  },
+  {
+    "screen": "/app/settings/account",
+    "slug": "profile-picture",
+    "title": "Your profile picture"
   },
   {
     "screen": "/app/projects",

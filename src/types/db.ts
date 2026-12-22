@@ -3299,6 +3299,58 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"profile_photo_notices": {
+                  Row: {
+                    "id": string,"notice_version": string,"organisation_id": string,"read_at": string,"user_id": string,"worker_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "id"?: string,"notice_version": string,"organisation_id": string,"read_at"?: string,"user_id": string,"worker_id"?: string | null
+                  }
+                  Update: {
+                    "id"?: string,"notice_version"?: string,"organisation_id"?: string,"read_at"?: string,"user_id"?: string,"worker_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "profile_photo_notices_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "profile_photo_notices_worker_fkey"
+      columns: ["organisation_id","worker_id"]
+isOneToOne: false
+      referencedRelation: "workers"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
+                },"profile_photos": {
+                  Row: {
+                    "created_at": string,"ended_at": string | null,"ended_by": string | null,"ended_reason": string | null,"file_deleted_at": string | null,"file_ext": string,"hidden_since": string | null,"id": string,"notice_version": string,"organisation_id": string,"shown_at": string | null,"size_bytes": number | null,"status": string,"storage_path": string,"user_id": string,"worker_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"ended_at"?: string | null,"ended_by"?: string | null,"ended_reason"?: string | null,"file_deleted_at"?: string | null,"file_ext": string,"hidden_since"?: string | null,"id"?: string,"notice_version": string,"organisation_id": string,"shown_at"?: string | null,"size_bytes"?: number | null,"status"?: string,"storage_path": string,"user_id": string,"worker_id"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"ended_at"?: string | null,"ended_by"?: string | null,"ended_reason"?: string | null,"file_deleted_at"?: string | null,"file_ext"?: string,"hidden_since"?: string | null,"id"?: string,"notice_version"?: string,"organisation_id"?: string,"shown_at"?: string | null,"size_bytes"?: number | null,"status"?: string,"storage_path"?: string,"user_id"?: string,"worker_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "profile_photos_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "profile_photos_worker_fkey"
+      columns: ["organisation_id","worker_id"]
+isOneToOne: false
+      referencedRelation: "workers"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
                 },"profiles": {
                   Row: {
                     "created_at": string,"full_name": string | null,"updated_at": string,"user_id": string
@@ -6443,6 +6495,11 @@ isOneToOne: false
 "begin_data_export":
 { Args: { "p_kind": string,"p_organisation_id": string,"p_with_files"?: boolean,"p_worker_id"?: string }; Returns: string
                            },
+"begin_profile_photo":
+{ Args: { "p_file_ext": string,"p_organisation_id": string,"p_version": string }; Returns: {
+              "photo_id": string,"storage_path": string
+            }[]
+                           },
 "begin_punch_selfie_upload":
 { Args: { "p_actor": string,"p_punch_id": string }; Returns: undefined
                            },
@@ -7011,6 +7068,11 @@ isOneToOne: false
 "finish_invoice_send":
 { Args: { "p_error_name": string,"p_message_id": string,"p_organisation_id": string,"p_send_id": string,"p_status": string }; Returns: undefined
                            },
+"finish_profile_photo":
+{ Args: { "p_organisation_id": string,"p_photo_id": string }; Returns: {
+              "photo_id": string,"storage_path": string
+            }[]
+                           },
 "google_link_notice_done":
 { Args: { "p_identity_id": string }; Returns: undefined
                            },
@@ -7313,6 +7375,11 @@ isOneToOne: false
 "my_payslips":
 { Args: { "p_organisation_id": string }; Returns: Json
                            },
+"my_profile_photo":
+{ Args: { "p_organisation_id": string,"p_version": string }; Returns: {
+              "notice_read_at": string,"removed_by_company_at": string,"removed_reason": string,"storage_path": string
+            }[]
+                           },
 "my_project_names":
 { Args: { "p_organisation_id": string }; Returns: {
               "client_id": string,"id": string,"name": string
@@ -7557,6 +7624,11 @@ isOneToOne: false
                            },
 "payslip_pdf_views":
 { Args: { "p_organisation_id": string,"p_payslip_ids"?: (string)[],"p_run_id": string }; Returns: Json
+                           },
+"people_photos":
+{ Args: { "p_membership_ids"?: (string)[],"p_organisation_id": string,"p_worker_ids"?: (string)[] }; Returns: {
+              "membership_id": string,"storage_path": string,"worker_id": string
+            }[]
                            },
 "person_attendance":
 { Args: { "p_organisation_id": string,"p_worker_id": string }; Returns: {
@@ -7824,6 +7896,9 @@ isOneToOne: false
               "ends_on": string,"first_name": string,"last_name": string,"organisation_id": string,"probation_id": string,"staff_id": string,"starts_on": string,"worker_id": string
             }[]
                            },
+"profile_photo_files_deleted":
+{ Args: { "p_photo_ids": (string)[] }; Returns: undefined
+                           },
 "project_budget":
 { Args: { "p_as_of"?: string,"p_organisation_id": string,"p_project_id": string }; Returns: Json
                            },
@@ -7902,6 +7977,9 @@ isOneToOne: false
                            },
 "rate_card_earliest_start":
 { Args: { "p_contract_id": string,"p_organisation_id": string }; Returns: string
+                           },
+"read_profile_photo_notice":
+{ Args: { "p_organisation_id": string,"p_version": string }; Returns: undefined
                            },
 "rebillable_cost_inputs":
 { Args: { "p_contract_id"?: string,"p_invoice_id"?: string,"p_organisation_id": string,"p_up_to"?: string }; Returns: Json
@@ -8062,8 +8140,18 @@ isOneToOne: false
               "member_email": string,"member_name": string,"member_user_id": string,"old_role": Database["public"]['Enums']["membership_role"]
             }[]
                            },
+"remove_my_profile_photo":
+{ Args: { "p_organisation_id": string }; Returns: {
+              "photo_id": string,"storage_path": string
+            }[]
+                           },
 "remove_payroll_adjustment":
 { Args: { "p_adjustment_id": string,"p_organisation_id": string,"p_reason": string }; Returns: undefined
+                           },
+"remove_profile_photo":
+{ Args: { "p_membership_id"?: string,"p_organisation_id": string,"p_reason": string,"p_worker_id"?: string }; Returns: {
+              "photo_id": string,"storage_path": string
+            }[]
                            },
 "remove_project_budget_line":
 { Args: { "p_base_version": number,"p_line_id": string,"p_organisation_id": string,"p_project_id": string,"p_reason": string }; Returns: Json
@@ -8502,6 +8590,11 @@ isOneToOne: false
 "subscription_lira_usage":
 { Args: { "p_organisation_id": string }; Returns: {
               "allowance": number,"pack_questions": number,"used": number
+            }[]
+                           },
+"sweep_profile_photos":
+{ Args: { "p_limit"?: number }; Returns: {
+              "photo_id": string,"storage_path": string
             }[]
                            },
 "tax_rule_set_on":

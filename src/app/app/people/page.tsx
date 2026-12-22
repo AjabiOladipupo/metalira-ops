@@ -16,6 +16,7 @@ import { Pagination } from "@/components/pagination";
 import { RowCheckbox, RowSelection, SelectAllCheckbox } from "@/components/row-selection";
 import { Status } from "@/components/status";
 import { Button } from "@/components/ui/button";
+import { loadPeoplePhotos, type PeoplePhotos } from "@/server/people/profile-photos";
 import { WorkerAvatar } from "@/components/worker-avatar";
 import { departmentOptions } from "@/lib/departments";
 import { canAccessHref, findNavItem, navItemInWords } from "@/lib/nav";
@@ -92,6 +93,7 @@ function columns(
   mapHref: ((row: PeopleRow) => string) | null,
   showProjects: boolean,
   say: Say,
+  photos: PeoplePhotos,
 ): Column<PeopleRow>[] {
   return [
     selectColumn(say),
@@ -103,7 +105,12 @@ function columns(
           href={`/app/people/${row.id}`}
           className="flex items-center gap-3 text-foreground no-underline hover:underline"
         >
-          <WorkerAvatar workerId={row.id} name={row.name} size={32} />
+          <WorkerAvatar
+            workerId={row.id}
+            name={row.name}
+            photo={photos.workers.get(row.id)}
+            size={32}
+          />
           <span className="flex flex-col">
             <span className="font-semibold">{row.name}</span>
             <span className="text-xs text-fg-muted">
@@ -229,6 +236,9 @@ async function PeopleList({
     return (
       <TeamPeopleList
         members={team.members}
+        loadPhotos={(workerIds) =>
+          loadPeoplePhotos(ctx.supabase, ctx.organisationId, { workerIds })
+        }
         people={team.people}
         options={teamFilterOptions(team.people)}
         filters={filters}
@@ -351,6 +361,10 @@ async function PeopleList({
   const here: PeopleParams = { filters, size: sizeInLinks, page: pages.page };
   // Slice 12.0: people map to projects of their site's client, so both parts must be on.
   const showProjects = !billingOff(ctx.access) && !projectsOff(ctx.access);
+  // Profile pictures of this page's people, in one read.
+  const photos = await loadPeoplePhotos(ctx.supabase, ctx.organisationId, {
+    workerIds: [...pageRows.map((row) => row.id), ...(panelRow ? [panelRow.id] : [])],
+  });
   const mapHref = ctx.canEdit ? (row: PeopleRow) => peopleHref({ ...here, map: row.id }) : null;
 
   return (
@@ -411,7 +425,7 @@ async function PeopleList({
             />
             <DataTable
               caption={say("{Employees}")}
-              columns={columns(mapHref, showProjects, say)}
+              columns={columns(mapHref, showProjects, say, photos)}
               rows={pageRows}
               getRowId={(row) => row.id}
               selectedIds={picked ? [picked.id] : []}
@@ -448,7 +462,12 @@ async function PeopleList({
             worker={panelRow ? toMappingWorker(panelRow) : null}
             avatar={
               panelRow ? (
-                <WorkerAvatar workerId={panelRow.id} name={panelRow.name} size={48} />
+                <WorkerAvatar
+                  workerId={panelRow.id}
+                  name={panelRow.name}
+                  photo={photos.workers.get(panelRow.id)}
+                  size={48}
+                />
               ) : undefined
             }
             options={{ ...formOptions, ...targets, showProjects }}

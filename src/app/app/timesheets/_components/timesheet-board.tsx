@@ -150,7 +150,6 @@ export function TimesheetBoard({
   hidden = false,
   filterQuery = "",
   filterBar = null,
-  filtersForm = null,
   sentence = null,
   overview = null,
   tabs = null,
@@ -174,8 +173,6 @@ export function TimesheetBoard({
   filterQuery?: string;
   /** Slice 13.10: dates, site and department, above everything they narrow. */
   filterBar?: React.ReactNode;
-  /** The other filters, under the bar. */
-  filtersForm?: React.ReactNode;
   /** Slice 13.10: the answer in one sentence, under the headline. */
   sentence?: string | null;
   /** Slice 13.10: the number cards and charts, from the same days as the list. */
@@ -239,10 +236,7 @@ export function TimesheetBoard({
         )}
       </div>
 
-      <div className="flex min-w-0 flex-col gap-3">
-        {filterBar}
-        {filtersForm}
-      </div>
+      {filterBar}
 
       {overview}
 

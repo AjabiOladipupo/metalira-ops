@@ -59,6 +59,14 @@ export function initials(person: { firstName: string; lastName: string }): strin
   return `${person.firstName.charAt(0)}${person.lastName.charAt(0)}`.toUpperCase();
 }
 
+/** The two letters a login shows with no picture: from its name, else its email address. */
+export function accountInitials(source: string): string {
+  const parts = source.split(/[\s@._-]+/).filter(Boolean);
+  const letters =
+    parts.length > 1 ? `${parts[0]?.[0]}${parts[1]?.[0]}` : (parts[0] ?? "").slice(0, 2);
+  return letters.toUpperCase();
+}
+
 /**
  * Mapped means the worker has a department, a line manager and a site (docs/PHASE_1.md 1.6).
  * Projects are optional: not every worker's hours count toward a client project.

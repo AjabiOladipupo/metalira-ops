@@ -243,6 +243,29 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "Open [Settings > Company](/app/settings/company). Owners, super admins and admins can open it. Your first-day answers are in [Start here](/app/help/set-up-your-company); everything below can wait until you need it.\n\n## What to fill in first\n\n1. **Business details.** Your registered business name, trading name, CAC RC number, TIN, kind of organisation, head office state, address and phone. These print on payslips, invoices and receipts.\n2. **Logo.** Upload it once; it goes on your PDFs.\n3. **Pay cycle starts on** and **Pay day.** Payroll uses these for every run.\n4. **Invoices and payments** (only if you bill clients from Metalira): invoice email, the first invoice number, payment terms and VAT.\n\n## Your company code\n\nThe big code at the top of the page never changes. Workers type it with their staff ID and PIN to sign in on their phone.\n\n## Switch off what you don't use\n\nUnder **Modules** you can switch off parts of the app your business doesn't use. Nothing is deleted, and switching a part back on shows everything again. The two parts below them do the same for [clients and billing, and projects](/app/help/switch-off-parts).\n\n## Next\n\n- [Add a client site or an office](/app/help/add-a-site)\n- [Add your people](/app/help/add-people)"
   },
   {
+    "slug": "costs",
+    "title": "See and log what the company spends",
+    "summary": "Log each cost once, see it by month, category and place, and see how it fits Money overview.",
+    "audience": "manager",
+    "group": "Clients and billing",
+    "order": 5,
+    "roles": [
+      "owner",
+      "super_admin",
+      "admin",
+      "finance",
+      "ops_manager"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/costs"
+    ],
+    "updated": "2026-12-22",
+    "body": "[Costs](/app/costs) shows what you logged as spent in a month. Pick the month, a category or a site at the top of the page. On a phone, the other filters are behind **Filters**.\n\n## What the cards say\n\n- **Costs logged** is every cost that counts in the month. A cost spread over 12 months counts one twelfth each month, and a monthly cost counts every month until it ends.\n- **Direct costs** are for a client's site, a contract, a client or a person. **Overheads** are the company's own, including costs at your own offices. The two add up to Costs logged.\n- **To rebill** is what you can still charge a client for: costs not yet on an invoice, before your markup and VAT. A spread cost waits as one whole amount, so this isn't a part of Costs logged. It can include materials from your stores.\n\nA figure your role can't see says **Not shown**.\n\n## Why Money overview has a bigger number\n\n[Money overview](/app/revenue) calls everything besides wages at your sites \"Other costs\". That is the costs you log, plus materials from your stores and office staff pay. **How this fits Money overview**, under the charts, shows each part. If your role doesn't see pay, the total isn't shown there either.\n\n## Log a cost\n\n1. Open **Log a cost**.\n2. Choose the category, the amount and the date.\n3. Say what it is for: a site, a contract, a client, a person, or overhead.\n4. Choose one-off, every month, or spread over months.\n5. Tick **Rebill to the client** if a client will pay for it, and add the receipt if you have it.\n\n## Fix a mistake\n\nA cost is never edited. Open **Reverse** under it, say why, then log it again correctly. Both stay on the list and cancel out.\n\n## Next\n\n- [Bill approved work](/app/help/bill-approved-work)\n- [Show less or more of the app](/app/help/simple-or-full)"
+  },
+  {
     "slug": "credit-notes",
     "title": "Credit notes",
     "summary": "A posted invoice is never edited. To lower or cancel it, issue a credit note.",
@@ -517,6 +540,31 @@ export const HELP_PAGES: readonly HelpPage[] = [
     ],
     "updated": "2026-12-21",
     "body": "## When workers see them\n\nPayslips appear only after the run is released (see [Run payroll for the first time](/app/help/first-payroll-run)). Then:\n\n- Each worker sees their payslip under **Payslips** in the worker app and can download the PDF.\n- Workers are told it is ready. Emails carry no amounts.\n- The PDFs are made for you; the run's payslips page shows how many are made. If some aren't, choose **Finish publishing**.\n\n## A payslip is wrong\n\nA released payslip is never edited. Correct it with an adjustment in the next run, or with the correction steps on the run's page. The page explains each choice.\n\n## Workers asking about their pay\n\nA worker can ask about a payslip from the worker app. HR sees the question on their record and replies.\n\n## The look of the PDF\n\nOwners and super admins choose the PDF style and colours in [Settings > Documents and PDFs](/app/settings/documents)."
+  },
+  {
+    "slug": "profile-picture",
+    "title": "Your profile picture",
+    "summary": "Add a picture of yourself, change it or remove it. It is optional.",
+    "audience": "manager",
+    "group": "Lira and your account",
+    "order": 5,
+    "roles": [
+      "owner",
+      "super_admin",
+      "admin",
+      "ops_manager",
+      "finance",
+      "hr",
+      "line_manager"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/settings/account"
+    ],
+    "updated": "2026-12-22",
+    "body": "Open your name at the top right, then [Your account](/app/settings/account).\n\n## Add or change it\n\n1. Under **Profile picture**, select **Add a picture**. The first time, read the short notice.\n2. Choose a picture, or take one if you are on a phone.\n3. Drag it and use the zoom to fit your face in the square, then select **Save picture**.\n\nYour picture shows in place of your initials. **Remove picture** brings them back.\n\n## Who sees it\n\nSigned-in people in your company who can already open your record. It is never on invoices, payslips, emails or client links, and it is never used to check clock-ins.\n\n## Remove someone else's\n\nAn owner, super admin, admin or HR can remove a picture that isn't suitable, from the person's page in [People](/app/people). Say why: the person sees the reason. Nobody can add a picture for someone else.\n\nA picture stops showing when the person leaves and is deleted 30 days later."
   },
   {
     "slug": "project-tasks",
@@ -834,5 +882,25 @@ export const HELP_PAGES: readonly HelpPage[] = [
     ],
     "updated": "2026-12-21",
     "body": "Open [Payslips](/m/payslips).\n\n## What you see\n\n- **What you earned**, **Total taken out** (tax, pension and other deductions) and what you are paid.\n- **Your employer also paid**: what your company paid on top, such as its pension share.\n- **This year so far**.\n\nTap **Download PDF** to keep a copy.\n\n## Pay so far this cycle\n\nBefore pay day, **Pay so far this cycle** shows an estimate from your approved days. It is an estimate. Your payslip is final.\n\n## Something looks wrong\n\nAsk about it from the payslip. HR sees your question on your record and gets back to you. Don't type phone or account numbers."
+  },
+  {
+    "slug": "worker-profile-picture",
+    "title": "Your profile picture",
+    "summary": "Add a picture of yourself if you want to. You can change or remove it any time.",
+    "audience": "worker",
+    "group": "Using the app",
+    "order": 5,
+    "roles": [
+      "worker",
+      "supervisor"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/m/me"
+    ],
+    "updated": "2026-12-22",
+    "body": "Open [Me](/m/me). You don't have to add a picture.\n\n## Add or change it\n\n1. Tap **Add a picture**. The first time, read the short notice.\n2. Choose a picture, or take one with your phone.\n3. Move it so your face fits the square, then tap **Save picture**.\n\nTap **Remove picture** to take it off.\n\n## Who sees it\n\nPeople in your company who can already open your record, such as your manager and HR. It is not your clock-in selfie, and it is never used to check who clocked in.\n\nIf your company removes your picture, this page says why. You can add another."
   }
 ];
