@@ -85,6 +85,13 @@ export function isAllClear(list: TodayList): boolean {
   return !list.failed && list.rows.length === 0 && list.unavailable.length === 0;
 }
 
+/** What couldn't be read just now, in one sentence, or null when every read worked. */
+export function couldntCheck(list: TodayList): string | null {
+  if (list.failed) return "Couldn't check what needs you just now.";
+  if (list.unavailable.length === 0) return null;
+  return `Couldn't check ${list.unavailable.map((u) => u.title.toLowerCase()).join(", ")} just now.`;
+}
+
 const n = (count: number) => count.toLocaleString("en-NG");
 const plural = (count: number, one: string, many = `${one}s`) =>
   `${n(count)} ${count === 1 ? one : many}`;
@@ -339,7 +346,7 @@ export function buildToday(facts: TodayFacts, say: Say = plainSay): TodayList {
 
 /**
  * What the bell shows for a list: a plain bell when the list is missing or any read failed
- * (never "nothing waiting" on a guess), else the number. Used by Home, which has the list.
+ * (never "nothing waiting" on a guess), else the number.
  */
 export function bellState(list: TodayList | null): { label: string; badge: string | null } {
   if (list === null) return { label: "Needs you today", badge: null };
