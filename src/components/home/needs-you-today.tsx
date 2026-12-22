@@ -4,7 +4,7 @@ import { EmptyState } from "@/components/empty-state";
 import { Illustration } from "@/components/illustration";
 import { Button } from "@/components/ui/button";
 import { PublishToday } from "@/components/shell/today-bell";
-import { ALL_CLEAR, bellState, isAllClear, type TodayList } from "@/lib/home/today";
+import { ALL_CLEAR, couldntCheck, isAllClear, type TodayList } from "@/lib/home/today";
 
 /**
  * Home's "Needs you today" (slice 11.1): one row for each thing waiting on this person, a number,
@@ -13,7 +13,7 @@ import { ALL_CLEAR, bellState, isAllClear, type TodayList } from "@/lib/home/tod
  * Counts only, so nothing here names a person, an amount of pay or a personal number.
  */
 export function NeedsYouToday({ list }: { list: TodayList }) {
-  const bell = bellState(list);
+  const problem = couldntCheck(list);
   return (
     <section
       id="today"
@@ -21,8 +21,9 @@ export function NeedsYouToday({ list }: { list: TodayList }) {
       data-testid="needs-you-today"
       className="flex scroll-mt-24 flex-col gap-3"
     >
-      {/* The top bar's bell takes its number from this list: one read, so they never disagree. */}
-      <PublishToday label={bell.label} badge={bell.badge} />
+      {/* The top bar's bell takes its number and its panel from this list: one read, so they
+          never disagree. */}
+      <PublishToday list={list} />
       <h2 id="needs-you-today" className="m-0 type-h3">
         Needs you today
       </h2>
@@ -60,14 +61,9 @@ export function NeedsYouToday({ list }: { list: TodayList }) {
         </ul>
       ) : null}
 
-      {list.failed ? (
+      {problem ? (
         <p data-testid="today-unavailable" className="m-0 text-sm text-fg-muted">
-          Couldn&apos;t check what needs you just now. Reload the page to try again.
-        </p>
-      ) : list.unavailable.length > 0 ? (
-        <p data-testid="today-unavailable" className="m-0 text-sm text-fg-muted">
-          Couldn&apos;t check {list.unavailable.map((u) => u.title.toLowerCase()).join(", ")} just
-          now. Reload the page to try again.
+          {problem} Reload the page to try again.
         </p>
       ) : null}
     </section>
