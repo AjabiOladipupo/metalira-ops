@@ -593,6 +593,8 @@ A one-off payment is typed in by hand and NSITF isn't worked out on it: docs/RUL
 - A missed-worker or final-pay run shows its own people's settlement records, undone ones too, and everyone who undid one for the run's
   own cycle counts as having changed the run, so they can't approve it. The same holds for a regular run made again. Submitting and
   approving such a run is refused when a record for its people was written after it was worked out.
+- Undoing a record warns, with the "nobody could approve" tick (MLNPA), when the run that would then pay the person has no approver left:
+  the check looks at the record's own cycle, whether its run is made yet or not.
 - An approved run's list is kept on the run at approval, so a corrected leaving date or a later record can't change it. "Paid here again"
   on an approved run says that its days and cycles are as they stand today.
 - The owed-days form starts with no day ticked. The words about a one-off payment say to choose a cycle they are paid here in. Reversing

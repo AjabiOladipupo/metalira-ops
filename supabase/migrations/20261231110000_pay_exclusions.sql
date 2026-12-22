@@ -643,6 +643,37 @@ $$;
 
 revoke all on function private.pay_run_whole_cycle(uuid, uuid) from public, anon, authenticated;
 
+-- Everyone who took back that a person's cycle, or a day in it, was settled outside, unless it was
+-- settled again since (then the next undo decides). Without that a run for the cycle would refuse them.
+create function private.pay_undo_authors(
+  p_organisation_id uuid, p_worker_id uuid, p_start date, p_end date, p_approved_at timestamptz
+)
+returns setof uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select distinct t.created_by
+  from public.worker_pay_settlements t
+  join public.worker_pay_settlements k on k.organisation_id = t.organisation_id and k.id = t.undoes
+  left join public.payroll_runs r on r.organisation_id = k.organisation_id and r.id = k.run_id
+  where t.organisation_id = p_organisation_id and t.worker_id = p_worker_id
+    and (r.period_start = p_start
+      or exists (select 1 from unnest(k.days) d where d between p_start and p_end))
+    and (p_approved_at is null or t.created_at <= p_approved_at)
+    and not exists (
+      select 1 from public.worker_pay_settlements n
+      where n.organisation_id = p_organisation_id and n.worker_id = p_worker_id
+        and n.undoes is null and n.created_at > t.created_at
+        and (p_approved_at is null or n.created_at <= p_approved_at)
+        and (n.run_id = k.run_id or n.days @> k.days)
+    )
+$$;
+
+revoke all on function private.pay_undo_authors(uuid, uuid, date, date, timestamptz)
+  from public, anon, authenticated;
+
 -- Who changed what a run pays through this slice, so they can't approve it.
 -- 1. Exclusions: only people the run concerns (employed in its cycle, on it, or with days owed
 --    before it; an off-cycle run's own people). For each, compare whether they're paid here now
@@ -772,24 +803,9 @@ as $$
     select s.worker_id from public.payslips s
     where s.organisation_id = p_organisation_id and s.run_id = p_run_id
   ) x
-  cross join lateral (
-    select t.created_by
-    from public.worker_pay_settlements t
-    join public.worker_pay_settlements k on k.organisation_id = t.organisation_id and k.id = t.undoes
-    left join public.payroll_runs r on r.organisation_id = k.organisation_id and r.id = k.run_id
-    where t.organisation_id = p_organisation_id and t.worker_id = x.worker_id
-      and (r.period_start = p_start
-        or exists (select 1 from unnest(k.days) d where d between p_start and p_end))
-      and (p_approved_at is null or t.created_at <= p_approved_at)
-      -- Settled again since: that undo no longer decides anything (the next one does).
-      and not exists (
-        select 1 from public.worker_pay_settlements n
-        where n.organisation_id = p_organisation_id and n.worker_id = x.worker_id
-          and n.undoes is null and n.created_at > t.created_at
-          and (p_approved_at is null or n.created_at <= p_approved_at)
-          and (n.run_id = k.run_id or n.days @> k.days)
-      )
-  ) u
+  cross join lateral private.pay_undo_authors(
+    p_organisation_id, x.worker_id, p_start, p_end, p_approved_at
+  ) u (created_by)
   where p_kind = 'regular' or private.pay_run_whole_cycle(p_organisation_id, p_run_id)
 $$;
 
@@ -798,7 +814,11 @@ revoke all on function private.pay_change_authors(uuid, uuid, text, date, date, 
 
 -- Whether payroll from a cycle on can still be prepared by one person and approved by another: a
 -- confirmed approver who changed nothing in this slice and nothing on that cycle's run, if made.
-create function private.pay_change_leaves_approver(p_organisation_id uuid, p_from date)
+-- With a person (undoing what was settled for them): the run that pays them p_from's own cycle, made
+-- or not. If that cycle's regular run is approved, that is a missed-worker run of theirs.
+create function private.pay_change_leaves_approver(
+  p_organisation_id uuid, p_from date, p_worker_id uuid
+)
 returns boolean
 language plpgsql
 stable
@@ -815,14 +835,24 @@ begin
   from private.payroll_period_for(p_organisation_id, greatest(p_from, (
     select max(r.period_end) + 1 from public.payroll_runs r
     where r.organisation_id = p_organisation_id and r.kind = 'regular'
-      and r.status in ('approved', 'released')
+      and r.status in ('approved', 'released') and p_worker_id is null
   ))) p;
   select r.* into v_run from public.payroll_runs r
   where r.organisation_id = p_organisation_id and r.kind = 'regular' and r.period_start = v_start
     and r.status in ('draft', 'review') and r.discarded_at is null
   limit 1;
   select coalesce(array_agg(a), '{}') into v_out
-  from private.pay_change_authors(p_organisation_id, v_run.id, 'regular', v_start, v_end, null) a;
+  from private.pay_change_authors(p_organisation_id, v_run.id, 'regular', v_start, v_end, null) a
+  where p_worker_id is null or not exists (
+    select 1 from public.payroll_runs r
+    where r.organisation_id = p_organisation_id and r.kind = 'regular'
+      and r.period_start = v_start and r.status in ('approved', 'released')
+  );
+  if p_worker_id is not null then
+    v_out := v_out || array(
+      select private.pay_undo_authors(p_organisation_id, p_worker_id, v_start, v_end, null)
+    );
+  end if;
   if v_run.id is not null then
     v_out := v_out || private.payroll_run_touchers(p_organisation_id, v_run.id);
   end if;
@@ -840,7 +870,7 @@ begin
 end;
 $$;
 
-revoke all on function private.pay_change_leaves_approver(uuid, date)
+revoke all on function private.pay_change_leaves_approver(uuid, date, uuid)
   from public, anon, authenticated;
 
 -- Who may write either record, and the reason, cleaned.
@@ -1099,7 +1129,7 @@ begin
   from public.worker_pay_exclusions e
   where e.organisation_id = p_organisation_id and e.worker_id = p_worker_id;
   -- Whether anyone could still approve payroll once this is written (tried and taken back here).
-  v_approver := not private.pay_change_leaves_approver(p_organisation_id, p_effective_from);
+  v_approver := not private.pay_change_leaves_approver(p_organisation_id, p_effective_from, null);
   if not v_approver then
     begin
       insert into public.worker_pay_exclusions (
@@ -1108,7 +1138,7 @@ begin
       values (
         p_organisation_id, p_worker_id, v_version, p_excluded, p_effective_from, v_reason, v_uid
       );
-      v_approver := private.pay_change_leaves_approver(p_organisation_id, p_effective_from);
+      v_approver := private.pay_change_leaves_approver(p_organisation_id, p_effective_from, null);
       raise exception 'tried' using errcode = 'NPTRY';
     exception when sqlstate 'NPTRY' then null;
     end;
@@ -2784,6 +2814,7 @@ declare
   v_end date;
   v_draft uuid;
   v_this date;
+  v_cycles date[];
   v_approver boolean;
   v_id uuid;
 begin
@@ -2858,14 +2889,29 @@ begin
 
   select p.period_start into v_this
   from private.payroll_period_for(p_organisation_id, private.org_today(p_organisation_id)) p;
-  v_approver := not private.pay_change_leaves_approver(p_organisation_id, v_this);
+  -- Undoing: the cycles the record belongs to, whose runs can pay them again.
+  select coalesce(array_agg(distinct p.period_start), '{}') into v_cycles
+  from public.worker_pay_settlements k
+  left join public.payroll_runs r on r.organisation_id = k.organisation_id and r.id = k.run_id
+  cross join lateral unnest(coalesce(k.days, array[r.period_start])) d(day)
+  cross join lateral private.payroll_period_for(p_organisation_id, d.day) p
+  where k.organisation_id = p_organisation_id and k.id = p_undoes;
+  v_approver := not (private.pay_change_leaves_approver(p_organisation_id, v_this, null)
+    and not exists (
+      select 1 from unnest(v_cycles) c
+      where not private.pay_change_leaves_approver(p_organisation_id, c, p_worker_id)
+    ));
   if not v_approver then
     begin
       insert into public.worker_pay_settlements (
         organisation_id, worker_id, run_id, days, undoes, reason, created_by
       )
       values (p_organisation_id, p_worker_id, p_run_id, v_days, p_undoes, v_reason, v_uid);
-      v_approver := private.pay_change_leaves_approver(p_organisation_id, v_this);
+      v_approver := private.pay_change_leaves_approver(p_organisation_id, v_this, null)
+        and not exists (
+          select 1 from unnest(v_cycles) c
+          where not private.pay_change_leaves_approver(p_organisation_id, c, p_worker_id)
+        );
       raise exception 'tried' using errcode = 'NPTRY';
     exception when sqlstate 'NPTRY' then null;
     end;

@@ -437,7 +437,7 @@ export async function refuseSettledCycle(
     "invalid",
     `${names.join(", ")} ${one ? "has" : "have"} the pay cycle ${formatLeaveRange(cycle.start, cycle.end)}, or days in it, marked as settled outside Metalira. Paying ${one ? "them" : "any of them"} here for it could pay twice. ${
       kind === "regular"
-        ? 'If they were paid outside, choose "Stop paying them here" from this cycle on their page.'
+        ? 'If they were paid outside, choose "Stop paying them here" from this cycle on their page, then "Pay them here again" from the next one if they\'re paid here after it.'
         : "If they were paid outside, leave them off this run."
     } Anything else they're owed for it goes on a one-off payment, in a cycle they're paid here in. If they weren't paid outside, undo the settled record on their page.`,
     {},

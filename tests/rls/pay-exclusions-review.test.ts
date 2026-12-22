@@ -1366,7 +1366,8 @@ describe("a run over pay already marked settled outside", () => {
     expect(asks.summary).toContain("Pone Okoro has pay marked as settled outside");
     await reverse(co, run);
 
-    const named = /Pone Okoro .*settled outside.*Stop paying them here.*undo the settled record/;
+    const named =
+      /Pone Okoro .*settled outside.*Stop paying them here.*Pay them here again.*undo the settled record/;
     await expect(
       previewCreateRun(hrOf(co), { periodStart: first.start, payDate: null }),
     ).rejects.toThrow(named);
@@ -1459,6 +1460,50 @@ describe("a run over pay already marked settled outside", () => {
         [runId, co.finance.id],
       ),
     ).rejects.toMatchObject({ code: "MLPRF" });
+  });
+
+  it("the only approver is warned before an undo leaves the run nobody can approve", async () => {
+    const co = await company("sole");
+    const w = await daily(co, "Psix");
+    await monthly(co, "Bisi");
+    const late = shift(first.start, 0, 2);
+    await approvedDay(co, w, shift(first.start, 0, 1));
+    const run = await post(co, first.start);
+    await approvedDay(co, w, late);
+    expect((await exclude(co, co.hr, w, second.start)).error).toBeNull();
+    expect((await settle(co, co.hr, w, { p_days: [late] })).error).toBeNull();
+    await reverse(co, run);
+    // One owner and one HR person are left; only the owner approves.
+    await asReplica(async () => {
+      await db.query("delete from public.memberships where organisation_id = $1 and user_id = $2", [
+        co.owner.orgId,
+        co.finance.id,
+      ]);
+    });
+    const { data } = await admin
+      .from("worker_pay_settlements")
+      .select("id")
+      .eq("worker_id", w)
+      .single();
+    const ask = {
+      workerId: w,
+      days: [],
+      undoes: data!.id,
+      reason: "Not paid after all",
+      noApproverKnown: false,
+    } as never;
+    // HR may: the owner can still approve.
+    expect((await previewPaySettlement(hrOf(co), ask)).mustTick).toBeUndefined();
+    const p = await previewPaySettlement(ctxOf(co.owner, "owner", co.owner.orgId), ask);
+    expect(p.mustTick?.name).toBe("noApproverKnown");
+    const what = { p_undoes: data!.id };
+    expect(code(await settle(co, co.owner, w, what))).toBe("MLNPA");
+    expect((await settle(co, co.hr, w, what)).error).toBeNull();
+    const again = await create(co, first.start);
+    expect(await slip(again, w)).toBe("2000000");
+    await submit(co, again);
+    await asOwner(co, again);
+    expect(await status(again)).toBe("approved");
   });
 
   it("two days undone by two people: neither can approve", async () => {
