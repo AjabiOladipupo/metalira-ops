@@ -84,7 +84,13 @@ describe("reading the list for the panel", () => {
     const offline = (async () => {
       throw new TypeError("Failed to fetch");
     }) as typeof fetch;
-    for (const fetcher of [answers(null, { status: 401 }), answers(null), answers({}), page, offline])
+    for (const fetcher of [
+      answers(null, { status: 401 }),
+      answers(null),
+      answers({}),
+      page,
+      offline,
+    ])
       expect(await readToday(undefined, fetcher)).toEqual(failedToday());
   });
 });

@@ -27,7 +27,13 @@ export function TodayPanel({
         <h2 id={titleId} className="m-0 pl-2 font-display text-lg font-semibold">
           Needs you today
         </h2>
-        <Button variant="ghost" size="icon" className="size-11" aria-label="Close" onClick={onClose}>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-11"
+          aria-label="Close"
+          onClick={onClose}
+        >
           <X strokeWidth={1.75} className="size-5" aria-hidden />
         </Button>
       </div>
