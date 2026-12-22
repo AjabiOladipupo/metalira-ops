@@ -59,6 +59,9 @@ test("an owner sees a site's cost in its margins and opens the site's P&L", asyn
 
   await page.goto("/app/costs");
   await page.getByRole("button", { name: "Add the suggested categories" }).click();
+  // Slice 13.12: the form has a tab of its own.
+  await expect(page.getByTestId("filter-bar")).toBeVisible({ timeout: 15_000 });
+  await page.getByTestId("page-tabs").getByRole("link", { name: "Log a cost" }).click();
   const form = page.getByRole("form", { name: "Log a cost" });
   await expect(form.getByLabel("Category")).toBeVisible({ timeout: 15_000 });
   await form.getByLabel("Category").selectOption({ label: "Site equipment (direct)" });
