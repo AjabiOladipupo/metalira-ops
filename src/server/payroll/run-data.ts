@@ -7,6 +7,7 @@ import type { BroughtBackPerson, LeftOutPerson } from "@/lib/payroll/left-out";
 import type { StoredTrace } from "@/lib/payroll/trace";
 import type { RunTotals } from "@/lib/payroll/run";
 import { isOffCycleReason, type OffCycleReason } from "@/lib/payroll/run-format";
+import { readAllPages } from "@/server/supabase/read-all";
 import type { Database } from "@/types/db";
 
 import { loadBroughtBack, loadLeftOut, loadPaidOutside } from "./pay-exclusions";
@@ -153,6 +154,34 @@ export async function listRuns(supabase: Client, organisationId: string): Promis
     .limit(60);
   if (error) throw new Error(`Could not read payroll runs (${error.code})`);
   return (data ?? []).map((r) => toRun(r as RunRecord));
+}
+
+/** Every run (slice 13.9): the dashboard adds up months, so none may be cut off. */
+export async function listAllRuns(
+  supabase: Client,
+  organisationId: string,
+): Promise<PayrollRunRow[]> {
+  const { data, error } = await readAllPages<RunRecord>(
+    (after, limit) => {
+      let q = supabase
+        .from("payroll_runs")
+        .select(RUN_COLUMNS)
+        .eq("organisation_id", organisationId);
+      if (after !== null) q = q.gt("id", after);
+      return q
+        .order("id", { ascending: true })
+        .limit(limit)
+        .overrideTypes<RunRecord[], { merge: false }>();
+    },
+    (r) => r.id,
+  );
+  if (error) throw new Error(`Could not read payroll runs (${error.code})`);
+  return data
+    .map(toRun)
+    .sort(
+      (a, b) =>
+        b.periodStart.localeCompare(a.periodStart) || b.createdAt.localeCompare(a.createdAt),
+    );
 }
 
 export async function loadRun(
