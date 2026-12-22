@@ -65,7 +65,12 @@ async function quietly(run: () => Promise<void>) {
   }
 }
 
-async function addWorker(orgId: string, name: string, manager: string | null = null) {
+async function addWorker(
+  orgId: string,
+  name: string,
+  manager: string | null = null,
+  email: string | null = null,
+) {
   const { data, error } = await admin
     .from("workers")
     .insert({
@@ -76,6 +81,7 @@ async function addWorker(orgId: string, name: string, manager: string | null = n
       employment_type: "permanent",
       start_date: "2025-01-06",
       line_manager_membership_id: manager,
+      email,
     })
     .select("id")
     .single();
@@ -148,6 +154,8 @@ async function figuresFor(client: Client, role: Role) {
 }
 
 beforeAll(async () => {
+  // The bulk previews are signed with a key derived from it.
+  process.env.PII_ENCRYPTION_KEY ??= Buffer.alloc(32, 7).toString("base64");
   admin = adminClient();
   db = await pgClient();
   owner = await createTenantUser("ad-owner", "Attendance Org");
@@ -177,7 +185,7 @@ beforeAll(async () => {
   await member(hr, "hr");
   await member(adminUser, "admin");
   const financeLeadId = await member(financeLead, "finance");
-  const linkedId = await member(linked, "ops_manager");
+  await member(linked, "ops_manager");
   const leadId = await member(lead, "line_manager");
   const { data: clientId, error } = await admin.rpc("create_client", {
     p_organisation_id: owner.orgId,
@@ -200,7 +208,7 @@ beforeAll(async () => {
   site = row.data!.id;
   people.present = await addWorker(owner.orgId, "Present");
   people.late = await addWorker(owner.orgId, "Late", leadId);
-  people.missed = await addWorker(owner.orgId, "Missed", leadId);
+  people.missed = await addWorker(owner.orgId, "Missed", leadId, linked.email);
   people.leave = await addWorker(owner.orgId, "Leave", leadId);
   people.reopened = await addWorker(owner.orgId, "Reopened", leadId);
   people.off = await addWorker(owner.orgId, "Off", financeLeadId);
@@ -241,17 +249,24 @@ beforeAll(async () => {
        values ($1, 1, 'worker', $2, 'off', $3, $4)`,
       [owner.orgId, people.off, DAY, owner.id],
     );
-    // A manager login linked to their own employee record (MC.1).
-    await db.query("update public.memberships set worker_id = $1 where id = $2", [
-      people.missed,
-      linkedId,
-    ]);
+    // Its employee record is a week old, so it can be linked (MC.1).
     await db.query(
-      `insert into public.manager_clock_links (organisation_id, worker_id, membership_id, manager_user_id, status, requested_by, expires_at, accepted_at)
-       values ($1, $2, $3, $4, 'accepted', $5, now() + interval '7 days', now())`,
-      [owner.orgId, people.missed, linkedId, linked.id, owner.id],
+      `update public.audit_log set at = now() - interval '8 days'
+       where entity = 'workers' and entity_id = $1 and action = 'workers.insert'`,
+      [people.missed],
     );
   });
+
+  // A manager login linked to their own employee record, through the real steps (MC.1).
+  const started = await owner.client.rpc("start_manager_clock_link", {
+    p_organisation_id: owner.orgId,
+    p_worker_id: people.missed,
+  });
+  expect(started.error).toBeNull();
+  const accepted = await linked.client.rpc("accept_manager_clock_link", {
+    p_link_id: (started.data as { link_id: string }).link_id,
+  });
+  expect(accepted.error).toBeNull();
 
   // A real custom role: the HR pack, showing Timesheets only.
   const role = await owner.client.rpc("create_custom_role", {
@@ -362,12 +377,13 @@ describe("who is counted", () => {
     });
     expect(figures.total).toMatchObject({ days: 6, missed: 2 });
     expect(figures.notMissed).toEqual({ leave: 2, holiday: 0, off: 0 });
-    // The page's People filters find nobody, so it says "Not shown".
+    // Showing Timesheets shows the people on them, so the page's filters can check every day.
     const { data } = await narrow.client
       .from("workers")
       .select("id")
       .eq("organisation_id", owner.orgId);
-    expect(data ?? []).toEqual([]);
+    const readable = new Set((data ?? []).map((w) => w.id));
+    expect(review.days.every((d) => readable.has(d.workerId))).toBe(true);
   });
 
   it("counts nobody as missed on a public holiday", async () => {

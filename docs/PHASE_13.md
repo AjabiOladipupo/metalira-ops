@@ -260,7 +260,7 @@ No migration, no new permission, no pay figure. `/app/timesheets` has the dashbo
 - **Filters:** Dates (Today, Yesterday, Last 7 days, and the pay periods), Site (where the day was worked, `at` in the address) and Department.
   Every filter from before is under "More filters"; its site filter is still where people are mapped and says so. Old links work unchanged.
 - **Table:** "Every day" is the list with its bulk tools and the day's detail, unchanged; "By site" adds up to the cards.
-- **Not shown:** when a role can't see people (a custom role hiding People) and a filter needs them, the cards and charts say "Not shown", and
+- **Not shown:** a role that shows Timesheets can read the people on them, so the filters work for it. If a person's record still can't be read and a filter needs it, the cards and charts say "Not shown", and
   days that can't be checked are counted in a note.
 - **Every day is read:** one answer from the database stops at 1,000 rows, so a large company's list was cut short without a word. The period is
   now read a week at a time.
