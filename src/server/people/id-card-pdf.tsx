@@ -154,6 +154,7 @@ function Front({ face, bleed }: { face: IdCardFace; bleed: number }) {
           }}
         >
           {logo ? (
+            // eslint-disable-next-line jsx-a11y/alt-text -- a PDF picture takes no alt
             <Image src={logo} style={{ width: u(28), height: u(28), objectFit: "contain" }} />
           ) : (
             <Text
@@ -181,6 +182,7 @@ function Front({ face, bleed }: { face: IdCardFace; bleed: number }) {
         style={{ ...at(89, 101, 162, 162), borderRadius: u(19), overflow: "hidden" }}
       >
         {face.photo ? (
+          // eslint-disable-next-line jsx-a11y/alt-text -- a PDF picture takes no alt
           <Image
             src={face.photo}
             style={{ width: u(162), height: u(162), objectFit: "cover" }}

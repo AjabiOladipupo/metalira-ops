@@ -155,6 +155,9 @@ export const PERMISSION_REFUSALS: ReadonlySet<string> = new Set([
  * place) and keeps every other code that differs between places on a reviewed baseline.
  */
 export const OVERLOADED_REFUSALS: Readonly<Record<string, string>> = {
+  MLID2: "cards off, told to a person asking for their own card or to a maker (slice ID.1)",
+  MLID5:
+    "one's own card notice recorded as a maker, and one's own picture confirmed or taken (slice ID.1)",
   MLNP2: "a pay cycle that can't be chosen, or a reason that can't be read (slice 12.4)",
   MLNP3:
     "a run in review or approved, for who is paid here or for pay settled outside (slice 12.4)",

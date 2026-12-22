@@ -130,7 +130,11 @@ export const FK_KP: RefusalEntries = {
     "Add their job title, then make the card.",
   ],
   MLID7: ["Say what happened, in 3 to 200 characters.", "", "Add a short reason and try again."],
-  MLID8: ["This person has left, so they can't have a card.", "", ""],
+  MLID8: [
+    "This person has left, so they can't have a card.",
+    "",
+    "If they come back, open their page and make a new card.",
+  ],
   MLID9: [
     "They have a card already, or it changed since you opened this page.",
     "",

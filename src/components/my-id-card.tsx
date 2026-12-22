@@ -3,9 +3,8 @@ import Link from "next/link";
 import { IdCardNotice, IdCardPhone, RemoveCardPicture } from "@/components/id-card-phone";
 import { ID_CARD_NOTICE } from "@/lib/id-card-notice";
 import type { IdCardActionState } from "@/lib/id-card-state";
-import { MY_STOP_TEXT } from "@/lib/id-cards";
+import { MY_STOP_TEXT, type MyIdCard } from "@/lib/id-cards";
 import { formatDate, lagosToday } from "@/lib/dates";
-import type { MyIdCard } from "@/server/people/id-cards";
 
 /** One's own ID card and everything it can be waiting for: the worker app and My time. */
 export function MyIdCardView({

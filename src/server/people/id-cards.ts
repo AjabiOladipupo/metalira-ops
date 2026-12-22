@@ -12,6 +12,7 @@ import {
   type IdCardFace,
   type IdCardState,
   type IdCardStop,
+  type MyIdCard,
 } from "@/lib/id-cards";
 import { ID_CARD_NOTICE_VERSION } from "@/lib/id-card-notice";
 import { PHOTO_MIME } from "@/lib/profile-photos";
@@ -363,26 +364,6 @@ export async function loadCardHistory(
         : null,
     };
   });
-}
-
-export interface MyIdCard {
-  enabled: boolean;
-  noticeRead: boolean;
-  /** When HR recorded giving them the notice, and they haven't read it in the app. */
-  noticeGivenAt: string | null;
-  hasPicture: boolean;
-  /** Their newest card, working or not. */
-  card: {
-    id: string;
-    works: boolean;
-    validUntil: string;
-    stopped: IdCardStop | null;
-    /** HR took its picture for the card only. */
-    hrPicture: boolean;
-  } | null;
-  /** Drawn only while it works. */
-  face: IdCardFace | null;
-  timeZone: string;
 }
 
 /** The signed-in person's own card. Null when their login has no employee record. */

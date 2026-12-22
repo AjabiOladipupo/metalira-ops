@@ -147,3 +147,24 @@ export function printFiles<T>(cards: readonly T[]): T[][] {
     cards.slice(i * CARDS_A_FILE, (i + 1) * CARDS_A_FILE),
   );
 }
+
+/** What a person sees about their own card. */
+export interface MyIdCard {
+  enabled: boolean;
+  noticeRead: boolean;
+  /** When HR recorded giving them the notice, and they haven't read it in the app. */
+  noticeGivenAt: string | null;
+  hasPicture: boolean;
+  /** Their newest card, working or not. */
+  card: {
+    id: string;
+    works: boolean;
+    validUntil: string;
+    stopped: IdCardStop | null;
+    /** HR took its picture for the card only. */
+    hrPicture: boolean;
+  } | null;
+  /** Drawn only while it works. */
+  face: IdCardFace | null;
+  timeZone: string;
+}

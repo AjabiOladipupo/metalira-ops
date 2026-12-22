@@ -33,7 +33,7 @@ class IdCardDb extends Dexie {
 const nameOf = (owner: QueueOwner) =>
   `${PREFIX}:${owner.organisationId.toLowerCase()}:${owner.workerId.toLowerCase()}`;
 
-async function use<T>(owner: QueueOwner, work: (db: IdCardDb) => Promise<T>): Promise<T> {
+async function withDb<T>(owner: QueueOwner, work: (db: IdCardDb) => Promise<T>): Promise<T> {
   const db = new IdCardDb(nameOf(owner));
   try {
     return await work(db);
@@ -43,13 +43,13 @@ async function use<T>(owner: QueueOwner, work: (db: IdCardDb) => Promise<T>): Pr
 }
 
 export async function saveIdCard(owner: QueueOwner, card: Omit<SavedIdCard, "id">): Promise<void> {
-  await use(owner, (db) => db.cards.put({ id: "card", ...card }));
+  await withDb(owner, (db) => db.cards.put({ id: "card", ...card }));
 }
 
 /** The saved card, unless its last day has passed. */
 export async function savedIdCard(owner: QueueOwner, today: string): Promise<SavedIdCard | null> {
   if (!(await Dexie.exists(nameOf(owner)))) return null;
-  const card = await use(owner, (db) => db.cards.get("card"));
+  const card = await withDb(owner, (db) => db.cards.get("card"));
   return card && card.validUntil >= today ? card : null;
 }
 
