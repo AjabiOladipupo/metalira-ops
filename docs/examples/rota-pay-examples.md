@@ -110,6 +110,38 @@ Hassan's is unpaid.
 If the next cycle's rota isn't planned yet, Hassan is paid ₦180,952.38: his last shift is 17 October, so
 Monday 19 October counts as a usual day and the 2 days are out of 21.
 
+**If the leave was approved first.** The rota refuses a shift on a day someone is on leave. So when leave
+is approved before the rota is planned, those days have no shift. The app looks at the person's own weeks
+around the leave. When every week is the same, it counts the days they would have worked:
+
+| | Today | With the rota | Difference |
+|---|---|---|---|
+| Grace, paid leave | ₦230,000 | ₦200,000 | ₦30,000 less |
+| On half pay | ₦225,238.10 | ₦190,000 | ₦35,238.10 less |
+| Hassan, unpaid leave | ₦220,476.19 | ₦180,000 | ₦40,476.19 less |
+| Paid leave for the whole cycle | ₦200,000 | ₦200,000 | No change |
+| Unpaid leave for the whole cycle | ₦0 | ₦0 | No change |
+| Ifeoma (example 7), paid leave 14 to 18 October | ₦124,761.90 | ₦95,238.10 | ₦29,523.80 less |
+| Jide (example 8), paid leave 25 to 27 September | ₦125,238.10 | ₦104,761.90 | ₦20,476.20 less |
+
+So the order of planning doesn't change the pay: with the rota, Grace and Hassan get what the first table says,
+and Ifeoma and Jide get what they would get for working those days.
+
+**When the rota changes from week to week, the app doesn't guess.** Yusuf works 4 days on and 4 days off, all
+cycle, and takes unpaid leave from 6 to 13 October. His rota has 4 working days in it, 6 to 9 October.
+
+| | Today | With the rota | Difference |
+|---|---|---|---|
+| Rota planned first | ₦162,857.14 | ₦150,000 | ₦12,857.14 less |
+| Leave first, nobody answers | ₦162,857.14 | ₦200,000 | ₦37,142.86 more |
+| Leave first, HR answers | ₦162,857.14 | ₦150,000 | ₦12,857.14 less |
+
+If nobody answers, those days count as days off and nothing is taken for the leave. The run shows a warning
+with the dates, and someone must deal with it before the run can go for approval. HR opens **Leave days with no
+shift** on the run and says that 6 to 9 October were working days. Then 4 of 16 days are taken off. Whoever answers
+can't approve that run. When the rota was planned first the pay is already right, but the run still asks about 10
+to 13 October: it can't tell a day off at the end of a leave from a day nobody planned.
+
 ## 7. Someone who joins
 
 Ifeoma starts on Monday 5 October. Her rota is Wednesday to Sunday and she works 10 shifts.

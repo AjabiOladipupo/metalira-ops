@@ -11,9 +11,9 @@
 -- who doesn't clock in (12.9) is paid on their usual days; someone paid outside Metalira (12.4)
 -- isn't paid here. A missed shift is flagged and never deducted.
 --
--- Leave approved before the rota is planned: the rota refuses shifts on those days, so without more
--- they would count as days off. leave_days_without_shift answers which of them would have been
--- working days, for pay and for leave balances alike.
+-- Leave approved before the rota is planned: slice 12.10's rule (leave_days_without_shift) says which
+-- of those days were working days, for pay and leave balances alike. Here it learns about these places
+-- ('own_premises'), where it holds from the first day they follow the rota.
 --
 -- 1. office_pay_rules: dated versions, insert-only (MLOR1), written by set_office_pay_rule only.
 -- 2. office_rota_ranges, office_rota_days, on_usual_office_day: which days follow the rota.
@@ -364,197 +364,6 @@ $$;
 revoke all on function private.office_rota_days(uuid, uuid[], date, date, uuid)
   from public, anon, authenticated;
 
--- Approved leave days with no shift, and whether each would have been a working day. The rota refuses
--- a shift on a leave day, so leave approved before the rota is planned leaves no trace on it.
---   1. 'rotation': their recorded rotation at the place they are based says.
---   2. 'weekly': else their own week, when the whole weeks around the leave (four before, four after)
---      are all the same; 'usual' when there are none: their usual days, else the company's. Never
---      more days a week than the company works, shifts already planned that week included.
---   3. 'unclear': else their week changes, and nobody guesses: not a working day, and pay warns.
--- Public holidays, and days they don't clock in, are left out. Rules 2 and 3 are for days on or
--- before their last shift only: after it the usual days count already.
--- p_where: where it applies. 'own_premises' is the company's own places on the rota (or p_site as if
--- it were one). 'client_sites' is there for a later slice: nothing asks for it yet, so pay at clients'
--- sites is as it was. p_leave asks about leave not approved yet; p_as_of answers as it stood then.
-create function private.leave_days_without_shift(
-  p_organisation_id uuid, p_worker_id uuid, p_from date, p_to date, p_where text,
-  p_site uuid default null, p_as_of timestamptz default null, p_leave daterange default null
-)
-returns table (day date, how text, working boolean)
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  with person as (
-    select w.start_date, w.end_date, coalesce(w.usual_work_days, o.default_work_days) as usual,
-      o.work_days_per_week as per_week
-    from public.workers w
-    join public.organisations o on o.id = w.organisation_id
-    where w.organisation_id = p_organisation_id and w.id = p_worker_id
-  ),
-  leave as (
-    select lower(p_leave) as s, upper(p_leave) - 1 as e where p_leave is not null
-    union
-    select q.start_date, q.end_date
-    from public.leave_requests q
-    where q.organisation_id = p_organisation_id and q.worker_id = p_worker_id
-      and (q.status = 'approved' or q.cancelled_at > p_as_of)
-      and (p_as_of is null or q.decided_at <= p_as_of)
-  ),
-  asked as (
-    select l.* from leave l
-    where (p_leave is null or (l.s, l.e) = (lower(p_leave), upper(p_leave) - 1))
-      and l.s <= p_to and l.e >= p_from
-  ),
-  shifts as materialized (
-    select distinct a.shift_date as day
-    from public.shift_assignments a
-    where a.organisation_id = p_organisation_id and a.worker_id = p_worker_id
-      and exists (select 1 from asked)
-      and (a.status = 'assigned' or a.removed_reason = 'on_leave' or a.removed_at > p_as_of)
-      and (p_as_of is null or a.assigned_at <= p_as_of)
-  ),
-  holidays as materialized (
-    select h.holiday_date as day from public.public_holidays h
-    where h.organisation_id = p_organisation_id and h.removed_at is null
-  ),
-  ranges as materialized (
-    select r.site_id, r.from_date, r.to_date
-    from private.office_rota_ranges(p_organisation_id) r where p_site is null
-    union all
-    select p_site, '2000-01-01', '2100-12-31' where p_site is not null
-  ),
-  off as materialized (
-    select o.from_date, o.to_date
-    from private.attendance_pay_off_ranges(
-      p_organisation_id, array[p_worker_id], p_from - 7, p_to + 7
-    ) o
-    where exists (select 1 from asked)
-  ),
-  -- Whole weeks, so a week cut by the pay cycle still counts what it had.
-  days as (
-    select l.s, l.e, d.day
-    from asked l
-    cross join lateral (
-      select g::date as day
-      from generate_series(
-        greatest(l.s, date_trunc('week', p_from)::date),
-        least(l.e, date_trunc('week', p_to)::date + 6), interval '1 day'
-      ) g
-    ) d
-    cross join person p
-    where d.day >= p.start_date and (p.end_date is null or d.day <= p.end_date)
-      and d.day not in (select h.day from holidays h)
-      and d.day not in (select x.day from shifts x)
-      and not exists (select 1 from off o where d.day between o.from_date and o.to_date)
-      and case p_where
-        when 'own_premises' then exists (
-          select 1
-          from public.worker_assignments wa
-          join ranges r on r.site_id = wa.site_id and d.day between r.from_date and r.to_date
-          where wa.organisation_id = p_organisation_id and wa.worker_id = p_worker_id
-            and wa.effective_from <= d.day
-            and (wa.effective_to is null or wa.effective_to >= d.day)
-        ) and (
-          p_site is not null
-          or not private.on_usual_days_by_hand(p_organisation_id, p_worker_id, d.day)
-        )
-        when 'client_sites' then not private.on_office_day(p_organisation_id, p_worker_id, d.day)
-        else false
-      end
-  ),
-  rotation as (
-    select d.day, substr(
-      g.cycle, 1 + mod(mod(d.day - r.anchor_date, g.cycle_days) + g.cycle_days, g.cycle_days), 1
-    ) <> 'O' as working
-    from (select distinct x.day from days x) d
-    join public.worker_rotations r
-      on r.organisation_id = p_organisation_id and r.worker_id = p_worker_id
-      and r.effective_from <= d.day and (r.effective_to is null or r.effective_to >= d.day)
-    join public.rotation_patterns g
-      on g.organisation_id = r.organisation_id and g.id = r.pattern_id
-    -- A rotation kept from another place says nothing about this one.
-    where exists (
-      select 1
-      from public.posts o
-      join public.worker_assignments wa
-        on wa.organisation_id = o.organisation_id and wa.site_id = o.site_id
-      where o.organisation_id = p_organisation_id and o.id in (r.post_id, r.night_post_id)
-        and wa.worker_id = p_worker_id and wa.effective_from <= d.day
-        and (wa.effective_to is null or wa.effective_to >= d.day)
-    )
-  ),
-  weeks as (
-    select l.s, l.e, m.monday
-    from asked l
-    cross join person p
-    cross join lateral (
-      select g::date as monday
-      from generate_series(
-        date_trunc('week', l.s)::date - 28, date_trunc('week', l.e)::date + 28, interval '7 days'
-      ) g
-    ) m
-    where m.monday >= p.start_date and (p.end_date is null or m.monday + 6 <= p.end_date)
-      and m.monday + 6 <= (select max(x.day) from shifts x)
-      and exists (select 1 from shifts x where x.day between m.monday and m.monday + 6)
-      and not exists (select 1 from leave v where v.s <= m.monday + 6 and v.e >= m.monday)
-  ),
-  weekdays as (
-    select w.s, w.e, i.n as weekday,
-      count(*) filter (where w.monday + i.n - 1 not in (select h.day from holidays h)) as open,
-      count(*) filter (
-        where w.monday + i.n - 1 not in (select h.day from holidays h)
-          and w.monday + i.n - 1 in (select x.day from shifts x)
-      ) as worked
-    from weeks w
-    cross join generate_series(1, 7) as i(n)
-    group by w.s, w.e, i.n
-  ),
-  own_week as (
-    select w.s, w.e, bool_and(w.worked in (0, w.open)) as steady,
-      array_agg(w.weekday) filter (where w.worked > 0) as pattern
-    from weekdays w
-    group by w.s, w.e
-  ),
-  guessed as (
-    select distinct on (d.day) d.day,
-      case when o.s is null then 'usual' when o.steady then 'weekly' else 'unclear' end as how,
-      case
-        when o.s is null then extract(isodow from d.day)::integer = any (p.usual)
-        when o.steady then coalesce(extract(isodow from d.day)::integer = any (o.pattern), false)
-        else false
-      end as working
-    from days d
-    cross join person p
-    left join own_week o on o.s = d.s and o.e = d.e
-    where d.day not in (select r.day from rotation r)
-      and d.day <= (select max(x.day) from shifts x)
-    order by d.day, d.s
-  ),
-  capped as (
-    select g.day, g.how, g.working and row_number() over (
-      partition by date_trunc('week', g.day), g.working order by g.day
-    ) + (
-      select count(*) from shifts x
-      where x.day between date_trunc('week', g.day)::date and date_trunc('week', g.day)::date + 6
-    ) <= p.per_week as working
-    from guessed g
-    cross join person p
-  )
-  select a.day, a.how, a.working
-  from (
-    select r.day, 'rotation' as how, r.working from rotation r
-    union all
-    select c.day, c.how, c.working from capped c
-  ) a
-  where a.day between p_from and p_to
-$$;
-
-revoke all on function private.leave_days_without_shift(
-  uuid, uuid, date, date, text, uuid, timestamptz, daterange
-) from public, anon, authenticated;
-
 -- Whether someone is based that day at a place on the rota.
 create function private.on_rota_day(p_organisation_id uuid, p_worker_id uuid, p_date date)
 returns boolean
@@ -593,6 +402,24 @@ $$;
 revoke all on function private.on_usual_office_day(uuid, uuid, date)
   from public, anon, authenticated;
 
+-- Whether 12.10's rule decides a leave day with no shift: from the company's first day under it, and
+-- always where the rota decides pay at one of its own premises.
+create function private.leave_no_shift_applies(
+  p_organisation_id uuid, p_worker_id uuid, p_date date
+)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select p_date >= private.leave_no_shift_from(p_organisation_id)
+    or private.on_rota_day(p_organisation_id, p_worker_id, p_date)
+$$;
+
+revoke all on function private.leave_no_shift_applies(uuid, uuid, date)
+  from public, anon, authenticated;
+
 create function private.office_rota_json(
   p_organisation_id uuid, p_worker_ids uuid[], p_from date, p_to date, p_site uuid default null
 )
@@ -605,17 +432,24 @@ as $$
   with days as materialized (
     select d.* from private.office_rota_days(p_organisation_id, p_worker_ids, p_from, p_to, p_site) d
   ),
+  -- Approved leave days there with no shift (12.10).
   leave as materialized (
-    select d.worker_id, d.cycle_start, l.day, l.how, l.working
+    select d.worker_id, d.site_id, d.cycle_start, d.from_date, l.day, l.how, l.working
     from days d
     cross join lateral private.leave_days_without_shift(
-      p_organisation_id, d.worker_id, d.from_date, least(d.to_date, d.last_rostered),
-      'own_premises', p_site, d.as_of
+      p_organisation_id, d.worker_id, d.from_date, d.to_date, 'own_premises', p_site, d.as_of
     ) l
-    where d.last_rostered >= d.from_date and (l.working or l.how = 'unclear')
+    where d.last_rostered is not null
   ),
   rows as (
     select d.*,
+      -- Leave that follows straight on from the last shift carries the rota with it, as at a client's
+      -- site: the days between the two were days off.
+      greatest(d.last_rostered, (
+        select max(l.day) from leave l
+        where l.worker_id = d.worker_id and l.site_id = d.site_id and l.from_date = d.from_date
+          and l.how <> 'unclear'
+      )) as rota_to,
       -- Nothing planned for them in the whole cycle: their usual days count. Leave alone isn't a
       -- missing plan, as long as every day of it has an answer.
       d.last_rostered is not null and not d.has_shift and (
@@ -646,23 +480,34 @@ as $$
     from days d
   )
   select coalesce(jsonb_object_agg(w.worker_id, jsonb_build_object('rota_days', w.days)
-    || case when w.leave is null then '{}' else jsonb_build_object('rota_leave', w.leave) end
+    -- The payroll read carries these days itself (leave_no_shift_json); the cost preview needs them
+    -- as if the place followed the rota.
+    || case when p_site is null then '{}' else jsonb_build_object('leave_no_shift', w.leave) end
   ), '{}')
   from (
     select d.worker_id,
       jsonb_agg(
         jsonb_build_object(
           'site_id', d.site_id, 'from', d.from_date, 'to', d.to_date,
-          'last_rostered', d.last_rostered
+          'last_rostered', d.rota_to
         ) || case when d.nothing_planned then '{"nothing_planned": true}'::jsonb else '{}' end
         order by d.from_date, d.site_id
       ) as days,
-      (
-        select jsonb_agg(
-          jsonb_build_object('date', l.day, 'working', l.working, 'how', l.how) order by l.day
-        )
-        from leave l where l.worker_id = d.worker_id
-      ) as leave
+      case when p_site is not null then (
+        select coalesce(jsonb_agg(jsonb_build_object(
+          'date', l.day, 'how', l.how, 'working', l.working, 'applies', l.how = 'answer'
+            or private.leave_no_shift_applies(p_organisation_id, d.worker_id, l.day)
+            or exists (
+              select 1 from public.worker_assignments wa
+              where wa.organisation_id = p_organisation_id and wa.worker_id = d.worker_id
+                and wa.site_id = p_site and wa.effective_from <= l.day
+                and (wa.effective_to is null or wa.effective_to >= l.day)
+            )
+        ) order by l.day), '[]')
+        from private.leave_days_without_shift(
+          p_organisation_id, d.worker_id, p_from, p_to, 'own_premises', p_site
+        ) l
+      ) end as leave
     from rows d
     group by d.worker_id
   ) w
@@ -1440,6 +1285,11 @@ declare
   v_count constant regprocedure :=
     'private.leave_count_days(uuid, uuid, text, date, date)'::regprocedure;
   v_calendar constant regprocedure := 'private.my_leave_calendar(uuid, date, date)'::regprocedure;
+  v_data regprocedure :=
+    'private.leave_no_shift_data(uuid, uuid, date, date, text, timestamptz)'::regprocedure;
+  v_rule constant regprocedure := 'private.leave_days_without_shift(uuid, uuid, date, date, text, uuid, timestamptz, daterange, boolean)'::regprocedure;
+  v_json constant regprocedure := 'private.leave_no_shift_json(uuid, uuid, date, date, timestamptz, daterange)'::regprocedure;
+  v_expected constant regprocedure := 'private.leave_days_expected(uuid, uuid)'::regprocedure;
   v_severity constant regprocedure := 'private.payroll_anomaly_severity(text)'::regprocedure;
   v_authors constant regprocedure :=
     'private.pay_change_authors(uuid, uuid, text, date, date, timestamptz)'::regprocedure;
@@ -1455,9 +1305,9 @@ begin
   v_rota := private.office_rota_json(p_organisation_id, v_workers, v_arrears_from, v_end);
 ');
   perform private.patch_times(v_run,
-    '        ) || coalesce(v_attendance -> w.id::text, ''{}''::jsonb) order by w.id -- 12.9',
+    '        ) || coalesce(v_attendance -> w.id::text, ''{}''::jsonb) -- 12.9',
     '        ) || coalesce(v_attendance -> w.id::text, ''{}''::jsonb) -- 12.9
-          || coalesce(v_rota -> w.id::text, ''{}''::jsonb) order by w.id -- 12.7');
+          || coalesce(v_rota -> w.id::text, ''{}''::jsonb) -- 12.7');
   -- 12.7: a week''s shifts at a place on the rota count as a client''s do (rank, days, paid).
   perform private.patch_times(v_run,
     'and not private.on_office_day(p_organisation_id, w.id, l2.work_date)',
@@ -1515,40 +1365,87 @@ begin
           public.worker_assignments_own_rota, public.worker_assignments_own_rota_delete deferred; -- 12.7');
   perform private.patch_times(v_bulk, '(''MLTG3'', ''MLTG7'')', '(''MLTG3'', ''MLTG7'', ''MLOR7'')');
 
-  -- 12.7: leave balances count the same days as pay. After the last shift only a recorded rotation
-  -- answers; the usual days stand in without one, as before.
-  perform private.patch_times(v_count, '  span as (', '  -- 12.7
-  unplanned as (
-    select l.day, l.working
-    from private.leave_days_without_shift(
-      p_organisation_id, p_worker_id, p_from, p_to, ''own_premises'', null, null,
-      daterange(p_from, p_to, ''[]'')
-    ) l
-    where p_counting <> ''calendar_days''
+  -- 12.7: slice 12.10's rule at a place on the rota: those days are no longer left to the usual days.
+  -- p_site: one place as if it followed the rota, for the cost preview.
+  perform private.patch_times(v_data, 'DEFAULT NULL::timestamp with time zone)',
+    'DEFAULT NULL::timestamp with time zone, p_site uuid DEFAULT NULL::uuid)');
+  v_data := 'private.leave_no_shift_data(uuid, uuid, date, date, text, timestamptz, uuid)'::regprocedure;
+  drop function private.leave_no_shift_data(uuid, uuid, date, date, text, timestamptz);
+  revoke all on function private.leave_no_shift_data(uuid, uuid, date, date, text, timestamptz, uuid)
+    from public, anon, authenticated;
+  perform private.patch_times(v_data, 'if p_where <> ''client_sites'' then',
+    'if p_where not in (''client_sites'', ''own_premises'') then -- 12.7');
+  perform private.patch_times(v_data, '  skip as materialized (
+    select wa.effective_from as f, coalesce(wa.effective_to, ''2100-12-31'') as t
+    from public.worker_assignments wa
+    join public.sites s on s.organisation_id = wa.organisation_id and s.id = wa.site_id
+    where wa.organisation_id = p_organisation_id and wa.worker_id = p_worker_id
+      and s.kind = ''office''
+    union all', '  -- 12.7: except where the rota decides pay, unless they are on their usual days for that cycle.
+  offices as materialized (
+    select wa.site_id,
+      daterange(wa.effective_from, coalesce(wa.effective_to, ''2100-12-31''), ''[]'') as days
+    from public.worker_assignments wa
+    join public.sites s on s.organisation_id = wa.organisation_id and s.id = wa.site_id
+    where wa.organisation_id = p_organisation_id and wa.worker_id = p_worker_id
+      and s.kind = ''office''
   ),
-  span as (');
-  perform private.patch_times(v_count, '            or (
-              (lr.last_day', '            or s.day in (select u.day from unplanned u where u.working) -- 12.7
-            or (
-              s.day not in (select u.day from unplanned u)
-              and (lr.last_day');
-  perform private.patch_times(v_calendar, '''last_rostered'',', '''follows_rota'', exists ( -- 12.7
-      select 1
-      from private.office_rota_ranges(p_organisation_id) r
-      join public.worker_assignments wa
-        on wa.organisation_id = p_organisation_id and wa.site_id = r.site_id
-      where wa.worker_id = v_worker and r.to_date >= p_from
-        and (wa.effective_to is null or wa.effective_to >= p_from)
-    ),
-    ''last_rostered'',');
+  on_rota as materialized (
+    select r.site_id, daterange(r.from_date, r.to_date, ''[]'') as days
+    from private.office_rota_ranges(p_organisation_id) r
+    where p_where = ''own_premises''
+    union all
+    select p_site, daterange(''2000-01-01'', ''2100-12-31'', ''[]'')
+    where p_where = ''own_premises'' and p_site is not null
+  ),
+  by_hand as materialized (
+    select daterange(x.period_start, private.timesheet_period_end(x.period_start), ''[]'') as days
+    from (
+      select distinct on (e.period_start) e.period_start, e.usual_days
+      from public.rota_pay_exceptions e
+      where e.organisation_id = p_organisation_id and e.worker_id = p_worker_id
+      order by e.period_start, e.version desc
+    ) x
+    where x.usual_days
+  ),
+  skip as materialized (
+    select lower(u.days) as f, upper(u.days) - 1 as t
+    from offices o
+    cross join lateral unnest(
+      datemultirange(o.days) - coalesce((
+        select range_agg(r.days) from on_rota r where r.site_id = o.site_id
+      ), ''{}'')
+    ) u(days)
+    union all
+    select lower(o.days * h.days), upper(o.days * h.days) - 1
+    from offices o
+    join by_hand h on h.days && o.days
+    union all');
+  perform private.patch_times(v_rule, 'p_where, p_as_of
+  );', 'p_where, p_as_of, p_site -- 12.7
+  );');
+  perform private.patch_times(v_json, '''client_sites''', '''own_premises''', 2);
+  perform private.patch_times(v_json, 'f.day >= s.starts_on',
+    'private.leave_no_shift_applies(p_organisation_id, p_worker_id, f.day)', 2);
+  perform private.patch_times(v_json, '  cross join (select private.leave_no_shift_from(p_organisation_id) as starts_on) s
+', '');
+  perform private.patch_times(v_expected, '''client_sites''', '''own_premises''');
+  perform private.patch_times(v_count, '''client_sites''', '''own_premises''');
+  perform private.patch_times(v_count, 'n.day >= private.leave_no_shift_from(p_organisation_id)',
+    'private.leave_no_shift_applies(p_organisation_id, p_worker_id, n.day)');
+  perform private.patch_times(v_calendar, '''client_sites''', '''own_premises''');
+  perform private.patch_times(v_calendar,
+    '''starts_on'', private.leave_no_shift_from(p_organisation_id)',
+    '''starts_on'', case when exists ( -- 12.7: there, from its first day
+          select 1 from generate_series(p_from, p_to, interval ''1 day'') g
+          where private.on_rota_day(p_organisation_id, v_worker, g::date)
+        ) then ''2000-01-01'' else private.leave_no_shift_from(p_organisation_id) end');
 
   perform private.patch_times(v_severity, '''paid_here_again'', ''paye_gap_outside'', ''was_paid_outside''',
     '''paid_here_again'', ''paye_gap_outside'', ''was_paid_outside'',
       -- 12.7: at a place on the rota, the rota stops before the cycle does; or nothing was planned in
-      -- it; or days were worked there without a shift and are paid as off days; or leave days had no
-      -- shift, and counted as working days or (their week changes) as days off.
-      ''rota_ends_early'', ''rota_nothing_planned'', ''rota_days_unrostered'',
-      ''rota_leave_counted'', ''rota_leave_unclear''');
+      -- it; or days were worked there without a shift and are paid as off days.
+      ''rota_ends_early'', ''rota_nothing_planned'', ''rota_days_unrostered''');
 
   perform private.patch_times(v_authors, '  select v.created_by
   from before b', '  -- 12.7: and whoever set how working days count at one of the company''s own premises.

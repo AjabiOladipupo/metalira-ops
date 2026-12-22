@@ -132,18 +132,6 @@ export interface RotaRange extends DayRange {
   nothingPlanned?: boolean;
 }
 
-/**
- * Slice 12.7: an approved leave day with no shift at a place on the rota (the rota refuses shifts
- * on leave days), and whether it would have been a working day. The database answers, for pay and
- * for leave balances alike (`private.leave_days_without_shift`); "unclear" when their week changes
- * and no rotation is recorded, which counts as a day off and warns.
- */
-export interface RotaLeaveDay {
-  date: string;
-  working: boolean;
-  how: "rotation" | "weekly" | "usual" | "unclear";
-}
-
 export interface OfficeCalendar {
   /** Days at the company's own premises (or not clocking in) counted on the usual days. */
   officeDays: DayRange[];
@@ -213,7 +201,6 @@ export function officeFields(
   officeDays: readonly DayRange[],
   attendanceOff: readonly DayRange[],
   rotaRanges: readonly RotaRange[],
-  rotaLeave: readonly RotaLeaveDay[] = [],
 ) {
   return {
     ...officeCalendar(officeDays, attendanceOff, rotaRanges),
@@ -221,15 +208,27 @@ export function officeFields(
     siteOfficeDays: [...officeDays],
     attendanceOff: [...attendanceOff],
     rotaRanges: [...rotaRanges],
-    rotaLeave: [...rotaLeave],
   };
 }
 
-export const rotaLeaveSchema = z.object({
-  date: isoDate,
+/**
+ * Slice 12.10: a day of approved leave with no shift, as the leave rule judged it
+ * (src/lib/leave/no-shift.ts and its SQL twin). `applies`: the rule decides this day (its pay cycle
+ * starts on or after the company's start date, or someone answered it); else it only warns.
+ */
+const noShiftJudged = {
+  how: z.enum(["answer", "rotation", "weekly", "usual", "unclear"]),
   working: z.boolean(),
-  how: z.enum(["rotation", "weekly", "usual", "unclear"]),
+  applies: z.boolean(),
+};
+export const noShiftSchema = z.object({
+  date: isoDate,
+  ...noShiftJudged,
+  /** On an answered day: what the rule says without the answer. */
+  instead: z.object(noShiftJudged).optional(),
 });
+
+export type LeaveNoShiftInput = z.output<typeof noShiftSchema>;
 
 const workerSchema = z
   .object({
@@ -272,10 +271,10 @@ const workerSchema = z
         }),
       )
       .optional(),
-    // Slice 12.7: their approved leave days there with no shift.
-    rota_leave: z.array(rotaLeaveSchema).optional(),
     // Slice 6.11 (money review H1-a): shifts in the posted periods arrears days come from.
     arrears_shifts: z.array(z.object({ date: isoDate, on_leave: z.boolean() })).optional(),
+    // Slice 12.10: approved leave days with no shift; only on someone who has some.
+    leave_no_shift: z.array(noShiftSchema).optional(),
   })
   .transform((w) => ({
     ...officeFields(
@@ -288,7 +287,6 @@ const workerSchema = z
         lastRostered: r.last_rostered,
         ...(r.nothing_planned ? { nothingPlanned: true } : {}),
       })),
-      w.rota_leave ?? [],
     ),
     workerId: w.worker_id,
     employmentType: w.employment_type,
@@ -313,6 +311,7 @@ const workerSchema = z
     openLineCount: w.open_line_count,
     leave: w.leave,
     arrearsShifts: (w.arrears_shifts ?? []).map((s) => ({ date: s.date, onLeave: s.on_leave })),
+    leaveNoShift: w.leave_no_shift ?? [],
   }));
 
 export const payrollInputsSchema = z
@@ -376,6 +375,10 @@ const leaveArrearsSchema = z
     to: isoDate,
     rostered_days: z.number().int().min(0).max(62),
     shifts: z.array(z.object({ date: isoDate, on_leave: z.boolean() })),
+    // Slice 12.10: this leave's days with no shift, and how far the roster went when that period
+    // was approved. Only for a period the leave rule decides, or with days to ask about.
+    leave_no_shift: z.array(noShiftSchema).optional(),
+    rostered_to: isoDate.nullable().optional(),
   })
   .transform((q) => ({
     requestId: q.request_id,
@@ -389,6 +392,8 @@ const leaveArrearsSchema = z
     to: q.to,
     rosteredDays: q.rostered_days,
     shifts: q.shifts.map((s) => ({ date: s.date, onLeave: s.on_leave })),
+    ...(q.leave_no_shift ? { leaveNoShift: q.leave_no_shift } : {}),
+    ...(q.rostered_to ? { rosteredTo: q.rostered_to } : {}),
   }));
 
 const signedKobo = z
@@ -504,8 +509,34 @@ export interface CalendarInput {
    * one is an off day, as at a client's site. `officeDays` wins where both hold a day.
    */
   rotaDays?: readonly { from: string; to: string }[];
-  /** Slice 12.7: leave days there with no shift, each a working day or not (`RotaLeaveDay`). */
-  rotaLeave?: readonly { date: string; working: boolean }[];
+  /**
+   * Slice 12.10: approved leave days with no shift, as the leave rule judged them. A day it decides
+   * is a working day or a day off as it says, exactly as if the roster had been planned first.
+   */
+  leaveNoShift?: readonly LeaveNoShiftInput[];
+}
+
+/**
+ * How far the roster decides: the last shift, or a later leave day the rule decides (slice 12.10).
+ * That leave follows straight on from the last shift, so the days between the two were days off.
+ */
+function rosteredTo(worker: CalendarInput): string | null {
+  if (worker.lastRostered === null) return null;
+  return (
+    [...leaveRuleDays(worker).keys()]
+      // Slice 12.7: a place on the rota has its own last day (`rotaDays`).
+      .filter((d) => !onRota(worker, d))
+      .reduce((m, d) => (d > m ? d : m), worker.lastRostered)
+  );
+}
+
+/** The days the leave rule decides (slice 12.10), each working or not. */
+export function leaveRuleDays(worker: Pick<CalendarInput, "leaveNoShift">): Map<string, boolean> {
+  return new Map(
+    (worker.leaveNoShift ?? [])
+      .filter((d) => d.applies && d.how !== "unclear")
+      .map((d) => [d.date, d.working] as const),
+  );
 }
 
 /**
@@ -547,13 +578,6 @@ export function onRota(
   return inDays(worker.rotaDays, date) && !onOffice(worker, date);
 }
 
-/** Leave days with no shift that count as working days, where the rota decides. */
-function rotaLeaveWorking(
-  worker: Pick<CalendarInput, "officeDays" | "rotaDays" | "rotaLeave">,
-): { date: string }[] {
-  return (worker.rotaLeave ?? []).filter((d) => d.working && onRota(worker, d.date));
-}
-
 export function inDays(ranges: readonly DayRange[] | undefined, date: string): boolean {
   return (ranges ?? []).some((r) => r.from <= date && date <= r.to);
 }
@@ -565,7 +589,14 @@ export function outsidePattern(
 ): OutsidePattern {
   const pattern = new Set<number>();
   // Slice 12.7: a rota at the company's own premises counts as a client's does.
-  if (worker.lastRostered !== null || (worker.rotaDays ?? []).length > 0) {
+  const lastRostered = rosteredTo(worker);
+  if (lastRostered !== null || (worker.rotaDays ?? []).length > 0) {
+    // Slice 12.10: a leave day the rule counts stands for the shift the roster couldn't hold.
+    const ruled = [...leaveRuleDays(worker)];
+    const shifts = [
+      ...worker.shifts,
+      ...ruled.filter(([, working]) => working).map(([date]) => ({ date })),
+    ];
     const span = spanDays(period.start, period.end);
     for (let i = 0; i < span; i += 1) {
       const monday = addDays(period.start, i);
@@ -575,9 +606,9 @@ export function outsidePattern(
         sunday <= period.end &&
         monday >= worker.startDate &&
         (worker.endDate === null || sunday <= worker.endDate) &&
-        ((worker.lastRostered !== null && sunday <= worker.lastRostered) || onRota(worker, sunday));
+        ((lastRostered !== null && sunday <= lastRostered) || onRota(worker, sunday));
       if (!complete) continue;
-      for (const s of [...worker.shifts, ...rotaLeaveWorking(worker)]) {
+      for (const s of shifts) {
         // Slice HO.2 (money review H1): an office day's calendar is the usual days (owner
         // decision 7), so office shifts never set the pattern either. Rostering an office
         // worker leaves their joiner or leaver proration as it was without a roster.
@@ -603,8 +634,10 @@ export function rosteredCalendar(
   const usual = worker.usualWorkDays ?? defaultWorkDays;
   const outside = outsidePattern(period, worker, defaultWorkDays).workDays;
   const shifts = worker.shifts.map((s) => ({ date: s.date, site: "" }));
-  const shiftOn = new Set([...worker.shifts, ...rotaLeaveWorking(worker)].map((s) => s.date));
+  const shiftOn = new Set(worker.shifts.map((s) => s.date));
   const holidays = new Set<string>();
+  const ruled = leaveRuleDays(worker);
+  const lastRostered = rosteredTo(worker);
   const out: CalendarDay[] = [];
   for (let i = 0; i < days; i += 1) {
     const date = addDays(period.start, i);
@@ -613,7 +646,7 @@ export function rosteredCalendar(
     const atOffice = employed && onOffice(worker, date);
     // Slice 12.7: the rota decides, as at a client's site up to the last rostered day.
     if (employed && onRota(worker, date)) {
-      out.push({ date, working: shiftOn.has(date), employed });
+      out.push({ date, working: ruled.get(date) ?? shiftOn.has(date), employed });
       continue;
     }
     if (atOffice) {
@@ -627,10 +660,15 @@ export function rosteredCalendar(
       out.push({ date, working, employed });
       continue;
     }
+    const byRule = employed ? ruled.get(date) : undefined;
+    if (byRule !== undefined) {
+      out.push({ date, working: byRule, employed });
+      continue;
+    }
     const working =
       countLeaveDays(date, date, "working_days", {
         workDays: employed ? usual : outside,
-        lastRostered: employed ? worker.lastRostered : null,
+        lastRostered: employed ? lastRostered : null,
         holidays,
         shifts: employed ? shifts : [],
       }).days === 1;

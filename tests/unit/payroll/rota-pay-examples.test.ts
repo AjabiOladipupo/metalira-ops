@@ -12,20 +12,7 @@ import { describe, expect, it } from "vitest";
 import { formatNaira } from "@/lib/money";
 import type { EarningCode } from "@/lib/payroll/earning-lines";
 
-import {
-  CYCLE,
-  dates,
-  HOLIDAY,
-  MON_FRI,
-  naira,
-  NEXT,
-  pay,
-  POLICY,
-  rate,
-  TUE_SAT,
-  WED_SUN,
-  type Case,
-} from "./rota-pay-cases";
+import { CASES, monFri, naira, pay, POLICY, tueSat, type Case } from "./rota-pay-cases";
 
 const FILE = path.join(process.cwd(), "docs/examples/rota-pay-examples.md");
 
@@ -39,81 +26,8 @@ const of = (r: Pay, code: EarningCode) =>
 const offDays = (r: Pay) =>
   r.lines.filter((l) => l.code === "off_day").flatMap((l) => l.sources).length;
 
-const without = (days: readonly string[], ...out: string[]) => days.filter((d) => !out.includes(d));
-const add = (days: readonly string[], ...more: string[]) => [...days, ...more].sort();
-const from = (days: readonly string[], d: string) => days.filter((x) => x >= d);
-const upTo = (days: readonly string[], d: string) => days.filter((x) => x <= d);
-
-const tueSat = dates(TUE_SAT);
-const wedSun = dates(WED_SUN);
-const monFri = dates(MON_FRI);
-const monSat = dates([1, 2, 3, 4, 5, 6]);
-// 4 days on, 4 days off.
-const fourOn = [6, 7, 8, 9, 14, 15, 16, 17].map((n) => `2026-10-${String(n).padStart(2, "0")}`);
-const leaveDays = ["2026-10-09", "2026-10-10"]; // Friday and Saturday
-
-const CASES = {
-  normal: { rota: tueSat, worked: tueSat, nextShift: NEXT },
-  overtime: { rota: tueSat, worked: tueSat, overtimeMinutes: 120, nextShift: NEXT },
-  missed: { rota: tueSat, worked: without(tueSat, "2026-10-10"), nextShift: NEXT },
-  sixth: { rota: add(monFri, "2026-10-10"), worked: add(monFri, "2026-10-10"), nextShift: NEXT },
-  extra: { rota: tueSat, worked: add(tueSat, "2026-10-05"), nextShift: NEXT },
-  holiday: { rota: tueSat, worked: tueSat, holidays: [HOLIDAY], nextShift: NEXT },
-  holidayOff: {
-    rota: tueSat,
-    worked: without(tueSat, HOLIDAY),
-    holidays: [HOLIDAY],
-    nextShift: NEXT,
-  },
-  paidLeave: {
-    rota: tueSat,
-    worked: without(tueSat, ...leaveDays),
-    leave: { from: leaveDays[0]!, to: leaveDays[1]!, payPercent: 100 },
-    nextShift: NEXT,
-  },
-  unpaidLeave: {
-    rota: tueSat,
-    worked: without(tueSat, ...leaveDays),
-    leave: { from: leaveDays[0]!, to: leaveDays[1]!, payPercent: 0 },
-    nextShift: NEXT,
-  },
-  joiner: {
-    rota: from(wedSun, "2026-10-05"),
-    worked: from(wedSun, "2026-10-05"),
-    startDate: "2026-10-05",
-    nextShift: NEXT,
-  },
-  leaver: {
-    rota: upTo(wedSun, "2026-10-04"),
-    worked: upTo(wedSun, "2026-10-04"),
-    endDate: "2026-10-04",
-  },
-  daily: { payRate: rate("daily", 8_000), rota: tueSat, worked: tueSat, nextShift: NEXT },
-  hourly: { payRate: rate("hourly", 1_000), rota: tueSat, worked: tueSat, nextShift: NEXT },
-  moved: {
-    rota: [...upTo(monFri, "2026-10-04"), ...from(tueSat, "2026-10-05")],
-    worked: [...upTo(monFri, "2026-10-04"), ...from(tueSat, "2026-10-05")],
-    based: { from: "2026-10-05", to: CYCLE.end },
-    nextShift: NEXT,
-  },
-  stops: { rota: upTo(tueSat, "2026-10-03"), worked: tueSat },
-  neverOn: { rota: [], worked: monFri },
-  oneShift: {
-    rota: ["2026-10-17"],
-    worked: add(monFri, "2026-10-17"),
-  },
-  monSat: { rota: monSat, worked: monSat, nextShift: NEXT },
-  joinerFour: {
-    rota: fourOn,
-    worked: fourOn,
-    startDate: "2026-10-05",
-    nextShift: NEXT,
-  },
-  startsNext: { rota: [], worked: monFri, nextShift: NEXT },
-} satisfies Record<string, Case>;
-
 /** The same people when nobody has planned the next cycle yet. */
-const notPlanned = (c: Case) => both({ ...c, nextShift: undefined });
+const notPlanned = (c: Case) => both({ ...c, next: undefined });
 const UNPLANNED = {
   joiner: notPlanned(CASES.joiner),
   unpaidLeave: notPlanned(CASES.unpaidLeave),
@@ -237,6 +151,38 @@ ${R.unpaidLeave.rota.days.rostered} days).
 
 If the next cycle's rota isn't planned yet, Hassan is paid ${money(UNPLANNED.unpaidLeave.rota.gross)}: his last shift is 17 October, so
 Monday 19 October counts as a usual day and the 2 days are out of ${UNPLANNED.unpaidLeave.rota.days.rostered}.
+
+**If the leave was approved first.** The rota refuses a shift on a day someone is on leave. So when leave
+is approved before the rota is planned, those days have no shift. The app looks at the person's own weeks
+around the leave. When every week is the same, it counts the days they would have worked:
+
+${table(
+  { who: "Grace, paid leave", r: R.paidFirst },
+  { who: "On half pay", r: R.halfFirst },
+  { who: "Hassan, unpaid leave", r: R.unpaidFirst },
+  { who: "Paid leave for the whole cycle", r: R.allPaidFirst },
+  { who: "Unpaid leave for the whole cycle", r: R.allUnpaidFirst },
+  { who: "Ifeoma (example 7), paid leave 14 to 18 October", r: R.joinerFirst },
+  { who: "Jide (example 8), paid leave 25 to 27 September", r: R.leaverFirst },
+)}
+
+So the order of planning doesn't change the pay: with the rota, Grace and Hassan get what the first table says,
+and Ifeoma and Jide get what they would get for working those days.
+
+**When the rota changes from week to week, the app doesn't guess.** Yusuf works 4 days on and 4 days off, all
+cycle, and takes unpaid leave from 6 to 13 October. His rota has 4 working days in it, 6 to 9 October.
+
+${table(
+  { who: "Rota planned first", r: R.fourPlanned },
+  { who: "Leave first, nobody answers", r: R.fourUnclear },
+  { who: "Leave first, HR answers", r: R.fourAnswered },
+)}
+
+If nobody answers, those days count as days off and nothing is taken for the leave. The run shows a warning
+with the dates, and someone must deal with it before the run can go for approval. HR opens **Leave days with no
+shift** on the run and says that 6 to 9 October were working days. Then ${CASES.fourAnswered.answered.working.length} of ${R.fourAnswered.rota.days.rostered} days are taken off. Whoever answers
+can't approve that run. When the rota was planned first the pay is already right, but the run still asks about 10
+to 13 October: it can't tell a day off at the end of a leave from a day nobody planned.
 
 ## 7. Someone who joins
 
@@ -363,6 +309,14 @@ describe("docs/examples/rota-pay-examples.md", () => {
     expect(formatNaira(UNPLANNED.unpaidLeave.rota.gross)).toBe("₦180,952.38");
     expect(pairs).toMatchInlineSnapshot(`
       {
+        "allPaidFirst": [
+          "₦200,000.00",
+          "₦200,000.00",
+        ],
+        "allUnpaidFirst": [
+          "₦0.00",
+          "₦0.00",
+        ],
         "daily": [
           "₦160,000.00",
           "₦160,000.00",
@@ -370,6 +324,22 @@ describe("docs/examples/rota-pay-examples.md", () => {
         "extra": [
           "₦240,000.00",
           "₦210,000.00",
+        ],
+        "fourAnswered": [
+          "₦162,857.14",
+          "₦150,000.00",
+        ],
+        "fourPlanned": [
+          "₦162,857.14",
+          "₦150,000.00",
+        ],
+        "fourUnclear": [
+          "₦162,857.14",
+          "₦200,000.00",
+        ],
+        "halfFirst": [
+          "₦225,238.10",
+          "₦190,000.00",
         ],
         "holiday": [
           "₦250,000.00",
@@ -387,12 +357,20 @@ describe("docs/examples/rota-pay-examples.md", () => {
           "₦144,761.90",
           "₦95,238.10",
         ],
+        "joinerFirst": [
+          "₦124,761.90",
+          "₦95,238.10",
+        ],
         "joinerFour": [
           "₦114,761.90",
           "₦88,888.89",
         ],
         "leaver": [
           "₦145,238.10",
+          "₦104,761.90",
+        ],
+        "leaverFirst": [
+          "₦125,238.10",
           "₦104,761.90",
         ],
         "missed": [
@@ -423,6 +401,10 @@ describe("docs/examples/rota-pay-examples.md", () => {
           "₦242,500.00",
           "₦202,500.00",
         ],
+        "paidFirst": [
+          "₦230,000.00",
+          "₦200,000.00",
+        ],
         "paidLeave": [
           "₦230,000.00",
           "₦200,000.00",
@@ -439,12 +421,29 @@ describe("docs/examples/rota-pay-examples.md", () => {
           "₦240,000.00",
           "₦220,000.00",
         ],
+        "unpaidFirst": [
+          "₦220,476.19",
+          "₦180,000.00",
+        ],
         "unpaidLeave": [
           "₦220,476.19",
           "₦180,000.00",
         ],
       }
     `);
+  });
+
+  it("pays the same whichever was done first, the leave or the rota", () => {
+    expect(R.paidFirst.rota.gross).toBe(R.paidLeave.rota.gross);
+    expect(R.unpaidFirst.rota.gross).toBe(R.unpaidLeave.rota.gross);
+    expect(R.joinerFirst.rota.gross).toBe(R.joiner.rota.gross);
+    expect(R.leaverFirst.rota.gross).toBe(R.leaver.rota.gross);
+    expect(R.fourAnswered.rota.gross).toBe(R.fourPlanned.rota.gross);
+    for (const k of ["paidFirst", "unpaidFirst", "allPaidFirst", "allUnpaidFirst"] as const)
+      expect(R[k].rota.flags).toEqual([]);
+    expect(R.fourUnclear.rota.flags).toEqual(["leave_no_shift"]);
+    expect(R.fourPlanned.rota.flags).toEqual(["leave_no_shift"]);
+    expect(R.fourAnswered.rota.flags).toEqual([]);
   });
 
   it("warns about the days it should, and deducts nothing for a missed shift", () => {

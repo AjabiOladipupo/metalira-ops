@@ -24,7 +24,7 @@ import type {
   PayslipResult,
 } from "./contract";
 import type { YearToDate } from "./contract";
-import type { EarningsFlag, EarningsResult } from "./earnings";
+import type { EarningsFlag, EarningsResult, LeaveNoShiftWarning } from "./earnings";
 import { grossToNet, PayrollInputError } from "./gross-to-net";
 import type { RuleSet } from "./rule-set";
 import type { CorrectionLot } from "./overpayment-window";
@@ -354,8 +354,11 @@ export type AnomalyCode =
   /** Slice 12.7: days worked there without a shift, paid as off days. */
   | "rota_days_unrostered"
   | "rota_nothing_planned"
-  | "rota_leave_counted"
-  | "rota_leave_unclear"
+  /**
+   * Slice 12.10: approved leave days with no shift that count as days off. Payroll says which were
+   * working days (the "Leave days with no shift" card on the run), or accepts it as it is.
+   */
+  | "leave_no_shift"
   /**
    * Slice LW.1 (Labour Act s.5(5), the employment lawyer's answer 4): a carried part of an
    * overpayment is now outside the window at this run's pay date, so it isn't deducted.
@@ -380,8 +383,7 @@ export const ANOMALY_SEVERITY: Record<AnomalyCode, AnomalySeverity> = {
   rota_ends_early: "warning",
   rota_days_unrostered: "warning",
   rota_nothing_planned: "warning",
-  rota_leave_counted: "warning",
-  rota_leave_unclear: "warning",
+  leave_no_shift: "warning",
   bank_missing: "warning",
   bank_in_hold: "warning",
   bank_not_checked: "warning",
@@ -470,8 +472,10 @@ export interface WorkerAnomalyInput {
   /** Slice 12.7: days worked there without a shift, paid as off days. */
   rotaUnrosteredDates?: readonly string[];
   rotaUnplannedDates?: readonly string[];
-  rotaLeaveCountedDates?: readonly string[];
-  rotaLeaveUnclearDates?: readonly string[];
+  /** Slice 12.10: leave days with no shift someone must look at. */
+  leaveNoShift?: LeaveNoShiftWarning;
+  /** Slice 12.10: no working days in the cycle, and they have approved leave in it. */
+  leaveInCycle?: boolean;
   /** Null when the engine refused the worker (calculation_failed). */
   payslip: PayslipResult | null;
   bank: BankState | null;
@@ -514,13 +518,28 @@ export function workerAnomalies(w: WorkerAnomalyInput): RunAnomaly[] {
   const slip = w.payslip;
 
   if (flags.has("no_pay_rate")) out.push(anomaly("no_pay_rate", w.workerId));
-  if (flags.has("no_rostered_days")) out.push(anomaly("no_rostered_days", w.workerId));
+  if (flags.has("no_rostered_days")) {
+    out.push(anomaly("no_rostered_days", w.workerId, w.leaveInCycle ? { on_leave: true } : {}));
+  }
   if (!slip) out.push(anomaly("calculation_failed", w.workerId));
   if (slip && !exempt && slip.grossKobo > 0n && !w.taxState) {
     out.push(anomaly("no_tax_state", w.workerId));
   }
   if (flags.has("roster_pattern_unknown")) out.push(anomaly("roster_pattern_unknown", w.workerId));
   if (flags.has("leave_pay_missing")) out.push(anomaly("leave_pay_missing", w.workerId));
+  if (w.leaveNoShift) {
+    const n = w.leaveNoShift;
+    out.push(
+      anomaly("leave_no_shift", w.workerId, {
+        days: n.dates.length,
+        dates: n.dates,
+        ...(n.wholeCycle ? { whole_cycle: true } : {}),
+        ...(n.unclear ? { unclear: true } : {}),
+        ...(n.onARota ? { on_a_rota: true } : {}),
+        ...(n.late.length > 0 ? { late: n.late } : {}),
+      }),
+    );
+  }
   if (w.noShowDates.length > 0) {
     out.push(
       anomaly("no_show_days", w.workerId, {
@@ -570,8 +589,6 @@ export function workerAnomalies(w: WorkerAnomalyInput): RunAnomaly[] {
     ["rota_ends_early", w.rotaEndedDates ?? []],
     ["rota_days_unrostered", w.rotaUnrosteredDates ?? []],
     ["rota_nothing_planned", w.rotaUnplannedDates ?? []],
-    ["rota_leave_counted", w.rotaLeaveCountedDates ?? []],
-    ["rota_leave_unclear", w.rotaLeaveUnclearDates ?? []],
   ] as const) {
     if (dates.length > 0) {
       out.push(anomaly(code, w.workerId, { days: dates.length, dates: [...dates] }));

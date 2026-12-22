@@ -11,7 +11,7 @@ import {
   type RotaEditor,
   type RotaOffice,
 } from "@/lib/payroll/office-pay";
-import { rotaLeaveSchema } from "@/lib/payroll/inputs";
+import { noShiftSchema } from "@/lib/payroll/inputs";
 import type { PayRuleEffectView } from "@/lib/payroll/rule-effect";
 import type { OfficeRotaWhatIf } from "@/lib/payroll/what-if";
 import type { ManagerRole } from "@/lib/roles";
@@ -166,7 +166,7 @@ const whatIfSchema = z.record(
         nothing_planned: z.boolean().optional(),
       }),
     ),
-    rota_leave: z.array(rotaLeaveSchema).optional(),
+    leave_no_shift: z.array(noShiftSchema).optional(),
   }),
 );
 
@@ -188,7 +188,7 @@ export async function loadOfficeRotaWhatIf(
   const byWorker = Object.entries(whatIfSchema.parse(data));
   return {
     siteId,
-    leave: new Map(byWorker.map(([workerId, w]) => [workerId, w.rota_leave ?? []])),
+    leave: new Map(byWorker.map(([workerId, w]) => [workerId, w.leave_no_shift ?? []])),
     ranges: new Map(
       byWorker.map(([workerId, w]) => [
         workerId,

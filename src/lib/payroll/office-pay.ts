@@ -42,12 +42,13 @@ export interface RotaPayException {
 }
 
 /** The warnings "Use usual days" for the cycle can put right. */
-export const ROTA_ANOMALY_CODES: readonly string[] = [
-  "rota_ends_early",
-  "rota_days_unrostered",
-  "rota_leave_counted",
-  "rota_leave_unclear",
-];
+const ROTA_ANOMALY_CODES: readonly string[] = ["rota_ends_early", "rota_days_unrostered"];
+
+export function usualDaysCanFix(code: string, detail: Record<string, unknown>): boolean {
+  return (
+    ROTA_ANOMALY_CODES.includes(code) || (code === "leave_no_shift" && detail.on_a_rota === true)
+  );
+}
 
 /** Someone who can approve payroll and changed shifts at a place on the rota this cycle. */
 export interface RotaEditor {

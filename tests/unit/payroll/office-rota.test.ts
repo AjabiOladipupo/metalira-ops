@@ -107,7 +107,6 @@ describe("with the setting off", () => {
     delete before.rotaDays;
     delete before.rotaEndedDays;
     delete before.rotaUnplannedDays;
-    delete before.rotaLeave;
     delete before.ownPremisesDays;
     expect(run(now)).toEqual(run(before));
   });
@@ -121,14 +120,14 @@ describe("the rotation deduction", () => {
     clauseConfirmed: true,
   };
   it("never starts at the company's own premises because the rota decides pay there", () => {
-    const w = employee({ rota: tueSat, worked: tueSat, nextShift: NEXT }, "rota");
+    const w = employee({ rota: tueSat, worked: tueSat, next: [NEXT.start] }, "rota");
     const r = run({ ...w, rotation });
     expect(gross(r)).toBe(naira(200_000));
     expect(r.flags).not.toContain("rotation_days_deducted");
   });
 
   it("would deduct the same days at a client's site, so the two lists are what stops it", () => {
-    const w = employee({ rota: tueSat, worked: tueSat, nextShift: NEXT }, "rota");
+    const w = employee({ rota: tueSat, worked: tueSat, next: [NEXT.start] }, "rota");
     const r = run({
       ...w,
       rotation,
@@ -142,7 +141,7 @@ describe("the rotation deduction", () => {
 
 describe("moving between a client's site and a place on the rota", () => {
   it("counts both parts on the rota, as if one site", () => {
-    const moved = employee({ rota: tueSat, worked: tueSat, nextShift: NEXT }, "rota");
+    const moved = employee({ rota: tueSat, worked: tueSat, next: [NEXT.start] }, "rota");
     const half = [{ from: "2026-10-05", to: CYCLE.end }];
     const r = run({
       ...moved,

@@ -1,5 +1,5 @@
 import type { HolidayRateVersion } from "./earnings";
-import { officeFields, type PayrollInputs, type RotaLeaveDay, type RotaRange } from "./inputs";
+import { officeFields, type PayrollInputs, type LeaveNoShiftInput, type RotaRange } from "./inputs";
 import type { RuleSet } from "./rule-set";
 
 /**
@@ -32,8 +32,8 @@ export interface OfficeRotaWhatIf {
   siteId: string;
   /** By worker: their days mapped to that office and their last rostered day there. */
   ranges: ReadonlyMap<string, readonly RotaRange[]>;
-  /** By worker: their approved leave days there with no shift. */
-  leave?: ReadonlyMap<string, readonly RotaLeaveDay[]>;
+  /** By worker: their approved leave days with no shift, counted with that office on the rota. */
+  leave?: ReadonlyMap<string, LeaveNoShiftInput[]>;
 }
 
 /** The inputs with one office's working days counted the other way. */
@@ -46,15 +46,11 @@ export function applyOfficeRota(
     ...inputs,
     workers: inputs.workers.map((w) => ({
       ...w,
-      ...officeFields(
-        w.siteOfficeDays,
-        w.attendanceOff,
-        [
-          ...w.rotaRanges.filter((r) => r.siteId !== officeRota.siteId),
-          ...(officeRota.ranges.get(w.workerId) ?? []),
-        ],
-        [...(w.rotaLeave ?? []), ...(officeRota.leave?.get(w.workerId) ?? [])],
-      ),
+      ...officeFields(w.siteOfficeDays, w.attendanceOff, [
+        ...w.rotaRanges.filter((r) => r.siteId !== officeRota.siteId),
+        ...(officeRota.ranges.get(w.workerId) ?? []),
+      ]),
+      leaveNoShift: officeRota.leave?.get(w.workerId) ?? w.leaveNoShift,
     })),
   };
 }

@@ -1703,6 +1703,38 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"leave_day_answers": {
+                  Row: {
+                    "created_at": string,"created_by": string,"days": (string)[],"id": string,"leave_request_id": string,"organisation_id": string,"reason": string,"version": number,"worker_id": string,"working": (string)[] | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by": string,"days": (string)[],"id"?: string,"leave_request_id": string,"organisation_id": string,"reason": string,"version": number,"worker_id": string,"working"?: (string)[] | null
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string,"days"?: (string)[],"id"?: string,"leave_request_id"?: string,"organisation_id"?: string,"reason"?: string,"version"?: number,"worker_id"?: string,"working"?: (string)[] | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "leave_day_answers_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "leave_day_answers_request_fkey"
+      columns: ["organisation_id","leave_request_id"]
+isOneToOne: false
+      referencedRelation: "leave_requests"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "leave_day_answers_worker_fkey"
+      columns: ["organisation_id","worker_id"]
+isOneToOne: false
+      referencedRelation: "workers"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
                 },"leave_decisions": {
                   Row: {
                     "actor": string,"certificate_seen": boolean,"created_at": string,"days": number,"decision": string,"id": string,"note": string | null,"organisation_id": string,"request_id": string,"step": string,"worker_id": string
@@ -6383,6 +6415,9 @@ isOneToOne: false
 "allocate_payment":
 { Args: { "p_allocations": Json,"p_credit_kept_kobo": string,"p_organisation_id": string,"p_payment_id": string,"p_reason"?: string }; Returns: string
                            },
+"answer_leave_days":
+{ Args: { "p_days": (string)[],"p_dry_run"?: boolean,"p_no_approver_known"?: boolean,"p_organisation_id": string,"p_reason"?: string,"p_request_id": string,"p_run_id"?: string,"p_working"?: (string)[] }; Returns: Json
+                           },
 "apply_client_credit":
 { Args: { "p_amount_kobo": string,"p_client_id": string,"p_invoice_id": string,"p_organisation_id": string,"p_reason"?: string }; Returns: string
                            },
@@ -7578,6 +7613,9 @@ isOneToOne: false
                            },
 "payroll_leave_corrections":
 { Args: { "p_organisation_id": string,"p_period_start": string,"p_run_id"?: string,"p_worker_ids"?: (string)[] }; Returns: Json
+                           },
+"payroll_leave_days":
+{ Args: { "p_organisation_id": string,"p_run_id": string }; Returns: Json
                            },
 "payroll_left_out":
 { Args: { "p_organisation_id": string,"p_period_start": string,"p_run_id"?: string }; Returns: Json
@@ -8835,7 +8873,11 @@ export type CompositeTypes<
   : never
 
 export const Constants = {
-  "public": {
+  "graphql_public": {
+          Enums: {
+            
+          }
+        },"public": {
           Enums: {
             "bank_detail_change_status": ["pending", "approved", "rejected", "applied", "cancelled"],"bank_lookup_purpose": ["company_bank", "worker_bank", "worker_check"],"bank_lookup_status": ["pending", "resolved", "not_found", "failed"],"bank_name_check": ["match", "near", "no_match", "not_checked"],"employment_type": ["permanent", "contract", "casual", "daily"],"import_batch_status": ["uploaded", "validated", "committed", "cancelled"],"import_row_status": ["ready", "held", "fixed", "imported"],"membership_role": ["owner", "admin", "hr", "finance", "ops_manager", "line_manager", "worker", "client_approver", "super_admin", "custom", "projects"],"org_bank_account_status": ["pending", "approved", "active", "retired", "rejected", "cancelled"],"owner_change_kind": ["add", "invite", "remove", "demote"],"owner_change_status": ["pending", "approved", "rejected", "cancelled"],"pay_type": ["monthly", "daily", "hourly"],"staff_id_correction_status": ["pending", "approved", "rejected", "cancelled"],"worker_category": ["full_time", "part_time", "intern", "corps_member", "volunteer", "consultant", "board"],"worker_change_request_status": ["open", "done", "declined"],"worker_change_topic": ["name", "phone", "email", "next_of_kin", "nin", "tax_pension", "work", "other"],"worker_status": ["active", "ended"]
           }

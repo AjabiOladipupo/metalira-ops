@@ -80,7 +80,7 @@ import { PayrollTeamNotice } from "../_components/team-notice";
 import { canOpenPages } from "../../_shell/can-open";
 import { BroughtBackPanel, LeftOutPanel } from "../_components/left-out-panel";
 import { RotaOfficesPanel, RotaPayExceptionsPanel } from "../_components/rota-offices-panel";
-import { ROTA_ANOMALY_CODES } from "@/lib/payroll/office-pay";
+import { usualDaysCanFix } from "@/lib/payroll/office-pay";
 import { loadRotaPayExceptions } from "@/server/payroll/rota-pay-exception";
 import { loadRotaEditors, loadRotaOffices } from "@/server/payroll/office-pay";
 import { AnomalyFilterForm } from "../_components/anomaly-filter-form";
@@ -1615,8 +1615,8 @@ async function RunPage({
     : [];
   const rotaWarned = new Map(
     d.anomalies.flatMap((a) =>
-      a.workerId && ROTA_ANOMALY_CODES.includes(a.code)
-        ? [[a.workerId, a.workerName ?? "A worker"] as const]
+      a.workerId && usualDaysCanFix(a.code, a.detail)
+        ? [[a.workerId, a.workerName ?? say("One of your {workers}")] as const]
         : [],
     ),
   );

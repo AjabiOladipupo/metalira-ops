@@ -126,7 +126,7 @@ describe("nav by role", () => {
       "Ready to bill",
       "Invoices",
       "Money in",
-      "Revenue",
+      "Money overview",
       // Slice 7.1: Finance logs costs.
       "Costs",
       // Slice 7.2: Finance reads the stores (and moves stock in one it keeps).
@@ -148,7 +148,7 @@ describe("nav by role", () => {
       "Ready to bill",
       "Invoices",
       // Slice 7.5: margins, labour only as a site's total of 3 or more workers.
-      "Revenue",
+      "Money overview",
       // Slice 7.1: the operations manager logs costs (owner question 1, default).
       "Costs",
       // Slice 7.2: the operations manager runs the stores (owner question 5, default).
