@@ -64,8 +64,10 @@ const POINTS = [
 ];
 
 /** The worker app only, where chats are kept to read with no network (slice 14.2). */
-const ON_PHONE =
-  "Your recent chats are kept on this phone for up to 3 days, so you can read them with no network. Signing out deletes them. Sign out if you share the phone.";
+const ON_PHONE = [
+  "Your recent chats are kept on this phone for up to 3 days, so you can read them with no network. Signing out deletes them. Sign out if you share the phone.",
+  "A message you write with no network waits on this phone for 7 days. If someone else signs in on the phone, it is deleted after those 7 days.",
+];
 
 export function ChatNotice({ userId, onPhone = false }: { userId: string; onPhone?: boolean }) {
   return (
@@ -79,7 +81,7 @@ export function ChatNotice({ userId, onPhone = false }: { userId: string; onPhon
         Before you start
       </h2>
       <ul className="m-0 flex list-none flex-col gap-3 p-0 text-[15px]">
-        {[...POINTS, ...(onPhone ? [ON_PHONE] : [])].map((point) => (
+        {[...POINTS, ...(onPhone ? ON_PHONE : [])].map((point) => (
           <li key={point} className="flex gap-3">
             <span aria-hidden className="mt-2 size-1.5 shrink-0 rounded-full bg-foreground" />
             {point}

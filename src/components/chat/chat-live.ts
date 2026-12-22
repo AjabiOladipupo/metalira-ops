@@ -13,8 +13,11 @@ import type { Database } from "@/types/db";
 export type LiveState = "connecting" | "live" | "down";
 
 interface Listener {
-  /** The chat that changed, or null when signals may have been missed: read everything again. */
-  onSignal: (conversationId: string | null) => void;
+  /**
+   * The chat that changed, or null when signals may have been missed: read everything again.
+   * `missed` once the channel is back after it was down, or up for the first time.
+   */
+  onSignal: (conversationId: string | null, missed?: boolean) => void;
   onState?: (state: LiveState) => void;
 }
 
@@ -100,7 +103,7 @@ class LiveChannel {
           this.tries = 0;
           this.become("live");
           // Whatever was sent while it was down brought no signal.
-          this.tell(null);
+          this.tell(null, true);
         } else {
           this.failed(turn);
         }
@@ -138,8 +141,8 @@ class LiveChannel {
     for (const l of this.listeners) l.onState?.(state);
   }
 
-  private tell(conversationId: string | null) {
-    for (const l of this.listeners) l.onSignal(conversationId);
+  private tell(conversationId: string | null, missed = false) {
+    for (const l of this.listeners) l.onSignal(conversationId, missed);
   }
 }
 

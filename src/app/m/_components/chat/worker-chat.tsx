@@ -26,12 +26,18 @@ export function WorkerChat(props: {
 
 /**
  * On every signed-in worker screen: says whose phone this is now, so anyone else's saved chats go,
- * and sends what was still waiting when the app was closed. Draws nothing.
+ * and sends what was still waiting when the app was closed. `canRead` is the server's answer for
+ * chat, or null when it couldn't be read, which isn't a no. Draws nothing.
  */
-export function ChatPhoneOwner({ organisationId, userId }: ChatMe) {
+export function ChatPhoneOwner({
+  organisationId,
+  userId,
+  canRead,
+}: ChatMe & { canRead: boolean | null }) {
   useEffect(() => {
-    chatSession("/m/chat", { organisationId, userId }, openChatPhone);
-  }, [organisationId, userId]);
+    const own = chatSession("/m/chat", { organisationId, userId }, openChatPhone);
+    if (canRead === false) own.forgetAll();
+  }, [organisationId, userId, canRead]);
   return null;
 }
 

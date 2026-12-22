@@ -29,6 +29,18 @@ export function forgetAnswers() {
   answers.clear();
 }
 
+const askedAs = (me: ChatMe, op: string, input: unknown) =>
+  `${me.organisationId}:${me.userId} ${op} ${JSON.stringify(input)}`;
+
+/** The server's mark for the answer held here, to keep beside a copy of it. */
+export const answerTag = (me: ChatMe, op: string, input: unknown): string | undefined =>
+  answers.get(askedAs(me, op, input))?.tag;
+
+/** An answer kept from another time, so an unchanged one isn't sent again. */
+export function giveAnswer(me: ChatMe, op: string, input: unknown, tag: string, data: unknown) {
+  answers.set(askedAs(me, op, input), { tag, data });
+}
+
 /**
  * One call to the chat route beside the page (`base` is /app/chat or /m/chat). Never throws. No
  * network, no answer in 20 seconds, the update page or a broken server are all `no_answer`: the
@@ -49,7 +61,7 @@ export async function chatCall<T>(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   const as = `${me.organisationId}:${me.userId}`;
-  const asked = `${as} ${op} ${JSON.stringify(input)}`;
+  const asked = askedAs(me, op, input);
   const had = answers.get(asked);
   const begun = letGo;
   try {

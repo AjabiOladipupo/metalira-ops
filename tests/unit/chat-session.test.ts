@@ -33,6 +33,7 @@ const thread = (messages: ChatMessage[] = []): ThreadMemory => ({
   chat: conversation,
   messages,
   readTo: messages.at(-1)?.seq ?? 0,
+  checkedAt: 0,
 });
 const summary = (id: string) => ({ id }) as ChatSummary;
 const written = { key: "k", body: "words", afterSeq: 0, at: "2026-12-22T10:00:00Z" };

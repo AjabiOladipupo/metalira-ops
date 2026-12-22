@@ -122,8 +122,13 @@ function Chats({
   const [checkedAt, setCheckedAt] = useState(saved?.checkedAt ?? null);
   const now = useRef(chats);
   const { phone } = session;
-  /** Chats a signal named since the phone's copy was last brought up to date. */
-  const changed = useRef(new Set<string>());
+  /**
+   * Chats a signal named since the phone was last told, or all when signals were missed: also at
+   * first, since those heard on other pages of the app told the phone nothing.
+   */
+  const changed = useRef<Set<string> | "all">("all");
+  /** When the server gave the list on screen, by this phone's clock; null for one it kept. */
+  const answeredAt = useRef<number | null>(null);
   const openNow = useRef(openId);
   useEffect(() => {
     openNow.current = openId;
@@ -131,18 +136,18 @@ function Chats({
 
   /** The list as the server gave it, onto the phone; then the chats in it that are behind. */
   const onPhone = usePaced(async () => {
-    if (!phone || now.current === null) return;
+    // Nothing is kept for someone who hasn't read the notice, which says that it is.
+    if (!phone || !read || now.current === null || answeredAt.current === null) return;
     const { canSend, canMakeGroups } = state;
-    await phone.saveList(now.current, { canSend, canMakeGroups });
+    const signalled = changed.current;
+    changed.current = new Set();
+    await phone.saveList(now.current, { canSend, canMakeGroups }, answeredAt.current, signalled);
     const copy = await phone.read();
     for (const [id, thread] of copy?.threads ?? []) {
       const listed = now.current.some((c) => c.id === id);
       if (listed && !session.memory.has(id)) session.memory.set(id, withReadTo(thread));
     }
-    const signalled = changed.current;
-    changed.current = new Set();
     await phone.catchUp({
-      changed: signalled,
       reader: (id) => {
         const mark = session.mark(id);
         if (mark === "ended" || document.visibilityState !== "visible" || id === openNow.current) {
@@ -170,6 +175,7 @@ function Chats({
   const wentWell = useRetries(() => again.current());
 
   const refresh = usePaced(async () => {
+    const askedAt = Date.now();
     const limit = Math.min(MOST_CHATS, Math.max(FIRST_CHATS, now.current?.length ?? 0));
     const result = await chatCall<ChatSummary[]>(base, { organisationId, userId }, "list", {
       limit,
@@ -186,6 +192,7 @@ function Chats({
       // With the phone's copy on screen, the line above it already says there is no network.
       return checkedAt === null || isRefusal(result.code) ? setError(result.message) : undefined;
     }
+    answeredAt.current = askedAt;
     setError(null);
     setCheckedAt(null);
     setToday(todayIn(LAGOS_TIME_ZONE));
@@ -204,17 +211,20 @@ function Chats({
   useEffect(() => {
     again.current = refresh;
   }, [refresh]);
-  useChatSignals(userId, (id) => {
-    if (id) changed.current.add(id);
+  useChatSignals(userId, (id, missed) => {
+    if (missed) changed.current = "all";
+    else if (id && changed.current !== "all") changed.current.add(id);
     refresh();
   });
-  const fromPhone = saved !== undefined;
   useEffect(() => {
     if (now.current) setChatUnread(sumUnread(now.current));
-    // The phone's copy is checked before anything else; a list the server just drew is saved.
-    if (fromPhone || !now.current) refresh();
-    else onPhone();
-  }, [refresh, onPhone, fromPhone]);
+    // A page the browser kept looks like one just drawn, so what goes on the phone is asked for
+    // here: its time is then the server's answer, never the page being looked at again.
+    if (phone || !now.current) refresh();
+  }, [refresh, phone]);
+  useEffect(() => {
+    if (read) onPhone();
+  }, [read, onPhone]);
 
   const outgoing = useSyncExternalStore(
     session.outbox.subscribe,

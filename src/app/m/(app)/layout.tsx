@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { WordsProvider } from "@/components/words";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { workerPageWords } from "@/server/identity/company-words";
+import { workerPageChat } from "@/server/chat/page";
 import { lookupWorkerPageSession } from "@/server/identity/worker-session";
 import {
   appNoticeReadingIsCurrent,
@@ -54,7 +55,14 @@ async function ChatPhone() {
   const lookup = await lookupWorkerPageSession();
   if (lookup.type === "worker") {
     const { organisationId, userId } = lookup.session;
-    return <ChatPhoneOwner organisationId={organisationId} userId={userId} />;
+    const chat = await workerPageChat();
+    return (
+      <ChatPhoneOwner
+        organisationId={organisationId}
+        userId={userId}
+        canRead={chat?.state.canRead ?? null}
+      />
+    );
   }
   return lookup.type === "signed_out" ? null : <EndChat />;
 }

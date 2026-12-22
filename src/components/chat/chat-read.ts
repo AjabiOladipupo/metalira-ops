@@ -9,6 +9,8 @@ export interface ThreadMemory {
   messages: ChatMessage[];
   /** The newest message the server has given: one just sent from here may be newer. */
   readTo: number;
+  /** When all of it was last read. New messages and names alone don't move it. */
+  checkedAt: number;
 }
 
 export type ReadCall = <T>(op: "open" | "messages", input: unknown) => Promise<ChatResult<T>>;
@@ -33,6 +35,7 @@ export async function readThread(
   what: ReadWhat,
 ): Promise<ChatResult<ThreadMemory>> {
   const before = had();
+  const checkedAt = Date.now();
   const open = call<ChatConversation>("open", { conversationId: id });
   if (before && what.type === "people") {
     const chat = await open;
@@ -56,7 +59,7 @@ export async function readThread(
       const messages = mergeMessages(now.messages, page.data);
       if (gapAfter(messages) === null) {
         const readTo = page.data.at(-1)?.seq ?? now.readTo;
-        return { ok: true, data: { chat: chat.data, messages, readTo } };
+        return { ok: true, data: { ...now, chat: chat.data, messages, readTo } };
       }
     }
   }
@@ -90,6 +93,7 @@ export async function readThread(
       chat: chat.data,
       messages: gap === null ? merged : merged.filter((m) => m.seq > gap),
       readTo: page.data.at(-1)?.seq ?? 0,
+      checkedAt,
     },
   };
 }

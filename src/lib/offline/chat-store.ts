@@ -18,18 +18,27 @@ export interface ChatOwner {
 export const SAVED_CHATS = 20;
 export const SAVED_MESSAGES = 50;
 const DAY_MS = 24 * 60 * 60_000;
-/** The copy is readable this long after the server last said the person may read chat. */
+/** A chat, and the list, is readable this long after the server last gave it. */
 export const SAVED_FOR_MS = 3 * DAY_MS;
-/** A message this old isn't sent by itself any more: the person sends or deletes it. */
+/**
+ * A message this old isn't sent by itself any more: the person sends or deletes it. Once someone else
+ * uses the phone, it is deleted.
+ */
 export const UNSENT_FOR_MS = 7 * DAY_MS;
-/** And one whose writer never came back is deleted. */
-export const UNSENT_KEPT_MS = 14 * DAY_MS;
 /** A clock put back by more than this ends the copy: its age can't be told any more. */
 const CLOCK_SLACK_MS = 10 * 60_000;
 
 export interface SavedThread {
   chat: ChatConversation;
   messages: ChatMessage[];
+  /** When the server last gave all of it, so nothing removed since then is older than this. */
+  checkedAt: number;
+}
+
+/** The server's marks for the two answers a chat is read with (chat-client.ts). */
+export interface ThreadTags {
+  open?: string;
+  messages?: string;
 }
 
 interface ChatRow {
@@ -38,9 +47,11 @@ interface ChatRow {
   place: number;
   summary: ChatSummary;
   thread: SavedThread | null;
-  /** The chat's newest message when the thread was read, and when that was. */
+  /** The chat's newest message when the thread was read. */
   threadSeq: number;
-  threadAt: number;
+  /** When something in it may last have changed: a thread read before that is read again. */
+  staleAt: number;
+  tags: ThreadTags;
 }
 
 interface MetaRow {
@@ -131,20 +142,30 @@ function chatDb(owner: ChatOwner): ChatDb {
 const OWNER_KEY = "metalira.chatOwner";
 
 export function chatPhoneOwner(): ChatOwner | null {
+  const claim = lastClaim();
+  return claim && { organisationId: claim.organisationId, userId: claim.userId };
+}
+
+/** The owner, with when a page last said so. */
+function lastClaim(): (ChatOwner & { at: number }) | null {
   try {
-    const value = JSON.parse(localStorage.getItem(OWNER_KEY) ?? "null") as Partial<ChatOwner>;
-    return value && valid(value)
-      ? { organisationId: value.organisationId, userId: value.userId }
-      : null;
+    const value = JSON.parse(localStorage.getItem(OWNER_KEY) ?? "null") as Partial<
+      ChatOwner & { at: number }
+    > | null;
+    if (!value || !valid(value)) return null;
+    const { organisationId, userId, at } = value as ChatOwner & { at?: number };
+    return { organisationId, userId, at: Number(at) || 0 };
   } catch {
     return null;
   }
 }
 
-function setOwner(owner: ChatOwner | null) {
+function setOwner(owner: ChatOwner | null, at = Date.now()) {
   try {
-    if (owner) localStorage.setItem(OWNER_KEY, JSON.stringify(owner));
-    else localStorage.removeItem(OWNER_KEY);
+    if (owner) {
+      const { organisationId, userId } = owner;
+      localStorage.setItem(OWNER_KEY, JSON.stringify({ organisationId, userId, at }));
+    } else localStorage.removeItem(OWNER_KEY);
   } catch {
     // Storage blocked: nothing is kept on the phone.
   }
@@ -154,8 +175,10 @@ const isOwner = (owner: ChatOwner) => sameChatOwner(chatPhoneOwner(), owner);
 
 /** This person is signed in here now (ids from the verified session). */
 export async function claimChatPhone(owner: ChatOwner, now = Date.now()): Promise<void> {
-  setOwner(owner);
-  await forgetOthers(owner, now);
+  setOwner(owner, now);
+  await forgetOthers(now);
+  // A copy past its time goes on any page of the app, not only when chat is opened.
+  await expire(owner, now);
 }
 
 async function owners(): Promise<ChatOwner[]> {
@@ -166,12 +189,17 @@ async function owners(): Promise<ChatOwner[]> {
   }
 }
 
-/** Everyone else's copy goes, and their messages once too old to wait for them. */
-async function forgetOthers(owner: ChatOwner | null, now: number): Promise<void> {
+/** Everyone's copy but the owner's goes, and their messages once too old to wait for them. */
+async function forgetOthers(now: number): Promise<void> {
   for (const other of await owners()) {
-    if (owner && sameChatOwner(other, owner)) continue;
-    await forget(other, now).catch(() => {});
+    // Asked each time: someone may have signed in since this began.
+    if (!isOwner(other)) await forget(other, now).catch(() => {});
   }
+}
+
+/** No room left for a clock-in: every saved chat goes. Messages not sent stay. */
+export async function dropChatCopies(): Promise<void> {
+  for (const owner of await owners()) await clearCopy(chatDb(owner)).catch(() => {});
 }
 
 async function clearCopy(db: ChatDb): Promise<void> {
@@ -185,7 +213,10 @@ async function clearCopy(db: ChatDb): Promise<void> {
 async function forget(owner: ChatOwner, now: number): Promise<void> {
   const db = chatDb(owner);
   await clearCopy(db);
-  await db.unsent.where("at").below(new Date(now - UNSENT_KEPT_MS).toISOString()).delete();
+  await db.unsent
+    .where("at")
+    .below(new Date(now - UNSENT_FOR_MS).toISOString())
+    .delete();
   if ((await db.unsent.count()) === 0) await deleteDb(owner);
 }
 
@@ -201,10 +232,14 @@ export async function dropSavedChats(owner: ChatOwner): Promise<void> {
   if (await Dexie.exists(dbName(owner))) await clearCopy(chatDb(owner));
 }
 
-/** Nobody is signed in on this phone: no copy stays on it, whoever's it is. */
-export async function dropEverySavedChat(now = Date.now()): Promise<void> {
-  setOwner(null);
-  await forgetOthers(null, now);
+/**
+ * Nobody is signed in on this phone: no copy stays on it, whoever's it is. `begunAt` is when the page
+ * that says so was opened: someone who signed in since keeps theirs.
+ */
+export async function dropEverySavedChat(begunAt = Date.now(), now = Date.now()): Promise<void> {
+  const claim = lastClaim();
+  if (!claim || claim.at <= begunAt) setOwner(null);
+  await forgetOthers(now);
 }
 
 /** Signing out: the copy and every message still waiting. */
@@ -213,12 +248,15 @@ export async function deleteChatPhone(owner: ChatOwner): Promise<void> {
   await deleteDb(owner);
 }
 
-/** The list as the server just gave it. Chats no longer in it are deleted with their messages. */
+/**
+ * The list as the server gave it at `answeredAt`. Chats no longer in it are deleted with their
+ * messages.
+ */
 export async function saveChats(
   owner: ChatOwner,
   chats: readonly ChatSummary[],
   can: { canSend: boolean; canMakeGroups: boolean },
-  now = Date.now(),
+  answeredAt: number,
 ): Promise<void> {
   if (!isOwner(owner)) return;
   const db = chatDb(owner);
@@ -232,10 +270,11 @@ export async function saveChats(
         summary,
         thread: had.get(summary.id)?.thread ?? null,
         threadSeq: had.get(summary.id)?.threadSeq ?? 0,
-        threadAt: had.get(summary.id)?.threadAt ?? 0,
+        staleAt: had.get(summary.id)?.staleAt ?? 0,
+        tags: had.get(summary.id)?.tags ?? {},
       })),
     );
-    await db.meta.put({ id: "copy", checkedAt: now, seenAt: now, ...can });
+    await db.meta.put({ id: "copy", checkedAt: answeredAt, seenAt: answeredAt, ...can });
   });
 }
 
@@ -244,15 +283,27 @@ export async function saveThread(
   owner: ChatOwner,
   id: string,
   thread: SavedThread,
-  now = Date.now(),
+  tags: ThreadTags = {},
 ): Promise<void> {
   if (!isOwner(owner)) return;
   const messages = thread.messages.slice(-SAVED_MESSAGES);
   await chatDb(owner).chats.update(id, {
-    thread: { chat: thread.chat, messages },
+    thread: { chat: thread.chat, messages, checkedAt: thread.checkedAt },
     threadSeq: Math.max(thread.chat.lastSeq, messages.at(-1)?.seq ?? 0),
-    threadAt: now,
+    tags,
   });
+}
+
+/** These chats, or every one, may have changed by now. Remembered until each is read again whole. */
+export async function markStale(
+  owner: ChatOwner,
+  ids: ReadonlySet<string> | "all",
+  now = Date.now(),
+): Promise<void> {
+  if (!isOwner(owner)) return;
+  const rows = chatDb(owner).chats;
+  if (ids === "all") await rows.toCollection().modify({ staleAt: now });
+  else for (const id of ids) await rows.update(id, { staleAt: now });
 }
 
 /** A chat that is no longer theirs to read. */
@@ -261,23 +312,45 @@ export async function dropSavedChat(owner: ChatOwner, id: string): Promise<void>
   await chatDb(owner).chats.delete(id);
 }
 
-/** Chats whose saved messages are missing, behind the list, changed, or older than `staleMs`. */
+/** Chats whose saved messages are missing, behind the list, stale, or older than `staleMs`. */
 export async function chatsToRead(
   owner: ChatOwner,
-  changed: ReadonlySet<string>,
   staleMs: number,
   now = Date.now(),
-): Promise<string[]> {
+): Promise<{ id: string; thread: SavedThread | null; tags: ThreadTags }[]> {
   const rows = await chatDb(owner).chats.orderBy("place").toArray();
   return rows
     .filter(
       (r) =>
         !r.thread ||
-        changed.has(r.id) ||
+        r.thread.checkedAt < r.staleAt ||
         r.threadSeq < r.summary.lastSeq ||
-        Math.abs(now - r.threadAt) > staleMs,
+        Math.abs(now - r.thread.checkedAt) > staleMs,
     )
-    .map((r) => r.id);
+    .map(({ id, thread, tags }) => ({ id, thread, tags }));
+}
+
+const pastItsTime = (checkedAt: number, now: number) =>
+  now - checkedAt > SAVED_FOR_MS || checkedAt > now + CLOCK_SLACK_MS;
+
+/**
+ * Deletes what is past its time: the whole copy by the list's, and each chat's messages by their own,
+ * since the list says nothing of an edit or a removal. Returns what is known of the copy left.
+ */
+async function expire(owner: ChatOwner, now: number): Promise<MetaRow | null> {
+  if (!(await Dexie.exists(dbName(owner)))) return null;
+  const db = chatDb(owner);
+  const meta = await db.meta.get("copy");
+  if (!meta) return null;
+  if (pastItsTime(meta.checkedAt, now) || now < meta.seenAt - CLOCK_SLACK_MS) {
+    await clearCopy(db);
+    return null;
+  }
+  await db.chats
+    .filter((r) => r.thread !== null && pastItsTime(r.thread.checkedAt, now))
+    .modify({ thread: null, threadSeq: 0, tags: {} });
+  if (now > meta.seenAt) await db.meta.update("copy", { seenAt: now });
+  return meta;
 }
 
 /** The copy, or null when there is none or its time is up (then it is deleted). */
@@ -285,16 +358,9 @@ export async function readSavedChats(
   owner: ChatOwner,
   now = Date.now(),
 ): Promise<SavedCopy | null> {
-  if (!(await Dexie.exists(dbName(owner)))) return null;
-  const db = chatDb(owner);
-  const meta = await db.meta.get("copy");
+  const meta = await expire(owner, now);
   if (!meta) return null;
-  if (now - meta.checkedAt > SAVED_FOR_MS || now < meta.seenAt - CLOCK_SLACK_MS) {
-    await clearCopy(db);
-    return null;
-  }
-  if (now > meta.seenAt) await db.meta.update("copy", { seenAt: now });
-  const rows = await db.chats.orderBy("place").toArray();
+  const rows = await chatDb(owner).chats.orderBy("place").toArray();
   return {
     checkedAt: meta.checkedAt,
     canSend: meta.canSend,

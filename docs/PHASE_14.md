@@ -371,18 +371,25 @@ switch the phone to flight mode, send, and switch it back.
 22 Dec 2026, on `slice/14-2-chat-offline`. No migration. The worker app's chat works with no network; the manager app is unchanged.
 
 - **Reading with no network.** The phone keeps the 20 newest chats with the last 50 messages of each, in a database of its own (one per person
-  and company, apart from the clock-in queue): `src/lib/offline/chat-store.ts`. After the list is read, chats that are missing, behind, changed or
+  and company, apart from the clock-in queue): `src/lib/offline/chat-store.ts`. After the list is read, chats that are missing, behind, changed (all of them after a break in the connection) or
   12 hours old are read one after the other, never marked as read, and not on a phone with data saving on. `/m/chat` with no network opens
   `/m/chat/offline`, a fixed page with nobody's data in it, which reads that copy and shows "saved on this phone" with the time. Signed-in
   pages are still never cached.
-- **3 days.** The copy is deleted 3 days after the server last said the person may read chat, or when the phone's clock is put back.
+- **3 days.** The list is deleted 3 days after the server last gave it, and each chat's messages 3 days after that chat was last read whole, so a
+  message removed since is never readable for longer. Any page of the worker app does this, not only Chat. Looking at the copy with no network
+  never starts the 3 days again. A clock put back by more than 10 minutes deletes the copy, but a phone whose clock is set back before the app
+  is next opened, to a time after the copy was last looked at, can't be told apart: this can't be fully prevented.
+- **Saved only after the notice** has been read, and never on a phone low on room. If a clock-in can't be saved for lack of room, every saved
+  chat is deleted and the clock-in is saved again: chat never costs anyone a clock-in.
 - **Messages wait on the phone.** One written with no network outlives closing the app and goes from any page of the worker app, with the same
   key, so it is saved once. Before one from last time goes, the server is asked whether the person is still in that chat; if not, nothing is
   sent and it says why. After 7 days it isn't sent by itself: the person sends or deletes it. A phone that can't keep it (a private window, no
   room) says nothing about saving, and the browser asks before the page closes, as in 14.1.
 - **Shared phones.** Signing out deletes the copy and the waiting messages, after a warning when there are any. Someone else signing in, or a
-  session that ended by itself, deletes the copy; the waiting messages stay for their writer for 14 days, never shown to, counted for or sent
-  by anyone else. Losing access to chat deletes the copy at once.
+  session that ended by itself, deletes the copy; the waiting messages stay for their writer for 7 days, never shown to, counted for or sent
+  by anyone else, and are then deleted. Accepting an invite on the phone clears the last person's copy and ID card too.
+- **Losing access.** Chat closed to the person: the copy goes on the next page of the worker app they open with a network. Taken out of one
+  group: that chat goes when they next open Chat with a network. A read that failed isn't a no, and deletes nothing.
 - **Less data.** A repeated read carries the mark of the last answer (`have`), and the server answers "same" in 23 bytes when nothing changed
   (measured: a list of two chats was 708 bytes, and it grows with every chat). It still reads as that person first, so a refusal is never
   hidden.
@@ -394,7 +401,7 @@ there (N2); a chat let go while a read was on its way isn't kept again (N3, `mar
 dropped when the chat was read again meanwhile (N5); a failed read is tried again after 3 seconds, then with longer pauses up to a minute (N6).
 
 **Claude defaults under the owner's delegation, 22 Dec 2026:** 20 chats and 50 messages; 3 days to read and 7 days to send (the 3 was the
-coordinator's change from 7); a message whose writer never comes back is deleted after 14 days; the manager app keeps nothing.
+coordinator's change from 7); a waiting message is deleted after those 7 days once someone else uses the phone; one's own is kept until its writer sends or deletes it; the manager app keeps nothing.
 
 **Accepted:** a phone with no network can't know that someone was taken out of a chat or left the company. It shows the copy until it has a
 network again or the 3 days end. The copy isn't encrypted, as the clock-in queue isn't: someone who can unlock the phone can read it.

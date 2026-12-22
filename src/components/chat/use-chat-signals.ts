@@ -14,7 +14,7 @@ const DOWN_EVERY_MS = 15_000;
  */
 export function useChatSignals(
   userId: string,
-  onSignal: (conversationId: string | null) => void,
+  onSignal: (conversationId: string | null, missed?: boolean) => void,
 ): LiveState {
   const latest = useRef(onSignal);
   useEffect(() => {
@@ -22,7 +22,11 @@ export function useChatSignals(
   });
   const [state, setState] = useState<LiveState>("connecting");
   useEffect(
-    () => listenToChat(userId, { onSignal: (id) => latest.current(id), onState: setState }),
+    () =>
+      listenToChat(userId, {
+        onSignal: (id, missed) => latest.current(id, missed),
+        onState: setState,
+      }),
     [userId],
   );
   useEffect(() => {

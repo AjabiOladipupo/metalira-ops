@@ -5,9 +5,30 @@ import { useActionState, useId } from "react";
 import { Field, FormAlert, SubmitButton } from "@/components/form";
 import type { AppNotice } from "@/lib/messages/consent";
 import { workerMessages } from "@/lib/messages/worker";
+import { dropEverySavedChat } from "@/lib/offline/chat-store";
+import { forgetOtherIdCards } from "@/lib/offline/id-card";
 import { acceptWorkerInvite } from "@/server/identity/worker-actions";
 
 const copy = workerMessages.invite;
+
+/**
+ * Accepting signs this person in, so what the phone kept of anyone before them goes: saved chats and
+ * the ID card. An accepted invite never answers here: the server sends the page on, which arrives as
+ * a redirect thrown at the caller.
+ */
+const accept: typeof acceptWorkerInvite = async (state, form) => {
+  const begunAt = Date.now();
+  try {
+    return await acceptWorkerInvite(state, form);
+  } catch (error) {
+    const { digest } = (error ?? {}) as { digest?: unknown };
+    if (typeof digest === "string" && digest.startsWith("NEXT_REDIRECT")) {
+      // Not waited for: another tab can hold a deletion up.
+      void Promise.allSettled([dropEverySavedChat(begunAt), forgetOtherIdCards(null)]);
+    }
+    throw error;
+  }
+};
 
 /** New PIN twice, the notice and its tick box. The PINs are never echoed back on an error. */
 export function AcceptInviteForm({
@@ -22,7 +43,7 @@ export function AcceptInviteForm({
   notice: Pick<AppNotice, "title" | "body" | "fullNotice">;
 }) {
   const fullNotice = notice.fullNotice;
-  const [state, action] = useActionState(acceptWorkerInvite, null);
+  const [state, action] = useActionState(accept, null);
   const noticeId = useId();
   const noticeError = state?.fieldErrors?.notice;
   return (

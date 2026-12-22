@@ -1,11 +1,12 @@
 import type { ChatConversation, ChatResult, ChatSummary } from "@/lib/chat-types";
-import type { Outgoing } from "@/lib/chat-view";
+import { CHAT_PAGE, type Outgoing } from "@/lib/chat-view";
 import {
   chatsToRead,
   claimChatPhone,
   dropSavedChat,
   dropSavedChats,
   dropUnsent,
+  markStale,
   readSavedChats,
   readUnsent,
   saveChats,
@@ -13,10 +14,12 @@ import {
   saveUnsent,
   UNSENT_FOR_MS,
   type SavedCopy,
+  type ThreadTags,
   type UnsentRow,
 } from "@/lib/offline/chat-store";
+import { isStorageLow, storageEstimate } from "@/lib/offline/storage";
 
-import { chatCall, SIGNED_OUT, type ChatMe } from "./chat-client";
+import { answerTag, chatCall, giveAnswer, SIGNED_OUT, type ChatMe } from "./chat-client";
 import type { ChatOutbox, OutboxKeeper } from "./chat-outbox";
 import { isRefusal, readThread, type ThreadMemory } from "./chat-read";
 
@@ -47,6 +50,8 @@ export function fromLastTime(row: UnsentRow, now: number): Outgoing {
  */
 export class ChatPhone implements OutboxKeeper {
   private readonly claimed: Promise<void>;
+  /** Little room left on the phone: it is for clock-ins, so no chat is saved. */
+  private low = false;
 
   constructor(
     private readonly base: string,
@@ -97,16 +102,23 @@ export class ChatPhone implements OutboxKeeper {
     return readSavedChats(this.me).catch(() => null);
   }
 
+  /** The list as the server gave it at `answeredAt`, and which chats changed since they were read. */
   async saveList(
     chats: readonly ChatSummary[],
     can: { canSend: boolean; canMakeGroups: boolean },
+    answeredAt: number,
+    changed: ReadonlySet<string> | "all",
   ): Promise<void> {
     await this.claimed;
-    await saveChats(this.me, chats, can).catch(() => {});
+    this.low = isStorageLow(await storageEstimate());
+    if (this.low) return this.forgetAll();
+    await saveChats(this.me, chats, can, answeredAt).catch(() => {});
+    await markStale(this.me, changed).catch(() => {});
   }
 
-  saveThread(id: string, thread: ThreadMemory) {
-    void saveThread(this.me, id, thread).catch(() => {});
+  saveThread(id: string, thread: ThreadMemory, tags?: ThreadTags) {
+    if (this.low) return;
+    void saveThread(this.me, id, thread, tags).catch(() => {});
   }
 
   forget(id: string) {
@@ -119,20 +131,26 @@ export class ChatPhone implements OutboxKeeper {
 
   /**
    * Reads the saved chats that are behind, one after the other, so any of them opens with no
-   * network. `changed` had a signal: an edit or a removal has no new number. Never marks one read.
+   * network. One that hasn't changed costs a few bytes. Never marks one read.
    */
   async catchUp(options: {
-    changed: ReadonlySet<string>;
     /** Asked before each. Null for the chat on screen, and once the page is hidden or ended. */
     reader: (id: string) => ((thread: ThreadMemory) => void) | null;
     onRefused: (id: string) => void;
   }): Promise<void> {
     const connection = (navigator as { connection?: { saveData?: boolean } }).connection;
-    if (connection?.saveData) return;
-    const behind = await chatsToRead(this.me, options.changed, STALE_MS).catch(() => []);
-    for (const id of behind) {
+    if (connection?.saveData || this.low) return;
+    const behind = await chatsToRead(this.me, STALE_MS).catch(() => []);
+    for (const { id, thread, tags } of behind) {
       const onThread = options.reader(id);
       if (!onThread) continue;
+      // What readThread asks for the whole of a chat.
+      const open = { conversationId: id };
+      const messages = { conversationId: id, limit: CHAT_PAGE };
+      if (thread && tags.open) giveAnswer(this.me, "open", open, tags.open, thread.chat);
+      if (thread && tags.messages) {
+        giveAnswer(this.me, "messages", messages, tags.messages, thread.messages);
+      }
       const result = await readThread(
         (op, input) => chatCall(this.base, this.me, op, input),
         id,
@@ -140,7 +158,10 @@ export class ChatPhone implements OutboxKeeper {
         { type: "all" },
       );
       if (result.ok) {
-        this.saveThread(id, result.data);
+        this.saveThread(id, result.data, {
+          open: answerTag(this.me, "open", open),
+          messages: answerTag(this.me, "messages", messages),
+        });
         onThread(result.data);
       } else if (result.code === SIGNED_OUT) return this.forgetAll();
       else if (isRefusal(result.code)) options.onRefused(id);

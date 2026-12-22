@@ -1,3 +1,4 @@
+import { dropChatCopies } from "./chat-store";
 import type { QueueDb } from "./db";
 import {
   PENDING_STATUSES,
@@ -78,12 +79,27 @@ export async function enqueue<K extends QueueKind>(
     next_attempt_at: elapsed.wall_ms,
     failed_at: null,
   };
-  return db.transaction("rw", db.punchQueue, async () => {
-    const existing = await db.punchQueue.get(item.client_event_id);
-    if (existing) return existing as QueueItem<K>;
-    await db.punchQueue.add(item as AnyQueueItem);
-    return item;
-  });
+  const save = () =>
+    db.transaction("rw", db.punchQueue, async () => {
+      const existing = await db.punchQueue.get(item.client_event_id);
+      if (existing) return existing as QueueItem<K>;
+      await db.punchQueue.add(item as AnyQueueItem);
+      return item;
+    });
+  try {
+    return await save();
+  } catch (error) {
+    if (!noRoom(error)) throw error;
+    // A clock-in is never lost to saved chats: they go, and it is saved again.
+    await dropChatCopies();
+    return save();
+  }
+}
+
+/** The phone has no room left. The browser may say it on the write or as why a transaction ended. */
+function noRoom(error: unknown): boolean {
+  const { name, inner } = (error ?? {}) as { name?: string; inner?: { name?: string } | null };
+  return name === "QuotaExceededError" || inner?.name === "QuotaExceededError";
 }
 
 /** Items waiting for the network (the banner's "saved on phone" count). */

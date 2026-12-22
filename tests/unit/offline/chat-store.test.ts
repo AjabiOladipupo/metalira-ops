@@ -14,8 +14,10 @@ import {
   chatsToRead,
   claimChatPhone,
   deleteChatPhone,
+  dropChatCopies,
   dropEverySavedChat,
   dropSavedChats,
+  markStale,
   readSavedChats,
   readUnsent,
   saveChats,
@@ -33,7 +35,8 @@ const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
 
 const chat = (id: string, lastSeq = 1) => ({ id, lastSeq, title: `Chat ${id}` }) as ChatSummary;
-const thread = (count: number) => ({
+const thread = (count: number, checkedAt = NOW) => ({
+  checkedAt,
   chat: { id: "c", lastSeq: count } as ChatConversation,
   messages: Array.from(
     { length: count },
@@ -73,8 +76,8 @@ describe("the copy to read with no network", () => {
       CAN,
       NOW,
     );
-    await saveThread(PETER, "c0", thread(80), NOW);
-    await saveThread(PETER, "c25", thread(3), NOW);
+    await saveThread(PETER, "c0", thread(80));
+    await saveThread(PETER, "c25", thread(3));
     const copy = (await readSavedChats(PETER, NOW))!;
     expect(copy.chats.map((c) => c.id)).toEqual(Array.from({ length: 20 }, (_, i) => `c${i}`));
     expect([...copy.threads.keys()]).toEqual(["c0"]);
@@ -93,6 +96,29 @@ describe("the copy to read with no network", () => {
     expect(await readSavedChats(PETER, NOW + 4 * DAY)).not.toBeNull();
   });
 
+  it("a chat's messages go 3 days after they were read, however new the list is", async () => {
+    await saveChats(PETER, [chat("quiet"), chat("busy")], CAN, NOW);
+    await saveThread(PETER, "quiet", thread(2));
+    await saveThread(PETER, "busy", thread(2));
+    // The list is read every day; "quiet" isn't, and a message in it may have been removed.
+    await saveChats(PETER, [chat("quiet"), chat("busy")], CAN, NOW + 4 * DAY);
+    await saveThread(PETER, "busy", thread(2, NOW + 4 * DAY));
+    const copy = (await readSavedChats(PETER, NOW + 4 * DAY))!;
+    expect([...copy.threads.keys()]).toEqual(["busy"]);
+    // Deleted, not hidden.
+    expect([...(await readSavedChats(PETER, NOW + 4 * DAY))!.threads.keys()]).toEqual(["busy"]);
+    expect((await chatsToRead(PETER, 12 * HOUR, NOW + 4 * DAY)).map((c) => c.id)).toEqual([
+      "quiet",
+    ]);
+  });
+
+  it("any page of the app deletes a copy past its time, chat opened or not", async () => {
+    await saveChats(PETER, [chat("c")], CAN, NOW);
+    await claimChatPhone(PETER, NOW + 4 * DAY);
+    // Looked at with the clock back inside the 3 days: gone, not hidden.
+    expect(await readSavedChats(PETER, NOW + DAY)).toBeNull();
+  });
+
   it("a clock put back ends it too", async () => {
     await saveChats(PETER, [chat("c")], CAN, NOW);
     expect(await readSavedChats(PETER, NOW + 2 * DAY)).not.toBeNull();
@@ -101,7 +127,7 @@ describe("the copy to read with no network", () => {
 
   it("a chat no longer in the list goes with its messages", async () => {
     await saveChats(PETER, [chat("a"), chat("b")], CAN, NOW);
-    await saveThread(PETER, "b", thread(2), NOW);
+    await saveThread(PETER, "b", thread(2));
     await saveChats(PETER, [chat("a")], CAN, NOW);
     await saveChats(PETER, [chat("a"), chat("b")], CAN, NOW);
     expect((await readSavedChats(PETER, NOW))!.threads.size).toBe(0);
@@ -114,20 +140,25 @@ describe("the copy to read with no network", () => {
       CAN,
       NOW,
     );
-    for (const id of ["same", "more", "changed"]) await saveThread(PETER, id, thread(1), NOW);
-    await saveThread(PETER, "old", thread(1), NOW - DAY);
+    for (const id of ["same", "more", "changed"]) await saveThread(PETER, id, thread(1));
+    await saveThread(PETER, "old", thread(1, NOW - DAY));
     await saveChats(
       PETER,
       ["new", "same", "more", "changed", "old"].map((id) => chat(id, id === "more" ? 2 : 1)),
       CAN,
       NOW,
     );
-    expect(await chatsToRead(PETER, new Set(["changed"]), 12 * HOUR, NOW)).toEqual([
-      "new",
-      "more",
-      "changed",
-      "old",
-    ]);
+    const behind = async () => (await chatsToRead(PETER, 12 * HOUR, NOW)).map((c) => c.id);
+    await markStale(PETER, new Set(["changed"]), NOW + 1);
+    expect(await behind()).toEqual(["new", "more", "changed", "old"]);
+    // Only a whole read that began after the change settles it.
+    await saveThread(PETER, "changed", thread(1));
+    expect(await behind()).toContain("changed");
+    await saveThread(PETER, "changed", thread(1, NOW + 2));
+    expect(await behind()).not.toContain("changed");
+    // Signals were missed: any of them may have changed.
+    await markStale(PETER, "all", NOW + 3);
+    expect(await behind()).toHaveLength(5);
   });
 });
 
@@ -154,11 +185,11 @@ describe("one phone, several people", () => {
     expect(await databases()).toEqual([]);
   });
 
-  it("messages nobody came back for go after 14 days", async () => {
+  it("messages nobody came back for go after 7 days", async () => {
     await saveUnsent(PETER, unsent("1"));
-    await claimChatPhone(AMINA, NOW + 13 * DAY);
+    await claimChatPhone(AMINA, NOW + 6 * DAY);
     expect(await databases()).toHaveLength(1);
-    await claimChatPhone(AMINA, NOW + 15 * DAY);
+    await claimChatPhone(AMINA, NOW + 8 * DAY);
     expect(await databases()).toEqual([]);
   });
 
@@ -167,6 +198,25 @@ describe("one phone, several people", () => {
     await saveUnsent(PETER, unsent("1"));
     await dropEverySavedChat(NOW);
     expect(chatPhoneOwner()).toBeNull();
+    expect(await readSavedChats(PETER, NOW)).toBeNull();
+    expect(await readUnsent(PETER)).toHaveLength(1);
+  });
+
+  it("a sign-in page that finishes late leaves alone who signed in since", async () => {
+    await claimChatPhone(AMINA, NOW + 5);
+    await saveChats(AMINA, [chat("c")], CAN, NOW + 5);
+    await dropEverySavedChat(NOW, NOW + 6);
+    expect(chatPhoneOwner()).toEqual(AMINA);
+    expect(await readSavedChats(AMINA, NOW + 6)).not.toBeNull();
+    await dropEverySavedChat(NOW + 7, NOW + 7);
+    expect(chatPhoneOwner()).toBeNull();
+    expect(await readSavedChats(AMINA, NOW + 7)).toBeNull();
+  });
+
+  it("no room for a clock-in: every copy goes, the messages not sent stay", async () => {
+    await saveChats(PETER, [chat("c")], CAN, NOW);
+    await saveUnsent(PETER, unsent("1"));
+    await dropChatCopies();
     expect(await readSavedChats(PETER, NOW)).toBeNull();
     expect(await readUnsent(PETER)).toHaveLength(1);
   });

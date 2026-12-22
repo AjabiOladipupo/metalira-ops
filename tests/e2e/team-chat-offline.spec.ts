@@ -84,11 +84,35 @@ async function openChat(page: Page) {
   await page.goto("/m/chat");
   const notice = seen(page, "chat-notice");
   await expect(notice).toContainText("kept on this phone for up to 3 days", NAV);
+  // Nothing is saved before it is read.
+  await page.waitForTimeout(1_000);
+  expect(await savedThreads(page)).toBe("[]");
   await expect(async () => {
     await notice.getByRole("button", { name: "I have read this" }).click({ timeout: 2_000 });
     await expect(seen(page, "chat-search")).toBeVisible({ timeout: 3_000 });
   }).toPass(NAV);
 }
+
+/** The messages of every chat this phone keeps, as text. */
+const savedThreads = (page: Page) =>
+  page.evaluate(async () => {
+    const found: unknown[] = [];
+    for (const { name } of await indexedDB.databases()) {
+      if (!name?.startsWith("metalira-chat")) continue;
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const ask = indexedDB.open(name);
+        ask.onsuccess = () => resolve(ask.result);
+        ask.onerror = () => reject(ask.error);
+      });
+      if (db.objectStoreNames.contains("chats")) {
+        const all = db.transaction("chats").objectStore("chats").getAll();
+        await new Promise((resolve) => (all.onsuccess = resolve));
+        found.push(...(all.result as { thread: unknown }[]).map((row) => row.thread));
+      }
+      db.close();
+    }
+    return JSON.stringify(found);
+  });
 
 /** Waits until the phone has the chat's messages (its row in the list has the newest alone), then takes its network away. */
 async function goOffline(context: BrowserContext, page: Page, words: string) {
@@ -98,28 +122,7 @@ async function goOffline(context: BrowserContext, page: Page, words: string) {
     await page.reload();
   }
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, NAV);
-  await expect
-    .poll(
-      () =>
-        page.evaluate(async () => {
-          const found: unknown[] = [];
-          for (const { name } of await indexedDB.databases()) {
-            if (!name?.startsWith("metalira-chat")) continue;
-            const db = await new Promise<IDBDatabase>((resolve, reject) => {
-              const ask = indexedDB.open(name);
-              ask.onsuccess = () => resolve(ask.result);
-              ask.onerror = () => reject(ask.error);
-            });
-            const all = db.transaction("chats").objectStore("chats").getAll();
-            await new Promise((resolve) => (all.onsuccess = resolve));
-            found.push(...(all.result as { thread: unknown }[]).map((row) => row.thread));
-            db.close();
-          }
-          return JSON.stringify(found);
-        }),
-      NAV,
-    )
-    .toContain(`"body":"${words}"`);
+  await expect.poll(() => savedThreads(page), NAV).toContain(`"body":"${words}"`);
   await context.setOffline(true);
 }
 
@@ -132,14 +135,16 @@ async function closeApp(page: Page) {
   await page.close();
 }
 
-const sentCount = async (body: string) => {
+/** How often the message is on the server. Anyone but its writer having sent it is a failure. */
+const sentCount = async (body: string, writerId: string) => {
   const db = await pgClient();
   try {
-    const { rows } = await db.query<{ n: number }>(
-      "select count(*)::int n from public.chat_messages where body = $1",
+    const { rows } = await db.query<{ sender_id: string }>(
+      "select sender_id from public.chat_messages where body = $1",
       [body],
     );
-    return rows[0]!.n;
+    for (const row of rows) expect(row.sender_id).toBe(writerId);
+    return rows.length;
   } finally {
     await db.end();
   }
@@ -156,9 +161,10 @@ test("reads with no network, and a message written then goes once the app is ope
   });
   let page = await context.newPage();
   await signIn(page, peter.token);
+  const peterId = await userOf(peter.workerId);
   const direct = await client.rpc("chat_start_direct", {
     p_organisation_id: owner.orgId,
-    p_user_id: await userOf(peter.workerId),
+    p_user_id: peterId,
   });
   const words = `Open the gate at 6 ${randomUUID().slice(0, 8)}`;
   await client.rpc("chat_send", {
@@ -192,18 +198,26 @@ test("reads with no network, and a message written then goes once the app is ope
   await seen(page, "chat-row").click();
   await expect(seen(page, "chat-outgoing")).toContainText(answer, NAV);
   await closeApp(page);
-  expect(await sentCount(answer)).toBe(0);
+  expect(await sentCount(answer, peterId)).toBe(0);
 
   // Any page of the app sends it.
   await context.setOffline(false);
   page = await context.newPage();
   await page.goto("/m");
-  await expect.poll(() => sentCount(answer), NAV).toBe(1);
+  await expect.poll(() => sentCount(answer, peterId), NAV).toBe(1);
   await page.goto("/m/chat");
   await seen(page, "chat-row").click();
   await expect(seen(page, "chat-message").filter({ hasText: answer })).toHaveCount(1, NAV);
   await expect(seen(page, "chat-outgoing")).toHaveCount(0);
   await expect(seen(page, "chat-saved")).toHaveCount(0);
+
+  // The company closes chat: any page of the app takes the saved chats away, Chat never opened.
+  expect(await savedThreads(page)).toContain(words);
+  const db = await pgClient();
+  await db.query("update public.organisations set chat_mode = 'off' where id = $1", [owner.orgId]);
+  await db.end();
+  await page.goto("/m");
+  await expect.poll(() => savedThreads(page), NAV).toBe("[]");
   await context.close();
 });
 
@@ -255,7 +269,7 @@ test("taken out of a group while offline: nothing is sent, it says why, and the 
   await expect(seen(page, "chat-row")).toHaveCount(0);
   await unsent.getByRole("button", { name: "Delete" }).click();
   await expect(unsent).toHaveCount(0);
-  expect(await sentCount(answer)).toBe(0);
+  expect(await sentCount(answer, peterId)).toBe(0);
 
   await context.setOffline(true);
   await page.goto("/m/chat");
@@ -277,9 +291,10 @@ test("one phone, two people: a session that ended and a sign-out leave no chat b
   });
   const page = await context.newPage();
   await signIn(page, peter.token);
+  const peterId = await userOf(peter.workerId);
   const direct = await client.rpc("chat_start_direct", {
     p_organisation_id: owner.orgId,
-    p_user_id: await userOf(peter.workerId),
+    p_user_id: peterId,
   });
   const words = `For Peter only ${randomUUID().slice(0, 8)}`;
   await client.rpc("chat_send", {
@@ -316,7 +331,7 @@ test("one phone, two people: a session that ended and a sign-out leave no chat b
   await expect(next.getByText("No chats yet").filter({ visible: true })).toBeVisible(NAV);
   await expect(seen(next, "chat-unsent")).toHaveCount(0);
   await next.waitForTimeout(2_000);
-  expect(await sentCount(answer)).toBe(0);
+  expect(await sentCount(answer, peterId)).toBe(0);
 
   // Her own sign-out: nothing opens with no network.
   await next.goto("/m/me");

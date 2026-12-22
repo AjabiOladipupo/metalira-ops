@@ -19,6 +19,13 @@ import {
   type QueueClock,
 } from "@/lib/offline/queue";
 import { housekeepQueues } from "@/lib/offline/retention";
+import type { ChatSummary } from "@/lib/chat-types";
+import {
+  claimChatPhone,
+  deleteChatPhone,
+  readSavedChats,
+  saveChats,
+} from "@/lib/offline/chat-store";
 import { isStorageLow } from "@/lib/offline/storage";
 import {
   drainQueue,
@@ -100,6 +107,41 @@ describe("queue database", () => {
 });
 
 describe("enqueue", () => {
+  it("a full phone never loses a clock-in to saved chats: they go, and it is saved", async () => {
+    const me = { organisationId: ORG_A, userId: WORKER_1 };
+    const kept = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => kept.get(key) ?? null,
+      setItem: (key: string, value: string) => void kept.set(key, value),
+      removeItem: (key: string) => void kept.delete(key),
+    });
+    const now = Date.now();
+    await claimChatPhone(me, now);
+    const can = { canSend: true, canMakeGroups: false };
+    await saveChats(me, [{ id: "c", lastSeq: 1 } as ChatSummary], can, now);
+    const db = queueDb(owner());
+    // No room for as long as any chat is saved.
+    const full = async () => {
+      if (await readSavedChats(me, now)) throw new DOMException("full", "QuotaExceededError");
+    };
+    const real = db.transaction.bind(db) as (...args: unknown[]) => Promise<unknown>;
+    const spy = vi
+      .spyOn(db, "transaction")
+      .mockImplementation(((...args: unknown[]) => full().then(() => real(...args))) as never);
+    const item = await enqueue(db, { kind: "test_ping", payload: { note: "a" } });
+    expect(spy).toHaveBeenCalledTimes(2);
+    expect(await db.punchQueue.get(item.client_event_id)).toBeDefined();
+    expect(await readSavedChats(me, now)).toBeNull();
+    // Any other failure is told, and costs nobody their chats.
+    await saveChats(me, [{ id: "c", lastSeq: 1 } as ChatSummary], can, now);
+    spy.mockRejectedValue(new Error("other"));
+    await expect(enqueue(db, { kind: "test_ping", payload: { note: "b" } })).rejects.toThrow();
+    expect(await readSavedChats(me, now)).not.toBeNull();
+    spy.mockRestore();
+    await deleteChatPhone(me);
+    vi.unstubAllGlobals();
+  });
+
   it("saves a queued item with a device id, device time and monotonic reference", async () => {
     const clock = fakeClock();
     const db = queueDb(owner());
