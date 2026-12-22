@@ -1,5 +1,7 @@
 "use client";
 
+import { PhotoFace, RemovePhotoForm } from "@/components/profile-photo";
+import { removeMemberPhotoAction } from "@/server/people/profile-photo-actions";
 import { useSay } from "@/components/words";
 import { labelInWords } from "@/lib/label-words";
 import { useActionState, useState } from "react";
@@ -217,8 +219,11 @@ export function MemberRow({
   actor,
   options,
   ownerActions,
+  photo,
 }: {
   member: TeamMember;
+  /** Their profile picture (a short-lived link), when they added one. */
+  photo?: string | null;
   actor: { userId: string; access: Access | Role };
   options: Option[];
   /** Owner changes the viewer may ask for on this row (slice 1.13), from owner-forms.tsx. */
@@ -241,14 +246,25 @@ export function MemberRow({
               : null;
   return (
     <li aria-label={name} data-testid="team-member" className={ROW}>
-      <div className="flex min-w-0 flex-col gap-0.5">
-        <span className="truncate text-[15px] font-semibold">
-          {name}
-          {isYou ? <span className="font-normal text-fg-muted"> (you)</span> : null}
-        </span>
-        {member.fullName ? (
-          <span className="truncate text-sm text-fg-muted">{member.email}</span>
-        ) : null}
+      <div className="flex min-w-0 items-start gap-3">
+        {photo ? <PhotoFace src={photo} size={40} className="border border-line" /> : null}
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <span className="truncate text-[15px] font-semibold">
+            {name}
+            {isYou ? <span className="font-normal text-fg-muted"> (you)</span> : null}
+          </span>
+          {member.fullName ? (
+            <span className="truncate text-sm text-fg-muted">{member.email}</span>
+          ) : null}
+          {photo && !isYou ? (
+            <RemovePhotoForm
+              field="membershipId"
+              id={member.membershipId}
+              name={name}
+              action={removeMemberPhotoAction}
+            />
+          ) : null}
+        </div>
       </div>
       <div className="flex flex-col gap-0.5 text-sm">
         <span data-testid="team-member-role" className="font-medium">

@@ -23,6 +23,8 @@ const NOT_WORK_RECORDS: Record<string, string> = {
   certificate_reminders: "renewal reminders sent to a worker (slice L2.16); nothing worked or paid",
   worker_certificates:
     "a worker's certificates and licences with their expiry (slice L2.16); nothing worked or paid",
+  profile_photo_notices: "a person's reading of the profile picture notice; nothing worked or paid",
+  profile_photos: "a person's own profile picture; nothing worked or paid",
   worker_probations: "an employee's probation dates (slice L2.18); nothing worked or paid",
   worker_pay_settlements:
     "pay the company settled outside Metalira (slice 12.4); a decision about work already recorded",

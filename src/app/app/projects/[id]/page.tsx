@@ -36,6 +36,7 @@ import { createServerSupabase } from "@/lib/supabase/server";
 import { getPageSession } from "@/server/identity/session";
 import { liraReadyForPage } from "../../_shell/lira-ready";
 import { loadItems, loadStores } from "@/server/materials/stock";
+import { loadPeoplePhotos } from "@/server/people/profile-photos";
 import {
   loadProject,
   loadProjectChoices,
@@ -172,16 +173,26 @@ async function ProjectPage({
   const assignedWorkers = new Set(
     plan.tasks.map((t) => t.assigneeWorkerId).filter((w): w is string => w !== null),
   );
+  const photos = await loadPeoplePhotos(supabase, organisationId, {
+    workerIds: [...assignedWorkers],
+    membershipIds: [...onProject],
+  });
   const boardPeople: BoardPerson[] = [
     ...people
       .filter((p) => onProject.has(p.membershipId))
-      .map((p) => ({ value: `m:${p.membershipId}`, label: p.name, avatar: null })),
+      .map((p) => ({
+        value: `m:${p.membershipId}`,
+        label: p.name,
+        avatar: null,
+        photo: photos.members.get(p.membershipId),
+      })),
     ...workers
       .filter((w) => w.working || assignedWorkers.has(w.workerId))
       .map((w) => ({
         value: `w:${w.workerId}`,
         label: w.name,
         avatar: assignedWorkers.has(w.workerId) ? workerAvatarUri(w.workerId) : null,
+        photo: photos.workers.get(w.workerId),
       })),
   ];
   const boardTasks: BoardTask[] = plan.tasks.map((t) => ({

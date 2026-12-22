@@ -25,6 +25,8 @@ import {
 import { cn } from "@/lib/utils";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { getPageSession } from "@/server/identity/session";
+import { PhotoFace } from "@/components/profile-photo";
+import { loadPeoplePhotos } from "@/server/people/profile-photos";
 import { loadProjectChoices, loadProjectPeople, loadProjects } from "@/server/projects/projects";
 import {
   loadMyMembershipId,
@@ -72,6 +74,9 @@ async function Projects({
   const personName = new Map(people.map((p) => [p.membershipId, p.name]));
   const me = { membershipId: myMembership, memberOf, today };
   const shown = projects.filter((p) => projectMatches(filter, p, stats.get(p.id) ?? [], me));
+  const photos = await loadPeoplePhotos(supabase, organisationId, {
+    membershipIds: shown.flatMap((p) => p.managerMembershipId ?? []),
+  });
   const open = projects.filter(
     (p) => p.status === "planning" || p.status === "active" || p.status === "on_hold",
   ).length;
@@ -175,6 +180,9 @@ async function Projects({
                   const manager = p.managerMembershipId
                     ? (personName.get(p.managerMembershipId) ?? "A team member")
                     : null;
+                  const managerPhoto = p.managerMembershipId
+                    ? photos.members.get(p.managerMembershipId)
+                    : undefined;
                   const client =
                     p.projectType === "internal"
                       ? "Internal"
@@ -239,7 +247,13 @@ async function Projects({
                           title={manager ? `Manager: ${manager}` : "No manager"}
                           aria-label={manager ? `Manager: ${manager}` : "No manager"}
                         >
-                          {manager ? initialsOf(manager) : ""}
+                          {managerPhoto ? (
+                            <PhotoFace src={managerPhoto} size={30} />
+                          ) : manager ? (
+                            initialsOf(manager)
+                          ) : (
+                            ""
+                          )}
                         </span>
                         <span className="flex flex-wrap gap-x-3">
                           <Status tone={PROJECT_STATUS_TONES[p.status]}>

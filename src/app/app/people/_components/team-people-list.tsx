@@ -21,6 +21,7 @@ import {
 } from "@/lib/people-filters";
 import type { PeopleFilterOptions } from "@/server/people/people-data";
 import type { ScopedPerson } from "@/server/people/people-scope";
+import type { PeoplePhotos } from "@/server/people/profile-photos";
 import type { TeamMember } from "@/server/people/team";
 
 import { DepartmentCell } from "./department-cell";
@@ -45,7 +46,7 @@ export function matchesQuery(m: TeamMember, query: string): boolean {
 /** A reportee as the list shows them: with their department's path, as the filters read it. */
 type TeamRow = TeamMember & Pick<ScopedPerson, "departmentPath">;
 
-const columns = (say: Say): Column<TeamRow>[] => [
+const columns = (say: Say, photos: PeoplePhotos): Column<TeamRow>[] => [
   {
     key: "select",
     header: <SelectAllCheckbox label={say("Select all {employees} on this page")} />,
@@ -60,7 +61,12 @@ const columns = (say: Say): Column<TeamRow>[] => [
         href={`/app/people/${m.id}`}
         className="flex items-center gap-3 text-foreground no-underline hover:underline"
       >
-        <WorkerAvatar workerId={m.id} name={fullName(m)} size={32} />
+        <WorkerAvatar
+          workerId={m.id}
+          name={fullName(m)}
+          photo={photos.workers.get(m.id)}
+          size={32}
+        />
         <span className="flex flex-col">
           <span className="font-semibold">{fullName(m)}</span>
           <span className="text-xs text-fg-muted">
@@ -112,6 +118,7 @@ const columns = (say: Say): Column<TeamRow>[] => [
  */
 export async function TeamPeopleList({
   members,
+  loadPhotos,
   people,
   options,
   filters,
@@ -119,6 +126,8 @@ export async function TeamPeopleList({
   today,
 }: {
   members: readonly TeamMember[];
+  /** The profile pictures of the reportees on the page being shown, in one read. */
+  loadPhotos: (workerIds: readonly string[]) => Promise<PeoplePhotos>;
   /** The same reportees, as the filters read them. */
   people: readonly ScopedPerson[];
   options: PeopleFilterOptions;
@@ -151,6 +160,7 @@ export async function TeamPeopleList({
   });
   const pages = pageWindow(rows.length, requestedPage, DEFAULT_PAGE_SIZE);
   const pageRows = rows.slice(pages.from, pages.to);
+  const photos = await loadPhotos(pageRows.map((m) => m.id));
   const hrefFor = (page: number) => {
     const search = peopleFilterParams(filters);
     if (page > 1) search.set("page", String(page));
@@ -197,7 +207,7 @@ export async function TeamPeopleList({
           />
           <DataTable
             caption={say("{Employees}")}
-            columns={columns(say)}
+            columns={columns(say, photos)}
             rows={pageRows}
             getRowId={(m) => m.id}
             empty={

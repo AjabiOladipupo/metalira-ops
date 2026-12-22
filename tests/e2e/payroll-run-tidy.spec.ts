@@ -87,7 +87,7 @@ test("the owner filters anomalies, acknowledges every warning shown, then discar
 
   // Anomalies: filter by kind, then by worker name; the filters stay in the URL.
   await page.goto(`${runUrl}?step=anomalies`);
-  const filters = page.getByRole("form", { name: "Filter anomalies" });
+  const filters = page.getByRole("form", { name: "Filter problems" });
   const shown = page.getByTestId("anomalies-shown");
   await expect(shown).toContainText(/Showing (\d+) of \1/);
   const total = Number((await shown.textContent())!.match(/of (\d+)/)![1]);
@@ -97,14 +97,14 @@ test("the owner filters anomalies, acknowledges every warning shown, then discar
   await filters.getByRole("button", { name: "Filter" }).click();
   await expect(page).toHaveURL(/sev=to_acknowledge/);
   await expect(filters.getByLabel("Kind").locator("option:checked")).toHaveText(
-    /^To acknowledge \(\d+\)$/,
+    /^Please check \(\d+\)$/,
   );
 
   await filters.getByLabel("Worker name").fill("musa");
   await filters.getByRole("button", { name: "Filter" }).click();
   await expect(page).toHaveURL(/who=musa/);
   await expect(filters.getByLabel("Worker name")).toHaveValue("musa");
-  const ack = page.getByRole("form", { name: "Acknowledge anomalies" });
+  const ack = page.getByRole("form", { name: "Mark as checked" });
   const items = ack.getByTestId("anomaly");
   await expect(items.first()).toContainText("Musa Ibrahim");
   const musaCount = await items.count();
@@ -129,19 +129,18 @@ test("the owner filters anomalies, acknowledges every warning shown, then discar
   await expect(filters.getByLabel("Kind")).toHaveValue("to_acknowledge");
   await expect(items.first()).toBeVisible();
   const open = await page
-    .getByRole("form", { name: "Acknowledge anomalies" })
+    .getByRole("form", { name: "Mark as checked" })
     .getByTestId("anomaly")
     .count();
   await ack.getByRole("button", { name: /^Select all shown/ }).click();
   await expect(ack.getByTestId("anomalies-selected")).toHaveText(`${open} of ${open} selected`);
   await ack.getByLabel("Note (optional)").fill("Checked with the site supervisors");
-  await ack.getByRole("button", { name: `Acknowledge selected (${open})` }).click();
-  await expect(ack.getByRole("status")).toContainText(
-    `${open} ${open === 1 ? "anomaly" : "anomalies"} acknowledged`,
-    { timeout: 15_000 },
-  );
+  await ack.getByRole("button", { name: `Mark selected as checked (${open})` }).click();
+  await expect(ack.getByRole("status")).toContainText(`${open} marked as checked`, {
+    timeout: 15_000,
+  });
   await expect(
-    page.getByRole("heading", { level: 2, name: /^0 of \d+ anomalies to acknowledge/ }),
+    page.getByRole("heading", { level: 2, name: /^(All \d+ checked|\d+ to fix)$/ }),
   ).toBeVisible();
 
   // 390px: the filters and the list fit.

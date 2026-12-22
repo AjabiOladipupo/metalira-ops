@@ -3,7 +3,7 @@ import Link from "next/link";
 import {
   APPROVER_TAX_NOTE,
   PAYROLL_TEAM_RULE,
-  payrollTeamFix,
+  payrollTeamFixFor,
   type PayrollTeam,
 } from "@/lib/setup/readiness";
 
@@ -16,11 +16,14 @@ export function PayrollTeamNotice({
   team,
   blocked = null,
   canOpenTeam,
+  seesGap,
 }: {
   team: PayrollTeam | null;
   /** Why nobody left can finish this saved run (`payroll_run_finishable`), on its Submit step. */
   blocked?: string | null;
   canOpenTeam: boolean;
+  /** Owners and super admins (`seesTeamGap`): a missing confirmation is named only to them. */
+  seesGap: boolean;
 }) {
   if (!team?.gap && !blocked) return null;
   return (
@@ -36,14 +39,14 @@ export function PayrollTeamNotice({
       </p>
       <p className="m-0">
         {/* The team's own gap comes first: it is the one to put right. */}
-        {team?.gap ? `${PAYROLL_TEAM_RULE} ${payrollTeamFix(team.gap)}` : blocked}
+        {team?.gap ? `${PAYROLL_TEAM_RULE} ${payrollTeamFixFor(team.gap, seesGap)}` : blocked}
       </p>
       {canOpenTeam ? (
         <Link href="/app/settings/team" className="inline-flex min-h-11 w-fit items-center">
           Open Team
         </Link>
       ) : (
-        <p className="m-0 text-fg-muted">An owner does this in Settings &gt; Team.</p>
+        <p className="m-0 text-fg-muted">An owner puts this right in Settings &gt; Team.</p>
       )}
     </div>
   );

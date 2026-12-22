@@ -19,12 +19,25 @@
  * (null), never stored as they came. Isomorphic: no I/O.
  */
 
+export interface StripOptions {
+  /**
+   * For a profile picture, which the browser redraws small, so it needs nothing but the picture.
+   * Drops the colour profile (ICC, which can name the device) and JPEG's JFIF block (which can
+   * hold a thumbnail), cuts JPEG's Adobe block to its own 12 bytes, and refuses a JPEG with a
+   * restart marker outside a scan or with two frame headers. Off for incident photos.
+   */
+  pictureOnly?: boolean;
+}
+
 const JPEG_SOI = 0xd8;
 const JPEG_EOI = 0xd9;
 const JPEG_SOS = 0xda;
 
 /** DAC, DNL, DHP and EXP: never in a photo the phone makes; refused (security review L5). */
 const JPEG_REFUSED: ReadonlySet<number> = new Set([0xcc, 0xdc, 0xde, 0xdf]);
+
+/** The Adobe block's own length: how the colours are stored. Anything after it is extra. */
+const ADOBE_BODY = 12;
 
 /** The APPn segments kept, each only with its own signature at the start of its body. */
 const JPEG_APP_SIGNATURES: ReadonlyMap<number, readonly number[]> = new Map([
@@ -80,7 +93,10 @@ function scanEnd(bytes: Uint8Array, from: number): number | null {
 }
 
 /** The JPEG with only the allowlisted segments, cut at its end-of-image marker, or null. */
-export function stripJpegMetadata(bytes: Uint8Array): Uint8Array | null {
+export function stripJpegMetadata(
+  bytes: Uint8Array,
+  { pictureOnly = false }: StripOptions = {},
+): Uint8Array | null {
   if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== JPEG_SOI) return null;
   const kept: Uint8Array[] = [bytes.subarray(0, 2)];
   let sawFrame = false;
@@ -100,6 +116,8 @@ export function stripJpegMetadata(bytes: Uint8Array): Uint8Array | null {
       return join(kept);
     }
     if (restart(marker)) {
+      // Inside a scan these were read with its data (scanEnd).
+      if (pictureOnly) return null;
       kept.push(bytes.subarray(j - 1, j + 1));
       i = j + 1;
       continue;
@@ -122,9 +140,17 @@ export function stripJpegMetadata(bytes: Uint8Array): Uint8Array | null {
       i = dataEnd;
       continue;
     }
-    if (frameHeader(marker)) sawFrame = true;
-    if (keepJpegSegment(marker, bytes.subarray(j + 3, end))) {
-      kept.push(bytes.subarray(j - 1, end));
+    if (frameHeader(marker)) {
+      if (pictureOnly && sawFrame) return null;
+      sawFrame = true;
+    }
+    const body = bytes.subarray(j + 3, end);
+    if (keepJpegSegment(marker, body)) {
+      if (!pictureOnly || marker < 0xe0) {
+        kept.push(bytes.subarray(j - 1, end));
+      } else if (marker === 0xee && body.length >= ADOBE_BODY) {
+        kept.push(new Uint8Array([0xff, 0xee, 0, ADOBE_BODY + 2, ...body.subarray(0, ADOBE_BODY)]));
+      }
     }
     i = end;
   }
@@ -156,9 +182,14 @@ const WEBP_REFUSED_CHUNKS: ReadonlySet<string> = new Set(["ANIM", "ANMF"]);
 /** VP8X flags: bit 3 says an EXIF chunk follows, bit 2 an XMP chunk. */
 const VP8X_EXIF = 0x08;
 const VP8X_XMP = 0x04;
+/** Bit 5: a colour profile chunk follows. */
+const VP8X_ICC = 0x20;
 
 /** The WebP with only the allowlisted chunks, or null when the RIFF container doesn't parse. */
-export function stripWebpMetadata(bytes: Uint8Array): Uint8Array | null {
+export function stripWebpMetadata(
+  bytes: Uint8Array,
+  { pictureOnly = false }: StripOptions = {},
+): Uint8Array | null {
   if (bytes.length < 12 || fourCC(bytes, 0) !== "RIFF" || fourCC(bytes, 8) !== "WEBP") {
     return null;
   }
@@ -178,9 +209,9 @@ export function stripWebpMetadata(bytes: Uint8Array): Uint8Array | null {
     if (id === "VP8X") {
       if (size < 10) return null;
       const chunk = bytes.slice(i, end);
-      chunk[8] = chunk[8]! & ~(VP8X_EXIF | VP8X_XMP);
+      chunk[8] = chunk[8]! & ~(VP8X_EXIF | VP8X_XMP | (pictureOnly ? VP8X_ICC : 0));
       kept.push(chunk);
-    } else if (WEBP_KEPT_CHUNKS.has(id)) {
+    } else if (WEBP_KEPT_CHUNKS.has(id) && !(pictureOnly && id === "ICCP")) {
       kept.push(bytes.subarray(i, end));
     }
     i = end;

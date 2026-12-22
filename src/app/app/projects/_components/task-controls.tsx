@@ -22,6 +22,7 @@ import {
   type TaskStatus,
 } from "@/lib/project-tasks";
 import { initialsOf } from "@/lib/projects";
+import { PhotoFace } from "@/components/profile-photo";
 import { cn } from "@/lib/utils";
 
 /**
@@ -53,9 +54,14 @@ export interface BoardPerson {
   label: string;
   /** A worker's avatar (a data URI made on the server); managers show initials. */
   avatar: string | null;
+  /** Their profile picture, a short-lived link, shown before either. */
+  photo?: string | null;
 }
 
 export function Avatar({ person, size = 28 }: { person: BoardPerson | null; size?: number }) {
+  if (person?.photo) {
+    return <PhotoFace src={person.photo} size={size} className="border border-line" />;
+  }
   if (person?.avatar) {
     return (
       // eslint-disable-next-line @next/next/no-img-element -- a small inline data URI made on the server
