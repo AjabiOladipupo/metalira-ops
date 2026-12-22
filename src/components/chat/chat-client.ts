@@ -20,8 +20,12 @@ const TIMEOUT_MS = 20_000;
 const answers = new Map<string, { tag: string; data: unknown }>();
 const MOST_ANSWERS = 30;
 
+/** Goes up each time they are let go: an answer asked for before that isn't kept. */
+let letGo = 0;
+
 /** They are what the person may read: gone with it. */
 export function forgetAnswers() {
+  letGo += 1;
   answers.clear();
 }
 
@@ -47,6 +51,7 @@ export async function chatCall<T>(
   const as = `${me.organisationId}:${me.userId}`;
   const asked = `${as} ${op} ${JSON.stringify(input)}`;
   const had = answers.get(asked);
+  const begun = letGo;
   try {
     const response = await fetcher(`${base}/api/${op}`, {
       method: "POST",
@@ -68,7 +73,7 @@ export async function chatCall<T>(
       return body;
     }
     if ("same" in body) return had ? { ok: true, data: had.data as T } : nothing;
-    if (body.tag) {
+    if (body.tag && begun === letGo) {
       answers.delete(asked);
       answers.set(asked, { tag: body.tag, data: body.data });
       if (answers.size > MOST_ANSWERS) answers.delete(answers.keys().next().value!);

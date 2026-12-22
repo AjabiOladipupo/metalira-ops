@@ -25,8 +25,9 @@ const NONE: readonly Outgoing[] = [];
 /**
  * Messages on their way out (slice 14.1). Kept outside the screen, so one written on a bad network
  * still goes after the person moves to another page of the app. With a keeper (the worker's phone) it
- * also outlives closing the app; without one, closing loses it and the screen says so. One at a time and in order for each chat. No answer means try again with the same
- * key, so the message is saved once; a refusal stops it, with the reason.
+ * also outlives closing the app; without one, closing loses it and the screen says so. One at a time
+ * and in order for each chat. No answer means try again with the same key, so the message is saved
+ * once; a refusal stops it, with the reason.
  */
 export class ChatOutbox {
   private queues = new Map<string, readonly Outgoing[]>();
