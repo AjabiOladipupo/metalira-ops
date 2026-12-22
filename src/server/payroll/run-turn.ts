@@ -23,7 +23,7 @@ import type { Database } from "@/types/db";
 import { openAnomalies } from "./checks";
 import { loadHolidaysBefore } from "./next-pay-day";
 import { loadActiveBatch, loadFileDownloads } from "./payouts";
-import type { PayrollRunRow, RunDetail } from "./run-data";
+import type { AdjustmentRow, AnomalyRow, DecisionRow, PayrollRunRow, RunDetail } from "./run-data";
 import { loadBarred } from "./run-deciders";
 import { loadSupplements } from "./supplements";
 
@@ -47,8 +47,17 @@ export interface RunTurnResult {
   holidays: string[];
 }
 
+/** The parts of a run this reads: the Pay staff page gives them without the payslips (slice 13.9). */
+export interface RunTurnDetail {
+  run: PayrollRunRow;
+  decisions: Pick<DecisionRow, "decision" | "reason" | "createdAt">[];
+  anomalies: Pick<AnomalyRow, "code" | "acknowledgedAt" | "acknowledgedBy">[];
+  adjustments: Pick<AdjustmentRow, "createdBy">[];
+  reversals: Pick<RunDetail["reversals"][number], "id" | "status">[];
+}
+
 /** Finance's reason, when the run came back and hasn't been worked out again since. */
-export function returnedReason(d: Pick<RunDetail, "decisions" | "run">): string | null {
+export function returnedReason(d: Pick<RunTurnDetail, "decisions" | "run">): string | null {
   const last = d.decisions[0];
   if (!last || last.decision !== "returned") return null;
   const calculated = d.run.calculatedAt;
@@ -60,7 +69,7 @@ export function returnedReason(d: Pick<RunDetail, "decisions" | "run">): string 
 export async function loadRunTurn(
   supabase: Client,
   organisationId: string,
-  d: RunDetail,
+  d: RunTurnDetail,
   viewerId: string,
   today: string,
 ): Promise<RunTurnResult | null> {
@@ -75,7 +84,7 @@ export async function loadRunTurn(
 async function read(
   supabase: Client,
   organisationId: string,
-  d: RunDetail,
+  d: RunTurnDetail,
   viewerId: string,
   today: string,
 ): Promise<RunTurnResult> {
@@ -153,7 +162,7 @@ async function read(
 }
 
 /** The people whose work is on the run itself: who carries on with a draft. Never who may decide. */
-function workedOn(d: Pick<RunDetail, "run" | "adjustments" | "anomalies">): Set<string> {
+function workedOn(d: Pick<RunTurnDetail, "run" | "adjustments" | "anomalies">): Set<string> {
   return new Set(
     [
       d.run.preparedBy,

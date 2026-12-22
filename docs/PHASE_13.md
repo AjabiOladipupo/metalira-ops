@@ -330,6 +330,45 @@ made-up figures: `docs/design/dashboards/money-overview-desktop.png` and `money-
 13.4 keeps its approved sum: the four cards are that sum (billed, less wages, less other costs, is what is left over), and Simple mode shows it.
 Small groups: a department or site filter on pay must never let a role that sees only totals work out one person's pay (7.5's rule).
 
+#### What 13.9 built
+
+No migration, no new permission. `/app/payroll` keeps its roles: owner, super admin, HR and Finance with Payroll shown. The sums are in
+`src/lib/payroll/dashboard.ts`, the reads (under the reader's own access, past 1,000 rows) in `src/server/payroll/dashboard-data.ts`.
+
+**Total pay** is gross pay: what people earned before tax and deductions. Take-home is the note under it. Gross less PAYE, employee pension, NHF and
+other deductions is take-home, on every payslip and so on every row.
+
+- **Runs that count:** released runs. A run that is approved, waiting for approval or a worked-out draft counts too, but then every figure it feeds says
+  "Estimate" and the page says which run and why. A draft not worked out yet, or discarded, counts for nothing.
+- **Reversals:** the reversed run and its reversal are both left out (they cancel out, and only a run whose money never went is reversed). While a reversal
+  waits for approval the run still counts, as an estimate, and the page says so.
+- **Off-cycle runs:** final pay, missed worker, correction and one-off runs all count, by the same rule.
+- **Month:** the month the pay period ends in, which is the run's name everywhere ("December 2026"). A correction for October made in December
+  counts in October, as its payslip says. PAYE and pension are due by pay date, so Statutory remittances can show a different month.
+- **Month shown first:** the newest month with a counted run.
+- **People paid:** different people with take-home above zero, each once however many runs paid them. Someone the bank file left out counts
+  once the run is released; the run itself says who is still waiting. It reads "People to pay" while the month is an estimate.
+- **Outside the bank file** counts, because it is on a payslip. People paid outside Metalira (12.4) have no payslip and don't.
+- **PAYE and pension** is PAYE, employee pension and the company's pension share together: what the company sends on. The card says the company's share isn't
+  part of total pay, so nobody takes the whole card off total pay to find take-home.
+- **Change from last month** is total pay against the calendar month before, under the same department filter, and an estimate when either month is. While either
+  month has no main (monthly) run counted it reads "Not compared" and says what is missing: a month holding only a final pay would look like a fall.
+- **Department** is the person's department today, with every department under it (12.6). Payslips don't keep the department, so moving someone
+  moves their past pay too; the page says so. People with none are "No department", a bar and a row of its own, so the departments add up to the card.
+- **One person left by the filter:** their pay shows. Everyone who can open this page can already open every payslip on every run, so nothing new is told, and
+  no role that sees only totals reaches it. If such a role is ever let in, 7.5's small-group rule must come first.
+- **Adding up:** cards, charts and table come from the same payslips. Each run's payslips must equal the run's own totals to the kobo, amount by amount; if one doesn't,
+  the page names it and leaves that run's month blank. If the figures can't be read at all, one line says so. The open runs, the forms and the list always work.
+- **Beside Money overview:** that page counts what people cost the company (total pay plus the company's pension, NSITF and ITF) by the months the days were worked, so the two
+  differ. A test holds the link: total pay plus the company's contributions is the employer cost on the same payslips.
+- **Order on the page:** the answer in a sentence; up to three open runs, each with whose turn it is and its next step (13.2's answer); filters; cards; charts;
+  every department; then "Prepare a run", "New off-cycle run", every run with its export, and carried deductions. "Prepare a run" is also a button at the top.
+  With no run yet the page is as it was.
+
+**Claude defaults under the owner's delegation, 22 Dec 2026:** (1) total pay is gross, with take-home beside it; (2) unreleased runs count as estimates rather than
+waiting for release; (3) a month is the pay period's, not the pay date's; (4) today's department; (5) the two forms sit below the figures, with a button at the top;
+(6) a month before the first run isn't drawn, and a month between runs with none is drawn at ₦0 and reads "No pay run" in its table.
+
 #### What 13.10 built
 
 No migration, no new permission, no pay figure. `/app/timesheets` has the dashboard format on top of everything it had.
