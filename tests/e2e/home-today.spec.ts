@@ -6,6 +6,7 @@
  */
 import { expect, test, type Page } from "@playwright/test";
 
+import { ACTIVE_ORG_COOKIE } from "../../src/server/identity/active-org";
 import { adminClient } from "../rls/helpers/supabase";
 import {
   NEEDS_SUPABASE,
@@ -135,10 +136,36 @@ for (const width of [1440, 390] as const) {
     await expect(page.getByTestId("today-bell-count")).toHaveCount(0);
     await expectNothingCovers(page, "today-bell");
     expect(asked).toEqual([]);
-    await bellButton.click();
     const panelRow = panel.getByTestId("bell-manager_invites");
-    await expect(panelRow).toContainText("1 manager invited hasn't joined yet.", NAV);
+
+    // A list that can't be read says so and can be tried again.
+    await page.route("**/app/today?*", (route) => route.abort());
+    await bellButton.click();
+    await expect(panel.getByTestId("bell-problem")).toContainText(
+      "Couldn't check what needs you just now.",
+      NAV,
+    );
+    await expect(panel.getByText("All clear.")).toHaveCount(0);
     expect(asked).toHaveLength(1);
+    await page.unroute("**/app/today?*");
+
+    // Trying again reads afresh; closing and tapping while that read runs doesn't start another.
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    await page.route("**/app/today?*", async (route) => {
+      await held;
+      await route.continue();
+    });
+    await panel.getByRole("button", { name: "Try again" }).click();
+    await expect(panel.getByTestId("bell-loading")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(panel).toHaveCount(0);
+    await bellButton.click();
+    await expect(panel.getByTestId("bell-loading")).toBeVisible();
+    expect(asked).toHaveLength(2);
+    answer();
+    await expect(panelRow).toContainText("1 manager invited hasn't joined yet.", NAV);
+    await page.unroute("**/app/today?*");
     // Still no number on the bell: it would go stale once the panel closes.
     await expect(page.getByTestId("today-bell-count")).toHaveCount(0);
     for (const target of [panelRow, panel.getByRole("button", { name: "Close" })]) {
@@ -151,14 +178,8 @@ for (const width of [1440, 390] as const) {
     await expect(panel).toHaveCount(0);
     await expect(bellButton).toBeFocused();
 
-    // A list that can't be read says so and can be tried again; the keyboard opens it too.
-    await page.route("**/app/today", (route) => route.abort());
+    // The keyboard opens it too.
     await page.keyboard.press("Space");
-    await expect(panel.getByText("Couldn't check what needs you just now.").first()).toBeVisible();
-    await expect(panel.getByText("All clear.")).toHaveCount(0);
-    await page.unroute("**/app/today");
-    await panel.getByRole("button", { name: "Try again" }).click();
-
     // A row opens its own screen and closes the panel.
     await expect(panelRow).toBeVisible(NAV);
     await panelRow.click();
@@ -170,6 +191,47 @@ for (const width of [1440, 390] as const) {
     await page.goto("/app#today");
     await row.getByRole("link", { name: "See your team" }).click();
     await expect(page).toHaveURL(/\/app\/settings\/team$/, NAV);
+    await context.close();
+  });
+
+  test(`the bell never shows one company's list under another's name at ${width}px`, async ({
+    browser,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== "mobile-390", "One run covers both widths.");
+    test.setTimeout(150_000);
+    const first = `Adebayo Facility ${uniqueSuffix()}`;
+    const second = `Okoro Stores ${uniqueSuffix()}`;
+    const owner = await createOwner("home-two-owner", first);
+    const other = await createOwner("home-two-other", second);
+    await addMembership(other.orgId, owner.userId, "admin");
+    const context = await browser.newContext({
+      baseURL: testInfo.project.use.baseURL,
+      viewport: { width, height: width === 390 ? 844 : 1000 },
+    });
+    const page = await context.newPage();
+    await signInViaUi(page, owner.email, owner.password);
+    await expect(page).toHaveURL(/\/app(\/|$)/, NAV);
+    const active = async (id: string) =>
+      context.addCookies([
+        { name: ACTIVE_ORG_COOKIE, value: id, url: testInfo.project.use.baseURL! },
+      ]);
+    await active(owner.orgId);
+    await page.goto("/app/people");
+    const bar = page.locator("[data-app-bar]");
+    await expect(bar.getByText(first)).toBeVisible(NAV);
+
+    // Another tab switches company; this page still says the first one.
+    await active(other.orgId);
+    const refused = page.waitForResponse((r) => new URL(r.url()).pathname === "/app/today");
+    await page.getByTestId("today-bell").click();
+    expect((await refused).status()).toBe(409);
+    await expect(bar.getByText(second)).toBeVisible(NAV);
+    await expect(bar.getByText(first)).toHaveCount(0);
+    await expect(page.getByTestId("bell-panel")).toHaveCount(0);
+
+    // Now the page and the list are about the same company.
+    await page.getByTestId("today-bell").click();
+    await expect(page.getByTestId("bell-clear")).toBeVisible(NAV);
     await context.close();
   });
 

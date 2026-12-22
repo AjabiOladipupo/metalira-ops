@@ -158,17 +158,24 @@ export function UserMenuSlot() {
   );
 }
 
+/** Keyed by company, so a company change starts the bell afresh: nothing read is carried over. */
+async function BellInner() {
+  const active = (await getPageSession())?.active;
+  if (!active) return <TodayBellFallback />;
+  return <TodayBell key={active.organisationId} organisationId={active.organisationId} />;
+}
+
 /**
  * The top bar's bell (slice 11.1): plain everywhere; on Home it shows the number Home read. A tap
  * opens the "Needs you today" panel (src/components/shell/today-bell.tsx), which reads the list
  * only then, and only off Home.
  */
 export function BellSlot() {
-  // usePathname() inside TodayBell must sit in a Suspense boundary (cacheComponents); the
+  // The session read and usePathname() inside TodayBell must sit in a Suspense boundary (cacheComponents); the
   // fallback is the same plain bell link, so nothing jumps.
   return (
     <Suspense fallback={<TodayBellFallback />}>
-      <TodayBell />
+      <BellInner />
     </Suspense>
   );
 }

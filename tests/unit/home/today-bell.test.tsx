@@ -13,10 +13,14 @@ describe("today bell", () => {
     expect(html.toLowerCase()).not.toContain("nothing waiting");
   });
 
-  it("BellSlot renders TodayBell (which reads usePathname) inside Suspense with the plain fallback", () => {
+  it("BellSlot renders TodayBell (which reads usePathname) for the shell's company, inside Suspense with the plain fallback", () => {
     const source = readFileSync("src/app/app/_shell/slots.tsx", "utf8");
     const slot = source.slice(source.indexOf("export function BellSlot"));
     const body = slot.slice(0, slot.indexOf("\n}\n"));
-    expect(body).toMatch(/<Suspense fallback=\{<TodayBellFallback \/>\}>\s*<TodayBell \/>\s*<\/Suspense>/);
+    expect(body).toMatch(/<Suspense fallback=\{<TodayBellFallback \/>\}>\s*<BellInner \/>\s*<\/Suspense>/);
+    expect(source.match(/<TodayBell /g)).toHaveLength(1);
+    expect(source).toMatch(
+      /<TodayBell key=\{active\.organisationId\} organisationId=\{active\.organisationId\} \/>/,
+    );
   });
 });

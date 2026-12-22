@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 import { TodayPanel } from "@/components/shell/today-panel";
-import { readToday } from "@/lib/home/read-today";
+import { OTHER_COMPANY, readToday } from "@/lib/home/read-today";
 import { ALL_CLEAR, buildToday, failedToday, type TodayList } from "@/lib/home/today";
 import { sayWith } from "@/lib/words";
 
@@ -72,11 +72,16 @@ describe("reading the list for the panel", () => {
   it("returns the list the server read, asked for afresh", async () => {
     const list = buildToday({ managerInvites: 1 });
     const fetcher = answers(list);
-    expect(await readToday(undefined, fetcher)).toEqual(list);
+    expect(await readToday("org", undefined, fetcher)).toEqual(list);
     expect(fetcher).toHaveBeenCalledWith(
-      "/app/today",
+      "/app/today?company=org",
       expect.objectContaining({ cache: "no-store" }),
     );
+  });
+
+  it("says when the active company is no longer the page's", async () => {
+    const fetcher = answers(null, { status: 409 });
+    expect(await readToday("org", undefined, fetcher)).toBe(OTHER_COMPANY);
   });
 
   it("counts a refusal, another page, an odd answer or no connection as failed", async () => {
@@ -91,6 +96,6 @@ describe("reading the list for the panel", () => {
       page,
       offline,
     ])
-      expect(await readToday(undefined, fetcher)).toEqual(failedToday());
+      expect(await readToday("org", undefined, fetcher)).toEqual(failedToday());
   });
 });
