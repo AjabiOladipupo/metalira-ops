@@ -3,17 +3,14 @@ import "server-only";
 import type { PostgrestError } from "@supabase/supabase-js";
 import { z } from "zod";
 
-import { roleShowsArea } from "@/lib/access";
 import { proposeCredits, type MatchProposal } from "@/lib/billing/matching";
 import { formatInvoiceNumber } from "@/lib/billing/numbers";
 import { settle, settlementLabel, whtVarianceText } from "@/lib/billing/settlement";
 import { formatDate, lagosToday } from "@/lib/dates";
 import { formatNaira, parseNairaToKobo, toKobo, type Kobo } from "@/lib/money";
 import type { ManagerRole } from "@/lib/roles";
-import { createServerSupabase } from "@/lib/supabase/server";
 import type { CapabilityPreview } from "@/server/capabilities/types";
 import { MutationError, type MutationContext, type MutationSpec } from "@/server/identity/mutate";
-import { getSession } from "@/server/identity/session";
 import { createAdminSupabase } from "@/server/supabase/admin";
 import type { Json } from "@/types/db";
 
@@ -21,6 +18,7 @@ import {
   loadClientCredit,
   loadInvoiceBalances,
   loadMatchClients,
+  loadMatchInputsAsSystem,
   loadOpenInvoices,
   loadPayments,
   loadWaitingCredits,
@@ -284,22 +282,23 @@ export async function refreshMatchProposals(
   organisationId: string,
   options: {
     beforeAutoConfirm?: boolean;
-    /** Reads the statement credits with this client instead (slice 12.0, switching billing on). */
-    creditsFrom?: Client;
+    /** `supabase` is the secret-key client (slice 12.0, billing switched on again). */
+    asSystem?: boolean;
   } = {},
 ): Promise<Map<string, MatchProposal>> {
   const today = lagosToday();
   // Suspected duplicates count as waiting credits, as the SQL rule counts them (money review L5),
   // but only new lines get a proposal.
-  const [all, clients] = await Promise.all([
-    loadWaitingCredits(options.creditsFrom ?? supabase, organisationId, {
-      includeSuspected: true,
-    }),
-    loadMatchClients(supabase, organisationId),
+  const [all, system, own] = await Promise.all([
+    loadWaitingCredits(supabase, organisationId, { includeSuspected: true }),
+    options.asSystem ? loadMatchInputsAsSystem(supabase, organisationId) : null,
+    options.asSystem ? [] : loadMatchClients(supabase, organisationId),
   ]);
+  const clients = system?.clients ?? own;
   const lines = all.filter((l) => l.status === "new");
   if (lines.length === 0) return new Map();
-  const invoices = await loadOpenInvoices(supabase, organisationId, today, clients);
+  const invoices =
+    system?.invoices ?? (await loadOpenInvoices(supabase, organisationId, today, clients));
   const scored = proposeCredits(
     all.map((l) => ({ id: l.id, amountKobo: l.amountKobo, narration: l.narration })),
     invoices,
@@ -332,23 +331,15 @@ export async function refreshMatchProposals(
 }
 
 /**
- * After Clients and billing is switched on again (slice 12.0): every waiting statement credit is
- * compared with the open invoices as they are now, so Suggested isn't out of date. Nothing is
- * confirmed: a person accepts each. Invoices are read as the person who switched it on; the credits
- * with the secret key, because an admin may switch parts but doesn't read statement lines, and
- * nothing of them is returned. A failure is logged by name and changes nothing.
+ * After Clients and billing is switched on again, by the company or by Metalira support (slice 12.0):
+ * every waiting statement credit is compared with the open invoices as they are now, so Suggested
+ * isn't out of date. Nothing is confirmed: a person accepts each. It reads with the secret key, because
+ * an admin doesn't read statement lines and support reads nothing of a company's, and nothing of it is
+ * returned. A failure is logged by name and changes nothing.
  */
 export async function refreshProposalsAfterSwitchOn(organisationId: string): Promise<void> {
   try {
-    const active = (await getSession())?.active;
-    if (!active || active.organisationId !== organisationId) return;
-    // Without the invoices every proposal would come out empty. The session was read while the part
-    // was still off, so only the role's own areas are asked.
-    if (!roleShowsArea(active.access, "invoices") || !roleShowsArea(active.access, "clients"))
-      return;
-    await refreshMatchProposals(await createServerSupabase(), organisationId, {
-      creditsFrom: createAdminSupabase(),
-    });
+    await refreshMatchProposals(createAdminSupabase(), organisationId, { asSystem: true });
   } catch (error) {
     console.error(
       "payment_matching.switch_on_failed:",

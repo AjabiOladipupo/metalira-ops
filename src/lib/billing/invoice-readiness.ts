@@ -41,7 +41,8 @@ export interface InvoiceReadiness {
   more: number;
 }
 
-const NO_RATE: readonly HeldOutReason[] = ["no_rate_line", "overtime_only_no_rate"];
+/** Held work whose rate card has no line for it. */
+export const NO_RATE: readonly HeldOutReason[] = ["no_rate_line", "overtime_only_no_rate"];
 const OUTSIDE_DATES: readonly HeldOutReason[] = ["before_go_live", "after_contract_end"];
 const TO_CORRECT: readonly HeldOutReason[] = ["minutes_over_a_day", "no_minutes"];
 

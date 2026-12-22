@@ -425,13 +425,12 @@ const move = (fields: Record<string, string>) =>
     ...fields,
   });
 
-const setBillingOff = (as: Client, seen?: string, work?: string) =>
+const setBillingOff = (as: Client, seen?: string) =>
   as.rpc("set_company_sections", {
     p_organisation_id: owner.orgId,
     p_billing_enabled: false,
     p_projects_enabled: true,
     p_waiting_seen: seen,
-    p_work_kobo: work,
   });
 
 describe("what still waits (money review M1)", () => {
@@ -455,6 +454,14 @@ describe("what still waits (money review M1)", () => {
     expect(of("vat_proofs")).toBeUndefined();
     expect(waitingLines(mine)).toContain(
       "1 bank statement credit not matched to an invoice, ₦75,000.00",
+    );
+    expect(waitingLines(mine)).toContain(
+      "1 cost to charge to a client, ₦30,000.00 at cost, before markup",
+    );
+    // Greenfield's 2 nights have no line on its rate card, so the figure leaves them out and says so.
+    expect(of("work")).toEqual({ item: "work", count: 2, kobo: null });
+    expect(waitingLines(mine).find((l) => l.startsWith("2 approved pieces"))).toMatch(
+      /, 2 have no rate yet$/,
     );
 
     // An admin doesn't read statement lines, so they get the count without its naira.
@@ -565,16 +572,19 @@ describe("what still waits (money review M1)", () => {
     expect(before.balances).toHaveLength(2);
     expect(before.balances!.some((b) => BigInt(b.credited_kobo!) > 0n)).toBe(true);
     const seen = await loadBillingWaiting(owner.client, owner.orgId, accessFromRole("owner"));
-    const switched = await setBillingOff(owner.client, seen.digest, "123400");
+    const switched = await setBillingOff(owner.client, seen.digest);
     expect(switched.error).toBeNull();
     const { rows: log } = await db.query<{ after: Record<string, unknown> }>(
       "select after from public.audit_log where organisation_id = $1 and action = 'company.sections_changed'",
       [owner.orgId],
     );
-    expect(log[0]!.after).toMatchObject({ billing_enabled: false, work_kobo_on_screen: "123400" });
-    // Admins read the audit log: the statement credits' naira stays out of it.
-    expect(log[0]!.after.waiting).toContainEqual({ item: "statement_credits", count: 1 });
-    expect(log[0]!.after.waiting).toContainEqual({ item: "costs", count: 1, kobo: "3000000" });
+    // People who don't see a figure on screen read the audit log too: counts only, no naira.
+    expect(log[0]!.after).toEqual({
+      billing_enabled: false,
+      projects_enabled: true,
+      waiting: seen.items.map((i) => ({ item: i.item, count: i.count })),
+    });
+    expect(JSON.stringify(log[0]!.after)).not.toMatch(/kobo/);
 
     const back = await owner.client.rpc("set_company_sections", {
       p_organisation_id: owner.orgId,
@@ -586,10 +596,15 @@ describe("what still waits (money review M1)", () => {
   });
 
   it("compares the statement credits with the invoices again once it is back on, for an admin too", async () => {
-    const proposals = await refreshMatchProposals(adminUser.client, owner.orgId, {
-      creditsFrom: admin,
-    });
+    // Read with the secret key, so it works for an admin and for Metalira support alike, and gives
+    // what Finance's own read gives.
+    const proposals = await refreshMatchProposals(admin, owner.orgId, { asSystem: true });
     expect([...proposals.keys()]).toEqual([lineCredit]);
+    expect(proposals).toEqual(await refreshMatchProposals(finance.client, owner.orgId));
+    for (const user of [owner, adminUser, finance]) {
+      const own = await user.client.rpc("match_inputs", { p_organisation_id: owner.orgId });
+      expect(own.error).not.toBeNull();
+    }
     const kept = await finance.client
       .from("match_proposals")
       .select("statement_line_id")
@@ -691,6 +706,13 @@ describe("stock comes back (money review M3)", () => {
       "Only 5 of this item is still out at that site. Clients and billing is switched off, so no more than that can come back from it.",
     );
     await move({ kind: "return", quantity: "2", siteId: seed.marina.siteId });
+    // Back at the ₦1,000 each the 20 were bought for.
+    const back = await db.query<{ qty: string; kobo: string }>(
+      `select qty_milli::text as qty, value_kobo::text as kobo from public.stock_movements
+       where organisation_id = $1 and kind = 'return' order by created_at desc limit 1`,
+      [owner.orgId],
+    );
+    expect(back.rows[0]).toEqual({ qty: "2000", kobo: "200000" });
     // The rule is the table's, not the function's: the secret key is held to it too.
     const direct = await refused(() =>
       db.query(
@@ -947,6 +969,82 @@ describe("exports carry what is switched off (security review M2 and M3)", () =>
     expect((await read(owner.client, "clients")).error?.code).toBe("42501");
   });
 
+  it("every table read this way holds the rows the owner's own read holds with the parts on", async () => {
+    // Rows a select policy hides beyond the role: the "No fixed site" link and uploads others started.
+    const { rows: hidden } = await db.query<{ id: string }>(
+      "select private.placeholder_site_for($1, $2)::text as id",
+      [owner.orgId, seed.marina.clientId],
+    );
+    await raw(
+      `insert into public.contract_sites (organisation_id, contract_id, site_id, is_placeholder)
+       values ($1, $2, $3, true) on conflict do nothing`,
+      [owner.orgId, seed.marina.contractId, hidden[0]!.id],
+    );
+    for (const table of ["bank_verification_uploads", "cost_evidence_uploads"]) {
+      for (const by of [owner.id, finance.id]) {
+        const id = randomUUID();
+        await raw(
+          `insert into public.${table} (id, organisation_id, uploaded_by, file_ext, storage_path)
+           values ($1, $2, $3, 'pdf', $4)`,
+          [id, owner.orgId, by, `${owner.orgId}/${id}.pdf`],
+        );
+      }
+    }
+    const everything = (on: boolean) =>
+      raw(
+        `update public.organisations set billing_enabled = $2, projects_enabled = $2, revenue_enabled = $2,
+           costs_enabled = $2, stores_enabled = $2 where id = $1`,
+        [owner.orgId, on],
+      );
+    await clearLimits();
+    await everything(false);
+    const mine = await owner.client.rpc("begin_data_export", {
+      p_organisation_id: owner.orgId,
+      p_kind: "company",
+      p_with_files: false,
+    });
+    expect(mine.error).toBeNull();
+    const listed = await owner.client.rpc("data_export_off_tables", {
+      p_export_id: mine.data!,
+      p_kind: "company",
+    });
+    const tables = (listed.data ?? []).map((t) => t.table_name);
+    expect(tables).toEqual(
+      expect.arrayContaining([
+        "contract_sites",
+        "bank_verification_uploads",
+        "cost_evidence_uploads",
+        "invoices",
+        "project_tasks",
+        "stock_movements",
+      ]),
+    );
+    const read = new Map<string, number>();
+    for (const table of tables) {
+      const r = await owner.client.rpc("data_export_rows", {
+        p_export_id: mine.data!,
+        p_kind: "company",
+        p_table: table,
+      });
+      expect(r.error, table).toBeNull();
+      read.set(table, r.data!.length);
+    }
+    await everything(true);
+    const direct = new Map<string, number>();
+    for (const table of tables) {
+      const r = await owner.client
+        .from(table as "clients")
+        .select("organisation_id", { count: "exact", head: true })
+        .eq("organisation_id", owner.orgId);
+      expect(r.error, table).toBeNull();
+      direct.set(table, r.count!);
+    }
+    expect(Object.fromEntries(read)).toEqual(Object.fromEntries(direct));
+    expect(read.get("contract_sites")).toBe(3);
+    expect(read.get("bank_verification_uploads")).toBe(1);
+    expect(read.get("cost_evidence_uploads")).toBe(1);
+  }, 120_000);
+
   it("a person's copy holds their project task with Projects off, and answers the request", async () => {
     const request = randomUUID();
     await raw(
@@ -1130,8 +1228,120 @@ describe("two connections", () => {
     const reversed = await race(reverse, { text: SWITCH, run: switchOff });
     expect(reversed.code).toBe("MLSW1");
     expect(await isOn()).toBe(true);
+    // Marina's invoice is paid again, so only the invoice being posted can stop the switch.
+    const { rows: again } = await db.query<{ payment: string; invoice: string; kobo: string }>(
+      `select payment_id::text as payment, invoice_id::text as invoice, amount_kobo::text as kobo
+       from public.payment_allocations where id = $1`,
+      [paidAllocation],
+    );
+    const settled = await finance.client.rpc("allocate_payment", {
+      p_organisation_id: owner.orgId,
+      p_payment_id: again[0]!.payment,
+      p_allocations: [
+        {
+          invoice_id: again[0]!.invoice,
+          amount_kobo: again[0]!.kobo,
+          wht_kobo: "0",
+          vat_withheld_kobo: "0",
+        },
+      ],
+      p_credit_kept_kobo: "0",
+      p_reason: "Reversed for the test",
+    });
+    expect(settled.error).toBeNull();
+    // Nothing else is in the way: the switch goes through when nobody is posting.
+    await switchOff(db);
+    await db.query("rollback");
+    expect(await isOn()).toBe(true);
     const posted = await race(post, { text: SWITCH, run: switchOff });
     expect(posted.code).toBe("MLSW1");
     expect(await isOn()).toBe(true);
   });
+
+  it("two returns at once from a client's site: the second counts the first (MLSKC)", async () => {
+    await parts(owner.orgId, false, true);
+    const { rows } = await db.query<{ out: number }>(
+      `select (-sum(qty_milli) / 1000)::int as out from public.stock_movements
+       where organisation_id = $1 and site_id = $2 and item_id = $3 and kind in ('issue', 'return')`,
+      [owner.orgId, seed.marina.siteId, itemId],
+    );
+    expect(rows[0]!.out).toBe(4);
+    const three = async (c: pg.Client) => {
+      await c.query("begin");
+      await c.query(
+        `insert into public.stock_movements /* returning three */ (organisation_id, store_id, item_id, kind,
+           qty_milli, value_kobo, unit_cost_kobo, movement_date, site_id, created_by)
+         values ($1, $2, $3, 'return', 3000, 300000, 100000, current_date, $4, $5)`,
+        [owner.orgId, storeId, itemId, seed.marina.siteId, ops.id],
+      );
+    };
+    const second = await race(three, { text: "/* returning three */", run: three });
+    expect(second.code).toBe("MLSKC");
+    await parts(owner.orgId, true, true);
+  });
+});
+
+describe("only days waiting for approval (re-review M1-a)", () => {
+  it("the last contract ended: the days are counted as Ready to bill counts them, and the tick is needed", async () => {
+    const co = await createTenantUser("csr-pending", "Sections Pending Org");
+    const { coastline } = await seedGoldenUnbilled(co.orgId, { withPending: true });
+    await raw("delete from public.work_units where organisation_id = $1", [co.orgId]);
+    // Days that never bill as they stand: nothing worked, after the contract's end, no shift.
+    for (const [day, minutes, shift] of [
+      ["2026-10-27", 0, true],
+      ["2026-11-02", 720, true],
+      ["2026-10-26", 720, false],
+    ] as const) {
+      await raw(
+        `insert into public.timesheet_lines (organisation_id, timesheet_id, worker_id, work_date,
+           shift_assignment_id, shift_id, no_shift_punch_id, post_id, site_id, scheduled_minutes,
+           worked_minutes, status)
+         values ($1, gen_random_uuid(), gen_random_uuid(), $2, case when $3 then gen_random_uuid() end,
+           case when $3 then gen_random_uuid() end, case when not $3 then gen_random_uuid() end, $4, $5, 720, $6, 'pending')`,
+        [co.orgId, day, shift, coastline.nightPostId, coastline.siteId, minutes],
+      );
+    }
+    await raw(
+      "update public.contracts set status = 'ended', end_date = '2026-10-31' where organisation_id = $1",
+      [co.orgId],
+    );
+    const inputs = await co.client.rpc("unbilled_inputs", {
+      p_organisation_id: co.orgId,
+      p_up_to: TODAY,
+    });
+    const pending = (inputs.data as { pending: { days: number }[] }).pending;
+    expect(pending.map((p) => p.days)).toEqual([1]);
+
+    const access = accessFromRole("owner");
+    const shown = await loadBillingWaiting(co.client, co.orgId, access);
+    expect(shown.items).toEqual([{ item: "pending_days", count: 1, kobo: null }]);
+    expect(shown).toMatchObject({ workKobo: null, pendingKobo: "1500000" });
+    expect(waitingLines(shown)).toEqual([
+      "1 timesheet day waiting for approval on a client's post, about ₦15,000.00 before VAT (an estimate)",
+    ]);
+
+    const ctx = {
+      supabase: co.client,
+      userId: co.id,
+      organisationId: co.orgId,
+      role: "owner" as Role,
+      access,
+    };
+    const save = (fields: Record<string, string>) =>
+      runMutation(ctx, setSectionsSpec, { projects: "on", confirmed: "yes", ...fields });
+    const seen = { waitingSeen: shown.digest, pendingKobo: shown.pendingKobo! };
+    expect((await refused(() => save(seen))).message).toMatch(/tick to confirm/);
+    expect(
+      (await refused(() => save({ ...seen, waitingAccepted: "on", pendingKobo: "1" }))).message,
+    ).toMatch(/has changed/);
+    const direct = await co.client.rpc("set_company_sections", {
+      p_organisation_id: co.orgId,
+      p_billing_enabled: false,
+      p_projects_enabled: true,
+    });
+    expect(direct.error?.code).toBe("MLSW2");
+    await expect(save({ ...seen, waitingAccepted: "on" })).resolves.toMatchObject({
+      changed: true,
+    });
+  }, 60_000);
 });

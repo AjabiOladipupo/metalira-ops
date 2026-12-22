@@ -8,6 +8,8 @@ import { z } from "zod";
 import { companyActionMessage } from "@/lib/admin/refusals";
 import { adminCan } from "@/lib/admin/roles";
 import { createServerSupabase } from "@/lib/supabase/server";
+import { NOTHING_UNPRICED, WAITING_ITEMS, waitingLines } from "@/lib/billing-waiting";
+import { refreshProposalsAfterSwitchOn } from "@/server/business/collections/payments";
 import { formFields } from "@/server/identity/schemas";
 import type { CompanyHoldKind } from "@/server/email/templates/company-hold";
 
@@ -243,6 +245,13 @@ export async function reviewPaymentAction(
 // Modules
 // ---------------------------------------------------------------------------------------------
 
+/** Slice 12.0: removing billing says what still waited there, as counts. Support sees no naira of it. */
+const moduleResultSchema = z.object({
+  waiting: z
+    .array(z.object({ item: z.enum(WAITING_ITEMS), count: z.number().int().positive() }))
+    .default([]),
+});
+
 export async function setModuleAction(
   _prev: AdminActionState,
   formData: FormData,
@@ -251,14 +260,19 @@ export async function setModuleAction(
   const parsed = setModuleSchema.safeParse(formFields(formData));
   if (!parsed.success) return firstIssue(parsed.error);
   const supabase = await createServerSupabase();
-  const { error } = await supabase.rpc("platform_admin_set_module", {
+  const { data, error } = await supabase.rpc("platform_admin_set_module", {
     p_organisation_id: parsed.data.organisationId,
     p_module: parsed.data.module,
     p_enabled: parsed.data.change === "add",
     p_reason: parsed.data.reason,
   });
   if (error) return { ok: false, message: companyActionMessage(error) };
+  // Slice 12.0: statements uploaded while billing was off were never compared with an invoice.
+  if (parsed.data.module === "billing" && parsed.data.change === "add") {
+    await refreshProposalsAfterSwitchOn(parsed.data.organisationId);
+  }
   revalidatePath(customerPath(parsed.data.organisationId));
+  const { waiting } = moduleResultSchema.parse(data);
   return {
     ok: true,
     message:
@@ -266,7 +280,19 @@ export async function setModuleAction(
         ? parsed.data.module === "lira"
           ? "Lira added. The company's owner can turn it on."
           : "Module added and switched on."
-        : "Module removed. The company's owner can't turn it back on; nothing was deleted.",
+        : `Module removed. The company's owner can't turn it back on; nothing was deleted.${
+            waiting.length > 0
+              ? ` Still waiting there, and neither billed nor chased while it is off: ${waitingLines(
+                  {
+                    items: waiting.map((w) => ({ ...w, kobo: null })),
+                    digest: "",
+                    workKobo: null,
+                    pendingKobo: null,
+                    unpriced: NOTHING_UNPRICED,
+                  },
+                ).join("; ")}.`
+              : ""
+          }`,
   };
 }
 
