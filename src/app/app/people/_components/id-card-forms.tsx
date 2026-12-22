@@ -8,7 +8,6 @@ import { FormAlert, SubmitButton } from "@/components/form";
 import { CropFrame, PicturePicker, makeSquare, openPicture } from "@/components/photo-crop";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ID_CARD_NOTICE } from "@/lib/id-card-notice";
 import type { IdCardActionState } from "@/lib/id-card-state";
 import { KEEP_OLD_CARD_DAYS } from "@/lib/id-cards";
 import { startCrop, type Crop } from "@/lib/profile-photos";

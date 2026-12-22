@@ -132,3 +132,24 @@ export function cardOrdinal(n: number): string {
 export function initialOf(companyName: string): string {
   return ([...companyName.trim()][0] ?? "?").toUpperCase();
 }
+
+/** What a person sees about their own card. */
+export interface MyIdCard {
+  enabled: boolean;
+  noticeRead: boolean;
+  /** When HR recorded giving them the notice, and they haven't read it in the app. */
+  noticeGivenAt: string | null;
+  hasPicture: boolean;
+  /** Their newest card, working or not. */
+  card: {
+    id: string;
+    works: boolean;
+    validUntil: string;
+    stopped: IdCardStop | null;
+    /** HR took its picture for the card only. */
+    hrPicture: boolean;
+  } | null;
+  /** Drawn only while it works. */
+  face: IdCardFace | null;
+  timeZone: string;
+}
