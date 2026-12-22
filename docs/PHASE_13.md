@@ -279,6 +279,35 @@ every site's days, present and late are under "By site".
 **Known gap:** `private.timesheet_can_decide` runs twice for every day in `timesheet_review_days` and is most of the page's wait in a company
 with many people. Working it out once a person needs a migration.
 
+#### 13.12 design: Costs
+
+No migration, no new permission. `/app/costs` gets the dashboard format; logging, reversing, receipts, categories and every filter stay.
+
+**What each figure is.** Two definitions of "costs" are live already, so each card says which one it is. None is new.
+
+| Figure | Definition used | Differs from |
+| --- | --- | --- |
+| Total | **Costs logged** (7.1): `costLines` for the month, so spreads give the month's share, monthly costs count each month and reversals net out | Money overview's "Other costs", which adds materials from stores and office staff pay |
+| Direct, Overheads | Costs logged, split as Money overview splits them (7.7 review M1): a cost at an office is an overhead. Direct + Overheads = Total | The old Costs tiles, which called an office's own cost "Direct". The number moves only for companies that log costs to an office |
+| To rebill | **7.4's waiting list** (`rebillable_cost_inputs`): whole costs not yet on an invoice, dated in the month, before markup and VAT, with stock where the contract bills it | The old "Rebillable" tile: the month's share of every cost marked rebillable, billed or not. It stays, under "Show full breakdown" |
+
+**Agreeing with Money overview.** Under the charts, "How this fits Money overview" lists that page's own parts for the same month and site: direct costs (the
+Direct card, to the kobo), materials from stores, and overheads (with office staff pay), adding up to its "Other costs". They come from `loadMargins` and
+`marginRow`, not from sums made here. It shows with no filter or a client's site only (Money overview has no category filter and no office filter), to roles
+that open Money overview; a part a role can't see is "Not shown", and so is the sum.
+
+**The page**
+- One sentence, then Month, Category, Site, For and Rebillable as pills in the address (`site` is new; old links work). On a phone all but the first two are in "Filters".
+- Charts: costs logged by month (6 months to the month) and by category. Then every cost, with View file and Reverse. "Show full breakdown" keeps the
+  totals by category and by what they are for.
+- "Log a cost" is a tab beside "Costs" and "Set up", so the figures come first.
+- A site filter means costs logged to that site. Costs for a contract, client, person or the whole company aren't tied to one, and a line says how much that leaves out.
+
+**Not shown, never ₦0:** To rebill needs Unbilled or Invoices (gone with Clients and billing off); Direct and Overheads need the reader to be able to tell an
+office from a client's site when a cost is at one. A read that fails or is too long hides its figures and says so. Every list is read past 1,000 rows.
+
+**Shared bar:** `FilterBar` takes the rest of a page's filters (`more`), so a phone has one "Filters" button. Timesheets uses it.
+
 ## Order
 
 13.1 first, on top of 12.0. The rest after Phase 12 wave 1, because they change the same screens: 13.2, 13.3, 13.4, 13.5, 13.6, then 13.7
