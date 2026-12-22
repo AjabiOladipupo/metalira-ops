@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   LEFT_WITHIN_MS,
+  answersForItself,
   companyTab,
   mightSave,
   readOpenCompany,
