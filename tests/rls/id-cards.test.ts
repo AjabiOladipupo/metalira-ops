@@ -389,20 +389,24 @@ describe("one's own card", () => {
     return record;
   }
 
-  it("is never made by oneself while somebody else can", async () => {
-    // Linked as people do it: the owner starts, HR accepts from their own login.
-    const maker = await createTestUser("id-own-hr", "Card Own HR");
-    await member(maker, "hr");
-    const me = await recordFor(maker, owner.orgId);
-    const started = await owner.client.rpc("start_manager_clock_link", {
-      p_organisation_id: owner.orgId,
-      p_worker_id: me.id,
+  /** Linked as people do it (MC.1): somebody else starts, the manager accepts from their login. */
+  async function linkRecord(starter: Client, manager: TestUser, workerId: string, org: string) {
+    const started = await starter.rpc("start_manager_clock_link", {
+      p_organisation_id: org,
+      p_worker_id: workerId,
     });
     expect(started.error).toBeNull();
-    const accepted = await maker.client.rpc("accept_manager_clock_link", {
+    const accepted = await manager.client.rpc("accept_manager_clock_link", {
       p_link_id: (started.data as { link_id: string }).link_id,
     });
     expect(accepted.error).toBeNull();
+  }
+
+  it("is never made by oneself while somebody else can", async () => {
+    const maker = await createTestUser("id-own-hr", "Card Own HR");
+    await member(maker, "hr");
+    const me = await recordFor(maker, owner.orgId);
+    await linkRecord(owner.client, maker, me.id, owner.orgId);
     expect(await recordOf(maker)).toBe(me.id);
 
     expect((await give(maker.client, me.id)).error?.code).toBe("MLID5");
@@ -428,11 +432,10 @@ describe("one's own card", () => {
     const solo = await createTenantUser("id-solo", "Card Solo");
     const me = await recordFor(solo, solo.orgId);
     await turn(solo.client, true, solo.orgId);
-    const linked = await solo.client.rpc("link_own_clock_record_sole_owner", {
-      p_organisation_id: solo.orgId,
-      p_worker_id: me.id,
-    });
-    expect(linked.error).toBeNull();
+    // Another owner starts the link, this one accepts it, and the other then leaves.
+    const partner = await createTestUser("id-solo-partner", "Card Solo Partner");
+    await member(partner, "owner", undefined, solo.orgId);
+    await linkRecord(partner.client, solo, me.id, solo.orgId);
     const readOwn = await solo.client.rpc("read_id_card_notice", {
       p_organisation_id: solo.orgId,
       p_version: NOTICE,
@@ -450,12 +453,19 @@ describe("one's own card", () => {
         p_photo_ext: "png",
       });
     expect(await make()).toMatchObject({
-      error: { code: "MLID5", message: expect.stringContaining("Add your own profile picture") },
-    });
-    const second = await createTestUser("id-solo-hr", "Card Solo HR");
-    await member(second, "hr", undefined, solo.orgId);
-    expect(await make()).toMatchObject({
       error: { code: "MLID5", message: expect.stringContaining("Ask another") },
+    });
+    const { rows } = await db.query<{ id: string }>(
+      "select id from public.memberships where organisation_id = $1 and user_id = $2",
+      [solo.orgId, partner.id],
+    );
+    const removed = await solo.client.rpc("remove_member", {
+      p_organisation_id: solo.orgId,
+      p_membership_id: rows[0]!.id,
+    });
+    expect(removed.error).toBeNull();
+    expect(await make()).toMatchObject({
+      error: { code: "MLID5", message: expect.stringContaining("Add your own profile picture") },
     });
   });
 });
