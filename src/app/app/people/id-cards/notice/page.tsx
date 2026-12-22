@@ -33,7 +33,7 @@ async function Notice() {
 
 export default function IdCardNoticePage() {
   return (
-    <RouteGate>
+    <RouteGate href="/app/people/id-cards">
       <Notice />
     </RouteGate>
   );

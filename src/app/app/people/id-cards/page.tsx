@@ -170,7 +170,7 @@ async function MakeCards({ searchParams }: Pick<PageProps<"/app/people/id-cards"
 
 export default function IdCardsPage({ searchParams }: PageProps<"/app/people/id-cards">) {
   return (
-    <RouteGate>
+    <RouteGate href="/app/people/id-cards">
       <MakeCards searchParams={searchParams} />
     </RouteGate>
   );

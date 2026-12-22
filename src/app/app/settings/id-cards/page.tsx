@@ -68,7 +68,7 @@ async function IdCardSettings() {
 
 export default function IdCardSettingsPage() {
   return (
-    <RouteGate>
+    <RouteGate href="/app/settings/id-cards">
       <IdCardSettings />
     </RouteGate>
   );
