@@ -76,8 +76,8 @@ export async function approveTimesheetLineAction(
   revalidatePath(TIMESHEETS_PATH);
   const unit = result.workUnitId
     ? result.billable
-      ? " · billable Work Unit made"
-      : " · Work Unit made"
+      ? " · ready to bill"
+      : " · billed with the contract"
     : "";
   return {
     ok: true,
@@ -117,7 +117,7 @@ export async function reopenTimesheetLineAction(
   return {
     ok: true,
     status: 200,
-    message: `Reopened · ${formatMinutes(result.workedMinutes)} worked${result.cancelledWorkUnitId ? " · Work Unit cancelled" : ""}`,
+    message: `Reopened · ${formatMinutes(result.workedMinutes)} worked${result.cancelledWorkUnitId ? " · approved work cancelled" : ""}`,
   };
 }
 

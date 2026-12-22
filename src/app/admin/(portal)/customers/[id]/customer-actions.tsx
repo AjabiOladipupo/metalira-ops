@@ -197,7 +197,7 @@ export function HoldActions({
         organisationId={organisationId}
         submit="Suspend"
         pending="Suspending…"
-        confirm={`Suspend ${name}? The account becomes read-only (new payroll runs, invoices, people, roster publishing, client emails and Lira pause). Sign-in still works. The owners are emailed.`}
+        confirm={`Suspend ${name}? The account becomes read-only (new payroll runs, invoices, people, rota publishing, client emails and Lira pause). Sign-in still works. The owners are emailed.`}
         testId="admin-suspend"
       >
         <ReasonField label="Why suspend" />

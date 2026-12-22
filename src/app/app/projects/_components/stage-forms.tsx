@@ -10,7 +10,7 @@ import { addStageAction, markStageDoneAction } from "@/server/projects/simple-ac
 
 /**
  * Stages and billing on a Simple project (slice PJ.S, docs/PHASE_8.md "What PJ.S built"): add a
- * stage with its amount, and "Mark done and bill" (one person; the amount goes to Unbilled once,
+ * stage with its amount, and "Mark done and bill" (one person; the amount goes to Ready to bill once,
  * and the invoice is still drafted and posted as usual). The database checks everything again.
  */
 
@@ -64,7 +64,7 @@ export function AddStageForm({ projectId, bills }: { projectId: string; bills: b
 
 /**
  * "Mark done and bill": a second press confirms, naming what it bills. One person; the stage's
- * amount goes to Unbilled once.
+ * amount goes to Ready to bill once.
  */
 export function MarkStageDoneButton({
   projectId,
@@ -111,7 +111,7 @@ export function MarkStageDoneButton({
         <>
           <p className="m-0 text-sm" data-testid="stage-done-confirm">
             {amount
-              ? `${stage} is done and ${amount} goes on Unbilled for the next invoice.`
+              ? `${stage} is done and ${amount} goes to Ready to bill for the next invoice.`
               : unbilled
                 ? "This stage has no amount. Marking it done means it can't be billed later."
                 : `${stage} is done.`}

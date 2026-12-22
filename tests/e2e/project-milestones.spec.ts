@@ -1,7 +1,7 @@
 /**
  * Slice 8.5 in the browser: an owner sets a ₦1,500,000 milestone on a client project's phase in
  * Plan, the project's manager (an ops manager) asks for sign-off, and the owner signs it off on
- * the project page. The milestone then shows on Unbilled work as its own line (done-when 1). The
+ * the project page. The milestone then shows on Ready to bill as its own line (done-when 1). The
  * owner also makes a client link for a second phase, and the signed-out accept page shows the
  * phase and amount and accepts it once. At 1440px, then 390px with no horizontal scroll. (The SQL
  * rules, roles, billing once and credit notes are in tests/rls/project-milestones.test.ts.)
@@ -32,7 +32,7 @@ async function expectNoHorizontalScroll(page: Page) {
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
-test("a signed-off phase's milestone shows on Unbilled work", async ({ page, browser }) => {
+test("a signed-off phase's milestone shows on Ready to bill", async ({ page, browser }) => {
   test.setTimeout(180_000);
   const owner = await createOwner("ms-owner", `Fit Out Works ${uniqueSuffix()}`);
   // Slice PJ.S: these tools are Advanced.
@@ -136,7 +136,7 @@ test("a signed-off phase's milestone shows on Unbilled work", async ({ page, bro
   }).toPass(NAV);
   await expectNoHorizontalScroll(page);
 
-  // Unbilled work: the signed-off milestone, billed to today.
+  // Ready to bill: the signed-off milestone, billed to today.
   await page.goto("/app/unbilled?upTo=today&reason=Phase%201%20signed%20off");
   const card = page.getByTestId("unbilled-client-Coastline Logistics");
   await expect(card).toContainText("Milestone: Phase 1 strip-out, Warehouse fit-out", NAV);

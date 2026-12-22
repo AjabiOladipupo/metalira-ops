@@ -68,6 +68,7 @@ Order on the page: title, one sentence with the answer (`PageHeader`'s descripti
 ## Voice
 
 - Sentence case everywhere. Numbers first: "₦642,312.50 due from Coastline on 14 Nov".
+- The app's words (slice 13.3): Rota, clock-in and clock-out, approved work, Ready to bill, Money in. Never roster, punch, Work Unit, unbilled or collections in anything shown; `tests/unit/words/old-words.test.ts` refuses them. A page in the menu has the menu's name as its title and heading; what it says today goes under the name (`PageHeader` `headline`).
 - Short and plain; English that reads well to a site supervisor. No emoji, no exclamation marks.
 - Money as ₦ with commas and two decimals in documents; whole naira in dashboards.
 - Dates as "14 Nov 2026"; times in 24-hour Lagos time.
@@ -110,15 +111,15 @@ Two drawings of every scene. The web app (the manager app, the admin portal, the
 | worker-profile | Worker app Me, no requests yet; also Me > Certificates with none on file (the `certificates-empty` slot, L2.16: this scene fits) | 1 | 96 |
 | no-clients | Empty Clients | 2 | 160 |
 | inbox-empty | Worker app inbox, no messages yet (worker holding up an empty envelope) | 3 | 96 |
-| roster-empty | Empty roster week | 3 | 160 |
+| roster-empty | Empty rota week | 3 | 160 |
 | all-covered | No uncovered shifts; also Timesheets when every day in the period is decided (the `timesheets-clear` slot, 4.3: this scene fits), and Incidents with none logged (the `incidents-empty` slot, L2.17: this scene fits); also People > Certificates when nothing expires in the window (the `certificates-clear` slot, L2.16: this scene fits) | 3 | 160 |
 | offline | Worker app offline state (person, phone, crossed-out cloud) | 3 | 160 |
 | leave-empty | No leave requests (HR and line managers): manager beside an empty in-tray | 4 | 160 |
 | leave-approved | Leave approved success screen (person heading off with a suitcase) | 4 | 240 |
 | payroll-ready | Payroll run ready for approval | 5 | 160 |
 | payslip-empty | Worker app payslips, none yet (cropped to head and shoulders) | 5 | 96 |
-| no-invoices | Empty Invoices; also Unbilled work when nothing is waiting to be billed (the `unbilled-clear` slot, 6.1: this scene fits) | 6 | 160 |
-| all-collected | Collections, nothing outstanding | 6 | 160 |
+| no-invoices | Empty Invoices; also Ready to bill when nothing is waiting to be billed (the `unbilled-clear` slot, 6.1: this scene fits) | 6 | 160 |
+| all-collected | Money in, nothing outstanding | 6 | 160 |
 | no-projects | Empty Projects | 8 | 160 |
 | not-found | Page not found (404): a security guard holding a folded map upside down (its pin points up), a question mark in a speech bubble (the accent). A whole screen of its own, so the onboarding size | 404 | 240 |
 | hero-crew | Was the landing hero: guard, cleaner, supervisor, rider (480 × 320). Replaced on the landing by the shaded 3D crew (LP.1, below); kept in the kit and the gallery | Landing | 320 |

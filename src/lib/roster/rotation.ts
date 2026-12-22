@@ -51,7 +51,7 @@ export const ROTATION_PRESETS: readonly RotationPreset[] = [
     key: "five_two",
     name: "5 on, 2 off",
     cycle: "DDDDDOO",
-    note: "5 working days and 2 off days in each 7 days. Move an off day on the roster when you need to.",
+    note: "5 working days and 2 off days in each 7 days. Move an off day on the rota when you need to.",
   },
   {
     key: "four_four_four",

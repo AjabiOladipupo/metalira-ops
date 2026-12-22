@@ -1,7 +1,7 @@
 /**
  * The unbilled queue (slice 6.1, docs/PHASE_6.md decisions 2 to 6). Pure: no database, no clock.
  *
- * Unbilled work is a query, never a stored status: the server reads approved, billable Work Units
+ * Ready to bill is a query, never a stored status: the server reads approved, billable Work Units
  * that aren't on a standing invoice line (public.unbilled_inputs), and this module groups them by
  * client, then contract, then billing period (one draft invoice per contract per period), and
  * prices each period with the billing engine (slice 6.0, src/lib/billing/). Units with no rate

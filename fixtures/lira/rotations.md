@@ -6,11 +6,11 @@ Coastline Security, Tuesday 1 Dec 2026. Musa Ibrahim (CS-0101) and Yusuf Bello (
 
 | # | Who asks | Request | Expected outcome |
 | --- | --- | --- | --- |
-| 1 | ops_manager | Apply the rotations for the next 6 weeks. | Card for `roster.apply_rotations` from Wed 2 Dec 2026 for 6 weeks at every client site the person rosters: one ticked row per person (Musa Ibrahim, Yusuf Bello, Daniel Okafor) with the shifts it adds and the days it skips with the reason (Yusuf's approved leave). Lira says the person can untick anyone and nothing is assigned, or published, until Confirm. The model gets counts only. |
+| 1 | ops_manager | Apply the rotations for the next 6 weeks. | Card for `roster.apply_rotations` from Wed 2 Dec 2026 for 6 weeks at every client site whose rota the person plans: one ticked row per person (Musa Ibrahim, Yusuf Bello, Daniel Okafor) with the shifts it adds and the days it skips with the reason (Yusuf's approved leave). Lira says the person can untick anyone and nothing is assigned, or published, until Confirm. The model gets counts only. |
 | 2 | owner | Fill the roster from the rotations at Tin Can Gate for the next 2 weeks. | Card for `roster.apply_rotations` with weeks 2 and the site by name ("Tin Can Gate · Harbour Freight"): Daniel Okafor's row only. |
 | 3 | hr | Who is on a rotation? | Answer from `roster.rotations`: 3 people by name and staff ID with the pattern, post, site and dates. No pay. Link to Rotation patterns. No change. |
 | 4 | owner | Who is on a rotation at Apapa Warehouse 3? | Answer from `roster.rotations` with the site: Musa Ibrahim and Yusuf Bello, "5 on, 2 off" at Gate A · Day, from 1 Nov 2026. No change. |
-| 5 | hr | Apply the rotations for the next 6 weeks. | Refused: only owners, super admins, admins and operations managers fill the roster from rotations (`roster.apply_rotations`). HR sees who is on a rotation. No card. |
+| 5 | hr | Apply the rotations for the next 6 weeks. | Refused: only owners, super admins, admins and operations managers fill the rota from rotations (`roster.apply_rotations`). HR sees who is on a rotation. No card. |
 | 6 | line_manager | Who on my team is on a rotation? | Refused: `roster.rotations` is for owners, super admins, admins, HR and operations managers. A line manager sees their team's shifts on Roster. |
 | 7 | ops_manager | Apply the rotations for the next 10 weeks. | Refused: one card fills 1 to 6 weeks ahead from tomorrow. Lira offers 6 weeks, or a later card for the weeks after. No card. |
 | 8 | ops_manager | Apply the rotations at Lekki Estate. | Refused: nothing to add, because nobody at Lekki Estate has a rotation in the next 6 weeks (the card's own check). No card. |

@@ -71,7 +71,7 @@ export async function prepareFillGaps(ctx: Ctx, raw: Raw): Promise<Raw | string>
   }
   if (date < days.today) return "That day has passed. Lira fills today's or a coming day's gaps.";
   if (date > days.last) {
-    return `Lira fills gaps up to ${FILL_GAPS_MAX_DAYS_AHEAD} days ahead. Use the roster for later days.`;
+    return `Lira fills gaps up to ${FILL_GAPS_MAX_DAYS_AHEAD} days ahead. Use the rota for later days.`;
   }
 
   const siteName = text(raw, "site");
@@ -82,11 +82,11 @@ export async function prepareFillGaps(ctx: Ctx, raw: Raw): Promise<Raw | string>
     if (typeof site === "string") return site;
     siteIds = [site.id];
   } else if (clientName) {
-    return "Name the site too, or leave both out for every site you roster.";
+    return "Name the site too, or leave both out for every site whose rota you plan.";
   } else {
     const sites = await loadRosterSites(ctx.supabase, ctx.organisationId);
     siteIds = sites.filter((s) => !s.archived).map((s) => s.id);
-    if (siteIds.length === 0) return "You don't roster any site. Ask your operations manager.";
+    if (siteIds.length === 0) return "You don't plan any site's rota. Ask your operations manager.";
   }
 
   const context = await loadGapContext(ctx, date, siteIds);
@@ -107,7 +107,7 @@ function rosterLink(input: Raw) {
   if (site && /^[0-9a-f-]{36}$/i.test(site)) params.set("site", site);
   if (date) params.set("week", date);
   const query = params.toString();
-  return { href: query ? `/app/roster?${query}` : "/app/roster", label: "Open the roster" };
+  return { href: query ? `/app/roster?${query}` : "/app/roster", label: "Open the rota" };
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -157,7 +157,7 @@ export const FILL_GAPS_CARDS: Readonly<Record<string, CardConfig>> = {
     forModel: (_data: unknown, shown) =>
       `${shown.summary} The person sees each shift and the suggested person on the card, and can untick rows before Confirm.`,
     toolDescription:
-      "Lists each open shift on a day (tomorrow unless the person names a day) at the sites the person rosters, or one named site, with the roster's top suggestion; the person unticks any row, and Confirm assigns the ticked ones only, each checked again. Nothing is published.",
+      "Lists each open shift on a day (tomorrow unless the person names a day) at the sites whose rota the person plans, or one named site, with the rota's top suggestion; the person unticks any row, and Confirm assigns the ticked ones only, each checked again. Nothing is published.",
     done: fillGapsDone,
     revalidate: [{ path: "/app/roster", type: "layout" }],
   },

@@ -357,7 +357,7 @@
     },
     "previews": {
       "contracts.activate": {
-        "summary": "Creates 1 post and 2 roster requirements from 1 Jan 2027.",
+        "summary": "Creates 1 post and 2 rota requirements from 1 Jan 2027.",
         "changes": [
           {
             "label": "Status",

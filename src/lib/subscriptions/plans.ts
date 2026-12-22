@@ -76,7 +76,7 @@ export const PLAN_VERSIONS_V1: readonly PlanVersion[] = [
   {
     code: "workforce",
     name: "Workforce",
-    summary: "People, rosters, clock-in, timesheets, leave and payroll",
+    summary: "People, rotas, clock-in, timesheets, leave and payroll",
     effectiveFrom: "2026-12-01",
     effectiveTo: null,
     companyFeeKobo: naira(15_000),
@@ -94,7 +94,7 @@ export const PLAN_VERSIONS_V1: readonly PlanVersion[] = [
   {
     code: "operations",
     name: "Operations",
-    summary: "Workforce plus clients, contracts, invoices and collections",
+    summary: "Workforce plus clients, contracts, invoices and money in",
     effectiveFrom: "2026-12-01",
     effectiveTo: null,
     companyFeeKobo: naira(25_000),

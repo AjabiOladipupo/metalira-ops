@@ -9,7 +9,7 @@ import type { CompanyFormState } from "@/server/identity/company-form-state";
 import { stopMilestoneBillingAction } from "@/server/projects/review-actions";
 
 /**
- * Slice 8.7 (review L1): milestones back in the queue after their invoice line was credited in
+ * Slice 8.7 (review L1): milestones back in Ready to bill after their invoice line was credited in
  * full. An owner, a super admin or Finance may keep one off invoices for good ("Don't bill
  * again", with a reason); others see the list only. Amounts arrive as whole-kobo text.
  */
@@ -77,7 +77,8 @@ export function ReturnedMilestones({
       data-testid="unbilled-returned-milestones"
     >
       <h2 id="unbilled-returned-milestones" className="m-0 text-sm font-semibold">
-        {rows.length} credited {rows.length === 1 ? "milestone" : "milestones"} back in the queue
+        {rows.length} credited {rows.length === 1 ? "milestone" : "milestones"} back in Ready to
+        bill
       </h2>
       <p className="m-0 text-fg-muted">
         Their invoice line was credited in full, so they go on the next draft.

@@ -290,17 +290,17 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
   {
     "screen": "/app/roster",
     "slug": "publish-a-roster",
-    "title": "Publish a roster"
+    "title": "Publish a rota"
   },
   {
     "screen": "/app/roster/publish",
     "slug": "publish-a-roster",
-    "title": "Publish a roster"
+    "title": "Publish a rota"
   },
   {
     "screen": "/app/roster/copy",
     "slug": "publish-a-roster",
-    "title": "Publish a roster"
+    "title": "Publish a rota"
   },
   {
     "screen": "/app/setup/start",
@@ -326,5 +326,15 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "screen": "/app/settings/attendance",
     "slug": "who-clocks-in",
     "title": "Choose who clocks in"
+  },
+  {
+    "screen": "/app/settings/offices",
+    "slug": "working-days-at-your-premises",
+    "title": "Let the rota decide working days for pay"
+  },
+  {
+    "screen": "/app/payroll",
+    "slug": "working-days-at-your-premises",
+    "title": "Let the rota decide working days for pay"
   }
 ];

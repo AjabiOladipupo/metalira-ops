@@ -273,8 +273,8 @@ export function planActivation(input: ActivationInput): ActivationPlan {
       ? "This contract is live."
       : `Creates ${plural(posts.length, "post", "posts")} and ${plural(
           posts.length,
-          "roster requirement",
-          "roster requirements",
+          "rota requirement",
+          "rota requirements",
         )} from ${formatDate(goLive)}.`;
   return { goLiveDate: goLive, ready, checks, issues, posts, summary };
 }
@@ -464,6 +464,6 @@ export function planEndContract(
   }
   return {
     ok: true,
-    summary: `Closes ${plural(input.openPosts, "post", "posts")}, their roster requirements and the rate card on ${formatDate(input.endOn)}. The contract ends after that day.`,
+    summary: `Closes ${plural(input.openPosts, "post", "posts")}, their rota requirements and the rate card on ${formatDate(input.endOn)}. The contract ends after that day.`,
   };
 }

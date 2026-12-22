@@ -162,14 +162,12 @@ async function seed() {
     .single();
   if (worker.error) throw new Error(worker.error.message);
   const musa = worker.data.id;
-  const map = await admin
-    .from("worker_assignments")
-    .insert({
-      organisation_id: org,
-      worker_id: musa,
-      site_id: apapa,
-      effective_from: "2025-01-06",
-    });
+  const map = await admin.from("worker_assignments").insert({
+    organisation_id: org,
+    worker_id: musa,
+    site_id: apapa,
+    effective_from: "2025-01-06",
+  });
   if (map.error) throw new Error(map.error.message);
 
   // Musa on Gate A · Day, Tuesday to Thursday, through the guard (secret key). The other days
@@ -263,7 +261,7 @@ for (const width of [1440, 390] as const) {
 
     // Reportees: one person, with Assign shift.
     await page.goto("/app/team");
-    await expect(page.getByRole("heading", { name: "1 person reports to you" })).toBeVisible();
+    await expect(page.getByText("1 person reports to you", { exact: true })).toBeVisible();
     await expectNoHorizontalScroll(page);
     await page.getByRole("link", { name: "Assign a shift to Musa Ibrahim" }).click();
     const panel = page.getByTestId("team-assign-panel");

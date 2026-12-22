@@ -152,7 +152,7 @@ describe("clients and contacts", () => {
       1,
     );
     expect(preview.changes.map((c) => c.after)).toContain(
-      "1 contract stays live and billed. End a contract on its page to stop its rosters and billing.",
+      "1 contract stays live and billed. End a contract on its page to stop its rotas and billing.",
     );
     expect(describeClientStatus({ name: "X", status: "archived" }, "archived", 0).changes).toEqual(
       [],
@@ -577,7 +577,7 @@ describe("review fixes (money and security reviews of PR #149)", () => {
       loadSiteUse: async () => ({ liveContracts: 1, shiftsFromToday: 3 }),
     };
     expect(await prepare("sites.set_status", { site: "Lekki Yard", status: "archived" })).toBe(
-      "3 shifts are rostered here from today. Archive it on the site page after moving or cancelling them.",
+      "3 shifts are on the rota here from today. Archive it on the site page after moving or cancelling them.",
     );
     // A restore isn't refused.
     expect(await prepare("sites.set_status", { site: "Ikeja Depot", status: "active" })).toEqual({

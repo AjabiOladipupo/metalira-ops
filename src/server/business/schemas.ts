@@ -25,7 +25,7 @@ export const CONTACT_ROLE_LABELS: Record<ContactRole, string> = {
 /** One line under each role in the contact form. */
 export const CONTACT_ROLE_HINTS: Record<ContactRole, string> = {
   billing: "Gets invoices and receipts.",
-  approver: "Approves timesheets, from Phase 4.",
+  approver: "Approves timesheets.",
   ops: "Site matters and the welcome email.",
 };
 

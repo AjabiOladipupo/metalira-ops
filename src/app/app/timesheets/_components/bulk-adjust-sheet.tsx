@@ -208,7 +208,8 @@ export function BulkAdjustSheet({
             <SheetDescription>
               Each day gets the same checks as adjusting it on its own. Your own days, days that
               aren&apos;t yours to correct, decided days and days in a paid period are skipped and
-              listed. Each day gets a correction with your reason; the punches stay on record.
+              listed. Each day gets a correction with your reason; the clock-ins and clock-outs stay
+              on record.
             </SheetDescription>
           </SheetHeader>
           <form

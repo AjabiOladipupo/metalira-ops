@@ -310,7 +310,7 @@ async function InvoicePage({
             ? "Advance deposit, VAT charged now"
             : l.kind === "deposit_deduction"
               ? `${l.sourceSummary}${l.deductionVatKobo ? `, with ${formatNaira(-l.deductionVatKobo)} VAT` : ""}`
-              : `${l.sourceSummary}${l.sourceCount > 0 && l.kind !== "fixed" && l.kind !== "cost" && l.kind !== "milestone" ? ` · ${l.sourceCount} Work ${l.sourceCount === 1 ? "Unit" : "Units"}` : ""}`,
+              : l.sourceSummary,
       quantity: printedQuantity(l),
       rate: printedRate(l),
       amountKobo: l.amountKobo,
@@ -437,7 +437,7 @@ async function InvoicePage({
       {invoice.lifecycle === "discarded" ? (
         <p role="status" className="m-0 text-sm">
           Discarded on {formatDate(invoice.discardedAt!.slice(0, 10))}: {invoice.discardReason}. Its
-          work went back to the unbilled queue.
+          work went back to Ready to bill.
         </p>
       ) : null}
       {invoice.billedEarlyReason ? (
@@ -748,8 +748,8 @@ async function InvoicePage({
                     </p>
                     {awaitingPayment.length > 0 ? (
                       <p className="m-0 text-[13px] text-fg-muted" data-testid="deposit-unpaid">
-                        Not paid yet: {awaitingPayment.join(", ")}. Record the payment in
-                        Collections first.
+                        Not paid yet: {awaitingPayment.join(", ")}. Record the payment on Money in
+                        first.
                       </p>
                     ) : null}
                     {deductible.length > 0 ? (
@@ -857,7 +857,7 @@ async function InvoicePage({
                 href="/app/collections?tab=matched"
                 className="text-[13px] font-semibold text-signal"
               >
-                See payments in Collections
+                See payments on Money in
               </Link>
             ) : null}
           </aside>

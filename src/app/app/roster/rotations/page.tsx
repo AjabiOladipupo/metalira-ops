@@ -50,8 +50,8 @@ async function ApplyRotations({
   return (
     <div className="flex max-w-3xl flex-col gap-5">
       <PageHeader
-        back={{ href: "/app/roster", label: "Roster" }}
-        eyebrow="Roster"
+        back={{ href: "/app/roster", label: "Rota" }}
+        eyebrow="Rota"
         title="Apply rotations"
         description="Adds each person's rotation shifts from tomorrow. Approved leave, full shifts and clashes are skipped. Nothing is published."
       />

@@ -23,7 +23,7 @@ Add a contract for the client, then on its **Headcount** tab choose **Add headco
 - **Gate A day**: Starts 07:00, Ends 19:00, 2 people.
 - **Gate A night**: Starts 19:00, Ends 07:00, 2 people. An end at or before the start means the next day, so this is a night shift.
 
-Pick the days of the week each post runs. Add the rate card from your signed contract, then **Activate contract**: activation turns the headcount into posts you can roster. See [Clients and contracts](/app/help/clients-and-contracts).
+Pick the days of the week each post runs. Add the rate card from your signed contract, then **Activate contract**: activation turns the headcount into posts you can put on the rota. See [Clients and contracts](/app/help/clients-and-contracts).
 
 ## 3. Patrol checkpoints
 
@@ -41,6 +41,6 @@ Your company already has incident kinds (Security, Safety, Property, Access, Cli
 
 ## 5. People and the first shift
 
-[Add your people](/app/help/add-people), then [publish a roster](/app/help/publish-a-roster) for the day and night posts. When a guard clocks in on the worker app, it shows on [Live attendance](/app/attendance).
+[Add your people](/app/help/add-people), then [publish a rota](/app/help/publish-a-roster) for the day and night posts. When a guard clocks in on the worker app, it shows on [Live attendance](/app/attendance).
 
 Everything above can be changed afterwards.

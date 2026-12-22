@@ -147,7 +147,7 @@ test("fill and approve timesheet days from one card, audited as lira", async ({ 
   const card = panel.getByTestId("lira-card");
   await expect(card).toBeVisible({ timeout: 30_000 });
   await expect(card).toContainText(
-    "Fills 1 day to their rostered hours (12 h added, no overtime), then approves 3 days (1 filled, 2 clean)",
+    "Fills 1 day to their rota hours (12 h added, no overtime), then approves 3 days (1 filled, 2 clean)",
   );
   await expect(card).toContainText(
     "1 day left for a person on the Timesheets screen: no clock-in (no-show) 1.",
@@ -203,7 +203,7 @@ test("fill and approve timesheet days from one card, audited as lira", async ({ 
     ot_minutes: 0,
     actor_id: owner.userId,
   });
-  expect(corrections![0]!.reason).toMatch(/^Filled to rostered hours via Lira on request of /);
+  expect(corrections![0]!.reason).toMatch(/^Filled to rota hours via Lira on request of /);
 
   // Three billable Work Units, and every row the card wrote is audited lira, as the owner.
   const { data: units } = await admin

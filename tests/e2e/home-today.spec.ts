@@ -20,6 +20,7 @@ import {
   supabaseReady,
   uniqueSuffix,
 } from "./helpers/auth";
+import { hideOpenCompany } from "./helpers/company-tab";
 
 test.skip(!supabaseReady, NEEDS_SUPABASE);
 
@@ -287,8 +288,7 @@ for (const width of [1440, 390] as const) {
         // The script has taken the bell over; the company it is for hasn't arrived.
         await expect
           .poll(
-            () =>
-              bell.evaluate((el) => Object.keys(el).some((k) => k.startsWith("__reactProps"))),
+            () => bell.evaluate((el) => Object.keys(el).some((k) => k.startsWith("__reactProps"))),
             NAV,
           )
           .toBe(true);
@@ -325,6 +325,8 @@ for (const width of [1440, 390] as const) {
       viewport: { width, height: width === 390 ? 844 : 1000 },
     });
     const page = await context.newPage();
+    // A page that can tell asks nothing at all (slice 13.14, company-tabs.spec.ts); this one can't.
+    await hideOpenCompany(page);
     await signInViaUi(page, owner.email, owner.password);
     await expect(page).toHaveURL(/\/app(\/|$)/, NAV);
     const active = async (id: string) =>

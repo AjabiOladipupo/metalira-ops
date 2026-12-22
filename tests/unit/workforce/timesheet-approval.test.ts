@@ -109,11 +109,11 @@ describe("Work Units", () => {
       status: "pending" as const,
       workUnitId: null,
     };
-    expect(workUnitText(day)).toBe("Approving makes a billable Work Unit");
+    expect(workUnitText(day)).toBe("Approving makes it ready to bill");
     expect(workUnitText({ ...day, contractType: "fixed_monthly" })).toBe(
-      "Approving makes a Work Unit, billed with the contract",
+      "Approving counts it as work, billed with the contract",
     );
-    expect(workUnitText({ ...day, hasShift: false })).toBe("No Work Unit: a day with no shift");
+    expect(workUnitText({ ...day, hasShift: false })).toBe("Not billed: a day with no shift");
   });
 
   it("are never made from an office shift, which is never billed (slice HO.2)", () => {
@@ -222,7 +222,7 @@ describe("the clean preview", () => {
       ],
     });
     expect(preview.summary).toBe(
-      "Approves 1 day and makes 1 Work Unit (1 billable); 2 days left for you to decide one by one.",
+      "Approves 1 day (1 ready to bill); 2 days left for you to decide one by one.",
     );
     expect(preview.changes[1]).toMatchObject({
       label: "Chidi Eze · 18 Nov 2026",

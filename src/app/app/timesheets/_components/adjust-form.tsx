@@ -18,7 +18,7 @@ const KIND_OPTIONS = [
   { value: "set_clock_out", label: "Set the clock-out time" },
   { value: "set_clock_in", label: "Set the clock-in time" },
   { value: "set_minutes", label: "Set the minutes worked" },
-  { value: "void_punch", label: "Set a punch aside" },
+  { value: "void_punch", label: "Set a clock-in or clock-out aside" },
 ] as const;
 
 const INPUT =
@@ -181,11 +181,13 @@ export function AdjustForm({ day, zone }: { day: ReviewDay; zone: string }) {
       ) : null}
       {kind === "void_punch" ? (
         <SelectField
-          label="Punch to set aside"
+          label="Clock-in or clock-out to set aside"
           name="punchId"
           defaultValue={state?.values?.punchId ?? ""}
           options={punches}
-          placeholder={punches.length === 0 ? "No punches on this day" : "Choose a punch"}
+          placeholder={
+            punches.length === 0 ? "No clock-ins on this day" : "Choose a clock-in or clock-out"
+          }
           error={errors?.punchId}
         />
       ) : null}

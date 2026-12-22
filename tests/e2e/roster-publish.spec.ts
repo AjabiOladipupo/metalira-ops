@@ -229,14 +229,14 @@ test("ops publishes the week, the worker sees the shift, and a republish tells o
   await expect(page.getByTestId("publication-status")).toHaveText("Not published");
 
   // Confirm step: the counts and who is told.
-  await page.getByRole("link", { name: "Publish roster" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Publish roster", {
+  await page.getByRole("link", { name: "Publish rota" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Publish rota", {
     timeout: 15_000,
   });
   await expect(page.getByTestId("publish-preview")).toContainText("Publishes version 1");
   await expect(page.getByTestId("publish-preview")).toContainText("2 workers are told.");
   await expect(page.getByTestId("publish-affected").getByRole("listitem")).toHaveCount(2);
-  await page.getByRole("button", { name: "Publish roster" }).click();
+  await page.getByRole("button", { name: "Publish rota" }).click();
   await expect(page.getByTestId("publish-result")).toHaveText(
     "Published version 1 · 2 workers told in the app, 0 by email.",
     { timeout: 30_000 },
@@ -244,7 +244,7 @@ test("ops publishes the week, the worker sees the shift, and a republish tells o
   expect(await inboxCount(s.admin, s.workers.Musa!)).toBe(1);
   expect(await inboxCount(s.admin, s.workers.Yusuf!)).toBe(1);
 
-  await page.getByRole("link", { name: "Back to the roster" }).click();
+  await page.getByRole("link", { name: "Back to the rota" }).click();
   await expect(page.getByTestId("publication-status")).toContainText(
     /^Published · version 1 · \d{1,2} [A-Z][a-z]{2} \d{2}:\d{2}/,
     { timeout: 15_000 },
@@ -295,7 +295,7 @@ test("ops publishes the week, the worker sees the shift, and a republish tells o
     "Changes for 1 worker not published yet",
   );
   await expect(page.getByTestId("changed-since-publish").first()).toBeVisible();
-  await page.getByRole("link", { name: "Publish roster" }).click();
+  await page.getByRole("link", { name: "Publish rota" }).click();
   await expect(page.getByTestId("publish-preview")).toContainText(
     "1 worker taken off. Only this worker is told.",
   );

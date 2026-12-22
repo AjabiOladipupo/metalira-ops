@@ -43,7 +43,7 @@
     "question": "Copy last week's Apapa roster into next week.",
     "previews": {
       "roster.copy_last_week": {
-        "summary": "Copies 18 assignments into the week of 23 Nov 2026; 2 can't be copied; 1 already on the roster. Nothing is published yet.",
+        "summary": "Copies 18 assignments into the week of 23 Nov 2026; 2 can't be copied; 1 already on the rota. Nothing is published yet.",
         "changes": [
           {
             "label": "Week of",
@@ -78,7 +78,7 @@
         ]
       },
       {
-        "text": "The card copies 18 assignments into the week of 23 Nov 2026; 2 can't be copied and 1 is already on the roster. Nothing is published until you publish the week."
+        "text": "The card copies 18 assignments into the week of 23 Nov 2026; 2 can't be copied and 1 is already on the rota. Nothing is published until you publish the week."
       }
     ],
     "prepared": {

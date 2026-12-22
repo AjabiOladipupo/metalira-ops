@@ -206,7 +206,7 @@ describe("planRotations", () => {
     ]);
   });
 
-  it("counts days already on the roster and never plans them twice", () => {
+  it("counts days already on the rota and never plans them twice", () => {
     const [plan] = planRotations(
       state({ postDays: postDays(14, { assigned: { "2026-12-07": ["w1"] } }) }),
     );

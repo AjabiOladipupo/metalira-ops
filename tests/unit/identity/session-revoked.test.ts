@@ -5,12 +5,20 @@
  * shows the Auth server's refusal and the database's (session_trusted) against the real stack.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 
-const server = vi.hoisted(() => ({ client: null as unknown, memberships: 0 }));
+const server = vi.hoisted(() => ({
+  client: null as unknown,
+  memberships: 0,
+  /** The memberships read back, and the company the request says it was made for (13.15). */
+  rows: [] as unknown[],
+  madeFor: null as string | null,
+}));
 
 vi.mock("next/server", () => ({ connection: vi.fn(async () => undefined) }));
 vi.mock("next/headers", () => ({
   cookies: vi.fn(async () => ({ get: () => undefined })),
+  headers: vi.fn(async () => new Headers(server.madeFor ? { "x-mo-company": server.madeFor } : {})),
 }));
 vi.mock("next/navigation", () => ({
   redirect: vi.fn((to: string) => {
@@ -34,7 +42,7 @@ function fakeClient(getUser: () => Promise<unknown>) {
     maybeSingle: async () => ({ data: null, error: null }),
     then: (resolve: (r: unknown) => unknown) => {
       server.memberships += 1;
-      return Promise.resolve({ data: [], error: null }).then(resolve);
+      return Promise.resolve({ data: server.rows, error: null }).then(resolve);
     },
   };
   return { auth: { getUser }, from: () => builder, rpc: async () => ({ data: [], error: null }) };
@@ -43,6 +51,8 @@ function fakeClient(getUser: () => Promise<unknown>) {
 beforeEach(() => {
   vi.resetModules();
   server.memberships = 0;
+  server.rows = [];
+  server.madeFor = null;
 });
 
 describe("getSession and a revoked session", () => {
@@ -67,5 +77,61 @@ describe("getSession and a revoked session", () => {
     const { getSession } = await import("@/server/identity/session");
     const session = await getSession();
     expect(session?.user.id).toBe(USER);
+  });
+});
+
+describe("getSession and a request made for another company (slice 13.15)", () => {
+  const A = "11111111-1111-4111-8111-111111111111";
+  const B = "22222222-2222-4222-8222-222222222222";
+  const sessionFor = async (madeFor: string | null) => {
+    server.client = fakeClient(async () => ({
+      data: { user: { id: USER, email: "owner@example.test" } },
+      error: null,
+    }));
+    server.rows = [
+      {
+        organisation_id: A,
+        role: "owner",
+        packs: ["owner"],
+        custom_role_id: null,
+        worker_id: null,
+        organisations: { name: "Alpha", modules_locked: [] },
+      },
+    ];
+    server.madeFor = madeFor;
+    const { getSession } = await import("@/server/identity/session");
+    return getSession();
+  };
+
+  it("gives it no company, so nothing can be saved in the active one", async () => {
+    const session = await sessionFor(B);
+    expect(session?.active).toBeNull();
+    expect(session?.madeForAnotherCompany).toBe(true);
+  });
+
+  it("makes every mutate() refuse it in plain words, before the change", async () => {
+    await sessionFor(B);
+    const { mutate } = await import("@/server/identity/mutate");
+    const run = vi.fn();
+    await expect(
+      mutate({ roles: ["owner"], area: null, schema: z.object({}), run }, {}),
+    ).rejects.toMatchObject({
+      name: "MutationError",
+      code: "invalid",
+      message: expect.stringContaining("Nothing was saved."),
+    });
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("refuses a save pressed while a switch is running, but not the switch itself", async () => {
+    const session = await sessionFor("none");
+    expect(session?.active).toBeNull();
+    // switchOrganisation() and /app/switch-company choose from these; signing out reads neither.
+    expect(session?.managerMemberships.map((m) => m.organisationId)).toEqual([A]);
+  });
+
+  it("runs one made for the active company, and one that names none", async () => {
+    expect((await sessionFor(A))?.active?.organisationId).toBe(A);
+    expect((await sessionFor(null))?.active?.organisationId).toBe(A);
   });
 });

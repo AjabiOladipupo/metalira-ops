@@ -412,7 +412,7 @@ export const PA_PX: RefusalEntries = {
     "Add a new version instead.",
   ],
   MLPS1: [
-    "That punch wasn't found, doesn't take a selfie now, or the worker no longer agrees to selfies.",
+    "That clock-in or clock-out wasn't found, doesn't take a selfie now, or the worker no longer agrees to selfies.",
     "",
     "Reload the page.",
   ],
@@ -475,7 +475,7 @@ export const PA_PX: RefusalEntries = {
   ],
   MLPTC: ["This task changed since you opened it.", "", "Refresh the page and try again."],
   MLPU0: [
-    "Punches are never deleted or changed.",
+    "Clock-ins and clock-outs are never deleted or changed.",
     "",
     "A manager makes a correction as a new record.",
   ],
@@ -484,11 +484,11 @@ export const PA_PX: RefusalEntries = {
     "",
     "Sign in to the worker app with your own login.",
   ],
-  MLPU2: ["A different punch was already sent under this id.", "", "Try the punch again."],
+  MLPU2: ["A different clock-in or clock-out was already sent under this id.", "", "Try again."],
   MLPU3: [
     "You have left this company, or someone in the crew has, so this can't be done.",
     "",
-    "Contact the company if this is a mistake, or leave them out of the crew punch.",
+    "Contact the company if this is a mistake, or leave them out of the crew clock-in.",
   ],
   MLPU4: [
     "Clock-in or patrol scans are switched off for your company.",
@@ -496,7 +496,7 @@ export const PA_PX: RefusalEntries = {
     "Ask your manager.",
   ],
   MLPU5: [
-    "This punch, scan or report is incomplete, has values that aren't valid, is more than 24 hours old, or your location wasn't accurate enough.",
+    "This clock-in, scan or report is incomplete, has values that aren't valid, is more than 24 hours old, or your location wasn't accurate enough.",
     "",
     "Try again. In the open and with location switched on works best.",
   ],
@@ -510,11 +510,11 @@ export const PA_PX: RefusalEntries = {
     "",
     "Choose your own site.",
   ],
-  MLPU8: ["Too many punches or scans in the last hour.", "", "Try again later."],
+  MLPU8: ["Too many clock-ins or scans in the last hour.", "", "Try again later."],
   MLPU9: [
-    "This punch or scan was saved by someone else on this phone.",
+    "This clock-in or scan was saved by someone else on this phone.",
     "",
-    "Sign in as yourself and punch again.",
+    "Sign in as yourself and clock in again.",
   ],
   MLPW1: [
     "Choose your password from the link we emailed you before accepting.",

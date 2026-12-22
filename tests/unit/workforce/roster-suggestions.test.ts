@@ -16,6 +16,8 @@ import {
   type CandidateWorker,
   type ShiftSlot,
 } from "@/lib/roster-suggestions";
+import { plainSay, sayWith } from "@/lib/words";
+import { trayCards } from "@/server/workforce/roster-data";
 
 const LAGOS = "Africa/Lagos";
 const STANDARD = 480 * 5; // 40 h
@@ -294,6 +296,29 @@ describe("rankCandidates", () => {
       ),
     ).toBeNull();
     expect(noLeave()).toBe(false);
+  });
+});
+
+describe("trayCards", () => {
+  it("suggests someone in the company's own words", () => {
+    const say = sayWith({ place: "branch", people: "staff", clientSites: false });
+    const week = {
+      weekStart: slot.weekStart,
+      uncovered: [
+        { postId: slot.postId, date: slot.date, startsAt: slot.startsAt, endsAt: slot.endsAt },
+      ],
+    } as unknown as Parameters<typeof trayCards>[0];
+    const away = worker("1", "Yusuf", "Bello", {
+      mappings: [{ siteId: OTHER_SITE, from: "2024-01-01", to: null }],
+    });
+    const candidates = { workers: [away], booked: [], leave: [] } as unknown as Parameters<
+      typeof trayCards
+    >[2];
+    const settings = options as unknown as Parameters<typeof trayCards>[3];
+    const [card] = trayCards(week, SITE, candidates, settings, "2026-11-20", say);
+    expect(card?.suggestion?.reason).toContain("Not mapped to this branch");
+    const [plain] = trayCards(week, SITE, candidates, settings, "2026-11-20", plainSay);
+    expect(plain?.suggestion?.reason).toContain("Not mapped to this site");
   });
 });
 

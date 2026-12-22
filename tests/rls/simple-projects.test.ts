@@ -7,7 +7,7 @@
  * - While Simple, every Advanced write by a member is refused (MLJS1); reads of what exists stay.
  * - "Mark done and bill" (Simple only, MLJS2): one person (the project's manager, an owner, a super
  *   admin or an operations manager; MLJS4 for an admin, 42501 for Finance and another company);
- *   the stage's amount goes to Unbilled once (MLJS3 the second time), and its invoice line equals
+ *   the stage's amount goes to Ready to bill once (MLJS3 the second time), and its invoice line equals
  *   the two-person 8.5 path's to the kobo (amount, VAT treatment, WHT, site).
  * - Advanced keeps 8.5's two people (MLMS9) and refuses "Mark done" (MLJS2).
  * - A client accepting by link is refused while Simple.

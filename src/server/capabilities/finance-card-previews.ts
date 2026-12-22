@@ -163,7 +163,7 @@ export function describeConfirm(f: ConfirmFacts): CapabilityPreview {
   if (allocated + f.creditKeptKobo !== f.credit.amountKobo) {
     throw new MutationError(
       "invalid",
-      `The suggestion adds up to ${money(allocated + f.creditKeptKobo)}; the credit is ${money(f.credit.amountKobo)}. Decide it on Collections.`,
+      `The suggestion adds up to ${money(allocated + f.creditKeptKobo)}; the credit is ${money(f.credit.amountKobo)}. Decide it on Money in.`,
     );
   }
   const rows = balanceChanges(f.allocations, f.balances, f.today, 1n);
@@ -178,7 +178,7 @@ export function describeConfirm(f: ConfirmFacts): CapabilityPreview {
         label: "Bank credit",
         after: `${money(f.credit.amountKobo)} on ${formatDate(f.credit.valueDate)}`,
       },
-      { label: "Matched by", after: `${MATCH_LEVEL_LABEL[f.level]} (Collections' suggestion)` },
+      { label: "Matched by", after: `${MATCH_LEVEL_LABEL[f.level]} (as Money in suggests)` },
       ...rows,
       ...(f.creditKeptKobo > 0n
         ? [{ label: "Client credit", after: `${money(f.creditKeptKobo)} kept` }]

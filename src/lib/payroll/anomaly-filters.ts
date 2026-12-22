@@ -22,7 +22,7 @@ export const ANOMALY_KIND_LABEL: Record<AnomalyKindFilter, string> = {
 /** One label a type, for the Type filter (sentence case, no names or amounts). */
 export const ANOMALY_TYPE_LABEL: Record<AnomalyCode, string> = {
   no_pay_rate: "No pay rate",
-  no_rostered_days: "No rostered working days",
+  no_rostered_days: "No working days on the rota",
   no_tax_state: "No tax state",
   calculation_failed: "Pay can't be worked out",
   previous_not_posted: "Period before not posted",
@@ -34,6 +34,10 @@ export const ANOMALY_TYPE_LABEL: Record<AnomalyCode, string> = {
   rotation_days_not_deducted: "Rotation days off not deducted",
   rotation_day_worked_later: "Deducted day now worked",
   rotation_leave_refused: "Leave over a deducted day",
+  rota_ends_early: "Days with no shift planned",
+  rota_days_unrostered: "Worked without a shift, paid as off days",
+  rota_nothing_planned: "Nothing planned on the rota this cycle",
+  rota_short_with_leave: "Under two weeks, with leave",
   leave_no_shift: "Leave days with no shift",
   leave_over_taken: "Too much taken back for leave",
   bank_missing: "No bank details",

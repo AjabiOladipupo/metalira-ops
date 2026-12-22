@@ -42,7 +42,7 @@ import { RosterBoard } from "./_components/roster-board";
 import { rosterEyebrow, siteGroups } from "./_components/site-label";
 import { SiteSelect } from "./_components/site-select";
 
-export const metadata: Metadata = { title: "Roster" };
+export const metadata: Metadata = { title: "Rota" };
 
 function first(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
@@ -77,19 +77,19 @@ async function RosterPage({
     const officeOnly = !canEditRoster(access) || billingOff(access);
     return (
       <div className="flex flex-col gap-5">
-        <PageHeader title="Roster" description="Who works which post, day by day." />
+        <PageHeader title="Rota" description="Who works which post, day by day." />
         <EmptyState
           illustration={<Illustration name="roster-empty" size="empty" decorative />}
           message={
             officeOnly
               ? canEditOfficePosts(access)
                 ? say(
-                    "No {office} rosters yet. Add a post at {an office}, such as Front desk, and it shows here, ready to fill.",
+                    "No {office} rotas yet. Add a post at {an office}, such as Front desk, and it shows here, ready to fill.",
                   )
                 : say(
-                    "No {office} rosters for your team yet. HR adds the posts at your team's {office}.",
+                    "No {office} rotas for your team yet. HR adds the posts at your team's {office}.",
                   )
-              : "No posts to roster yet. Activate a contract and its posts show here, ready to fill."
+              : "No posts on the rota yet. Activate a contract and its posts show here, ready to fill."
           }
           action={
             officeOnly ? (
@@ -209,7 +209,7 @@ async function RosterPage({
         {canPublish && !upToDate ? (
           <Button asChild>
             <Link href={`/app/roster/publish?site=${site.id}&week=${weekStart}`} prefetch={false}>
-              Publish roster
+              Publish rota
             </Link>
           </Button>
         ) : (
@@ -217,14 +217,15 @@ async function RosterPage({
             disabled
             title={upToDate ? "Nothing has changed since it was published" : undefined}
           >
-            {upToDate ? "Published" : "Publish roster"}
+            {upToDate ? "Published" : "Publish rota"}
           </Button>
         )}
       </div>
 
       <PageHeader
         eyebrow={rosterEyebrow(site, say)}
-        title={formatWeekOf(weekStart)}
+        title="Rota"
+        headline={formatWeekOf(weekStart)}
         description={
           week.posts.length === 0
             ? say("No shifts at this {site} this week.")

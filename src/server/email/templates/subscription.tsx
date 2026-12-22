@@ -151,7 +151,7 @@ export function SubscriptionEmail(props: SubscriptionEmailProps) {
           <EmailText muted>
             Nothing is deleted. Workers keep clocking in, timesheets and leave can be approved,
             payroll already approved can be released, and every export works. New payroll runs,
-            invoices, people, roster publishing, Lira and client emails wait for payment.
+            invoices, people, rota publishing, Lira and client emails wait for payment.
           </EmailText>
         </>
       );

@@ -149,20 +149,17 @@ test("HR adds Front desk at Head office, builds next week and publishes it", asy
 
   // The week on the Roster: five Front desk shifts, Mon to Fri.
   await page.goto(`/app/roster?site=${office.id}&week=${weekOne}`);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    `Week of ${formatDate(weekOne)}`,
-    NAV,
-  );
+  await expect(page.getByText(`Week of ${formatDate(weekOne)}`, { exact: true })).toBeVisible(NAV);
   await expect(page.getByText("0 of 5 shifts covered · 5 open")).toBeVisible();
   const card = page.getByTestId("uncovered-tray").getByTestId("tray-card").first();
   await expect(card).toContainText("Front desk");
   await card.getByRole("button", { name: /^Assign / }).click();
   await expect(page.getByText("1 of 5 shifts covered · 4 open")).toBeVisible(NAV);
 
-  await page.getByRole("link", { name: "Publish roster" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Publish roster", NAV);
+  await page.getByRole("link", { name: "Publish rota" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Publish rota", NAV);
   await expect(page.getByTestId("publish-preview")).toContainText("Publishes version 1");
-  await page.getByRole("button", { name: "Publish roster" }).click();
+  await page.getByRole("button", { name: "Publish rota" }).click();
   await expect(page.getByTestId("publish-result")).toBeVisible(NAV);
   await expect(page.getByTestId("publish-refused")).toHaveCount(0);
 
@@ -220,9 +217,9 @@ test("a line manager rosters their reportee at the office and publishes, on a ph
   await expect(dayView.getByText("Bisi A.")).toBeVisible(NAV);
   await expectNoHorizontalScroll(page);
 
-  await page.getByRole("link", { name: "Publish roster" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Publish roster", NAV);
-  await page.getByRole("button", { name: "Publish roster" }).click();
+  await page.getByRole("link", { name: "Publish rota" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Publish rota", NAV);
+  await page.getByRole("button", { name: "Publish rota" }).click();
   await expect(page.getByTestId("publish-result")).toBeVisible(NAV);
   const { data: published } = await seed.admin
     .from("roster_publications")

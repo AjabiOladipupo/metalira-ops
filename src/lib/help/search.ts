@@ -106,6 +106,12 @@ const SYNONYMS: Record<string, string> = {
   rosters: "roster",
   schedule: "roster",
   rostering: "roster",
+  // Slice 13.3: the words the app used before still find the page.
+  punch: "clock",
+  punches: "clock",
+  unbilled: "invoice",
+  collection: "money",
+  collections: "money",
   staff: "people",
   employee: "people",
   employees: "people",

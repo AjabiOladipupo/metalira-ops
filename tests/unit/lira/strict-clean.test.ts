@@ -188,7 +188,7 @@ describe("isStrictlyCleanLine (decision 44: no flags at all)", () => {
     }
   });
 
-  it("refuses a missing punch, overtime, a time check, no shift and a running shift", () => {
+  it("refuses a missing clock-in or clock-out, overtime, a time check, no shift and a running shift", () => {
     expect(isStrictlyCleanLine(strict({ inPunch: null }))).toBe(false);
     expect(isStrictlyCleanLine(strict({ outPunch: null }))).toBe(false);
     expect(isStrictlyCleanLine(strict({ otMinutes: 1 }))).toBe(false);
@@ -316,7 +316,7 @@ describe("the card (what the person sees)", () => {
     expect(rows.Client?.after).toBe("Coastline Logistics");
     expect(rows["Apapa Warehouse 3"]).toMatchObject({
       before: "1 day pending",
-      after: expect.stringContaining("1 billable Work Unit"),
+      after: expect.stringContaining("1 ready to bill"),
     });
     expect(rows["Head office (office)"]?.after).toContain("office: paid, never billed");
     expect(rows.Approved?.after).toContain("2 days");

@@ -26,4 +26,4 @@ With your **company code** (on [Settings > Company](/app/settings/company)), the
 
 ## Next
 
-[Publish a roster](/app/help/publish-a-roster) so they have shifts to clock in to.
+[Publish a rota](/app/help/publish-a-roster) so they have shifts to clock in to.

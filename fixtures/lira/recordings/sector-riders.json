@@ -52,7 +52,7 @@
         ]
       },
       {
-        "text": "6 payments wait in the suggested queue: 2 exact matches, 3 high and 1 medium. You can check and confirm them on Collections."
+        "text": "6 payments wait in the suggested queue: 2 exact matches, 3 high and 1 medium. You can check and confirm them on Money in."
       }
     ]
   },
@@ -71,7 +71,7 @@
         ]
       },
       {
-        "text": "I can't confirm them all at once. 2 exact matches are waiting; tell me a credit's amount and its invoices and I'll make a card for it, or open Collections to confirm each one."
+        "text": "I can't confirm them all at once. 2 exact matches are waiting; tell me a credit's amount and its invoices and I'll make a card for it, or open Money in to confirm each one."
       }
     ]
   },

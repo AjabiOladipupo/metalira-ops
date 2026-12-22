@@ -28,7 +28,7 @@ import { errorSummary } from "@/lib/observability/scrub";
  * src/server/capabilities/registry.ts.
  */
 
-const FORBIDDEN = "Your role can't change rosters.";
+const FORBIDDEN = "Your role can't change rotas.";
 const FAILED = "That was not saved. Try again in a minute.";
 
 function refusal(error: unknown, values?: Record<string, string>): CompanyFormState {

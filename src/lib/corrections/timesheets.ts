@@ -32,12 +32,12 @@ export function reopenDayExplainer(f: ReopenDayFacts): CorrectionExplainer {
     f.status === "rejected"
       ? "A rejected day isn't paid, and it stays unpaid until you approve it."
       : f.hasWorkUnit
-        ? "Its Work Unit is cancelled, so the day isn't billed or paid until you approve it again. Approving makes a new Work Unit."
+        ? "Its approved work is cancelled, so the day isn't billed or paid until you approve it again. Approving records it again."
         : "The day stops counting toward pay until you approve it again.";
   return {
     happened: `${f.workerName}'s day on ${f.dateLabel} is ${f.status}: ${hours(f)}.`,
     changes: [
-      `Reopening puts the day back to Needs decision. The ${formatMinutes(f.workedMinutes)} worked, the punches, the corrections and the earlier decision stay on record; no hours change.`,
+      `Reopening puts the day back to Needs decision. The ${formatMinutes(f.workedMinutes)} worked, the clock-ins and clock-outs, the corrections and the earlier decision stay on record; no hours change.`,
       pay,
     ],
     next: "Write why, choose Reopen day, then approve, adjust or reject the day again.",
@@ -63,7 +63,7 @@ export function adjustDayExplainer(f: AdjustDayFacts): CorrectionExplainer {
     happened: `${f.workerName}'s day on ${f.dateLabel} shows ${hours(f)}. ${punches}`,
     changes: [
       "Adjusting adds a correction with your reason and works the day's minutes out again. You see the minutes now and after before anything is saved.",
-      "The original punches and every earlier correction stay on record, and the worker is told. The day stays waiting for your decision until you approve or reject it.",
+      "The original clock-ins and clock-outs and every earlier correction stay on record, and the worker is told. The day stays waiting for your decision until you approve or reject it.",
     ],
     next: "Choose what to correct and write a reason, choose Check the new hours, then Save correction.",
   };

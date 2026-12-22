@@ -110,7 +110,7 @@ export async function whtSummaryRead(
       awaitedKobo: vat.totals.awaitedKobo.toString(),
       withheldKobo: vat.totals.withheldKobo.toString(),
     },
-    note: "WHT a client deducted when paying, awaited until the client's WHT credit note is recorded on Collections > WHT credit notes; one note may cover an invoice paid in parts, shared in proportion. vatProof counts payments where a client withheld VAT at source and its proof (a VAT withholding schedule, remittance receipt or TaxPro-Max VAT credit note) isn't recorded yet. Figures are as recorded at matching; Lira works out no tax.",
+    note: "WHT a client deducted when paying, awaited until the client's WHT credit note is recorded on Money in > WHT credit notes; one note may cover an invoice paid in parts, shared in proportion. vatProof counts payments where a client withheld VAT at source and its proof (a VAT withholding schedule, remittance receipt or TaxPro-Max VAT credit note) isn't recorded yet. Figures are as recorded at matching; Lira works out no tax.",
   };
 }
 
@@ -175,7 +175,7 @@ export interface ShortExplainResult {
 }
 
 const NOTE =
-  "Every figure is the invoice's own (Collections and the invoice page show the same). total = paid + WHT kept + VAT withheld + credited − released + outstanding. Quote them; never add or subtract them yourself.";
+  "Every figure is the invoice's own (Money in and the invoice page show the same). total = paid + WHT kept + VAT withheld + credited − released + outstanding. Quote them; never add or subtract them yourself.";
 
 export function explainBalance(b: InvoiceBalance, client: string): ShortExplanation {
   const reasons: ShortReason[] = [];

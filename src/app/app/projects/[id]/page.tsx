@@ -484,10 +484,10 @@ function withoutAmounts(overview: PhaseReviewOverview | null): PhaseReviewOvervi
 }
 
 const STAGE_BILLING_WORDS: Record<StageBillingState, string> = {
-  unbilled: "On Unbilled",
+  unbilled: "In Ready to bill",
   drafted: "On a draft invoice",
   billed: "Invoiced",
-  returned: "Credited, back on Unbilled",
+  returned: "Credited, back in Ready to bill",
   stopped: "Credited, not billed again",
   kept: STAGE_AMOUNT_KEPT,
 };
@@ -530,7 +530,7 @@ function SimpleStages({
         !clientBilling
           ? "The project's stages in order."
           : bills
-            ? "A stage's amount goes on Unbilled once it is marked done, then on the client's next invoice."
+            ? "A stage's amount goes to Ready to bill once it is marked done, then on the client's next invoice."
             : "Choose the client's contract in Edit to bill stages."
       }
     >

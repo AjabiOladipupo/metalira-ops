@@ -191,7 +191,7 @@ describe("the card's writes are the screen's own functions", () => {
       p_kind: "set_minutes",
       p_minutes: 720,
       p_ot_minutes: 0,
-      p_reason: "Filled to rostered hours via Lira on request of Ada Obi",
+      p_reason: "Filled to rota hours via Lira on request of Ada Obi",
     });
     expect(correction.error?.code).toBe("MLTS1");
     const approval = await staff.ops_manager.client.rpc("approve_timesheet_line", {
@@ -217,7 +217,7 @@ const DAY = addDays(lagosToday(), -3);
 /** In October's period (20 Sep to 19 Oct 2026), which the run above posts. */
 const POSTED_DAY = "2026-10-05";
 const at = (day: string, time: string) => new Date(`${day}T${time}:00+01:00`);
-const FILL_REASON = "Filled to rostered hours via Lira on request of Ada Obi";
+const FILL_REASON = "Filled to rota hours via Lira on request of Ada Obi";
 const APPROVE_REASON = "Approved via Lira on request of Ada Obi";
 
 let fillCounter = 0;

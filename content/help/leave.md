@@ -28,4 +28,4 @@ Some leave types need a certificate (for example a doctor's note). Tick **Certif
 
 [Leave balances](/app/leave/balances) shows each person's days left. Cancelling approved leave puts the days back into the balance.
 
-Approved leave also shows on the roster, so nobody is put on a shift while away. You can approve leave before or after planning the roster: the days they would normally work count as leave either way. For how pay follows, see [Run payroll](/app/help/first-payroll-run).
+Approved leave also shows on the rota, so nobody is put on a shift while away. You can approve leave before or after planning the rota: the days they would normally work count as leave either way. For how pay follows, see [Run payroll](/app/help/first-payroll-run).

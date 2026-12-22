@@ -65,11 +65,11 @@ export function describeAnomaly(
       };
     case "no_rostered_days":
       return {
-        title: `No rostered working days · ${name}`,
+        title: `No working days on the rota · ${name}`,
         body:
           detail.on_leave === true
             ? "They have approved leave in this cycle, but no shifts are planned on their other days either, so nothing counts as a working day. Shifts can't be added to days that have passed. Plan the days still to come, or remove the shifts planned after this cycle so their usual days count, then recalculate. This blocks the run."
-            : "Nothing in the roster, their usual days or the company's days counts as a working day. Fix the working week, then recalculate. This blocks the run.",
+            : "Nothing in the rota, their usual days or the company's days counts as a working day. Fix the working week, then recalculate. This blocks the run.",
       };
     case "no_tax_state":
       return {
@@ -119,7 +119,7 @@ export function describeAnomaly(
     case "roster_pattern_unknown":
       return {
         title: `Working week guessed · ${name}`,
-        body: "Days outside their employment were counted on the company's working days, because their own pattern isn't clear from the roster. Check the proration.",
+        body: "Days outside their employment were counted on the company's working days, because their own pattern isn't clear from the rota. Check the proration.",
       };
     case "leave_pay_missing":
       return {
@@ -205,6 +205,29 @@ export function describeAnomaly(
         title: `Leave over a deducted day · ${name}`,
         body: `Leave refused over a deducted day: settle with an adjustment. ${shownDates(detail)}.`,
       };
+    // Slice 12.7. A shift can't be added once its day has passed, so each says what still works.
+    case "rota_ends_early": {
+      const n = num(detail, "days");
+      return {
+        title: `Days with no shift planned · ${name}`,
+        body: `${plural(n, "working day")} with no shift planned, after the rota stops or around a move between places, ${n === 1 ? "is" : "are"} counted on the usual days: ${shownDates(detail)}. Plan any that haven't passed, and the start of the next cycle, then recalculate. Acknowledge if the usual days are right.`,
+      };
+    }
+    case "rota_nothing_planned":
+      return {
+        title: `No shifts this cycle · ${name}`,
+        body: `They have been on the rota, but nothing was planned for them in this pay cycle, so their usual days count. Acknowledge if that is right.`,
+      };
+    case "rota_short_with_leave":
+      return {
+        title: `Under two weeks, with leave · ${name}`,
+        body: "They were employed for less than two weeks of this pay cycle, with leave in it. That can be too short to tell which days they normally work, so their pay can depend on whether the rota or the leave came first. Check their pay for the part cycle, and add an adjustment if it is wrong. Then acknowledge.",
+      };
+    case "rota_days_unrostered":
+      return {
+        title: `${plural(num(detail, "days"), "day")} worked without a shift · ${name}`,
+        body: `The rota has them off on ${shownDates(detail)}, so each day is paid as an off day on top of salary. If the rota was never planned for them, choose "Use usual days" for them on this run. Acknowledge if they really came in on days off.`,
+      };
     case "rotation_days_deducted": {
       const dates = Array.isArray(detail.dates)
         ? (detail.dates as unknown[]).filter((d): d is string => typeof d === "string")
@@ -217,7 +240,7 @@ export function describeAnomaly(
       const open = num(detail, "open_days");
       return {
         title: `${plural(num(detail, "days"), "unapproved day")} off deducted · ${name}`,
-        body: `Rotation days not worked and not approved as off days or leave: ${shown}${more}. Deducted at monthly gross × days ÷ rostered working days in the cycle (owner's rule; confirm with an adviser).${open > 0 ? ` ${plural(open, "more day")} still open, not deducted.` : ""} Approve the day on the timesheet or as leave and recalculate to pay it.`,
+        body: `Rotation days not worked and not approved as off days or leave: ${shown}${more}. Deducted at monthly gross × days ÷ working days on the rota in the cycle (owner's rule; confirm with an adviser).${open > 0 ? ` ${plural(open, "more day")} still open, not deducted.` : ""} Approve the day on the timesheet or as leave and recalculate to pay it.`,
       };
     }
     case "bank_missing":
@@ -266,7 +289,7 @@ export function describeAnomaly(
       return {
         title: `First pay · ${name}`,
         body: start
-          ? `Joined ${formatDate(start)}. Pay is prorated by rostered days.`
+          ? `Joined ${formatDate(start)}. Pay is prorated by rota days.`
           : "Their first payslip.",
       };
     }

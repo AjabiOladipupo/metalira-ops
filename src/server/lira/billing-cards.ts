@@ -626,8 +626,8 @@ export const BILLING_CARDS: Readonly<Record<string, CardConfig>> = {
     pinMessage: "That contract's rates or jobs changed since the card was made. Ask Lira again.",
     done: () => ({
       message:
-        "Job logged. It is on the unbilled queue for the next draft invoice; nothing is posted or sent.",
-      link: { href: "/app/unbilled", label: "Open unbilled work" },
+        "Job logged. It is in Ready to bill for the next draft invoice; nothing is posted or sent.",
+      link: { href: "/app/unbilled", label: "Open Ready to bill" },
     }),
     revalidate: [...CLIENTS_PAGES, { path: "/app/unbilled" }],
   },
@@ -655,7 +655,7 @@ export const BILLING_CARDS: Readonly<Record<string, CardConfig>> = {
     done: (result) => {
       const r = (result ?? {}) as Raw;
       return {
-        message: `Contract live: ${String(r.posts ?? 0)} posts and ${String(r.requirements ?? 0)} roster requirements opened. No welcome email was sent; send it from the contract's page if you want one.`,
+        message: `Contract live: ${String(r.posts ?? 0)} posts and ${String(r.requirements ?? 0)} rota requirements opened. No welcome email was sent; send it from the contract's page if you want one.`,
         link: CLIENTS_LINK,
       };
     },
@@ -684,7 +684,7 @@ export const BILLING_CARDS: Readonly<Record<string, CardConfig>> = {
     pin: postPin,
     pinMessage: "That post changed since the card was made. Ask Lira again.",
     done: () => ({
-      message: "Headcount changed from that date. Rosters and billing follow the new requirement.",
+      message: "Headcount changed from that date. Rotas and billing follow the new requirement.",
       link: CLIENTS_LINK,
     }),
     revalidate: [...CLIENTS_PAGES, { path: "/app/roster", type: "layout" }],
@@ -735,7 +735,7 @@ export const BILLING_CARDS: Readonly<Record<string, CardConfig>> = {
     pinMessage:
       "That contract's sites, posts or rates changed since the card was made. Ask Lira again.",
     done: () => ({
-      message: "Post added from that date. Rosters and billing follow it.",
+      message: "Post added from that date. Rotas and billing follow it.",
       link: CLIENTS_LINK,
     }),
     revalidate: [...CLIENTS_PAGES, { path: "/app/roster", type: "layout" }],

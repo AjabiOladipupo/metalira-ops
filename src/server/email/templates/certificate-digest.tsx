@@ -71,7 +71,7 @@ export function CertificateDigestEmail({
       ))}
       <EmailText>
         In all: {expiring} expiring soon and {expired} expired. A missing or expired certificate
-        shows on the roster as a warning; it never blocks a shift.
+        shows on the rota as a warning; it never blocks a shift.
       </EmailText>
       <EmailButton href={listUrl}>
         {entering + expiredToday > 0 ? "See who and remind them" : "See who and check them"}

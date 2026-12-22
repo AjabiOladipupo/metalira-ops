@@ -1202,7 +1202,7 @@ describe("coverage.vs_contract (decision 27)", () => {
     expect(weeks).toHaveBeenCalledWith(supabase, ORG, "2026-12-03", "2026-12-02");
     expect(out.open).toBe(2);
     expect(out.sites.map((s) => s.site)).toEqual(["Marina Tower"]);
-    expect(out.links).toEqual([{ href: "/app/roster", label: "Roster" }]);
+    expect(out.links).toEqual([{ href: "/app/roster", label: "Rota" }]);
     expect(keys(out).filter((k) => PERSONAL_KEY.test(k))).toEqual([]);
     // Since HO.2 every manager role may read the roster (finance for a team they line-manage;
     // the database lists only the sites they roster), so the refusal left is Shifts off.

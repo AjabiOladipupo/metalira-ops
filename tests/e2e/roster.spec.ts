@@ -206,11 +206,9 @@ test("ops_manager assigns a suggested worker into an uncovered shift", async ({ 
   const page = await (await browser.newContext()).newPage();
   await openRoster(page, seed.ops, `/app/roster?site=${seed.apapa}&week=${weekOne}`);
 
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    `Week of ${formatDate(weekOne)}`,
-  );
+  await expect(page.getByText(`Week of ${formatDate(weekOne)}`, { exact: true })).toBeVisible();
   await expect(page.getByText("0 of 14 shifts covered · 14 open")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Publish roster" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Publish rota" })).toBeVisible();
   await expect(page.getByTestId("publication-status")).toHaveText("Not published");
 
   const tray = page.getByTestId("uncovered-tray");
@@ -280,10 +278,9 @@ test("ops_manager copies last week after the preview", async ({ browser }) => {
   await expectNoHorizontalScroll(page);
   await page.getByRole("button", { name: "Copy 2 assignments" }).click();
 
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    `Week of ${formatDate(weekTwo)}`,
-    { timeout: 15_000 },
-  );
+  await expect(page.getByText(`Week of ${formatDate(weekTwo)}`, { exact: true })).toBeVisible({
+    timeout: 15_000,
+  });
   await expect(page.getByText("2 of 14 shifts covered · 12 open")).toBeVisible();
   const { count } = await seed.admin
     .from("shift_assignments")

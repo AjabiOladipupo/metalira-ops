@@ -530,7 +530,7 @@ const FIGURES_CHANGED = "The figures changed. Ask Lira again.";
 
 /** Billing a running period early needs the person's own reason, on the screen. */
 const BILL_EARLY =
-  "Lira can't bill a period that is still running. Use Bill to today on the Unbilled screen and give the reason in your own words.";
+  "Lira can't bill a period that is still running. Use Bill to today on the Ready to bill screen and give the reason in your own words.";
 
 /** The draft to discard, found on the server: by its id, or as the client's only draft. */
 const DISCARD_INPUT = z.object({
@@ -744,9 +744,9 @@ export const LIRA_CARDS: Readonly<Record<string, CardConfig>> = {
     prepare: prepareDiscard,
     context: draftContext,
     toolDescription:
-      "Discards one draft invoice (no number yet) with the person's own reason; its work goes back to the unbilled queue. Name the draft by its client; a client with several drafts is refused. Never a posted invoice.",
+      "Discards one draft invoice (no number yet) with the person's own reason; its work goes back to Ready to bill. Name the draft by its client; a client with several drafts is refused. Never a posted invoice.",
     done: () => ({
-      message: "Draft discarded. Its work is back in the unbilled queue; no number was used.",
+      message: "Draft discarded. Its work is back in Ready to bill; no number was used.",
       link: { href: "/app/invoices", label: "Open invoices" },
     }),
     revalidate: [{ path: "/app/invoices", type: "layout" }, { path: "/app/unbilled" }],
@@ -804,7 +804,7 @@ export const LIRA_MONEY_CARDS: ReadonlySet<string> = new Set([
   // Role parity Finance (owner, 3 Dec 2026): "post an invoice; record client payments from
   // statements and allocate them to invoices; payroll adjustments, recalculate a run". Each is
   // planned as the person and pinned; posting keeps FP.3's post_invoice checks; payments go only
-  // to posted invoices, exactly as Collections suggests, and never when receipts are emailed;
+  // to posted invoices, exactly as the Money in page suggests, and never when receipts are emailed;
   // payroll changes only the regular draft. Lira never approves, returns, reverses or releases a
   // run, makes a bank file, marks pay paid or emails a client.
   "invoices.post",

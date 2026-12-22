@@ -21,9 +21,9 @@ The first time you sign in, Metalira asks a few short questions. Nothing else is
 
 ## What your answers do
 
-- **Staff.** With any staff, People and Shifts (rosters and clock-in) are switched on. With none, they stay off.
+- **Staff.** With any staff, People and Shifts (rotas and clock-in) are switched on. With none, they stay off.
 - **Payroll.** Yes switches Payroll on, which needs People. No leaves it off.
-- **Work for other organisations.** A yes answer leaves Clients and billing, and Projects, as they are. If you invoice from Metalira and have no staff to roster, your checklist adds a client, a contract and a first invoice. No switches both parts off, and your first step is your own branch.
+- **Work for other organisations.** A yes answer leaves Clients and billing, and Projects, as they are. If you invoice from Metalira and have no staff to put on a rota, your checklist adds a client, a contract and a first invoice. No switches both parts off, and your first step is your own branch.
 - **Kind of organisation.** It sets your company's industry and picks the example setup guide below. Nothing is added to your company by it: the guide is text, and you add your own clients, sites and posts.
 
 Nothing is deleted when you change your mind. Turn any part on or off later in [Settings > Company](/app/settings/company) under **Modules**. The questions are asked once.
@@ -34,7 +34,7 @@ To change the kind of organisation, edit **Kind of organisation** in [Settings >
 
 ## Your checklist
 
-After the questions, Home shows a short checklist: your company details (already done), your first site, your people, a published roster and your first clock-in. A company with no staff gets its first client, a contract and an invoice instead. A company with no staff that answered no gets its first branch instead of a client.
+After the questions, Home shows a short checklist: your company details (already done), your first site, your people, a published rota and your first clock-in. A company with no staff gets its first client, a contract and an invoice instead. A company with no staff that answered no gets its first branch instead of a client.
 
 A step is ticked only when the company really has it, such as a site or a person added. Each step opens the real form. When every step is done the checklist goes by itself. Use **Hide this checklist** to remove it sooner; it stays hidden for you.
 

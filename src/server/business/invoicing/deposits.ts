@@ -58,7 +58,7 @@ import {
  * - "Deposit for this payment" (Collections, answer 7): the same for an unmatched statement
  *   credit, dated the bank's value date, with the amount before VAT worked out from the money
  *   received. Owner or Finance. The payment is then recorded against the posted deposit invoice
- *   in Collections, as any payment.
+ *   on Money in, as any payment.
  * - "Deduct a deposit" on a regular draft of the same contract (answers 4 and 5): a negative line
  *   with the deposit's VAT and WHT for that amount; "Remove" takes it off again.
  * Every write has a preview, used by the screen's confirm step and the capability registry.
@@ -392,7 +392,7 @@ export async function previewDepositFromCredit(
   const plan = await planDepositFromCredit(ctx, data);
   const base = depositPreview(plan.priced, "Drafts");
   return {
-    summary: `${base.summary} Dated the bank's value date, ${formatDate(plan.priced.draft.period.from)}. Once it is posted, record this payment against it in Collections.`,
+    summary: `${base.summary} Dated the bank's value date, ${formatDate(plan.priced.draft.period.from)}. Once it is posted, record this payment against it on Money in.`,
     changes: [
       { label: "Received", after: money(plan.receivedKobo) },
       ...base.changes,

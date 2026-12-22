@@ -77,7 +77,7 @@ test("the overview shows the funnel and a customer's page shows its first steps"
   const block = page.getByTestId("admin-customer-activation");
   await expect(block.getByRole("heading", { name: "First days", level: 2 })).toBeVisible();
   await expect(block).toContainText("first steps done");
-  await expect(block.getByRole("row", { name: /First roster published/ })).toContainText("Not yet");
+  await expect(block.getByRole("row", { name: /First rota published/ })).toContainText("Not yet");
   await expect(block.getByRole("row", { name: /First payroll released/ })).toContainText("Not yet");
   await expect(block.getByRole("row", { name: /First invoice posted/ })).toContainText("Not yet");
 });

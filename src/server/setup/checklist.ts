@@ -202,7 +202,7 @@ async function loadNeedsStep(
   if (!billing || (!client && office)) {
     return {
       kind: "office",
-      detail: "Add a post with its days and hours, so the roster has shifts to fill.",
+      detail: "Add a post with its days and hours, so the rota has shifts to fill.",
       href: office ? `/app/settings/offices/${office.id}#posts` : "/app/settings/offices/new",
     };
   }
@@ -294,7 +294,7 @@ export async function loadChecklistFacts(
           .select("id")
           .eq("organisation_id", organisationId)
           .limit(1),
-        "published rosters",
+        "published rotas",
       ).then((n) => {
         facts.rosters = n;
       }),

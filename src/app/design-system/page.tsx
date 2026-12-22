@@ -227,7 +227,7 @@ function Gallery({ mode }: { mode: Mode }) {
         <div className="flex flex-wrap items-center gap-3">
           <Button>
             <Plus strokeWidth={1.75} />
-            Publish roster
+            Publish rota
           </Button>
           <Button variant="outline">Export</Button>
           <Button variant="ghost">Cancel</Button>
@@ -266,7 +266,7 @@ function Gallery({ mode }: { mode: Mode }) {
       <Section title="KPI tiles">
         <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-3">
           <KpiTile label="Uncovered shifts" value="4" note="Today and tomorrow" />
-          <KpiTile label="Unbilled work" value="₦3.42m" note="3 clients · oldest 12 days" />
+          <KpiTile label="Ready to bill" value="₦3.42m" note="3 clients · oldest 12 days" />
           <KpiTile variant="filled" label="Gross margin" value="₦3.93m" note="27.5% of billed" />
         </div>
       </Section>
@@ -277,7 +277,7 @@ function Gallery({ mode }: { mode: Mode }) {
           eyebrow="Friday 30 October"
           title="Every shift, accounted for."
           description="118 staff on shift · 4 open shifts · 23 timesheets waiting"
-          actions={<Button>Publish roster</Button>}
+          actions={<Button>Publish rota</Button>}
         />
       </Section>
 
@@ -293,8 +293,8 @@ function Gallery({ mode }: { mode: Mode }) {
 
       <Section title="Empty state">
         <EmptyState
-          message="No shifts yet. Publish a roster to start tracking attendance."
-          action={<Button>Publish roster</Button>}
+          message="No shifts yet. Publish a rota to start tracking attendance."
+          action={<Button>Publish rota</Button>}
         />
       </Section>
 

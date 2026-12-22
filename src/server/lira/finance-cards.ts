@@ -174,7 +174,7 @@ async function preparePost(ctx: Ctx, raw: Raw): Promise<Raw | string> {
   if (drafts.length === 0) {
     return period
       ? `${client.name} has no draft invoice for a period ending in ${period}.`
-      : `${client.name} has no draft invoice. Lira can draft one from the unbilled work first.`;
+      : `${client.name} has no draft invoice. Lira can draft one from the work ready to bill first.`;
   }
   if (drafts.length > 1) {
     const ends = drafts.map((d) => formatDate(d.periodTo)).join(", ");
@@ -235,7 +235,7 @@ const CONFIRM_INPUT = z.object({
   invoices: z
     .string()
     .describe(
-      "The posted invoices it pays, by number, comma-separated (such as INV-0412, INV-0414): exactly those Collections suggests.",
+      "The posted invoices it pays, by number, comma-separated (such as INV-0412, INV-0414): exactly those the Money in page suggests.",
     ),
 });
 
@@ -252,7 +252,7 @@ async function prepareConfirm(ctx: Ctx, raw: Raw): Promise<Raw | string> {
     (c) => c.amountKobo === amount && (!date || c.valueDate === date),
   );
   if (credits.length === 0) {
-    return `No bank credit of ${formatNaira(amount)}${date ? ` on ${formatDate(date)}` : ""} is waiting on Collections.`;
+    return `No bank credit of ${formatNaira(amount)}${date ? ` on ${formatDate(date)}` : ""} is waiting on Money in.`;
   }
   if (credits.length > 1) {
     return `${credits.length} credits of ${formatNaira(amount)} are waiting. Say the date of the one you mean.`;
@@ -260,10 +260,10 @@ async function prepareConfirm(ctx: Ctx, raw: Raw): Promise<Raw | string> {
   const credit = credits[0]!;
   const proposal = await loadProposal(ctx, credit.id);
   if (!proposal?.allocations || proposal.allocations.length === 0) {
-    return "Collections has no invoice suggestion for that credit. Decide it on Collections.";
+    return "There is no invoice suggestion for that credit. Decide it on Money in.";
   }
   if (proposal.allocations.length > MAX_ROWS) {
-    return "That credit pays more invoices than a card holds. Decide it on Collections.";
+    return "That credit pays more invoices than a card holds. Decide it on Money in.";
   }
   const posted = await loadPostedByNumber(ctx, numbers);
   const named = new Set(posted.map((p) => p.id));
@@ -273,7 +273,7 @@ async function prepareConfirm(ctx: Ctx, raw: Raw): Promise<Raw | string> {
     named.size !== suggested.size ||
     [...suggested].some((id) => !named.has(id))
   ) {
-    return "Lira records a credit only as Collections suggests it, to the same posted invoices. To change the invoices or amounts, use Change on Collections.";
+    return "Lira records a credit only as the Money in page suggests it, to the same posted invoices. To change the invoices or amounts, use Change on Money in.";
   }
   const rows: Raw = {};
   proposal.allocations.forEach((a: AllocationInput, i) => {
@@ -314,11 +314,11 @@ const CONFIRM_CARD: CardConfig = {
   plan: CONFIRM_PLAN,
   pinMessage: FINANCE_FIGURES_CHANGED,
   toolDescription:
-    "Records one waiting bank credit as a payment exactly as Collections suggests: the same posted invoices, amounts, WHT and VAT withheld and any credit kept, with each invoice's balance before and after. Name the credit by its amount (and date when two match) and the invoice numbers. Anything else is decided on Collections. No receipt is emailed, now or later (offered only while the company's receipt emails are off).",
+    "Records one waiting bank credit as a payment exactly as the Money in page suggests: the same posted invoices, amounts, WHT and VAT withheld and any credit kept, with each invoice's balance before and after. Name the credit by its amount (and date when two match) and the invoice numbers. Anything else is decided on Money in. No receipt is emailed, now or later (offered only while the company's receipt emails are off).",
   done: () => ({
     message:
       "Payment recorded. The receipt isn't emailed, now or later; send it from the payment if needed.",
-    link: { href: "/app/collections", label: "Open collections" },
+    link: { href: "/app/collections", label: "Open Money in" },
   }),
   revalidate: [
     { path: "/app/collections", type: "layout" },
@@ -404,10 +404,10 @@ const ALLOCATE_CARD: CardConfig = {
   plan: ALLOCATE_PLAN,
   pinMessage: FINANCE_FIGURES_CHANGED,
   toolDescription:
-    "Allocates cash a client's payment still has (after a reversal) to one of that client's posted invoices, with the invoice's balance before and after. No WHT or VAT withheld (record those on Collections). No receipt is emailed, now or later (offered only while the company's receipt emails are off).",
+    "Allocates cash a client's payment still has (after a reversal) to one of that client's posted invoices, with the invoice's balance before and after. No WHT or VAT withheld (record those on Money in). No receipt is emailed, now or later (offered only while the company's receipt emails are off).",
   done: () => ({
     message: "Allocated. The receipt isn't emailed, now or later.",
-    link: { href: "/app/collections", label: "Open collections" },
+    link: { href: "/app/collections", label: "Open Money in" },
   }),
   revalidate: [
     { path: "/app/collections", type: "layout" },
@@ -748,7 +748,7 @@ const PAUSE_CARD: CardConfig = {
   pinMessage: "Those reminders changed since the card was made. Ask Lira again.",
   done: () => ({
     message: "Reminders paused. None go until they are resumed.",
-    link: { href: "/app/collections", label: "Open collections" },
+    link: { href: "/app/collections", label: "Open Money in" },
   }),
   revalidate: [
     { path: "/app/collections", type: "layout" },
@@ -766,7 +766,7 @@ const RESUME_CARD: CardConfig = {
   plan: reminderPlan(false),
   done: () => ({
     message: "Reminders resumed. The next goes when it falls due.",
-    link: { href: "/app/collections", label: "Open collections" },
+    link: { href: "/app/collections", label: "Open Money in" },
   }),
 };
 
