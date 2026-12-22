@@ -116,3 +116,161 @@ test("a place counts working days by the rota, and the pay run says so", async (
   await expect(o.getByText("Change how working days count", { exact: true })).toHaveCount(0);
   await other.close();
 });
+
+test("someone whose shifts were never planned is put on their usual days on the run", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const owner = await createOwner("rotagap-owner", `Yaba Foods ${uniqueSuffix()}`);
+  const admin = adminClient();
+  const org = owner.orgId;
+  const must = <T>(r: { data: T; error: { message: string } | null }): NonNullable<T> => {
+    if (r.error) throw new Error(r.error.message);
+    return r.data as NonNullable<T>;
+  };
+  const site = must(
+    await admin
+      .from("sites")
+      .insert({ organisation_id: org, kind: "office", name: "Yaba shop" })
+      .select("id")
+      .single(),
+  ).id;
+  const post = must(
+    await admin
+      .from("posts")
+      .insert({
+        organisation_id: org,
+        contract_id: null,
+        site_id: site,
+        name: "Counter",
+        role: "Assistant",
+        band: "Day",
+        unit: "shift",
+        opened_on: "2025-01-06",
+      })
+      .select("id")
+      .single(),
+  ).id;
+  must(
+    await admin.from("roster_requirements").insert({
+      organisation_id: org,
+      post_id: post,
+      contract_id: null,
+      site_id: site,
+      effective_from: "2025-01-06",
+      days_of_week: [1, 2, 3, 4, 5, 6, 7],
+      start_time: "08:00",
+      end_time: "16:00",
+      required_count: 1,
+    }),
+  );
+  const worker = must(
+    await admin
+      .from("workers")
+      .insert({
+        organisation_id: org,
+        staff_id: `YF-${uniqueSuffix().slice(0, 5)}`,
+        first_name: "Rukayat",
+        last_name: "Bello",
+        employment_type: "permanent",
+        start_date: "2025-01-06",
+        tax_state: "Lagos",
+      })
+      .select("id")
+      .single(),
+  ).id;
+  must(
+    await admin.from("pay_rates").insert({
+      organisation_id: org,
+      worker_id: worker,
+      pay_type: "monthly",
+      basic_kobo: 10_000_000,
+      housing_kobo: 6_000_000,
+      transport_kobo: 4_000_000,
+      other_allowances_kobo: 0,
+      effective_from: "2025-01-06",
+    }),
+  );
+  must(
+    await admin.from("worker_assignments").insert({
+      organisation_id: org,
+      worker_id: worker,
+      site_id: site,
+      effective_from: "2025-01-06",
+    }),
+  );
+  // This pay cycle (the 20th to the 19th) has no shift for her; the next one has.
+  const today = new Date();
+  const back = today.getUTCDate() >= 20 ? 0 : -1;
+  const first = (months: number) =>
+    new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + back + months, 20))
+      .toISOString()
+      .slice(0, 10);
+  const starts_at = `${first(1)}T08:00:00Z`;
+  const ends_at = `${first(1)}T16:00:00Z`;
+  const shift = must(
+    await admin
+      .from("shifts")
+      .insert({
+        organisation_id: org,
+        post_id: post,
+        contract_id: null,
+        site_id: site,
+        shift_date: first(1),
+        starts_at,
+        ends_at,
+        required_count: 1,
+      })
+      .select("id")
+      .single(),
+  ).id;
+  must(
+    await admin.from("shift_assignments").insert({
+      organisation_id: org,
+      shift_id: shift,
+      site_id: site,
+      shift_date: first(1),
+      worker_id: worker,
+      starts_at,
+      ends_at,
+    }),
+  );
+  const client = anonClient();
+  await client.auth.signInWithPassword({ email: owner.email, password: owner.password });
+  must(
+    await client.rpc("set_office_pay_rule", {
+      p_organisation_id: org,
+      p_site_id: site,
+      p_follows: "rota",
+      p_effective_from: first(0),
+      p_no_approver_known: true,
+    }),
+  );
+
+  await signInViaUi(page, owner.email, owner.password);
+  await expect(page).toHaveURL(/\/app(\/|$)/, { timeout: 15_000 });
+  await page.goto("/app/payroll");
+  const create = page.getByRole("form", { name: "Prepare a payroll run" });
+  await create.getByLabel("Pay period").selectOption(first(0));
+  await create.getByRole("button", { name: "Preview the run" }).click();
+  await expect(create.getByTestId("run-preview")).toBeVisible({ timeout: 30_000 });
+  await create.getByRole("button", { name: "Prepare the run" }).click();
+  await expect(page).toHaveURL(/\/app\/payroll\/[0-9a-f-]+\?step=/, { timeout: 30_000 });
+
+  const panel = page.getByTestId("rota-exceptions").filter({ visible: true });
+  await panel.getByText("Use usual days for someone").click();
+  const form = panel.getByRole("form", { name: "Use usual days for one person" });
+  await form.getByLabel("Person").selectOption({ label: "Rukayat Bello" });
+  await form.getByLabel("Reason").fill("Her shifts were never planned");
+  await form.getByRole("button", { name: "Use usual days" }).click();
+  const known = form.getByRole("checkbox");
+  await expect(form.getByRole("button", { name: "Confirm" })).toBeVisible({ timeout: 30_000 });
+  if ((await known.count()) > 0) await known.check();
+  await expectNoHorizontalScroll(page);
+  await form.getByRole("button", { name: "Confirm" }).click();
+  await expect(panel.getByRole("listitem")).toContainText("Her shifts were never planned", {
+    timeout: 30_000,
+  });
+  await expect(panel.getByText("Use usual days for someone")).toHaveCount(0);
+  await expectNoHorizontalScroll(page);
+});
