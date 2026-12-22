@@ -52,7 +52,7 @@ describe("buildChain", () => {
     expect(steps.map((s) => s.count)).toEqual([4, 3, 7, 6]);
     expect(step(steps, "clients")?.hint).toBe("active clients");
     expect(step(steps, "ready")?.hint).toBe("invoices ready to draft (all clients)");
-    expect(step(steps, "invoices")?.hint).toBe("2 drafts, 5 unpaid");
+    expect(step(steps, "invoices")?.hint).toBe("in all: 2 drafts, 5 unpaid");
     expect(step(steps, "money_in")?.hint).toBe("payments to match");
   });
 
@@ -75,7 +75,9 @@ describe("buildChain", () => {
     expect(onInvoices.map((s) => s.label)).toEqual(["Clients", "Invoices", "Money in"]);
     // Ready to bill's 3 are inside the Invoices step: 3 to draft, 2 drafts, 5 unpaid.
     expect(step(onInvoices, "invoices")?.count).toBe(10);
-    expect(step(onInvoices, "invoices")?.hint).toBe("3 to draft (all clients), 2 drafts, 5 unpaid");
+    expect(step(onInvoices, "invoices")?.hint).toBe(
+      "in all: 3 to draft (all clients), 2 drafts, 5 unpaid",
+    );
     const onReady = buildChain({
       current: "ready",
       appMode: "simple",
@@ -115,18 +117,41 @@ describe("buildChain", () => {
     }
   });
 
-  it("says 'none open' for an invoices step with nothing in it, and uses singular words", () => {
+  it("says '0 open' for an invoices step with nothing in it, and uses singular words", () => {
     const empty = buildChain({
       current: "invoices",
       appMode: "full",
       canOpen: ALL,
       counts: { clients: 1, toDraft: 1, drafts: 0, open: 0, waiting: 1 },
     });
-    expect(step(empty, "invoices")).toMatchObject({ count: 0, hint: "none open" });
+    expect(step(empty, "invoices")).toMatchObject({ count: 0, hint: "open" });
     expect(step(empty, "clients")?.hint).toBe("active client");
     expect(step(empty, "ready")?.hint).toBe("invoice ready to draft (all clients)");
     expect(step(empty, "money_in")?.hint).toBe("payment to match");
   });
+
+  it.each([
+    [{ drafts: 0, open: 2 }, "full", "2 unpaid"],
+    [{ drafts: 1, open: 0 }, "full", "1 draft"],
+    [{ drafts: 1200, open: 0 }, "full", "1,200 drafts"],
+    [{ drafts: 2, open: 5 }, "full", "7 in all: 2 drafts, 5 unpaid"],
+    [{ drafts: 0, open: 0 }, "full", "0 open"],
+    [{ toDraft: 3, drafts: 0, open: 0 }, "simple", "3 to draft (all clients)"],
+  ] as const)(
+    "the Invoices step reads as one phrase, its number said once: %o %s",
+    (c, mode, text) => {
+      const s = step(
+        buildChain({
+          current: "invoices",
+          appMode: mode,
+          canOpen: ALL,
+          counts: { ...COUNTS, ...c },
+        }),
+        "invoices",
+      )!;
+      expect(`${s.count!.toLocaleString("en-NG")} ${s.hint}`).toBe(text);
+    },
+  );
 
   it("the Invoices count needs both its parts (and the queue when folded)", () => {
     const folded = (counts: Partial<ChainCounts>) =>

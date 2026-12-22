@@ -48,9 +48,14 @@ company's published ones.
    (Google shares managers' name and email; the photo link isn't kept; Google as an independent
    controller, not a sub-processor), and whether the ROPA needs a line for it.
 8. **Profile pictures (docs/PROFILE_PICTURES.md, 22 Dec 2026):** confirm the notice a person reads before
-   adding a picture (`src/lib/profile-photo-notice.ts`, version 0.1, a draft), the lawful basis for an
+   adding a picture (`src/lib/profile-photo-notice.ts`, version 0.2, a draft), the lawful basis for an
    optional picture, whether it counts as sensitive personal data, and the 30 days it is kept after someone
    leaves. The Worker Privacy Notice, DPIA and ROPA name it.
+9. **ID cards (docs/ID_CARDS.md, 22 Dec 2026):** confirm the notice read before a card is made
+   (`src/lib/id-card-notice.ts`, version 0.1, a draft); the lawful basis for showing a person's picture, name,
+   job title and staff ID to anyone who scans the card; whether, for staff who don't use the app, HR's record
+   that they gave the notice is enough (owner, 22 Dec 2026: HR may take the picture for the card only); the 30
+   days; and whether a licensed guard company's card needs anything more.
 
 ## What the owner must do
 
