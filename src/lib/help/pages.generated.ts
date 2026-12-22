@@ -354,6 +354,29 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "Open [Settings > Your account](/app/settings/account) to see the ways you sign in.\n\n## Who can use it\n\nManagers and owners. Workers keep signing in to the worker app with their staff ID and PIN.\n\nWhen **Continue with Google** is on the sign-in page, choose it with the Google account that uses the same email as your Metalira login. The first time links the two.\n\n## Steps that still need your password\n\nSteps that move money or close the company ask for your password typed in the last 5 minutes, even if you signed in with Google. For example: changing where clients pay on your own, linking your own employee record as the only owner, or closing the account.\n\nIf you only ever used Google, set a password once on [Settings > Your account](/app/settings/account).\n\n## Other ways to sign in\n\n- **Password**: your email and password.\n- **Email link**: on the sign-in page, choose Email link and we email you a link that signs you in once.\n\nTo stop using Google, unlink it on the same page. You need a password first, so you can still sign in."
   },
   {
+    "slug": "id-cards",
+    "title": "ID cards",
+    "summary": "Give each person a digital ID card that anyone can scan to check they work for you today.",
+    "audience": "manager",
+    "group": "People and leave",
+    "order": 5,
+    "roles": [
+      "owner",
+      "super_admin",
+      "admin",
+      "hr"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/people/id-cards",
+      "/app/settings/id-cards"
+    ],
+    "updated": "2026-12-22",
+    "body": "Cards are off until an owner or a super admin turns them on in [Settings > ID cards](/app/settings/id-cards).\n\n## Make cards\n\n1. Ask each person to open **Me > My ID card** in the app and read the short notice, and to add a profile picture.\n2. Open [People > ID cards](/app/people/id-cards).\n3. Look at each picture. Tick it if it is that person, then select **Make cards**. Up to 50 at a time.\n\nThe same page lists who isn't ready and why. An owner, a super admin or HR makes cards; nobody checks their own picture unless they are the only one who can.\n\n## Someone who doesn't use the app\n\n1. Open **The notice, to show or print** and give it to them.\n2. On their page, under **ID card**, record that you gave it.\n3. Take their picture there. It is used on the card only.\n\n## Lost, worn or running out\n\nOpen the person's page, then **ID card**.\n\n- **Lost, or stop this card:** it stops at once. An older card still in its 14 days stops too.\n- **Renew or replace:** makes a new one. Tick **Keep the old card working for 14 days** if you need time to hand it over.\n\nA card works for one year and stops after the person's last day. Blocking their sign-in doesn't stop it: stop the card too. A new job title or name doesn't change a card: replace it.\n\n## Print them\n\n1. Open [People > ID cards](/app/people/id-cards) and select **Print cards**.\n2. Choose everyone, a department, a site or office, or tick people.\n3. Choose **Card size** for a card printer or a print shop, or **A4 sheets** to print and cut yourself.\n4. Download. Big companies get several files of up to 90 cards, each listed on the page.\n\nThis file holds working cards. Send it only to your printer and delete it afterwards. If you lose it, replace the cards in it: a card's history on the person's page says when it was last downloaded.\n\nPrint on both sides, turning on the long edge, at 100% size. Scan one printed card with your phone before you print the rest. To print one card, open the person's page and select **Print this card**.\n\n## What a scan shows\n\nThe picture, name, job title, staff ID, your company, its phone number and the card's last day. A card that doesn't work says only that it isn't valid."
+  },
+  {
     "slug": "incidents",
     "title": "Incidents",
     "summary": "Workers report incidents from the worker app. Managers log them too, add notes and share a summary with the client.",
@@ -564,7 +587,7 @@ export const HELP_PAGES: readonly HelpPage[] = [
       "/app/settings/account"
     ],
     "updated": "2026-12-22",
-    "body": "Open your name at the top right, then [Your account](/app/settings/account).\n\n## Add or change it\n\n1. Under **Profile picture**, select **Add a picture**. The first time, read the short notice.\n2. Choose a picture, or take one if you are on a phone.\n3. Drag it and use the zoom to fit your face in the square, then select **Save picture**.\n\nYour picture shows in place of your initials. **Remove picture** brings them back.\n\n## Who sees it\n\nSigned-in people in your company who can already open your record. It is never on invoices, payslips, emails or client links, and it is never used to check clock-ins.\n\n## Remove someone else's\n\nAn owner, super admin, admin or HR can remove a picture that isn't suitable, from the person's page in [People](/app/people). Say why: the person sees the reason. Nobody can add a picture for someone else.\n\nA picture stops showing when the person leaves and is deleted 30 days later."
+    "body": "Open your name at the top right, then [Your account](/app/settings/account).\n\n## Add or change it\n\n1. Under **Profile picture**, select **Add a picture**. The first time, read the short notice.\n2. Choose a picture, or take one if you are on a phone.\n3. Drag it and use the zoom to fit your face in the square, then select **Save picture**.\n\nYour picture shows in place of your initials. **Remove picture** brings them back.\n\n## Who sees it\n\nSigned-in people in your company who can already open your record. It is never on invoices, payslips or emails, and it is never used to check clock-ins. If your company uses [ID cards](/app/people/id-cards), your card shows a copy of it.\n\n## Remove someone else's\n\nAn owner, super admin, admin or HR can remove a picture that isn't suitable, from the person's page in [People](/app/people). Say why: the person sees the reason. Nobody can add a profile picture for someone else. Removing a picture stops the ID card made from it.\n\nA picture stops showing when the person leaves and is deleted 30 days later."
   },
   {
     "slug": "project-tasks",
@@ -871,6 +894,26 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "1. Open [Clock](/m/clock) when you get to your site.\n2. Wait while the phone finds your location. It takes up to 20 seconds. Stay outside if you can.\n3. Put your face in the oval and take the selfie.\n4. Tap to clock in.\n\nAt the end of your shift, open Clock again and tap to clock out.\n\n## The first time\n\nRead the location and selfie notices and tap **I have read this**. If you would rather not clock in with your phone, tell your supervisor: they clock you in and out instead.\n\n## If something goes wrong\n\n- **Outside the site area:** you can still clock in. Say why. Your supervisor will check it.\n- **Location is blocked:** allow location for this app in your phone's settings, then try again.\n- **No network:** your punch is saved on the phone and sent when the network returns. See [No network](/m/help/guide/worker-offline).\n\nYour shifts are under [My shifts](/m/shifts)."
   },
   {
+    "slug": "worker-id-card",
+    "title": "Your ID card",
+    "summary": "Show your ID card on your phone, with or without network.",
+    "audience": "worker",
+    "group": "Using the app",
+    "order": 7,
+    "roles": [
+      "worker",
+      "supervisor"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/m/me/id-card"
+    ],
+    "updated": "2026-12-22",
+    "body": "Open [Me](/m/me), then **My ID card**.\n\n## Get your card\n\n1. Read the short notice and tap **I have read this**.\n2. Add your profile picture on [Me](/m/me).\n3. HR checks the picture and makes your card.\n\n## Show it\n\n- **Turn over** shows the back. **Bigger code** makes it easy to scan.\n- With no network, your card still opens for 24 hours after it was last checked. It says when that was.\n\nAnyone who scans the code sees your picture, name, job title, staff ID and company, and your company's phone number. They never see your phone number, address or pay.\n\n## Lost phone or card\n\nTell HR. They stop the old card and make a new one.\n\n## Take your picture off\n\nTap **Remove the picture on my card**. The card stops working."
+  },
+  {
     "slug": "worker-leave",
     "title": "Ask for leave",
     "summary": "Choose the type and your days. You get a message when it is decided.",
@@ -946,6 +989,6 @@ export const HELP_PAGES: readonly HelpPage[] = [
       "/m/me"
     ],
     "updated": "2026-12-22",
-    "body": "Open [Me](/m/me). You don't have to add a picture.\n\n## Add or change it\n\n1. Tap **Add a picture**. The first time, read the short notice.\n2. Choose a picture, or take one with your phone.\n3. Move it so your face fits the square, then tap **Save picture**.\n\nTap **Remove picture** to take it off.\n\n## Who sees it\n\nPeople in your company who can already open your record, such as your manager and HR. It is not your clock-in selfie, and it is never used to check who clocked in.\n\nIf your company removes your picture, this page says why. You can add another."
+    "body": "Open [Me](/m/me). You don't have to add a picture.\n\n## Add or change it\n\n1. Tap **Add a picture**. The first time, read the short notice.\n2. Choose a picture, or take one with your phone.\n3. Move it so your face fits the square, then tap **Save picture**.\n\nTap **Remove picture** to take it off. If your ID card uses it, the card stops too.\n\n## Who sees it\n\nPeople in your company who can already open your record, such as your manager and HR. It is not your clock-in selfie, and it is never used to check who clocked in.\n\nIf your company removes your picture, this page says why. You can add another."
   }
 ];
