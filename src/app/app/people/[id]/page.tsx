@@ -6,7 +6,14 @@ import { notFound } from "next/navigation";
 import { after } from "next/server";
 import { Suspense } from "react";
 
-import { canSeeArea, billingOff, hasOnlyPacks, hasAnyPack, projectsOff, type Access } from "@/lib/access";
+import {
+  canSeeArea,
+  billingOff,
+  hasOnlyPacks,
+  hasAnyPack,
+  projectsOff,
+  type Access,
+} from "@/lib/access";
 import { BackLink } from "@/components/back-link";
 import { DataTable, type Column } from "@/components/data-table";
 import { NameCheckStatus, TestLookupBadge } from "@/components/name-check";

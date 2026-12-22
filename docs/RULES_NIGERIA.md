@@ -781,3 +781,11 @@ type and pay details, whatever the category. No rule below is built, and none sh
     volunteers?
 
 Until these are answered, someone who shouldn't be paid through payroll should be left out of it rather than labelled.
+
+## Profile pictures (22 Dec 2026): questions for the lawyer
+
+Nothing here is a rule. The app shows a short notice before a person's first picture and records that they read it
+(docs/PROFILE_PICTURES.md). Each point is open: **confirm with the lawyer**.
+1. Which lawful basis fits an optional picture a person adds of themselves, so that their workplace can recognise them?
+2. Is the notice's wording enough, and does an ordinary picture that is never used to match faces count as sensitive personal data?
+3. Is deleting it 30 days after the person leaves right? (30 days is a Claude default, not a legal period.)
