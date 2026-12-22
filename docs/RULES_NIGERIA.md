@@ -513,7 +513,7 @@ with no end date, my lawyer confirmed". Recorded as the owner reported it; no se
   automatically.
 - When the company leaves, they are deleted with everything else 12 months after the closing day (DR.1, above), and
   the company can download a copy first (owner, 22 Dec 2026: "Yes").
-- Planned in docs/PHASE_12_WAVE_2.md (2.1), not built and not approved to build. The final Worker Privacy Notice needs
+- Planned in docs/PHASE_12_WAVE_2.md (2.1), approved, not built yet. The final Worker Privacy Notice needs
   a line on this from the lawyer; the drafts in `docs/legal/` are unchanged.
 
 **E-signatures on employment contracts (owner, 22 Dec 2026):** asked "Are e-signatures valid for employment contracts

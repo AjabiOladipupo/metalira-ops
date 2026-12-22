@@ -1,6 +1,6 @@
 # Phase 12 wave 2: the staff file
 
-**Status: a plan for the owner to approve, 22 Dec 2026. Nothing here is approved to build.** The outline is in
+**Status: approved by the owner, 22 Dec 2026 ("Yes to all, build and merge wave 2"): the recommended answer to all ten decisions below. 2.6a (two-step sign-in) is not merged until the owner has tried signing in with it. Building starts once wave 1 is finished.** The outline is in
 [docs/PHASE_12.md](PHASE_12.md) "Wave 2". This page replaces it where the two differ.
 
 **The idea:** everything a company keeps about a person in one place: their papers, their signed contract, what still has to be done when
@@ -476,6 +476,9 @@ which is already planned at launch. Because documents are kept with no end date,
 brought back from them. That is already true for payslips and invoices, and matters more once signed contracts are here (decision 9).
 
 ## Decisions for you
+
+**Answered 22 Dec 2026: "Yes to all, build and merge wave 2", the recommended answer to each.** Decision 9 is a yes to a priced plan only: nothing is
+bought without the owner's own yes.
 
 | # | Question | Recommended |
 |---|---|---|
