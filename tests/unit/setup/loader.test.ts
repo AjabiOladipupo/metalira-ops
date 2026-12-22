@@ -24,12 +24,17 @@ function fakeClient(tables: Record<string, TableResult>) {
     reads.push(table);
     const result = tables[table] ?? { rows: [] };
     const builder: Record<string, unknown> = {};
-    for (const op of ["select", "eq", "neq", "order", "limit"]) builder[op] = () => builder;
+    let paged = false;
+    for (const op of ["select", "eq", "neq", "is", "order", "limit"]) builder[op] = () => builder;
+    builder.gt = () => {
+      paged = true;
+      return builder;
+    };
     builder.maybeSingle = () =>
       Promise.resolve({ data: result.rows?.[0] ?? null, error: result.error ?? null });
     builder.then = (resolve: (value: unknown) => void) =>
       resolve({
-        data: result.rows ?? [],
+        data: paged ? [] : (result.rows ?? []),
         error: result.error ?? null,
       });
     return builder;
@@ -93,7 +98,7 @@ describe("loadSetupChecklist", () => {
       sites: {
         rows: [{ kind: "client", name: "Apapa Warehouse 3", address: null, geofence_set_at: null }],
       },
-      workers: { rows: [{ id: "w1" }] },
+      workers: { rows: [{ id: "w1", worker_credentials: null, worker_invites: [] }] },
       roster_publications: { rows: [] },
       punches: { rows: [] },
       clients: { rows: [{ id: CLIENT }] },
@@ -103,10 +108,12 @@ describe("loadSetupChecklist", () => {
       ["company", true],
       ["site", true],
       ["people", true],
+      ["needs", false],
       ["roster", false],
+      ["app", false],
       ["clock_in", false],
     ]);
-    expect(list.next.key).toBe("roster");
+    expect(list.next.key).toBe("needs");
     // The first client opens the site form for it.
     expect(list.items.find((i) => i.key === "site")?.href).toBe(`/app/clients/${CLIENT}/sites/new`);
   });
@@ -115,18 +122,26 @@ describe("loadSetupChecklist", () => {
     const fake = fakeClient({
       company_setup_answers: { rows: [ANSWERS] },
       sites: { rows: [{ kind: "client", name: "Site", address: null, geofence_set_at: null }] },
-      workers: { rows: [{ id: "w1" }] },
+      workers: { rows: [{ id: "w1", worker_credentials: null, worker_invites: [] }] },
       roster_publications: { rows: [{ id: "r1" }] },
       punches: { rows: [{ id: "p1" }] },
     });
     expect(await loadSetupChecklist(context(fake.client))).toBeNull();
   });
 
-  it("reads only what the answers need (no invoices for a rostered company)", async () => {
+  it("reads only what the answers need (no invoices for a rostered company, contracts only to find what is unfinished)", async () => {
     const fake = fakeClient({ company_setup_answers: { rows: [ANSWERS] } });
     await loadSetupChecklist(context(fake.client));
     expect(fake.reads).not.toContain("invoices");
-    expect(fake.reads).not.toContain("contracts");
+    // A step 13.1 names: with no open post, the contracts say which part is unfinished...
+    expect(fake.reads).toContain("contracts");
+    // ...and with one there is nothing to look up.
+    const staffed = fakeClient({
+      company_setup_answers: { rows: [ANSWERS] },
+      posts: { rows: [{ id: "p" }] },
+    });
+    await loadSetupChecklist(context(staffed.client));
+    expect(staffed.reads).not.toContain("contracts");
   });
 
   it("throws when a read fails, so Home can show nothing", async () => {

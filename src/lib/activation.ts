@@ -57,6 +57,32 @@ export const CHECK_LABELS: Record<ActivationCode, string> = {
   MLCT7: "Go-live date",
 };
 
+/** Where each checklist item is put right: the activate page and Home's setup checklist use it. */
+export function activationFixLink(
+  code: ActivationCode,
+  clientId: string,
+  contractId: string,
+): { href: string; label: string } | null {
+  const base = `/app/clients/${clientId}/contracts/${contractId}`;
+  switch (code) {
+    case "MLCT2":
+      return { href: `/app/clients/${clientId}?tab=contacts`, label: "Add a billing contact" };
+    case "MLCT3":
+    case "MLCT8":
+      return { href: `/app/clients/${clientId}?tab=sites`, label: "Open the sites" };
+    case "MLCT4":
+    case "MLCT5":
+    case "MLCT9":
+      return { href: `${base}?tab=rates`, label: "Open the rate card" };
+    case "MLCT6":
+      return { href: `${base}?tab=headcount`, label: "Open the headcount" };
+    case "MLCT7":
+      return { href: `${base}/edit`, label: "Change the dates" };
+    default:
+      return null;
+  }
+}
+
 export interface ActivationIssue {
   code: ActivationCode;
   message: string;

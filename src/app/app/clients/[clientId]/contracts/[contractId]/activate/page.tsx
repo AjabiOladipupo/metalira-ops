@@ -5,7 +5,7 @@ import { notFound, redirect } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
 import { Status } from "@/components/status";
 import { Button } from "@/components/ui/button";
-import type { ActivationCode } from "@/lib/activation";
+import { activationFixLink } from "@/lib/activation";
 import { formatDate } from "@/lib/dates";
 import { loadActivationPlan } from "@/server/business/activation-data";
 
@@ -16,31 +16,6 @@ import { clientsPageContext } from "../../../../_components/context";
 export const metadata: Metadata = { title: "Activate contract" };
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-
-/** Where each checklist item is fixed. */
-function fixLink(
-  code: ActivationCode,
-  clientId: string,
-  base: string,
-): { href: string; label: string } | null {
-  switch (code) {
-    case "MLCT2":
-      return { href: `/app/clients/${clientId}?tab=contacts`, label: "Add a billing contact" };
-    case "MLCT3":
-    case "MLCT8":
-      return { href: `/app/clients/${clientId}?tab=sites`, label: "Open the sites" };
-    case "MLCT4":
-    case "MLCT5":
-    case "MLCT9":
-      return { href: `${base}?tab=rates`, label: "Open the rate card" };
-    case "MLCT6":
-      return { href: `${base}?tab=headcount`, label: "Open the headcount" };
-    case "MLCT7":
-      return { href: `${base}/edit`, label: "Change the dates" };
-    default:
-      return null;
-  }
-}
 
 async function ActivatePage({
   params,
@@ -76,7 +51,7 @@ async function ActivatePage({
         </h2>
         <ul className="m-0 flex list-none flex-col gap-2 p-0" data-testid="activation-checklist">
           {plan.checks.map((check) => {
-            const fix = check.ok ? null : fixLink(check.code, clientId, base);
+            const fix = check.ok ? null : activationFixLink(check.code, clientId, contractId);
             return (
               <li
                 key={check.code}
