@@ -995,12 +995,12 @@ async function SubmitStep({
         </p>
       ) : null}
       {run.status === "review" && canDecide ? (
-          <ApprovalPanel
-            d={d}
-            canOpenPeople={canOpenPeople}
-            canOpenTimesheets={canOpenTimesheets}
-            rotaEditors={rotaEditors}
-          />
+        <ApprovalPanel
+          d={d}
+          canOpenPeople={canOpenPeople}
+          canOpenTimesheets={canOpenTimesheets}
+          rotaEditors={rotaEditors}
+        />
       ) : null}
       {run.status === "approved" || run.status === "released" ? <PostedNote d={d} /> : null}
       {canDecide ? <ReversePanel d={d} /> : null}
