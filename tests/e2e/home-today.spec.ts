@@ -28,6 +28,22 @@ async function expectNoHorizontalScroll(page: Page) {
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
+/** The middle and near each corner of the element are what a tap there would land on. */
+async function expectNothingCovers(page: Page, testId: string) {
+  const covered = await page.getByTestId(testId).evaluate((el) => {
+    const { left, right, top, bottom } = el.getBoundingClientRect();
+    const points = [
+      [(left + right) / 2, (top + bottom) / 2],
+      [left + 4, top + 4],
+      [right - 4, top + 4],
+      [left + 4, bottom - 4],
+      [right - 4, bottom - 4],
+    ] as const;
+    return points.filter(([x, y]) => !el.contains(document.elementFromPoint(x, y))).length;
+  });
+  expect(covered).toBe(0);
+}
+
 async function waitingInvite(orgId: string, createdBy: string) {
   const { error } = await adminClient()
     .from("membership_invites")
@@ -85,7 +101,30 @@ for (const width of [1440, 390] as const) {
     expect(bell?.height).toBeGreaterThanOrEqual(44);
     await expectNoHorizontalScroll(page);
 
-    // The bell opens the same list from another page.
+    // On Home a tap opens the panel with the list Home read, without asking for it again.
+    const bellButton = page.getByTestId("today-bell");
+    const panel = page.getByTestId("bell-panel");
+    const asked: string[] = [];
+    page.on("request", (r) => {
+      if (new URL(r.url()).pathname === "/app/today") asked.push(r.url());
+    });
+    await expectNothingCovers(page, "today-bell");
+    await expect(bellButton).toHaveAttribute("aria-expanded", "false");
+    await bellButton.click();
+    await expect(page.getByRole("dialog", { name: "Needs you today" })).toBeVisible();
+    await expect(bellButton).toHaveAttribute("aria-expanded", "true");
+    await expect(panel).toBeFocused();
+    await expect(panel.getByTestId("bell-manager_invites")).toContainText(
+      "1 manager invited hasn't joined yet.",
+    );
+    await expectNoHorizontalScroll(page);
+    await page.keyboard.press("Escape");
+    await expect(panel).toHaveCount(0);
+    await expect(bellButton).toBeFocused();
+    await expect(bellButton).toHaveAttribute("aria-expanded", "false");
+    expect(asked).toEqual([]);
+
+    // Another page asks for the list only once the bell is tapped.
     await page.goto("/app/people");
     // Off Home the bell is plain: only Home reads the list, so there is no number to go stale.
     await expect(page.getByTestId("today-bell")).toHaveAttribute(
@@ -94,11 +133,41 @@ for (const width of [1440, 390] as const) {
       NAV,
     );
     await expect(page.getByTestId("today-bell-count")).toHaveCount(0);
-    await page.getByTestId("today-bell").click();
-    await expect(page).toHaveURL(/\/app#today$/, NAV);
-    await expect(page.getByTestId("today-manager_invites")).toBeVisible(NAV);
+    await expectNothingCovers(page, "today-bell");
+    expect(asked).toEqual([]);
+    await bellButton.click();
+    const panelRow = panel.getByTestId("bell-manager_invites");
+    await expect(panelRow).toContainText("1 manager invited hasn't joined yet.", NAV);
+    expect(asked).toHaveLength(1);
+    // Still no number on the bell: it would go stale once the panel closes.
+    await expect(page.getByTestId("today-bell-count")).toHaveCount(0);
+    for (const target of [panelRow, panel.getByRole("button", { name: "Close" })]) {
+      const box = await target.boundingBox();
+      expect(box?.width).toBeGreaterThanOrEqual(44);
+      expect(box?.height).toBeGreaterThanOrEqual(44);
+    }
+    await expectNoHorizontalScroll(page);
+    await page.keyboard.press("Escape");
+    await expect(panel).toHaveCount(0);
+    await expect(bellButton).toBeFocused();
 
-    // The row's button opens the right screen.
+    // A list that can't be read says so and can be tried again; the keyboard opens it too.
+    await page.route("**/app/today", (route) => route.abort());
+    await page.keyboard.press("Space");
+    await expect(panel.getByText("Couldn't check what needs you just now.").first()).toBeVisible();
+    await expect(panel.getByText("All clear.")).toHaveCount(0);
+    await page.unroute("**/app/today");
+    await panel.getByRole("button", { name: "Try again" }).click();
+
+    // A row opens its own screen and closes the panel.
+    await expect(panelRow).toBeVisible(NAV);
+    await panelRow.click();
+    await expect(page).toHaveURL(/\/app\/settings\/team$/, NAV);
+    await expect(panel).toHaveCount(0);
+
+    // Underneath, the bell is still a link to Home's list, and the row there has its button.
+    await expect(bellButton).toHaveAttribute("href", "/app#today");
+    await page.goto("/app#today");
     await row.getByRole("link", { name: "See your team" }).click();
     await expect(page).toHaveURL(/\/app\/settings\/team$/, NAV);
     await context.close();

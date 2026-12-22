@@ -40,6 +40,9 @@ const AREA_FREE: Record<string, string> = {
   "src/server/identity/team-actions.ts acceptTeamInviteAction": "joining a company",
   "src/server/identity/team-actions.ts signUpForInviteAction": "joining a company",
   "src/server/identity/team-actions.ts signOutForInviteAction": "joining a company",
+  // The bell's panel: Home's list. Each row is checked on its own, one level deeper than this test
+  // looks (loadTodayList's todayPlan: canAccessHref and canSeeArea), and a role with no row gets none.
+  "src/app/app/today/route.ts GET": "checked row by row",
   // Owners only, and owners see every area.
   "src/server/identity/team-actions.ts requestOwnerChangeAction": "owners only",
   // Signed out: the emailed cancel link and the public self-onboarding pages.
