@@ -21,13 +21,20 @@
 -- 6. payroll_left_out(org, cycle, run): who a run leaves out, why, and what they have in the
 --    cycle that would otherwise be paid. For payroll readers.
 -- 7. payroll_brought_back(org, cycle, run): who is paid here again, why, and what is still owed.
+-- 8. public.worker_pay_settlements: "settled outside Metalira", one record for named owed days or a
+--    whole returned cycle, with a reason; undone by another record. Written only by
+--    settle_worker_pay, with the same roles and refusals. Nothing owed ever drops off a list
+--    until it is paid or settled. worker_pay_open(org, worker) is that list for one person.
+-- 9. public.log_audit restated: nobody writes this slice's own audit events by hand.
 -- Late days follow one rule (private.pay_day_left_out): what a posted run did decides, never
 -- today's versions or today's pay calendar.
 --
 -- Refusals: MLNP0 through Lira; MLNP1 the history is kept as written; MLNP2 the cycle, date or
 -- reason isn't usable; MLNP3 a run from that cycle on is submitted, approved or released; MLNP4
 -- they are already paid here; MLNP5 an off-cycle run holds them; MLNP6 a draft holds items for
--- them; MLNP7 they aren't paid here in that cycle.
+-- them; MLNP7 they aren't paid here in that cycle; MLNP8 there is nothing like that to settle or
+-- undo; MLNP9 the cycle was settled outside; MLNPA nobody would be left to approve payroll and the
+-- person hasn't said they know.
 
 -- ---------------------------------------------------------------------------------------------
 -- 1. worker_pay_exclusions
@@ -112,6 +119,81 @@ alter table public.worker_pay_exclusions enable always trigger worker_pay_exclus
 alter table public.worker_pay_exclusions enable always trigger worker_pay_exclusions_area_del;
 
 -- ---------------------------------------------------------------------------------------------
+-- 1b. worker_pay_settlements
+-- ---------------------------------------------------------------------------------------------
+
+create table public.worker_pay_settlements (
+  id uuid primary key default gen_random_uuid(),
+  organisation_id uuid not null references public.organisations (id),
+  worker_id uuid not null,
+  -- Exactly one: the approved run whose cycle was settled outside; the owed days that were; or the
+  -- record this one undoes.
+  run_id uuid,
+  days date[],
+  undoes uuid,
+  reason text not null
+    constraint worker_pay_settlements_reason check (char_length(reason) between 3 and 300),
+  created_by uuid not null,
+  created_at timestamptz not null default clock_timestamp(),
+  constraint worker_pay_settlements_one check (num_nonnulls(run_id, days, undoes) = 1),
+  constraint worker_pay_settlements_days check (
+    days is null or (cardinality(days) between 1 and 1000 and array_position(days, null) is null)
+  ),
+  constraint worker_pay_settlements_organisation_id_id_key unique (organisation_id, id),
+  constraint worker_pay_settlements_undone_once unique (organisation_id, undoes),
+  constraint worker_pay_settlements_worker_fkey foreign key (organisation_id, worker_id)
+    references public.workers (organisation_id, id),
+  constraint worker_pay_settlements_run_fkey foreign key (organisation_id, run_id)
+    references public.payroll_runs (organisation_id, id),
+  constraint worker_pay_settlements_undoes_fkey foreign key (organisation_id, undoes)
+    references public.worker_pay_settlements (organisation_id, id)
+);
+
+create index worker_pay_settlements_worker_idx
+  on public.worker_pay_settlements (organisation_id, worker_id);
+
+comment on table public.worker_pay_settlements is
+  'Owed days, or a returned pay cycle, the company settled outside Metalira (slice 12.4). Insert-only: a mistake is undone by a new record. Written only by settle_worker_pay.';
+
+create trigger worker_pay_settlements_stamp before insert or update on public.worker_pay_settlements
+  for each row execute function private.worker_pay_exclusions_guard();
+create trigger worker_pay_settlements_guard before delete on public.worker_pay_settlements
+  for each row when (not private.deleting_company_row(old.organisation_id))
+  execute function private.worker_pay_exclusions_guard();
+create trigger worker_pay_settlements_no_truncate before truncate on public.worker_pay_settlements
+  for each statement execute function private.append_only_no_truncate();
+alter table public.worker_pay_settlements enable always trigger worker_pay_settlements_stamp;
+alter table public.worker_pay_settlements enable always trigger worker_pay_settlements_guard;
+alter table public.worker_pay_settlements enable always trigger worker_pay_settlements_no_truncate;
+
+alter table public.worker_pay_settlements enable row level security;
+create policy worker_pay_settlements_select on public.worker_pay_settlements
+  for select to authenticated
+  using (organisation_id in (select private.role_org_ids(array['owner', 'hr', 'finance'])));
+create policy worker_pay_settlements_area on public.worker_pay_settlements as restrictive
+  for select to authenticated
+  using (organisation_id not in (select private.hidden_all_area_org_ids(array['payroll'])));
+revoke all on table public.worker_pay_settlements from anon, authenticated, service_role;
+grant select on table public.worker_pay_settlements to authenticated, service_role;
+
+insert into private.area_tables (table_name, read_areas, write_areas, own_column, own_write, split)
+values ('worker_pay_settlements', '{payroll}', '{payroll}', null, false, null);
+
+create trigger worker_pay_settlements_area_ins after insert on public.worker_pay_settlements
+  referencing new table as new_rows
+  for each statement execute function private.area_write_guard();
+create trigger worker_pay_settlements_area_upd after update on public.worker_pay_settlements
+  referencing old table as old_rows new table as new_rows
+  for each statement execute function private.area_write_guard();
+create trigger worker_pay_settlements_area_del after delete on public.worker_pay_settlements
+  referencing old table as old_rows
+  for each statement when (not private.deleting_company())
+  execute function private.area_write_guard();
+alter table public.worker_pay_settlements enable always trigger worker_pay_settlements_area_ins;
+alter table public.worker_pay_settlements enable always trigger worker_pay_settlements_area_upd;
+alter table public.worker_pay_settlements enable always trigger worker_pay_settlements_area_del;
+
+-- ---------------------------------------------------------------------------------------------
 -- 2. The state for a pay cycle
 -- ---------------------------------------------------------------------------------------------
 
@@ -156,9 +238,9 @@ $$;
 
 revoke all on function private.pay_excluded(uuid, uuid, date) from public, anon, authenticated;
 
--- Whether a payslip that stands (regular, final pay or missed worker) paid them for a cycle that
--- holds this day.
-create function private.pay_cycle_paid(p_organisation_id uuid, p_worker_id uuid, p_day date)
+-- Whether a payslip that stands (regular, final pay or missed worker) paid them for the cycle that
+-- starts that day.
+create function private.pay_cycle_paid(p_organisation_id uuid, p_worker_id uuid, p_start date)
 returns boolean
 language sql
 stable
@@ -170,10 +252,9 @@ as $$
     from public.payslips s
     join public.payroll_runs r on r.organisation_id = s.organisation_id and r.id = s.run_id
     where s.organisation_id = p_organisation_id and s.worker_id = p_worker_id
-      and r.status in ('approved', 'released')
+      and r.status in ('approved', 'released') and r.period_start = p_start
       and (r.kind = 'regular'
         or (r.kind = 'off_cycle' and r.off_cycle_reason in ('final_pay', 'missed_worker')))
-      and p_day between r.period_start and r.period_end
   )
 $$;
 
@@ -211,7 +292,7 @@ revoke all on function private.pay_runs_left_out(uuid, uuid) from public, anon, 
 -- pay calendar moved and two do) left this person out as not paid here, and no payslip has paid
 -- them for that cycle since: the day was settled outside, and it is never arrears here. A
 -- missed-worker run for the cycle is the way to pay it here; once that is posted, a later day
--- follows the normal rules again.
+-- follows the normal rules again. A day someone recorded as settled outside is never arrears either.
 create function private.pay_day_left_out(p_organisation_id uuid, p_worker_id uuid, p_day date)
 returns boolean
 language sql
@@ -219,14 +300,24 @@ stable
 security definer
 set search_path = ''
 as $$
-  select coalesce((
-    select exists (
-      select 1
-      from private.pay_exclusion_at(
-        p_organisation_id, p_worker_id, c.period_start, c.approved_at
-      ) e
-      where e.excluded
-    )
+  select exists (
+    select 1 from public.worker_pay_settlements t
+    where t.organisation_id = p_organisation_id and t.worker_id = p_worker_id
+      and p_day = any (t.days)
+      and not exists (
+        select 1 from public.worker_pay_settlements u
+        where u.organisation_id = p_organisation_id and u.undoes = t.id
+      )
+  )
+  or coalesce((
+    select not private.pay_cycle_paid(p_organisation_id, p_worker_id, c.period_start)
+      and exists (
+        select 1
+        from private.pay_exclusion_at(
+          p_organisation_id, p_worker_id, c.period_start, c.approved_at
+        ) e
+        where e.excluded
+      )
     from (
       select r.period_start, r.approved_at
       from public.payroll_runs r
@@ -237,27 +328,50 @@ as $$
       limit 1
     ) c
   ), false)
-  and not private.pay_cycle_paid(p_organisation_id, p_worker_id, p_day)
 $$;
 
 revoke all on function private.pay_day_left_out(uuid, uuid, date) from public, anon, authenticated;
 
--- Approved days before a date that are still owed here: worked in posted cycles they were paid
--- here in, not on any payslip that stands, for the pay types arrears pay. The run's own arrears.
-create function private.pay_days_owed(
-  p_organisation_id uuid, p_worker_id uuid, p_before date, p_run_id uuid
-)
-returns integer
+-- Whether a cycle (its first day) was recorded as settled outside.
+create function private.pay_cycle_settled(p_organisation_id uuid, p_worker_id uuid, p_start date)
+returns boolean
 language sql
 stable
 security definer
 set search_path = ''
 as $$
-  select count(distinct l.work_date)::integer
+  select exists (
+    select 1
+    from public.worker_pay_settlements t
+    join public.payroll_runs r on r.organisation_id = t.organisation_id and r.id = t.run_id
+    where t.organisation_id = p_organisation_id and t.worker_id = p_worker_id
+      and r.period_start = p_start
+      and not exists (
+        select 1 from public.worker_pay_settlements u
+        where u.organisation_id = p_organisation_id and u.undoes = t.id
+      )
+  )
+$$;
+
+revoke all on function private.pay_cycle_settled(uuid, uuid, date) from public, anon, authenticated;
+
+-- Approved days before a date that are still owed here: worked in posted cycles they were paid
+-- here in, not on any payslip that stands and not settled outside, for the pay types arrears pay.
+-- However old: a run's own arrears reach back 400 days, and older ones stay listed until settled.
+create function private.pay_owed_days(
+  p_organisation_id uuid, p_worker_id uuid, p_before date, p_run_id uuid
+)
+returns setof date
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select distinct l.work_date
   from public.timesheet_lines l
   where l.organisation_id = p_organisation_id and l.worker_id = p_worker_id
     and l.status = 'approved' and l.worked_minutes + l.ot_minutes > 0
-    and l.work_date >= p_before - 400 and l.work_date < p_before
+    and l.work_date < p_before
     and private.timesheet_period_posted(p_organisation_id, l.work_date)
     and not private.pay_day_left_out(p_organisation_id, p_worker_id, l.work_date)
     and not private.payroll_source_paid(
@@ -272,7 +386,43 @@ as $$
     ))
 $$;
 
+revoke all on function private.pay_owed_days(uuid, uuid, date, uuid)
+  from public, anon, authenticated;
+
+create function private.pay_days_owed(
+  p_organisation_id uuid, p_worker_id uuid, p_before date, p_run_id uuid
+)
+returns integer
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select count(*)::integer
+  from private.pay_owed_days(p_organisation_id, p_worker_id, p_before, p_run_id)
+$$;
+
 revoke all on function private.pay_days_owed(uuid, uuid, date, uuid)
+  from public, anon, authenticated;
+
+-- Whether an earlier approved run covers the day too (the pay calendar moved and two cycles
+-- overlap): that run decides the day, so the later cycle never counts it.
+create function private.pay_day_earlier_run(p_organisation_id uuid, p_day date, p_start date)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.payroll_runs r
+    where r.organisation_id = p_organisation_id and r.kind = 'regular'
+      and r.status in ('approved', 'released')
+      and p_day between r.period_start and r.period_end and r.period_start < p_start
+  )
+$$;
+
+revoke all on function private.pay_day_earlier_run(uuid, date, date)
   from public, anon, authenticated;
 
 -- Approved days they have in a cycle.
@@ -289,9 +439,73 @@ as $$
   where l.organisation_id = p_organisation_id and l.worker_id = p_worker_id
     and l.work_date between p_start and p_end and l.status = 'approved'
     and l.worked_minutes + l.ot_minutes > 0
+    and not private.pay_day_earlier_run(p_organisation_id, l.work_date, p_start)
 $$;
 
 revoke all on function private.pay_days_approved(uuid, uuid, date, date)
+  from public, anon, authenticated;
+
+-- Cycles an approved run left them out of that they're now said to be paid here in (p_from: or
+-- would be, after a return from that cycle), with no payslip and no settlement yet. Said whatever
+-- their state today, however long ago. can_run: whether a missed-worker run can still pay it (its
+-- pay date is at most 45 days after the cycle, the cycle is one the pay calendar still has, and no
+-- payslip paid any of its days).
+create function private.pay_missed_cycles(
+  p_organisation_id uuid, p_worker_id uuid, p_from date, p_as_of timestamptz
+)
+returns table (run_id uuid, period_start date, period_end date, days integer, can_run boolean)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select m.run_id, m.period_start, m.period_end,
+    private.pay_days_approved(p_organisation_id, p_worker_id, m.period_start, m.period_end),
+    private.org_today(p_organisation_id) <= m.period_end + 45
+      and exists (
+        select 1 from private.payroll_period_for(p_organisation_id, m.period_start) p
+        where p.period_start = m.period_start and p.period_end = m.period_end
+      )
+      and not exists (
+        select 1
+        from public.payslip_sources s
+        join public.payroll_runs r on r.organisation_id = s.organisation_id and r.id = s.run_id
+        where s.organisation_id = p_organisation_id and s.worker_id = p_worker_id and s.stands
+          and s.source_kind in ('pay_rate', 'timesheet_line', 'leave_request')
+          and daterange(s.from_date, s.to_date, '[]')
+            && daterange(m.period_start, m.period_end, '[]')
+          and r.status in ('approved', 'released')
+      )
+  from private.pay_runs_left_out(p_organisation_id, p_worker_id) m
+  where not private.pay_cycle_settled(p_organisation_id, p_worker_id, m.period_start)
+    and (coalesce(m.period_start >= p_from, false) or not coalesce((
+      select n.excluded
+      from private.pay_exclusion_at(p_organisation_id, p_worker_id, m.period_start, p_as_of) n
+    ), false))
+$$;
+
+revoke all on function private.pay_missed_cycles(uuid, uuid, date, timestamptz)
+  from public, anon, authenticated;
+
+create function private.pay_missed_json(
+  p_organisation_id uuid, p_worker_id uuid, p_from date, p_as_of timestamptz, p_before date
+)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(jsonb_agg(
+    jsonb_build_object('run_id', m.run_id, 'start', m.period_start, 'end', m.period_end,
+      'days', m.days, 'can_run', m.can_run)
+    order by m.period_start
+  ), '[]'::jsonb)
+  from private.pay_missed_cycles(p_organisation_id, p_worker_id, p_from, p_as_of) m
+  where p_before is null or m.period_start < p_before
+$$;
+
+revoke all on function private.pay_missed_json(uuid, uuid, date, timestamptz, date)
   from public, anon, authenticated;
 
 -- What a person has when a run leaves them out: the cycle's approved and open days and days of
@@ -312,6 +526,7 @@ as $$
       select count(distinct l.work_date)::integer from public.timesheet_lines l
       where l.organisation_id = p_organisation_id and l.worker_id = p_worker_id
         and l.work_date between p_start and p_end and l.status in ('pending', 'disputed')
+        and not private.pay_day_earlier_run(p_organisation_id, l.work_date, p_start)
     ),
     (
       select count(distinct d.day)::integer
@@ -321,6 +536,7 @@ as $$
       ) as d(day)
       where q.organisation_id = p_organisation_id and q.worker_id = p_worker_id
         and q.status = 'approved' and q.start_date <= p_end and q.end_date >= p_start
+        and not private.pay_day_earlier_run(p_organisation_id, d.day::date, p_start)
     ),
     private.pay_days_owed(p_organisation_id, p_worker_id, p_start, p_run_id)
 $$;
@@ -402,13 +618,210 @@ $$;
 revoke all on function private.pay_return_items(uuid, uuid, uuid, boolean)
   from public, anon, authenticated;
 
+-- Who changed what a run pays through this slice, so they can't approve it.
+-- 1. Exclusions: only people the run concerns (employed in its cycle, on it, or with days owed
+--    before it; an off-cycle run's own people). For each, compare whether they're paid here now
+--    with what the last approved regular run that listed them did. The same: nobody decided
+--    anything. Different: everyone who wrote a version since it last matched. So a person who takes
+--    their own change back is clear again, and someone else can then make it.
+-- 2. Settlements, on a regular run: those written since the last approved regular run, unless
+--    undone since too.
+-- An approved run keeps to what was written by its approval. p_run_id null: a run not made yet.
+create function private.pay_change_authors(
+  p_organisation_id uuid, p_run_id uuid, p_kind text, p_start date, p_end date,
+  p_approved_at timestamptz
+)
+returns setof uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with people as (
+    select w.id, w.start_date, w.end_date
+    from public.workers w
+    where w.organisation_id = p_organisation_id
+      and exists (
+        select 1 from public.worker_pay_exclusions e
+        where e.organisation_id = p_organisation_id and e.worker_id = w.id
+      )
+      and (
+        exists (
+          select 1 from public.payslips s
+          where s.organisation_id = p_organisation_id and s.run_id = p_run_id
+            and s.worker_id = w.id
+        )
+        or exists (
+          select 1 from public.payroll_run_workers x
+          where x.organisation_id = p_organisation_id and x.run_id = p_run_id
+            and x.worker_id = w.id
+        )
+        or (p_kind = 'regular' and (
+          (w.start_date <= p_end and (w.end_date is null or w.end_date >= p_start))
+          or private.pay_days_owed(p_organisation_id, w.id, p_start, p_run_id) > 0
+        ))
+      )
+  ),
+  before as (
+    select w.id, coalesce((
+      select x.excluded
+      from (
+        select a.period_start, a.approved_at
+        from public.payroll_runs a
+        where a.organisation_id = p_organisation_id and a.kind = 'regular'
+          and a.status in ('approved', 'released') and a.id is distinct from p_run_id
+          and a.period_start <= p_start
+          and (p_approved_at is null or a.approved_at < p_approved_at)
+          and (
+            (w.start_date <= a.period_end
+              and (w.end_date is null or w.end_date >= a.period_start))
+            or exists (
+              select 1 from public.payslips s
+              where s.organisation_id = p_organisation_id and s.run_id = a.id
+                and s.worker_id = w.id
+            )
+          )
+        order by a.period_start desc, a.approved_at desc
+        limit 1
+      ) last
+      cross join lateral private.pay_exclusion_at(
+        p_organisation_id, w.id, last.period_start, last.approved_at
+      ) x
+    ), false) as excluded
+    from people w
+  ),
+  versions as (
+    select e.worker_id, e.version, e.excluded, e.created_by
+    from public.worker_pay_exclusions e
+    where e.organisation_id = p_organisation_id and e.effective_from <= p_start
+      and (p_approved_at is null or e.created_at <= p_approved_at)
+  )
+  select v.created_by
+  from before b
+  join versions v on v.worker_id = b.id
+  where v.version > coalesce((
+    select max(n.version) from versions n
+    where n.worker_id = b.id and n.excluded = b.excluded
+  ), 0)
+  union
+  select t.created_by
+  from public.worker_pay_settlements t
+  cross join (
+    select max(a.approved_at) as approved_at
+    from public.payroll_runs a
+    where a.organisation_id = p_organisation_id and a.kind = 'regular'
+      and a.status in ('approved', 'released') and a.id is distinct from p_run_id
+      and (p_approved_at is null or a.approved_at < p_approved_at)
+  ) last
+  where p_kind = 'regular' and t.organisation_id = p_organisation_id
+    and (last.approved_at is null or t.created_at > last.approved_at)
+    and (p_approved_at is null or t.created_at <= p_approved_at)
+    and not exists (
+      select 1 from public.worker_pay_settlements u
+      where u.organisation_id = p_organisation_id
+        and (u.undoes = t.id
+          or (u.id = t.undoes and (last.approved_at is null or u.created_at > last.approved_at)))
+    )
+$$;
+
+revoke all on function private.pay_change_authors(uuid, uuid, text, date, date, timestamptz)
+  from public, anon, authenticated;
+
+-- Whether payroll from a cycle on can still be prepared by one person and approved by another: a
+-- confirmed approver who changed nothing in this slice and nothing on that cycle's run, if made.
+create function private.pay_change_leaves_approver(p_organisation_id uuid, p_from date)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_start date;
+  v_end date;
+  v_run public.payroll_runs%rowtype;
+  v_out uuid[];
+begin
+  select p.period_start, p.period_end into v_start, v_end
+  from private.payroll_period_for(p_organisation_id, greatest(p_from, (
+    select max(r.period_end) + 1 from public.payroll_runs r
+    where r.organisation_id = p_organisation_id and r.kind = 'regular'
+      and r.status in ('approved', 'released')
+  ))) p;
+  select r.* into v_run from public.payroll_runs r
+  where r.organisation_id = p_organisation_id and r.kind = 'regular' and r.period_start = v_start
+    and r.status in ('draft', 'review') and r.discarded_at is null
+  limit 1;
+  select coalesce(array_agg(a), '{}') into v_out
+  from private.pay_change_authors(p_organisation_id, v_run.id, 'regular', v_start, v_end, null) a;
+  if v_run.id is not null then
+    v_out := v_out || private.payroll_run_touchers(p_organisation_id, v_run.id);
+  end if;
+  return exists (
+    select 1
+    from public.memberships m
+    join public.memberships y
+      on y.organisation_id = m.organisation_id and y.user_id <> m.user_id
+      and y.packs && array['owner', 'super_admin', 'hr']::public.membership_role[]
+    where m.organisation_id = p_organisation_id
+      and private.payroll_approver_confirmed(p_organisation_id, m.user_id)
+      and not (m.user_id = any (v_out))
+      and not private.member_area_hidden(p_organisation_id, y.user_id, 'payroll')
+  );
+end;
+$$;
+
+revoke all on function private.pay_change_leaves_approver(uuid, date)
+  from public, anon, authenticated;
+
+-- Who may write either record, and the reason, cleaned.
+create function private.pay_change_start(
+  p_organisation_id uuid, p_worker_id uuid, p_reason text, out by_user uuid, out reason text
+)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if coalesce(current_setting('metalira.audit_channel', true), '') = 'lira' then
+    raise exception 'Who is paid outside Metalira is set on their page, not through Lira.'
+      using errcode = 'MLNP0';
+  end if;
+  by_user := private.require_payroll_preparer(p_organisation_id);
+  if p_worker_id is null then
+    raise exception 'Name the person, the change and the pay cycle.' using errcode = '22023';
+  end if;
+  perform private.assert_not_own_pay(array[p_worker_id]);
+  reason := private.tax_clean_text(p_reason, 300);
+  if reason is null or char_length(reason) < 3 or private.has_personal_number(reason)
+    -- Characters nobody can see or that turn the text round (Unicode format characters, the set custom
+    -- role names refuse): the reason is read by whoever approves.
+    or v_reason ~ '[\u00AD\u0600-\u0605\u061C\u06DD\u070F\u0890-\u0891\u08E2\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\uFEFF\uFFF9-\uFFFB\U000110BD\U000110CD\U00013430-\U0001343F\U0001BCA0-\U0001BCA3\U0001D173-\U0001D17A\U000E0001\U000E0020-\U000E007F]'
+    or v_reason ~ '[\u2028\u2029]' then
+    raise exception 'Give a reason of 3 to 300 characters, without links, long numbers or hidden characters.'
+      using errcode = 'MLNP2';
+  end if;
+  -- One at a time with every payroll run made for the company (create_payroll_run,
+  -- create_off_cycle_run and reversals take the same lock).
+  perform pg_advisory_xact_lock(hashtextextended('payroll_runs:' || p_organisation_id::text, 0));
+  if not exists (
+    select 1 from public.workers w
+    where w.organisation_id = p_organisation_id and w.id = p_worker_id
+  ) then
+    raise exception 'That person wasn''t found.' using errcode = '22023';
+  end if;
+end;
+$$;
+
+revoke all on function private.pay_change_start(uuid, uuid, text) from public, anon, authenticated;
+
 -- ---------------------------------------------------------------------------------------------
 -- 3. set_worker_pay_exclusion
 -- ---------------------------------------------------------------------------------------------
 
 create function private.set_worker_pay_exclusion(
   p_organisation_id uuid, p_worker_id uuid, p_excluded boolean, p_effective_from date,
-  p_reason text, p_dry_run boolean
+  p_reason text, p_dry_run boolean, p_no_approver_known boolean
 )
 returns jsonb
 language plpgsql
@@ -421,7 +834,7 @@ declare
   v_start date;
   v_end date;
   v_this date;
-  v_reason text := private.tax_clean_text(p_reason, 300);
+  v_reason text;
   v_before boolean;
   v_posted boolean;
   v_items integer;
@@ -433,38 +846,26 @@ declare
   v_drafts uuid[] := '{}';
   v_draft uuid;
   v_items_back integer := 0;
+  v_approver boolean;
 begin
-  if coalesce(current_setting('metalira.audit_channel', true), '') = 'lira' then
-    raise exception 'Who is paid outside Metalira is set on their page, not through Lira.'
-      using errcode = 'MLNP0';
-  end if;
-  v_uid := private.require_payroll_preparer(p_organisation_id);
-  if p_worker_id is null or p_excluded is null or p_effective_from is null then
+  if p_excluded is null or p_effective_from is null then
     raise exception 'Name the person, the change and the pay cycle.' using errcode = '22023';
   end if;
-  perform private.assert_not_own_pay(array[p_worker_id]);
-  if v_reason is null or char_length(v_reason) < 3 or private.has_personal_number(v_reason)
-    -- Characters nobody can see or that turn the text round (Unicode format characters, the set custom
-    -- role names refuse): the reason is read by whoever approves.
-    or v_reason ~ '[\u00AD\u0600-\u0605\u061C\u06DD\u070F\u0890-\u0891\u08E2\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\uFEFF\uFFF9-\uFFFB\U000110BD\U000110CD\U00013430-\U0001343F\U0001BCA0-\U0001BCA3\U0001D173-\U0001D17A\U000E0001\U000E0020-\U000E007F]'
-    or v_reason ~ '[\u2028\u2029]' then
-    raise exception 'Give a reason of 3 to 300 characters, without links, long numbers or hidden characters.'
-      using errcode = 'MLNP2';
-  end if;
-
-  -- One at a time with every payroll run made for the company (create_payroll_run,
-  -- create_off_cycle_run and reversals take the same lock).
-  perform pg_advisory_xact_lock(hashtextextended('payroll_runs:' || p_organisation_id::text, 0));
-
+  select c.by_user, c.reason into v_uid, v_reason
+  from private.pay_change_start(p_organisation_id, p_worker_id, p_reason) c;
   select w.* into v_worker from public.workers w
   where w.organisation_id = p_organisation_id and w.id = p_worker_id;
-  if not found then
-    raise exception 'That person wasn''t found.' using errcode = '22023';
-  end if;
   select p.period_start, p.period_end into v_start, v_end
   from private.payroll_period_for(p_organisation_id, p_effective_from) p;
   select p.period_start into v_this
   from private.payroll_period_for(p_organisation_id, private.org_today(p_organisation_id)) p;
+  -- A cycle an approved run left them out of is always one they can be put back into, even when the
+  -- pay calendar moved since.
+  if not p_excluded and v_start is distinct from p_effective_from then
+    select m.period_start, m.period_end into v_start, v_end
+    from private.pay_runs_left_out(p_organisation_id, p_worker_id) m
+    where m.period_start = p_effective_from;
+  end if;
   if v_start is null or v_start <> p_effective_from
     or p_effective_from not between (v_this - interval '1 year')::date
       and (v_this + interval '1 year')::date then
@@ -543,6 +944,17 @@ begin
     where r.organisation_id = p_organisation_id and r.kind = 'regular' and r.status = 'draft'
       and r.discarded_at is null and r.period_start >= p_effective_from
       and private.pay_excluded(p_organisation_id, p_worker_id, r.period_start);
+    -- Every series those drafts may get an item of, in series order, before reading them: the locks
+    -- create_payroll_run and add_final_set_off take.
+    if cardinality(v_drafts) > 0 then
+      perform pg_advisory_xact_lock(hashtextextended('payroll_series:' || c.series_id::text, 0))
+      from (
+        select distinct a.series_id from public.payroll_adjustments a
+        where a.organisation_id = p_organisation_id and a.worker_id = p_worker_id
+          and a.series_id is not null
+        order by a.series_id
+      ) c;
+    end if;
     select count(*)::integer into v_items_back
     from (
       select distinct i.series_id, i.instalment_number
@@ -563,18 +975,6 @@ begin
         ), v_start)),
         null
       ),
-      -- Approved runs left them out of cycles this change says they're paid here in: only a
-      -- missed-worker run pays those.
-      'missed', coalesce((
-        select jsonb_agg(
-          jsonb_build_object('start', m.period_start, 'end', m.period_end,
-            'days', private.pay_days_approved(
-              p_organisation_id, p_worker_id, m.period_start, m.period_end))
-          order by m.period_start
-        )
-        from private.pay_runs_left_out(p_organisation_id, p_worker_id) m
-        where m.period_start >= p_effective_from
-      ), '[]'::jsonb),
       -- And the cycles before it, settled outside: their days stay unpaid here.
       'settled_days', (
         select count(distinct l.work_date)::integer
@@ -584,10 +984,16 @@ begin
         where l.organisation_id = p_organisation_id and l.worker_id = p_worker_id
           and l.status = 'approved' and l.worked_minutes + l.ot_minutes > 0
           and m.period_start < p_effective_from
+          and private.pay_excluded(p_organisation_id, p_worker_id, m.period_start)
       )
     );
   end if;
   v_more := v_more || jsonb_build_object(
+    -- Approved runs left them out of cycles they're said to be paid here in (or will be, with this
+    -- return), and nothing has paid those yet. Said for a stop too: it changes nothing about them.
+    'missed', private.pay_missed_json(
+      p_organisation_id, p_worker_id, case when not p_excluded then p_effective_from end, null, null
+    ),
     'items_back', v_items_back,
     -- What this overrides: changes already written for a later cycle that say the opposite.
     'cancels', coalesce((
@@ -620,10 +1026,30 @@ begin
 
   select to_jsonb(c) into v_counts
   from private.pay_left_out_counts(p_organisation_id, p_worker_id, v_start, v_end, null) c;
+  select coalesce(max(e.version), 0) + 1 into v_version
+  from public.worker_pay_exclusions e
+  where e.organisation_id = p_organisation_id and e.worker_id = p_worker_id;
+  -- Whether anyone could still approve payroll once this is written (tried and taken back here).
+  v_approver := not private.pay_change_leaves_approver(p_organisation_id, p_effective_from);
+  if not v_approver then
+    begin
+      insert into public.worker_pay_exclusions (
+        organisation_id, worker_id, version, excluded, effective_from, reason, created_by
+      )
+      values (
+        p_organisation_id, p_worker_id, v_version, p_excluded, p_effective_from, v_reason, v_uid
+      );
+      v_approver := private.pay_change_leaves_approver(p_organisation_id, p_effective_from);
+      raise exception 'tried' using errcode = 'MLNPZ';
+    exception when sqlstate 'MLNPZ' then null;
+    end;
+  end if;
+  v_more := v_more || jsonb_build_object('no_approver', not v_approver);
   if not coalesce(p_dry_run, false) then
-    select coalesce(max(e.version), 0) + 1 into v_version
-    from public.worker_pay_exclusions e
-    where e.organisation_id = p_organisation_id and e.worker_id = p_worker_id;
+    if not v_approver and not coalesce(p_no_approver_known, false) then
+      raise exception 'After this, nobody could approve payroll: everyone who can has changed who it pays. Tick that you know, or ask someone who doesn''t approve payroll to make the change.'
+        using errcode = 'MLNPA';
+    end if;
     insert into public.worker_pay_exclusions (
       organisation_id, worker_id, version, excluded, effective_from, reason, created_by
     )
@@ -669,14 +1095,14 @@ begin
 end;
 $$;
 
-revoke all on function private.set_worker_pay_exclusion(uuid, uuid, boolean, date, text, boolean)
+revoke all on function private.set_worker_pay_exclusion(uuid, uuid, boolean, date, text, boolean, boolean)
   from public, anon;
-grant execute on function private.set_worker_pay_exclusion(uuid, uuid, boolean, date, text, boolean)
+grant execute on function private.set_worker_pay_exclusion(uuid, uuid, boolean, date, text, boolean, boolean)
   to authenticated;
 
 create function public.set_worker_pay_exclusion(
   p_organisation_id uuid, p_worker_id uuid, p_excluded boolean, p_effective_from date,
-  p_reason text, p_dry_run boolean default false
+  p_reason text, p_dry_run boolean default false, p_no_approver_known boolean default false
 )
 returns jsonb
 language sql
@@ -684,13 +1110,14 @@ security invoker
 set search_path = ''
 as $$
   select private.set_worker_pay_exclusion(
-    p_organisation_id, p_worker_id, p_excluded, p_effective_from, p_reason, p_dry_run
+    p_organisation_id, p_worker_id, p_excluded, p_effective_from, p_reason, p_dry_run,
+    p_no_approver_known
   )
 $$;
 
-revoke all on function public.set_worker_pay_exclusion(uuid, uuid, boolean, date, text, boolean)
+revoke all on function public.set_worker_pay_exclusion(uuid, uuid, boolean, date, text, boolean, boolean)
   from public, anon;
-grant execute on function public.set_worker_pay_exclusion(uuid, uuid, boolean, date, text, boolean)
+grant execute on function public.set_worker_pay_exclusion(uuid, uuid, boolean, date, text, boolean, boolean)
   to authenticated;
 
 -- ---------------------------------------------------------------------------------------------
@@ -712,7 +1139,7 @@ declare
   v_arrears_from date;
   v_workers uuid[];
   v_result jsonb;
-  -- 12.4: whether anyone is, or was, paid outside Metalira by this cycle, and who is left out.
+  -- 12.4: whether anyone is, was or will be paid outside Metalira, and who is left out.
   v_any_excluded boolean;
   v_excluded jsonb;
 begin
@@ -746,7 +1173,7 @@ begin
   -- 12.4: nothing below changes for a company that has never left anyone out.
   v_any_excluded := exists (
     select 1 from public.worker_pay_exclusions e
-    where e.organisation_id = p_organisation_id and e.effective_from <= v_start
+    where e.organisation_id = p_organisation_id
   );
 
   select coalesce(array_agg(w.id order by w.id), '{}') into v_workers
@@ -1318,36 +1745,15 @@ AS $function$
     ) d
     where i.organisation_id = p_organisation_id and i.run_id = p_run_id
       and i.item_type = 'leave_in_lieu' and i.annual_working_days is not null
-    -- 12.4: whoever said a person is, or is again no longer, paid outside Metalira in the run's
-    -- cycle decided who this run pays: every such change since the last approved regular run that
-    -- it reached and that listed the person (paid, or employed in its cycle and left out; that
-    -- approver saw it). An approved run keeps to what was written by its approval. For an off-cycle
-    -- run, its own people only.
+    -- 12.4: whoever decided, since the last approved run, who this run pays or what was settled
+    -- outside (private.pay_change_authors).
     union all
-    select e.created_by
+    select c.author
     from public.payroll_runs r
-    join public.worker_pay_exclusions e
-      on e.organisation_id = r.organisation_id and e.effective_from <= r.period_start
-      and (r.approved_at is null or e.created_at <= r.approved_at)
-    join public.workers w on w.organisation_id = e.organisation_id and w.id = e.worker_id
+    cross join lateral private.pay_change_authors(
+      p_organisation_id, r.id, r.kind, r.period_start, r.period_end, r.approved_at
+    ) c(author)
     where r.organisation_id = p_organisation_id and r.id = p_run_id and r.kind <> 'reversal'
-      and (r.kind = 'regular' or e.worker_id in (select worker_id from ws))
-      and not exists (
-        select 1 from public.payroll_runs a
-        where a.organisation_id = p_organisation_id and a.kind = 'regular' and a.id <> p_run_id
-          and a.status in ('approved', 'released') and a.period_start >= e.effective_from
-          and a.approved_at > e.created_at
-          and (r.approved_at is null or a.approved_at < r.approved_at)
-          and (
-            (w.start_date <= a.period_end
-              and (w.end_date is null or w.end_date >= a.period_start))
-            or exists (
-              select 1 from public.payslips s
-              where s.organisation_id = p_organisation_id and s.run_id = a.id
-                and s.worker_id = e.worker_id
-            )
-          )
-      )
   ) t
 $function$;
 
@@ -1381,8 +1787,9 @@ AS $function$
       'overpayment_window_passed',
       -- 12.4: someone paid outside Metalira has approved days, leave or earlier days still owed;
       -- someone is paid here again (and what a missed-worker run still has to pay); months paid
-      -- elsewhere in the middle of the tax year.
-      'not_paid_here_has_days', 'paid_here_again', 'paye_gap_outside'
+      -- elsewhere in the middle of the tax year; a missed-worker or final-pay run for a cycle an
+      -- approved run left the person out of as paid outside.
+      'not_paid_here_has_days', 'paid_here_again', 'paye_gap_outside', 'was_paid_outside'
     ) then 'warning'
   end
 $function$;
@@ -1794,6 +2201,16 @@ begin
     raise exception 'Someone on this run isn''t paid through Metalira in this pay cycle.'
       using errcode = 'MLNP7';
   end if;
+  -- A cycle recorded as settled outside is never paid here as a whole again, until that is undone.
+  if exists (
+    select 1 from public.payroll_runs r
+    where r.organisation_id = new.organisation_id and r.id = new.run_id
+      and (r.kind = 'regular' or r.off_cycle_reason in ('final_pay', 'missed_worker'))
+      and private.pay_cycle_settled(new.organisation_id, new.worker_id, r.period_start)
+  ) then
+    raise exception 'Someone on this run has this pay cycle marked as settled outside Metalira. Undo that on their page first, if it was a mistake.'
+      using errcode = 'MLNP9';
+  end if;
   return new;
 end;
 $$;
@@ -1811,9 +2228,10 @@ alter table public.payroll_adjustments enable always trigger payroll_adjustments
 alter table public.payslips enable always trigger payslips_pay_exclusion;
 
 -- Who a regular run leaves out: people employed in its cycle, or with earlier days still owed here,
--- whom the company pays outside Metalira in it.
+-- whom the company pays outside Metalira in it, by the versions as they stood at p_as_of (an
+-- approved run: its approval).
 create function private.payroll_left_out_people(
-  p_organisation_id uuid, p_start date, p_end date, p_run_id uuid
+  p_organisation_id uuid, p_start date, p_end date, p_run_id uuid, p_as_of timestamptz
 )
 returns table (worker_id uuid, exclusion_id uuid)
 language sql
@@ -1826,6 +2244,7 @@ as $$
     select distinct on (e.worker_id) e.worker_id, e.id, e.excluded
     from public.worker_pay_exclusions e
     where e.organisation_id = p_organisation_id and e.effective_from <= p_start
+      and (p_as_of is null or e.created_at <= p_as_of)
     order by e.worker_id, e.version desc
   ) x
   join public.workers w on w.organisation_id = p_organisation_id and w.id = x.worker_id
@@ -1834,7 +2253,7 @@ as $$
       or private.pay_days_owed(p_organisation_id, w.id, p_start, p_run_id) > 0)
 $$;
 
-revoke all on function private.payroll_left_out_people(uuid, date, date, uuid)
+revoke all on function private.payroll_left_out_people(uuid, date, date, uuid, timestamptz)
   from public, anon, authenticated;
 
 -- Submitting and approving: refused when an exclusion that reaches the run was written after it
@@ -1858,7 +2277,10 @@ begin
         where x.organisation_id = new.organisation_id and x.run_id = new.id
           and x.worker_id = e.worker_id
       ))
-  ) or exists (
+  ) or (new.kind = 'regular' and exists (
+    select 1 from public.worker_pay_settlements t
+    where t.organisation_id = new.organisation_id and t.created_at > new.calculated_at
+  )) or exists (
     select 1 from public.payslips s
     where s.organisation_id = new.organisation_id and s.run_id = new.id
       and private.pay_excluded(new.organisation_id, s.worker_id, new.period_start)
@@ -1876,7 +2298,7 @@ begin
       order by x.worker_id
     ) into v_left
     from private.payroll_left_out_people(
-      new.organisation_id, new.period_start, new.period_end, new.id
+      new.organisation_id, new.period_start, new.period_end, new.id, null
     ) x;
     if v_left is not null then
       insert into public.audit_log (organisation_id, actor_id, action, entity, entity_id, after)
@@ -1907,8 +2329,8 @@ alter table public.payroll_runs enable always trigger payroll_runs_pay_exclusion
 -- ---------------------------------------------------------------------------------------------
 
 -- Who a pay cycle's regular run leaves out: people employed in it, or with earlier days still
--- owed here, whom the company pays outside Metalira. For a posted run, the people its approval
--- recorded (payroll.run_left_out). Payroll readers only; names, reasons and day counts, never pay.
+-- owed here, whom the company pays outside Metalira. For an approved run, worked out from the
+-- versions as they stood when it was approved, never from the audit log. Payroll readers only; names, reasons and day counts, never pay.
 create function private.payroll_left_out(
   p_organisation_id uuid, p_period_start date, p_run_id uuid
 )
@@ -1958,19 +2380,9 @@ begin
     )
     from (
       select l.worker_id, l.exclusion_id
-      from private.payroll_left_out_people(p_organisation_id, v_start, v_end, p_run_id) l
-      where v_run.approved_at is null
-      union all
-      select (k.p ->> 'worker_id')::uuid, (k.p ->> 'exclusion_id')::uuid
-      from (
-        select a.after from public.audit_log a
-        where v_run.approved_at is not null and a.organisation_id = p_organisation_id
-          and a.entity = 'payroll_runs' and a.entity_id = v_run.id
-          and a.action = 'payroll.run_left_out'
-        order by a.at desc
-        limit 1
-      ) kept
-      cross join lateral jsonb_array_elements(kept.after -> 'people') k(p)
+      from private.payroll_left_out_people(
+        p_organisation_id, v_start, v_end, p_run_id, v_run.approved_at
+      ) l
     ) t
     join public.worker_pay_exclusions x
       on x.organisation_id = p_organisation_id and x.id = t.exclusion_id
@@ -2004,16 +2416,20 @@ grant execute on function public.payroll_left_out(uuid, date, uuid) to authentic
 -- 7. payroll_brought_back
 -- ---------------------------------------------------------------------------------------------
 
--- The other side of the list (12.4 review): people this cycle's run pays whom the company paid
--- outside Metalira before. Who, from when, why and by whom, with:
---   since_last: the last approved regular run left them out;
---   missed: cycles an approved run left them out of that they're now said to be paid here in, with
---     no payslip yet. Only a missed-worker run pays those, so they stay listed, run after run (as
---     far back as arrears go), until one does;
+-- The other side of the list (12.4 review): everyone the company paid outside Metalira before with
+-- something this run's preparer and approver must see. Who, whether this run leaves them out, from
+-- when, why and by whom, with:
+--   since_last: the last approved regular run left them out and this one pays them;
+--   missed: private.pay_missed_cycles, run after run until paid or settled;
 --   gap: cycles of the run's tax year they were left out of after they'd already been paid here
 --     that year. An opening balance can't hold that pay (MLYA3);
---   owed_days: earlier days from cycles they were paid here in, which this run pays.
--- For an approved run, as it stood when it was approved. Payroll readers only; never pay.
+--   owed_days: earlier days from cycles they were paid here in, which this run pays; old_days: more
+--     than 400 days before it, which no run reaches;
+--   settled: what was recorded as settled outside, or undone, since the last approved run;
+--   outside: a missed-worker or final-pay run only (or one not made yet): the approved run of the
+--     same cycle left them out as paid outside, by whom and why.
+-- For an approved run, by the versions as they stood when it was approved. Payroll readers only;
+-- never pay.
 create function private.payroll_brought_back(
   p_organisation_id uuid, p_period_start date, p_run_id uuid
 )
@@ -2029,11 +2445,11 @@ declare
   v_pay date;
   v_run public.payroll_runs%rowtype;
   v_last public.payroll_runs%rowtype;
+  v_left public.payroll_runs%rowtype;
 begin
   perform private.require_payroll_reader(p_organisation_id);
   if not exists (
-    select 1 from public.worker_pay_exclusions e
-    where e.organisation_id = p_organisation_id and e.excluded
+    select 1 from public.worker_pay_exclusions e where e.organisation_id = p_organisation_id
   ) then
     return '[]'::jsonb;
   end if;
@@ -2057,42 +2473,37 @@ begin
     and r.status in ('approved', 'released') and r.period_start < v_start
   order by r.period_start desc
   limit 1;
+  if v_run.id is null or v_run.off_cycle_reason in ('final_pay', 'missed_worker') then
+    select r.* into v_left from public.payroll_runs r
+    where r.organisation_id = p_organisation_id and r.kind = 'regular'
+      and r.status in ('approved', 'released') and r.period_start = v_start
+    order by r.approved_at desc
+    limit 1;
+  end if;
   return coalesce((
     select jsonb_agg(to_jsonb(p) - 'employed' order by p.name, p.worker_id)
     from (
       select w.id as worker_id, btrim(w.first_name || ' ' || w.last_name) as name, w.staff_id,
+        coalesce(x.excluded and x.effective_from <= v_start, false) as excluded,
         x.effective_from as since, x.reason, x.created_at as set_at,
         nullif(btrim(pr.full_name), '') as set_by,
-        (v_last.id is not null and exists (
+        (v_last.id is not null and not (x.excluded and x.effective_from <= v_start) and exists (
           select 1
           from private.pay_exclusion_at(
             p_organisation_id, w.id, v_last.period_start, v_last.approved_at
           ) l
           where l.excluded
         )) as since_last,
-        coalesce((
-          select jsonb_agg(
-            jsonb_build_object('start', m.period_start, 'end', m.period_end,
-              'days', private.pay_days_approved(
-                p_organisation_id, w.id, m.period_start, m.period_end))
-            order by m.period_start
-          )
-          from private.pay_runs_left_out(p_organisation_id, w.id) m
-          where m.period_start < v_start and m.period_start >= v_start - 400
-            and not coalesce((
-              select n.excluded
-              from private.pay_exclusion_at(
-                p_organisation_id, w.id, m.period_start, v_run.approved_at
-              ) n
-            ), false)
-        ), '[]'::jsonb) as missed,
+        private.pay_missed_json(
+          p_organisation_id, w.id, null, v_run.approved_at, v_start
+        ) as missed,
         coalesce((
           select jsonb_agg(
             jsonb_build_object('start', m.period_start, 'end', m.period_end)
             order by m.period_start
           )
           from private.pay_runs_left_out(p_organisation_id, w.id) m
-          where m.period_start < v_start
+          where not (x.excluded and x.effective_from <= v_start) and m.period_start < v_start
             and extract(year from m.pay_date) = extract(year from v_pay)
             and exists (
               select 1
@@ -2105,17 +2516,67 @@ begin
                 and r.pay_date < m.pay_date
             )
         ), '[]'::jsonb) as gap,
-        private.pay_days_owed(p_organisation_id, w.id, v_start, p_run_id) as owed_days,
+        o.owed_days, o.old_days,
+        coalesce((
+          select jsonb_agg(
+            jsonb_build_object(
+              'undone', t.undoes is not null, 'days', cardinality(k.days),
+              'start', kr.period_start, 'end', kr.period_end, 'reason', t.reason,
+              'set_by', nullif(btrim(tp.full_name), '')
+            ) order by t.created_at, t.id
+          )
+          from public.worker_pay_settlements t
+          -- What it settles, or what the record it undoes did.
+          join public.worker_pay_settlements k
+            on k.organisation_id = t.organisation_id and k.id = coalesce(t.undoes, t.id)
+          left join public.payroll_runs kr
+            on kr.organisation_id = k.organisation_id and kr.id = k.run_id
+          left join public.profiles tp on tp.user_id = t.created_by
+          where t.organisation_id = p_organisation_id and t.worker_id = w.id
+            and coalesce(v_run.kind, 'regular') = 'regular'
+            and (v_last.approved_at is null or t.created_at > v_last.approved_at)
+            and (v_run.approved_at is null or t.created_at <= v_run.approved_at)
+        ), '[]'::jsonb) as settled,
+        (
+          select jsonb_build_object(
+            'start', v_left.period_start, 'end', v_left.period_end, 'reason', e.reason,
+            'set_by', nullif(btrim(ep.full_name), '')
+          )
+          from private.pay_exclusion_at(
+            p_organisation_id, w.id, v_left.period_start, v_left.approved_at
+          ) e
+          left join public.profiles ep on ep.user_id = e.created_by
+          where v_left.id is not null and e.excluded
+        ) as outside,
         w.start_date <= v_end and (w.end_date is null or w.end_date >= v_start) as employed
       from public.workers w
-      cross join lateral private.pay_exclusion_at(
-        p_organisation_id, w.id, v_start, v_run.approved_at
+      -- The version in force for this cycle, or the next one to come when none is yet.
+      cross join lateral (
+        select e.*
+        from public.worker_pay_exclusions e
+        where e.organisation_id = p_organisation_id and e.worker_id = w.id
+          and (v_run.approved_at is null or e.created_at <= v_run.approved_at)
+        order by (e.effective_from <= v_start) desc, e.version desc
+        limit 1
       ) x
+      cross join lateral (
+        select count(*) filter (where d >= v_start - 400)::integer as owed_days,
+          count(*) filter (where d < v_start - 400)::integer as old_days
+        from private.pay_owed_days(p_organisation_id, w.id, v_start, p_run_id) d
+      ) o
       left join public.profiles pr on pr.user_id = x.created_by
-      where w.organisation_id = p_organisation_id and not x.excluded
+      where w.organisation_id = p_organisation_id
+        and (v_run.id is null or v_run.kind = 'regular' or exists (
+          select 1 from public.payroll_run_workers rw
+          where rw.organisation_id = p_organisation_id and rw.run_id = v_run.id
+            and rw.worker_id = w.id
+        ))
     ) p
-    where jsonb_array_length(p.missed) > 0
-      or (p.employed and (p.since_last or jsonb_array_length(p.gap) > 0))
+    where jsonb_array_length(p.missed) > 0 or jsonb_array_length(p.settled) > 0
+      or p.outside is not null
+      or (not p.excluded and (p.old_days > 0
+        or (p.since_last and (p.employed or p.owed_days > 0))
+        or (p.employed and jsonb_array_length(p.gap) > 0)))
   ), '[]'::jsonb);
 end;
 $$;
@@ -2139,3 +2600,277 @@ $$;
 revoke all on function public.payroll_brought_back(uuid, date, uuid) from public, anon;
 grant execute on function public.payroll_brought_back(uuid, date, uuid)
   to authenticated, service_role;
+
+-- ---------------------------------------------------------------------------------------------
+-- 8. settle_worker_pay and worker_pay_open
+-- ---------------------------------------------------------------------------------------------
+
+-- Records that named owed days (p_days), or a whole returned cycle (p_run_id, the approved run that
+-- left them out), were settled outside Metalira; or undoes such a record (p_undoes). Exactly one.
+create function private.settle_worker_pay(
+  p_organisation_id uuid, p_worker_id uuid, p_run_id uuid, p_days date[], p_undoes uuid,
+  p_reason text, p_dry_run boolean, p_no_approver_known boolean
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid;
+  v_reason text;
+  v_days date[];
+  v_start date;
+  v_end date;
+  v_draft uuid;
+  v_this date;
+  v_approver boolean;
+  v_id uuid;
+begin
+  select c.by_user, c.reason into v_uid, v_reason
+  from private.pay_change_start(p_organisation_id, p_worker_id, p_reason) c;
+  if num_nonnulls(p_run_id, p_days, p_undoes) <> 1 then
+    raise exception 'Choose the owed days, the pay cycle or the record to undo.' using errcode = '22023';
+  end if;
+  perform 1 from public.payroll_runs r
+  where r.organisation_id = p_organisation_id and r.kind in ('regular', 'off_cycle')
+    and r.status in ('draft', 'review') and r.discarded_at is null
+  order by r.id
+  for update;
+  if exists (
+    select 1 from public.payroll_runs r
+    where r.organisation_id = p_organisation_id and r.kind = 'regular' and r.status = 'review'
+      and r.discarded_at is null
+  ) then
+    raise exception 'A payroll run is waiting for approval. Do this once it''s approved or returned to HR.'
+      using errcode = 'MLNP3';
+  end if;
+  if p_days is not null then
+    select array_agg(distinct d order by d) into v_days from unnest(p_days) d where d is not null;
+    select r.id into v_draft from public.payroll_runs r
+    where r.organisation_id = p_organisation_id and r.kind = 'regular' and r.status = 'draft'
+      and r.discarded_at is null
+    order by r.period_start desc limit 1;
+    if v_days is null or cardinality(v_days) > 1000 or not v_days <@ coalesce((
+      select array_agg(o.d)
+      from private.pay_owed_days(p_organisation_id, p_worker_id, (
+        select max(r.period_end) + 1 from public.payroll_runs r
+        where r.organisation_id = p_organisation_id and r.kind = 'regular'
+          and r.status in ('approved', 'released')
+      ), v_draft) o(d)
+    ), '{}') or not exists (
+      select 1 from public.worker_pay_exclusions e
+      where e.organisation_id = p_organisation_id and e.worker_id = p_worker_id
+    ) then
+      raise exception 'Those days aren''t owed here any more. Reload the page.' using errcode = 'MLNP8';
+    end if;
+  elsif p_run_id is not null then
+    select m.period_start, m.period_end into v_start, v_end
+    from private.pay_missed_cycles(p_organisation_id, p_worker_id, null, null) m
+    where m.run_id = p_run_id;
+    if v_start is null then
+      raise exception 'That pay cycle isn''t waiting to be paid here. Reload the page.'
+        using errcode = 'MLNP8';
+    end if;
+    if exists (
+      select 1
+      from public.payroll_run_workers x
+      join public.payroll_runs r on r.organisation_id = x.organisation_id and r.id = x.run_id
+      where x.organisation_id = p_organisation_id and x.worker_id = p_worker_id
+        and r.off_cycle_reason in ('final_pay', 'missed_worker') and r.period_start = v_start
+        and r.discarded_at is null and r.status <> 'reversed'
+    ) then
+      raise exception 'A missed-worker or final-pay run for that pay cycle already holds them. Discard it first.'
+        using errcode = 'MLNP5';
+    end if;
+  elsif not exists (
+    select 1 from public.worker_pay_settlements t
+    where t.organisation_id = p_organisation_id and t.worker_id = p_worker_id and t.id = p_undoes
+      and t.undoes is null
+      and not exists (
+        select 1 from public.worker_pay_settlements u
+        where u.organisation_id = p_organisation_id and u.undoes = t.id
+      )
+  ) then
+    raise exception 'That record was already undone, or isn''t theirs. Reload the page.'
+      using errcode = 'MLNP8';
+  end if;
+
+  select p.period_start into v_this
+  from private.payroll_period_for(p_organisation_id, private.org_today(p_organisation_id)) p;
+  v_approver := not private.pay_change_leaves_approver(p_organisation_id, v_this);
+  if not v_approver then
+    begin
+      insert into public.worker_pay_settlements (
+        organisation_id, worker_id, run_id, days, undoes, reason, created_by
+      )
+      values (p_organisation_id, p_worker_id, p_run_id, v_days, p_undoes, v_reason, v_uid);
+      v_approver := private.pay_change_leaves_approver(p_organisation_id, v_this);
+      raise exception 'tried' using errcode = 'MLNPZ';
+    exception when sqlstate 'MLNPZ' then null;
+    end;
+  end if;
+  if not coalesce(p_dry_run, false) then
+    if not v_approver and not coalesce(p_no_approver_known, false) then
+      raise exception 'After this, nobody could approve payroll: everyone who can has changed who it pays. Tick that you know, or ask someone who doesn''t approve payroll to make the change.'
+        using errcode = 'MLNPA';
+    end if;
+    insert into public.worker_pay_settlements (
+      organisation_id, worker_id, run_id, days, undoes, reason, created_by
+    )
+    values (p_organisation_id, p_worker_id, p_run_id, v_days, p_undoes, v_reason, v_uid)
+    returning id into v_id;
+    update public.payroll_runs r set needs_recalculation = true
+    where r.organisation_id = p_organisation_id and r.kind = 'regular' and r.status = 'draft'
+      and r.discarded_at is null and not r.needs_recalculation;
+    perform private.log_audit_impl(
+      p_organisation_id,
+      case when p_undoes is null then 'payroll.settlement_recorded'
+        else 'payroll.settlement_undone' end,
+      'worker_pay_settlements', v_id, null,
+      jsonb_build_object('worker_id', p_worker_id, 'run_id', p_run_id, 'days', to_jsonb(v_days),
+        'undoes', p_undoes),
+      v_reason
+    );
+  end if;
+  return jsonb_build_object('id', v_id, 'start', v_start, 'end', v_end, 'days', cardinality(v_days),
+    'no_approver', not v_approver);
+end;
+$$;
+
+revoke all on function
+  private.settle_worker_pay(uuid, uuid, uuid, date[], uuid, text, boolean, boolean)
+  from public, anon;
+grant execute on function
+  private.settle_worker_pay(uuid, uuid, uuid, date[], uuid, text, boolean, boolean)
+  to authenticated;
+
+create function public.settle_worker_pay(
+  p_organisation_id uuid, p_worker_id uuid, p_reason text, p_run_id uuid default null,
+  p_days date[] default null, p_undoes uuid default null, p_dry_run boolean default false,
+  p_no_approver_known boolean default false
+)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$
+  select private.settle_worker_pay(
+    p_organisation_id, p_worker_id, p_run_id, p_days, p_undoes, p_reason, p_dry_run,
+    p_no_approver_known
+  )
+$$;
+
+revoke all on function
+  public.settle_worker_pay(uuid, uuid, text, uuid, date[], uuid, boolean, boolean)
+  from public, anon;
+grant execute on function
+  public.settle_worker_pay(uuid, uuid, text, uuid, date[], uuid, boolean, boolean)
+  to authenticated;
+
+-- What is still open for one person: returned cycles nothing has paid, days owed here, and the
+-- cycles approved runs left them out of. Payroll readers only; dates, never pay.
+create function private.worker_pay_open(p_organisation_id uuid, p_worker_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_before date;
+  v_draft uuid;
+begin
+  perform private.require_payroll_reader(p_organisation_id);
+  if not exists (
+    select 1 from public.worker_pay_exclusions e
+    where e.organisation_id = p_organisation_id and e.worker_id = p_worker_id
+  ) then
+    return jsonb_build_object('missed', '[]'::jsonb, 'owed', '[]'::jsonb, 'left_out', '[]'::jsonb);
+  end if;
+  select max(r.period_end) + 1 into v_before from public.payroll_runs r
+  where r.organisation_id = p_organisation_id and r.kind = 'regular'
+    and r.status in ('approved', 'released');
+  select r.id into v_draft from public.payroll_runs r
+  where r.organisation_id = p_organisation_id and r.kind = 'regular' and r.status = 'draft'
+    and r.discarded_at is null
+  order by r.period_start desc limit 1;
+  return jsonb_build_object(
+    'missed', private.pay_missed_json(p_organisation_id, p_worker_id, null, null, null),
+    'owed', coalesce((
+      select jsonb_agg(o.d order by o.d)
+      from private.pay_owed_days(p_organisation_id, p_worker_id, v_before, v_draft) o(d)
+    ), '[]'::jsonb),
+    'left_out', coalesce((
+      select jsonb_agg(
+        jsonb_build_object('start', m.period_start, 'end', m.period_end) order by m.period_start
+      )
+      from private.pay_runs_left_out(p_organisation_id, p_worker_id) m
+      where private.pay_excluded(p_organisation_id, p_worker_id, m.period_start)
+    ), '[]'::jsonb)
+  );
+end;
+$$;
+
+revoke all on function private.worker_pay_open(uuid, uuid) from public, anon;
+grant execute on function private.worker_pay_open(uuid, uuid) to authenticated, service_role;
+
+create function public.worker_pay_open(p_organisation_id uuid, p_worker_id uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select private.worker_pay_open(p_organisation_id, p_worker_id)
+$$;
+
+revoke all on function public.worker_pay_open(uuid, uuid) from public, anon;
+grant execute on function public.worker_pay_open(uuid, uuid) to authenticated, service_role;
+
+-- ---------------------------------------------------------------------------------------------
+-- 9. log_audit, restated from 20261203130000 (the lines marked "12.4" are the only change)
+-- ---------------------------------------------------------------------------------------------
+
+create or replace function public.log_audit(
+  p_organisation_id uuid,
+  p_action text,
+  p_entity text,
+  p_entity_id uuid default null,
+  p_before jsonb default null,
+  p_after jsonb default null,
+  p_reason text default null
+)
+returns uuid
+language plpgsql
+volatile
+security invoker
+set search_path = ''
+as $$
+begin
+  if p_action in (
+    'payroll.bank_file_downloaded', 'payroll.supplementary_file_downloaded',
+    'payroll.instalment_not_carried', 'payroll.results_saved', 'payroll.run_created',
+    'payroll.run_submitted', 'payroll.adjustment_added', 'payroll.adjustment_removed',
+    'payroll.anomalies_acknowledged', 'payroll.instalment_carried', 'worker_auth.locked',
+    'people.bank_details_single_approver',
+    -- Slice 5.10.
+    'payroll.rent_declared_set'
+  )
+  -- Slice U.4: only the self-onboarding functions write these.
+  or p_action like 'onboarding.%'
+  -- FP.3: only the bank account triggers write these.
+  or p_action like 'billing.bank\_account\_solo\_change%'
+  or p_action like 'billing.bank\_account\_new\_approver\_hold%'
+  -- 12.4: only the change itself writes who a run left out, or was paid or settled outside.
+  or p_action = 'payroll.run_left_out'
+  or p_action like 'payroll.exclusion\_%'
+  or p_action like 'payroll.settlement\_%' then
+    raise exception 'That audit event is written only by the change it records.'
+      using errcode = '42501';
+  end if;
+  return private.log_audit_impl(
+    p_organisation_id, p_action, p_entity, p_entity_id, p_before, p_after, p_reason
+  );
+end;
+$$;

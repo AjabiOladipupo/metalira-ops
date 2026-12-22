@@ -4,16 +4,16 @@ import { cn } from "@/lib/utils";
 
 /** Made-up figures for the landing page card. Money is kobo, formatted at the edge. */
 const TILES: { label: string; value: string; emphasis?: boolean }[] = [
-  { label: "Billed", value: formatNaira(1_430_250_000n, { whole: true }) },
-  { label: "Labour cost", value: "67.2%" },
-  { label: "On shift now", value: "118" },
+  { label: "People on payroll", value: "142" },
+  { label: "At work now", value: "118" },
+  { label: "Net pay", value: formatNaira(1_846_230_000n, { whole: true }) },
   { label: "Not yet billed", value: formatNaira(341_800_000n, { whole: true }), emphasis: true },
 ];
 
 const SITES = [
   { name: "Apapa Warehouse 3", margin: "−1.8%" },
-  { name: "Lekki Estate Gate B", margin: "18.2%" },
   { name: "Ikeja Retail Park", margin: "34.5%" },
+  { name: "Lekki Estate Gate B", margin: "18.2%" },
 ];
 
 /**

@@ -35,20 +35,20 @@ export const LIRA_DEMOS: readonly LiraDemo[] = [
   {
     title: attendance.title,
     question: attendance.request,
-    answer: "3 of 14 guards on today's day shift at Lekki Estate Gate B haven't clocked in.",
+    answer: "3 of 14 people on today's roster at the Ikeja branch haven't clocked in.",
     rows: [
-      { lead: "Chinedu Okafor", detail: "Gate A · due 07:00" },
-      { lead: "Aisha Bello", detail: "Car park · due 07:00" },
-      { lead: "Tunde Adeyemi", detail: "Patrol · due 08:00" },
+      { lead: "Chinedu Okafor", detail: "Cashier · due 08:00" },
+      { lead: "Aisha Bello", detail: "Stock room · due 08:00" },
+      { lead: "Tunde Adeyemi", detail: "Security guard · due 07:00" },
     ],
     card: {
-      title: "Send a reminder to 3 guards",
+      title: "Send Chinedu Okafor a reminder",
       rows: [
-        { label: "Site", value: "Lekki Estate Gate B" },
+        { label: "Shift", value: "Ikeja branch, 08:00" },
         { label: "Sent by", value: "Email and in-app inbox" },
       ],
       action: "Confirm",
-      done: "Reminders sent",
+      done: "Reminder sent",
     },
   },
   {
@@ -93,7 +93,7 @@ export const LIRA_DEMOS: readonly LiraDemo[] = [
   {
     title: roster.title,
     question: roster.request,
-    answer: "4 posts are open tomorrow. These guards are free and mapped to the site:",
+    answer: "4 posts are open tomorrow. These people are free and mapped to the site:",
     rows: [
       { lead: "Night gate", detail: "Ibrahim Musa" },
       { lead: "Car park", detail: "Blessing Okon" },
