@@ -532,8 +532,8 @@ export function recalcForModel(
   if (seesPay(who)) return shown.summary;
   const run = rowOf(shown, "Run")?.after ?? "the draft run";
   const workers = rowOf(shown, "Workers")?.after;
-  const anomalies = rowOf(shown, "Anomalies")?.after;
-  return `Works out ${run} again${workers ? ` for ${workers} ${workers === "1" ? "worker" : "workers"}` : ""}${anomalies ? `; anomalies: ${anomalies}` : ""}. The totals before and after are on the card.`;
+  const problems = rowOf(shown, "Problems")?.after;
+  return `Works out ${run} again${workers ? ` for ${workers} ${workers === "1" ? "worker" : "workers"}` : ""}${problems ? `; problems: ${problems}` : ""}. The totals before and after are on the card.`;
 }
 
 const ADJUST_PLAN = planned<{ runId: string }>(planAdjustmentCard, (ctx) =>
@@ -656,7 +656,7 @@ const RECALC_CARD: CardConfig = {
   toolDescription:
     "Works the regular draft pay run out again from current pay rates, timesheets, leave and adjustments, showing the totals before and after. Draft runs only; it never submits, approves or releases.",
   done: (result) => ({
-    message: "Recalculated. Check the anomalies on the run; nothing is submitted.",
+    message: "Recalculated. Check the problems on the run; nothing is submitted.",
     link: runLink(result),
   }),
   revalidate: PAYROLL_PAGES,

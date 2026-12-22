@@ -344,7 +344,7 @@ export function describeRecalc(f: RecalcFacts): CapabilityPreview {
     after: money(pick(f.after)),
   });
   return {
-    summary: `Works out the ${runLabel(f.run)} draft again. ${f.inputsChanged ? "The inputs changed since the last calculation" : "Nothing in the inputs changed since the last calculation"}: net pay ${f.before ? `${money(f.before.netKobo)} becomes ` : ""}${money(f.after.netKobo)} for ${plural(f.after.workerCount, "worker", "workers")}; ${plural(f.anomalies, "anomaly", "anomalies")} (${f.blocking} blocking).`,
+    summary: `Works out the ${runLabel(f.run)} draft again. ${f.inputsChanged ? "The inputs changed since the last calculation" : "Nothing in the inputs changed since the last calculation"}: net pay ${f.before ? `${money(f.before.netKobo)} becomes ` : ""}${money(f.after.netKobo)} for ${plural(f.after.workerCount, "worker", "workers")}; ${f.blocking} to fix and ${f.anomalies - f.blocking} to check.`,
     changes: [
       { label: "Run", after: `${runLabel(f.run)} (draft)` },
       {
@@ -357,7 +357,7 @@ export function describeRecalc(f: RecalcFacts): CapabilityPreview {
       row("Employee pension", (t) => t.pensionEmployeeKobo),
       row("Net pay", (t) => t.netKobo),
       row("Employer cost", (t) => t.employerCostKobo),
-      { label: "Anomalies", after: `${f.anomalies} (${f.blocking} blocking)` },
+      { label: "Problems", after: `${f.blocking} to fix, ${f.anomalies - f.blocking} to check` },
     ],
   };
 }

@@ -651,7 +651,7 @@ export async function previewConfirmSupplement(
     );
   }
   return {
-    summary: `You confirm the supplementary ${runMonth(run.periodEnd)} bank file (${workers(file.itemCount)}, ${money(file.totalKobo)}, SHA-256 ${file.fileSha256.slice(0, 12)}…) was uploaded to the company's bank. Those workers are then paid and no longer outstanding. This can't be undone.`,
+    summary: `You confirm the supplementary ${runMonth(run.periodEnd)} bank file (${workers(file.itemCount)}, ${money(file.totalKobo)}) was uploaded to the company's bank. Those workers are then paid and no longer outstanding. This can't be undone.`,
     changes: [
       { label: "Status", before: "Waiting", after: "Uploaded to the bank" },
       { label: "Workers in the file", after: String(file.itemCount) },

@@ -13,6 +13,7 @@ import { hasPersonalNumber, PERSONAL_NUMBER_MESSAGE } from "@/lib/personal-numbe
 import type { RunAdjustment, RunTotals } from "@/lib/payroll/run";
 import { OFF_CYCLE_REASONS, runTitle, type OffCycleReason } from "@/lib/payroll/run-format";
 import { chunkIds } from "@/lib/payroll/anomaly-filters";
+import { problemWords } from "@/lib/payroll/problem-words";
 import {
   broughtBackRows,
   broughtBackSentence,
@@ -206,8 +207,8 @@ export const removeAdjustmentSchema = z.object({
 export const acknowledgeSchema = z.object({
   runId: z.uuid(reload),
   anomalyIds: z
-    .array(z.uuid(reload), "Choose at least one anomaly")
-    .min(1, "Choose at least one anomaly")
+    .array(z.uuid(reload), "Choose at least one")
+    .min(1, "Choose at least one")
     .max(5000)
     .transform((ids) => [...new Set(ids)]),
   /** Slice PR.1: one optional note for everything acknowledged together (kept on the audit row). */
@@ -263,7 +264,7 @@ export function fromPayrollRunDbError(error: Pick<PostgrestError, "code" | "mess
   // A column check refused the text: the only one a form can reach is the personal-number rule.
   if (error.code === "23514") throw new MutationError("invalid", `${PERSONAL_NUMBER_MESSAGE}.`);
   if (error.code === "P0002")
-    throw new MutationError("invalid", `${error.message} Reload the page.`);
+    throw new MutationError("invalid", problemWords(`${error.message} Reload the page.`));
   if (
     /^MLPR[46ABCDF]$/.test(error.code) ||
     /^MLOC[1-9A]$/.test(error.code) ||
@@ -282,7 +283,7 @@ export function fromPayrollRunDbError(error: Pick<PostgrestError, "code" | "mess
     error.code === "MLSU1" ||
     error.code === "22023"
   ) {
-    throw new MutationError("invalid", error.message);
+    throw new MutationError("invalid", problemWords(error.message));
   }
   throw new Error(`Database refused the change (${error.code})`);
 }
@@ -388,8 +389,12 @@ function totalsChanges(before: RunTotals | null, after: RunTotals): CapabilityPr
   ];
 }
 
-const blockingOf = (calc: RunCalculation) =>
-  calc.anomalies.filter((a) => a.severity === "blocking").length;
+/** "2 to fix and 5 to check", or "nothing to fix or check". */
+const problemsText = (calc: RunCalculation) => {
+  const fix = calc.anomalies.filter((a) => a.severity === "blocking").length;
+  const check = calc.anomalies.length - fix;
+  return fix + check === 0 ? "nothing to fix or check" : `${fix} to fix and ${check} to check`;
+};
 
 export async function previewCreateRun(
   ctx: Pick<MutationContext, "supabase" | "organisationId">,
@@ -446,7 +451,7 @@ export async function planCreateRun(
   const last = await loadLastPostedRun(ctx.supabase, ctx.organisationId, p.period_start);
   const range = formatLeaveRange(p.period_start, p.period_end);
   const preview: CapabilityPreview = {
-    summary: `Prepares ${range} for ${calc.totals.workerCount} ${calc.totals.workerCount === 1 ? "worker" : "workers"}, paid ${formatDate(payDate)}, with ${calc.ruleSet.name}: net pay ${money(calc.totals.netKobo)}, ${calc.anomalies.length} anomalies (${blockingOf(calc)} blocking).${carried.length > 0 ? ` ${carried.length} ${carried.length === 1 ? "adjustment comes" : "adjustments come"} across from the reversed run of this period.` : ""} ${last ? `Compared with ${formatLeaveRange(last.periodStart, last.periodEnd)}.` : "No earlier posted run to compare with."}${peopleSentence(calc)}`,
+    summary: `Prepares ${range} for ${calc.totals.workerCount} ${calc.totals.workerCount === 1 ? "worker" : "workers"}, paid ${formatDate(payDate)}, with ${calc.ruleSet.name}: net pay ${money(calc.totals.netKobo)}, ${problemsText(calc)}.${carried.length > 0 ? ` ${carried.length} ${carried.length === 1 ? "adjustment comes" : "adjustments come"} across from the reversed run of this period.` : ""} ${last ? `Compared with ${formatLeaveRange(last.periodStart, last.periodEnd)}.` : "No earlier posted run to compare with."}${peopleSentence(calc)}`,
     ...withPeople(totalsChanges(last?.totals ?? null, calc.totals), calc),
   };
   return { preview, inputsSha256: calc.inputsSha256, totals: calc.totals };
@@ -533,7 +538,7 @@ export async function previewCreateOffCycleRun(
   const chosen = data.workerIds.length;
   const range = formatLeaveRange(p.period_start, p.period_end);
   const body = what.fullPay
-    ? `net pay ${money(calc.totals.netKobo)} for ${calc.totals.workerCount} of ${chosen} ${chosen === 1 ? "worker" : "workers"}, ${calc.anomalies.length} anomalies (${blockingOf(calc)} blocking)`
+    ? `net pay ${money(calc.totals.netKobo)} for ${calc.totals.workerCount} of ${chosen} ${chosen === 1 ? "worker" : "workers"}, ${problemsText(calc)}`
     : `nothing is paid until you add the one-off earnings, each with a reason, on the Earnings step`;
   return {
     summary: `Prepares an off-cycle run (${what.label.toLowerCase()}) for ${range}, paid ${formatDate(data.payDate)}, with ${calc.ruleSet.name}: ${body}. It has its own payslips and bank file, and a different person in Finance must approve it.${peopleSentence(calc)}`,
@@ -651,7 +656,7 @@ export async function previewRecalculate(
   const calc = await calculateRun(ctx.supabase, ctx.organisationId, targetOf(run));
   const same = calc.inputsSha256 === run.inputsSha256;
   return {
-    summary: `${same ? "Nothing in the inputs changed since the last calculation." : "The inputs changed since the last calculation."} Net pay ${money(run.totals.netKobo)} becomes ${money(calc.totals.netKobo)} for ${calc.totals.workerCount} workers; ${calc.anomalies.length} anomalies (${blockingOf(calc)} blocking).${peopleSentence(calc)}`,
+    summary: `${same ? "Nothing in the inputs changed since the last calculation." : "The inputs changed since the last calculation."} Net pay ${money(run.totals.netKobo)} becomes ${money(calc.totals.netKobo)} for ${calc.totals.workerCount} workers; ${problemsText(calc)}.${peopleSentence(calc)}`,
     ...withPeople(totalsChanges(run.calculatedAt ? run.totals : null, calc.totals), calc),
   };
 }
@@ -813,7 +818,7 @@ export async function previewSubmit(
   const acked = all.filter((a) => a.acknowledged_at !== null).length;
   const t = run.totals;
   return {
-    summary: `Submits ${run.kind === "off_cycle" ? `${runTitle(run)}, ` : ""}${formatLeaveRange(run.periodStart, run.periodEnd)} to Finance: net pay ${money(t.netKobo)} to ${t.workerCount} workers; ${acked} of ${all.length} anomalies acknowledged${blocking > 0 ? `, ${blocking} blocking` : ""}. A different person in Finance must approve before any payment file is released.${peopleSentence(who)}`,
+    summary: `Submits ${run.kind === "off_cycle" ? `${runTitle(run)}, ` : ""}${formatLeaveRange(run.periodStart, run.periodEnd)} to Finance: net pay ${money(t.netKobo)} to ${t.workerCount} workers; ${acked} of ${all.length} things checked${blocking > 0 ? `, ${blocking} still to fix` : ""}. A different person in Finance must approve before any payment file is released.${peopleSentence(who)}`,
     ...withPeople(
       [
         { label: "Net pay", after: money(t.netKobo) },
@@ -823,7 +828,7 @@ export async function previewSubmit(
           after: money(t.pensionEmployeeKobo + t.pensionEmployerKobo),
         },
         { label: "NSITF and ITF", after: money(t.nsitfKobo + t.itfKobo) },
-        { label: "Anomalies acknowledged", after: `${acked} of ${all.length}` },
+        { label: "Checked", after: `${acked} of ${all.length}` },
       ],
       who,
     ),
@@ -936,7 +941,7 @@ export async function previewApprove(
   for (const a of acked) byCode.set(a.code, (byCode.get(a.code) ?? 0) + 1);
   const t = run.totals;
   const workers = `${t.workerCount} ${t.workerCount === 1 ? "worker" : "workers"}`;
-  const ackText = `${acked.length} ${acked.length === 1 ? "anomaly was" : "anomalies were"} acknowledged by HR`;
+  const ackText = `HR marked ${acked.length} ${acked.length === 1 ? "thing" : "things"} as checked`;
   return {
     summary: `Approves ${run.kind === "off_cycle" ? `${runTitle(run)}, ` : ""}${formatLeaveRange(run.periodStart, run.periodEnd)}: net pay ${money(t.netKobo)} to ${workers}, paid ${formatDate(run.payDate)}. Nothing it was worked out from has changed. ${ackText}. ${run.kind === "off_cycle" ? "Approving posts these payslips (they never change after) and holds the timesheet days they pay; the period stays open for the regular run." : "Approving posts the payslips (they never change after) and locks the period's timesheets."}${peopleSentence(calc)}`,
     ...withPeople(
@@ -952,9 +957,9 @@ export async function previewApprove(
         { label: "NSITF and ITF", after: money(t.nsitfKobo + t.itfKobo) },
         { label: "Net pay", after: money(t.netKobo) },
         { label: "Employer cost", after: money(t.employerCostKobo) },
-        { label: "Anomalies acknowledged", after: String(acked.length) },
+        { label: "Checked", after: String(acked.length) },
         ...[...byCode].map(([code, n]) => ({
-          label: `Acknowledged: ${code.replace(/_/g, " ")}`,
+          label: `Checked: ${code.replace(/_/g, " ")}`,
           after: String(n),
         })),
       ],
@@ -969,9 +974,9 @@ export function previewAcknowledge(
 ): CapabilityPreview {
   const n = data.anomalyIds.length;
   return {
-    summary: `Acknowledges ${n} ${n === 1 ? "anomaly" : "anomalies"}${data.note ? ", with your note" : ""}. Open timesheet days are paid next run; Finance sees every acknowledgement when approving.`,
+    summary: `Marks ${n} ${n === 1 ? "thing" : "things"} as checked${data.note ? ", with your note" : ""}. Open timesheet days are paid next run; Finance sees everything you checked when approving.`,
     changes: [
-      { label: "Acknowledged", after: String(n) },
+      { label: "Checked", after: String(n) },
       ...(data.note ? [{ label: "Note", after: data.note }] : []),
     ],
   };
@@ -1039,7 +1044,7 @@ export async function previewDiscardRegularRun(
   const range = formatLeaveRange(run.periodStart, run.periodEnd);
   const shown = addAgain.slice(0, 10);
   return {
-    summary: `Discards the regular draft for ${range}: its draft payslips (net pay ${money(t.netKobo)} to ${t.workerCount} ${t.workerCount === 1 ? "worker" : "workers"}), its anomalies and ${rows.length} ${rows.length === 1 ? "adjustment" : "adjustments"} are removed, and nobody is paid by it. ${comesBack.length} ${comesBack.length === 1 ? "comes" : "come"} back when you prepare the period again (loan and recurring instalments already started, and a reversed run's items); ${addAgain.length} you add again by hand${notBack.length > 0 ? `; ${notBack.length} won't come back (paid on the final pay or the worker left)` : ""}. Timesheet days, leave, pay rates and loans stay as they are. The run stays listed as discarded, with your reason.`,
+    summary: `Discards the regular draft for ${range}: its draft payslips (net pay ${money(t.netKobo)} to ${t.workerCount} ${t.workerCount === 1 ? "worker" : "workers"}), its problems list and ${rows.length} ${rows.length === 1 ? "adjustment" : "adjustments"} are removed, and nobody is paid by it. ${comesBack.length} ${comesBack.length === 1 ? "comes" : "come"} back when you prepare the period again (loan and recurring instalments already started, and a reversed run's items); ${addAgain.length} you add again by hand${notBack.length > 0 ? `; ${notBack.length} won't come back (paid on the final pay or the worker left)` : ""}. Timesheet days, leave, pay rates and loans stay as they are. The run stays listed as discarded, with your reason.`,
     changes: [
       { label: "Net pay", before: money(t.netKobo), after: money(0n) },
       { label: "Status", before: "Draft", after: "Discarded" },
@@ -1432,7 +1437,7 @@ export function partialAcknowledgementMessage(
   } catch (e) {
     if (e instanceof MutationError) why = `The rest weren't saved: ${e.message}`;
   }
-  return `${done} ${done === 1 ? "anomaly was" : "anomalies were"} acknowledged before this stopped. ${why}`;
+  return `${done} ${done === 1 ? "was" : "were"} marked as checked before this stopped. ${why}`;
 }
 
 /**

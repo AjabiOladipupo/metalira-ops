@@ -343,7 +343,7 @@ export async function acknowledgeAnomaliesAction(
   return {
     ok: true,
     status: 200,
-    message: `${count} ${count === 1 ? "anomaly" : "anomalies"} acknowledged`,
+    message: `${count} marked as checked`,
   };
 }
 

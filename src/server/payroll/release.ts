@@ -112,7 +112,7 @@ export async function previewRelease(
       ? ` ${batch.leftOutCount} ${batch.leftOutCount === 1 ? "worker is" : "workers are"} not in this file (${money(batch.leftOutKobo)}): they stay outstanding on the Pay step until paid.`
       : "";
   return {
-    summary: `Releases ${runMonth(run.periodEnd)} payroll: you confirm the bank file (${batch.itemCount} ${batch.itemCount === 1 ? "worker" : "workers"}, ${money(batch.totalKobo)}, SHA-256 ${batch.fileSha256.slice(0, 12)}…) was uploaded to the company's bank.${leftOut} Workers can then see their payslips. This can't be undone.`,
+    summary: `Releases ${runMonth(run.periodEnd)} payroll: you confirm the bank file (${batch.itemCount} ${batch.itemCount === 1 ? "worker" : "workers"}, ${money(batch.totalKobo)}) was uploaded to the company's bank.${leftOut} Workers can then see their payslips. This can't be undone.`,
     changes: [
       { label: "Status", before: "Approved", after: "Released" },
       { label: "Uploaded to the bank on", after: formatDate(data.uploadedOn) },

@@ -14,13 +14,20 @@ import { formatNaira, sumKobo, toKobo, type Kobo } from "@/lib/money";
 import { noticeInLieuWarning } from "@/lib/offboarding/probation-ending";
 import { describeAnomaly } from "@/lib/payroll/anomaly-text";
 import { bankCutoffText } from "@/lib/payroll/bank-cutoff";
+import { openStep, type RunTurn } from "@/lib/payroll/run-turn";
 import {
   APPROVER_TAX_NOTE,
   payrollTeamHow,
   runFinishableText,
   type PayrollTeam,
 } from "@/lib/setup/readiness";
-import { BANK_CUTOFF_ANOMALIES, anomalyFixLinks, isTaxRecordAnomaly } from "@/lib/worker-fix-link";
+import {
+  BANK_CUTOFF_ANOMALIES,
+  EXPLAINED_ANOMALIES,
+  anomalyFixLinks,
+  isTaxRecordAnomaly,
+  type FixLink,
+} from "@/lib/worker-fix-link";
 import { loadHolidaysBefore } from "@/server/payroll/next-pay-day";
 import { loadPayrollTeam, loadRunFinishable } from "@/server/setup/readiness";
 import {
@@ -45,20 +52,19 @@ import {
   OFF_CYCLE_REASONS,
   REVERSAL_STATUS,
   RUN_STATUS,
-  RUN_STEPS,
   runMonth,
-  runStep,
   runTitle,
-  type RunStepId,
 } from "@/lib/payroll/run-format";
 import { authorityLabel } from "@/lib/payroll/statutory";
 import { traceLess, traceNaira } from "@/lib/payroll/trace";
 import { cn } from "@/lib/utils";
 import { loadPayslipTrace, loadRunDetail, type RunDetail } from "@/server/payroll/run-data";
 import { canMakeBankFile } from "@/server/payroll/payouts";
+import { loadRunComparison } from "@/server/payroll/run-compare";
+import { loadRunTurn } from "@/server/payroll/run-turn";
 import { payrollConfirmationPending } from "@/server/payroll/approver-confirmation";
 import { PAYROLL_CONFIRMATION_NOTE } from "@/lib/pay-access";
-import { canDecidePayroll, canPreparePayroll, visibleTouchers } from "@/server/payroll/runs";
+import { canDecidePayroll, canPreparePayroll } from "@/server/payroll/runs";
 import { peoplePageContext } from "@/server/people/page-context";
 
 import { RouteGate } from "../../_shell/slots";
@@ -74,7 +80,10 @@ import {
   ReturnRunForm,
   SubmitRunForm,
 } from "../_components/run-forms";
+import { ComparePanel } from "../_components/compare-panel";
 import { PayStep } from "../_components/pay-step";
+import { PinStep } from "../_components/pin-step";
+import { RunFootNav, RunNav, RunTurnCard } from "../_components/run-top";
 import { PayrollTeamNotice } from "../_components/team-notice";
 import { canOpenPages } from "../../_shell/can-open";
 import { BroughtBackPanel, LeftOutPanel } from "../_components/left-out-panel";
@@ -137,36 +146,6 @@ function Tile({ label, value, testId }: { label: string; value: string; testId?:
   );
 }
 
-function StepNav({ runId, step }: { runId: string; step: RunStepId }) {
-  const current = RUN_STEPS.findIndex((s) => s.id === step);
-  return (
-    <ol
-      aria-label="Steps"
-      className="m-0 grid list-none grid-cols-2 gap-2 p-0 sm:grid-cols-4 lg:grid-cols-7"
-    >
-      {RUN_STEPS.map((s, i) => (
-        <li key={s.id} className="flex">
-          <Link
-            href={`/app/payroll/${runId}?step=${s.id}`}
-            aria-current={i === current ? "step" : undefined}
-            className={cn(
-              "flex h-11 w-full items-center gap-2.5 rounded-lg border px-3 text-sm font-medium no-underline",
-              i === current
-                ? "border-foreground bg-foreground text-background hover:text-background"
-                : i < current
-                  ? "border-surface bg-surface text-foreground hover:text-foreground"
-                  : "border-line bg-background text-fg-muted hover:text-foreground",
-            )}
-          >
-            <span className="font-heading text-[13px] font-bold">{i < current ? "✓" : i + 1}</span>
-            <span>{s.label}</span>
-          </Link>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
 async function PeriodStep({ d, canPrepare, canDecide }: StepProps) {
   const say = await pageSay();
   const { run } = d;
@@ -225,7 +204,7 @@ async function PeriodStep({ d, canPrepare, canDecide }: StepProps) {
         <div className="flex flex-col gap-2 rounded-xl border border-line p-5">
           <h3 className="m-0 type-h3">Return to HR</h3>
           <CorrectionExplainer {...returnExplainerFor(d)} />
-          <p className="m-0 text-sm text-fg-muted">To approve it instead, open the Submit step.</p>
+          <p className="m-0 text-sm text-fg-muted">To approve it instead, open Approve.</p>
           <ReturnRunForm runId={run.id} />
         </div>
       ) : null}
@@ -264,8 +243,8 @@ async function TimesheetsStep({ d }: StepProps) {
           : `${days} timesheet ${days === 1 ? "day still blocks" : "days still block"} this run`}
       </h2>
       <p className="m-0 text-[15px] text-fg-muted">
-        Only approved days are paid. Pending and disputed days wait for a decision, or are
-        acknowledged on the Anomalies step and paid next run.
+        Only approved days are paid. Pending and disputed days wait for a decision, or are marked as
+        checked under Problems and paid next run.
       </p>
       {open.length > 0 ? (
         <div className="relative overflow-x-auto rounded-xl border border-line">
@@ -528,10 +507,40 @@ async function EarningsStep({
   );
 }
 
+/** Where a problem is put right: the person's section, their site's timesheets, or the working. */
+function problemLinks(
+  d: RunDetail,
+  a: RunDetail["anomalies"][number],
+  opts: {
+    people: boolean;
+    timesheets: boolean;
+    taxRecords: boolean;
+    nameOf: (id: string) => string;
+  },
+): FixLink[] {
+  // Slice 13.1: straight to the person and the section, for those who open People.
+  const links = opts.people ? anomalyFixLinks(a, opts.nameOf, opts.taxRecords) : [];
+  if (a.code === "open_timesheet_days" && opts.timesheets) {
+    const site = typeof a.detail.site_id === "string" ? `?site=${a.detail.site_id}` : "";
+    links.push({ label: "Open the timesheets", href: `/app/timesheets${site}` });
+  }
+  const payslip = EXPLAINED_ANOMALIES.has(a.code)
+    ? d.payslips.find((p) => p.workerId === a.workerId)
+    : undefined;
+  if (payslip) {
+    links.push({
+      label: "See how it was worked out",
+      href: `/app/payroll/${d.run.id}?step=gross-to-net&explain=${payslip.id}#explain`,
+    });
+  }
+  return links;
+}
+
 async function AnomaliesStep({
   d,
   canPrepare,
   canOpenPeople,
+  canOpenTimesheets,
   team,
   payHolidays,
   today,
@@ -543,8 +552,12 @@ async function AnomaliesStep({
   const nameOf = (id: string) => d.names.get(id) ?? say("{A worker}");
   const canAcknowledge = canPrepare && d.run.status === "draft" && !d.run.discardedAt;
   const items = d.anomalies.map((a) => ({
-    // Slice 13.1: straight to the person and the section that fixes it, for those who open People.
-    fixes: canOpenPeople ? anomalyFixLinks(a, nameOf, canAcknowledge) : [],
+    fixes: problemLinks(d, a, {
+      people: canOpenPeople,
+      timesheets: canOpenTimesheets,
+      taxRecords: canAcknowledge,
+      nameOf,
+    }),
     id: a.id,
     code: a.code,
     severity: a.severity,
@@ -574,12 +587,19 @@ async function AnomaliesStep({
     <section aria-labelledby="anomalies" className="flex flex-col gap-3">
       <h2 id="anomalies" className="m-0 type-h2">
         {items.length === 0
-          ? "No anomalies"
-          : `${open} of ${items.length - blocking} anomalies to acknowledge${blocking > 0 ? ` · ${blocking} blocking` : ""}`}
+          ? "No problems"
+          : blocking + open === 0
+            ? `All ${items.length} checked`
+            : [
+                blocking > 0 ? `${blocking} to fix` : null,
+                open > 0 ? `${open} of ${items.length - blocking} to check` : null,
+              ]
+                .filter((x) => x !== null)
+                .join(" · ")}
       </h2>
       <p className="m-0 text-[15px] text-fg-muted">
-        Acknowledge each one before submitting; blocking ones are fixed and recalculated. Finance
-        sees the same list when approving.
+        Everything under Must fix is put right, then the run is recalculated. Look at each one under
+        Please check and mark it as checked. Whoever approves sees the same list.
       </p>
       {cutoff ? (
         <p className="m-0 text-sm" data-testid="bank-cutoff">
@@ -613,7 +633,7 @@ async function AnomaliesStep({
         </p>
       ) : null}
       {items.length > 0 ? (
-        // Kept mounted when nothing matches, so the last acknowledgement's message stays shown.
+        // Kept mounted when nothing matches, so the last message about what was checked stays shown.
         <AcknowledgeForm
           key={anomalyFiltersHref(d.run.id, filters)}
           runId={d.run.id}
@@ -872,8 +892,12 @@ async function SubmitStep({
   viewerTouchedReversal,
   team,
   blocked,
+  canOpenPeople,
+  canOpenTimesheets,
   canOpenTeam,
-}: StepProps) {
+  turnWho,
+  compare,
+}: StepProps & { compare: React.ReactNode }) {
   const say = await pageSay();
   const { run } = d;
   if (run.kind === "reversal") {
@@ -925,19 +949,23 @@ async function SubmitStep({
         </dd>
         <dt>NSITF 1%{run.itfApplies ? " · ITF 1% accrual" : ""}</dt>
         <dd className="m-0 text-right tabular-nums">{naira(t.nsitfKobo + t.itfKobo)}</dd>
-        <dt>Anomalies acknowledged</dt>
+        <dt>Problems checked</dt>
         <dd className="m-0 text-right tabular-nums" data-testid="acknowledged-count">
           {acked} of {d.anomalies.length}
-          {blocking > 0 ? ` · ${blocking} blocking` : ""}
+          {blocking > 0 ? ` · ${blocking} still to fix` : ""}
         </dd>
       </dl>
+      {compare}
       <AdviserLine d={d} />
       <p className="m-0 text-sm text-fg-muted">
         Prepared by {preparer}. A different person must approve it before any payment file is
         released. {team?.ready && !blocked ? `${payrollTeamHow(team)} ` : ""}Metalira never holds
         the money: the company pays from its own bank account.
       </p>
-      <PayrollTeamNotice team={team} blocked={blocked} canOpenTeam={canOpenTeam} />
+      {/* The top of the run already says it when nobody can finish it. */}
+      {turnWho === "nobody" ? null : (
+        <PayrollTeamNotice team={team} blocked={blocked} canOpenTeam={canOpenTeam} />
+      )}
       {run.status === "draft" && canPrepare && !run.discardedAt ? (
         <SubmitRunForm runId={run.id} />
       ) : null}
@@ -951,7 +979,9 @@ async function SubmitStep({
           ) : null}
         </p>
       ) : null}
-      {run.status === "review" && canDecide ? <ApprovalPanel d={d} /> : null}
+      {run.status === "review" && canDecide ? (
+        <ApprovalPanel d={d} canOpenPeople={canOpenPeople} canOpenTimesheets={canOpenTimesheets} />
+      ) : null}
       {run.status === "approved" || run.status === "released" ? <PostedNote d={d} /> : null}
       {canDecide ? <ReversePanel d={d} /> : null}
     </section>
@@ -993,7 +1023,7 @@ function ReversePanel({ d }: { d: RunDetail }) {
   );
 }
 
-/** A reversal run's Submit step: its negative totals, why, and approve or decline. */
+/** A reversal run's Approve step: its negative totals, why, and approve or decline. */
 function ReversalStep({
   d,
   canDecide,
@@ -1181,9 +1211,18 @@ function returnExplainerFor(d: RunDetail) {
   });
 }
 
-/** What the approver checks: every acknowledged anomaly, then Approve or Return. */
-async function ApprovalPanel({ d }: { d: RunDetail }) {
+/** What the approver checks: everything HR marked as checked, then Approve or Return. */
+async function ApprovalPanel({
+  d,
+  canOpenPeople,
+  canOpenTimesheets,
+}: {
+  d: RunDetail;
+  canOpenPeople: boolean;
+  canOpenTimesheets: boolean;
+}) {
   const say = await pageSay();
+  const nameOf = (id: string) => d.names.get(id) ?? say("{A worker}");
   const acked = d.anomalies.filter((a) => a.acknowledgedAt !== null);
   return (
     <section
@@ -1195,34 +1234,48 @@ async function ApprovalPanel({ d }: { d: RunDetail }) {
         Approve or return
       </h3>
       <p className="m-0 text-sm text-fg-muted">
-        Check the control totals above and every anomaly HR acknowledged. Approving re-checks the
-        timesheets, pay rates, leave and bank details the run was worked out from, then posts the
-        payslips: they never change after, and the period&apos;s timesheets lock. Only someone who
-        didn&apos;t prepare or change the run can approve it.
+        Check the totals and the changes above, and everything HR marked as checked. Approving
+        re-checks the timesheets, pay rates, leave and bank details the run was worked out from,
+        then posts the payslips: they never change after, and the period&apos;s timesheets lock.
+        Only someone who didn&apos;t prepare or change the run can approve it.
       </p>
       {acked.length > 0 ? (
-        <ul className="m-0 flex list-none flex-col gap-2 p-0" aria-label="Acknowledged anomalies">
+        <ul className="m-0 flex list-none flex-col gap-2 p-0" aria-label="Checked by HR">
           {acked.map((a) => {
-            const text = describeAnomaly(
-              a.code,
-              a.detail,
-              a.workerName,
-              (id) => d.names.get(id) ?? say("{A worker}"),
-            );
+            const text = describeAnomaly(a.code, a.detail, a.workerName, nameOf);
+            const links = problemLinks(d, a, {
+              people: canOpenPeople,
+              timesheets: canOpenTimesheets,
+              // Opening these could cost the approver their approval (slice 13.1).
+              taxRecords: false,
+              nameOf,
+            });
             return (
               <li key={a.id} className="rounded-lg border border-line px-3 py-2.5 text-sm">
                 <span className="block font-medium">{text.title}</span>
                 <span className="block text-fg-muted">
-                  Acknowledged by{" "}
-                  {(a.acknowledgedBy && d.names.get(a.acknowledgedBy)) ?? "a manager"}
+                  Checked by {(a.acknowledgedBy && d.names.get(a.acknowledgedBy)) ?? "a manager"}
                   {a.acknowledgedAt ? ` · ${formatDateTime(a.acknowledgedAt)}` : ""}
                 </span>
+                {links.length > 0 ? (
+                  <span className="flex flex-wrap gap-x-4">
+                    {links.map((l) => (
+                      <Link
+                        key={l.href}
+                        href={l.href}
+                        className="inline-flex min-h-11 items-center text-sm"
+                      >
+                        {l.label}
+                      </Link>
+                    ))}
+                  </span>
+                ) : null}
               </li>
             );
           })}
         </ul>
       ) : (
-        <p className="m-0 text-sm">No anomalies were acknowledged on this run.</p>
+        <p className="m-0 text-sm">This run had nothing to check.</p>
       )}
       <ApproveRunForm runId={d.run.id} ownPay={d.ownPay} />
       <details className="rounded-lg border border-line px-3 py-2.5">
@@ -1341,7 +1394,7 @@ function RegularDiscardPanel({ d, canPrepare }: { d: RunDetail; canPrepare: bool
       <summary className="cursor-pointer text-sm font-medium">Discard this draft</summary>
       <div className="flex flex-col gap-3 pt-3">
         <p className="m-0 text-sm text-fg-muted">
-          Removes its draft payslips, anomalies and every adjustment added to it (bonuses,
+          Removes its draft payslips, problems list and every adjustment added to it (bonuses,
           deductions, corrections). Loan and recurring instalments already started, and a reversed
           run&apos;s items, come back when you prepare the period again; add the rest again by hand.
           Timesheet days, leave and pay rates don&apos;t change. The run stays listed as discarded,
@@ -1390,13 +1443,16 @@ interface StepProps {
    * database refuses their approval (MLRV4). Read with the same check the approve preview uses.
    */
   viewerTouchedReversal: boolean;
-  /** Slice 13.1: whether the team can finish a run; read for Submit and for a draft's Anomalies. */
+  /** Slice 13.1: whether the team can finish a run; null when it couldn't be read. */
   team: PayrollTeam | null;
-  /** Why nobody left can finish this run, by the database's own answer; Submit step only. */
+  /** Why nobody left can finish this run, by the database's own answer. */
   blocked: string | null;
-  /** The company's holidays before pay day; read for the Anomalies step only. */
+  /** The company's holidays before pay day. */
   payHolidays: string[];
+  /** Slice 13.2: whose turn the top of the page says it is. */
+  turnWho: RunTurn["who"] | null;
   canOpenPeople: boolean;
+  canOpenTimesheets: boolean;
   canOpenTeam: boolean;
   today: string;
 }
@@ -1414,49 +1470,45 @@ async function RunPage({
   const ctx = await peoplePageContext();
   const d = await loadRunDetail(ctx.supabase, ctx.organisationId, id);
   if (!d) notFound();
-  const step = runStep(first(query.step));
   const reversal = d.run.kind === "reversal";
   // Finance a super admin gave waits for an owner before deciding or releasing (3 Dec 2026).
   const confirmationPending =
     canDecidePayroll(ctx.access) &&
     (await payrollConfirmationPending(ctx.supabase, ctx.organisationId, ctx.userId));
-  const opens = await canOpenPages("/app/people", "/app/settings/team");
+  const opens = await canOpenPages("/app/people", "/app/timesheets", "/app/settings/team");
   const toFinish =
     !reversal && !d.run.discardedAt && ["draft", "review", "approved"].includes(d.run.status);
-  const [team, finishable, payHolidays] = await Promise.all([
-    toFinish && (step === "submit" || (step === "anomalies" && d.run.status === "draft"))
-      ? loadPayrollTeam(ctx.supabase, ctx.organisationId)
-      : null,
-    step === "submit" && toFinish
-      ? loadRunFinishable(ctx.supabase, ctx.organisationId, d.run.id)
-      : null,
-    step === "anomalies" && toFinish
-      ? loadHolidaysBefore(ctx.supabase, ctx.organisationId, d.run.payDate)
-      : [],
-  ]);
+  // Slice 13.2: whose turn it is, and the step that needs them. When it can't be read, the page
+  // still opens, with no turn and no ticks.
+  const top = await loadRunTurn(ctx.supabase, ctx.organisationId, d, ctx.userId, ctx.today);
+  const asked = first(query.step);
+  const step = openStep(asked, top?.turn ?? { step: "period" });
+  const [team, finishable, payHolidays] = top
+    ? [toFinish ? top.team : null, top.finishable, top.holidays]
+    : await Promise.all([
+        toFinish ? loadPayrollTeam(ctx.supabase, ctx.organisationId) : null,
+        toFinish ? loadRunFinishable(ctx.supabase, ctx.organisationId, d.run.id) : null,
+        toFinish ? loadHolidaysBefore(ctx.supabase, ctx.organisationId, d.run.payDate) : [],
+      ]);
+  const comparison =
+    step === "submit" ? await loadRunComparison(ctx.supabase, ctx.organisationId, d.run) : null;
   const props: StepProps = {
     d,
     team,
     blocked: runFinishableText(finishable, d.run.status === "approved"),
     payHolidays,
+    turnWho: top?.turn.who ?? null,
     canOpenPeople: opens["/app/people"],
+    canOpenTimesheets: opens["/app/timesheets"],
     canOpenTeam: opens["/app/settings/team"],
     today: ctx.today,
     // A reversal run is made whole by the database: nobody prepares, adjusts or submits it.
     canPrepare: canPreparePayroll(ctx.access) && !reversal,
     canDecide: canDecidePayroll(ctx.access) && !confirmationPending,
+    // Only the explainer depends on it: the database still decides.
     viewerTouchedReversal:
-      reversal && d.run.status === "review" && canDecidePayroll(ctx.access) && !confirmationPending
-        ? await visibleTouchers(ctx.supabase, ctx.organisationId, d.run).then(
-            (touchers) => touchers.has(ctx.userId),
-            // Only the explainer depends on it: the database still decides.
-            () => false,
-          )
-        : false,
+      reversal && d.run.status === "review" && !confirmationPending && top?.viewerTouched === true,
   };
-  const index = RUN_STEPS.findIndex((s) => s.id === step);
-  const prev = RUN_STEPS[index - 1];
-  const next = RUN_STEPS[index + 1];
   const status = d.run.discardedAt
     ? ({ label: "Discarded", tone: "partial" } as const)
     : (reversal ? REVERSAL_STATUS : RUN_STATUS)[d.run.status];
@@ -1604,7 +1656,21 @@ async function RunPage({
           {PAYROLL_CONFIRMATION_NOTE}
         </p>
       ) : null}
-      <StepNav runId={d.run.id} step={step} />
+      {asked === step ? null : <PinStep href={`/app/payroll/${d.run.id}?step=${step}`} />}
+      {top ? (
+        <RunTurnCard
+          runId={d.run.id}
+          turn={top.turn}
+          place={step}
+          canOpenTeam={opens["/app/settings/team"]}
+        />
+      ) : null}
+      <RunNav
+        runId={d.run.id}
+        place={step}
+        progress={top?.progress ?? null}
+        opensAt={top?.turn.step ?? null}
+      />
       <LeftOutPanel people={d.leftOut} linkPeople={opens["/app/people"]} />
       <BroughtBackPanel
         people={d.broughtBack}
@@ -1630,7 +1696,21 @@ async function RunPage({
       {step === "gross-to-net" ? (
         <GrossToNetStep {...props} explain={first(query.explain)} />
       ) : null}
-      {step === "submit" ? <SubmitStep {...props} /> : null}
+      {step === "submit" ? (
+        <SubmitStep
+          {...props}
+          compare={
+            comparison ? (
+              <ComparePanel
+                run={d.run}
+                result={comparison}
+                leftOut={d.leftOut}
+                linkPeople={opens["/app/people"]}
+              />
+            ) : null
+          }
+        />
+      ) : null}
       {step === "pay" ? (
         <PayStep
           d={d}
@@ -1638,29 +1718,7 @@ async function RunPage({
           confirmationPending={confirmationPending}
         />
       ) : null}
-      <nav
-        aria-label="Step navigation"
-        className="flex justify-between gap-3 border-t border-line pt-3"
-      >
-        {prev ? (
-          <Link
-            href={`/app/payroll/${d.run.id}?step=${prev.id}`}
-            className="inline-flex h-11 items-center rounded-lg border border-line px-4 text-sm font-medium text-foreground no-underline hover:bg-surface hover:text-foreground"
-          >
-            Back
-          </Link>
-        ) : (
-          <span />
-        )}
-        {next ? (
-          <Link
-            href={`/app/payroll/${d.run.id}?step=${next.id}`}
-            className="inline-flex h-11 items-center rounded-lg border border-foreground bg-foreground px-4 text-sm font-semibold text-background no-underline hover:text-background"
-          >
-            Next: {next.label}
-          </Link>
-        ) : null}
-      </nav>
+      <RunFootNav runId={d.run.id} step={step} />
     </>
   );
 }

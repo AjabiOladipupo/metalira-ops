@@ -7663,7 +7663,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "payroll.run_summary",
     description:
-      "Counts payroll runs and gives the latest run's period, status, workers, open anomalies and totals.",
+      "Counts payroll runs and gives the latest run's period, status, workers, open problems and totals.",
     kind: "read",
     audience: "manager",
     roles: PAYROLL_READERS,
@@ -7807,7 +7807,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "payroll.discard_regular_run",
     description:
-      "Discards a regular draft never submitted, with a reason: its payslips, anomalies and adjustments are removed.",
+      "Discards a regular draft never submitted, with a reason: its payslips, problems list and adjustments are removed.",
     kind: "money",
     audience: "manager",
     ...fromSpec(discardRegularRunSpec),
@@ -7947,7 +7947,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "payroll.acknowledge_anomalies",
     description:
-      "Acknowledges warnings on a draft run, such as open timesheet days paid next run; blocking ones are fixed.",
+      "Marks things as checked on a draft run, such as open timesheet days paid next run; ones to fix are fixed.",
     kind: "money",
     audience: "manager",
     ...fromSpec(acknowledgeSpec),
@@ -7960,7 +7960,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "payroll.submit_run",
     description:
-      "Submits a draft run for approval once nothing blocks it and every warning is acknowledged; emails Finance.",
+      "Submits a draft run for approval once nothing is left to fix and everything is checked; emails Finance.",
     kind: "money",
     audience: "manager",
     ...fromSpec(submitRunSpec),
