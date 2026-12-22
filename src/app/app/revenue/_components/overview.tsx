@@ -1,8 +1,9 @@
 import Link from "next/link";
 
-import { DataTable, type Column } from "@/components/data-table";
+import type { Column } from "@/components/data-table";
 import { BarChart } from "@/components/dashboard/bar-chart";
 import { ChartCard } from "@/components/dashboard/chart-card";
+import { DetailTable } from "@/components/dashboard/detail-table";
 import { LineChart } from "@/components/dashboard/line-chart";
 import { NumberCards, type NumberCard } from "@/components/dashboard/number-cards";
 import { EmptyState } from "@/components/empty-state";
@@ -378,66 +379,41 @@ function Detail({
       </span>
     ),
   });
+  const name = (r: Listed) => <Link href={rowHref(view, r.row.key, month)}>{r.label}</Link>;
   return (
-    <>
-      <DataTable
-        className="max-sm:hidden"
-        caption={caption}
-        columns={[
-          {
-            key: "name",
-            header: { site: say("{Site}"), client: "Client", contract: "Contract" }[view],
-            className: "whitespace-normal",
-            cell: (r) =>
-              r.isTotal ? (
-                <span className="font-semibold">Total</span>
-              ) : (
-                <Link href={rowHref(view, r.row.key, month)}>{r.label}</Link>
-              ),
-          },
-          money("billed", "Billed", (r) => r.billed),
-          money("wages", "Wages", (r) => r.wages, wagesText),
-          money("other", "Other costs", (r) => r.other),
-          {
-            key: "left",
-            header: "Left over",
-            kind: "money",
-            cell: (r) => <LeftOver figure={r.row.leftOver} />,
-          },
-        ]}
-        rows={all}
-        getRowId={(r) => (r.isTotal ? "total" : r.row.key)}
-      />
-      <ul
-        aria-label={caption}
-        data-testid="money-list"
-        className="m-0 flex list-none flex-col rounded-lg border border-line p-0 sm:hidden"
-      >
-        {all.map((r) => (
-          <li
-            key={r.isTotal ? "total" : r.row.key}
-            className="flex flex-col gap-1 border-b border-line px-4 py-3 last:border-b-0"
-          >
-            <span className="flex items-start justify-between gap-3">
-              <span className="min-w-0 font-medium [overflow-wrap:anywhere]">
-                {r.isTotal ? (
-                  "Total"
-                ) : (
-                  <Link href={rowHref(view, r.row.key, month)}>{r.label}</Link>
-                )}
-              </span>
-              <span className="shrink-0">
-                <LeftOver figure={r.row.leftOver} />
-              </span>
-            </span>
-            <span className="type-caption text-fg-muted">
-              Billed {figure(r.row.billed)} · wages {figure(r.row.wages, wagesText)} · other costs{" "}
-              {figure(r.row.other)}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </>
+    <DetailTable
+      caption={caption}
+      listTestId="money-list"
+      columns={[
+        {
+          key: "name",
+          header: { site: say("{Site}"), client: "Client", contract: "Contract" }[view],
+          className: "whitespace-normal",
+          cell: (r) => (r.isTotal ? <span className="font-semibold">Total</span> : name(r)),
+        },
+        money("billed", "Billed", (r) => r.billed),
+        money("wages", "Wages", (r) => r.wages, wagesText),
+        money("other", "Other costs", (r) => r.other),
+        {
+          key: "left",
+          header: "Left over",
+          kind: "money",
+          cell: (r) => <LeftOver figure={r.row.leftOver} />,
+        },
+      ]}
+      rows={all}
+      getRowId={(r) => (r.isTotal ? "total" : r.row.key)}
+      item={(r) => ({
+        title: r.isTotal ? "Total" : name(r),
+        value: <LeftOver figure={r.row.leftOver} />,
+        detail: (
+          <>
+            Billed {figure(r.row.billed)} · wages {figure(r.row.wages, wagesText)} · other costs{" "}
+            {figure(r.row.other)}
+          </>
+        ),
+      })}
+    />
   );
 }
 

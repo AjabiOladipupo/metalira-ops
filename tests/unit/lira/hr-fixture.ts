@@ -30,6 +30,7 @@ export function hrDay(over: Partial<ReviewDay> = {}): ReviewDay {
     status: "pending",
     hasShift: true,
     office: false,
+    siteId: null,
     siteName: "Apapa Warehouse 3",
     postName: "Gate A · Day",
     postUnit: "shift",
