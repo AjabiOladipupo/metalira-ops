@@ -1024,45 +1024,64 @@ describe("the revert reads the clock (money review M1)", () => {
     const req = await request(c.owner.orgId, c.owner.client, "6161");
     expect((await confirm(c, req.id)).error).toBeNull();
     await markNotified(req.id);
-    // The hold ends 2 seconds from now.
-    await db.query("begin");
-    try {
-      await db.query(
-        "alter table public.organisation_bank_accounts disable trigger organisation_bank_accounts_before_update",
-      );
-      await db.query(
-        `with t as (select clock_timestamp() + interval '2 seconds' as at)
-         update public.organisation_bank_accounts a
-         set decided_at = t.at - interval '7 days', applies_after = t.at
-         from t
-         where a.id = $1`,
-        [req.id],
-      );
-      await db.query(
-        "alter table public.organisation_bank_accounts enable always trigger organisation_bank_accounts_before_update",
-      );
-      await db.query("commit");
-    } catch (error) {
-      await db.query("rollback");
-      throw error;
-    }
-
+    // Everything slow comes first, and the approver's transaction (its now()) begins before the
+    // hold's end is set, so it starts before that end however slow the machine is.
     const finance = await createTestUser("solo-revert-clock-fin");
     const tx = await pgClient();
     try {
       await tx.query("begin");
       await tx.query("select now()");
+      // The hold ends 2 seconds from now.
+      await db.query("begin");
+      try {
+        await db.query(
+          "alter table public.organisation_bank_accounts disable trigger organisation_bank_accounts_before_update",
+        );
+        await db.query(
+          `with t as (select clock_timestamp() + interval '2 seconds' as at)
+           update public.organisation_bank_accounts a
+           set decided_at = t.at - interval '7 days', applies_after = t.at
+           from t
+           where a.id = $1`,
+          [req.id],
+        );
+        await db.query(
+          "alter table public.organisation_bank_accounts enable always trigger organisation_bank_accounts_before_update",
+        );
+        await db.query("commit");
+      } catch (error) {
+        await db.query("rollback");
+        throw error;
+      }
+      // The job that puts due accounts in force runs every 5 minutes of the clock. Holding the
+      // row keeps it waiting until this transaction ends, so only the join can move the change.
+      const held = await tx.query<{ status: string; before_end: boolean }>(
+        `select status, now() < applies_after as before_end
+         from public.organisation_bank_accounts where id = $1 for update`,
+        [req.id],
+      );
+      expect(held.rows[0]).toEqual({ status: "approved", before_end: true });
       // Past the end of the hold by the clock, though now() is still before it.
-      await new Promise((resolve) => setTimeout(resolve, 3_000));
+      await tx.query(
+        `select pg_sleep(greatest(0, extract(epoch from applies_after - clock_timestamp())) + 0.5)
+         from public.organisation_bank_accounts where id = $1`,
+        [req.id],
+      );
       await tx.query(
         "insert into public.memberships (organisation_id, user_id, role) values ($1, $2, 'finance')",
         [c.owner.orgId, finance.id],
       );
+      const after = await tx.query<{ status: string; solo_change: boolean; past_end: boolean }>(
+        `select status, solo_change, clock_timestamp() > applies_after as past_end
+         from public.organisation_bank_accounts where id = $1`,
+        [req.id],
+      );
+      expect(after.rows[0]).toEqual({ status: "approved", solo_change: true, past_end: true });
       await tx.query("commit");
     } finally {
       await tx.end();
     }
-    expect((await row(req.id)).status).toBe("approved");
+    // Never back to waiting: in force, whether or not that job has run since.
     expect(await inForceLast4(c.owner.orgId)).toBe("6161");
   });
 });

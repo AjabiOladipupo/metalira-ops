@@ -44,6 +44,7 @@ import { draftPayload } from "@/lib/billing/drafts";
 import { MutationError, runMutation } from "@/server/identity/mutate";
 import type { Database, Json } from "@/types/db";
 
+import { moneyIn } from "./helpers/money-in";
 import { statementCsv } from "./helpers/payout-matches";
 import { recordImport } from "./helpers/statements";
 import { seedGoldenUnbilled, type GoldenUnbilled } from "./helpers/unbilled";
@@ -627,6 +628,14 @@ describe("the final invoice", () => {
       p_expected_outstanding_kobo: "0",
     });
     expect(error?.code).toBe("MLDP5");
+  });
+
+  it("is received once, when it is paid, and only the final invoice is still owed (13.11)", async () => {
+    const f = await moneyIn(finance.client, owner.orgId, { clientId: seed.coastline.clientId });
+    // The deposit less the 2% WHT kept; posting the final invoice added nothing.
+    expect(f.receivedAllKobo).toBe(31_518_125n);
+    expect(f.owedKobo).toBe(BigInt((await invoice(finalId)).total));
+    expect(f.owedKobo).toBe(32_115_625n);
   });
 
   it("counts the deposit once in the margins' revenue, inside the final invoice's gross (7.5 review L2)", async () => {
