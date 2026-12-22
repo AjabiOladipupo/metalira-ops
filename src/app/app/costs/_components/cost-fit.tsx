@@ -3,15 +3,14 @@ import Link from "next/link";
 import type { Kobo } from "@/lib/money";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { monthLabel, type Month } from "@/lib/revenue/costs";
-import type { FitLine } from "@/lib/revenue/cost-dashboard";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { pageSay } from "@/server/identity/company-words";
 import { getPageSession } from "@/server/identity/session";
 import { loadCostFit } from "@/server/revenue/cost-dashboard";
 import { redirect } from "next/navigation";
 
-import { figureText } from "../../revenue/_components/figures";
 import { MarginNotes } from "../../revenue/_components/overview";
+import { CostFitTable } from "./cost-fit-table";
 
 /**
  * "How this fits Money overview" (slice 13.12): that page's "Other costs" for the same month and
@@ -40,13 +39,6 @@ export async function CostFitSection({
     logged,
     thisMonth,
   });
-  const label: Record<FitLine["id"], string> = {
-    logged: "Costs logged",
-    materials: "Materials from your stores",
-    office_pay: say("{Office} {staff|adj} pay"),
-    overhead_share: say("This {site}'s share of overheads, with {office} {staff|adj} pay"),
-    other: "Other costs in Money overview",
-  };
   const query = new URLSearchParams({ month: month.slice(0, 7) });
   if (site) query.set("site", site.id);
   return (
@@ -66,32 +58,7 @@ export async function CostFitSection({
         </p>
       </div>
       {lines ? (
-        <table className="w-full max-w-2xl border-collapse text-sm">
-          <caption className="sr-only">How costs logged fit Money overview</caption>
-          <tbody>
-            {lines.map((l) => (
-              <tr
-                key={l.id}
-                data-testid={`fit-${l.id}`}
-                className={
-                  l.id === "other"
-                    ? "border-t border-foreground font-semibold"
-                    : "border-t border-line first:border-t-0"
-                }
-              >
-                <th scope="row" className="py-2 pr-4 text-left font-[inherit]">
-                  {label[l.id]}
-                </th>
-                <td className="py-2 text-right tabular-nums">
-                  {figureText(l.figure)}
-                  {l.figure.estimate && l.figure.kobo !== null ? (
-                    <span className="block type-caption font-normal text-fg-muted">Estimate</span>
-                  ) : null}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <CostFitTable lines={lines} say={say} />
       ) : (
         <p className="m-0 text-sm" role="alert">
           Not shown: the figures couldn&apos;t be matched just now. Reload the page to try again.

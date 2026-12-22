@@ -13,16 +13,13 @@ import {
   type CostTagKind,
   type Month,
 } from "@/lib/revenue/costs";
-import type { CostCards, ToRebill, notAtASite } from "@/lib/revenue/cost-dashboard";
+import type { CostCards, WaitingFigure, notAtASite } from "@/lib/revenue/cost-dashboard";
 import type { Say } from "@/lib/words";
 
 import { NOT_SHOWN } from "../../revenue/_components/figures";
 import { MarginNotes } from "../../revenue/_components/overview";
 
 const money = formatNaira;
-
-export type WaitingFigure =
-  { state: "off" | "hidden" | "failed" | "future" } | ({ state: "read" } & ToRebill);
 
 function rebillCard(waiting: WaitingFigure): NumberCard[] {
   const card = (value: string, note: string) => [
@@ -122,6 +119,18 @@ export function CostsOverview({
           text: `${say("Not included, because it isn't tied to {a site}")}: ${money(left.total)}${
             left.overheads !== 0n ? `, of which ${money(left.overheads)} is overheads` : ""
           }.`,
+        }
+      : null,
+    waiting.state === "read" && waiting.notAtASite !== 0n
+      ? {
+          id: "rebill-not-included",
+          text: `${say("To rebill leaves out costs for a client or contract, because they aren't tied to {a site}")}: ${money(waiting.notAtASite)}.`,
+        }
+      : null,
+    waiting.state === "read" && waiting.storesHidden
+      ? {
+          id: "rebill-stores-hidden",
+          text: "Some materials may be missing from To rebill: your role doesn't see Stores.",
         }
       : null,
     waiting.state === "read" && waiting.materials > 0n

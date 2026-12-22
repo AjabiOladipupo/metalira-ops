@@ -4,10 +4,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import { canSeeArea, hasAnyPack, type Access } from "@/lib/access";
-import { sumKobo, toKobo, type Kobo } from "@/lib/money";
+import { sumKobo, toKobo } from "@/lib/money";
 import { canReadPay } from "@/lib/pay-access";
 import { exclusionOn } from "@/lib/payroll/left-out";
 import { COST_READERS, addMonths, type Month } from "@/lib/revenue/costs";
+import type { OfficeMonth } from "@/lib/revenue/cost-dashboard";
 import {
   LABOUR_TOTAL_PARTIAL_TEXT,
   MARGIN_READERS,
@@ -241,9 +242,9 @@ export interface MarginsResult {
   names: MarginNames;
   /**
    * What the overhead pool holds from the offices, by month (slice 13.12): the materials issued to
-   * them, and the office staff pay as the reader may see it. Null: not shown.
+   * them, the office staff pay as the reader may see it, and the whole pool. Null: not shown.
    */
-  offices: Map<Month, { materialsKobo: Kobo | null; payKobo: Kobo | null }>;
+  offices: Map<Month, OfficeMonth>;
   /** Workers whose open pay the engine couldn't estimate: labour may be short. */
   unpricedWorkers: number;
   /** The same people by the months that hold their days. */
@@ -411,17 +412,22 @@ export async function loadMargins(
   const inMonth = (list: readonly PoolPart[], month: Month) =>
     sumKobo(list.filter((p) => p.month === month).map((p) => p.amountKobo));
   const officePay = pool.filter((p) => p.source === "office_labour");
+  const overhead = allocateOverhead(months, pool, basis.rows, rules, basis.shown);
+  const hidden = hiddenMeasures(seen);
   const offices = new Map(
-    months.map((m) => [
+    months.map((m, i) => [
       m,
       {
         materialsKobo: seen.materials ? inMonth(officeMaterials, m) : null,
         payKobo: seen.labour === "none" || officeHiddenMonths.has(m) ? null : inMonth(officePay, m),
+        poolKobo:
+          hidden.has("overhead") || officeHiddenMonths.has(m)
+            ? null
+            : (overhead[i]?.poolKobo ?? null),
+        byHours: (overhead[i]?.pools ?? []).every((p) => p.basis === "approved_hours"),
       },
     ]),
   );
-  const overhead = allocateOverhead(months, pool, basis.rows, rules, basis.shown);
-  const hidden = hiddenMeasures(seen);
 
   const parts: MarginPart[] = [
     ...revenueParts(revenue ?? []),

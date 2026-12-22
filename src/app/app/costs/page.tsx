@@ -29,7 +29,7 @@ import {
   costCards,
   filterCostLines,
   notAtASite,
-  toRebill,
+  waitingFigure,
   type CostFilter,
 } from "@/lib/revenue/cost-dashboard";
 import { trendMonths } from "@/lib/revenue/margins";
@@ -395,19 +395,12 @@ async function Costs({ searchParams }: { searchParams: PageProps<"/app/costs">["
                 cards={cards}
                 site={siteName ? { name: siteName, office: site?.office ?? false } : null}
                 left={notAtASite(costLines(entries, month, month), filter)}
-                waiting={
-                  waiting.state === "read"
-                    ? {
-                        state: "read",
-                        ...toRebill(
-                          waiting.costs,
-                          new Map(entries.map((e) => [e.id, e])),
-                          month,
-                          filter,
-                        ),
-                      }
-                    : waiting
-                }
+                waiting={waitingFigure(
+                  waiting,
+                  new Map(entries.map((e) => [e.id, e])),
+                  month,
+                  filter,
+                )}
                 unbilledHref={opens["/app/unbilled"] ? "/app/unbilled" : null}
                 categoryName={(id) => categoryName.get(id) ?? "Not found"}
                 categoryHref={(id) => href({ category: id })}

@@ -326,6 +326,11 @@ As designed, with no migration. The coordinator agreed the definitions before th
 - **Tests:** `tests/unit/revenue/cost-dashboard.test.ts`, `tests/unit/filter-bar.test.tsx`, `tests/rls/cost-dashboard.test.ts`, the October fixture in `tests/rls/margins.test.ts` (the
   fit to the kobo for the owner; nothing given away to an admin or ops manager), `tests/e2e/costs.spec.ts` and `timesheets.spec.ts`.
 
+**Review fixes (money review of `d4c45c8`, 22 Dec 2026: the figures are right; no High or Medium, five Low):** L1 a site filter also says how much it leaves out of To rebill
+(costs for a client or contract); L2 a role that hides Stores is told materials may be missing from To rebill; L3 the fit carries Money overview's marks ("Estimate", "Approved
+days only"), and its sum is marked when any part is; L4 office pay with nothing in it says "None worked out yet" ("None this month" once the month's pay is settled), and a share
+nobody could work out says "Not shared yet: no approved hours", never ₦0.00; L5 a cost logged between the two reads shows "couldn't be read" on To rebill, not an error page.
+
 **Claude defaults under the owner's delegation, 22 Dec 2026:** (1) the Total is "Costs logged", with "How this fits Money overview" under it; materials and office pay are never in
 the cards; (2) an office's cost is an overhead, as on Money overview, so Direct is lower than before for a company that logs costs to an office; (3) To rebill is 7.4's
 waiting list: whole costs, before markup and VAT, materials included, so it isn't a part of the Total; (4) office pay the reader can't see hides the total with it; (5) what a

@@ -3,9 +3,13 @@
  * every filter, "To rebill" is 7.4's waiting list, and "How this fits Money overview" equals that
  * page's "Other costs" to the kobo or isn't shown.
  */
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import fixture from "../../../fixtures/revenue/site-pnl-2026-10.json";
+import { CostFitTable } from "@/app/app/costs/_components/cost-fit-table";
+import { CostsOverview } from "@/app/app/costs/_components/costs-overview";
 import type { RebillableCost } from "@/lib/billing/rebill";
 import { sumKobo, toKobo } from "@/lib/money";
 import {
@@ -21,10 +25,14 @@ import {
   fitWithOverview,
   notAtASite,
   toRebill,
+  waitingFigure,
+  type OfficeMonth,
   type CostFilter,
+  type WaitingFigure,
 } from "@/lib/revenue/cost-dashboard";
-import type { Measure } from "@/lib/revenue/margins";
-import { buildOverview } from "@/lib/revenue/overview";
+import { marginRow, type Figure, type Measure } from "@/lib/revenue/margins";
+import { buildOverview, moneyRow } from "@/lib/revenue/overview";
+import { plainSay } from "@/lib/words";
 
 import { fixtureParts } from "./fixture-parts";
 
@@ -166,6 +174,7 @@ describe("to rebill", () => {
       total: 1_000_001n + 333n + 70_000n,
       materials: 70_000n,
       materialsLeftOut: 0n,
+      notAtASite: 0n,
     });
     expect(at({ siteId: "gate" }).total).toBe(1_070_001n);
     expect(at({ siteId: "yard" }).total).toBe(0n);
@@ -178,13 +187,30 @@ describe("to rebill", () => {
       total: 1_000_334n,
       materials: 0n,
       materialsLeftOut: 70_000n,
+      notAtASite: 0n,
     });
     expect(at({ tag: "client" }).total).toBe(333n);
     expect(at({ categoryId: "rent" }).total).toBe(0n);
   });
 
-  it("refuses to leave a cost out only because it wasn't read", () => {
-    expect(() => toRebill(waiting, new Map(), OCT, { ...ALL, categoryId: "supplies" })).toThrow();
+  it("says what a site filter leaves out, as the other filters see it (review L1)", () => {
+    expect(at({ siteId: "gate" }).notAtASite).toBe(333n);
+    expect(at({ siteId: "hq" })).toMatchObject({ total: 0n, notAtASite: 333n });
+    expect(at({ siteId: "gate", tag: "client" }).notAtASite).toBe(333n);
+    expect(at({ siteId: "gate", tag: "site" }).notAtASite).toBe(0n);
+    expect(at({ siteId: "gate", rebillable: false }).notAtASite).toBe(0n);
+  });
+
+  it("couldn't be read when a cost was logged between the two reads (review L5)", () => {
+    const read = { state: "read" as const, costs: waiting, storesHidden: false };
+    const filter = { ...ALL, categoryId: "supplies" };
+    expect(() => toRebill(waiting, new Map(), OCT, filter)).toThrow();
+    expect(waitingFigure(read, new Map(), OCT, filter)).toEqual({ state: "failed" });
+    expect(waitingFigure(read, entries, OCT, filter)).toMatchObject({
+      state: "read",
+      total: 1_000_334n,
+    });
+    expect(waitingFigure({ state: "hidden" }, entries, OCT, ALL)).toEqual({ state: "hidden" });
   });
 });
 
@@ -207,7 +233,16 @@ describe("how it fits Money overview", () => {
       filter: { siteId, clientId: null },
       pay: new Map(),
     });
-  const offices = { materialsKobo: 0n, payKobo: officePay };
+  const pool = sumKobo([
+    officePay,
+    ...costs.filter((c) => c.tagKind === "overhead").map((c) => c.amountKobo),
+  ]);
+  const offices: OfficeMonth = {
+    materialsKobo: 0n,
+    payKobo: officePay,
+    poolKobo: pool,
+    byHours: true,
+  };
   const loggedAt = (siteId: string | null) =>
     sumKobo(filterCostLines(costs, { ...ALL, siteId }).map((l) => l.amountKobo));
   const amounts = (lines: ReturnType<typeof fitWithOverview>) =>
@@ -247,9 +282,9 @@ describe("how it fits Money overview", () => {
   it("hides office pay and the sum it would give away, together", () => {
     const logged = loggedAt(null);
     for (const [hidden, given] of [
-      [["labour", "overhead"], { materialsKobo: 0n, payKobo: null }],
-      [["materials", "overhead"], { materialsKobo: null, payKobo: officePay }],
-    ] as [Measure[], { materialsKobo: bigint | null; payKobo: bigint | null }][]) {
+      [["labour", "overhead"], { ...offices, payKobo: null, poolKobo: null }],
+      [["materials", "overhead"], { ...offices, materialsKobo: null, poolKobo: null }],
+    ] as [Measure[], OfficeMonth][]) {
       const lines = fitWithOverview({
         logged,
         overview: overviewOf(null, hidden),
@@ -261,9 +296,111 @@ describe("how it fits Money overview", () => {
     const at = fitWithOverview({
       logged: loggedAt("site-a"),
       overview: overviewOf("site-a", ["labour", "overhead"]),
-      offices: { materialsKobo: 0n, payKobo: null },
+      offices: { ...offices, payKobo: null, poolKobo: null },
       siteId: "site-a",
     });
     expect(amounts(at)).toMatchObject({ overhead_share: null, other: null });
+  });
+
+  const fig = (kobo: bigint | null, marks: Partial<Figure> = {}): Figure => ({
+    kobo,
+    estimate: false,
+    lines: 0,
+    ...marks,
+  });
+  /** One site's or the company's lines, from figures given by hand. */
+  const fit = (overhead: Figure, siteId: string | null, given: Partial<OfficeMonth> = {}) => {
+    const row = marginRow(OCT, [], new Set());
+    const figures = { ...row.figures, costs: fig(500n), materials: fig(0n), overhead };
+    return (
+      fitWithOverview({
+        logged: 500n,
+        overview: {
+          total: { ...moneyRow({ ...row, figures }) },
+          margins: { total: { ...row, figures }, rows: [], trend: [] },
+        },
+        offices: { materialsKobo: 0n, payKobo: 0n, poolKobo: 0n, byHours: true, ...given },
+        siteId,
+      }) ?? []
+    );
+  };
+  const shown = (lines: ReturnType<typeof fit>) =>
+    Object.fromEntries(
+      renderToStaticMarkup(createElement(CostFitTable, { lines, say: plainSay }))
+        .split("<tr ")
+        .slice(1)
+        .map((row) => [
+          /fit-(\w+)/.exec(row)?.[1],
+          row
+            .slice(row.indexOf("<td"))
+            .replace(/<[^>]+>/g, " ")
+            .replace(/\s+/g, " ")
+            .trim(),
+        ]),
+    );
+
+  it("carries that page's marks, and marks the sum when any part is marked (review L3)", () => {
+    expect(shown(fit(fig(0n, { approvedOnly: true }), "site-a"))).toMatchObject({
+      logged: "₦5.00",
+      overhead_share: "₦0.00 Approved days only",
+      other: "₦5.00 Approved days only",
+    });
+    // A share with nothing behind it yet doesn't mark Money overview's sum; this page's it does.
+    expect(shown(fit(fig(0n, { estimate: true }), "site-a"))).toMatchObject({
+      other: "₦5.00 Estimate",
+    });
+    expect(shown(fit(fig(0n), "site-a"))).toMatchObject({ other: "₦5.00" });
+  });
+
+  it("says why a part is nothing instead of ₦0.00 (review L4)", () => {
+    expect(shown(fit(fig(0n, { estimate: true }), null))).toMatchObject({
+      office_pay: "None worked out yet",
+      other: "₦5.00 Estimate",
+    });
+    expect(shown(fit(fig(0n), null)).office_pay).toBe("None this month");
+    const share = (given: Partial<OfficeMonth>) => shown(fit(fig(0n), "site-a", given));
+    expect(share({ poolKobo: 900n }).overhead_share).toBe("Not shared yet: no approved hours");
+    expect(share({ poolKobo: 900n, byHours: false }).overhead_share).toBe(
+      "Not shared yet: nothing to share it by",
+    );
+    // With no overheads at all there is nothing to share, and ₦0.00 is the answer.
+    expect(share({ poolKobo: 0n }).overhead_share).toBe("₦0.00");
+    expect(share({ poolKobo: null }).overhead_share).toBe("₦0.00");
+  });
+});
+
+describe("the notes under the cards", () => {
+  const notes = (waiting: Partial<Extract<WaitingFigure, { state: "read" }>>) =>
+    renderToStaticMarkup(
+      createElement(CostsOverview, {
+        month: OCT,
+        months: [OCT],
+        trend: [],
+        lines: [],
+        cards: costCards([], SITES),
+        site: null,
+        left: null,
+        waiting: {
+          state: "read",
+          total: 0n,
+          materials: 0n,
+          materialsLeftOut: 0n,
+          notAtASite: 0n,
+          storesHidden: false,
+          ...waiting,
+        },
+        unbilledHref: null,
+        categoryName: (id) => id,
+        categoryHref: () => "/app/costs",
+        say: plainSay,
+      }),
+    );
+
+  it("say what To rebill leaves out, and only then (reviews L1 and L2)", () => {
+    expect(notes({})).not.toContain("note-rebill");
+    expect(notes({ notAtASite: 12_000_000n })).toContain("tied to a site: ₦120,000.00.");
+    expect(notes({ storesHidden: true })).toContain(
+      "Some materials may be missing from To rebill: your role doesn&#x27;t see Stores.",
+    );
   });
 });

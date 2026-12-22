@@ -276,11 +276,27 @@ describe("to rebill", () => {
         total: 3_000_001n + 12_000_000n,
         materials: 0n,
         materialsLeftOut: 0n,
+        notAtASite: 0n,
       });
+      expect(waiting.storesHidden).toBe(false);
       expect(
-        toRebill(waiting.costs, byId, OCT, { ...ALL, siteId: seed.coastline.siteId }).total,
-      ).toBe(3_000_001n);
+        toRebill(waiting.costs, byId, OCT, { ...ALL, siteId: seed.coastline.siteId }),
+      ).toMatchObject({ total: 3_000_001n, notAtASite: 12_000_000n });
     }
+  });
+
+  it("says when a role hiding Stores may be missing materials (review L2)", async () => {
+    const areas = ["clients", "unbilled", "costs"];
+    const user = await customMember("Billing without stores", areas);
+    const access = accessFromRole("custom", {
+      role: { id: user.id, name: "Billing without stores" },
+      packs: ["finance"],
+      areas,
+    });
+    expect(await loadWaitingToRebill(user.client, owner.orgId, access, OCT, TODAY)).toMatchObject({
+      state: "read",
+      storesHidden: true,
+    });
   });
 
   it("is not shown to a role hiding Ready to bill and Invoices, and off with billing", async () => {

@@ -3,11 +3,10 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { billingOff, canSeeArea, hasAnyPack, type Access } from "@/lib/access";
-import type { RebillableCost } from "@/lib/billing/rebill";
 import { errorSummary } from "@/lib/observability/scrub";
 import type { Kobo } from "@/lib/money";
 import { addMonths, type Month } from "@/lib/revenue/costs";
-import { fitWithOverview, type FitLine } from "@/lib/revenue/cost-dashboard";
+import { fitWithOverview, type FitLine, type Waiting } from "@/lib/revenue/cost-dashboard";
 import { buildOverview } from "@/lib/revenue/overview";
 import { loadRebillInputs, RebillReadError } from "@/server/business/invoicing/rebill";
 import { UNBILLED_READERS } from "@/server/business/invoicing/unbilled";
@@ -89,15 +88,6 @@ export async function loadCostNames(supabase: Client, organisationId: string): P
   };
 }
 
-export type Waiting =
-  /** Clients and billing is off: nothing is rebilled. */
-  | { state: "off" }
-  /** The role reads neither Ready to bill nor Invoices. */
-  | { state: "hidden" }
-  | { state: "failed" }
-  | { state: "future" }
-  | { state: "read"; costs: RebillableCost[] };
-
 /** 7.4's waiting list up to the end of the month, or today when that is sooner. */
 export async function loadWaitingToRebill(
   supabase: Client,
@@ -121,7 +111,11 @@ export async function loadWaitingToRebill(
     const inputs = await loadRebillInputs(supabase, organisationId, {
       upTo: last < today ? last : today,
     });
-    return { state: "read", costs: inputs.costs };
+    return {
+      state: "read",
+      costs: inputs.costs,
+      storesHidden: !canSeeArea(access, "stores"),
+    };
   } catch (error) {
     if (error instanceof RebillReadError && ["42501", "MLAR1"].includes(error.code)) {
       return { state: "hidden" };
@@ -162,7 +156,12 @@ export async function loadCostFit(
       filter: { siteId, clientId: null },
       pay,
     });
-    const offices = result.offices.get(month) ?? { materialsKobo: null, payKobo: null };
+    const offices = result.offices.get(month) ?? {
+      materialsKobo: null,
+      payKobo: null,
+      poolKobo: null,
+      byHours: false,
+    };
     const lines = fitWithOverview({ logged, overview, offices, siteId });
     if (!lines) console.error("costs: the parts don't add up to Money overview's other costs");
     return { lines, notes: marginNotes(result) };
