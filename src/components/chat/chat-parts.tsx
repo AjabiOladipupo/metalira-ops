@@ -119,10 +119,12 @@ export function PanelBar({
       </button>
       <div className="flex min-w-0 flex-1 flex-col px-1 lg:pl-3">
         <h2 className="m-0 truncate font-display text-lg leading-tight font-bold">{title}</h2>
-        {/* Always there, so nothing moves when the words arrive. */}
-        <span className="h-5 truncate type-caption text-fg-muted" data-testid="chat-detail">
-          {detail}
-        </span>
+        {/* The bar's height is fixed, so only the name moves when the words arrive. */}
+        {detail ? (
+          <span className="h-5 truncate type-caption text-fg-muted" data-testid="chat-detail">
+            {detail}
+          </span>
+        ) : null}
       </div>
       {children}
     </header>
