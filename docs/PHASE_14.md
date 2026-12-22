@@ -1,7 +1,9 @@
 # Phase 14: team chat
 
-**Status: a plan for the owner to decide on (22 Dec 2026). Nothing here is approved or built.** The owner asked: "what is the
-Infrastructure behind enabling inapp chatting like slack, employees chatting with each other. Draw up a plan for this, and what is needed."
+**Status: approved (owner, 22 Dec 2026: "Yes to all your suggestions, build and merge").** All 11 decisions below take the recommended
+answer, the rule 8 change for phone alerts included (CLAUDE.md is changed in slice 14.5). Each slice merges once CI is green and its security
+review is addressed. The lawyer's questions stay open and are answered before a live customer uses chat. The approval covers no new paid
+service: Supabase Pro stays the owner's step at launch.
 
 **The idea:** people in one company message each other inside Metalira Ops, one to one and in groups, on the computer and in the worker
 app. Groups fill themselves from what the app already knows: teams, sites, departments and projects.
@@ -34,8 +36,7 @@ as it can the rest of the database. The app must never say otherwise.
 
 **From the owner**
 
-- The decisions below.
-- A yes to changing rule 8. Today it says notifications are email or an in-app inbox item only.
+- Done, 22 Dec 2026: the decisions below, and a yes to changing rule 8 (notifications were email or an in-app inbox item only).
 - Supabase Pro before live customers use chat (already planned at launch). The Free plan allows 200 people connected at once.
 - The employment lawyer's view on: a chat notice for staff, how long to keep messages, when a company may read a reported message, and
   messages outside working hours. These are questions, not answers we can fill in.
@@ -82,7 +83,7 @@ Web push has no charge per message. Photos and files are made smaller first and 
 **Pay runs in chat:** a message can carry a link card to a pay run. It shows the run's name and status only, and opens only for people who
 may already see that run. Pay figures and payslips are never copied into a chat by the app.
 
-## Decisions for the owner
+## Decisions (all approved as recommended, 22 Dec 2026)
 
 | # | Question | Recommended |
 |---|---|---|
