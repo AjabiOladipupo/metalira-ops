@@ -17,11 +17,13 @@ import {
   type MarginPart,
   type MarginRow,
 } from "@/lib/revenue/margins";
+import { APPROVED_DAYS_ONLY, markPay, payReason, type PayState } from "@/lib/revenue/pay-state";
 import { viewerAccess, type ReadContext } from "@/server/capabilities/types";
 import { organisationToday } from "@/server/business/contracts-data";
 import { MutationError } from "@/server/identity/mutate";
 import {
   loadMargins,
+  loadPayStates,
   marginNotes,
   marginsSeen,
   OVERHEAD_PARTIAL_TEXT,
@@ -84,6 +86,12 @@ export const revenueLosersInput = z.object({
 
 /** What the reads load: 7.5's margins as the person sees them, and the company's today. */
 export interface RevenueReadDeps {
+  /** How each month's pay stands (slice 13.4). Tests that replace `load` give their own, or none. */
+  pay?: (
+    ctx: ReadContext,
+    result: MarginsResult,
+    current: Month,
+  ) => Promise<ReadonlyMap<Month, PayState>>;
   load?: (ctx: ReadContext, from: Month, to: Month, seen: MarginsSeen) => Promise<MarginsResult>;
   today?: (ctx: ReadContext) => Promise<string>;
 }
@@ -126,6 +134,17 @@ function load(
   return (
     deps.load ?? ((c, f, t, s) => loadMargins(c.supabase, c.organisationId, { from: f, to: t }, s))
   )(ctx, from, to, seen);
+}
+
+async function payOf(
+  ctx: ReadContext,
+  deps: RevenueReadDeps,
+  result: MarginsResult,
+  current: Month,
+): Promise<ReadonlyMap<Month, PayState>> {
+  if (deps.pay) return deps.pay(ctx, result, current);
+  if (deps.load || !ctx.viewer) return new Map();
+  return loadPayStates(ctx.supabase, ctx.organisationId, result, viewerAccess(ctx.viewer), current);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -206,8 +225,19 @@ export function labourWhy(parts: readonly MarginPart[]): string[] {
   return out;
 }
 
-function notesOf(result: MarginsResult): string[] {
-  return marginNotes(result).map((n) => n.text);
+/** The page's notes, then which months aren't final and why (the page's own reasons, 13.4). */
+function notesOf(result: MarginsResult, pay: ReadonlyMap<Month, PayState>): string[] {
+  const states = [...pay.values()];
+  const open = states.flatMap((s) => {
+    const why = payReason(s);
+    return why ? [`${monthLabel(s.month)} is an estimate. ${why}`] : [];
+  });
+  const unknown = states.some((s) => s.time === "ended" && s.waiting === "unknown");
+  return [
+    ...marginNotes(result).map((n) => n.text),
+    ...open,
+    ...(unknown ? [APPROVED_DAYS_ONLY] : []),
+  ];
 }
 
 function byRevenue(a: MarginRow, b: MarginRow): number {
@@ -233,6 +263,8 @@ export async function revenueMarginsRead(
   const m = asMonth(parsed.month, current, current);
   const view = parsed.by ?? "site";
   const result = await load(ctx, deps, m, m);
+  const pay = await payOf(ctx, deps, result, current);
+  const marked = (row: MarginRow) => markPay(row, pay.get(m));
   const monthParts = result.parts.filter((p) => p.month === m);
   const rows = summarise(monthParts, view, result.hidden).sort(byRevenue);
   const shown = rows.slice(0, MARGIN_ROWS);
@@ -240,17 +272,17 @@ export async function revenueMarginsRead(
     month: monthLabel(m),
     by: view,
     monthNotOver: m === current,
-    total: figuresOf(marginRow(m, monthParts, result.hidden)),
+    total: figuresOf(marked(marginRow(m, monthParts, result.hidden))),
     rows: shown.map((row) => {
       const why = labourWhy(monthParts.filter((p) => keyOf(p, view) === row.key));
       return {
         name: marginRowName(view, row.key, result.names),
-        ...figuresOf(row),
+        ...figuresOf(marked(row)),
         ...(why.length > 0 ? { labourNotShownBecause: why } : {}),
       };
     }),
     more: rows.length - shown.length,
-    notes: notesOf(result),
+    notes: notesOf(result, pay),
   };
 }
 
@@ -296,6 +328,7 @@ export async function revenueTrendRead(
   const months = trendMonths(last);
   const first = months[0] ?? last;
   const result = await load(ctx, deps, first, last);
+  const pay = await payOf(ctx, deps, result, current);
 
   let scope = "Whole company";
   let parts = result.parts;
@@ -322,10 +355,13 @@ export async function revenueTrendRead(
   }
 
   const rows = months.map((m) =>
-    marginRow(
-      m,
-      parts.filter((p) => p.month === m),
-      result.hidden,
+    markPay(
+      marginRow(
+        m,
+        parts.filter((p) => p.month === m),
+        result.hidden,
+      ),
+      pay.get(m),
     ),
   );
   const firstRow = rows[0];
@@ -347,7 +383,7 @@ export async function revenueTrendRead(
           }
         : null,
     ...(why.length > 0 ? { labourNotShownBecause: why } : {}),
-    notes: notesOf(result),
+    notes: notesOf(result, pay),
   };
 }
 
@@ -406,14 +442,21 @@ export function loserWhy(row: MarginRow): string[] {
   return why;
 }
 
-function losersOf(result: MarginsResult, view: "site" | "client", m: Month) {
+function losersOf(
+  result: MarginsResult,
+  view: "site" | "client",
+  m: Month,
+  pay: PayState | undefined,
+) {
   const monthParts = result.parts.filter(
     (p) =>
       p.month === m &&
       // Offices earn nothing: they are never judged (their pay is overhead, shared to sites).
       !(view === "site" && p.siteId !== null && result.names.sites.get(p.siteId)?.office === true),
   );
-  const rows = summarise(monthParts, view, result.hidden).filter((r) => r.key !== NONE);
+  const rows = summarise(monthParts, view, result.hidden)
+    .filter((r) => r.key !== NONE)
+    .map((r) => markPay(r, pay));
   const losers: { row: MarginRow; by: string; margin: Figure }[] = [];
   const notJudged = new Map<string, string[]>();
   let judgedCount = 0;
@@ -463,11 +506,12 @@ export async function revenueLosersRead(
   const current = await thisMonth(ctx, deps);
   const m = asMonth(parsed.month, addMonths(current, -1), current);
   const result = await load(ctx, deps, m, m);
+  const pay = await payOf(ctx, deps, result, current);
   return {
     month: monthLabel(m),
     monthNotOver: m === current,
-    sites: losersOf(result, "site", m),
-    clients: losersOf(result, "client", m),
-    notes: notesOf(result),
+    sites: losersOf(result, "site", m, pay.get(m)),
+    clients: losersOf(result, "client", m, pay.get(m)),
+    notes: notesOf(result, pay),
   };
 }

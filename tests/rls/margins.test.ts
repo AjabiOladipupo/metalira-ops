@@ -28,6 +28,7 @@ import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { marginRow, partsFor, sitePnl, summarise } from "@/lib/revenue/margins";
+import { buildOverview } from "@/lib/revenue/overview";
 import { runMutation } from "@/server/identity/mutate";
 import {
   postCreditNoteSchema,
@@ -36,7 +37,12 @@ import {
 } from "@/server/business/collections/credit-notes";
 import { createDraftsSpec, postInvoiceSpec } from "@/server/business/invoicing/invoices";
 import { saveItemSpec, saveStoreSpec, seedItemsSpec } from "@/server/materials/stock";
-import { loadMargins, marginsSeen } from "@/server/revenue/margins";
+import {
+  loadMargins,
+  loadPayStates,
+  loadWaitingMonths,
+  marginsSeen,
+} from "@/server/revenue/margins";
 import { accessFromRole } from "@/lib/access";
 import type { Database } from "@/types/db";
 
@@ -104,6 +110,7 @@ async function addDay(
   date: string,
   siteId: string,
   minutes: number,
+  status: "approved" | "pending" = "approved",
 ) {
   await asReplica(async () => {
     // One timesheet a worker and period (timesheets_worker_period_key): reused for more days.
@@ -127,7 +134,11 @@ async function addDay(
        ) values ($1, $2, $3, $4, $5, $6, $7, $8, 'pending')`,
       [lineId, orgId, timesheetId, workerId, date, randomUUID(), siteId, minutes],
     );
-    await db.query("update public.timesheet_lines set status = 'approved' where id = $1", [lineId]);
+    if (status === "approved") {
+      await db.query("update public.timesheet_lines set status = 'approved' where id = $1", [
+        lineId,
+      ]);
+    }
   });
 }
 
@@ -455,6 +466,49 @@ describe("site_labour_totals", () => {
     expect(one).toMatchObject({ costKobo: null, reason: "estimate" });
   });
 
+  it("knows a released month still has days waiting, for roles that read timesheets (13.4 M1)", async () => {
+    const month = "2026-10-01";
+    const waiting = (client: Client, role: Role) =>
+      loadWaitingMonths(client, owner.orgId, [month], accessFromRole(role));
+    expect(await waiting(owner.client, "owner")).toEqual(new Set());
+    const { rows } = await db.query<{ w: string }>(
+      `select worker_id::text as w from public.timesheet_lines
+       where organisation_id = $1 and site_id = $2 limit 1`,
+      [owner.orgId, siteOne],
+    );
+    // The 20th to 19th cycle: October's run is released to the 19th, the 25th is November's.
+    await addDay(owner.orgId, rows[0]!.w, NOV, "2026-10-25", siteOne, 480, "pending");
+    expect(await waiting(owner.client, "owner")).toEqual(new Set([month]));
+    expect(await waiting(ops.client, "ops_manager")).toEqual(new Set([month]));
+    // Finance can't read the company's timesheets: unknown, never "no".
+    expect(await waiting(finance.client, "finance")).toBeNull();
+
+    const access = accessFromRole("owner");
+    const result = await loadMargins(
+      owner.client,
+      owner.orgId,
+      { from: month, to: month },
+      marginsSeen(access),
+    );
+    // Nothing recorded for October is an estimate: only the waiting day says it isn't final.
+    expect(result.parts.some((p) => p.measure === "labour" && !p.estimate)).toBe(true);
+    expect(result.parts.some((p) => p.estimate)).toBe(false);
+    const pay = await loadPayStates(owner.client, owner.orgId, result, access, "2026-12-01");
+    const o = buildOverview({
+      parts: result.parts,
+      hidden: result.hidden,
+      months: [month],
+      month,
+      view: "site",
+      filter: { siteId: null, clientId: null },
+      pay,
+    });
+    expect(o.pay).toMatchObject({ time: "ended", waiting: "yes" });
+    expect(o.total.leftOver.estimate).toBe(true);
+    expect(o.trend[0]!.leftOver.estimate).toBe(true);
+    expect(o.margins.total.trueMargin.estimate).toBe(true);
+  });
+
   it("refuses the owner and Finance (they read labour_cost_lines), and other companies", async () => {
     expect((await totals(owner.client)).error?.code).toBe(DENIED);
     expect((await totals(finance.client)).error?.code).toBe(DENIED);
@@ -531,6 +585,84 @@ describe("site_labour_totals", () => {
     expect(labourAt(siteOne).kobo).not.toBeNull();
     expect(labourAt(siteTwo).kobo).toBeNull();
   });
+});
+
+describe("who there was to pay in a month (13.4 re-check N1)", () => {
+  it("asks only for people employed and paid here then, as far as the reader may see", async () => {
+    const owner = await createTenantUser("margins-paid", "Margins Paid Here Org");
+    const finance = await createTestUser("margins-paid-fin");
+    const ops = await createTestUser("margins-paid-ops");
+    await addMember(finance, "finance", owner.orgId);
+    await addMember(ops, "ops_manager", owner.orgId);
+    const { data: hired, error } = await admin
+      .from("workers")
+      .insert({
+        organisation_id: owner.orgId,
+        staff_id: "MG-1",
+        first_name: "Musa",
+        last_name: "Bello",
+        employment_type: "permanent",
+        start_date: "2026-10-05",
+      })
+      .select("id")
+      .single();
+    expect(error).toBeNull();
+    const months = ["2026-09-01", "2026-10-01"];
+    // Both months billed something and hold no wages.
+    const parts = months.map((month) => ({ month, measure: "revenue" })) as never;
+    const noWages = async (user: TestUser | TenantUser, role: Role, unpriced: never[] = []) => {
+      const access = accessFromRole(role);
+      const pay = await loadPayStates(
+        user.client,
+        owner.orgId,
+        { months, seen: marginsSeen(access), parts, unpriced },
+        access,
+        "2026-12-01",
+      );
+      return months.map((m) => [pay.get(m)!.noWages, pay.get(m)!.unpriced]);
+    };
+    const odd = [
+      { workerId: hired!.id, periodStart: "2026-09-20", months: ["2026-10-01"] },
+    ] as never[];
+    // September is before the first hire.
+    for (const [user, role] of [
+      [owner, "owner"],
+      [finance, "finance"],
+      [ops, "ops_manager"],
+    ] as const) {
+      expect(await noWages(user, role), role).toEqual([
+        [false, 0],
+        [true, 0],
+      ]);
+    }
+    expect(await noWages(owner, "owner", odd)).toEqual([
+      [false, 0],
+      [true, 1],
+    ]);
+
+    await asReplica(async () => {
+      await db.query(
+        `insert into public.worker_pay_exclusions
+           (organisation_id, worker_id, version, excluded, effective_from, reason, created_by)
+         values ($1, $2, 1, true, '2026-09-20', 'Paid by the parent company', $3)`,
+        [owner.orgId, hired!.id, owner.id],
+      );
+    });
+    for (const [user, role] of [
+      [owner, "owner"],
+      [finance, "finance"],
+    ] as const) {
+      expect(await noWages(user, role, odd), role).toEqual([
+        [false, 0],
+        [false, 0],
+      ]);
+    }
+    // The operations manager can't read who is paid outside, so October stays an estimate.
+    expect(await noWages(ops, "ops_manager")).toEqual([
+      [false, 0],
+      [true, 0],
+    ]);
+  }, 60_000);
 });
 
 describe("one person's pay never shows through a total (review M1, M2)", () => {
@@ -635,6 +767,39 @@ describe("one person's pay never shows through a total (review M1, M2)", () => {
     const part = result.parts.find((p) => p.ref.kind === "labour_total" && p.siteId === balanced);
     expect(part?.amountKobo).toBe(BigInt(before.costKobo!));
     expect(part?.ref).toMatchObject({ kind: "labour_total", partial: true });
+  });
+
+  it("stays hidden on the Money overview under every filter (slice 13.4)", async () => {
+    const month = "2026-10-01";
+    const seen = marginsSeen(accessFromRole("ops_manager"));
+    const result = await loadMargins(ops.client, owner.orgId, { from: month, to: month }, seen);
+    const clientId = result.names.sites.get(dominant)?.clientId ?? null;
+    expect(clientId).not.toBeNull();
+    const at = (siteId: string | null, client: string | null) =>
+      buildOverview({
+        parts: result.parts,
+        hidden: result.hidden,
+        months: [month],
+        month,
+        view: "site",
+        filter: { siteId, clientId: client },
+        pay: new Map(),
+      });
+    // No filter, its client, itself, both: the wages and every sum they feed stop.
+    for (const o of [
+      at(null, null),
+      at(null, clientId),
+      at(dominant, null),
+      at(dominant, clientId),
+    ]) {
+      for (const row of [o.total, ...o.trend, ...o.rows.filter((r) => r.key === dominant)]) {
+        expect(row.wages.kobo).toBeNull();
+        expect(row.leftOver.kobo).toBeNull();
+        expect(row.beforeOverheads.kobo).toBeNull();
+      }
+    }
+    // A site whose total may be shown still shows it, filtered or not.
+    expect(at(balanced, null).total.wages.kobo).not.toBeNull();
   });
 
   it("counts a one-off run of 3 balanced workers there, still marked partial", async () => {

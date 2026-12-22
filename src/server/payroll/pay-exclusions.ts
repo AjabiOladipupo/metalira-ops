@@ -494,32 +494,41 @@ export async function settledReversalText(
   return ` ${shown} ${names.length === 1 ? "has" : "have"} pay marked as settled outside. If this run is what paid it, undo that record on their page after the reversal, or it's never listed as owed again.${check}`;
 }
 
-/** The ids of people paid outside Metalira in the cycle starting `cycleStart`. */
-export async function loadExcludedWorkerIds(
+/** Every version of "not paid through payroll" that starts on `until` or before. */
+export async function loadExclusionVersions(
   supabase: Client,
   organisationId: string,
-  cycleStart: string,
-): Promise<Set<string>> {
+  until: string,
+): Promise<ExclusionVersion[]> {
   const { data, error } = await readAllPages(
     (after, limit) => {
       let q = supabase
         .from("worker_pay_exclusions")
         .select("id, worker_id, version, excluded, effective_from")
         .eq("organisation_id", organisationId)
-        .lte("effective_from", cycleStart);
+        .lte("effective_from", until);
       if (after !== null) q = q.gt("id", after);
       return q.order("id", { ascending: true }).limit(limit);
     },
     (row) => row.id,
   );
   if (error) throw new Error(`Could not read who isn't paid here (${error.code})`);
+  return data.map((v) => ({
+    workerId: v.worker_id,
+    version: v.version,
+    excluded: v.excluded,
+    effectiveFrom: v.effective_from,
+  }));
+}
+
+/** The ids of people paid outside Metalira in the cycle starting `cycleStart`. */
+export async function loadExcludedWorkerIds(
+  supabase: Client,
+  organisationId: string,
+  cycleStart: string,
+): Promise<Set<string>> {
   return excludedWorkerIds(
-    data.map((v) => ({
-      workerId: v.worker_id,
-      version: v.version,
-      excluded: v.excluded,
-      effectiveFrom: v.effective_from,
-    })),
+    await loadExclusionVersions(supabase, organisationId, cycleStart),
     cycleStart,
   );
 }

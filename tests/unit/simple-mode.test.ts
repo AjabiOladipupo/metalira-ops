@@ -70,10 +70,8 @@ describe("the mode value", () => {
     expect([...APP_MODE_SETTERS]).toEqual(["owner", "super_admin"]);
   });
 
-  it("hides exactly Money overview's pages and Overhead", () => {
+  it("hides exactly Costs, Stores and the Overhead pages, not Money overview itself", () => {
     for (const href of [
-      "/app/revenue",
-      "/app/revenue/site/abc",
       "/app/revenue/overhead",
       "/app/costs",
       "/app/stores",
@@ -87,6 +85,9 @@ describe("the mode value", () => {
     }
     for (const href of [
       "/app",
+      // Slice 13.4 (owner decision 4): the short sum shows in Simple, and each row's P&L.
+      "/app/revenue",
+      "/app/revenue/site/abc",
       "/app/reports",
       "/app/unbilled",
       "/app/invoices",
@@ -106,15 +107,17 @@ describe("the menu in Simple mode", () => {
     }
   });
 
-  it("leaves Money overview out for an owner and puts Reports under Clients and billing", () => {
+  it("keeps Money overview as one plain page for an owner and puts Reports under Clients and billing", () => {
     expect(top(simple("owner"))).toEqual([
       "Home",
       "Rota and attendance",
       "People",
       "Pay staff",
       "Clients and billing",
+      "Money overview",
       "Settings",
     ]);
+    expect(tabsOf(simple("owner"), "Money overview")).toEqual(["Money overview"]);
     // Ready to bill is no tab of its own: Invoices covers it. Reports follows Money in.
     expect(tabsOf(simple("owner"), "Clients and billing")).toEqual([
       "Clients",
@@ -127,12 +130,13 @@ describe("the menu in Simple mode", () => {
 
   it("follows each role", () => {
     expect(top(simple("super_admin"))).toEqual(top(simple("owner")));
-    // Admin: no Reports (its page isn't theirs), no Money overview.
+    // Admin: no Reports (its page isn't theirs).
     expect(top(simple("admin"))).toEqual([
       "Home",
       "Rota and attendance",
       "People",
       "Clients and billing",
+      "Money overview",
       "Settings",
     ]);
     expect(tabsOf(simple("admin"), "Clients and billing")).toEqual([
@@ -148,7 +152,7 @@ describe("the menu in Simple mode", () => {
       "Money in",
       "Reports",
     ]);
-    expect(top(simple("finance"))).not.toContain("Money overview");
+    expect(top(simple("finance"))).toContain("Money overview");
     expect(tabsOf(simple("ops_manager"), "Clients and billing")).toEqual([
       "Clients",
       "Projects",
@@ -160,6 +164,7 @@ describe("the menu in Simple mode", () => {
       "Rota and attendance",
       "People",
       "Clients and billing",
+      "Money overview",
     ]);
     // HR and the Projects pack never saw Money overview or Ready to bill: no change.
     expect(simple("hr")).toEqual(navForRole("hr"));
@@ -220,15 +225,21 @@ describe("the menu in Simple mode", () => {
     ]);
   });
 
-  it("drops Money overview for a custom role showing only Revenue, Costs or Stores", () => {
-    const who = custom(["finance"], ["revenue", "costs", "stores", "clients"]);
+  it("drops Money overview for a custom role showing only Costs or Stores", () => {
+    const who = custom(["finance"], ["costs", "stores", "clients"]);
     expect(top(navForRole(who))).toContain("Money overview");
     expect(top(simple(who))).not.toContain("Money overview");
+    expect(top(simple(custom(["finance"], ["revenue", "clients"])))).toContain("Money overview");
   });
 
   it("makes anything switched off disappear in Simple mode too", () => {
     const off: Modules = { shifts: false, people: false, payroll: false };
-    expect(top(simple("owner", off))).toEqual(["Home", "Clients and billing", "Settings"]);
+    expect(top(simple("owner", off))).toEqual([
+      "Home",
+      "Clients and billing",
+      "Money overview",
+      "Settings",
+    ]);
   });
 });
 
@@ -247,7 +258,7 @@ describe("tabs and the lit menu entry in Simple mode", () => {
     ]);
     expect(sectionTabs(owner, "/app/invoices")?.items).toEqual(onUnbilled?.items);
     expect(sectionTabs(owner, "/app/reports")?.label).toBe("Clients and billing");
-    // Revenue pages belong to no section any more: no tabs there.
+    // Money overview is one page here: no tabs there.
     expect(sectionTabs(owner, "/app/revenue")).toBeNull();
   });
 

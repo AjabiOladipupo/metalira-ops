@@ -65,7 +65,7 @@ export interface SetupProgress {
     runsPayroll: boolean;
     partsOn: string[];
   } | null;
-  /** Simple or Full: Simple leaves Money overview and Overhead out of what is offered. */
+  /** Simple or Full: Simple leaves Costs, Stores and Overhead out of what is offered. */
   mode: AppMode;
   /** The checklists that apply to this person, in order: setup, bill, payroll. */
   checklists: ProgressSection[];

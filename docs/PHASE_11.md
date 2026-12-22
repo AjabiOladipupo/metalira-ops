@@ -303,6 +303,8 @@ Security self-review (no independent reviewer was run here; the coordinator runs
 - Hidden means hidden from the menu, Settings and Lira's offers; the data, rules and permissions are untouched, and a direct link still works for those allowed (owner decision below).
 - Migration: `organisations.app_mode`, `set_app_mode` (audited).
 
+> **Changed by slice 13.4 (owner, 21 Dec 2026: "Simple mode shows the short profit sum: yes").** Money overview (`/app/revenue` and its P&Ls) now shows in Simple, as one page with no tabs. Simple still leaves out Costs, Stores and Overhead, and Reports stays under Clients and billing. Where the text below says Money overview leaves the menu, read Costs and Stores.
+
 ##### What 11.8 built
 
 Branch `slice/11-8-simple-mode`, migration `20261222110000_simple_mode.sql`. A company is **Simple** (new companies) or **Full** (companies that existed before). It only hides: no screen, rule, check, refusal or permission changes, and nothing is deleted or locked when it changes.

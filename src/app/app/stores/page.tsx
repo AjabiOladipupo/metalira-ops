@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { PageTabs } from "@/components/dashboard/page-tabs";
 import { EmptyState } from "@/components/empty-state";
 import { KpiTile } from "@/components/kpi-tile";
 import { PageHeader } from "@/components/page-header";
@@ -47,6 +48,8 @@ import {
 } from "./_components/stock-forms";
 
 export const metadata: Metadata = { title: "Stores" };
+
+const SET_UP = "/app/stores?tab=setup";
 
 function first(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
@@ -159,6 +162,8 @@ async function Stores({
       isLowStock(r.qtyMilli, i.reorderLevelMilli)
     );
   });
+  // Slice 13.4: the daily form first, stores and items in a tab of their own (managers only).
+  const setUp = isManager && first(query.tab) === "setup";
   const totalValue = sumKobo(rows.map((r) => r.valueKobo));
   const shownMovements = movements.filter((m) => !storeFilter || m.storeId === storeFilter);
   const countStore = movable.find((s) => s.id === storeFilter) ?? null;
@@ -188,341 +193,376 @@ async function Stores({
         description={`${activeStores.length} ${activeStores.length === 1 ? "store" : "stores"}, ${formatNaira(totalValue)} in stock at average cost`}
       />
 
-      {stores.length === 0 ? (
-        <EmptyState
-          message={
-            isManager
-              ? say("No stores yet. Add one at {a site or office} below.")
-              : "No stores you keep yet. An owner or operations manager names a store's keeper."
-          }
-          action={
-            isManager ? (
-              <Button asChild className="h-11 rounded-lg px-5">
-                <Link href="#store-setup">Add a store</Link>
-              </Button>
-            ) : undefined
-          }
-          noAction="A person who is not a store manager is told who names a keeper."
+      {isManager ? (
+        <PageTabs
+          label="Stores"
+          current={setUp ? "setup" : "stock"}
+          tabs={[
+            {
+              id: "stock",
+              label: "Stock",
+              href: storeFilter ? `/app/stores?store=${storeFilter}` : "/app/stores",
+            },
+            { id: "setup", label: "Set up", href: SET_UP },
+          ]}
         />
+      ) : null}
+
+      {setUp ? (
+        <>
+          <section aria-labelledby="store-setup" className="flex flex-col gap-3">
+            <h2 id="store-setup" className="m-0 type-h3">
+              Stores
+            </h2>
+            {stores.length > 0 ? (
+              <ul className="m-0 flex list-none flex-col gap-2 p-0">
+                {stores.map((s) => (
+                  <li
+                    key={s.id}
+                    className="flex flex-col gap-2 rounded-lg border border-line px-4 py-3"
+                  >
+                    <span>
+                      {s.name}{" "}
+                      <span className="text-sm text-fg-muted">
+                        · {siteName.get(s.siteId) ?? "Not found"}
+                        {s.keeperMembershipId
+                          ? ` · Kept by ${keeperName.get(s.keeperMembershipId) ?? "a former member"}`
+                          : ""}
+                        {s.status === "archived" ? " · Archived" : ""}
+                      </span>
+                    </span>
+                    <StoreSettingsForm
+                      storeId={s.id}
+                      keeperMembershipId={s.keeperMembershipId}
+                      archived={s.status === "archived"}
+                      keepers={keeperOptions}
+                    />
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            <AddStoreForm sites={siteOptions} keepers={keeperOptions} />
+          </section>
+
+          <section aria-labelledby="item-setup" className="flex flex-col gap-3">
+            <h2 id="item-setup" className="m-0 type-h3">
+              Items
+            </h2>
+            {items.length === 0 ? (
+              <EmptyState
+                message="No items yet. Add the suggested ones, or your own below."
+                action={<SeedItemsForm />}
+              />
+            ) : (
+              <ul className="m-0 flex list-none flex-col gap-2 p-0">
+                {items.map((i) => (
+                  <li
+                    key={i.id}
+                    className="flex flex-col gap-2 rounded-lg border border-line px-4 py-3"
+                  >
+                    <span>
+                      {i.name}{" "}
+                      <span className="text-sm text-fg-muted">
+                        · {STOCK_UNIT_LABELS[i.unit]} · {i.isEquipment ? "Equipment" : "Consumable"}
+                        {i.status === "archived" ? " · Archived" : ""}
+                      </span>
+                    </span>
+                    <details>
+                      <summary className="cursor-pointer text-sm font-semibold">Change</summary>
+                      <div className="pt-2">
+                        <ItemSettingsForm
+                          itemId={i.id}
+                          reorderLevel={formatQuantity(i.reorderLevelMilli)}
+                          categoryId={i.categoryId}
+                          archived={i.status === "archived"}
+                          categories={categoryOptions}
+                        />
+                      </div>
+                    </details>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <AddItemForm categories={categoryOptions} />
+          </section>
+        </>
       ) : (
         <>
-          <form
-            method="get"
-            action="/app/stores"
-            aria-label="Choose a store"
-            className="flex flex-wrap items-end gap-3"
-          >
-            <label className="flex min-w-[min(100%,240px)] flex-col gap-1.5 text-[13px] font-medium">
-              Store
-              <select
-                name="store"
-                defaultValue={storeFilter}
-                className="h-11 rounded-lg border border-line bg-background px-3 text-[15px]"
-              >
-                <option value="">Every store</option>
-                {stores.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                    {s.status === "archived" ? " (archived)" : ""}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <Button type="submit" variant="outline">
-              Show
-            </Button>
-            {storeFilter ? (
-              <Button asChild variant="ghost">
-                <Link href="/app/stores">Every store</Link>
-              </Button>
-            ) : null}
-          </form>
+          {canRecord ? (
+            <section aria-labelledby="record-movement" className="flex flex-col gap-3">
+              <h2 id="record-movement" className="m-0 type-h3">
+                Record a movement
+              </h2>
+              <p className="m-0 text-sm text-fg-muted">
+                Issues, transfers and write-offs move at the store&apos;s weighted-average cost.
+                Equipment above ₦100,000 a unit goes to costs, spread over 12 months.
+              </p>
+              <MovementForm
+                stores={movable.map((s) => ({ value: s.id, label: s.name }))}
+                allStores={activeStores.map((s) => ({ value: s.id, label: s.name }))}
+                items={activeItems.map((i) => ({
+                  value: i.id,
+                  label: `${i.name} (${STOCK_UNIT_LABELS[i.unit]})`,
+                }))}
+                sites={siteOptions}
+                projects={projects}
+                returnSites={returns.sites.filter(
+                  (s) => !siteOptions.some((o) => o.value === s.value),
+                )}
+                returnProjects={returns.projects}
+                canOverride={isManager}
+                today={today}
+              />
+            </section>
+          ) : null}
 
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] gap-3">
-            <KpiTile label="Value in stock" value={formatNaira(totalValue)} variant="filled" />
-            <KpiTile
-              label="Items held"
-              value={String(rows.filter((r) => r.qtyMilli > 0n).length)}
-              variant="filled"
+          {stores.length === 0 ? (
+            <EmptyState
+              message={
+                isManager
+                  ? "No stores yet. Add the first one in Set up."
+                  : "No stores you keep yet. An owner or operations manager names a store's keeper."
+              }
+              action={
+                isManager ? (
+                  <Button asChild className="h-11 rounded-lg px-5">
+                    <Link href={`${SET_UP}#store-setup`}>Add a store</Link>
+                  </Button>
+                ) : undefined
+              }
+              noAction="A person who is not a store manager is told who names a keeper."
             />
-            <KpiTile label="Low stock" value={String(low.length)} variant="filled" />
-          </div>
+          ) : (
+            <>
+              <form
+                method="get"
+                action="/app/stores"
+                aria-label="Choose a store"
+                className="flex flex-wrap items-end gap-3"
+              >
+                <label className="flex min-w-[min(100%,240px)] flex-col gap-1.5 text-[13px] font-medium">
+                  Store
+                  <select
+                    name="store"
+                    defaultValue={storeFilter}
+                    className="h-11 rounded-lg border border-line bg-background px-3 text-[15px]"
+                  >
+                    <option value="">Every store</option>
+                    {stores.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                        {s.status === "archived" ? " (archived)" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <Button type="submit" variant="outline">
+                  Show
+                </Button>
+                {storeFilter ? (
+                  <Button asChild variant="ghost">
+                    <Link href="/app/stores">Every store</Link>
+                  </Button>
+                ) : null}
+              </form>
 
-          <section aria-labelledby="low-stock" className="flex flex-col gap-3">
-            <h2 id="low-stock" className="m-0 type-h3">
-              Low stock
-            </h2>
-            {low.length === 0 ? (
-              <p className="m-0 text-sm text-fg-muted">Nothing at or below its reorder level.</p>
-            ) : (
-              <ul className="m-0 flex list-none flex-col gap-2 p-0" data-testid="low-stock">
-                {low.map((r) => {
-                  const i = item.get(r.itemId)!;
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] gap-3">
+                <KpiTile label="Value in stock" value={formatNaira(totalValue)} variant="filled" />
+                <KpiTile
+                  label="Items held"
+                  value={String(rows.filter((r) => r.qtyMilli > 0n).length)}
+                  variant="filled"
+                />
+                <KpiTile label="Low stock" value={String(low.length)} variant="filled" />
+              </div>
+
+              <section aria-labelledby="low-stock" className="flex flex-col gap-3">
+                <h2 id="low-stock" className="m-0 type-h3">
+                  Low stock
+                </h2>
+                {low.length === 0 ? (
+                  <p className="m-0 text-sm text-fg-muted">
+                    Nothing at or below its reorder level.
+                  </p>
+                ) : (
+                  <ul className="m-0 flex list-none flex-col gap-2 p-0" data-testid="low-stock">
+                    {low.map((r) => {
+                      const i = item.get(r.itemId)!;
+                      return (
+                        <li
+                          key={`${r.storeId}:${r.itemId}`}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line px-4 py-2"
+                        >
+                          <span>
+                            {i.name}{" "}
+                            <span className="text-sm text-fg-muted">
+                              · {storeName.get(r.storeId)}
+                            </span>
+                          </span>
+                          <span className="text-sm tabular-nums">
+                            {qty(r.qtyMilli, i.unit)} of {qty(i.reorderLevelMilli, i.unit)} reorder
+                            level
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </section>
+
+              <section aria-labelledby="on-hand" className="flex flex-col gap-3">
+                <h2 id="on-hand" className="m-0 type-h3">
+                  On hand
+                </h2>
+                {rows.length === 0 ? (
+                  <EmptyState
+                    message={
+                      canRecord
+                        ? "Nothing in stock yet. Record a purchase above."
+                        : isManager
+                          ? "Nothing in stock yet. Add an item first, then record a purchase."
+                          : "Nothing in stock yet. An owner or operations manager adds the items."
+                    }
+                    action={
+                      canRecord ? (
+                        <Button asChild className="h-11 rounded-lg px-5">
+                          <Link href="#record-movement">Record a purchase</Link>
+                        </Button>
+                      ) : isManager ? (
+                        <Button asChild className="h-11 rounded-lg px-5">
+                          <Link href={`${SET_UP}#item-setup`}>Add an item first</Link>
+                        </Button>
+                      ) : undefined
+                    }
+                    noAction="A person who is not a store manager is told who adds the items."
+                  />
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table
+                      className="w-full min-w-[520px] border-collapse text-sm"
+                      data-testid="stock-on-hand"
+                    >
+                      <thead>
+                        <tr className="text-left text-fg-muted">
+                          <th scope="col" className="py-2 pr-3 font-medium">
+                            Item
+                          </th>
+                          <th scope="col" className="py-2 pr-3 font-medium">
+                            Store
+                          </th>
+                          <th scope="col" className="py-2 pr-3 text-right font-medium">
+                            On hand
+                          </th>
+                          <th scope="col" className="py-2 pr-3 text-right font-medium">
+                            Average cost
+                          </th>
+                          <th scope="col" className="py-2 text-right font-medium">
+                            Value
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {rows.map((r) => {
+                          const i = item.get(r.itemId);
+                          return (
+                            <tr
+                              key={`${r.storeId}:${r.itemId}`}
+                              className="border-t border-line"
+                              data-testid="stock-row"
+                            >
+                              <th scope="row" className="py-2 pr-3 text-left font-normal">
+                                {i?.name ?? "Not found"}
+                                {i?.isEquipment ? (
+                                  <span className="text-fg-muted"> · Equipment</span>
+                                ) : null}
+                              </th>
+                              <td className="py-2 pr-3">
+                                {storeName.get(r.storeId) ?? "Not found"}
+                              </td>
+                              <td
+                                className="py-2 pr-3 text-right tabular-nums"
+                                data-testid="stock-qty"
+                              >
+                                {qty(r.qtyMilli, i?.unit)}
+                              </td>
+                              <td className="py-2 pr-3 text-right tabular-nums">
+                                {r.qtyMilli > 0n
+                                  ? formatNaira(unitCost(r.qtyMilli, r.valueKobo))
+                                  : "–"}
+                              </td>
+                              <td
+                                className="py-2 text-right tabular-nums"
+                                data-testid="stock-value"
+                              >
+                                {formatNaira(r.valueKobo)}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+            </>
+          )}
+
+          {countStore ? (
+            <section aria-labelledby="count" className="flex flex-col gap-3">
+              <h2 id="count" className="m-0 type-h3">
+                Count {countStore.name}
+              </h2>
+              {countLines.length === 0 ? (
+                <p className="m-0 text-sm text-fg-muted">Nothing has moved in this store yet.</p>
+              ) : (
+                <CountForm storeId={countStore.id} lines={countLines} today={today} />
+              )}
+            </section>
+          ) : movable.length > 0 && stores.length > 0 ? (
+            <p className="m-0 text-sm text-fg-muted">Choose a store above to count it.</p>
+          ) : null}
+
+          {shownMovements.length > 0 ? (
+            <section aria-labelledby="movements" className="flex flex-col gap-3">
+              <h2 id="movements" className="m-0 type-h3">
+                Recent movements
+              </h2>
+              <ul className="m-0 flex list-none flex-col gap-2 p-0" data-testid="stock-movements">
+                {shownMovements.map((m) => {
+                  const i = item.get(m.itemId);
                   return (
                     <li
-                      key={`${r.storeId}:${r.itemId}`}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line px-4 py-2"
+                      key={m.id}
+                      className="flex flex-wrap items-start justify-between gap-x-6 gap-y-1 rounded-xl border border-line px-4 py-3"
+                      data-testid="stock-movement"
                     >
-                      <span>
-                        {i.name}{" "}
-                        <span className="text-sm text-fg-muted">· {storeName.get(r.storeId)}</span>
-                      </span>
-                      <span className="text-sm tabular-nums">
-                        {qty(r.qtyMilli, i.unit)} of {qty(i.reorderLevelMilli, i.unit)} reorder
-                        level
-                      </span>
+                      <div className="flex min-w-0 flex-col gap-1">
+                        <span className="font-semibold">
+                          {labelInWords(STOCK_MOVEMENT_LABELS[m.kind], say)}:{" "}
+                          {i?.name ?? "Not found"} · {qty(m.qtyMilli, i?.unit)}
+                        </span>
+                        <span className="text-sm text-fg-muted">
+                          {storeName.get(m.storeId) ?? "Not found"}
+                          {m.siteId ? ` · ${siteName.get(m.siteId) ?? "Not found"}` : ""}
+                          {m.supplier ? ` · ${m.supplier}` : ""} · {formatDate(m.movementDate)}
+                        </span>
+                        {m.reason ? (
+                          <span className="text-sm text-fg-muted">{m.reason}</span>
+                        ) : null}
+                        {m.override ? <Status tone="action">Below zero, overridden</Status> : null}
+                        {m.costEntryId ? (
+                          <Status tone="partial">Went to costs over 12 months</Status>
+                        ) : null}
+                      </div>
+                      <span className="font-semibold tabular-nums">{formatNaira(m.valueKobo)}</span>
                     </li>
                   );
                 })}
               </ul>
-            )}
-          </section>
-
-          <section aria-labelledby="on-hand" className="flex flex-col gap-3">
-            <h2 id="on-hand" className="m-0 type-h3">
-              On hand
-            </h2>
-            {rows.length === 0 ? (
-              <EmptyState
-                message={
-                  canRecord
-                    ? "Nothing in stock yet. Record a purchase below."
-                    : isManager
-                      ? "Nothing in stock yet. Add an item first, then record a purchase."
-                      : "Nothing in stock yet. An owner or operations manager adds the items."
-                }
-                action={
-                  canRecord ? (
-                    <Button asChild className="h-11 rounded-lg px-5">
-                      <Link href="#record-movement">Record a purchase</Link>
-                    </Button>
-                  ) : isManager ? (
-                    <Button asChild className="h-11 rounded-lg px-5">
-                      <Link href="#item-setup">Add an item first</Link>
-                    </Button>
-                  ) : undefined
-                }
-                noAction="A person who is not a store manager is told who adds the items."
-              />
-            ) : (
-              <div className="overflow-x-auto">
-                <table
-                  className="w-full min-w-[520px] border-collapse text-sm"
-                  data-testid="stock-on-hand"
-                >
-                  <thead>
-                    <tr className="text-left text-fg-muted">
-                      <th scope="col" className="py-2 pr-3 font-medium">
-                        Item
-                      </th>
-                      <th scope="col" className="py-2 pr-3 font-medium">
-                        Store
-                      </th>
-                      <th scope="col" className="py-2 pr-3 text-right font-medium">
-                        On hand
-                      </th>
-                      <th scope="col" className="py-2 pr-3 text-right font-medium">
-                        Average cost
-                      </th>
-                      <th scope="col" className="py-2 text-right font-medium">
-                        Value
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows.map((r) => {
-                      const i = item.get(r.itemId);
-                      return (
-                        <tr
-                          key={`${r.storeId}:${r.itemId}`}
-                          className="border-t border-line"
-                          data-testid="stock-row"
-                        >
-                          <th scope="row" className="py-2 pr-3 text-left font-normal">
-                            {i?.name ?? "Not found"}
-                            {i?.isEquipment ? (
-                              <span className="text-fg-muted"> · Equipment</span>
-                            ) : null}
-                          </th>
-                          <td className="py-2 pr-3">{storeName.get(r.storeId) ?? "Not found"}</td>
-                          <td className="py-2 pr-3 text-right tabular-nums" data-testid="stock-qty">
-                            {qty(r.qtyMilli, i?.unit)}
-                          </td>
-                          <td className="py-2 pr-3 text-right tabular-nums">
-                            {r.qtyMilli > 0n ? formatNaira(unitCost(r.qtyMilli, r.valueKobo)) : "–"}
-                          </td>
-                          <td className="py-2 text-right tabular-nums" data-testid="stock-value">
-                            {formatNaira(r.valueKobo)}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
+            </section>
+          ) : null}
         </>
       )}
-
-      {canRecord ? (
-        <section aria-labelledby="record-movement" className="flex flex-col gap-3">
-          <h2 id="record-movement" className="m-0 type-h3">
-            Record a movement
-          </h2>
-          <p className="m-0 text-sm text-fg-muted">
-            Issues, transfers and write-offs move at the store&apos;s weighted-average cost.
-            Equipment above ₦100,000 a unit goes to costs, spread over 12 months.
-          </p>
-          <MovementForm
-            stores={movable.map((s) => ({ value: s.id, label: s.name }))}
-            allStores={activeStores.map((s) => ({ value: s.id, label: s.name }))}
-            items={activeItems.map((i) => ({
-              value: i.id,
-              label: `${i.name} (${STOCK_UNIT_LABELS[i.unit]})`,
-            }))}
-            sites={siteOptions}
-            projects={projects}
-            returnSites={returns.sites.filter((s) => !siteOptions.some((o) => o.value === s.value))}
-            returnProjects={returns.projects}
-            canOverride={isManager}
-            today={today}
-          />
-        </section>
-      ) : null}
-
-      {countStore ? (
-        <section aria-labelledby="count" className="flex flex-col gap-3">
-          <h2 id="count" className="m-0 type-h3">
-            Count {countStore.name}
-          </h2>
-          {countLines.length === 0 ? (
-            <p className="m-0 text-sm text-fg-muted">Nothing has moved in this store yet.</p>
-          ) : (
-            <CountForm storeId={countStore.id} lines={countLines} today={today} />
-          )}
-        </section>
-      ) : movable.length > 0 && stores.length > 0 ? (
-        <p className="m-0 text-sm text-fg-muted">Choose a store above to count it.</p>
-      ) : null}
-
-      {shownMovements.length > 0 ? (
-        <section aria-labelledby="movements" className="flex flex-col gap-3">
-          <h2 id="movements" className="m-0 type-h3">
-            Recent movements
-          </h2>
-          <ul className="m-0 flex list-none flex-col gap-2 p-0" data-testid="stock-movements">
-            {shownMovements.map((m) => {
-              const i = item.get(m.itemId);
-              return (
-                <li
-                  key={m.id}
-                  className="flex flex-wrap items-start justify-between gap-x-6 gap-y-1 rounded-xl border border-line px-4 py-3"
-                  data-testid="stock-movement"
-                >
-                  <div className="flex min-w-0 flex-col gap-1">
-                    <span className="font-semibold">
-                      {labelInWords(STOCK_MOVEMENT_LABELS[m.kind], say)}: {i?.name ?? "Not found"} ·{" "}
-                      {qty(m.qtyMilli, i?.unit)}
-                    </span>
-                    <span className="text-sm text-fg-muted">
-                      {storeName.get(m.storeId) ?? "Not found"}
-                      {m.siteId ? ` · ${siteName.get(m.siteId) ?? "Not found"}` : ""}
-                      {m.supplier ? ` · ${m.supplier}` : ""} · {formatDate(m.movementDate)}
-                    </span>
-                    {m.reason ? <span className="text-sm text-fg-muted">{m.reason}</span> : null}
-                    {m.override ? <Status tone="action">Below zero, overridden</Status> : null}
-                    {m.costEntryId ? (
-                      <Status tone="partial">Went to costs over 12 months</Status>
-                    ) : null}
-                  </div>
-                  <span className="font-semibold tabular-nums">{formatNaira(m.valueKobo)}</span>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ) : null}
-
-      {isManager ? (
-        <section aria-labelledby="store-setup" className="flex flex-col gap-3">
-          <h2 id="store-setup" className="m-0 type-h3">
-            Stores
-          </h2>
-          {stores.length > 0 ? (
-            <ul className="m-0 flex list-none flex-col gap-2 p-0">
-              {stores.map((s) => (
-                <li
-                  key={s.id}
-                  className="flex flex-col gap-2 rounded-lg border border-line px-4 py-3"
-                >
-                  <span>
-                    {s.name}{" "}
-                    <span className="text-sm text-fg-muted">
-                      · {siteName.get(s.siteId) ?? "Not found"}
-                      {s.keeperMembershipId
-                        ? ` · Kept by ${keeperName.get(s.keeperMembershipId) ?? "a former member"}`
-                        : ""}
-                      {s.status === "archived" ? " · Archived" : ""}
-                    </span>
-                  </span>
-                  <StoreSettingsForm
-                    storeId={s.id}
-                    keeperMembershipId={s.keeperMembershipId}
-                    archived={s.status === "archived"}
-                    keepers={keeperOptions}
-                  />
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          <AddStoreForm sites={siteOptions} keepers={keeperOptions} />
-        </section>
-      ) : null}
-
-      {isManager ? (
-        <section aria-labelledby="item-setup" className="flex flex-col gap-3">
-          <h2 id="item-setup" className="m-0 type-h3">
-            Items
-          </h2>
-          {items.length === 0 ? (
-            <EmptyState
-              message="No items yet. Add the suggested ones, or your own below."
-              action={<SeedItemsForm />}
-            />
-          ) : (
-            <ul className="m-0 flex list-none flex-col gap-2 p-0">
-              {items.map((i) => (
-                <li
-                  key={i.id}
-                  className="flex flex-col gap-2 rounded-lg border border-line px-4 py-3"
-                >
-                  <span>
-                    {i.name}{" "}
-                    <span className="text-sm text-fg-muted">
-                      · {STOCK_UNIT_LABELS[i.unit]} · {i.isEquipment ? "Equipment" : "Consumable"}
-                      {i.status === "archived" ? " · Archived" : ""}
-                    </span>
-                  </span>
-                  <details>
-                    <summary className="cursor-pointer text-sm font-semibold">Change</summary>
-                    <div className="pt-2">
-                      <ItemSettingsForm
-                        itemId={i.id}
-                        reorderLevel={formatQuantity(i.reorderLevelMilli)}
-                        categoryId={i.categoryId}
-                        archived={i.status === "archived"}
-                        categories={categoryOptions}
-                      />
-                    </div>
-                  </details>
-                </li>
-              ))}
-            </ul>
-          )}
-          <AddItemForm categories={categoryOptions} />
-        </section>
-      ) : null}
     </>
   );
 }
