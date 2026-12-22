@@ -34,11 +34,23 @@ For someone on ₦200,000 who works Tuesday to Saturday, four Saturdays pay ₦4
 
 ## Plan the whole pay cycle
 
-- After someone's last shift, their usual days count again. The pay run warns you.
+- **Plan the next pay cycle before you submit this one.** After someone's last shift, their usual days count again, so the end of this cycle can be paid differently. The pay run warns you when it matters.
 - Someone never on the rota stays on their usual days.
-- Someone with only one or two shifts has every other day counted as a day off, so work on those days is paid extra. The pay run lists the days. Plan their shifts, or take them off the rota.
+- Someone with only one or two shifts has every other day counted as a day off, so work on those days is paid extra. The pay run lists the days.
+- Someone with no shift at all in the pay cycle is paid by their usual days. The pay run asks you to confirm it.
+
+## If someone's shifts were never planned
+
+A shift can't be added once its day has passed. Use their usual days for this pay cycle instead.
+
+1. Open the draft pay run and find **On usual days this cycle, not the rota**.
+2. Open **Use usual days for someone**, choose the person and give a reason.
+3. Press **Use usual days**, check it, then press **Confirm**.
+4. Recalculate the run.
+
+It lasts for that pay cycle only. The approver sees who did it and why. Whoever did it can't approve the run, and nobody can do it for themselves.
 
 ## If it can't be saved
 
 - **The pay run is already submitted, approved or paid:** choose a later pay cycle.
-- **You are based there:** someone else sets it, because it could change your own pay.
+- **You are based there:** someone else sets it, because it could change your own pay. For the same reason someone else must change your shifts there, or move you to or from the place.
