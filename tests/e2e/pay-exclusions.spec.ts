@@ -141,6 +141,8 @@ test("someone paid elsewhere is left out of the run and listed by name with the 
   await again.getByRole("button", { name: "Confirm and save" }).click();
   await expect(state).toContainText("Later: Paid here again", { timeout: 30_000 });
   await expect(page.getByText("Stop paying them here").filter({ visible: true })).toBeVisible();
+  // The form stays open after a save: start from a fresh page.
+  await page.reload();
   await page.getByText("Pay them here again").filter({ visible: true }).click();
   await expect(again.getByLabel("From the pay cycle").locator("option")).toHaveCount(2);
   await again.getByLabel("From the pay cycle").selectOption(start);
