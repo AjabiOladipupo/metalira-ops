@@ -93,7 +93,11 @@ async function openChat(page: Page) {
 /** Waits until the phone has the chat's messages (its row in the list has the newest alone), then takes its network away. */
 async function goOffline(context: BrowserContext, page: Page, words: string) {
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
-  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  // A page opened before the service worker was ready gets it at the next load.
+  if (!(await page.evaluate(() => navigator.serviceWorker.controller !== null))) {
+    await page.reload();
+  }
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, NAV);
   await expect
     .poll(
       () =>
@@ -117,6 +121,15 @@ async function goOffline(context: BrowserContext, page: Page, words: string) {
     )
     .toContain(`"body":"${words}"`);
   await context.setOffline(true);
+}
+
+/**
+ * Closes the app while the network stays away. The browser ends its pretended "offline" as a page
+ * closes, a moment before the page is gone, and what waits there would still go: so it leaves first.
+ */
+async function closeApp(page: Page) {
+  await page.goto("about:blank");
+  await page.close();
 }
 
 const sentCount = async (body: string) => {
@@ -173,12 +186,12 @@ test("reads with no network, and a message written then goes once the app is ope
   await seen(page, "chat-box").fill(answer);
   await seen(page, "chat-send").click();
   await expect(seen(page, "chat-status")).toContainText("It is saved on this phone", NAV);
-  await page.close();
+  await closeApp(page);
   page = await context.newPage();
   await page.goto("/m/chat");
   await seen(page, "chat-row").click();
   await expect(seen(page, "chat-outgoing")).toContainText(answer, NAV);
-  await page.close();
+  await closeApp(page);
   expect(await sentCount(answer)).toBe(0);
 
   // Any page of the app sends it.
@@ -284,7 +297,7 @@ test("one phone, two people: a session that ended and a sign-out leave no chat b
   await expect(seen(page, "chat-status")).toContainText("It is saved on this phone", NAV);
 
   // Peter's session is gone: the app sends him to sign in, and his chats leave the phone.
-  await page.close();
+  await closeApp(page);
   await context.clearCookies();
   await context.setOffline(false);
   const next = await context.newPage();
