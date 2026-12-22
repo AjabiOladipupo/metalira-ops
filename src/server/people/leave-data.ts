@@ -455,6 +455,9 @@ export async function loadMyLeave(
       holidays: new Set(holidays.map((h) => h.date)),
       holidayNames: Object.fromEntries(holidays.map((h) => [h.date, h.name])),
       shifts,
+      attendanceOff: Array.isArray(cal.attendance_off)
+        ? (cal.attendance_off as { from: string; to: string }[])
+        : [],
     },
   };
 }

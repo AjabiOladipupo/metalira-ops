@@ -12,6 +12,7 @@ import { encryptPiiForDb, sealPii, type PiiContext } from "@/server/crypto/pii";
 import { MutationError, mutate, type MutationSpec } from "@/server/identity/mutate";
 import type { Database, Json } from "@/types/db";
 
+import { throwAttendanceRefusal } from "./attendance-refusal";
 import {
   addPayRateSchema,
   cancelPayRateSchema,
@@ -114,6 +115,7 @@ function fromDbError(error: PostgrestError, fields: { effectiveFrom?: string } =
     throw new MutationError("invalid", message, { [field]: message });
   };
   const text = `${error.message} ${error.details ?? ""}`;
+  throwAttendanceRefusal(error);
   switch (error.code) {
     case "42501":
       throw new MutationError("forbidden", "Your role can't make this change.");

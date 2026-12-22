@@ -7,6 +7,7 @@ import { workerMessages } from "@/lib/messages/worker";
 import { dayLabel, formatShiftHours, formatShortDay } from "@/lib/roster";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { requireWorkerPageSession } from "@/server/identity/worker-session";
+import { lookupWorkerAttendance } from "@/server/workforce/my-attendance";
 import {
   loadCompanyClock,
   loadMyPublishedShifts,
@@ -76,6 +77,14 @@ async function Shifts() {
     return (
       <p className="m-0 rounded-xl bg-surface px-4 py-3 text-[15px]" data-testid="shifts-off">
         {workerMessages.shiftsOff}
+      </p>
+    );
+  }
+  // Slice 12.9.
+  if (!(await lookupWorkerAttendance()).clock) {
+    return (
+      <p className="m-0 rounded-xl bg-surface px-4 py-3 text-[15px]" data-testid="shifts-off">
+        {workerMessages.attendanceOff}
       </p>
     );
   }

@@ -76,6 +76,7 @@ import { EndEmploymentForm } from "../_components/end-employment-form";
 import { DEFAULT_PROBATION_NOTICE_DAYS } from "@/lib/offboarding/presets";
 import { probationNoticeDaysOn } from "@/server/people/offboarding";
 import { HrFileQueries } from "../_components/hr-file";
+import { AttendanceSection } from "../_components/attendance-section";
 import { CertificatesSection } from "../_components/certificates-section";
 import { DetailsSection } from "../_components/details-section";
 import { ClockLinkSection } from "../_components/clock-link-section";
@@ -384,6 +385,16 @@ async function Profile({
 
       <Suspense fallback={<span aria-hidden className="block h-24 rounded-xl bg-surface" />}>
         <ClockLinkSection ctx={ctx} workerId={worker.id} firstName={worker.firstName} />
+      </Suspense>
+
+      <Suspense fallback={<span aria-hidden className="block h-24 rounded-xl bg-surface" />}>
+        <AttendanceSection
+          ctx={ctx}
+          workerId={worker.id}
+          name={worker.name}
+          own={staffIdViewer.ownWorkerIds.includes(worker.id)}
+          workerActive={worker.status !== "ended"}
+        />
       </Suspense>
 
       <Suspense fallback={<span aria-hidden className="block h-24 rounded-xl bg-surface" />}>

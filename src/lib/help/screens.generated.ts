@@ -296,5 +296,10 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "screen": "/app/switched-off",
     "slug": "switch-off-parts",
     "title": "Switch off parts of the app you don't use"
+  },
+  {
+    "screen": "/app/settings/attendance",
+    "slug": "who-clocks-in",
+    "title": "Choose who clocks in"
   }
 ];

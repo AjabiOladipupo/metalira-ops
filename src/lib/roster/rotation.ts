@@ -258,13 +258,17 @@ export interface PlanState {
   booked: readonly PlanBooked[];
   /** Approved leave. */
   leave: readonly PlanLeave[];
+  /** Slice 12.9: days a person doesn't clock in, so no shift is added. */
+  attendanceOff?: readonly PlanLeave[];
 }
 
-export type SkipReason = "not_staffed" | "not_employed" | "on_leave" | "full" | "overlap";
+export type SkipReason =
+  "not_staffed" | "not_employed" | "no_clock_in" | "on_leave" | "full" | "overlap";
 
 export const SKIP_TEXT: Record<SkipReason, string> = {
   not_staffed: "the post isn't staffed that day",
   not_employed: "not employed that day",
+  no_clock_in: "doesn't clock in then",
   on_leave: "on approved leave",
   full: "the shift already has the people it needs",
   overlap: "already on an overlapping shift",
@@ -345,6 +349,7 @@ export function planRotations(state: PlanState): WorkerPlan[] {
     };
     const mine = booked.get(worker.id) ?? [];
     const leave = state.leave.filter((l) => l.workerId === worker.id);
+    const off = (state.attendanceOff ?? []).filter((l) => l.workerId === worker.id);
     for (const version of versions) {
       const days = expandRotation(version, state.from, state.to).filter((d) => d.postId !== null);
       if (days.length > 0) plan.rotationIds.push(version.id);
@@ -365,6 +370,10 @@ export function planRotations(state: PlanState): WorkerPlan[] {
           worker.startDate <= day.date && (worker.endDate === null || worker.endDate >= day.date);
         if (!employed) {
           skip("not_employed");
+          continue;
+        }
+        if (off.some((l) => l.startDate <= day.date && l.endDate >= day.date)) {
+          skip("no_clock_in");
           continue;
         }
         if (leave.some((l) => l.startDate <= day.date && l.endDate >= day.date)) {

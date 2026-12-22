@@ -29,6 +29,7 @@ import type { Database } from "@/types/db";
 
 import { bankAccountDigest } from "@/server/billing/bank-lookup";
 
+import { attendanceRefusal } from "./attendance-refusal";
 import { bankAccountContext } from "./bank-changes";
 import {
   approveOnboardingSchema,
@@ -258,6 +259,8 @@ const DB_MESSAGES: Record<string, { code: "invalid" | "forbidden"; message: stri
 };
 
 export function onboardingDbError(error: PostgrestError, what: string): MutationError {
+  const attendance = attendanceRefusal(error);
+  if (attendance) return attendance;
   const known = DB_MESSAGES[error.code];
   if (known) return new MutationError(known.code, known.message);
   if (error.code === "22023") return new MutationError("invalid", error.message);

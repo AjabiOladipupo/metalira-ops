@@ -7,6 +7,7 @@ import { releasedOnly, releasedShiftSchema, releasedShiftsText } from "@/lib/bul
 import type { MappingSnapshot } from "@/lib/mapping";
 import { MutationError, mutate, type MutationSpec } from "@/server/identity/mutate";
 
+import { throwAttendanceRefusal } from "./attendance-refusal";
 import { saveMappingSchema } from "./schemas";
 import { PEOPLE_EDITORS } from "./workers";
 
@@ -80,6 +81,7 @@ function fromDbError(error: PostgrestError): never {
     throw new MutationError("invalid", message, { [field]: message });
   };
   const text = `${error.message} ${error.details ?? ""}`;
+  throwAttendanceRefusal(error);
   switch (error.code) {
     case "42501":
       throw new MutationError("forbidden", "Your role can't make this change.");

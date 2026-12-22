@@ -5,7 +5,39 @@ export type Database = {
   
   "public": {
           Tables: {
-            "audit_log": {
+            "attendance_settings": {
+                  Row: {
+                    "attendance": string,"category": Database["public"]['Enums']["worker_category"] | null,"created_at": string,"created_by": string,"department_id": string | null,"department_name": string | null,"effective_from": string,"id": string,"keeps_own": boolean,"organisation_id": string,"scope": string,"site_id": string | null,"version": number,"worker_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "attendance": string,"category"?: Database["public"]['Enums']["worker_category"] | null,"created_at"?: string,"created_by": string,"department_id"?: string | null,"department_name"?: string | null,"effective_from": string,"id"?: string,"keeps_own"?: boolean,"organisation_id": string,"scope": string,"site_id"?: string | null,"version": number,"worker_id"?: string | null
+                  }
+                  Update: {
+                    "attendance"?: string,"category"?: Database["public"]['Enums']["worker_category"] | null,"created_at"?: string,"created_by"?: string,"department_id"?: string | null,"department_name"?: string | null,"effective_from"?: string,"id"?: string,"keeps_own"?: boolean,"organisation_id"?: string,"scope"?: string,"site_id"?: string | null,"version"?: number,"worker_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "attendance_settings_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "attendance_settings_site_fkey"
+      columns: ["organisation_id","site_id"]
+isOneToOne: false
+      referencedRelation: "sites"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "attendance_settings_worker_fkey"
+      columns: ["organisation_id","worker_id"]
+isOneToOne: false
+      referencedRelation: "workers"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
+                },"audit_log": {
                   Row: {
                     "action": string,"actor_id": string | null,"after": Json | null,"at": string,"before": Json | null,"channel": string,"entity": string,"entity_id": string | null,"id": string,"organisation_id": string,"reason": string | null
                   }
@@ -6365,6 +6397,11 @@ isOneToOne: false
               "assignment_id": string,"board_at": string,"by_supervisor": boolean,"ends_at": string,"first_in_at": string,"last_punch_at": string,"last_punch_kind": string,"late_grace_minutes": number,"late_minutes": number,"no_show_after_minutes": number,"phone": string,"phone_last4": string,"post_id": string,"post_name": string,"published": boolean,"punch_flags": (string)[],"shift_date": string,"site_id": string,"site_last_sync_at": string,"site_late_syncs": number,"site_name": string,"staff_id": string,"starts_at": string,"status": string,"time_zone": string,"worker_id": string,"worker_name": string
             }[]
                            },
+"attendance_off_people":
+{ Args: { "p_from": string,"p_organisation_id": string,"p_to": string }; Returns: {
+              "from_date": string,"to_date": string,"worker_id": string
+            }[]
+                           },
 "auto_confirm_payments":
 { Args: { "p_import_id": string,"p_organisation_id": string }; Returns: Json
                            },
@@ -7057,7 +7094,7 @@ isOneToOne: false
                            },
 "labour_cost_lines":
 { Args: { "p_after"?: string,"p_from": string,"p_limit"?: number,"p_organisation_id": string,"p_to": string }; Returns: {
-              "approved_minutes": number,"basis": string,"bucket": string,"contract_id": string,"cost_kobo": number,"currency": string,"line_key": string,"month": string,"period_end": string,"period_start": string,"run_id": string,"site_id": string,"worker_id": string
+              "approved_minutes": number,"basis": string,"bucket": string,"contract_id": string,"cost_kobo": number,"currency": string,"line_key": string,"month": string,"off_minutes": number,"period_end": string,"period_start": string,"run_id": string,"site_id": string,"worker_id": string
             }[]
                            },
 "leave_balances":
@@ -7226,6 +7263,9 @@ isOneToOne: false
 { Args: Record<PropertyKey, never>; Returns: {
               "body": string,"ends_at": string,"id": string,"level": string,"starts_at": string,"title": string
             }[]
+                           },
+"my_attendance":
+{ Args: { "p_organisation_id": string }; Returns: Json
                            },
 "my_clock_context":
 { Args: { "p_organisation_id": string }; Returns: Json
@@ -7512,6 +7552,11 @@ isOneToOne: false
                            },
 "payslip_pdf_views":
 { Args: { "p_organisation_id": string,"p_payslip_ids"?: (string)[],"p_run_id": string }; Returns: Json
+                           },
+"person_attendance":
+{ Args: { "p_organisation_id": string,"p_worker_id": string }; Returns: {
+              "from_date": string,"off": boolean,"source": string,"source_id": string
+            }[]
                            },
 "platform_admin_actions_list":
 { Args: { "p_before"?: number,"p_limit"?: number }; Returns: {
@@ -8211,6 +8256,9 @@ isOneToOne: false
                            },
 "set_app_mode":
 { Args: { "p_mode": string,"p_organisation_id": string }; Returns: Json
+                           },
+"set_attendance":
+{ Args: { "p_attendance": string,"p_dry_run"?: boolean,"p_effective_from": string,"p_organisation_id": string,"p_scope": string,"p_target": string }; Returns: Json
                            },
 "set_billing_reminders":
 { Args: { "p_enabled": boolean,"p_organisation_id": string,"p_reason": string }; Returns: undefined

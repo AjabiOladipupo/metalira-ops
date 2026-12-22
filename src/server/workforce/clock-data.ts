@@ -8,6 +8,7 @@ import { pointsFromGeoJson } from "@/lib/geofence";
 import type { ClockSite } from "@/lib/punches/clock";
 import { OPEN_PUNCH_HOURS, PUNCH_FLAGS, type PunchFlag } from "@/lib/punches/flags";
 import type { ManagerRole } from "@/lib/roles";
+import { CLOCKS_IN, type MyAttendance } from "@/server/people/attendance";
 import type { Database } from "@/types/db";
 
 /**
@@ -28,6 +29,11 @@ const contextSchema = z.object({
   worker_id: z.uuid(),
   worker_status: z.string(),
   shifts_enabled: z.boolean(),
+  // Slice 12.9: whether clocking in is off for them today, and whether the clock still shows.
+  attendance: z
+    .object({ off: z.boolean(), clock: z.boolean(), hours: z.boolean() })
+    .optional()
+    .transform((v) => v ?? CLOCKS_IN),
   late_grace_minutes: z.number().int().nullable(),
   location_consent: z.boolean(),
   selfie_consent: z.boolean(),
@@ -74,6 +80,8 @@ export interface ClockContext {
   workerId: string;
   left: boolean;
   shiftsEnabled: boolean;
+  /** Slice 12.9: clocking in off for this person (a shift or open clock-in keeps the clock). */
+  attendance: MyAttendance;
   locationConsent: boolean;
   selfieConsent: boolean;
   lastPunch: {
@@ -120,6 +128,7 @@ export async function loadClockContext(
     workerId: ctx.worker_id,
     left: ctx.worker_status === "ended",
     shiftsEnabled: ctx.shifts_enabled,
+    attendance: ctx.attendance,
     locationConsent: ctx.location_consent,
     selfieConsent: ctx.selfie_consent,
     lastPunch: ctx.last_punch

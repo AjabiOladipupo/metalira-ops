@@ -70,6 +70,9 @@ const rowSchema = z.object({
   period_start: z.string().regex(DATE),
   period_end: z.string().regex(DATE),
   approved_minutes: z.number().int().nonnegative(),
+  // Slice 12.9: the working days of someone who doesn't clock in, as weight in an estimate (absent until
+  // that migration runs).
+  off_minutes: z.number().int().nonnegative().default(0),
   cost_kobo: kobo.nullable(),
   basis: z.enum(["actual", "estimate"]),
   run_id: z.string().uuid().nullable(),
@@ -163,6 +166,7 @@ export async function loadLabourCost(
       siteId: r.site_id,
       contractId: r.contract_id,
       minutes: r.approved_minutes,
+      offMinutes: r.off_minutes,
     });
     period.workers.set(r.worker_id, buckets);
     open.set(r.period_start, period);

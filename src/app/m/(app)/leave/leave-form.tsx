@@ -34,6 +34,7 @@ export interface FormCalendar {
   lastRostered: string | null;
   holidays: string[];
   shifts: { date: string; site: string }[];
+  attendanceOff: { from: string; to: string }[];
 }
 
 const INPUT =
@@ -71,6 +72,7 @@ export function LeaveRequestForm({
       lastRostered: calendar.lastRostered,
       holidays: new Set(calendar.holidays),
       shifts: calendar.shifts,
+      attendanceOff: calendar.attendanceOff,
     }),
     [calendar],
   );
