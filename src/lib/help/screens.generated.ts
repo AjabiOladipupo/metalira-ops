@@ -3,298 +3,298 @@ import type { HelpScreen } from "./types";
 
 export const HELP_SCREENS: readonly HelpScreen[] = [
   {
-    screen: "/app/clients/[clientId]/sites/new",
-    slug: "add-a-site",
-    title: "Add a client site or an office",
+    "screen": "/app/clients/[clientId]/sites/new",
+    "slug": "add-a-site",
+    "title": "Add a client site or an office"
   },
   {
-    screen: "/app/clients/[clientId]/sites/[siteId]",
-    slug: "add-a-site",
-    title: "Add a client site or an office",
+    "screen": "/app/clients/[clientId]/sites/[siteId]",
+    "slug": "add-a-site",
+    "title": "Add a client site or an office"
   },
   {
-    screen: "/app/settings/offices",
-    slug: "add-a-site",
-    title: "Add a client site or an office",
+    "screen": "/app/settings/offices",
+    "slug": "add-a-site",
+    "title": "Add a client site or an office"
   },
   {
-    screen: "/app/settings/offices/new",
-    slug: "add-a-site",
-    title: "Add a client site or an office",
+    "screen": "/app/settings/offices/new",
+    "slug": "add-a-site",
+    "title": "Add a client site or an office"
   },
   {
-    screen: "/app/settings/offices/[siteId]",
-    slug: "add-a-site",
-    title: "Add a client site or an office",
+    "screen": "/app/settings/offices/[siteId]",
+    "slug": "add-a-site",
+    "title": "Add a client site or an office"
   },
   {
-    screen: "/app/people",
-    slug: "add-people",
-    title: "Add your people",
+    "screen": "/app/people",
+    "slug": "add-people",
+    "title": "Add your people"
   },
   {
-    screen: "/app/people/new",
-    slug: "add-people",
-    title: "Add your people",
+    "screen": "/app/people/new",
+    "slug": "add-people",
+    "title": "Add your people"
   },
   {
-    screen: "/app/people/import",
-    slug: "add-people",
-    title: "Add your people",
+    "screen": "/app/people/import",
+    "slug": "add-people",
+    "title": "Add your people"
   },
   {
-    screen: "/app/people/onboarding",
-    slug: "add-people",
-    title: "Add your people",
+    "screen": "/app/people/onboarding",
+    "slug": "add-people",
+    "title": "Add your people"
   },
   {
-    screen: "/app/timesheets",
-    slug: "approve-timesheets",
-    title: "Approve timesheets",
+    "screen": "/app/timesheets",
+    "slug": "approve-timesheets",
+    "title": "Approve timesheets"
   },
   {
-    screen: "/app/people/details",
-    slug: "ask-for-details",
-    title: "Ask your people for their details",
+    "screen": "/app/people/details",
+    "slug": "ask-for-details",
+    "title": "Ask your people for their details"
   },
   {
-    screen: "/app/people/details/[id]",
-    slug: "ask-for-details",
-    title: "Ask your people for their details",
+    "screen": "/app/people/details/[id]",
+    "slug": "ask-for-details",
+    "title": "Ask your people for their details"
   },
   {
-    screen: "/app/people/new",
-    slug: "ask-for-details",
-    title: "Ask your people for their details",
+    "screen": "/app/people/new",
+    "slug": "ask-for-details",
+    "title": "Ask your people for their details"
   },
   {
-    screen: "/app/people/[id]",
-    slug: "ask-for-details",
-    title: "Ask your people for their details",
+    "screen": "/app/people/[id]",
+    "slug": "ask-for-details",
+    "title": "Ask your people for their details"
   },
   {
-    screen: "/app/people/approvals",
-    slug: "bank-detail-changes",
-    title: "Bank-detail changes and why two people are needed",
+    "screen": "/app/people/approvals",
+    "slug": "bank-detail-changes",
+    "title": "Bank-detail changes and why two people are needed"
   },
   {
-    screen: "/app/settings/bank-account",
-    slug: "bank-detail-changes",
-    title: "Bank-detail changes and why two people are needed",
+    "screen": "/app/settings/bank-account",
+    "slug": "bank-detail-changes",
+    "title": "Bank-detail changes and why two people are needed"
   },
   {
-    screen: "/app/unbilled",
-    slug: "bill-approved-work",
-    title: "Bill approved work",
+    "screen": "/app/unbilled",
+    "slug": "bill-approved-work",
+    "title": "Bill approved work"
   },
   {
-    screen: "/app/invoices",
-    slug: "bill-approved-work",
-    title: "Bill approved work",
+    "screen": "/app/invoices",
+    "slug": "bill-approved-work",
+    "title": "Bill approved work"
   },
   {
-    screen: "/app/invoices/[invoiceId]",
-    slug: "bill-approved-work",
-    title: "Bill approved work",
+    "screen": "/app/invoices/[invoiceId]",
+    "slug": "bill-approved-work",
+    "title": "Bill approved work"
   },
   {
-    screen: "/app/clients",
-    slug: "clients-and-contracts",
-    title: "Clients and contracts",
+    "screen": "/app/clients",
+    "slug": "clients-and-contracts",
+    "title": "Clients and contracts"
   },
   {
-    screen: "/app/clients/new",
-    slug: "clients-and-contracts",
-    title: "Clients and contracts",
+    "screen": "/app/clients/new",
+    "slug": "clients-and-contracts",
+    "title": "Clients and contracts"
   },
   {
-    screen: "/app/clients/[clientId]",
-    slug: "clients-and-contracts",
-    title: "Clients and contracts",
+    "screen": "/app/clients/[clientId]",
+    "slug": "clients-and-contracts",
+    "title": "Clients and contracts"
   },
   {
-    screen: "/app/clients/[clientId]/edit",
-    slug: "clients-and-contracts",
-    title: "Clients and contracts",
+    "screen": "/app/clients/[clientId]/edit",
+    "slug": "clients-and-contracts",
+    "title": "Clients and contracts"
   },
   {
-    screen: "/app/clients/[clientId]/contracts/new",
-    slug: "clients-and-contracts",
-    title: "Clients and contracts",
+    "screen": "/app/clients/[clientId]/contracts/new",
+    "slug": "clients-and-contracts",
+    "title": "Clients and contracts"
   },
   {
-    screen: "/app/clients/[clientId]/contracts/[contractId]",
-    slug: "clients-and-contracts",
-    title: "Clients and contracts",
+    "screen": "/app/clients/[clientId]/contracts/[contractId]",
+    "slug": "clients-and-contracts",
+    "title": "Clients and contracts"
   },
   {
-    screen: "/app/clients/[clientId]/contracts/[contractId]/rates",
-    slug: "clients-and-contracts",
-    title: "Clients and contracts",
+    "screen": "/app/clients/[clientId]/contracts/[contractId]/rates",
+    "slug": "clients-and-contracts",
+    "title": "Clients and contracts"
   },
   {
-    screen: "/app/clients/[clientId]/contracts/[contractId]/activate",
-    slug: "clients-and-contracts",
-    title: "Clients and contracts",
+    "screen": "/app/clients/[clientId]/contracts/[contractId]/activate",
+    "slug": "clients-and-contracts",
+    "title": "Clients and contracts"
   },
   {
-    screen: "/app/attendance",
-    slug: "clock-in",
-    title: "How clock-in works",
+    "screen": "/app/attendance",
+    "slug": "clock-in",
+    "title": "How clock-in works"
   },
   {
-    screen: "/app/settings/company",
-    slug: "company-details",
-    title: "Set up your company details",
+    "screen": "/app/settings/company",
+    "slug": "company-details",
+    "title": "Set up your company details"
   },
   {
-    screen: "/app/settings/data",
-    slug: "data-export-and-closing",
-    title: "Download your data or close the account",
+    "screen": "/app/settings/data",
+    "slug": "data-export-and-closing",
+    "title": "Download your data or close the account"
   },
   {
-    screen: "/app/payroll",
-    slug: "first-payroll-run",
-    title: "Run payroll for the first time",
+    "screen": "/app/payroll",
+    "slug": "first-payroll-run",
+    "title": "Run payroll for the first time"
   },
   {
-    screen: "/app/payroll/[id]",
-    slug: "first-payroll-run",
-    title: "Run payroll for the first time",
+    "screen": "/app/payroll/[id]",
+    "slug": "first-payroll-run",
+    "title": "Run payroll for the first time"
   },
   {
-    screen: "/app/settings/account",
-    slug: "google-sign-in",
-    title: "Sign in with Google",
+    "screen": "/app/settings/account",
+    "slug": "google-sign-in",
+    "title": "Sign in with Google"
   },
   {
-    screen: "/app/incidents",
-    slug: "incidents",
-    title: "Incidents",
+    "screen": "/app/incidents",
+    "slug": "incidents",
+    "title": "Incidents"
   },
   {
-    screen: "/app/incidents/new",
-    slug: "incidents",
-    title: "Incidents",
+    "screen": "/app/incidents/new",
+    "slug": "incidents",
+    "title": "Incidents"
   },
   {
-    screen: "/app/incidents/[id]",
-    slug: "incidents",
-    title: "Incidents",
+    "screen": "/app/incidents/[id]",
+    "slug": "incidents",
+    "title": "Incidents"
   },
   {
-    screen: "/app/incidents/kinds",
-    slug: "incidents",
-    title: "Incidents",
+    "screen": "/app/incidents/kinds",
+    "slug": "incidents",
+    "title": "Incidents"
   },
   {
-    screen: "/app/settings/team",
-    slug: "invite-managers",
-    title: "Invite managers",
+    "screen": "/app/settings/team",
+    "slug": "invite-managers",
+    "title": "Invite managers"
   },
   {
-    screen: "/app/people/invites",
-    slug: "invite-workers",
-    title: "Get workers onto the worker app",
+    "screen": "/app/people/invites",
+    "slug": "invite-workers",
+    "title": "Get workers onto the worker app"
   },
   {
-    screen: "/app/leave",
-    slug: "leave",
-    title: "Leave requests and balances",
+    "screen": "/app/leave",
+    "slug": "leave",
+    "title": "Leave requests and balances"
   },
   {
-    screen: "/app/leave/[requestId]",
-    slug: "leave",
-    title: "Leave requests and balances",
+    "screen": "/app/leave/[requestId]",
+    "slug": "leave",
+    "title": "Leave requests and balances"
   },
   {
-    screen: "/app/leave/balances",
-    slug: "leave",
-    title: "Leave requests and balances",
+    "screen": "/app/leave/balances",
+    "slug": "leave",
+    "title": "Leave requests and balances"
   },
   {
-    screen: "/app/settings/leave",
-    slug: "leave",
-    title: "Leave requests and balances",
+    "screen": "/app/settings/leave",
+    "slug": "leave",
+    "title": "Leave requests and balances"
   },
   {
-    screen: "/app/collections",
-    slug: "money-in",
-    title: "Record money in from bank statements",
+    "screen": "/app/collections",
+    "slug": "money-in",
+    "title": "Record money in from bank statements"
   },
   {
-    screen: "/app/collections/statements",
-    slug: "money-in",
-    title: "Record money in from bank statements",
+    "screen": "/app/collections/statements",
+    "slug": "money-in",
+    "title": "Record money in from bank statements"
   },
   {
-    screen: "/app/attendance/patrols",
-    slug: "patrols",
-    title: "Patrol rounds and checkpoints",
+    "screen": "/app/attendance/patrols",
+    "slug": "patrols",
+    "title": "Patrol rounds and checkpoints"
   },
   {
-    screen: "/app/clients/[clientId]/sites/[siteId]/checkpoints/print",
-    slug: "patrols",
-    title: "Patrol rounds and checkpoints",
+    "screen": "/app/clients/[clientId]/sites/[siteId]/checkpoints/print",
+    "slug": "patrols",
+    "title": "Patrol rounds and checkpoints"
   },
   {
-    screen: "/app/payroll/[id]/payslips",
-    slug: "payslips",
-    title: "Payslips",
+    "screen": "/app/payroll/[id]/payslips",
+    "slug": "payslips",
+    "title": "Payslips"
   },
   {
-    screen: "/app/projects",
-    slug: "project-tasks",
-    title: "Projects, tasks and checklists",
+    "screen": "/app/projects",
+    "slug": "project-tasks",
+    "title": "Projects, tasks and checklists"
   },
   {
-    screen: "/app/projects/new",
-    slug: "project-tasks",
-    title: "Projects, tasks and checklists",
+    "screen": "/app/projects/new",
+    "slug": "project-tasks",
+    "title": "Projects, tasks and checklists"
   },
   {
-    screen: "/app/projects/[id]",
-    slug: "project-tasks",
-    title: "Projects, tasks and checklists",
+    "screen": "/app/projects/[id]",
+    "slug": "project-tasks",
+    "title": "Projects, tasks and checklists"
   },
   {
-    screen: "/app/projects/[id]/tasks/[taskId]",
-    slug: "project-tasks",
-    title: "Projects, tasks and checklists",
+    "screen": "/app/projects/[id]/tasks/[taskId]",
+    "slug": "project-tasks",
+    "title": "Projects, tasks and checklists"
   },
   {
-    screen: "/app/my-tasks",
-    slug: "project-tasks",
-    title: "Projects, tasks and checklists",
+    "screen": "/app/my-tasks",
+    "slug": "project-tasks",
+    "title": "Projects, tasks and checklists"
   },
   {
-    screen: "/app/roster",
-    slug: "publish-a-roster",
-    title: "Publish a roster",
+    "screen": "/app/roster",
+    "slug": "publish-a-roster",
+    "title": "Publish a roster"
   },
   {
-    screen: "/app/roster/publish",
-    slug: "publish-a-roster",
-    title: "Publish a roster",
+    "screen": "/app/roster/publish",
+    "slug": "publish-a-roster",
+    "title": "Publish a roster"
   },
   {
-    screen: "/app/roster/copy",
-    slug: "publish-a-roster",
-    title: "Publish a roster",
+    "screen": "/app/roster/copy",
+    "slug": "publish-a-roster",
+    "title": "Publish a roster"
   },
   {
-    screen: "/app/setup/start",
-    slug: "set-up-your-company",
-    title: "Start here: set up your company",
+    "screen": "/app/setup/start",
+    "slug": "set-up-your-company",
+    "title": "Start here: set up your company"
   },
   {
-    screen: "/app/settings/subscription",
-    slug: "subscription",
-    title: "Your subscription",
+    "screen": "/app/settings/subscription",
+    "slug": "subscription",
+    "title": "Your subscription"
   },
   {
-    screen: "/app/switched-off",
-    slug: "switch-off-parts",
-    title: "Switch off parts of the app you don't use",
-  },
+    "screen": "/app/switched-off",
+    "slug": "switch-off-parts",
+    "title": "Switch off parts of the app you don't use"
+  }
 ];

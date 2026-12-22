@@ -8346,7 +8346,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     name: "payroll.settle_worker_pay",
     description:
-      "Records that days owed to a person, or a pay cycle a run left them out of, were settled outside Metalira, or undoes that record.",
+      "Records that owed days or a returned pay cycle were settled outside Metalira, or undoes that record.",
     kind: "money",
     audience: "manager",
     ...fromSpec(paySettlementSpec),

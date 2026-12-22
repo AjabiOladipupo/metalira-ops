@@ -522,6 +522,9 @@ rule of law we found; each line says what the app does and what an adviser shoul
 3. **NSITF and ITF amounts** are worked out from payslips only, so pay made outside Metalira is in neither. The company remits on
    that pay itself. **Open.**
 4. **Minimum wage** isn't checked for people left out: the app doesn't know what they are paid. **Open.**
+5. **A whole missed pay cycle paid late as a one-off payment** (more than 45 days after the cycle, or after the pay calendar moved). PAYE
+   follows the pay date, as for any one-off; pension follows what HR ticks on the item; NSITF isn't worked out on one-offs. Whether late
+   regular pay should carry NSITF and pension as it would have on time. **Open.**
 
 ## Bank account verification documents (slice 9.5, gap note 12 Dec 2026; confirm with an adviser)
 

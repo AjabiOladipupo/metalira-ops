@@ -151,6 +151,9 @@ export const PERMISSION_REFUSALS: ReadonlySet<string> = new Set([
  * place) and keeps every other code that differs between places on a reviewed baseline.
  */
 export const OVERLOADED_REFUSALS: Readonly<Record<string, string>> = {
+  MLNP2: "a pay cycle that can't be chosen, or a reason that can't be read (slice 12.4)",
+  MLNP3:
+    "a run in review or approved, for who is paid here or for pay settled outside (slice 12.4)",
   MLAR1:
     "a hidden area (role), a part the company switched off, and a module Metalira support switched off",
   MLAR2: "supplementary bank files, and a run no one else can approve while Payroll is hidden",

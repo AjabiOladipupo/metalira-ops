@@ -361,12 +361,12 @@ export const LB_OW: RefusalEntries = {
   ],
   MLNP1: ["Who is paid outside Metalira is kept as it was written.", "", "Add a change instead."],
   MLNP2: [
-    "The pay cycle, or the reason, isn't right for this change.",
+    "The pay cycle or the reason isn't right for this.",
     "",
     "Choose a pay cycle by its first day, up to a year back or ahead, and give a short, plain reason.",
   ],
   MLNP3: [
-    "The payroll run for that pay cycle, or a later one, is already submitted, approved or released.",
+    "A payroll run this would change is already submitted or approved.",
     "",
     "Ask for a submitted run to be returned to HR first, or choose a later pay cycle.",
   ],
