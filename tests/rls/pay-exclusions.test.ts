@@ -22,7 +22,7 @@ import {
   recalculateRunSpec,
   submitRunSpec,
 } from "@/server/payroll/runs";
-import { loadLeftOut } from "@/server/payroll/pay-exclusions";
+import { loadLeftOut, payExclusionSchema } from "@/server/payroll/pay-exclusions";
 import type { Database } from "@/types/db";
 
 import { giveBankDetails } from "./helpers/payout";
@@ -223,6 +223,19 @@ describe("who may say it, and how", () => {
     expect(
       code(await exclude(hr.client, musa, first.start, { reason: "Pays to 0123456789 now" })),
     ).toBe("MLNP2");
+    // Nothing hidden in what an approver reads: zero width, right to left, a line separator.
+    for (const hidden of ["\u200b", "\u202e", "\u2066", "\u00ad", "\u2028"]) {
+      const reason = `Paid by${hidden} head office`;
+      expect(code(await exclude(hr.client, musa, first.start, { reason }))).toBe("MLNP2");
+      expect(
+        payExclusionSchema.safeParse({
+          workerId: musa,
+          excluded: "true",
+          effectiveFrom: first.start,
+          reason,
+        }).success,
+      ).toBe(false);
+    }
     expect(code(await exclude(hr.client, musa, first.start, { excluded: false }))).toBe("MLNP4");
   });
 
@@ -259,6 +272,13 @@ describe("who may say it, and how", () => {
     expect(accepted.error).toBeNull();
     expect(code(await exclude(me.client, workerId, first.start))).toBe("MLPOW");
     expect((await exclude(me.client, musa, first.start, { dryRun: true })).error).toBeNull();
+    // A record that was theirs stays theirs after an unlink.
+    const unlinked = await owner.client.rpc("unlink_manager_clock_link", {
+      p_organisation_id: owner.orgId,
+      p_worker_id: workerId,
+    });
+    expect(unlinked.error).toBeNull();
+    expect(code(await exclude(me.client, workerId, first.start))).toBe("MLPOW");
     // Someone else may; the linked person is then left out of this suite's runs.
     expect((await exclude(hr.client, workerId, first.start)).error).toBeNull();
   });
@@ -357,9 +377,16 @@ describe("a pay run", () => {
 
     // Submitted: nobody can be left out of it, or of anything before a later cycle.
     expect(code(await exclude(hr.client, ada, first.start))).toBe("MLNP3");
-    // Ending one is allowed while it waits, and the approval then refuses.
+    // Nor put back while it waits: it goes back to HR first.
     const linked = (await inputs(hr.client, first.start)).excluded![0]!.worker_id;
-    expect((await exclude(hr.client, linked, first.start, { excluded: false })).error).toBeNull();
+    expect(code(await exclude(hr.client, linked, first.start, { excluded: false }))).toBe("MLNP3");
+    // Whatever writes one all the same (here the table's owner), the approval refuses.
+    await db.query(
+      `insert into public.worker_pay_exclusions
+         (organisation_id, worker_id, version, excluded, effective_from, reason, created_by)
+       values ($1, $2, 2, false, $3, 'Back on the payroll', $4)`,
+      [owner.orgId, linked, first.start, hr.id],
+    );
     await expect(
       runMutation(ctxOf(finance, "finance"), approveRunSpec, { runId: firstRun }),
     ).rejects.toThrow();
@@ -446,14 +473,17 @@ describe("a pay run", () => {
       p_instalments: 1,
       p_reason: "One-off",
     } as never);
-    expect(adj.error).not.toBeNull();
+    expect(adj.error?.code).toBe("MLNP7");
+    // Payslips are written with the secret key: a copy of someone else's, for them, is refused.
     await expect(
       db.query(
-        `insert into public.payroll_run_workers (organisation_id, run_id, worker_id, created_by)
-         values ($1, $2, $3, $4)`,
-        [owner.orgId, secondRun, musa, hr.id],
+        `insert into public.payslips
+         select (jsonb_populate_record(s, jsonb_build_object(
+           'id', gen_random_uuid(), 'worker_id', $2::uuid))).*
+         from public.payslips s where s.run_id = $1 limit 1`,
+        [secondRun, musa],
       ),
-    ).rejects.toBeTruthy();
+    ).rejects.toMatchObject({ code: "MLNP7" });
     await expect(
       previewCreateOffCycleRun(ctxOf(hr, "hr"), {
         periodStart: second.start,
@@ -465,10 +495,29 @@ describe("a pay run", () => {
     const off = await hr.client.rpc("create_off_cycle_run", {
       p_organisation_id: owner.orgId,
       p_period_start: second.start,
+      p_pay_date: second.end,
       p_reason: "missed_worker",
+      p_note: "Left out",
       p_worker_ids: [musa],
+    });
+    // The guard on the run's own people, whoever makes the run.
+    expect(off.error?.code).toBe("MLNP7");
+    // Everything in that call is right but the person: for someone else it goes past this guard.
+    const others = await hr.client.rpc("create_off_cycle_run", {
+      p_organisation_id: owner.orgId,
+      p_period_start: second.start,
+      p_pay_date: second.end,
+      p_reason: "one_off",
+      p_note: "A bonus",
+      p_worker_ids: [ada],
+    });
+    expect(others.error).toBeNull();
+    const gone = await hr.client.rpc("discard_off_cycle_run", {
+      p_organisation_id: owner.orgId,
+      p_run_id: others.data as unknown as string,
+      p_reason: "Only a check",
     } as never);
-    expect(off.error).not.toBeNull();
+    expect(gone.error).toBeNull();
   });
 
   it("the person who set it can't approve the run it reaches", async () => {

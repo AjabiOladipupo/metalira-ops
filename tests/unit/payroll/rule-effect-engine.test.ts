@@ -259,6 +259,7 @@ function client(c: Company) {
   const workerIds = c.workers.map((w) => w.worker_id as string);
   const rpcs: Record<string, () => unknown> = {
     report_download_allowed: () => !c.limited,
+    payroll_brought_back: () => [],
     payroll_run_inputs: () => {
       if (c.inputsFail) throw new Error("boom");
       return {
