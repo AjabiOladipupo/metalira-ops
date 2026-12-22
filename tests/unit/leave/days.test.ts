@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { addDays } from "@/lib/dates";
 import {
   countLeaveDays,
   formatDayCount,
@@ -192,5 +193,45 @@ describe("days someone doesn't clock in (slice 12.9)", () => {
     expect(count({ ...ada, attendanceOff: [{ from: "2027-01-04", to: "2027-02-14" }] })).toBe(5);
     // Only the days off: from Wednesday on.
     expect(count({ ...ada, attendanceOff: [{ from: "2027-01-13", to: "2027-02-14" }] })).toBe(3);
+  });
+});
+
+describe("days with no shift the rule decides (slice 12.10)", () => {
+  const days = (from: string, to: string) => {
+    const out: string[] = [];
+    for (let d = from; d <= to; d = addDays(d, 1)) out.push(d);
+    return out;
+  };
+  // Tuesday to Saturday, with 6 to 10 October planned around their leave.
+  const roster = days("2026-08-20", "2026-11-19").filter(
+    (d) => [2, 3, 4, 5, 6].includes(isoWeekday(d)) && !(d >= "2026-10-06" && d <= "2026-10-10"),
+  );
+  const cal = (startsOn: string) =>
+    calendar({
+      lastRostered: roster.at(-1)!,
+      shifts: roster.map((date) => ({ date, site: "Gate A" })),
+      noShift: {
+        leave: [],
+        shifts: roster,
+        holidays: [],
+        skip: [],
+        rotationOn: [],
+        rotationOff: [],
+        answeredOn: [],
+        answeredOff: [],
+        usual: MON_FRI,
+        perWeek: 5,
+        startDate: "2025-01-06",
+        endDate: null,
+        startsOn,
+      },
+    });
+  const count = (c: LeaveCalendar) =>
+    countLeaveDays("2026-10-06", "2026-10-11", "working_days", c).days;
+
+  it("counts their own week once the rule is in force, and as before until then", () => {
+    expect(count(cal("2026-09-20"))).toBe(5);
+    expect(count(cal("2026-10-20"))).toBe(0);
+    expect(count({ ...cal("2026-09-20"), noShift: null })).toBe(0);
   });
 });

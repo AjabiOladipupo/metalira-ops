@@ -1085,8 +1085,21 @@ describe("pay", () => {
     expect(await count(8, 12)).toBe(5);
     await ok(assign(owner.client, desk, day(20), id));
     expect(await count(8, 12)).toBe(5);
-    // Before they are off, the roster still says: no shift, no working day.
-    expect(await count(1, 4)).toBe(2);
+    // Before they are off, a day with no shift has no week of its own to go by, so their usual days
+    // count (slice 12.10). Until that rule starts for a company: no shift, no working day.
+    expect(await count(1, 4)).toBe(4);
+    await db.query(
+      "insert into private.leave_no_shift_starts (organisation_id, starts_on) values ($1, $2)",
+      [owner.orgId, day(60)],
+    );
+    try {
+      expect(await count(1, 4)).toBe(2);
+      expect(await count(8, 12)).toBe(5);
+    } finally {
+      await db.query("delete from private.leave_no_shift_starts where organisation_id = $1", [
+        owner.orgId,
+      ]);
+    }
   });
 });
 
