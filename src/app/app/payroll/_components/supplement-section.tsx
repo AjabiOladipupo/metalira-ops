@@ -7,7 +7,13 @@ import { Status } from "@/components/status";
 import { formatDate, formatDateTime } from "@/lib/dates";
 import { formatNaira, sumKobo, type Kobo } from "@/lib/money";
 import { CODE_FROM_NAME_LABEL, LEFT_OUT_LABEL, maskedLast4 } from "@/lib/payroll/payout";
-import { summariseSupplement, WAITING_LABEL, type WaitingReason } from "@/lib/payroll/supplement";
+import {
+  paidBySupplement,
+  stillOutstanding,
+  summariseSupplement,
+  WAITING_LABEL,
+  type WaitingReason,
+} from "@/lib/payroll/supplement";
 import { cn } from "@/lib/utils";
 import { bankFormat, bankFormatOptions } from "@/server/payroll/bank-formats";
 import type { PayoutMatchGroup } from "@/server/business/collections/payout-matches-data";
@@ -16,6 +22,7 @@ import { loadSupplementPlan, loadSupplements } from "@/server/payroll/supplement
 import type { Database } from "@/types/db";
 
 import { MarkPaidOutsideForm } from "../../collections/money-out/_components/payout-forms";
+import { FileDetails } from "./file-details";
 import { ConfirmSupplementForm, DownloadBankFileButton, MakeSupplementForm } from "./pay-forms";
 
 const naira = (k: Kobo) => formatNaira(k, { whole: true });
@@ -80,15 +87,7 @@ export async function SupplementSection({
     for (const p of data ?? []) if (p.full_name) people.set(p.user_id, p.full_name);
   }
   const person = (id: string | null) => (id && people.get(id)) || "a manager";
-  const confirmedPaid = new Set(
-    detail.items
-      .filter(
-        (i) =>
-          (i.status === "pending" || i.status === "matched") &&
-          detail.files.some((f) => f.id === i.supplementId && f.status === "confirmed"),
-      )
-      .map((i) => i.payslipId),
-  );
+  const confirmedPaid = paidBySupplement(detail);
   const inWaiting = new Set(
     detail.active
       ? detail.items
@@ -104,13 +103,7 @@ export async function SupplementSection({
   );
   const fileMatch = (fileId: string) =>
     matches.find((g) => g.supplementId === fileId && g.basis !== "outside_file") ?? null;
-  const outstanding = leftOut.filter(
-    (i) =>
-      !paidOutside.has(i.id) &&
-      i.leftOutReason !== "nothing_to_pay" &&
-      (netOf.get(i.payslipId) ?? 0n) > 0n &&
-      !confirmedPaid.has(i.payslipId),
-  );
+  const outstanding = stillOutstanding(leftOut, netOf, confirmedPaid, new Set(paidOutside.keys()));
   // Owner and finance read whose details are ready now (the plan); hr sees the list only.
   const plan = canMake
     ? summariseSupplement((await loadSupplementPlan(supabase, organisationId, runId)).rows)
@@ -238,18 +231,12 @@ export async function SupplementSection({
               </span>
             </div>
           </div>
-          <dl className="m-0 grid grid-cols-1 gap-x-6 gap-y-1.5 rounded-xl border border-line p-4 text-sm sm:grid-cols-[auto_minmax(0,1fr)]">
-            <dt className="text-fg-muted">SHA-256</dt>
-            <dd className="m-0 font-mono text-[13px] break-all" data-testid="supplementary-sha">
-              {active.fileSha256}
-            </dd>
-            <dt className="text-fg-muted">Format</dt>
-            <dd className="m-0">{bankFormat(active.bankFormat)?.label ?? active.bankFormat}</dd>
-            <dt className="text-fg-muted">Made</dt>
-            <dd className="m-0">
-              by {person(active.madeBy)} · {formatDateTime(active.createdAt)}
-            </dd>
-          </dl>
+          <FileDetails
+            sha256={active.fileSha256}
+            shaTestId="supplementary-sha"
+            format={bankFormat(active.bankFormat)?.label ?? active.bankFormat}
+            made={`by ${person(active.madeBy)} · ${formatDateTime(active.createdAt)}`}
+          />
           {downloadedNote ? <p className="m-0 text-sm">{downloadedNote}</p> : null}
           {canMake ? (
             <DownloadBankFileButton batchId={active.id} released={false} supplementary />

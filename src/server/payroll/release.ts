@@ -18,6 +18,7 @@ import {
   PAYOUT_MAKERS,
   RELEASE_TWO_PERSON_MESSAGE,
 } from "./payouts";
+import { refuseBarred } from "./run-deciders";
 
 /**
  * Release (slice 5.4, docs/PHASE_5.md decision 9): Finance or the owner confirms the run's bank
@@ -64,7 +65,7 @@ export function approvalDay(approvedAt: string): string {
 
 /** Security review M1, as the person reads it. */
 export const RELEASE_MAKER_MESSAGE =
-  "You made this bank file, so a different person must confirm it went to the bank.";
+  "You made this bank file, so a different person must release it.";
 
 /**
  * The release preview: the file's control totals, who is left out of it (they stay outstanding
@@ -81,10 +82,6 @@ export async function previewRelease(
   ) {
     throw new MutationError("invalid", UPLOAD_DATE_MESSAGE, { uploadedOn: UPLOAD_DATE_MESSAGE });
   }
-  // The database checks the full list (every recalculation, adjustment and acknowledgement too).
-  if ([run.preparedBy, run.submittedBy, run.calculatedBy].includes(ctx.userId)) {
-    throw new MutationError("invalid", RELEASE_TWO_PERSON_MESSAGE);
-  }
   const batch = await loadActiveBatch(ctx.supabase, ctx.organisationId, run.id);
   if (!batch) {
     throw new MutationError(
@@ -98,7 +95,13 @@ export async function previewRelease(
       "The bank file changed since you looked. Reload the page, check the control totals and confirm again.",
     );
   }
+  // Which reason to give someone who did both, in the database's order: the run, then the file.
+  // Whether they may release at all is the database's list (`refuseBarred`).
+  if ([run.preparedBy, run.submittedBy, run.calculatedBy].includes(ctx.userId)) {
+    throw new MutationError("invalid", RELEASE_TWO_PERSON_MESSAGE);
+  }
   if (batch.madeBy === ctx.userId) throw new MutationError("invalid", RELEASE_MAKER_MESSAGE);
+  await refuseBarred(ctx, run.id, RELEASE_TWO_PERSON_MESSAGE);
   const downloads = await loadFileDownloads(ctx.supabase, ctx.organisationId, run.id);
   if (!downloads.some((d) => d.batchId === batch.id)) {
     throw new MutationError(
@@ -112,12 +115,13 @@ export async function previewRelease(
       ? ` ${batch.leftOutCount} ${batch.leftOutCount === 1 ? "worker is" : "workers are"} not in this file (${money(batch.leftOutKobo)}): they stay outstanding on the Pay step until paid.`
       : "";
   return {
-    summary: `Releases ${runMonth(run.periodEnd)} payroll: you confirm the bank file (${batch.itemCount} ${batch.itemCount === 1 ? "worker" : "workers"}, ${money(batch.totalKobo)}, SHA-256 ${batch.fileSha256.slice(0, 12)}…) was uploaded to the company's bank.${leftOut} Workers can then see their payslips. This can't be undone.`,
+    summary: `Releases ${runMonth(run.periodEnd)} payroll: you confirm the bank file (${batch.itemCount} ${batch.itemCount === 1 ? "worker" : "workers"}, ${money(batch.totalKobo)}) was uploaded to the company's bank.${leftOut} Workers can then see their payslips. This can't be undone.`,
     changes: [
       { label: "Status", before: "Approved", after: "Released" },
       { label: "Uploaded to the bank on", after: formatDate(data.uploadedOn) },
       { label: "Workers in the file", after: String(batch.itemCount) },
       { label: "Total", after: money(batch.totalKobo) },
+      { label: "Security code", after: `${batch.fileSha256.slice(0, 12)}…` },
       {
         label: "Left out (outstanding)",
         after: `${batch.leftOutCount} · ${money(batch.leftOutKobo)}`,
