@@ -183,6 +183,9 @@ Keep it up to date: when the owner decides something durable, add it here in the
   announcements before launch), Lira's link labels and daily brief still say "Unbilled work" and "Collections".
   The activation migration (`20261223110000`) did not apply automatically and was applied by hand in one transaction with its
   `schema_migrations` row (21 Dec 2026), then its function bodies were compared with the file.
+- **Dashboards (owner, 22 Dec 2026: "Yes to all six screens, build and merge"):** Money overview, Pay staff, Attendance and timesheets,
+  Invoices and money in, Costs and Projects take the top-filter-bar format on desktop and phone (filters, number cards, two charts, detail
+  table; docs/PHASE_13.md "Dashboards", slices 13.4 and 13.9 to 13.13). Home, a single pay run and the worker app keep their layouts.
 - **Native app:** shelved (21 Nov 2026). The PWA stays. Don't propose native work unless the owner raises it.
 - **Mark paid outside the file** (payroll, date only): one person, no second approver.
 - **Workers' own certificate uploads wait for a check (owner, 4 Dec 2026, L2.16 review L3):** a certificate
