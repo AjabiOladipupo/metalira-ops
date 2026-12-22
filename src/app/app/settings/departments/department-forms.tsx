@@ -4,19 +4,20 @@ import { useActionState } from "react";
 
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
 import { createDepartmentAction, updateDepartmentAction } from "@/server/people/actions";
-import type { Option } from "@/server/people/people-data";
+import type { DepartmentSummary, Option } from "@/server/people/people-data";
 
 import { fieldValue } from "../../_company/form-footer";
 
 const GRID = "grid grid-cols-[repeat(auto-fit,minmax(min(100%,240px),1fr))] items-end gap-4";
 
-/** Adds a department, with its head if one is chosen. */
-export function AddDepartmentForm({ heads }: { heads: Option[] }) {
+/** Adds a department, with its head and what it sits under if chosen. */
+export function AddDepartmentForm({ heads, parents }: { heads: Option[]; parents: Option[] }) {
   const [state, action] = useActionState(createDepartmentAction, null);
   const errors = state && !state.ok ? state.fieldErrors : undefined;
   const defaults = {
     name: fieldValue(state, "name", ""),
     headWorkerId: fieldValue(state, "headWorkerId", ""),
+    parentId: fieldValue(state, "parentId", ""),
   };
   return (
     <form
@@ -43,6 +44,14 @@ export function AddDepartmentForm({ heads }: { heads: Option[] }) {
           defaultValue={defaults.headWorkerId}
           error={errors?.headWorkerId}
         />
+        <SelectField
+          label="Sits under"
+          name="parentId"
+          placeholder="Nothing, it's at the top"
+          options={parents}
+          defaultValue={defaults.parentId}
+          error={errors?.parentId}
+        />
       </div>
       <FormAlert message={state && !state.ok ? state.formError : undefined} />
       <div className="flex flex-wrap items-center gap-3">
@@ -57,19 +66,29 @@ export function AddDepartmentForm({ heads }: { heads: Option[] }) {
   );
 }
 
-/** Renames a department or changes its head. */
+const employees = (n: number) =>
+  `${n.toLocaleString("en-NG")} ${n === 1 ? "employee" : "employees"}`;
+
+/** Renames a department, changes its head or moves it under another (slice 12.6). */
 export function DepartmentRowForm({
   department,
   heads,
+  parents,
 }: {
-  department: { id: string; name: string; headWorkerId: string | null; count: number };
+  department: Pick<
+    DepartmentSummary,
+    "id" | "name" | "headWorkerId" | "parentId" | "count" | "totalCount"
+  >;
   heads: Option[];
+  /** The departments this one may sit under. */
+  parents: Option[];
 }) {
   const [state, action] = useActionState(updateDepartmentAction, null);
   const errors = state && !state.ok ? state.fieldErrors : undefined;
   const defaults = {
     name: fieldValue(state, "name", department.name),
     headWorkerId: fieldValue(state, "headWorkerId", department.headWorkerId),
+    parentId: fieldValue(state, "parentId", department.parentId),
   };
   return (
     <form
@@ -85,7 +104,11 @@ export function DepartmentRowForm({
           label="Name"
           name="name"
           required
-          hint={`${department.count.toLocaleString("en-NG")} ${department.count === 1 ? "employee" : "employees"}`}
+          hint={
+            department.totalCount > department.count
+              ? `${employees(department.count)} · ${employees(department.totalCount)} with those under it`
+              : employees(department.count)
+          }
           defaultValue={defaults.name}
           error={errors?.name}
         />
@@ -96,6 +119,14 @@ export function DepartmentRowForm({
           options={heads}
           defaultValue={defaults.headWorkerId}
           error={errors?.headWorkerId}
+        />
+        <SelectField
+          label="Sits under"
+          name="parentId"
+          placeholder="Nothing, it's at the top"
+          options={parents}
+          defaultValue={defaults.parentId}
+          error={errors?.parentId}
         />
       </div>
       <FormAlert message={state && !state.ok ? state.formError : undefined} />

@@ -118,7 +118,7 @@ export const SETTINGS_MORE: readonly SettingsSection[] = [
   {
     href: "/app/settings/departments",
     title: "Departments",
-    body: "Add and rename departments and set who heads each one.",
+    body: "Add and rename departments, set who heads each one and which sits under which.",
   },
   {
     href: "/app/settings/certificates",

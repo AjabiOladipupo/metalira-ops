@@ -495,6 +495,10 @@ async function departmentPin(ctx: ReadCtx, data: { departmentId: string }): Prom
   return sha(await loadDepartment(ctx, data.departmentId));
 }
 
+/** Slice 12.6: Lira's cards leave a department where it sits (Claude default). */
+const LEVELS_ON_SCREEN =
+  "Which department it sits under is set in Settings > Departments. This card leaves it where it is.";
+
 const DEPARTMENT_PAGES = [
   { path: "/app/settings/departments" },
   { path: "/app/people", type: "layout" },
@@ -775,7 +779,7 @@ export const HR_CARDS: Readonly<Record<string, CardConfig>> = {
       head: z.string().optional().describe("Its head: an employee's full name or staff ID."),
     }),
     fields: { name: null, head: null },
-    refuse: { headWorkerId: "Name the head; Lira finds them." },
+    refuse: { headWorkerId: "Name the head; Lira finds them.", parentId: LEVELS_ON_SCREEN },
     prepare: prepareCreateDepartment,
     done: () => ({
       message: "Department added.",
@@ -795,6 +799,7 @@ export const HR_CARDS: Readonly<Record<string, CardConfig>> = {
     refuse: {
       departmentId: "Name the department; Lira finds it.",
       headWorkerId: "Name the head; Lira finds them.",
+      parentId: LEVELS_ON_SCREEN,
     },
     prepare: prepareUpdateDepartment,
     pin: departmentPin,

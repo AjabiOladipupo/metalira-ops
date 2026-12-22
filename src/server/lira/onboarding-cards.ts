@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { accessFromRole, billingOff, projectsOff, type Access } from "@/lib/access";
 import { formatDate, lagosToday } from "@/lib/dates";
+import { departmentPaths, isInDepartment, pathLabel } from "@/lib/departments";
 import { decodeLineManager, encodeLineManager } from "@/lib/people";
 import { importReviewHref } from "@/lib/people-import";
 import type { ManagerRole } from "@/lib/roles";
@@ -144,7 +145,8 @@ interface SiteRef {
 export interface PeopleIndex {
   /** Active employees the person can read. */
   people: PeopleRow[];
-  departments: { id: string; name: string }[];
+  /** `path` is the name with what it sits under, when it sits under anything (slice 12.6). */
+  departments: { id: string; name: string; path?: string }[];
   managers: ManagerUser[];
   sites: SiteRef[];
   projects: { id: string; name: string; clientId: string }[];
@@ -203,9 +205,14 @@ export async function loadIndex(ctx: Ctx): Promise<PeopleIndex> {
     loadManagerUsers(ctx.supabase, ctx.organisationId),
     loadPlaces(ctx),
   ]);
+  const paths = departmentPaths(directory.departments);
   return {
     people: directory.everyone.filter((p) => p.status === "active"),
-    departments: directory.departments.map((d) => ({ id: d.id, name: d.name })),
+    departments: directory.departments.map((d) => ({
+      id: d.id,
+      name: d.name,
+      path: pathLabel(paths.get(d.id) ?? [d]),
+    })),
     managers,
     ...places,
   };
@@ -228,7 +235,10 @@ export function findWorker(index: PeopleIndex, value: string): PeopleRow | strin
   return `No active employee called ${value} was found.`;
 }
 
-/** The people a bulk card acts on: named ones, or everyone in a department or at a site. */
+/**
+ * The people a bulk card acts on: named ones, or everyone in a department (with those under it) or
+ * at a site.
+ */
 export function selectionIds(index: PeopleIndex, raw: Raw): string[] | string {
   const named = text(raw, "people", MAX_LIST);
   const fromDepartment = text(raw, "fromDepartment");
@@ -255,7 +265,8 @@ export function selectionIds(index: PeopleIndex, raw: Raw): string[] | string {
   if (fromDepartment) {
     const department = findDepartment(index, fromDepartment);
     if (typeof department === "string") return department;
-    people = people.filter((p) => p.departmentId === department.id);
+    // Slice 12.6: everyone in it and in the departments under it, as the People filter reads it.
+    people = people.filter((p) => isInDepartment(p.departmentPath, department.id));
   }
   if (fromSite) {
     const site = findSite(index, fromSite, text(raw, "fromClient"));
@@ -280,7 +291,9 @@ export function findDepartment(
   index: PeopleIndex,
   value: string,
 ): { id: string; name: string } | string {
-  const found = index.departments.filter((d) => key(d.name) === key(value));
+  const found = index.departments.filter(
+    (d) => key(d.name) === key(value) || (d.path !== undefined && key(d.path) === key(value)),
+  );
   if (found.length === 1) return found[0]!;
   if (found.length > 1) {
     return `${found.length} departments are called ${value}. Rename one under People > Departments first.`;
@@ -358,7 +371,10 @@ export const WHO = {
     .describe(
       "The employees, by name or staff ID, comma-separated. Or use fromDepartment or fromSite.",
     ),
-  fromDepartment: z.string().optional().describe("Everyone active in this department."),
+  fromDepartment: z
+    .string()
+    .optional()
+    .describe("Everyone active in this department and any under it."),
   fromSite: z.string().optional().describe("Everyone active mapped to this site."),
   fromClient: z
     .string()

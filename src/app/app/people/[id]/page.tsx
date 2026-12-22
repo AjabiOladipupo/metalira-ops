@@ -310,6 +310,10 @@ function Profile({
         <DetailList
           items={[
             { label: "Department", value: worker.departmentName },
+            // Slice 12.6: only when it sits under another department.
+            ...(worker.departmentParent
+              ? [{ label: "Under", value: worker.departmentParent }]
+              : []),
             { label: "Line manager", value: worker.lineManagerName },
             { label: "Site", value: worker.siteNames.join(", ") },
             ...(showProjects ? [{ label: "Projects", value: worker.projectNames.join(", ") }] : []),

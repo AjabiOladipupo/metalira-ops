@@ -88,7 +88,9 @@ export const fillApproveSchema = z
     to: date.describe("Last day, YYYY-MM-DD. Leave out for today."),
     site: name.describe("Only this site, by name, if the person named one. Leave out for all."),
     client: name.describe("Only this client's sites, by name, if named. Leave out for all."),
-    team: name.describe("Only this team (department), by name, if named. Leave out for all."),
+    team: name.describe(
+      "Only this team (a department and any under it), by name, if named. Leave out for all.",
+    ),
   })
   .refine((v) => !v.from || !v.to || v.from <= v.to, {
     path: ["to"],
@@ -200,11 +202,19 @@ async function resolveScope(ctx: ReadCtx, data: FillApproveInput): Promise<Scope
     const found = (rows ?? []).filter((d) => keyOf(d.name) === keyOf(data.team!));
     if (found.length !== 1) refuse(`No team (department) is called "${data.team}".`);
     teamLabel = found[0]!.name;
+    // Slice 12.6: the team is the department and everything under it.
+    const { data: under, error: underError } = await ctx.supabase.rpc("department_subtree", {
+      p_organisation_id: org,
+      p_department_id: found[0]!.id,
+    });
+    if (underError) {
+      throw new MutationError("failed", "Could not read the team.", {}, { cause: underError });
+    }
     const { data: members, error: membersError } = await ctx.supabase
       .from("workers")
       .select("id")
       .eq("organisation_id", org)
-      .eq("department_id", found[0]!.id)
+      .in("department_id", under ?? [])
       .limit(5000);
     if (membersError) {
       throw new MutationError("failed", "Could not read the team.", {}, { cause: membersError });

@@ -2,6 +2,7 @@ import "server-only";
 
 import type { PostgrestError } from "@supabase/supabase-js";
 
+import { refusalText } from "@/lib/refusals";
 import { MutationError, mutate, type MutationSpec } from "@/server/identity/mutate";
 
 import { createDepartmentSchema, updateDepartmentSchema } from "./schemas";
@@ -11,6 +12,10 @@ import { PEOPLE_EDITORS } from "./workers";
  * Departments (slice 1.5): add, rename and set the head. Owner, admin and hr, as for workers.
  * Each write goes through `mutate()` with the signed-in user's client, so RLS applies and the
  * row audit trigger on `departments` logs the before and after.
+ *
+ * Slice 12.6: a department can sit under another, 3 levels at most. The database decides (loops
+ * MLDL1, a fourth level MLDL2, another company's department by foreign key); this only puts its
+ * answer on the "Sits under" field.
  */
 
 function fromDbError(error: PostgrestError): never {
@@ -26,6 +31,14 @@ function fromDbError(error: PostgrestError): never {
     const message = "That employee wasn't found.";
     throw new MutationError("invalid", message, { headWorkerId: message });
   }
+  if (error.code === "23503" && text.includes("departments_parent_fkey")) {
+    const message = "That department wasn't found.";
+    throw new MutationError("invalid", message, { parentId: message });
+  }
+  if (error.code === "MLDL1" || error.code === "MLDL2") {
+    const message = refusalText(error.code) ?? error.message;
+    throw new MutationError("invalid", message, { parentId: message });
+  }
   throw new Error(`Database refused the change (${error.code}): ${error.message}`);
 }
 
@@ -40,6 +53,7 @@ export const createDepartmentSpec: MutationSpec<typeof createDepartmentSchema, {
         organisation_id: organisationId,
         name: data.name,
         head_worker_id: data.headWorkerId,
+        parent_id: data.parentId,
       })
       .select("id")
       .single();
@@ -59,7 +73,11 @@ export const updateDepartmentSpec: MutationSpec<typeof updateDepartmentSchema, {
   run: async ({ supabase, organisationId, data }) => {
     const { data: row, error } = await supabase
       .from("departments")
-      .update({ name: data.name, head_worker_id: data.headWorkerId })
+      .update({
+        name: data.name,
+        head_worker_id: data.headWorkerId,
+        ...(data.parentId !== undefined ? { parent_id: data.parentId } : {}),
+      })
       .eq("id", data.departmentId)
       .eq("organisation_id", organisationId)
       .select("id")

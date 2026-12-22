@@ -1,6 +1,12 @@
 import { z } from "zod";
 
 import { bankFromNameExact, searchBanks, type Bank } from "@/lib/banks";
+import {
+  DEPARTMENT_PATH_SEPARATOR,
+  MAX_DEPARTMENT_LEVELS,
+  departmentPaths,
+  pathLabel,
+} from "@/lib/departments";
 import { formatNaira, type Kobo } from "@/lib/money";
 import {
   PERSONAL_NUMBER_MESSAGE,
@@ -180,6 +186,14 @@ function resolvedKey(name: ResolvedName): string {
 // Single-row checks
 // ---------------------------------------------------------------------------------------------
 
+/**
+ * Slice 12.6: "Operations > Warehouse" in the department column, as the People export writes it. A
+ * department's own name can never hold ">", so the sign always means "under". Null otherwise.
+ */
+function departmentPathCell(value: string): string[] | null {
+  return value.includes(">") ? value.split(">").map((part) => part.trim()) : null;
+}
+
 function checkCells(draft: Draft): void {
   const { v } = draft;
   if (draft.record.extraValues && draft.record.extraValues > 0) {
@@ -191,18 +205,26 @@ function checkCells(draft: Draft): void {
     );
   }
   for (const key of TEMPLATE_COLUMNS) {
-    if (v[key].length > IMPORT_LIMITS.maxCellLength) {
+    // A path is up to 3 names long.
+    const limit =
+      key === "department" && departmentPathCell(v[key])
+        ? (IMPORT_LIMITS.maxCellLength + DEPARTMENT_PATH_SEPARATOR.length) * MAX_DEPARTMENT_LEVELS
+        : IMPORT_LIMITS.maxCellLength;
+    if (v[key].length > limit) {
       addProblem(
         draft,
         "value_too_long",
         key,
-        `${COLUMN_LABELS[key]} is longer than ${IMPORT_LIMITS.maxCellLength} characters.`,
+        `${COLUMN_LABELS[key]} is longer than ${limit} characters.`,
       );
     }
   }
   for (const key of TEXT_COLUMNS) {
     if (draft.badColumns.has(key) || v[key] === "") continue;
-    const parsed = plainText(z.string(), COLUMN_LABELS[key]).safeParse(v[key]);
+    const path = key === "department" ? departmentPathCell(v[key]) : null;
+    const parsed = plainText(z.string(), COLUMN_LABELS[key]).safeParse(
+      path ? path.join(" ") : v[key],
+    );
     if (!parsed.success) {
       addProblem(
         draft,
@@ -735,11 +757,37 @@ function toResolved(resolution: NameResolution | undefined, fallback: string): R
 }
 
 function checkNames(drafts: Draft[], ctx: ImportContext): void {
-  // Departments: exact match (case, spacing and punctuation ignored) or a new department.
+  // Departments: exact match (case, spacing and punctuation ignored) or a new department. A new
+  // one starts at the top; Settings > Departments moves it under another (slice 12.6).
   const departmentsByKey = new Map(ctx.departments.map((d) => [nameKey(d.name), d]));
   const newDepartments = new Map<string, string>();
+  const paths = departmentPaths(ctx.departments);
+  const pathKey = (names: readonly string[]) => names.map(nameKey).join(">");
+  const departmentsByPath = new Map(
+    ctx.departments.map((d) => [pathKey((paths.get(d.id) ?? [d]).map((p) => p.name)), d]),
+  );
   for (const draft of drafts) {
     if (draft.v.department === "" || draft.badColumns.has("department")) continue;
+    const path = departmentPathCell(draft.v.department);
+    if (path) {
+      // A path names a department that is already there. Nothing is moved or made from one: a
+      // wrong path is held back rather than read as a new department.
+      const known = departmentsByPath.get(pathKey(path));
+      if (known) {
+        draft.department = { kind: "existing", id: known.id, name: known.name };
+        continue;
+      }
+      const last = departmentsByKey.get(nameKey(path.at(-1) ?? ""));
+      const place = last ? pathLabel(paths.get(last.id) ?? [last]) : null;
+      addProblem(
+        draft,
+        "department_not_found",
+        "department",
+        `Department "${draft.v.department}" not found. Add it in Settings > Departments, or write only the department's own name.`,
+        place && last ? { label: `Match to ${place}`, patch: { department: last.name } } : null,
+      );
+      continue;
+    }
     const key = nameKey(draft.v.department);
     const match = departmentsByKey.get(key);
     if (match) draft.department = { kind: "existing", id: match.id, name: match.name };

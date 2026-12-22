@@ -468,15 +468,21 @@ export const createDepartmentSchema = z.object({
   name: text("Department name"),
   /** The worker who heads the department. Optional. */
   headWorkerId: optional(z.uuid("Choose a department head")),
+  /** Slice 12.6: the department it sits under. Blank or missing: at the top. */
+  parentId: optional(z.uuid("Choose a department")),
 });
 
 export type CreateDepartmentInput = z.input<typeof createDepartmentSchema>;
 
-/** Renames a department and sets (or clears, when blank) its head. */
+/**
+ * Renames a department and sets (or clears, when blank) its head. Slice 12.6: `parentId` moves it
+ * under another department, or to the top when blank; left out, it stays where it is.
+ */
 export const updateDepartmentSchema = z.object({
   departmentId: z.uuid("Choose a department"),
   name: text("Department name"),
   headWorkerId: optional(z.uuid("Choose a department head")),
+  parentId: clearable(z.uuid("Choose a department")),
 });
 
 export type UpdateDepartmentInput = z.input<typeof updateDepartmentSchema>;

@@ -137,17 +137,26 @@ export interface DepartmentRow {
   id: string;
   name: string;
   headWorkerId: string | null;
+  /** The department it sits under (slice 12.6). */
+  parentId: string | null;
 }
 
 export async function loadDepartment(ctx: ReadCtx, id: string): Promise<DepartmentRow | null> {
   const { data, error } = await ctx.supabase
     .from("departments")
-    .select("id, name, head_worker_id")
+    .select("id, name, head_worker_id, parent_id")
     .eq("organisation_id", ctx.organisationId)
     .eq("id", id)
     .maybeSingle();
   if (error) failed("the department", error);
-  return data ? { id: data.id, name: data.name, headWorkerId: data.head_worker_id } : null;
+  return data
+    ? {
+        id: data.id,
+        name: data.name,
+        headWorkerId: data.head_worker_id,
+        parentId: data.parent_id,
+      }
+    : null;
 }
 
 // ---------------------------------------------------------------------------------------------

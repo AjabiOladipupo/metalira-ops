@@ -39,7 +39,16 @@ export const importContextSchema = z.object({
       }),
     )
     .default([]),
-  departments: z.array(z.object({ id: z.string().min(1), name: z.string().min(1) })).default([]),
+  /** Slice 12.6: `parentId` is the department it sits under, so "Operations > Warehouse" is read. */
+  departments: z
+    .array(
+      z.object({
+        id: z.string().min(1),
+        name: z.string().min(1),
+        parentId: z.string().nullable().default(null),
+      }),
+    )
+    .default([]),
   /** `archived` (slice 2.7): rows naming an archived client or site are held back. */
   clients: z
     .array(
@@ -118,6 +127,7 @@ export type ProblemCode =
   | "line_manager_self"
   | "line_manager_cycle"
   | "line_manager_held"
+  | "department_not_found"
   | "client_not_found"
   | "project_not_found"
   | "site_not_found"

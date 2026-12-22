@@ -130,6 +130,35 @@ describe("updateDepartment", () => {
     });
   });
 
+  it("moves it, sends it to the top when blank, and leaves it alone when not given (12.6)", async () => {
+    const sent = async (parentId?: string) => {
+      const fake = fakeSupabase({ data: { id: DEPT }, error: null });
+      await runMutation(context(fake.client), updateDepartmentSpec, {
+        departmentId: DEPT,
+        name: "Guarding",
+        ...(parentId !== undefined ? { parentId } : {}),
+      });
+      return fake.calls[0]?.payload;
+    };
+    expect(await sent(HEAD)).toMatchObject({ parent_id: HEAD });
+    expect(await sent("")).toMatchObject({ parent_id: null });
+    expect(await sent()).not.toHaveProperty("parent_id");
+  });
+
+  it.each([
+    ["MLDL1", /can't sit under itself/],
+    ["MLDL2", /3 levels deep at most/],
+  ])("puts the database's refusal %s on the Sits under field", async (code, words) => {
+    const fake = fakeSupabase({ data: null, error: { code, message: "refused" } });
+    const error = await runMutation(context(fake.client), updateDepartmentSpec, {
+      departmentId: DEPT,
+      name: "Guarding",
+      parentId: HEAD,
+    }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(MutationError);
+    expect((error as MutationError).fieldErrors.parentId).toMatch(words);
+  });
+
   it("clears the head when it is left blank", async () => {
     const fake = fakeSupabase({ data: { id: DEPT }, error: null });
     await runMutation(context(fake.client), updateDepartmentSpec, {

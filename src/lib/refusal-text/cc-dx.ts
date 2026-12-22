@@ -354,6 +354,16 @@ export const CC_DX: RefusalEntries = {
     "",
     "Start a new export if you need another copy.",
   ],
+  MLDL1: [
+    "A department can't sit under itself or under one of its own sub-departments.",
+    "",
+    "Choose a different department for it to sit under.",
+  ],
+  MLDL2: [
+    "Departments can be 3 levels deep at most, counting the ones that move with this one.",
+    "",
+    "Put it higher up, or move its sub-departments first.",
+  ],
   MLDP1: ["Deposit invoices are for services companies.", "", "Use a normal invoice."],
   MLDP2: [
     "A deposit is billed in advance on a draft or live contract, dated up to today.",
