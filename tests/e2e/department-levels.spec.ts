@@ -83,12 +83,20 @@ test("a department sits under another and its filter includes everyone underneat
     "1 employee · 3 employees with those under it",
     NAV,
   );
-  await expect(
-    page
-      .getByRole("listitem")
-      .filter({ has: page.getByRole("form", { name: "Department Operations" }) })
-      .getByRole("form", { name: "Department Dispatch" }),
-  ).toBeVisible();
+  const inTree = page
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("form", { name: /^Department / }) });
+  await expect(inTree).toHaveCount(4);
+  for (const [i, [name, level]] of [
+    ["Accounts", "1"],
+    ["Operations", "1"],
+    ["Warehouse", "2"],
+    ["Dispatch", "3"],
+  ].entries()) {
+    const item = inTree.nth(i);
+    await expect(item).toHaveAttribute("data-level", level!);
+    await expect(item.getByRole("form", { name: `Department ${name}` })).toBeVisible();
+  }
   await expectNoHorizontalScroll(page);
 
   await page.goto(`/app/people?dept=${idOf("Operations")}`);

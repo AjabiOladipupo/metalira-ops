@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 
 import { PageHeader } from "@/components/page-header";
-import { inTreeOrder, parentChoices } from "@/lib/departments";
+import { departmentPaths, inTreeOrder, parentChoices } from "@/lib/departments";
+import { cn } from "@/lib/utils";
 import {
   loadHeadOptions,
   loadPeopleDirectory,
@@ -15,34 +16,38 @@ import { AddDepartmentForm, DepartmentRowForm } from "./department-forms";
 
 export const metadata: Metadata = { title: "Departments" };
 
-/** One level of the tree, each department followed by those under it. 3 levels at most. */
-function Branch({
-  parentId,
+/** How far in each level sits. */
+const INDENT = [
+  "",
+  "ml-3 border-l-2 border-line pl-3 sm:ml-6 sm:pl-6",
+  "ml-6 border-l-2 border-line pl-3 sm:ml-12 sm:pl-6",
+];
+
+/**
+ * The departments as a tree: each one followed by those under it, set further in. One flat list,
+ * so a department that moves keeps its form, with its "Saved" message and the keyboard focus.
+ */
+function DepartmentTree({
   departments,
   heads,
 }: {
-  parentId: string | null;
   departments: DepartmentSummary[];
   heads: Option[];
 }) {
-  const here = departments.filter((d) => d.parentId === parentId);
-  if (here.length === 0) return null;
+  const paths = departmentPaths(departments);
   return (
-    <ul
-      className={
-        parentId === null
-          ? "m-0 flex min-w-0 list-none flex-col gap-5 p-0"
-          : "m-0 mt-5 flex min-w-0 list-none flex-col gap-5 border-l-2 border-line p-0 pl-3 sm:pl-6"
-      }
-    >
-      {here.map((d) => (
-        <li key={d.id} className="min-w-0">
+    <ul className="m-0 flex min-w-0 list-none flex-col gap-5 p-0">
+      {departments.map((d) => (
+        <li
+          key={d.id}
+          data-level={paths.get(d.id)?.length ?? 1}
+          className={cn("min-w-0", INDENT[(paths.get(d.id)?.length ?? 1) - 1])}
+        >
           <DepartmentRowForm
             department={d}
             heads={heads}
             parents={parentChoices(departments, d.id)}
           />
-          <Branch parentId={d.id} departments={departments} heads={heads} />
         </li>
       ))}
     </ul>
@@ -73,7 +78,7 @@ async function Departments() {
           it.
         </p>
       ) : (
-        <Branch parentId={null} departments={departments} heads={heads} />
+        <DepartmentTree departments={departments} heads={heads} />
       )}
     </>
   );
