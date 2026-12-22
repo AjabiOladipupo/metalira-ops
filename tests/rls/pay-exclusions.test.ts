@@ -203,7 +203,7 @@ describe("who may say it, and how", () => {
     try {
       await db.query("select set_config('metalira.audit_channel', 'lira', true)");
       await expect(
-        db.query("select private.set_worker_pay_exclusion($1, $2, true, $3, 'Paid elsewhere')", [
+        db.query("select public.set_worker_pay_exclusion($1, $2, true, $3, 'Paid elsewhere')", [
           owner.orgId,
           musa,
           first.start,
@@ -238,11 +238,12 @@ describe("who may say it, and how", () => {
       role: "hr",
     });
     expect(made.error).toBeNull();
-    // A record or login changed in the last week can't be linked: age both.
+    // A record added in the last week can't be linked: age its insert row.
     await db.query("begin");
     await db.query("set local session_replication_role = replica");
     await db.query(
-      "update public.workers set created_at = now() - interval '30 days' where id = $1",
+      `update public.audit_log set at = now() - interval '8 days'
+       where entity = 'workers' and entity_id = $1 and action = 'workers.insert'`,
       [workerId],
     );
     await db.query("commit");
@@ -252,7 +253,7 @@ describe("who may say it, and how", () => {
     });
     expect(link.error).toBeNull();
     const accepted = await me.client.rpc("accept_manager_clock_link", {
-      p_link_id: link.data as unknown as string,
+      p_link_id: (link.data as unknown as { link_id: string }).link_id,
     });
     expect(accepted.error).toBeNull();
     expect(code(await exclude(me.client, workerId, first.start))).toBe("MLPOW");
@@ -299,7 +300,7 @@ describe("who may say it, and how", () => {
     expect(await seen(other.client)).toBe(0);
     const audit = async (c: Client) =>
       (await c.from("audit_log").select("action, actor_id").eq("entity_id", id)).data ?? [];
-    expect(await audit(hr.client)).toEqual([
+    expect(await audit(owner.client)).toEqual([
       { action: "payroll.exclusion_started", actor_id: hr.id },
     ]);
     expect(await audit(plainAdmin.client)).toEqual([]);
@@ -322,8 +323,10 @@ describe("a pay run", () => {
       p_label: "Loan",
       p_amount_kobo: "500000",
       p_reason: "Staff loan",
-      p_instalment_count: 3,
-      p_basis: "loan_or_advance",
+      p_pensionable: false,
+      p_taxable: false,
+      p_instalments: 3,
+      p_deduction_basis: "loan_or_advance",
     } as never);
     expect(adj.error).toBeNull();
     loan = adj.data as unknown as string;
@@ -437,6 +440,9 @@ describe("a pay run", () => {
       p_kind: "earning",
       p_label: "Bonus",
       p_amount_kobo: "100000",
+      p_pensionable: false,
+      p_taxable: true,
+      p_instalments: 1,
       p_reason: "One-off",
     } as never);
     expect(adj.error).not.toBeNull();
@@ -498,5 +504,159 @@ describe("a pay run", () => {
     const doc = await inputs(other.client, first.start, other.orgId);
     expect(doc.workers.map((w) => w.worker_id)).toEqual([workerId]);
     expect("excluded" in doc).toBe(false);
+  });
+});
+
+describe("days worked while paid elsewhere", () => {
+  let co: TenantUser;
+  let coHr: TestUser;
+  let coFinance: TestUser;
+  let phone: TestUser;
+  let monthly = "";
+  let daily = "";
+
+  async function approvedDay(workerId: string, date: string) {
+    await db.query("begin");
+    try {
+      await db.query("set local session_replication_role = replica");
+      await db.query(
+        `insert into public.timesheets (organisation_id, worker_id, period_start, period_end)
+         values ($1, $2, private.timesheet_period_start($3::date, 20),
+                 private.timesheet_period_end(private.timesheet_period_start($3::date, 20)))
+         on conflict (organisation_id, worker_id, period_start) do nothing`,
+        [co.orgId, workerId, date],
+      );
+      await db.query(
+        `insert into public.timesheet_lines (id, organisation_id, timesheet_id, worker_id,
+           work_date, no_shift_punch_id, scheduled_minutes, worked_minutes, ot_minutes, status,
+           exceptions)
+         select gen_random_uuid(), $1, t.id, $2, $3::date, gen_random_uuid(), 0, 480, 0,
+                'approved', '{}'
+         from public.timesheets t
+         where t.organisation_id = $1 and t.worker_id = $2
+           and t.period_start = private.timesheet_period_start($3::date, 20)`,
+        [co.orgId, workerId, date],
+      );
+      await db.query("commit");
+    } catch (error) {
+      await db.query("rollback");
+      throw error;
+    }
+  }
+
+  async function finish(runId: string) {
+    const { data } = await admin.from("payroll_anomalies").select("id").eq("run_id", runId);
+    await coHr.client.rpc("acknowledge_payroll_anomalies", {
+      p_organisation_id: co.orgId,
+      p_run_id: runId,
+      p_anomaly_ids: data!.map((a) => a.id),
+    });
+    await runMutation(ctxOf(coHr, "hr", co.orgId), submitRunSpec, { runId });
+    await runMutation(ctxOf(coFinance, "finance", co.orgId), approveRunSpec, { runId });
+  }
+
+  beforeAll(async () => {
+    co = await createTenantUser("px-days", "Exclusion Days Co");
+    coHr = await createTestUser("px-days-hr");
+    coFinance = await createTestUser("px-days-fin");
+    phone = await createTestUser("px-days-worker");
+    monthly = (await addPayrollWorker(admin, co.orgId, { first_name: "Bisi" })).workerId;
+    const made = await admin
+      .from("workers")
+      .insert({
+        organisation_id: co.orgId,
+        staff_id: "PX-DAILY",
+        first_name: "Chidi",
+        last_name: "Okoro",
+        employment_type: "permanent",
+        start_date: "2025-01-06",
+        tax_state: "Lagos",
+      })
+      .select("id")
+      .single();
+    expect(made.error).toBeNull();
+    daily = made.data!.id;
+    const rate = await admin.from("pay_rates").insert({
+      organisation_id: co.orgId,
+      worker_id: daily,
+      pay_type: "daily",
+      daily_rate_kobo: 1_000_000,
+      effective_from: "2025-01-06",
+    } as never);
+    expect(rate.error).toBeNull();
+    for (const id of [monthly, daily]) await giveBankDetails(admin, co.orgId, id);
+    for (const [user, role, workerId] of [
+      [coHr, "hr", null],
+      [coFinance, "finance", null],
+      [phone, "worker", daily],
+    ] as const) {
+      const member = await insertMembership(admin, {
+        organisation_id: co.orgId,
+        user_id: user.id,
+        role,
+        worker_id: workerId,
+      });
+      expect(member.error).toBeNull();
+    }
+    const set = (from: string, excluded: boolean) =>
+      exclude(coHr.client, daily, from, { orgId: co.orgId, excluded });
+    expect((await set(first.start, true)).error).toBeNull();
+    expect((await set(second.start, false)).error).toBeNull();
+    await approvedDay(daily, first.start);
+    await approvedDay(daily, second.start);
+  });
+
+  it("warns by name in the cycle, and never pays those days later", async () => {
+    const one = await runMutation(ctxOf(coHr, "hr", co.orgId), createRunSpec, {
+      periodStart: first.start,
+    });
+    expect(await paidOn(one.runId)).toEqual([monthly]);
+    const { data: warned } = await admin
+      .from("payroll_anomalies")
+      .select("worker_id, severity, detail")
+      .eq("run_id", one.runId)
+      .eq("code", "not_paid_here_has_days");
+    expect(warned).toEqual([
+      {
+        worker_id: daily,
+        severity: "warning",
+        detail: { approved_days: 1, leave_days: 0, earlier_days: 0 },
+      },
+    ]);
+    const left = await loadLeftOut(coHr.client, co.orgId, first.start, one.runId);
+    expect(left).toMatchObject([{ workerId: daily, approvedDays: 1 }]);
+    await finish(one.runId);
+
+    // Paid here again from the next cycle: that cycle's own day is paid, the earlier one isn't
+    // arrears.
+    const two = await runMutation(ctxOf(coHr, "hr", co.orgId), createRunSpec, {
+      periodStart: second.start,
+    });
+    const { data: slip } = await admin
+      .from("payslips")
+      .select("id, gross_kobo::text")
+      .eq("run_id", two.runId)
+      .eq("worker_id", daily)
+      .single();
+    expect((slip as unknown as { gross_kobo: string }).gross_kobo).toBe("1000000");
+    const { data: lines } = await admin
+      .from("payslip_lines")
+      .select("code")
+      .eq("payslip_id", slip!.id);
+    expect(lines!.map((l) => l.code)).not.toContain("arrears");
+  });
+
+  it("the worker's own estimate says they're paid outside the app, without the reason", async () => {
+    expect(
+      (await exclude(coHr.client, daily, current.start, { orgId: co.orgId })).error,
+    ).toBeNull();
+    const { data, error } = await phone.client.rpc("my_pay_estimate_inputs", {
+      p_organisation_id: co.orgId,
+    });
+    expect(error).toBeNull();
+    expect(data).toMatchObject({ state: "not_paid_here" });
+    expect(JSON.stringify(data)).not.toMatch(/head office|reason/);
+    const own = await phone.client.from("worker_pay_exclusions").select("id");
+    expect(own.data ?? []).toEqual([]);
   });
 });

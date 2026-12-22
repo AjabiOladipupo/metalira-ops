@@ -162,6 +162,8 @@ export const OVERLOADED_REFUSALS: Readonly<Record<string, string>> = {
   MLOB5: "company bank account requests, and ending one's own employment",
   MLOS2: "the several reasons a company bank account change can't be confirmed alone",
   MLPRD: "every state a payroll run can be in",
+  MLPRF:
+    "what a payroll run was worked out from changed before the approval, who is paid outside Metalira included",
   MLPU6: "clock-in, checkpoint scans and crew clock-in notices",
   MLSU9: "issuing and paying subscription invoices",
   MLTA5: "reopening, disputing, adding to and leave in a posted pay period",
