@@ -6,6 +6,7 @@
  * - two people moving departments at the same time can't make a loop or a fourth level between them;
  * - one with others under it can't be deleted, and a closed company's tree still goes in one go;
  * - department_subtree gives the department and everything under it, only to people who may read them;
+ * - a form opened before someone else's change can't put the old place back;
  * - filters and bulk selections reach everyone underneath; a line manager's still reach nobody but
  *   their reportees; and heading a department, or one above it, opens nothing.
  */
@@ -17,7 +18,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { accessFromRole } from "@/lib/access";
 import { EMPTY_FILTERS } from "@/lib/people-filters";
+import { runMutation } from "@/server/identity/mutate";
+import { updateDepartmentSpec } from "@/server/people/departments";
+import { loadDepartments } from "@/server/people/people-data";
 import { loadScopedPeople, selectPeople } from "@/server/people/people-scope";
+import { resolveTeam } from "@/server/workforce/timesheet-fill";
 import type { Json } from "@/types/db";
 
 import {
@@ -180,6 +185,25 @@ describe("where a department may sit", () => {
     }
   });
 
+  it("a page opened before someone else's move can't undo it (review L3)", async () => {
+    const top = await mustMake("Stale top");
+    const low = await mustMake("Stale low");
+    const read = async () =>
+      (await loadDepartments(hr.client, owner.orgId)).find((d) => d.id === low)!;
+    const save = (from: { name: string; updatedAt: string }, parentId: string) =>
+      runMutation(
+        { supabase: hr.client, userId: hr.id, organisationId: owner.orgId, role: "hr" },
+        updateDepartmentSpec,
+        { departmentId: low, name: from.name, parentId, expectedUpdatedAt: from.updatedAt },
+      );
+    const opened = await read();
+    await save(opened, top);
+    await expect(save(opened, "")).rejects.toThrow("This department changed. Reload.");
+    expect(await parentOf(low)).toBe(top);
+    await save(await read(), "");
+    expect(await parentOf(low)).toBeNull();
+  });
+
   it("writes the move to the audit log", async () => {
     const top = await mustMake("Audit top");
     const low = await mustMake("Audit low");
@@ -327,6 +351,21 @@ describe("this department and everything under it", () => {
     expect(inside(operations)).toEqual([inOperations, inDispatch].sort());
     expect(inside(warehouse)).toEqual([inDispatch]);
     expect(inside(accounts)).toEqual([inAccounts]);
+  });
+
+  it("Lira's team is the department, by name or path, with everyone underneath", async () => {
+    const ctx = { supabase: hr.client, organisationId: owner.orgId };
+    const nameOf = async (id: string) =>
+      (await loadDepartments(hr.client, owner.orgId)).find((d) => d.id === id)!.name;
+    const [top, middle] = [await nameOf(operations), await nameOf(warehouse)];
+    const team = await resolveTeam(ctx, top);
+    expect(team.label).toBe(`${top} and 2 departments under it`);
+    expect([...team.workerIds].sort()).toEqual([inOperations, inDispatch].sort());
+    expect(await resolveTeam(ctx, `${top} > ${middle}`)).toEqual({
+      label: `${middle} and 1 department under it`,
+      workerIds: new Set([inDispatch]),
+    });
+    await expect(resolveTeam(ctx, `${middle} > ${top}`)).rejects.toThrow(/No team/);
   });
 
   it("a line manager's filter still reaches nobody but their reportees", async () => {

@@ -375,8 +375,18 @@ existing function redefined, nothing changed on any stored row, so a company wit
 under Warehouse: it isn't offered. Repeat at 390px.
 
 **Tests:** `tests/rls/department-levels.test.ts` (loops, levels, both writers, two connections, deleting, the read, filters, heads),
-`tests/unit/people/department-levels.test.ts` and new cases beside the filters, export, import, department and card tests,
+`tests/unit/people/department-levels.test.ts`, `tests/unit/lira/fill-team.test.ts` and new cases beside the filters, export, import, department and card tests,
 `tests/e2e/department-levels.spec.ts` (390px and 1440px).
+
+**Review fixes (22 Dec 2026).** Independent review of PR #268: no High or Medium, five Lows, all fixed. No migration change.
+- **L1.** Lira's fill, strictly clean, bulk people and end-employment cards name what is included: "Operations and 2 departments
+  under it".
+- **L2.** The timesheet cards read a team page by page (`readAllPages`), so a team over 1,000 people is no longer cut short.
+- **L3.** Settings > Departments saves only while the department is as the form showed it. After someone else's change it answers
+  "This department changed. Reload." The check is part of the write.
+- **L4.** A team can be named by its path ("Operations > Warehouse"), as on the People cards.
+- **L5.** An import takes the exact name first (case ignored). A name that fits several departments once punctuation is ignored
+  ("R.D." with both "R&D" and "RD") is held, with their paths.
 
 ### 12.7 Rotas at your own premises drive pay (the riskiest slice)
 

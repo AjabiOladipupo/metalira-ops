@@ -31,7 +31,7 @@ import { loadStandingNoticeItemWorkerIds } from "@/server/payroll/final-pay";
 import { createOffCycleRunSpec } from "@/server/payroll/runs";
 
 import type { CardConfig, CardContext } from "./cards";
-import { WHO, WHO_FIELDS, key, loadIndex, selectionIds, text } from "./onboarding-cards";
+import { WHO, WHO_FIELDS, key, loadIndex, selectionIds, shownWho, text } from "./onboarding-cards";
 
 /**
  * Slice L2.14 (docs/LIRA.md "What L2.14 built"): the offboarding card and the final-pay run card.
@@ -184,7 +184,7 @@ async function prepareEnd(ctx: Ctx, raw: Raw): Promise<Raw | string> {
       refused.length > NAMED_REFUSALS ? `; and ${refused.length - NAMED_REFUSALS} more` : "";
     return `Nobody can be ended on this card: ${refused.length} of ${plan.people.length} can't be (${named}${more}). Ask again without them, or end them on their page.`;
   }
-  return prepared;
+  return { ...prepared, ...shownWho(index, raw) };
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -77,7 +77,7 @@ export function DepartmentRowForm({
 }: {
   department: Pick<
     DepartmentSummary,
-    "id" | "name" | "headWorkerId" | "parentId" | "count" | "totalCount"
+    "id" | "name" | "headWorkerId" | "parentId" | "updatedAt" | "count" | "totalCount"
   >;
   heads: Option[];
   /** The departments this one may sit under. */
@@ -99,6 +99,12 @@ export function DepartmentRowForm({
       className="flex flex-col gap-3 border-t border-line pt-5"
     >
       <input type="hidden" name="departmentId" value={department.id} />
+      {/* After a refusal this stays what the shown values were filled from, never a newer one. */}
+      <input
+        type="hidden"
+        name="expectedUpdatedAt"
+        value={fieldValue(state, "expectedUpdatedAt", department.updatedAt)}
+      />
       <div className={GRID}>
         <Field
           label="Name"

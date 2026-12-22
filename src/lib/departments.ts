@@ -64,6 +64,44 @@ export function isInDepartment(path: readonly DepartmentRef[], departmentId: str
   return path.some((d) => d.id === departmentId);
 }
 
+/** How many departments sit under this one, at any level. */
+export function countUnder(departments: readonly DepartmentNode[], id: string): number {
+  let count = 0;
+  for (const path of departmentPaths(departments).values()) {
+    if (path.at(-1)?.id !== id && isInDepartment(path, id)) count += 1;
+  }
+  return count;
+}
+
+/** "Operations and 2 departments under it", so nobody reads the name as that department alone. */
+export function withUnderLabel(name: string, under: number): string {
+  if (under === 0) return name;
+  return `${name} and ${under} ${under === 1 ? "department" : "departments"} under it`;
+}
+
+const typed = (value: string) =>
+  value
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/\s*>\s*/g, ">")
+    .replace(/\s+/g, " ")
+    .trim();
+
+/**
+ * Is this the department a person named, by its own name ("Warehouse") or with what it sits under
+ * ("Operations > Warehouse")? Case, spacing and width are ignored.
+ */
+export function isDepartmentNamed(
+  department: { name: string; path?: string },
+  value: string,
+): boolean {
+  const wanted = typed(value);
+  return (
+    typed(department.name) === wanted ||
+    (department.path !== undefined && typed(department.path) === wanted)
+  );
+}
+
 /** Departments as a tree reads: each one followed by those under it, by name at every level. */
 export function inTreeOrder<T extends DepartmentNode>(departments: readonly T[]): T[] {
   const ids = new Set(departments.map((d) => d.id));

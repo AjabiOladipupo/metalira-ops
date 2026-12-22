@@ -2,15 +2,18 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  countUnder,
   departmentOptions,
   departmentOptionsOf,
   departmentPaths,
   inTreeOrder,
+  isDepartmentNamed,
   isInDepartment,
   levelsUnder,
   parentChoices,
   parentLabel,
   pathLabel,
+  withUnderLabel,
   type DepartmentNode,
 } from "@/lib/departments";
 
@@ -65,6 +68,27 @@ describe("department lists", () => {
     expect(
       values(departmentOptionsOf([{ departmentPath: paths.get("war")! }, { departmentPath: [] }])),
     ).toEqual(["ops", "war"]);
+  });
+});
+
+describe("naming a department", () => {
+  it("says how many departments are under it", () => {
+    expect(withUnderLabel("Operations", countUnder(TREE, "ops"))).toBe(
+      "Operations and 3 departments under it",
+    );
+    expect(withUnderLabel("Warehouse", countUnder(TREE, "war"))).toBe(
+      "Warehouse and 1 department under it",
+    );
+    expect(withUnderLabel("Dispatch", countUnder(TREE, "dis"))).toBe("Dispatch");
+  });
+
+  it("takes its own name or its path, whatever the case and spacing", () => {
+    const warehouse = { name: "Warehouse", path: "Operations > Warehouse" };
+    for (const said of ["warehouse", " Operations  > Warehouse", "operations>warehouse"]) {
+      expect(isDepartmentNamed(warehouse, said)).toBe(true);
+    }
+    expect(isDepartmentNamed(warehouse, "Operations")).toBe(false);
+    expect(isDepartmentNamed(warehouse, "Accounts > Warehouse")).toBe(false);
   });
 });
 

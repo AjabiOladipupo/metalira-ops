@@ -483,6 +483,8 @@ export const updateDepartmentSchema = z.object({
   name: text("Department name"),
   headWorkerId: optional(z.uuid("Choose a department head")),
   parentId: clearable(z.uuid("Choose a department")),
+  /** What the form was filled from: saved only while the department is still as it was then. */
+  expectedUpdatedAt: z.iso.datetime({ offset: true, error: "Reload the page" }).optional(),
 });
 
 export type UpdateDepartmentInput = z.input<typeof updateDepartmentSchema>;

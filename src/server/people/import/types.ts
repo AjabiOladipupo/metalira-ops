@@ -128,6 +128,7 @@ export type ProblemCode =
   | "line_manager_cycle"
   | "line_manager_held"
   | "department_not_found"
+  | "department_ambiguous"
   | "client_not_found"
   | "project_not_found"
   | "site_not_found"

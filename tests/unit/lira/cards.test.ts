@@ -3736,6 +3736,40 @@ describe("the L2.5 cards (onboarding, mapping, roster)", () => {
     expect(selectionIds(index, { fromDepartment: "Operations > Warehouse" })).toEqual([tunde!.id]);
   });
 
+  it("says on the card that departments under the one named are included (review L1)", async () => {
+    const D2 = "00000000-0000-4000-8000-0000000000d2";
+    const D3 = "00000000-0000-4000-8000-0000000000d3";
+    const top = { id: D1, name: "Operations" };
+    const [bisi, tunde, kola] = l25.people;
+    l25.directory.mockResolvedValue({
+      everyone: [
+        { ...bisi!, departmentId: D1, departmentPath: [top] },
+        { ...tunde!, departmentId: D2, departmentPath: [top, { id: D2, name: "Warehouse" }] },
+        kola!,
+      ],
+      departments: [
+        { ...top, parentId: null },
+        { id: D2, name: "Warehouse", parentId: D1 },
+        { id: D3, name: "Dispatch", parentId: D2 },
+      ].map((d) => ({ ...d, headWorkerId: null, headName: null, count: 1 })),
+    });
+    const shown = async (fromDepartment: string) => {
+      const { store, calls } = fakeStore();
+      const out = await proposeCard(
+        ctx("owner", db()),
+        findCapability("people.bulk_set_line_manager")!,
+        { fromDepartment, lineManager: "Kola Adebayo" },
+        store,
+      );
+      if (!out.ok) throw new Error(out.refusal);
+      // Shown only: never part of what is stored or confirmed.
+      expect(JSON.stringify(calls[0]!.args)).not.toContain("liraShown");
+      return out.card.changes.find((c) => c.label === "Everyone in department")?.after;
+    };
+    expect(await shown("operations")).toBe("Operations and 2 departments under it");
+    expect(await shown("Operations > Warehouse")).toBe("Warehouse and 1 department under it");
+  });
+
   it("refuses two departments with one name, and more than 30 people before any dry run", async () => {
     l25.directory.mockResolvedValue({
       everyone: l25.people,

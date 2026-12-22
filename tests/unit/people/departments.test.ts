@@ -159,6 +159,20 @@ describe("updateDepartment", () => {
     expect((error as MutationError).fieldErrors.parentId).toMatch(words);
   });
 
+  it("saves only while the department is as the form showed it (review L3)", async () => {
+    const at = "2026-12-22T08:00:00.123456+00:00";
+    const form = { departmentId: DEPT, name: "Guarding", parentId: "", expectedUpdatedAt: at };
+    const same = fakeSupabase({ data: { id: DEPT }, error: null });
+    await runMutation(context(same.client), updateDepartmentSpec, form);
+    expect(same.calls[0]?.filters).toContainEqual(["updated_at", at]);
+
+    // Someone else saved first, so the condition matches no row.
+    const moved = fakeSupabase({ data: null, error: null });
+    await expect(
+      runMutation(context(moved.client), updateDepartmentSpec, form),
+    ).rejects.toMatchObject({ code: "invalid", message: "This department changed. Reload." });
+  });
+
   it("clears the head when it is left blank", async () => {
     const fake = fakeSupabase({ data: { id: DEPT }, error: null });
     await runMutation(context(fake.client), updateDepartmentSpec, {

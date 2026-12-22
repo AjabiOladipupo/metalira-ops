@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 
 import { addDays, formatDate, todayIn } from "@/lib/dates";
+import { departmentPaths, isDepartmentNamed, pathLabel, withUnderLabel } from "@/lib/departments";
 import type { ManagerRole } from "@/lib/roles";
 import {
   billingText,
@@ -25,6 +26,8 @@ import {
   type MutationContext,
   type MutationSpec,
 } from "@/server/identity/mutate";
+import { loadDepartments } from "@/server/people/people-data";
+import { readAllPages } from "@/server/supabase/read-all";
 import type { PostgrestError } from "@supabase/supabase-js";
 
 import { TIMESHEET_CORRECTORS } from "./timesheets";
@@ -190,38 +193,61 @@ async function resolveScope(ctx: ReadCtx, data: FillApproveInput): Promise<Scope
     }
     siteIds = new Set(found.map((s) => s.id));
   }
-  let workerIds: Set<string> | null = null;
-  let teamLabel: string | null = null;
-  if (data.team) {
-    const { data: rows, error } = await ctx.supabase
-      .from("departments")
-      .select("id, name")
-      .eq("organisation_id", org)
-      .limit(1000);
-    if (error) throw new MutationError("failed", "Could not read the teams.", {}, { cause: error });
-    const found = (rows ?? []).filter((d) => keyOf(d.name) === keyOf(data.team!));
-    if (found.length !== 1) refuse(`No team (department) is called "${data.team}".`);
-    teamLabel = found[0]!.name;
-    // Slice 12.6: the team is the department and everything under it.
-    const { data: under, error: underError } = await ctx.supabase.rpc("department_subtree", {
-      p_organisation_id: org,
-      p_department_id: found[0]!.id,
-    });
-    if (underError) {
-      throw new MutationError("failed", "Could not read the team.", {}, { cause: underError });
-    }
-    const { data: members, error: membersError } = await ctx.supabase
-      .from("workers")
-      .select("id")
-      .eq("organisation_id", org)
-      .in("department_id", under ?? [])
-      .limit(5000);
-    if (membersError) {
-      throw new MutationError("failed", "Could not read the team.", {}, { cause: membersError });
-    }
-    workerIds = new Set((members ?? []).map((w) => w.id));
+  const team = data.team ? await resolveTeam(ctx, data.team) : null;
+  return {
+    siteIds,
+    workerIds: team?.workerIds ?? null,
+    site: siteLabel,
+    client: clientLabel,
+    team: team?.label ?? null,
+  };
+}
+
+/**
+ * Slice 12.6: a team is a department, by its own name or with what it sits under ("Operations >
+ * Warehouse"), and everything under it; the label says so (reviews L1, L4). Its people are read
+ * page by page: the API answers at most 1,000 rows whatever is asked for (review L2).
+ */
+export async function resolveTeam(
+  ctx: ReadCtx,
+  name: string,
+): Promise<{ label: string; workerIds: Set<string> }> {
+  const org = ctx.organisationId;
+  const departments = await loadDepartments(ctx.supabase, org).catch((cause: unknown) => {
+    throw new MutationError("failed", "Could not read the teams.", {}, { cause });
+  });
+  const paths = departmentPaths(departments);
+  const found = departments.filter((d) =>
+    isDepartmentNamed({ name: d.name, path: pathLabel(paths.get(d.id) ?? [d]) }, name),
+  );
+  if (found.length === 0) refuse(`No team (department) is called "${name}".`);
+  if (found.length > 1) refuse(`More than one team (department) is called "${name}".`);
+  const { data: under, error: underError } = await ctx.supabase.rpc("department_subtree", {
+    p_organisation_id: org,
+    p_department_id: found[0]!.id,
+  });
+  if (underError) {
+    throw new MutationError("failed", "Could not read the team.", {}, { cause: underError });
   }
-  return { siteIds, workerIds, site: siteLabel, client: clientLabel, team: teamLabel };
+  const ids = under ?? [];
+  const { data: members, error: membersError } = await readAllPages(
+    (after, limit) => {
+      const query = ctx.supabase
+        .from("workers")
+        .select("id")
+        .eq("organisation_id", org)
+        .in("department_id", ids);
+      return (after ? query.gt("id", after) : query).order("id").limit(limit);
+    },
+    (w) => w.id,
+  );
+  if (membersError) {
+    throw new MutationError("failed", "Could not read the team.", {}, { cause: membersError });
+  }
+  return {
+    label: withUnderLabel(found[0]!.name, Math.max(ids.length - 1, 0)),
+    workerIds: new Set(members.map((w) => w.id)),
+  };
 }
 
 /** The client of each site (id and name), read as the person. */

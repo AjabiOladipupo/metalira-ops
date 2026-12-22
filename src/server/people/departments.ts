@@ -71,7 +71,7 @@ export const updateDepartmentSpec: MutationSpec<typeof updateDepartmentSchema, {
   schema: updateDepartmentSchema,
   roles: PEOPLE_EDITORS,
   run: async ({ supabase, organisationId, data }) => {
-    const { data: row, error } = await supabase
+    const update = supabase
       .from("departments")
       .update({
         name: data.name,
@@ -79,11 +79,23 @@ export const updateDepartmentSpec: MutationSpec<typeof updateDepartmentSchema, {
         ...(data.parentId !== undefined ? { parent_id: data.parentId } : {}),
       })
       .eq("id", data.departmentId)
-      .eq("organisation_id", organisationId)
+      .eq("organisation_id", organisationId);
+    // Review L3: a page opened before someone else's change never puts the old name, head or place
+    // back. The condition is part of the write, so two saves at once can't both pass it.
+    const { data: row, error } = await (
+      data.expectedUpdatedAt ? update.eq("updated_at", data.expectedUpdatedAt) : update
+    )
       .select("id")
       .maybeSingle();
     if (error) fromDbError(error);
-    if (!row) throw new MutationError("invalid", "That department wasn't found.");
+    if (!row) {
+      throw new MutationError(
+        "invalid",
+        data.expectedUpdatedAt
+          ? "This department changed. Reload."
+          : "That department wasn't found.",
+      );
+    }
     return { id: row.id };
   },
 };

@@ -148,6 +148,8 @@ async function loadNames(
 /** A department as the lists read it: its name, what it sits under and its head. */
 export interface DepartmentRecord extends DepartmentNode {
   headWorkerId: string | null;
+  /** When it last changed: a form saves only while it still reads the same (slice 12.6). */
+  updatedAt: string;
 }
 
 /** The company's departments, as the caller may read them (row-level security). */
@@ -160,10 +162,11 @@ export async function loadDepartments(
     name: string;
     parent_id: string | null;
     head_worker_id: string | null;
+    updated_at: string;
   }>("departments", (from, to) =>
     supabase
       .from("departments")
-      .select("id, name, parent_id, head_worker_id")
+      .select("id, name, parent_id, head_worker_id, updated_at")
       .eq("organisation_id", organisationId)
       .order("id")
       .range(from, to),
@@ -173,6 +176,7 @@ export async function loadDepartments(
     name: d.name,
     parentId: d.parent_id,
     headWorkerId: d.head_worker_id,
+    updatedAt: d.updated_at,
   }));
 }
 
@@ -286,6 +290,8 @@ export interface DepartmentSummary {
   parentId: string | null;
   headWorkerId: string | null;
   headName: string | null;
+  /** When it last changed, as the database keeps it. */
+  updatedAt: string;
   /** Active employees in the department itself. */
   count: number;
   /** Active employees in it and in every department under it. */
@@ -539,6 +545,7 @@ export async function loadPeopleDirectory(
         name: d.name,
         parentId: d.parentId,
         headWorkerId: d.headWorkerId,
+        updatedAt: d.updatedAt,
         headName: d.headWorkerId ? (workerName.get(d.headWorkerId) ?? null) : null,
         count: counts.get(d.id) ?? 0,
         totalCount: totals.get(d.id) ?? 0,

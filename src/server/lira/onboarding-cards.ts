@@ -6,7 +6,14 @@ import { z } from "zod";
 
 import { accessFromRole, billingOff, projectsOff, type Access } from "@/lib/access";
 import { formatDate, lagosToday } from "@/lib/dates";
-import { departmentPaths, isInDepartment, pathLabel } from "@/lib/departments";
+import {
+  countUnder,
+  departmentPaths,
+  isDepartmentNamed,
+  isInDepartment,
+  pathLabel,
+  withUnderLabel,
+} from "@/lib/departments";
 import { decodeLineManager, encodeLineManager } from "@/lib/people";
 import { importReviewHref } from "@/lib/people-import";
 import type { ManagerRole } from "@/lib/roles";
@@ -58,6 +65,7 @@ import {
   followSaveMapping,
 } from "./card-follow";
 import type { CardConfig, CardContext, CardPlan } from "./cards";
+import { SHOWN_KEY } from "./shown";
 
 /**
  * Lira's cards for slice L2.5 (docs/LIRA.md, owner decisions 1 to 3): CSV onboarding, mapping and
@@ -145,8 +153,11 @@ interface SiteRef {
 export interface PeopleIndex {
   /** Active employees the person can read. */
   people: PeopleRow[];
-  /** `path` is the name with what it sits under, when it sits under anything (slice 12.6). */
-  departments: { id: string; name: string; path?: string }[];
+  /**
+   * Slice 12.6: `path` is the name with what it sits under, `under` how many departments sit
+   * under it.
+   */
+  departments: { id: string; name: string; path?: string; under?: number }[];
   managers: ManagerUser[];
   sites: SiteRef[];
   projects: { id: string; name: string; clientId: string }[];
@@ -212,6 +223,7 @@ export async function loadIndex(ctx: Ctx): Promise<PeopleIndex> {
       id: d.id,
       name: d.name,
       path: pathLabel(paths.get(d.id) ?? [d]),
+      under: countUnder(directory.departments, d.id),
     })),
     managers,
     ...places,
@@ -277,6 +289,19 @@ export function selectionIds(index: PeopleIndex, raw: Raw): string[] | string {
   return capped(people.map((p) => p.id));
 }
 
+/**
+ * How the card shows "everyone in department" (review L1): with the departments under it, whose
+ * people the card changes too. Goes into the prepared input; cards.ts takes it off again.
+ */
+export function shownWho(index: PeopleIndex, raw: Raw): Raw {
+  const named = text(raw, "fromDepartment");
+  const department = named ? findDepartment(index, named) : "";
+  if (typeof department === "string") return {};
+  return {
+    [SHOWN_KEY]: { fromDepartment: withUnderLabel(department.name, department.under ?? 0) },
+  };
+}
+
 /** People on one card at most: a card shows each of them (MAX_ROWS in cards.ts). */
 const MAX_PEOPLE = 30;
 
@@ -290,10 +315,8 @@ function capped(ids: string[]): string[] | string {
 export function findDepartment(
   index: PeopleIndex,
   value: string,
-): { id: string; name: string } | string {
-  const found = index.departments.filter(
-    (d) => key(d.name) === key(value) || (d.path !== undefined && key(d.path) === key(value)),
-  );
+): PeopleIndex["departments"][number] | string {
+  const found = index.departments.filter((d) => isDepartmentNamed(d, value));
   if (found.length === 1) return found[0]!;
   if (found.length > 1) {
     return `${found.length} departments are called ${value}. Rename one under People > Departments first.`;
@@ -411,7 +434,12 @@ async function prepareBulkDepartment(ctx: Ctx, raw: Raw): Promise<Raw | string> 
   } as never);
   const blocked = preview.people.filter((p) => p.refusal).length + preview.notFound;
   if (blocked > 0) return blockedRefusal(blocked);
-  return { selection, departmentId: department.id, expectedDigest: preview.selection.digest };
+  return {
+    selection,
+    departmentId: department.id,
+    expectedDigest: preview.selection.digest,
+    ...shownWho(index, raw),
+  };
 }
 
 async function prepareBulkLineManager(ctx: Ctx, raw: Raw): Promise<Raw | string> {
@@ -426,7 +454,12 @@ async function prepareBulkLineManager(ctx: Ctx, raw: Raw): Promise<Raw | string>
   } as never);
   const blocked = preview.people.filter((p) => p.refusal).length + preview.notFound;
   if (blocked > 0) return blockedRefusal(blocked);
-  return { selection, lineManager, expectedDigest: preview.selection.digest };
+  return {
+    selection,
+    lineManager,
+    expectedDigest: preview.selection.digest,
+    ...shownWho(index, raw),
+  };
 }
 
 /** Slice 12.0: while Projects or Clients and billing is off, projects are neither offered nor changed. */
@@ -468,6 +501,7 @@ async function prepareBulkMap(ctx: Ctx, raw: Raw): Promise<Raw | string> {
     siteId: site.id,
     projectIds,
     mode,
+    ...shownWho(index, raw),
   };
 }
 

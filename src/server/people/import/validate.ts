@@ -757,39 +757,76 @@ function toResolved(resolution: NameResolution | undefined, fallback: string): R
 }
 
 function checkNames(drafts: Draft[], ctx: ImportContext): void {
-  // Departments: exact match (case, spacing and punctuation ignored) or a new department. A new
-  // one starts at the top; Settings > Departments moves it under another (slice 12.6).
-  const departmentsByKey = new Map(ctx.departments.map((d) => [nameKey(d.name), d]));
+  // Departments: the exact name (only case and spacing ignored), else the one name that matches
+  // with punctuation ignored too, else a new department. "R&D" and "RD" can both be departments:
+  // a name that fits several and is exactly none of them is held (review L5). A new one starts at
+  // the top; Settings > Departments moves it under another (slice 12.6).
   const newDepartments = new Map<string, string>();
   const paths = departmentPaths(ctx.departments);
-  const pathKey = (names: readonly string[]) => names.map(nameKey).join(">");
-  const departmentsByPath = new Map(
-    ctx.departments.map((d) => [pathKey((paths.get(d.id) ?? [d]).map((p) => p.name)), d]),
-  );
+  const labelOf = (d: ImportContext["departments"][number]) => pathLabel(paths.get(d.id) ?? [d]);
+  const exactKey = (name: string) =>
+    name.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
+  const finder = (
+    keyOf: (names: readonly string[]) => string,
+    namesOf: (d: ImportContext["departments"][number]) => readonly string[],
+  ) => {
+    const byKey = new Map<string, ImportContext["departments"]>();
+    for (const d of ctx.departments) {
+      const k = keyOf(namesOf(d));
+      byKey.set(k, [...(byKey.get(k) ?? []), d]);
+    }
+    return (names: readonly string[]) => byKey.get(keyOf(names)) ?? [];
+  };
+  const finders = (namesOf: (d: ImportContext["departments"][number]) => readonly string[]) => {
+    const exact = finder((names) => names.map(exactKey).join(">"), namesOf);
+    const loose = finder((names) => names.map(nameKey).join(">"), namesOf);
+    return (names: readonly string[]) => {
+      const found = exact(names);
+      return found.length === 1 ? found : loose(names);
+    };
+  };
+  const byName = finders((d) => [d.name]);
+  const byPath = finders((d) => (paths.get(d.id) ?? [d]).map((p) => p.name));
+  const holdSeveral = (draft: Draft, found: ImportContext["departments"]) =>
+    addProblem(
+      draft,
+      "department_ambiguous",
+      "department",
+      `"${draft.v.department}" fits ${found.length} departments. Write one of these: ${found.map(labelOf).sort().join("; ")}.`,
+    );
   for (const draft of drafts) {
     if (draft.v.department === "" || draft.badColumns.has("department")) continue;
     const path = departmentPathCell(draft.v.department);
     if (path) {
       // A path names a department that is already there. Nothing is moved or made from one: a
       // wrong path is held back rather than read as a new department.
-      const known = departmentsByPath.get(pathKey(path));
-      if (known) {
-        draft.department = { kind: "existing", id: known.id, name: known.name };
+      const known = byPath(path);
+      if (known.length === 1) {
+        draft.department = { kind: "existing", id: known[0]!.id, name: known[0]!.name };
         continue;
       }
-      const last = departmentsByKey.get(nameKey(path.at(-1) ?? ""));
-      const place = last ? pathLabel(paths.get(last.id) ?? [last]) : null;
+      if (known.length > 1) {
+        holdSeveral(draft, known);
+        continue;
+      }
+      const named = byName([path.at(-1) ?? ""]);
+      const last = named.length === 1 ? named[0]! : null;
       addProblem(
         draft,
         "department_not_found",
         "department",
         `Department "${draft.v.department}" not found. Add it in Settings > Departments, or write only the department's own name.`,
-        place && last ? { label: `Match to ${place}`, patch: { department: last.name } } : null,
+        last ? { label: `Match to ${labelOf(last)}`, patch: { department: last.name } } : null,
       );
       continue;
     }
+    const found = byName([draft.v.department]);
+    if (found.length > 1) {
+      holdSeveral(draft, found);
+      continue;
+    }
+    const match = found[0];
     const key = nameKey(draft.v.department);
-    const match = departmentsByKey.get(key);
     if (match) draft.department = { kind: "existing", id: match.id, name: match.name };
     else {
       if (!newDepartments.has(key)) newDepartments.set(key, draft.v.department);
