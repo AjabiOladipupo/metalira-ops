@@ -121,7 +121,12 @@ export function IdCardFront({ face }: { face: IdCardFace }) {
           className="absolute inset-x-0 flex items-center justify-center"
           style={{ top: u(36), height: u(50), gap: u(10), padding: `0 ${u(20)}` }}
         >
-          <CompanyMark face={face} size={u(28)} color={face.main} />
+          {/* On a light main colour the letter takes the ink, so it reads on its white square. */}
+          <CompanyMark
+            face={face}
+            size={u(28)}
+            color={face.ink.toUpperCase() === "#FFFFFF" ? face.main : face.ink}
+          />
           <span
             className="font-display font-bold"
             style={{ ...clamp(cardFits.company(face.companyName)), letterSpacing: "-0.02em" }}
