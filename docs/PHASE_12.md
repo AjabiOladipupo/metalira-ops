@@ -730,6 +730,70 @@ the money review is addressed and the owner has checked the worked examples.
 
 **Reviews:** money (required) and security. **Size:** large. **Needs:** 12.4 merged first (same function).
 
+##### What 12.7 built
+
+Branch `slice/12-7-rota-pay` (from 12.9), migration `20270102100000_office_rota_pay.sql`. **Not to be merged until the owner has checked
+`docs/examples/rota-pay-examples.md`:** 12 worked naira examples, every figure from the payroll engine and pinned by
+`tests/unit/payroll/rota-pay-examples.test.ts`.
+
+**Off by default.** No row means the usual days. The payroll read adds a key only to someone based at a place on the rota, so every other
+run keeps the same inputs, fingerprint and pay. The existing payroll fixtures and database payroll tests pass unchanged.
+
+**Migration**
+- `office_pay_rules`: insert-only dated versions (place, "usual" or "rota", from a pay cycle's first day, who). The newest version from a day
+  or before holds that day. RLS (owner, super admin, admin, HR, Finance, ops manager read, with Payroll or Settings shown), CR.4 area
+  Payroll to write, truncate guard, 9.2's deletion bypass, one `office_pay_rule.set` audit row each.
+- `set_office_pay_rule`: owner, super admin or HR with Payroll shown; never through Lira (`private.from_lira_card()`), never at a place one
+  is based at now or later. From this pay cycle up to a year ahead; past cycles never. Refused while a run it would change is in review,
+  approved or released. Drafts it reaches must be recalculated. A dry run says who is based there, who has no shift, which planned change
+  it replaces, and whether anyone could still approve.
+- `office_rota_what_if`: the place on the rota for one past cycle, for the cost preview. Reads only.
+- **Restated,** each by replacing named lines of the live function (marked "12.7"; the migration stops if a line isn't there the expected
+  number of times): `payroll_run_inputs` (`rota_days` for each person and place, and week counts that leave out only office days on the
+  usual days), `approve_payroll_run` (refused when a rule was set, or someone moved to or from such a place, after the figures were read),
+  `payroll_anomaly_severity` and `pay_change_authors` (whoever set the rule can't approve the first run it decides, 12.4's rule).
+- **Not restated:** `private.on_office_day` and `payroll_rotation_days`. The plan named them, but changing them would have switched the
+  rotation deduction on at offices. `office_days` keeps every office day, and `rota_days` says which of them count on the rota.
+- Refusals: MLOR0 Lira; MLOR1 history; MLOR2 place, date or Shifts off; MLOR3 a run in the way; MLOR4 no change; MLOR5 based there; MLOR6
+  nobody could approve afterwards (tick to go on).
+
+**Engine** (`officeCalendar` in `src/lib/payroll/inputs.ts`, `earnings.ts`). One list says which office days count on the usual days, another
+which count on the rota, and a third is every day at the company's own premises: the rotation deduction reads only the third, so it stays off
+there. Someone who doesn't clock in (12.9) is on their usual days whatever the rota says. Someone left out (12.4) isn't in the read at all.
+
+| Case | What happens |
+|---|---|
+| Never on the rota | Usual days, no warning |
+| After their last shift there | Usual days, warning "rota ends early" with the days (monthly pay only) |
+| Clocks in with no shift on a rota day off | Paid as off-day work, warning with the days |
+| Missed shift | Flagged as today. Never deducted |
+| Moves between a client's site and such a place | Both parts on the rota |
+| A day from before the switch approved late | Paid by the usual days it was worked under |
+| Week across the switch | Days before it don't count toward the 6th shift |
+
+**Screens.** "How working days count" on each place in Settings > Your offices: what holds now, what is planned, the changes so far, and check
+then confirm with the cost on the last released payroll (slice 11.12's comparison, the whole cycle). The pay run lists the places that follow
+the rota, since when and who set it, for the preparer and the approver. The payslip's working says how many days the rota decided. The worker's
+pay estimate follows, from the same read. Registry `payroll.set_office_pay_rule`, `agent: false`. Help: "Let the rota decide working days for pay".
+
+**Claude defaults** (under the owner's delegation, 22 Dec 2026; the owner confirms or changes them with the examples)
+1. The rule is the place's, by where someone is based that day, not where a single shift is.
+2. From this pay cycle or later, always a cycle's first day; never half a cycle.
+3. HR and super admins may set it, as well as the owner. Admins, Finance and ops managers see it.
+4. Nobody sets it where they are based. Whoever set it can't approve the first run it decides.
+5. After the last shift the usual days count, with a warning. Someone never on the rota has no warning.
+6. A day worked with no shift on a rota day off is paid as extra, with a warning to confirm. It doesn't stop the run.
+7. The cost preview covers the whole last released cycle, whatever date was chosen, and leaves late days' week counts as they were.
+
+**Open for the owner**
+1. Example 12: someone on salary who is given one shift on a place's rota has every other day counted as a day off, so ₦200,000 becomes
+   ₦410,000. As built it is a warning. The other choices: stop the run, or never pay extra for a day with no shift.
+2. Joiners and leavers whose rota changes from week to week: every weekday they were ever on counts for the days outside their employment
+   (the client-site rule), so their share comes out a little lower.
+3. A line manager's rota for their own team now changes joiners', leavers' and unpaid-leave pay there, as at client sites.
+4. Someone who can move their own mapping could move to or from such a place. The approval catches a move after the figures, not before.
+5. The adviser questions in `docs/RULES_NIGERIA.md` "Rotas at your own premises".
+
 ### 12.8 Starter guides and a real trial
 
 **Customer sees:** one-page example setups for a charity, a shop and a factory, with invented names. Guidance only, nothing is created

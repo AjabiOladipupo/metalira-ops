@@ -834,5 +834,30 @@ export const HELP_PAGES: readonly HelpPage[] = [
     ],
     "updated": "2026-12-21",
     "body": "Open [Payslips](/m/payslips).\n\n## What you see\n\n- **What you earned**, **Total taken out** (tax, pension and other deductions) and what you are paid.\n- **Your employer also paid**: what your company paid on top, such as its pension share.\n- **This year so far**.\n\nTap **Download PDF** to keep a copy.\n\n## Pay so far this cycle\n\nBefore pay day, **Pay so far this cycle** shows an estimate from your approved days. It is an estimate. Your payslip is final.\n\n## Something looks wrong\n\nAsk about it from the payslip. HR sees your question on your record and gets back to you. Don't type phone or account numbers."
+  },
+  {
+    "slug": "working-days-at-your-premises",
+    "title": "Let the rota decide working days for pay",
+    "summary": "At a shop, factory or office with weekend shifts, choose whether pay counts the usual days or the rota.",
+    "audience": "manager",
+    "group": "Payroll",
+    "order": 3,
+    "roles": [
+      "owner",
+      "super_admin",
+      "admin",
+      "hr",
+      "finance",
+      "ops_manager"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/settings/offices",
+      "/app/payroll"
+    ],
+    "updated": "2026-12-22",
+    "body": "At your own premises, pay counts each person's usual days, for example Monday to Friday. If a place works weekends, you can let the rota decide instead. The owner, a super admin or HR changes it.\n\n## Usual days or the rota\n\n- **Usual days** (how every place starts): a Saturday on the rota is an extra day, paid on top of the salary.\n- **The rota:** a day with a shift is a normal working day. A day without a shift is a day off, and work on it is paid extra.\n\nFor someone on ₦200,000 who works Tuesday to Saturday, four Saturdays pay ₦40,000 extra under **Usual days** and nothing extra under **The rota**. Tell people before you change it.\n\n## Change it\n\n1. Open [Settings > Your offices](/app/settings/offices) and choose the place.\n2. Under **How working days count**, open **Change how working days count**.\n3. Choose **The rota** and the pay cycle it starts in.\n4. Press **Check**. It shows who is based there and what your last paid payroll would have cost.\n5. Press **Confirm and save**, then recalculate any draft pay run.\n\n## What stays the same\n\n- A full month's salary, overtime and public holidays.\n- Daily and hourly staff: they are paid for what they work.\n- A missed shift is shown on the pay run. Nothing is deducted by itself.\n\n## Plan the whole pay cycle\n\n- After someone's last shift, their usual days count again. The pay run warns you.\n- Someone never on the rota stays on their usual days.\n- Someone with only one or two shifts has every other day counted as a day off, so work on those days is paid extra. The pay run lists the days. Plan their shifts, or take them off the rota.\n\n## If it can't be saved\n\n- **The pay run is already submitted, approved or paid:** choose a later pay cycle.\n- **You are based there:** someone else sets it, because it could change your own pay."
   }
 ];

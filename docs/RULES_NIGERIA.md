@@ -526,6 +526,19 @@ rule of law we found; each line says what the app does and what an adviser shoul
    follows the pay date, as for any one-off; pension follows what HR ticks on the item; NSITF isn't worked out on one-offs. Whether late
    regular pay should carry NSITF and pension as it would have on time. **Open.**
 
+## Rotas at your own premises (slice 12.7, open questions, 22 Dec 2026; confirm with an adviser)
+
+Slice 12.7 lets a company count working days by the rota at a place of its own. It adds no legal rule: it uses the rules client-site staff
+already have. Ask before a real company switches a place on:
+
+| Question | What the app does until then |
+|---|---|
+| Weekly rest and the longest day or week for long or night shifts | Nothing is checked. The rota is the company's |
+| Is a 6th shift in a week extra for someone on 12-hour shifts whose rota averages out? | Yes, past the company's working days a week, as at client sites |
+| Is 8 hours the right extra day for someone on 12-hour shifts? | Pays 8 hours, as at client sites |
+| May someone whose weekend days were paid as extra lose that when the rota makes them normal days? | The screen shows the cost first and help says to tell people. The contract decides |
+| May unapproved days off on a rotation be deducted at the company's own premises? | No deduction there, even with the rotation clause confirmed |
+
 ## Bank account verification documents (slice 9.5, gap note 12 Dec 2026; confirm with an adviser)
 
 Owner decision 3 (docs/PHASE_9.md, 11 Dec 2026): a registered business shows its CAC documents; an unregistered
