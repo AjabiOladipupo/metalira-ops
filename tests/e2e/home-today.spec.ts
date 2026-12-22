@@ -45,6 +45,17 @@ async function expectNothingCovers(page: Page, testId: string) {
   expect(covered).toBe(0);
 }
 
+/**
+ * The bell itself, not the plain link that stands in for it while the page streams in (for a
+ * moment both are in the page, one of them hidden).
+ */
+async function bellReady(page: Page) {
+  await expect(
+    page.locator('[data-testid="today-bell"][aria-haspopup="dialog"]').filter({ visible: true }),
+  ).toHaveCount(1, NAV);
+  await expect(page.getByTestId("today-bell")).toHaveCount(1);
+}
+
 async function waitingInvite(orgId: string, createdBy: string) {
   const { error } = await adminClient()
     .from("membership_invites")
@@ -75,6 +86,7 @@ for (const width of [1440, 390] as const) {
 
     // A new company: nothing waits.
     await page.goto("/app");
+    await bellReady(page);
     const today = page.getByTestId("needs-you-today");
     await expect(today.getByRole("heading", { name: "Needs you today" })).toBeVisible(NAV);
     await expect(today.getByText("All clear. Nothing needs you today.")).toBeVisible(NAV);
@@ -90,6 +102,7 @@ for (const width of [1440, 390] as const) {
     await page.goto("/app");
     const row = page.getByTestId("today-manager_invites");
     await expect(row).toBeVisible(NAV);
+    await bellReady(page);
     await expect(row).toContainText("1 manager invited hasn't joined yet.");
     await expect(today.getByText("All clear.")).toHaveCount(0);
     await expect(page.getByTestId("today-bell")).toHaveAttribute(
@@ -127,6 +140,7 @@ for (const width of [1440, 390] as const) {
 
     // Another page asks for the list only once the bell is tapped.
     await page.goto("/app/people");
+    await bellReady(page);
     // Off Home the bell is plain: only Home reads the list, so there is no number to go stale.
     await expect(page.getByTestId("today-bell")).toHaveAttribute(
       "aria-label",
@@ -219,6 +233,7 @@ for (const width of [1440, 390] as const) {
     await page.goto("/app/people");
     const bar = page.locator("[data-app-bar]");
     await expect(bar.getByText(first)).toBeVisible(NAV);
+    await bellReady(page);
 
     // Another tab switches company; this page still says the first one.
     await active(other.orgId);
@@ -255,6 +270,7 @@ for (const width of [1440, 390] as const) {
     await expect(page).toHaveURL(/\/app(\/|$)/, NAV);
 
     await page.goto("/app");
+    await bellReady(page);
     const today = page.getByTestId("needs-you-today");
     await expect(today.getByText("All clear. Nothing needs you today.")).toBeVisible(NAV);
     await expect(page.getByTestId("today-manager_invites")).toHaveCount(0);
