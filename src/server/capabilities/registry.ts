@@ -709,7 +709,6 @@ import {
   verifyReliefSpec,
 } from "@/server/payroll/tax-records";
 import { attendanceSpec } from "@/server/people/attendance";
-import { payExclusionSpec } from "@/server/payroll/pay-exclusions";
 import { payExclusionSpec, paySettlementSpec } from "@/server/payroll/pay-exclusions";
 import { rotationClauseSpec } from "@/server/payroll/rotation-clause";
 import { annualWorkingDaysSpec } from "@/server/payroll/annual-working-days";

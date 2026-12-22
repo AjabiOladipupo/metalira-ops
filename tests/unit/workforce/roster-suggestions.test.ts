@@ -119,6 +119,24 @@ describe("rankCandidates", () => {
     expect(ranked[0]!.flags).toEqual(["not_mapped"]);
   });
 
+  it("never suggests someone on a day they don't clock in (slice 12.9)", () => {
+    const off = (from: string, to: string) => ({ attendanceOff: [{ from, to }] });
+    const ranked = rankCandidates(
+      slot,
+      [
+        worker("1", "Yusuf", "Bello", off("2026-11-28", "2026-11-29")),
+        worker("2", "Sadiq", "Musa", off("2026-11-29", "2026-11-29")),
+      ],
+      [],
+      options,
+    );
+    expect(ranked.map((s) => [s.name, s.eligible])).toEqual([
+      ["Sadiq Musa", true],
+      ["Yusuf Bello", false],
+    ]);
+    expect(ranked[1]!.reason).toBe("Doesn't clock in that day");
+  });
+
   it("counts this week's hours (Monday to Sunday only) and prefers fewer", () => {
     const ranked = rankCandidates(
       slot,

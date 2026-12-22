@@ -61,6 +61,7 @@ describe("punch codes", () => {
     expect(codeFromSqlState("MLPU2")).toBe("conflict");
     expect(codeFromSqlState("MLPU3")).toBe("left");
     expect(codeFromSqlState("MLPU4")).toBe("shifts_off");
+    expect(codeFromSqlState("MLTGA")).toBe("attendance_off");
     expect(codeFromSqlState("MLPU5")).toBe("invalid");
     expect(codeFromSqlState("MLPU6")).toBe("no_consent");
     expect(codeFromSqlState("MLPU7")).toBe("bad_site");
@@ -93,6 +94,7 @@ describe("punch codes", () => {
       "not_worker",
       "left",
       "shifts_off",
+      "attendance_off",
       "no_consent",
       "conflict",
       "bad_site",
