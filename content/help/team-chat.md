@@ -19,7 +19,7 @@ Chat is in the menu once an owner turns it on in [Settings](/app/settings), unde
 
 You can also type a name in the search box on the chat list.
 
-## Send
+## Write a message
 
 - On a computer, Enter sends and Shift with Enter starts a new line.
 - With no network a message says **Waiting for network**. It sends by itself when the network is back, as long as the app stays open.
