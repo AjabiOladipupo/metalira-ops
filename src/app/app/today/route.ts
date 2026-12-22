@@ -1,3 +1,5 @@
+import { connection } from "next/server";
+
 import { failedToday, type TodayList } from "@/lib/home/today";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { sayWith } from "@/lib/words";
@@ -16,6 +18,8 @@ const answer = (list: TodayList | null, status = 200) =>
   Response.json(list, { status, headers: { "cache-control": "private, no-store" } });
 
 export async function GET() {
+  // Request-time only, and outside the try: a build's bail-out must never be read as a failure.
+  await connection();
   try {
     const session = await getSession();
     const active = session?.active;
