@@ -994,13 +994,24 @@ describe("several late leaves of a cycle already paid", () => {
     }
     await leave(c, paidToo, "paid", ...A, now());
     await leave(c, paidToo, "unpaid", ...B, now());
-    await leave(c, apart, "unpaid", ...A, now());
+    const alone = await leave(c, apart, "unpaid", ...A, now());
 
     const nov = await prepare(NOV.start);
     // 10 shifts and 10 days of late leave: 5 of 20 days each.
     expect(await gross(nov, together)).toBe(naira(100_000));
     expect(await gross(nov, paidToo)).toBe(naira(150_000));
-    // Alone so far: 5 of 15.
+    // Alone so far, with 6 to 10 October empty and nothing to say why: the run asks.
+    expect(await gross(nov, apart)).toBe(naira(200_000));
+    const said = await c.hr.client.rpc("answer_leave_days", {
+      p_organisation_id: c.owner.orgId,
+      p_request_id: alone,
+      p_days: dates(...A),
+      p_working: dates(...A),
+      p_reason: "Tuesday to Saturday, as always",
+    });
+    expect(said.error).toBeNull();
+    await runMutation(ctx(c.hr, "hr"), recalculateRunSpec, { runId: nov });
+    // 5 of 15.
     expect(await gross(nov, apart)).toBe(naira(133_333.33));
 
     expect(await gross(nov, joiner)).toBe(naira(200_000));

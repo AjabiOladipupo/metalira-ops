@@ -520,12 +520,12 @@ begin
       and not exists (select 1 from skip k where a.shift_date between k.f and k.t)
   ),
   ends as (select min(s.day) as first_day, max(s.day) as last_day from shifts s),
+  -- Leave approved since p_as_of too, not asked about: the days it left empty say nothing of their week.
   leave as (
-    select q.start_date as f, q.end_date as t
+    select q.start_date as f, q.end_date as t, p_as_of is null or q.decided_at <= p_as_of as asked
     from public.leave_requests q
     where q.organisation_id = p_organisation_id and q.worker_id = p_worker_id
       and (q.status = 'approved' or q.cancelled_at > p_as_of)
-      and (p_as_of is null or q.decided_at <= p_as_of)
       and q.start_date <= v_hi and q.end_date >= v_lo
   ),
   -- Their rotation, where it is for a place they are mapped to that day.
@@ -560,6 +560,10 @@ begin
   select jsonb_build_object(
     'leave', coalesce((
       select jsonb_agg(jsonb_build_object('from', l.f, 'to', l.t) order by l.f, l.t) from leave l
+    ), '[]'::jsonb),
+    'asked', coalesce((
+      select jsonb_agg(jsonb_build_object('from', l.f, 'to', l.t) order by l.f, l.t) from leave l
+      where l.asked
     ), '[]'::jsonb),
     'shifts', coalesce((
       select jsonb_agg(s.day order by s.day) from shifts s, ends e
@@ -640,7 +644,7 @@ begin
   return query
   select d.day, d.how, d.working
   from private.leave_no_shift_days(
-    p_from, p_to, case when p_leave is null then v_leave else array[p_leave] end, v_leave,
+    p_from, p_to, case when p_leave is null then private.leave_spans(v -> 'asked') else array[p_leave] end, v_leave,
     private.leave_dates(v -> 'shifts'), private.leave_dates(v -> 'holidays'),
     private.leave_spans(v -> 'skip'),
     private.leave_dates(v -> 'rotation_on'), private.leave_dates(v -> 'rotation_off'),
@@ -846,9 +850,14 @@ as $$
   pieces as (
     select p.period_start as f, p.period_end as t, p.approved_at as as_of,
       case when p.kind = 'regular' and q.decided_at > p.approved_at and q.reduced
-        and not private.payroll_source_paid(
-          p_organisation_id, 'leave_request', q.id, greatest(q.start_date, p.period_start),
-          least(q.end_date, p.period_end), null
+        -- A draft that lists the leave hasn't settled it.
+        and not exists (
+          select 1 from public.payslip_sources s
+          join public.payroll_runs r on r.organisation_id = s.organisation_id and r.id = s.run_id
+          where s.organisation_id = p_organisation_id and s.source_kind = 'leave_request'
+            and s.source_id = q.id and s.stands and r.status in ('approved', 'released')
+            and daterange(s.from_date, s.to_date, '[]')
+              && daterange(p.period_start, p.period_end, '[]')
         ) then case when w.start_date <= p.period_start
           and coalesce(w.end_date, p.period_end) >= p.period_end then 'open' else 'part' end
         else 'paid' end as state

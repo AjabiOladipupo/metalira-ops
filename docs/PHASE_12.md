@@ -1075,6 +1075,8 @@ the cycle its days are in, as that run's rota stood when it was approved. A bala
 **Several late leaves of one paid cycle** share one base: that run's working days plus the days with no shift of every leave approved after it,
 paid ones and those already taken back included. Together they never take more than the pay for their days on that base. One taken back
 before the next was known took its days on a smaller base, so the next takes that much less, down to ₦0.
+Weeks any approved leave left empty, whenever it was approved, are left out when their own week is judged; a week left empty with no leave
+to explain it makes it "changes", so the run asks. Leave the paid run already knew isn't asked about again.
 
 **Someone who joined or left inside the paid cycle:** payroll can't put that cycle right by itself, so nothing is asked and an answer is
 refused (MLLN2). The run names the days. Paid too little: an earning adjustment. Paid too much: a deduction by hand is allowed only for a loan,
