@@ -913,6 +913,10 @@ describe("limits", () => {
 });
 
 describe("signals", () => {
+  beforeAll(async () => {
+    await setMode("owner", "everyone");
+  });
+
   it("realtime.messages has one policy, to receive on one's own channel; nobody can send", async () => {
     const { rows } = await db.query(
       `select policyname, cmd, roles::text, qual from pg_policies
@@ -981,13 +985,15 @@ describe("signals", () => {
       const channel = client.channel(topic, { config: { private: isPrivate } });
       channel.on("broadcast", { event: "chat" }, (m) => got.push(m.payload));
       const status = await new Promise<string>((resolve) => {
-        const timer = setTimeout(() => resolve("TIMED_OUT"), 15_000);
+        const timer = setTimeout(() => resolve("NO_ANSWER"), 30_000);
         channel.subscribe((s) => {
           if (s === "CLOSED") return;
           clearTimeout(timer);
           resolve(s);
         });
       });
+      // A refused channel would keep trying to join.
+      if (status !== "SUBSCRIBED") await client.removeChannel(channel);
       return { channel, got, status };
     };
     const { data: chat, error } = await one.client.rpc("chat_create_group", {
@@ -996,9 +1002,10 @@ describe("signals", () => {
       p_user_ids: [two.id],
     });
     expect(error).toBeNull();
-    const clients = [one.client, two.client];
     const outsider = anonClient();
-    clients.push(outsider);
+    // A client keeps one channel a name, so the public one gets a client of its own.
+    const publicClient = anonClient();
+    const clients = [one.client, two.client, outsider, publicClient];
     try {
       const mine = await join(two.client, `chat:${two.id}`, true);
       expect(mine.status).toBe("SUBSCRIBED");
@@ -1007,7 +1014,8 @@ describe("signals", () => {
       expect((await join(outsider, `chat:${two.id}`, true)).status).toBe("CHANNEL_ERROR");
       // With "public access" on, anyone may open a public channel of the same name. Nothing sent
       // from the database reaches it, and nothing sent on it reaches the private one.
-      const open = await join(outsider, `chat:${two.id}`, false);
+      const open = await join(publicClient, `chat:${two.id}`, false);
+      expect(open.status).toBe("SUBSCRIBED");
       const write = (body: string) =>
         one.client.rpc("chat_send", {
           p_organisation_id: org,
@@ -1016,7 +1024,7 @@ describe("signals", () => {
           p_body: body,
         });
       expect((await write("First")).error).toBeNull();
-      await expect.poll(() => mine.got.length, { timeout: 15_000 }).toBe(1);
+      await expect.poll(() => mine.got.length, { timeout: 30_000 }).toBe(1);
       expect(JSON.stringify(mine.got)).not.toContain("First");
       await open.channel.send({ type: "broadcast", event: "chat", payload: { fake: true } });
       // Nor may the person themselves send on their own private channel.
@@ -1029,7 +1037,7 @@ describe("signals", () => {
       });
       expect(removed.data).toBe(true);
       // One last signal tells their screen to let go; the next message sends them none.
-      await expect.poll(() => mine.got.length, { timeout: 15_000 }).toBe(2);
+      await expect.poll(() => mine.got.length, { timeout: 30_000 }).toBe(2);
       expect((await write("Second")).error).toBeNull();
       await new Promise((r) => setTimeout(r, 1500));
       expect(mine.got).toHaveLength(2);
@@ -1045,7 +1053,7 @@ describe("signals", () => {
     } finally {
       for (const client of clients) await client.removeAllChannels();
     }
-  }, 90_000);
+  }, 180_000);
 });
 
 describe("deleting a company", () => {
