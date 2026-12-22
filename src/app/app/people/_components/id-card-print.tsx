@@ -58,8 +58,16 @@ function LayoutChoice({
       <legend className="mb-1 p-0 text-[13px] font-medium">How will you print?</legend>
       {(
         [
-          ["card", "Card size, for a card printer or a print shop", "54 x 85.6 mm. The front and the back are separate pages."],
-          ["a4", "A4 sheets, to print and cut yourself", `${CARDS_A_SHEET} cards a sheet, with cut marks. Print on both sides, turning on the long edge, at 100% size.`],
+          [
+            "card",
+            "Card size, for a card printer or a print shop",
+            "54 x 85.6 mm. The front and the back are separate pages.",
+          ],
+          [
+            "a4",
+            "A4 sheets, to print and cut yourself",
+            `${CARDS_A_SHEET} cards a sheet, with cut marks. Print on both sides, turning on the long edge, at 100% size.`,
+          ],
         ] as const
       ).map(([layout, title, detail]) => (
         <label key={layout} className="flex min-h-11 items-start gap-3 py-1">
@@ -112,11 +120,15 @@ export function PrintOneCard({ cardId }: { cardId: string }) {
   );
 }
 
-const WHY: Record<Exclude<IdCardState, "card">, string> = {
-  ready: "ready: check their picture and make the card",
-  notice: "haven't read the notice",
-  no_picture: "have no picture",
-  no_job_title: "have no job title",
+/** Why there is no card, after "1" and after more. */
+const WHY: Record<Exclude<IdCardState, "card">, [string, string]> = {
+  ready: [
+    "is ready: check the picture and make the card",
+    "are ready: check each picture and make the cards",
+  ],
+  notice: ["hasn't read the notice", "haven't read the notice"],
+  no_picture: ["has no picture", "have no picture"],
+  no_job_title: ["has no job title", "have no job title"],
 };
 
 type Who = "everyone" | "department" | "site" | "people";
@@ -159,6 +171,7 @@ export function PrintManyCards({
   const missing = (Object.keys(WHY) as (keyof typeof WHY)[])
     .map((state) => ({ state, n: chosen.filter((p) => !p.cardId && p.state === state).length }))
     .filter((m) => m.n > 0);
+  const missingCount = missing.reduce((n, m) => n + m.n, 0);
 
   const words = search.trim().toLowerCase();
   const found = people.filter(
@@ -194,10 +207,7 @@ export function PrintManyCards({
 
   return (
     <div className="flex max-w-2xl flex-col gap-6" data-testid="print-id-cards">
-      <fieldset
-        className="m-0 flex flex-col gap-1 border-0 p-0 text-sm"
-        disabled={busy !== null}
-      >
+      <fieldset className="m-0 flex flex-col gap-1 border-0 p-0 text-sm" disabled={busy !== null}>
         <legend className="mb-1 p-0 text-[13px] font-medium">Whose cards?</legend>
         {(
           [
@@ -293,13 +303,15 @@ export function PrintManyCards({
         {missing.length > 0 ? (
           <div className="flex flex-col gap-1 text-sm" data-testid="print-missing">
             <p className="m-0">
-              {missing.reduce((n, m) => n + m.n, 0).toLocaleString("en-NG")} of these people have no
-              card, so they aren&apos;t in the {files.length > 1 ? "files" : "file"}:
+              {missingCount === 1
+                ? "1 of these people has no card, so they aren't"
+                : `${missingCount.toLocaleString("en-NG")} of these people have no card, so they aren't`}{" "}
+              in the {files.length > 1 ? "files" : "file"}:
             </p>
             <ul className="m-0 flex list-disc flex-col gap-1 pl-5">
               {missing.map((m) => (
                 <li key={m.state}>
-                  {m.n.toLocaleString("en-NG")} {WHY[m.state]}
+                  {m.n.toLocaleString("en-NG")} {WHY[m.state][m.n === 1 ? 0 : 1]}
                 </li>
               ))}
             </ul>

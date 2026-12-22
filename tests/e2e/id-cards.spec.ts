@@ -242,7 +242,7 @@ test("somebody who doesn't use the app gets a card with a picture taken for it",
   await page.getByRole("link", { name: "Print cards" }).click();
   const print = shown(page, "print-id-cards");
   await expect(print.getByTestId("print-count")).toHaveText("1 card in 1 file", NAV);
-  await expect(print.getByTestId("print-missing")).toContainText("1 haven't read the notice");
+  await expect(print.getByTestId("print-missing")).toContainText("1 hasn't read the notice");
   await print.getByLabel("People I tick").check();
   await expect(print.getByTestId("print-count")).toHaveText("No cards to print yet");
   await print.getByLabel("Find by name or staff ID").fill("aisha");
