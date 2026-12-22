@@ -57,9 +57,9 @@ export async function ImportWorkspace({
         <div className="flex min-w-0 flex-[1_1_300px] flex-col gap-2.5 rounded-xl border border-line p-5">
           <span className="text-base font-semibold">1. Fill the template</span>
           <span className="text-sm text-fg-muted">
-            32 columns: identity, job, department, line manager ID, client, project, site, shift,
-            pay, bank, tax, pension and next of kin. The first 15 are enough to start; pay and bank
-            columns are needed before the first payroll.{" "}
+            33 columns: identity, job, department, line manager ID, client, project, site, shift,
+            pay, bank, tax, pension, next of kin and an optional staff category. The first 15 are
+            enough to start; pay and bank columns are needed before the first payroll.{" "}
             {company && !company.sections.billing
               ? "Leave client, project and site empty: put people at their branch from the People list. "
               : ""}

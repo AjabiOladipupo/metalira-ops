@@ -49,6 +49,7 @@ const BASE: Record<ColumnKey, string> = {
   annual_rent_declared: "",
   next_of_kin_name: "",
   next_of_kin_phone: "",
+  staff_category: "",
 };
 
 /** Builds rows with unique staff IDs and phones unless a test sets them. */
@@ -240,6 +241,32 @@ describe("single-row checks", () => {
       'Start date "31/02/2024" is not a date. Use YYYY-MM-DD, for example 2024-03-01.',
     );
     expect(codes(row(result, 6))).toEqual(["yes_no_invalid"]);
+  });
+
+  it("reads the optional staff category, and offers to leave an unknown one blank", () => {
+    const result = check(
+      rows(
+        {},
+        { staff_category: "part-time" },
+        { staff_category: " CORPS  member " },
+        { staff_category: "Board" },
+        { staff_category: "board member" },
+        { staff_category: "Apprentice" },
+      ),
+    );
+    expect(row(result, 2).normalised?.worker.category).toBeNull();
+    expect(row(result, 3).normalised?.worker.category).toBe("part_time");
+    expect(row(result, 4).normalised?.worker.category).toBe("corps_member");
+    expect(row(result, 5).normalised?.worker.category).toBe("board");
+    expect(row(result, 6).normalised?.worker.category).toBe("board");
+    expect(row(result, 7).problems).toEqual([
+      expect.objectContaining({
+        code: "category_invalid",
+        message:
+          'Category "Apprentice" is not one of Full time, Part time, Intern, Corps member, Volunteer, Consultant or Board member.',
+        fix: { label: "Leave category blank", patch: { staff_category: "" } },
+      }),
+    ]);
   });
 
   it("never shows NIN or bank account digits in a message", () => {

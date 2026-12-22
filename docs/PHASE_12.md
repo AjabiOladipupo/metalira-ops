@@ -321,7 +321,7 @@ Independent security review of PR #269 (22 Dec 2026): no High or Medium, 3 Lows,
 ### 12.3 Staff categories
 
 **Customer sees:** an optional "Category" on each person: full time, part time, intern, corps member, volunteer, consultant, board.
-The screen says: "This label doesn't change pay, tax, leave or probation."
+The screen says: "This label doesn't change pay, tax, pension, leave or probation."
 
 **What changes**
 - Migration `..._worker_categories.sql`: `workers.category` (fixed list). The 4 employment types stay and still drive the rules.
@@ -333,6 +333,54 @@ The screen says: "This label doesn't change pay, tax, leave or probation."
 
 **Tests and done when:** a test shows a pay run is identical before and after adding categories. **Reviews:** standard.
 **Size:** small. **Needs:** nothing.
+
+##### What 12.3 built
+
+Branch `slice/12-3-staff-categories`, migration `20261229110000_worker_categories.sql`.
+
+- **The column.** `workers.category`, a new enum `worker_category` (full_time, part_time, intern, corps_member, volunteer, consultant,
+  board), empty for everyone. Index `workers_category_idx` on (organisation_id, category) where it is set, for 12.9.
+- **A label only.** Nothing in payroll, leave, probation or offboarding reads it. `tests/rls/worker-categories.test.ts` runs 8 people
+  (monthly, daily, hourly, a joiner, one under the full minimum wage) through the real engine, gives everyone a category, and works the
+  run out again: payslips, lines, traces, warnings, totals and the inputs' fingerprint are the same to the kobo. Categories changed
+  while the run waits for approval don't stop it either.
+- **On screen.** "Category (optional)" on Add employee, Edit employee and the approval of someone's own details, with "This label doesn't
+  change pay, tax, pension, leave or probation." The person's page shows it when set, with the same sentence.
+- **Filters.** People and Timesheets gain "Category" with "No category" (`?category=`), once anyone in the list has one. The bulk
+  actions and the export follow the filter as they do the others.
+- **Import and export.** The template has a 33rd, last column, `staff_category`, never required: older files import as before. "Part
+  time", "part-time" and "part_time" all work. An unknown value holds the row, with "Leave category blank" as the one-click fix. The
+  People export has "Category" after "Employment type".
+- **Who.** The same people as the job title: owner, super admin, admin and HR change it; a line manager reads it for their own people
+  (`my_reportees`). The People area guard and row-level security cover it unchanged. Every change is in the audit log, before and after.
+- **Functions.** `public.create_worker` restated with one more column; `private.my_reportees` and `public.my_reportees` made again with
+  one more result column; `private.approve_self_onboarding` patched by one line. No new function and no new refusal code.
+- **Adviser questions** are in docs/RULES_NIGERIA.md "Staff categories (slice 12.3)". No rule was added.
+
+**Claude defaults** (under the owner's delegation, 22 Dec 2026)
+1. "Board" reads "Board member" on screen; an import accepts both.
+2. The import column is `staff_category`, not `category`: a company file with its own `category` column has it ignored, as before.
+3. The filter appears only once someone has a category, so a company that doesn't use them sees no change there.
+4. Lira doesn't offer it: its employee cards don't show or change a category.
+5. The worker app doesn't show it. A person's own data copy includes it.
+6. HR may set a category on their own record, as with their job title, because it decides nothing. **12.9 must refuse this** before a
+   category switches attendance (recorded there).
+7. No bulk action to set it for many people; the form, the import and invite approval do.
+
+**Merge order.** 13.1, 12.2, 12.3, 12.6, 12.1. 12.2 also changes invite approval, by replacing a different line of the live function, so the
+two patches don't touch each other.
+
+**Review fixes** (22 Dec 2026; no High or Medium, 5 Low)
+- L1: the test that nothing reads the category now looks for any use of the word in payroll, leave, probation, offboarding and
+  timesheet code, with the known unrelated uses named, and for a person's category in billing and revenue. A missing path fails it.
+  A database test lists every function that touches both `workers` and a category.
+- L2: a test follows `staff_category` from the file to the commit payload, and its absence to an empty category.
+- L3: the help page says pay details and the employment type still decide pay, tax, pension, leave and probation.
+- L4: the on-screen sentence now names pension too.
+- L5: adviser questions 5, 7 and 12 corrected, and a test comment.
+
+**How to check.** People > Add employee: choose a category and read the sentence. Filter People by it, then "No category". Edit the
+person and clear it. Import a file with and without the last column. Open the audit log for the change.
 
 ### 12.4 People not paid through payroll
 
@@ -574,6 +622,9 @@ and hourly pay needs approved hours. So this slice adds the switch and shouldn't
   One database function answers "does this person clock in on this date?" and everything reads it.
 - A person's own setting beats their groups'. Where groups disagree: category, then department, then office (Claude default).
 - Set by owner, super admin and HR, never on one's own record (Claude default). Never through Lira (Claude default).
+- **Before a category can switch attendance, setting one's own category must be refused** (review of 12.3). Today HR, an admin or an owner
+  may set the category on their own record, because it decides nothing. Once a category switches attendance, that would let someone switch
+  their own clock-in off. Refuse it in the database for every route (person form, import, a linked manager login), as with one's own pay.
 - Off is refused while anyone in the group is paid by the day or hour, naming them, because they would be paid ₦0. The same check runs when a pay rate
   changes to daily or hourly, or a person moves into a group that is off.
 - Starts from today or later (Claude default). Shifts already on the rota after the start date are listed and must be removed first

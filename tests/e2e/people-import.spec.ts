@@ -60,7 +60,7 @@ test("the 162-row file imports with its 4 problem rows held back and explained",
   await page.goto("/app/people/import");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Import employees");
 
-  // The template downloads with the 32 columns.
+  // The template downloads with the 33 columns.
   const templateDownload = page.waitForEvent("download");
   await page.getByRole("link", { name: "Download template (.csv)" }).click();
   const template = await templateDownload;

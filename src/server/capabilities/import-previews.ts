@@ -33,6 +33,7 @@ export const PROBLEM_TEXT: Record<ProblemCode, string> = {
   required_blank: "A required value is blank.",
   phone_invalid: "The phone number isn't a Nigerian mobile number.",
   email_invalid: "The email isn't an email address.",
+  category_invalid: "The category isn't one of the choices.",
   employment_type_invalid: "The employment type isn't Permanent, Contract, Casual or Daily.",
   date_invalid: "The date isn't a date.",
   pay_type_invalid: "The pay type isn't Monthly or Daily.",

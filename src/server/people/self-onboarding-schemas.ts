@@ -23,6 +23,7 @@ import {
   rsaPinSchema,
   staffIdSchema,
   textField,
+  workerCategorySchema,
 } from "./schemas";
 
 /**
@@ -218,6 +219,8 @@ export const approveOnboardingSchema = z
     employmentType: optionalField(
       z.enum(EMPLOYMENT_TYPES, "Choose permanent, contract, casual or daily"),
     ),
+    /** Staff category (slice 12.3), a label only. */
+    category: optionalField(workerCategorySchema),
     startDate: optionalField(isoDateSchema),
     payType: optionalField(z.enum(PAY_TYPES, "Choose monthly, daily or hourly pay")),
     ...payAmountFields,
