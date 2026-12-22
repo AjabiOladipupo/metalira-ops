@@ -6,6 +6,14 @@ import { z } from "zod";
 
 import { accessFromRole, billingOff, projectsOff, type Access } from "@/lib/access";
 import { formatDate, lagosToday } from "@/lib/dates";
+import {
+  countUnder,
+  departmentPaths,
+  isDepartmentNamed,
+  isInDepartment,
+  pathLabel,
+  withUnderLabel,
+} from "@/lib/departments";
 import { decodeLineManager, encodeLineManager } from "@/lib/people";
 import { importReviewHref } from "@/lib/people-import";
 import type { ManagerRole } from "@/lib/roles";
@@ -57,6 +65,7 @@ import {
   followSaveMapping,
 } from "./card-follow";
 import type { CardConfig, CardContext, CardPlan } from "./cards";
+import { SHOWN_KEY } from "./shown";
 
 /**
  * Lira's cards for slice L2.5 (docs/LIRA.md, owner decisions 1 to 3): CSV onboarding, mapping and
@@ -144,7 +153,11 @@ interface SiteRef {
 export interface PeopleIndex {
   /** Active employees the person can read. */
   people: PeopleRow[];
-  departments: { id: string; name: string }[];
+  /**
+   * Slice 12.6: `path` is the name with what it sits under, `under` how many departments sit
+   * under it.
+   */
+  departments: { id: string; name: string; path?: string; under?: number }[];
   managers: ManagerUser[];
   sites: SiteRef[];
   projects: { id: string; name: string; clientId: string }[];
@@ -203,9 +216,15 @@ export async function loadIndex(ctx: Ctx): Promise<PeopleIndex> {
     loadManagerUsers(ctx.supabase, ctx.organisationId),
     loadPlaces(ctx),
   ]);
+  const paths = departmentPaths(directory.departments);
   return {
     people: directory.everyone.filter((p) => p.status === "active"),
-    departments: directory.departments.map((d) => ({ id: d.id, name: d.name })),
+    departments: directory.departments.map((d) => ({
+      id: d.id,
+      name: d.name,
+      path: pathLabel(paths.get(d.id) ?? [d]),
+      under: countUnder(directory.departments, d.id),
+    })),
     managers,
     ...places,
   };
@@ -228,7 +247,10 @@ export function findWorker(index: PeopleIndex, value: string): PeopleRow | strin
   return `No active employee called ${value} was found.`;
 }
 
-/** The people a bulk card acts on: named ones, or everyone in a department or at a site. */
+/**
+ * The people a bulk card acts on: named ones, or everyone in a department (with those under it) or
+ * at a site.
+ */
 export function selectionIds(index: PeopleIndex, raw: Raw): string[] | string {
   const named = text(raw, "people", MAX_LIST);
   const fromDepartment = text(raw, "fromDepartment");
@@ -255,7 +277,8 @@ export function selectionIds(index: PeopleIndex, raw: Raw): string[] | string {
   if (fromDepartment) {
     const department = findDepartment(index, fromDepartment);
     if (typeof department === "string") return department;
-    people = people.filter((p) => p.departmentId === department.id);
+    // Slice 12.6: everyone in it and in the departments under it, as the People filter reads it.
+    people = people.filter((p) => isInDepartment(p.departmentPath, department.id));
   }
   if (fromSite) {
     const site = findSite(index, fromSite, text(raw, "fromClient"));
@@ -264,6 +287,19 @@ export function selectionIds(index: PeopleIndex, raw: Raw): string[] | string {
   }
   if (people.length === 0) return "Nobody active matches that.";
   return capped(people.map((p) => p.id));
+}
+
+/**
+ * How the card shows "everyone in department" (review L1): with the departments under it, whose
+ * people the card changes too. Goes into the prepared input; cards.ts takes it off again.
+ */
+export function shownWho(index: PeopleIndex, raw: Raw): Raw {
+  const named = text(raw, "fromDepartment");
+  const department = named ? findDepartment(index, named) : "";
+  if (typeof department === "string") return {};
+  return {
+    [SHOWN_KEY]: { fromDepartment: withUnderLabel(department.name, department.under ?? 0) },
+  };
 }
 
 /** People on one card at most: a card shows each of them (MAX_ROWS in cards.ts). */
@@ -279,8 +315,8 @@ function capped(ids: string[]): string[] | string {
 export function findDepartment(
   index: PeopleIndex,
   value: string,
-): { id: string; name: string } | string {
-  const found = index.departments.filter((d) => key(d.name) === key(value));
+): PeopleIndex["departments"][number] | string {
+  const found = index.departments.filter((d) => isDepartmentNamed(d, value));
   if (found.length === 1) return found[0]!;
   if (found.length > 1) {
     return `${found.length} departments are called ${value}. Rename one under People > Departments first.`;
@@ -358,7 +394,10 @@ export const WHO = {
     .describe(
       "The employees, by name or staff ID, comma-separated. Or use fromDepartment or fromSite.",
     ),
-  fromDepartment: z.string().optional().describe("Everyone active in this department."),
+  fromDepartment: z
+    .string()
+    .optional()
+    .describe("Everyone active in this department and any under it."),
   fromSite: z.string().optional().describe("Everyone active mapped to this site."),
   fromClient: z
     .string()
@@ -395,7 +434,12 @@ async function prepareBulkDepartment(ctx: Ctx, raw: Raw): Promise<Raw | string> 
   } as never);
   const blocked = preview.people.filter((p) => p.refusal).length + preview.notFound;
   if (blocked > 0) return blockedRefusal(blocked);
-  return { selection, departmentId: department.id, expectedDigest: preview.selection.digest };
+  return {
+    selection,
+    departmentId: department.id,
+    expectedDigest: preview.selection.digest,
+    ...shownWho(index, raw),
+  };
 }
 
 async function prepareBulkLineManager(ctx: Ctx, raw: Raw): Promise<Raw | string> {
@@ -410,7 +454,12 @@ async function prepareBulkLineManager(ctx: Ctx, raw: Raw): Promise<Raw | string>
   } as never);
   const blocked = preview.people.filter((p) => p.refusal).length + preview.notFound;
   if (blocked > 0) return blockedRefusal(blocked);
-  return { selection, lineManager, expectedDigest: preview.selection.digest };
+  return {
+    selection,
+    lineManager,
+    expectedDigest: preview.selection.digest,
+    ...shownWho(index, raw),
+  };
 }
 
 /** Slice 12.0: while Projects or Clients and billing is off, projects are neither offered nor changed. */
@@ -452,6 +501,7 @@ async function prepareBulkMap(ctx: Ctx, raw: Raw): Promise<Raw | string> {
     siteId: site.id,
     projectIds,
     mode,
+    ...shownWho(index, raw),
   };
 }
 

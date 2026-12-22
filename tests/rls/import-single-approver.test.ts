@@ -224,7 +224,9 @@ describe("first import during unfinished setup", () => {
       rows
         .map((r) => r.doc)
         .join(" ")
-        .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, ""),
+        .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, "")
+        // The rows' own times hold it by chance too ("03:09:22.877122").
+        .replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?/g, ""),
     ).not.toContain("7712");
   });
 

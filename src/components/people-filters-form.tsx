@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
-import { PAY_TYPE_LABELS } from "@/lib/people";
+import { PAY_TYPE_LABELS, WORKER_CATEGORY_OPTIONS } from "@/lib/people";
 import {
   ANY_STATUS,
   APP_ROLES,
@@ -156,6 +156,17 @@ export function PeopleFiltersForm({
             value={filters.title}
             options={[...options.jobTitles, { value: NONE, label: "No job title" }]}
           />
+          {options.categories.length > 0 || filters.category ? (
+            <FilterSelect
+              name="category"
+              label="Category"
+              value={filters.category}
+              options={[
+                ...(options.categories.length > 0 ? options.categories : WORKER_CATEGORY_OPTIONS),
+                { value: NONE, label: "No category" },
+              ]}
+            />
+          ) : null}
           <FilterSelect
             name="role"
             label="App access"

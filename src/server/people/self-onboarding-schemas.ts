@@ -2,7 +2,8 @@ import { z } from "zod";
 
 import { hasPersonalNumber, PERSONAL_NUMBER_MESSAGE } from "@/lib/personal-number";
 import { decodeLineManager } from "@/lib/people";
-import { ONBOARDING_ROLES } from "@/lib/self-onboarding";
+import { cleanInviteJobTitle, inviteJobTitleProblem } from "@/lib/invite-job-title";
+import { ONBOARDING_INVITE_ROLES } from "@/lib/self-onboarding";
 import { bankCodeSchema } from "@/server/billing/bank-check-schema";
 
 import {
@@ -22,6 +23,7 @@ import {
   rsaPinSchema,
   staffIdSchema,
   textField,
+  workerCategorySchema,
 } from "./schemas";
 
 /**
@@ -57,14 +59,29 @@ export const onboardingInviteSchema = z
       .min(1, "Enter their email address")
       .max(320, "Email address must be 320 characters or fewer")
       .pipe(z.email("Enter a valid email address")),
-    role: z.enum(ONBOARDING_ROLES, {
-      error: "Choose HR, finance, operations manager, line manager, supervisor, guard or cleaner",
+    role: z.enum(ONBOARDING_INVITE_ROLES, {
+      error: "Choose manager app or phone app, and a role for the manager app",
     }),
+    /** Role `staff` only: typed by the inviter, fixed once sent (slice 12.2). */
+    jobTitle: z
+      .string()
+      .max(1000)
+      .optional()
+      .transform((value) => cleanInviteJobTitle(value ?? "") || null),
     /** Manager roles only: the company also pays them through payroll. */
     onPayroll: formBoolean.default(false),
     departmentId: optionalField(z.uuid("Choose a department")),
     /** "w:<worker id>" or "m:<membership id>", as the people forms send it. */
     lineManager: z.string().max(80).optional(),
+  })
+  .superRefine(({ role, jobTitle }, ctx) => {
+    const message =
+      role === "staff"
+        ? inviteJobTitleProblem(jobTitle ?? "")
+        : jobTitle !== null
+          ? "This role sets the job title. Leave the job title out"
+          : null;
+    if (message) ctx.addIssue({ code: "custom", path: ["jobTitle"], message });
   })
   .transform(({ lineManager, ...rest }) => ({ ...rest, ...decodeLineManager(lineManager) }));
 
@@ -160,7 +177,7 @@ function lagosToday(): string {
 }
 
 /**
- * A guard, cleaner or supervisor: everything on one form, no account. They also type the address
+ * Phone app staff or a crew supervisor: everything on one form, no account. They also type the address
  * the invite was sent to (`confirmEmail`), which the server compares with the invite's.
  */
 export function workerOnboardingSchema(today: string = lagosToday()) {
@@ -202,6 +219,8 @@ export const approveOnboardingSchema = z
     employmentType: optionalField(
       z.enum(EMPLOYMENT_TYPES, "Choose permanent, contract, casual or daily"),
     ),
+    /** Staff category (slice 12.3), a label only. */
+    category: optionalField(workerCategorySchema),
     startDate: optionalField(isoDateSchema),
     payType: optionalField(z.enum(PAY_TYPES, "Choose monthly, daily or hourly pay")),
     ...payAmountFields,

@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { Currency, Kobo } from "@/lib/money";
+import type { WorkerCategory } from "@/lib/people";
 
 import type { ColumnKey } from "./columns";
 
@@ -39,7 +40,16 @@ export const importContextSchema = z.object({
       }),
     )
     .default([]),
-  departments: z.array(z.object({ id: z.string().min(1), name: z.string().min(1) })).default([]),
+  /** Slice 12.6: `parentId` is the department it sits under, so "Operations > Warehouse" is read. */
+  departments: z
+    .array(
+      z.object({
+        id: z.string().min(1),
+        name: z.string().min(1),
+        parentId: z.string().nullable().default(null),
+      }),
+    )
+    .default([]),
   /** `archived` (slice 2.7): rows naming an archived client or site are held back. */
   clients: z
     .array(
@@ -94,6 +104,7 @@ export type ProblemCode =
   | "phone_invalid"
   | "email_invalid"
   | "employment_type_invalid"
+  | "category_invalid"
   | "date_invalid"
   | "pay_type_invalid"
   | "pay_type_hourly"
@@ -118,6 +129,8 @@ export type ProblemCode =
   | "line_manager_self"
   | "line_manager_cycle"
   | "line_manager_held"
+  | "department_not_found"
+  | "department_ambiguous"
   | "client_not_found"
   | "project_not_found"
   | "site_not_found"
@@ -168,6 +181,8 @@ export interface NormalisedWorker {
   email: string | null;
   jobTitle: string;
   employmentType: EmploymentType;
+  /** Staff category (slice 12.3), a label only; null when blank. */
+  category: WorkerCategory | null;
   /** ISO date, YYYY-MM-DD. */
   startDate: string;
   shiftPattern: string | null;

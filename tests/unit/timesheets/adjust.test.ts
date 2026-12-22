@@ -379,11 +379,13 @@ describe("timesheet filters", () => {
     staffId: "MLR-0001",
     departmentId: null,
     departmentName: null,
+    departmentPath: [],
     siteIds: [],
     siteNames: [],
     lineManager: "",
     lineManagerName: null,
     jobTitle: "Guard",
+    category: null,
     appRole: null,
     payType: null,
     status: "active",
@@ -406,6 +408,18 @@ describe("timesheet filters", () => {
 
   it("shows every day, even one whose worker isn't a readable person, with no filter on", () => {
     expect(filterDaysByPeople(days, people, filters({}))).toEqual(days);
+  });
+
+  it("keeps the days of everyone under the department chosen (slice 12.6)", () => {
+    const top = { id: LINE, name: "Operations" };
+    const team = [
+      person(A, { departmentId: B, departmentPath: [top, { id: B, name: "Warehouse" }] }),
+      person(B, { departmentId: LINE, departmentPath: [top] }),
+    ];
+    const narrowed = (dept: string) =>
+      filterDaysByPeople(days, team, filters({ dept })).map((d) => d.workerId);
+    expect(narrowed(LINE)).toEqual([A, B]);
+    expect(narrowed(B)).toEqual([A]);
   });
 
   it("narrows by any filter, and by status only when asked", () => {

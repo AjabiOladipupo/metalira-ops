@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { departmentPaths, inTreeOrder, parentLabel } from "@/lib/departments";
 import { cn } from "@/lib/utils";
 import { NO_DEPARTMENT, type DepartmentSummary } from "@/server/people/people-data";
 
@@ -40,7 +41,11 @@ function Tile({
   );
 }
 
-/** Department tiles as filters (People board): count and head, plus All and No department. */
+/**
+ * Department tiles as filters (People board): count and head, plus All and No department. Slice
+ * 12.6: a tile counts everyone in the department and under it, as its filter does. Once any
+ * department sits under another, the tiles read as a tree and say what each one is under.
+ */
 export function DepartmentTiles({
   departments,
   activeCount,
@@ -58,6 +63,13 @@ export function DepartmentTiles({
    */
   hrefFor: (departmentId: string) => string;
 }) {
+  const levels = departments.some((d) => d.parentId !== null);
+  const paths = departmentPaths(departments);
+  const noteFor = (d: DepartmentSummary) => {
+    const head = d.headName ? `Head: ${d.headName}` : "No head set";
+    const under = parentLabel(paths.get(d.id) ?? []);
+    return under ? `Under ${under} · ${head}` : head;
+  };
   return (
     <nav aria-label="Departments">
       <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(100%,150px),1fr))] gap-3 p-0">
@@ -68,13 +80,13 @@ export function DepartmentTiles({
           note={plural(departments.length, "department", "departments")}
           selected={!selected}
         />
-        {departments.map((d) => (
+        {(levels ? inTreeOrder(departments) : departments).map((d) => (
           <Tile
             key={d.id}
             href={hrefFor(d.id)}
             label={d.name}
-            count={d.count}
-            note={d.headName ? `Head: ${d.headName}` : "No head set"}
+            count={d.totalCount}
+            note={noteFor(d)}
             selected={selected === d.id}
           />
         ))}
