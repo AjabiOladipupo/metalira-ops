@@ -101,6 +101,11 @@ export function buildReadme(info: CompanyReadme | WorkerReadme): string {
       '  their columns say "Encrypted" where a value is held. Show them in full on screen, or',
       "  answer a person's data request from their page, which gives them their own in full.",
     );
+    lines.push(
+      "",
+      "Team chat",
+      "- Chats aren't in this export: they are private to the people in them.",
+    );
     if (info.withFiles && info.skippedBuckets.length > 0) {
       lines.push("", "Files left out", ...info.skippedBuckets.map((b) => `- ${b}`));
     }
