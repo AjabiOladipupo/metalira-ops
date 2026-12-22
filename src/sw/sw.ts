@@ -18,9 +18,11 @@ import { CacheFirst, ExpirationPlugin, NetworkOnly, Serwist, StaleWhileRevalidat
 
 import { BACKGROUND_SYNC_TAG, DRAIN_MESSAGE } from "../lib/offline/sync-constants";
 import {
+  CHAT_OFFLINE_PATH,
   CHECKPOINT_PATH,
   classifyRequest,
   INCIDENT_PATH,
+  isChatPath,
   OFFLINE_PATH,
   staticAssetsIn,
 } from "../lib/offline/sw-routes";
@@ -88,6 +90,12 @@ const serwist = new Serwist({
         matcher: ({ request }) =>
           request.mode === "navigate" && new URL(request.url).pathname === INCIDENT_PATH,
       },
+      // Slice 14.2: team chat. The page holds nobody's data and reads the phone's own store.
+      {
+        url: CHAT_OFFLINE_PATH,
+        matcher: ({ request }) =>
+          request.mode === "navigate" && isChatPath(new URL(request.url).pathname),
+      },
       {
         url: OFFLINE_PATH,
         matcher: ({ request }) => request.mode === "navigate",
@@ -97,14 +105,14 @@ const serwist = new Serwist({
 });
 
 /**
- * Warms the static cache with the offline, checkpoint and incident pages' scripts and styles, so they render fully
+ * Warms the static cache with the offline, checkpoint, incident and chat pages' scripts and styles, so they render fully
  * (unsent count, buttons) the first time the phone is offline. Best effort: install never
  * fails because of it.
  */
 async function warmOfflinePage(): Promise<void> {
   try {
     const assets: string[] = [];
-    for (const page of [OFFLINE_PATH, CHECKPOINT_PATH, INCIDENT_PATH]) {
+    for (const page of [OFFLINE_PATH, CHECKPOINT_PATH, INCIDENT_PATH, CHAT_OFFLINE_PATH]) {
       const response = await fetch(page, { credentials: "same-origin", cache: "no-store" });
       if (response.ok) assets.push(...staticAssetsIn(await response.text()));
     }

@@ -14,7 +14,13 @@
  * Pages and RSC payloads of signed-in screens carry personal data (names, shifts, payslips),
  * so they are never written to a cache. Only the offline page (static, no personal data) is.
  */
-import { WORKER_CHECKPOINT_PATH, WORKER_INCIDENT_PATH, WORKER_OFFLINE_PATH } from "../auth/routes";
+import {
+  WORKER_CHAT_OFFLINE_PATH,
+  WORKER_CHAT_PATH,
+  WORKER_CHECKPOINT_PATH,
+  WORKER_INCIDENT_PATH,
+  WORKER_OFFLINE_PATH,
+} from "../auth/routes";
 
 export type RequestClass = "static" | "public" | "navigation" | "passthrough";
 
@@ -31,6 +37,12 @@ export const CHECKPOINT_PATH = WORKER_CHECKPOINT_PATH;
 
 /** The incident report page (slice L2.17), precached and shown for /m/incident offline. */
 export const INCIDENT_PATH = WORKER_INCIDENT_PATH;
+
+/** Team chat's page for no network (slice 14.2), precached and shown for /m/chat. */
+export const CHAT_OFFLINE_PATH = WORKER_CHAT_OFFLINE_PATH;
+
+export const isChatPath = (pathname: string) =>
+  pathname === WORKER_CHAT_PATH || pathname === WORKER_CHAT_OFFLINE_PATH;
 
 const PUBLIC_FILE = /^\/(icons\/worker-[\w-]+\.png|worker\.webmanifest)$/;
 

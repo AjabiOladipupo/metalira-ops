@@ -82,4 +82,10 @@ export interface SentMessage {
   repeated: boolean;
 }
 
+/** What the chat route sends: `same` when the asker already has the answer marked `have`. */
+export type ChatReply<T> =
+  | { ok: true; data: T; tag?: string }
+  | { ok: true; same: true }
+  | { ok: false; code: string; message: string };
+
 export type ChatResult<T> = { ok: true; data: T } | { ok: false; code: string; message: string };

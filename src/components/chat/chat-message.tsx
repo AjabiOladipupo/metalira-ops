@@ -80,6 +80,9 @@ export const MessageRow = memo(function MessageRow({
   );
 });
 
+/** Kept on the phone, it outlives closing the app. */
+const WAITING_KEPT = "Waiting for network. It is saved on this phone.";
+
 const GOING: Record<Outgoing["state"], string> = {
   sending: "Sending…",
   waiting: "Waiting for network. Keep the app open and it sends by itself.",
@@ -130,7 +133,9 @@ export function OutgoingRow({
           </Button>
         </div>
       ) : last ? (
-        <StatusLine>{GOING[message.state]}</StatusLine>
+        <StatusLine>
+          {message.state === "waiting" && message.kept ? WAITING_KEPT : GOING[message.state]}
+        </StatusLine>
       ) : null}
     </div>
   );

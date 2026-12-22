@@ -49,6 +49,7 @@ export function ChatThread({
   today,
   session,
   titleHint,
+  savedAt,
   showPeople,
   onPeople,
   onBack,
@@ -65,6 +66,8 @@ export function ChatThread({
   session: ChatSession;
   /** The name from the list, shown until the chat itself is read. */
   titleHint: string;
+  /** When the phone's copy on screen was last checked, or null once the server has answered. */
+  savedAt: string | null;
   showPeople: boolean;
   onPeople: (open: boolean) => void;
   onBack: () => void;
@@ -101,9 +104,10 @@ export function ChatThread({
     (next: ThreadMemory) => {
       now.current = next;
       memory.set(id, next);
+      session.phone?.saveThread(id, next);
       if (alive.current) setData(next);
     },
-    [id, memory],
+    [id, memory, session],
   );
 
   /** No longer theirs to read: nothing of it stays on the device. */
@@ -360,7 +364,9 @@ export function ChatThread({
   }, []);
 
   const detail = !online
-    ? "No network"
+    ? savedAt
+      ? `No network. Saved ${savedAt}`
+      : "No network"
     : live === "down" || unreachable
       ? "Reconnecting…"
       : chat === null

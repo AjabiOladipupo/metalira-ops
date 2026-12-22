@@ -10,7 +10,7 @@ import { SHOW_READ_MARKS } from "@/lib/chat-view";
  * notice, not consent. A draft for the lawyer: 14.6 brings the approved wording and records the
  * reading in the database; until then the device remembers it.
  */
-const NOTICE_VERSION = "0.1";
+const NOTICE_VERSION = "0.2";
 const KEY = "metalira.chat-notice";
 
 const listeners = new Set<() => void>();
@@ -63,7 +63,11 @@ const POINTS = [
   "Don't send a BVN, NIN, bank account number, PIN or password.",
 ];
 
-export function ChatNotice({ userId }: { userId: string }) {
+/** The worker app only, where chats are kept to read with no network (slice 14.2). */
+const ON_PHONE =
+  "Your recent chats are kept on this phone for up to 3 days, so you can read them with no network. Signing out deletes them. Sign out if you share the phone.";
+
+export function ChatNotice({ userId, onPhone = false }: { userId: string; onPhone?: boolean }) {
   return (
     <section
       aria-labelledby="chat-notice"
@@ -75,7 +79,7 @@ export function ChatNotice({ userId }: { userId: string }) {
         Before you start
       </h2>
       <ul className="m-0 flex list-none flex-col gap-3 p-0 text-[15px]">
-        {POINTS.map((point) => (
+        {[...POINTS, ...(onPhone ? [ON_PHONE] : [])].map((point) => (
           <li key={point} className="flex gap-3">
             <span aria-hidden className="mt-2 size-1.5 shrink-0 rounded-full bg-foreground" />
             {point}

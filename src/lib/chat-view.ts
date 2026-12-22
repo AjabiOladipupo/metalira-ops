@@ -42,6 +42,13 @@ export function chatDay(day: string, today: string): string {
   return formatDate(day);
 }
 
+/** When the phone's copy was last checked: "today, 14:05". */
+export function chatSavedTime(at: number, today: string): string {
+  const day = chatDay(todayIn(LAGOS_TIME_ZONE, new Date(at)), today);
+  const words = day === "Today" || day === "Yesterday" ? day.toLowerCase() : day;
+  return `${words}, ${CLOCK.format(new Date(at))}`;
+}
+
 /** The time beside a chat in the list: the clock today, then the day. */
 export function chatListTime(at: string, today: string): string {
   const day = dayOf(at);
@@ -146,6 +153,8 @@ export interface Outgoing {
   error?: string;
   /** The chat's name, to say where it was going once that chat is gone. */
   title?: string;
+  /** On the phone itself, so closing the app doesn't lose it (slice 14.2). */
+  kept?: boolean;
   /** The newest message on screen when it was written. */
   afterSeq: number;
   at: string;

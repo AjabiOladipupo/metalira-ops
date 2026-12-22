@@ -147,6 +147,8 @@ describe("proxyDecision for the worker app (slice 1.9)", () => {
     });
     // The incident report page too (slice L2.17): it asks the server who is signed in.
     expect(proxyDecision("/m/incident", "", false)).toEqual({ type: "next" });
+    expect(proxyDecision("/m/chat/offline", "", false)).toEqual({ type: "next" });
+    expect(proxyDecision("/m/chat", "", false)).not.toEqual({ type: "next" });
     expect(proxyDecision("/m/incident/x", "", false)).toEqual({
       type: "redirect",
       location: "/m/sign-in",

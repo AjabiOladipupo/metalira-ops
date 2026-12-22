@@ -181,7 +181,10 @@ async function dropCopy(owner: ChatOwner, now?: number): Promise<void> {
     await db.chats.clear();
     await db.meta.clear();
     if (now !== undefined) {
-      await db.unsent.where("at").below(new Date(now - UNSENT_KEPT_MS).toISOString()).delete();
+      await db.unsent
+        .where("at")
+        .below(new Date(now - UNSENT_KEPT_MS).toISOString())
+        .delete();
     }
     return db.unsent.count();
   });
@@ -190,6 +193,7 @@ async function dropCopy(owner: ChatOwner, now?: number): Promise<void> {
 
 /** Chat is closed to this person: what they could read goes, what they wrote stays. */
 export async function dropSavedChats(owner: ChatOwner): Promise<void> {
+  if (!(await Dexie.exists(dbName(owner)))) return;
   await dropCopy(owner);
 }
 
@@ -250,19 +254,25 @@ export async function saveThread(
 
 /** A chat that is no longer theirs to read. */
 export async function dropSavedChat(owner: ChatOwner, id: string): Promise<void> {
+  if (!(await Dexie.exists(dbName(owner)))) return;
   await chatDb(owner).chats.delete(id);
 }
 
-/** Chats whose saved messages are missing, behind the list, or older than `staleMs`. */
+/** Chats whose saved messages are missing, behind the list, changed, or older than `staleMs`. */
 export async function chatsToRead(
   owner: ChatOwner,
+  changed: ReadonlySet<string>,
   staleMs: number,
   now = Date.now(),
 ): Promise<string[]> {
   const rows = await chatDb(owner).chats.orderBy("place").toArray();
   return rows
     .filter(
-      (r) => !r.thread || r.threadSeq < r.summary.lastSeq || Math.abs(now - r.threadAt) > staleMs,
+      (r) =>
+        !r.thread ||
+        changed.has(r.id) ||
+        r.threadSeq < r.summary.lastSeq ||
+        Math.abs(now - r.threadAt) > staleMs,
     )
     .map((r) => r.id);
 }
@@ -272,6 +282,7 @@ export async function readSavedChats(
   owner: ChatOwner,
   now = Date.now(),
 ): Promise<SavedCopy | null> {
+  if (!(await Dexie.exists(dbName(owner)))) return null;
   const db = chatDb(owner);
   const meta = await db.meta.get("copy");
   if (!meta) return null;
@@ -303,5 +314,7 @@ export async function dropUnsent(owner: ChatOwner, key: string): Promise<void> {
 
 /** In the order they were written. */
 export async function readUnsent(owner: ChatOwner): Promise<UnsentRow[]> {
+  // Asked on every page of the worker app: most people have no database to open.
+  if (!(await Dexie.exists(dbName(owner)))) return [];
   return chatDb(owner).unsent.orderBy("at").toArray();
 }

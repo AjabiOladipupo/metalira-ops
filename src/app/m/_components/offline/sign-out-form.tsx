@@ -7,10 +7,17 @@ import { Button } from "@/components/ui/button";
 import { clearIncidentFormChoices } from "@/lib/incidents-form-cache";
 import { workerMessages } from "@/lib/messages/worker";
 import { clearQueue, getActiveQueue } from "@/lib/offline/active-queue";
+import { chatPhoneOwner, deleteChatPhone, readUnsent } from "@/lib/offline/chat-store";
 import { countUnsent } from "@/lib/offline/queue";
 import { cn } from "@/lib/utils";
 
 const copy = workerMessages.offline;
+
+/** Chat messages the phone still holds from before the app was closed (slice 14.2). */
+async function unsentOnPhone(): Promise<number> {
+  const owner = chatPhoneOwner();
+  return owner ? (await readUnsent(owner).catch(() => [])).length : 0;
+}
 
 const NONE = { punches: 0, messages: 0 };
 
@@ -44,6 +51,8 @@ export function WorkerSignOutForm({
   async function clearAndSubmit() {
     setBusy(true);
     endChat();
+    const chatOwner = chatPhoneOwner();
+    if (chatOwner) await deleteChatPhone(chatOwner).catch(() => {});
     const queue = getActiveQueue();
     try {
       if (queue) await clearQueue(queue.owner);
@@ -67,7 +76,7 @@ export function WorkerSignOutForm({
     const queue = getActiveQueue();
     const waiting = {
       punches: queue ? await countUnsent(queue.db).catch(() => 0) : 0,
-      messages: unsentChatMessages(),
+      messages: Math.max(unsentChatMessages(), await unsentOnPhone()),
     };
     if (waiting.punches + waiting.messages > 0) {
       setUnsent(waiting);

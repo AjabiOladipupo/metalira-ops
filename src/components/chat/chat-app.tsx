@@ -6,7 +6,8 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 
 import { Button } from "@/components/ui/button";
 import type { ChatState, ChatSummary } from "@/lib/chat-types";
-import { chatListTime, chatPreview, FIRST_CHATS, mergeChats } from "@/lib/chat-view";
+import { chatListTime, chatPreview, chatSavedTime, FIRST_CHATS, mergeChats } from "@/lib/chat-view";
+import type { SavedCopy, SavedThread } from "@/lib/offline/chat-store";
 import { LAGOS_TIME_ZONE, todayIn } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 
@@ -15,7 +16,8 @@ import { NewChat } from "./chat-new";
 import { FacesContext, faceStore } from "./chat-faces";
 import { ChatNotice, useChatNoticeRead } from "./chat-notice";
 import { ChatFace, ChatPanel, FIELD, PanelNote, PersonRow } from "./chat-parts";
-import { isRefusal } from "./chat-read";
+import type { OpenChatPhone } from "./chat-phone";
+import { isRefusal, type ThreadMemory } from "./chat-read";
 import { chatSession, type ChatSession } from "./chat-session";
 import { ChatThread } from "./chat-thread";
 import { setChatUnread, sumUnread, UnreadBadge } from "./chat-unread";
@@ -41,8 +43,12 @@ export function ChatApp(props: ChatAppProps) {
 }
 
 function OwnChats(props: ChatAppProps) {
-  const { base, me } = props;
-  const [session] = useState(() => chatSession(base, me));
+  const { base, me, openPhone, saved } = props;
+  const [session] = useState(() => {
+    const own = chatSession(base, me, openPhone);
+    for (const [id, thread] of saved?.threads ?? []) own.memory.set(id, withReadTo(thread));
+    return own;
+  });
   const endedAt = useSyncExternalStore(
     session.subscribe,
     () => session.endedAt,
@@ -68,6 +74,12 @@ function ChatEnded({ base, at }: { base: string; at: number }) {
   );
 }
 
+/** A saved chat as the screen holds one. */
+const withReadTo = (thread: SavedThread): ThreadMemory => ({
+  ...thread,
+  readTo: thread.messages.at(-1)?.seq ?? 0,
+});
+
 interface ChatAppProps {
   base: "/app/chat" | "/m/chat";
   me: ChatMe;
@@ -75,6 +87,10 @@ interface ChatAppProps {
   /** Null when the server couldn't read them: the page tries again. */
   initial: ChatSummary[] | null;
   today: string;
+  /** The worker app's: recent chats and unsent messages stay on the phone (slice 14.2). */
+  openPhone?: OpenChatPhone;
+  /** The phone's copy, when the page was opened with no network. */
+  saved?: SavedCopy;
 }
 
 function Chats({
@@ -83,6 +99,7 @@ function Chats({
   state,
   initial,
   today: firstToday,
+  saved,
   session,
 }: ChatAppProps & { session: ChatSession }) {
   const worker = base === "/m/chat";
@@ -101,7 +118,38 @@ function Chats({
   /** Goes up when every chat was closed to this person, so an open one starts again with nothing. */
   const [closings, setClosings] = useState(0);
   const [faces] = useState(() => (worker ? null : faceStore(base, me)));
+  /** When the copy on screen was last checked; null once the server has answered. */
+  const [checkedAt, setCheckedAt] = useState(saved?.checkedAt ?? null);
   const now = useRef(chats);
+  const { phone } = session;
+  /** Chats a signal named since the phone's copy was last brought up to date. */
+  const changed = useRef(new Set<string>());
+  const openNow = useRef(openId);
+  useEffect(() => {
+    openNow.current = openId;
+  }, [openId]);
+
+  /** The list as the server gave it, onto the phone; then the chats in it that are behind. */
+  const onPhone = usePaced(async () => {
+    if (!phone || now.current === null) return;
+    const { canSend, canMakeGroups } = state;
+    await phone.saveList(now.current, { canSend, canMakeGroups });
+    const copy = await phone.read();
+    for (const [id, thread] of copy?.threads ?? []) {
+      if (!session.memory.has(id)) session.memory.set(id, withReadTo(thread));
+    }
+    const signalled = changed.current;
+    changed.current = new Set();
+    await phone.catchUp({
+      changed: signalled,
+      wanted: (id) =>
+        session.endedAt === null &&
+        document.visibilityState === "visible" &&
+        id !== openNow.current,
+      onThread: (id, thread) => session.memory.set(id, thread),
+      onRefused: (id) => session.forget(id),
+    });
+  });
 
   const show = useCallback((next: ChatSummary[]) => {
     now.current = next;
@@ -122,9 +170,11 @@ function Chats({
         setClosings((n) => n + 1);
         show([]);
       }
-      return setError(result.message);
+      // With the phone's copy on screen, the line above it already says there is no network.
+      return checkedAt === null || isRefusal(result.code) ? setError(result.message) : undefined;
     }
     setError(null);
+    setCheckedAt(null);
     setToday(todayIn(LAGOS_TIME_ZONE));
     const all = result.data.length < limit;
     if (all) {
@@ -132,12 +182,28 @@ function Chats({
       session.keepOnly(result.data);
     }
     show(mergeChats(now.current ?? [], result.data, all));
+    onPhone();
   });
-  useChatSignals(userId, refresh);
+  useChatSignals(userId, (id) => {
+    if (id) changed.current.add(id);
+    refresh();
+  });
+  const fromPhone = saved !== undefined;
   useEffect(() => {
     if (now.current) setChatUnread(sumUnread(now.current));
-    else refresh();
-  }, [refresh]);
+    // The phone's copy is checked before anything else; a list the server just drew is saved.
+    if (fromPhone || !now.current) refresh();
+    else onPhone();
+  }, [refresh, onPhone, fromPhone]);
+
+  const outgoing = useSyncExternalStore(
+    session.outbox.subscribe,
+    session.outbox.all,
+    session.outbox.all,
+  );
+  const stuck = new Set(
+    outgoing.filter((o) => o.message.state === "failed").map((o) => o.conversationId),
+  );
 
   const loadMore = useCallback(async () => {
     const last = now.current?.at(-1);
@@ -208,7 +274,7 @@ function Chats({
   }, [covered]);
 
   if (read === null) return <ListSkeleton />;
-  if (!read) return <ChatNotice userId={userId} />;
+  if (!read) return <ChatNotice userId={userId} onPhone={phone !== null} />;
 
   const found = term ? chats?.filter((c) => c.title.toLowerCase().includes(term)) : chats;
   const known = new Set(chats?.map((c) => c.otherUserId));
@@ -250,6 +316,16 @@ function Chats({
               </Button>
             ) : null}
           </div>
+          {checkedAt !== null ? (
+            <p
+              role="status"
+              data-testid="chat-saved"
+              className="m-0 border-y border-line px-4 py-3 text-sm text-fg-muted"
+            >
+              No network. These chats are saved on this phone, last updated{" "}
+              {chatSavedTime(checkedAt, today)}.
+            </p>
+          ) : null}
           {error ? (
             <p role="alert" className="m-0 border-y border-line px-4 py-3 text-sm text-fg-muted">
               {error}
@@ -303,7 +379,11 @@ function Chats({
                               chat.unread > 0 ? "font-medium text-foreground" : "text-fg-muted",
                             )}
                           >
-                            <bdi>{chatPreview(chat, userId)}</bdi>
+                            <bdi>
+                              {stuck.has(chat.id)
+                                ? "Your message wasn't sent. Open to see why."
+                                : chatPreview(chat, userId)}
+                            </bdi>
                           </span>
                           <UnreadBadge count={chat.unread} />
                         </span>
@@ -362,6 +442,7 @@ function Chats({
             paused={!state.canSend}
             today={today}
             session={session}
+            savedAt={checkedAt === null ? null : chatSavedTime(checkedAt, today)}
             titleHint={chats?.find((c) => c.id === openId)?.title ?? ""}
             showPeople={showPeople}
             onPeople={(open) => (open ? go(`?c=${openId}&people=1`) : back(`?c=${openId}`))}
