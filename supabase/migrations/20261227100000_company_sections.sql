@@ -389,17 +389,44 @@ as $$
       ), '{}'::datemultirange)
     )
   union all
-  select 3, 'drafts', count(*), coalesce(sum(i.total_kobo), 0)
+  -- Days still waiting for approval on posts that bill, with exactly unbilled_inputs' conditions for its
+  -- "pending" part (re-review M1-a). What they would bill is the billing engine's estimate.
+  select 3, 'pending_days', count(*), null
+  from public.timesheet_lines l
+  join public.posts p on p.organisation_id = l.organisation_id and p.id = l.post_id
+  join public.contracts c on c.organisation_id = p.organisation_id and c.id = p.contract_id
+  join public.sites s on s.organisation_id = p.organisation_id and s.id = p.site_id
+  where l.organisation_id = p_organisation_id
+    and l.status in ('pending', 'disputed')
+    and l.shift_assignment_id is not null
+    and (l.worked_minutes > 0 or l.ot_minutes > 0)
+    and l.work_date <= (select d from today)
+    and l.work_date >= c.go_live_date
+    and (c.end_date is null or l.work_date <= c.end_date)
+    and c.status in ('active', 'ended') and c.go_live_date is not null
+    and c.go_live_date <= (select d from today)
+    and private.work_unit_billable(c.type)
+    and s.kind = 'client'
+  union all
+  select 4, 'drafts', count(*), coalesce(sum(i.total_kobo), 0)
   from public.invoices i
   where i.organisation_id = p_organisation_id and i.lifecycle = 'draft'
   union all
-  select 4, 'milestones', count(*), coalesce(sum(m.amount_kobo), 0)
+  -- Deposits a client has paid that no final invoice has deducted yet: money the company still owes
+  -- work or credit for.
+  select 5, 'deposits', count(*), coalesce(sum(f.deductible_kobo), 0)
+  from public.invoices i
+  cross join lateral private.deposit_facts(p_organisation_id, i.id, null) f
+  where i.organisation_id = p_organisation_id and i.kind = 'deposit' and i.lifecycle = 'posted'
+    and f.deductible_kobo > 0
+  union all
+  select 6, 'milestones', count(*), coalesce(sum(m.amount_kobo), 0)
   from private.billable_milestone_items(p_organisation_id, null, null, (select d from today)) m
   union all
-  select 5, 'costs', count(*), coalesce(sum(r.cost_kobo), 0)
+  select 7, 'costs', count(*), coalesce(sum(r.cost_kobo), 0)
   from private.rebillable_cost_items(p_organisation_id, null, null, (select d from today)) r
   union all
-  select 6, 'client_credit', count(*), coalesce(sum(b.kobo), 0)
+  select 8, 'client_credit', count(*), coalesce(sum(b.kobo), 0)
   from (
     select sum(ce.amount_kobo) as kobo
     from public.client_credit_entries ce
@@ -408,21 +435,21 @@ as $$
     having sum(ce.amount_kobo) > 0
   ) b
   union all
-  select 7, 'statement_credits', count(*), coalesce(sum(l.amount_kobo), 0)
+  select 9, 'statement_credits', count(*), coalesce(sum(l.amount_kobo), 0)
   from public.bank_statement_lines l
   where l.organisation_id = p_organisation_id and l.direction = 'credit'
     and l.status in ('new', 'suspected_duplicate')
   union all
-  select 8, 'wht_proofs', count(*), coalesce(sum(a.wht_kobo), 0)
+  select 10, 'wht_proofs', count(*), coalesce(sum(a.wht_kobo), 0)
   from standing a
   where a.wht_kobo > 0 and not private.wht_note_covers(p_organisation_id, a.id)
   union all
-  select 9, 'vat_proofs', count(*), coalesce(sum(a.vat_withheld_kobo), 0)
+  select 11, 'vat_proofs', count(*), coalesce(sum(a.vat_withheld_kobo), 0)
   from standing a
   where a.vat_withheld_kobo > 0 and not private.vat_proof_covers(p_organisation_id, a.id)
   union all
   -- Receipts the daily job would still email. They are recorded as "not sent" while the part is off.
-  select 10, 'receipt_emails', count(*), null
+  select 12, 'receipt_emails', count(*), null
   from public.receipts r
   join public.organisations o on o.id = r.organisation_id
   where r.organisation_id = p_organisation_id and o.auto_email_receipts
@@ -441,7 +468,7 @@ as $$
         and s.status in ('sent', 'not_configured', 'off')
     )
   union all
-  select 11, 'bank_verification', count(*), null
+  select 13, 'bank_verification', count(*), null
   from (
     select distinct on (v.account_id) v.id
     from public.bank_verifications v
@@ -471,6 +498,8 @@ begin
     'kobo', case when i.kobo is null then null
       when case i.item
         when 'drafts' then not private.role_hides_areas(p_organisation_id, v_uid, array['invoices'])
+        when 'deposits' then not private.role_hides_areas(p_organisation_id, v_uid, array['invoices'])
+          and not private.role_hides_areas(p_organisation_id, v_uid, array['collections'])
         when 'milestones' then not private.role_hides_areas(p_organisation_id, v_uid, array['unbilled', 'invoices'])
         when 'costs' then not private.role_hides_areas(p_organisation_id, v_uid, array['unbilled', 'invoices'])
           and not private.role_hides_areas(p_organisation_id, v_uid, array['costs'])
@@ -523,12 +552,78 @@ revoke all on function public.billing_waiting(uuid) from public, anon, authentic
 grant execute on function private.billing_waiting(uuid) to authenticated;
 grant execute on function public.billing_waiting(uuid) to authenticated;
 
+-- Switching billing back on compares the waiting statement credits with the open invoices again. The
+-- person (an admin, or Metalira support) may read neither, so the server reads them with the secret key.
+-- The balances are invoice_balance_rows', for one company (tests/rls/company-sections-review.test.ts
+-- checks they are equal).
+create function private.match_inputs(p_organisation_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  perform private.assert_section_on(p_organisation_id, 'billing');
+  return jsonb_build_object(
+    'clients', coalesce((
+      select jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name, 'legal_name', c.legal_name) order by c.id)
+      from public.clients c where c.organisation_id = p_organisation_id
+    ), '[]'::jsonb),
+    'invoices', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'invoice_id', b.id, 'number_value', b.number_value, 'client_id', b.client_id,
+        'total_kobo', b.total_kobo::text, 'outstanding_kobo', b.outstanding::text,
+        'expected_wht_kobo', b.expected_wht::text, 'expected_vat_withheld_kobo', b.expected_vat::text,
+        'wht_recorded_kobo', b.wht::text, 'vat_withheld_kobo', b.vat::text,
+        'client_deducts_wht', b.client_deducts_wht, 'client_withholds_vat', b.client_withholds_vat
+      ) order by b.number_value, b.id)
+      from (
+        select i.id, i.number_value, i.client_id, i.total_kobo, i.client_deducts_wht, i.client_withholds_vat,
+          i.expected_wht_kobo + coalesce(c.wht, 0) as expected_wht,
+          i.expected_vat_withheld_kobo + coalesce(c.vat, 0) as expected_vat,
+          coalesce(a.wht, 0) as wht, coalesce(a.vat, 0) as vat,
+          i.total_kobo - coalesce(a.settled, 0) - coalesce(c.net, 0) as outstanding
+        from public.invoices i
+        left join lateral (
+          select sum(pa.wht_kobo) as wht, sum(pa.vat_withheld_kobo) as vat,
+            sum(pa.amount_kobo + pa.wht_kobo + pa.vat_withheld_kobo) as settled
+          from public.payment_allocations pa
+          where pa.organisation_id = i.organisation_id and pa.invoice_id = i.id
+        ) a on true
+        left join lateral (
+          select sum(cn.expected_wht_kobo + cn.wht_kept_kobo) as wht,
+            sum(cn.expected_vat_withheld_kobo + cn.vat_kept_kobo) as vat,
+            sum(-cn.total_kobo - cn.wht_kept_kobo - cn.vat_kept_kobo - cn.to_credit_kobo) as net
+          from public.credit_notes cn
+          where cn.organisation_id = i.organisation_id and cn.invoice_id = i.id
+        ) c on true
+        where i.organisation_id = p_organisation_id and i.lifecycle = 'posted'
+      ) b
+      where b.outstanding > 0
+    ), '[]'::jsonb)
+  );
+end;
+$$;
+
+create function public.match_inputs(p_organisation_id uuid)
+returns jsonb
+language sql
+stable
+set search_path = ''
+as $$
+  select private.match_inputs(p_organisation_id)
+$$;
+revoke all on function private.match_inputs(uuid) from public, anon, authenticated, service_role;
+revoke all on function public.match_inputs(uuid) from public, anon, authenticated, service_role;
+grant execute on function private.match_inputs(uuid) to service_role;
+grant execute on function public.match_inputs(uuid) to service_role;
+
 create function private.set_company_sections(
   p_organisation_id uuid,
   p_billing_enabled boolean,
   p_projects_enabled boolean,
-  p_waiting_seen text,
-  p_work_kobo text
+  p_waiting_seen text
 )
 returns jsonb
 language plpgsql
@@ -553,9 +648,6 @@ begin
   perform private.assert_area_visible(p_organisation_id, 'settings');
   if p_billing_enabled is null or p_projects_enabled is null then
     raise exception 'Choose on or off for each part.' using errcode = '22023';
-  end if;
-  if p_work_kobo is not null and p_work_kobo !~ '^[0-9]{1,15}$' then
-    raise exception 'Check the figures again.' using errcode = '22023';
   end if;
 
   -- The company row is locked first. A contract starting or an invoice being posted takes a key
@@ -598,16 +690,14 @@ begin
       projects_enabled = p_projects_enabled
   where o.id = p_organisation_id;
 
-  -- The audit row keeps what the person confirmed. Admins read this row, so the statement lines' total
-  -- (owner and Finance only) is left out, and the priced work says it is the figure from the screen.
+  -- The audit row keeps what the person confirmed, as counts: people who don't see a figure on screen
+  -- read this row too, so no naira goes in it (re-review L-C).
   v_audit := v_after;
   if jsonb_array_length(coalesce(v_waiting -> 'items', '[]'::jsonb)) > 0 then
     v_audit := v_audit || jsonb_build_object('waiting', (
-      select jsonb_agg(case when w ->> 'item' = 'statement_credits' then w - 'kobo' else jsonb_strip_nulls(w) end
-        order by o)
+      select jsonb_agg(w - 'kobo' order by o)
       from jsonb_array_elements(v_waiting -> 'items') with ordinality as x (w, o)
-    )) || case when p_work_kobo is null then '{}'::jsonb
-      else jsonb_build_object('work_kobo_on_screen', p_work_kobo) end;
+    ));
   end if;
   perform private.log_audit_impl(
     p_organisation_id, 'company.sections_changed', 'organisations', p_organisation_id,
@@ -621,22 +711,21 @@ create function public.set_company_sections(
   p_organisation_id uuid,
   p_billing_enabled boolean,
   p_projects_enabled boolean,
-  p_waiting_seen text default null,
-  p_work_kobo text default null
+  p_waiting_seen text default null
 )
 returns jsonb
 language sql
 set search_path = ''
 as $$
   select private.set_company_sections(
-    p_organisation_id, p_billing_enabled, p_projects_enabled, p_waiting_seen, p_work_kobo
+    p_organisation_id, p_billing_enabled, p_projects_enabled, p_waiting_seen
   )
 $$;
 
-revoke all on function private.set_company_sections(uuid, boolean, boolean, text, text) from public, anon, authenticated, service_role;
-revoke all on function public.set_company_sections(uuid, boolean, boolean, text, text) from public, anon, authenticated, service_role;
-grant execute on function private.set_company_sections(uuid, boolean, boolean, text, text) to authenticated;
-grant execute on function public.set_company_sections(uuid, boolean, boolean, text, text) to authenticated;
+revoke all on function private.set_company_sections(uuid, boolean, boolean, text) from public, anon, authenticated, service_role;
+revoke all on function public.set_company_sections(uuid, boolean, boolean, text) from public, anon, authenticated, service_role;
+grant execute on function private.set_company_sections(uuid, boolean, boolean, text) to authenticated;
+grant execute on function public.set_company_sections(uuid, boolean, boolean, text) to authenticated;
 
 -- ---------------------------------------------------------------------------------------------
 -- 4. Every table of the two parts
@@ -2740,6 +2829,7 @@ declare
   v_on boolean;
   v_locked boolean;
   v_after public.organisations;
+  v_waiting jsonb := '{}'::jsonb; -- 12.0
 begin
   if p_module is null or p_module not in ('shifts', 'people', 'payroll', 'lira', 'billing', 'projects', 'revenue', 'costs', 'stores') -- 12.0: billing
     or p_enabled is null then
@@ -2776,6 +2866,12 @@ begin
     end if;
     if p_module = 'billing' and v_org.billing_enabled then -- 12.0
       perform private.assert_billing_can_be_switched_off(p_organisation_id);
+      -- What still waits there, as counts: support sees no naira of a company's own business.
+      select case when count(*) = 0 then '{}'::jsonb else jsonb_build_object('waiting',
+          jsonb_agg(jsonb_build_object('item', i.item, 'count', i.waiting) order by i.position_no)) end
+      into v_waiting
+      from private.billing_waiting_items(p_organisation_id) i
+      where i.waiting > 0;
     end if;
   end if;
 
@@ -2802,17 +2898,17 @@ begin
     jsonb_build_object('module', p_module, 'on', v_on, 'locked', v_locked),
     jsonb_build_object('module', p_module,
       'on', case when p_module = 'lira' then v_after.lira_enabled else p_enabled end,
-      'locked', not p_enabled));
+      'locked', not p_enabled) || v_waiting);
   perform private.platform_admin_log(
     case when p_enabled then 'company.module_added' else 'company.module_removed' end,
     null, v_org.name,
     jsonb_build_object('module', p_module, 'on', v_on, 'locked', v_locked),
     jsonb_build_object('module', p_module,
       'on', case when p_module = 'lira' then v_after.lira_enabled else p_enabled end,
-      'locked', not p_enabled),
+      'locked', not p_enabled) || v_waiting,
     v_reason, p_organisation_id);
   return jsonb_build_object('module', p_module, 'enabled', p_enabled,
-    'modules_locked', to_jsonb(v_after.modules_locked));
+    'modules_locked', to_jsonb(v_after.modules_locked)) || v_waiting;
 end;
 $function$;
 
@@ -3396,14 +3492,19 @@ begin
   from unnest(case when cardinality(v_table.key_columns) > 0 then v_table.key_columns
     else array(select c ->> 'name' from jsonb_array_elements(v_table.columns) c) end) as k;
   return query execute format(
-    'select to_jsonb(r) from (select %s from public.%I t where t.organisation_id = $1 %s %s order by %s %s limit $5) r',
+    'select to_jsonb(r) from (select %s from public.%I t where t.organisation_id = $1 %s %s %s order by %s %s limit $5) r',
     v_columns, p_table,
+    -- The row rules the tables' own select policies have beyond the role (re-review L-A): the hidden "No
+    -- fixed site" link, and uploads somebody else started.
+    case when p_table = 'contract_sites' then 'and not t.is_placeholder'
+      when p_table in ('bank_verification_uploads', 'cost_evidence_uploads') then 'and t.uploaded_by = $6'
+      else '' end,
     case when p_worker_column is not null then format('and t.%I = $2', p_worker_column) else '' end,
     case when v_by_id then 'and ($3 is null or t.id > $3)' else '' end,
     v_order,
     case when v_by_id then '' else 'offset $4' end)
   using v_export.organisation_id, v_export.worker_id, p_after, greatest(coalesce(p_offset, 0), 0),
-    least(greatest(coalesce(p_limit, 1000), 1), 1000);
+    least(greatest(coalesce(p_limit, 1000), 1), 1000), private.session_uid();
 end;
 $$;
 

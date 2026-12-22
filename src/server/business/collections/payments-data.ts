@@ -258,6 +258,57 @@ export async function loadOpenInvoices(
   }));
 }
 
+const matchInputs = z.object({
+  clients: z.array(z.object({ id: z.uuid(), name: z.string(), legal_name: z.string().nullable() })),
+  invoices: z.array(
+    balanceRow.pick({
+      invoice_id: true,
+      number_value: true,
+      client_id: true,
+      total_kobo: true,
+      outstanding_kobo: true,
+      expected_wht_kobo: true,
+      expected_vat_withheld_kobo: true,
+      wht_recorded_kobo: true,
+      vat_withheld_kobo: true,
+      client_deducts_wht: true,
+      client_withholds_vat: true,
+    }),
+  ),
+});
+
+/**
+ * The same clients and open invoices read with the secret key (slice 12.0: billing switched on again
+ * by an admin or by Metalira support, who may read neither). Nothing of it is shown to them.
+ */
+export async function loadMatchInputsAsSystem(
+  admin: Client,
+  organisationId: string,
+): Promise<{ clients: MatchClient[]; invoices: OpenInvoice[] }> {
+  const { data, error } = await admin.rpc("match_inputs", { p_organisation_id: organisationId });
+  if (error) throw new PaymentsReadError("match inputs", error.code);
+  const read = matchInputs.parse(data);
+  const clients = read.clients.map((c) => ({ id: c.id, name: c.name, legalName: c.legal_name }));
+  const nameOf = new Map(clients.map((c) => [c.id, c.name]));
+  return {
+    clients,
+    invoices: read.invoices.map((b) => ({
+      id: b.invoice_id,
+      numberValue: b.number_value,
+      clientId: b.client_id,
+      clientName: nameOf.get(b.client_id) ?? "Client",
+      totalKobo: b.total_kobo,
+      outstandingKobo: b.outstanding_kobo,
+      expectedWhtKobo: b.expected_wht_kobo,
+      expectedVatWithheldKobo: b.expected_vat_withheld_kobo,
+      whtRecordedKobo: b.wht_recorded_kobo,
+      vatWithheldKobo: b.vat_withheld_kobo,
+      clientDeductsWht: b.client_deducts_wht,
+      clientWithholdsVat: b.client_withholds_vat,
+    })),
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Credit lines, proposals and payments
 // ---------------------------------------------------------------------------

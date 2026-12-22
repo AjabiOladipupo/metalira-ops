@@ -458,7 +458,7 @@ describe("whether the company works for other organisations (slice 12.1)", () =>
   const NO = { p_industry: "retail", p_has_clients: false, p_sends_invoices: false };
 
   /** A client with one contract, as an older company part way through setup may have. */
-  async function seedContract(orgId: string, status: "draft" | "active"): Promise<string> {
+  async function seedContract(orgId: string, status: "draft" | "active" | "ended") {
     const { data: clientId, error } = await admin.rpc("create_client", {
       p_organisation_id: orgId,
       p_name: "Coastline Logistics",
@@ -471,17 +471,17 @@ describe("whether the company works for other organisations (slice 12.1)", () =>
       await db.query("set local session_replication_role = replica");
       await db.query(
         `insert into public.contracts
-           (organisation_id, client_id, reference, name, type, start_date, end_date, vat_applies, status)
-         values ($1, $2, 'CTR-0001', 'Guarding', 'manned_post', current_date - 30, current_date + 300,
-           true, $3)`,
-        [orgId, clientId, status],
+           (organisation_id, client_id, reference, name, type, start_date, end_date, go_live_date,
+            vat_applies, status)
+         values ($1, $2, 'CTR-0001', 'Cleaning', 'fixed_monthly', current_date - 90, current_date - 5 + $4::int,
+           case when $3 <> 'draft' then current_date - 90 end, true, $3)`,
+        [orgId, clientId, status, status === "ended" ? 0 : 300],
       );
       await db.query("commit");
     } catch (e) {
       await db.query("rollback");
       throw e;
     }
-    return clientId!;
   }
 
   it("no switches Clients and billing, and Projects, off through 12.0's function, audited", async () => {
@@ -588,21 +588,8 @@ describe("whether the company works for other organisations (slice 12.1)", () =>
 
   it("work or money waiting keeps billing on until someone has seen the list in Settings", async () => {
     const owner = await freshOwner();
-    const clientId = await seedContract(owner.orgId, "draft");
-    await db.query("begin");
-    try {
-      await db.query("set local session_replication_role = replica");
-      await db.query(
-        `insert into public.client_credit_entries
-           (organisation_id, client_id, kind, amount_kobo, reason)
-         values ($1, $2, 'overpayment', 500000, 'Paid twice')`,
-        [owner.orgId, clientId],
-      );
-      await db.query("commit");
-    } catch (e) {
-      await db.query("rollback");
-      throw e;
-    }
+    // An ended monthly contract whose months were never invoiced.
+    await seedContract(owner.orgId, "ended");
     expect((await answer(owner, owner.orgId, NO)).error?.code).toBe("MLSW2");
     expect(await company(owner.orgId)).toMatchObject({ billing: true, done: false });
   });

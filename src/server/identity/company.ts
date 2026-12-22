@@ -227,6 +227,11 @@ export const sectionsSchema = z.object({
     .string()
     .regex(/^\d{1,15}$/)
     .optional(),
+  /** The estimate shown for days waiting for approval. */
+  pendingKobo: z
+    .string()
+    .regex(/^\d{1,15}$/)
+    .optional(),
   waitingAccepted: checkbox,
 });
 

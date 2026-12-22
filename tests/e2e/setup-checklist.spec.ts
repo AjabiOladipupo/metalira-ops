@@ -327,12 +327,12 @@ test("a shop answers no, reaches its first branch without the word client, and c
   await expect(page).toHaveURL(/\/app$/, { timeout: 30_000 });
   const checklist = page.getByTestId("setup-checklist").filter({ visible: true });
   await expect(checklist.getByTestId("setup-checklist-count")).toHaveText("1 of 5 done", NAV);
-  await expect(page.locator("body")).not.toContainText(CLIENT);
+  await expect(page.getByText(CLIENT).filter({ visible: true })).toHaveCount(0);
   await checklist.getByRole("link", { name: "Start Add your first branch" }).click();
   await expect(page).toHaveURL(/\/app\/settings\/offices\/new$/, NAV);
   const name = page.getByRole("textbox", { name: "Office name" });
   await expect(name).toBeVisible(NAV);
-  await expect(page.locator("body")).not.toContainText(CLIENT);
+  await expect(page.getByText(CLIENT).filter({ visible: true })).toHaveCount(0);
   await name.fill("Yaba branch");
   await page
     .getByRole("button", { name: /^(Add|Save|Create)/ })
@@ -342,7 +342,7 @@ test("a shop answers no, reaches its first branch without the word client, and c
   await expect(
     page.getByRole("heading", { level: 1, name: "Yaba branch" }).filter({ visible: true }),
   ).toBeVisible(NAV);
-  await expect(page.locator("body")).not.toContainText(CLIENT);
+  await expect(page.getByText(CLIENT).filter({ visible: true })).toHaveCount(0);
 
   const sections = async () =>
     (

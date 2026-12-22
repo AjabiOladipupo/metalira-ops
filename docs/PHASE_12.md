@@ -106,8 +106,9 @@ Branch `slice/12-0-company-sections`, migration `20261227100000_company_sections
   3 invoices are unpaid. Collect or credit them first." The company row is locked first, and a contract starting or an invoice being
   posted takes a share lock on it, so neither slips past the count. Metalira support is held to the same rule. Projects has no condition.
 - **Warned about the rest (money review M1).** Before Clients and billing goes off, the confirmation counts everything else that waits:
-  approved work not billed, draft invoices, signed-off stages, costs to charge, client credit, unmatched statement credits, WHT and VAT
-  proofs, receipts not emailed, a bank verification. All of it stays saved but isn't billed or chased while the part is off. A person
+  approved work not billed (and how much of it has no rate yet), timesheet days still waiting for approval on clients' posts, with Ready
+  to bill's own estimate, draft invoices, paid deposits not yet taken off a final invoice, signed-off stages, costs to charge (at cost,
+  before markup), client credit, unmatched statement credits, WHT and VAT proofs, receipts not emailed, a bank verification. All of it stays saved but isn't billed or chased while the part is off. A person
   ticks that they saw it, and the figures are checked again at Confirm (MLSW2).
 - **Locks.** `modules_locked` gains `billing`. A part Metalira support locked can't be switched on by the company (MLMO5), and its
   refusals say "by Metalira support". A part the company switched off has its own words: "Clients and billing is switched off for your
@@ -185,7 +186,7 @@ Two independent reviews of PR #266 (22 Dec 2026): no High, 6 Medium. All fixed i
 - **S-M3, a person's copy.** Their project tasks come with Projects off, the same way. If anything can't be read the copy says "not
   complete" and the request stays open.
 - **M-M1, money still waiting.** The warning above. `billing_waiting` (owner and admin) gives the counts, with naira only where the role
-  already sees it; approved work is priced by the billing engine, the figure on Ready to bill. The audit row keeps the list.
+  already sees it; approved work is priced by the billing engine, the figure on Ready to bill. The audit row keeps the counts.
 - **M-M2, projects on a mapping.** With either part off, saving someone's mapping (one person, bulk replace, Lira's cards) keeps their
   projects. A move to an office still ends them. Naming a new project is refused (MLAS5). The import only adds to new people.
 - **M-M3, stock coming back.** Returns from a client's site or a project work while the part is off, up to what is still out there
@@ -198,8 +199,27 @@ Two independent reviews of PR #266 (22 Dec 2026): no High, 6 Medium. All fixed i
   (the real payroll engine pays the same to the kobo with both parts on and off, labour cost included), and cases in the bank
   verification, admin portal, small-business VAT and supervisor files.
 
+**Second review of PR #266 (22 Dec 2026): no High, 1 Medium. Fixed in the same migration.**
+
+- **M1-a, days waiting for approval.** The warning left out timesheet days still waiting for approval on posts that bill. They are now a
+  line of their own (`pending_days`, exactly `unbilled_inputs`' conditions), part of the figures checked at Confirm, with Ready to bill's
+  estimate for roles that read that page. A company whose last contract ended with only such days waiting has to tick too.
+- **Money 1 to 3.** "n have no rate yet" beside a figure that leaves work out; paid deposits not yet deducted (`deposit_facts`); costs say
+  "at cost, before markup".
+- **Money 4, Metalira support.** Removing billing tells support what still waited and writes it in the platform log and the company's
+  audit log, as counts. Switching it back on compares the statement credits with the invoices again; that read now uses the secret key
+  (`match_inputs`, the server only) whoever switches it on, and shows them nothing.
+- **Money 6, tests.** The posting race runs with every other invoice paid; a return's value is checked with a part off; two returns at
+  once (MLSKC).
+- **Security L-A.** `data_export_rows` keeps the row rules of three select policies: the hidden "No fixed site" link in `contract_sites`,
+  and uploads somebody else started in `bank_verification_uploads` and `cost_evidence_uploads`. The other tables' policies were read one
+  by one and have none that applies to an owner's export. A test reads every table both ways and compares the rows.
+- **Security L-B, L-C and Money 5.** The audit row keeps counts only. The price of the work no longer goes to the database at all; the
+  server still prices it again at Confirm and refuses a figure that changed.
+
 **Claude defaults from the fixes, for the owner to confirm**
-10. Statement credits' naira stays out of the audit row, because admins read the audit log and not the statements.
+10. The audit row and the platform log keep the counts of what waited, never naira, because people who don't see a figure on screen read
+    those logs.
 11. When billing comes back on, credits are only suggested against invoices, never confirmed.
 12. HR's copy of a person's data includes their project tasks though HR doesn't open Projects; it leaves out costs, and the README says so.
 13. While billing is off, a return counts what is out per item and site across all stores.

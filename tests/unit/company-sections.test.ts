@@ -18,8 +18,12 @@ import { canAccessHref, homeCopy, navForRole, sectionSwitchedOff } from "@/lib/n
 import { MANAGER_ROLES, type Role } from "@/lib/roles";
 import { visibleSettings } from "@/lib/settings-sections";
 import { buildChecklist, checklistKeys, EMPTY_FACTS } from "@/lib/setup/checklist";
+<<<<<<< HEAD
 import { billChecklistApplies } from "@/lib/setup/later-checklists";
 import { waitingLines, WAITING_ITEMS } from "@/lib/billing-waiting";
+=======
+import { NOTHING_UNPRICED, waitingLines, WAITING_ITEMS } from "@/lib/billing-waiting";
+>>>>>>> origin/slice/12-0-company-sections
 import { liraInstructions } from "@/server/lira/prompt";
 import { validateImportTable } from "@/server/people/import";
 
@@ -325,11 +329,13 @@ describe("the people import", () => {
 describe("the warning before Clients and billing goes off (money review M1)", () => {
   const digest = "0".repeat(32);
 
+  const none = { workKobo: null, pendingKobo: null, unpriced: NOTHING_UNPRICED };
+
   it("says each count, and its naira only when there is a figure to show", () => {
     expect(
       waitingLines({
         digest,
-        workKobo: null,
+        ...none,
         items: [
           { item: "drafts", count: 3, kobo: "125000000" },
           { item: "statement_credits", count: 1, kobo: null },
@@ -346,6 +352,7 @@ describe("the warning before Clients and billing goes off (money review M1)", ()
   it("prices approved work once, with the monthly contracts in the same figure", () => {
     const lines = waitingLines({
       digest,
+      ...none,
       workKobo: "50000000",
       items: [
         { item: "work", count: 1234, kobo: null },
@@ -358,12 +365,35 @@ describe("the warning before Clients and billing goes off (money review M1)", ()
     ]);
   });
 
+  it("says what has no rate, that costs are at cost, and that waiting days are an estimate", () => {
+    const lines = waitingLines({
+      digest,
+      workKobo: "0",
+      pendingKobo: "1500000",
+      unpriced: { workNoRate: 2, workHeld: 1, periodsNoRate: 1, pendingNoRate: 1 },
+      items: [
+        { item: "work", count: 3, kobo: null },
+        { item: "periods", count: 1, kobo: null },
+        { item: "pending_days", count: 4, kobo: null },
+        { item: "deposits", count: 1, kobo: "9302325" },
+        { item: "costs", count: 2, kobo: "3000000" },
+      ],
+    });
+    expect(lines).toEqual([
+      "3 approved pieces of work not billed, ₦0.00 before VAT, with the monthly contracts below, 2 have no rate yet, 1 can't be billed as recorded",
+      "1 fixed monthly contract with days not billed, 1 has no rate yet",
+      "4 timesheet days waiting for approval on clients' posts, about ₦15,000.00 before VAT (an estimate), 1 has no rate yet",
+      "1 paid deposit not yet taken off a final invoice, ₦93,023.25",
+      "2 costs to charge to clients, ₦30,000.00 at cost, before markup",
+    ]);
+  });
+
   it("has words for every item the database counts", () => {
     for (const item of WAITING_ITEMS) {
       for (const count of [1, 2]) {
         const [line] = waitingLines({
           digest,
-          workKobo: null,
+          ...none,
           items: [{ item, count, kobo: null }],
         });
         expect(line, item).toMatch(new RegExp(`^${count} [a-z]`));
