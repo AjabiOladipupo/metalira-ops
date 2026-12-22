@@ -577,6 +577,26 @@ describe("the public check", () => {
   });
 });
 
+describe("printing (slice ID.2)", () => {
+  it("is for the makers, while cards are on, up to 60 files an hour", async () => {
+    const ask = (who: Client, org = owner.orgId) =>
+      who.rpc("id_card_download_allowed", { p_organisation_id: org });
+    for (const who of [users.adminUser, users.finance, users.guard, other, admin]) {
+      const client = "client" in who ? who.client : who;
+      expect((await ask(client)).error?.code).toBe("42501");
+    }
+    expect((await ask(other.client, other.orgId)).error?.code).toBe("MLID2");
+    expect(await ask(users.hr.client)).toMatchObject({ data: true, error: null });
+    await db.query(
+      `insert into private.id_card_tries (key)
+       select 'print:' || $1::text from generate_series(1, 59)`,
+      [users.hr.id],
+    );
+    expect(await ask(users.hr.client)).toMatchObject({ data: false, error: null });
+    expect(await ask(owner.client)).toMatchObject({ data: true, error: null });
+  });
+});
+
 describe("files, history and copies", () => {
   it("names the pictures of stopped cards, and unused ones, for the daily job", async () => {
     const { card } = await holder("Files");

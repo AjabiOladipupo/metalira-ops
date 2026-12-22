@@ -34,6 +34,15 @@ Open the person's page, then **ID card**.
 
 A card works for one year and stops when the person leaves. A new job title or name doesn't change a card: replace it.
 
+## Print them
+
+1. Open [People > ID cards](/app/people/id-cards) and select **Print cards**.
+2. Choose everyone, a department, a site or office, or tick people.
+3. Choose **Card size** for a card printer or a print shop, or **A4 sheets** to print and cut yourself.
+4. Download. Big companies get several files of up to 90 cards, each listed on the page.
+
+Print on both sides, turning on the long edge, at 100% size. Scan one printed card with your phone before you print the rest. To print one card, open the person's page and select **Print this card**.
+
 ## What a scan shows
 
 The picture, name, job title, staff ID, your company and the card's last day. A card that doesn't work says only that it isn't valid.

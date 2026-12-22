@@ -5,6 +5,8 @@
  * - A stranger scans it: valid with the picture; once it is stopped, one answer that names nobody.
  * - Somebody who doesn't use the app: the owner records giving the notice and takes the picture.
  */
+import { readFile } from "node:fs/promises";
+
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { drawnFace } from "../helpers/images";
@@ -227,4 +229,28 @@ test("somebody who doesn't use the app gets a card with a picture taken for it",
   await page.getByText("Card history (2)").click();
   await expect(shown(page, "id-card-history")).toContainText("First card", NAV);
   await expectNoHorizontalScroll(page);
+
+  // Slice ID.2: printed alone, and with everybody else, who has no card yet.
+  await addWorker(owner.orgId, "Emeka", "Obi", "EMP-0003");
+  const one = shown(page, "print-id-card");
+  await one.locator("summary").click();
+  const alone = page.waitForEvent("download");
+  await one.getByRole("button", { name: "Download PDF" }).click();
+  expect((await readFile(await (await alone).path())).subarray(0, 5).toString()).toBe("%PDF-");
+
+  await page.goto("/app/people/id-cards");
+  await page.getByRole("link", { name: "Print cards" }).click();
+  const print = shown(page, "print-id-cards");
+  await expect(print.getByTestId("print-count")).toHaveText("1 card in 1 file", NAV);
+  await expect(print.getByTestId("print-missing")).toContainText("1 haven't read the notice");
+  await print.getByLabel("People I tick").check();
+  await expect(print.getByTestId("print-count")).toHaveText("No cards to print yet");
+  await print.getByLabel("Find by name or staff ID").fill("aisha");
+  await print.getByRole("checkbox", { name: /Aisha Danjuma/ }).check();
+  await print.getByLabel(/A4 sheets/).check();
+  await expectNoHorizontalScroll(page);
+  const sheet = page.waitForEvent("download");
+  await print.getByRole("button", { name: "Download PDF" }).click();
+  expect((await sheet).suggestedFilename()).toBe("id-cards.pdf");
+  await expect(print.getByRole("status")).toContainText("Downloaded", NAV);
 });

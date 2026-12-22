@@ -19,6 +19,7 @@ import { signPhotoLinks } from "@/server/people/profile-photos";
 
 import { Section } from "./display";
 import { GiveNoticeForm, MakeCardForm, StopCardForm } from "./id-card-forms";
+import { PrintOneCard } from "./id-card-print";
 
 const day = (at: string) => formatDate(lagosToday(new Date(at)));
 
@@ -149,6 +150,9 @@ export async function IdCardSection({
         ) : (
           <MakeCardForm workerId={workerId} name={name} photo={photo} />
         )
+      ) : null}
+      {on && current && face?.code && hasAnyPack(access, ID_CARD_MAKERS) ? (
+        <PrintOneCard cardId={current.id} />
       ) : null}
       {current && hasAnyPack(access, ID_CARD_MAKERS) ? (
         <StopCardForm key={current.id} cardId={current.id} name={name} />

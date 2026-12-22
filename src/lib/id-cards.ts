@@ -132,3 +132,18 @@ export function cardOrdinal(n: number): string {
 export function initialOf(companyName: string): string {
   return ([...companyName.trim()][0] ?? "?").toUpperCase();
 }
+
+// Printing (slice ID.2) ------------------------------------------------------------------------
+
+export const PRINT_LAYOUTS = ["card", "a4"] as const;
+export type PrintLayout = (typeof PRINT_LAYOUTS)[number];
+/** Cards in one file: ten A4 sheets. More people become more files, never fewer cards. */
+export const CARDS_A_FILE = 90;
+export const CARDS_A_SHEET = 9;
+
+/** Everyone, in files of `CARDS_A_FILE`. */
+export function printFiles<T>(cards: readonly T[]): T[][] {
+  return Array.from({ length: Math.ceil(cards.length / CARDS_A_FILE) }, (_, i) =>
+    cards.slice(i * CARDS_A_FILE, (i + 1) * CARDS_A_FILE),
+  );
+}

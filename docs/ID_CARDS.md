@@ -135,6 +135,13 @@ The card opens offline from the last load, kept on that phone for that login onl
 - **A4 sheets:** nine cards with cut marks; the backs mirrored so they line up when printed double-sided on the long edge.
 - Files of up to 90 people (10 A4 sheets of fronts), numbered "1 of 4", with the count shown before downloading. Nothing
   is left out silently: the page counts who has no card and why, with a button to make the ones that can be made.
+- Where: People > ID cards > Print cards (everyone, a department, a site or office, or ticked people), and "Print this
+  card" on a person's page. The page names every card in every file, so a list that changes meanwhile loses nobody; a
+  card that stopped since is counted on screen, never dropped silently.
+- At most 60 files an hour a person (`id_card_download_allowed`, migration `20270103120000`). A file is made on request
+  and never stored or emailed. Pages need two-sided printing at 100% size.
+- The gap between cards on a sheet is 4 mm, and the top colour runs 1.5 mm past each edge, so a cut slightly out leaves
+  no white line. An SVG logo prints as the company's first letter, as on the other PDFs.
 - Every download is counted and in the audit log: who, how many, which layout, no names.
 - A test draws the PDF at 300 dots an inch and reads the code back at its real size.
 
