@@ -141,8 +141,10 @@ export function payPeriodsAround(today: string, startDay: number, payDay: number
 }
 
 /**
- * The first period still to be paid whose pay date is on or after `today`. A regular run's own pay
- * date replaces the default, and a released run's period is left behind (slice 13.1 review M3).
+ * The first period still to be paid: one with its run waiting, or a default pay date from `today`
+ * on. A regular run's own pay date replaces the default, and a released run's period is left behind
+ * (slice 13.1 review M3). A run not released yet keeps its period even once its pay date has gone:
+ * those people are still owed.
  */
 export function pickPayPeriod(
   periods: readonly PayPeriod[],
@@ -152,8 +154,8 @@ export function pickPayPeriod(
   for (const p of periods) {
     const run = runs.find((r) => r.start === p.start);
     if (run?.released) continue;
-    const payDate = run?.payDate ?? p.payDate;
-    if (payDate >= today) return { ...p, payDate };
+    if (run) return { ...p, payDate: run.payDate };
+    if (p.payDate >= today) return p;
   }
   return periods[periods.length - 1]!;
 }

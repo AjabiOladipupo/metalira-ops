@@ -36,6 +36,14 @@ describe("loadNextPayPeriod", () => {
     expect(f.ops).toContainEqual(["is", ["discarded_at", null]]);
   });
 
+  it("keeps a period whose run is late, not next month's (re-review L2)", async () => {
+    const late = { ...run("approved"), pay_date: "2026-12-18" };
+    expect(await next(fake([late]).client)).toMatchObject({
+      start: "2026-11-20",
+      payDate: "2026-12-18",
+    });
+  });
+
   it("moves to the next period once the run is released", async () => {
     expect((await next(fake([run("released")]).client)).payDate).toBe("2027-01-25");
   });

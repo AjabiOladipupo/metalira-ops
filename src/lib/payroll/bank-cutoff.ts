@@ -31,13 +31,15 @@ export function lastSafeBankDay(payDate: string, holidays: readonly string[]): s
   return addDays(bankFileDay(payDate, holidays), -SAFE_DAYS);
 }
 
-/** The sentence every screen uses, or null once the pay day has gone. */
+/** The sentence every screen uses. A pay day already gone is one whose run isn't released yet. */
 export function bankCutoffText(
   today: string,
   payDate: string,
   holidays: readonly string[],
-): string | null {
-  if (today > payDate) return null;
+): string {
+  if (today > payDate) {
+    return `Pay day was ${formatDate(payDate)}. Details approved today can be used from ${formatDate(addDays(today, HOLD_DAYS))}.`;
+  }
   const fileDay = bankFileDay(payDate, holidays);
   const last = lastSafeBankDay(payDate, holidays);
   const pay = formatDate(payDate);

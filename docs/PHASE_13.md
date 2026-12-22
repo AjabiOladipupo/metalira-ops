@@ -96,7 +96,7 @@ security; names, person links and record ids only where People already opens, an
   `private.runs_without_approver` moved to `private.payroll_run_finisher_left`, which both call; the MLCU5 guards answer as before. A run's
   Submit step says "Everyone who could approve this run has changed it or its workers' tax records. Add a Finance person." Advisory: nothing
   newly blocked. Before a run is saved, Home and Pay staff add a note when everyone who could release is an owner, super admin or HR holder: the
-  person who approves must keep off rent, reliefs, opening balances and NHF numbers this year. Links to fix tax records show only to people who prepare payroll.
+  person who approves must keep off rent, reliefs, opening balances and NHF numbers this year. Links to fix tax records show only to people who prepare payroll (and only on a draft: L1 below).
 - **M2.** The last safe day holds only if the bank file is made on pay day, and the sentences now say so. A pay day on a Saturday, a Sunday or a
   company holiday counts from the last working day before it. Display only: the pay date never moves.
 - **M3.** Home and Approvals use the coming period's own regular run and its pay date (`src/server/payroll/next-pay-day.ts`), move on once it is
@@ -105,6 +105,10 @@ security; names, person links and record ids only where People already opens, an
 - **Lows.** Finance both unconfirmed and hiding Payroll is told both steps; default 7 corrected; approving exactly 3 days before says pay may arrive
   late; more teams in `payroll-team.test.ts`; the pay-day line on Approvals needs Payroll shown; Lira's answer tested to hold no person id; the
   cancel-plan test's punch no longer depends on the time of day.
+- **Re-review** (no High or Medium; three Lows fixed, 22 Dec 2026). L1: tax-record links show only on a draft, to people who prepare payroll, with
+  the note about keeping off tax records beside them when there is no separate Finance person; none once the run is in review or approved.
+  L2: a period whose run isn't released stays the current one after its pay date, and the sentence gives the pay day that has gone and when
+  details approved today can be used. L3: tests pin that `payroll_run_finishable` is null for a discarded draft and a reversal.
 
 Known limits: the Submit answer is about the run as it stands, so if the only person left submits it themselves they count as having changed it;
 and a failed read of the answer, the runs or the holidays falls back to showing nothing, the default pay day or weekends only.

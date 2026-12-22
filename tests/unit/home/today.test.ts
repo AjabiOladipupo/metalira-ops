@@ -292,6 +292,9 @@ describe("the company's own pay cycle", () => {
       end: "2026-12-19",
       payDate: "2026-12-23",
     });
+    // Its pay date has gone and it isn't released: still this period, not next month's.
+    expect(pick("2026-12-18", false)).toMatchObject({ start, payDate: "2026-12-18" });
+    expect(pick("2026-12-18", true).payDate).toBe("2027-01-25");
     expect(pick("2026-12-23", true).payDate).toBe("2027-01-25");
     // Three periods released early still leave one to come.
     expect(

@@ -15,7 +15,7 @@ import type pg from "pg";
 import { payrollTeam, type PayrollTeam } from "@/lib/setup/readiness";
 import { loadPayrollMembers } from "@/server/setup/readiness";
 
-import { addPayrollWorker, resultsFor, saveResults, SHA } from "./helpers/payroll";
+import { addPayrollWorker, resultsFor, saveResults, seedPayrollRun, SHA } from "./helpers/payroll";
 import { verifyRelief } from "./helpers/reliefs";
 import {
   approveRun,
@@ -503,6 +503,47 @@ describe("payroll_run_finishable", () => {
     const done = await release(approver.client, boss.orgId, seeded.runId, again.batchId);
     expect(done.error).toBeNull();
     expect(await answer()).toBeNull();
+  });
+});
+
+describe("payroll_run_finishable has nothing to say (re-review L3)", () => {
+  it("about a discarded draft", async () => {
+    const owner = await createTenantUser("pfin-discard", "Finishable Discard Co");
+    await join(owner, "owner");
+    const { runId } = await seedPayrollRun(admin, owner);
+    expect((await finishable(owner.client, owner.orgId, runId)).data).toBe("yes");
+    const discarded = await owner.client.rpc("discard_regular_run", {
+      p_organisation_id: owner.orgId,
+      p_run_id: runId,
+      p_reason: "Prepared for the wrong period",
+    });
+    expect(discarded.error).toBeNull();
+    const after = await finishable(owner.client, owner.orgId, runId);
+    expect(after.error).toBeNull();
+    expect(after.data).toBeNull();
+  });
+
+  it("about a reversal waiting for approval", async () => {
+    const owner = await createTenantUser("pfin-reverse", "Finishable Reversal Co");
+    const approver = await join(owner, "owner");
+    const { runId } = await seedSubmittedRun(admin, owner);
+    await approveRun(admin, owner.orgId, runId, approver);
+    const reversed = await owner.client.rpc("reverse_payroll_run", {
+      p_organisation_id: owner.orgId,
+      p_run_id: runId,
+      p_reason: "Wrong rates",
+    });
+    expect(reversed.error).toBeNull();
+    const { data: reversal } = await admin
+      .from("payroll_runs")
+      .select("id, status")
+      .eq("organisation_id", owner.orgId)
+      .eq("kind", "reversal")
+      .single();
+    expect(reversal!.status).toBe("review");
+    const after = await finishable(owner.client, owner.orgId, reversal!.id);
+    expect(after.error).toBeNull();
+    expect(after.data).toBeNull();
   });
 });
 

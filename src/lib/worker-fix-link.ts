@@ -54,16 +54,21 @@ export const BANK_CUTOFF_ANOMALIES: ReadonlySet<string> = new Set([
   "bank_unreadable",
 ]);
 
+/** Whether an anomaly is put right in the tax records that count as changing the run. */
+export function isTaxRecordAnomaly(code: string): boolean {
+  return ANOMALY_FIX[code] === "reliefs";
+}
+
 /**
  * The links for a run's anomaly: the one person's section, or each person of a shared account.
  * Empty when it isn't put right on a person's page. The tax records (opening balance, rent relief,
- * NHF number) are offered only to someone who prepares payroll: recording one stops that person
- * approving the run (`payroll_run_touchers`).
+ * NHF number) are offered only when `offerTaxRecords`: recording one stops that person approving the
+ * run (`payroll_run_touchers`), so they are for whoever prepares it, while it is still a draft.
  */
 export function anomalyFixLinks(
   anomaly: { code: string; workerId: string | null; detail: Record<string, unknown> },
   names: (workerId: string) => string,
-  canPrepare: boolean,
+  offerTaxRecords: boolean,
 ): FixLink[] {
   if (anomaly.code === "bank_shared") {
     const ids = Array.isArray(anomaly.detail.worker_ids)
@@ -75,7 +80,7 @@ export function anomalyFixLinks(
     }));
   }
   const fix = ANOMALY_FIX[anomaly.code];
-  if (fix === "reliefs" && !canPrepare) return [];
+  if (fix === "reliefs" && !offerTaxRecords) return [];
   return anomaly.workerId && fix
     ? [{ label: LABEL[fix], href: workerFixHref(anomaly.workerId, fix) }]
     : [];

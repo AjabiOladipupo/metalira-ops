@@ -3,15 +3,20 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { activationFixLink } from "@/lib/activation";
-import { anomalyFixLinks, workerFixHref, type WorkerFix } from "@/lib/worker-fix-link";
+import {
+  anomalyFixLinks,
+  isTaxRecordAnomaly,
+  workerFixHref,
+  type WorkerFix,
+} from "@/lib/worker-fix-link";
 
 const name = (id: string) => (id === "w-1" ? "Ada Obi" : "Bola Musa");
 const link = (
   code: string,
   detail: Record<string, unknown> = {},
   workerId: string | null = "w-1",
-  canPrepare = true,
-) => anomalyFixLinks({ code, workerId, detail }, name, canPrepare);
+  offerTaxRecords = true,
+) => anomalyFixLinks({ code, workerId, detail }, name, offerTaxRecords);
 
 describe("anomalyFixLinks", () => {
   it.each([
@@ -38,11 +43,13 @@ describe("anomalyFixLinks", () => {
     expect(link("no_pay_rate", {}, null)).toEqual([]);
   });
 
-  it("offers the tax records only to someone who prepares payroll (review M1)", () => {
+  it("offers the tax records only when asked to: a draft, and whoever prepares it (review M1, L1)", () => {
     for (const code of ["no_opening_balance", "rent_relief_unverified", "nhf_not_deducted"]) {
+      expect(isTaxRecordAnomaly(code), code).toBe(true);
       expect(link(code), code).toHaveLength(1);
       expect(link(code, {}, "w-1", false), code).toEqual([]);
     }
+    expect(isTaxRecordAnomaly("bank_missing")).toBe(false);
     expect(link("bank_missing", {}, "w-1", false)).toHaveLength(1);
   });
 

@@ -332,8 +332,7 @@ function bankDetailsHint(facts: PayrollFacts): string {
   if (onHold > 0) {
     lines.push(`${onHold} ${onHold === 1 ? "is" : "are"} approved and waiting out the 72 hours.`);
   }
-  const cutoff = bankCutoffText(facts.today, facts.nextPayDate, facts.payHolidays);
-  if (cutoff) lines.push(cutoff);
+  lines.push(bankCutoffText(facts.today, facts.nextPayDate, facts.payHolidays));
   return lines.join(" ");
 }
 

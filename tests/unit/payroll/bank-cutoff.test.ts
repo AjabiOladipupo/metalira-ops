@@ -39,8 +39,13 @@ describe("the last safe day for bank details", () => {
     expect(bankCutoffText(PAY, PAY, [])).toMatch(/after pay day/);
   });
 
-  it("says nothing once the pay day has gone", () => {
-    expect(bankCutoffText("2026-12-26", PAY, [])).toBeNull();
+  it("once the pay day has gone, says when details approved today can be used", () => {
+    expect(bankCutoffText("2026-12-21", "2026-12-18", [])).toBe(
+      "Pay day was 18 Dec 2026. Details approved today can be used from 24 Dec 2026.",
+    );
+    expect(bankCutoffText("2026-12-26", PAY, [PAY])).toBe(
+      "Pay day was 25 Dec 2026. Details approved today can be used from 29 Dec 2026.",
+    );
   });
 
   it("counts from the last working day before a weekend or company-holiday pay day", () => {

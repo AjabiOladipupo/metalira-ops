@@ -12,8 +12,13 @@ import { formatNaira, sumKobo, toKobo, type Kobo } from "@/lib/money";
 import { noticeInLieuWarning } from "@/lib/offboarding/probation-ending";
 import { describeAnomaly } from "@/lib/payroll/anomaly-text";
 import { bankCutoffText } from "@/lib/payroll/bank-cutoff";
-import { payrollTeamHow, runFinishableText, type PayrollTeam } from "@/lib/setup/readiness";
-import { BANK_CUTOFF_ANOMALIES, anomalyFixLinks } from "@/lib/worker-fix-link";
+import {
+  APPROVER_TAX_NOTE,
+  payrollTeamHow,
+  runFinishableText,
+  type PayrollTeam,
+} from "@/lib/setup/readiness";
+import { BANK_CUTOFF_ANOMALIES, anomalyFixLinks, isTaxRecordAnomaly } from "@/lib/worker-fix-link";
 import { loadHolidaysBefore } from "@/server/payroll/next-pay-day";
 import { loadPayrollTeam, loadRunFinishable } from "@/server/setup/readiness";
 import {
@@ -521,6 +526,7 @@ function AnomaliesStep({
   d,
   canPrepare,
   canOpenPeople,
+  team,
   payHolidays,
   today,
   filters,
@@ -528,9 +534,10 @@ function AnomaliesStep({
   filters: AnomalyFilters;
 }) {
   const nameOf = (id: string) => d.names.get(id) ?? "A worker";
+  const canAcknowledge = canPrepare && d.run.status === "draft" && !d.run.discardedAt;
   const items = d.anomalies.map((a) => ({
     // Slice 13.1: straight to the person and the section that fixes it, for those who open People.
-    fixes: canOpenPeople ? anomalyFixLinks(a, nameOf, canPrepare) : [],
+    fixes: canOpenPeople ? anomalyFixLinks(a, nameOf, canAcknowledge) : [],
     id: a.id,
     code: a.code,
     severity: a.severity,
@@ -547,7 +554,10 @@ function AnomaliesStep({
     filters.kind !== NO_ANOMALY_FILTERS.kind ||
     filters.type !== NO_ANOMALY_FILTERS.type ||
     filters.who !== NO_ANOMALY_FILTERS.who;
-  const canAcknowledge = canPrepare && d.run.status === "draft" && !d.run.discardedAt;
+  // Beside the tax-record links: opening one could cost the only approver their approval.
+  const taxNote =
+    team?.approverKeepsOffTax === true &&
+    items.some((a) => a.fixes.length > 0 && isTaxRecordAnomaly(a.code));
   const beforeFile = !d.run.discardedAt && ["draft", "review", "approved"].includes(d.run.status);
   const cutoff =
     beforeFile && items.some((a) => BANK_CUTOFF_ANOMALIES.has(a.code))
@@ -567,6 +577,11 @@ function AnomaliesStep({
       {cutoff ? (
         <p className="m-0 text-sm" data-testid="bank-cutoff">
           {cutoff}
+        </p>
+      ) : null}
+      {taxNote ? (
+        <p className="m-0 text-sm" data-testid="anomaly-tax-note">
+          {APPROVER_TAX_NOTE}
         </p>
       ) : null}
       {items.length > 0 ? (
@@ -1362,7 +1377,7 @@ interface StepProps {
    * database refuses their approval (MLRV4). Read with the same check the approve preview uses.
    */
   viewerTouchedReversal: boolean;
-  /** Slice 13.1: whether the team can take a run to release; read for the Submit step only. */
+  /** Slice 13.1: whether the team can finish a run; read for Submit and for a draft's Anomalies. */
   team: PayrollTeam | null;
   /** Why nobody left can finish this run, by the database's own answer; Submit step only. */
   blocked: string | null;
@@ -1395,7 +1410,9 @@ async function RunPage({
   const toFinish =
     !reversal && !d.run.discardedAt && ["draft", "review", "approved"].includes(d.run.status);
   const [team, finishable, payHolidays] = await Promise.all([
-    step === "submit" && toFinish ? loadPayrollTeam(ctx.supabase, ctx.organisationId) : null,
+    toFinish && (step === "submit" || (step === "anomalies" && d.run.status === "draft"))
+      ? loadPayrollTeam(ctx.supabase, ctx.organisationId)
+      : null,
     step === "submit" && toFinish
       ? loadRunFinishable(ctx.supabase, ctx.organisationId, d.run.id)
       : null,
