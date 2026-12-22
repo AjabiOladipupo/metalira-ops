@@ -43,13 +43,21 @@ function user(key: "a" | "b"): TenantUser {
   return found;
 }
 
+const ownerOnly = new Set(TABLES.filter((spec) => spec.readAsOwner).map((spec) => spec.table));
+
 async function readRow(table: string, key: string, value: string) {
+  if (ownerOnly.has(table)) {
+    return (await db.query(`select * from public.${table} where ${key} = $1`, [value])).rows;
+  }
   const { data, error } = await untyped(admin).from(table).select("*").eq(key, value);
   expect(error).toBeNull();
   return data ?? [];
 }
 
 async function countRows(table: string): Promise<number> {
+  if (ownerOnly.has(table)) {
+    return (await db.query(`select count(*)::int as n from public.${table}`)).rows[0].n as number;
+  }
   const { count, error } = await untyped(admin)
     .from(table)
     .select("*", { count: "exact", head: true });

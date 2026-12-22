@@ -48,6 +48,7 @@ import { workUnloggedRead } from "@/server/lira/reads/unlogged";
 import { MutationError, runMutation } from "@/server/identity/mutate";
 import type { Database } from "@/types/db";
 
+import { moneyIn } from "./helpers/money-in";
 import { statementCsv } from "./helpers/payout-matches";
 import { fixtureBytes, recordImport } from "./helpers/statements";
 import { seedGoldenUnbilled, type GoldenUnbilled } from "./helpers/unbilled";
@@ -590,6 +591,25 @@ describe("after payment (the accountant)", () => {
         }),
       ),
     ).toBe("MLCX7");
+  });
+});
+
+describe("the figures on Invoices and Money in (13.11)", () => {
+  it("take a part credit off what is owed, never below nothing, and put the work back to bill", async () => {
+    const coastline = await moneyIn(finance.client, owner.orgId, {
+      clientId: seed.coastline.clientId,
+    });
+    expect(coastline.owedKobo).toBe(BigInt((await balance(inv["412"])).outstanding));
+    // The day line credited with bill again: ₦275,000 before VAT.
+    expect(coastline.toBill.kobo).toBe(27_500_000n);
+    // Credited after it was paid: the release is the client's credit, not a debt either way.
+    const greenfield = await moneyIn(finance.client, owner.orgId, {
+      clientId: seed.greenfield.clientId,
+      month: "2026-10-01",
+    });
+    expect(greenfield.owedKobo).toBe(0n);
+    // The refund paid back isn't taken off what came in.
+    expect(greenfield.receivedKobo).toBe(41_778_000n);
   });
 });
 

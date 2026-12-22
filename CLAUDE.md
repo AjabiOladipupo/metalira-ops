@@ -36,7 +36,7 @@ Owner: Meta Lira Technology LTD. Product docs live in `docs/`. Read `docs/PRODUC
 
 - Server logic in `src/server/<module>/` (identity, people, sites, workforce, payroll, business, billing, revenue, projects). UI in `src/app/`. Shared UI in `src/components/`.
 - Database access through typed Supabase clients generated with `supabase gen types`.
-- Every mutation writes an `audit_log` row (who, what, before, after).
+- Every mutation writes an `audit_log` row (who, what, before, after). Exception (owner, 22 Dec 2026): ordinary team chat messages and read marks don't; new chats, people added or taken out, edits and removals do, without the words.
 - Validate all input with Zod at the server boundary.
 - Copy follows the voice in `docs/DESIGN_SYSTEM.md`: sentence case, numbers first, no emoji.
 

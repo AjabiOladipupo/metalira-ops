@@ -115,6 +115,256 @@ may already see that run. Pay figures and payslips are never copied into a chat 
 **First release:** 14.0, 14.1 and 14.2 for the pilot company, with 14.6's report, notice and deletion parts ready before any live customer
 uses it. Search inside messages waits until after the first release.
 
+## 14.0 design
+
+Committed before the build, 22 Dec 2026. Checked against Supabase's own documentation through its search tool (Realtime authorization, Broadcast,
+database broadcast), read the same day, and against the local stack's `realtime.send`. supabase.com itself wasn't reachable, so the production
+project's "Allow public access" setting couldn't be looked at: it is an owner step below.
+
+**Who a person is.** A login (`user_id`) in one company. A manager login has any manager pack; a worker login is a worker-app login whose
+employment has started and is active today. Client approvers are not in chat.
+
+### Tables
+
+| Table | Holds | Notes |
+|---|---|---|
+| `chat_conversations` | One chat: `direct` or `group` now; `team`, `site`, `department`, `project` with a `source_id` are allowed for 14.3 | One direct chat for each pair (unique index on the ordered pair). `last_seq` numbers its messages |
+| `chat_members` | One stay in a chat: joined, left, who added and removed, `from_seq` (the first message they may read) | Rejoining is a new row. `left_at` is set once |
+| `chat_messages` | One message with its number in the chat, its sender and the client's key | Text changes only by an edit within 15 minutes or a removal. Unique sender and key, so a resend is the same message |
+| `chat_reads` | How far each person has read | Only goes forward |
+| `private.chat_message_history` | The words before each edit or removal, for reports (14.6) | No signed-in person can read it, senders included |
+
+Attachments, reactions, reports and push subscriptions come with their own slices (14.4 to 14.6): each brings its own rules, and nothing here
+has to change for them. Every table has `organisation_id`, RLS, a guard, a truncate guard and 9.2's deletion bypass. No `area_tables` row: chat
+belongs to a person, not to a part of the app a custom role shows or hides.
+
+### Who can message whom
+
+One database function decides, `private.chat_reach(company, from, to[])`. Everything else asks it.
+
+- A manager reaches everyone in the company who can use chat.
+- A worker reaches: anyone with the HR pack (a super admin isn't HR for this), their line manager, their crew supervisor, and their team.
+- **Team** is any of: the same crew supervisor (their record's line manager is the same worker, who isn't a manager); mapped to the same site or
+  office today; or the same department when neither is mapped to a client's site today. A guard company often puts every guard in one
+  department, so department alone would mean every colleague.
+- A direct chat stays open for both while either may message the other, so a worker can answer a manager who wrote first.
+- When neither may any more (a worker changed team), both can read the chat and neither can send. It opens again if they are teammates again.
+- Read again on every send, from the records as they are: nothing is copied, so a change counts at once.
+
+### Access
+
+A read or a send needs: a trusted, live session; chat on for the company and for that person; and a current `chat_members` row. RLS on the
+tables says the same thing the functions do, with set helpers that run once a statement. Leaving or removal ends reading of the whole chat.
+Someone added to a group reads from the moment they joined. No role reads a chat it isn't in: there is no owner, HR or admin branch in any
+policy. Suspended, banned, paused (AP.4) and Services companies have no chat at all; a read-only company reads and can't send.
+
+### Live signals
+
+One private channel a person, `chat:<user id>`. The database calls `realtime.send` in the transaction that saves the message, so a signal is
+never sent for a message that wasn't saved. The payload is the conversation id only. `realtime.messages` gets one policy, for receiving, on
+one's own channel; none for sending, so no client can broadcast on a private channel. Realtime checks when a person connects and when their
+sign-in is renewed, not for each signal, so the fetch checks again every time.
+
+### Functions
+
+`set_company_chat`, `chat_switch_preview`, `chat_state`, `chat_contacts`, `chat_start_direct`, `chat_create_group`, `chat_add_members`, `chat_remove_member`,
+`chat_send`, `chat_edit_message`, `chat_remove_message`, `chat_mark_read`, `chat_list`, `chat_messages_page`, `chat_conversation`. Definers in
+`private` with public invoker wrappers. None works from a Lira card.
+
+### Limits and refusals
+
+20 messages a minute and 1,000 a day (edits count), 20 new chats an hour, 500 people added an hour, 4,000 characters a message, 100 people in a
+group.
+
+| Code | When |
+|---|---|
+| MLCH0 | Through Lira |
+| MLCH1 | Chat is off for the company or for this person |
+| MLCH2 | The Services plan |
+| MLCH3 | You can't message this person (the same words when there is no such person) |
+| MLCH4 | That chat or message isn't there for you |
+| MLCH5 | The message is empty or too long |
+| MLCH6, MLCH7 | Too many messages this minute, today |
+| MLCH8 | Too many new chats, or people added, this hour |
+| MLCH9 | The group is full, or has nobody else in it |
+| MLCHA | An edit after 15 minutes, or a change to a removed message |
+| MLCHB | Only managers in the group change it; only managers make one |
+| MLCHC | The group's name |
+| MLCHD | Chat records are kept as written |
+| MLCHE | The same key used for another chat |
+| MLCHF | You can read this chat, not send |
+| MLCHG | This kind of chat can't be left |
+| MLCHH | The last manager in a group leaving the others without one |
+| MLCHI | A send in a group no manager is in any more |
+
+A paused feature is MLFK1 and a read-only or suspended company MLSU1, as everywhere else.
+
+## What 14.0 built
+
+Built 22 Dec 2026 on `slice/14-0-chat-foundations`, migration `20270103100000_team_chat.sql`. Nothing shows except the switch in Settings,
+Company, Team chat. The design above is as built.
+
+- **Database.** The five tables, `organisations.chat_mode`, the functions, one policy on `realtime.messages`, and three functions restated with
+  lines marked "14.0": `private.platform_feature_names`, `private.feature_kill_refuse` (the `chat` off-switch) and
+  `private.data_export_tables` (the company export leaves chats out; its README says so).
+- **App.** `src/lib/chat.ts` (modes, limits, the personal number warning, which 14.1 shows before sending), `src/server/chat/` (inputs, reads, actions for manager and worker logins,
+  the switch) and the form. Registry entries are all `agent: false`.
+- **Deleting a company** removes its chats with everything else, with no extra code: the tables carry `organisation_id`.
+- **CI** now starts Realtime for the rls job, so the channel tests run against the real service.
+
+**Defaults taken under the owner's delegation, 22 Dec 2026** (say if any is wrong):
+
+1. "Team" is the same crew supervisor, the same site or office today, or the same department when neither is at a client's site today. People
+   who only share a line manager with a manager login aren't a team by that alone.
+2. A direct chat whose two people may no longer message each other stays readable by both and can't be sent in. It stays open while either
+   may message the other, so a manager can always write to a worker and be answered.
+3. A worker can't start a chat with a manager who isn't their line manager or HR. That manager can start one.
+4. A super admin isn't HR for a worker's list, though they hold the HR pack.
+5. Any manager in a group adds and takes out people. A group's name can't change yet.
+6. Someone added to a group reads from then on. Someone who leaves or is taken out can't read any of it any more, their own messages included.
+7. The audit log records the switch, chats started, groups made, people added or taken out (how many, never who), edits and removals, with
+   who did it, and never which chat. It doesn't record each message sent: the message row is that record, and an entry for each would tell an owner who writes when.
+   **Owner, 22 Dec 2026 ("Yes to all three", as the coordinator passed it on): approved.** Ordinary messages and read marks get no activity
+   log entry; new chats, people added or taken out, edits and removals keep theirs, without the words. This is an exception to the rule
+   that every change writes an `audit_log` row.
+8. The words before an edit or a removal are kept where nobody signed in can read them, for 14.6's reports.
+9. A suspended, banned or paused company, and one on Services, has no chat at all. A read-only company reads.
+10. Everyone in a chat sees how far each person has read.
+    **Owner, 22 Dec 2026 ("Yes to all three"): yes, as built**, and the notice before first use (14.1) says so in plain words.
+11. The limits in the table above.
+12. The warning leaves Nigerian mobile numbers alone, because people send those all day; a BVN written like one isn't caught.
+13. **A group always has a manager to run it.** Its last manager can't leave until they add another ("Add another manager to run this group
+    first"), unless nobody else is in it. If the last one loses access, another manager already in the group runs it; with none, everyone
+    in it can still read it, nobody can send, and the screen says why.
+14. **Switching from everyone to managers only takes people on the phone app out of their groups.** The owner is told how many before they
+    confirm. Switching chat off and on again takes nobody out, because nobody can write while it's off.
+
+**Speed**, with 500 people, 2,000 chats and 200,000 messages, on the local stack while other work ran: opening the
+list took 13 to 39 ms, a page of messages 9 to 11 ms, a chat's people 12 ms, sending to a chat of 12 people 13 to 33 ms, and finding people 17
+to 41 ms. Sending to a chat of 100 is in the speed test, which fails at 200 ms.
+
+**Left for later slices, on purpose.** An edit or a removal doesn't change a message's number, so 14.1 reads the page on screen again on a
+signal, not only what came after. A person whose session is ended keeps an open channel until Realtime next checks it (at the latest when
+their sign-in would have been renewed); all it carries is a chat's id, and every fetch is refused. A person's own copy of their data doesn't
+hold their messages until 14.6.
+
+**Review fixes** (security review of 61669f1, 22 Dec 2026: no High, 2 Medium, 6 Low), in the same migration:
+
+- **M1. Coming back is a new stay.** Triggers on `memberships` and `workers` end a person's group stays when they lose the right to chat (a
+  login removed, employment ended, a start date moved ahead, a role that no longer gives chat) and again when it comes back, which catches an
+  end date that passed by itself and someone added at the very moment they were removed. Everyone to managers only ends the workers' group
+  stays, with the count shown first (`chat_switch_preview`). Direct chats are left alone. Someone who left no longer shows in a group's list
+  of people; what they wrote stays, as "Someone who left" once their login is gone.
+- **M2.** No activity log row for chat names the chat (`entity_id` is empty on all of them, group changes included: two managers changing one
+  group would have been joined by it), so no two rows show who talks with whom.
+- **L1.** `my_chat_ids_whole()` and an index: reading the messages table directly is no longer a look-up per message.
+- **L2.** Conversations are locked `for no key update`, so a first read mark never waits for a send.
+- **L3.** Someone whose start date is still ahead isn't in chat.
+- **L4.** The secret key can't read `chat_messages`.
+- **L5.** Default 13 above; MLCHH, MLCHI.
+- **L6.** The tables return nothing to a request that comes from a Lira card.
+
+**Owner's steps.** None before merging: chat is off for every company, and the code is safe with "Allow public access" on, because the database
+sends to private channels only and the app will listen to private ones only (tested). Before the pilot uses it: Supabase, Realtime, Settings,
+turn "Allow public access" off, so nobody can open a public channel and use up the plan's connections.
+
+**How to check on the preview.** Settings, Company, Team chat: off. Turn it on for managers, reload, turn it on for everyone, then off. A super
+admin sees the choice and can't change it.
+
+## 14.1 screens
+
+Committed before the build, 22 Dec 2026. Built on 14.0's functions; no new table or permission. It covers both apps with the same screens, so
+14.2 keeps only what needs the phone's own store: reading recent chats with no network, and sending after the app was closed.
+
+**Where it is.** Manager app: "Chat" under Home in the menu, with the number of unread messages, at `/app/chat`. Worker app: a "Chat" row on
+Home, above the tiles, at `/m/chat`. Neither shows while chat is off for that person. A chat is `?c=<id>` on the same page, so opening one needs
+no new page from the server, and the phone's Back button works.
+
+| Screen | 390px | 1440px |
+|---|---|---|
+| List | The page: search box, New chat, one row a chat (initials, name, last message, time, unread number) | Left column, 340px |
+| One chat | Fills the screen, over the app's own bars: back arrow, name, messages, the box | Right column, the list stays |
+| New chat | Fills the screen: find a person, or "New group" for managers | Right column |
+| Group people | Fills the screen: who is in it, add, take out, leave | Right column |
+| Notice | Before the first use on a device, in place of the list | The same |
+
+**A message.** One's own on the right on ink, others' on the left on `surface`. In a group the name shows above the first of a run. A day line
+between days; the time inside the bubble. "Edited" beside the time. Removed: "Message removed" in place of the words. Under one's own newest
+message: Sending, Waiting for network, Sent, or Read ("Read by 3 of 11" in a group). A failed one says why, with Try again and Delete.
+
+**Sending.** The message shows at once with a key made on the device. One at a time and in order for each chat; the same key on every try, so it
+is saved once. No network, or no answer in 20 seconds: it waits and goes by itself when the network is back, while the app stays open. A refusal
+(chat closed, too many messages) stops and says so. The number warning comes before sending, in the box's own place: Send anyway, or Change it.
+
+**Staying up to date.** One private channel a person, opened after the page is drawn. A signal reads the list again and, when it is about the
+open chat, the part of it on screen (an edit or a removal has no new number). While the channel is down the open page reads every 15 seconds
+and says "Reconnecting"; it reads again on every reconnect, when the network returns and when the page is shown again. A hidden page reads
+nothing.
+
+**The phone's keyboard.** The chat's height follows the visible part of the screen, so the box stays above the keyboard and the newest message
+stays in view. New messages never move the page while someone is reading further up: a button says how many there are.
+
+**Light.** No new library. The realtime client loads after the page is drawn. Text only, 50 messages at a time.
+
+**Not here:** search inside messages, photos and files, mentions, replies, reactions, phone alerts, report and block (14.4 to 14.6).
+
+## What 14.1 built
+
+Built on `slice/14-1-chat-screens`, on top of 14.0. No migration.
+
+- **Screens.** Chat under Home in the manager app (`/app/chat`) and a Chat row on the worker's Home (`/m/chat`), each with the unread number, and
+  only for someone who can read team chat now. One screen for both apps (`src/components/chat/`): the list, one chat, New chat, New group, and a
+  group's people. What is open is in the address (`?c=`, `?new=`, `&people=1`), so Back works and a tap asks the server for no page.
+- **One way in.** `POST /app/chat/api/<op>` and `/m/chat/api/<op>` (`src/server/chat/http.ts`) instead of Server Actions, which run one at a
+  time in the browser: a message stuck on a bad network would hold up everything else. The functions behind it are 14.0's. Each call says who
+  the page was drawn for, and is refused if someone else has signed in on that phone since.
+- **Sending.** A message shows at once, goes one at a time and in order, and is sent again with the same key until there is an answer, so it is
+  saved once. "Waiting for network" while it can't go; "Not sent", with the reason, Try again and Delete, when it is refused. It goes on while
+  the person uses other pages of the app; closing the app loses it (the browser asks first), until 14.2 keeps it on the phone.
+- **Live.** One private channel a person, shared by the menu and the chat, opened after the page is drawn. A signal carries only a chat's id;
+  the page then reads again as that person. With no channel it says "Reconnecting…" and reads every 15 seconds. A page out of sight for a
+  minute gives its connection back, and a page out of sight reads nothing.
+- **Pictures.** A manager sees the profile pictures they already see on other screens; they are asked for together after the initials are drawn.
+  Workers see initials, because a worker may not read a team mate's picture.
+- **A group and its managers.** The only manager in a group is told to add another before leaving; a group with none says why it is read only.
+- **Size.** No new library; the live client loads after the page. Fifty messages at a time, older ones on scrolling up without a jump.
+- **CI** starts Realtime for the e2e job too, so the tests with two browsers use the real channel.
+
+**Defaults taken under the owner's delegation, 22 Dec 2026** (say if any is wrong):
+
+1. The notice before first use is remembered on the device, by person and version, because this slice has no migration. Someone reads it again
+   on a new phone. 14.6 records the reading in the database, with the lawyer's wording.
+2. "Read by 3 of 11" counts people; it doesn't name them. **Owner, 22 Dec 2026: people see who has read a message.** A direct chat says so by
+   itself. A list of names in a group needs no new data and can come with 14.3 if wanted.
+3. Read marks on one's own newest message are read again every 30 seconds while it waits for readers, because a read sends no signal.
+4. Any message a person writes is kept in the box while the page is open, chat by chat; it isn't kept after the app is closed.
+5. On a computer Enter sends; on a phone Enter starts a new line.
+6. The bell and the worker's inbox don't count chat messages. Phone alerts are 14.5.
+
+**Review fixes (14.1)**, 22 Dec 2026 (security review: no High or Medium, seven Lows, all fixed):
+
+- **L1.** A full re-read lets go of messages older than the ones it read back (at most 250), so one edited or removed further up never keeps
+  its old words. They come again on scrolling up.
+- **L2.** Everything the open app holds of a person's chat is in one place (`src/components/chat/chat-session.ts`). Signing out, in either app,
+  and changing company end it: nothing more is sent, the live channel closes, and the chats, the words in the boxes and the unread number go.
+  A message not yet sent is asked about first. Back after signing out shows none of it.
+- **L3.** A refused list clears every chat; a chat missing from the whole list is deleted with what was in its box.
+- **L4.** Names, titles and messages each keep their own direction (`<bdi>`), so one can't reorder what stands beside it. A group's name takes
+  no invisible or direction marks (checked on the server; the database check comes with 14.6). "Manager" shows beside a manager's login.
+- **L5.** A message to a chat that is closed to the person shows as "Not sent", with its words, the reason and Delete, in the chat and above the
+  list.
+- **L6.** No name in a label the error log's click trail could read.
+- **L7.** At most one read a second, however fast signals come, and only the newer messages for a plain new one.
+
+**For 14.6:** a signal when chat is switched off or someone's employment ends (today an open page notices within 2 minutes), and the database
+check for a group's name.
+
+**For the lawyer:** the notice's five or six sentences (`src/components/chat/chat-notice.tsx`), with the two questions already asked.
+
+**How to check on the preview.** As the owner, turn on Team chat for everyone in Settings, Company. Open Chat, press New and write to a person.
+Sign in as that person in another browser: the unread number is on Home, and an answer arrives in the first browser without a reload. Then
+switch the phone to flight mode, send, and switch it back.
+
 ## Risks
 
 - **People share private things in chat.** The app warns before a message that looks like a BVN, NIN or account number is sent, and chat text

@@ -1,0 +1,90 @@
+import { z } from "zod";
+
+import { CHAT_LIMITS, CHAT_MODES } from "@/lib/chat";
+
+/** Slice 14.0: team chat's inputs. No message ever repeats what was typed. */
+
+/** Characters as Postgres counts them (code points), not UTF-16 units. */
+const length = (value: string) => [...value].length;
+
+const person = z.guid("Choose a person.");
+const chat = z.guid("Choose a chat.");
+const message = z.guid("Choose a message.");
+const seq = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
+
+export const messageBody = z
+  .string("Write a message.")
+  .trim()
+  .min(1, "Write a message.")
+  // Postgres text can't hold a NUL character, nor half of a character.
+  .refine((v) => !v.includes("\u0000") && v.isWellFormed(), "Take out the unreadable characters.")
+  .refine(
+    (v) => length(v) <= CHAT_LIMITS.messageChars,
+    "A message can be up to 4,000 characters. Split it in two.",
+  );
+
+const groupName = z
+  .string("Name the group.")
+  .transform((v) => v.replace(/\s+/gu, " ").trim())
+  .pipe(
+    z
+      .string()
+      .min(1, "Name the group.")
+      // Nor invisible or direction marks, which can make one name look like another.
+      .refine(
+        (v) => v.isWellFormed() && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}<>]/u.test(v),
+        "Use plain text for the name.",
+      )
+      .refine(
+        (v) => length(v) <= CHAT_LIMITS.groupNameChars,
+        "A group's name can be up to 80 characters.",
+      ),
+  );
+
+const people = z
+  .array(person)
+  .min(1, "Choose at least 1 person.")
+  .max(CHAT_LIMITS.groupPeople, "A group can have up to 100 people.");
+
+export const setCompanyChatSchema = z.strictObject({
+  mode: z.enum(CHAT_MODES, "Choose off, managers only or everyone."),
+});
+export const startDirectSchema = z.strictObject({ userId: person });
+export const createGroupSchema = z.strictObject({ name: groupName, userIds: people });
+export const addPeopleSchema = z.strictObject({ conversationId: chat, userIds: people });
+export const removePersonSchema = z.strictObject({ conversationId: chat, userId: person });
+export const leaveChatSchema = z.strictObject({ conversationId: chat });
+export const sendMessageSchema = z.strictObject({
+  conversationId: chat,
+  /** Made once on the device, before the first try, and kept for every resend. */
+  clientKey: z.guid("Send the message again."),
+  body: messageBody,
+});
+export const editMessageSchema = z.strictObject({ messageId: message, body: messageBody });
+export const removeMessageSchema = z.strictObject({ messageId: message });
+export const markChatReadSchema = z.strictObject({ conversationId: chat, seq });
+
+export const listChatsSchema = z.strictObject({
+  before: z
+    .strictObject({ activeAt: z.iso.datetime({ offset: true }), conversationId: chat })
+    .optional(),
+  limit: z.number().int().min(1).max(100).default(30),
+});
+export const readMessagesSchema = z
+  .strictObject({
+    conversationId: chat,
+    beforeSeq: seq.optional(),
+    afterSeq: seq.optional(),
+    limit: z.number().int().min(1).max(100).default(50),
+  })
+  .refine(
+    (v) => v.beforeSeq === undefined || v.afterSeq === undefined,
+    "Read messages before or after one, not both.",
+  );
+export const chatFacesSchema = z.strictObject({ userIds: z.array(person).min(1).max(100) });
+export const openChatSchema = z.strictObject({ conversationId: chat });
+export const findPeopleSchema = z.strictObject({
+  search: z.string().trim().max(80).optional(),
+  after: z.strictObject({ name: z.string().max(200), userId: person }).optional(),
+  limit: z.number().int().min(1).max(100).default(50),
+});

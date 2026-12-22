@@ -19,6 +19,7 @@ import {
   Wallet,
   Warehouse,
   type LucideIcon,
+  MessageCircle,
 } from "lucide-react";
 
 import type { NavIcon } from "@/lib/nav";
@@ -43,4 +44,5 @@ export const NAV_ICONS: Record<NavIcon, LucideIcon> = {
   settings: Settings,
   reports: FileDown,
   my_time: Clock,
+  chat: MessageCircle,
 };

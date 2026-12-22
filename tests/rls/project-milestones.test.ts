@@ -15,6 +15,7 @@
  *   the page compares in constant time; a newer link ends the older one; single use; expired
  *   links refused with the same generic answer; limits counted.
  */
+import { toBillOf } from "@/lib/billing/money-in-dashboard";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -41,6 +42,7 @@ import {
 } from "@/server/projects/reviews";
 import type { Database } from "@/types/db";
 
+import { moneyIn } from "./helpers/money-in";
 import { seedGoldenUnbilled, type GoldenUnbilled } from "./helpers/unbilled";
 import {
   adminClient,
@@ -494,6 +496,23 @@ describe("reviews", () => {
     expect(lines.map((l) => [l.description, l.amountKobo, l.expectedWhtKobo])).toEqual([
       ["Milestone: Phase 1 strip-out, Warehouse fit-out", 160_000_000n, 8_000_000n],
     ]);
+
+    // 13.11: approved this month, so it is in Ready to bill to today, and in the dashboard's
+    // figure (up to the last month end) only once the month has ended, as on that screen.
+    const upToToday = toBillOf(queue, { client: false });
+    const withoutIt = queue.clients
+      .flatMap((c) => c.contracts)
+      .flatMap((c) => c.drafts)
+      .flatMap((d) => d.lines)
+      .filter((l) => l.unit !== "milestone")
+      .reduce((s, l) => s + l.amountKobo, 0n);
+    expect(upToToday.kobo).toBe(withoutIt + 160_000_000n);
+    const shown = (await moneyIn(finance.client, owner.orgId)).toBill;
+    const { queue: monthEnd } = await loadUnbilledInputsAndQueue(finance.client, owner.orgId, {
+      upTo: shown.upTo,
+      billToToday: false,
+    });
+    expect(shown.kobo).toBe(monthEnd.subtotalKobo);
 
     // Signed off: never decided again, never asked again, milestone fixed.
     expect((await decide(owner, reviewA, "returned", "Changed my mind")).error?.code).toBe("MLMS8");

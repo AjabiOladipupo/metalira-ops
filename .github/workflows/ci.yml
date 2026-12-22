@@ -55,9 +55,9 @@ jobs:
       - name: Keep Supabase's ports free
         run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=55320-55329
       # Pinned CLI from devDependencies. Only the services the RLS suite needs (Storage for the
-      # org-assets bucket policies).
+      # org-assets bucket policies, Realtime for team chat's private channels).
       - name: Start local Supabase
-        run: pnpm exec supabase start -x studio,imgproxy,mailpit,edge-runtime,logflare,vector,supavisor,realtime
+        run: pnpm exec supabase start -x studio,imgproxy,mailpit,edge-runtime,logflare,vector,supavisor
       # Definition of done: migrations apply cleanly to a fresh database.
       - name: Reset database
         run: pnpm db:reset
@@ -91,7 +91,7 @@ jobs:
       # publishable key from `supabase status`, and the specs read the secret key the same way, so
       # nothing secret is set here.
       - name: Start local Supabase
-        run: pnpm exec supabase start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,realtime,postgres-meta
+        run: pnpm exec supabase start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta
       - run: pnpm test:e2e
         env:
           # A fixed dummy key for the app under test, so the People specs can save and reveal

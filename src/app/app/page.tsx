@@ -25,8 +25,10 @@ export const metadata: Metadata = { title: "Home" };
  * only). The top bar's bell shows the same number and links here.
  */
 async function Today() {
-  const list = await getTodayList();
-  return list ? <NeedsYouToday list={list} /> : null;
+  const [list, session] = await Promise.all([getTodayList(), getPageSession()]);
+  return list && session?.active ? (
+    <NeedsYouToday list={list} organisationId={session.active.organisationId} />
+  ) : null;
 }
 
 /**

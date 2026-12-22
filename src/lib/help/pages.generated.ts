@@ -147,8 +147,8 @@ export const HELP_PAGES: readonly HelpPage[] = [
       "/app/invoices",
       "/app/invoices/[invoiceId]"
     ],
-    "updated": "2026-12-21",
-    "body": "Once you have a client, Home shows a **Get ready to bill** checklist until your first invoice is posted: your VAT status, where invoice numbers start, the bank account clients pay into and whether it is verified, then your first invoice. It ticks from your real settings and records. Choose **Hide this checklist** on it if you don't want it.\n\n## Where the work comes from\n\nEvery approved timesheet day at a client's site is priced from the contract's rate card and waits on [Unbilled](/app/unbilled): completed, approved, not yet on an invoice. A line saying there is no rate (for example \"No rate for Guard · Night\") needs the rate card fixed first.\n\n## Draft, post, send\n\n1. On [Unbilled](/app/unbilled), pick the clients and choose **Draft invoices**.\n2. Open each draft on [Invoices](/app/invoices). Check the lines, VAT and totals. If something changed since the draft was made, refresh it.\n3. **Post invoice**. An owner or Finance user posts. A posted invoice gets its number and is never edited again.\n4. **Send invoice** emails it to the client's billing contacts, or choose **Post and send** to do both. You can also download the PDF.\n\n## Getting paid\n\nThe invoice tells the client to pay by transfer into your own bank account, with the invoice number as the narration. Metalira never takes the money. When it arrives, see [Record money in from bank statements](/app/help/money-in).\n\nEach invoice shows whether payment reminders go to the client when it falls due; you can pause them for one invoice.\n\n## A mistake on a posted invoice\n\nDon't delete it: issue a credit note. See [Credit notes](/app/help/credit-notes)."
+    "updated": "2026-12-22",
+    "body": "Once you have a client, Home shows a **Get ready to bill** checklist until your first invoice is posted: your VAT status, where invoice numbers start, the bank account clients pay into and whether it is verified, then your first invoice. It ticks from your real settings and records. Choose **Hide this checklist** on it if you don't want it.\n\n## Where the work comes from\n\nEvery approved timesheet day at a client's site is priced from the contract's rate card and waits on [Unbilled](/app/unbilled): completed, approved, not yet on an invoice. A line saying there is no rate (for example \"No rate for Guard · Night\") needs the rate card fixed first.\n\n## Draft, post, send\n\n1. On [Unbilled](/app/unbilled), pick the clients and choose **Draft invoices**.\n2. Open each draft on [Invoices](/app/invoices). Check the lines, VAT and totals. If something changed since the draft was made, refresh it.\n3. **Post invoice**. An owner or Finance user posts. A posted invoice gets its number and is never edited again.\n4. **Send invoice** emails it to the client's billing contacts, or choose **Post and send** to do both. You can also download the PDF.\n\n## Getting paid\n\nThe invoice tells the client to pay by transfer into your own bank account, with the invoice number as the narration. Metalira never takes the money. When it arrives, see [Record money in from bank statements](/app/help/money-in).\n\nEach invoice shows whether payment reminders go to the client when it falls due; you can pause them for one invoice.\n\n## Find an invoice\n\n[Invoices](/app/invoices) can be narrowed by month (the issue date), client and status. The figures above the list follow the month and the client; the status changes the list only. See [Record money in](/app/help/money-in) for what each figure counts.\n\n## A mistake on a posted invoice\n\nDon't delete it: issue a credit note. See [Credit notes](/app/help/credit-notes)."
   },
   {
     "slug": "cancel-your-plan",
@@ -493,8 +493,8 @@ export const HELP_PAGES: readonly HelpPage[] = [
       "/app/collections",
       "/app/collections/statements"
     ],
-    "updated": "2026-12-21",
-    "body": "Clients pay by transfer into your own bank account. Metalira never sees your bank login: you export a statement from your bank and upload it.\n\n## Upload a statement\n\n1. Export the statement from your bank as CSV or Excel.\n2. Open [Bank statements](/app/collections/statements) and import it.\n3. The first time, say which column holds each value (date, amount, narration). The mapping is saved for this account, so next time it is quicker.\n4. Check the lines, then import. Every line is read and kept. Lines already imported are skipped.\n\n## Matching\n\nOn [Collections](/app/collections), under **Money in**:\n\n- An exact match of amount and invoice number is recorded for you.\n- Everything else waits in **Suggested** for you to decide. Choose the client and the invoice, then **Record the payment**. What isn't allocated becomes the client's credit.\n\nRecording a payment issues a receipt. If the client deducted withholding tax or VAT, enter it on the payment so the invoice is settled correctly.\n\n## Who owes you what\n\n**Ageing** shows unpaid invoices by how late they are.\n\n## Got it wrong?\n\nA recorded payment is never edited. Use **Reverse it** on the payment, then record it again."
+    "updated": "2026-12-22",
+    "body": "Clients pay by transfer into your own bank account. Metalira never sees your bank login: you export a statement from your bank and upload it.\n\n## The figures at the top\n\n[Money in](/app/collections) and [Invoices](/app/invoices) start with the same four figures:\n\n- **Owed to you** and **Overdue**: what is left to pay today on your posted invoices, after payments, credit notes and tax the client deducted. Choose a month to count only the invoices issued in it.\n- **Received**: payments matched to a client, in the month your bank dates them. Credits still waiting in **Suggested** or **Not matched** aren't counted until you match them. Money you paid back to a client isn't taken off.\n- **Not yet billed**: approved work waiting in [Ready to bill](/app/unbilled) up to the last month end, before VAT. The month you choose doesn't change it. Drafts you haven't posted are in neither figure, and a line under the cards says what else is left out, such as a contract with no monthly rate.\n\nChoose a month or a client to narrow the figures. A figure your role can't see says **Not shown**.\n\n## Upload a statement\n\n1. Export the statement from your bank as CSV or Excel.\n2. Open [Bank statements](/app/collections/statements) and import it.\n3. The first time, say which column holds each value (date, amount, narration). The mapping is saved for this account, so next time it is quicker.\n4. Check the lines, then import. Every line is read and kept. Lines already imported are skipped.\n\n## Matching\n\nOn [Money in](/app/collections), below the figures:\n\n- An exact match of amount and invoice number is recorded for you.\n- Everything else waits in **Suggested** for you to decide. Choose the client and the invoice, then **Record the payment**. What isn't allocated becomes the client's credit.\n\nRecording a payment issues a receipt. If the client deducted withholding tax or VAT, enter it on the payment so the invoice is settled correctly.\n\n## Who owes you what\n\n**Owed by age** shows how late the unpaid money is. **Ageing** lists it by client and invoice.\n\n## Got it wrong?\n\nA recorded payment is never edited. Use **Reverse it** on the payment, then record it again."
   },
   {
     "slug": "patrols",
@@ -761,6 +761,31 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "Not every company bills clients or runs projects. An owner, a super admin or an admin can switch either part off in [Settings > Company](/app/settings/company), under **Modules**, with **Save parts of the app**.\n\n## What goes when Clients and billing is off\n\n- **Clients**, **Ready to bill**, **Invoices**, **Money in** and **Revenue** leave the menu, and their pages say the part is switched off.\n- Home, the morning email and Lira stop mentioning them.\n- Reminders to clients stop, and so do links they hold to accept a project stage.\n\n## If something is still waiting\n\nBefore Clients and billing goes off you see what is waiting in it: approved work not billed, timesheet days still waiting for approval, draft invoices, paid deposits not yet taken off a final invoice, signed-off stages, costs to charge, credit you owe clients, bank statement credits not matched, tax proofs to collect, receipts not emailed and a bank account check. Tick that you've seen it to go on.\n\nAll of it stays saved, but none of it is billed or chased while the part is off. Receipts waiting to be emailed aren't emailed later, even after you switch it back on. Send them first if your clients need them.\n\n## What stays\n\n- Your offices and branches, with their posts, rosters, clock-in and timesheets.\n- Payroll, payslips and leave.\n- **Bank statements** and **Salary payments**, now under **Pay staff**, so you can still match salaries to your bank statement.\n- Reports, with the accountant pack for payroll.\n- Stock already sent to a client's site or a project can still be returned to the store. Nothing new can be sent there.\n- The projects people are on, when you change their site or line manager. Only a move to an office ends them.\n- Your data export, which still holds the records and files of a part you switched off. A person's copy of their data does too.\n\n## What goes when Projects is off\n\n- **Projects** and **My tasks** leave the menu, and staff no longer see **Tasks** in the worker app.\n- Costs and stock already recorded against a project stay in your records.\n\n## If it says it can't be switched off yet\n\nClients and billing stays on while a contract is active or an invoice is unpaid. The message says how many. End the contracts, and collect or credit the invoices, first, then switch it off.\n\n## Switching back on\n\nTick the part again in the same place. Everything is there as you left it. If the switch says Metalira support turned it off, contact Metalira support.\n\n## Next\n\n- [Set up your company details](/app/help/company-details)\n- [Add a client site or an office](/app/help/add-a-site)"
   },
   {
+    "slug": "team-chat",
+    "title": "Team chat",
+    "summary": "Message one person or a group, see who has read it, and fix a mistake.",
+    "audience": "manager",
+    "group": "People and leave",
+    "order": 7,
+    "roles": [
+      "owner",
+      "super_admin",
+      "admin",
+      "hr",
+      "finance",
+      "ops_manager",
+      "line_manager"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/chat"
+    ],
+    "updated": "2026-12-22",
+    "body": "Chat is in the menu once an owner turns it on in [Settings](/app/settings), under Company. It can be on for managers only, or for everyone.\n\n## Start a chat\n\n1. Open [Chat](/app/chat) and press **New**.\n2. Choose a person. You always get the same chat with that person.\n3. For several people, press **New group**, name it and choose them. Only managers make groups.\n\nYou can also type a name in the search box on the chat list.\n\n## Write a message\n\n- On a computer, Enter sends and Shift with Enter starts a new line.\n- With no network a message says **Waiting for network**. It sends by itself when the network is back, as long as the app stays open.\n- If a message says **Not sent**, press **Try again** or **Delete**.\n- The app warns you before you send something that looks like a BVN, NIN, bank account number or pension PIN.\n\n## Change or remove a message\n\nPress the three dots beside your message. You can edit it for 15 minutes and remove it at any time. Everyone sees that it was edited or removed.\n\n## Who sees what\n\n- Only the people in a chat can read it. Owners and HR can't open a chat they aren't in.\n- People in a chat can see when you have read a message.\n- Someone you add to a group reads what is sent from then on.\n- A group needs a manager. If you are its only one, add another before you leave it.\n- Someone who leaves or is taken out can't read any of it any more."
+  },
+  {
     "slug": "who-clocks-in",
     "title": "Choose who clocks in",
     "summary": "Switch clocking in off for a department, a staff category, an office or one person, for example an accounts team on salary.",
@@ -804,6 +829,26 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "screens": [],
     "updated": "2026-12-21",
     "body": "Many sites have weak or no network. The worker app is built for that.\n\n## What works offline\n\n- **Clock in and clock out.** With no network, the punch is saved on the phone (\"Saved on phone. Will send when network returns.\") and sent on its own when the network comes back. The time recorded is the time they tapped.\n- **Crew clock-in** by a supervisor works the same way.\n- **Incident reports** from the worker app are saved and sent later too.\n\n## What needs the network\n\nSeeing shifts, payslips, leave and messages, and asking Lira. Those screens say \"This screen needs the internet.\"\n\n## Tips for your workers\n\n- Add the app to the home screen: it opens like any other app, even on weak network.\n- Don't sign out while punches are waiting on the phone: they would be deleted. Stay signed in until there is network.\n- Use a normal browser window. Private browsing can't save punches.\n\n## On your side\n\nPunches that arrive late still land on the right day on [Timesheets](/app/timesheets). If a phone's clock looks wrong, the day shows a device time warning for you to check."
+  },
+  {
+    "slug": "worker-chat",
+    "title": "Message your team",
+    "summary": "Write to your team, your supervisor, your manager or HR.",
+    "audience": "worker",
+    "group": "Using the app",
+    "order": 5,
+    "roles": [
+      "worker",
+      "supervisor"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/m/chat"
+    ],
+    "updated": "2026-12-22",
+    "body": "Chat shows on your Home screen when your company has it on.\n\n1. Open [Chat](/m/chat).\n2. Press **New** and choose a person.\n3. Write your message and press the arrow to send it.\n\nYou can write to your team, your supervisor, your line manager and HR.\n\n## No network?\n\nYour message says **Waiting for network**. Keep the app open and it sends by itself.\n\n## Made a mistake?\n\nPress the three dots beside your message. You can edit it for 15 minutes, and remove it at any time.\n\n## Keep safe\n\n- People in a chat can see when you have read a message.\n- Don't send your BVN, NIN, bank account number, PIN or password."
   },
   {
     "slug": "worker-clock-in",

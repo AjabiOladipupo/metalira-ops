@@ -1,8 +1,9 @@
 import { Suspense } from "react";
 
 import { canSeeArea, hasAnyPack, roleLabel } from "@/lib/access";
+import { ChatUnreadWatch } from "@/components/chat/chat-unread";
 import { PlanCard } from "@/components/shell/app-sidebar";
-import { TodayBell, TodayBellFallback } from "@/components/shell/today-bell";
+import { ShellCompany, TodayBell, TodayBellFallback } from "@/components/shell/today-bell";
 import { NavLinks, NavSkeleton } from "@/components/shell/nav-links";
 import { OrgSwitcher } from "@/components/shell/org-switcher";
 import { SectionTabs } from "@/components/shell/section-tabs";
@@ -14,11 +15,19 @@ import { liraButtonStatus } from "@/lib/lira";
 import { PEOPLE_IMPORTERS } from "@/lib/pay-access";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { loadMyAttendance } from "@/server/people/attendance";
-import { moduleForHref, navForRole, navInWords, withMyTime, type NavGroup } from "@/lib/nav";
+import {
+  moduleForHref,
+  navForRole,
+  navInWords,
+  withChat,
+  withMyTime,
+  type NavGroup,
+} from "@/lib/nav";
 import { WordsProvider } from "@/components/words";
 import { sayWith } from "@/lib/words";
 import { pageWords } from "@/server/identity/company-words";
 import { signOut, switchOrganisation } from "@/server/identity/actions";
+import { managerPageChat } from "@/server/chat/page";
 import { getActiveCompany, getActiveCompanyLogoUrl } from "@/server/identity/company-data";
 import { loadMyPhotoForPage } from "@/server/people/profile-photo-page";
 import { getPageSession, requireAppAccess } from "@/server/identity/session";
@@ -38,10 +47,11 @@ import { LiraPanel } from "./lira-panel";
 
 /** The viewer's menu sections, or null with no active company. */
 async function roleGroups(): Promise<NavGroup[] | null> {
-  const [session, company, words] = await Promise.all([
+  const [session, company, words, chat] = await Promise.all([
     getPageSession(),
     getActiveCompany(),
     pageWords(),
+    managerPageChat(),
   ]);
   if (!session?.active) return null;
   const linked = Boolean(session.active.linkedWorkerId);
@@ -60,7 +70,8 @@ async function roleGroups(): Promise<NavGroup[] | null> {
     company?.modules,
     attendance,
   );
-  return navInWords(groups, sayWith(words));
+  // Slice 14.1: Chat under Home, while this person can read it.
+  return navInWords(withChat(groups, chat?.state.canRead ?? false), sayWith(words));
 }
 
 async function RoleNavInner() {
@@ -91,6 +102,22 @@ export function SectionTabsSlot() {
   return (
     <Suspense fallback={null}>
       <SectionTabsInner />
+    </Suspense>
+  );
+}
+
+async function ChatInner() {
+  const chat = await managerPageChat();
+  return chat?.state.canRead ? (
+    <ChatUnreadWatch organisationId={chat.ctx.organisationId} userId={chat.ctx.userId} />
+  ) : null;
+}
+
+/** Slice 14.1: keeps the menu's unread number right while team chat is open to this person. */
+export function ChatSlot() {
+  return (
+    <Suspense fallback={null}>
+      <ChatInner />
     </Suspense>
   );
 }
@@ -161,6 +188,12 @@ export function UserMenuSlot() {
   );
 }
 
+/** The bell's company, streamed in after the bell itself (never waited for to draw it). */
+async function ShellCompanyInner() {
+  const active = (await getPageSession())?.active;
+  return active ? <ShellCompany organisationId={active.organisationId} /> : null;
+}
+
 /**
  * The top bar's bell (slice 11.1): plain everywhere; on Home it shows the number Home read. A tap
  * opens the "Needs you today" panel (src/components/shell/today-bell.tsx), which reads the list
@@ -168,11 +201,17 @@ export function UserMenuSlot() {
  */
 export function BellSlot() {
   // usePathname() inside TodayBell must sit in a Suspense boundary (cacheComponents); the
-  // fallback is the same plain bell link, so nothing jumps.
+  // fallback is the same plain bell link, so nothing jumps. The session is read in a boundary of
+  // its own, so the bell never waits for it: a tap before then opens the panel, still checking.
   return (
-    <Suspense fallback={<TodayBellFallback />}>
-      <TodayBell />
-    </Suspense>
+    <>
+      <Suspense fallback={<TodayBellFallback />}>
+        <TodayBell />
+      </Suspense>
+      <Suspense fallback={null}>
+        <ShellCompanyInner />
+      </Suspense>
+    </>
   );
 }
 

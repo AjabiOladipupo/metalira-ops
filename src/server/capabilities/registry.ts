@@ -930,6 +930,7 @@ import {
   stopMilestoneBillingSpec,
 } from "@/server/projects/reviews";
 import { setCompanyWordsSpec } from "@/server/identity/company-words-spec";
+import { setCompanyChatSpec } from "@/server/chat/settings";
 import { setAppModeSpec } from "@/server/identity/app-mode";
 import { addStageSpec, markStageDoneSpec, setProjectToolsSpec } from "@/server/projects/simple";
 import {
@@ -1045,6 +1046,8 @@ const at = (module: string, name: string): ActionRef => ({
 
 const AUTH = "Sign-in and account flows are never run by the agent.";
 const ADMIN_PORTAL = "Metalira's own admin portal: Lira is never involved (docs/ADMIN_PORTAL.md).";
+const CHAT =
+  "People's own words to each other: Lira never reads or sends a chat, nor switches it (docs/PHASE_14.md).";
 const NO_PREVIEW = "Changes several rows or money and has no preview yet.";
 const SECOND_APPROVER = "Decides a two-person request: the agent is never the second approver.";
 const REVEAL = "Shows personal data in full: the agent sees masked values only.";
@@ -8947,6 +8950,22 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("data-export/request-actions", "requestMyDataCopyAction"),
     agent: false,
     agentNote: "A data request is the worker's own, made in the worker app (slice 9.2).",
+  },
+  // -------------------------------------------------------------------------
+  // Team chat (slice 14.0): managers and workers alike; never Lira (MLCH0 in the database). The
+  // screens call route handlers (src/server/chat/http.ts), not Server Actions, so only the switch is
+  // listed.
+  // -------------------------------------------------------------------------
+  {
+    name: "company.set_chat",
+    description: "Turns team chat on for managers or for everyone, or off (an owner).",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(setCompanyChatSpec),
+    changes: "one",
+    action: at("chat/settings-actions", "setCompanyChatAction"),
+    agent: false,
+    agentNote: CHAT,
   },
   // Slice 9.4: Metalira's own subscription. Never through Lira (the database refuses the Lira
   // channel too, MLSU5): Lira never pays or changes the plan.

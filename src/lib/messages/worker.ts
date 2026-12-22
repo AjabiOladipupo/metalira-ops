@@ -110,8 +110,15 @@ export const workerMessagesIn = (say: Say) =>
       installButton: "Add to home screen",
       installIos: "In Safari, tap Share, then Add to Home Screen.",
       installDismiss: "Not now",
-      signOutTitle: (count: number) =>
-        count === 1 ? "1 punch is not sent yet" : `${count} punches are not sent yet`,
+      signOutTitle: (punches: number, messages: number) => {
+        const parts = [
+          punches > 0 ? `${punches} ${punches === 1 ? "punch" : "punches"}` : null,
+          messages > 0 ? `${messages} chat ${messages === 1 ? "message" : "messages"}` : null,
+        ].filter(Boolean);
+        return `${parts.join(" and ")} ${punches + messages === 1 ? "is" : "are"} not sent yet`;
+      },
+      signOutMessages:
+        "If you sign out now they will be deleted. Stay signed in until you have network, then try again.",
       signOutBody:
         "They are saved only on this phone. If you sign out now they will be deleted and your company will not get them. Stay signed in until you have network, then try again.",
       signOutStay: "Stay signed in",
