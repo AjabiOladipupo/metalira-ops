@@ -10,7 +10,12 @@ import { describe, expect, it } from "vitest";
 
 import { sumKobo } from "@/lib/money";
 import { computeEarnings, type EarningsWorker } from "@/lib/payroll/earnings";
-import { officeCalendar, officeFields, type PayrollInputs } from "@/lib/payroll/inputs";
+import {
+  officeCalendar,
+  officeFields,
+  rosteredCalendar,
+  type PayrollInputs,
+} from "@/lib/payroll/inputs";
 import {
   nextOfficeRule,
   officeRuleOn,
@@ -89,6 +94,61 @@ describe("which list a day is on", () => {
     );
     expect(c.rotaDays).toEqual([{ from: CYCLE.start, to: "2026-09-30" }]);
     expect(c.officeDays).toEqual([{ from: "2026-10-01", to: CYCLE.end }]);
+  });
+});
+
+describe("a leave day after the last shift on the rota (slice 12.10)", () => {
+  // Tuesday to Saturday planned to 3 October; the usual days (Monday to Friday) from the 4th.
+  const calendar = (over: object, nothingPlanned = false) => {
+    const w = {
+      startDate: "2026-01-01",
+      endDate: null,
+      usualWorkDays: null,
+      shifts: tueSat.filter((d) => d <= "2026-10-03").map((date) => ({ date, onLeave: false })),
+      lastRostered: null,
+      ...officeFields(
+        [{ from: CYCLE.start, to: CYCLE.end }],
+        [],
+        [
+          {
+            siteId: SITE,
+            from: CYCLE.start,
+            to: CYCLE.end,
+            lastRostered: "2026-10-03",
+            nothingPlanned,
+          },
+        ],
+      ),
+      ...over,
+    };
+    const days = rosteredCalendar(CYCLE, w, MON_FRI);
+    return (date: string) => days.find((d) => d.date === date)!.working;
+  };
+
+  it("keeps an unclear day on the usual days until payroll answers", () => {
+    const on = calendar({
+      leaveNoShift: [
+        { date: "2026-10-09", how: "unclear", working: false, applies: true },
+        { date: "2026-10-10", how: "unclear", working: true, applies: true },
+      ],
+    });
+    expect([on("2026-10-09"), on("2026-10-10")]).toEqual([true, false]);
+  });
+
+  it("decides only the answered day, never the days before it", () => {
+    const on = calendar({
+      leaveNoShift: [{ date: "2026-10-10", how: "answer", working: true, applies: true }],
+    });
+    // Saturday 10 October as answered; Monday 5th and Sunday 11th still on the usual days.
+    expect([on("2026-10-10"), on("2026-10-05"), on("2026-10-11")]).toEqual([true, true, false]);
+  });
+
+  it("leaves a cycle nothing was planned in on the usual days, whatever the rule says", () => {
+    const on = calendar(
+      { leaveNoShift: [{ date: "2026-10-10", how: "weekly", working: true, applies: true }] },
+      true,
+    );
+    expect(on("2026-10-10")).toBe(false);
   });
 });
 

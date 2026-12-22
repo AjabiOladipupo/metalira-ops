@@ -904,8 +904,8 @@ pay estimate follows, from the same read. Registry `payroll.set_office_pay_rule`
 - Money H2, leave approved before the rota is planned: 12.10's rule, at places on the rota too (`own_premises`). It applies from the first
   day the place follows the rota, whatever 12.10's own start date is (`private.leave_no_shift_applies`). Days that stay on the usual days
   (12.9, "Use usual days") are left out of it. A recorded rotation answers first, then a steady week, else the run asks and HR answers
-  under "Leave days with no shift", or uses "Use usual days", which sits under it. An answered or steady leave carries the rota to its last
-  day; a cycle that is all leave and all answered isn't "nothing planned". Client sites read exactly as 12.10 left them.
+  under "Leave days with no shift", or uses "Use usual days", which sits under it. A steady leave, or an answer that agrees with one, carries the rota to its last
+  day; an answer the rule can't back up (the rota ended before that leave) decides its own day only, and such a day is asked about; a cycle that is all leave and all answered isn't "nothing planned". Client sites read exactly as 12.10 left them.
 
 **Slice 12.10 lands first.** This migration changes these of its functions, by named lines: `leave_no_shift_data` (one more parameter),
 `leave_days_without_shift`, `leave_no_shift_json`, `leave_days_expected`, `leave_count_days`, `my_leave_calendar` and `answer_leave_days`.
