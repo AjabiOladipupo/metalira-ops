@@ -24,6 +24,7 @@ import { MutationError, type MutationSpec } from "@/server/identity/mutate";
 import { ORG_ASSETS_BUCKET } from "@/server/identity/company";
 import { PII_KEY_VERSION } from "@/server/crypto/pii";
 import { loadDocumentStyle } from "@/server/pdf/document-style";
+import { loadLogoPng } from "@/server/pdf/logo";
 import { createAdminSupabase } from "@/server/supabase/admin";
 import type { Database } from "@/types/db";
 
@@ -161,6 +162,8 @@ export interface CardCompany {
 export async function loadCardCompany(
   supabase: Client,
   organisationId: string,
+  /** A PDF prints only a real PNG: anything else leaves the company's first letter. */
+  use: "screen" | "pdf" = "screen",
 ): Promise<CardCompany> {
   const [company, style] = await Promise.all([
     supabase
@@ -172,12 +175,16 @@ export async function loadCardCompany(
   ]);
   if (company.error) throw dbError("read the company", company.error);
   const org = company.data;
+  const png = use === "pdf" ? await loadLogoPng(createAdminSupabase(), org.logo_path) : null;
   return {
     name: org.trading_name ?? org.name,
     // A logo that doesn't load leaves the company's first letter.
-    logo: org.logo_path
-      ? await fileData(createAdminSupabase(), ORG_ASSETS_BUCKET, org.logo_path)
-      : null,
+    logo:
+      use === "pdf"
+        ? png && `data:image/png;base64,${Buffer.from(png).toString("base64")}`
+        : org.logo_path
+          ? await fileData(createAdminSupabase(), ORG_ASSETS_BUCKET, org.logo_path)
+          : null,
     main: style.main,
     ink: textOn(style.main).ink,
     address: org.address,
@@ -297,6 +304,8 @@ export interface CardHistoryRow {
   confirmedAt: string;
   selfConfirmed: boolean;
   works: boolean;
+  /** When it was last put in a file to print. */
+  printedAt: string | null;
   replacesId: string | null;
   stop: { kind: IdCardStop; at: string; keepUntil: string | null; reason: string | null } | null;
 }
@@ -328,8 +337,12 @@ export async function loadCardHistory(
   if (cards.error) throw dbError("read the ID cards", cards.error);
   if (events.error) throw dbError("read the ID cards", events.error);
   if (cards.data.length === 0) return [];
-  const [working, names] = await Promise.all([
+  const [working, printed, names] = await Promise.all([
     supabase.rpc("id_cards_working", {
+      p_organisation_id: organisationId,
+      p_card_ids: cards.data.map((c) => c.id),
+    }),
+    supabase.rpc("id_cards_printed", {
       p_organisation_id: organisationId,
       p_card_ids: cards.data.map((c) => c.id),
     }),
@@ -339,6 +352,8 @@ export async function loadCardHistory(
       .in("user_id", [...new Set(cards.data.map((c) => c.photo_confirmed_by))]),
   ]);
   if (working.error) throw dbError("read the ID cards", working.error);
+  if (printed.error) throw dbError("read when the cards were printed", printed.error);
+  const printedAt = new Map(printed.data.map((p) => [p.card_id, p.printed_at]));
   const works = new Map(working.data.map((w) => [w.card_id, w.works]));
   const nameOf = new Map((names.data ?? []).map((p) => [p.user_id, p.full_name]));
   return cards.data.map((c) => {
@@ -355,6 +370,7 @@ export async function loadCardHistory(
       confirmedAt: c.created_at,
       selfConfirmed: c.self_confirmed,
       works: works.get(c.id) ?? false,
+      printedAt: printedAt.get(c.id) ?? null,
       replacesId: c.replaces_card_id,
       stop: stop
         ? {
