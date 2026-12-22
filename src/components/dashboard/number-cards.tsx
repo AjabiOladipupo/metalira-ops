@@ -15,6 +15,7 @@ export type NumberCard = {
 };
 
 export function NumberCards({ cards, label }: { cards: readonly NumberCard[]; label: string }) {
+  const longest = Math.max(...cards.map((c) => c.value.length));
   return (
     <ul
       aria-label={label}
@@ -34,6 +35,7 @@ export function NumberCards({ cards, label }: { cards: readonly NumberCard[]; la
             label={c.label}
             value={c.value}
             note={c.note}
+            fit={longest}
             variant={i === 0 ? "ink" : "plain"}
           />
         </li>

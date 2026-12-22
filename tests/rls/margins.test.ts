@@ -28,6 +28,7 @@ import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { marginRow, partsFor, sitePnl, summarise } from "@/lib/revenue/margins";
+import { buildOverview } from "@/lib/revenue/overview";
 import { runMutation } from "@/server/identity/mutate";
 import {
   postCreditNoteSchema,
@@ -635,6 +636,38 @@ describe("one person's pay never shows through a total (review M1, M2)", () => {
     const part = result.parts.find((p) => p.ref.kind === "labour_total" && p.siteId === balanced);
     expect(part?.amountKobo).toBe(BigInt(before.costKobo!));
     expect(part?.ref).toMatchObject({ kind: "labour_total", partial: true });
+  });
+
+  it("stays hidden on the Money overview under every filter (slice 13.4)", async () => {
+    const month = "2026-10-01";
+    const seen = marginsSeen(accessFromRole("ops_manager"));
+    const result = await loadMargins(ops.client, owner.orgId, { from: month, to: month }, seen);
+    const clientId = result.names.sites.get(dominant)?.clientId ?? null;
+    expect(clientId).not.toBeNull();
+    const at = (siteId: string | null, client: string | null) =>
+      buildOverview({
+        parts: result.parts,
+        hidden: result.hidden,
+        months: [month],
+        month,
+        view: "site",
+        filter: { siteId, clientId: client },
+      });
+    // No filter, its client, itself, both: the wages and every sum they feed stop.
+    for (const o of [
+      at(null, null),
+      at(null, clientId),
+      at(dominant, null),
+      at(dominant, clientId),
+    ]) {
+      for (const row of [o.total, ...o.trend, ...o.rows.filter((r) => r.key === dominant)]) {
+        expect(row.wages.kobo).toBeNull();
+        expect(row.leftOver.kobo).toBeNull();
+        expect(row.beforeOverheads.kobo).toBeNull();
+      }
+    }
+    // A site whose total may be shown still shows it, filtered or not.
+    expect(at(balanced, null).total.wages.kobo).not.toBeNull();
   });
 
   it("counts a one-off run of 3 balanced workers there, still marked partial", async () => {

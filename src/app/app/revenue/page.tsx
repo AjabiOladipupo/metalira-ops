@@ -119,6 +119,7 @@ async function Revenue({
       label: "Month",
       value: month,
       on: true,
+      short: `${monthLabel(month).slice(0, 3)} ${month.slice(0, 4)}`,
       options: monthOptions(thisMonth, month).map((m) => ({
         value: m,
         label: monthLabel(m),

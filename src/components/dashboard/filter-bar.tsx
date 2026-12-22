@@ -26,11 +26,13 @@ export type DashboardFilter = {
   value: string;
   /** True when it narrows the page (or is the month, which is always chosen): the pill is filled. */
   on: boolean;
+  /** The choice in fewer letters for a phone, e.g. "Dec 2026". */
+  short?: string;
   options: readonly { value: string; label: string; href: string }[];
 };
 
 const PILL =
-  "inline-flex h-11 min-w-0 shrink items-center gap-1.5 rounded-full border px-4 text-sm whitespace-nowrap no-underline";
+  "inline-flex h-11 min-w-0 shrink items-center gap-1.5 rounded-full border px-3 text-sm sm:px-4 whitespace-nowrap no-underline";
 
 function FilterMenu({ filter, className }: { filter: DashboardFilter; className?: string }) {
   const chosen = filter.options.find((o) => o.value === filter.value) ?? filter.options[0];
@@ -47,7 +49,10 @@ function FilterMenu({ filter, className }: { filter: DashboardFilter; className?
           className,
         )}
       >
-        <span className="max-w-[16rem] min-w-0 truncate">{chosen?.label}</span>
+        <span className={cn("max-w-[16rem] min-w-0 truncate", filter.short && "max-sm:hidden")}>
+          {chosen?.label}
+        </span>
+        {filter.short ? <span className="sm:hidden">{filter.short}</span> : null}
         <ChevronDown aria-hidden strokeWidth={1.75} className="size-4 shrink-0" />
       </DropdownMenuTrigger>
       <DropdownMenuContent

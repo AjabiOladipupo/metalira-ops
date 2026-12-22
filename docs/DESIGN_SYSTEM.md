@@ -12,6 +12,7 @@ Monochrome with one signal colour. Calm, numeric, built for people who read tabl
 | fg | #0A0A0A | #FAFAFA | Text |
 | fg-muted | #52525B | #A1A1AA | Secondary text, labels |
 | signal | #6D4CFF | #9B85FF | Links, focus rings, selected rows, the active nav item. Nothing else. |
+| loss | #B42318 | #F97066 | A loss on a dashboard: the bar, the point and the amount, always with "▼" and a word or a minus sign. Nothing else. |
 
 Implement as CSS variables on `:root` and `.dark`, mapped into Tailwind and shadcn/ui theme keys.
 
@@ -19,7 +20,7 @@ Where `docs/design/brand/` and this file disagree, this file wins. Dark `fg` is 
 
 ## Status
 
-Status is a word plus a small dot, never colour alone and never red or green. Dot fill: solid fg = done/paid/approved; hollow ring = pending/draft; half-filled = partial; signal = needs your action. Words: Draft, Pending, Approved, Paid, Part paid, Overdue, Flagged.
+Status is a word plus a small dot, never colour alone and never red or green (a dashboard's loss is an amount, not a status: see Dashboards). Dot fill: solid fg = done/paid/approved; hollow ring = pending/draft; half-filled = partial; signal = needs your action. Words: Draft, Pending, Approved, Paid, Part paid, Overdue, Flagged.
 
 ## Type
 
@@ -43,6 +44,21 @@ Status is a word plus a small dot, never colour alone and never red or green. Do
 ## Components
 
 KPI tile (label, value, delta in words), data table (money right-aligned, sticky header, row select uses signal), page header (title, one line of context, primary action on the right), empty state (one sentence plus one action), status chip, mobile bottom nav for the worker PWA (Home, Clock, Leave, Payslips, Me), big clock-in button (full width, 56px tall).
+
+## Dashboards
+
+The owner's format (22 Dec 2026, mock-ups in `docs/design/dashboards/`), first built for the Money overview (slice 13.4). Parts in `src/components/dashboard/`, arithmetic in `src/lib/charts.ts`; no chart library.
+
+Order on the page: title, one sentence with the answer (`PageHeader`'s description), filter bar, number cards, two charts, the full table. On a phone the same order, stacked.
+
+- **`FilterBar`** (client): each filter is a pill that opens a menu of links the server worked out, so the state is in the address. A pill is filled with ink while it narrows the page (the month always is). At 390px the first two filters stay in view (`short` gives the month in fewer letters) and the others, with `extra` such as Previous and Next month, open from "Filters", which counts the ones that are on.
+- **`NumberCards`**: up to four `KpiTile`s. The first is filled with ink (`variant="ink"`), the others are `plain`; labels in sentence case. Figures are exact, in one size across the row, and shrink to stay on one line.
+- **`ChartCard`**: title, what is measured, the chart, and "Show as a table" with the exact figures. `notShown` replaces both when the reader may see no amount in it.
+- **`LineChart`**: ink line, one scale that always holds ₦0. A loss is a red "▼", an estimate a hollow ring with a key, a hidden month a gap that says "Not shown". Exact value on hover, focus or tap.
+- **`BarChart`**: one zero line, gains right in ink, losses left in `loss` with "▼ Losing ₦x". Pass rows through `pickBars` (8 at most, losses never left out for space, hidden rows last by name).
+- **`PageTabs`**: tabs inside a page, daily work first, "Set up" second.
+- **Money**: kobo stays `bigint`; `chartPercent` gives a position and nothing else. `formatNairaShort` ("₦10.1m") is for sentences, notes and chart labels; cards, tables and hover values are exact.
+- **Hidden figures**: scales, order and totals are worked out from shown amounts only, so nothing's place or length gives a hidden one away.
 
 ## Voice
 

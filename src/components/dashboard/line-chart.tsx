@@ -35,6 +35,10 @@ export function LineChart({ points, label }: { points: readonly LinePoint[]; lab
     else segments.at(-1)?.push(`${x(i)},${100 - chartPercent(p.kobo, scale)}`);
   });
   const lastShown = points.findLastIndex((p) => p.kobo !== null);
+  // The last value sits above its point, or below it when the line comes down to it.
+  const last = points[lastShown]?.kobo ?? null;
+  const before = points[lastShown - 1]?.kobo ?? null;
+  const under = last !== null && before !== null && before > last && chartPercent(last, scale) >= 12;
   const anyEstimate = points.some((p) => p.kobo !== null && p.estimate);
   return (
     <div className="flex min-w-0 flex-col gap-3">
@@ -129,7 +133,7 @@ export function LineChart({ points, label }: { points: readonly LinePoint[]; lab
                         : "-translate-x-1/2",
                     )}
                     style={{
-                      bottom: `calc(${at}% + 9px)`,
+                      bottom: under ? `calc(${at}% - 25px)` : `calc(${at}% + 9px)`,
                       ...(points.length > 1 && i === points.length - 1
                         ? {}
                         : { left: `${inside}%` }),

@@ -14,6 +14,8 @@ type KpiTileProps = {
    * have a sentence-case label and a figure that shrinks to stay on one line.
    */
   variant?: "outline" | "filled" | "ink" | "plain";
+  /** Ink and plain: the longest figure in the row, so every card in it uses one size. */
+  fit?: number;
   className?: string;
 };
 
@@ -27,6 +29,7 @@ export function KpiTile({
   note,
   href,
   variant = "outline",
+  fit,
   className,
 }: KpiTileProps) {
   const ink = variant === "ink";
@@ -49,7 +52,9 @@ export function KpiTile({
         // The widest digits are about 0.62em, so `value` fits its card at any width.
         style={
           dashboard
-            ? { fontSize: `clamp(15px, ${Math.floor(150 / Math.max(value.length, 5))}cqi, 31px)` }
+            ? {
+                fontSize: `clamp(15px, ${Math.floor(150 / Math.max(fit ?? value.length, 5))}cqi, ${ink ? 31 : 26}px)`,
+              }
             : undefined
         }
       >
