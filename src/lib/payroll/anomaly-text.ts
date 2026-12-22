@@ -1,5 +1,5 @@
 /**
- * What each payroll anomaly says on the run's Anomalies step (slice 5.2). Pure. Sentence case,
+ * What each payroll anomaly says on the run's Problems step (slice 5.2). Pure. Sentence case,
  * numbers first, no personal numbers: the detail holds ids, dates, counts and percentages.
  */
 
@@ -128,7 +128,7 @@ export function describeAnomaly(
         : [];
       return {
         title: `${plural(days, "timesheet day")} still open · ${str(detail, "site_name") ?? (str(detail, "site_id") ? "A site" : "No site")}`,
-        body: `Pending or disputed days aren't paid in this run.${reasons.length > 0 ? ` Flags: ${reasons.join(", ").replace(/_/g, " ")}.` : ""} Acknowledge to pay them next run.`,
+        body: `Pending or disputed days aren't paid in this run.${reasons.length > 0 ? ` Flags: ${reasons.join(", ").replace(/_/g, " ")}.` : ""} Mark this as checked to pay them next run.`,
       };
     }
     case "no_show_days":

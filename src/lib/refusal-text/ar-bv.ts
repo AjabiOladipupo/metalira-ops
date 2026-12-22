@@ -116,7 +116,7 @@ export const AR_BV: RefusalEntries = {
     "Check and enter the account number again on the person's page, then make the file again.",
   ],
   MLBF2: [
-    "Someone in this run has no bank details, and HR didn't acknowledge that on this run.",
+    "Someone in this run has no bank details, and HR didn't mark that as checked on this run.",
     "HR adds the details and a second person approves them.",
     "Add the bank details, then make the bank file again.",
   ],

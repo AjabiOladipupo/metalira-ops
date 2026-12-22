@@ -7600,6 +7600,11 @@ isOneToOne: false
 "payroll_rotation_days":
 { Args: { "p_organisation_id": string,"p_period_start": string,"p_run_id"?: string,"p_worker_ids"?: (string)[] }; Returns: Json
                            },
+"payroll_run_deciders":
+{ Args: { "p_organisation_id": string,"p_run_id": string }; Returns: {
+              "barred": boolean,"step": string,"user_id": string
+            }[]
+                           },
 "payroll_run_finishable":
 { Args: { "p_organisation_id": string,"p_run_id": string }; Returns: string
                            },

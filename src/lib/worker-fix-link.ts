@@ -3,7 +3,7 @@
  * section that fixes it, or the edit form for what is changed there. Pure. The caller offers a link
  * only to someone who can open People.
  */
-export type WorkerFix = "pay" | "bank" | "reliefs" | "tax" | "job";
+export type WorkerFix = "pay" | "bank" | "reliefs" | "tax" | "job" | "end" | "paid_here" | "page";
 
 const PATH: Record<WorkerFix, string> = {
   pay: "#pay",
@@ -14,6 +14,10 @@ const PATH: Record<WorkerFix, string> = {
   // sends someone who has left to their page instead.
   tax: "/edit#tax",
   job: "/edit#job",
+  end: "#end",
+  // Whether they are paid through Metalira (slice 12.4).
+  paid_here: "#paid-here",
+  page: "",
 };
 
 const LABEL: Record<WorkerFix, string> = {
@@ -22,6 +26,9 @@ const LABEL: Record<WorkerFix, string> = {
   reliefs: "Open their tax records",
   tax: "Open their tax and pension",
   job: "Open their working week",
+  end: "Open their last day",
+  paid_here: "Open where they are paid",
+  page: "Open their page",
 };
 
 export interface FixLink {
@@ -45,7 +52,45 @@ const ANOMALY_FIX: Record<string, WorkerFix> = {
   no_opening_balance: "reliefs",
   rent_relief_unverified: "reliefs",
   nhf_not_deducted: "reliefs",
+  // Slice 13.2: every problem about one person opens that person.
+  calculation_failed: "pay",
+  first_pay: "pay",
+  net_change: "pay",
+  deduction_cut: "pay",
+  deduction_capped: "pay",
+  paye_overwithheld: "pay",
+  paye_not_withheld: "pay",
+  recovery_carried: "pay",
+  leaver_carry_unrecoverable: "pay",
+  overpayment_window_passed: "pay",
+  carry_settled_later: "pay",
+  refund_uncollected_carry: "pay",
+  recurring_not_carried: "pay",
+  roster_pattern_unknown: "job",
+  final_pay: "end",
+  not_paid_here_has_days: "paid_here",
+  paid_here_again: "paid_here",
+  was_paid_outside: "paid_here",
+  paye_gap_outside: "paid_here",
+  leave_pay_missing: "page",
+  leave_correction_pending: "page",
+  no_show_days: "page",
+  rotation_days_deducted: "page",
+  rotation_days_not_deducted: "page",
+  rotation_day_worked_later: "page",
+  rotation_leave_refused: "page",
+  on_off_cycle_run: "page",
 };
+
+/** Problems the person's payslip working explains (Gross to net, "Explain"). */
+export const EXPLAINED_ANOMALIES: ReadonlySet<string> = new Set([
+  "net_change",
+  "deduction_cut",
+  "deduction_capped",
+  "paye_overwithheld",
+  "paye_not_withheld",
+  "recovery_carried",
+]);
 
 /** Anomalies the last safe day for bank details matters to. */
 export const BANK_CUTOFF_ANOMALIES: ReadonlySet<string> = new Set([

@@ -27,6 +27,7 @@ import {
   recalculateAndSave,
   targetOf,
 } from "./runs";
+import { refuseBarred } from "./run-deciders";
 
 /**
  * Payroll reversal and corrections (slice 5.7a; migration 20261122180000).
@@ -332,9 +333,7 @@ export async function previewApproveReversal(
   data: z.output<typeof approveReversalSchema>,
 ): Promise<CapabilityPreview> {
   const { reversal, original } = await reversalInReview(ctx, data.runId);
-  if ([reversal.preparedBy, reversal.submittedBy, reversal.calculatedBy].includes(ctx.userId)) {
-    throw new MutationError("invalid", REVERSAL_TWO_PERSON_MESSAGE);
-  }
+  await refuseBarred(ctx, reversal.id, REVERSAL_TWO_PERSON_MESSAGE);
   if (original.status === "released") {
     throw new MutationError(
       "invalid",

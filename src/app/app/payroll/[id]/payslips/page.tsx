@@ -19,10 +19,13 @@ import { RUN_STATUS, runMonth } from "@/lib/payroll/run-format";
 import { cn } from "@/lib/utils";
 import { loadRunPayslipDocuments, PAYSLIP_PUBLISHERS } from "@/server/payroll/payslip-reads";
 import { loadRunDetail } from "@/server/payroll/run-data";
+import { loadRunTurn } from "@/server/payroll/run-turn";
 import { peoplePageContext } from "@/server/people/page-context";
 
+import { canOpenPages } from "../../../_shell/can-open";
 import { RouteGate } from "../../../_shell/slots";
 import { PayslipPdfButton, PublishPayslipsForm } from "../../_components/payslip-forms";
+import { RunNav, RunTurnCard } from "../../_components/run-top";
 
 export const metadata: Metadata = { title: "Payslips" };
 
@@ -45,14 +48,19 @@ async function PayslipsPage({
   const d = await loadRunDetail(ctx.supabase, ctx.organisationId, id);
   if (!d) notFound();
   const released = d.run.status === "released";
-  const docs = await loadRunPayslipDocuments(
-    ctx.supabase,
-    ctx.organisationId,
-    d.run.id,
-    d.payslips.map((p) => p.id),
-    // Inboxes are read by owner, admin and hr; finance sees no notices.
-    { canSeeNotices: hasAnyPack(ctx.access, ["owner", "super_admin", "hr"]) },
-  );
+  const [docs, top, opens] = await Promise.all([
+    loadRunPayslipDocuments(
+      ctx.supabase,
+      ctx.organisationId,
+      d.run.id,
+      d.payslips.map((p) => p.id),
+      // Inboxes are read by owner, admin and hr; finance sees no notices.
+      { canSeeNotices: hasAnyPack(ctx.access, ["owner", "super_admin", "hr"]) },
+    ),
+    // Slice 13.2: the run's own top, so Payslips reads as its fourth part.
+    loadRunTurn(ctx.supabase, ctx.organisationId, d, ctx.userId, ctx.today),
+    canOpenPages("/app/settings/team"),
+  ]);
   const made = [...docs.values()].filter((x) => x.documentId).length;
   const notified = [...docs.values()].filter((x) => x.notified).length;
   const canSeeNotices = hasAnyPack(ctx.access, ["owner", "super_admin", "hr"]);
@@ -75,6 +83,21 @@ async function PayslipsPage({
             : say("{Workers} see their payslips and PDFs are made once the run is released.")
         }
         actions={<Status tone={status.tone}>{status.label}</Status>}
+      />
+      {top ? (
+        <RunTurnCard
+          runId={d.run.id}
+          turn={top.turn}
+          place="payslips"
+          canOpenTeam={opens["/app/settings/team"]}
+        />
+      ) : null}
+      <RunNav
+        runId={d.run.id}
+        place="payslips"
+        progress={top?.progress ?? null}
+        opensAt={top?.turn.step ?? null}
+        asOf={null}
       />
       {released &&
       canPublish &&
