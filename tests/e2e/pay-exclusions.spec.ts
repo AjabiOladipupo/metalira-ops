@@ -64,6 +64,12 @@ function lastCycleStart(): string {
   return new Date(Date.UTC(y, m - (d >= 20 ? 2 : 3), 20)).toISOString().slice(0, 10);
 }
 
+/** The same day `n` months on. */
+function shiftMonths(date: string, n: number): string {
+  const [y, m, d] = date.split("-").map(Number) as [number, number, number];
+  return new Date(Date.UTC(y, m - 1 + n, d)).toISOString().slice(0, 10);
+}
+
 test("someone paid elsewhere is left out of the run and listed by name with the reason", async ({
   page,
 }) => {
@@ -115,4 +121,38 @@ test("someone paid elsewhere is left out of the run and listed by name with the 
   await page.goto(`/app/people/${musa}`);
   await expect(state).toContainText("Not paid here", { timeout: 30_000 });
   await expectNoHorizontalScroll(page);
+
+  // A return planned for the next cycle doesn't take the choice away (12.4 review): both changes are
+  // still offered, and a return can start from every cycle they're out in, the paid one included.
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto(`/app/people/${musa}`);
+  const next = shiftMonths(start, 2);
+  await page.getByText("Pay them here again").filter({ visible: true }).click();
+  const again = page.getByRole("form", { name: "Paid here again" });
+  await again.getByLabel("From the pay cycle").selectOption(next);
+  await again.getByLabel("Reason").fill("Moving back");
+  await again.getByRole("button", { name: "Check: paid here again" }).click();
+  await expect(again.getByTestId("tax-record-preview")).toContainText(
+    "paid through Metalira again",
+    {
+      timeout: 30_000,
+    },
+  );
+  await again.getByRole("button", { name: "Confirm and save" }).click();
+  await expect(state).toContainText("Later: Paid here again", { timeout: 30_000 });
+  await expect(page.getByText("Stop paying them here").filter({ visible: true })).toBeVisible();
+  await page.getByText("Pay them here again").filter({ visible: true }).click();
+  await expect(again.getByLabel("From the pay cycle").locator("option")).toHaveCount(2);
+  await again.getByLabel("From the pay cycle").selectOption(start);
+  await again.getByLabel("Reason").fill("Never moved after all");
+  await again.getByRole("button", { name: "Check: paid here again" }).click();
+  await expect(again.getByTestId("tax-record-preview")).toContainText(
+    "paid through Metalira again",
+    {
+      timeout: 30_000,
+    },
+  );
+  await again.getByRole("button", { name: "Confirm and save" }).click();
+  await expect(state).toContainText("Paid here in the pay cycle", { timeout: 30_000 });
+  await expect(page.getByText("Pay them here again")).toHaveCount(0);
 });

@@ -733,7 +733,7 @@ describe("who counts as having changed a run", () => {
     expect(await rows(plain.client)).toBe(0);
     for (const fn of ["payroll_left_out", "payroll_brought_back"] as const) {
       const args = { p_organisation_id: co.owner.orgId, p_period_start: first.start };
-      expect((await plain.client.rpc(fn, args)).error?.code).toBe("42501");
+      expect((await plain.client.rpc(fn, args)).error?.code).toBe("MLAR1");
       expect((await co.finance.client.rpc(fn, args)).error).toBeNull();
     }
   });

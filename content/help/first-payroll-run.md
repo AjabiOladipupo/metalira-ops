@@ -27,7 +27,11 @@ Home shows a **Get ready for payroll** checklist for owners, super admins and HR
 3. Check the **anomalies**. Blocking ones must be fixed first, for example a worker with no bank details. Acknowledge the others with a note.
 4. Choose **Submit to Finance**.
 
-**Someone paid elsewhere?** On their page, under **Paid through Metalira**, choose **Stop paying them here**, the pay cycle it starts from and why. Runs from that cycle leave them out and list them by name, for example "2 people not paid here", so whoever approves sees who was left out. If they have approved days, leave or earlier pay still owed, the run says so and pays none of it: you pay those yourself. A cycle whose run is already submitted or approved can't change. Nobody does this on their own record.
+**Someone paid elsewhere?** On their page, under **Paid through Metalira**, choose **Stop paying them here**, the pay cycle it starts from and why. Runs from that cycle leave them out and list them by name, for example "2 people not paid here", so whoever approves sees who was left out. If they have approved days or leave in that cycle, the run says so and you pay those yourself. Days still owed from earlier cycles you paid here wait, and are paid here when they come back: don't pay those outside. A cycle whose run is already submitted or approved can't be stopped.
+
+**Coming back?** Choose **Pay them here again** and the cycle. The next run names them under "paid here again", and their loan repayments go on from where they stopped. If you go back to a cycle whose run is already approved, pay that cycle with a missed-worker run: every run reminds you until you do. If they were paid elsewhere in the middle of the tax year, ask your accountant about PAYE.
+
+Nobody does this on their own record.
 
 ## 2. Approve (a different person: owner, super admin or Finance)
 

@@ -359,7 +359,7 @@ Branch `slice/12-4-pay-exclusions`, migration `20261230100000_pay_exclusions.sql
 
 - **On a person.** "Paid through Metalira" on their page (owner, super admin, HR and Finance with Payroll shown) says whether pay runs
   include them, since when and why, with the history. The owner, a super admin or HR changes it from a pay cycle, with a reason, after a
-  preview that names any approved days, leave or earlier pay the change leaves for the company to settle itself.
+  preview that says what the company settles itself and what stays owed here.
 - **Kept as dated versions.** `worker_pay_exclusions` is insert-only: from a pay cycle's first day the newest version decides
   (`private.pay_excluded`). Only `set_worker_pay_exclusion` writes it: a trusted session, owner, super admin or HR with Payroll shown,
   never one's own record (MLPOW, a linked manager login included), never through Lira (MLNP0). Owner, HR and Finance read it; admins read
@@ -368,7 +368,11 @@ Branch `slice/12-4-pay-exclusions`, migration `20261230100000_pay_exclusions.sql
 - **On a run.** `private.payroll_run_inputs` leaves the person out and lists them in `excluded` (a key that is only there when somebody is
   left out, so every other company's inputs and hash are the same as before). Every step of the run page, the prepare, recalculate, submit
   and approve previews name them with the reason. Someone with approved days, approved leave or earlier days still owed is also a warning
-  HR acknowledges ("Not paid here, but has days or leave"). Their own open days never hold the run up.
+  HR acknowledges ("Not paid here, but has days or leave"): the cycle's own days and leave are the company's to pay, earlier days stay
+  owed here. Their own open days never hold the run up.
+- **Back on a run.** "Paid here again" names whoever the last approved run left out, since when, why and who said so, with the earlier
+  days this run pays and any cycle only a missed-worker run still pays (`payroll_brought_back`), on the run page, the previews and as a
+  warning.
 - **Approval.** The list is part of the hash the approver's server checks, and the database refuses on its own too: a change written after
   the run was worked out, or a payslip for someone left out, refuses submitting (MLPRD) and approving (MLPRF). At approval the names left
   out are kept in the audit log (`payroll.run_left_out`). An approved run goes on showing the list as it stood then.
@@ -379,9 +383,10 @@ Branch `slice/12-4-pay-exclusions`, migration `20261230100000_pay_exclusions.sql
 | --- | --- |
 | Final pay, missed-worker and other off-cycle runs | Refused for that cycle until they are paid here again (MLNP7, on the run's people, its items and its payslips) |
 | Reversals | Unchanged: a reversal copies what was paid |
-| Days worked while left out | Never become arrears here. Days from earlier cycles they were paid here in stay owed and are said on every run |
-| Loans and recurring items | Pause, and pick up at the next instalment when they are paid here again |
-| PAYE for the year | Worked out from pay recorded here only. HR records outside pay as an opening balance (the preview says so). **Confirm with an adviser** |
+| Days worked while left out | What the approved run did decides (see "Review fixes"): never arrears here, even after a backdated return. A missed-worker run for that cycle is the only way to pay them here |
+| Days from cycles they were paid here in, approved late | Stay owed here, are said on every run, and are paid on the first run after they are paid here again (arrears go back 400 days, as for everyone) |
+| Loans and recurring items | Pause, and pick up at the next instalment when they are paid here again, on a draft already made too |
+| PAYE for the year | Worked out from pay recorded here only. Outside pay before their first payslip here in the year goes in as an opening balance. Outside pay **after** they were already paid here that year can't be recorded yet (an opening balance is refused, MLYA3): the run warns by name that PAYE may be too low. **Confirm with an adviser** |
 | Starting or ending mid-cycle | Whole cycles only |
 | Rotation deduction | None: there is no payslip to take it from |
 | ITF and pension headcount | Still counted. NSITF and ITF amounts come from payslips only. **Confirm with an adviser** |
@@ -393,14 +398,58 @@ Branch `slice/12-4-pay-exclusions`, migration `20261230100000_pay_exclusions.sql
 
 **Claude defaults under the owner's delegation, 22 Dec 2026**
 1. The newest change wins from its date on, whatever an older one said about a later cycle.
-2. Ending may go back into cycles already paid, so a mistake can be put right with a missed-worker run. Starting may not.
-3. Whoever set the version in force counts as someone who changed the run it reaches, so they can't approve it (until a regular run it
-   reaches has been approved after it).
+2. Ending may go back into cycles already paid, so a mistake can be put right with a missed-worker run. Starting may not. Ending waits
+   while a run that leaves them out is waiting for approval (MLNP3): it is returned to HR first.
+3. Everyone who changed it since the last approved run that listed the person counts as someone who changed the run it reaches, so they
+   can't approve it. An approved run keeps to what was written by its approval.
 4. A change may be up to a year back or ahead.
 5. The reason (3 to 300 characters, no long numbers or links) is shown to the owner, HR and Finance only.
 6. It is allowed while the company's subscription is read-only: it takes no money and makes no new run.
 7. Someone who has left can still be marked, up to the cycle that holds their last day.
 8. If the company moves its pay day, a version is read by its date: it counts from the first cycle that starts on or after it.
+
+##### Review fixes (12.4)
+
+Money and security reviews of PR #271 (1 High, 5 Medium, 13 Low), fixed 22 Dec 2026 in the same migration. The defaults here are Claude
+defaults under the owner's delegation.
+
+**One rule for late days** (money H1, M2; security M1), in `private.pay_day_left_out`: what an approved run did decides, never today's
+versions or today's pay calendar. The approved regular run whose period covers the day either paid the person or left them out, as it
+stood when it was approved.
+- It left them out: the day was settled outside and is never arrears, whatever is said later. A missed-worker run for the cycle pays it
+  here; once that is approved, a day approved later follows the normal rules.
+- It paid them: a day approved late stays owed here. The start preview, the run and the warning say so and say not to pay it outside; the
+  return preview says how many days go on the next run.
+- If the pay calendar moved and two approved runs cover a day, the earlier one decides.
+
+**A return is never quiet** (security M1, money L4). The run, submit and approve previews and the run page name who is paid here again,
+since when, why and who said so. The warning "Paid here again" also names each returned cycle no payslip has paid, and comes back on every
+run (up to 400 days) until a missed-worker run is approved.
+
+**Money**
+- M1: the app no longer says an opening balance fixes a gap in the middle of the tax year. The previews and a new warning ("Paid elsewhere
+  in the middle of the tax year: check PAYE") say it can't be recorded yet. The question is in docs/RULES_NIGERIA.md; no rule is invented.
+- M3: a return onto a draft made without them puts back what `create_payroll_run` would have given them: the items of the cycle's reversed
+  run and the next instalment of each running loan or recurring item, each once. The preview says how many.
+- M4: the person page offers both changes whenever any cycle from a year back to a year ahead is paid outside, and a return can start from
+  any of those cycles.
+- L1 exact refusal codes with otherwise valid calls (MLNP5; MLNP7 on an item, an off-cycle run and a payslip). L2 everyone else's payslips
+  and lines are the same to the kobo before and after someone is left out; two-connection tests both ways. L3 the preview names a planned
+  change the new one cancels. L5 the audit row and the screen use one list, and an approved run shows the list its approval recorded.
+  L6 the start preview says when a deduction is still being recovered and that an old overpayment may be written off.
+
+**Security**
+- L1 and L2: who counts as having changed a run, as default 3 now says. An approval clears a change only if that run listed the person. One
+  owner and one Finance person can still finish a run (tested to release).
+- L3 the reason refuses invisible and direction characters, in the database and the form. L4 a Lira card shows names and day counts in one
+  short row each, never the reasons. L5 the guards fire whatever the session's replication role. L7 tests for a custom role that hides
+  Payroll, a record linked in the past, a super admin, and the two-connection race.
+- L6, follow-up, no change here: MLNP0 (like MLMCD, MLDX0 and MLPA0) reads a setting that real Lira cards don't set; they carry a request
+  header. No Lira card offers this change, so nothing reaches it today. One shared check for every "never through Lira" refusal is a slice
+  of its own.
+
+**Known limits:** a missed-worker run's pay date can be at most 45 days after its cycle, as before 12.4. Moving the pay calendar so that
+two cycles overlap pays the shared days in both for everyone, as before 12.4.
 
 **How to check:** as HR, open a person, "Paid through Metalira", choose "Stop paying them here" from the current cycle, preview and save.
 Prepare the run: "1 person not paid here" shows on every step with the reason, and they have no payslip. Submit it, then open the person
