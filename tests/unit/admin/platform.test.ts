@@ -213,9 +213,12 @@ describe("customer list CSV", () => {
 
 describe("feature off-switches", () => {
   it("the list is the migration's, never payroll or an export, each labelled", () => {
-    expect(MIGRATION).toContain(
-      `select array[${PLATFORM_FEATURES.map((f) => `'${f}'`).join(", ")}]`,
-    );
+    // Slice 14.0 restated the function with 'chat' added: the latest definition is the one that counts.
+    const latest = readFileSync("supabase/migrations/20270103100000_team_chat.sql", "utf8");
+    const body = /function private\.platform_feature_names\(\)[\s\S]*?\$\$([\s\S]*?)\$\$/.exec(
+      latest,
+    )![1]!;
+    expect([...body.matchAll(/'(\w+)'/g)].map((m) => m[1])).toEqual([...PLATFORM_FEATURES]);
     for (const f of PLATFORM_FEATURES) {
       expect(FEATURE_LABELS[f]).toBeTruthy();
       expect(FEATURE_EFFECTS[f]).toBeTruthy();
