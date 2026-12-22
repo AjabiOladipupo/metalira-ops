@@ -246,6 +246,9 @@ test("a running contract keeps billing on, and the screen says what is in the wa
   await signInViaUi(page, owner.email, owner.password);
   await expect(page).toHaveURL(/\/app$/, NAV);
   await switchBothOff(page);
+  // Work nobody billed is counted first; ticked, the database says what is in the way.
+  await page.getByRole("checkbox", { name: "I've seen what is waiting" }).check(NAV);
+  await modules(page).getByRole("button", { name: "Turn them off" }).click();
   await expect(modules(page)).toContainText(
     "Clients and billing can't be switched off yet. 3 contracts are active. End them first.",
     NAV,
