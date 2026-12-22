@@ -22,11 +22,13 @@ import { loadCarriedDeductions } from "@/server/payroll/carried-data";
 import { listRuns } from "@/server/payroll/run-data";
 import { canPreparePayroll } from "@/server/payroll/runs";
 import { peoplePageContext } from "@/server/people/page-context";
+import { loadPayrollTeam } from "@/server/setup/readiness";
 
 import { canOpenPages } from "../_shell/can-open";
 import { RouteGate } from "../_shell/slots";
 import { CarriedPanel } from "./_components/carried-panel";
 import { CreateRunForm, OffCycleRunForm, type OffCycleWorkerOption } from "./_components/run-forms";
+import { PayrollApproverTaxNote, PayrollTeamNotice } from "./_components/team-notice";
 
 export const metadata: Metadata = { title: "Pay staff" };
 
@@ -116,7 +118,10 @@ async function PayrollRunsPage() {
     }
   }
 
-  const canTimesheets = await canOpenPages("/app/timesheets");
+  const [opens, team] = await Promise.all([
+    canOpenPages("/app/timesheets", "/app/settings/team"),
+    loadPayrollTeam(ctx.supabase, ctx.organisationId),
+  ]);
 
   return (
     <>
@@ -124,7 +129,7 @@ async function PayrollRunsPage() {
         back={{ href: "/app", label: "dashboard" }}
         eyebrow="Payroll"
         title="Pay staff"
-        description={`${runs.length} ${runs.length === 1 ? "run" : "runs"} · ${cycleText}HR prepares; a different person in Finance approves.`}
+        description={`${runs.length} ${runs.length === 1 ? "run" : "runs"} · ${cycleText}One person prepares; a different person approves and releases.`}
         actions={
           runs.some((r) => r.status === "approved" || r.status === "released") ? (
             <Button asChild variant="outline">
@@ -133,6 +138,9 @@ async function PayrollRunsPage() {
           ) : undefined
         }
       />
+
+      <PayrollTeamNotice team={team} canOpenTeam={opens["/app/settings/team"]} />
+      <PayrollApproverTaxNote team={team} />
 
       {canPrepare && periods.length > 0 ? (
         <section
@@ -161,8 +169,7 @@ async function PayrollRunsPage() {
             New off-cycle run
             <span className="mt-1 block font-sans text-sm font-normal text-fg-muted">
               A leaver&apos;s final pay, a worker the regular run missed, a correction or a one-off
-              payment. It has its own payslips and bank file, and a different person in Finance
-              approves it.
+              payment. It has its own payslips and bank file, and a different person approves it.
             </span>
           </summary>
           <div className="mt-4">
@@ -188,7 +195,7 @@ async function PayrollRunsPage() {
               <Button asChild className="h-11 rounded-lg px-5">
                 <Link href="#prepare">Prepare the first run</Link>
               </Button>
-            ) : canTimesheets["/app/timesheets"] ? (
+            ) : opens["/app/timesheets"] ? (
               <Button asChild className="h-11 rounded-lg px-5">
                 <Link href="/app/timesheets">Approve timesheets</Link>
               </Button>

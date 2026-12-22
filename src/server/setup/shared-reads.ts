@@ -3,7 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cache } from "react";
 
-import type { PayrollReadiness } from "@/lib/payroll/checks";
+import type { PayGapPeople, PayrollReadiness } from "@/lib/payroll/checks";
 import type { UnbilledInputs, UnbilledQueue } from "@/lib/billing/unbilled";
 import { loadPayrollNotReady } from "@/server/payroll/checks";
 import { loadUnbilledInputsAndQueue } from "@/server/business/invoicing/unbilled";
@@ -46,6 +46,8 @@ export type { Store as MemoStore };
 export interface PayrollNotReady {
   readiness: PayrollReadiness;
   notReady: number;
+  /** The first people behind each gap, with ids for Home's links only; never passed to Lira. */
+  gaps?: PayGapPeople;
 }
 
 /** The payroll readiness of the period starting `periodStart`, once for this person and company. */
