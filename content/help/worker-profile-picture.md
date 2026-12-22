@@ -17,7 +17,7 @@ Open [Me](/m/me). You don't have to add a picture.
 2. Choose a picture, or take one with your phone.
 3. Move it so your face fits the square, then tap **Save picture**.
 
-Tap **Remove picture** to take it off.
+Tap **Remove picture** to take it off. If your ID card uses it, the card stops too.
 
 ## Who sees it
 

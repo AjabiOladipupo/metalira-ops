@@ -412,6 +412,7 @@ describe("read-only", () => {
     );
     expect(rows.map((r) => r.tg)).toEqual([
       "credit_notes_subscription",
+      "id_cards_subscription",
       "invoice_sends_subscription",
       "invoices_subscription",
       "invoices_subscription_post",

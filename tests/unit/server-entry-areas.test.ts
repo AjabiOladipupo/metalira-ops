@@ -26,6 +26,8 @@ const AREA_FREE: Record<string, string> = {
   "src/server/identity/password-actions.ts setPasswordAction": "auth",
   "src/server/identity/password-actions.ts sendSetPasswordLinkAction": "auth",
   // Profile pictures: a worker's or supervisor's own, from the worker app.
+  "src/server/people/id-card-actions.ts readWorkerIdCardNoticeAction": "worker app",
+  "src/server/people/id-card-actions.ts removeWorkerIdCardPictureAction": "worker app",
   "src/server/people/profile-photo-actions.ts readWorkerPhotoNoticeAction": "worker app",
   "src/server/people/profile-photo-actions.ts saveWorkerPhotoAction": "worker app",
   "src/server/people/profile-photo-actions.ts removeWorkerOwnPhotoAction": "worker app",
@@ -271,6 +273,9 @@ const AREA_NULL_SPECS: Record<
 > = {
   "src/server/capabilities/crew-card-previews.ts liraClockInSpec": "worker app",
   "src/server/capabilities/crew-card-previews.ts approveDaysSpec": "worker app",
+  // Slice ID.1: one's own ID card notice, and taking one's own card picture away.
+  "src/server/people/id-cards.ts readIdCardNoticeSpec": "own record",
+  "src/server/people/id-cards.ts removeMyIdCardPictureSpec": "own record",
   "src/server/lira/supervisor/specs.ts makeAskSupervisorLiraSpec": "worker app",
   // Slice 9.6: a worker's own Lira choices (the notice, their own switch).
   "src/server/lira/worker/choices.ts recordWorkerLiraChoiceSpec": "worker app",

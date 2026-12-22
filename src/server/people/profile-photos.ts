@@ -20,6 +20,8 @@ import { MutationError, type MutationSpec } from "@/server/identity/mutate";
 import { createAdminSupabase } from "@/server/supabase/admin";
 import type { Database } from "@/types/db";
 
+import { deleteStoppedCardPhotos } from "./id-card-photos";
+
 /**
  * Profile pictures (docs/PROFILE_PICTURES.md): reading, adding and removing them.
  *
@@ -105,6 +107,19 @@ async function signPaths(supabase: Client, paths: string[]): Promise<Map<string,
   return new Map(data.flatMap((d) => (d.path && d.signedUrl ? [[d.path, d.signedUrl]] : [])));
 }
 
+/** Short-lived links to these pictures, by path. A failure leaves none, as for a list. */
+export async function signPhotoLinks(
+  supabase: Client,
+  paths: readonly string[],
+): Promise<ReadonlyMap<string, string>> {
+  try {
+    return await signPaths(supabase, [...paths]);
+  } catch (error) {
+    console.error("people.photos_read_failed:", errorSummary(error));
+    return new Map();
+  }
+}
+
 export interface MyPhoto {
   url: string | null;
   noticeRead: boolean;
@@ -174,14 +189,19 @@ const PROBLEMS: Record<PhotoProblem, string> = {
   wrong_size: "That picture is the wrong size. Choose it again.",
 };
 
-/** Checks, stores and shows one's own new picture. `file` is the square the browser made. */
-export async function saveMyPhoto(ctx: PhotoContext, file: unknown): Promise<void> {
+/** The square the browser made, checked and cleaned (also HR's picture for an ID card). */
+export async function readPhotoFile(file: unknown) {
   if (!(file instanceof Blob)) throw refused(PROBLEMS.empty);
   // The size first, so a large file is never read into memory.
   if (file.size > MAX_PHOTO_BYTES) throw refused(PROBLEMS.too_big);
   const photo = checkPhoto(new Uint8Array(await file.arrayBuffer()));
   if (!photo.ok) throw refused(PROBLEMS[photo.problem]);
+  return photo;
+}
 
+/** Checks, stores and shows one's own new picture. `file` is the square the browser made. */
+export async function saveMyPhoto(ctx: PhotoContext, file: unknown): Promise<void> {
+  const photo = await readPhotoFile(file);
   const begun = await ctx.supabase.rpc("begin_profile_photo", {
     p_organisation_id: ctx.organisationId,
     p_file_ext: photo.ext,
@@ -218,6 +238,8 @@ export async function removeMyPhoto(ctx: PhotoContext): Promise<void> {
   });
   if (error) throw dbError("remove the picture", error);
   await deletePhotoFiles(data);
+  // An ID card made from it stopped with it (docs/ID_CARDS.md).
+  await deleteStoppedCardPhotos();
 }
 
 /**
@@ -318,6 +340,7 @@ export const removeWorkerPhotoSpec = {
     });
     if (error) throw dbError("remove the picture", error);
     await deletePhotoFiles(ended);
+    await deleteStoppedCardPhotos();
   },
 } satisfies MutationSpec<typeof workerPhotoSchema, void>;
 
@@ -334,5 +357,6 @@ export const removeMemberPhotoSpec = {
     });
     if (error) throw dbError("remove the picture", error);
     await deletePhotoFiles(ended);
+    await deleteStoppedCardPhotos();
   },
 } satisfies MutationSpec<typeof memberPhotoSchema, void>;

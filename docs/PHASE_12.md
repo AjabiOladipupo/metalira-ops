@@ -1,8 +1,8 @@
 # Phase 12: any organisation
 
 Plan, 21 Dec 2026. **Wave 1 approved by the owner the same day** ("Approve wave 1, build and merge, hold 12.7 until I check"),
-with the recommended answer to all 13 decisions at the end. **12.7 is built but not merged until the owner has checked its
-worked examples.** Waves 2 to 6 are not approved.
+with the recommended answer to all 13 decisions at the end. **The owner checked 12.7's worked
+examples and answered "Go with recommended rota" (22 Dec 2026).** Waves 2 to 6 are not approved.
 
 **Why:** the owner wants Metalira Ops to be "the Rippling of Nigeria", for any type of organisation. Today it assumes a company
 that sends staff to guard or clean someone else's building. A shop, factory or charity would meet 4 problems on day one:
@@ -820,7 +820,7 @@ the money review is addressed and the owner has checked the worked examples.
 
 ##### What 12.7 built
 
-Branch `slice/12-7-rota-pay` (from 12.9), migration `20270102100000_office_rota_pay.sql`. **The owner checked
+Branch `slice/12-7-rota-pay` (from 12.9), migration `20270105100000_office_rota_pay.sql`. **The owner checked
 `docs/examples/rota-pay-examples.md` and answered "Go with recommended rota" (22 Dec 2026):** 12 worked naira examples, every figure from the payroll engine and pinned by
 `tests/unit/payroll/rota-pay-examples.test.ts`. `tests/rls/office-rota-examples.test.ts` seeds each person in the database and checks that
 the real payroll read gives the same pay and the same warnings, so the examples' helper can't drift from it.

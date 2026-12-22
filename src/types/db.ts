@@ -1325,6 +1325,128 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"id_card_events": {
+                  Row: {
+                    "actor_id": string | null,"at": string,"card_id": string,"id": string,"keep_until": string | null,"kind": string,"organisation_id": string,"reason": string | null,"worker_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "actor_id"?: string | null,"at"?: string,"card_id": string,"id"?: string,"keep_until"?: string | null,"kind": string,"organisation_id": string,"reason"?: string | null,"worker_id": string
+                  }
+                  Update: {
+                    "actor_id"?: string | null,"at"?: string,"card_id"?: string,"id"?: string,"keep_until"?: string | null,"kind"?: string,"organisation_id"?: string,"reason"?: string | null,"worker_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "id_card_events_card_fkey"
+      columns: ["organisation_id","card_id"]
+isOneToOne: false
+      referencedRelation: "id_cards"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "id_card_events_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "id_card_events_worker_fkey"
+      columns: ["organisation_id","worker_id"]
+isOneToOne: false
+      referencedRelation: "workers"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
+                },"id_card_notices": {
+                  Row: {
+                    "id": string,"notice_version": string,"organisation_id": string,"read_at": string,"recorded_by": string,"source": string,"worker_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "id"?: string,"notice_version": string,"organisation_id": string,"read_at"?: string,"recorded_by": string,"source": string,"worker_id": string
+                  }
+                  Update: {
+                    "id"?: string,"notice_version"?: string,"organisation_id"?: string,"read_at"?: string,"recorded_by"?: string,"source"?: string,"worker_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "id_card_notices_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "id_card_notices_worker_fkey"
+      columns: ["organisation_id","worker_id"]
+isOneToOne: false
+      referencedRelation: "workers"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
+                },"id_card_settings": {
+                  Row: {
+                    "enabled": boolean,"id": string,"organisation_id": string,"set_at": string,"set_by": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "enabled": boolean,"id"?: string,"organisation_id": string,"set_at"?: string,"set_by": string
+                  }
+                  Update: {
+                    "enabled"?: boolean,"id"?: string,"organisation_id"?: string,"set_at"?: string,"set_by"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "id_card_settings_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"id_cards": {
+                  Row: {
+                    "card_number": number,"code_hash": string,"code_key_version": number,"created_at": string,"department_name": string | null,"full_name": string,"id": string,"issued_on": string,"job_title": string,"notice_id": string,"organisation_id": string,"photo_confirmed_by": string,"photo_ext": string,"photo_path": string,"photo_source": string,"profile_photo_id": string | null,"replaces_card_id": string | null,"self_confirmed": boolean,"staff_id": string,"valid_until": string,"worker_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "card_number": number,"code_hash": string,"code_key_version": number,"created_at"?: string,"department_name"?: string | null,"full_name": string,"id": string,"issued_on": string,"job_title": string,"notice_id": string,"organisation_id": string,"photo_confirmed_by": string,"photo_ext": string,"photo_path": string,"photo_source": string,"profile_photo_id"?: string | null,"replaces_card_id"?: string | null,"self_confirmed"?: boolean,"staff_id": string,"valid_until": string,"worker_id": string
+                  }
+                  Update: {
+                    "card_number"?: number,"code_hash"?: string,"code_key_version"?: number,"created_at"?: string,"department_name"?: string | null,"full_name"?: string,"id"?: string,"issued_on"?: string,"job_title"?: string,"notice_id"?: string,"organisation_id"?: string,"photo_confirmed_by"?: string,"photo_ext"?: string,"photo_path"?: string,"photo_source"?: string,"profile_photo_id"?: string | null,"replaces_card_id"?: string | null,"self_confirmed"?: boolean,"staff_id"?: string,"valid_until"?: string,"worker_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "id_cards_notice_fkey"
+      columns: ["organisation_id","notice_id"]
+isOneToOne: false
+      referencedRelation: "id_card_notices"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "id_cards_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "id_cards_profile_photo_fkey"
+      columns: ["organisation_id","profile_photo_id"]
+isOneToOne: false
+      referencedRelation: "profile_photos"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "id_cards_replaces_fkey"
+      columns: ["organisation_id","replaces_card_id"]
+isOneToOne: false
+      referencedRelation: "id_cards"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "id_cards_worker_fkey"
+      columns: ["organisation_id","worker_id"]
+isOneToOne: false
+      referencedRelation: "workers"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
                 },"import_batches": {
                   Row: {
                     "cancelled_at": string | null,"columns": (string)[],"committed_at": string | null,"committed_by": string | null,"created_at": string,"created_by": string | null,"file_format": string,"file_name": string,"file_notes": NonNullable<Json>,"file_path": string,"file_problems": NonNullable<Json>,"file_removed_at": string | null,"id": string,"organisation_id": string,"rows_held": number,"rows_imported": number,"rows_ready": number,"rows_total": number,"status": Database["public"]['Enums']["import_batch_status"],"summary": Json | null,"updated_at": string,"validated_at": string | null
@@ -7314,6 +7436,26 @@ isOneToOne: false
               "identity_id": string,"user_id": string
             }[]
                            },
+"id_card_check":
+{ Args: { "p_address_key": string,"p_code_hash": string }; Returns: {
+              "full_name": string,"job_title": string,"organisation_logo_path": string,"organisation_name": string,"organisation_phone": string,"photo_path": string,"staff_id": string,"state": string,"timezone": string,"valid_until": string
+            }[]
+                           },
+"id_card_files_to_delete":
+{ Args: { "p_limit"?: number }; Returns: {
+              "photo_path": string
+            }[]
+                           },
+"id_card_people":
+{ Args: { "p_organisation_id": string,"p_version": string,"p_worker_ids"?: (string)[] }; Returns: {
+              "card_id": string,"card_valid_until": string,"department_id": string,"department_name": string,"details_changed": boolean,"full_name": string,"job_title": string,"notice_again": boolean,"notice_read_at": string,"notice_source": string,"own": boolean,"photo_id": string,"photo_path": string,"picture_changed": boolean,"staff_id": string,"state": string,"worker_id": string
+            }[]
+                           },
+"id_cards_working":
+{ Args: { "p_card_ids": (string)[],"p_organisation_id": string }; Returns: {
+              "card_id": string,"works": boolean
+            }[]
+                           },
 "ignore_statement_line":
 { Args: { "p_line_id": string,"p_organisation_id": string,"p_reason": string }; Returns: string
                            },
@@ -7339,6 +7481,11 @@ isOneToOne: false
                            },
 "issue_bank_verification_cancel_token":
 { Args: { "p_decision_id": string,"p_token_hash": string,"p_token_id": string,"p_user_id": string }; Returns: string
+                           },
+"issue_id_card":
+{ Args: { "p_card_id": string,"p_code_hash": string,"p_code_key_version": number,"p_keep_old"?: boolean,"p_kind"?: string,"p_organisation_id": string,"p_photo_ext": string,"p_photo_id"?: string,"p_photo_source": string,"p_reason"?: string,"p_replaces"?: string,"p_version": string,"p_worker_id": string }; Returns: {
+              "card_id": string,"valid_until": string
+            }[]
                            },
 "issue_project_review_link":
 { Args: { "p_link_id": string,"p_organisation_id": string,"p_review_id": string,"p_token_hash": string }; Returns: Json
@@ -7574,6 +7721,11 @@ isOneToOne: false
 "my_google_sign_in_block":
 { Args: Record<PropertyKey, never>; Returns: {
               "blocked": boolean,"reason": string
+            }[]
+                           },
+"my_id_card":
+{ Args: { "p_organisation_id": string,"p_version": string }; Returns: {
+              "card_id": string,"card_number": number,"department_name": string,"enabled": boolean,"full_name": string,"has_picture": boolean,"issued_on": string,"job_title": string,"notice_read_at": string,"notice_source": string,"photo_source": string,"staff_id": string,"stopped_kind": string,"valid_until": string,"works": boolean
             }[]
                            },
 "my_incident_context":
@@ -8227,6 +8379,9 @@ isOneToOne: false
 "rate_card_earliest_start":
 { Args: { "p_contract_id": string,"p_organisation_id": string }; Returns: string
                            },
+"read_id_card_notice":
+{ Args: { "p_organisation_id": string,"p_version": string }; Returns: undefined
+                           },
 "read_profile_photo_notice":
 { Args: { "p_organisation_id": string,"p_version": string }; Returns: undefined
                            },
@@ -8259,6 +8414,9 @@ isOneToOne: false
                            },
 "record_crew_punch_on_site":
 { Args: { "p_accuracy_m": number,"p_client_batch_id": string,"p_client_event_ids": (string)[],"p_device_time": string,"p_latitude": number,"p_longitude": number,"p_organisation_id": string,"p_site_id": string,"p_worker_ids": (string)[] }; Returns: Json
+                           },
+"record_id_card_notice_given":
+{ Args: { "p_organisation_id": string,"p_version": string,"p_worker_id": string }; Returns: undefined
                            },
 "record_invoice_document":
 { Args: { "p_actor": string,"p_invoice_id": string,"p_organisation_id": string,"p_sha256": string,"p_size_bytes": number }; Returns: string
@@ -8388,6 +8546,9 @@ isOneToOne: false
 { Args: { "p_membership_id": string,"p_organisation_id": string }; Returns: {
               "member_email": string,"member_name": string,"member_user_id": string,"old_role": Database["public"]['Enums']["membership_role"]
             }[]
+                           },
+"remove_my_id_card_picture":
+{ Args: { "p_organisation_id": string }; Returns: undefined
                            },
 "remove_my_profile_photo":
 { Args: { "p_organisation_id": string }; Returns: {
@@ -8644,6 +8805,9 @@ isOneToOne: false
 "set_holiday_pay_multiplier":
 { Args: { "p_effective_from": string,"p_multiplier_bps": number,"p_organisation_id": string,"p_reason": string }; Returns: Json
                            },
+"set_id_cards_enabled":
+{ Args: { "p_enabled": boolean,"p_organisation_id": string }; Returns: undefined
+                           },
 "set_itf_turnover_flag":
 { Args: { "p_effective_from": string,"p_organisation_id": string,"p_reason": string,"p_value": boolean }; Returns: string
                            },
@@ -8800,6 +8964,9 @@ isOneToOne: false
 { Args: { "p_organisation_id": string }; Returns: {
               "project_id": string,"project_name": string,"site_id": string,"site_name": string
             }[]
+                           },
+"stop_id_card":
+{ Args: { "p_card_id": string,"p_kind": string,"p_organisation_id": string,"p_reason": string }; Returns: undefined
                            },
 "stop_patrol_schedule":
 { Args: { "p_last_day": string,"p_organisation_id": string,"p_site_id": string }; Returns: number
