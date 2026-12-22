@@ -2,7 +2,7 @@ import type { Modules } from "@/lib/modules";
 import { NO_FIXED_SITE_NAME } from "@/lib/no-fixed-site";
 import { HEAD_OFFICE_NAME } from "@/lib/office-sites";
 
-import type { SetupAnswers } from "./answers";
+import { invoicesFromMetalira, type SetupAnswers } from "./answers";
 import { starterGuideFor, type StarterGuide } from "./starter-kits";
 
 /**
@@ -93,11 +93,11 @@ export interface ChecklistInput {
 /** Which items a company gets, in order, from its modules and answers. */
 export function checklistKeys(
   modules: Modules,
-  answers: Pick<SetupAnswers, "sendsInvoices">,
+  answers: Pick<SetupAnswers, "sendsInvoices" | "hasClients">,
   /** Slice 12.0: false when the company has Clients and billing off. */
   billing = true,
 ): ChecklistKey[] {
-  const invoices = billing && answers.sendsInvoices;
+  const invoices = invoicesFromMetalira(answers, billing);
   if (modules.people) {
     return [
       "company",

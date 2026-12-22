@@ -3,6 +3,10 @@
  * 20261222100000_setup_checklist):
  * - private.setup_answers_plan equals planSetup in src/lib/setup/answers.ts for every industry,
  *   staff band, payroll answer and set of modules Metalira support removed.
+ * - Slice 12.1 (20261229130000_organisation_types): the plan covers 8 kinds of organisation and the
+ *   three-way question about other organisations; "no" switches Clients and billing, and Projects,
+ *   off through set_company_sections, refused over a running contract (MLSW1) or waiting money
+ *   (MLSW2) with nothing saved.
  * - save_setup_answers: owners, super admins and admins only (HR, Finance, an ops manager and
  *   another company's owner refused, MLSQ1), never through Lira (MLSQ0); a known industry
  *   (MLSQ2), staff band (MLSQ3) and two answered yes or no questions (MLSQ4); once, on the first
@@ -29,7 +33,7 @@ import {
 } from "@/lib/setup/answers";
 import { MutationError, runMutation } from "@/server/identity/mutate";
 import { saveSetupAnswersSpec } from "@/server/setup/answers";
-import { hasDismissed } from "@/server/setup/checklist";
+import { hasDismissed, loadSetupAnswers } from "@/server/setup/checklist";
 import type { Database } from "@/types/db";
 
 import {
@@ -52,6 +56,7 @@ let db: pg.Client;
 const ANSWERS = {
   industry: "security",
   staff_band: "11_50",
+  has_clients: true,
   sends_invoices: true,
   runs_payroll: true,
 } as const;
@@ -65,6 +70,7 @@ const answer = (user: TestUser, orgId: string, over: Record<string, unknown> = {
     p_staff_band: ANSWERS.staff_band,
     p_sends_invoices: ANSWERS.sends_invoices,
     p_runs_payroll: ANSWERS.runs_payroll,
+    p_has_clients: ANSWERS.has_clients,
     ...over,
   } as never);
 
@@ -93,13 +99,16 @@ async function company(orgId: string) {
     shifts: boolean;
     people: boolean;
     payroll: boolean;
+    billing: boolean;
+    projects: boolean;
     done: boolean;
     step: number;
     name: string;
     state: string | null;
   }>(
     `select business_type, industry, shifts_enabled as shifts, people_enabled as people,
-            payroll_enabled as payroll, setup_completed_at is not null as done, setup_step as step,
+            payroll_enabled as payroll, billing_enabled as billing,
+            projects_enabled as projects, setup_completed_at is not null as done, setup_step as step,
             name, head_office_state as state
      from public.organisations where id = $1`,
     [orgId],
@@ -133,26 +142,39 @@ describe("what the answers change", () => {
       ["payroll"],
       ["shifts", "payroll"],
       ["people", "shifts", "payroll"],
+      ["billing"],
+      ["projects"],
+      ["billing", "projects", "payroll"],
     ];
     for (const locked of locks) {
       const { rows } = await db.query<{
         industry: string;
         band: string;
         payroll: boolean;
-        plan: { business_type: string; people: boolean; shifts: boolean; payroll: boolean };
+        clients: boolean | null;
+        plan: {
+          business_type: string;
+          people: boolean;
+          shifts: boolean;
+          payroll: boolean;
+          billing: boolean;
+          projects: boolean;
+        };
       }>(
-        `select i as industry, b as band, p as payroll,
-                private.setup_answers_plan(i, b, p, $3::text[]) as plan
-         from unnest($1::text[]) i cross join unnest($2::text[]) b cross join unnest(array[true, false]) p`,
+        `select i as industry, b as band, p as payroll, c as clients,
+                private.setup_answers_plan(i, b, p, c, $3::text[]) as plan
+         from unnest($1::text[]) i cross join unnest($2::text[]) b cross join unnest(array[true, false]) p
+         cross join unnest(array[true, false, null]) c`,
         [SETUP_INDUSTRIES.map((x) => x.id), STAFF_BANDS.map((x) => x.id), locked],
       );
-      expect(rows).toHaveLength(SETUP_INDUSTRIES.length * STAFF_BANDS.length * 2);
+      expect(rows).toHaveLength(SETUP_INDUSTRIES.length * STAFF_BANDS.length * 2 * 3);
       for (const r of rows) {
         const ts = planSetup(
           {
             industry: r.industry as SetupIndustry,
             staffBand: r.band as (typeof STAFF_BANDS)[number]["id"],
             runsPayroll: r.payroll,
+            hasClients: r.clients,
           },
           locked,
         );
@@ -162,13 +184,17 @@ describe("what the answers change", () => {
             shifts: r.plan.shifts,
             people: r.plan.people,
             payroll: r.plan.payroll,
+            billing: r.plan.billing,
+            projects: r.plan.projects,
           },
-          `${r.industry} ${r.band} ${r.payroll} locked ${locked.join(",")}`,
+          `${r.industry} ${r.band} ${r.payroll} ${r.clients} locked ${locked.join(",")}`,
         ).toEqual({
           business_type: ts.businessType,
           shifts: ts.modules.shifts,
           people: ts.modules.people,
           payroll: ts.modules.payroll,
+          billing: ts.sections.billing,
+          projects: ts.sections.projects,
         });
       }
     }
@@ -204,6 +230,10 @@ describe("save_setup_answers: who and what", () => {
     expect((await answer(owner, owner.orgId, { p_head_office_state: null })).error?.code).toBe(
       "MLSQ9",
     );
+    expect(
+      (await answer(owner, owner.orgId, { p_has_clients: false, p_sends_invoices: true })).error
+        ?.code,
+    ).toBe("MLSQB");
     expect((await company(owner.orgId)).done).toBe(false);
   });
 
@@ -219,7 +249,7 @@ describe("save_setup_answers: who and what", () => {
       await db.query("savepoint first_call");
       await expect(
         db.query(
-          "select public.save_setup_answers($1, 'Adebayo Facility Services', 'Lagos', 'security', '11_50', true, true)",
+          "select public.save_setup_answers($1, 'Adebayo Facility Services', 'Lagos', 'security', '11_50', true, true, true)",
           [owner.orgId],
         ),
       ).rejects.toMatchObject({ code: "MLSQ0" });
@@ -310,8 +340,12 @@ describe("save_setup_answers: who and what", () => {
     }
   });
 
-  it("keeps the company's own industry for 'Other', and sets it for the three", async () => {
+  it("sets the company's industry as the app does, and Other keeps one the list has no answer for", async () => {
     const cases: [string, string | null][] = [
+      ["charity", "charity"],
+      ["retail", "retail"],
+      ["factory", "factory"],
+      ["office", "professional_services"],
       ["security", "security_facility"],
       ["facility", "security_facility"],
       ["cleaning", "cleaning"],
@@ -323,12 +357,22 @@ describe("save_setup_answers: who and what", () => {
       expect((await company(owner.orgId)).industry).toBe(expected);
       expect(companyIndustryFor(industry as SetupIndustry, null)).toBe(expected);
     }
-    const owner = await freshOwner();
-    await db.query("update public.organisations set industry = 'logistics' where id = $1", [
-      owner.orgId,
-    ]);
-    expect((await answer(owner, owner.orgId, { p_industry: "other" })).error).toBeNull();
-    expect((await company(owner.orgId)).industry).toBe("logistics");
+    // A company part way through the older wizard already has an industry.
+    const kept: [SetupIndustry, string, string][] = [
+      ["other", "logistics", "logistics"],
+      ["other", "cleaning", "other"],
+      ["office", "digital_services", "digital_services"],
+    ];
+    for (const [industry, before, expected] of kept) {
+      const owner = await freshOwner();
+      await db.query("update public.organisations set industry = $2 where id = $1", [
+        owner.orgId,
+        before,
+      ]);
+      expect((await answer(owner, owner.orgId, { p_industry: industry })).error).toBeNull();
+      expect((await company(owner.orgId)).industry).toBe(expected);
+      expect(companyIndustryFor(industry, before)).toBe(expected);
+    }
   });
 
   it("leaves off a module Metalira support removed", async () => {
@@ -410,6 +454,191 @@ describe("save_setup_answers: who and what", () => {
   });
 });
 
+describe("whether the company works for other organisations (slice 12.1)", () => {
+  const NO = { p_industry: "retail", p_has_clients: false, p_sends_invoices: false };
+
+  /** A client with one contract, as an older company part way through setup may have. */
+  async function seedContract(orgId: string, status: "draft" | "active"): Promise<string> {
+    const { data: clientId, error } = await admin.rpc("create_client", {
+      p_organisation_id: orgId,
+      p_name: "Coastline Logistics",
+      p_contact_name: "Ngozi Eze",
+      p_contact_email: "accounts@coastline.example",
+    });
+    expect(error).toBeNull();
+    await db.query("begin");
+    try {
+      await db.query("set local session_replication_role = replica");
+      await db.query(
+        `insert into public.contracts
+           (organisation_id, client_id, reference, name, type, start_date, end_date, vat_applies, status)
+         values ($1, $2, 'CTR-0001', 'Guarding', 'manned_post', current_date - 30, current_date + 300,
+           true, $3)`,
+        [orgId, clientId, status],
+      );
+      await db.query("commit");
+    } catch (e) {
+      await db.query("rollback");
+      throw e;
+    }
+    return clientId!;
+  }
+
+  it("no switches Clients and billing, and Projects, off through 12.0's function, audited", async () => {
+    const owner = await freshOwner();
+    const { data, error } = await answer(owner, owner.orgId, NO);
+    expect(error).toBeNull();
+    expect(data).toMatchObject({ shifts: true, people: true, billing: false, projects: false });
+    expect(await company(owner.orgId)).toMatchObject({
+      industry: "retail",
+      business_type: "workforce",
+      billing: false,
+      projects: false,
+      done: true,
+    });
+    const log = await actions(owner.orgId);
+    expect(log).toContain("company.sections_changed");
+    expect(log).toContain("company.setup_answers_saved");
+
+    // The way back, in Settings: the stored answers stay and both parts are on again.
+    const back = await owner.client.rpc("set_company_sections", {
+      p_organisation_id: owner.orgId,
+      p_billing_enabled: true,
+      p_projects_enabled: true,
+    });
+    expect(back.error).toBeNull();
+    expect(await company(owner.orgId)).toMatchObject({ billing: true, projects: true });
+    const read = await loadSetupAnswers(owner.client, owner.orgId);
+    expect(read).toMatchObject({ industry: "retail", hasClients: false, sendsInvoices: false });
+  });
+
+  it("both other answers leave both parts on, and nothing is audited as switched", async () => {
+    for (const p_sends_invoices of [true, false]) {
+      const owner = await freshOwner();
+      expect((await answer(owner, owner.orgId, { p_sends_invoices })).error).toBeNull();
+      expect(await company(owner.orgId)).toMatchObject({ billing: true, projects: true });
+      expect(await actions(owner.orgId)).not.toContain("company.sections_changed");
+    }
+  });
+
+  it("leaves the switches alone for a caller from before the question existed", async () => {
+    const owner = await freshOwner();
+    expect((await answer(owner, owner.orgId, { p_has_clients: undefined })).error).toBeNull();
+    expect(await company(owner.orgId)).toMatchObject({ billing: true, projects: true });
+    expect(await loadSetupAnswers(owner.client, owner.orgId)).toMatchObject({ hasClients: null });
+  });
+
+  it("keeps off a part Metalira support locked, whatever is answered", async () => {
+    for (const p_has_clients of [true, false]) {
+      const owner = await freshOwner();
+      await db.query(
+        "update public.organisations set modules_locked = '{billing}', billing_enabled = false where id = $1",
+        [owner.orgId],
+      );
+      const { error } = await answer(owner, owner.orgId, {
+        p_has_clients,
+        p_sends_invoices: p_has_clients,
+      });
+      expect(error).toBeNull();
+      expect(await company(owner.orgId)).toMatchObject({
+        billing: false,
+        projects: p_has_clients,
+      });
+    }
+  });
+
+  it("a running contract keeps billing on: no is refused, nothing is saved, yes still works", async () => {
+    const owner = await freshOwner();
+    await seedContract(owner.orgId, "active");
+    const refused = await answer(owner, owner.orgId, NO);
+    expect(refused.error?.code).toBe("MLSW1");
+    expect(refused.error?.message).toContain("1 contract is active");
+    expect(await company(owner.orgId)).toMatchObject({
+      billing: true,
+      projects: true,
+      done: false,
+      industry: null,
+    });
+    const { rows } = await db.query(
+      "select 1 from public.company_setup_answers where organisation_id = $1",
+      [owner.orgId],
+    );
+    expect(rows).toEqual([]);
+
+    // The screen says what is in the way, under its question.
+    const shown = (await runMutation(
+      { supabase: owner.client, userId: owner.id, organisationId: owner.orgId, role: "owner" },
+      saveSetupAnswersSpec,
+      {
+        companyName: "Suya Kitchens",
+        headOfficeState: "Lagos",
+        industry: "retail",
+        staffBand: "11_50",
+        clients: "no",
+        runsPayroll: "yes",
+      },
+    ).catch((e: unknown) => e)) as MutationError;
+    expect(shown).toBeInstanceOf(MutationError);
+    expect(shown.message).toContain("1 contract is active. End it first.");
+    expect(shown.fieldErrors.clients).toBeTruthy();
+
+    expect((await answer(owner, owner.orgId, { p_sends_invoices: false })).error).toBeNull();
+    expect(await company(owner.orgId)).toMatchObject({ billing: true, done: true });
+  });
+
+  it("work or money waiting keeps billing on until someone has seen the list in Settings", async () => {
+    const owner = await freshOwner();
+    const clientId = await seedContract(owner.orgId, "draft");
+    await db.query("begin");
+    try {
+      await db.query("set local session_replication_role = replica");
+      await db.query(
+        `insert into public.client_credit_entries
+           (organisation_id, client_id, kind, amount_kobo, reason)
+         values ($1, $2, 'overpayment', 500000, 'Paid twice')`,
+        [owner.orgId, clientId],
+      );
+      await db.query("commit");
+    } catch (e) {
+      await db.query("rollback");
+      throw e;
+    }
+    expect((await answer(owner, owner.orgId, NO)).error?.code).toBe("MLSW2");
+    expect(await company(owner.orgId)).toMatchObject({ billing: true, done: false });
+  });
+
+  it("a client with nothing running or waiting doesn't stand in the way, and is kept", async () => {
+    const owner = await freshOwner();
+    await seedContract(owner.orgId, "draft");
+    expect((await answer(owner, owner.orgId, NO)).error).toBeNull();
+    expect((await company(owner.orgId)).billing).toBe(false);
+    const { rows } = await db.query("select 1 from public.clients where organisation_id = $1", [
+      owner.orgId,
+    ]);
+    expect(rows).toHaveLength(1);
+  });
+
+  it("a kind changed in Settings is followed, and moves no switch", async () => {
+    const owner = await freshOwner();
+    expect((await answer(owner, owner.orgId)).error).toBeNull();
+    const before = await company(owner.orgId);
+    const changed = await owner.client
+      .from("organisations")
+      .update({ industry: "factory" })
+      .eq("id", owner.orgId)
+      .select("id");
+    expect(changed.error).toBeNull();
+    expect(changed.data).toHaveLength(1);
+    expect(await company(owner.orgId)).toEqual({ ...before, industry: "factory" });
+    expect((await loadSetupAnswers(owner.client, owner.orgId))?.industry).toBe("factory");
+    const { rows } = await db.query<{ industry: string }>(
+      "select industry from public.company_setup_answers where organisation_id = $1",
+      [owner.orgId],
+    );
+    expect(rows).toEqual([{ industry: "security" }]);
+  });
+});
+
 describe("the answers are kept as given", () => {
   let owner: TenantUser;
   let other: TenantUser;
@@ -484,6 +713,15 @@ describe("the answers are kept as given", () => {
         `insert into public.company_setup_answers
            (organisation_id, industry, staff_band, sends_invoices, runs_payroll, created_by)
          values ($1, 'other', '5000', true, true, $2)`,
+        [owner.orgId, owner.id],
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+    // Slice 12.1: nobody to invoice.
+    await expect(
+      db.query(
+        `insert into public.company_setup_answers
+           (organisation_id, industry, staff_band, has_clients, sends_invoices, runs_payroll, created_by)
+         values ($1, 'retail', 'none', false, true, true, $2)`,
         [owner.orgId, owner.id],
       ),
     ).rejects.toMatchObject({ code: "23514" });
@@ -802,13 +1040,14 @@ describe("the first-day screen's spec", () => {
         headOfficeState: "Lagos",
         industry: "cleaning",
         staffBand: "51_200",
-        sendsInvoices: "no",
+        clients: "sites",
         runsPayroll: "yes",
       },
     );
     expect(result.plan).toEqual({
       businessType: "workforce",
       modules: { shifts: true, people: true, payroll: true },
+      sections: { billing: true, projects: true },
     });
     const { rows } = await db.query<{
       name: string;
@@ -834,7 +1073,7 @@ describe("the first-day screen's spec", () => {
         headOfficeState: "Lagos",
         industry: "cleaning",
         staffBand: "51_200",
-        sendsInvoices: "no",
+        clients: "sites",
         runsPayroll: "yes",
       },
     ).catch((e: unknown) => e)) as MutationError;
@@ -854,7 +1093,7 @@ describe("the first-day screen's spec", () => {
           headOfficeState: "Lagos",
           industry: "security",
           staffBand: "none",
-          sendsInvoices: "yes",
+          clients: "invoice",
           runsPayroll: "no",
         },
       ),

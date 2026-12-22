@@ -3,7 +3,7 @@ import type { Modules } from "@/lib/modules";
 import { PAY_EDITORS } from "@/lib/pay-access";
 import type { ManagerRole } from "@/lib/roles";
 
-import type { SetupAnswers } from "./answers";
+import { invoicesFromMetalira, type SetupAnswers } from "./answers";
 import type { StarterGuide } from "./starter-kits";
 import {
   bankVerificationLabel,
@@ -116,7 +116,7 @@ export interface BillFacts {
 
 export interface BillInput {
   /** Null for a company that never answered the first-day questions (it keeps its setup). */
-  answers: Pick<SetupAnswers, "sendsInvoices"> | null;
+  answers: Pick<SetupAnswers, "sendsInvoices" | "hasClients"> | null;
   facts: BillFacts;
   appMode: AppMode;
   /** Whether this person may open a screen (the pages' own check, `canAccessHref`). */
@@ -132,7 +132,10 @@ export function billChecklistApplies(
   answers: BillInput["answers"],
   facts: Pick<BillFacts, "clients" | "invoicePosted">,
 ): boolean {
-  return answers !== null && answers.sendsInvoices && facts.clients && !facts.invoicePosted;
+  // Only asked while Clients and billing is on (the loader checks the areas first).
+  return (
+    answers !== null && invoicesFromMetalira(answers, true) && facts.clients && !facts.invoicePosted
+  );
 }
 
 /**

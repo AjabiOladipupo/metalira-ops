@@ -18,6 +18,7 @@ import { canAccessHref, homeCopy, navForRole, sectionSwitchedOff } from "@/lib/n
 import { MANAGER_ROLES, type Role } from "@/lib/roles";
 import { visibleSettings } from "@/lib/settings-sections";
 import { buildChecklist, checklistKeys, EMPTY_FACTS } from "@/lib/setup/checklist";
+import { billChecklistApplies } from "@/lib/setup/later-checklists";
 import { waitingLines, WAITING_ITEMS } from "@/lib/billing-waiting";
 import { liraInstructions } from "@/server/lira/prompt";
 import { validateImportTable } from "@/server/people/import";
@@ -195,6 +196,52 @@ describe("Home and the first steps", () => {
       const keys = checklistKeys(modules, { sendsInvoices: true }, false);
       for (const k of ["client", "contract", "invoice"]) expect(keys).not.toContain(k);
     }
+  });
+});
+
+describe("a company that said it works for no other organisation (slice 12.1)", () => {
+  const shop = {
+    industry: "retail",
+    staffBand: "11_50",
+    hasClients: false,
+    sendsInvoices: false,
+    runsPayroll: true,
+  } as const;
+
+  it("gets a first branch, people, a roster and a clock-in, with no billing word", () => {
+    const owner = withOff("owner", { billing: "company", projects: "company" });
+    const list = buildChecklist({
+      answers: shop,
+      modules: ALL_MODULES_ON,
+      facts: EMPTY_FACTS,
+      billing: false,
+      canOpen: (href) => canAccessHref(owner, href),
+    })!;
+    expect(list.items.map((i) => i.key)).toEqual([
+      "company",
+      "site",
+      "people",
+      "roster",
+      "clock_in",
+    ]);
+    expect(list.next.title).toBe("Add your first branch");
+    expect(list.guide).toBeNull();
+    expect(JSON.stringify(list)).not.toMatch(BILLING_WORDS);
+  });
+
+  it("gets the invoice steps once it switches Clients and billing on in Settings", () => {
+    const noPeople = { shifts: false, people: false, payroll: false };
+    expect(checklistKeys(noPeople, shop, false)).toEqual(["company"]);
+    expect(checklistKeys(noPeople, shop, true)).toEqual([
+      "company",
+      "client",
+      "contract",
+      "invoice",
+    ]);
+    const facts = { clients: true, invoicePosted: false };
+    expect(billChecklistApplies(shop, facts)).toBe(true);
+    // One that invoices its clients somewhere else is still not asked.
+    expect(billChecklistApplies({ ...shop, hasClients: true }, facts)).toBe(false);
   });
 });
 

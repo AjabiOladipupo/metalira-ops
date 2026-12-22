@@ -146,10 +146,10 @@ export function BusinessForm({
           error={errors?.tin}
         />
         <SelectField
-          label="Industry"
+          label="Kind of organisation"
           name="industry"
           required
-          placeholder="Choose an industry"
+          placeholder="Choose the closest one"
           options={INDUSTRY_OPTIONS}
           defaultValue={defaults.industry}
           error={errors?.industry}

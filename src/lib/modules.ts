@@ -7,8 +7,8 @@
 export const BUSINESS_TYPES = [
   {
     id: "workforce",
-    label: "We run staff at client sites",
-    hint: "Guards, cleaners, field teams or outsourced staff on rosters.",
+    label: "We run staff on shifts",
+    hint: "Guards, cleaners, shop, factory, field or office staff on rosters.",
   },
   {
     id: "services",

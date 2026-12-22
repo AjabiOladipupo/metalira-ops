@@ -130,7 +130,7 @@ export const businessStepFields = z.object({
   ),
   rcNumber: optional(rcNumber),
   tin: optional(tin),
-  industry: z.enum(INDUSTRY_IDS, "Choose an industry"),
+  industry: z.enum(INDUSTRY_IDS, "Choose the kind of organisation"),
   headOfficeState: z.enum(NIGERIAN_STATES, "Choose the head office state"),
   address: optional(plainText(z.string().max(300, "Use 300 characters or fewer"), "Address")),
   phone: optional(businessPhone),

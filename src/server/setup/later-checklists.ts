@@ -8,6 +8,7 @@ import { addDays } from "@/lib/dates";
 import { PAYROLL_DUE_WINDOW_DAYS, nextPayPeriod } from "@/lib/home/today";
 import type { Modules } from "@/lib/modules";
 import { canAccessHref } from "@/lib/nav";
+import { invoicesFromMetalira } from "@/lib/setup/answers";
 import {
   BILL_CHECKLIST_ROLES,
   PAYROLL_CHECKLIST_ROLES,
@@ -111,7 +112,7 @@ export async function readBillChecklist(
   // A hidden part reads as "nothing there": never tick or untick from rows the role can't read.
   if (!canSeeAreas(access, ["clients", "invoices"])) return { kind: "not_for_role" };
   const answers = await loadSetupAnswers(supabase, org);
-  if (!answers?.sendsInvoices) return { kind: "off" };
+  if (!answers || !invoicesFromMetalira(answers, true)) return { kind: "off" };
   if (!ctx.ignoreDismissed && (await hasDismissed(supabase, org, ctx.userId, "bill"))) {
     return { kind: "hidden" };
   }

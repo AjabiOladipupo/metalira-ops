@@ -597,14 +597,14 @@ isOneToOne: false
                   ]
                 },"company_setup_answers": {
                   Row: {
-                    "created_at": string,"created_by": string,"id": string,"industry": string,"organisation_id": string,"runs_payroll": boolean,"sends_invoices": boolean,"staff_band": string
+                    "created_at": string,"created_by": string,"has_clients": boolean | null,"id": string,"industry": string,"organisation_id": string,"runs_payroll": boolean,"sends_invoices": boolean,"staff_band": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by": string,"id"?: string,"industry": string,"organisation_id": string,"runs_payroll": boolean,"sends_invoices": boolean,"staff_band": string
+                    "created_at"?: string,"created_by": string,"has_clients"?: boolean | null,"id"?: string,"industry": string,"organisation_id": string,"runs_payroll": boolean,"sends_invoices": boolean,"staff_band": string
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string,"id"?: string,"industry"?: string,"organisation_id"?: string,"runs_payroll"?: boolean,"sends_invoices"?: boolean,"staff_band"?: string
+                    "created_at"?: string,"created_by"?: string,"has_clients"?: boolean | null,"id"?: string,"industry"?: string,"organisation_id"?: string,"runs_payroll"?: boolean,"sends_invoices"?: boolean,"staff_band"?: string
                   }
                   Relationships: [
                     {
@@ -8091,7 +8091,7 @@ isOneToOne: false
 { Args: { "p_assignee_membership_id"?: string,"p_assignee_worker_id"?: string,"p_due_date"?: string,"p_expected_updated_at"?: string,"p_notes"?: string,"p_organisation_id": string,"p_phase_id"?: string,"p_priority"?: string,"p_project_id": string,"p_start_date"?: string,"p_status"?: string,"p_task_id"?: string,"p_title"?: string }; Returns: Json
                            },
 "save_setup_answers":
-{ Args: { "p_company_name": string,"p_head_office_state": string,"p_industry": string,"p_organisation_id": string,"p_runs_payroll": boolean,"p_sends_invoices": boolean,"p_staff_band": string }; Returns: Json
+{ Args: { "p_company_name": string,"p_has_clients"?: boolean,"p_head_office_state": string,"p_industry": string,"p_organisation_id": string,"p_runs_payroll": boolean,"p_sends_invoices": boolean,"p_staff_band": string }; Returns: Json
                            },
 "save_stock_item":
 { Args: { "p_archived"?: boolean,"p_category_id"?: string,"p_clear_category"?: boolean,"p_is_equipment"?: boolean,"p_item_id"?: string,"p_name"?: string,"p_organisation_id": string,"p_reorder_level_milli"?: string,"p_unit"?: string }; Returns: Json

@@ -73,7 +73,7 @@ test("the older wizard still shows the services branch: four steps, no Pay day",
     .fill(`Studio ${suffix} Ltd`);
   await page.getByRole("textbox", { name: "Trading name" }).fill(`Studio ${suffix}`);
   await page
-    .getByRole("combobox", { name: "Industry" })
+    .getByRole("combobox", { name: "Kind of organisation" })
     .selectOption({ label: "Digital services (design, software, marketing)" });
   await page.getByRole("combobox", { name: "Head office state" }).selectOption("Lagos");
   await cont(page).click();
@@ -107,7 +107,7 @@ test("a services business has no Roster, People or Payroll", async ({ page }, te
   await page.getByRole("combobox", { name: "Head office state" }).selectOption("Lagos");
   await pickStartAnswer(page, /^Other/);
   await pickStartAnswer(page, "Just me");
-  await pickStartAnswer(page, "Yes", { group: "Do you send invoices to clients from Metalira?" });
+  await pickStartAnswer(page, /^Yes, and we invoice them from Metalira/);
   await pickStartAnswer(page, "No", { group: "Do you run payroll here?" });
   // The live line only reads this once every answer reached the form's state: hydration took them.
   await expect(page.getByTestId("setup-plan-summary")).toHaveText(

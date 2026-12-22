@@ -29,7 +29,13 @@ export const INDUSTRIES = [
   { id: "field_sales", name: "Field sales and distribution" },
   { id: "logistics", name: "Logistics" },
   { id: "digital_services", name: "Digital services (design, software, marketing)" },
-  { id: "professional_services", name: "Professional services (consulting, legal, accounting)" },
+  {
+    id: "professional_services",
+    name: "Office or professional services (consulting, legal, accounting)",
+  },
+  { id: "charity", name: "Charity or NGO" },
+  { id: "retail", name: "Shop or retail" },
+  { id: "factory", name: "Factory" },
   { id: "other", name: "Other" },
 ] as const;
 

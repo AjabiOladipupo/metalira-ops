@@ -19,6 +19,9 @@ import { pickStartAnswer, startFormReady } from "./helpers/setup";
  * Slice 11.5 (docs/PHASE_11.md "11.5"): the first-day questions after sign-up, then a five-step
  * checklist on Home whose ticks come from real rows. The older six-step wizard is in
  * company-setup.spec.ts.
+ *
+ * Slice 12.1 (docs/PHASE_12.md "12.1"): a shop that works for no other organisation gets no
+ * billing and no Projects, and reaches its first branch without reading the word "client".
  */
 
 test.skip(!supabaseReady, NEEDS_SUPABASE);
@@ -69,7 +72,7 @@ test("a new owner answers the questions and lands on Home with a five-step check
 
   // Nothing answered: each question says so, and nothing is saved.
   await cont(page).click();
-  await expect(page.getByText("Choose your industry")).toBeVisible();
+  await expect(page.getByText("Choose what kind of organisation you are")).toBeVisible();
   await expect(page.getByText("Choose how many staff you have")).toBeVisible();
   await expect(page.getByText("Choose the head office state")).toBeVisible();
   await expect(page).toHaveURL(/\/app\/setup\/start$/);
@@ -77,7 +80,7 @@ test("a new owner answers the questions and lands on Home with a five-step check
   await page.getByRole("combobox", { name: "Head office state" }).selectOption("Lagos");
   await pickStartAnswer(page, /^Security/);
   await pickStartAnswer(page, "11 to 50");
-  await pickStartAnswer(page, "Yes", { group: "Do you send invoices to clients from Metalira?" });
+  await pickStartAnswer(page, /^Yes, and we invoice them from Metalira/);
   await pickStartAnswer(page, "Yes", { group: "Do you run payroll here?" });
   await expect(page.getByTestId("setup-plan-summary")).toHaveText(
     "This turns on 3 parts: Shifts, People and Payroll. Your company is set up as a workforce business.",
@@ -124,12 +127,13 @@ test("a new owner answers the questions and lands on Home with a five-step check
   const admin = adminClient();
   const answers = await admin
     .from("company_setup_answers")
-    .select("industry, staff_band, sends_invoices, runs_payroll, created_by")
+    .select("industry, staff_band, has_clients, sends_invoices, runs_payroll, created_by")
     .eq("organisation_id", owner.orgId);
   expect(answers.data).toEqual([
     {
       industry: "security",
       staff_band: "11_50",
+      has_clients: true,
       sends_invoices: true,
       runs_payroll: true,
       created_by: owner.userId,
@@ -138,7 +142,7 @@ test("a new owner answers the questions and lands on Home with a five-step check
   const org = await admin
     .from("organisations")
     .select(
-      "business_type, industry, head_office_state, shifts_enabled, people_enabled, payroll_enabled, setup_step",
+      "business_type, industry, head_office_state, shifts_enabled, people_enabled, payroll_enabled, billing_enabled, projects_enabled, setup_step",
     )
     .eq("id", owner.orgId)
     .single();
@@ -149,6 +153,8 @@ test("a new owner answers the questions and lands on Home with a five-step check
     shifts_enabled: true,
     people_enabled: true,
     payroll_enabled: true,
+    billing_enabled: true,
+    projects_enabled: true,
     setup_step: 6,
   });
   const audit = await admin
@@ -283,4 +289,86 @@ test("a company with no staff starts from clients, and HR never sees the checkli
   await expect(page).toHaveURL(/\/app$/, { timeout: 15_000 });
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Home");
   await expect(page.getByTestId("setup-checklist")).toHaveCount(0);
+});
+
+test("a shop answers no, reaches its first branch without the word client, and can turn billing on", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const NAV = { timeout: 20_000 };
+  const CLIENT = /\bclients?\b/i;
+  const suffix = uniqueSuffix();
+  const owner = await createOwner("shop", `Suya Kitchens ${suffix}`, { setupDone: false });
+  await signInViaUi(page, owner.email, owner.password);
+
+  await expect(page).toHaveURL(/\/app\/setup\/start$/, { timeout: 15_000 });
+  await startFormReady(page);
+  await expect(
+    page.getByRole("group", { name: "What kind of organisation are you?" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("group", { name: "What kind of organisation are you?" }).getByRole("radio"),
+  ).toHaveCount(8);
+  await expect(page.getByRole("main")).not.toContainText(CLIENT);
+  await page.getByRole("combobox", { name: "Head office state" }).selectOption("Lagos");
+  await pickStartAnswer(page, /^Shop or retail/);
+  await pickStartAnswer(page, "11 to 50");
+  await pickStartAnswer(page, /^No/, { group: "Do you do work for other organisations?" });
+  await pickStartAnswer(page, "Yes", { group: "Do you run payroll here?" });
+  // The screen says what stays off, and where to turn it on.
+  await expect(page.getByTestId("setup-plan-summary")).toHaveText(
+    "This turns on 3 parts: Shifts, People and Payroll. Billing and Projects are left off your menu. Turn them on any time in Settings, Company, under Modules.",
+  );
+  await expect(page.getByRole("main")).not.toContainText(CLIENT);
+  await expectNoHorizontalScroll(page);
+  await cont(page).click();
+
+  // Home: the first step is a branch.
+  await expect(page).toHaveURL(/\/app$/, { timeout: 30_000 });
+  const checklist = page.getByTestId("setup-checklist").filter({ visible: true });
+  await expect(checklist.getByTestId("setup-checklist-count")).toHaveText("1 of 5 done", NAV);
+  await expect(page.locator("body")).not.toContainText(CLIENT);
+  await checklist.getByRole("link", { name: "Start Add your first branch" }).click();
+  await expect(page).toHaveURL(/\/app\/settings\/offices\/new$/, NAV);
+  const name = page.getByRole("textbox", { name: "Office name" });
+  await expect(name).toBeVisible(NAV);
+  await expect(page.locator("body")).not.toContainText(CLIENT);
+  await name.fill("Yaba branch");
+  await page
+    .getByRole("button", { name: /^(Add|Save|Create)/ })
+    .filter({ visible: true })
+    .click();
+  await expect(page).toHaveURL(/\/app\/settings\/offices\/[0-9a-f-]{36}/, NAV);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Yaba branch" }).filter({ visible: true }),
+  ).toBeVisible(NAV);
+  await expect(page.locator("body")).not.toContainText(CLIENT);
+
+  const sections = async () =>
+    (
+      await adminClient()
+        .from("organisations")
+        .select("industry, billing_enabled, projects_enabled")
+        .eq("id", owner.orgId)
+        .single()
+    ).data;
+  expect(await sections()).toEqual({
+    industry: "retail",
+    billing_enabled: false,
+    projects_enabled: false,
+  });
+
+  // The way back is where the first-day screen said it is.
+  await page.goto("/app/settings/company");
+  const form = page.getByTestId("sections-form").filter({ visible: true });
+  await expect(form).toBeVisible(NAV);
+  const save = form.getByRole("button", { name: "Save parts of the app" });
+  await expect(async () => {
+    await form.getByRole("checkbox", { name: /^Clients and billing/ }).check();
+    await expect(save).toBeEnabled({ timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
+  await save.click();
+  await expect
+    .poll(sections, NAV)
+    .toEqual({ industry: "retail", billing_enabled: true, projects_enabled: false });
 });

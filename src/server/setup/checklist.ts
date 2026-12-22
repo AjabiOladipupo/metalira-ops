@@ -5,7 +5,12 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { billingOff, hasAnyPack, type Access } from "@/lib/access";
 import type { Modules } from "@/lib/modules";
 import { canAccessHref } from "@/lib/nav";
-import { isSetupIndustry, isStaffBand, type SetupAnswers } from "@/lib/setup/answers";
+import {
+  currentSetupIndustry,
+  isSetupIndustry,
+  isStaffBand,
+  type SetupAnswers,
+} from "@/lib/setup/answers";
 import {
   EMPTY_FACTS,
   buildChecklist,
@@ -45,14 +50,19 @@ export interface ChecklistContext {
   ignoreDismissed?: boolean;
 }
 
-/** The company's answers (the latest row), or null for a company that never answered. */
+/**
+ * The company's answers (the latest row), or null for a company that never answered. The kind of
+ * organisation follows Settings > Company when that was changed since (slice 12.1).
+ */
 export async function loadSetupAnswers(
   supabase: Client,
   organisationId: string,
 ): Promise<SetupAnswers | null> {
   const { data, error } = await supabase
     .from("company_setup_answers")
-    .select("industry, staff_band, sends_invoices, runs_payroll")
+    .select(
+      "industry, staff_band, has_clients, sends_invoices, runs_payroll, organisations(industry)",
+    )
     .eq("organisation_id", organisationId)
     .order("created_at", { ascending: false })
     .order("id", { ascending: false })
@@ -62,8 +72,9 @@ export async function loadSetupAnswers(
   if (!data) return null;
   if (!isSetupIndustry(data.industry) || !isStaffBand(data.staff_band)) return null;
   return {
-    industry: data.industry,
+    industry: currentSetupIndustry(data.industry, data.organisations?.industry),
     staffBand: data.staff_band,
+    hasClients: data.has_clients,
     sendsInvoices: data.sends_invoices,
     runsPayroll: data.runs_payroll,
   };

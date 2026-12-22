@@ -5,9 +5,12 @@ import { useActionState, useState, useSyncExternalStore } from "react";
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
 import { NIGERIAN_STATES } from "@/lib/company";
 import {
+  CLIENT_ANSWERS,
   SETUP_INDUSTRIES,
   STAFF_BANDS,
+  clientFacts,
   describeSetupPlan,
+  isClientAnswer,
   isSetupIndustry,
   isStaffBand,
   planSetup,
@@ -85,9 +88,11 @@ function YesNo({
 
 /**
  * The first-day screen (slice 11.5): the company's name and head office state, then four answers.
- * Every answer changes something: the industry is the starter kit slice 11.6 applies, the number
- * of staff and payroll switch People, Shifts and Payroll, and the invoices answer decides which
- * steps the checklist on Home offers. A line under the questions says what the answers turn on.
+ * Every answer changes something: the kind of organisation picks the starter kit slice 11.6 offers,
+ * the number of staff and payroll switch People, Shifts and Payroll, and whether it works for other
+ * organisations (slice 12.1) decides which steps Home's checklist offers and, when it doesn't,
+ * switches Clients and billing, and Projects, off. A line under the questions says what the answers
+ * turn on, and how to turn on what they leave off. The word "client" is kept off this screen.
  */
 export function StartForm({
   company,
@@ -108,7 +113,7 @@ export function StartForm({
     headOfficeState: fieldValue(state, "headOfficeState", company.headOfficeState),
     industry: fieldValue(state, "industry", suggested.industry),
     staffBand: fieldValue(state, "staffBand", suggested.staffBand),
-    sendsInvoices: fieldValue(state, "sendsInvoices", null),
+    clients: fieldValue(state, "clients", null),
     runsPayroll: fieldValue(state, "runsPayroll", null),
   };
 
@@ -140,7 +145,7 @@ function StartFields({
   locked,
 }: {
   defaults: Record<
-    "companyName" | "headOfficeState" | "industry" | "staffBand" | "sendsInvoices" | "runsPayroll",
+    "companyName" | "headOfficeState" | "industry" | "staffBand" | "clients" | "runsPayroll",
     string
   >;
   errors: Partial<Record<string, string>> | undefined;
@@ -149,14 +154,26 @@ function StartFields({
   const [industry, setIndustry] = useState(defaults.industry);
   const [staffBand, setStaffBand] = useState(defaults.staffBand);
   const [runsPayroll, setRunsPayroll] = useState(defaults.runsPayroll);
-  const [sendsInvoices, setSendsInvoices] = useState(defaults.sendsInvoices);
+  const [clients, setClients] = useState(defaults.clients);
 
-  const answered = isSetupIndustry(industry) && isStaffBand(staffBand) && runsPayroll !== "";
-  const summary = answered
-    ? describeSetupPlan(
-        planSetup({ industry, staffBand, runsPayroll: runsPayroll === "yes" }, locked),
-      )
-    : null;
+  const summary =
+    isSetupIndustry(industry) &&
+    isStaffBand(staffBand) &&
+    isClientAnswer(clients) &&
+    runsPayroll !== ""
+      ? describeSetupPlan(
+          planSetup(
+            {
+              industry,
+              staffBand,
+              runsPayroll: runsPayroll === "yes",
+              hasClients: clientFacts(clients).hasClients,
+            },
+            locked,
+          ),
+          locked,
+        )
+      : null;
 
   return (
     <>
@@ -180,7 +197,7 @@ function StartFields({
       </div>
 
       <fieldset className="m-0 flex flex-col gap-3 border-0 p-0">
-        <legend className="mb-3 type-h3">What kind of company is it?</legend>
+        <legend className="mb-3 type-h3">What kind of organisation are you?</legend>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {SETUP_INDUSTRIES.map((option) => (
             <label key={option.id} className={CARD}>
@@ -198,7 +215,7 @@ function StartFields({
           ))}
         </div>
         <p className="m-0 text-[13px] text-fg-muted">
-          This picks the starter examples for your company. You can edit all of them.
+          This picks the examples and help you see first. You can change it later in Settings.
         </p>
         {errors?.industry ? <p className="m-0 text-xs font-medium">{errors.industry}</p> : null}
       </fieldset>
@@ -228,14 +245,30 @@ function StartFields({
         {errors?.staffBand ? <p className="m-0 text-xs font-medium">{errors.staffBand}</p> : null}
       </fieldset>
 
-      <YesNo
-        legend="Do you send invoices to clients from Metalira?"
-        hint="Yes adds client and invoice steps to your checklist when you have no staff to roster."
-        name="sendsInvoices"
-        value={sendsInvoices}
-        onChange={setSendsInvoices}
-        error={errors?.sendsInvoices}
-      />
+      <fieldset className="m-0 flex flex-col gap-3 border-0 p-0">
+        <legend className="mb-3 type-h3">Do you do work for other organisations?</legend>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {CLIENT_ANSWERS.map((option) => (
+            <label key={option.id} className={CARD}>
+              <input
+                type="radio"
+                name="clients"
+                value={option.id}
+                defaultChecked={defaults.clients === option.id}
+                onChange={() => setClients(option.id)}
+                className="sr-only"
+              />
+              <span className="text-base font-semibold">{option.label}</span>
+              <span className="text-[13px] opacity-85">{option.hint}</span>
+            </label>
+          ))}
+        </div>
+        <p className="m-0 text-[13px] text-fg-muted">
+          For example, you guard their sites, clean their offices or advise them. Choose the first
+          answer too if you invoice people for your work.
+        </p>
+        {errors?.clients ? <p className="m-0 text-xs font-medium">{errors.clients}</p> : null}
+      </fieldset>
 
       <YesNo
         legend="Do you run payroll here?"

@@ -14,19 +14,23 @@ The first time you sign in, Metalira asks a few short questions. Nothing else is
 ## What it asks
 
 1. **Company name and head office state.** The name shows in the app and on your documents. The state is where your head office is.
-2. **What kind of company it is.** Security, cleaning, facility management or other. For security, cleaning and facility management, Home's checklist offers a one-page example setup with made-up names to copy.
+2. **What kind of organisation you are.** Charity or NGO, shop or retail, factory, office or professional, security, cleaning, facility management or other. For security, cleaning and facility management, Home's checklist offers a one-page example setup with made-up names to copy.
 3. **How many staff you have.** From just you up to more than 200.
-4. **Do you send invoices to clients from Metalira?**
+4. **Do you do work for other organisations?** Three answers: yes, and we invoice them from Metalira; yes, but we invoice them somewhere else; or no.
 5. **Do you run payroll here?**
 
 ## What your answers do
 
 - **Staff.** With any staff, People and Shifts (rosters and clock-in) are switched on. With none, they stay off.
 - **Payroll.** Yes switches Payroll on, which needs People. No leaves it off.
-- **Invoices.** Yes adds clients, a contract and a first invoice to your checklist when you have no staff to roster.
-- **Kind of company.** It sets your company's industry and picks the example setup guide below. Nothing is added to your company by it: the guide is text, and you add your own clients, sites and posts.
+- **Work for other organisations.** Both yes answers keep Clients and billing, and Projects, on. If you invoice from Metalira and have no staff to roster, your checklist adds a client, a contract and a first invoice. No switches both parts off, and your first step is your own branch.
+- **Kind of organisation.** It sets your company's industry and picks the example setup guide below. Nothing is added to your company by it: the guide is text, and you add your own clients, sites and posts.
 
 Nothing is deleted when you change your mind. Turn any part on or off later in [Settings > Company](/app/settings/company) under **Modules**. The questions are asked once.
+
+If you answered no and later take on a client, tick **Clients and billing** there and save. An owner or an admin can do it. If your company already has a running contract, an unpaid invoice or work waiting to be billed, the first-day screen won't accept no: choose one of the first two answers, then switch the part off in Settings, which shows you what is still waiting.
+
+To change the kind of organisation, edit **Kind of organisation** in [Settings > Company](/app/settings/company). It changes the examples and help you see first. It never switches a part on or off.
 
 ## Your checklist
 
