@@ -65,7 +65,11 @@ describe("the code", () => {
     vi.stubEnv("NEXT_PUBLIC_APP_URL", "");
     vi.stubEnv("ID_CARD_CHECK_URL", "");
     expect(cardCheckUrl(code)).toBe(`https://ops.metaliratech.com/id/${code}`);
-    for (const bad of ["http://cards.example.com", "https://cards.example.com/x?y", "javascript:1"]) {
+    for (const bad of [
+      "http://cards.example.com",
+      "https://cards.example.com/x?y",
+      "javascript:1",
+    ]) {
       vi.stubEnv("ID_CARD_CHECK_URL", bad);
       expect(cardCheckUrl(code)).toBe(`https://ops.metaliratech.com/id/${code}`);
     }
@@ -135,10 +139,22 @@ describe("the two sides", () => {
   const back = renderToStaticMarkup(<IdCardBack face={face} />);
 
   it("show what the owner agreed", () => {
-    for (const text of ["Zenith &amp; Sons Guarding", "Ngozi Okafor", "Security guard", "EMP-0042", "Operations"]) {
+    for (const text of [
+      "Zenith &amp; Sons Guarding",
+      "Ngozi Okafor",
+      "Security guard",
+      "EMP-0042",
+      "Operations",
+    ]) {
       expect(front).toContain(text);
     }
-    for (const text of ["22 Dec 2026", "21 Dec 2027", "12 Creek Road", "0201 555 0100", "Opens ops.metaliratech.com"]) {
+    for (const text of [
+      "22 Dec 2026",
+      "21 Dec 2027",
+      "12 Creek Road",
+      "0201 555 0100",
+      "Opens ops.metaliratech.com",
+    ]) {
       expect(back).toContain(text);
     }
   });
@@ -170,7 +186,15 @@ describe("the public check", () => {
   };
 
   it("never asks the database about something that can't be a code", async () => {
-    for (const bad of ["", "A".repeat(26), "a".repeat(25), "a".repeat(27), "1".repeat(26), null, ["a"]]) {
+    for (const bad of [
+      "",
+      "A".repeat(26),
+      "a".repeat(25),
+      "a".repeat(27),
+      "1".repeat(26),
+      null,
+      ["a"],
+    ]) {
       expect(await checkIdCard(bad, "203.0.113.9")).toEqual({ state: "invalid" });
     }
     expect(rpc).not.toHaveBeenCalled();
@@ -201,12 +225,12 @@ describe("the public check", () => {
 
   it("sends the picture inside the page, never its path", async () => {
     rpc.mockResolvedValue({ data: [row], error: null });
-    download.mockResolvedValue({ data: new Blob([Buffer.from([1, 2, 3])]), error: null });
+    download.mockResolvedValue({ data: new Blob([Buffer.from([0xff, 0xd8, 0xff])]), error: null });
     const answer = await checkIdCard(code, "203.0.113.9");
     expect(answer).toMatchObject({
       state: "valid",
       name: "Ngozi Okafor",
-      photo: "data:image/jpeg;base64,AQID",
+      photo: "data:image/jpeg;base64,/9j/",
       validUntil: "21 Dec 2027",
     });
     expect(JSON.stringify(answer)).not.toContain("card.jpg");

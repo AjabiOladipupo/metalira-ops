@@ -41,6 +41,7 @@ import {
   parseAnomalyFilters,
   type AnomalyFilters,
 } from "@/lib/payroll/anomaly-filters";
+import { rotaEditorText, type RotaEditor } from "@/lib/payroll/office-pay";
 import { TAX_ADVISER_LINE } from "@/lib/payroll/rule-set";
 import {
   approveReversalExplainer,
@@ -90,6 +91,10 @@ import { PayrollTeamNotice } from "../_components/team-notice";
 import { canOpenPages } from "../../_shell/can-open";
 import { LeaveDaysPanel } from "../_components/leave-days-panel";
 import { BroughtBackPanel, LeftOutPanel } from "../_components/left-out-panel";
+import { RotaOfficesPanel, RotaPayExceptionsPanel } from "../_components/rota-offices-panel";
+import { usualDaysCanFix } from "@/lib/payroll/office-pay";
+import { loadRotaPayExceptions } from "@/server/payroll/rota-pay-exception";
+import { loadRotaEditors, loadRotaOffices } from "@/server/payroll/office-pay";
 import { AnomalyFilterForm } from "../_components/anomaly-filter-form";
 import { AddFinalPayItemForm, type FinalPayWorker } from "../_components/final-pay-form";
 import { finalPayDue } from "@/lib/payroll/final-pay";
@@ -893,6 +898,7 @@ async function SubmitStep({
   canPrepare,
   canDecide,
   viewerTouchedReversal,
+  rotaEditors,
   team,
   blocked,
   canOpenPeople,
@@ -989,7 +995,12 @@ async function SubmitStep({
         </p>
       ) : null}
       {run.status === "review" && canDecide ? (
-        <ApprovalPanel d={d} canOpenPeople={canOpenPeople} canOpenTimesheets={canOpenTimesheets} />
+        <ApprovalPanel
+          d={d}
+          canOpenPeople={canOpenPeople}
+          canOpenTimesheets={canOpenTimesheets}
+          rotaEditors={rotaEditors}
+        />
       ) : null}
       {run.status === "approved" || run.status === "released" ? <PostedNote d={d} /> : null}
       {canDecide ? <ReversePanel d={d} /> : null}
@@ -1225,10 +1236,12 @@ async function ApprovalPanel({
   d,
   canOpenPeople,
   canOpenTimesheets,
+  rotaEditors,
 }: {
   d: RunDetail;
   canOpenPeople: boolean;
   canOpenTimesheets: boolean;
+  rotaEditors: readonly RotaEditor[];
 }) {
   const say = await pageSay();
   const nameOf = (id: string) => d.names.get(id) ?? say("{A worker}");
@@ -1286,6 +1299,19 @@ async function ApprovalPanel({
       ) : (
         <p className="m-0 text-sm">This run had nothing to check.</p>
       )}
+      {rotaEditors.length > 0 ? (
+        <ul
+          className="m-0 flex list-none flex-col gap-1 p-0 text-sm"
+          aria-label="Who changed shifts that decide pay"
+          data-testid="rota-editors"
+        >
+          {rotaEditors.map((e, i) => (
+            <li key={i} className="break-words">
+              {rotaEditorText(e)}
+            </li>
+          ))}
+        </ul>
+      ) : null}
       <ApproveRunForm runId={d.run.id} ownPay={d.ownPay} />
       <details className="rounded-lg border border-line px-3 py-2.5">
         <summary className="cursor-pointer text-sm font-medium">Return to HR instead</summary>
@@ -1452,6 +1478,8 @@ interface StepProps {
    * database refuses their approval (MLRV4). Read with the same check the approve preview uses.
    */
   viewerTouchedReversal: boolean;
+  /** Slice 12.7: who can approve and changed shifts that decide this run's pay; review only. */
+  rotaEditors: RotaEditor[];
   /** Slice 13.1: whether the team can finish a run; null when it couldn't be read. */
   team: PayrollTeam | null;
   /** Why nobody left can finish this run, by the database's own answer. */
@@ -1520,6 +1548,10 @@ async function RunPage({
     // Only the explainer depends on it: the database still decides.
     viewerTouchedReversal:
       reversal && d.run.status === "review" && !confirmationPending && top?.viewerBarred === true,
+    rotaEditors:
+      step === "submit" && !reversal && d.run.status === "review"
+        ? await loadRotaEditors(ctx.supabase, ctx.organisationId, d.run.id, ctx.userId)
+        : [],
   };
   const status = d.run.discardedAt
     ? ({ label: "Discarded", tone: "partial" } as const)
@@ -1635,6 +1667,28 @@ async function RunPage({
             : [];
         }))(prefillMap)
     : null;
+  // Slice 12.7: the places whose rota decides working days this cycle.
+  const rotaOffices = reversal
+    ? []
+    : await loadRotaOffices(ctx.supabase, ctx.organisationId, {
+        start: d.run.periodStart,
+        end: d.run.periodEnd,
+      });
+  // And the people on their usual days there all the same, for this cycle only.
+  const paid = d.run.kind === "off_cycle" ? new Set(d.offCycleWorkers.map((w) => w.id)) : null;
+  const rotaExceptions = rotaOffices.length
+    ? (await loadRotaPayExceptions(ctx.supabase, ctx.organisationId, d.run.periodStart)).filter(
+        (e) => paid === null || paid.has(e.workerId),
+      )
+    : [];
+  const rotaWarned = new Map(
+    d.anomalies.flatMap((a) =>
+      a.workerId && usualDaysCanFix(a.code, a.detail)
+        ? [[a.workerId, a.workerName ?? say("One of your {workers}")] as const]
+        : [],
+    ),
+  );
+  for (const e of rotaExceptions) if (!e.putBack) rotaWarned.delete(e.workerId);
 
   return (
     <>
@@ -1693,6 +1747,10 @@ async function RunPage({
             : null
         }
       />
+      <RotaOfficesPanel
+        offices={rotaOffices}
+        draft={d.run.status === "draft" && !d.run.discardedAt}
+      />
       <LeftOutPanel people={d.leftOut} linkPeople={opens["/app/people"]} />
       <BroughtBackPanel
         people={d.broughtBack}
@@ -1709,6 +1767,14 @@ async function RunPage({
         runId={d.run.id}
         canAnswer={props.canPrepare && d.run.status === "draft" && !d.run.discardedAt}
         linkPeople={opens["/app/people"]}
+      />
+      <RotaPayExceptionsPanel
+        periodStart={d.run.periodStart}
+        exceptions={rotaExceptions}
+        people={[...rotaWarned]
+          .map(([id, name]) => ({ id, name }))
+          .sort((a, b) => a.name.localeCompare(b.name))}
+        canEdit={props.canPrepare && d.run.status === "draft" && !d.run.discardedAt}
       />
       {step === "period" ? <PeriodStep {...props} /> : null}
       {step === "timesheets" ? <TimesheetsStep {...props} /> : null}

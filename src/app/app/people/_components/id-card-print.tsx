@@ -51,6 +51,7 @@ async function download(cardIds: readonly string[], layout: PrintLayout, name: s
     noPicture: JSON.parse(
       decodeURIComponent(response.headers.get("x-cards-no-picture") ?? "[]"),
     ) as string[],
+    noPictureMore: Number(response.headers.get("x-cards-no-picture-more") ?? "0"),
   };
 }
 
@@ -179,6 +180,7 @@ export function PrintManyCards({
   const [problem, setProblem] = useState("");
   const [left, setLeft] = useState(0);
   const [noPicture, setNoPicture] = useState<readonly string[]>([]);
+  const [noPictureMore, setNoPictureMore] = useState(0);
 
   const chosen = useMemo(() => {
     if (who === "everyone") return people;
@@ -205,6 +207,7 @@ export function PrintManyCards({
     setProblem("");
     setLeft(0);
     setNoPicture([]);
+    setNoPictureMore(0);
   }
 
   async function get(which: readonly number[]) {
@@ -223,6 +226,7 @@ export function PrintManyCards({
       setDone((before) => new Set(before).add(i));
       setLeft((n) => n + answer.left);
       setNoPicture((before) => [...new Set([...before, ...answer.noPicture])]);
+      setNoPictureMore((n) => n + answer.noPictureMore);
     }
     setBusy(null);
   }
@@ -392,7 +396,7 @@ export function PrintManyCards({
         </p>
         {noPicture.length > 0 ? (
           <p className="m-0 text-sm" role="status" data-testid="print-no-picture">
-            {noPictureText(noPicture)}
+            {noPictureText(noPicture, noPictureMore)}
           </p>
         ) : null}
         {files.length > 1 ? (

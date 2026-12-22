@@ -34,6 +34,10 @@ const RESERVED = [
   ["payroll.instalment_carried", "payroll_runs"],
   ["worker_auth.locked", "workers"],
   ["people.bank_details_single_approver", "workers"],
+  // Slices 12.7 and 12.9.
+  ["office_pay_rule.set", "office_pay_rules"],
+  ["rota_pay_exception.set", "rota_pay_exceptions"],
+  ["attendance.set", "attendance_settings"],
 ] as const;
 
 let admin: Client;
