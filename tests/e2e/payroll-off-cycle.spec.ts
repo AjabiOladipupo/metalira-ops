@@ -70,7 +70,11 @@ async function seedWorkers(orgId: string): Promise<void> {
 }
 
 async function goToStep(page: Page, label: RegExp, step: string) {
-  await page.getByRole("link", { name: label }).first().click();
+  await page
+    .getByRole("navigation", { name: "Run steps" })
+    .filter({ visible: true })
+    .getByRole("link", { name: label })
+    .click();
   await expect(page).toHaveURL(new RegExp(`step=${step}`));
 }
 
@@ -142,8 +146,8 @@ test("an off-cycle final pay goes from the worker picker to Finance's approval",
   await expect(page.getByTestId("off-cycle-panel")).toContainText("1 worker: Musa Ibrahim");
 
   // Acknowledge the warnings (final pay, no bank details, no pension details) and submit.
-  await goToStep(page, /Anomalies$/, "anomalies");
-  const ack = page.getByRole("form", { name: "Acknowledge anomalies" });
+  await goToStep(page, /Problems$/, "anomalies");
+  const ack = page.getByRole("form", { name: "Mark as checked" });
   await expect(ack.getByRole("checkbox").first()).toBeVisible();
   const boxes = ack.getByRole("checkbox");
   const count = await boxes.count();
@@ -151,10 +155,10 @@ test("an off-cycle final pay goes from the worker picker to Finance's approval",
     const box = boxes.nth(i);
     if (await box.isEnabled()) await box.check();
   }
-  await ack.getByRole("button", { name: /^Acknowledge selected/ }).click();
-  await expect(ack.getByRole("status")).toContainText("acknowledged");
+  await ack.getByRole("button", { name: /^Mark selected as checked/ }).click();
+  await expect(ack.getByRole("status")).toContainText("marked as checked");
 
-  await goToStep(page, /Submit$/, "submit");
+  await goToStep(page, /Approve$/, "submit");
   const submit = page.getByRole("form", { name: "Submit to Finance" });
   await submit.getByRole("button", { name: "Submit to Finance" }).click();
   await expect(submit.getByTestId("run-preview")).toContainText("net pay ₦67,828.57 to 1 workers", {

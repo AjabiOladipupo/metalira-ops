@@ -23,6 +23,44 @@ export interface SupplementRow extends PayoutPlanRow {
   ready: boolean;
 }
 
+/**
+ * People a released run's bank file left out who are still to be paid (slice 5.7c): their net is
+ * above ₦0, no confirmed supplementary file pays them, and the company hasn't recorded paying them
+ * itself. The Pay step's list and "whose turn" (slice 13.2) both read this.
+ */
+export function stillOutstanding<
+  T extends { id: string; payslipId: string; leftOutReason: LeftOutReason | null },
+>(
+  leftOut: readonly T[],
+  netOf: ReadonlyMap<string, Kobo>,
+  confirmedPaid: ReadonlySet<string>,
+  paidOutsideItems: ReadonlySet<string>,
+): T[] {
+  return leftOut.filter(
+    (i) =>
+      !paidOutsideItems.has(i.id) &&
+      i.leftOutReason !== "nothing_to_pay" &&
+      (netOf.get(i.payslipId) ?? 0n) > 0n &&
+      !confirmedPaid.has(i.payslipId),
+  );
+}
+
+/** The payslips a confirmed supplementary file pays. */
+export function paidBySupplement(detail: {
+  files: readonly { id: string; status: string }[];
+  items: readonly { supplementId: string; payslipId: string; status: string }[];
+}): Set<string> {
+  return new Set(
+    detail.items
+      .filter(
+        (i) =>
+          (i.status === "pending" || i.status === "matched") &&
+          detail.files.some((f) => f.id === i.supplementId && f.status === "confirmed"),
+      )
+      .map((i) => i.payslipId),
+  );
+}
+
 export type WaitingReason = "no_bank_details" | "bank_change_in_hold" | "no_bank_code";
 
 export const WAITING_LABEL: Record<WaitingReason, string> = {

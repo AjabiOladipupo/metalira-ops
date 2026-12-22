@@ -749,7 +749,7 @@ describe("payroll: the regular draft", () => {
     expect(rows.PAYE).toBe("₦55,150.00");
     expect(rows["Net pay"]).toBe(formatNaira(nairaToKobo(745250)));
     expect(rows["Employer cost"]).toBe("₦974,400.00");
-    expect(rows.Anomalies).toBe("1 (0 blocking)");
+    expect(rows.Problems).toBe("0 to fix, 1 to check");
     // The model hears pay totals only for someone who sees pay on screen (security review L3).
     const forModel = card("payroll.recalculate_run").forModel!;
     expect(forModel({}, shown, { role: "hr" })).toBe(shown.summary);
@@ -760,7 +760,7 @@ describe("payroll: the regular draft", () => {
     });
     expect(blind).not.toContain("₦");
     expect(blind).toContain("for 8 workers");
-    expect(blind).toContain("anomalies: 1 (0 blocking)");
+    expect(blind).toContain("problems: 0 to fix, 1 to check");
     expect(blind).toContain("The totals before and after are on the card.");
   });
 });
