@@ -24,6 +24,9 @@ vi.mock("@/server/supabase/admin", () => ({
 }));
 const { checkIdCard } = await import("@/server/people/id-card-check");
 
+/** A file that starts as a PNG does, then this many empty bytes. */
+const PNG = (n: number) =>
+  new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...new Uint8Array(n)]);
 const CODE = "a".repeat(26);
 const scan = async (company: string) => {
   row = {
@@ -55,11 +58,11 @@ afterEach(() => {
 
 describe("scans of a working card", () => {
   it("fetch the company's logo once in five minutes, and the picture every time", async () => {
-    files.set("one/logo.png", new Uint8Array([1])).set("one/face.png", new Uint8Array([2]));
+    files.set("one/logo.png", PNG(1)).set("one/face.png", PNG(1));
     const first = await scan("one");
     expect(first).toMatchObject({
       state: "valid",
-      logo: "data:image/png;base64,AQ==",
+      logo: expect.stringMatching(/^data:image\/png;base64,iVBOR/),
       companyPhone: "0800 000 0000",
     });
     expect(await scan("one")).toEqual(first);
@@ -75,9 +78,7 @@ describe("scans of a working card", () => {
   it("keep a bounded amount of logos, the oldest out first", async () => {
     const companies = Array.from({ length: 13 }, (_, i) => `big-${i}`);
     for (const c of companies) {
-      files
-        .set(`${c}/logo.png`, new Uint8Array(1024 * 1024))
-        .set(`${c}/face.png`, new Uint8Array(1));
+      files.set(`${c}/logo.png`, PNG(1024 * 1024)).set(`${c}/face.png`, PNG(1));
       await scan(c);
     }
     await scan("big-12");

@@ -15,7 +15,7 @@ import {
   type MyIdCard,
 } from "@/lib/id-cards";
 import { ID_CARD_NOTICE_VERSION } from "@/lib/id-card-notice";
-import { PHOTO_MIME } from "@/lib/profile-photos";
+import { PHOTO_MIME, sniffPhoto } from "@/lib/profile-photos";
 import { textOn } from "@/lib/pdf-theme";
 import { refusalText } from "@/lib/refusals";
 import type { ManagerRole } from "@/lib/roles";
@@ -199,7 +199,7 @@ const MIME: Record<string, string> = {
   svg: "image/svg+xml",
 };
 
-/** A stored picture as a data address, or null when it isn't there. */
+/** A stored picture as a data address, or null when it isn't there or isn't a picture inside. */
 export async function fileData(
   client: Client,
   bucket: string,
@@ -210,7 +210,10 @@ export async function fileData(
   try {
     const { data, error } = await client.storage.from(bucket).download(path);
     if (error) return null;
-    return `data:${type};base64,${Buffer.from(await data.arrayBuffer()).toString("base64")}`;
+    const bytes = new Uint8Array(await data.arrayBuffer());
+    const inside = sniffPhoto(bytes);
+    if (type !== MIME.svg && (!inside || PHOTO_MIME[inside] !== type)) return null;
+    return `data:${type};base64,${Buffer.from(bytes).toString("base64")}`;
   } catch {
     return null;
   }

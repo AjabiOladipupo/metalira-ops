@@ -7,7 +7,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { CARDS_A_FILE } from "@/lib/id-cards";
+import { CARDS_A_FILE, noPictureText } from "@/lib/id-cards";
 
 import { drawnFace, png } from "../../helpers/images";
 
@@ -169,6 +169,28 @@ describe("cards that can't be in the file", () => {
         after: { cards: 1, card_ids: [fine], layout: "card" },
       },
     ]);
+  });
+
+  it("a damaged picture counts as one that didn't load", async () => {
+    const fine = add(1, face);
+    const response = await ask([
+      fine,
+      add(2, new Uint8Array(face.length)),
+      add(3, new Uint8Array()),
+    ]);
+    expect(response.headers.get("x-cards-printed")).toBe("1");
+    expect(noPicture(response)).toEqual(["EMP-2", "EMP-3"]);
+    expect(response.headers.get("x-cards-no-picture-more")).toBe("0");
+  });
+
+  it("are named up to 20, and the rest counted", async () => {
+    const ids = [add(0, face), ...Array.from({ length: 25 }, (_, i) => add(i + 1, null))];
+    const response = await ask(ids);
+    expect(noPicture(response)).toHaveLength(20);
+    expect(response.headers.get("x-cards-no-picture-more")).toBe("5");
+    expect(noPictureText(noPicture(response), 5)).toContain("EMP-20 and 5 more didn't load");
+    const none = await (await ask(ids.slice(1))).text();
+    expect(none).toContain("EMP-20 and 5 more didn't load");
   });
 
   it("are named when no card is left, and nothing is recorded", async () => {
