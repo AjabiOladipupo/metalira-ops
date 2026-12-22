@@ -9,6 +9,7 @@ import {
   useId,
   useRef,
   useState,
+  useSyncExternalStore,
   useTransition,
 } from "react";
 
@@ -16,6 +17,7 @@ import { FormAlert, SubmitButton } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PROFILE_PHOTO_NOTICE } from "@/lib/profile-photo-notice";
+import type { PhotoActionState } from "@/lib/profile-photo-state";
 import {
   MAX_PHOTO_BYTES,
   MAX_ZOOM,
@@ -30,7 +32,6 @@ import {
   type Crop,
 } from "@/lib/profile-photos";
 import { cn } from "@/lib/utils";
-import type { PhotoActionState } from "@/server/people/profile-photo-state";
 
 /** A round profile picture. The name is beside it, so it is decorative. */
 export function PhotoFace({
@@ -210,8 +211,11 @@ export function ProfilePhotoEditor({
   const noticeTitle = useRef<HTMLParagraphElement>(null);
   const titleId = useId();
   // The buttons work once this has run in the browser (the e2e specs wait for it).
-  const [ready, setReady] = useState(false);
-  useEffect(() => setReady(true), []);
+  const ready = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
 
   useEffect(() => () => image?.close(), [image]);
   useEffect(() => {

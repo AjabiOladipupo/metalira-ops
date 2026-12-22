@@ -5,12 +5,12 @@ import { redirect } from "next/navigation";
 
 import { SIGN_IN_PATH, WORKER_SIGN_IN_PATH } from "@/lib/auth/routes";
 import { errorSummary } from "@/lib/observability/scrub";
+import type { PhotoActionState } from "@/lib/profile-photo-state";
 import { GENERIC_REFUSAL, refusalCodeOf, refusalText } from "@/lib/refusals";
 import { MutationError, mutate, subscriptionRefusal } from "@/server/identity/mutate";
 import { formFields } from "@/server/identity/schemas";
 
 import { ownContext } from "./own-requests";
-import type { PhotoActionState } from "./profile-photo-state";
 import {
   readPhotoNotice,
   readPhotoNoticeSpec,
