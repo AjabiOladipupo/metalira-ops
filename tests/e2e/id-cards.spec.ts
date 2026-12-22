@@ -234,9 +234,13 @@ test("somebody who doesn't use the app gets a card with a picture taken for it",
   await addWorker(owner.orgId, "Emeka", "Obi", "EMP-0003");
   const one = shown(page, "print-id-card");
   await one.locator("summary").click();
+  await expect(one.getByTestId("print-keep-safe")).toContainText("only to your printer");
   const alone = page.waitForEvent("download");
   await one.getByRole("button", { name: "Download PDF" }).click();
   expect((await readFile(await (await alone).path())).subarray(0, 5).toString()).toBe("%PDF-");
+  await page.reload();
+  await page.getByText("Card history (2)").click();
+  await expect(shown(page, "id-card-history")).toContainText("Downloaded to print, last on", NAV);
 
   await page.goto("/app/people/id-cards");
   await page.getByRole("link", { name: "Print cards" }).click();
