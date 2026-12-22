@@ -51,7 +51,9 @@ test("an owner buys stock, issues it to a site and sees on hand and value", asyn
 
   await page.goto("/app/stores");
   await expect(page.getByRole("heading", { level: 1, name: "Stores" })).toBeVisible();
-  await expect(page.getByText("No stores yet. Add one at a site or office below.")).toBeVisible();
+  await expect(page.getByText("No stores yet. Add the first one in Set up.")).toBeVisible();
+  await page.getByRole("link", { name: "Add a store" }).click();
+  await expect(page).toHaveURL(/tab=setup/);
 
   await page.getByRole("button", { name: "Add the suggested items" }).click();
   // The page re-renders with the items, so the empty state (and its button) goes away.
@@ -64,7 +66,7 @@ test("an owner buys stock, issues it to a site and sees on hand and value", asyn
   await addStore.getByLabel("Site or office").selectOption({ index: 1 });
   await addStore.getByRole("button", { name: "Add store" }).click();
   await expect(addStore.getByRole("status")).toHaveText("Saved", { timeout: 15_000 });
-  await page.reload();
+  await page.getByTestId("page-tabs").getByRole("link", { name: "Stock" }).click();
 
   const form = page.getByRole("form", { name: "Record a movement" });
   await expect(form.getByLabel("What happened")).toBeVisible();

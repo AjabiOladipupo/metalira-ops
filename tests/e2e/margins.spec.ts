@@ -1,7 +1,7 @@
 /**
- * Slice 7.5: an owner logs a direct cost against a client's site, sees it on the Revenue page by
- * site (the site's true margin goes below ₦0) and by client, then opens the site's P&L and the
- * line behind the cost. Works at 1440px and 390px with no sideways scroll.
+ * Slice 7.5: an owner logs a direct cost against a client's site, sees it on the Money overview
+ * (slice 13.4) in the sentence, the cards, the charts and the table by site and by client, filters
+ * to the site and back, then opens the full breakdown, the site's P&L and the line behind the cost. Works at 1440px and 390px with no sideways scroll.
  */
 import { expect, test, type Page } from "@playwright/test";
 
@@ -49,9 +49,11 @@ test("an owner sees a site's cost in its margins and opens the site's P&L", asyn
   await expect(page).toHaveURL(/\/app(\/|$)/, { timeout: 15_000 });
 
   await page.goto("/app/revenue");
-  await expect(page.getByRole("heading", { level: 1, name: "Revenue" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Money overview" })).toBeVisible();
   await expect(
-    page.getByText("No revenue yet. Margins appear once invoices are posted."),
+    page.getByText(
+      "No figures yet. They appear once you bill a client, release pay or log a cost.",
+    ),
   ).toBeVisible();
   await expectNoHorizontalScroll(page);
 
@@ -67,23 +69,53 @@ test("an owner sees a site's cost in its margins and opens the site's P&L", asyn
   await form.getByRole("button", { name: "Log the cost" }).click();
   await expect(form.getByTestId("cost-logged")).toBeVisible({ timeout: 15_000 });
 
+  // The answer first: the site losing money is named, and the cards are one sum.
   await page.goto("/app/revenue");
+  await expect(page.getByText(/You lost ₦45,000 in .+ 1 site is losing money/)).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(page.getByTestId("card-left-over")).toContainText("-₦45,000.00");
+  await expect(page.getByTestId("card-billed")).toContainText("₦0.00");
+  await expect(page.getByTestId("card-wages")).toContainText("₦0.00");
+  await expect(page.getByTestId("card-other-costs")).toContainText("₦45,000.00");
+  await expect(page.getByTestId("chart-by-group")).toContainText("▼ Losing ₦45,000");
+  const month = page.getByTestId("chart-by-month").getByRole("listitem").last();
+  await month.focus();
+  await expect(month).toHaveAccessibleName(/: -₦45,000\.00$/);
+  const money = page.getByRole("region", { name: "Money by site table" });
+  await expect(money.getByRole("row").filter({ hasText: "Apapa Warehouse 3" })).toContainText(
+    "-₦45,000.00",
+  );
+  await expectNoHorizontalScroll(page);
+
+  // The filter bar: the state is in the address, and Clear filters undoes it.
+  await page.getByRole("button", { name: "Site: All sites" }).click();
+  await page.getByRole("menuitem", { name: "Apapa Warehouse 3" }).click();
+  await expect(page).toHaveURL(/[?&]site=/);
+  await expect(page.getByText(/You lost ₦45,000 at Apapa Warehouse 3 in/)).toBeVisible();
+  await page.getByRole("link", { name: "Clear filters" }).click();
+  await expect(page).not.toHaveURL(/[?&]site=/);
+
+  // Slice 7.5's tables, closed until asked for.
   const table = page.getByRole("region", { name: "Margins by site table" });
-  await expect(table).toContainText("Apapa Warehouse 3", { timeout: 15_000 });
-  await expect(table).toContainText("₦45,000.00");
+  await expect(table).toBeHidden();
+  await page.getByText("Show full breakdown").click();
+  await expect(table).toContainText("Apapa Warehouse 3");
   await expect(table).toContainText("-₦45,000.00");
   await expect(page.getByRole("region", { name: "Margins by month table" })).toContainText(
     "-₦45,000.00",
   );
   await expectNoHorizontalScroll(page);
 
-  await page.getByRole("link", { name: "By client" }).click();
-  await expect(page.getByRole("region", { name: "Margins by client table" })).toContainText(
+  await page.getByRole("button", { name: "Group: By site" }).click();
+  await page.getByRole("menuitem", { name: "By client" }).click();
+  await expect(page.getByRole("region", { name: "Money by client table" })).toContainText(
     "Coastline Logistics",
   );
-  await page.getByRole("link", { name: "By site" }).click();
+  await page.getByRole("button", { name: "Group: By client" }).click();
+  await page.getByRole("menuitem", { name: "By site" }).click();
   await page
-    .getByRole("region", { name: "Margins by site table" })
+    .getByRole("region", { name: "Money by site table" })
     .getByRole("link", { name: "Apapa Warehouse 3" })
     .click();
   await expect(
@@ -100,8 +132,20 @@ test("an owner sees a site's cost in its margins and opens the site's P&L", asyn
   ).toBeVisible();
   await expectNoHorizontalScroll(page);
   await page.goto("/app/revenue");
-  await expect(page.getByRole("region", { name: "Margins by site table" })).toContainText(
-    "Apapa Warehouse 3",
+  // On a phone: the table is a list, the month and site stay in view and the rest is in "Filters".
+  const list = page.getByRole("list", { name: "Money by site" });
+  await expect(list.getByRole("listitem").filter({ hasText: "Apapa Warehouse 3" })).toContainText(
+    "-₦45,000.00",
   );
+  await expect(page.getByRole("region", { name: "Money by site table" })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Site: All sites" })).toBeVisible();
+  const client390 = page.getByRole("button", { name: "Client: All clients" });
+  await expect(client390).toBeHidden();
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
+  await expect(client390).toBeVisible();
+  await expect(page.getByRole("link", { name: "Previous month" })).toBeVisible();
+  await expectNoHorizontalScroll(page);
+  await page.getByText("Show full breakdown").click();
+  await expect(page.getByRole("region", { name: "Margins by site table" })).toBeVisible();
   await expectNoHorizontalScroll(page);
 });

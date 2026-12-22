@@ -39,7 +39,7 @@ import { loadMargins, marginsSeen, type MarginNames } from "@/server/revenue/mar
 import { RouteGate } from "../../../_shell/slots";
 import { FigureCell, NOT_SHOWN, rowName } from "../../_components/figures";
 
-export const metadata: Metadata = { title: "Revenue" };
+export const metadata: Metadata = { title: "Money overview" };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -301,7 +301,7 @@ async function Pnl({
   return (
     <>
       <PageHeader
-        back={{ href: back, label: "Revenue" }}
+        back={{ href: back, label: "Money overview" }}
         eyebrow="Money overview"
         title={title}
         description={`${monthLabel(month)}: posted invoices less labour, logged costs, materials and the overhead share.`}

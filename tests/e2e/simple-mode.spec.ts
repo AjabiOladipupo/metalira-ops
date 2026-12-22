@@ -1,7 +1,7 @@
 /**
  * Slice 11.8, company Simple mode (owner, 21 Dec 2026; docs/PHASE_11.md "11.8"): an owner of a
  * company on Show everything (as the companies that already existed are) switches Settings,
- * Company to Keep it simple. The menu loses Money overview, Ready to bill is the first tab inside
+ * Company to Keep it simple. The menu keeps Money overview with no Costs or Stores, Ready to bill is the first tab inside
  * Invoices, Overhead leaves the Settings index, and every hidden page still opens by its link.
  * Switching back shows the whole menu again. At 1440px and 390px, no sideways scroll.
  */
@@ -69,12 +69,12 @@ test("an owner keeps the menu simple, then shows everything again", async ({ pag
   await expect(page.getByTestId("app-mode-saved")).toContainText("kept simple", NAV);
   await expectNoHorizontalScroll(page);
 
-  // The menu: no Money overview, Clients and billing without Ready to bill, Reports moved in.
+  // The menu: Money overview is one page (slice 13.4), Clients and billing without Ready to bill, Reports moved in.
   await page.goto("/app");
   await expect
     .poll(() => menuLabels(page, testInfo), NAV)
     .toEqual(expect.arrayContaining(["Home", "Clients and billing", "Settings"]));
-  expect(await menuLabels(page, testInfo)).not.toContain("Money overview");
+  expect(await menuLabels(page, testInfo)).toContain("Money overview");
   await page.goto("/app/clients");
   await expect(page.getByTestId("section-tabs").getByRole("link")).toHaveText(
     ["Clients", "Projects", "Invoices", "Money in", "Reports"],
@@ -102,9 +102,11 @@ test("an owner keeps the menu simple, then shows everything again", async ({ pag
   ).toHaveAttribute("aria-current", "page");
   await expectNoHorizontalScroll(page);
 
-  // Hidden pages still open by their link for an owner.
+  // Money overview: the short sum, with no Costs or Stores tab above it.
   await page.goto("/app/revenue");
-  await expect(page.getByRole("heading", { level: 1, name: "Revenue" })).toBeVisible(NAV);
+  await expect(page.getByRole("heading", { level: 1, name: "Money overview" })).toBeVisible(NAV);
+  await expect(page.getByTestId("section-tabs")).toHaveCount(0);
+  // Hidden pages still open by their link for an owner.
   await page.goto("/app/costs");
   await expect(page.getByRole("heading", { level: 1, name: "Costs" })).toBeVisible(NAV);
   await page.goto("/app/stores");

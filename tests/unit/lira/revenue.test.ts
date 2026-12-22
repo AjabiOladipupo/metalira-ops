@@ -80,7 +80,7 @@ describe("revenue reads are registered for Lira", () => {
       );
       expect(PAY_AWARE_READS.has(name), name).toBe(true);
       expect(LIRA_READ_AREAS[name], name).toEqual(["revenue"]);
-      expect(LIRA_LINKS[name], name).toEqual({ href: "/app/revenue", label: "Revenue" });
+      expect(LIRA_LINKS[name], name).toEqual({ href: "/app/revenue", label: "Money overview" });
     }
     const low = findCapability("stock.low")!;
     expect(low.agent).toBe(true);
