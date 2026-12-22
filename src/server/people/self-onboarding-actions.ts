@@ -5,7 +5,11 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 
 import { SIGN_IN_PATH } from "@/lib/auth/routes";
-import { ONBOARDING_ROLE_LABELS, onboardingPath } from "@/lib/self-onboarding";
+import {
+  ONBOARDING_ROLE_LABELS,
+  onboardingPath,
+  onboardingSentenceLabel,
+} from "@/lib/self-onboarding";
 import { sendSelfOnboardingApprovedEmail } from "@/server/email/self-onboarding";
 import { getCompany } from "@/server/identity/company-data";
 import { MutationError, mutate } from "@/server/identity/mutate";
@@ -79,7 +83,7 @@ async function inviteResult(
     ? await emailOnboardingInvite(invite, organisationId, session?.user.fullName ?? null, url)
     : "failed";
   revalidatePath(ONBOARDING_PATH);
-  const role = ONBOARDING_ROLE_LABELS[invite.role];
+  const role = onboardingSentenceLabel(invite.role, invite.jobTitle);
   switch (outcome) {
     case "sent":
       return {
@@ -114,7 +118,9 @@ export async function inviteToOnboardAction(
   const fields = formFields(formData);
   const values = {
     email: fields.email ?? "",
+    app: fields.app ?? "",
     role: fields.role ?? "",
+    jobTitle: fields.jobTitle ?? "",
     departmentId: fields.departmentId ?? "",
     lineManager: fields.lineManager ?? "",
     onPayroll: fields.onPayroll ?? "",
@@ -214,7 +220,7 @@ export async function approveOnboardingAction(
   }
   const session = await getSession();
   const organisationId = session?.active?.organisationId;
-  const role = ONBOARDING_ROLE_LABELS[approved.role];
+  const role = onboardingSentenceLabel(approved.role, approved.jobTitle);
   const parts = [`Approved as ${role}.`];
   if (approved.membershipId && session && organisationId) {
     managerNoticesAfter(approved, organisationId);

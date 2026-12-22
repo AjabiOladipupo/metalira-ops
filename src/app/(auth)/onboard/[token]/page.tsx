@@ -6,11 +6,7 @@ import { Suspense } from "react";
 import { FormAlert } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { SIGN_IN_PATH } from "@/lib/auth/routes";
-import {
-  isManagerOnboardingRole,
-  ONBOARDING_ROLE_LABELS,
-  onboardingPath,
-} from "@/lib/self-onboarding";
+import { isManagerOnboardingRole, onboardingLabel, onboardingPath } from "@/lib/self-onboarding";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { invitePasswordStepFor } from "@/server/identity/invite-password";
 import { getPageSession } from "@/server/identity/session";
@@ -70,7 +66,9 @@ async function Onboard({ token }: { token: string }) {
       <>
         <Heading
           eyebrow={
-            "role" in invite ? `Onboarding · ${ONBOARDING_ROLE_LABELS[invite.role]}` : "Onboarding"
+            "role" in invite
+              ? `Onboarding · ${onboardingLabel(invite.role, invite.jobTitle)}`
+              : "Onboarding"
           }
           title={title}
         />
@@ -86,12 +84,16 @@ async function Onboard({ token }: { token: string }) {
   }
 
   // Only the company and the role are shown; the address stays on the server.
-  const role = ONBOARDING_ROLE_LABELS[invite.role];
+  const role = onboardingLabel(invite.role, invite.jobTitle);
+  const invited =
+    invite.role === "staff"
+      ? `You are invited to the phone app. Job title (typed by the company): "${role}".`
+      : `You are invited as ${role}.`;
   const intro = (
     <Heading
       eyebrow={`Onboarding · ${role}`}
       title={`Join ${invite.organisationName}`}
-      body={`You are invited as ${role}. Fill in your own details; HR checks them before you start. The role is set by your company.`}
+      body={`${invited} Fill in your own details; HR checks them before you start. The role is set by your company.`}
     />
   );
 
