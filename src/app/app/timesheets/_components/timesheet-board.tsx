@@ -34,6 +34,7 @@ import {
   reviewReasons,
   workUnitText,
 } from "@/lib/timesheets/approval";
+import { cleanInChunks, cleanRunText, cleanStoppedText } from "@/lib/timesheets/clean-chunks";
 import { formatMinutes } from "@/lib/timesheets/minutes";
 import { cn } from "@/lib/utils";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
@@ -199,8 +200,9 @@ export function TimesheetBoard({
   };
 
   const open = canCorrect ? toDecide : openForAll;
-  const headline =
-    days.length === 0
+  const headline = hidden
+    ? "Timesheets"
+    : days.length === 0
       ? "No timesheet days yet"
       : open === 0
         ? "All timesheets decided"
@@ -213,7 +215,7 @@ export function TimesheetBoard({
           Period {formatDate(review.period.start)} – {formatDate(review.period.end)}
         </span>
         <span className="hidden flex-1 sm:block" />
-        {canCorrect ? <ApproveClean lineIds={cleanIds} /> : null}
+        {canCorrect && !hidden ? <ApproveClean lineIds={cleanIds} /> : null}
       </header>
 
       <div className="flex flex-col gap-1.5">
@@ -693,36 +695,66 @@ function SelfieButton({ punchId }: { punchId: string }) {
   );
 }
 
+type CleanAnswer = NonNullable<NonNullable<CleanActionState>["preview"]>;
+type CleanShown =
+  | { step: "preview"; preview: Pick<CleanAnswer, "approved" | "refused"> }
+  | { step: "done"; message: string }
+  | { step: "failed"; message: string };
+
+const NOT_SAVED = "That was not saved. Try again in a minute.";
+
+/** One request of at most 500 days. */
+async function sendClean(mode: "preview" | "apply", chunk: string[]) {
+  const form = new FormData();
+  form.set("lineIds", chunk.join(","));
+  form.set("mode", mode);
+  try {
+    const state = await approveCleanTimesheetLinesAction(null, form);
+    return state?.preview ?? state?.result ?? { error: state?.formError ?? NOT_SAVED };
+  } catch {
+    return { error: NOT_SAVED };
+  }
+}
+
 function ApproveClean({ lineIds }: { lineIds: string[] }) {
-  const [state, action, pending] = useActionState<CleanActionState, FormData>(
-    approveCleanTimesheetLinesAction,
-    null,
-  );
-  // The answer the person dismissed (a new answer shows again).
-  const [closedFor, setClosedFor] = useState<CleanActionState>(null);
-  const closed = closedFor !== null && closedFor === state;
-  const preview = !closed ? state?.preview : undefined;
+  const [shown, setShown] = useState<CleanShown | null>(null);
+  const [pending, start] = useTransition();
+  // Slice 13.10: more days than one request takes go one request after another.
+  const run = (mode: "preview" | "apply", ids: readonly string[]) =>
+    start(async () => {
+      const { approved, refused, notDone, error } = await cleanInChunks(ids, (chunk) =>
+        sendClean(mode, chunk),
+      );
+      if (error !== null) {
+        const message =
+          mode === "preview"
+            ? error
+            : cleanStoppedText({ approved: approved.length, notDone, error });
+        setShown({ step: "failed", message });
+      } else if (mode === "preview") {
+        setShown({ step: "preview", preview: { approved, refused } });
+      } else {
+        const message = cleanRunText({ approved: approved.length, refused: refused.length });
+        setShown({ step: "done", message });
+      }
+    });
+  const preview = shown?.step === "preview" ? shown.preview : null;
   const n = lineIds.length;
   return (
     <>
-      <form action={action}>
-        <input type="hidden" name="lineIds" value={lineIds.join(",")} />
-        <input type="hidden" name="mode" value="preview" />
-        <Button
-          type="submit"
-          className="h-11 rounded-lg"
-          disabled={n === 0 || pending}
-          data-testid="approve-clean"
-        >
-          {n === 0 ? "No clean days" : `Approve ${n} clean`}
-        </Button>
-      </form>
-      {state && !state.ok && !closed ? (
-        <FormAlert message={state.formError} className="w-full" />
-      ) : null}
-      {state?.result && !closed ? (
+      <Button
+        type="button"
+        className="h-11 rounded-lg"
+        disabled={n === 0 || pending}
+        onClick={() => run("preview", lineIds)}
+        data-testid="approve-clean"
+      >
+        {n === 0 ? "No clean days" : `Approve ${n} clean`}
+      </Button>
+      {shown?.step === "failed" ? <FormAlert message={shown.message} className="w-full" /> : null}
+      {shown?.step === "done" ? (
         <p className="m-0 w-full text-sm font-medium" role="status" data-testid="clean-result">
-          {state.message}
+          {shown.message}
         </p>
       ) : null}
       {preview ? (
@@ -755,27 +787,26 @@ function ApproveClean({ lineIds }: { lineIds: string[] }) {
             </ul>
           ) : null}
           <div className="flex flex-wrap gap-2">
-            <form action={action}>
-              <input
-                type="hidden"
-                name="lineIds"
-                value={preview.approved.map((a) => a.lineId).join(",")}
-              />
-              <input type="hidden" name="mode" value="apply" />
-              <Button
-                type="submit"
-                className="h-11 rounded-lg"
-                disabled={pending || preview.approved.length === 0}
-                data-testid="confirm-clean"
-              >
-                {pending ? "Approving…" : `Confirm ${preview.approved.length}`}
-              </Button>
-            </form>
+            <Button
+              type="button"
+              className="h-11 rounded-lg"
+              disabled={pending || preview.approved.length === 0}
+              onClick={() =>
+                run(
+                  "apply",
+                  preview.approved.map((d) => d.lineId),
+                )
+              }
+              data-testid="confirm-clean"
+            >
+              {pending ? "Approving…" : `Confirm ${preview.approved.length}`}
+            </Button>
             <Button
               type="button"
               variant="outline"
               className="h-11 rounded-lg"
-              onClick={() => setClosedFor(state)}
+              disabled={pending}
+              onClick={() => setShown(null)}
             >
               Cancel
             </Button>

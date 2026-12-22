@@ -22,13 +22,12 @@ type Client = SupabaseClient<Database>;
 export type UnknownReason = "leave" | "holiday" | "off";
 
 /**
- * Refreshing the page takes shifts on approved leave off the list, except a day already decided or
- * corrected before the leave was approved: only those need the leave itself.
+ * Refreshing the page takes shifts on approved leave off the list, except a day that was ever
+ * decided, disputed, reopened or corrected: only those need the leave itself. The exact opposite of
+ * what private.timesheet_refresh deletes (pending, never corrected, never decided).
  */
 export function mayHideLeave(day: ReviewDay, refreshed: boolean): boolean {
-  return (
-    !refreshed || day.corrections > 0 || day.status === "approved" || day.status === "rejected"
-  );
+  return !refreshed || day.status !== "pending" || day.corrections > 0 || day.lastDecision !== null;
 }
 
 /** Whether leave_requests' own policy shows this reader the leave of everyone whose days they see. */

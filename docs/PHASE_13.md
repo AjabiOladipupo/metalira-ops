@@ -265,6 +265,11 @@ No migration, no new permission, no pay figure. `/app/timesheets` has the dashbo
 - **Every day is read:** one answer from the database stops at 1,000 rows, so a large company's list was cut short without a word. The period is
   now read a week at a time.
 
+**Review fixes (security review of `e05f395`, 22 Dec 2026: no High; two Medium, two Low):** M1 approved leave is looked up for every day the
+refresh keeps (decided, disputed, reopened or corrected), not only decided and corrected ones; M2 approve, adjust, reopen and export work from the
+same whole list as the screen, and "Approve N clean" goes in requests of 500 and says how many went if one is refused; L1 when the figures are
+hidden the heading is "Timesheets" with no Approve button; L2 Lira's fill-and-approve card reads the whole range too.
+
 **Claude defaults under the owner's delegation, 22 Dec 2026:** (1) the figures are on Timesheets; Live attendance (today, refreshed every 30
 seconds) stays as it is, one tab away; (2) a shift that has started with nobody clocked in is missed as soon as the timesheet flags it; (3) missed stays
 missed after a decision, so rejecting a no-show doesn't improve the figure; (4) an ops manager can't read leave, so where a day was decided

@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 import { addDays, todayIn } from "@/lib/dates";
@@ -94,7 +94,7 @@ export interface ReviewDay {
   corrections: number;
 }
 
-type ReviewRow = Database["public"]["Functions"]["timesheet_review_days"]["Returns"][number];
+export type ReviewRow = Database["public"]["Functions"]["timesheet_review_days"]["Returns"][number];
 
 const n = (v: unknown): number | null => (typeof v === "number" ? v : null);
 const s = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
@@ -204,6 +204,10 @@ export async function loadReviewRows(
   supabase: Client,
   organisationId: string,
   period: { start: string; end: string },
+  /** How the caller words a refusal (a screen's message); a plain error otherwise. */
+  refused: (error: PostgrestError) => never = (error) => {
+    throw new Error(`Could not read timesheet days (${error.code})`);
+  },
 ): Promise<ReviewRow[]> {
   const weeks: { from: string; to: string }[] = [];
   for (let from = period.start; from <= period.end; from = addDays(from, DAYS_A_READ)) {
@@ -223,7 +227,7 @@ export async function loadReviewRows(
         .order("work_date")
         .order("line_id")
         .range(start, start + ROWS_AN_ANSWER - 1);
-      if (error) throw new Error(`Could not read timesheet days (${error.code})`);
+      if (error) return refused(error);
       for (const row of data) rows.set(row.line_id, row);
       if (data.length < ROWS_AN_ANSWER) return [...rows.values()];
     }
