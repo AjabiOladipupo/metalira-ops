@@ -342,7 +342,13 @@ async function PayrollRunsPage({ searchParams }: Pick<PageProps<"/app/payroll">,
           ) : (
             <EmptyState
               message={`No pay run counts in ${monthLabel(shown.month)} yet.`}
-              noAction="The filter bar above and the runs below are the way on."
+              action={
+                <Button asChild className="h-11 rounded-lg px-5">
+                  <Link href={shown.href({ month: shown.newest })}>
+                    See {monthLabel(shown.newest)}
+                  </Link>
+                </Button>
+              }
             />
           )}
         </>

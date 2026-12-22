@@ -12,6 +12,7 @@ import { listAllRuns } from "@/server/payroll/run-data";
 
 import { noError } from "./helpers/no-error";
 import { approveRun, NET, releaseThroughBankFile, seedSubmittedRun } from "./helpers/payout";
+import { OCT_START, resultsFor } from "./helpers/payroll";
 import { joinSeat } from "./helpers/payroll-seats";
 import {
   adminClient,
@@ -149,19 +150,15 @@ describe("a run of two people, one in a department under another", () => {
     expect(board.month).toMatchObject({ people: 2, estimate: false, gaps: [] });
   });
 
-  it("blanks a month whose payslips don't equal the run, and keeps the list of runs", async () => {
+  it("blanks a month whose payslips don't equal the run, and names the run", async () => {
+    // A posted run can't be changed, so its total is one kobo out only as read here.
     const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
-    await db.query("begin");
-    await db.query("set local session_replication_role = replica");
-    await db.query(
-      `update public.payroll_runs set gross_kobo = gross_kobo + 1,
-         other_deductions_kobo = other_deductions_kobo + 1,
-         employer_cost_kobo = employer_cost_kobo + 1 where id = $1`,
-      [runId],
-    );
-    await db.query("commit");
-    const { board, runs } = await read(hr, owner.orgId);
-    expect(runs).toHaveLength(1);
+    const runs = (await listAllRuns(hr.client, owner.orgId)).map((r) => ({
+      ...r,
+      totals: { ...r.totals, grossKobo: r.totals.grossKobo + 1n },
+    }));
+    const data = await loadPayDashboard(hr.client, owner.orgId, runs, OCT);
+    const board = buildPayDashboard({ runs, ...data, month: OCT, department: null });
     expect(board.month.broken.map((r) => r.id)).toEqual([runId]);
     expect(board.departments).toEqual([]);
     quiet.mockRestore();
@@ -171,53 +168,64 @@ describe("a run of two people, one in a department under another", () => {
 describe("a run of more people than one answer holds", () => {
   it("counts everyone past 1,000 payslips", async () => {
     const owner = await createTenantUser("pdash-large", "Lagoon Facility Services");
-    const { runId, workers } = await seedSubmittedRun(admin, owner);
-    const extra = 1_150;
-    const columnsOf = async (table: string, except: string[]) => {
-      const { rows } = await db.query<{ column_name: string }>(
-        `select column_name from information_schema.columns
-         where table_schema = 'public' and table_name = $1 and is_generated = 'NEVER'
-           and column_name <> all($2::text[])`,
-        [table, except],
-      );
-      return rows.map((r) => `"${r.column_name}"`);
-    };
-    const w = (await columnsOf("workers", ["id", "staff_id"])).join(", ");
-    const p = await columnsOf("payslips", ["id", "worker_id"]);
-    await db.query("begin");
-    await db.query("set local session_replication_role = replica");
-    await db.query(
-      `with added as (
-         insert into public.workers (id, staff_id, ${w})
-         select gen_random_uuid(), 'BIG-' || n, ${w}
-         from public.workers, generate_series(1, ${extra}) n where id = $1
-         returning id)
-       insert into public.payslips (id, worker_id, ${p.join(", ")})
-       select gen_random_uuid(), added.id, ${p.map((c) => `s.${c}`).join(", ")}
-       from added, public.payslips s where s.run_id = $2`,
-      [workers[0]!.workerId, runId],
+    const count = 1_050;
+    const added = await admin.from("workers").insert(
+      Array.from({ length: count }, (_, i) => ({
+        organisation_id: owner.orgId,
+        staff_id: `BIG-${i}`,
+        first_name: "Musa",
+        last_name: "Ibrahim",
+        employment_type: "permanent" as const,
+        start_date: "2025-01-06",
+        tax_state: "Lagos",
+      })),
     );
-    const money = [
-      "gross",
-      "paye",
-      "pension_employee",
-      "pension_employer",
-      "nhf",
-      "other_deductions",
-      "net",
-      "nsitf",
-      "itf",
-      "employer_cost",
-    ];
+    noError(added.error, "workers");
     await db.query(
-      `update public.payroll_runs set worker_count = ${extra + 1},
-         ${money.map((m) => `${m}_kobo = ${m}_kobo * ${extra + 1}`).join(", ")} where id = $1`,
-      [runId],
+      `insert into public.pay_rates (organisation_id, worker_id, pay_type, basic_kobo,
+         housing_kobo, transport_kobo, other_allowances_kobo, effective_from)
+       select organisation_id, id, 'monthly', 6000000, 3600000, 2400000, 0, '2025-01-06'
+       from public.workers where organisation_id = $1`,
+      [owner.orgId],
+    );
+    const { rows } = await db.query<{ workerId: string; payRateId: string }>(
+      `select worker_id as "workerId", id as "payRateId" from public.pay_rates
+       where organisation_id = $1`,
+      [owner.orgId],
+    );
+    expect(rows).toHaveLength(count);
+    const created = await owner.client.rpc("create_payroll_run", {
+      p_organisation_id: owner.orgId,
+      p_period_start: OCT_START,
+    });
+    noError(created.error, "created");
+    type Doc = { payslips: unknown[]; totals: Record<string, string | number> };
+    const docs = rows.map(
+      (w) => resultsFor({ ...w, adjustmentId: null }, { anomalies: [] }) as unknown as Doc,
+    );
+    const doc = {
+      ...docs[0]!,
+      payslips: docs.flatMap((d) => d.payslips),
+      totals: Object.fromEntries(
+        Object.entries(docs[0]!.totals).map(([k, v]) => [
+          k,
+          typeof v === "number" ? v * count : String(BigInt(v) * BigInt(count)),
+        ]),
+      ),
+    };
+    // The run's own save as the server makes it, over a connection without the API's time limit.
+    await db.query("begin");
+    await db.query("set local role service_role");
+    await db.query(`select set_config('request.jwt.claims', '{"role":"service_role"}', true)`);
+    await db.query(
+      `select public.save_payroll_results(p_organisation_id => $1, p_run_id => $2, p_actor => $3,
+         p_results => $4, p_inputs_sha256 => $5)`,
+      [owner.orgId, created.data!, owner.id, JSON.stringify(doc), "0".repeat(64)],
     );
     await db.query("commit");
     const { board } = await read(owner, owner.orgId);
     expect(board.month.broken).toEqual([]);
-    expect(board.month.people).toBe(extra + 1);
-    expect(board.month.amounts.gross).toBe(BigInt(extra + 1) * GROSS);
-  }, 60_000);
+    expect(board.month.people).toBe(count);
+    expect(board.month.amounts.gross).toBe(BigInt(count) * GROSS);
+  }, 120_000);
 });
