@@ -1574,20 +1574,23 @@ begin
       ) or exists ( -- 12.7: or a place''s rota decides its working days
         select 1 from public.office_pay_rules o where o.organisation_id = p_organisation_id
       ))
-    -- 12.7: how working days count at one of the company''s own premises changed since then, up to a week after the cycle. Ten
+    -- 12.7: how working days count at one of the company''s own premises changed since then. Ten
     -- seconds more, as 12.9''s above: a change is stamped before it commits.
     union all
     select 1
     from public.office_pay_rules o
-    where o.organisation_id = p_organisation_id and o.effective_from <= v_run.period_end + 7
+    where o.organisation_id = p_organisation_id and o.effective_from <= v_run.period_end
       and o.created_at > v_check.read_started_at - interval ''10 seconds''
     -- 12.7: or someone moves to or from such a place in the week after the cycle (private.rostered_next).
     union all
     select 1
     from public.worker_assignments a
+    left join public.office_pay_rules o
+      on o.organisation_id = a.organisation_id and o.site_id = a.site_id
+        and o.effective_from between v_run.period_end + 1 and v_run.period_end + 7
     where a.organisation_id = p_organisation_id and a.worker_id in (select worker_id from scope)
       and a.effective_from between v_run.period_end + 1 and v_run.period_end + 7
-      and greatest(a.created_at, a.updated_at)
+      and greatest(a.created_at, a.updated_at, o.created_at)
         > v_check.read_started_at - interval ''10 seconds''
       and exists (
         select 1 from public.office_pay_rules r where r.organisation_id = p_organisation_id

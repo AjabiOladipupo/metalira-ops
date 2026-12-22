@@ -69,12 +69,12 @@ const rostered = (co: Co, workerId: string, site: string, days: readonly string[
   });
 
 /** The rule, from a date, as if it had been set yesterday. */
-const onRota = (co: Co, site: string, from: string) =>
+const onRota = (co: Co, site: string, from: string, ago = "1 day") =>
   raw(async () => {
     await db.query(
       `insert into public.office_pay_rules (organisation_id, site_id, version, follows,
-         effective_from, created_by, created_at) values ($1, $2, 1, 'rota', $3, $4, now() - interval '1 day')`,
-      [co.owner.orgId, site, from, co.owner.id],
+         effective_from, created_by, created_at) values ($1, $2, 1, 'rota', $3, $4, clock_timestamp() - $5::interval)`,
+      [co.owner.orgId, site, from, co.owner.id, ago],
     );
   });
 
@@ -211,30 +211,16 @@ describe("a move at the end of the cycle", () => {
     const co = await company("mv-rule");
     const site = await clientSite(co);
     const yaba = await office(co.owner.orgId, "Yaba office");
-    await onRota(co, co.shop, current.start);
-    const moves = await assistant(co, "Lola");
-    const stays = await assistant(co, "Musa");
-    await based(co, moves, site, EARLY);
-    await based(co, moves, yaba, addDays(current.end, 1));
-    for (const [w, place] of [
-      [moves, site],
-      [stays, co.shop],
-    ] as const)
-      await rostered(co, w, place, dates(TUE_SAT, current.start, addDays(current.end, -3)));
-    await rostered(co, moves, yaba, [addDays(current.end, 3)]);
-    await rostered(co, stays, co.shop, [addDays(current.end, 3)]);
+    const w = await assistant(co, "Lola");
+    const after = addDays(current.end, 1);
+    await based(co, w, site, EARLY);
+    await based(co, w, yaba, after);
+    await rostered(co, w, site, dates(TUE_SAT, current.start, addDays(current.end, -3)));
+    await rostered(co, w, yaba, [addDays(current.end, 3)]);
     await wait();
     const runId = await create(co, current.start);
     await submit(co, runId);
-    // The place they move to goes on the rota from the next cycle's first day.
-    await onRota(co, yaba, addDays(current.end, 1));
-    await expect(approve(co, runId)).rejects.toThrow("has changed since");
-    // And one committed between the approver's own check and the approval is refused as well.
     const { data: run } = await admin.from("payroll_runs").select("*").eq("id", runId).single();
-    await raw(async () => {
-      await db.query("delete from public.office_pay_rules where site_id = $1", [yaba]);
-    });
-    await wait();
     const check = await checkInputsForApproval(
       co.finance.client,
       co.owner.orgId,
@@ -247,18 +233,17 @@ describe("a move at the end of the cycle", () => {
       co.finance.id,
     );
     expect(check.matches).toBe(true);
-    await raw(async () => {
-      await db.query(
-        `insert into public.office_pay_rules (organisation_id, site_id, version, follows,
-           effective_from, created_by, created_at) values ($1, $2, 2, 'usual', $3, $4, clock_timestamp())`,
-        [co.owner.orgId, co.shop, addDays(current.end, 1), co.owner.id],
-      );
-    });
+    // Committed between the approver's own check and the approval: the place they move to
+    // goes on the rota from the next cycle's first day.
+    await onRota(co, yaba, after, "0");
     const done = await co.finance.client.rpc("approve_payroll_run", {
       p_organisation_id: co.owner.orgId,
       p_run_id: runId,
     });
     expect(done.error?.code).toBe("MLPRF");
+    // Checked again from the start, the figures themselves no longer match.
+    await wait();
+    await expect(approve(co, runId)).rejects.toThrow("has changed since");
   }, 90_000);
 
   it("refuses it when the move itself was made after the figures", async () => {

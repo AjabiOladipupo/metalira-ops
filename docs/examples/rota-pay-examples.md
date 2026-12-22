@@ -1,10 +1,10 @@
 # Rota pay examples
 
-For the owner to check before slice 12.7 ("The rota" on one of your own premises) goes live. The
+Checked by the owner on 22 December 2026, for slice 12.7 ("The rota" on one of your own premises). The
 names are made up. Every figure below is worked out by the real payroll engine, and a test fails if
 any of them stops being true.
 
-**The question to answer:** is "With the rota" what you would want these people to be paid?
+**Answered (owner, 22 Dec 2026):** "Go with recommended rota".
 
 ## How to read them
 
@@ -252,7 +252,8 @@ chooses **Use usual days** for her, for this cycle only, with a reason. She is t
 salary and the one Saturday. Whoever approves the run sees who did it and why, and the person who did
 it can't approve that run or do it for themselves.
 
-**For you to decide:** what should happen to someone like Peace before HR has done that?
+**Decided (owner, 22 Dec 2026: "Go with recommended rota"):** choice A, as built. The run warns, and someone
+confirms it. The other two choices are kept here for the record.
 
 | Choice | Peace is paid | What it means |
 |---|---|---|
