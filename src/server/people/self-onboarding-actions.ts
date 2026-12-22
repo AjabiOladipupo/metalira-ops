@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 
 import { SIGN_IN_PATH } from "@/lib/auth/routes";
-import { ONBOARDING_ROLE_LABELS, onboardingPath } from "@/lib/self-onboarding";
+import { onboardingLabel, onboardingPath } from "@/lib/self-onboarding";
 import { sendSelfOnboardingApprovedEmail } from "@/server/email/self-onboarding";
 import { getCompany } from "@/server/identity/company-data";
 import { MutationError, mutate } from "@/server/identity/mutate";
@@ -79,7 +79,7 @@ async function inviteResult(
     ? await emailOnboardingInvite(invite, organisationId, session?.user.fullName ?? null, url)
     : "failed";
   revalidatePath(ONBOARDING_PATH);
-  const role = ONBOARDING_ROLE_LABELS[invite.role];
+  const role = onboardingLabel(invite.role, invite.jobTitle);
   switch (outcome) {
     case "sent":
       return {
@@ -114,7 +114,9 @@ export async function inviteToOnboardAction(
   const fields = formFields(formData);
   const values = {
     email: fields.email ?? "",
+    app: fields.app ?? "",
     role: fields.role ?? "",
+    jobTitle: fields.jobTitle ?? "",
     departmentId: fields.departmentId ?? "",
     lineManager: fields.lineManager ?? "",
     onPayroll: fields.onPayroll ?? "",
@@ -174,7 +176,7 @@ async function inviteApprovedWorker(workerId: string, organisationId: string): P
 
 /** Tells an approved manager they can sign in, and every owner when HR or finance was granted. */
 function managerNoticesAfter(approved: ApprovedOnboarding, organisationId: string) {
-  const { userId, inviteId, role, email } = approved;
+  const { userId, inviteId, role, jobTitle, email } = approved;
   if (!userId) return;
   after(async () => {
     try {
@@ -190,7 +192,7 @@ function managerNoticesAfter(approved: ApprovedOnboarding, organisationId: strin
         to: email,
         inviteId,
         organisationName: company.name,
-        roleLabel: ONBOARDING_ROLE_LABELS[role],
+        roleLabel: onboardingLabel(role, jobTitle),
         signInUrl: `${(await appOrigin()).replace(/\/+$/, "")}${SIGN_IN_PATH}`,
       });
     } catch (error) {
@@ -214,7 +216,7 @@ export async function approveOnboardingAction(
   }
   const session = await getSession();
   const organisationId = session?.active?.organisationId;
-  const role = ONBOARDING_ROLE_LABELS[approved.role];
+  const role = onboardingLabel(approved.role, approved.jobTitle);
   const parts = [`Approved as ${role}.`];
   if (approved.membershipId && session && organisationId) {
     managerNoticesAfter(approved, organisationId);

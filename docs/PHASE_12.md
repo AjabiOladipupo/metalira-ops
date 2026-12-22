@@ -247,6 +247,44 @@ firm (unchanged). Done when a shop reaches its first branch without seeing the w
 
 **Reviews:** security. **Size:** small. **Needs:** nothing.
 
+##### What 12.2 built
+
+Branch `slice/12-2-invite-job-titles`, migration `20261229100000_invite_job_titles.sql` (no new table, no new refusal code).
+
+- **The form (People > Onboard).** "Manager app or phone app?" with nothing chosen. Phone app: type any job title, or choose Crew
+  supervisor. Manager app: choose the role from a list that starts empty. HR sees no manager app and gets the phone app part only.
+- **The database.** `onboarding_invites.role` (text with a check, not an enum) takes `staff`; `job_title` holds the typed title, on `staff`
+  invites only. `guard` and `cleaner` stay valid, so invites already sent can be opened, sent again and approved. Nothing is backfilled.
+- **A title never grants a role.** The title and the role are two columns; `onboarding_is_manager_role` is unchanged and reads the role
+  only. A title sent with any other role is refused, so "HR" typed as a title makes an employee called HR, with no membership. The list,
+  the review page and Lira's card show which app next to the title. Who may invite managers is unchanged (owner and super admin).
+- **Checks on the title**, the same in the form (`src/lib/invite-job-title.ts`), the function, a table check and the email sender, tested
+  on one fixture (`fixtures/people/invite-job-titles.json`): 60 characters; Latin letters with the Yoruba, Igbo and Hausa ones, digits and
+  `& / , ' ( ) . -`; no web address (a dot must be followed by a space or the end); at most 4 digits; look-alike letters, invisible
+  characters and stacked marks refused; full-width letters turned into plain ones before the check.
+- **Fixed once sent.** `onboarding_invites_guard` holds `job_title` with the role (MLSO8, every database role). Approval writes the invite's
+  title on the employee; a title in the submission is ignored.
+- **Lira.** The invite card takes `staff` with a title, or `supervisor`; managers are still refused when the card is made and at Confirm.
+  Send again also covers old Guard and Cleaner invites. New fixture rows 8 and 9 in `fixtures/lira/worker-invites.md`; no live model run.
+- **Functions.** New: `private.invite_job_title_clean`, `private.invite_job_title_ok`. Dropped and made again with a new signature:
+  `create_self_onboarding_invite` (`p_job_title`, optional), `resend_self_onboarding_invite` and `self_onboarding_lookup` (return the title),
+  each private and public, with the same grants, and `private.onboarding_job_title` (now role and title). Restated:
+  `private.onboarding_invites_guard`. One expression replaced in place: `private.approve_self_onboarding`.
+- **Checked and unchanged:** worker sign-in, imports, the support desk, crew and clock-in logic, sample setups, certificates and the data
+  export never read the invite's role.
+
+Claude defaults under the owner's delegation, 22 Dec 2026:
+
+1. 60 characters, against 120 on the employee page, because the title is in an email to someone new.
+2. The dot rule also refuses "Asst.Manager"; "Asst. Manager" is fine.
+3. Crew supervisor and the manager roles keep their fixed titles; the employee page can change a title after approval, as before.
+4. Guard and Cleaner are no longer in the form or offered by Lira for a new invite; both are typed. The database still accepts them, so a
+   page open during the deploy works.
+5. The audit rows keep ids and the role only, as before; the title is on the invite.
+
+**How to check it:** People > Onboard as the owner: nothing is chosen; invite a Cashier, open the link, send details, approve; the person
+shows as Cashier. Type "Cashier paypal.co" as the title: refused, and what was typed stays. As HR: no manager app.
+
 ### 12.3 Staff categories
 
 **Customer sees:** an optional "Category" on each person: full time, part time, intern, corps member, volunteer, consultant, board.

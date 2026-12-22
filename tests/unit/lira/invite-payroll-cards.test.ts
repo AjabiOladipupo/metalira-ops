@@ -1,6 +1,6 @@
 /**
  * Lira's cards for worker invites and payroll (slice L2.6, docs/LIRA.md stage 2 decisions 5, 6
- * and 18): invites are for the Guard, Cleaner and Supervisor roles only, checked when the card is
+ * and 18): invites are for the phone app only (a job title or supervisor), checked when the card is
  * made and again at Confirm; the chase card resends to every active worker who isn't a manager;
  * the model never gets an invitee's address or a list of names; Lira prepares a regular run and
  * submits a calculated draft for approval with the payroll engine's own figures, pinned;
@@ -238,13 +238,16 @@ async function proposeAndTake(
 beforeEach(() => {
   for (const fn of Object.values(m)) fn.mockReset();
   m.email.mockResolvedValue("sent");
-  m.invite.mockImplementation(async ({ data }: { data: { email: string; role: string } }) => ({
-    inviteId: INVITE_ID,
-    token: "t".repeat(64),
-    email: data.email,
-    role: data.role,
-    expiresAt: new Date("2026-12-10T00:00:00Z"),
-  }));
+  m.invite.mockImplementation(
+    async ({ data }: { data: { email: string; role: string; jobTitle: string | null } }) => ({
+      inviteId: INVITE_ID,
+      token: "t".repeat(64),
+      email: data.email,
+      role: data.role,
+      jobTitle: data.jobTitle,
+      expiresAt: new Date("2026-12-10T00:00:00Z"),
+    }),
+  );
   m.resend.mockResolvedValue({
     inviteId: INVITE_ID,
     token: "t".repeat(64),
@@ -298,7 +301,7 @@ beforeEach(() => {
   });
 });
 
-describe("invites: guards, cleaners and supervisors only (decision 5)", () => {
+describe("invites: the phone app only (decision 5, slice 12.2)", () => {
   it("refuses every manager role before any preview or card", async () => {
     for (const role of ["hr", "finance", "ops_manager", "line_manager"]) {
       const { store, issued } = fakeStore();
@@ -313,20 +316,37 @@ describe("invites: guards, cleaners and supervisors only (decision 5)", () => {
     }
   });
 
-  it("offers a guard invite; the card shows the address, the model gets the role only", async () => {
+  it("offers a Cashier invite; the card shows the address, the model gets the title only", async () => {
     const { store } = fakeStore();
     const out = await proposeCard(
       ctx("hr"),
       findCapability("onboarding.invite")!,
-      { email: "ada@example.ng", role: "guard" },
+      { email: "ada@example.ng", role: "staff", jobTitle: "Cashier" },
       store,
     );
     expect(out.ok).toBe(true);
     if (!out.ok) return;
     expect(out.card.summary).toContain("ada@example.ng");
-    expect(out.card.changes).toEqual([{ label: "Role (fixed)", after: "Guard" }]);
+    expect(out.card.changes).toEqual([
+      { label: "Role (fixed)", after: "Cashier" },
+      { label: "App", after: "Phone app" },
+    ]);
     expect(out.summary).not.toContain("ada@example.ng");
-    expect(out.summary).toContain("as Guard");
+    expect(out.summary).toContain("as Cashier");
+  });
+
+  it("needs the job title, and refuses a link in one, before any card", async () => {
+    for (const jobTitle of [undefined, "paypal.co", "Call 08031234567", "C\u0430shier"]) {
+      const { store, issued } = fakeStore();
+      const out = await proposeCard(
+        ctx("hr"),
+        findCapability("onboarding.invite")!,
+        { email: "ada@example.ng", role: "staff", jobTitle },
+        store,
+      );
+      expect(out.ok, String(jobTitle)).toBe(false);
+      expect(issued).toEqual([]);
+    }
   });
 
   it("never sets payroll, the department or the line manager", async () => {
@@ -339,7 +359,7 @@ describe("invites: guards, cleaners and supervisors only (decision 5)", () => {
       const out = await proposeCard(
         ctx("owner"),
         findCapability("onboarding.invite")!,
-        { email: "ada@example.ng", role: "cleaner", ...extra },
+        { email: "ada@example.ng", role: "staff", jobTitle: "Cleaner", ...extra },
         store,
       );
       expect(out.ok, JSON.stringify(extra)).toBe(false);
@@ -375,8 +395,21 @@ describe("invites: guards, cleaners and supervisors only (decision 5)", () => {
 });
 
 describe("resending an onboarding invite (decision 18)", () => {
-  const invites = (role: string, status = "sent") => ({
-    onboarding_invites: [{ id: INVITE_ID, email: "ada@example.ng", role, status }],
+  const invites = (role: string, status = "sent", jobTitle: string | null = null) => ({
+    onboarding_invites: [
+      { id: INVITE_ID, email: "ada@example.ng", role, status, job_title: jobTitle },
+    ],
+  });
+
+  it("names a typed job title on the card (slice 12.2)", async () => {
+    const { out } = await proposeAndTake(
+      "onboarding.resend",
+      "hr",
+      { email: "ada@example.ng" },
+      fakeDb(invites("staff", "sent", "Store keeper")),
+    );
+    if (!out.ok) return;
+    expect(out.card.changes[0]).toEqual({ label: "Role (fixed)", after: "Store keeper" });
   });
 
   it("finds the open invite by the address given, and names its role on the card", async () => {

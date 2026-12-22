@@ -24,6 +24,9 @@ BVN: the app stores no BVN anywhere, so the form doesn't ask for it.
 
 ## Roles
 
+**Changed by slice 12.2 (22 Dec 2026, docs/PHASE_12.md "What 12.2 built"):** a new phone app invite is role `staff` with a job title the
+inviter types (`onboarding_invites.job_title`), or `supervisor`. Guard and Cleaner below are for invites sent before that.
+
 | Picked | Becomes | Model |
 | --- | --- | --- |
 | HR, Finance, Ops manager, Line manager | `memberships.role` hr / finance / ops_manager / line_manager | A manager is a membership (manager app, email + password). If the inviter ticks "Also paid through payroll", the invitee can add employee details and approval also creates a worker record with job title = the role (no worker login: a sign-in can't be both, MLTM2). |

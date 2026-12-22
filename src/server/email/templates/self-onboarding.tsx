@@ -6,7 +6,7 @@ export type SelfOnboardingInviteEmailProps = {
   organisationName: string | null;
   /** Who sent the invite, or null when there is no name to show. */
   inviterName: string | null;
-  /** "Guard", "HR"… */
+  /** "Cashier", "HR"… (the typed job title on a phone app invite). */
   roleLabel: string;
   /** The address the invite is for. */
   email: string;

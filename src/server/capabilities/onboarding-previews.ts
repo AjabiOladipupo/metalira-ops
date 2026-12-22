@@ -1,6 +1,6 @@
 import "server-only";
 
-import { ONBOARDING_ROLE_LABELS, isOnboardingRole } from "@/lib/self-onboarding";
+import { isOnboardingRole, onboardingApp, onboardingLabel } from "@/lib/self-onboarding";
 import type {
   approveOnboardingSchema,
   onboardingInviteIdSchema,
@@ -17,7 +17,7 @@ import type { CapabilityPreview, PreviewFn } from "./types";
 export const previewApproveOnboarding: PreviewFn<typeof approveOnboardingSchema> = async (ctx) => {
   const { data: invite, error } = await ctx.supabase
     .from("onboarding_invites")
-    .select("role, on_payroll, status, first_name, last_name, bank_account_last4")
+    .select("role, job_title, on_payroll, status, first_name, last_name, bank_account_last4")
     .eq("organisation_id", ctx.organisationId)
     .eq("id", ctx.data.inviteId)
     .maybeSingle();
@@ -25,9 +25,12 @@ export const previewApproveOnboarding: PreviewFn<typeof approveOnboardingSchema>
   if (!invite || !isOnboardingRole(invite.role) || invite.status !== "submitted") {
     return { summary: "Nothing to approve: the invite isn't waiting for review.", changes: [] };
   }
-  const role = ONBOARDING_ROLE_LABELS[invite.role];
+  const role = onboardingLabel(invite.role, invite.job_title);
   const name = [invite.first_name, invite.last_name].filter(Boolean).join(" ") || "This person";
-  const changes: CapabilityPreview["changes"] = [{ label: "Role", after: role }];
+  const changes: CapabilityPreview["changes"] = [
+    { label: "Role", after: role },
+    { label: "App", after: onboardingApp(invite.role) },
+  ];
   if (invite.on_payroll) {
     changes.push({ label: "Employee record", after: `Added as ${role}` });
     if (ctx.data.payType) changes.push({ label: "Pay rate", after: ctx.data.payType });
@@ -43,10 +46,13 @@ export const previewApproveOnboarding: PreviewFn<typeof approveOnboardingSchema>
 
 /** Inviting (security review L9): who gets the link, with which fixed role. */
 export const previewInviteOnboarding: PreviewFn<typeof onboardingInviteSchema> = ({ data }) => {
-  const role = ONBOARDING_ROLE_LABELS[data.role];
+  const role = onboardingLabel(data.role, data.jobTitle);
   return {
     summary: `Emails ${data.email} a link to fill in their details as ${role}. It works for 7 days.`,
-    changes: [{ label: "Role (fixed)", after: role }],
+    changes: [
+      { label: "Role (fixed)", after: role },
+      { label: "App", after: onboardingApp(data.role) },
+    ],
   };
 };
 

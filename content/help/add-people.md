@@ -6,8 +6,8 @@ group: First steps
 order: 3
 roles: owner, super_admin, admin, hr
 industries: all
-screens: /app/people, /app/people/new, /app/people/import
-updated: 2026-12-21
+screens: /app/people, /app/people/new, /app/people/import, /app/people/onboarding
+updated: 2026-12-22
 ---
 ## Import a file (fastest for more than a few people)
 
@@ -23,6 +23,18 @@ Bank details in an import wait for a second person to approve them in Bank-detai
 ## Add one person
 
 Open [Add employee](/app/people/new) (owners, super admins, admins and HR). Fill in their name, phone, job and pay, then save. Then ask them for their bank account, NIN, RSA PIN and the rest: they fill it in on their phone and you check it. See [Ask your people for their details](/app/help/ask-for-details).
+
+## Let someone fill in their own details
+
+Owners, super admins and HR can email a person a link instead of typing everything.
+
+1. Open [Onboard](/app/people/onboarding) and type their email.
+2. Owners and super admins choose **Phone app** or **Manager app**. HR invites to the phone app only.
+3. For the phone app, type their **Job title**: Cashier, Machine operator, Store keeper or anything else. For someone who leads a crew, choose **Crew supervisor**. For the manager app, choose the **Role**, which decides what they can see and do.
+4. Choose **Send invite**. The link works once, for 7 days.
+5. When their details arrive, open **Review**, check them and approve.
+
+A job title is up to 60 characters, with no web addresses or phone numbers, and it is only a title: it never gives access to anything. It can't change once the invite is sent. To correct it, cancel the invite and send a new one, or change the job title on the person's page after you approve them.
 
 ## Map them to a site
 

@@ -6,11 +6,7 @@ import { Suspense } from "react";
 import { FormAlert } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { SIGN_IN_PATH } from "@/lib/auth/routes";
-import {
-  isManagerOnboardingRole,
-  ONBOARDING_ROLE_LABELS,
-  onboardingPath,
-} from "@/lib/self-onboarding";
+import { isManagerOnboardingRole, onboardingLabel, onboardingPath } from "@/lib/self-onboarding";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { invitePasswordStepFor } from "@/server/identity/invite-password";
 import { getPageSession } from "@/server/identity/session";
@@ -70,7 +66,9 @@ async function Onboard({ token }: { token: string }) {
       <>
         <Heading
           eyebrow={
-            "role" in invite ? `Onboarding · ${ONBOARDING_ROLE_LABELS[invite.role]}` : "Onboarding"
+            "role" in invite
+              ? `Onboarding · ${onboardingLabel(invite.role, invite.jobTitle)}`
+              : "Onboarding"
           }
           title={title}
         />
@@ -86,7 +84,7 @@ async function Onboard({ token }: { token: string }) {
   }
 
   // Only the company and the role are shown; the address stays on the server.
-  const role = ONBOARDING_ROLE_LABELS[invite.role];
+  const role = onboardingLabel(invite.role, invite.jobTitle);
   const intro = (
     <Heading
       eyebrow={`Onboarding · ${role}`}

@@ -1,7 +1,8 @@
 /**
- * Slice U.4: self-onboarding invites. The owner invites a guard by email; the guard opens the link
- * on a phone (390px) and sends their own mock details; HR approves; the guard shows in People
- * with the Guard role. A Finance invite becomes a Finance member once approved.
+ * Slice U.4: self-onboarding invites, with any job title since slice 12.2. The owner invites a
+ * cashier by email; the cashier opens the link on a phone (390px) and sends their own mock
+ * details; HR approves; the cashier shows in People with that job title. HR's form has no manager
+ * app, and a link in a title is refused. A Finance invite becomes a Finance member once approved.
  *
  * The e2e build runs as production without a Resend key, so invite emails fail and the link is
  * never shown; the test asks for a fresh link through the owner's own session, as the Resend
@@ -46,15 +47,21 @@ async function inviteFromUi(
   page: Page,
   owner: TestOwner,
   email: string,
-  roleLabel: string,
+  who: { app: "Phone app"; jobTitle: string } | { app: "Manager app"; role: string },
 ): Promise<{ path: string; inviteId: string }> {
   await page.goto("/app/people");
   await page.getByRole("link", { name: "Onboard" }).click();
   await expect(page).toHaveURL(/\/app\/people\/onboarding$/);
   const form = page.getByRole("form", { name: "Invite to onboard" });
+  await expect(form).toHaveAttribute("data-ready", "true");
   await expect(form.getByTestId("emails-left")).toContainText("emails left today");
   await form.getByLabel("Email").fill(email);
-  await form.getByLabel("Role").selectOption({ label: roleLabel });
+  // Nothing is chosen to start with.
+  await expect(form.getByRole("radio", { checked: true })).toHaveCount(0);
+  await form.getByRole("radio", { name: who.app }).check();
+  const roleLabel = who.app === "Phone app" ? who.jobTitle : who.role;
+  if (who.app === "Phone app") await form.getByLabel("Job title").fill(who.jobTitle);
+  else await form.getByLabel("Role").selectOption({ label: who.role });
   await form.getByRole("button", { name: "Send invite" }).click();
   await expect(
     page.getByRole("status").filter({ hasText: `for ${email} as ${roleLabel}` }),
@@ -80,34 +87,37 @@ async function inviteFromUi(
   return { path: `/onboard/${data![0]!.token}`, inviteId: row!.id };
 }
 
-test("owner invites a guard, who sends their details from a phone; HR approves", async ({
+test("owner invites a cashier, who sends their details from a phone; HR approves", async ({
   browser,
 }) => {
   test.setTimeout(180_000);
   const suffix = uniqueSuffix();
-  const owner = await createOwner("so-owner", `Lekki Guards ${suffix}`);
+  const owner = await createOwner("so-owner", `Lekki Stores ${suffix}`);
   const hr = await createAccount("so-hr", "Hauwa Bello");
   await addMembership(owner.orgId, hr.userId, "hr");
-  const guardEmail = uniqueEmail("so-guard");
+  const staffEmail = uniqueEmail("so-cashier");
   const lastName = `Okafor ${suffix}`;
 
   const ownerPage = await signedInPage(browser, owner);
-  const { path, inviteId } = await inviteFromUi(ownerPage, owner, guardEmail, "Guard");
-  await expect(ownerPage.getByTestId("onboarding-invite").first()).toContainText("Guard");
+  const { path, inviteId } = await inviteFromUi(ownerPage, owner, staffEmail, {
+    app: "Phone app",
+    jobTitle: "Cashier",
+  });
+  await expect(ownerPage.getByTestId("onboarding-invite").first()).toContainText("Cashier");
 
-  // --- The guard, signed out, on a 390px phone ---------------------------------------------
+  // --- The cashier, signed out, on a 390px phone ---------------------------------------------
   const phone = await (
     await browser.newContext({ viewport: { width: 390, height: 844 } })
   ).newPage();
   await phone.goto(path);
   await expect(phone.getByRole("heading", { level: 1 })).toHaveText(`Join ${owner.orgName}`);
-  await expect(phone.getByText("Onboarding · Guard")).toBeVisible();
+  await expect(phone.getByText("Onboarding · Cashier")).toBeVisible();
   // Only the company and the role: the address isn't shown.
-  await expect(phone.getByText(guardEmail)).toHaveCount(0);
+  await expect(phone.getByText(staffEmail)).toHaveCount(0);
   await expectNoHorizontalScroll(phone);
 
   const form = phone.getByRole("form", { name: "Your details" });
-  await form.getByLabel("Your email address").fill(guardEmail.toUpperCase());
+  await form.getByLabel("Your email address").fill(staffEmail.toUpperCase());
   await form.getByLabel("First name", { exact: true }).fill("Chidi");
   await form.getByLabel("Last name", { exact: true }).fill(lastName);
   await form.getByLabel("Phone number").fill("0803 555 0101");
@@ -127,7 +137,7 @@ test("owner invites a guard, who sends their details from a phone; HR approves",
   await expectNoHorizontalScroll(phone);
 
   // Nothing is active yet.
-  const before = await adminClient().from("workers").select("id").eq("email", guardEmail);
+  const before = await adminClient().from("workers").select("id").eq("email", staffEmail);
   expect(before.data).toEqual([]);
 
   // --- HR reviews and approves --------------------------------------------------------------
@@ -141,25 +151,64 @@ test("owner invites a guard, who sends their details from a phone; HR approves",
   await expect(hrPage.getByText("12345678901")).toHaveCount(0);
   const approve = hrPage.getByRole("form", { name: "Approve" });
   await approve.getByRole("button", { name: "Approve" }).click();
-  await expect(hrPage.getByRole("status")).toContainText("Approved as Guard.", {
+  await expect(hrPage.getByRole("status")).toContainText("Approved as Cashier.", {
     timeout: 20_000,
   });
   await expect(hrPage.getByRole("status")).toContainText("second person");
 
-  // --- The guard is in People with the Guard role -------------------------------------------
+  // --- The cashier is in People with that job title ----------------------------------------
   const { data: worker } = await adminClient()
     .from("workers")
     .select("id, job_title, status")
-    .eq("email", guardEmail)
+    .eq("email", staffEmail)
     .single();
-  expect(worker).toMatchObject({ job_title: "Guard", status: "active" });
+  expect(worker).toMatchObject({ job_title: "Cashier", status: "active" });
   await hrPage.goto("/app/people");
   const row = hrPage.getByRole("row").filter({ hasText: lastName });
-  await expect(row).toContainText("Guard");
+  await expect(row).toContainText("Cashier");
 
   // The link was single use.
   await phone.goto(path);
   await expect(phone.getByRole("status")).toContainText("approved");
+});
+
+test("HR invites to the phone app only, and a link in a job title is refused", async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const owner = await createOwner("so-owner3", `Yaba Stores ${uniqueSuffix()}`);
+  const hr = await createAccount("so-hr3", "Hauwa Bello");
+  await addMembership(owner.orgId, hr.userId, "hr");
+  const page = await signedInPage(browser, hr);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/app/people/onboarding");
+  const form = page.getByRole("form", { name: "Invite to onboard" });
+  await expect(form).toHaveAttribute("data-ready", "true");
+  await expect(form.getByText("Manager app or phone app?")).toHaveCount(0);
+  await expect(form.getByRole("radio", { name: "Manager app" })).toHaveCount(0);
+  await expectNoHorizontalScroll(page);
+
+  const email = uniqueEmail("so-link");
+  await form.getByLabel("Email").fill(email);
+  await form.getByLabel("Job title").fill("Cashier paypal-secure.com");
+  await form.getByRole("button", { name: "Send invite" }).click();
+  await expect(form.getByText("Leave web addresses out of the job title")).toBeVisible({
+    timeout: 15_000,
+  });
+  // What was typed is kept, to correct.
+  await expect(form.getByLabel("Email")).toHaveValue(email);
+  await expect(form.getByLabel("Job title")).toHaveValue("Cashier paypal-secure.com");
+  const none = await adminClient().from("onboarding_invites").select("id").eq("email", email);
+  expect(none.data).toEqual([]);
+
+  // A crew supervisor needs no title.
+  await expect(form).toHaveAttribute("data-ready", "true");
+  await form.getByRole("radio", { name: "Crew supervisor" }).check();
+  await expect(form.getByLabel("Job title")).toHaveCount(0);
+  await form.getByRole("button", { name: "Send invite" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: `for ${email} as Supervisor` }),
+  ).toBeVisible({ timeout: 15_000 });
 });
 
 test("a Finance invite becomes a Finance member once approved", async ({ browser }) => {
@@ -169,12 +218,10 @@ test("a Finance invite becomes a Finance member once approved", async ({ browser
   const person = await createAccount("so-fin", "Ngozi Eze");
 
   const ownerPage = await signedInPage(browser, owner);
-  const { path, inviteId } = await inviteFromUi(
-    ownerPage,
-    owner,
-    person.email.toLowerCase(),
-    "Finance",
-  );
+  const { path, inviteId } = await inviteFromUi(ownerPage, owner, person.email.toLowerCase(), {
+    app: "Manager app",
+    role: "Finance",
+  });
 
   // The invitee signs in with the invited address and comes back to the invite.
   const page = await (

@@ -3,6 +3,8 @@ import "server-only";
 import { createElement } from "react";
 import { z } from "zod";
 
+import { inviteJobTitleProblem } from "@/lib/invite-job-title";
+
 import { emailAppUrl } from "./config";
 import { emailSafeName } from "./index";
 import { sendEmail, type SendEmailResult } from "./send";
@@ -29,11 +31,13 @@ function lagosDate(at: Date): string {
   }).format(at);
 }
 
+/**
+ * The role's name, or the job title the inviter typed (slice 12.2), which reaches someone new: the
+ * same rules as the form and the database, checked again (no link, look-alike or long number).
+ */
 const roleLabel = z
   .string()
-  .min(1)
-  .max(40)
-  .regex(/^[A-Za-z ]+$/);
+  .refine((label) => inviteJobTitleProblem(label) === null, "Not a plain job title");
 
 const inviteSchema = z.object({
   to: z.email(),

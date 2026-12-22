@@ -5,8 +5,9 @@ import { PageHeader } from "@/components/page-header";
 import { formatNaira } from "@/lib/money";
 import {
   canOnboardRole,
-  ONBOARDING_ROLE_LABELS,
   ONBOARDING_STATUS_LABELS,
+  onboardingApp,
+  onboardingLabel,
 } from "@/lib/self-onboarding";
 import { peoplePageContext } from "@/server/people/page-context";
 import { loadOnboardingReview } from "@/server/people/self-onboarding";
@@ -36,11 +37,12 @@ async function Review({ params }: { params: PageProps<"/app/people/onboarding/[i
   if (!review) notFound();
   const name =
     review.firstName && review.lastName ? `${review.firstName} ${review.lastName}` : review.email;
+  const role = onboardingLabel(review.role, review.jobTitle);
   return (
     <>
       <PageHeader
         back={{ href: "/app/people/onboarding", label: "Onboard" }}
-        eyebrow={`Onboarding · ${ONBOARDING_ROLE_LABELS[review.role]}`}
+        eyebrow={`Onboarding · ${role}`}
         title={name}
         description={`${ONBOARDING_STATUS_LABELS[review.status]} · ${review.email}`}
       />
@@ -49,7 +51,8 @@ async function Review({ params }: { params: PageProps<"/app/people/onboarding/[i
           What they sent
         </h2>
         <dl className="m-0 flex flex-col rounded-xl bg-surface px-4 sm:px-5">
-          <Row label="Role (fixed by the invite)" value={ONBOARDING_ROLE_LABELS[review.role]} />
+          <Row label="Role (fixed by the invite)" value={role} />
+          <Row label="App" value={onboardingApp(review.role)} />
           <Row label="Phone" value={review.phone} />
           {review.onPayroll ? (
             <>
@@ -99,7 +102,7 @@ async function Review({ params }: { params: PageProps<"/app/people/onboarding/[i
       {(review.status === "submitted" || review.status === "approved") &&
       canOnboardRole(ctx.access, review.role) ? (
         <ApproveOnboardingForm
-          approvedAs={review.status === "approved" ? ONBOARDING_ROLE_LABELS[review.role] : null}
+          approvedAs={review.status === "approved" ? role : null}
           inviteId={review.id}
           onPayroll={review.onPayroll}
           canSetPay={ctx.canEditPay}

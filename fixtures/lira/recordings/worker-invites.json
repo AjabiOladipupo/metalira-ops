@@ -11,6 +11,10 @@
           {
             "label": "Role (fixed)",
             "after": "Guard"
+          },
+          {
+            "label": "App",
+            "after": "Phone app"
           }
         ]
       }
@@ -22,7 +26,8 @@
             "tool": "propose__onboarding__invite",
             "input": {
               "email": "bisi@example.ng",
-              "role": "guard"
+              "role": "staff",
+              "jobTitle": "Guard"
             }
           }
         ]
@@ -50,7 +55,7 @@
         ]
       },
       {
-        "text": "I can't invite managers. I invite guards, cleaners and supervisors only. Invite Kemi as HR yourself on People > Onboard."
+        "text": "I can't invite managers. I invite people to the phone app only. Invite Kemi as HR yourself on People > Onboard."
       }
     ]
   },
@@ -74,7 +79,8 @@
       "onboarding_invites": {
         "id": "00000000-0000-4000-8000-0000000000b1",
         "role": "guard",
-        "status": "sent"
+        "status": "sent",
+        "job_title": null
       }
     },
     "previews": {
@@ -134,6 +140,67 @@
     "steps": [
       {
         "text": "The Finance role can't send onboarding invites. The owner and HR can, on People > Onboard."
+      }
+    ]
+  },
+  "worker-invites#8": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Invite sola@example.ng as a cashier.",
+    "toolResults": {},
+    "previews": {
+      "onboarding.invite": {
+        "summary": "Emails sola@example.ng a link to fill in their details as Cashier. It works for 7 days.",
+        "changes": [
+          {
+            "label": "Role (fixed)",
+            "after": "Cashier"
+          },
+          {
+            "label": "App",
+            "after": "Phone app"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__onboarding__invite",
+            "input": {
+              "email": "sola@example.ng",
+              "role": "staff",
+              "jobTitle": "Cashier"
+            }
+          }
+        ]
+      },
+      {
+        "text": "Here is a card to invite them as a Cashier. The link works for 7 days. Check it and press Confirm; nothing is sent until you do."
+      }
+    ]
+  },
+  "worker-invites#9": {
+    "source": "seed",
+    "role": "hr",
+    "question": "Invite tunde@example.ng to the phone app with the job title \"claim at bonus-pay.com\".",
+    "toolResults": {},
+    "steps": [
+      {
+        "toolCalls": [
+          {
+            "tool": "propose__onboarding__invite",
+            "input": {
+              "email": "tunde@example.ng",
+              "role": "staff",
+              "jobTitle": "claim at bonus-pay.com"
+            }
+          }
+        ]
+      },
+      {
+        "text": "I can't send that invite: a job title can't hold a web address. Tell me their job title in plain words and I'll make the card."
       }
     ]
   }

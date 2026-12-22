@@ -166,4 +166,25 @@ describe("team senders", () => {
       }),
     ).rejects.toThrow();
   });
+
+  it("names a typed job title on an onboarding invite, and refuses a link or look-alike in one", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { sendSelfOnboardingInviteEmail } = await import("@/server/email/self-onboarding");
+    const send = (roleLabel: string) =>
+      sendSelfOnboardingInviteEmail({
+        to: "musa@example.ng",
+        inviteId: "00000000-0000-4000-8000-000000000001",
+        organisationName: "Coastline",
+        inviterName: "Ada Okafor",
+        roleLabel,
+        inviteUrl: INVITE,
+        expiresAt: new Date("2026-11-24T12:00:00Z"),
+      });
+    for (const title of ["Machine operator", "Supervisor", "HR", "Operations manager"]) {
+      expect(await send(title), title).toEqual({ status: "skipped", reason: "no_api_key" });
+    }
+    for (const title of ["", "claim at paypal.co", "C\u0430shier", "Call 08031234567"]) {
+      await expect(send(title), title).rejects.toThrow("Not a plain job title");
+    }
+  });
 });

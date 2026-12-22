@@ -8,7 +8,7 @@ import { z } from "zod";
 import { bulkSummary } from "@/lib/bulk-approve";
 import type { RunTotals } from "@/lib/payroll/run";
 import { isManagerRole } from "@/lib/roles";
-import { ONBOARDING_ROLE_LABELS, isOnboardingRole, onboardingPath } from "@/lib/self-onboarding";
+import { isOnboardingRole, onboardingLabel, onboardingPath } from "@/lib/self-onboarding";
 import type { CapabilityPreview } from "@/server/capabilities/types";
 import { LIST_BULK_LIMIT } from "@/server/identity/bulk-selection";
 import { MutationError, type MutationContext } from "@/server/identity/mutate";
@@ -42,8 +42,8 @@ import type { CardConfig, CardContext, CardPlan } from "./cards";
  * Lira's cards for worker invites and payroll (slice L2.6; docs/LIRA.md stage 2 decisions 5, 6
  * and 18). Each runs the screen's own `mutate()` spec as the person, after their Confirm click.
  *
- * - **Invites (5, 18)** are for the Guard, Cleaner and Supervisor roles only, never a manager
- *   role: checked when the card is made and again inside the change at Confirm. The model never
+ * - **Invites (5, 18)** are for the phone app only (a job title the person says, or crew
+ *   supervisor; slice 12.2), never a manager role: checked when the card is made and again inside the change at Confirm. The model never
  *   gets an email address it wasn't given: the sentence it sees names the role only. The chase
  *   card resends to every active worker who isn't a manager (a worker record linked to a
  *   manager membership), whatever the job title (owner decision, 3 Dec 2026).
@@ -59,16 +59,23 @@ type Raw = Record<string, unknown>;
 type ReadCtx = Pick<MutationContext, "supabase" | "organisationId">;
 
 /** The roles Lira may invite (owner decision 5): phone-app roles, never a manager role. */
-export const LIRA_INVITE_ROLES = ["guard", "cleaner", "supervisor"] as const;
+export const LIRA_INVITE_ROLES = ["staff", "supervisor"] as const;
+
+/** The roles Lira may send again: those, and the two only invites from before slice 12.2 have. */
+export const LIRA_RESEND_ROLES = [...LIRA_INVITE_ROLES, "guard", "cleaner"] as const;
 
 export function isLiraInviteRole(role: unknown): boolean {
   return typeof role === "string" && (LIRA_INVITE_ROLES as readonly string[]).includes(role.trim());
 }
 
+function isLiraResendRole(role: unknown): boolean {
+  return typeof role === "string" && (LIRA_RESEND_ROLES as readonly string[]).includes(role);
+}
+
 export const WORKERS_ONLY =
-  "Lira invites guards, cleaners and supervisors only. Invite anyone else on People > Onboard.";
+  "Lira invites people to the phone app only. Invite managers on People > Onboard.";
 const RESEND_WORKERS_ONLY =
-  "Lira resends invites for guards, cleaners and supervisors only. Resend this one on People > Onboard.";
+  "Lira resends phone app invites only. Resend this one on People > Onboard.";
 const NO_DETAILS =
   "Lira doesn't set the department, line manager or payroll on an invite. Use People > Onboard for that.";
 const INVITE_GONE =
@@ -81,8 +88,8 @@ function sha256Hex(text: string): string {
   return createHash("sha256").update(text, "utf8").digest("hex");
 }
 
-function roleLabel(role: unknown): string {
-  return isOnboardingRole(role) ? ONBOARDING_ROLE_LABELS[role] : "Worker";
+function roleLabel(role: unknown, jobTitle?: string | null): string {
+  return isOnboardingRole(role) ? onboardingLabel(role, jobTitle ?? null) : "Worker";
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -97,6 +104,7 @@ type EmailOutcome = Awaited<ReturnType<typeof emailOnboardingInvite>>;
 export interface SentInvite {
   inviteId: string;
   role: string;
+  jobTitle: string | null;
   outcome: EmailOutcome;
 }
 
@@ -114,12 +122,12 @@ async function emailInvite(
     session?.user.fullName ?? null,
     url,
   );
-  return { inviteId: invite.inviteId, role: invite.role, outcome };
+  return { inviteId: invite.inviteId, role: invite.role, jobTitle: invite.jobTitle, outcome };
 }
 
 function inviteDone(result: unknown, verb: "sent" | "sent again"): string {
   const r = (typeof result === "object" && result !== null ? result : {}) as Partial<SentInvite>;
-  const role = roleLabel(r.role);
+  const role = roleLabel(r.role, r.jobTitle);
   switch (r.outcome) {
     case "sent":
       return `Invite ${verb} as ${role}. The link works for 7 days.`;
@@ -132,14 +140,13 @@ function inviteDone(result: unknown, verb: "sent" | "sent again"): string {
   }
 }
 
-/** The invite's role and status, read as the person. */
-async function readInvite(
-  ctx: ReadCtx,
-  inviteId: string,
-): Promise<{ id: string; role: string; status: string } | null> {
+type InviteRow = { id: string; role: string; job_title: string | null; status: string };
+
+/** The invite's role, title and status, read as the person. */
+async function readInvite(ctx: ReadCtx, inviteId: string): Promise<InviteRow | null> {
   const { data, error } = await ctx.supabase
     .from("onboarding_invites")
-    .select("id, role, status")
+    .select("id, role, job_title, status")
     .eq("organisation_id", ctx.organisationId)
     .eq("id", inviteId)
     .maybeSingle();
@@ -154,19 +161,19 @@ async function workerInviteOnly(_ctx: unknown, raw: Raw): Promise<Raw | string> 
 
 /**
  * The invite to resend: by its id, or by the address the person gave (the invite still open for
- * it, newest first). A guard, cleaner or supervisor invite only.
+ * it, newest first). A phone app invite only.
  */
 async function findWorkerInvite(ctx: ReadCtx, raw: Raw): Promise<Raw | string> {
   const inviteId = typeof raw.inviteId === "string" ? raw.inviteId.trim() : "";
   const email = typeof raw.email === "string" ? raw.email.trim().toLowerCase() : "";
-  let row: { id: string; role: string; status: string } | null;
+  let row: InviteRow | null;
   if (inviteId) {
     if (!UUID.test(inviteId)) return INVITE_GONE;
     row = await readInvite(ctx, inviteId);
   } else if (email) {
     const { data, error } = await ctx.supabase
       .from("onboarding_invites")
-      .select("id, role, status")
+      .select("id, role, job_title, status")
       .eq("organisation_id", ctx.organisationId)
       .eq("email", email)
       .in("status", ["sent", "opened"])
@@ -179,7 +186,7 @@ async function findWorkerInvite(ctx: ReadCtx, raw: Raw): Promise<Raw | string> {
     return "Say whose invite to send again: the email address it went to.";
   }
   if (!row || !["sent", "opened"].includes(row.status)) return INVITE_GONE;
-  if (!isLiraInviteRole(row.role)) return RESEND_WORKERS_ONLY;
+  if (!isLiraResendRole(row.role)) return RESEND_WORKERS_ONLY;
   return { inviteId: row.id };
 }
 
@@ -187,7 +194,7 @@ async function findWorkerInvite(ctx: ReadCtx, raw: Raw): Promise<Raw | string> {
 async function inviteRoleRow(ctx: ReadCtx, data: { inviteId: string }): Promise<CardContext> {
   const row = await readInvite(ctx, data.inviteId);
   if (!row) throw new MutationError("invalid", INVITE_GONE);
-  return { rows: [{ label: "Role (fixed)", after: roleLabel(row.role) }] };
+  return { rows: [{ label: "Role (fixed)", after: roleLabel(row.role, row.job_title) }] };
 }
 
 const INVITE_CARD: CardConfig = {
@@ -200,12 +207,27 @@ const INVITE_CARD: CardConfig = {
     },
   },
   title: "Invite a worker",
-  fields: { email: null, role: null },
+  // The model sees the phone app roles only, never a manager one.
+  toolInput: z.object({
+    email: z.string().describe("The email address to invite, as the person gave it."),
+    role: z
+      .enum(LIRA_INVITE_ROLES)
+      .describe('"supervisor" for a crew supervisor, "staff" for every other phone app job.'),
+    jobTitle: z
+      .string()
+      .optional()
+      .describe(
+        'With "staff" only: the job title the person said, like "Cashier" or "Guard". Ask for it if they didn\'t say.',
+      ),
+  }),
+  toolDescription:
+    "Emails one person a link to fill in their own details for the phone app, with a job title (or crew supervisor) that is fixed once sent. Never a manager.",
+  fields: { email: null, role: null, jobTitle: null },
   refuse: { onPayroll: NO_DETAILS, departmentId: NO_DETAILS, lineManager: NO_DETAILS },
   prepare: workerInviteOnly,
   // The model's sentence names the role, not the address.
-  forModel: (data: { role: string }) =>
-    `Emails the address given a link to fill in their details as ${roleLabel(data.role)}. It works for 7 days.`,
+  forModel: (data: { role: string; jobTitle: string | null }) =>
+    `Emails the address given a link to fill in their details as ${roleLabel(data.role, data.jobTitle)}. It works for 7 days.`,
   done: (result) => ({ message: inviteDone(result, "sent"), link: ONBOARD_LINK }),
   revalidate: [{ path: ONBOARD_PAGE }],
 };
@@ -217,7 +239,7 @@ const RESEND_CARD: CardConfig = {
       // Read as the person before anything is sent: a manager's invite is never resent by Lira.
       const row = await readInvite(ctx, ctx.data.inviteId);
       if (!row) throw new MutationError("invalid", INVITE_GONE);
-      if (!isLiraInviteRole(row.role)) throw new MutationError("forbidden", RESEND_WORKERS_ONLY);
+      if (!isLiraResendRole(row.role)) throw new MutationError("forbidden", RESEND_WORKERS_ONLY);
       return emailInvite(await resendOnboardingSpec.run(ctx), ctx.organisationId);
     },
   },
@@ -229,7 +251,7 @@ const RESEND_CARD: CardConfig = {
     email: z.string().describe("The email address the open invite went to, as the person gave it."),
   }),
   toolDescription:
-    "Sends a guard, cleaner or supervisor's open onboarding invite again with a new link for 7 days, found by the email address it went to; the old link stops working.",
+    "Sends an open phone app onboarding invite again with a new link for 7 days, found by the email address it went to; the old link stops working.",
   fields: { email: null },
   refuse: { inviteId: "Name the invite by the email address it went to; Lira finds it." },
   prepare: findWorkerInvite,
