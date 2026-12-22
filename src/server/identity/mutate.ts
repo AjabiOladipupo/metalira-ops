@@ -246,7 +246,8 @@ export async function mutate<S extends z.ZodType, R>(
 ): Promise<R> {
   const session = await getSession();
   if (!session) throw new MutationError("unauthenticated", "Sign in to make changes.");
-  if (session.madeForAnotherCompany) throw new MutationError("forbidden", WRONG_COMPANY);
+  // "invalid", not "forbidden": the role is fine, and actions show these words as they are.
+  if (session.madeForAnotherCompany) throw new MutationError("invalid", WRONG_COMPANY);
   if (!session.active) throw new MutationError("forbidden", "Your role can't make this change.");
 
   const supabase = await createServerSupabase({ channel: spec.channel });

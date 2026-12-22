@@ -117,7 +117,7 @@ describe("getSession and a request made for another company (slice 13.15)", () =
       mutate({ roles: ["owner"], area: null, schema: z.object({}), run }, {}),
     ).rejects.toMatchObject({
       name: "MutationError",
-      code: "forbidden",
+      code: "invalid",
       message: expect.stringContaining("Nothing was saved."),
     });
     expect(run).not.toHaveBeenCalled();
