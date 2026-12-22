@@ -142,7 +142,11 @@ async function addWorker(c: Company, first: string, rate: object): Promise<strin
     ...rate,
   } as never);
   if (made.error) throw new Error(made.error.message);
-  await giveBankDetails(admin, c.owner.orgId, data.id);
+  // Fixed bytes: the helper's random ones hold a known key version by chance, and then the run warns
+  // "not checked" in one company and "can't be read" in the other.
+  await giveBankDetails(admin, c.owner.orgId, data.id, {
+    bank_account_enc: `\\x${"ff".repeat(48)}`,
+  });
   await asReplica(() =>
     db.query(
       `insert into public.timesheets (organisation_id, worker_id, period_start, period_end)
