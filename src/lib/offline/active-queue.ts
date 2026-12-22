@@ -1,4 +1,5 @@
 import { deleteQueueDb, queueDb, type QueueDb } from "./db";
+import { forgetIdCard, forgetOtherIdCards } from "./id-card";
 import { enqueue, type EnqueueInput } from "./queue";
 import { housekeepQueues } from "./retention";
 import { getQueueSender, onQueueSenderChange } from "./senders";
@@ -100,6 +101,7 @@ export function activateQueue(owner: QueueOwner, options: ActivateOptions = {}):
 
   saveLastOwner(db.owner);
   void housekeepQueues(db.owner, Date.now()).catch(() => {});
+  void forgetOtherIdCards(db.owner).catch(() => {});
   engine.start();
   stopSenderWatch = onQueueSenderChange(() => void engine.sync("manual"));
   emit();
@@ -147,6 +149,8 @@ export async function queueEvent<K extends QueueKind>(
  */
 export async function clearQueue(owner: QueueOwner): Promise<void> {
   if (active && sameOwner(active.owner, owner)) deactivateQueue();
+  // Slice ID.1: their ID card leaves the phone with them.
+  await forgetIdCard(owner).catch(() => {});
   await deleteQueueDb(owner);
   const last = lastQueueOwner();
   if (last && sameOwner(last, owner)) saveLastOwner(null);

@@ -98,6 +98,61 @@ export const FK_KP: RefusalEntries = {
   ],
   MLIM3: ["That row is already imported.", "", "Leave it out and import the rest."],
   MLIM4: ["Some rows of this file weren't saved.", "", "Check the file again."],
+  MLID0: [
+    "ID cards are handled on screen, not through Lira.",
+    "An owner, a super admin or HR.",
+    "Open People, then ID cards.",
+  ],
+  MLID1: ["ID card records can't be changed or removed.", "", "Make a new card instead."],
+  MLID2: [
+    "ID cards are off for this company.",
+    "An owner or a super admin.",
+    "Turn them on in Settings > ID cards.",
+  ],
+  MLID3: [
+    "They haven't read the notice about ID cards yet.",
+    "",
+    "Ask them to open Me > My ID card in the app. If they don't use the app, give them the notice and record it on their page.",
+  ],
+  MLID4: [
+    "They have no picture for the card yet.",
+    "",
+    "Ask them to add a profile picture in the app, or take one for the card on their page.",
+  ],
+  MLID5: [
+    "You can't confirm your own picture or record your own notice.",
+    "Another owner, super admin or HR person.",
+    "Read the notice and add your picture yourself, then ask one of them to make your card.",
+  ],
+  MLID6: [
+    "They have no job title, and the card shows it.",
+    "",
+    "Add their job title, then make the card.",
+  ],
+  MLID7: ["Say what happened, in 3 to 200 characters.", "", "Add a short reason and try again."],
+  MLID8: ["This person has left, so they can't have a card.", "", ""],
+  MLID9: [
+    "They have a card already, or it changed since you opened this page.",
+    "",
+    "Reload the page to see it.",
+  ],
+  MLIDA: ["The picture didn't arrive in full.", "", "Try again."],
+  MLIDB: [
+    "Their picture changed after you looked at it.",
+    "",
+    "Reload the page and look at the new one.",
+  ],
+  MLIDC: [
+    "They have their own profile picture, so the card uses that one.",
+    "",
+    "Reload the page and make the card with it.",
+  ],
+  MLIDD: ["That card doesn't work any more.", "", "Reload the page to see what happened to it."],
+  MLIDE: [
+    "They had a picture removed, so you can't add another for the card yet.",
+    "",
+    "Give them the notice again and record it on their page first.",
+  ],
   MLIN1: [
     "Incidents, notes and incident kinds are never edited or deleted, and a new VAT rate starts tomorrow or later.",
     "",

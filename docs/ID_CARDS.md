@@ -17,6 +17,10 @@ Design: [cards](design/id-card/cards.png), [phones](design/id-card/phones.png), 
 5. It prints at normal ID card size (54 x 85.6 mm, portrait), one person or many at once.
 6. It is off for every company until the company switches it on.
 
+7. HR may add the picture for staff who don't use the app (owner, 22 Dec 2026: "Yes to all three", to "HR can add the ID
+   card picture for staff who don't use the app"). HR takes the photo, for the ID card only; HR records that the person
+   was told how it will be used; it never becomes their profile picture. Built in ID.1.
+
 A card never shows a phone number of the person, home address, date of birth, NIN, bank details or a client's site.
 Changing a profile picture later doesn't change the card. A card stops when the person leaves, when HR reports it lost
 and when it is replaced. A card that isn't valid shows no name and no reason.
@@ -34,8 +38,11 @@ and when it is replaced. A card that isn't valid shows no name and no reason.
    ends nothing: switching on again brings valid cards back.
 2. **The employee reads the notice** in the worker app (Me > My ID card) or, for a linked manager, on My time, and the
    reading is recorded. No reading, no card.
+   For someone who doesn't use the app, HR shows or prints the notice (People > ID cards > The notice) and records on
+   the person's page that they gave it: who, when and which version.
 3. **HR makes the card.** They look at the person's profile picture beside their name and confirm it is that person. The
    name, job title, department, staff ID and picture are copied onto the card at that moment.
+   Someone with no profile picture: HR takes one for the card only.
 4. **The employee has the card** on their phone, front and back, with a moving clock and a bigger code.
 5. **Anyone scans it.** The public page says valid or not valid, worked out at that moment.
 
@@ -47,11 +54,12 @@ ticked for them. People who can't have a card yet are counted by reason: no pict
 | Table | What it holds |
 |---|---|
 | `id_card_settings` | Insert-only on and off versions, who and when. No row means off. |
-| `id_card_notices` | Insert-only readings of the notice, by version. |
-| `id_cards` | Insert-only: the copied name, job title, department and staff ID, the picture's file, issued and valid-until dates, who confirmed the picture, the code's hash, the card's number for that person. |
-| `id_card_events` | Insert-only, one ending a card: replaced, renewed, lost, ended, person left, picture removed; actor and reason. |
+| `id_card_notices` | Insert-only readings of the notice, by version: `app` (they read it) or `given` (HR recorded giving it), and who recorded it. |
+| `id_cards` | Insert-only: the copied name, job title, department and staff ID, the picture's file and source (`profile`, or `card` for one HR took), issued and valid-until dates, who confirmed the picture, the code's hash, the card's number for that person. |
+| `id_card_events` | Insert-only, what stopped a card: `replaced`, `renewed`, `lost`, `ended`, `left`, `photo_removed`; actor, reason, and for an old card kept working, its last day (`keep_until`). |
 
-One valid card a person, held by a lock on the person and checked in the database. RLS: owner, super admin, admin and HR
+One current card a person, plus at most one older card inside its 14 days, held by a lock on the person and checked in
+the database. Both stop when the person leaves. RLS: owner, super admin, admin and HR
 read (area People), an employee reads their own; only owner, super admin and HR write, through definers. Truncate guards,
 9.2's deletion bypass, the company export and the person's own copy, the isolation registry and the audit log cover all
 four. The audit log never holds the code, its hash or the picture's path.
@@ -62,7 +70,8 @@ four. The audit log never holds the code, its hash or the picture's path.
   keeps only its SHA-256. Printing again gives the same code.
 - The address is `https://ops.metaliratech.com/id/<code>`, 58 characters: a 33 x 33 QR code, so each square is about
   0.46 mm on the front of a printed card. A link in the older `<id>.<secret>` form would be much denser.
-- The address comes from the app's own setting, never from the request.
+- The address comes from one server setting, `ID_CARD_CHECK_URL` (unset: the app's own address), never from the request
+  (docs/OPERATIONS.md "The address on ID cards").
 - If the server's key is ever changed, printed cards still check (the hash is what is looked up), but a code can't be
   worked out again. The app compares it with the hash first and says "Replace this card" rather than print a wrong one.
 
@@ -73,6 +82,13 @@ four. The audit log never holds the code, its hash or the picture's path.
   once and deletes the copy. The notice says so, and so does the Remove button while a card is valid.
 - Any other end (lost, replaced, renewed, ended) deletes the copy straight away. After a person leaves or a card
   expires, the check stops at once and the daily documents job deletes the copy 30 days later.
+- **A picture HR takes** goes through the same checks and clean-up as a profile picture (size, type by its first bytes,
+  every hidden detail stripped) and straight into `id-card-photos`. Only for someone with no profile picture of their
+  own (MLIDC), never for oneself (MLID5), never through Lira. When the person signs in later they see the card, the
+  picture, the notice HR recorded, and "Remove the picture on my card", which stops every card of theirs. HR can do the
+  same for someone who asks in person. After somebody had a picture removed (their profile picture by themselves, or a
+  card's picture), HR adds one only after giving them the notice again (MLIDE).
+- A picture whose card was never made is deleted by the daily job once it is an hour old.
 - **The profile picture notice changes.** It says today that a picture is never on "anything a client opens". That
   stops being true for someone with a card, so its next draft version (0.2) adds: "If your company gives you an ID card,
   it uses a copy of this picture. You read a separate notice first." No card uses a picture on the old notice alone:
@@ -81,7 +97,7 @@ four. The audit log never holds the code, its hash or the picture's path.
 ### Who confirms
 
 Nobody confirms their own picture while another owner, super admin or HR person could. A company's only one may, and the
-card records it: the person page says "Checked by Hauwa Aliyu, their own card. Nobody else could check it."
+card records it. Nobody records their own notice or adds their own picture for a card: they use the app.
 
 ## The public page: threats and answers
 
@@ -124,8 +140,10 @@ The card opens offline from the last load, kept on that phone for that login onl
 
 1. An invalid card names no company and gives no phone number. The design picture shows both; they are left out because
    an unknown code has no company to name, so showing them would tell a stranger the card was once real. The page says
-   "contact the company named on the card".
-2. Renewing or replacing ends the old card at once, so the old printed card stops before the new one is in hand.
+   "ask their company to confirm who they are, using a phone number you already have". Unknown and ended cards look the
+   same (confirmed by the coordinator, 22 Dec 2026).
+2. Lost ends the old card at once. Renewing or replacing does too, unless the person making the card ticks "Keep the old
+   card working for 14 days" (off by default), never past the old card's own last day.
 3. Removing one's profile picture ends the card.
 4. A job title, name, department or staff ID changed after issue doesn't change the card. The person page says "Details
    have changed since this card was made" with Replace card.
@@ -135,12 +153,13 @@ The card opens offline from the last load, kept on that phone for that login onl
 8. Admins see cards and can't make, end or download them.
 9. The back prints "Opens ops.metaliratech.com" under the code: four words the design doesn't have.
 10. Only employees have cards. A manager with no linked employee record has none.
-11. HR can't add a picture for someone, so an employee who doesn't use the worker app can't have a card. The page says
-    how many.
+11. HR's own picture is only for someone with no profile picture; a replacement card can use HR's last picture again.
 12. Moving the app to another web address would stop every printed card. The old address must keep forwarding.
 
 ## For the lawyer and the adviser
 
+- A picture HR takes for staff who don't use the app, with HR's record that the person was given the notice: whether that
+  record is enough, or a signature is needed.
 - The ID card notice (draft 0.1) and the profile picture notice (draft 0.2), and the lawful basis for showing a picture
   and staff ID to anyone who scans the card.
 - Whether 30 days is right for a leaver's card picture.

@@ -852,6 +852,13 @@ export const EXTRA_PAGES: readonly {
     module: "people",
     areas: ["people"],
   },
+  // Slice ID.1: ID cards on or off (owner, super admin); admins and HR see the switch and counts.
+  {
+    href: "/app/settings/id-cards",
+    roles: ["owner", "super_admin", "admin", "hr"],
+    module: "people",
+    areas: ["settings", "people"],
+  },
   // Slice L2.19: rotation patterns. Roster editors add and archive; HR reads (worker pages).
   {
     href: "/app/settings/rotations",
@@ -1015,6 +1022,12 @@ export const EXTRA_PAGES: readonly {
   {
     href: "/app/people/certificates",
     roles: ["owner", "super_admin", "admin", "hr", "ops_manager"],
+    areas: ["people"],
+  },
+  // Slice ID.1: make ID cards for many people, and the notice to show or print.
+  {
+    href: "/app/people/id-cards",
+    roles: ["owner", "super_admin", "admin", "hr"],
     areas: ["people"],
   },
   // Slice L2.18: probations to decide and their history (owner, super admin, admin, HR).

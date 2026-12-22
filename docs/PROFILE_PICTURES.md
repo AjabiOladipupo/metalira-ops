@@ -51,3 +51,6 @@ picture to remove, MLPH8 not a JPEG, PNG or WebP, MLPH9 a notice reading is kept
 7. A person who works for two customer companies has a separate picture in each.
 8. While a company is read-only or suspended nobody can add a picture; removing still works.
 9. A custom role sees employees' pictures only when it shows a part of the app with people in it.
+
+**With ID cards (slice ID.1, docs/ID_CARDS.md):** a card uses a copy of the picture after its own notice; removing the
+picture stops that card. The picture's notice is version 0.2, a draft.

@@ -31,6 +31,7 @@ processor roles, and cite the sections of the NDPA and the GAID 2025 that apply.
 |---|---|---|
 | Who you are | Name, staff ID, date of birth, photo of you if you clock in with a selfie | Your employer, or you when you fill in your details |
 | Your profile picture | A picture you choose to add. It is optional | You, in the app |
+| Your ID card | If your employer uses ID cards: a copy of your picture, or one HR takes for the card only | Your employer, using your picture |
 | How to reach you | Phone number, email address, home address, next of kin's name and phone | Your employer, or you |
 | Your job | Job title, department, line manager, sites you are mapped to, start and end dates, probation | Your employer |
 | Pay and tax | Pay rates, payslips, deductions, loans or advances you signed for, tax state, TIN, rent you declared for tax relief and its proof, pension fund name, NHF choice | Your employer, or you |
@@ -65,6 +66,7 @@ consent for work records, because consent at work is not freely given. [LAWYER: 
 | Checking you clocked in at your site | Location at clock-in and clock-out | Performance of your employment contract, and your employer's legitimate interest in accurate attendance [LAWYER] |
 | Checking it was you who clocked in | Selfie at clock-in | Your employer's legitimate interest in preventing buddy punching [LAWYER] |
 | Helping people at work recognise you | The profile picture, if you add one. It is never used to check clock-ins, match faces or decide anything | Your employer's legitimate interest in people knowing who is who [LAWYER] |
+| Showing people you meet that you work here | Your ID card. Anyone who scans it sees your picture, name, job title, staff ID, company and its end date | Your employer's legitimate interest in people knowing who works for it [LAWYER] |
 | Patrol checkpoint scans | Time and place of each scan | Performance of your employment contract |
 | Recording incidents and keeping people safe | Incident reports and photos | Your employer's legitimate interests and legal obligations on safety [LAWYER] |
 | Certificates and licences required for your post | Certificate details and copy | Legal obligation where a licence is required by law, otherwise legitimate interests [LAWYER] |
@@ -142,6 +144,7 @@ assessment is needed.] For Lira, every request asks for zero data retention and 
 |---|---|
 | Clock-in selfies and crew group photos | Deleted 90 days after the clock-in, unless that clock-in is being checked |
 | Your profile picture | Until you replace or remove it. It stops showing when you leave and is deleted 30 days later [LAWYER: confirm] |
+| The picture on your ID card | Until the card is replaced, lost or ended, or 30 days after you leave or it runs out [LAWYER: confirm] |
 | Lira usage records (no questions or answers) | 400 days |
 | Employment, pay, tax and pension records | [LAWYER: period the employer must keep them] |
 | Timesheets, clock-in times and locations | [LAWYER: period] |

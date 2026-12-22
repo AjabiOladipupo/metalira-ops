@@ -1,5 +1,6 @@
 import { pageSay } from "@/server/identity/company-words";
-import { BadgeCheck, ClipboardCheck, MailPlus, Send, Upload, UserPlus } from "lucide-react";
+import { BadgeCheck,
+  IdCard, ClipboardCheck, MailPlus, Send, Upload, UserPlus } from "lucide-react";
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
@@ -21,6 +22,7 @@ export async function PeopleActions({
   canInvite,
   canOnboard = false,
   canCertificates = false,
+  canIdCards = false,
   canDetails = false,
 }: {
   canEdit: boolean;
@@ -28,12 +30,21 @@ export async function PeopleActions({
   canInvite: boolean;
   canOnboard?: boolean;
   canCertificates?: boolean;
+  canIdCards?: boolean;
   canDetails?: boolean;
 }) {
   const say = await pageSay();
-  if (!canEdit && !canInvite && !canOnboard && !canCertificates && !canDetails) return null;
+  if (!canEdit && !canInvite && !canOnboard && !canCertificates && !canIdCards && !canDetails) return null;
   return (
     <>
+      {canIdCards ? (
+        <Button asChild variant="outline" className="h-10 rounded-lg">
+          <Link href="/app/people/id-cards">
+            <IdCard strokeWidth={1.75} aria-hidden />
+            ID cards
+          </Link>
+        </Button>
+      ) : null}
       {canCertificates ? (
         <Button asChild variant="outline" className="h-10 rounded-lg">
           <Link href="/app/people/certificates">
