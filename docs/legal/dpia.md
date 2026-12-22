@@ -52,6 +52,19 @@ provisions on DPIAs to cite.]
 - **Retention:** [LAWYER: period].
 - **Built in:** L2.17, FU.1.
 
+### 1.3a Profile pictures
+
+- **What:** one square picture a person may add of themselves, made small on their own device; the server
+  strips the location, camera details and colour profile before storing it.
+- **Who sees them:** signed-in people in the same company who can already open that person's record. Never
+  on PDFs, emails, client links or public pages, and never sent to Lira's model.
+- **Not used for:** clock-in checks, face matching or any decision.
+- **Notice:** read once before the first picture, version 0.1, a draft; the reading is recorded. It is a
+  notice, never consent [LAWYER: confirm the wording and the lawful basis].
+- **Retention:** until replaced or removed; hidden when the person leaves and deleted 30 days later
+  [LAWYER: confirm].
+- **Built in:** profile pictures (docs/PROFILE_PICTURES.md).
+
 ### 1.4 Lira (AI assistant)
 
 - **What:** managers (and crew supervisors about their own crew) ask questions in plain English. Lira reads
