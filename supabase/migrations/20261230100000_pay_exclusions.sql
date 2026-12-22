@@ -453,8 +453,8 @@ revoke all on function private.pay_days_approved(uuid, uuid, date, date)
 -- Cycles an approved run left them out of that they're now said to be paid here in (p_from: or
 -- would be, after a return from that cycle), with no payslip and no settlement yet. Said whatever
 -- their state today, however long ago. can_run: whether a missed-worker run can still pay it (its
--- pay date is at most 45 days after the cycle, the cycle is one the pay calendar still has, and no
--- payslip paid any of its days).
+-- pay date is at most 45 days after the cycle, the cycle is one the pay calendar still has, and
+-- none of its days was paid here or marked settled).
 create function private.pay_missed_cycles(
   p_organisation_id uuid, p_worker_id uuid, p_from date, p_as_of timestamptz
 )
@@ -480,6 +480,9 @@ as $$
           and daterange(s.from_date, s.to_date, '[]')
             && daterange(m.period_start, m.period_end, '[]')
           and r.status in ('approved', 'released')
+      )
+      and not private.pay_settled_in(
+        p_organisation_id, p_worker_id, m.period_start, m.period_end
       )
   from private.pay_runs_left_out(p_organisation_id, p_worker_id) m
   where not private.pay_settled_in(p_organisation_id, p_worker_id, m.period_start, null)

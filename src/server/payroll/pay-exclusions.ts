@@ -470,7 +470,8 @@ export async function settledReversalText(
     .filter((s) => standing.has(s.worker_id))
     .map((s) => `${s.workers?.first_name ?? ""} ${s.workers?.last_name ?? ""}`.trim());
   if (names.length === 0) return "";
-  const shown = names.slice(0, 5).join(", ") + (names.length > 5 ? ` and ${names.length - 5} more` : "");
+  const shown =
+    names.slice(0, 5).join(", ") + (names.length > 5 ? ` and ${names.length - 5} more` : "");
   return ` ${shown} ${names.length === 1 ? "has" : "have"} pay marked as settled outside. If this run is what paid it, undo that record on their page after the reversal, or it's never listed as owed again.`;
 }
 

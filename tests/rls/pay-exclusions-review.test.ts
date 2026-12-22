@@ -22,15 +22,20 @@ import {
   previewPaySettlement,
   previewPayExclusion,
 } from "@/server/payroll/pay-exclusions";
+import { previewReverse } from "@/server/payroll/reversal";
+import { calculateRun, saveCalculation } from "@/server/payroll/run";
+import { loadRun } from "@/server/payroll/run-data";
 import {
   approveRunSpec,
   createOffCycleRunSpec,
   createRunSpec,
   previewApprove,
   previewCreateOffCycleRun,
+  previewCreateRun,
   previewSubmit,
   recalculateRunSpec,
   submitRunSpec,
+  targetOf,
 } from "@/server/payroll/runs";
 import type { Database } from "@/types/db";
 
@@ -1263,6 +1268,205 @@ describe("settled outside", () => {
   });
 });
 
+describe("a run over pay already marked settled outside", () => {
+  const settle = (co: Co, by: TestUser, w: string, what: Record<string, unknown>) =>
+    by.client.rpc("settle_worker_pay", {
+      p_organisation_id: co.owner.orgId,
+      p_worker_id: w,
+      p_reason: "Paid in cash",
+      ...what,
+    } as never);
+  const undo = async (co: Co, by: TestUser, w: string) => {
+    const { data } = await admin
+      .from("worker_pay_settlements")
+      .select("id")
+      .eq("worker_id", w)
+      .is("undoes", null)
+      .single();
+    expect((await settle(co, by, w, { p_undoes: data!.id })).error).toBeNull();
+  };
+  const reverse = async (co: Co, runId: string) => {
+    const asked = await co.owner.client.rpc("reverse_payroll_run", {
+      p_organisation_id: co.owner.orgId,
+      p_run_id: runId,
+      p_reason: "Wrong bank",
+    });
+    expect(asked.error).toBeNull();
+    const agreed = await co.finance.client.rpc("approve_payroll_reversal", {
+      p_organisation_id: co.owner.orgId,
+      p_run_id: asked.data as unknown as string,
+    });
+    expect(agreed.error).toBeNull();
+  };
+  const missedRun = (w: string) =>
+    ({
+      periodStart: second.start,
+      reason: "missed_worker",
+      workerIds: [w],
+      payDate: current.end,
+      note: "Left out by mistake",
+    }) as never;
+  const hrOf = (co: Co) => ctxOf(co.hr, "hr", co.owner.orgId);
+  const asOwner = (co: Co, runId: string) =>
+    runMutation(ctxOf(co.owner, "owner", co.owner.orgId), approveRunSpec, { runId });
+  const status = async (runId: string) =>
+    (await admin.from("payroll_runs").select("status").eq("id", runId).single()).data!.status;
+
+  it("a settled day: the regular run reversed and made again refuses them by name", async () => {
+    const co = await company("again-day");
+    const w = await daily(co, "Pone");
+    await monthly(co, "Bisi");
+    await approvedDay(co, w, shift(first.start, 0, 1));
+    const run = await post(co, first.start);
+    await approvedDay(co, w, shift(first.start, 0, 2));
+    expect((await exclude(co, co.hr, w, second.start)).error).toBeNull();
+    expect((await settle(co, co.hr, w, { p_days: [shift(first.start, 0, 2)] })).error).toBeNull();
+    const asks = await previewReverse(ctxOf(co.finance, "finance", co.owner.orgId), {
+      runId: run,
+      reason: "Wrong bank",
+      notUploaded: false,
+    } as never);
+    expect(asks.summary).toContain("Pone Okoro has pay marked as settled outside");
+    await reverse(co, run);
+
+    const named = /Pone Okoro .*settled outside.*Stop paying them here.*undo the settled record/;
+    await expect(
+      previewCreateRun(hrOf(co), { periodStart: first.start, payDate: null }),
+    ).rejects.toThrow(named);
+    await expect(create(co, first.start)).rejects.toThrow(named);
+    // Made some other way: the recalculation says it too, and the database refuses on its own.
+    const made = await co.hr.client.rpc("create_payroll_run", {
+      p_organisation_id: co.owner.orgId,
+      p_period_start: first.start,
+    });
+    expect(made.error).toBeNull();
+    const again = made.data as unknown as string;
+    await expect(recalculate(co, again)).rejects.toThrow(named);
+    const facts = await loadRun(co.hr.client, co.owner.orgId, again);
+    const calc = await calculateRun(co.hr.client, co.owner.orgId, targetOf(facts!));
+    await expect(saveCalculation(co.owner.orgId, again, co.hr.id, calc)).rejects.toMatchObject({
+      code: "MLNP9",
+    });
+
+    // Paid outside: left out of the cycle, and the run is worked out without them.
+    expect((await exclude(co, co.hr, w, first.start)).error).toBeNull();
+    await recalculate(co, again);
+    expect(await slip(again, w)).toBeNull();
+    // Not paid outside: undone, and both days are paid once. Who undid it can't approve.
+    expect((await exclude(co, co.hr, w, first.start, false)).error).toBeNull();
+    await expect(recalculate(co, again)).rejects.toThrow(named);
+    await undo(co, co.owner, w);
+    await recalculate(co, again);
+    expect(await slip(again, w)).toBe("2000000");
+    expect(await touchers(co, again)).toContain(co.owner.id);
+    await submit(co, again);
+    await expect(asOwner(co, again)).rejects.toThrow();
+    await approve(co, again);
+    expect(await status(again)).toBe("approved");
+  });
+
+  it("a settled day: a missed-worker run for its cycle refuses them until undone", async () => {
+    const co = await company("missed-day");
+    const w = await daily(co, "Ptwo");
+    await monthly(co, "Bisi");
+    await post(co, second.start);
+    await approvedDay(co, w, shift(second.start, 0, 1));
+    expect((await exclude(co, co.hr, w, current.start)).error).toBeNull();
+    expect((await settle(co, co.hr, w, { p_days: [shift(second.start, 0, 1)] })).error).toBeNull();
+    await expect(previewCreateOffCycleRun(hrOf(co), missedRun(w))).rejects.toThrow(
+      /Ptwo Okoro .*settled outside.*leave them off this run/,
+    );
+    const refused = await co.hr.client.rpc("create_off_cycle_run", {
+      p_organisation_id: co.owner.orgId,
+      p_period_start: second.start,
+      p_pay_date: current.end,
+      p_reason: "missed_worker",
+      p_note: "Left out by mistake",
+      p_worker_ids: [w],
+    });
+    expect(refused.error?.code).toBe("MLNP9");
+    await undo(co, co.owner, w);
+    const { runId } = await runMutation(hrOf(co), createOffCycleRunSpec, missedRun(w));
+    expect(await slip(runId, w)).toBe("1000000");
+    expect(await anomaly(runId, "paid_here_again")).toMatchObject([
+      { worker_id: w, detail: { settled: 2 } },
+    ]);
+    await submit(co, runId);
+    await expect(asOwner(co, runId)).rejects.toThrow();
+    // A record written between the figures and the decision is refused by the database too.
+    await approvedDay(co, w, shift(second.start, 0, 5));
+    await asReplica(async () => {
+      await db.query(
+        `insert into public.worker_pay_settlements (organisation_id, worker_id, days, reason, created_by)
+         values ($1, $2, $3::date[], 'Paid in cash', $4)`,
+        [co.owner.orgId, w, [shift(second.start, 0, 5)], co.hr.id],
+      );
+    });
+    await expect(
+      db.query(
+        "update public.payroll_runs set status = 'approved', approved_at = now(), approved_by = $2 where id = $1",
+        [runId, co.finance.id],
+      ),
+    ).rejects.toMatchObject({ code: "MLPRF" });
+  });
+
+  it("a cycle settled, then undone: the missed-worker run says so, and who undid it can't approve", async () => {
+    const co = await company("undone");
+    const w = await daily(co, "Pthree");
+    await monthly(co, "Bisi");
+    expect((await exclude(co, co.hr, w, second.start)).error).toBeNull();
+    await approvedDay(co, w, shift(second.start, 0, 4));
+    const left = await post(co, second.start);
+    expect((await exclude(co, co.hr, w, second.start, false)).error).toBeNull();
+    expect((await settle(co, co.hr, w, { p_run_id: left })).error).toBeNull();
+    await undo(co, co.owner, w);
+    const { runId } = await runMutation(hrOf(co), createOffCycleRunSpec, missedRun(w));
+    expect(await touchers(co, runId)).toContain(co.owner.id);
+    expect(await anomaly(runId, "was_paid_outside")).toMatchObject([
+      { worker_id: w, detail: { settled: 2 } },
+    ]);
+    await submit(co, runId);
+    await expect(asOwner(co, runId)).rejects.toThrow();
+    const says = await previewApprove(ctxOf(co.finance, "finance", co.owner.orgId), { runId });
+    const row = says.changes.find((c) => c.label.includes("Pthree"))?.after;
+    expect(row).toContain("Marked settled outside");
+    expect(row).toContain("No longer marked settled");
+    await approve(co, runId);
+    expect(await status(runId)).toBe("approved");
+  });
+
+  it("a settled cycle whose run is reversed: left out again, or undone", async () => {
+    const co = await company("again-cycle");
+    const w = await daily(co, "Pfour");
+    await monthly(co, "Bisi");
+    expect((await exclude(co, co.hr, w, second.start)).error).toBeNull();
+    await approvedDay(co, w, shift(second.start, 0, 4));
+    const left = await post(co, second.start);
+    expect((await exclude(co, co.hr, w, second.start, false)).error).toBeNull();
+    expect((await settle(co, co.hr, w, { p_run_id: left })).error).toBeNull();
+    await reverse(co, left);
+    await expect(create(co, second.start)).rejects.toThrow(/Pfour Okoro .*settled outside/);
+    expect((await exclude(co, co.hr, w, second.start)).error).toBeNull();
+    const again = await create(co, second.start);
+    expect(await slip(again, w)).toBeNull();
+    expect((await exclude(co, co.hr, w, second.start, false)).error).toBeNull();
+    await undo(co, co.owner, w);
+    await recalculate(co, again);
+    expect(await slip(again, w)).toBe("1000000");
+  });
+
+  it("only payroll readers see who", async () => {
+    const co = await company("who");
+    const outsider = await company("who-else");
+    const r = await outsider.hr.client.rpc("pay_settled_people", {
+      p_organisation_id: co.owner.orgId,
+      p_start: first.start,
+      p_end: first.end,
+    });
+    expect(r.error?.code).toBe("42501");
+  });
+});
+
 describe("the approved run's list", () => {
   it("comes from the versions as they stood, whatever anyone writes in the audit log", async () => {
     const co = await company("forge");
@@ -1297,6 +1501,19 @@ describe("the approved run's list", () => {
     expect((await exclude(co, co.hr, w, first.start, false)).error).toBeNull();
     const left = await loadLeftOut(co.finance.client, co.owner.orgId, first.start, run);
     expect(left.map((p) => [p.workerId, p.reason])).toEqual([[w, "Paid by the head office"]]);
+    // Nor a later day, or a leaving date corrected to before the cycle: it is kept on the run.
+    await approvedDay(co, w, shift(first.start, 0, 3));
+    await asReplica(async () => {
+      await db.query("update public.workers set start_date = $2, end_date = $3 where id = $1", [
+        w,
+        shift(first.start, -3),
+        shift(first.start, -1),
+      ]);
+    });
+    expect(await loadLeftOut(co.finance.client, co.owner.orgId, first.start, run)).toEqual(left);
+    await expect(
+      db.query("update public.payroll_runs set left_out = null where id = $1", [run]),
+    ).rejects.toMatchObject({ code: "MLPRD" });
   });
 });
 

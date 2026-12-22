@@ -188,7 +188,7 @@ describe("people not paid here (slice 12.4)", () => {
     ])[0]!.after;
     expect(text).toContain("If it's owed here, pay 20 Oct to 19 Nov 2026 on a missed-worker run.");
     expect(text).toContain(
-      "A missed-worker run can't pay 20 Aug to 19 Sep 2026 any more: pay it as a one-off payment, then mark it settled on their page.",
+      "A missed-worker run can't pay 20 Aug to 19 Sep 2026 any more: pay it as a one-off payment in a cycle they're paid here in, then mark it settled on their page.",
     );
   });
 
