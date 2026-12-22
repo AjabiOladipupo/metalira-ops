@@ -1149,7 +1149,9 @@ describe("limits", () => {
   });
 
   it("messages a minute, edits counted, and a day", async () => {
-    const chat = await start("superadmin", "opsmanager");
+    // Someone who sent nothing in the tests before, which may be less than a minute ago.
+    await addManager("quick", "ops_manager");
+    const chat = await start("quick", "opsmanager");
     const fill = (n: number, ago: string) =>
       db.query(
         `with c as (select last_seq from public.chat_conversations where id = $2), m as (
@@ -1158,16 +1160,14 @@ describe("limits", () => {
            select $1, $2, c.last_seq + g, $3, gen_random_uuid(), 'x', now() - $5::interval
            from c, generate_series(1, $4::int) g returning 1)
          update public.chat_conversations set last_seq = last_seq + (select count(*) from m) where id = $2`,
-        [org, chat, U.superadmin, n, ago],
+        [org, chat, U.quick, n, ago],
       );
     await fill(18, "5 seconds");
-    const last = await send("superadmin", chat, "Nineteen");
-    await as("superadmin", "select public.chat_edit_message($1, $2, 'Twenty')", [org, last.id]);
-    expect(await codeOf(send("superadmin", chat))).toBe("MLCH6");
+    const last = await send("quick", chat, "Nineteen");
+    await as("quick", "select public.chat_edit_message($1, $2, 'Twenty')", [org, last.id]);
+    expect(await codeOf(send("quick", chat))).toBe("MLCH6");
     expect(
-      await codeOf(
-        as("superadmin", "select public.chat_edit_message($1, $2, 'More')", [org, last.id]),
-      ),
+      await codeOf(as("quick", "select public.chat_edit_message($1, $2, 'More')", [org, last.id])),
     ).toBe("MLCH6");
     // A resend of what was sent still gets its answer.
     const day = await start("opsmanager", "line");
