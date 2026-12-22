@@ -26,6 +26,8 @@ const AREA_FREE: Record<string, string> = {
   "src/server/identity/password-actions.ts setPasswordAction": "auth",
   "src/server/identity/password-actions.ts sendSetPasswordLinkAction": "auth",
   // Profile pictures: a worker's or supervisor's own, from the worker app.
+  "src/server/people/id-card-actions.ts readWorkerIdCardNoticeAction": "worker app",
+  "src/server/people/id-card-actions.ts removeWorkerIdCardPictureAction": "worker app",
   "src/server/people/profile-photo-actions.ts readWorkerPhotoNoticeAction": "worker app",
   "src/server/people/profile-photo-actions.ts saveWorkerPhotoAction": "worker app",
   "src/server/people/profile-photo-actions.ts removeWorkerOwnPhotoAction": "worker app",
