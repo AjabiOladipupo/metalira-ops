@@ -55,6 +55,16 @@ const nextConfig: NextConfig = {
         }),
       },
       {
+        // Slice ID.1: the public check of an ID card. The code is in the path, so it never goes
+        // to another site or a search engine, and no browser or cache keeps an old answer.
+        source: "/id/:path*",
+        headers: [
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" },
+          { key: "Cache-Control", value: "private, no-store" },
+        ],
+      },
+      {
         // The worker app's service worker (slice 3.4, built by scripts/build-sw.mjs). Never
         // cached by the browser or the CDN, so a new version is found on the next visit; its own
         // CSP limits it to this origin. Registered with scope /m (src/app/m/_components/offline).

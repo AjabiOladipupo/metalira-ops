@@ -260,6 +260,7 @@ async function ProfilePanel() {
       {sections.map((section) => (
         <Rows key={section.id} section={section} />
       ))}
+      <span id="picture" className="-mb-4 block scroll-mt-4" />
       <MyPicture organisationId={session.organisationId} workerId={session.workerId} />
       <Requests bankChanges={me.bankChanges} requests={me.requests} />
       {session.projectsEnabled ? (
@@ -277,6 +278,17 @@ async function ProfilePanel() {
           <ChevronRight strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" aria-hidden />
         </Link>
       ) : null}
+      <Link
+        href="/m/me/id-card"
+        data-testid="me-id-card-link"
+        className="flex items-center gap-3 rounded-xl border border-line px-4 py-3 text-foreground no-underline hover:bg-surface hover:text-foreground"
+      >
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="text-[15px] font-semibold">My ID card</span>
+          <span className="text-sm text-fg-muted">Show it on your phone, with or without network</span>
+        </span>
+        <ChevronRight strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" aria-hidden />
+      </Link>
       <Link
         href="/m/me/certificates"
         data-testid="me-certificates-link"

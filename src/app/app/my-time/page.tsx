@@ -1,6 +1,7 @@
 import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 
 import { PageHeader } from "@/components/page-header";
 import { isOwner } from "@/lib/access";
@@ -17,6 +18,7 @@ import { currentAppNotice } from "@/server/workforce/app-notice";
 import { MY_TIME_DAYS_AHEAD, loadMyTime } from "@/server/workforce/my-time";
 
 import { SoleOwnerLinkPanel } from "../people/_components/sole-owner-link-panel";
+import { MyIdCardSection } from "./my-id-card-section";
 import { RouteGate } from "../_shell/slots";
 import { MyClock } from "./my-clock";
 import { AppNoticeCard, NoticeCard } from "./notice-card";
@@ -108,6 +110,9 @@ async function MyTimePage() {
         title="My time"
         description="Your shifts, and clock in and out for your own day."
       />
+      <Suspense fallback={null}>
+        <MyIdCardSection />
+      </Suspense>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card title="Today" testId="my-time-today">
           {todayShifts.length === 0 ? (

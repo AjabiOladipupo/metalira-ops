@@ -88,6 +88,7 @@ import { probationNoticeDaysOn } from "@/server/people/offboarding";
 import { HrFileQueries } from "../_components/hr-file";
 import { AttendanceSection } from "../_components/attendance-section";
 import { CertificatesSection } from "../_components/certificates-section";
+import { IdCardSection } from "../_components/id-card-section";
 import { DetailsSection } from "../_components/details-section";
 import { ClockLinkSection } from "../_components/clock-link-section";
 import { RotationSection } from "../_components/rotation-section";
@@ -360,6 +361,10 @@ async function Profile({
           <p className="m-0 text-sm text-fg-muted">Category: {WORKER_CATEGORY_NOTE}</p>
         ) : null}
       </Section>
+
+      <Suspense fallback={null}>
+        <IdCardSection ctx={ctx} workerId={worker.id} name={worker.name} />
+      </Suspense>
 
       <Section id="contact" title="Identity and contact">
         <DetailList
