@@ -9,6 +9,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 
 import { beforeAll, describe, expect, it } from "vitest";
 
+import titles from "../../fixtures/people/invite-job-titles.json";
 import {
   adminClient,
   anonClient,
@@ -509,6 +510,137 @@ describe("approval", () => {
     const { id, token } = await invite(owner, owner.orgId, email("fin"), "guard");
     expect((await submit(token, workerDetails())).error).toBeNull();
     expect((await approveWorker(finance, owner.orgId, id)).error?.code).toBe("42501");
+  });
+});
+
+/** Slice 12.2: a phone app invite carries the job title the inviter typed. */
+describe("typed job titles", () => {
+  const create = (by: TestUser, address: string, role: string, title?: string) =>
+    by.client.rpc("create_self_onboarding_invite", {
+      p_organisation_id: owner.orgId,
+      p_email: address,
+      p_role: role,
+      ...(title === undefined ? {} : { p_job_title: title }),
+    });
+
+  it("decides each fixture title as src/lib/invite-job-title.ts does", async () => {
+    const db = await pgClient();
+    try {
+      const decide = async (typed: string) => {
+        const { rows } = await db.query<{ title: string | null; ok: boolean }>(
+          `select t.title, t.title is not null and private.invite_job_title_ok(t.title) as ok
+           from (select private.invite_job_title_clean($1::text) as title) t`,
+          [typed],
+        );
+        return rows[0]!;
+      };
+      for (const title of titles.accepted) {
+        expect(await decide(title), title).toEqual({ title, ok: true });
+      }
+      for (const { typed, kept } of titles.cleaned) {
+        expect(await decide(typed), kept).toEqual({ title: kept, ok: true });
+      }
+      for (const title of titles.refused) {
+        expect((await decide(title)).ok, JSON.stringify(title)).toBe(false);
+      }
+    } finally {
+      await db.end();
+    }
+  });
+
+  it("lets HR invite a Cashier and approve them; the submission can't change the title", async () => {
+    const address = email("cashier");
+    const { data, error } = await create(hr, address, "staff", "  Cashier ");
+    expect(error).toBeNull();
+    const { invite_id: id, token } = data![0]!;
+    const { data: look } = await admin
+      .rpc("self_onboarding_lookup", { p_token: token, p_mark_opened: true })
+      .single();
+    expect(look).toMatchObject({ role: "staff", job_title: "Cashier", state: "pending" });
+    const sent = await submit(token, workerDetails({ role: "hr", job_title: "Owner" }));
+    expect(sent.error).toBeNull();
+    const done = await approveWorker(hr, owner.orgId, id);
+    expect(done.error).toBeNull();
+    expect(done.data![0]!.membership_id).toBeNull();
+    const { data: worker } = await admin
+      .from("workers")
+      .select("job_title, supervisor_clock_in")
+      .eq("id", done.data![0]!.worker_id)
+      .single();
+    expect(worker).toEqual({ job_title: "Cashier", supervisor_clock_in: false });
+  });
+
+  it("refuses links, look-alikes and long numbers in a title, from any caller", async () => {
+    for (const title of ["paypal.co", "https://x.ng", "C\u0430shier", "Call 08031234567", " "]) {
+      const { error } = await create(owner, email("bad-title"), "staff", title);
+      expect(error?.code, title).toBe("22023");
+    }
+    const none = await create(owner, email("no-title"), "staff");
+    expect(none.error?.code).toBe("22023");
+    // The table refuses them too, whoever writes.
+    const db = await pgClient();
+    try {
+      for (const [role, title] of [
+        ["staff", "paypal.co"],
+        ["staff", null],
+        ["hr", "Cashier"],
+      ]) {
+        await expect(
+          db.query(
+            `insert into public.onboarding_invites
+               (organisation_id, email, role, on_payroll, token_hash, created_by, job_title)
+             values ($1, $2, $3, true, $4, $5, $6)`,
+            [owner.orgId, email("raw"), role, randomBytes(32).toString("hex"), owner.id, title],
+          ),
+        ).rejects.toMatchObject({ code: "23514" });
+      }
+    } finally {
+      await db.end();
+    }
+  });
+
+  it("a typed title never grants a role: a manager's title is only a title", async () => {
+    // HR still can't invite a manager, with or without a title.
+    expect((await create(hr, email("mgr"), "finance")).error?.code).toBe("42501");
+    expect((await create(hr, email("mgr2"), "finance", "Cashier")).error?.code).toBe("42501");
+    // Nor does a role take a title that says something else.
+    expect((await create(owner, email("mgr3"), "hr", "Cashier")).error?.code).toBe("22023");
+    // "Finance" typed as a title makes an employee, with no membership and no account.
+    const { data, error } = await create(hr, email("fin-title"), "staff", "Finance");
+    expect(error).toBeNull();
+    const { invite_id: id, token } = data![0]!;
+    expect((await submit(token, workerDetails())).error).toBeNull();
+    const done = await approveWorker(hr, owner.orgId, id);
+    expect(done.error).toBeNull();
+    expect(done.data![0]!.membership_id).toBeNull();
+    const { data: members } = await admin
+      .from("memberships")
+      .select("id")
+      .eq("organisation_id", owner.orgId)
+      .eq("worker_id", done.data![0]!.worker_id);
+    expect(members).toEqual([]);
+  });
+
+  it("keeps the title fixed after sending, and sends it again unchanged", async () => {
+    const { data } = await create(hr, email("fixed-title"), "staff", "Store keeper");
+    const id = data![0]!.invite_id;
+    const db = await pgClient();
+    try {
+      await expect(
+        db.query("update public.onboarding_invites set job_title = 'Cashier' where id = $1", [id]),
+      ).rejects.toMatchObject({ code: "MLSO8" });
+    } finally {
+      await db.end();
+    }
+    const again = await hr.client.rpc("resend_self_onboarding_invite", {
+      p_organisation_id: owner.orgId,
+      p_invite_id: id,
+    });
+    expect(again.error).toBeNull();
+    expect(again.data![0]).toMatchObject({
+      invite_role: "staff",
+      invite_job_title: "Store keeper",
+    });
   });
 });
 
