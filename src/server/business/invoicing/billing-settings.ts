@@ -256,7 +256,7 @@ async function runVatVersion(
 
 /** The preview of "Add a version" (the dry run): the rate that changes and from when. */
 export const previewVatVersionSpec: MutationSpec<typeof vatVersionSchema, VatVersionPreview> = {
-  area: "settings",
+  area: ["settings", "billing"],
   schema: vatVersionSchema,
   roles: BILLING_SETTINGS_WRITERS,
   run: (ctx) => runVatVersion(ctx, true),
@@ -264,7 +264,7 @@ export const previewVatVersionSpec: MutationSpec<typeof vatVersionSchema, VatVer
 
 /** Adds a dated VAT version from tomorrow or later. */
 export const addVatVersionSpec: MutationSpec<typeof vatVersionSchema, VatVersionPreview> = {
-  area: "settings",
+  area: ["settings", "billing"],
   schema: vatVersionSchema,
   roles: BILLING_SETTINGS_WRITERS,
   run: (ctx) => runVatVersion(ctx, false),
@@ -272,7 +272,7 @@ export const addVatVersionSpec: MutationSpec<typeof vatVersionSchema, VatVersion
 
 /** Records the accountant's confirmation of VAT and WHT handling, once (owner only). */
 export const confirmAccountantSpec: MutationSpec<typeof confirmAccountantSchema, void> = {
-  area: "settings",
+  area: ["settings", "billing"],
   schema: confirmAccountantSchema,
   roles: ACCOUNTANT_CONFIRMERS,
   run: async ({ supabase, organisationId, data }) => {
@@ -294,7 +294,7 @@ export const confirmAccountantSpec: MutationSpec<typeof confirmAccountantSchema,
 
 /** Turns invoice reminders on or off for the company. */
 export const setRemindersSpec: MutationSpec<typeof setRemindersSchema, void> = {
-  area: "settings",
+  area: ["settings", "billing"],
   schema: setRemindersSchema,
   roles: BILLING_SETTINGS_WRITERS,
   run: async ({ supabase, organisationId, data }) => {
@@ -340,7 +340,7 @@ export const declareSmallBusinessSpec: MutationSpec<
   typeof smallBusinessDeclarationSchema,
   SmallBusinessDeclared
 > = {
-  area: "settings",
+  area: ["settings", "billing"],
   schema: smallBusinessDeclarationSchema,
   roles: BILLING_SETTINGS_WRITERS,
   run: async ({ supabase, organisationId, data }) => {
@@ -380,7 +380,7 @@ export const setContractVatOffSpec: MutationSpec<typeof contractVatOffSchema, vo
 
 /** Sets a contract's VAT treatment (standard, exempt or zero-rated with a reference). */
 export const setContractVatSpec: MutationSpec<typeof contractVatSchema, void> = {
-  area: "settings",
+  area: ["settings", "billing"],
   schema: contractVatSchema,
   roles: CONTRACT_VAT_WRITERS,
   run: async ({ supabase, organisationId, data }) => {

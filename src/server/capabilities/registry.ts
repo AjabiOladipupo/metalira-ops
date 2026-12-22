@@ -297,6 +297,8 @@ import {
   saveInvoicesSpec,
   savePlanSpec,
   setModulesSpec,
+  setSectionsSpec,
+  waitingBeforeSwitchOffSpec,
   uploadLogoSpec,
 } from "@/server/identity/company-mutations";
 import { decideOwnerChangeSpec, requestOwnerChangeSpec } from "@/server/identity/owners";
@@ -1373,6 +1375,31 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("identity/company-actions", "saveModules"),
     preview: previewSetModules,
     agent: true,
+  },
+  // Slice 12.0 (docs/PHASE_12.md "What 12.0 built")
+  {
+    name: "company.set_sections",
+    description:
+      "Switches Clients and billing, and Projects, on or off for the company. Nothing is deleted.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(setSectionsSpec),
+    changes: "one",
+    action: at("identity/company-actions", "saveSections"),
+    agent: false,
+    agentNote: "Switching a whole part of the company's app off stays on the screen.",
+  },
+  {
+    name: "company.billing_waiting",
+    description:
+      "Counts what still waits in Clients and billing (work, drafts, credits, proofs) before it is switched off.",
+    kind: "read",
+    audience: "manager",
+    ...fromSpec(waitingBeforeSwitchOffSpec),
+    changes: "none",
+    action: at("identity/company-actions", "readBillingWaiting"),
+    agent: false,
+    agentNote: "Part of switching Clients and billing off, which stays on the screen.",
   },
   // Lira stage 1 (docs/LIRA_STAGE_1.md, lira/actions.ts)
   {

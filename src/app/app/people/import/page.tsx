@@ -19,7 +19,7 @@ async function ImportScreen({
         back={{ href: "/app/people", label: "People" }}
         eyebrow="People"
         title="Import employees"
-        description="One row per employee, with who they report to and which client and project they work on."
+        description="One row per employee, with who they report to and where they work."
       />
       <ImportWorkspace
         path="/app/people/import"

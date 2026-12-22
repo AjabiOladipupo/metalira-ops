@@ -7,7 +7,7 @@ import { Illustration } from "@/components/illustration";
 import { StatusDot } from "@/components/status";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
-import { canSeeArea } from "@/lib/access";
+import { billingOff, canSeeArea } from "@/lib/access";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { addDays, todayIn } from "@/lib/dates";
 import {
@@ -71,7 +71,8 @@ async function RosterPage({
 
   if (sites.length === 0) {
     // Slice HO.2: HR and line managers roster offices only.
-    const officeOnly = !canEditRoster(access);
+    // Slice 12.0: so does everyone while the company has Clients and billing off.
+    const officeOnly = !canEditRoster(access) || billingOff(access);
     return (
       <div className="flex flex-col gap-5">
         <PageHeader title="Roster" description="Who works which post, day by day." />
@@ -179,6 +180,12 @@ async function RosterPage({
           </Button>
         </nav>
         <span className="hidden flex-1 sm:block" />
+        {/* Slice 12.0: with Clients gone from the menu, offices and their posts are reached here. */}
+        {billingOff(access) && canEditOfficePosts(access) ? (
+          <Button asChild variant="outline">
+            <Link href="/app/settings/offices">Offices and posts</Link>
+          </Button>
+        ) : null}
         {canEdit ? (
           <Button asChild variant="outline">
             <Link href={`/app/roster/copy?site=${site.id}&week=${weekStart}`} prefetch={false}>

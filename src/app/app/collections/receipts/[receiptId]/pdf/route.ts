@@ -35,7 +35,7 @@ export async function GET(
   } catch (error) {
     if (error instanceof MutationError) {
       if (error.code === "unauthenticated") return plain("Sign in to download receipts.", 401);
-      if (error.code === "forbidden") return plain("Your role can't download receipt PDFs.", 403);
+      if (error.code === "forbidden") return plain(error.message, 403);
       if (error.code === "invalid") return plain("That receipt wasn't found.", 404);
     }
     console.error(

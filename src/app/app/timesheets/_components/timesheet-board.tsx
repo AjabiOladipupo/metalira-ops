@@ -71,11 +71,13 @@ const STATUS_TONE: Record<ReviewDay["status"], StatusTone> = {
   rejected: "pending",
 };
 
-function where(day: ReviewDay): string {
+function where(day: ReviewDay, billing: boolean): string {
   if (!day.hasShift) return `${day.siteName ?? "No site"} · no shift`;
   // Slice HO.2: an office shift is paid like any shift and never billed.
   if (day.office) {
-    return [day.siteName, day.postName, "Office · not billed"].filter(Boolean).join(" · ");
+    return [day.siteName, day.postName, billing ? "Office · not billed" : null]
+      .filter(Boolean)
+      .join(" · ");
   }
   return [day.siteName, day.postName].filter(Boolean).join(" · ");
 }
@@ -142,7 +144,10 @@ export function TimesheetBoard({
   filterQuery = "",
   filtersForm = null,
   canOpenRoster = false,
+  billing = true,
 }: {
+  /** Slice 12.0: false while the company has Clients and billing off. */
+  billing?: boolean;
   /** Slice 11.3: the person may open the roster, so the empty screen can point there. */
   canOpenRoster?: boolean;
   review: TimesheetReview;
@@ -217,8 +222,10 @@ export function TimesheetBoard({
           {headline}
         </h1>
         <p className="m-0 max-w-3xl type-body-lg text-fg-muted">
-          Clean days match the roster with nothing to check. Flagged days need a decision. Approved
-          days on a post become Work Units for billing; pay follows in payroll.
+          Clean days match the roster with nothing to check. Flagged days need a decision.{" "}
+          {billing
+            ? "Approved days on a post become Work Units for billing; pay follows in payroll."
+            : "Approved days are paid in payroll."}
           {review.refreshed ? "" : " Couldn't bring the latest punches in; showing what was saved."}
         </p>
       </div>
@@ -321,7 +328,7 @@ export function TimesheetBoard({
                         <span className="flex min-w-0 flex-1 flex-col gap-1">
                           <span className="truncate font-semibold">{day.workerName}</span>
                           <span className="text-[13px] break-words text-fg-muted">
-                            {where(day)} · {formatShortDay(day.workDate)}
+                            {where(day, billing)} · {formatShortDay(day.workDate)}
                           </span>
                           {day.needsReview ? (
                             <span className="text-[13px] font-medium" data-testid="review-why">
@@ -370,6 +377,7 @@ export function TimesheetBoard({
                   canCorrect={canCorrect}
                   canReopen={canReopen}
                   canSeeSelfie={canSeeSelfie}
+                  billing={billing}
                 />
               </section>
             ) : null}
@@ -386,12 +394,14 @@ function Detail({
   canCorrect,
   canReopen,
   canSeeSelfie,
+  billing,
 }: {
   day: ReviewDay;
   zone: string;
   canCorrect: boolean;
   canReopen: boolean;
   canSeeSelfie: boolean;
+  billing: boolean;
 }) {
   const [panel, setPanel] = useState<Panel>("none");
   const [approveState, approve] = useActionState<CompanyFormState, FormData>(
@@ -415,7 +425,7 @@ function Detail({
         </span>
         <h2 className="m-0 type-h2 break-words">{day.workerName}</h2>
         <span className="text-sm break-words text-fg-muted">
-          {where(day)} · {formatShortDay(day.workDate)} · {shift}
+          {where(day, billing)} · {formatShortDay(day.workDate)} · {shift}
         </span>
       </div>
       <p className="m-0 text-[15px]" data-testid="detail-why">

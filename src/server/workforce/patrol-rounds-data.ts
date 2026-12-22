@@ -19,6 +19,7 @@ import {
   type RoundStatus,
 } from "@/lib/patrols/rounds";
 import { timeIn } from "@/lib/roster";
+import { clientSitesOffered } from "@/server/sites/billing-scope";
 import type { Database } from "@/types/db";
 
 import { loadPatrolSettings } from "./patrol-data";
@@ -241,11 +242,13 @@ export async function loadMissedPatrols(
   const lastNight = to > today ? today : to;
 
   const bySite = await loadPatrolSchedulesBetween(supabase, organisationId, from, lastNight);
-  const { data: sites, error } = await supabase
+  let siteQuery = supabase
     .from("sites")
     .select("id, name, status, site_checkpoints(status)")
-    .eq("organisation_id", organisationId)
-    .limit(5000);
+    .eq("organisation_id", organisationId);
+  if (!(await clientSitesOffered(supabase, organisationId)))
+    siteQuery = siteQuery.eq("kind", "office");
+  const { data: sites, error } = await siteQuery.limit(5000);
   if (error) throw new Error(`Could not read sites (${error.code})`);
   const named = new Map((sites ?? []).map((s) => [s.id, s.name]));
   const withCheckpoints = (sites ?? []).filter(

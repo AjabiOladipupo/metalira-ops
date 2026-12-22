@@ -70,6 +70,9 @@ export const importContextSchema = z.object({
    * correction, or reserved by a pending one. Treated like an existing worker's ID.
    */
   retiredStaffIds: z.array(z.string().min(1)).default([]),
+  /** Slice 12.0: which parts the company has on. A row naming a part that is off is held back. */
+  billingOn: z.boolean().default(true),
+  projectsOn: z.boolean().default(true),
   /** Prefix for generated staff IDs when neither the account nor the file shows a pattern. */
   defaultStaffIdPrefix: z.string().min(1).max(12).default("EMP-"),
 });
@@ -119,6 +122,7 @@ export type ProblemCode =
   | "project_not_found"
   | "site_not_found"
   | "client_missing"
+  | "part_switched_off"
   | "client_archived"
   | "site_archived";
 

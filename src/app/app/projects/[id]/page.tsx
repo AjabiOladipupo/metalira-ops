@@ -7,7 +7,8 @@ import { KpiTile } from "@/components/kpi-tile";
 import { AskLiraButton } from "@/components/lira/ask-lira-button";
 import { PageHeader } from "@/components/page-header";
 import { Status } from "@/components/status";
-import { hasAnyPack } from "@/lib/access";
+import { billingOff, hasAnyPack } from "@/lib/access";
+import { STAGE_AMOUNT_KEPT } from "@/lib/modules";
 import { workerAvatarUri } from "@/lib/avatar";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { formatDate, lagosToday } from "@/lib/dates";
@@ -107,6 +108,8 @@ async function ProjectPage({
   if (!session?.active) redirect(NO_ACCESS_PATH);
   const { organisationId, access } = session.active;
   const canRun = hasAnyPack(access, PROJECT_RUNNERS);
+  // Slice 12.0: with Clients and billing off, no client, contract or stage amount is shown.
+  const billing = !billingOff(access);
   const canReadCosts = canAccessHref(access, "/app/costs");
   const canReadStores = canAccessHref(access, "/app/stores");
   const { id } = await params;
@@ -124,7 +127,7 @@ async function ProjectPage({
     choices,
     plan,
     workers,
-    reviews,
+    loadedReviews,
     budget,
     myMembership,
     lira,
@@ -143,6 +146,7 @@ async function ProjectPage({
     loadStageBilling(supabase, organisationId, id),
   ]);
   const advanced = tools === "advanced";
+  const reviews = billing ? loadedReviews : withoutAmounts(loadedReviews);
   const rawView = Array.isArray(query.view) ? query.view[0] : query.view;
   const view: PlanView =
     isPlanView(rawView) && (advanced || rawView !== "timeline") ? rawView : "list";
@@ -153,7 +157,7 @@ async function ProjectPage({
   const nameOf = (membershipId: string | null) =>
     membershipId ? (personName.get(membershipId) ?? "A team member") : null;
   const clientName =
-    project.projectType === "client"
+    project.projectType === "client" && billing
       ? (choices.names.get(project.clientId ?? "") ?? "Not found")
       : undefined;
 
@@ -198,9 +202,10 @@ async function ProjectPage({
     waitsFor: t.waitsFor,
   }));
 
-  const contractName = project.contractId
-    ? (choices.names.get(project.contractId) ?? "the project's contract")
-    : null;
+  const contractName =
+    project.contractId && billing
+      ? (choices.names.get(project.contractId) ?? "the project's contract")
+      : null;
   const justAdded = (Array.isArray(query.new) ? query.new[0] : query.new) === "1";
   const cost = costSoFar(budget);
   const isManager = myMembership !== null && myMembership === project.managerMembershipId;
@@ -220,7 +225,13 @@ async function ProjectPage({
   const header = (
     <PageHeader
       back={{ href: "/app/projects", label: "Projects" }}
-      eyebrow={project.projectType === "internal" ? "Internal project" : "Client project"}
+      eyebrow={
+        !billing
+          ? "Project"
+          : project.projectType === "internal"
+            ? "Internal project"
+            : "Client project"
+      }
       title={project.name}
       description={[
         clientName,
@@ -276,6 +287,7 @@ async function ProjectPage({
                 </h3>
                 <ProjectForm
                   project={project}
+                  billing={billing}
                   clientName={clientName}
                   clients={choices.clients}
                   contracts={choices.contracts}
@@ -299,7 +311,7 @@ async function ProjectPage({
                   <h3 id="edit-work" className="m-0 type-h3">
                     Shifts on this project
                   </h3>
-                  {project.siteId || project.contractId ? (
+                  {project.siteId || (project.contractId && billing) ? (
                     <TagWorkForm
                       projectId={project.id}
                       today={today}
@@ -311,7 +323,9 @@ async function ProjectPage({
                     />
                   ) : (
                     <p className="m-0 text-sm text-fg-muted">
-                      Give the project a site or a contract to count its shifts.
+                      {billing
+                        ? "Give the project a site or a contract to count its shifts."
+                        : "Give the project an office to count its shifts."}
                     </p>
                   )}
                 </section>
@@ -398,6 +412,7 @@ async function ProjectPage({
             projectId={project.id}
             overview={reviews}
             billing={stageBilling}
+            clientBilling={billing}
             canRun={canRun && !closed}
             canMarkDone={canMarkDone}
             canSetWht={hasAnyPack(access, MILESTONE_WHT_SETTERS)}
@@ -420,6 +435,8 @@ async function ProjectPage({
       supabase={supabase}
       organisationId={organisationId}
       project={project}
+      billing={billing}
+      stageBilling={stageBilling}
       canRun={canRun}
       canSetWht={hasAnyPack(access, MILESTONE_WHT_SETTERS)}
       canReadCosts={canReadCosts}
@@ -432,12 +449,34 @@ async function ProjectPage({
   );
 }
 
+/** The stage checks without what a client pays for them (slice 12.0: Clients and billing off). */
+function withoutAmounts(overview: PhaseReviewOverview | null): PhaseReviewOverview | null {
+  if (overview === null) return null;
+  return {
+    ...overview,
+    bills: false,
+    phases: overview.phases.map((p) => ({
+      ...p,
+      milestone: null,
+      milestoneVersions: [],
+      reviews: p.reviews.map((r) => ({
+        ...r,
+        milestoneId: null,
+        amountKobo: null,
+        invoice: null,
+        link: null,
+      })),
+    })),
+  };
+}
+
 const STAGE_BILLING_WORDS: Record<StageBillingState, string> = {
   unbilled: "On Unbilled",
   drafted: "On a draft invoice",
   billed: "Invoiced",
   returned: "Credited, back on Unbilled",
   stopped: "Credited, not billed again",
+  kept: STAGE_AMOUNT_KEPT,
 };
 
 /**
@@ -450,6 +489,7 @@ function SimpleStages({
   projectId,
   overview,
   billing,
+  clientBilling,
   canRun,
   canMarkDone,
   canSetWht,
@@ -457,6 +497,8 @@ function SimpleStages({
   projectId: string;
   overview: PhaseReviewOverview | null;
   billing: Map<string, StageBillingState>;
+  /** Slice 12.0: false while the company has Clients and billing switched off. */
+  clientBilling: boolean;
   canRun: boolean;
   canMarkDone: boolean;
   canSetWht: boolean;
@@ -470,11 +512,13 @@ function SimpleStages({
   return (
     <Section
       id="stages"
-      title="Stages and billing"
+      title={clientBilling ? "Stages and billing" : "Stages"}
       description={
-        bills
-          ? "A stage's amount goes on Unbilled once it is marked done, then on the client's next invoice."
-          : "Choose the client's contract in Edit to bill stages."
+        !clientBilling
+          ? "The project's stages in order."
+          : bills
+            ? "A stage's amount goes on Unbilled once it is marked done, then on the client's next invoice."
+            : "Choose the client's contract in Edit to bill stages."
       }
     >
       {overview.phases.length === 0 ? (
@@ -515,6 +559,7 @@ function SimpleStages({
                         </>
                       ) : null}
                       {approved && bills && !m ? " · Not billed" : null}
+                      {where === "kept" ? STAGE_AMOUNT_KEPT : null}
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center gap-3">
@@ -635,6 +680,7 @@ async function AdvancedPage({
   supabase,
   organisationId,
   project,
+  billing,
   canRun,
   canSetWht,
   canReadCosts,
@@ -643,6 +689,7 @@ async function AdvancedPage({
   reviews,
   budget,
   people,
+  stageBilling,
 }: {
   header: React.ReactNode;
   costLine: React.ReactNode;
@@ -650,6 +697,7 @@ async function AdvancedPage({
   supabase: Awaited<ReturnType<typeof createServerSupabase>>;
   organisationId: string;
   project: NonNullable<Awaited<ReturnType<typeof loadProject>>>;
+  billing: boolean;
   canRun: boolean;
   canSetWht: boolean;
   canReadCosts: boolean;
@@ -658,6 +706,7 @@ async function AdvancedPage({
   reviews: PhaseReviewOverview | null;
   budget: Awaited<ReturnType<typeof loadProjectBudget>>;
   people: Awaited<ReturnType<typeof loadProjectPeople>>;
+  stageBilling: Map<string, StageBillingState>;
 }) {
   const closed = project.status === "cancelled";
   const [
@@ -714,8 +763,12 @@ async function AdvancedPage({
 
       <Section
         id="stages"
-        title="Stages and billing"
-        description="The project's stages in order. A stage's amount is invoiced once a second person approves its stage check."
+        title={billing ? "Stages and billing" : "Stages"}
+        description={
+          billing
+            ? "The project's stages in order. A stage's amount is invoiced once a second person approves its stage check."
+            : "The project's stages in order. A second person approves each stage check."
+        }
       >
         <StagesList
           projectId={project.id}
@@ -727,6 +780,8 @@ async function AdvancedPage({
         <ProjectReviewSection
           projectId={project.id}
           overview={reviews}
+          billing={billing}
+          kept={new Set([...stageBilling].filter(([, s]) => s === "kept").map(([id]) => id))}
           canRun={canRun}
           canSetWht={canSetWht}
           closed={closed}

@@ -64,6 +64,8 @@ export const PROBLEM_TEXT: Record<ProblemCode, string> = {
   client_missing: "A site or project is filled but the client is blank.",
   client_archived: "The client is archived.",
   site_archived: "The site is archived.",
+  part_switched_off:
+    "The row names a client, project or site, and your company switched that part off.",
 };
 
 export const FILE_PROBLEM_TEXT: Record<

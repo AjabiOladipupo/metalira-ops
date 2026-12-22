@@ -92,7 +92,12 @@ async function Home() {
     company?.modules.shifts !== false;
   return (
     <>
-      <PlaceholderPage href="/app" modules={company?.modules} showEmpty={false} />
+      <PlaceholderPage
+        href="/app"
+        modules={company?.modules}
+        billing={company?.sections.billing}
+        showEmpty={false}
+      />
       <Suspense fallback={null}>
         <Checklist />
       </Suspense>

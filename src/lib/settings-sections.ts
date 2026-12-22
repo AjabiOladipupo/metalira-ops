@@ -7,6 +7,24 @@ import { shownIn, type AppMode } from "@/lib/app-mode";
 export type SettingsSection = { href: string; title: string; body: string };
 
 /**
+ * Slice 12.0: what a card says while the company has Clients and billing off, so no card talks
+ * about invoices or clients. Cards of that part itself are gone (canAccessHref).
+ */
+const WITHOUT_BILLING: Readonly<Record<string, Partial<Omit<SettingsSection, "href">>>> = {
+  "/app/settings/company": { body: "Business details, logo, pay cycle, modules and plan." },
+  "/app/settings/documents": {
+    body: "One style and three colours for payslips and other PDFs.",
+  },
+  "/app/settings/subscription": {
+    body: "Your Metalira plan, active workers, paying for it, and Lira questions.",
+  },
+  "/app/settings/bank-account": {
+    title: "Company bank account",
+    body: "The account your salaries are paid from, with approvals and history.",
+  },
+};
+
+/**
  * Settings, grouped under four headings (slice 11.2), with the cards most companies rarely open
  * under "More settings", closed until clicked. Each card shows exactly when its page would open
  * for the viewer (canAccessHref: roles, areas and the company's module switches), as before; a
@@ -147,15 +165,17 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
 export function visibleSettings(
   opens: (href: string) => boolean,
   appMode: AppMode = "full",
+  billing = true,
 ): {
   groups: { title: string; sections: SettingsSection[] }[];
   more: SettingsSection[];
 } {
   const shows = (s: SettingsSection) => opens(s.href) && shownIn(appMode, s.href);
+  const worded = (s: SettingsSection) => (billing ? s : { ...s, ...WITHOUT_BILLING[s.href] });
   return {
     groups: SETTINGS_GROUPS.map((g) => ({
-      title: g.title,
-      sections: g.sections.filter(shows),
+      title: !billing && g.title === "Money and billing" ? "Money" : g.title,
+      sections: g.sections.filter(shows).map(worded),
     })).filter((g) => g.sections.length > 0),
     more: SETTINGS_MORE.filter(shows),
   };

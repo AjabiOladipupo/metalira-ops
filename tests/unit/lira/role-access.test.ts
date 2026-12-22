@@ -129,7 +129,9 @@ describe("every Lira tool and card names its area", () => {
   it("gives each tagged read at least one area, and every area its screen is", () => {
     for (const [name, areas] of Object.entries(LIRA_READ_AREAS)) {
       expect(areas.length, name).toBeGreaterThan(0);
-      for (const area of areas) expect(APP_AREAS, name).toContain(area);
+      // Slice 12.0: "billing", "statements" and "accountant_pack" are gates over the areas.
+      for (const area of areas)
+        expect([...APP_AREAS, "billing", "statements", "accountant_pack"], name).toContain(area);
       const link = LIRA_LINKS[name];
       expect(link, name).toBeDefined();
       // A read never shows more than the screen it points at.

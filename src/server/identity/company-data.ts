@@ -5,7 +5,7 @@ import { cache } from "react";
 import { hasAnyPack } from "@/lib/access";
 import type { AppMode } from "@/lib/app-mode";
 import { SETUP_START_PATH } from "@/lib/company";
-import { isBusinessType, type BusinessType, type Modules } from "@/lib/modules";
+import { isBusinessType, type BusinessType, type Modules, type Sections } from "@/lib/modules";
 import { createServerSupabase } from "@/lib/supabase/server";
 
 import { LOGO_SIGNED_URL_OPTIONS, ORG_ASSETS_BUCKET } from "./company";
@@ -42,6 +42,8 @@ export interface Company {
   /** Slice 3.0: what the business does, and which parts of the app it has on. */
   businessType: BusinessType;
   modules: Modules;
+  /** Slice 12.0: Clients and billing, and Projects, for the whole company. */
+  sections: Sections;
   /** Lira stage 1: whether managers may ask Lira (off by default; the owner switches it). */
   liraEnabled: boolean;
   /** Slice AP.3: modules Metalira support removed (off, and the owner can't turn them on). */
@@ -51,7 +53,7 @@ export interface Company {
 }
 
 const COLUMNS =
-  "id, name, legal_name, trading_name, rc_number, tin, industry, head_office_state, address, phone, logo_path, invoice_email, invoice_number_start, payment_terms_days, vat_registered, vat_registered_from, auto_email_receipts, plan, expected_workers, pay_cycle_start_day, pay_day, company_code, setup_step, setup_completed_at, business_type, shifts_enabled, people_enabled, payroll_enabled, lira_enabled, modules_locked";
+  "id, name, legal_name, trading_name, rc_number, tin, industry, head_office_state, address, phone, logo_path, invoice_email, invoice_number_start, payment_terms_days, vat_registered, vat_registered_from, auto_email_receipts, plan, expected_workers, pay_cycle_start_day, pay_day, company_code, setup_step, setup_completed_at, business_type, shifts_enabled, people_enabled, payroll_enabled, billing_enabled, projects_enabled, lira_enabled, modules_locked";
 
 /**
  * Slice 11.8: the company's mode, read apart from COLUMNS so the app tolerates the migration
@@ -108,6 +110,7 @@ export const getCompany = cache(async (organisationId: string): Promise<Company 
       people: data.people_enabled,
       payroll: data.payroll_enabled,
     },
+    sections: { billing: data.billing_enabled, projects: data.projects_enabled },
     liraEnabled: data.lira_enabled,
     modulesLocked: data.modules_locked ?? [],
     appMode,

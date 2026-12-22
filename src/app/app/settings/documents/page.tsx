@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { PageHeader } from "@/components/page-header";
-import { hasAnyPack } from "@/lib/access";
+import { billingOff, hasAnyPack } from "@/lib/access";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { loadDocumentStyle, styleOnly } from "@/server/pdf/document-style";
@@ -37,7 +37,11 @@ async function DocumentSettings() {
         back={{ href: "/app/settings", label: "Settings" }}
         eyebrow="Settings"
         title="Documents and PDFs"
-        description="One style and three colours for your invoices, credit notes, receipts, payslips and service reports."
+        description={
+          billingOff(access)
+            ? "One style and three colours for your payslips and other PDFs."
+            : "One style and three colours for your invoices, credit notes, receipts, payslips and service reports."
+        }
       />
       {canEdit ? (
         <DocumentStyleForm initial={styleOnly(current)} companyName={companyName} />

@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { after } from "next/server";
 import { Suspense } from "react";
 
-import { hasOnlyPacks, hasAnyPack, type Access } from "@/lib/access";
+import { billingOff, hasOnlyPacks, hasAnyPack, projectsOff, type Access } from "@/lib/access";
 import { BackLink } from "@/components/back-link";
 import { DataTable, type Column } from "@/components/data-table";
 import { NameCheckStatus, TestLookupBadge } from "@/components/name-check";
@@ -224,6 +224,8 @@ function Profile({
   const active = worker.status === "active";
   // Line managers see their own reportees (slice 1.11): job, contact and sign-in, no pay.
   const limited = hasOnlyPacks(access, ["line_manager"]);
+  // Slice 12.0: people map to projects of their site's client, so both parts must be on.
+  const showProjects = !billingOff(access) && !projectsOff(access);
   const pendingCorrection = corrections.find((c) => c.status === "pending") ?? null;
   const current = currentPayVersion(worker.payRates, today);
   const latest = worker.payRates.at(-1) ?? null;
@@ -310,7 +312,7 @@ function Profile({
             { label: "Department", value: worker.departmentName },
             { label: "Line manager", value: worker.lineManagerName },
             { label: "Site", value: worker.siteNames.join(", ") },
-            { label: "Projects", value: worker.projectNames.join(", ") },
+            ...(showProjects ? [{ label: "Projects", value: worker.projectNames.join(", ") }] : []),
             { label: "Employment type", value: EMPLOYMENT_TYPE_LABELS[worker.employmentType] },
             { label: "Start date", value: formatDate(worker.startDate) },
             ...(worker.endDate ? [{ label: "End date", value: formatDate(worker.endDate) }] : []),
@@ -589,7 +591,7 @@ function Profile({
         <Section
           id="end"
           title="End employment"
-          description="Closes their site and project assignments on the last working day. The record and pay history stay."
+          description="Closes their assignments on the last working day. The record and pay history stay."
         >
           <EndEmploymentForm
             workerId={worker.id}

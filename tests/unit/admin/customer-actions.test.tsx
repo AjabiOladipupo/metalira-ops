@@ -179,14 +179,20 @@ describe("forms", () => {
   });
 
   it("the module list matches the database's", () => {
-    expect(MIGRATION).toContain(
-      `array['shifts', 'people', 'payroll', 'lira', 'projects', 'revenue', 'costs', 'stores']`,
+    // Slice 12.0 added Clients and billing to the list the database locks and switches.
+    const sections = readFileSync(
+      "supabase/migrations/20261227100000_company_sections.sql",
+      "utf8",
+    );
+    expect(sections).toContain(
+      "p_module not in ('shifts', 'people', 'payroll', 'lira', 'billing', 'projects', 'revenue', 'costs', 'stores')",
     );
     expect([...PLATFORM_MODULE_IDS]).toEqual([
       "shifts",
       "people",
       "payroll",
       "lira",
+      "billing",
       "projects",
       "revenue",
       "costs",

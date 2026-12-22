@@ -749,8 +749,39 @@ function checkNames(drafts: Draft[], ctx: ImportContext): void {
     }
   }
 
+  // Slice 12.0: a part the company switched off takes nothing from a file. The row waits, with a
+  // fix that imports it without those columns, so a name in the file is never dropped silently.
+  const offRows = new Set<Draft>();
+  for (const draft of drafts) {
+    const filled = (keys: readonly ("client_company" | "project" | "site")[]) =>
+      keys.filter((k) => draft.v[k] !== "" && !draft.badColumns.has(k));
+    const work = ctx.billingOn ? [] : filled(["client_company", "project", "site"]);
+    if (work.length > 0) {
+      offRows.add(draft);
+      addProblem(
+        draft,
+        "part_switched_off",
+        work[0]!,
+        "Clients and billing is switched off for your company, so a client, project or client site can't be imported. Put people at a branch from the People list.",
+        {
+          label: "Import without client, project and site",
+          patch: { client_company: "", project: "", site: "" },
+        },
+      );
+    } else if (!ctx.projectsOn && filled(["project"]).length > 0) {
+      offRows.add(draft);
+      addProblem(
+        draft,
+        "part_switched_off",
+        "project",
+        "Projects is switched off for your company, so a project can't be imported.",
+        { label: "Import without the project", patch: { project: "" } },
+      );
+    }
+  }
+
   // Clients: exact, near (typo, held back with a fix) or new.
-  const clientRows = drafts.filter((d) => !d.badColumns.has("client_company"));
+  const clientRows = drafts.filter((d) => !d.badColumns.has("client_company") && !offRows.has(d));
   const clients = resolveNames(
     countUsed(clientRows, (d) => d.v.client_company),
     ctx.clients,

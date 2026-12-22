@@ -2,7 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { hasAnyPack, type Access } from "@/lib/access";
+import { billingOff, hasAnyPack, type Access } from "@/lib/access";
 import type { Modules } from "@/lib/modules";
 import { canAccessHref } from "@/lib/nav";
 import { isSetupIndustry, isStaffBand, type SetupAnswers } from "@/lib/setup/answers";
@@ -219,9 +219,10 @@ export async function readSetupChecklist(ctx: ChecklistContext): Promise<SetupRe
 
   const canOpen = (href: string) => canAccessHref(ctx.access, href, ctx.modules);
   // Read facts only for the items the answers give.
-  const keys = checklistKeys(ctx.modules, answers);
+  const billing = !billingOff(ctx.access);
+  const keys = checklistKeys(ctx.modules, answers, billing);
   const facts = await loadChecklistFacts(ctx.supabase, ctx.organisationId, keys);
-  return { kind: "ok", answers, input: { answers, modules: ctx.modules, facts, canOpen } };
+  return { kind: "ok", answers, input: { answers, modules: ctx.modules, facts, billing, canOpen } };
 }
 
 /**

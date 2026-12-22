@@ -39,8 +39,13 @@ export async function loadImportContext(
   supabase: Client,
   organisationId: string,
 ): Promise<ImportContextInput> {
-  const [workers, managers, departments, clients, projects, sites, assignments, retired] =
+  const [org, workers, managers, departments, clients, projects, sites, assignments, retired] =
     await Promise.all([
+      supabase
+        .from("organisations")
+        .select("billing_enabled, projects_enabled")
+        .eq("id", organisationId)
+        .maybeSingle(),
       readAll("workers", (from, to) =>
         supabase
           .from("workers")
@@ -99,6 +104,7 @@ export async function loadImportContext(
       ),
       loadRetiredStaffIds(supabase, organisationId),
     ]);
+  if (org.error) throw new Error(`Could not read the company: ${org.error.message}`);
   if (managers.error) throw new Error(`Could not read managers: ${managers.error.message}`);
 
   const staffIdOf = new Map(workers.map((w) => [w.id, w.staff_id]));
@@ -148,5 +154,7 @@ export async function loadImportContext(
         : [],
     ),
     retiredStaffIds: retired,
+    billingOn: org.data?.billing_enabled !== false,
+    projectsOn: org.data?.projects_enabled !== false,
   };
 }

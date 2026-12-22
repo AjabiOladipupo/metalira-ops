@@ -2,7 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { actsAsOwner, canSeeArea, hasAnyPack, type Access } from "@/lib/access";
+import { actsAsOwner, billingOff, canSeeArea, hasAnyPack, type Access } from "@/lib/access";
 import type { AppMode } from "@/lib/app-mode";
 import type { Modules } from "@/lib/modules";
 import { canAccessHref } from "@/lib/nav";
@@ -87,7 +87,12 @@ export async function loadSetupProgress(ctx: ProgressContext): Promise<SetupProg
       });
       if (read.kind !== "ok") return null;
       // The first-day answers are Settings' own facts: only a role that shows Settings gets them.
-      company = canSeeArea(access, "settings") ? companyFacts(read.answers, modules) : null;
+      company = canSeeArea(access, "settings")
+        ? companyFacts(
+            { ...read.answers, sendsInvoices: read.answers.sendsInvoices && !billingOff(access) },
+            modules,
+          )
+        : null;
       return sectionFromItems("setup", checklistItems(read.input), appMode, canSwitch);
     } catch (e) {
       return unavailable("setup", e);

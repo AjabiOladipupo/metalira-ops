@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
+import { billingOff } from "@/lib/access";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { localInputValue } from "@/lib/incidents";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -28,7 +29,8 @@ async function NewIncidentPage({
   const query = await searchParams;
   const session = await getPageSession();
   if (!session?.active) redirect(NO_ACCESS_PATH);
-  const { organisationId } = session.active;
+  const { organisationId, access } = session.active;
+  const billing = !billingOff(access);
   const supabase = await createServerSupabase();
   const [timeZone, sites, kinds] = await Promise.all([
     incidentTimeZone(supabase, organisationId),
@@ -36,7 +38,7 @@ async function NewIncidentPage({
     loadIncidentKinds(supabase, organisationId),
   ]);
   const active = sites.filter((s) => s.status === "active");
-  const canClients = await canOpenPages("/app/clients");
+  const canOpen = await canOpenPages("/app/clients", "/app/settings/offices");
   const requested = Array.isArray(query.site) ? query.site[0] : query.site;
   const defaultSiteId = active.some((s) => s.id === requested)
     ? requested!
@@ -53,9 +55,19 @@ async function NewIncidentPage({
       />
       {active.length === 0 ? (
         <EmptyState
-          message="No sites to log at. Add a client site or an office first."
+          message={
+            billing
+              ? "No sites to log at. Add a client site or an office first."
+              : "No sites to log at. Add an office first."
+          }
           action={
-            canClients["/app/clients"] ? (
+            !billing ? (
+              canOpen["/app/settings/offices"] ? (
+                <Button asChild variant="outline">
+                  <Link href="/app/settings/offices">Open offices</Link>
+                </Button>
+              ) : undefined
+            ) : canOpen["/app/clients"] ? (
               <Button asChild variant="outline">
                 <Link href="/app/clients">Open clients</Link>
               </Button>
@@ -66,6 +78,7 @@ async function NewIncidentPage({
         />
       ) : (
         <LogIncidentForm
+          billing={billing}
           sites={active.map((s) => ({ id: s.id, label: s.label }))}
           kinds={kinds.filter((k) => k.status === "active")}
           now={localInputValue(new Date(), timeZone)}

@@ -11,7 +11,8 @@ import {
 } from "@/lib/data-export";
 import { decryptPii, type PiiContext } from "@/server/crypto/pii";
 import { logAuditEvent } from "@/server/identity/audit";
-import { APP_AREAS, canSeeArea } from "@/lib/access";
+import { APP_AREAS, canSeeArea, hasAnyPack } from "@/lib/access";
+import { COST_READERS } from "@/lib/revenue/costs";
 import { MutationError, accessOf, type MutationSpec } from "@/server/identity/mutate";
 import type { Database } from "@/types/db";
 
@@ -19,11 +20,18 @@ import {
   ExportLimitError,
   beginRefusal,
   hiddenAreaLines,
+  offPartNames,
   type StorageObject,
 } from "./company-export";
 import { csvPieces } from "./csv";
 import { buildReadme, type ReadmeFile } from "./readme";
-import { loadCatalog, type ExportTable } from "./tables";
+import {
+  loadCatalog,
+  loadOffTables,
+  partsChanged,
+  type ExportTable,
+  type OffTables,
+} from "./tables";
 import {
   EXPORT_SECONDS,
   EXPORT_ZIP_BYTES_CAP,
@@ -73,6 +81,8 @@ export interface WorkerExportPlan {
   files: (StorageObject & { source: string })[];
   /** Review fix M1: what the builder's role left out, for the README. */
   leftOut: string[];
+  /** Slice 12.0: the person's rows in parts that are switched off, and their project tasks. */
+  off?: OffTables;
 }
 
 /** A person's copy carries at most this many stored files (review fix L6). */
@@ -100,7 +110,7 @@ export const workerExportSpec: MutationSpec<typeof workerExportInput, WorkerExpo
         : refusal;
     }
     const exportId = begun.data;
-    const [worker, org, request, withheld, files] = await Promise.all([
+    const [worker, org, request, withheld, files, off] = await Promise.all([
       supabase
         .from("workers")
         .select("first_name, last_name, staff_id")
@@ -116,6 +126,7 @@ export const workerExportSpec: MutationSpec<typeof workerExportInput, WorkerExpo
         .maybeSingle(),
       supabase.rpc("data_export_worker_withheld", { p_export_id: exportId }),
       supabase.rpc("data_export_worker_files", { p_export_id: exportId }),
+      loadOffTables(supabase, exportId, "worker"),
     ]);
     if (worker.error || !worker.data) {
       throw new MutationError("invalid", "That employee wasn't found.", { workerId: "not found" });
@@ -137,11 +148,17 @@ export const workerExportSpec: MutationSpec<typeof workerExportInput, WorkerExpo
         sizeBytes: Number(f.size_bytes ?? 0),
         source: f.source,
       })),
+      off,
       leftOut: [
         ...hiddenAreaLines(access, APP_AREAS),
         ...(canSeeArea(access, "timesheets") || canSeeArea(access, "attendance")
           ? []
           : ["Clock-in places and selfies: your role shows neither Timesheets nor Attendance."]),
+        ...(hasAnyPack(access, COST_READERS)
+          ? []
+          : [
+              "Costs logged against them, if any: your role doesn't read costs. An owner's copy has them.",
+            ]),
       ],
     };
   },
@@ -317,6 +334,7 @@ export async function writeWorkerExport(
           ? (row) => typeof row.id === "string" && !withheld.has(row.id)
           : undefined,
       shouldStop,
+      off: plan.off,
     });
     if (file.rows === 0 && !file.note) checked.push(name);
     else files.push(file);
@@ -376,6 +394,10 @@ export async function writeWorkerExport(
     incomplete =
       "Some records or files couldn't be read (marked below). Make the copy again; their request stays open until a complete copy is made.";
   }
+  if (incomplete === null && (await partsChanged(ctx.supabase, plan.off))) {
+    incomplete =
+      "A part of the app was switched off while this copy was being made, so some of their records may be missing. Make the copy again; their request stays open until a complete copy is made.";
+  }
   const readme = buildReadme({
     kind: "worker",
     companyName: plan.companyName,
@@ -389,6 +411,7 @@ export async function writeWorkerExport(
       attachments > 0 ? { count: attachments, size: formatBytes(attachmentBytes) } : null,
     incomplete,
     leftOut: plan.leftOut,
+    switchedOff: plan.off ? offPartNames(plan.off) : [],
   });
   await zip.addEntry(uniquePath(taken, "README.txt"), [readme], { compress: true });
   await zip.finish();

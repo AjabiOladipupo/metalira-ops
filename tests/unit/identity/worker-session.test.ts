@@ -99,6 +99,7 @@ describe("resolveWorkerSession", () => {
         lastName: "Ibrahim",
         staffId: "MO-0001",
         shiftsEnabled: true,
+        projectsEnabled: true,
       },
     });
     expect(calls.from).toEqual(["memberships"]);
@@ -116,7 +117,25 @@ describe("resolveWorkerSession", () => {
     });
     const lookup = await resolveWorkerSession(client, USER);
     expect(lookup.type === "worker" && lookup.session.shiftsEnabled).toBe(false);
-    expect(calls.select[0]).toContain("organisations ( name, shifts_enabled )");
+    expect(calls.select[0]).toContain("organisations ( name, shifts_enabled, projects_enabled )");
+  });
+
+  it("carries the company's Projects switch (slice 12.0)", async () => {
+    const { client } = fakeClient({
+      data: [
+        {
+          ...linkedRow,
+          organisations: {
+            name: "Coastline Guards",
+            shifts_enabled: true,
+            projects_enabled: false,
+          },
+        },
+      ],
+      error: null,
+    });
+    const lookup = await resolveWorkerSession(client, USER);
+    expect(lookup.type === "worker" && lookup.session.projectsEnabled).toBe(false);
   });
 
   it("is not a worker when the user has no worker membership", async () => {

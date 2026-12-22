@@ -1,4 +1,14 @@
-import { canSeeAreas, hasAnyPack, toAccess, type Access, type AppArea } from "@/lib/access";
+import {
+  billingOff,
+  canSeeArea,
+  canSeeAreas,
+  companyOffBy,
+  hasAnyPack,
+  toAccess,
+  type Access,
+  type AppArea,
+  type GateArea,
+} from "@/lib/access";
 import { hiddenInSimple, type AppMode } from "@/lib/app-mode";
 import { ALL_MODULES_ON, type ModuleId, type Modules } from "@/lib/modules";
 import { MANAGER_ROLES, type Role } from "@/lib/roles";
@@ -323,6 +333,40 @@ const SIMPLE_SECTION_EXTRAS: Readonly<Record<string, readonly NavItem[]>> = {
   "Clients and billing": [REPORTS_NAV_ITEM],
 };
 
+/**
+ * Slice 12.0: with Clients and billing off, the bank statement upload and salary matching stay,
+ * under Pay staff (owner decision 10). Their pages are EXTRA_PAGES rows ("statements"), so the menu
+ * shows them exactly when they would open.
+ */
+export const BANK_STATEMENTS_NAV_ITEM: NavItem = {
+  label: "Bank statements",
+  href: "/app/collections/statements",
+  icon: "collections",
+  roles: ["owner", "super_admin", "admin", "finance"],
+  description: "Upload your bank statement and see which salaries it shows as paid.",
+  empty: "No statements yet.",
+};
+
+export const SALARY_PAYMENTS_NAV_ITEM: NavItem = {
+  label: "Salary payments",
+  href: "/app/collections/money-out",
+  icon: "payroll",
+  roles: ["owner", "super_admin", "admin", "finance"],
+  description: "Money out of your account, matched to the salaries it paid.",
+  empty: "No money out yet.",
+};
+
+const PAY_STAFF_LABEL = "Pay staff";
+const BILLING_LABEL = "Clients and billing";
+
+/** The extra pages of each section while Clients and billing is off (slice 12.0). */
+function extrasWithoutBilling(simple: boolean): Readonly<Record<string, readonly NavItem[]>> {
+  const statements = [BANK_STATEMENTS_NAV_ITEM, SALARY_PAYMENTS_NAV_ITEM];
+  return simple
+    ? { [PAY_STAFF_LABEL]: [...statements, REPORTS_NAV_ITEM] }
+    : { [PAY_STAFF_LABEL]: statements, "Money overview": [REPORTS_NAV_ITEM] };
+}
+
 const READY_TO_BILL_HREF = "/app/unbilled";
 const INVOICES_HREF = "/app/invoices";
 
@@ -432,7 +476,13 @@ export function navForRole(
   appMode: AppMode = "full",
 ): NavGroup[] {
   const simple = appMode === "simple";
-  const extras = simple ? SIMPLE_SECTION_EXTRAS : SECTION_EXTRAS;
+  const access = toAccess(who);
+  const noBilling = billingOff(access);
+  const extras = noBilling
+    ? extrasWithoutBilling(simple)
+    : simple
+      ? SIMPLE_SECTION_EXTRAS
+      : SECTION_EXTRAS;
   return NAV.map((group) => {
     let items = group.items.filter(
       (item) =>
@@ -452,6 +502,10 @@ export function navForRole(
     }
     return {
       ...group,
+      // Slice 12.0: only Projects is left in this section while Clients and billing is off.
+      ...(noBilling && group.label === BILLING_LABEL
+        ? { label: "Projects", icon: "projects" as const }
+        : {}),
       items: [
         ...items,
         // Slice 11.2: extra pages in a section only when the page itself would open (same rule).
@@ -461,8 +515,11 @@ export function navForRole(
             // Reports makes a service report (Clients) or the accountant pack (Invoices): a role
             // hiding both has nothing to make there, so no dead-end menu item (11.2 review L1).
             (item.href !== REPORTS_NAV_ITEM.href ||
-              canSeeAreas(toAccess(who), ["clients"]) ||
-              canSeeAreas(toAccess(who), ["invoices"])),
+              canSeeArea(access, "clients") ||
+              canSeeArea(access, "invoices") ||
+              // Slice 12.0: the accountant pack of payroll alone, for its makers.
+              (canSeeArea(access, "accountant_pack") &&
+                hasAnyPack(access, ["owner", "super_admin", "finance"]))),
         ),
       ],
     };
@@ -556,10 +613,19 @@ export function sectionTabs(
 
 /**
  * Home's description and empty-state sentence, so they never point at a part that is switched
- * off (slice 3.0).
+ * off (slice 3.0), Clients and billing included (`billing`, slice 12.0).
  */
-export function homeCopy(modules: Modules): { description: string; empty: string } {
+export function homeCopy(modules: Modules, billing = true): { description: string; empty: string } {
   const home = findNavItem("/app");
+  if (!billing) {
+    if (!modules.people) {
+      return { description: "What needs you today.", empty: "Nothing needs you yet." };
+    }
+    return {
+      description: `${modules.shifts ? "Shifts and approvals" : "Approvals"}${modules.payroll ? ", and pay," : ""} that need you today.`,
+      empty: "Nothing needs you yet. Add a branch and your people to get started.",
+    };
+  }
   if (modules.shifts) return { description: home.description, empty: home.empty };
   if (modules.people) {
     return {
@@ -588,9 +654,20 @@ export const EXTRA_PAGES: readonly {
    * The parts of the app the page is (CR.4), each of which the role must show. Left out, the
    * page is its nav item's area (`/app/people/approvals` is People).
    */
-  areas?: readonly AppArea[];
+  areas?: readonly GateArea[];
 }[] = [
   { href: "/app/setup", roles: ["owner", "super_admin", "admin"], areas: ["settings"] },
+  // Slice 12.0: the first setup's two billing steps go with Clients and billing.
+  {
+    href: "/app/setup/invoices",
+    roles: ["owner", "super_admin", "admin"],
+    areas: ["settings", "billing"],
+  },
+  {
+    href: "/app/setup/clients",
+    roles: ["owner", "super_admin", "admin"],
+    areas: ["settings", "billing"],
+  },
   { href: "/app/settings/company", roles: ["owner", "super_admin", "admin"] },
   // Slice 9.2: the company's full export (owner and super admin), people's data requests (also
   // HR) and closing the account (owners). The page shows each part only to its roles.
@@ -652,11 +729,29 @@ export const EXTRA_PAGES: readonly {
   {
     href: "/app/settings/bank-account/verification",
     roles: ["owner", "super_admin", "admin", "ops_manager", "finance"],
-    areas: ["settings"],
+    areas: ["settings", "billing"],
   },
   // Slice 6.0: VAT rates, numbering, reminders and the accountant line. Owner, admin and finance
   // read; owner and finance change (the owner alone records the accountant's confirmation).
-  { href: "/app/settings/billing", roles: ["owner", "super_admin", "admin", "finance"] },
+  {
+    href: "/app/settings/billing",
+    roles: ["owner", "super_admin", "admin", "finance"],
+    areas: ["settings", "billing"],
+  },
+  // Slice 12.0: bank statements and salary matching. Money in's while Clients and billing is on;
+  // Payroll's while it is off, so a company that never invoices still sees salaries marked paid.
+  {
+    href: "/app/collections/statements",
+    roles: ["owner", "super_admin", "admin", "finance"],
+    areas: ["statements"],
+  },
+  {
+    href: "/app/collections/money-out",
+    roles: ["owner", "super_admin", "admin", "finance"],
+    areas: ["statements"],
+  },
+  // Slice 12.0: where a page of a part the company switched off sends its readers.
+  { href: "/app/switched-off", roles: [...MANAGERS, "projects"], areas: [] },
   // Slice 9.4: Metalira's own subscription (plan, invoices, paying). Owners, super admins and
   // Finance read it and pay; only owners change the plan (the page and the database check).
   {
@@ -935,7 +1030,7 @@ export function areaOpenedBy(area: AppArea): readonly Role[] {
  * The parts of the app `pathname` is (CR.4): an extra page's own areas, else the area of the nav
  * item whose route contains it. Home and paths under no nav item are none.
  */
-export function areasForHref(pathname: string): readonly AppArea[] {
+export function areasForHref(pathname: string): readonly GateArea[] {
   const extra = extraPage(pathname);
   if (extra?.areas) return extra.areas;
   const href = activeNavHref(pathname);
@@ -954,6 +1049,30 @@ function roleMayOpen(who: Access | Role, pathname: string): boolean {
   const href = activeNavHref(pathname);
   if (!href || (href === "/app" && pathname !== "/app")) return false;
   return hasAnyPack(who, findNavItem(href).roles);
+}
+
+/** The company's own switch behind a page (slice 12.0). */
+export type CompanySection = "billing" | "projects";
+
+/**
+ * The part the company itself switched off that `pathname` belongs to, when the viewer's role
+ * would open the page otherwise; null when nothing is off, when Metalira support locked it, or
+ * when the role could never open it.
+ */
+export function sectionSwitchedOff(who: Access | Role, pathname: string): CompanySection | null {
+  const access = toAccess(who);
+  if (!access.company) return null;
+  const areas = areasForHref(pathname);
+  const off = areas.find((area) => !canSeeArea(access, area) && companyOffBy(access, area));
+  if (!off || companyOffBy(access, off) !== "company") return null;
+  const role: Access = { ...access, areas: access.roleAreas ?? null, company: undefined };
+  if (!roleMayOpen(role, pathname)) return null;
+  return off === "projects" ? "projects" : "billing";
+}
+
+/** The page that says a part is switched off, for `section`. */
+export function switchedOffHref(section: CompanySection): string {
+  return `/app/switched-off?part=${section}`;
 }
 
 /**

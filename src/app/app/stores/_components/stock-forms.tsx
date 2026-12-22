@@ -49,6 +49,8 @@ export function MovementForm({
   items,
   sites,
   projects = [],
+  returnSites = [],
+  returnProjects = [],
   canOverride,
   today,
 }: {
@@ -60,6 +62,9 @@ export function MovementForm({
   sites: readonly Option[];
   /** Slice 8.0: projects an issue or a return may name (never cancelled). */
   projects?: readonly Option[];
+  /** Slice 12.0: sites and projects of a switched-off part that still hold stock, for a return only. */
+  returnSites?: readonly Option[];
+  returnProjects?: readonly Option[];
   canOverride: boolean;
   today: string;
 }) {
@@ -71,6 +76,8 @@ export function MovementForm({
   const errors = state && !state.ok ? state.fieldErrors : undefined;
   const out =
     kind === "issue" || kind === "transfer" || kind === "write_off" || kind === "adjustment";
+  const siteChoices = kind === "return" ? [...sites, ...returnSites] : sites;
+  const projectChoices = kind === "return" ? [...projects, ...returnProjects] : projects;
   return (
     <form action={formAction} aria-label="Record a movement" className="flex flex-col gap-4">
       <div className={GRID}>
@@ -133,20 +140,22 @@ export function MovementForm({
         ) : null}
         {kind === "issue" || kind === "return" ? (
           <SelectField
+            key={`site-${kind}`}
             label="Site"
             name="siteId"
             placeholder="Choose a site"
             required
-            options={sites}
+            options={siteChoices}
             error={errors?.siteId}
           />
         ) : null}
-        {(kind === "issue" || kind === "return") && projects.length > 0 ? (
+        {(kind === "issue" || kind === "return") && projectChoices.length > 0 ? (
           <SelectField
+            key={`project-${kind}`}
             label="Project (optional)"
             name="projectId"
             placeholder="No project"
-            options={projects}
+            options={projectChoices}
             error={errors?.projectId}
           />
         ) : null}

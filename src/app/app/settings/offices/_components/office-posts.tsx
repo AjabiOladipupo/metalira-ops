@@ -213,11 +213,13 @@ function PostRow({
   post,
   today,
   canEdit,
+  billing,
 }: {
   siteId: string;
   post: OfficePostView;
   today: string;
   canEdit: boolean;
+  billing: boolean;
 }) {
   const closed = post.closedOn !== null && post.closedOn < today;
   const starts = post.openedOn > today;
@@ -242,7 +244,7 @@ function PostRow({
           : post.next
             ? describeValues(post.next)
             : "No hours set"}{" "}
-        <span className="text-fg-muted">· not billed</span>
+        {billing ? <span className="text-fg-muted">· not billed</span> : null}
       </p>
       {nextIsChange && post.next ? (
         <div className="flex flex-col gap-2 rounded-lg bg-surface px-3 py-2.5 text-sm">
@@ -267,11 +269,14 @@ export function OfficePosts({
   posts,
   today,
   canEdit,
+  billing = true,
 }: {
   siteId: string;
   posts: readonly OfficePostView[];
   today: string;
   canEdit: boolean;
+  /** Slice 12.0: false while Clients and billing is off, when "not billed" says nothing. */
+  billing?: boolean;
 }) {
   return (
     <div className="flex flex-col gap-4" data-testid="office-posts">
@@ -282,7 +287,14 @@ export function OfficePosts({
       ) : (
         <ul className="m-0 flex list-none flex-col divide-y divide-line p-0">
           {posts.map((post) => (
-            <PostRow key={post.id} siteId={siteId} post={post} today={today} canEdit={canEdit} />
+            <PostRow
+              key={post.id}
+              siteId={siteId}
+              post={post}
+              today={today}
+              canEdit={canEdit}
+              billing={billing}
+            />
           ))}
         </ul>
       )}

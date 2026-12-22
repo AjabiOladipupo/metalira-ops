@@ -1132,7 +1132,7 @@ function offerRefusal<R extends Role>(
   }
   const config = table.cards[capability.name];
   const hidden = config ? hiddenCardConfigArea(config, access) : null;
-  if (hidden) return areaHiddenMessage(hidden);
+  if (hidden) return areaHiddenMessage(hidden, access);
   const part = config?.spec.module;
   if (part && !ctx.modules[part]) return "That part of the app is switched off for this company.";
   const notHere = config?.applies?.({ businessType: ctx.businessType, modules: ctx.modules });
@@ -1520,7 +1520,7 @@ export async function confirmWith<R extends Role>(
   const hidden = hiddenCardConfigArea(config, access);
   if (hidden) {
     await store.finish(cardId, "refused");
-    return { ok: false, message: areaHiddenMessage(hidden) };
+    return { ok: false, message: areaHiddenMessage(hidden, access) };
   }
   if (SUBSCRIPTION_PAUSED_CARDS.has(taken.capability) && deps.readOnly && (await deps.readOnly())) {
     await store.finish(cardId, "refused");

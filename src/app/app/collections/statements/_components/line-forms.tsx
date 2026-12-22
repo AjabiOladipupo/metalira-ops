@@ -70,7 +70,14 @@ export function ResolveDuplicateForm({ lineId }: { lineId: string }) {
 }
 
 /** Ignore a line that isn't a client payment or a payout. */
-export function IgnoreLineForm({ lineId }: { lineId: string }) {
+export function IgnoreLineForm({
+  lineId,
+  billing = true,
+}: {
+  lineId: string;
+  /** False when the company has Clients and billing off (slice 12.0). */
+  billing?: boolean;
+}) {
   const [state, action] = useActionState<CompanyFormState, FormData>(
     ignoreStatementLineAction,
     null,
@@ -86,7 +93,9 @@ export function IgnoreLineForm({ lineId }: { lineId: string }) {
     <form action={action} aria-label="Ignore this line" className="flex flex-col gap-3">
       <input type="hidden" name="lineId" value={lineId} />
       <ReasonField
-        label="Why it isn't a client payment or payout"
+        label={
+          billing ? "Why it isn't a client payment or payout" : "Why it isn't a salary payment"
+        }
         error={state?.fieldErrors?.reason}
       />
       {state?.formError && !state.fieldErrors?.reason ? (

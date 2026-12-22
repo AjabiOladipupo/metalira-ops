@@ -25,6 +25,8 @@ export interface WorkerSession {
    * shifts and "Your shift today".
    */
   shiftsEnabled: boolean;
+  /** Whether the company has Projects on (slice 12.0). When off, Tasks and Project are hidden. */
+  projectsEnabled: boolean;
 }
 
 export type WorkerSessionLookup =
@@ -57,7 +59,7 @@ export async function resolveWorkerSession(
   const memberships = await supabase
     .from("memberships")
     .select(
-      "organisation_id, worker_id, organisations ( name, shifts_enabled ), workers!memberships_worker_fkey ( first_name, last_name, staff_id )",
+      "organisation_id, worker_id, organisations ( name, shifts_enabled, projects_enabled ), workers!memberships_worker_fkey ( first_name, last_name, staff_id )",
     )
     .eq("user_id", userId)
     .eq("role", "worker");
@@ -81,6 +83,7 @@ export async function resolveWorkerSession(
       staffId: row.workers.staff_id,
       // Anything but an explicit false keeps clock-in on.
       shiftsEnabled: row.organisations.shifts_enabled !== false,
+      projectsEnabled: row.organisations.projects_enabled !== false,
     },
   };
 }

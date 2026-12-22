@@ -82,7 +82,9 @@ describe("areas in the sidebar and the page gate", () => {
 
   it("names only known areas on the extra pages", () => {
     for (const page of EXTRA_PAGES) {
-      for (const area of page.areas ?? []) expect(APP_AREAS).toContain(area);
+      // Slice 12.0: three gates stand over the areas (src/lib/access.ts, GateArea).
+      for (const area of page.areas ?? [])
+        expect([...APP_AREAS, "billing", "statements", "accountant_pack"]).toContain(area);
     }
   });
 

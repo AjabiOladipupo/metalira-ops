@@ -682,6 +682,89 @@ describe("the solo path (FP.3's rules)", () => {
     ).toBe(true);
   });
 
+  /** Clients and billing off for a company, past the switch's own conditions. */
+  async function billingOff(orgId: string) {
+    await db.query("begin");
+    await db.query("set local session_replication_role = replica");
+    await db.query("update public.organisations set billing_enabled = false where id = $1", [
+      orgId,
+    ]);
+    await db.query("commit");
+  }
+
+  it("with billing off, Finance joining still ends the solo hold (slice 12.0 review)", async () => {
+    const s = await soloCompany("off-revert");
+    const sent = await submit({ orgId: s.owner.orgId, accountId: s.accountId, actor: s.owner });
+    expect((await confirm(s.owner, sent.data!)).error).toBeNull();
+    await billingOff(s.owner.orgId);
+    const finance = await createTestUser("bvs-off-fin", "Finance person");
+    // By the owner's own hand, as Settings > Team does it, so the trigger runs as a signed-in write.
+    const invited = await s.owner.client.rpc("create_membership_invite", {
+      p_organisation_id: s.owner.orgId,
+      p_email: finance.email,
+      p_role: "finance",
+    });
+    expect(invited.error).toBeNull();
+    const joined = await finance.client.rpc("accept_membership_invite", { p_token: invited.data! });
+    expect(joined.error).toBeNull();
+    const { rows } = await db.query<{ decision: string; decided_by: string | null }>(
+      `select decision, decided_by::text from public.bank_verification_decisions
+       where verification_id = $1 order by created_at`,
+      [sent.data!],
+    );
+    expect(rows).toEqual([
+      { decision: "solo_approved", decided_by: s.owner.id },
+      { decision: "reverted", decided_by: null },
+    ]);
+    expect(await sqlStatus(sent.data!)).toBe("pending");
+    // The exemption is the system's row only: nobody decides, or writes such a row, while it is off.
+    const decided = await decide(finance.client, s.owner.orgId, sent.data!, "approve");
+    expect(decided.error?.code).toBe("MLAR1");
+    for (const user of [s.owner, finance]) {
+      const own = await user.client.from("bank_verification_decisions").insert({
+        organisation_id: s.owner.orgId,
+        verification_id: sent.data!,
+        decision: "reverted",
+        decided_by: null,
+      } as never);
+      expect(own.error).not.toBeNull();
+      expect(["42501", "MLAR1"]).toContain(own.error!.code);
+    }
+    const count = await db.query(
+      "select 1 from public.bank_verification_decisions where verification_id = $1",
+      [sent.data!],
+    );
+    expect(count.rowCount).toBe(2);
+  });
+
+  it("with billing off, the emailed link still cancels a solo hold (slice 12.0 review)", async () => {
+    const s = await soloCompany("off-cancel");
+    const sent = await submit({ orgId: s.owner.orgId, accountId: s.accountId, actor: s.owner });
+    const done = await confirm(s.owner, sent.data!);
+    expect(done.error).toBeNull();
+    const secret = randomBytes(32).toString("base64url");
+    const hash = `\\x${createHash("sha256").update(secret).digest("hex")}`;
+    await billingOff(s.owner.orgId);
+    const issued = await admin.rpc("issue_bank_verification_cancel_token", {
+      p_decision_id: done.data!.id,
+      p_user_id: s.owner.id,
+      p_token_id: randomUUID(),
+      p_token_hash: hash,
+    });
+    expect(issued.error).toBeNull();
+    const cancelled = await admin.rpc("cancel_bank_verification_by_token", {
+      p_token_id: issued.data!,
+      p_token_hash: hash,
+    });
+    expect(cancelled.error).toBeNull();
+    const { rows } = await db.query<{ decision: string }>(
+      `select decision from public.bank_verification_decisions
+       where verification_id = $1 order by created_at desc limit 1`,
+      [sent.data!],
+    );
+    expect(rows[0]!.decision).toMatch(/cancel/);
+  });
+
   it("the emailed link cancels it once, signs the owner out and closes every solo path for 30 days", async () => {
     const s = await soloCompany("cancel");
     const sent = await submit({ orgId: s.owner.orgId, accountId: s.accountId, actor: s.owner });
@@ -952,7 +1035,9 @@ describe("the solo path (FP.3's rules)", () => {
     await joinedDaysAgo(a.owner.orgId, 3);
     await refusedWith(a.owner, va.verificationId, "too_new");
     await joinedDaysAgo(a.owner.orgId, 8);
-    await db.query("update auth.users set email_change_sent_at = now() where id = $1", [a.owner.id]);
+    await db.query("update auth.users set email_change_sent_at = now() where id = $1", [
+      a.owner.id,
+    ]);
     await refusedWith(a.owner, va.verificationId, "email_changed");
     await db.query("update auth.users set email_change_sent_at = null where id = $1", [a.owner.id]);
     await db.query(

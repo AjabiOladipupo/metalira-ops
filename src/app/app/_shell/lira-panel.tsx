@@ -87,13 +87,23 @@ const EXAMPLES = [
   "How many people are clocked in today?",
 ];
 
+/** Slice 12.0: nothing about clients while the company has Clients and billing off. */
+const EXAMPLES_WITHOUT_BILLING = [
+  "Which offices have no geofence?",
+  "How many people are clocked in today?",
+  "What is left before payroll?",
+];
+
 export function LiraPanel({
   status,
   canImport = false,
+  billing = true,
 }: {
   status: LiraStatus;
   /** Owner or HR with People on: may attach an employee file (slice L2.5). */
   canImport?: boolean;
+  /** False while the company has Clients and billing off (slice 12.0). */
+  billing?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -245,7 +255,7 @@ export function LiraPanel({
                 <div className="flex flex-col gap-3">
                   <p className="m-0 text-sm text-fg-muted">Try one of these:</p>
                   <ul className="m-0 flex list-none flex-col gap-2 p-0">
-                    {EXAMPLES.map((example) => (
+                    {(billing ? EXAMPLES : EXAMPLES_WITHOUT_BILLING).map((example) => (
                       <li key={example}>
                         <button
                           type="button"
@@ -444,7 +454,11 @@ export function LiraPanel({
                   }}
                   maxLength={LIRA_MAX_CHARS}
                   rows={2}
-                  placeholder="Ask about clients, sites, rosters, leave…"
+                  placeholder={
+                    billing
+                      ? "Ask about clients, sites, rosters, leave…"
+                      : "Ask about people, rosters, leave, payroll…"
+                  }
                   className="min-h-11 w-full resize-none rounded-lg border border-line bg-background px-3 py-2.5 text-[15px] outline-none placeholder:text-fg-muted focus-visible:outline-2 focus-visible:outline-signal"
                 />
               </label>

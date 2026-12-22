@@ -265,7 +265,11 @@ async function findSite(
   // An office belongs to Settings (CR.4): refuse it here, before the card is made, for a role
   // that can't see Settings (security review L1). The spec checks again when it runs.
   if (ref.clientId === null && !canSeeArea(accessOf(ctx), "settings")) {
-    return areaHiddenMessage("settings");
+    return areaHiddenMessage("settings", accessOf(ctx));
+  }
+  // Slice 12.0: a client's site is out of reach while Clients and billing is off.
+  if (ref.clientId !== null && !canSeeArea(accessOf(ctx), "clients")) {
+    return areaHiddenMessage("clients", accessOf(ctx));
   }
   const site = await loadSiteDetailById(ctx, ref.id);
   return site ?? `No site called ${ref.name} was found.`;

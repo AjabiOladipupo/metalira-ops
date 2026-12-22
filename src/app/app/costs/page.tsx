@@ -7,7 +7,7 @@ import { KpiTile } from "@/components/kpi-tile";
 import { PageHeader } from "@/components/page-header";
 import { Status } from "@/components/status";
 import { Button } from "@/components/ui/button";
-import { hasAnyPack } from "@/lib/access";
+import { billingOff, hasAnyPack } from "@/lib/access";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { canAccessHref } from "@/lib/nav";
 import { formatDate, lagosToday } from "@/lib/dates";
@@ -83,9 +83,10 @@ function scheduleLine(entry: CostEntryView): string {
 async function loadNames(
   supabase: Awaited<ReturnType<typeof createServerSupabase>>,
   orgId: string,
+  billing: boolean,
 ) {
   const [sites, clients, contracts, workers] = await Promise.all([
-    supabase.from("sites").select("id, name").eq("organisation_id", orgId).order("name"),
+    supabase.from("sites").select("id, name, kind").eq("organisation_id", orgId).order("name"),
     supabase.from("clients").select("id, name").eq("organisation_id", orgId).order("name"),
     supabase
       .from("contracts")
@@ -103,7 +104,9 @@ async function loadNames(
     if (r.error) throw new Error(`Could not read names (${r.error.code})`);
   }
   const tags: Record<Exclude<CostTagKind, "overhead">, Option[]> = {
-    site: (sites.data ?? []).map((s) => ({ value: s.id, label: s.name })),
+    site: (sites.data ?? [])
+      .filter((s) => billing || s.kind === "office")
+      .map((s) => ({ value: s.id, label: s.name })),
     client: (clients.data ?? []).map((c) => ({ value: c.id, label: c.name })),
     contract: (contracts.data ?? []).map((c) => ({
       value: c.id,
@@ -145,10 +148,13 @@ async function Costs({ searchParams }: { searchParams: PageProps<"/app/costs">["
       : null;
 
   const canSeeProjects = canAccessHref(access, "/app/projects");
+  // Slice 12.0: with Clients and billing off a cost is for a site or a person, never rebilled.
+  const billing = !billingOff(access);
+  const tagKinds = COST_TAG_KINDS.filter((k) => billing || (k !== "client" && k !== "contract"));
   const [categories, entries, { tags, names }, projects] = await Promise.all([
     loadCostCategories(supabase, organisationId),
     loadCostEntries(supabase, organisationId, month, month),
-    loadNames(supabase, organisationId),
+    loadNames(supabase, organisationId, billing),
     // Slice 8.0: a cost may also be counted on a project (never a cancelled one).
     canSeeProjects ? loadTaggableProjects(supabase, organisationId) : Promise.resolve([]),
   ]);
@@ -175,10 +181,14 @@ async function Costs({ searchParams }: { searchParams: PageProps<"/app/costs">["
   const byCategory = totalsBy(lines, (l) => l.categoryId).sort((a, b) =>
     (categoryName.get(a.key) ?? "").localeCompare(categoryName.get(b.key) ?? ""),
   );
+  // Slice 12.0: clients and contracts aren't named while Clients and billing is off.
+  const tagName = (kind: string, id: string | null) =>
+    names.get(id ?? "") ??
+    (!billing && (kind === "client" || kind === "contract") ? "Kept from before" : "Not found");
   const tagLabel = (l: CostLine) =>
     l.tagKind === "overhead"
       ? "Overhead"
-      : `${COST_TAG_LABELS[l.tagKind]}: ${names.get(l.tagId ?? "") ?? "Not found"}`;
+      : `${COST_TAG_LABELS[l.tagKind]}: ${tagName(l.tagKind, l.tagId)}`;
   const byTag = totalsBy(lines, tagLabel).sort((a, b) => a.key.localeCompare(b.key));
 
   const activeCategories = categories.filter((c) => c.status === "active");
@@ -253,25 +263,27 @@ async function Costs({ searchParams }: { searchParams: PageProps<"/app/costs">["
             className="h-11 rounded-lg border border-line bg-background px-3 text-[15px]"
           >
             <option value="">Any</option>
-            {COST_TAG_KINDS.map((k) => (
+            {tagKinds.map((k) => (
               <option key={k} value={k}>
                 {COST_TAG_LABELS[k]}
               </option>
             ))}
           </select>
         </label>
-        <label className="flex flex-col gap-1.5 text-[13px] font-medium">
-          Rebillable
-          <select
-            name="rebillable"
-            defaultValue={rebillFilter ?? ""}
-            className="h-11 rounded-lg border border-line bg-background px-3 text-[15px]"
-          >
-            <option value="">Any</option>
-            <option value="yes">Rebillable</option>
-            <option value="no">Not rebillable</option>
-          </select>
-        </label>
+        {billing ? (
+          <label className="flex flex-col gap-1.5 text-[13px] font-medium">
+            Rebillable
+            <select
+              name="rebillable"
+              defaultValue={rebillFilter ?? ""}
+              className="h-11 rounded-lg border border-line bg-background px-3 text-[15px]"
+            >
+              <option value="">Any</option>
+              <option value="yes">Rebillable</option>
+              <option value="no">Not rebillable</option>
+            </select>
+          </label>
+        ) : null}
         <div className="flex flex-wrap gap-2">
           <Button type="submit" variant="outline">
             Show
@@ -292,7 +304,9 @@ async function Costs({ searchParams }: { searchParams: PageProps<"/app/costs">["
           <KpiTile label="Total" value={money(total)} variant="filled" />
           <KpiTile label="Direct" value={money(direct)} variant="filled" />
           <KpiTile label="Overhead" value={money(total - direct)} variant="filled" />
-          <KpiTile label="Rebillable" value={money(rebillable)} variant="filled" />
+          {billing ? (
+            <KpiTile label="Rebillable" value={money(rebillable)} variant="filled" />
+          ) : null}
         </div>
         {canAccessHref(access, "/app/revenue/overhead") ? (
           <p className="m-0 text-sm">
@@ -361,8 +375,8 @@ async function Costs({ searchParams }: { searchParams: PageProps<"/app/costs">["
                       {categoryName.get(e.categoryId) ?? "Not found"} ·{" "}
                       {e.tagKind === "overhead"
                         ? "Overhead"
-                        : `${COST_TAG_LABELS[e.tagKind]}: ${names.get(e.tagId ?? "") ?? "Not found"}`}
-                      {e.rebillable ? " · Rebillable" : ""}
+                        : `${COST_TAG_LABELS[e.tagKind]}: ${tagName(e.tagKind, e.tagId)}`}
+                      {billing && e.rebillable ? " · Rebillable" : ""}
                     </span>
                     {e.projectId && projectName.has(e.projectId) ? (
                       <span className="text-sm text-fg-muted">
@@ -420,6 +434,7 @@ async function Costs({ searchParams }: { searchParams: PageProps<"/app/costs">["
                 .filter((c) => c.kind === "overhead")
                 .map((c) => c.id)}
               tags={tags}
+              billing={billing}
               projects={projects}
               today={today}
             />
@@ -433,8 +448,8 @@ async function Costs({ searchParams }: { searchParams: PageProps<"/app/costs">["
             Categories
           </h2>
           <p className="m-0 text-sm text-fg-muted">
-            Direct costs belong to a site, contract, client or person; overhead is the
-            company&apos;s own. Archive a category you no longer use; its costs stay.
+            Direct costs belong to a site{billing ? ", contract, client" : ""} or person; overhead
+            is the company&apos;s own. Archive a category you no longer use; its costs stay.
           </p>
           {categories.length > 0 ? (
             <ul className="m-0 flex list-none flex-col gap-2 p-0">

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { PageHeader } from "@/components/page-header";
-import { hasAnyPack } from "@/lib/access";
+import { billingOff, hasAnyPack } from "@/lib/access";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { PROJECT_RUNNERS } from "@/lib/projects";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -24,6 +24,7 @@ async function NewProject() {
   if (!session?.active) redirect(NO_ACCESS_PATH);
   const { organisationId, access } = session.active;
   if (!hasAnyPack(access, PROJECT_RUNNERS)) redirect("/app/projects");
+  const billing = !billingOff(access);
   const supabase = await createServerSupabase();
   const [choices, people] = await Promise.all([
     loadProjectChoices(supabase, organisationId),
@@ -34,10 +35,15 @@ async function NewProject() {
       <PageHeader
         back={{ href: "/app/projects", label: "Projects" }}
         title="New project"
-        description="A name and who it's for. Add tasks and stages next."
+        description={
+          billing
+            ? "A name and who it's for. Add tasks and stages next."
+            : "A name to start with. Add tasks next."
+        }
       />
       <div className="max-w-2xl">
         <NewProjectForm
+          billing={billing}
           clients={choices.clients}
           contracts={choices.contracts}
           sites={choices.sites}

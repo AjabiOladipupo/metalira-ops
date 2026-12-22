@@ -7,7 +7,7 @@ import { Illustration } from "@/components/illustration";
 import { PageHeader } from "@/components/page-header";
 import { StatusDot } from "@/components/status";
 import { Button } from "@/components/ui/button";
-import { hasAnyPack } from "@/lib/access";
+import { billingOff, hasAnyPack } from "@/lib/access";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { todayIn } from "@/lib/dates";
 import {
@@ -221,7 +221,7 @@ async function IncidentsPage({
                 </span>
                 <span className="text-sm text-fg-muted md:shrink-0">
                   {row.status === "closed" ? "Closed" : "Open"}
-                  {row.clientVisible ? " · Shared with client" : ""}
+                  {row.clientVisible && !billingOff(access) ? " · Shared with client" : ""}
                 </span>
               </Link>
             </li>
