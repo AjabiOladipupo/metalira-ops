@@ -726,8 +726,7 @@ export const HELP_PAGES: readonly HelpPage[] = [
       "hr",
       "finance",
       "ops_manager",
-      "line_manager",
-      "projects"
+      "line_manager"
     ],
     "industries": [
       "all"

@@ -4,7 +4,7 @@ summary: Message one person or a group, see who has read it, and fix a mistake.
 audience: manager
 group: People and leave
 order: 7
-roles: owner, super_admin, admin, hr, finance, ops_manager, line_manager, projects
+roles: owner, super_admin, admin, hr, finance, ops_manager, line_manager
 industries: all
 screens: /app/chat
 updated: 2026-12-22
