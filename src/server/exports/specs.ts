@@ -11,6 +11,7 @@ import { CLIENT_READERS } from "@/server/business/clients";
 import { listClients } from "@/server/business/clients-data";
 import { organisationToday } from "@/server/business/contracts-data";
 import { INVOICE_READERS } from "@/server/business/invoicing/invoices";
+import { loadInvoiceBalances } from "@/server/business/collections/payments-data";
 import { invoiceStatus, listInvoices } from "@/server/business/invoicing/invoices-data";
 import { LIST_EXPORT_LIMIT, NotInList, idSet, idsSchema } from "@/server/identity/bulk-selection";
 import {
@@ -366,8 +367,13 @@ export const exportInvoicesSpec = spec({
   audit: { action: "invoices.exported", entity: "invoices" },
   build: async ({ supabase, organisationId, data }) => {
     const today = await organisationToday(supabase, organisationId);
-    const all = await listInvoices(supabase, organisationId, { filter: "all", today });
-    const discarded = await listInvoices(supabase, organisationId, { filter: "discarded", today });
+    const balances = await loadInvoiceBalances(supabase, organisationId, { today });
+    const all = await listInvoices(supabase, organisationId, { filter: "all", today, balances });
+    const discarded = await listInvoices(supabase, organisationId, {
+      filter: "discarded",
+      today,
+      balances,
+    });
     const rows = pickRows([...all, ...discarded], (r) => r.id, data.ids);
     return {
       csv: invoicesCsv(

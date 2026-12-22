@@ -7,6 +7,7 @@ import {
   moneyInFigures,
   monthSpan,
   receivedMonths,
+  toBillOf,
   type MoneyInFigures,
   type Received,
   type ToBill,
@@ -117,14 +118,7 @@ export async function loadMoneyIn(
             billToToday: false,
             ...(client ? { clientIds: [client.id] } : {}),
           });
-          return {
-            hidden: null,
-            kobo: queue.subtotalKobo,
-            upTo: queue.upTo,
-            waiting:
-              queue.heldOutCount + queue.waitingCosts.length + queue.waitingMilestones.length,
-            toDraft: queue.invoiceCount,
-          };
+          return { hidden: null, ...toBillOf(queue, { client: client !== null }) };
         })
       : ({ hidden: "role" } as const),
   ]);

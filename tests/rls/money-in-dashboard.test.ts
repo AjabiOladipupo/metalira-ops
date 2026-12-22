@@ -20,6 +20,7 @@ import {
   matchStatementCredits,
   reverseAllocationSpec,
 } from "@/server/business/collections/payments";
+import { postCreditNoteSpec } from "@/server/business/collections/credit-notes";
 import { createDraftsSpec, postInvoiceSpec } from "@/server/business/invoicing/invoices";
 import { listInvoices } from "@/server/business/invoicing/invoices-data";
 import { loadUnbilledQueue } from "@/server/business/invoicing/unbilled";
@@ -315,5 +316,60 @@ describe("every row", () => {
     expect(new Set(rows.map((r) => r.id)).size).toBe(1005);
     const posted = await listInvoices(owner.client, owner.orgId, { filter: "all", today });
     expect(posted.map((r) => r.number)).toEqual(["INV-0414", "INV-0413", "INV-0412"]);
+  });
+
+  it("adds up more than 1,000 payments in a month", async () => {
+    await db.query("begin");
+    try {
+      await db.query("set local session_replication_role = replica");
+      await db.query("select set_config('metalira.payment_write', 'on', true)");
+      await db.query(
+        `insert into public.payments (organisation_id, client_id, statement_line_id,
+           organisation_bank_account_id, amount_kobo, value_date, confirmation, confirmed_by)
+         select $1, gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 101,
+           date '2026-10-31', 'person', $2
+         from generate_series(1, 1005)`,
+        [other.orgId, other.id],
+      );
+      await db.query("commit");
+    } catch (error) {
+      await db.query("rollback");
+      throw error;
+    }
+    const read = await loadReceived(other.client, other.orgId, { months: [OCT], clientId: null });
+    expect(read).toMatchObject({ months: [{ kobo: 101_505n, payments: 1005 }] });
+  });
+});
+
+describe("a whole credit note", () => {
+  it("leaves nothing owed on the invoice, and what was received as it was", async () => {
+    const ctx = {
+      supabase: finance.client,
+      userId: finance.id,
+      organisationId: owner.orgId,
+      role: "finance" as const,
+    };
+    const { rows: lines } = await db.query<{ id: string; invoice_id: string }>(
+      `select l.id::text, l.invoice_id::text from public.invoice_lines l
+       join public.invoices i on i.id = l.invoice_id
+       where i.organisation_id = $1 and i.number = 'INV-0413'`,
+      [owner.orgId],
+    );
+    await runMutation(ctx, postCreditNoteSpec, {
+      invoiceId: lines[0]!.invoice_id,
+      reason: "Billed to the wrong month",
+      ...Object.fromEntries(lines.map((l) => [`line_${l.id}`, "on"])),
+      expectedTotal: "44935000",
+      expectedOutstanding: "44935000",
+    });
+    const f = await figures(finance.client, accessFromRole("finance"), { month: NOV });
+    expect(receivedNow(f)?.kobo).toBe(20_000_000n);
+    const all = await figures(finance.client, accessFromRole("finance"));
+    expect(all.ageing.outstanding.kobo).toBe(0n);
+    expect(
+      (await listInvoices(finance.client, owner.orgId, { filter: "credited", today })).map(
+        (r) => r.number,
+      ),
+    ).toEqual(["INV-0413"]);
   });
 });

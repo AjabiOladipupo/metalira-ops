@@ -628,7 +628,13 @@ async function CollectionsPage({
           {tab === "matched" ? (
             payments.length === 0 ? (
               <EmptyState
-                message="No payment is matched yet."
+                message={
+                  filtered
+                    ? `No payment${client ? ` from ${client.name}` : ""}${
+                        month ? ` dated ${monthLabel(month)} by the bank` : ""
+                      } is matched. Clear the filters to see the others.`
+                    : "No payment is matched yet."
+                }
                 noAction="A tab of the queue above; the header imports a statement."
               />
             ) : (

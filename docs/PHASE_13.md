@@ -374,8 +374,11 @@ action, filter and link they had is still there.
   applied credit, WHT recorded, VAT withheld and credit notes; an overpaid or credited invoice owes nothing. The ages are Ageing's own.
 - **Received:** confirmed payments in full by the bank's value date, as Lira's "what came in" and the accountant pack. A credit not matched yet
   isn't counted. WHT and credit used on an invoice aren't money in. A deposit counts when it is paid, never again on the final invoice. A
-  reversed match keeps the payment, because the money still came in.
-- **Not yet billed:** Ready to bill's own figure up to the last month end, before VAT. Work it holds back is said on the card, never added.
+  reversed match keeps the payment, because the money still came in. A refund paid back
+  isn't taken off.
+- **Not yet billed:** Ready to bill's own figure up to the last month end, before VAT. What it leaves out is said under the cards, each on its own
+  line, never added: approved items that can't be billed yet, monthly contracts with no monthly rate, overtime with no overtime rate, drafts not
+  posted (in neither figure) and, with a client chosen, costs and stages waiting for a contract, which aren't split by client.
 - **Filters:** month, client and, on Invoices, status (the old `?filter=` values and four more; the buttons above the list stay). The month is the
   issue date for owed, overdue, ages and the list, the bank's value date for received, and doesn't change not yet billed; each card says so.
   Status changes the list only. On Money in, month and client narrow Matched; credits waiting for a decision are always all shown.
@@ -388,6 +391,13 @@ action, filter and link they had is still there.
 are every posted invoice and received is this month; (3) a month narrows what is owed by issue date, not due date; (4) drafts have no issue date,
 so a chosen month leaves them out of the list; (5) owed includes VAT and not yet billed doesn't, as on their own screens, and the cards say which;
 (6) Money in's row of age tiles is folded under "Every age", because the chart above shows the same figures.
+
+**Known gap:** a payment confirmed to the wrong client stays under that client in Received after its match is reversed, because a payment never
+changes client. The company's total is right.
+
+**Money review fixes (22 Dec 2026, no High, one Medium, five Low):** M1 each thing Not yet billed leaves out is said, and an invoice page with only
+unpriced work no longer looks empty; L1 drafts; L2 refunds; L3 the export and Lira's summary read the balances once; L4 the known gap above; L5
+more database tests, and an empty Matched tab names the filter.
 
 **How to check:** open Invoices and Money in as Finance: the four figures match. Choose a month, then a client. Sign in as an operations manager:
 Received says "Not shown". Tests: `tests/unit/billing/money-in-dashboard.test.ts`, `tests/rls/money-in-dashboard.test.ts` (also 1,005 invoices),

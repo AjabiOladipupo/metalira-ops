@@ -12,7 +12,12 @@ import { PageHeader } from "@/components/page-header";
 import { MoneyInOverview, moneyInFilters } from "@/app/app/_components/money-in-overview";
 import { OrTooManyRows } from "@/app/app/_components/too-many-rows";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
-import { moneyInSentence, monthChoice, monthSpan } from "@/lib/billing/money-in-dashboard";
+import {
+  anythingToBill,
+  moneyInSentence,
+  monthChoice,
+  monthSpan,
+} from "@/lib/billing/money-in-dashboard";
 import { formatPeriod } from "@/lib/billing/pricing";
 import { formatDate } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
@@ -143,7 +148,7 @@ async function InvoicesPage({
     narrowed ||
     filter !== "all" ||
     balances.length > 0 ||
-    (!figures.toBill.hidden && figures.toBill.kobo > 0n);
+    anythingToBill(figures.toBill);
   // Credit notes (slice 6.7): owner, admin and Finance read them.
   const creditNotes = hasAnyPack(access, ["owner", "super_admin", "admin", "finance"])
     ? await listCreditNotes(supabase, organisationId, { limit: 20 })

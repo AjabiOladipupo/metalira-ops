@@ -39,6 +39,7 @@ import { saveItemSpec, saveStoreSpec } from "@/server/materials/stock";
 import { logCostSpec, reverseCostSpec, seedCostCategoriesSpec } from "@/server/revenue/costs";
 import type { Database } from "@/types/db";
 
+import { moneyIn } from "./helpers/money-in";
 import { seedGoldenUnbilled, type GoldenUnbilled } from "./helpers/unbilled";
 import {
   adminClient,
@@ -540,6 +541,17 @@ describe("the queue", () => {
 
     // Finance (every area shown) reads them all, as before.
     expect((await waitingKeys()).some((k) => k.id === personCostId)).toBe(true);
+  });
+});
+
+describe("the figure on Invoices and Money in (13.11)", () => {
+  it("holds each cost once at its marked-up price, and says what waits", async () => {
+    const f = await moneyIn(finance.client, owner.orgId, { clientId: seed.coastline.clientId });
+    expect(f.toBill.kobo).toBe(59_750_000n + 3_300_000n + 550_000n + halfUp(issueCostKobo, 1000n));
+    // With a client chosen, what waits without a contract isn't read, and the page says so.
+    expect(f.toBill).toMatchObject({ waiting: 0, unsplit: true });
+    const all = await moneyIn(finance.client, owner.orgId);
+    expect(all.toBill).toMatchObject({ waiting: 1, unsplit: false });
   });
 });
 

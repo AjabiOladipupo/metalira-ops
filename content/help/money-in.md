@@ -16,8 +16,8 @@ Clients pay by transfer into your own bank account. Metalira never sees your ban
 [Money in](/app/collections) and [Invoices](/app/invoices) start with the same four figures:
 
 - **Owed to you** and **Overdue**: what is left to pay today on your posted invoices, after payments, credit notes and tax the client deducted. Choose a month to count only the invoices issued in it.
-- **Received**: payments matched to a client, in the month your bank dates them. Credits still waiting in **Suggested** or **Not matched** aren't counted until you match them.
-- **Not yet billed**: approved work waiting in [Ready to bill](/app/unbilled) up to the last month end, before VAT. The month you choose doesn't change it.
+- **Received**: payments matched to a client, in the month your bank dates them. Credits still waiting in **Suggested** or **Not matched** aren't counted until you match them. Money you paid back to a client isn't taken off.
+- **Not yet billed**: approved work waiting in [Ready to bill](/app/unbilled) up to the last month end, before VAT. The month you choose doesn't change it. Drafts you haven't posted are in neither figure, and a line under the cards says what else is left out, such as a contract with no monthly rate.
 
 Choose a month or a client to narrow the figures. A figure your role can't see says **Not shown**.
 

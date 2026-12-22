@@ -17,6 +17,7 @@ import {
   ageingBuckets,
   type Ageing,
 } from "@/lib/billing/ageing";
+import type { UnbilledQueue } from "@/lib/billing/unbilled";
 import { formatDate } from "@/lib/dates";
 import { formatNaira, type Kobo } from "@/lib/money";
 import { addMonths, monthLabel, type Month } from "@/lib/revenue/costs";
@@ -34,7 +35,49 @@ export interface ReceivedMonth {
 }
 
 export type Received = Shown<{ months: readonly ReceivedMonth[] }>;
-export type ToBill = Shown<{ kobo: Kobo; upTo: string; waiting: number; toDraft: number }>;
+
+/** Ready to bill's figure, and what it leaves out (each said in words, never added). */
+export interface ToBillFigures {
+  kobo: Kobo;
+  upTo: string;
+  /** Invoices ready to draft. */
+  toDraft: number;
+  /** Approved work held out, and costs and stages that can't be billed yet. */
+  waiting: number;
+  /** Fixed monthly contracts with days that have no monthly rate. */
+  contractsWithoutRate: number;
+  /** Days billed for their normal time only: the rate line has no overtime rate. */
+  overtimeDays: number;
+  /** Drafts made and not posted: out of the queue, not yet owed. The chosen client's, if any. */
+  openDrafts: number;
+  /** With a client chosen, costs and stages waiting for a contract aren't read. */
+  unsplit: boolean;
+}
+export type ToBill = Shown<ToBillFigures>;
+
+/** Ready to bill's queue as the card and its notes read it. */
+export function toBillOf(queue: UnbilledQueue, options: { client: boolean }): ToBillFigures {
+  const contracts = queue.clients.flatMap((c) => c.contracts);
+  return {
+    kobo: queue.subtotalKobo,
+    upTo: queue.upTo,
+    toDraft: queue.invoiceCount,
+    waiting: queue.heldOutCount + queue.waitingCosts.length + queue.waitingMilestones.length,
+    contractsWithoutRate: contracts.filter((c) => c.rateGaps.length > 0).length,
+    overtimeDays: contracts
+      .flatMap((c) => c.overtimeNotBilled)
+      .reduce((s, g) => s + g.workUnitIds.length, 0),
+    openDrafts: queue.openDrafts,
+    unsplit: options.client,
+  };
+}
+
+/** Whether Ready to bill holds anything at all, with a price or without one. */
+export function anythingToBill(t: ToBill): boolean {
+  return (
+    !t.hidden && (t.kobo > 0n || t.waiting > 0 || t.contractsWithoutRate > 0 || t.openDrafts > 0)
+  );
+}
 
 export interface BalanceFigures {
   invoiceId: string;
@@ -211,16 +254,37 @@ export function moneyInNotes(f: MoneyInFigures): { id: string; text: string }[] 
       : [
           {
             id: "received",
-            text: "Received is money matched to a client. Bank credits still waiting to be matched aren't in it, nor is tax a client deducted.",
+            text: "Received is money matched to a client. Bank credits still waiting to be matched aren't in it, nor is tax a client deducted. Refunds you paid back aren't taken off.",
           },
         ]),
-    ...(!f.toBill.hidden && f.toBill.waiting > 0
-      ? [
-          {
-            id: "waiting",
-            text: `Not in Not yet billed: ${plural(f.toBill.waiting, "approved item")} that can't be billed yet. Ready to bill says why.`,
-          },
-        ]
-      : []),
+    ...(f.toBill.hidden ? [] : toBillNotes(f.toBill, f.clientName)),
   ];
+}
+
+function toBillNotes(t: ToBillFigures, clientName: string | null): { id: string; text: string }[] {
+  const said = [
+    t.waiting > 0 && {
+      id: "waiting",
+      text: `Not in Not yet billed: ${plural(t.waiting, "approved item")} that can't be billed yet. Ready to bill says why.`,
+    },
+    t.contractsWithoutRate > 0 && {
+      id: "no-rate",
+      text: `Not in Not yet billed: ${plural(t.contractsWithoutRate, "monthly contract")} with no monthly rate for some or all of the days. Add the rate to bill ${t.contractsWithoutRate === 1 ? "it" : "them"}.`,
+    },
+    t.overtimeDays > 0 && {
+      id: "overtime",
+      text: `Overtime on ${plural(t.overtimeDays, "day")} isn't in Not yet billed, because there is no overtime rate. The normal time is.`,
+    },
+    t.unsplit && {
+      id: "unsplit",
+      text: "Costs and stages waiting for a contract aren't split by client. See Ready to bill.",
+    },
+    t.openDrafts > 0 && {
+      id: "drafts",
+      text: `${plural(t.openDrafts, "draft")}${clientName ? ` for ${clientName}` : ""} not posted yet ${
+        t.openDrafts === 1 ? "isn't" : "aren't"
+      } in Owed to you or Not yet billed, whichever month you choose.`,
+    },
+  ];
+  return said.filter((n) => n !== false);
 }

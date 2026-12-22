@@ -515,7 +515,9 @@ export async function checkDraft(
  * details, no account numbers, no line descriptions.
  */
 export async function loadInvoiceSummary(supabase: Client, organisationId: string, today: string) {
-  const rows = await listInvoices(supabase, organisationId, { filter: "all", today });
+  // Every balance in one read, not a request a hundred invoices.
+  const balances = await loadInvoiceBalances(supabase, organisationId, { today });
+  const rows = await listInvoices(supabase, organisationId, { filter: "all", today, balances });
   const drafts = rows.filter((r) => r.lifecycle === "draft");
   const posted = rows.filter((r) => r.lifecycle === "posted");
   const month = today.slice(0, 7);
