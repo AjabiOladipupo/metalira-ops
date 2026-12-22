@@ -146,14 +146,11 @@ test("the server alone refuses when the page can't tell", async ({ page }) => {
 
 test("a company joined in another tab counts as another company", async ({ page }) => {
   test.setTimeout(90_000);
-  const { a } = await twoTabs(page);
+  const { a, second } = await twoTabs(page);
   const c = await createOwner("tabs-c", `Coastal Care ${uniqueSuffix()}`);
   await addMembership(c.orgId, a.userId, "owner");
-  await page
-    .context()
-    .addCookies(
-      ["mo_org", "mo_org_open"].map((name) => ({ name, value: c.orgId, url: page.url() })),
-    );
+  await second.reload();
+  await switchTo(second, c);
   // This tab has never heard of C: it is drawn again once, for C, and says so.
   await use(page);
   await expect(switcher(page)).toContainText(c.orgName, { timeout: 15_000 });
