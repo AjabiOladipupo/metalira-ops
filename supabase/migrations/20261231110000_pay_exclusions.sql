@@ -651,8 +651,9 @@ revoke all on function private.pay_run_whole_cycle(uuid, uuid) from public, anon
 --    their own change back is clear again, and someone else can then make it.
 -- 2. Settlements since the last approved regular run, unless undone since too: anyone's on a regular
 --    run, and the owed days of its own people on a missed-worker or final-pay run.
--- 3. Whoever last took back that this very cycle, or a day in it, was settled outside for one of the
---    run's people, however long ago: without that the run would be refused.
+-- 3. Everyone who took back that this very cycle, or a day in it, was settled outside for one of the
+--    run's people, however long ago, unless it was settled again since: without that the run would be
+--    refused.
 -- An approved run keeps to what was written by its approval. p_run_id null: a run not made yet.
 create function private.pay_change_authors(
   p_organisation_id uuid, p_run_id uuid, p_kind text, p_start date, p_end date,
@@ -780,8 +781,14 @@ as $$
       and (r.period_start = p_start
         or exists (select 1 from unnest(k.days) d where d between p_start and p_end))
       and (p_approved_at is null or t.created_at <= p_approved_at)
-    order by t.created_at desc, t.id
-    limit 1
+      -- Settled again since: that undo no longer decides anything (the next one does).
+      and not exists (
+        select 1 from public.worker_pay_settlements n
+        where n.organisation_id = p_organisation_id and n.worker_id = x.worker_id
+          and n.undoes is null and n.created_at > t.created_at
+          and (p_approved_at is null or n.created_at <= p_approved_at)
+          and (n.run_id = k.run_id or n.days @> k.days)
+      )
   ) u
   where p_kind = 'regular' or private.pay_run_whole_cycle(p_organisation_id, p_run_id)
 $$;

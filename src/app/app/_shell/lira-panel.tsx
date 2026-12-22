@@ -1,5 +1,7 @@
 "use client";
 
+import type { Say } from "@/lib/words";
+import { useSay } from "@/components/words";
 import { Download, Ellipsis, FilePen, Paperclip, SendHorizontal, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
@@ -81,15 +83,15 @@ interface Attached {
   name: string;
 }
 
-const EXAMPLES = [
+const examples = (say: Say) => [
   "How many clients still need billing details?",
-  "Which sites have no geofence?",
+  say("Which {sites} have no geofence?"),
   "How many people are clocked in today?",
 ];
 
 /** Slice 12.0: nothing about clients while the company has Clients and billing off. */
-const EXAMPLES_WITHOUT_BILLING = [
-  "Which offices have no geofence?",
+const examplesWithoutBilling = (say: Say) => [
+  say("Which {offices} have no geofence?"),
   "How many people are clocked in today?",
   "What is left before payroll?",
 ];
@@ -105,6 +107,7 @@ export function LiraPanel({
   /** False while the company has Clients and billing off (slice 12.0). */
   billing?: boolean;
 }) {
+  const say = useSay();
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
@@ -165,7 +168,7 @@ export function LiraPanel({
     const notice = (content: string) =>
       setMessages((current) => [...current, { role: "assistant", content, notice: true }]);
     if (!/\.(csv|xlsx)$/i.test(file.name)) {
-      notice("Attach a CSV or Excel (.xlsx) employee file.");
+      notice(say("Attach a CSV or Excel (.xlsx) {employee|adj} file."));
       return;
     }
     if (file.size > MAX_IMPORT_BYTES) {
@@ -193,7 +196,7 @@ export function LiraPanel({
       }
       setAttached({ batchId: checked.batchId, name: file.name });
       // The file's name stays here: Lira is told only that a file is attached.
-      ask("I attached an employee file. What did the check find?", checked.batchId);
+      ask(say("I attached {an employee|adj} file. What did the check find?"), checked.batchId);
     } catch {
       notice("The upload didn't finish. Try again in a minute.");
     } finally {
@@ -255,7 +258,7 @@ export function LiraPanel({
                 <div className="flex flex-col gap-3">
                   <p className="m-0 text-sm text-fg-muted">Try one of these:</p>
                   <ul className="m-0 flex list-none flex-col gap-2 p-0">
-                    {(billing ? EXAMPLES : EXAMPLES_WITHOUT_BILLING).map((example) => (
+                    {(billing ? examples(say) : examplesWithoutBilling(say)).map((example) => (
                       <li key={example}>
                         <button
                           type="button"
@@ -397,7 +400,7 @@ export function LiraPanel({
                 <span className="min-w-0 flex-1 truncate" role="status">
                   {uploading
                     ? `Checking every row of ${uploading}…`
-                    : `Employee file attached: ${attached?.name ?? ""}`}
+                    : say`{Employee|adj} file attached: ${attached?.name ?? ""}`}
                 </span>
                 {attached && !uploading ? (
                   <Button
@@ -425,7 +428,7 @@ export function LiraPanel({
                   className="inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-line hover:bg-surface has-focus-visible:outline-2 has-focus-visible:outline-signal aria-disabled:pointer-events-none aria-disabled:opacity-50"
                 >
                   <Paperclip strokeWidth={1.75} className="size-[18px]" aria-hidden />
-                  <span className="sr-only">Attach an employee file</span>
+                  <span className="sr-only">{say("Attach {an employee|adj} file")}</span>
                   <input
                     ref={fileRef}
                     type="file"
@@ -456,7 +459,7 @@ export function LiraPanel({
                   rows={2}
                   placeholder={
                     billing
-                      ? "Ask about clients, sites, rosters, leave…"
+                      ? say("Ask about clients, {sites}, rosters, leave…")
                       : "Ask about people, rosters, leave, payroll…"
                   }
                   className="min-h-11 w-full resize-none rounded-lg border border-line bg-background px-3 py-2.5 text-[15px] outline-none placeholder:text-fg-muted focus-visible:outline-2 focus-visible:outline-signal"

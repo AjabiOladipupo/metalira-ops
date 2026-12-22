@@ -1,5 +1,6 @@
 "use client";
 
+import { useWorkerMessages } from "@/app/m/_components/worker-words";
 import { liveQuery } from "dexie";
 import { ArrowDownToLine, Check } from "lucide-react";
 import Link from "next/link";
@@ -8,7 +9,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { queueEvent } from "@/lib/offline/active-queue";
 import type { QueueStatus } from "@/lib/offline/types";
-import { workerMessages } from "@/lib/messages/worker";
 import {
   NOTE_MAX,
   OUTSIDE_REASONS,
@@ -29,7 +29,6 @@ import { useActiveQueue, useOnline } from "../offline/hooks";
 import { SelfieCamera } from "./selfie-camera";
 import { useClockState, type ServerLastPunch } from "./use-clock-mode";
 
-const copy = workerMessages.clock;
 const LAGOS = "Africa/Lagos";
 
 /** What the page read on the server for this worker (public.my_clock_context). */
@@ -55,6 +54,7 @@ type Stage =
 
 /** The steps bar: Location, Selfie, Done (WkClock board). */
 function Steps({ stage, withSelfie }: { stage: Stage["name"]; withSelfie: boolean }) {
+  const copy = useWorkerMessages().clock;
   const order = withSelfie
     ? [copy.stepLocation, copy.stepSelfie, copy.stepDone]
     : [copy.stepLocation, copy.stepDone];
@@ -109,6 +109,7 @@ function locate(): Promise<{ fix: Fix } | { failure: "denied" | "timeout" }> {
 
 /** A schematic of the site circle with the phone's dot, for an inside result. */
 function InsideMap({ preview, site }: { preview: SitePreview; site: ClockSite }) {
+  const copy = useWorkerMessages().clock;
   const ratio = Math.min(1, (preview.distanceM ?? 0) / Math.max(site.radiusM, 1));
   return (
     <div
@@ -147,6 +148,7 @@ function useItemStatus(id: string | null): QueueStatus | "gone" | "loading" {
 }
 
 function DoneScreen({ stage }: { stage: Extract<Stage, { name: "done" }> }) {
+  const copy = useWorkerMessages().clock;
   const online = useOnline();
   const status = useItemStatus(stage.id);
   const time = timeIn(new Date(stage.at).toISOString(), LAGOS);
@@ -193,6 +195,7 @@ function DoneScreen({ stage }: { stage: Extract<Stage, { name: "done" }> }) {
  * the time and the flags; this screen only previews.
  */
 export function ClockFlow({ selfieConsent, sites, shiftSiteId, lastPunch }: ClockFlowProps) {
+  const copy = useWorkerMessages().clock;
   const state = useClockState(lastPunch);
   const queue = useActiveQueue();
   const [stage, setStage] = useState<Stage>({ name: "locating" });
@@ -488,6 +491,7 @@ export function ClockFlow({ selfieConsent, sites, shiftSiteId, lastPunch }: Cloc
 
 /** "Clock in" or "Clock out" in the top bar, from the same state the flow uses. */
 export function ClockTitle({ lastPunch }: { lastPunch: ServerLastPunch | null }) {
+  const copy = useWorkerMessages().clock;
   const state = useClockState(lastPunch);
   return (
     <span className="font-display text-xl font-bold" data-testid="clock-title">

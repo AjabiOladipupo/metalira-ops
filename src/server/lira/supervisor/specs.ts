@@ -1,5 +1,6 @@
 import "server-only";
 
+import { readCompanyWords } from "@/server/identity/read-company-words";
 import { lagosToday } from "@/lib/dates";
 import { askSupervisorLiraSchema, LIRA_COPY, type AskLiraResult } from "@/lib/lira";
 import type { MutationSpec } from "@/server/identity/mutate";
@@ -117,6 +118,7 @@ export function makeAskSupervisorLiraSpec(deps: SupervisorAskDeps = productionDe
             companyName: company?.name ?? "your company",
             today: lagosToday(),
             modules,
+            words: await readCompanyWords(ctx.supabase, ctx.organisationId),
           }),
           messages: ctx.data.messages,
           tools: { ...toolbox.tools, ...proposals.tools },

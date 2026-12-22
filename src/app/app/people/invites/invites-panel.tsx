@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/components/words";
 import { useActionState, useMemo, useState } from "react";
 import { useFormStatus } from "react-dom";
 
@@ -160,6 +161,7 @@ function invitePlan(value: InviteBulkPreview) {
  * caps; anyone past them is skipped and listed.
  */
 function InviteBulkButtons({ ids, onDone }: { ids: string[]; onDone: (message: string) => void }) {
+  const say = useSay();
   const sheet = (action: InviteBulkAction) => (
     <BulkPreviewSheet
       key={action}
@@ -167,8 +169,12 @@ function InviteBulkButtons({ ids, onDone }: { ids: string[]; onDone: (message: s
       title={action === "resend" ? "Resend invites" : "Cancel invites"}
       description={
         action === "resend"
-          ? "Emails a fresh invite link to each chosen worker whose invite wasn't used; the old link stops working. Up to 500 at a time, within today's email limits."
-          : "Cancels each chosen worker's open invite, so its link stops working. Up to 500 at a time."
+          ? say(
+              "Emails a fresh invite link to each chosen {worker} whose invite wasn't used; the old link stops working. Up to 500 at a time, within today's email limits.",
+            )
+          : say(
+              "Cancels each chosen {worker}'s open invite, so its link stops working. Up to 500 at a time.",
+            )
       }
       confirmLabel={(n) =>
         `${action === "resend" ? "Resend" : "Cancel"} ${n} ${n === 1 ? "invite" : "invites"}`
@@ -194,6 +200,7 @@ function InviteBulkButtons({ ids, onDone }: { ids: string[]; onDone: (message: s
  * stored anywhere else.
  */
 export function InvitesPanel({ workers }: { workers: RosterWorker[] }) {
+  const say = useSay();
   const [emailState, emailAction] = useActionState(emailWorkerInvites, null);
   const [printState, printAction] = useActionState(createInviteSheet, null);
   const [site, setSite] = useState(ALL);
@@ -255,7 +262,7 @@ export function InvitesPanel({ workers }: { workers: RosterWorker[] }) {
     },
     {
       key: "employee",
-      header: "Employee",
+      header: say("{Employee}"),
       cell: (w) => (
         <span className="flex flex-col">
           <span className="font-medium">
@@ -265,7 +272,7 @@ export function InvitesPanel({ workers }: { workers: RosterWorker[] }) {
         </span>
       ),
     },
-    { key: "site", header: "Site", cell: (w) => w.siteName ?? "No site" },
+    { key: "site", header: say("{Site}"), cell: (w) => w.siteName ?? say("No {site}") },
     { key: "email", header: "Email", cell: (w) => (w.hasEmail ? "Yes" : "No") },
     {
       key: "status",
@@ -304,19 +311,19 @@ export function InvitesPanel({ workers }: { workers: RosterWorker[] }) {
 
         <div className="flex flex-wrap items-end gap-3">
           <label className="flex min-w-48 flex-col gap-1.5 text-[13px] font-medium">
-            Site
+            {say("{Site}")}
             <select
               value={site}
               onChange={(event) => setSite(event.target.value)}
               className="h-11 rounded-lg border border-line bg-background px-3 text-[15px] font-normal"
             >
-              <option value={ALL}>All sites</option>
+              <option value={ALL}>{say("All {sites}")}</option>
               {sites.map(([id, name]) => (
                 <option key={id} value={id}>
                   {name}
                 </option>
               ))}
-              <option value={NO_SITE}>No site yet</option>
+              <option value={NO_SITE}>{say("No {site} yet")}</option>
             </select>
           </label>
           <Button
@@ -340,10 +347,10 @@ export function InvitesPanel({ workers }: { workers: RosterWorker[] }) {
         <div className="flex flex-col gap-3 rounded-xl border border-line p-4">
           <p className="m-0 text-sm" aria-live="polite">
             {noneChosen
-              ? "Choose the employees to invite."
-              : `${plural(chosen.length, "employee")} chosen · ${chosenWithEmail.toLocaleString("en-NG")} with email`}
+              ? say("Choose the {employees} to invite.")
+              : `${plural(chosen.length, say("{employee}"), say("{employees}"))} chosen · ${chosenWithEmail.toLocaleString("en-NG")} with email`}
             {chosenSignedUp > 0
-              ? `. ${plural(chosenSignedUp, "employee")} already signed up: a new invite resets their PIN when they use it.`
+              ? `. ${plural(chosenSignedUp, say("{employee}"), say("{employees}"))} already signed up: a new invite resets their PIN when they use it.`
               : ""}
           </p>
           <div className="flex flex-wrap gap-2">
@@ -383,14 +390,14 @@ export function InvitesPanel({ workers }: { workers: RosterWorker[] }) {
       </form>
 
       <DataTable
-        caption="Employees and their phone app sign-in"
+        caption={say("{Employees} and their phone app sign-in")}
         columns={columns}
         rows={visible}
         getRowId={(w) => w.id}
         selectedIds={[...selected]}
         empty={
           <p className="m-0 px-4 py-8 text-center text-sm text-fg-muted">
-            No employees here yet. Add or import employees first.
+            {say("No {employees} here yet. Add or import {employees} first.")}
           </p>
         }
       />

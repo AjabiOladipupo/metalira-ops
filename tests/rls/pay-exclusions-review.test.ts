@@ -13,7 +13,11 @@
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { ALL_MODULES_ON } from "@/lib/modules";
+import { findCapability } from "@/server/capabilities/registry";
 import { runMutation } from "@/server/identity/mutate";
+import { proposeCard } from "@/server/lira/cards";
+import type { LiraToolContext } from "@/server/lira/tools";
 import {
   loadBroughtBack,
   loadLeftOut,
@@ -21,6 +25,7 @@ import {
   paySettlementSpec,
   previewPaySettlement,
   previewPayExclusion,
+  SETTLED_FOR_MODEL,
 } from "@/server/payroll/pay-exclusions";
 import { previewReverse } from "@/server/payroll/reversal";
 import { calculateRun, saveCalculation } from "@/server/payroll/run";
@@ -777,6 +782,17 @@ describe("who counts as having changed a run", () => {
       expect((await plain.client.rpc(fn, args)).error?.code).toBe("MLAR1");
       expect((await co.finance.client.rpc(fn, args)).error).toBeNull();
     }
+    // Who has pay marked settled outside: named to payroll readers only.
+    const back = await createTestUser("pxr-roles-admin");
+    await join(back, "admin");
+    const cycle = {
+      p_organisation_id: co.owner.orgId,
+      p_start: first.start,
+      p_end: first.end,
+    };
+    expect((await plain.client.rpc("pay_settled_people", cycle)).error?.code).toBe("MLAR1");
+    expect((await back.client.rpc("pay_settled_people", cycle)).error?.code).toBe("42501");
+    expect((await co.finance.client.rpc("pay_settled_people", cycle)).error).toBeNull();
   });
 });
 
@@ -1276,14 +1292,35 @@ describe("a run over pay already marked settled outside", () => {
       p_reason: "Paid in cash",
       ...what,
     } as never);
-  const undo = async (co: Co, by: TestUser, w: string) => {
+  const undo = async (co: Co, by: TestUser, w: string, date?: string) => {
     const { data } = await admin
       .from("worker_pay_settlements")
-      .select("id")
+      .select("id, days")
       .eq("worker_id", w)
-      .is("undoes", null)
-      .single();
-    expect((await settle(co, by, w, { p_undoes: data!.id })).error).toBeNull();
+      .is("undoes", null);
+    const [one, ...others] = data!.filter((t) => !date || t.days?.includes(date));
+    expect(others).toEqual([]);
+    expect((await settle(co, by, w, { p_undoes: one!.id })).error).toBeNull();
+  };
+  /** What Lira's model is told when HR asks for a card. */
+  const liraSays = async (co: Co, name: string, input: Record<string, unknown>) => {
+    const out = await proposeCard(
+      {
+        supabase: co.hr.client as LiraToolContext["supabase"],
+        userId: co.hr.id,
+        organisationId: co.owner.orgId,
+        role: "hr",
+        modules: ALL_MODULES_ON,
+      } as LiraToolContext,
+      findCapability(name)!,
+      input,
+      {
+        issue: async () => ({ ok: true, id: "00000000-0000-4000-8000-0000000000c1" }),
+        take: async () => ({ ok: false, reason: "not_found" }),
+        finish: async () => {},
+      },
+    );
+    return out.ok ? "a card" : out.refusal;
   };
   const reverse = async (co: Co, runId: string) => {
     const asked = await co.owner.client.rpc("reverse_payroll_run", {
@@ -1334,6 +1371,10 @@ describe("a run over pay already marked settled outside", () => {
       previewCreateRun(hrOf(co), { periodStart: first.start, payDate: null }),
     ).rejects.toThrow(named);
     await expect(create(co, first.start)).rejects.toThrow(named);
+    // Lira's model is told without the name.
+    expect(await liraSays(co, "payroll.create_run", { periodStart: first.start })).toBe(
+      SETTLED_FOR_MODEL,
+    );
     // Made some other way: the recalculation says it too, and the database refuses on its own.
     const made = await co.hr.client.rpc("create_payroll_run", {
       p_organisation_id: co.owner.orgId,
@@ -1385,6 +1426,16 @@ describe("a run over pay already marked settled outside", () => {
       p_worker_ids: [w],
     });
     expect(refused.error?.code).toBe("MLNP9");
+    // A final-pay card for the same cycle: Lira's model is told without the name.
+    const leaves = (date: string | null) =>
+      asReplica(async () => {
+        await db.query("update public.workers set end_date = $2 where id = $1", [w, date]);
+      });
+    await leaves(second.end);
+    expect(await liraSays(co, "payroll.create_off_cycle_run", { people: "Ptwo Okoro" })).toBe(
+      SETTLED_FOR_MODEL,
+    );
+    await leaves(null);
     await undo(co, co.owner, w);
     const { runId } = await runMutation(hrOf(co), createOffCycleRunSpec, missedRun(w));
     expect(await slip(runId, w)).toBe("1000000");
@@ -1408,6 +1459,25 @@ describe("a run over pay already marked settled outside", () => {
         [runId, co.finance.id],
       ),
     ).rejects.toMatchObject({ code: "MLPRF" });
+  });
+
+  it("two days undone by two people: neither can approve", async () => {
+    const co = await company("two-undo");
+    const w = await daily(co, "Pfive");
+    await monthly(co, "Bisi");
+    await post(co, second.start);
+    const days = [shift(second.start, 0, 1), shift(second.start, 0, 2)];
+    for (const d of days) await approvedDay(co, w, d);
+    expect((await exclude(co, co.hr, w, current.start)).error).toBeNull();
+    for (const d of days) expect((await settle(co, co.hr, w, { p_days: [d] })).error).toBeNull();
+    await undo(co, co.owner, w, days[0]);
+    await undo(co, co.hr, w, days[1]);
+    const { runId } = await runMutation(hrOf(co), createOffCycleRunSpec, missedRun(w));
+    expect(await touchers(co, runId)).toEqual(expect.arrayContaining([co.owner.id, co.hr.id]));
+    await submit(co, runId);
+    await expect(asOwner(co, runId)).rejects.toThrow();
+    await approve(co, runId);
+    expect(await status(runId)).toBe("approved");
   });
 
   it("a cycle settled, then undone: the missed-worker run says so, and who undid it can't approve", async () => {

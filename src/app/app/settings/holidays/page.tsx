@@ -1,3 +1,4 @@
+import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -39,6 +40,7 @@ async function Holidays({
 }: {
   searchParams: PageProps<"/app/settings/holidays">["searchParams"];
 }) {
+  const say = await pageSay();
   const [ctx, query] = await Promise.all([peoplePageContext(), searchParams]);
   const calendar = await loadCalendar(ctx.supabase, ctx.organisationId);
   const thisYear = Number(calendar.today.slice(0, 4));
@@ -198,8 +200,9 @@ async function Holidays({
             Working week
           </h2>
           <p className="m-0 text-sm text-fg-muted">
-            Leave counts these days when a worker has no roster for the dates and no usual days of
-            their own. Rostered shifts always come first.
+            {say(
+              "Leave counts these days when {a worker} has no roster for the dates and no usual days of their own. Rostered shifts always come first.",
+            )}
           </p>
         </div>
         {canEdit ? (

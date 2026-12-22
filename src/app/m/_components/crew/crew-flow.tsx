@@ -1,5 +1,6 @@
 "use client";
 
+import { useWorkerMessages } from "@/app/m/_components/worker-words";
 import { liveQuery } from "dexie";
 import { ArrowDownToLine, Camera, Check } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -29,8 +30,6 @@ import type { CrewSite } from "@/server/workforce/crew-data";
 
 import { useActiveQueue, useOnline } from "../offline/hooks";
 
-const copy = workerMessages.crew;
-const clockCopy = workerMessages.clock;
 const LAGOS = "Africa/Lagos";
 
 const hours = (start: string, end: string) => `${timeIn(start, LAGOS)}–${timeIn(end, LAGOS)}`;
@@ -86,6 +85,8 @@ function useItemStatus(id: string): QueueStatus | "gone" | "loading" {
 }
 
 function DoneScreen({ done, onBack }: { done: Done; onBack: () => void }) {
+  const copy = useWorkerMessages().crew;
+  const clockCopy = useWorkerMessages().clock;
   const online = useOnline();
   const status = useItemStatus(done.id);
   const time = timeIn(new Date(done.at).toISOString(), LAGOS);
@@ -132,10 +133,12 @@ function DoneScreen({ done, onBack }: { done: Done; onBack: () => void }) {
 
 function memberNote(member: CrewMember, now: number): string {
   const state = crewState(member, now);
-  if (state === "present" && member.lastAt) return copy.clockedInAt(timeIn(member.lastAt, LAGOS));
-  if (state === "out" && member.lastAt) return copy.clockedOutAt(timeIn(member.lastAt, LAGOS));
-  const parts = [copy.shiftHours(hours(member.startsAt, member.endsAt))];
-  if (member.noPhone) parts.push(copy.noPhone);
+  if (state === "present" && member.lastAt)
+    return workerMessages.crew.clockedInAt(timeIn(member.lastAt, LAGOS));
+  if (state === "out" && member.lastAt)
+    return workerMessages.crew.clockedOutAt(timeIn(member.lastAt, LAGOS));
+  const parts = [workerMessages.crew.shiftHours(hours(member.startsAt, member.endsAt))];
+  if (member.noPhone) parts.push(workerMessages.crew.noPhone);
   return parts.join(" · ");
 }
 
@@ -157,6 +160,8 @@ export function CrewFlow({
   /** The supervisor's Ask Lira button (slice L2.21), when shown. */
   headerAction?: React.ReactNode;
 }) {
+  const copy = useWorkerMessages().crew;
+  const clockCopy = useWorkerMessages().clock;
   const router = useRouter();
   const queue = useActiveQueue();
   const fix = useFix(locationConsent);

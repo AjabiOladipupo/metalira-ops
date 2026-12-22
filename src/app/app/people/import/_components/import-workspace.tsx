@@ -1,3 +1,5 @@
+import type { Say } from "@/lib/words";
+import { pageSay } from "@/server/identity/company-words";
 import Link from "next/link";
 
 import { isOwner, hasAnyPack } from "@/lib/access";
@@ -30,6 +32,7 @@ export async function ImportWorkspace({
   path: ImportPath;
   batchId: string | undefined;
 }) {
+  const say = await pageSay();
   const session = await getPageSession();
   const access = session?.active?.access;
   // The file carries pay, so only the owner and HR import (owner decision, 23 Nov 2026). An admin
@@ -37,8 +40,9 @@ export async function ImportWorkspace({
   if (!access || !hasAnyPack(access, PEOPLE_IMPORTERS)) {
     return (
       <p role="status" className="m-0 rounded-xl border border-line p-5 text-sm text-fg-muted">
-        Only the owner or HR can import employees, because the file carries pay. Ask them to import
-        your staff list, or add employees one at a time from People.
+        {say(
+          "Only the owner or HR can import {employees}, because the file carries pay. Ask them to import your {staff|adj} list, or add {employees} one at a time from People.",
+        )}
       </p>
     );
   }
@@ -61,7 +65,9 @@ export async function ImportWorkspace({
             pay, bank, tax, pension, next of kin and an optional staff category. The first 15 are
             enough to start; pay and bank columns are needed before the first payroll.{" "}
             {company && !company.sections.billing
-              ? "Leave client, project and site empty: put people at their branch from the People list. "
+              ? say(
+                  "Leave the client, project and site columns empty: put people at their {branch} from the People list. ",
+                )
               : ""}
             {bankSavedDirectly
               ? "While you finish setup, bank details in your import are saved straight away. After setup, each one waits for a second person to approve it."
@@ -124,16 +130,16 @@ function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
 }
 
-const PREVIEW_COLUMNS: Column<PreviewRow>[] = [
+const previewColumns = (say: Say): Column<PreviewRow>[] => [
   {
     key: "name",
-    header: "Employee",
+    header: say("{Employee}"),
     cell: (row) => <span className="font-semibold">{row.name}</span>,
   },
   { key: "job", header: "Job", cell: (row) => row.jobTitle },
   { key: "manager", header: "Line manager", cell: (row) => row.lineManager || "None" },
   { key: "client", header: "Client · project", cell: (row) => row.clientProject || "None" },
-  { key: "site", header: "Site", cell: (row) => row.site || "None" },
+  { key: "site", header: say("{Site}"), cell: (row) => row.site || "None" },
   {
     key: "pay",
     header: "Pay",
@@ -148,7 +154,8 @@ const PREVIEW_COLUMNS: Column<PreviewRow>[] = [
   },
 ];
 
-function ImportReview({ view, path }: { view: ImportBatchView; path: ImportPath }) {
+async function ImportReview({ view, path }: { view: ImportBatchView; path: ImportPath }) {
+  const say = await pageSay();
   if (view.fileProblems.length > 0) {
     return (
       <section
@@ -187,7 +194,7 @@ function ImportReview({ view, path }: { view: ImportBatchView; path: ImportPath 
     ? [
         newNames.clients > 0 ? plural(newNames.clients, "client", "clients") : null,
         newNames.projects > 0 ? plural(newNames.projects, "project", "projects") : null,
-        newNames.sites > 0 ? plural(newNames.sites, "site", "sites") : null,
+        newNames.sites > 0 ? plural(newNames.sites, say("{site}"), say("{sites}")) : null,
         newNames.departments > 0 ? plural(newNames.departments, "department", "departments") : null,
       ].filter((part): part is string => part !== null)
     : [];
@@ -201,10 +208,11 @@ function ImportReview({ view, path }: { view: ImportBatchView; path: ImportPath 
           data-testid="import-result"
         >
           <span className="text-[17px] font-semibold">
-            {plural(view.rowsImported, "employee", "employees")} imported from {view.fileName}
+            {plural(view.rowsImported, say("{employee}"), say("{employees}"))} imported from{" "}
+            {view.fileName}
           </span>
           <span className="text-sm text-fg-muted">
-            {view.importedMapped} mapped to a department, line manager and site.
+            {view.importedMapped} {say("mapped to a department, line manager and {site}.")}
             {view.rowsHeld > 0
               ? ` ${plural(view.rowsHeld, "row is", "rows are")} held back to fix and import later.`
               : null}
@@ -245,8 +253,8 @@ function ImportReview({ view, path }: { view: ImportBatchView; path: ImportPath 
           ) : null}
           {view.needsPayDetails > 0 ? (
             <p className="m-0">
-              {plural(view.needsPayDetails, "employee imports", "employees import")} without full
-              pay or bank details, marked as needing pay details before payroll.
+              {plural(view.needsPayDetails, say("{employee} imports"), say("{employees} import"))}{" "}
+              without full pay or bank details, marked as needing pay details before payroll.
             </p>
           ) : null}
           {view.fileNotes.map((note) => (
@@ -328,10 +336,10 @@ function ImportReview({ view, path }: { view: ImportBatchView; path: ImportPath 
         <section aria-label="Ready to import" className="flex flex-col gap-2">
           <h2 className="m-0 type-h3">Ready to import</h2>
           <DataTable
-            columns={PREVIEW_COLUMNS}
+            columns={previewColumns(say)}
             rows={view.preview}
             getRowId={(row) => String(row.rowNumber)}
-            caption="Employees ready to import"
+            caption={say("{Employees} ready to import")}
           />
           {view.rowsReady > PREVIEW_ROWS ? (
             <p className="m-0 type-caption text-fg-muted">

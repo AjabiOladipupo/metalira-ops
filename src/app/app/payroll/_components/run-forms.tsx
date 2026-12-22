@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/components/words";
 import Link from "next/link";
 import { useActionState, useState } from "react";
 
@@ -179,6 +180,7 @@ export function AddAdjustmentForm({
   /** An off-cycle run (slice 5.7b) takes one-off items only. */
   oneOffOnly?: boolean;
 }) {
+  const say = useSay();
   return (
     <TwoStepForm
       action={addAdjustmentAction}
@@ -194,10 +196,10 @@ export function AddAdjustmentForm({
           <>
             <div className={GRID}>
               <SelectField
-                label="Worker"
+                label={say("{Worker}")}
                 name="workerId"
                 required
-                placeholder="Choose a worker"
+                placeholder={say("Choose {a worker}")}
                 defaultValue={valueOf(state, "workerId")}
                 options={workers.map((w) => ({
                   value: w.id,
@@ -371,6 +373,7 @@ export function AcknowledgeForm({
   anomalies: AnomalyItem[];
   canAcknowledge: boolean;
 }) {
+  const say = useSay();
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [state, formAction] = useActionState<RunFormState, FormData>(async (prev, formData) => {
     const result = await acknowledgeAnomaliesAction(prev, formData);
@@ -472,7 +475,7 @@ export function AcknowledgeForm({
             name="note"
             maxLength={500}
             hint="One note for everything you acknowledge now. It is kept with the acknowledgement."
-            placeholder="Checked with the site supervisors; open days are paid next run"
+            placeholder={say("Checked with the {site} supervisors; open days are paid next run")}
             error={state && !state.ok ? state.fieldErrors?.note : undefined}
           />
           <SubmitButton
@@ -591,6 +594,7 @@ export function OffCycleRunForm({
   workers: OffCycleWorkerOption[];
   defaultPayDate: string;
 }) {
+  const say = useSay();
   const [filter, setFilter] = useState("");
   const [reason, setReason] = useState(reasons[0]?.value ?? "");
   const needle = filter.trim().toLowerCase();
@@ -626,7 +630,7 @@ export function OffCycleRunForm({
                 required
                 defaultValue={valueOf(state, "periodStart", periods[0]?.value ?? "")}
                 options={periods}
-                hint="For a final pay, the period holding the worker's last day."
+                hint={say("For a final pay, the period holding the {worker}'s last day.")}
                 error={errors?.periodStart}
               />
               <Field
@@ -640,10 +644,10 @@ export function OffCycleRunForm({
               />
             </div>
             <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
-              <legend className="mb-1.5 text-[13px] font-medium">Workers</legend>
+              <legend className="mb-1.5 text-[13px] font-medium">{say("{Workers}")}</legend>
               <input
                 type="search"
-                aria-label="Filter workers by name or staff ID"
+                aria-label={say("Filter {workers} by name or staff ID")}
                 placeholder="Filter by name or staff ID"
                 value={filter}
                 onChange={(e) => setFilter(e.currentTarget.value)}

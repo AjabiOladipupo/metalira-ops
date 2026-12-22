@@ -1,3 +1,4 @@
+import type { Say } from "@/lib/words";
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
@@ -64,6 +65,7 @@ export function FilterSelect({
  * People list has its own search box), and `defaultStatus` "any" offers Any status first.
  */
 export function PeopleFiltersForm({
+  say,
   filters,
   options,
   departments,
@@ -73,10 +75,12 @@ export function PeopleFiltersForm({
   keep = {},
   search = false,
   defaultStatus = DEFAULT_STATUS,
-  label = "Filter employees",
+  label,
   extra = null,
   extraActive = 0,
 }: {
+  /** The company's own words (slice 12.5). */
+  say: Say;
   filters: PeopleFilters;
   options: PeopleFilterOptions;
   departments: readonly FilterOption[];
@@ -112,7 +116,7 @@ export function PeopleFiltersForm({
       <form
         action={action}
         method="get"
-        aria-label={label}
+        aria-label={label ?? say("Filter {employees}")}
         className="flex flex-col gap-3 rounded-xl border border-line p-4"
       >
         {Object.entries(keep).map(([name, value]) => (
@@ -140,9 +144,9 @@ export function PeopleFiltersForm({
         <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
           <FilterSelect
             name="site"
-            label="Site"
+            label={say("{Site}")}
             value={filters.site}
-            options={[...options.sites, { value: NONE, label: "No site" }]}
+            options={[...options.sites, { value: NONE, label: say("No {site}") }]}
           />
           <FilterSelect
             name="manager"

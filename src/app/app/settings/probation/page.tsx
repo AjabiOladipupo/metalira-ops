@@ -1,3 +1,4 @@
+import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 
 import { DataTable, type Column } from "@/components/data-table";
@@ -25,6 +26,7 @@ export const metadata: Metadata = { title: "Probation" };
  * employment lawyer confirmed it on 4 Dec 2026. Owner and HR change it; admins read.
  */
 async function ProbationSettings() {
+  const say = await pageSay();
   const ctx = await peoplePageContext();
   const versions = await loadProbationPolicies(ctx.supabase, ctx.organisationId);
   const current = policyOn(versions, ctx.today);
@@ -58,8 +60,10 @@ async function ProbationSettings() {
         title="Probation"
         description={
           current?.preset === "three_months"
-            ? "3 months from the start date, no extension, for new permanent and contract employees."
-            : "No probation for new employees."
+            ? say(
+                "3 months from the start date, no extension, for new permanent and contract {employees}.",
+              )
+            : say("No probation for new {employees}.")
         }
       />
       <p
@@ -75,8 +79,9 @@ async function ProbationSettings() {
         <ProbationPolicyForm current={current?.preset ?? "none"} today={ctx.today} />
       ) : null}
       <p className="m-0 text-sm text-fg-muted">
-        A change applies to people added from its date. Probations already started keep their dates.
-        Casual and daily workers have no probation.
+        {say(
+          "A change applies to people added from its date. Probations already started keep their dates. Casual and daily {workers} have no probation.",
+        )}
       </p>
       {versions.length > 0 ? (
         <DataTable

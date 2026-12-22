@@ -1,5 +1,6 @@
+import { pageSay } from "@/server/identity/company-words";
+import { titleInWords } from "@/server/identity/company-words";
 import { Pencil } from "lucide-react";
-import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { after } from "next/server";
@@ -88,7 +89,7 @@ import { SignInPanel } from "../_components/sign-in-panel";
 import { StaffIdCorrectionCard, type StaffIdViewer } from "../_components/staff-id-correction-card";
 import { StaffIdCorrectionForm } from "../_components/staff-id-forms";
 
-export const metadata: Metadata = { title: "Employee" };
+export const generateMetadata = titleInWords("{Employee}");
 
 /** Roles that see the worker's phone sign-in status (RLS narrows line managers to reportees). */
 const SIGN_IN_VIEWERS: readonly ManagerRole[] = SIGN_IN_UNLOCKERS;
@@ -188,7 +189,7 @@ function amountsForForm(rate: PayRateVersion | null): Partial<Record<string, str
   };
 }
 
-function Profile({
+async function Profile({
   worker,
   ctx,
   bankChanges,
@@ -223,6 +224,7 @@ function Profile({
   /** Slice L2.14: the company's notice during probation (offboarding preset A's first band). */
   probationNoticeDays: number;
 }) {
+  const say = await pageSay();
   const { today, canEdit, canSeePay, canEditPay, access } = ctx;
   const active = worker.status === "active";
   // Line managers see their own reportees (slice 1.11): job, contact and sign-in, no pay.
@@ -300,7 +302,7 @@ function Profile({
       {changeRequests.length > 0 ? (
         <Section
           id="change-requests"
-          title="Requests from the employee"
+          title={say("Requests from the {employee}")}
           description="Sent from the worker app. Change the record yourself, then mark the request done or decline it."
         >
           {changeRequests.map((request) => (
@@ -318,7 +320,7 @@ function Profile({
               ? [{ label: "Under", value: worker.departmentParent }]
               : []),
             { label: "Line manager", value: worker.lineManagerName },
-            { label: "Site", value: worker.siteNames.join(", ") },
+            { label: say("{Site}"), value: worker.siteNames.join(", ") },
             ...(showProjects ? [{ label: "Projects", value: worker.projectNames.join(", ") }] : []),
             { label: "Employment type", value: EMPLOYMENT_TYPE_LABELS[worker.employmentType] },
             ...(worker.category
@@ -423,7 +425,7 @@ function Profile({
             >
               {worker.payRates.length === 0 ? (
                 <p className="m-0 text-sm text-fg-muted">
-                  No pay on record yet. Payroll skips this employee until pay is added.
+                  {say("No pay on record yet. Payroll skips this {employee} until pay is added.")}
                 </p>
               ) : (
                 <>

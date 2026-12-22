@@ -31,7 +31,7 @@ function plural(n: number, one: string, many: string): string {
  * preview from src/lib/headcount.ts; nothing is stored. Rows change only while the contract is a
  * draft.
  */
-export function HeadcountTab({
+export async function HeadcountTab({
   contract,
   lines,
   today,

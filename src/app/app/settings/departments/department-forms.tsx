@@ -1,5 +1,7 @@
 "use client";
 
+import { useSay } from "@/components/words";
+import type { Say } from "@/lib/words";
 import { useActionState } from "react";
 
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
@@ -66,8 +68,8 @@ export function AddDepartmentForm({ heads, parents }: { heads: Option[]; parents
   );
 }
 
-const employees = (n: number) =>
-  `${n.toLocaleString("en-NG")} ${n === 1 ? "employee" : "employees"}`;
+const employees = (say: Say, n: number) =>
+  `${n.toLocaleString("en-NG")} ${n === 1 ? say("{employee}") : say("{employees}")}`;
 
 /** Renames a department, changes its head or moves it under another (slice 12.6). */
 export function DepartmentRowForm({
@@ -83,6 +85,7 @@ export function DepartmentRowForm({
   /** The departments this one may sit under. */
   parents: Option[];
 }) {
+  const say = useSay();
   const [state, action] = useActionState(updateDepartmentAction, null);
   const errors = state && !state.ok ? state.fieldErrors : undefined;
   const defaults = {
@@ -112,8 +115,8 @@ export function DepartmentRowForm({
           required
           hint={
             department.totalCount > department.count
-              ? `${employees(department.count)} · ${employees(department.totalCount)} with those under it`
-              : employees(department.count)
+              ? `${employees(say, department.count)} · ${employees(say, department.totalCount)} with those under it`
+              : employees(say, department.count)
           }
           defaultValue={defaults.name}
           error={errors?.name}

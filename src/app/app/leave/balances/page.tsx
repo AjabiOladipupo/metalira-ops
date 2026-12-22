@@ -1,3 +1,4 @@
+import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -36,6 +37,7 @@ async function BalancesPage({
 }: {
   searchParams: PageProps<"/app/leave/balances">["searchParams"];
 }) {
+  const say = await pageSay();
   const [ctx, query] = await Promise.all([peoplePageContext(), searchParams]);
   const year = Number(ctx.today.slice(0, 4));
   const canAdjust = canEditLeaveSetup(ctx.access);
@@ -94,7 +96,7 @@ async function BalancesPage({
   const columns: Column<Row>[] = [
     {
       key: "person",
-      header: "Employee",
+      header: say("{Employee}"),
       cell: (r) => (
         <span className="flex flex-col gap-0.5">
           <span className="font-semibold">{r.person.name}</span>

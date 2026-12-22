@@ -1,3 +1,4 @@
+import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -80,6 +81,7 @@ async function LeaveSettings({
 }: {
   searchParams: PageProps<"/app/settings/leave">["searchParams"];
 }) {
+  const say = await pageSay();
   const [ctx, query] = await Promise.all([peoplePageContext(), searchParams]);
   const setup = await loadLeaveSetup(ctx.supabase, ctx.organisationId);
   const canEdit = canEditLeaveSetup(ctx.access);
@@ -223,7 +225,7 @@ async function LeaveSettings({
           employment contracts before going live. {ADVISER_LINE}
         </p>
         <p className="m-0 text-[13px] text-fg-muted">
-          Days are whole days. Working-day types skip each worker&apos;s off-days and your{" "}
+          {say("Days are whole days. Working-day types skip each {worker}'s off-days and your")}{" "}
           <Link href="/app/settings/holidays" className="text-signal">
             public holidays
           </Link>

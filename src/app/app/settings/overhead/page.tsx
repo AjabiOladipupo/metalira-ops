@@ -1,3 +1,4 @@
+import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -34,6 +35,7 @@ export const metadata: Metadata = { title: "Overhead" };
  * and operations managers read.
  */
 async function OverheadSettings() {
+  const say = await pageSay();
   const session = await getPageSession();
   if (!session?.active) redirect(NO_ACCESS_PATH);
   const { organisationId, access } = session.active;
@@ -79,12 +81,12 @@ async function OverheadSettings() {
         description={`Overhead is shared across client sites by ${OVERHEAD_BASIS_LABELS[current].toLowerCase()} this month.`}
       />
       <p className="m-0 rounded-lg border border-line bg-surface px-3 py-2.5 text-sm">
-        Overhead is your overhead costs plus office staff pay. Each month it is shared across client
-        sites by approved hours, headcount (people with approved days there) or revenue (posted
-        invoices less credit notes, before VAT). With no rule, it is{" "}
+        {say(
+          "Overhead is your overhead costs plus {office} {staff|adj} pay. Each month it is shared across client sites by approved hours, headcount (people with approved days there) or revenue (posted invoices less credit notes, before VAT). With no rule, it is",
+        )}{" "}
         {OVERHEAD_BASIS_LABELS[DEFAULT_OVERHEAD_BASIS].toLowerCase()}. A category&apos;s own rule
         wins over the company default.{" "}
-        <Link href="/app/revenue/overhead">See the shares by site</Link>
+        <Link href="/app/revenue/overhead">{say("See the shares by {site}")}</Link>
       </p>
       {canEdit ? (
         <OverheadRuleForm

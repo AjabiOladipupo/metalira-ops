@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import { SIGN_IN_PATH } from "@/lib/auth/routes";
 import { formatDateTime } from "@/lib/dates";
+import { noteInWords } from "@/server/identity/action-words";
 import type { CompanyFormState as BankFormState } from "@/server/identity/company-form-state";
 import { MutationError } from "@/server/identity/mutate";
 import { formFields } from "@/server/identity/schemas";
@@ -96,8 +97,8 @@ export async function requestBankChangeAction(
 }
 
 const DECIDED: Record<string, string> = {
-  rejected: "Rejected. The employee's bank details stay as they are.",
-  cancelled: "Stopped. The employee's bank details stay as they are.",
+  rejected: "Rejected. The {employee}'s bank details stay as they are.",
+  cancelled: "Stopped. The {employee}'s bank details stay as they are.",
 };
 
 /** Approve, reject, or stop during the 72-hour hold. Owner, HR and finance only. */
@@ -120,7 +121,7 @@ export async function decideBankChangeAction(
   const message =
     decided.status === "approved" && decided.appliesAfter
       ? `Approved. Payouts use the account ending ${decided.last4} from ${formatDateTime(decided.appliesAfter)}.`
-      : (DECIDED[decided.status] ?? "Saved");
+      : await noteInWords(DECIDED[decided.status] ?? "Saved");
   return { ok: true, status: 200, message };
 }
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/components/words";
 import { useActionState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -36,11 +37,12 @@ export function FixButton({
 
 /** "Import N employees", with the result or the reason it didn't run. */
 export function CommitForm({ batchId, count }: { batchId: string; count: number }) {
+  const say = useSay();
   const [state, action, pending] = useActionState(commitImport, null);
   const label =
     count === 0
       ? "Nothing ready to import"
-      : `Import ${count} ${count === 1 ? "employee" : "employees"}`;
+      : `Import ${count} ${count === 1 ? say("{employee}") : say("{employees}")}`;
   return (
     <form action={action} className="flex flex-col items-start gap-2">
       <input type="hidden" name="batchId" value={batchId} />

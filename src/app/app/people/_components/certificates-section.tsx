@@ -1,3 +1,4 @@
+import { pageSay } from "@/server/identity/company-words";
 import Link from "next/link";
 
 import { CertificateFileButton, CertificateForm } from "@/components/certificates/certificate-form";
@@ -59,6 +60,7 @@ export async function CertificatesSection({
   workerId: string;
   workerActive: boolean;
 }) {
+  const say = await pageSay();
   if (!hasAnyPack(ctx.access, CERTIFICATE_READERS) || !canSeeArea(ctx.access, "people"))
     return null;
   const canEdit = hasAnyPack(ctx.access, CERTIFICATE_EDITORS);
@@ -104,7 +106,7 @@ export async function CertificatesSection({
                 </Status>
                 <span className="text-sm text-fg-muted">
                   {c.issuedOn ? `Issued ${formatDate(c.issuedOn)} · ` : ""}
-                  {c.source === "worker" ? "Uploaded by the worker" : "Added by a manager"}
+                  {c.source === "worker" ? say("Uploaded by the {worker}") : "Added by a manager"}
                 </span>
                 {c.numberLast4 ? (
                   <span className="text-sm">
@@ -153,7 +155,8 @@ export async function CertificatesSection({
                 <span className="text-[15px] font-semibold">{c.typeName}</span>
                 <Status tone="pending">Waiting for a check</Status>
                 <span className="text-sm text-fg-muted">
-                  Uploaded by the worker {formatDate(c.createdAt.slice(0, 10))}
+                  {say("Uploaded by the {worker} ")}
+                  {formatDate(c.createdAt.slice(0, 10))}
                   {c.expiresOn ? ` · expiry ${formatDate(c.expiresOn)}` : " · no expiry date"}
                   {c.issuedOn ? ` · issued ${formatDate(c.issuedOn)}` : ""}
                 </span>

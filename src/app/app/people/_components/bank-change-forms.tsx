@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/components/words";
 import { Loader2 } from "lucide-react";
 import { useActionState, useState, useTransition } from "react";
 
@@ -26,6 +27,7 @@ import {
  * sent back to the browser after a refusal.
  */
 export function BankChangeRequestForm({ workerId }: { workerId: string }) {
+  const say = useSay();
   const [state, action] = useActionState(requestBankChangeAction, null);
   const [lookup, setLookup] = useState<BankLookupState>({ status: "idle" });
   const sendable =
@@ -53,8 +55,9 @@ export function BankChangeRequestForm({ workerId }: { workerId: string }) {
       <div className="flex flex-col gap-1">
         <h3 className="m-0 text-base font-semibold">Change bank details</h3>
         <p className="m-0 text-sm text-fg-muted">
-          Someone other than you approves the change. Payouts use the new account 72 hours after
-          approval, and the employee is told by email.
+          {say(
+            "Someone other than you approves the change. Payouts use the new account 72 hours after approval, and the {employee} is told by email.",
+          )}
         </p>
       </div>
       <BankAccountFields
@@ -64,7 +67,7 @@ export function BankChangeRequestForm({ workerId }: { workerId: string }) {
         defaultReason={typed?.nameCheckReason ?? ""}
         errors={errors}
         onStateChange={setLookup}
-        whose="the employee's"
+        whose={say("the {employee}'s")}
       />
       <Field
         label="Reason"
@@ -99,6 +102,7 @@ export function CheckBankDetails({
   /** The bank's code is on file: the check uses it, and the picker isn't shown. */
   bankFixed?: boolean;
 }) {
+  const say = useSay();
   const [open, setOpen] = useState(false);
   const [bankCode, setBankCode] = useState(defaultBankCode);
   const [result, setResult] = useState<BankLookupResult | null>(null);
@@ -139,8 +143,9 @@ export function CheckBankDetails({
       data-testid="check-bank-details"
     >
       <p className="m-0 text-sm text-fg-muted">
-        Asks the bank for the name on the account on file and compares it with the employee&apos;s
-        name. Nothing changes on the record except the check.
+        {say(
+          "Asks the bank for the name on the account on file and compares it with the {employee}'s name. Nothing changes on the record except the check.",
+        )}
       </p>
       <div className={bankFixed ? "hidden" : "max-w-sm"}>
         <BankPicker
@@ -193,8 +198,9 @@ export function CheckBankDetails({
             </span>
             {result.result === "no_match" ? (
               <p className="m-0 text-sm">
-                This account isn&apos;t in the employee&apos;s name. Raise a bank change with their
-                own account before the next payroll.
+                {say(
+                  "This account isn't in the {employee}'s name. Raise a bank change with their own account before the next payroll.",
+                )}
               </p>
             ) : null}
           </div>

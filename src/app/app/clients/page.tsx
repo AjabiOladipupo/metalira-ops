@@ -1,3 +1,4 @@
+import { pageSay } from "@/server/identity/company-words";
 import { Search } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -115,6 +116,7 @@ async function ClientsList({
 }: {
   searchParams: PageProps<"/app/clients">["searchParams"];
 }) {
+  const say = await pageSay();
   const params = await searchParams;
   const raw = Array.isArray(params.q) ? params.q[0] : params.q;
   const query = (raw ?? "").trim().slice(0, 100);
@@ -179,7 +181,7 @@ async function ClientsList({
               {/* Slice 6.11: the company's own offices aren't clients; ops managers reach them
                   here, since Settings is closed to them. */}
               <Button asChild variant="outline" className="h-11 px-4">
-                <Link href="/app/settings/offices">Your offices</Link>
+                <Link href="/app/settings/offices">{say("Your {offices}")}</Link>
               </Button>
               {addAction}
             </div>

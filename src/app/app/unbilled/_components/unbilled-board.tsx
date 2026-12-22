@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/components/words";
 import Link from "next/link";
 import { useActionState, useMemo, useState } from "react";
 
@@ -252,6 +253,7 @@ export function UnbilledBoard({
   clients: BoardClient[];
   pending: { days: number; estimateKobo: string; unpricedDays: number };
 }) {
+  const say = useSay();
   const [off, setOff] = useState<Record<string, boolean>>({});
   const summary = useMemo(() => {
     let count = 0;
@@ -323,7 +325,7 @@ export function UnbilledBoard({
           ))}
         </ul>
         <p className="m-0 text-fg-muted">
-          <Link href="/app/costs">Open costs</Link> to tag them to a site or contract.
+          <Link href="/app/costs">Open costs</Link> {say("to tag them to {a site} or contract.")}
         </p>
       </section>
     ) : null;

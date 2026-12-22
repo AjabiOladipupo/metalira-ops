@@ -1,3 +1,5 @@
+import { labelInWords } from "@/lib/label-words";
+import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -165,7 +167,8 @@ function StepNav({ runId, step }: { runId: string; step: RunStepId }) {
   );
 }
 
-function PeriodStep({ d, canPrepare, canDecide }: StepProps) {
+async function PeriodStep({ d, canPrepare, canDecide }: StepProps) {
+  const say = await pageSay();
   const { run } = d;
   const sites = new Set(
     d.anomalies.filter((a) => a.code === "open_timesheet_days").map((a) => a.detail.site_name),
@@ -179,8 +182,8 @@ function PeriodStep({ d, canPrepare, canDecide }: StepProps) {
         <Tile label="Pay period" value={formatLeaveRange(run.periodStart, run.periodEnd)} />
         <Tile label="Pay date" value={formatDate(run.payDate)} />
         <Tile
-          label="Workers in run"
-          value={`${run.totals.workerCount}${sites.size > 0 ? ` · ${sites.size} sites with open days` : ""}`}
+          label={say("{Workers} in run")}
+          value={`${run.totals.workerCount}${sites.size > 0 ? say` · ${sites.size} {sites} with open days` : ""}`}
           testId="workers-in-run"
         />
       </div>
@@ -246,7 +249,8 @@ function PeriodStep({ d, canPrepare, canDecide }: StepProps) {
   );
 }
 
-function TimesheetsStep({ d }: StepProps) {
+async function TimesheetsStep({ d }: StepProps) {
+  const say = await pageSay();
   const open = d.anomalies.filter((a) => a.code === "open_timesheet_days");
   const days = open.reduce(
     (n, a) => n + (typeof a.detail.days === "number" ? a.detail.days : 0),
@@ -265,10 +269,10 @@ function TimesheetsStep({ d }: StepProps) {
       </p>
       {open.length > 0 ? (
         <div className="relative overflow-x-auto rounded-xl border border-line">
-          <table className="w-full border-collapse text-sm" aria-label="Open days by site">
+          <table className="w-full border-collapse text-sm" aria-label={say("Open days by {site}")}>
             <thead className="bg-surface">
               <tr>
-                <th className={TH}>Site</th>
+                <th className={TH}>{say("{Site}")}</th>
                 <th className={THN}>Open</th>
                 <th className={TH}>Flags</th>
                 <th className={TH}>
@@ -304,7 +308,7 @@ function TimesheetsStep({ d }: StepProps) {
   );
 }
 
-function EarningsStep({
+async function EarningsStep({
   d,
   canPrepare,
   finalPayWorkers,
@@ -315,6 +319,7 @@ function EarningsStep({
   staleItems: Set<string>;
   setOff: { agreements: SetOffAgreementItem[]; series: SetOffSeriesItem[] } | null;
 }) {
+  const say = await pageSay();
   const draft = d.run.status === "draft" && !d.run.discardedAt;
   const offCycle = d.run.kind === "off_cycle";
   const finalPay = offCycle && d.run.offCycleReason === "final_pay";
@@ -333,7 +338,7 @@ function EarningsStep({
           <table className="w-full border-collapse text-sm" aria-label="Earnings and changes">
             <thead className="bg-surface">
               <tr>
-                <th className={TH}>Worker</th>
+                <th className={TH}>{say("{Worker}")}</th>
                 <th className={TH}>Item</th>
                 <th className={THN}>Amount</th>
                 <th className={TH}>Added by</th>
@@ -410,10 +415,9 @@ function EarningsStep({
         >
           <h3 className="m-0 type-h3">Add a final-pay item</h3>
           <p className="m-0 text-sm text-fg-muted">
-            Pay in lieu of untaken leave or notice is pre-filled from the annual entitlement for the
-            months worked this leave year, less leave taken, and the basic pay on the last day;
-            change it with a reason. None of these items counts toward pension. Redundancy pay is
-            exempt from PAYE up to ₦50,000,000 a worker; only the excess is taxed.
+            {say(
+              "Pay in lieu of untaken leave or notice is pre-filled from the annual entitlement for the months worked this leave year, less leave taken, and the basic pay on the last day; change it with a reason. None of these items counts toward pension. Redundancy pay is exempt from PAYE up to ₦50,000,000 {a worker}; only the excess is taxed.",
+            )}
           </p>
           <AddFinalPayItemForm runId={d.run.id} workers={finalPayWorkers} />
         </div>
@@ -425,18 +429,17 @@ function EarningsStep({
         >
           <h3 className="m-0 type-h3">Set off a loan, advance or company property</h3>
           <p className="m-0 text-sm text-fg-muted">
-            A loan, an advance or unreturned company property comes off final pay only under a
-            written agreement the worker signed. Without one, nothing extra comes off: recover it
-            outside payroll. The one-third cap doesn&apos;t apply to a final payslip, but net pay
-            never goes below ₦0.
+            {say(
+              "A loan, an advance or unreturned company property comes off final pay only under a written agreement the {worker} signed. Without one, nothing extra comes off: recover it outside payroll. The one-third cap doesn't apply to a final payslip, but net pay never goes below ₦0.",
+            )}
           </p>
           {setOff.agreements.length > 0 ? (
             <ul className="m-0 flex list-none flex-col gap-2 p-0" data-testid="set-off-agreements">
               {setOff.agreements.map((a) => (
                 <li key={a.id} className="flex flex-col gap-1 text-sm">
                   <span>
-                    {d.offCycleWorkers.find((w) => w.id === a.workerId)?.name ?? "A worker"} ·{" "}
-                    {a.line}
+                    {d.offCycleWorkers.find((w) => w.id === a.workerId)?.name ?? say("{A worker}")}{" "}
+                    · {a.line}
                     {a.voided ? ` · voided: ${a.voided}` : ""}
                   </span>
                   <span className="flex flex-wrap items-start gap-3">
@@ -455,7 +458,7 @@ function EarningsStep({
             </ul>
           ) : (
             <p className="m-0 text-sm" data-testid="set-off-none">
-              No signed agreement is recorded for the workers on this run.
+              {say("No signed agreement is recorded for the {workers} on this run.")}
             </p>
           )}
           <details className="rounded-lg border border-line px-3 py-2.5">
@@ -488,8 +491,10 @@ function EarningsStep({
           {offCycle ? (
             <p className="m-0 text-sm text-fg-muted" data-testid="off-cycle-earnings-hint">
               {finalPay
-                ? "Off-cycle items are one-off, for the workers on this run. Pay in lieu of leave or notice, gratuity and redundancy pay are final-pay items above, each with its own tax and pension rule; use this for anything else, such as a bonus."
-                : "Off-cycle items are one-off, for the workers on this run."}
+                ? say(
+                    "Off-cycle items are one-off, for the {workers} on this run. Pay in lieu of leave or notice, gratuity and redundancy pay are final-pay items above, each with its own tax and pension rule; use this for anything else, such as a bonus.",
+                  )
+                : say("Off-cycle items are one-off, for the {workers} on this run.")}
             </p>
           ) : null}
           <AddAdjustmentForm runId={d.run.id} workers={d.workers} oneOffOnly={offCycle} />
@@ -523,7 +528,7 @@ function EarningsStep({
   );
 }
 
-function AnomaliesStep({
+async function AnomaliesStep({
   d,
   canPrepare,
   canOpenPeople,
@@ -534,7 +539,8 @@ function AnomaliesStep({
 }: StepProps & {
   filters: AnomalyFilters;
 }) {
-  const nameOf = (id: string) => d.names.get(id) ?? "A worker";
+  const say = await pageSay();
+  const nameOf = (id: string) => d.names.get(id) ?? say("{A worker}");
   const canAcknowledge = canPrepare && d.run.status === "draft" && !d.run.discardedAt;
   const items = d.anomalies.map((a) => ({
     // Slice 13.1: straight to the person and the section that fixes it, for those who open People.
@@ -623,12 +629,12 @@ function AnomaliesStep({
             .map((a) => (
               <div key={a.id} className="flex flex-col gap-2 rounded-xl border border-line p-4">
                 <p className="m-0 text-sm font-semibold">
-                  Recurring item not carried · {a.workerName ?? "A worker"}
+                  Recurring item not carried · {a.workerName ?? say("{A worker}")}
                 </p>
                 <CarryInstalmentForm
                   runId={d.run.id}
                   seriesId={String(a.detail.series_id)}
-                  label={`Carry the next instalment for ${a.workerName ?? "a worker"}`}
+                  label={`Carry the next instalment for ${a.workerName ?? say("{a worker}")}`}
                 />
               </div>
             ))
@@ -668,6 +674,7 @@ const LESS_STEPS = new Set([
 ]);
 
 async function ExplainPanel({ d, payslipId }: { d: RunDetail; payslipId: string }) {
+  const say = await pageSay();
   const ctx = await peoplePageContext();
   const explained = await loadPayslipTrace(ctx.supabase, ctx.organisationId, payslipId);
   if (!explained) return null;
@@ -688,7 +695,7 @@ async function ExplainPanel({ d, payslipId }: { d: RunDetail; payslipId: string 
         <span className="type-label text-fg-muted">The tax year so far, scaled to a year</span>
       </div>
       {exempt ? (
-        <p className="m-0 text-sm">Daily worker: no PAYE, pension, NHF, NSITF or ITF.</p>
+        <p className="m-0 text-sm">{say("Daily {worker}: no PAYE, pension, NHF, NSITF or ITF.")}</p>
       ) : (
         <dl className="m-0 grid max-w-2xl grid-cols-[minmax(0,1fr)_auto] gap-x-6 gap-y-2 text-sm">
           {paye.map((s, i) => {
@@ -752,7 +759,8 @@ function AdviserLine({ d }: { d: RunDetail }) {
   );
 }
 
-function GrossToNetStep({ d, explain }: StepProps & { explain: string | undefined }) {
+async function GrossToNetStep({ d, explain }: StepProps & { explain: string | undefined }) {
+  const say = await pageSay();
   const s = d.payslips;
   const total = (pick: (p: (typeof s)[number]) => Kobo) => sumKobo(s.map(pick));
   const nhfAny = s.some((p) => p.nhfKobo > 0n);
@@ -764,7 +772,7 @@ function GrossToNetStep({ d, explain }: StepProps & { explain: string | undefine
           Gross to net
         </h2>
         <span className="text-[13px] text-fg-muted">
-          {s.length} {s.length === 1 ? "worker" : "workers"}
+          {s.length} {s.length === 1 ? say("{worker}") : say("{workers}")}
         </span>
       </div>
       <AdviserLine d={d} />
@@ -772,7 +780,7 @@ function GrossToNetStep({ d, explain }: StepProps & { explain: string | undefine
         <table className="w-full border-collapse text-sm" aria-label="Gross to net">
           <thead className="bg-surface">
             <tr>
-              <th className={TH}>Worker</th>
+              <th className={TH}>{say("{Worker}")}</th>
               <th className={THN}>Gross</th>
               <th className={THN}>PAYE</th>
               <th className={THN}>Pension 8%</th>
@@ -825,7 +833,7 @@ function GrossToNetStep({ d, explain }: StepProps & { explain: string | undefine
             ))}
             <tr className="bg-surface" data-testid="gross-to-net-totals">
               <td className={cn(TD, "font-semibold")}>
-                {s.length === d.run.totals.workerCount ? `These ${s.length} workers` : "Total"}
+                {s.length === d.run.totals.workerCount ? say`These ${s.length} {workers}` : "Total"}
               </td>
               <td className={cn(TDN, "font-semibold")}>{naira(total((p) => p.grossKobo))}</td>
               <td className={cn(TDN, "font-semibold")}>{naira(total((p) => p.payeKobo))}</td>
@@ -850,14 +858,14 @@ function GrossToNetStep({ d, explain }: StepProps & { explain: string | undefine
         {d.run.itfApplies
           ? " and a 1% ITF accrual"
           : " (ITF doesn't apply: under 5 in the levy base)"}
-        . NHF applies only to workers who opted in.
+        {say(". NHF applies only to {workers} who opted in.")}
       </p>
       {explainId ? <ExplainPanel d={d} payslipId={explainId} /> : null}
     </section>
   );
 }
 
-function SubmitStep({
+async function SubmitStep({
   d,
   canPrepare,
   canDecide,
@@ -866,6 +874,7 @@ function SubmitStep({
   blocked,
   canOpenTeam,
 }: StepProps) {
+  const say = await pageSay();
   const { run } = d;
   if (run.kind === "reversal") {
     return <ReversalStep d={d} canDecide={canDecide} viewerTouched={viewerTouchedReversal} />;
@@ -893,7 +902,7 @@ function SubmitStep({
         data-testid="control-totals"
       >
         <dt>
-          Net pay to {t.workerCount} {t.workerCount === 1 ? "worker" : "workers"}
+          Net pay to {t.workerCount} {t.workerCount === 1 ? say("{worker}") : say("{workers}")}
         </dt>
         <dd className="m-0 text-right font-semibold tabular-nums">{naira(t.netKobo)}</dd>
         {[...byState].map(([state, amount]) => (
@@ -1173,7 +1182,8 @@ function returnExplainerFor(d: RunDetail) {
 }
 
 /** What the approver checks: every acknowledged anomaly, then Approve or Return. */
-function ApprovalPanel({ d }: { d: RunDetail }) {
+async function ApprovalPanel({ d }: { d: RunDetail }) {
+  const say = await pageSay();
   const acked = d.anomalies.filter((a) => a.acknowledgedAt !== null);
   return (
     <section
@@ -1197,7 +1207,7 @@ function ApprovalPanel({ d }: { d: RunDetail }) {
               a.code,
               a.detail,
               a.workerName,
-              (id) => d.names.get(id) ?? "A worker",
+              (id) => d.names.get(id) ?? say("{A worker}"),
             );
             return (
               <li key={a.id} className="rounded-lg border border-line px-3 py-2.5 text-sm">
@@ -1260,7 +1270,8 @@ function FinalPayDue({ d }: { d: RunDetail }) {
 }
 
 /** An off-cycle run (slice 5.7b): why, for whom, and Discard while it is a draft. */
-function OffCyclePanel({ d, canPrepare }: { d: RunDetail; canPrepare: boolean }) {
+async function OffCyclePanel({ d, canPrepare }: { d: RunDetail; canPrepare: boolean }) {
+  const say = await pageSay();
   const { run } = d;
   const reason = run.offCycleReason ? OFF_CYCLE_REASONS[run.offCycleReason] : null;
   return (
@@ -1270,15 +1281,16 @@ function OffCyclePanel({ d, canPrepare }: { d: RunDetail; canPrepare: boolean })
       className="flex flex-col gap-3 rounded-xl border border-line p-5"
     >
       <h3 id="off-cycle" className="m-0 type-h3">
-        Off-cycle: {reason?.label ?? "off-cycle run"}
+        Off-cycle: {reason ? labelInWords(reason.label, say) : "off-cycle run"}
       </h3>
       {run.offCycleNote ? <p className="m-0 text-[15px]">{run.offCycleNote}</p> : null}
       <p className="m-0 text-sm text-fg-muted">
-        {reason?.hint} Its own payslips, bank file and remittances; it doesn&apos;t lock the period
-        for the regular run.
+        {reason ? labelInWords(reason.hint, say) : null} Its own payslips, bank file and
+        remittances; it doesn&apos;t lock the period for the regular run.
       </p>
       <p className="m-0 text-sm">
-        {d.offCycleWorkers.length} {d.offCycleWorkers.length === 1 ? "worker" : "workers"}:{" "}
+        {d.offCycleWorkers.length}{" "}
+        {d.offCycleWorkers.length === 1 ? say("{worker}") : say("{workers}")}:{" "}
         {d.offCycleWorkers.map((w) => (w.staffId ? `${w.name} (${w.staffId})` : w.name)).join(", ")}
       </p>
       {run.offCycleReason === "final_pay" ? <FinalPayDue d={d} /> : null}
@@ -1396,6 +1408,7 @@ async function RunPage({
   params: PageProps<"/app/payroll/[id]">["params"];
   searchParams: PageProps<"/app/payroll/[id]">["searchParams"];
 }) {
+  const say = await pageSay();
   const [{ id }, query] = await Promise.all([params, searchParams]);
   if (!UUID.test(id)) notFound();
   const ctx = await peoplePageContext();
@@ -1557,16 +1570,16 @@ async function RunPage({
   return (
     <>
       <PageHeader
-        back={{ href: "/app/payroll", label: "Pay staff" }}
+        back={{ href: "/app/payroll", label: say("Pay {staff}") }}
         eyebrow={`${formatLeaveRange(d.run.periodStart, d.run.periodEnd)} · pay date ${formatDate(d.run.payDate)}`}
         title={
           reversal
             ? `Reversal of ${runMonth(d.run.periodEnd)} payroll`
             : offCycle
-              ? runTitle(d.run)
-              : `Run ${runTitle(d.run)} payroll`
+              ? runTitle(d.run, say)
+              : `Run ${runTitle(d.run, say)} payroll`
         }
-        description={`${d.run.totals.workerCount} workers · net pay ${naira(shownNet)} · rule set ${d.ruleSet?.name ?? ""}${d.ruleSet ? ` · effective ${formatDate(d.ruleSet.effectiveFrom)}` : ""}`}
+        description={say`${d.run.totals.workerCount} {workers} · net pay ${naira(shownNet)} · rule set ${d.ruleSet?.name ?? ""}${d.ruleSet ? ` · effective ${formatDate(d.ruleSet.effectiveFrom)}` : ""}`}
         actions={
           <span className="flex flex-wrap items-center gap-2">
             {offCycle ? (

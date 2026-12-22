@@ -393,6 +393,10 @@ export async function loadPaidOutside(
   return people.filter((p) => p.outside !== null || p.settled.length > 0);
 }
 
+/** What Lira's model reads: the names stay on the payroll screens. */
+export const SETTLED_FOR_MODEL =
+  "Someone on this run has pay marked as settled outside Metalira. Open Payroll to see who.";
+
 const settledPeopleSchema = z.array(
   z.object({
     worker_id: z.string(),
@@ -436,6 +440,8 @@ export async function refuseSettledCycle(
         ? 'If they were paid outside, choose "Stop paying them here" from this cycle on their page.'
         : "If they were paid outside, leave them off this run."
     } Anything else they're owed for it goes on a one-off payment, in a cycle they're paid here in. If they weren't paid outside, undo the settled record on their page.`,
+    {},
+    { forModel: SETTLED_FOR_MODEL },
   );
 }
 
@@ -469,10 +475,15 @@ export async function settledReversalText(
   const names = slips.data
     .filter((s) => standing.has(s.worker_id))
     .map((s) => `${s.workers?.first_name ?? ""} ${s.workers?.last_name ?? ""}`.trim());
-  if (names.length === 0) return "";
+  // Past 1,000 rows of either the list may be short, and it says so.
+  const more = slips.data.length === 1000 || data.length === 1000;
+  const check = more
+    ? " This list may be short: check people's pages for pay marked as settled outside too."
+    : "";
+  if (names.length === 0) return check;
   const shown =
     names.slice(0, 5).join(", ") + (names.length > 5 ? ` and ${names.length - 5} more` : "");
-  return ` ${shown} ${names.length === 1 ? "has" : "have"} pay marked as settled outside. If this run is what paid it, undo that record on their page after the reversal, or it's never listed as owed again.`;
+  return ` ${shown} ${names.length === 1 ? "has" : "have"} pay marked as settled outside. If this run is what paid it, undo that record on their page after the reversal, or it's never listed as owed again.${check}`;
 }
 
 /** The ids of people paid outside Metalira in the cycle starting `cycleStart`. */

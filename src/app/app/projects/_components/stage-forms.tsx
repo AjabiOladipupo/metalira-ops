@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/components/words";
 import { useActionState, useState } from "react";
 
 import { Field, FormAlert, SubmitButton } from "@/components/form";
@@ -15,6 +16,7 @@ import { addStageAction, markStageDoneAction } from "@/server/projects/simple-ac
 
 /** "Add stage": a name and, when the project bills, the amount before VAT. */
 export function AddStageForm({ projectId, bills }: { projectId: string; bills: boolean }) {
+  const say = useSay();
   const [state, formAction] = useActionState<CompanyFormState, FormData>(addStageAction, null);
   const errors = state && !state.ok ? state.fieldErrors : undefined;
   const values = state && !state.ok ? state.values : undefined;
@@ -32,7 +34,7 @@ export function AddStageForm({ projectId, bills }: { projectId: string; bills: b
           name="name"
           required
           maxLength={120}
-          placeholder="Site survey"
+          placeholder={say("{Site} survey")}
           defaultValue={values?.name ?? ""}
           error={errors?.name}
         />

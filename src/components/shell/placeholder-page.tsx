@@ -1,7 +1,8 @@
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import type { Modules } from "@/lib/modules";
-import { NAV, findNavItem, homeCopy } from "@/lib/nav";
+import { NAV, findNavItem, homeCopy, navItemInWords } from "@/lib/nav";
+import { plainSay, type Say } from "@/lib/words";
 
 /**
  * Holding page for a route whose feature arrives in a later phase. Copy lives in src/lib/nav.ts.
@@ -13,6 +14,7 @@ export function PlaceholderPage({
   modules,
   billing = true,
   showEmpty = true,
+  say = plainSay,
 }: {
   href: string;
   modules?: Modules;
@@ -20,9 +22,14 @@ export function PlaceholderPage({
   billing?: boolean;
   /** False on Home, which shows its own "Needs you today" list below the header (slice 11.1). */
   showEmpty?: boolean;
+  /** The company's own words (slice 12.5). */
+  say?: Say;
 }) {
   const navItem = findNavItem(href);
-  const item = href === "/app" && modules ? { ...navItem, ...homeCopy(modules, billing) } : navItem;
+  const item =
+    href === "/app" && modules
+      ? { ...navItem, ...homeCopy(modules, billing, say) }
+      : navItemInWords(navItem, say);
   const group = NAV.find((g) => g.items.includes(navItem))?.label ?? undefined;
 
   const header = (

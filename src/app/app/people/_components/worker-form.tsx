@@ -1,5 +1,6 @@
 "use client";
 
+import { useSay } from "@/components/words";
 import Link from "next/link";
 import { useActionState, useRef, useState } from "react";
 
@@ -183,6 +184,7 @@ export function WorkerForm({
   /** Owner or HR (owner decision, 23 Nov 2026): only they see and set pay. */
   canSetPay?: boolean;
 }) {
+  const say = useSay();
   const [state, action] = useActionState(
     mode === "create" ? createWorkerAction : updateWorkerAction,
     null,
@@ -256,7 +258,7 @@ export function WorkerForm({
       action={action}
       noValidate
       className="flex flex-col gap-7"
-      aria-label={mode === "create" ? "Add employee" : "Edit employee"}
+      aria-label={mode === "create" ? say("Add {employee}") : say("Edit {employee}")}
     >
       {worker ? <input type="hidden" name="workerId" value={worker.id} /> : null}
 
@@ -308,8 +310,10 @@ export function WorkerForm({
         </div>
         <Checkbox
           name="supervisorClockIn"
-          label="Supervisor clocks this employee in"
-          hint="For employees who share a phone. Set automatically when another employee already has this number."
+          label={say("Supervisor clocks this {employee} in")}
+          hint={say(
+            "For {employees} who share a phone. Set automatically when another {employee} already has this number.",
+          )}
           defaultChecked={defaults.supervisorClockIn}
         />
       </Fieldset>
@@ -376,7 +380,9 @@ export function WorkerForm({
       {mode === "create" && canSetPay ? (
         <Fieldset
           legend="Pay"
-          note="Amounts in naira. Leave the pay type blank to add pay later; payroll skips employees without pay details."
+          note={say(
+            "Amounts in naira. Leave the pay type blank to add pay later; payroll skips {employees} without pay details.",
+          )}
         >
           <div className={GRID}>
             <SelectField
@@ -429,13 +435,15 @@ export function WorkerForm({
               defaultBankCode={defaults.bankCode}
               defaultReason={defaults.nameCheckReason}
               errors={errors}
-              whose="the employee's"
+              whose={say("the {employee}'s")}
             />
           </Fieldset>
         ) : (
           <Fieldset
             legend="Bank details"
-            note="Bank details change through a request on the employee page, which a second person approves. They can't be edited here."
+            note={say(
+              "Bank details change through a request on the {employee|adj} page, which a second person approves. They can't be edited here.",
+            )}
           >
             {null}
           </Fieldset>
@@ -526,7 +534,7 @@ export function WorkerForm({
         <FormAlert message={state && !state.ok ? state.formError : undefined} />
         <div className="flex flex-wrap items-center gap-3">
           <SubmitButton pendingLabel="Saving…" className="w-auto px-5">
-            {mode === "create" ? "Add employee" : "Save changes"}
+            {mode === "create" ? say("Add {employee}") : "Save changes"}
           </SubmitButton>
           <Button asChild variant="outline" className="h-11 rounded-lg px-4">
             <Link href={cancelHref}>Cancel</Link>

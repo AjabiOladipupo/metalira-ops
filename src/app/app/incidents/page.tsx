@@ -1,3 +1,4 @@
+import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -47,6 +48,7 @@ async function IncidentsPage({
 }: {
   searchParams: PageProps<"/app/incidents">["searchParams"];
 }) {
+  const say = await pageSay();
   const query = await searchParams;
   const session = await getPageSession();
   if (!session?.active) redirect(NO_ACCESS_PATH);
@@ -126,9 +128,9 @@ async function IncidentsPage({
           </select>
         </label>
         <label className="flex max-w-full min-w-0 flex-col gap-1 text-sm">
-          <span className="text-fg-muted">Site</span>
+          <span className="text-fg-muted">{say("{Site}")}</span>
           <select name="site" defaultValue={siteId ?? ""} className={FILTER}>
-            <option value="">Every site</option>
+            <option value="">{say("Every {site}")}</option>
             {sites.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.label}

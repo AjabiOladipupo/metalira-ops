@@ -1,3 +1,4 @@
+import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -104,6 +105,7 @@ async function ProjectPage({
   params: PageProps<"/app/projects/[id]">["params"];
   searchParams: PageProps<"/app/projects/[id]">["searchParams"];
 }) {
+  const say = await pageSay();
   const session = await getPageSession();
   if (!session?.active) redirect(NO_ACCESS_PATH);
   const { organisationId, access } = session.active;
@@ -317,15 +319,15 @@ async function ProjectPage({
                       today={today}
                       where={
                         project.siteId
-                          ? `at ${choices.names.get(project.siteId) ?? "the project's site"}`
+                          ? `at ${choices.names.get(project.siteId) ?? say("the project's {site}")}`
                           : `under ${choices.names.get(project.contractId ?? "") ?? "the project's contract"}`
                       }
                     />
                   ) : (
                     <p className="m-0 text-sm text-fg-muted">
                       {billing
-                        ? "Give the project a site or a contract to count its shifts."
-                        : "Give the project an office to count its shifts."}
+                        ? say("Give the project {a site} or a contract to count its shifts.")
+                        : say("Give the project {an office} to count its shifts.")}
                     </p>
                   )}
                 </section>

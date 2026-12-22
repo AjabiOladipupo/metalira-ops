@@ -1,3 +1,4 @@
+import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
@@ -37,6 +38,7 @@ async function PayslipsPage({
 }: {
   params: PageProps<"/app/payroll/[id]/payslips">["params"];
 }) {
+  const say = await pageSay();
   const { id } = await params;
   if (!UUID.test(id)) notFound();
   const ctx = await peoplePageContext();
@@ -69,8 +71,8 @@ async function PayslipsPage({
         title={`${runMonth(d.run.periodEnd)} payslips`}
         description={
           released
-            ? `${made} of ${payslips.length} PDFs made${canSeeNotices ? ` · ${notified} workers told` : ""}. Workers see their payslip in the app; emails carry no amounts.`
-            : "Workers see their payslips and PDFs are made once the run is released."
+            ? say`${made} of ${payslips.length} PDFs made${canSeeNotices ? say` · ${notified} {workers} told` : ""}. {Workers} see their payslip in the app; emails carry no amounts.`
+            : say("{Workers} see their payslips and PDFs are made once the run is released.")
         }
         actions={<Status tone={status.tone}>{status.label}</Status>}
       />
@@ -96,7 +98,7 @@ async function PayslipsPage({
                 <th className="w-10 px-3 py-2.5">
                   <SelectAllCheckbox label="Select all payslips" />
                 </th>
-                <th className={TH}>Worker</th>
+                <th className={TH}>{say("{Worker}")}</th>
                 <th className={THN}>Gross</th>
                 <th className={THN}>Net pay</th>
                 <th className={TH}>PDF</th>
