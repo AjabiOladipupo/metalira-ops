@@ -12,7 +12,14 @@ import { ALL_CLEAR, couldntCheck, isAllClear, type TodayList } from "@/lib/home/
  * waiting the list is one calm sentence. `id="today"` is where the bell in the top bar lands.
  * Counts only, so nothing here names a person, an amount of pay or a personal number.
  */
-export function NeedsYouToday({ list }: { list: TodayList }) {
+export function NeedsYouToday({
+  list,
+  organisationId,
+}: {
+  list: TodayList;
+  /** The company the list is about, so the bell never shows it under another's name. */
+  organisationId: string;
+}) {
   const problem = couldntCheck(list);
   return (
     <section
@@ -23,7 +30,7 @@ export function NeedsYouToday({ list }: { list: TodayList }) {
     >
       {/* The top bar's bell takes its number and its panel from this list: one read, so they
           never disagree. */}
-      <PublishToday list={list} />
+      <PublishToday list={list} organisationId={organisationId} />
       <h2 id="needs-you-today" className="m-0 type-h3">
         Needs you today
       </h2>
