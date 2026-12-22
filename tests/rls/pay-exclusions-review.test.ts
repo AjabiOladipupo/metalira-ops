@@ -961,7 +961,10 @@ describe("settled outside", () => {
     try {
       const claims = await liveClaims(db, { sub: co.hr.id, role: "authenticated" });
       await db.query("select set_config('request.jwt.claims', $1, true)", [claims]);
-      await db.query("select set_config('metalira.audit_channel', 'lira', true)");
+      // The header a Lira card's own request carries.
+      await db.query("select set_config('request.headers', $1, true)", [
+        JSON.stringify({ "x-metalira-lira-card": co.owner.orgId }),
+      ]);
       await expect(
         db.query("select public.settle_worker_pay($1, $2, 'Paid in cash', null, $3::date[])", [
           co.owner.orgId,

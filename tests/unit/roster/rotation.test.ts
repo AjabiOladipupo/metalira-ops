@@ -170,6 +170,20 @@ describe("planRotations", () => {
     expect(plan!.skipped).toEqual([]);
   });
 
+  it("plans nothing on days they don't clock in, and says so (slice 12.9)", () => {
+    const [plan] = planRotations(
+      state({
+        attendanceOff: [
+          { workerId: "w1", startDate: addDays(FROM, 7), endDate: addDays(FROM, 13) },
+          { workerId: "someone-else", startDate: FROM, endDate: addDays(FROM, 13) },
+        ],
+      }),
+    );
+    expect(plan!.shifts).toHaveLength(5);
+    expect(plan!.shifts.every((s) => s.date < addDays(FROM, 7))).toBe(true);
+    expect(plan!.skipped.map((s) => s.reason)).toEqual(Array(5).fill("no_clock_in"));
+  });
+
   it("skips approved leave, and never plans it", () => {
     const [plan] = planRotations(
       state({ leave: [{ workerId: "w1", startDate: "2026-12-08", endDate: "2026-12-09" }] }),

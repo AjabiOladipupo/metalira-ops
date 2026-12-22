@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { workerMessages } from "@/lib/messages/worker";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { requireWorkerPageSession } from "@/server/identity/worker-session";
+import { lookupWorkerAttendance } from "@/server/workforce/my-attendance";
 import { loadMyHours } from "@/server/workforce/timesheet-review-data";
 
 import { WorkerTopBar } from "../../_components/worker-top-bar";
@@ -23,6 +24,14 @@ async function Hours({ searchParams }: { searchParams: PageProps<"/m/hours">["se
     return (
       <p className="m-0 rounded-xl bg-surface px-4 py-3 text-[15px]" data-testid="hours-off">
         {workerMessages.shiftsOff}
+      </p>
+    );
+  }
+  // Slice 12.9.
+  if (!(await lookupWorkerAttendance()).hours) {
+    return (
+      <p className="m-0 rounded-xl bg-surface px-4 py-3 text-[15px]" data-testid="hours-off">
+        {workerMessages.attendanceOff}
       </p>
     );
   }

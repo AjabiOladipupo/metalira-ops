@@ -141,6 +141,8 @@ const workerSchema = z
     leave: z.array(leaveSchema),
     // Slice 6.11 (money review H1-b): the days the worker's site of record is an office.
     office_days: z.array(z.object({ from: isoDate, to: isoDate })).optional(),
+    // Slice 12.9: the days they don't clock in; only on someone who has some.
+    attendance_off: z.array(z.object({ from: isoDate, to: isoDate })).optional(),
     // Slice 6.11 (money review H1-a): shifts in the posted periods arrears days come from.
     arrears_shifts: z.array(z.object({ date: isoDate, on_leave: z.boolean() })).optional(),
   })
@@ -167,7 +169,10 @@ const workerSchema = z
     noShowDates: w.no_show_dates,
     openLineCount: w.open_line_count,
     leave: w.leave,
-    officeDays: w.office_days ?? [],
+    // Slice 12.9: a day they don't clock in has no roster either, so it counts as an office day
+    // does: the usual days are the working days, and the monthly salary is paid for them.
+    officeDays: [...(w.office_days ?? []), ...(w.attendance_off ?? [])],
+    attendanceOff: w.attendance_off ?? [],
     arrearsShifts: (w.arrears_shifts ?? []).map((s) => ({ date: s.date, onLeave: s.on_leave })),
   }));
 

@@ -713,6 +713,29 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "Not every company bills clients or runs projects. An owner, a super admin or an admin can switch either part off in [Settings > Company](/app/settings/company), under **Modules**, with **Save parts of the app**.\n\n## What goes when Clients and billing is off\n\n- **Clients**, **Ready to bill**, **Invoices**, **Money in** and **Revenue** leave the menu, and their pages say the part is switched off.\n- Home, the morning email and Lira stop mentioning them.\n- Reminders to clients stop, and so do links they hold to accept a project stage.\n\n## If something is still waiting\n\nBefore Clients and billing goes off you see what is waiting in it: approved work not billed, timesheet days still waiting for approval, draft invoices, paid deposits not yet taken off a final invoice, signed-off stages, costs to charge, credit you owe clients, bank statement credits not matched, tax proofs to collect, receipts not emailed and a bank account check. Tick that you've seen it to go on.\n\nAll of it stays saved, but none of it is billed or chased while the part is off. Receipts waiting to be emailed aren't emailed later, even after you switch it back on. Send them first if your clients need them.\n\n## What stays\n\n- Your offices and branches, with their posts, rosters, clock-in and timesheets.\n- Payroll, payslips and leave.\n- **Bank statements** and **Salary payments**, now under **Pay staff**, so you can still match salaries to your bank statement.\n- Reports, with the accountant pack for payroll.\n- Stock already sent to a client's site or a project can still be returned to the store. Nothing new can be sent there.\n- The projects people are on, when you change their site or line manager. Only a move to an office ends them.\n- Your data export, which still holds the records and files of a part you switched off. A person's copy of their data does too.\n\n## What goes when Projects is off\n\n- **Projects** and **My tasks** leave the menu, and staff no longer see **Tasks** in the worker app.\n- Costs and stock already recorded against a project stay in your records.\n\n## If it says it can't be switched off yet\n\nClients and billing stays on while a contract is active or an invoice is unpaid. The message says how many. End the contracts, and collect or credit the invoices, first, then switch it off.\n\n## Switching back on\n\nTick the part again in the same place. Everything is there as you left it. If the switch says Metalira support turned it off, contact Metalira support.\n\n## Next\n\n- [Set up your company details](/app/help/company-details)\n- [Add a client site or an office](/app/help/add-a-site)"
   },
   {
+    "slug": "who-clocks-in",
+    "title": "Choose who clocks in",
+    "summary": "Switch clocking in off for a department, a staff category, an office or one person, for example an accounts team on salary.",
+    "audience": "manager",
+    "group": "Rota and attendance",
+    "order": 6,
+    "roles": [
+      "owner",
+      "super_admin",
+      "admin",
+      "hr",
+      "ops_manager"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/settings/attendance"
+    ],
+    "updated": "2026-12-22",
+    "body": "Everyone clocks in unless you say otherwise. An owner, a super admin or HR changes it in [Settings > Who clocks in](/app/settings/attendance).\n\n## Switch a group off\n\n1. Find the department, staff category or office and open **Change**.\n2. Choose **Doesn't clock in** and the date it starts: today or later.\n3. Press **Check**. It lists who changes and anything in the way.\n4. Press **Confirm and save**.\n\nFor one person, open their page and use **Change for this person** under **Clocks in**.\n\n## What changes for them\n\n- The worker app shows no clock, shifts or hours. Leave and payslips stay.\n- They aren't offered for a roster, and no late or missed-shift flags are made.\n- Their monthly salary is paid in full, with leave and deductions as usual.\n\n## Which setting counts\n\nA person's own setting comes first. Then their staff category, then their department (the nearest one above it if it has no setting), then their office.\n\n## If it can't be saved\n\n- **Paid by the day or hour:** those people are paid from the days they clock in, so they can't be switched off. Move them to monthly pay, or set **Clocks in** on their own page.\n- **Shifts to remove first:** take them off the roster after the start date, or choose a later date.\n- **Your own record:** someone else sets it for you. If you switch off a group you are in, you stay as you are."
+  },
+  {
     "slug": "worker-app-offline",
     "title": "The worker app with weak network",
     "summary": "Clock-ins are saved on the phone and sent when the network returns.",

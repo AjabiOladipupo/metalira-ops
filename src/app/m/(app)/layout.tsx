@@ -9,6 +9,7 @@ import {
   currentAppNotice,
   reportAppNoticeCheckFailure,
 } from "@/server/workforce/app-notice";
+import { lookupWorkerAttendance } from "@/server/workforce/my-attendance";
 import { lookupCrewPageSession } from "@/server/workforce/crew-page-session";
 
 import { AppNoticeScreen } from "../_components/app-notice-screen";
@@ -48,7 +49,13 @@ async function WorkerBottomNav() {
   const lookup = await lookupWorkerPageSession();
   // A line manager opening crew clock-in has no worker tabs.
   if (lookup.type === "not_worker") return null;
-  return <BottomNav shiftsEnabled={lookup.type !== "worker" || lookup.session.shiftsEnabled} />;
+  // Slice 12.9: nor for someone who doesn't clock in.
+  const { clock } = await lookupWorkerAttendance();
+  return (
+    <BottomNav
+      shiftsEnabled={(lookup.type !== "worker" || lookup.session.shiftsEnabled) && clock}
+    />
+  );
 }
 
 /**

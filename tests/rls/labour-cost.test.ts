@@ -9,6 +9,9 @@
  *   - a submitted run, then an approved one, stays estimate (another company);
  *   - paging by line_key; owner, HR and Finance read it; admin, ops_manager, line_manager, a custom
  *     role with Payroll hidden, anonymous callers and another company are refused; 13 months refused.
+ * - someone who doesn't clock in (slice 12.9): overhead at an office or with no site, their client
+ *   site's cost otherwise, a mid-cycle switch weighed by working days; and a company with no such
+ *   setting reads the same rows as before one was made for somebody else;
  * Days are inserted as the database owner with ordinary triggers off (as helpers/unbilled.ts does).
  */
 import { randomUUID } from "node:crypto";
@@ -367,6 +370,135 @@ describe("labour_cost_lines", () => {
     expect(long.error?.code).toBe("22023");
     const year = await read(owner.client, owner.orgId, "2026-01-15", "2026-12-31");
     expect(year.error).toBeNull();
+  });
+});
+
+describe("people who don't clock in (slice 12.9, money review M2)", () => {
+  it("keeps their pay in overhead, and never charges a client for days after the switch", async () => {
+    const owner = await createTenantUser("labour-off", "Labour Off Org");
+    const finance = await createTestUser("labour-off-fin");
+    await addMember(finance, "finance", owner.orgId);
+    const run = await releasedRun(admin, owner, finance, { count: 4 });
+    const [clerk, switched, atClient, on] = run.workers.map((w) => w.workerId) as [
+      string,
+      string,
+      string,
+      string,
+    ];
+    const head = await addSite(owner.orgId, "office", "Off Head Office");
+    const clientA = await addSite(owner.orgId, "client", "Off Client A");
+    const cost = new Map(
+      (
+        await db.query<{ w: string; c: string }>(
+          "select worker_id as w, employer_cost_kobo::text as c from public.payslips where run_id = $1",
+          [run.runId],
+        )
+      ).rows.map((r) => [r.w, BigInt(r.c)]),
+    );
+    // 20 to 30 September at client A: seven working days, then off.
+    const seven = ["21", "22", "23", "24", "25", "28", "29"].map((d) => ({
+      date: `2026-09-${d}`,
+      siteId: clientA,
+      minutes: 480,
+    }));
+    await addDays(owner.orgId, switched, OCT, seven);
+    await addDays(owner.orgId, on, OCT, seven);
+    const before = await read(owner.client, owner.orgId);
+    expect(before.error).toBeNull();
+    const of = (rows: Line[], id: string) =>
+      rows
+        .filter((r) => r.worker_id === id && r.basis === "actual")
+        .map((r) => [r.month, r.bucket, r.site_id, r.approved_minutes, BigInt(r.cost_kobo)]);
+    // As it was: the clerk's pay nowhere, and client A charged the switched person's whole cycle.
+    expect(of(before.data as Line[], clerk)).toEqual([
+      ["2026-10-01", "unallocated", null, 0, cost.get(clerk)],
+    ]);
+    expect(of(before.data as Line[], switched)).toEqual([
+      ["2026-09-01", "site", clientA, 3360, cost.get(switched)],
+    ]);
+
+    await db.query("begin");
+    await db.query("set local session_replication_role = replica");
+    await db.query(
+      "alter table public.attendance_settings disable trigger attendance_settings_stamp",
+    );
+    let version = 0;
+    for (const [worker, from] of [
+      [clerk, OCT.start],
+      [switched, "2026-10-01"],
+      [atClient, OCT.start],
+    ]) {
+      version += 1;
+      await db.query(
+        `insert into public.attendance_settings
+           (organisation_id, version, scope, worker_id, attendance, effective_from, created_by)
+         values ($1, $2, 'worker', $3, 'off', $4, $5)`,
+        [owner.orgId, version, worker, from, owner.id],
+      );
+    }
+    for (const [worker, site] of [
+      [clerk, head],
+      [atClient, clientA],
+    ]) {
+      await db.query(
+        `insert into public.worker_assignments (organisation_id, worker_id, site_id, effective_from)
+         values ($1, $2, $3, '2025-01-06')`,
+        [owner.orgId, worker, site],
+      );
+    }
+    await db.query(
+      "alter table public.attendance_settings enable always trigger attendance_settings_stamp",
+    );
+    await db.query("commit");
+
+    const after = await read(owner.client, owner.orgId);
+    expect(after.error).toBeNull();
+    const rows = after.data as Line[];
+    // 7 working days from 21 to 30 September with 1 to 19 October's 13, less any holiday.
+    const { rows: held } = await db.query<{ n: number }>(
+      `select count(*)::integer as n from public.public_holidays
+       where organisation_id = $1 and removed_at is null
+         and holiday_date between '2026-10-01' and '2026-10-19'
+         and extract(isodow from holiday_date) < 6`,
+      [owner.orgId],
+    );
+    const october = 13 - held[0]!.n;
+    const inOctober = (total: bigint, september: number) =>
+      (total * BigInt(october)) / BigInt(october + september);
+    const clerkRows = of(rows, clerk);
+    expect(clerkRows.map((r) => r.slice(0, 4))).toEqual([
+      ["2026-09-01", "office", null, 0],
+      ["2026-10-01", "office", null, 0],
+    ]);
+    expect(clerkRows.reduce((s, r) => s + (r[4] as bigint), 0n)).toBe(cost.get(clerk));
+    const switchedRows = of(rows, switched);
+    expect(switchedRows.map((r) => r.slice(0, 4))).toEqual([
+      ["2026-09-01", "site", clientA, 3360],
+      ["2026-10-01", "office", null, 0],
+    ]);
+    const overhead = switchedRows[1]![4] as bigint;
+    const expected = inOctober(cost.get(switched)!, 7);
+    expect(overhead === expected || overhead === expected + 1n).toBe(true);
+    expect((switchedRows[0]![4] as bigint) + overhead).toBe(cost.get(switched));
+    // Mapped to a client's site: the cost stays there.
+    expect(of(rows, atClient).map((r) => r.slice(0, 4))).toEqual([
+      ["2026-09-01", "site", clientA, 0],
+      ["2026-10-01", "site", clientA, 0],
+    ]);
+    // Someone who clocks in is untouched, to the kobo.
+    expect(rows.filter((r) => r.worker_id === on)).toEqual(
+      (before.data as Line[]).filter((r) => r.worker_id === on),
+    );
+    // The open period is estimated from their working days so far, as weight, never as hours.
+    const open = await read(owner.client, owner.orgId, "2026-11-01", "2026-11-30");
+    expect(open.error).toBeNull();
+    const estimate = (open.data as Line[]).filter((r) => r.worker_id === clerk);
+    expect(estimate.length).toBeGreaterThan(0);
+    for (const r of estimate) {
+      expect(r).toMatchObject({ basis: "estimate", bucket: "office", approved_minutes: 0 });
+      expect(r.off_minutes).toBeGreaterThan(0);
+      expect(r.off_minutes % 480).toBe(0);
+    }
   });
 });
 

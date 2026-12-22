@@ -16,6 +16,8 @@ export const PUNCH_ERROR_CODES = [
   "not_worker",
   "left",
   "shifts_off",
+  // Slice 12.9: they don't clock in that day.
+  "attendance_off",
   "no_consent",
   "conflict",
   "invalid",
@@ -61,6 +63,8 @@ export function codeFromSqlState(sqlState: string | undefined | null): PunchErro
       return "left";
     case "MLPU4":
       return "shifts_off";
+    case "MLTGA":
+      return "attendance_off";
     case "MLPU5":
     case "22023":
     case "22P02":

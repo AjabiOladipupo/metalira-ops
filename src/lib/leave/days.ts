@@ -8,7 +8,8 @@
  * - A working-day type counts the worker's working days in the range, minus the company's public
  *   holidays. A day with an assigned shift is a working day. On or before the worker's last
  *   rostered day, a day without a shift is an off-day; after it, the worker's usual days (their
- *   own `usual_work_days`, else the company's `default_work_days`) stand in.
+ *   own `usual_work_days`, else the company's `default_work_days`) stand in, as they do on a day
+ *   they don't clock in (slice 12.9): such a day has no roster to go by.
  */
 
 import { addDays } from "@/lib/dates";
@@ -24,6 +25,8 @@ export interface LeaveCalendar {
   holidays: ReadonlySet<string>;
   /** The worker's assigned shifts: one entry per shift, with its site's name. */
   shifts: readonly { date: string; site: string }[];
+  /** The days they don't clock in, as ranges (slice 12.9). */
+  attendanceOff?: readonly { from: string; to: string }[];
 }
 
 export interface LeaveCount {
@@ -73,8 +76,11 @@ export function countLeaveDays(
       days += 1;
       continue;
     }
-    const beyondRoster = calendar.lastRostered === null || day > calendar.lastRostered;
-    if (beyondRoster && calendar.workDays.includes(isoWeekday(day))) days += 1;
+    const usualDays =
+      calendar.lastRostered === null ||
+      day > calendar.lastRostered ||
+      (calendar.attendanceOff ?? []).some((o) => day >= o.from && day <= o.to);
+    if (usualDays && calendar.workDays.includes(isoWeekday(day))) days += 1;
   }
   return { days, shifts: inRange.length, sites };
 }

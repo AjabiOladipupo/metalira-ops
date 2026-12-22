@@ -41,7 +41,13 @@ async function Clock() {
     </div>
   );
 
-  const blocked = ctx.left ? copy.left : !ctx.shiftsEnabled ? copy.shiftsOff : null;
+  const blocked = ctx.left
+    ? copy.left
+    : !ctx.shiftsEnabled
+      ? copy.shiftsOff
+      : !ctx.attendance.clock
+        ? workerMessages.attendanceOff
+        : null;
   if (blocked) {
     return (
       <>

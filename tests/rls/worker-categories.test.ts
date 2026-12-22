@@ -215,9 +215,11 @@ describe("who reads and changes a category", () => {
     expect(rows.map((r) => r.name.replace(/\(.*/, ""))).toEqual([
       "create_worker", // stores it
       "private.approve_self_onboarding", // stores it
+      "private.attendance_at", // whether they clock in, never what they are paid (12.9)
       "private.cost_entry_write", // a cost's category
       "private.end_employment_with_notice", // the reason someone leaves
       "private.my_reportees", // shows it to the line manager
+      "private.set_attendance", // whether they clock in (12.9)
     ]);
   });
 

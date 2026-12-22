@@ -110,6 +110,7 @@ export function MyLeaveView({
           lastRostered: leave.calendar.lastRostered,
           holidays: [...leave.calendar.holidays],
           shifts: [...leave.calendar.shifts],
+          attendanceOff: [...(leave.calendar.attendanceOff ?? [])],
         }}
       />
 

@@ -9,13 +9,16 @@
  * - a client site: bucket `site`, with the site and the line's contract (its approved Work Unit's);
  * - an office (`sites.kind = 'office'`): bucket `office` (overhead), no site and no contract;
  * - a day with no site: bucket `unallocated`, no site and no contract;
- * - no approved minutes at all in the period: the whole cost in one `unallocated` bucket in the
+ * - a working day of someone who doesn't clock in (slice 12.9, `off`): one standard shift of weight,
+ *   on the client site they are mapped to that day, or `office` when that is an office or they have
+ *   none; it is never counted as approved minutes;
+ * - no approved minutes and no such day in the period: the whole cost in one `unallocated` bucket in the
  *   month the period ends.
  *
  * Shares use largest-remainder rounding (`allocateKobo`), so they always add up to the payslip to
  * the kobo. Buckets are ordered by `bucketSortKey` (plain code-unit order, as Postgres `collate
  * "C"`), and ties go to the earlier bucket. `private.labour_cost_split` in migration
- * 20261210100000_labour_cost_lines.sql is the same rule in SQL; both run the fixture
+ * 20270101100000_attendance_groups.sql (first made in 20261210100000) is the same rule in SQL; both run the fixture
  * `fixtures/revenue/labour-split.json`. Pure: no I/O, no floats.
  */
 
@@ -35,6 +38,8 @@ export interface LabourLine {
   contractId: string | null;
   /** Approved minutes: worked + overtime. */
   minutes: number;
+  /** A day they don't clock in (slice 12.9): `minutes` only weighs, it isn't approved time. */
+  off?: boolean;
 }
 
 export interface LabourBucket {
@@ -43,10 +48,13 @@ export interface LabourBucket {
   bucket: LabourBucketKind;
   siteId: string | null;
   contractId: string | null;
+  /** Approved minutes. */
   minutes: number;
+  /** The weight of the days they don't clock in, when there are any. */
+  offMinutes?: number;
 }
 
-export interface LabourShare extends LabourBucket {
+export interface LabourShare extends Omit<LabourBucket, "offMinutes"> {
   costKobo: Kobo;
 }
 
@@ -60,8 +68,9 @@ export function monthOf(date: string): string {
 
 /** Which bucket a day goes to (see the file header). */
 export function bucketOf(
-  line: Pick<LabourLine, "siteId" | "siteKind" | "contractId">,
+  line: Pick<LabourLine, "siteId" | "siteKind" | "contractId" | "off">,
 ): Pick<LabourBucket, "bucket" | "siteId" | "contractId"> {
+  if (line.siteId === null && line.off) return { bucket: "office", siteId: null, contractId: null };
   if (line.siteId === null) return { bucket: "unallocated", siteId: null, contractId: null };
   if (line.siteKind === "office") return { bucket: "office", siteId: null, contractId: null };
   return { bucket: "site", siteId: line.siteId, contractId: line.contractId };
@@ -71,6 +80,8 @@ export function bucketOf(
 export function bucketSortKey(b: Pick<LabourBucket, "month" | "bucket" | "siteId" | "contractId">) {
   return `${b.month}|${b.bucket}|${b.siteId ?? ""}|${b.contractId ?? ""}`;
 }
+
+const weightOf = (b: LabourBucket) => b.minutes + (b.offMinutes ?? 0);
 
 const byKey = (a: LabourBucket, b: LabourBucket) => {
   const ka = bucketSortKey(a);
@@ -89,14 +100,15 @@ export function labourBuckets(lines: readonly LabourLine[]): LabourBucket[] {
     const bucket: LabourBucket = { month: monthOf(line.workDate), ...bucketOf(line), minutes: 0 };
     const key = bucketSortKey(bucket);
     const seen = groups.get(key) ?? bucket;
-    seen.minutes += line.minutes;
+    if (line.off) seen.offMinutes = (seen.offMinutes ?? 0) + line.minutes;
+    else seen.minutes += line.minutes;
     groups.set(key, seen);
   }
   return [...groups.values()].sort(byKey);
 }
 
 /**
- * Shares `costKobo` across `buckets` by minutes, largest remainder. With no minutes, the whole cost
+ * Shares `costKobo` across `buckets` by minutes (approved, and those of days off), largest remainder. With none, the whole cost
  * goes to one `unallocated` bucket in `fallbackMonth` (the month the pay period ends).
  */
 export function allocateLabourCost(
@@ -104,7 +116,7 @@ export function allocateLabourCost(
   buckets: readonly LabourBucket[],
   fallbackMonth: string,
 ): LabourShare[] {
-  const used = buckets.filter((b) => b.minutes > 0).sort(byKey);
+  const used = buckets.filter((b) => weightOf(b) > 0).sort(byKey);
   const keys = new Set(used.map(bucketSortKey));
   if (keys.size !== used.length) throw new RangeError("allocateLabourCost: duplicate bucket");
   if (used.length === 0) {
@@ -121,9 +133,16 @@ export function allocateLabourCost(
   }
   const parts = allocateKobo(
     costKobo,
-    used.map((b) => BigInt(b.minutes)),
+    used.map((b) => BigInt(weightOf(b))),
   );
-  return used.map((b, i) => ({ ...b, costKobo: parts[i] ?? 0n }));
+  return used.map((b, i) => ({
+    month: b.month,
+    bucket: b.bucket,
+    siteId: b.siteId,
+    contractId: b.contractId,
+    minutes: b.minutes,
+    costKobo: parts[i] ?? 0n,
+  }));
 }
 
 /** One payslip's cost shared across its period's approved days. */
