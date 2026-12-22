@@ -8,7 +8,13 @@ import { PeopleFiltersForm } from "@/components/people-filters-form";
 import { billingOff, hasAnyPack } from "@/lib/access";
 import { NO_ACCESS_PATH } from "@/lib/auth/routes";
 import { formatDate } from "@/lib/dates";
-import { NONE, isFiltered, parsePeopleFilters, peopleFilterParams } from "@/lib/people-filters";
+import {
+  NONE,
+  activeFilterCount,
+  isFiltered,
+  parsePeopleFilters,
+  peopleFilterParams,
+} from "@/lib/people-filters";
 import {
   dayFilterCount,
   dayFilterParams,
@@ -250,27 +256,33 @@ async function TimesheetsPage({
           label="Filter attendance and timesheets"
           filters={filterBar}
           clearHref={filtered ? `/app/timesheets?period=${review.period.start}` : undefined}
-        />
-      }
-      filtersForm={
-        <PeopleFiltersForm
-          say={say}
-          filters={filters}
-          options={choices.options}
-          departments={choices.departments}
-          action="/app/timesheets"
-          keep={{
-            period: review.period.start,
-            ...(at ? { at } : {}),
-            ...(table === "site" ? { table } : {}),
+          more={{
+            active:
+              activeFilterCount(filters, TIMESHEET_DEFAULT_STATUS) -
+              (filters.dept ? 1 : 0) +
+              (filters.q ? 1 : 0) +
+              dayFilterCount({ ...dayFilters, from: "", to: "" }),
+            form: (
+              <PeopleFiltersForm
+                say={say}
+                filters={filters}
+                options={choices.options}
+                departments={choices.departments}
+                action="/app/timesheets"
+                keep={{
+                  period: review.period.start,
+                  ...(at ? { at } : {}),
+                  ...(table === "site" ? { table } : {}),
+                }}
+                search
+                defaultStatus={TIMESHEET_DEFAULT_STATUS}
+                label="Filter timesheet days"
+                siteLabel={say("{Site} they are mapped to")}
+                underBar
+                extra={<DayFilterFields filters={dayFilters} period={review.period} />}
+              />
+            ),
           }}
-          search
-          defaultStatus={TIMESHEET_DEFAULT_STATUS}
-          label="Filter timesheet days"
-          siteLabel={say("{Site} they are mapped to")}
-          underBar
-          extra={<DayFilterFields filters={dayFilters} period={review.period} />}
-          extraActive={dayFilterCount({ ...dayFilters, from: "", to: "" })}
         />
       }
       overview={

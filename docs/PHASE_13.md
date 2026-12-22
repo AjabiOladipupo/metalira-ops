@@ -330,6 +330,58 @@ made-up figures: `docs/design/dashboards/money-overview-desktop.png` and `money-
 13.4 keeps its approved sum: the four cards are that sum (billed, less wages, less other costs, is what is left over), and Simple mode shows it.
 Small groups: a department or site filter on pay must never let a role that sees only totals work out one person's pay (7.5's rule).
 
+#### What 13.9 built
+
+No migration, no new permission. `/app/payroll` keeps its roles: owner, super admin, HR and Finance with Payroll shown. The sums are in
+`src/lib/payroll/dashboard.ts`, the reads (under the reader's own access, past 1,000 rows) in `src/server/payroll/dashboard-data.ts`.
+
+**Total pay** is gross pay: what people earned before tax and deductions. Take-home is the note under it. Gross less PAYE, employee pension, NHF and
+other deductions is take-home, on every payslip and so on every row.
+
+- **Runs that count:** released runs. A run that is approved, waiting for approval or a worked-out draft counts too, but then every figure it feeds says
+  "Estimate" and the page says which run and why. A draft not worked out yet, or discarded, counts for nothing.
+- **Reversals:** the reversed run and its reversal are both left out (they cancel out, and only a run whose money never went is reversed). While a reversal
+  waits for approval the run still counts, as an estimate, and the page says so.
+- **Off-cycle runs:** final pay, missed worker, correction and one-off runs all count, by the same rule.
+- **Month:** the month the pay period ends in, which is the run's name everywhere ("December 2026"). A correction for October made in December
+  counts in October, as its payslip says. PAYE and pension are due by pay date, so Statutory remittances can show a different month.
+- **Month shown first:** the newest month with a counted run.
+- **People paid:** different people with take-home above zero, each once however many runs paid them. Someone the bank file left out counts
+  once the run is released; the run itself says who is still waiting. It reads "People to pay" while the month is an estimate.
+- **Outside the bank file** counts, because it is on a payslip. People paid outside Metalira (12.4) have no payslip and don't.
+- **PAYE and pension** is PAYE, employee pension and the company's pension share together: what the company sends on. The card says the company's share isn't
+  part of total pay, so nobody takes the whole card off total pay to find take-home.
+- **Change from last month** is total pay against the calendar month before, under the same department filter, and an estimate when either month is. While either
+  month has no main (monthly) run counted it reads "Not compared" and says what is missing: a month holding only a final pay would look like a fall.
+- **Department** is the person's department today, with every department under it (12.6). Payslips don't keep the department, so moving someone
+  moves their past pay too; the page says so. People with none are "No department", a bar and a row of its own, so the departments add up to the card.
+- **One person left by the filter:** their pay shows. Everyone who can open this page can already open every payslip on every run, so nothing new is told, and
+  no role that sees only totals reaches it. If such a role is ever let in, 7.5's small-group rule must come first.
+- **Adding up:** cards, charts and table come from the same payslips. Each run's payslips must equal the run's own totals to the kobo, amount by amount; if one doesn't,
+  the page names it and leaves that run's month blank. If the figures can't be read at all, one line says so. The open runs, the forms and the list always work.
+- **Beside Money overview:** that page counts what people cost the company (total pay plus the company's pension, NSITF and ITF) by the months the days were worked, so the two
+  differ. A test holds the link: total pay plus the company's contributions is the employer cost on the same payslips.
+- **Order on the page:** the answer in a sentence; up to three open runs, each with whose turn it is and its next step (13.2's answer); filters; cards; charts;
+  every department; then "Prepare a run", "New off-cycle run", every run with its export, and carried deductions. "Prepare a run" is also a button at the top.
+  With no run yet the page is as it was.
+- **The list of runs:** every run is read once, for the open runs, the figures and the list. The list shows the newest 60 with "Showing the newest 60 of N runs" and
+  "Show all runs" (security review L1; before, runs past 60 couldn't be reached from the page). The export takes any of them.
+
+**Review fixes (money and security reviews, 22 Dec 2026; no High):**
+
+- A month with two main runs (the pay calendar moved: 20 Nov to 19 Dec, then 1 to 31 Dec) isn't compared with a month that has one: "Not compared: December 2026
+  has two main runs", with a note under the cards.
+- "Estimate" shows only when a counted run isn't released, or the main run exists as a draft not worked out yet. A released month with only off-cycle pay is final for what it
+  holds, and a note says it has no main run.
+- A department's row and bar count only the people placed directly in it; the chart says so, and the filtered view is named "Operations and 2 departments under it".
+- A note says when someone left out of a released run's bank file is still waiting, with a link to that run (the same read as the run's own "whose turn").
+- Each unfinished run in the notes is a link with its pay date.
+- Open runs, figures and list come from one read of every run (the list paragraph above).
+
+**Claude defaults under the owner's delegation, 22 Dec 2026:** (1) total pay is gross, with take-home beside it; (2) unreleased runs count as estimates rather than
+waiting for release; (3) a month is the pay period's, not the pay date's; (4) today's department; (5) the two forms sit below the figures, with a button at the top;
+(6) a month before the first run isn't drawn, and a month between runs with none is drawn at ₦0 and reads "No pay run" in its table.
+
 #### What 13.10 built
 
 No migration, no new permission, no pay figure. `/app/timesheets` has the dashboard format on top of everything it had.
@@ -363,6 +415,63 @@ every site's days, present and late are under "By site".
 
 **Known gap:** `private.timesheet_can_decide` runs twice for every day in `timesheet_review_days` and is most of the page's wait in a company
 with many people. Working it out once a person needs a migration.
+
+#### 13.12 design: Costs
+
+No migration, no new permission. `/app/costs` gets the dashboard format; logging, reversing, receipts, categories and every filter stay.
+
+**What each figure is.** Two definitions of "costs" are live already, so each card says which one it is. None is new.
+
+| Figure | Definition used | Differs from |
+| --- | --- | --- |
+| Total | **Costs logged** (7.1): `costLines` for the month, so spreads give the month's share, monthly costs count each month and reversals net out | Money overview's "Other costs", which adds materials from stores and office staff pay |
+| Direct, Overheads | Costs logged, split as Money overview splits them (7.7 review M1): a cost at an office is an overhead. Direct + Overheads = Total | The old Costs tiles, which called an office's own cost "Direct". The number moves only for companies that log costs to an office |
+| To rebill | **7.4's waiting list** (`rebillable_cost_inputs`): whole costs not yet on an invoice, dated in the month, before markup and VAT, with stock where the contract bills it | The old "Rebillable" tile: the month's share of every cost marked rebillable, billed or not. It stays, under "Show full breakdown" |
+
+**Agreeing with Money overview.** Under the charts, "How this fits Money overview" adds up to that page's "Other costs" for the same month and site. The
+whole company: costs logged + materials from stores + office staff pay. One client's site: costs logged there + materials + its share of overheads (which holds
+office staff pay). Materials and pay appear only here, never in the cards. The figures come from `loadMargins` and `buildOverview`; if the parts didn't add up to that
+page's figure, nothing would be shown. It needs no filter or a client's site only, and a role that opens Money overview. A part a role can't see is "Not shown",
+and so is the sum.
+
+**The page**
+- One sentence, then Month, Category, Site, For and Rebillable as pills in the address (`site` is new; old links work). On a phone all but the first two are in "Filters".
+- Charts: costs logged by month (6 months to the month) and by category. Then every cost, with View file and Reverse. "Show full breakdown" keeps the
+  totals by category and by what they are for.
+- "Log a cost" is a tab beside "Costs" and "Set up", so the figures come first.
+- A site filter means costs logged to that site. Costs for a contract, client, person or the whole company aren't tied to one, and a line says how much that leaves out.
+
+**Not shown, never ₦0:** To rebill needs Unbilled or Invoices (gone with Clients and billing off); Direct and Overheads need the reader to be able to tell an
+office from a client's site when a cost is at one. A read that fails or is too long hides its figures and says so. Every list is read past 1,000 rows.
+
+**Shared bar:** `FilterBar` takes the rest of a page's filters (`more`), so a phone has one "Filters" button. Timesheets uses it.
+
+#### What 13.12 built
+
+As designed, with no migration. The coordinator agreed the definitions before the build (22 Dec 2026).
+- **Figures:** `src/lib/revenue/cost-dashboard.ts` (cards, what a site filter leaves out, to rebill, the fit), from one set of `costLines`.
+  `src/server/revenue/cost-dashboard.ts` reads names, 7.4's waiting list and the fit as the signed-in person. The fit loads after the page, because it prices pay.
+- **Direct + Overheads = Costs logged, to the kobo, under every filter:** each line is in exactly one of them.
+- **Office costs:** the Overheads card says "Includes costs at your own offices". Filtered to an office, its costs are all overheads.
+- **A site filter:** overheads tagged to no site aren't counted, and the page says how much is left out. At a client's site the Overheads card says "Not by site", not ₦0.
+- **To rebill:** a cost by its own month, stock by the day it was issued. Materials are included and named in a line under the cards, because Costs logged has none. A category
+  or For filter leaves them out (stock has neither) and the page says how much.
+- **Office staff pay** is one figure, shown only when Money overview shows this reader its overheads. Otherwise it and the total are both "Not shown".
+- **Past 1,000 rows:** names on this page, and the sites, clients, contracts, workers, items and stores Money overview reads. Past 1,000 sites an office could have
+  counted there as a client's site.
+- **Shared bar:** `FilterBar`'s `more`. Timesheets has one "Filters" button on a phone, and "More filters" in the bar on a wider screen.
+- **Tests:** `tests/unit/revenue/cost-dashboard.test.ts`, `tests/unit/filter-bar.test.tsx`, `tests/rls/cost-dashboard.test.ts`, the October fixture in `tests/rls/margins.test.ts` (the
+  fit to the kobo for the owner; nothing given away to an admin or ops manager), `tests/e2e/costs.spec.ts` and `timesheets.spec.ts`.
+
+**Review fixes (money review of `d4c45c8`, 22 Dec 2026: the figures are right; no High or Medium, five Low):** L1 a site filter also says how much it leaves out of To rebill
+(costs for a client or contract); L2 a role that hides Stores is told materials may be missing from To rebill; L3 the fit carries Money overview's marks ("Estimate", "Approved
+days only"), and its sum is marked when any part is; L4 office pay with nothing in it says "None worked out yet" ("None this month" once the month's pay is settled), and a share
+nobody could work out says "Not shared yet: no approved hours", never ₦0.00; L5 a cost logged between the two reads shows "couldn't be read" on To rebill, not an error page.
+
+**Claude defaults under the owner's delegation, 22 Dec 2026:** (1) the Total is "Costs logged", with "How this fits Money overview" under it; materials and office pay are never in
+the cards; (2) an office's cost is an overhead, as on Money overview, so Direct is lower than before for a company that logs costs to an office; (3) To rebill is 7.4's
+waiting list: whole costs, before markup and VAT, materials included, so it isn't a part of the Total; (4) office pay the reader can't see hides the total with it; (5) what a
+site filter leaves out is said, never shown as ₦0; (6) "Log a cost" is a tab, so the figures come first; (7) a month that hasn't started says "None yet" for To rebill.
 
 ## Order
 

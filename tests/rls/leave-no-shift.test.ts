@@ -991,7 +991,7 @@ describe("several late leaves of a cycle already paid", () => {
       p_organisation_id: c.owner.orgId,
       p_request_id: request,
       p_days: dates(...span),
-      p_working: dates(...span),
+      p_working: dates(...span).filter(tueSat),
       p_reason: "Tuesday to Saturday, as always",
     });
     expect(said.error).toBeNull();
@@ -1098,13 +1098,15 @@ describe("several late leaves of a cycle already paid", () => {
     // Most of November on leave that run knows, so its pay can't bear all of what is taken back.
     const LOW = ["2026-10-20", "2026-11-13"] as const;
     const low = await person(undefined, [A, B, LOW], JAN.end);
-    await leave(c, low, "unpaid", ...LOW);
+    const known = await leave(c, low, "unpaid", ...LOW);
     await post(await prepare(OCT.start));
     const first = new Map<string, string>();
     for (const id of [full, most, low]) {
       first.set(id, await leave(c, id, "unpaid", ...A, now()));
       await answer(first.get(id)!, A);
     }
+    // 6 to 10 October stands empty with no leave yet, so their week looks as if it changes.
+    await answer(known, LOW);
     const nov = await prepare(NOV.start);
     expect(await gross(nov, full)).toBe(naira(133_333.33));
     expect(await carried(nov, low)).toBeGreaterThan(0n);
@@ -1157,11 +1159,16 @@ describe("several late leaves of a cycle already paid", () => {
     const END = "2027-02-19";
     const X = ["2026-12-01", "2026-12-05"] as const;
     const Y = ["2026-12-08", "2026-12-12"] as const;
-    const LOW = ["2026-12-20", "2027-01-15"] as const;
+    // One request a leave year.
+    const LOW = ["2026-12-20", "2026-12-31"] as const;
+    const LOW_NEXT = ["2027-01-01", "2027-01-15"] as const;
     const paidLater = await person(undefined, [X, Y], END);
     const whole = await person(undefined, [X, Y], END);
-    const low = await person(undefined, [X, Y, LOW], END);
-    await leave(c, low, "unpaid", ...LOW);
+    const low = await person(undefined, [X, Y, LOW, LOW_NEXT], END);
+    const known = [
+      [await leave(c, low, "unpaid", ...LOW), LOW],
+      [await leave(c, low, "unpaid", ...LOW_NEXT), LOW_NEXT],
+    ] as const;
     await post(await prepare(DEC.start));
     const first: string[] = [];
     for (const id of [whole, low, paidLater]) {
@@ -1169,6 +1176,7 @@ describe("several late leaves of a cycle already paid", () => {
       await answer(q, X);
       first.push(q);
     }
+    for (const [request, span] of known) await answer(request, span);
     const jan = await prepare("2026-12-20");
     const { data: lines } = await admin
       .from("payslip_lines")

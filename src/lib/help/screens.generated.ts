@@ -148,6 +148,11 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "Set up your company details"
   },
   {
+    "screen": "/app/costs",
+    "slug": "costs",
+    "title": "See and log what the company spends"
+  },
+  {
     "screen": "/app/settings/data",
     "slug": "data-export-and-closing",
     "title": "Download your data or close the account"
