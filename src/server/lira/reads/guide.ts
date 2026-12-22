@@ -3,10 +3,11 @@ import "server-only";
 import { z } from "zod";
 
 import { shownIn, type AppMode } from "@/lib/app-mode";
-import { HELP_PAGES, HELP_INDUSTRY_LABELS } from "@/lib/help/pages";
+import { HELP_PAGES, isHelpIndustry, type HelpIndustry } from "@/lib/help/pages";
 import { helpRolesText, searchHelpPages } from "@/lib/help/search";
 import type { LiraLink } from "@/lib/lira";
 import { canAccessHref } from "@/lib/nav";
+import type { SetupIndustry } from "@/lib/setup/answers";
 import type { SetupProgress } from "@/lib/setup/progress";
 import { viewerAccess, type ReadContext } from "@/server/capabilities/types";
 import { readAppMode } from "@/server/identity/app-mode-read";
@@ -79,12 +80,19 @@ export interface HelpSearchResult {
 
 const HELP_HOME: LiraLink = { href: "/app/help", label: "Help" };
 
-/** The company's industry for the pages that are for one only; null when unknown or "Other". */
+/**
+ * The company's kind for the pages written for one only; null when unknown, "Other" or a kind no
+ * page is written for yet (slice 12.1, review M2), so the search doesn't call a page someone else's.
+ */
+export function helpIndustryFor(industry: SetupIndustry | null | undefined): HelpIndustry | null {
+  const id = industry === "facility" ? "facility_management" : industry;
+  return isHelpIndustry(id) && HELP_PAGES.some((p) => p.industries.includes(id)) ? id : null;
+}
+
 async function industryOf(ctx: CompositeContext) {
   try {
     const answers = await loadSetupAnswers(ctx.supabase, ctx.organisationId);
-    const id = answers?.industry === "facility" ? "facility_management" : answers?.industry;
-    return id && id in HELP_INDUSTRY_LABELS ? (id as keyof typeof HELP_INDUSTRY_LABELS) : null;
+    return helpIndustryFor(answers?.industry);
   } catch {
     return null;
   }

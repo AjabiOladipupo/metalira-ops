@@ -2,7 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { billingOff, hasAnyPack, type Access } from "@/lib/access";
+import { billingOff, companyOffBy, hasAnyPack, type Access } from "@/lib/access";
 import type { Modules } from "@/lib/modules";
 import { canAccessHref } from "@/lib/nav";
 import {
@@ -233,7 +233,15 @@ export async function readSetupChecklist(ctx: ChecklistContext): Promise<SetupRe
   const billing = !billingOff(ctx.access);
   const keys = checklistKeys(ctx.modules, answers, billing);
   const facts = await loadChecklistFacts(ctx.supabase, ctx.organisationId, keys);
-  return { kind: "ok", answers, input: { answers, modules: ctx.modules, facts, billing, canOpen } };
+  const offByCompany = {
+    billing: companyOffBy(ctx.access, "invoices") === "company",
+    projects: companyOffBy(ctx.access, "projects") === "company",
+  };
+  return {
+    kind: "ok",
+    answers,
+    input: { answers, modules: ctx.modules, facts, billing, offByCompany, canOpen },
+  };
 }
 
 /**

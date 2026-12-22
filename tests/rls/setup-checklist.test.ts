@@ -521,6 +521,52 @@ describe("whether the company works for other organisations (slice 12.1)", () =>
     }
   });
 
+  it("a yes never switches a part on: what was set up without, or turned off since, stays off", async () => {
+    // Metalira support provisioned the company without Projects.
+    const provisioned = await freshOwner();
+    await db.query("update public.organisations set projects_enabled = false where id = $1", [
+      provisioned.orgId,
+    ]);
+    const { data, error } = await answer(provisioned, provisioned.orgId);
+    expect(error).toBeNull();
+    expect(data).toMatchObject({ billing: true, projects: false });
+    expect(await company(provisioned.orgId)).toMatchObject({ billing: true, projects: false });
+    expect(await actions(provisioned.orgId)).not.toContain("company.sections_changed");
+
+    // The owner switched both off before answering.
+    const owner = await freshOwner();
+    const off = await owner.client.rpc("set_company_sections", {
+      p_organisation_id: owner.orgId,
+      p_billing_enabled: false,
+      p_projects_enabled: false,
+    });
+    expect(off.error).toBeNull();
+    expect((await answer(owner, owner.orgId, { p_sends_invoices: false })).error).toBeNull();
+    expect(await company(owner.orgId)).toMatchObject({ billing: false, projects: false });
+  });
+
+  it("no switches Projects off with a project still open, and deletes nothing", async () => {
+    const owner = await freshOwner();
+    await db.query("begin");
+    try {
+      await db.query("set local session_replication_role = replica");
+      await db.query(
+        "insert into public.projects (organisation_id, name, project_type, kind) values ($1, 'New shop', 'internal', 'physical')",
+        [owner.orgId],
+      );
+      await db.query("commit");
+    } catch (e) {
+      await db.query("rollback");
+      throw e;
+    }
+    expect((await answer(owner, owner.orgId, NO)).error).toBeNull();
+    expect((await company(owner.orgId)).projects).toBe(false);
+    const { rows } = await db.query("select 1 from public.projects where organisation_id = $1", [
+      owner.orgId,
+    ]);
+    expect(rows).toHaveLength(1);
+  });
+
   it("leaves the switches alone for a caller from before the question existed", async () => {
     const owner = await freshOwner();
     expect((await answer(owner, owner.orgId, { p_has_clients: undefined })).error).toBeNull();

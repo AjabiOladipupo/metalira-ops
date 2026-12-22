@@ -16,6 +16,7 @@ import {
   invoicesFromMetalira,
   planSetup,
   staffBandFor,
+  wantedButLocked,
   type SetupIndustry,
   type StaffBand,
 } from "@/lib/setup/answers";
@@ -274,6 +275,46 @@ describe("what the first-day screen says", () => {
     expect(
       describeSetupPlan(planSetup(answers, ["billing", "projects"]), ["billing", "projects"]),
     ).not.toContain("Settings");
+  });
+});
+
+describe("an answer never switches a part on (review L1)", () => {
+  const base = { staffBand: "11_50", runsPayroll: true } as const;
+
+  it("keeps off what is off already, for every kind and answer", () => {
+    for (const industry of industries) {
+      for (const hasClients of [true, false, null]) {
+        for (const billing of [true, false]) {
+          for (const projects of [true, false]) {
+            const wants = hasClients ?? true;
+            expect(
+              planSetup({ ...base, industry, hasClients }, [], { billing, projects }).sections,
+            ).toEqual({ billing: billing && wants, projects: projects && wants });
+          }
+        }
+      }
+    }
+  });
+
+  it("says a part already off stays off, and where to turn it on", () => {
+    const yes = { ...base, industry: "security", hasClients: true } as const;
+    expect(describeSetupPlan(planSetup(yes, [], { billing: true, projects: false }))).toContain(
+      "Projects is left off your menu. Turn it on any time in Settings, Company, under Modules.",
+    );
+  });
+
+  it("names a wanted part Metalira support locked, and only a wanted one (review L4)", () => {
+    const say = (a: Parameters<typeof planSetup>[0], locked: string[]) =>
+      describeSetupPlan(planSetup(a, locked), locked, wantedButLocked(a, locked));
+    const yes = { ...base, industry: "security", hasClients: true } as const;
+    expect(say(yes, ["billing"])).toContain(
+      "Metalira support has turned Billing off for your company.",
+    );
+    expect(say(yes, ["billing", "payroll"])).toContain(
+      "Metalira support has turned Payroll and Billing off for your company.",
+    );
+    expect(say({ ...yes, hasClients: false }, ["billing"])).not.toContain("Metalira support");
+    expect(say(yes, [])).not.toContain("Metalira support");
   });
 });
 

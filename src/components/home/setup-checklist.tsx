@@ -28,7 +28,7 @@ export function SetupChecklist({
   /** Each item's test id is `<itemTestId>-<key>`. */
   itemTestId?: string;
 }) {
-  const { items, done, total, next, guide } = checklist;
+  const { items, done, total, next, guide, wayBack } = checklist;
   return (
     <section
       aria-labelledby={`${testId}-title`}
@@ -136,6 +136,12 @@ export function SetupChecklist({
             {guide.title}
           </Link>
         </div>
+      ) : null}
+
+      {wayBack ? (
+        <p data-testid="setup-way-back" className="m-0 text-sm text-fg-muted">
+          {wayBack.text} <Link href={wayBack.href}>{wayBack.label}</Link>
+        </p>
       ) : null}
 
       {dismiss}

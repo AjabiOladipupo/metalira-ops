@@ -5,9 +5,9 @@ audience: manager
 group: Site work
 order: 3
 roles: owner, super_admin, admin, ops_manager
-industries: cleaning, facility_management
+industries: all
 screens: /app/projects, /app/projects/new, /app/projects/[id], /app/projects/[id]/tasks/[taskId], /app/my-tasks
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 Projects suit work like a deep clean, a fit-out or a site handover.
 

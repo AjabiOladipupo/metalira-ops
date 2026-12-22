@@ -1,8 +1,8 @@
-import type { Modules } from "@/lib/modules";
+import type { Modules, Sections } from "@/lib/modules";
 import { NO_FIXED_SITE_NAME } from "@/lib/no-fixed-site";
 import { HEAD_OFFICE_NAME } from "@/lib/office-sites";
 
-import { invoicesFromMetalira, type SetupAnswers } from "./answers";
+import { invoicesFromMetalira, sectionsWayBack, type SetupAnswers } from "./answers";
 import { starterGuideFor, type StarterGuide } from "./starter-kits";
 
 /**
@@ -78,7 +78,15 @@ export interface Checklist {
    * so it is never counted or ticked, and it goes with the card.
    */
   guide: StarterGuide | null;
+  /**
+   * Slice 12.1 (review L3): for a company that said it works for no other organisation, what is off
+   * and where its switch is, for a person who can open it. Never a step.
+   */
+  wayBack: { text: string; label: string; href: string } | null;
 }
+
+/** Where Clients and billing, and Projects, are switched (Settings > Company > Modules). */
+const MODULES_HREF = "/app/settings/company";
 
 export interface ChecklistInput {
   answers: SetupAnswers;
@@ -86,6 +94,8 @@ export interface ChecklistInput {
   facts: ChecklistFacts;
   /** Slice 12.0: false when the company has Clients and billing off. Left out, it is on. */
   billing?: boolean;
+  /** Slice 12.1: which parts the company's own switch has off (never one Metalira support locked). */
+  offByCompany?: Sections;
   /** Whether this person may open a screen (the pages' own check, `canAccessHref`). */
   canOpen: (href: string) => boolean;
 }
@@ -110,18 +120,17 @@ export function checklistKeys(
           : []),
     ];
   }
+  // No staff and nobody to invoice: the first branch is still a real first step (12.1 review L2).
+  if (!billing) return ["company", "site"];
   // No staff to manage: a services company starts from its clients.
-  return [
-    "company",
-    ...(billing ? (["client"] as const) : []),
-    ...(invoices ? (["contract", "invoice"] as const) : []),
-  ];
+  return ["company", "client", ...(invoices ? (["contract", "invoice"] as const) : [])];
 }
 
 function describeItem(
   key: ChecklistKey,
   facts: ChecklistFacts,
   billing: boolean,
+  people: boolean,
 ): Omit<ChecklistItem, "done"> {
   switch (key) {
     case "company":
@@ -136,7 +145,9 @@ function describeItem(
         return {
           key,
           title: "Add your first branch",
-          detail: "Where your staff work and clock in: its name, address and a pin on the map.",
+          detail: people
+            ? "Where your staff work and clock in: its name, address and a pin on the map."
+            : "Where you work from: its name, address and a pin on the map.",
           href: "/app/settings/offices/new",
         };
       }
@@ -229,7 +240,7 @@ export function checklistItems(input: ChecklistInput): ChecklistItem[] {
   const items: ChecklistItem[] = [];
   const billing = input.billing ?? true;
   for (const key of checklistKeys(input.modules, input.answers, billing)) {
-    const item = describeItem(key, input.facts, billing);
+    const item = describeItem(key, input.facts, billing, input.modules.people);
     if (key !== "company" && !input.canOpen(item.href)) continue;
     const { alt, ...rest } = item;
     items.push({
@@ -250,11 +261,18 @@ export function buildChecklist(input: ChecklistInput): Checklist | null {
   const next = items.find((i) => !i.done);
   if (!next) return null;
   const guide = starterGuideFor(input.answers.industry);
+  const wayBack =
+    input.answers.hasClients === false && input.offByCompany && input.canOpen(MODULES_HREF)
+      ? sectionsWayBack(input.offByCompany)
+      : null;
   return {
     items,
     done: items.filter((i) => i.done).length,
     total: items.length,
     next,
     guide: guide && input.canOpen(guide.href) ? guide : null,
+    wayBack: wayBack
+      ? { text: wayBack, label: "Open Modules", href: `${MODULES_HREF}#modules` }
+      : null,
   };
 }

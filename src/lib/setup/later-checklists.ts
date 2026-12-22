@@ -78,6 +78,8 @@ export interface CardChecklist {
    * later cards leave it out. The shared card component reads it from either kind of checklist.
    */
   guide?: StarterGuide | null;
+  /** What a first-day answer left off, and its switch (slice 12.1): only the setup card has one. */
+  wayBack?: { text: string; label: string; href: string } | null;
 }
 
 /**

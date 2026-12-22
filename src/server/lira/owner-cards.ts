@@ -128,7 +128,7 @@ async function prepareBusiness(ctx: Ctx, raw: Raw): Promise<Raw | string> {
   if (industry) {
     const id = industryOf(industry);
     if (!id) {
-      return `Say one industry: ${INDUSTRIES.map((i) => i.name).join("; ")}.`;
+      return `Say one kind of organisation: ${INDUSTRIES.map((i) => i.name).join("; ")}.`;
     }
     out.industry = id;
     changes += 1;
@@ -141,7 +141,7 @@ async function prepareBusiness(ctx: Ctx, raw: Raw): Promise<Raw | string> {
     changes += 1;
   }
   if (changes === 0) {
-    return "Say what to change: registered or trading name, RC number, TIN, industry, head office state or address.";
+    return "Say what to change: registered or trading name, RC number, TIN, kind of organisation, head office state or address.";
   }
   return out;
 }

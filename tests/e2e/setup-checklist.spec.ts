@@ -299,6 +299,16 @@ test("a shop answers no, reaches its first branch without the word client, and c
   const CLIENT = /\bclients?\b/i;
   const suffix = uniqueSuffix();
   const owner = await createOwner("shop", `Suya Kitchens ${suffix}`, { setupDone: false });
+  // The whole visible page each time, menu and side panel included, not only its main part.
+  const noClientWord = () =>
+    expect(page.getByText(CLIENT).filter({ visible: true })).toHaveCount(0);
+  const menu = page.getByRole("navigation", { name: "Main" }).filter({ visible: true });
+
+  await page.goto("/sign-up");
+  await expect(page.getByRole("heading", { level: 1, name: "Create an account" })).toBeVisible(NAV);
+  await noClientWord();
+  await expect(page.getByText(/service compan/i).filter({ visible: true })).toHaveCount(0);
+
   await signInViaUi(page, owner.email, owner.password);
 
   await expect(page).toHaveURL(/\/app\/setup\/start$/, { timeout: 15_000 });
@@ -309,7 +319,13 @@ test("a shop answers no, reaches its first branch without the word client, and c
   await expect(
     page.getByRole("group", { name: "What kind of organisation are you?" }).getByRole("radio"),
   ).toHaveCount(8);
-  await expect(page.getByRole("main")).not.toContainText(CLIENT);
+  await noClientWord();
+  // Wide screens show the menu beside it, without the parts the screen still asks about.
+  const wide = (page.viewportSize()?.width ?? 0) >= 1024;
+  if (wide) {
+    await expect(menu.getByRole("link", { name: "Settings" })).toBeVisible(NAV);
+    await expect(menu.getByRole("link", { name: "Projects" })).toHaveCount(0);
+  }
   await page.getByRole("combobox", { name: "Head office state" }).selectOption("Lagos");
   await pickStartAnswer(page, /^Shop or retail/);
   await pickStartAnswer(page, "11 to 50");
@@ -319,7 +335,7 @@ test("a shop answers no, reaches its first branch without the word client, and c
   await expect(page.getByTestId("setup-plan-summary")).toHaveText(
     "This turns on 3 parts: Shifts, People and Payroll. Billing and Projects are left off your menu. Turn them on any time in Settings, Company, under Modules.",
   );
-  await expect(page.getByRole("main")).not.toContainText(CLIENT);
+  await noClientWord();
   await expectNoHorizontalScroll(page);
   await cont(page).click();
 
@@ -327,12 +343,15 @@ test("a shop answers no, reaches its first branch without the word client, and c
   await expect(page).toHaveURL(/\/app$/, { timeout: 30_000 });
   const checklist = page.getByTestId("setup-checklist").filter({ visible: true });
   await expect(checklist.getByTestId("setup-checklist-count")).toHaveText("1 of 5 done", NAV);
-  await expect(page.getByText(CLIENT).filter({ visible: true })).toHaveCount(0);
+  await noClientWord();
+  await expect(checklist.getByTestId("setup-way-back")).toContainText(
+    "Billing and Projects are off. To invoice other organisations, open Modules",
+  );
   await checklist.getByRole("link", { name: "Start Add your first branch" }).click();
   await expect(page).toHaveURL(/\/app\/settings\/offices\/new$/, NAV);
   const name = page.getByRole("textbox", { name: "Office name" });
   await expect(name).toBeVisible(NAV);
-  await expect(page.getByText(CLIENT).filter({ visible: true })).toHaveCount(0);
+  await noClientWord();
   await name.fill("Yaba branch");
   await page
     .getByRole("button", { name: /^(Add|Save|Create)/ })
@@ -342,7 +361,7 @@ test("a shop answers no, reaches its first branch without the word client, and c
   await expect(
     page.getByRole("heading", { level: 1, name: "Yaba branch" }).filter({ visible: true }),
   ).toBeVisible(NAV);
-  await expect(page.getByText(CLIENT).filter({ visible: true })).toHaveCount(0);
+  await noClientWord();
 
   const sections = async () =>
     (
@@ -371,4 +390,36 @@ test("a shop answers no, reaches its first branch without the word client, and c
   await expect
     .poll(sections, NAV)
     .toEqual({ industry: "retail", billing_enabled: true, projects_enabled: false });
+});
+
+test("a menu link to Clients is back once the first-day screen is left or answered yes", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const NAV = { timeout: 20_000 };
+  test.skip((page.viewportSize()?.width ?? 0) < 1024, "The menu is behind a button on phones");
+  const owner = await createOwner("firm", `Harbour Guards ${uniqueSuffix()}`, { setupDone: false });
+  await signInViaUi(page, owner.email, owner.password);
+  await expect(page).toHaveURL(/\/app\/setup\/start$/, { timeout: 15_000 });
+  await startFormReady(page);
+  const clients = page
+    .getByRole("navigation", { name: "Main" })
+    .filter({ visible: true })
+    .getByRole("link", { name: "Clients and billing" });
+  await expect(clients).toHaveCount(0);
+  // The page itself is not closed: only the link was left out.
+  await page.goto("/app/clients");
+  await expect(page.getByRole("heading", { level: 1, name: "Clients" })).toBeVisible(NAV);
+  await expect(clients).toBeVisible(NAV);
+
+  await page.goto("/app/setup/start");
+  await startFormReady(page);
+  await page.getByRole("combobox", { name: "Head office state" }).selectOption("Lagos");
+  await pickStartAnswer(page, /^Security/);
+  await pickStartAnswer(page, "11 to 50");
+  await pickStartAnswer(page, /^Yes, and we invoice them from Metalira/);
+  await pickStartAnswer(page, "Yes", { group: "Do you run payroll here?" });
+  await cont(page).click();
+  await expect(page).toHaveURL(/\/app$/, { timeout: 30_000 });
+  await expect(clients).toBeVisible(NAV);
 });

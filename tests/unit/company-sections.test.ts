@@ -14,7 +14,14 @@ import {
   type AppArea,
 } from "@/lib/access";
 import { ALL_MODULES_ON, type Modules } from "@/lib/modules";
-import { canAccessHref, homeCopy, navForRole, sectionSwitchedOff } from "@/lib/nav";
+import {
+  canAccessHref,
+  homeCopy,
+  menuEntries,
+  navForRole,
+  navWhileSetupPending,
+  sectionSwitchedOff,
+} from "@/lib/nav";
 import { MANAGER_ROLES, type Role } from "@/lib/roles";
 import { visibleSettings } from "@/lib/settings-sections";
 import { buildChecklist, checklistKeys, EMPTY_FACTS } from "@/lib/setup/checklist";
@@ -229,9 +236,62 @@ describe("a company that said it works for no other organisation (slice 12.1)", 
     expect(JSON.stringify(list)).not.toMatch(BILLING_WORDS);
   });
 
+  it("just me, no payroll, no clients: Home still has a first step, and the way back", () => {
+    const owner = withOff("owner", { billing: "company", projects: "company" });
+    const input = {
+      answers: { ...shop, staffBand: "none", runsPayroll: false } as const,
+      modules: { shifts: false, people: false, payroll: false },
+      facts: EMPTY_FACTS,
+      billing: false,
+      offByCompany: { billing: true, projects: true },
+      canOpen: (href: string) => canAccessHref(owner, href),
+    };
+    const list = buildChecklist(input)!;
+    expect(list.items.map((i) => i.key)).toEqual(["company", "site"]);
+    expect(list.next).toMatchObject({
+      title: "Add your first branch",
+      href: "/app/settings/offices/new",
+    });
+    expect(list.next.detail).not.toMatch(/staff/);
+    expect(list.wayBack).toEqual({
+      text: "Billing and Projects are off. To invoice other organisations, open Modules and tick the switch that ends “and billing”.",
+      label: "Open Modules",
+      href: "/app/settings/company#modules",
+    });
+    expect(JSON.stringify(list)).not.toMatch(/\bclients?\b/i);
+    // Only Projects off, nothing off by its own switch, or a company that has clients.
+    expect(
+      buildChecklist({ ...input, offByCompany: { billing: false, projects: true } })!.wayBack!.text,
+    ).toBe("Projects is off. Open Modules and tick Projects to use it.");
+    expect(
+      buildChecklist({ ...input, offByCompany: { billing: false, projects: false } })!.wayBack,
+    ).toBeNull();
+    expect(
+      buildChecklist({ ...input, answers: { ...input.answers, hasClients: true } })!.wayBack,
+    ).toBeNull();
+  });
+
+  it("the menu beside the first-day screen leaves out what it asks about, and nothing else", () => {
+    for (const role of ["owner", "super_admin", "admin"] as const) {
+      for (const mode of ["simple", "full"] as const) {
+        const all = navForRole(role, ALL_MODULES_ON, mode);
+        const menu = navWhileSetupPending(all);
+        const shown = menuEntries(menu).map((e) => e.label);
+        expect(shown.join(" "), `${role} ${mode}`).not.toMatch(
+          /clients?|billing|invoices?|projects?|revenue|money in/i,
+        );
+        const hidden = all
+          .flatMap((g) => g.items)
+          .filter((i) => !menu.some((g) => g.items.some((m) => m.href === i.href)))
+          .map((i) => i.area);
+        expect(hidden.every((a) => a && [...BILLING_AREAS, "projects"].includes(a))).toBe(true);
+      }
+    }
+  });
+
   it("gets the invoice steps once it switches Clients and billing on in Settings", () => {
     const noPeople = { shifts: false, people: false, payroll: false };
-    expect(checklistKeys(noPeople, shop, false)).toEqual(["company"]);
+    expect(checklistKeys(noPeople, shop, false)).toEqual(["company", "site"]);
     expect(checklistKeys(noPeople, shop, true)).toEqual([
       "company",
       "client",

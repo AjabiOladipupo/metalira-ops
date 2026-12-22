@@ -256,8 +256,8 @@ there. The screen says what it left off and where to turn it on.
 
 | Answer | Stored as | What it does |
 | --- | --- | --- |
-| Yes, and we invoice them from Metalira | `has_clients` true, `sends_invoices` true | Both parts stay on; invoice steps in the checklist when there is no staff to roster |
-| Yes, but we invoice them somewhere else | true, false | Both parts stay on (client sites need them); no invoice steps |
+| Yes, and we invoice them from Metalira | `has_clients` true, `sends_invoices` true | Both parts stay as they are; invoice steps in the checklist when there is no staff to roster |
+| Yes, but we invoice them somewhere else | true, false | Both parts stay as they are (client sites need them); no invoice steps |
 | No | false, false | Both parts off |
 
 | Part | What changed |
@@ -284,6 +284,24 @@ on in Settings > Company > Modules and see it come back.
 4. "Other" keeps an earlier industry only when the list has no answer for it (staffing, field sales, logistics, digital services).
 5. Work or money waiting also blocks "No" on the first day, because that screen doesn't show the list a person must confirm.
 6. The four new kinds have no starter examples or guide yet (slice 12.8).
+7. "No" turns Projects off even when projects are open. Nothing is deleted, and they come back when it is switched on again.
+
+##### Review fixes
+
+An independent review of PR #267 (22 Dec 2026): no High, 2 Medium, 6 Low. All fixed in the same migration.
+
+- **M1, "Clients" beside the first-day screen.** While that screen shows and the company hasn't answered it, the menu leaves out Clients
+  and billing, Revenue and Projects. The pages still open by link, and the menu is whole again on any other page. The sign-in and sign-up
+  side panel no longer says "service companies" or "clients". The browser test now reads the whole visible page.
+- **M2, help for the new kinds.** Incidents, patrol rounds and project tasks are for every kind of organisation. A kind with no help page of
+  its own no longer narrows Lira's help search.
+- **L1, a "yes" never turns a part on.** What Metalira support set up without, or an owner turned off, stays off, and the screen says so.
+- **L2, just me, "No", no payroll.** Home still offers "Add your first branch".
+- **L3, the way back.** That company's Home checklist says what is off and links to the switch.
+- **L4, locked parts.** If support has locked a part the answers ask for, the screen says "Metalira support has turned Billing off for your
+  company."
+- **L5.** Default 7 above.
+- **L6.** "Industry" is gone from Lira's company card, Costs and Stores. No recorded Lira replay changed.
 
 ### 12.2 Any job title on invites
 

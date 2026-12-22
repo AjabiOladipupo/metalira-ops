@@ -5,9 +5,9 @@ audience: manager
 group: Site work
 order: 2
 roles: owner, super_admin, admin, hr, ops_manager, line_manager
-industries: security, facility_management
+industries: all
 screens: /app/incidents, /app/incidents/new, /app/incidents/[id], /app/incidents/kinds
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 ## How incidents come in
 

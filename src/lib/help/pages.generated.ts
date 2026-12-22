@@ -345,8 +345,7 @@ export const HELP_PAGES: readonly HelpPage[] = [
       "line_manager"
     ],
     "industries": [
-      "security",
-      "facility_management"
+      "all"
     ],
     "screens": [
       "/app/incidents",
@@ -354,7 +353,7 @@ export const HELP_PAGES: readonly HelpPage[] = [
       "/app/incidents/[id]",
       "/app/incidents/kinds"
     ],
-    "updated": "2026-12-21",
+    "updated": "2026-12-22",
     "body": "## How incidents come in\n\n- **From the worker app:** a worker reports what happened at their site, with up to 4 photos. It works with weak network.\n- **On screen:** choose **Log an incident** on [Incidents](/app/incidents) and pick the site, when it happened, the kind, the severity and what happened.\n\nUse plain words. No phone, account or ID numbers.\n\n## Severity\n\n**High** emails the operations managers once, with the site, kind and time only.\n\n## After it is logged\n\nA report stays as it was sent. Later changes are **notes** or **corrections** with a reason, so the record is never rewritten.\n\n## Telling the client\n\nNothing is shared with the client until you write a **summary for the client** and share it. The client sees only that summary, the site, kind, severity and dates: never the report, the notes, the photos or who reported it.\n\n## Kinds\n\nOwners, super admins, admins and operations managers can add your own incident kinds, for example \"Gate left open\"."
   },
   {
@@ -487,13 +486,13 @@ export const HELP_PAGES: readonly HelpPage[] = [
       "ops_manager"
     ],
     "industries": [
-      "security"
+      "all"
     ],
     "screens": [
       "/app/attendance/patrols",
       "/app/clients/[clientId]/sites/[siteId]/checkpoints/print"
     ],
-    "updated": "2026-12-21",
+    "updated": "2026-12-22",
     "body": "## 1. Add checkpoints\n\n1. Open the site's page (from [Clients](/app/clients), or an office from [Your offices](/app/settings/offices)).\n2. Under **QR checkpoints**, add each point a guard should scan, in round order: for example Main gate, Generator house, Back fence.\n3. Choose **Print QR sheet** and post each code at its place.\n\n## 2. Set the rounds\n\nOn the same page, under **Patrol rounds**, choose **Set patrol rounds**: when the first round starts, when the last one ends, how often a round is due (**A round**), the grace minutes either side, and from which night. Rounds start from tomorrow at the earliest, so tonight's never change.\n\n## 3. Guards scan\n\nA guard scans each code with their phone camera and the worker app records the scan with their location. They must be signed in to the worker app on their own phone.\n\n## 4. Check the rounds\n\n[Patrols](/app/attendance/patrols) shows scans by site and day, and marks each round done, part done or missed. Scans that were away from the checkpoint, late or couldn't be verified are shown for you to look at."
   },
   {
@@ -532,8 +531,7 @@ export const HELP_PAGES: readonly HelpPage[] = [
       "ops_manager"
     ],
     "industries": [
-      "cleaning",
-      "facility_management"
+      "all"
     ],
     "screens": [
       "/app/projects",
@@ -542,7 +540,7 @@ export const HELP_PAGES: readonly HelpPage[] = [
       "/app/projects/[id]/tasks/[taskId]",
       "/app/my-tasks"
     ],
-    "updated": "2026-12-21",
+    "updated": "2026-12-22",
     "body": "Projects suit work like a deep clean, a fit-out or a site handover.\n\n## Start a project\n\n1. Open [Projects](/app/projects) and choose **New project**.\n2. Give it a name and say who it's for: a client, or your own company.\n\n## Stages and tasks\n\n- Add **stages** in order, or start from a template.\n- Add **tasks**: type the task name, then Enter. Click a task to open it and set who it's for, its date and its status.\n- Add a **checklist** to a task, for example the rooms to clean. The person the task is for ticks each item.\n\nWorkers see their own project tasks in the worker app, under **Me**. Managers see theirs on [My tasks](/app/my-tasks).\n\n## Billing a stage\n\nFor a client project with a contract, a stage can carry an amount. With Simple project tools, marking the stage done puts its amount on [Unbilled](/app/unbilled), ready for the client's next invoice. With Advanced, a second person first approves the stage check.\n\nOwners and super admins can switch the company's project tools between Simple and Advanced in [Settings > Company](/app/settings/company)."
   },
   {

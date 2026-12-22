@@ -7,6 +7,7 @@ import {
   toAccess,
   type Access,
   type AppArea,
+  BILLING_AREAS,
   type GateArea,
 } from "@/lib/access";
 import { hiddenInSimple, type AppMode } from "@/lib/app-mode";
@@ -440,6 +441,18 @@ export function withMyTime(
   const mine: NavGroup = { label: "Me", items: myNavItems(modules) };
   if (first && first.label === null) return [first, mine, ...rest];
   return [mine, ...groups];
+}
+
+/**
+ * The menu beside the first-day screen (slice 12.1, review M1): without Clients and billing,
+ * Revenue and Projects, which that screen is still asking about. It only hides links; every page
+ * keeps its own check, and the menu is whole again on any other page and once the screen is done.
+ */
+export function navWhileSetupPending(groups: NavGroup[]): NavGroup[] {
+  const asked: readonly AppArea[] = [...BILLING_AREAS, "projects"];
+  return groups
+    .map((g) => ({ ...g, items: g.items.filter((i) => !i.area || !asked.includes(i.area)) }))
+    .filter((g) => g.items.length > 0);
 }
 
 export function findNavItem(href: string): NavItem {

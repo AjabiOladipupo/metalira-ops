@@ -1,4 +1,4 @@
-import type { BusinessType, Modules, Sections } from "@/lib/modules";
+import { ALL_SECTIONS_ON, type BusinessType, type Modules, type Sections } from "@/lib/modules";
 
 /**
  * The first-day questions (slice 11.5, docs/PHASE_11.md "11.5"; organisation types and the clients
@@ -128,12 +128,15 @@ export interface SetupPlan {
  * - It is a workforce business when People are on or it is anything but an office or Other;
  *   otherwise a services business.
  * - Clients and billing, and Projects, are off when it works for no other organisation (12.1).
+ *   `current` is how they stand now: an answer switches a part off, never on, so one that is off
+ *   already stays off (the database's save_setup_answers does the same).
  * - A module Metalira support removed (`locked`) stays off, and People off takes Shifts and
  *   Payroll with it.
  */
 export function planSetup(
   answers: Pick<SetupAnswers, "industry" | "staffBand" | "runsPayroll" | "hasClients">,
   locked: readonly string[] = [],
+  current: Sections = ALL_SECTIONS_ON,
 ): SetupPlan {
   const hasStaff = answers.staffBand !== "none";
   const wantsPeople = hasStaff || answers.runsPayroll;
@@ -148,8 +151,8 @@ export function planSetup(
       payroll: people && answers.runsPayroll && !locked.includes("payroll"),
     },
     sections: {
-      billing: hasClients && !locked.includes("billing"),
-      projects: hasClients && !locked.includes("projects"),
+      billing: current.billing && hasClients && !locked.includes("billing"),
+      projects: current.projects && hasClients && !locked.includes("projects"),
     },
   };
 }
@@ -220,6 +223,44 @@ export function staffBandFor(count: number | null): StaffBand | null {
   return "over_200";
 }
 
+/** The parts the answers ask for, by name, that Metalira support has turned off (review L4). */
+export function wantedButLocked(
+  answers: Parameters<typeof planSetup>[0],
+  locked: readonly string[],
+): string[] {
+  const wanted = planSetup(answers);
+  return (
+    [
+      ["shifts", "Shifts", wanted.modules.shifts],
+      ["people", "People", wanted.modules.people],
+      ["payroll", "Payroll", wanted.modules.payroll],
+      ["billing", "Billing", wanted.sections.billing],
+      ["projects", "Projects", wanted.sections.projects],
+    ] as const
+  )
+    .filter(([id, , on]) => on && locked.includes(id))
+    .map(([, name]) => name);
+}
+
+/**
+ * The same way back on Home's checklist, for a company that said it works for nobody (review L3):
+ * what is off by the company's own switch, and which switch it is. The switch is called "Clients
+ * and billing", so its last two words are quoted: a shop still reads no "client" before its first
+ * branch.
+ */
+export function sectionsWayBack(offByCompany: Sections): string | null {
+  const names = [
+    ...(offByCompany.billing ? ["Billing"] : []),
+    ...(offByCompany.projects ? ["Projects"] : []),
+  ];
+  if (names.length === 0) return null;
+  return `${andList(names)} ${names.length === 1 ? "is" : "are"} off. ${
+    offByCompany.billing
+      ? "To invoice other organisations, open Modules and tick the switch that ends “and billing”."
+      : "Open Modules and tick Projects to use it."
+  }`;
+}
+
 function andList(names: readonly string[]): string {
   return names.length <= 1
     ? names.join("")
@@ -245,7 +286,12 @@ export function describeSectionsOff(plan: SetupPlan, locked: readonly string[] =
  * One short sentence saying what the answers do, for the first-day screen ("This turns on 3 parts:
  * Shifts, People and Payroll."). Numbers first, plain words.
  */
-export function describeSetupPlan(plan: SetupPlan, locked: readonly string[] = []): string {
+export function describeSetupPlan(
+  plan: SetupPlan,
+  locked: readonly string[] = [],
+  /** Parts asked for that Metalira support turned off (`wantedButLocked`). */
+  refused: readonly string[] = [],
+): string {
   const on = (
     [
       ["Shifts", plan.modules.shifts],
@@ -256,11 +302,15 @@ export function describeSetupPlan(plan: SetupPlan, locked: readonly string[] = [
     .filter(([, enabled]) => enabled)
     .map(([name]) => name);
   const sectionsOff = describeSectionsOff(plan, locked);
-  const tail =
+  const kind =
     sectionsOff ||
     (plan.businessType === "workforce"
       ? "Your company is set up as a workforce business."
       : "Your company is set up as a services business.");
+  const tail =
+    refused.length > 0
+      ? `${kind} Metalira support has turned ${andList(refused)} off for your company.`
+      : kind;
   if (on.length === 0)
     return `This keeps People, Shifts and Payroll off. You can turn them on later. ${tail}`;
   return `This turns on ${on.length} ${on.length === 1 ? "part" : "parts"}: ${andList(on)}. ${tail}`;

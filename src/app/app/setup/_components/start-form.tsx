@@ -4,6 +4,7 @@ import { useActionState, useState, useSyncExternalStore } from "react";
 
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
 import { NIGERIAN_STATES } from "@/lib/company";
+import type { Sections } from "@/lib/modules";
 import {
   CLIENT_ANSWERS,
   SETUP_INDUSTRIES,
@@ -14,6 +15,7 @@ import {
   isSetupIndustry,
   isStaffBand,
   planSetup,
+  wantedButLocked,
   type SetupIndustry,
   type StaffBand,
 } from "@/lib/setup/answers";
@@ -98,12 +100,15 @@ export function StartForm({
   company,
   suggested,
   locked,
+  sections,
 }: {
   company: { name: string; headOfficeState: string | null };
   /** Answers to pre-select for a company that was part way through the old wizard. */
   suggested: { industry: SetupIndustry | null; staffBand: StaffBand | null };
   /** Modules Metalira support removed: they stay off whatever is answered. */
   locked: readonly string[];
+  /** Clients and billing, and Projects, as they stand: an answer never switches one on. */
+  sections: Sections;
 }) {
   const [state, action] = useActionState(saveSetupAnswers, null);
   const hydrated = useHydrated();
@@ -126,7 +131,7 @@ export function StartForm({
       data-ready={hydrated ? "true" : "false"}
       className="flex max-w-[680px] flex-col gap-8"
     >
-      <StartFields defaults={defaults} errors={errors} locked={locked} />
+      <StartFields defaults={defaults} errors={errors} locked={locked} sections={sections} />
       <div className="flex flex-col gap-4">
         <FormAlert message={state && !state.ok ? state.formError : undefined} />
         <div className="border-t border-line pt-4">
@@ -143,6 +148,7 @@ function StartFields({
   defaults,
   errors,
   locked,
+  sections,
 }: {
   defaults: Record<
     "companyName" | "headOfficeState" | "industry" | "staffBand" | "clients" | "runsPayroll",
@@ -150,30 +156,32 @@ function StartFields({
   >;
   errors: Partial<Record<string, string>> | undefined;
   locked: readonly string[];
+  sections: Sections;
 }) {
   const [industry, setIndustry] = useState(defaults.industry);
   const [staffBand, setStaffBand] = useState(defaults.staffBand);
   const [runsPayroll, setRunsPayroll] = useState(defaults.runsPayroll);
   const [clients, setClients] = useState(defaults.clients);
 
-  const summary =
+  const answers =
     isSetupIndustry(industry) &&
     isStaffBand(staffBand) &&
     isClientAnswer(clients) &&
     runsPayroll !== ""
-      ? describeSetupPlan(
-          planSetup(
-            {
-              industry,
-              staffBand,
-              runsPayroll: runsPayroll === "yes",
-              hasClients: clientFacts(clients).hasClients,
-            },
-            locked,
-          ),
-          locked,
-        )
+      ? {
+          industry,
+          staffBand,
+          runsPayroll: runsPayroll === "yes",
+          hasClients: clientFacts(clients).hasClients,
+        }
       : null;
+  const summary = answers
+    ? describeSetupPlan(
+        planSetup(answers, locked, sections),
+        locked,
+        wantedButLocked(answers, locked),
+      )
+    : null;
 
   return (
     <>

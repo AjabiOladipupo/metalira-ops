@@ -8,7 +8,9 @@
 --   and invoice elsewhere; no). Null: answered before 12.1, or not asked. Nothing is backfilled and
 --   no company is asked again.
 -- - "No" switches Clients and billing, and Projects, off through 12.0's set_company_sections, with
---   its lock, refusals (MLSW1, MLSW2) and audit row. The other two answers leave both on.
+--   its lock, refusals (MLSW1, MLSW2) and audit row. The other two answers leave both as they are:
+--   an answer never switches a part on (review L1), so what Metalira support set up without, or an
+--   owner has since turned off, stays off.
 --
 -- setup_answers_plan and save_setup_answers are 20261222100000's definitions with the lines marked
 -- 12.1 added; each gains one argument, so the old one is dropped. p_has_clients has a default, so
@@ -225,7 +227,8 @@ begin
     (v_plan ->> 'payroll')::boolean
   );
 
-  -- 12.1: Clients and billing, and Projects, go through 12.0's own function: it takes the same
+  -- 12.1: an answer only ever switches Clients and billing, or Projects, off, never on (review L1),
+  -- so each stays as it is unless the answer turns it off. 12.0's own function does it: it takes the same
   -- lock, keeps what Metalira support locked, refuses while a contract is active or an invoice is
   -- unpaid (MLSW1) or while work or money there still waits (MLSW2: the first-day screen doesn't
   -- show that list, so nobody has ticked it), and writes its own audit row. A refusal undoes the
@@ -233,8 +236,8 @@ begin
   if p_has_clients is not null then
     perform private.set_company_sections(
       p_organisation_id,
-      (v_plan ->> 'billing')::boolean,
-      (v_plan ->> 'projects')::boolean,
+      v_org.billing_enabled and (v_plan ->> 'billing')::boolean,
+      v_org.projects_enabled and (v_plan ->> 'projects')::boolean,
       null
     );
   end if;
