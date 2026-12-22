@@ -6,6 +6,7 @@ import { useMemo, useState } from "react";
 import { FormAlert, SelectField } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useSay } from "@/components/words";
 import {
   CARDS_A_FILE,
   CARDS_A_SHEET,
@@ -149,6 +150,7 @@ export function PrintManyCards({
   departments: Choice[];
   sites: Choice[];
 }) {
+  const say = useSay();
   const [who, setWho] = useState<Who>("everyone");
   const [department, setDepartment] = useState("");
   const [site, setSite] = useState("");
@@ -213,7 +215,7 @@ export function PrintManyCards({
           [
             ["everyone", "Everyone"],
             ["department", "A department"],
-            ["site", "A site or office"],
+            ["site", say("{A site or office}")],
             ["people", "People I tick"],
           ] as const
         ).map(([value, text]) => (
@@ -241,8 +243,8 @@ export function PrintManyCards({
         ) : null}
         {who === "site" ? (
           <SelectField
-            label="Site or office"
-            placeholder="Choose a site or office"
+            label={say("{Site or office}")}
+            placeholder={say("Choose {a site or office}")}
             options={sites}
             value={site}
             onChange={(e) => change(() => setSite(e.target.value))}
