@@ -164,3 +164,10 @@ describe("the page's company, as sent with a save", () => {
     expect(companyTab.state()).toMatchObject({ kind: "stale", now: null });
   });
 });
+
+it("doesn't take chat's background reads for a save being stopped", () => {
+  const at = "https://ops.example.com";
+  expect(answersForItself("/app/chat/api/list", at)).toBe(true);
+  expect(answersForItself("/app/chat", at)).toBe(false);
+  expect(answersForItself("/app/settings/company", at)).toBe(false);
+});

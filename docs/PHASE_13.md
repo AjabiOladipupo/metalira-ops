@@ -534,6 +534,7 @@ No migration; no page, form or action was edited. Nothing changes for someone in
   (where the browser tells pages), when the tab is used again and at every save.
 - **A form is stopped before it starts**, so what was typed stays. The person switches back to A and presses save again, or goes to B. Nothing is kept back and nothing is ever sent by itself.
 - **A button's action goes out and the server refuses it**, so nothing can block the actions after it; signing out always works.
+  Team chat's background reads are refused the same way but open no "Nothing was saved": chat names its person and company itself.
 - **A company this tab doesn't know** (joined in another tab, or one the person was removed from): saves stop, the tab is drawn again once, then a note.
 - **How the page knows:** `mo_org_open`, a readable copy of the httpOnly choice of company: the id only, same Secure and SameSite settings, set and removed with it
   (`src/server/identity/company-choice.ts`) and put right by `src/proxy.ts` on any page read where it says something else. The server never acts on it.

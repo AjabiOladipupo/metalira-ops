@@ -13,7 +13,13 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { COMPANY_HEADER } from "@/lib/company-check";
-import { companyTab, mightSave, tabIsBehind, type TabCompany } from "@/lib/company-tab";
+import {
+  companyTab,
+  answersForItself,
+  mightSave,
+  tabIsBehind,
+  type TabCompany,
+} from "@/lib/company-tab";
 
 /** Says which company a part of the page was drawn for. Draws nothing. */
 export function CompanyMark({
@@ -108,11 +114,12 @@ export function CompanyWatch() {
     const gate: typeof fetch = (input, init) => {
       const request = input instanceof Request ? input : null;
       const method = init?.method ?? request?.method ?? "GET";
-      if (!mightSave(method, request?.url ?? String(input), window.location.origin)) {
+      const url = request?.url ?? String(input);
+      if (!mightSave(method, url, window.location.origin)) {
         return original(input, init);
       }
       // Never held: Next sends actions one after another, so a held one would block the rest.
-      if (tabIsBehind()) stopped();
+      if (tabIsBehind() && !answersForItself(url, window.location.origin)) stopped();
       const company = companyTab.madeFor();
       if (!company) return original(input, init);
       const headers = new Headers(init?.headers ?? request?.headers);

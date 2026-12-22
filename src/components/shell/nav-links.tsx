@@ -3,8 +3,15 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { UnreadBadge, useChatUnread } from "@/components/chat/chat-unread";
 import { SETUP_START_PATH } from "@/lib/company";
-import { activeMenuHref, menuEntries, navWhileSetupPending, type NavGroup } from "@/lib/nav";
+import {
+  activeMenuHref,
+  CHAT_NAV_ITEM,
+  menuEntries,
+  navWhileSetupPending,
+  type NavGroup,
+} from "@/lib/nav";
 import { cn } from "@/lib/utils";
 
 import { NAV_ICONS } from "./nav-icons";
@@ -49,11 +56,17 @@ export function NavLinks({
           >
             <Icon className="size-[18px]" strokeWidth={1.75} aria-hidden />
             {entry.label}
+            {entry.href === CHAT_NAV_ITEM.href ? <ChatCount /> : null}
           </Link>
         );
       })}
     </nav>
   );
+}
+
+/** Unread messages beside Chat (slice 14.1); the row keeps its height. */
+function ChatCount() {
+  return <UnreadBadge count={useChatUnread()} className="ml-auto" />;
 }
 
 /** Placeholder rows while the role-filtered nav loads. */

@@ -4,6 +4,7 @@ import { Menu } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
+import { useChatUnread } from "@/components/chat/chat-unread";
 import { LogoMark } from "@/components/logo";
 import { ThemeButton } from "@/components/theme/theme-button";
 import { Button } from "@/components/ui/button";
@@ -46,9 +47,10 @@ export function TopBar({
             variant="outline"
             size="icon"
             aria-label="Open menu"
-            className="size-11 lg:hidden"
+            className="relative size-11 lg:hidden"
           >
             <Menu strokeWidth={1.75} className="size-5" />
+            <ChatDot />
           </Button>
         </SheetTrigger>
         <SheetContent
@@ -87,6 +89,18 @@ export function TopBar({
       </div>
     </header>
   );
+}
+
+/** On a phone the menu is closed, so its button says there are unread messages (slice 14.1). */
+function ChatDot() {
+  return useChatUnread() > 0 ? (
+    <span
+      className="absolute -top-1 -right-1 size-3 rounded-full border-2 border-background bg-signal"
+      data-testid="chat-dot"
+    >
+      <span className="sr-only">, unread messages in Chat</span>
+    </span>
+  ) : null;
 }
 
 /** Same footprint as the company switcher, while the session loads. */

@@ -3,6 +3,7 @@
 import { ChevronDown } from "lucide-react";
 import { useTransition } from "react";
 
+import { endChat, mayEndChat } from "@/components/chat/chat-session";
 import { Button } from "@/components/ui/button";
 import { companyTab } from "@/lib/company-tab";
 import {
@@ -68,7 +69,8 @@ export function OrgSwitcher({
   }
 
   function choose(id: string) {
-    if (id === active?.id) return;
+    if (id === active?.id || !mayEndChat()) return;
+    endChat();
     const formData = new FormData();
     formData.set("organisationId", id);
     // Slice 13.14: leaving on purpose, so an out-of-date tab lets this one through.

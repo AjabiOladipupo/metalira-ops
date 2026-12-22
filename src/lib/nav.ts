@@ -42,7 +42,8 @@ export type NavIcon =
   | "stores"
   | "settings"
   | "reports"
-  | "my_time";
+  | "my_time"
+  | "chat";
 
 export type NavItem = {
   label: string;
@@ -372,6 +373,28 @@ function extrasWithoutBilling(simple: boolean): Readonly<Record<string, readonly
 
 const READY_TO_BILL_HREF = "/app/unbilled";
 const INVOICES_HREF = "/app/invoices";
+
+/**
+ * Slice 14.1: "Chat", for a manager login that can read team chat now (off until an owner turns it
+ * on). Like My time it isn't in NAV: its page is an EXTRA_PAGES row with no area, and the database
+ * decides who reads a chat.
+ */
+export const CHAT_NAV_ITEM: NavItem = {
+  label: "Chat",
+  href: "/app/chat",
+  icon: "chat",
+  roles: MANAGERS,
+  description: "Messages with your team.",
+  empty: "No chats yet.",
+};
+
+/** The sidebar with Chat straight after Home. */
+export function withChat(groups: NavGroup[], on: boolean): NavGroup[] {
+  if (!on) return groups;
+  const chat: NavGroup = { label: null, items: [CHAT_NAV_ITEM] };
+  const [first, ...rest] = groups;
+  return first && first.label === null ? [first, chat, ...rest] : [chat, ...groups];
+}
 
 /**
  * Slice MC.1: "My time", for a manager login linked to their own employee record only (the
@@ -1078,6 +1101,8 @@ export const EXTRA_PAGES: readonly {
   // Every manager role and a custom role holding only the Projects pack, no area and no module,
   // so they stay readable whatever is switched off.
   { href: "/app/help", roles: [...MANAGERS, "projects"], areas: [] },
+  // Slice 14.1: team chat, every manager role as the database has it (private.chat_caller).
+  { href: "/app/chat", roles: [...MANAGERS, "projects"], areas: [] },
   // A worker's page (slice 1.11): line managers open their own reportees to unlock phone
   // sign-in; RLS shows them no one else. Last, so the named People pages above win the tie.
   {

@@ -146,3 +146,11 @@ export function mightSave(method: string, url: string, origin: string): boolean 
     return false;
   }
 }
+
+/**
+ * Team chat asks for its messages in the background, by POST. It names its person and company on
+ * every call and says so in the chat when refused, so a refusal there isn't a save being stopped.
+ */
+export function answersForItself(url: string, origin: string): boolean {
+  return new URL(url, origin).pathname.startsWith("/app/chat/api/");
+}

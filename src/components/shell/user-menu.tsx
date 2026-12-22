@@ -4,6 +4,7 @@ import { CircleHelp, KeyRound, LogOut, User } from "lucide-react";
 import Link from "next/link";
 import { useTransition } from "react";
 
+import { endChat, mayEndChat } from "@/components/chat/chat-session";
 import { PhotoFace } from "@/components/profile-photo";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { companyTab } from "@/lib/company-tab";
@@ -77,6 +78,8 @@ export function UserMenu({ name, email, roleLabel, photo, signOutAction }: UserM
         <DropdownMenuItem
           disabled={pending}
           onSelect={() => {
+            if (!mayEndChat()) return;
+            endChat();
             startTransition(() => companyTab.leave(signOutAction));
           }}
         >
