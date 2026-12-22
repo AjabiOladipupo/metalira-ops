@@ -157,11 +157,17 @@ export type PrintLayout = (typeof PRINT_LAYOUTS)[number];
 export const CARDS_A_FILE = 90;
 export const CARDS_A_SHEET = 9;
 
+/** Staff IDs named for cards whose picture didn't load; the rest are counted. */
+export const NO_PICTURE_NAMED = 20;
+
 /** Working cards left out of a file because their picture didn't load, by staff ID. */
-export function noPictureText(staffIds: readonly string[]): string {
-  return staffIds.length === 1
-    ? `The picture for ${staffIds[0]} didn't load, so that card isn't in the file. Print it again in a minute.`
-    : `The pictures for ${staffIds.join(", ")} didn't load, so those cards aren't in the file. Print them again in a minute.`;
+export function noPictureText(staffIds: readonly string[], more = 0): string {
+  if (staffIds.length === 1 && more === 0) {
+    return `The picture for ${staffIds[0]} didn't load, so that card isn't in the file. Print it again in a minute.`;
+  }
+  const named = staffIds.slice(0, NO_PICTURE_NAMED);
+  const rest = staffIds.length - named.length + more;
+  return `The pictures for ${named.join(", ")}${rest > 0 ? ` and ${rest} more` : ""} didn't load, so those cards aren't in the file. Print them again in a minute.`;
 }
 
 /** Everyone, in files of `CARDS_A_FILE`. */
