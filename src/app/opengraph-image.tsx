@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 
 // Social card for every page: the logo and the headline, black on white like the brand book.
-export const alt = "Metalira Ops. Every shift, accounted for.";
+export const alt = "Metalira Ops. Your people, pay and business in one place.";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -56,10 +56,10 @@ export default function OpengraphImage() {
             letterSpacing: "0.06em",
           }}
         >
-          For Nigerian businesses that run shift-based teams
+          Workforce and business operations for any organisation
         </div>
-        <div style={{ fontSize: 92, fontWeight: 700, lineHeight: 1, letterSpacing: "-0.03em" }}>
-          Every shift, accounted for.
+        <div style={{ fontSize: 80, fontWeight: 700, lineHeight: 1, letterSpacing: "-0.03em" }}>
+          Your people, pay and business in one place.
         </div>
       </div>
       <div
@@ -71,7 +71,7 @@ export default function OpengraphImage() {
           color: MUTED,
         }}
       >
-        Rosters, clock-ins, payroll and client invoices in one record.
+        Staff records, attendance, leave, payroll and client invoices.
       </div>
     </div>,
     size,

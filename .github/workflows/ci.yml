@@ -41,7 +41,8 @@ jobs:
 
   rls:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # The suite takes 15 to 20 minutes, so 20 stopped full runs just before the end.
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
