@@ -796,8 +796,8 @@ begin
   if reason is null or char_length(reason) < 3 or private.has_personal_number(reason)
     -- Characters nobody can see or that turn the text round (Unicode format characters, the set custom
     -- role names refuse): the reason is read by whoever approves.
-    or v_reason ~ '[\u00AD\u0600-\u0605\u061C\u06DD\u070F\u0890-\u0891\u08E2\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\uFEFF\uFFF9-\uFFFB\U000110BD\U000110CD\U00013430-\U0001343F\U0001BCA0-\U0001BCA3\U0001D173-\U0001D17A\U000E0001\U000E0020-\U000E007F]'
-    or v_reason ~ '[\u2028\u2029]' then
+    or reason ~ '[\u00AD\u0600-\u0605\u061C\u06DD\u070F\u0890-\u0891\u08E2\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\uFEFF\uFFF9-\uFFFB\U000110BD\U000110CD\U00013430-\U0001343F\U0001BCA0-\U0001BCA3\U0001D173-\U0001D17A\U000E0001\U000E0020-\U000E007F]'
+    or reason ~ '[\u2028\u2029]' then
     raise exception 'Give a reason of 3 to 300 characters, without links, long numbers or hidden characters.'
       using errcode = 'MLNP2';
   end if;
@@ -2540,7 +2540,7 @@ begin
         (
           select jsonb_build_object(
             'start', v_left.period_start, 'end', v_left.period_end, 'reason', e.reason,
-            'set_by', nullif(btrim(ep.full_name), '')
+            'set_at', e.created_at, 'set_by', nullif(btrim(ep.full_name), '')
           )
           from private.pay_exclusion_at(
             p_organisation_id, w.id, v_left.period_start, v_left.approved_at

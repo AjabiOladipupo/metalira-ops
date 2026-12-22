@@ -5983,6 +5983,44 @@ isOneToOne: false
       referencedColumns: ["organisation_id","id"]
     }
                   ]
+                },"worker_pay_settlements": {
+                  Row: {
+                    "created_at": string,"created_by": string,"days": (string)[] | null,"id": string,"organisation_id": string,"reason": string,"run_id": string | null,"undoes": string | null,"worker_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by": string,"days"?: (string)[] | null,"id"?: string,"organisation_id": string,"reason": string,"run_id"?: string | null,"undoes"?: string | null,"worker_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string,"days"?: (string)[] | null,"id"?: string,"organisation_id"?: string,"reason"?: string,"run_id"?: string | null,"undoes"?: string | null,"worker_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "worker_pay_settlements_organisation_id_fkey"
+      columns: ["organisation_id"]
+isOneToOne: false
+      referencedRelation: "organisations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "worker_pay_settlements_run_fkey"
+      columns: ["organisation_id","run_id"]
+isOneToOne: false
+      referencedRelation: "payroll_runs"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "worker_pay_settlements_undoes_fkey"
+      columns: ["organisation_id","undoes"]
+isOneToOne: true
+      referencedRelation: "worker_pay_settlements"
+      referencedColumns: ["organisation_id","id"]
+    },{
+      foreignKeyName: "worker_pay_settlements_worker_fkey"
+      columns: ["organisation_id","worker_id"]
+isOneToOne: false
+      referencedRelation: "workers"
+      referencedColumns: ["organisation_id","id"]
+    }
+                  ]
                 },"worker_probations": {
                   Row: {
                     "created_at": string,"ends_on": string,"id": string,"months": number,"organisation_id": string,"policy_id": string,"starts_on": string,"updated_at": string,"worker_id": string
@@ -8262,10 +8300,13 @@ isOneToOne: false
 { Args: { "p_daily_cap": number,"p_enabled": boolean,"p_organisation_id": string,"p_privacy_version": string }; Returns: Json
                            },
 "set_worker_pay_exclusion":
-{ Args: { "p_dry_run"?: boolean,"p_effective_from": string,"p_excluded": boolean,"p_organisation_id": string,"p_reason": string,"p_worker_id": string }; Returns: Json
+{ Args: { "p_dry_run"?: boolean,"p_effective_from": string,"p_excluded": boolean,"p_no_approver_known"?: boolean,"p_organisation_id": string,"p_reason": string,"p_worker_id": string }; Returns: Json
                            },
 "set_worker_rotation":
 { Args: { "p_anchor_date": string,"p_effective_from": string,"p_night_post_id": string,"p_organisation_id": string,"p_pattern_id": string,"p_post_id": string,"p_worker_id": string }; Returns: string
+                           },
+"settle_worker_pay":
+{ Args: { "p_days"?: (string)[],"p_dry_run"?: boolean,"p_no_approver_known"?: boolean,"p_organisation_id": string,"p_reason": string,"p_run_id"?: string,"p_undoes"?: string,"p_worker_id": string }; Returns: Json
                            },
 "site_checkpoint_tokens":
 { Args: { "p_organisation_id": string,"p_site_id": string }; Returns: {
@@ -8539,6 +8580,9 @@ isOneToOne: false
                            },
 "worker_lira_state":
 { Args: { "p_organisation_id": string }; Returns: Json
+                           },
+"worker_pay_open":
+{ Args: { "p_organisation_id": string,"p_worker_id": string }; Returns: Json
                            },
 "worker_sign_in_begin":
 { Args: { "p_company_code": string,"p_ip_key": string,"p_staff_id": string }; Returns: {

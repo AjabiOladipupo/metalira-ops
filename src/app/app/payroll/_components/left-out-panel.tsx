@@ -6,9 +6,8 @@ import {
   leftOutHeading,
   leftOutNeedsWarning,
   owedHereText,
-  broughtBackDetail,
+  backLines,
   broughtBackHeading,
-  isBack,
   type BroughtBackPerson,
   type LeftOutPerson,
 } from "@/lib/payroll/left-out";
@@ -69,8 +68,9 @@ export function LeftOutPanel({
 }
 
 /**
- * Who this run pays that the company paid outside Metalira before (12.4 review): from when, why, who
- * said so, the earlier days it pays and any cycle only a missed-worker run still pays.
+ * People the company paid outside Metalira before, with something this run's preparer and approver
+ * must see (12.4 review): who said so and why, the earlier days it pays, what is still open or was
+ * settled outside, and on a missed-worker or final-pay run that the approved run left them out.
  */
 export function BroughtBackPanel({
   people,
@@ -79,7 +79,7 @@ export function BroughtBackPanel({
   people: readonly BroughtBackPerson[];
   linkPeople: boolean;
 }) {
-  const back = people.filter(isBack);
+  const back = backLines(people);
   if (back.length === 0) return null;
   return (
     <section
@@ -90,27 +90,23 @@ export function BroughtBackPanel({
       <h2 id="brought-back" className="m-0 text-[15px] font-semibold">
         {broughtBackHeading(back.length)}
       </h2>
-      <p className="m-0 text-sm text-fg-muted">The company paid them outside Metalira before.</p>
       <ul className="m-0 flex list-none flex-col gap-2 p-0 text-sm">
-        {back.map((p) => {
-          const detail = broughtBackDetail(p);
-          return (
-            <li key={p.workerId} className="flex flex-col gap-0.5 break-words">
-              <span>
-                {linkPeople ? (
-                  <Link href={`/app/people/${p.workerId}#paid-here`}>{p.name}</Link>
-                ) : (
-                  <span className="font-medium">{p.name}</span>
-                )}{" "}
-                <span className="text-fg-muted">
-                  ({p.staffId}) from {formatDate(p.since)}, set by {p.setBy ?? "a manager"}:
-                </span>{" "}
-                {p.reason}
-              </span>
-              {detail ? <span className="font-medium">{detail}</span> : null}
-            </li>
-          );
-        })}
+        {back.map(({ person: p, title, why, detail }) => (
+          <li key={p.workerId} className="flex flex-col gap-0.5 break-words">
+            <span>
+              {linkPeople ? (
+                <Link href={`/app/people/${p.workerId}#paid-here`}>{p.name}</Link>
+              ) : (
+                <span className="font-medium">{p.name}</span>
+              )}{" "}
+              <span className="text-fg-muted">
+                ({p.staffId}) · {title}:
+              </span>{" "}
+              {why}
+            </span>
+            {detail ? <span className="font-medium">{detail}</span> : null}
+          </li>
+        ))}
       </ul>
     </section>
   );

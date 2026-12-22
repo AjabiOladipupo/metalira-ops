@@ -1,6 +1,7 @@
 import { canSeeArea, hasAnyPack } from "@/lib/access";
 import { formatDate } from "@/lib/dates";
 import { formatLeaveRange } from "@/lib/leave/requests";
+import { missedText } from "@/lib/payroll/left-out";
 import {
   PAY_EXCLUSION_WRITERS,
   loadPayExclusionView,
@@ -9,7 +10,7 @@ import {
 import type { PeoplePageContext } from "@/server/people/page-context";
 
 import { Section } from "./display";
-import { PayExclusionForm } from "./tax-relief-forms";
+import { PayExclusionForm, SettleOutsideForm, UndoSettlementForm } from "./tax-relief-forms";
 
 function versionText(v: PayExclusionVersion): string {
   return `${v.excluded ? "Not paid here" : "Paid here again"} from ${formatDate(v.effectiveFrom)}: ${v.reason}`;
@@ -35,7 +36,7 @@ export async function PayExclusionSection({
 }) {
   if (!canSeeArea(ctx.access, "payroll")) return null;
   const view = await loadPayExclusionView(ctx.supabase, ctx.organisationId, workerId, ctx.today);
-  const { current, next, versions, cycle } = view;
+  const { current, next, versions, cycle, settlements } = view;
   const out = current?.excluded === true;
   const canEdit = hasAnyPack(ctx.access, PAY_EXCLUSION_WRITERS);
   const cycles = view.cycles.filter((c) => leftBefore === null || c.start <= leftBefore);
@@ -67,6 +68,16 @@ export async function PayExclusionSection({
           </p>
         )}
         {next ? <p className="m-0">Later: {versionText(next)}</p> : null}
+        {view.missed.length > 0 ? (
+          <p className="m-0 font-medium">{missedText(view.missed)}</p>
+        ) : null}
+        {view.owed.length > 0 ? (
+          <p className="m-0 font-medium">
+            {view.owed.length} {view.owed.length === 1 ? "day is" : "days are"} owed here from
+            earlier pay cycles. The next run they&apos;re on pays those up to 400 days old, unless
+            you mark them settled outside.
+          </p>
+        ) : null}
       </div>
       {versions.length > 0 ? (
         <details className="text-sm">
@@ -80,32 +91,94 @@ export async function PayExclusionSection({
           </ul>
         </details>
       ) : null}
+      {settlements.length > 0 ? (
+        <details className="text-sm">
+          <summary className="cursor-pointer text-fg-muted">
+            Settled outside · {settlements.length}
+          </summary>
+          <ul className="m-0 mt-2 flex list-none flex-col gap-3 p-0 text-[13px] text-fg-muted">
+            {settlements.map((t) => (
+              <li key={t.id} className="flex flex-col gap-2">
+                <span>
+                  {t.what
+                    ? `Settled outside${t.undone ? " (undone)" : ""}: ${t.what}. `
+                    : "Undid a record. "}
+                  {t.reason}. {t.byName ?? "A manager"}, {formatDate(t.createdAt.slice(0, 10))}
+                </span>
+                {t.what && !t.undone && canEdit && !own ? (
+                  <details className="text-sm text-foreground">
+                    <summary className="cursor-pointer font-medium">Undo this</summary>
+                    <div className="mt-3">
+                      <UndoSettlementForm workerId={workerId} undoes={t.id} />
+                    </div>
+                  </details>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
       {!canEdit ? null : own ? (
         <p className="m-0 text-sm text-fg-muted">
           Someone else changes this for you: nobody changes their own pay.
         </p>
       ) : (
-        changes.map((change) => (
-          <details key={String(change.excluded)} className="text-sm">
-            <summary className="cursor-pointer font-medium">{change.title}</summary>
-            <div className="mt-3">
-              <PayExclusionForm
-                key={`${change.excluded}-${versions[0]?.id ?? ""}`}
-                workerId={workerId}
-                excluded={change.excluded}
-                cycles={change.cycles.map((c) => ({
-                  value: c.start,
-                  label: formatLeaveRange(c.start, c.end),
-                }))}
-                defaultCycle={
-                  change.cycles.some((c) => c.start === cycle.start)
-                    ? cycle.start
-                    : (change.cycles.at(-1)?.start ?? cycle.start)
-                }
-              />
-            </div>
-          </details>
-        ))
+        <>
+          {changes.map((change) => (
+            <details key={String(change.excluded)} className="text-sm">
+              <summary className="cursor-pointer font-medium">{change.title}</summary>
+              <div className="mt-3">
+                <PayExclusionForm
+                  key={`${change.excluded}-${versions[0]?.id ?? ""}`}
+                  workerId={workerId}
+                  excluded={change.excluded}
+                  cycles={change.cycles.map((c) => ({
+                    value: c.start,
+                    label: formatLeaveRange(c.start, c.end),
+                  }))}
+                  defaultCycle={
+                    change.cycles.some((c) => c.start === cycle.start)
+                      ? cycle.start
+                      : (change.cycles.at(-1)?.start ?? cycle.start)
+                  }
+                />
+              </div>
+            </details>
+          ))}
+          {view.missed.length > 0 ? (
+            <details className="text-sm">
+              <summary className="cursor-pointer font-medium">
+                Mark a pay cycle settled outside
+              </summary>
+              <div className="mt-3">
+                <SettleOutsideForm
+                  key={`${settlements[0]?.id ?? ""}-${view.missed.length}`}
+                  workerId={workerId}
+                  cycles={view.missed.map((m) => ({
+                    value: m.runId,
+                    label: formatLeaveRange(m.start, m.end),
+                  }))}
+                  owed={[]}
+                />
+              </div>
+            </details>
+          ) : null}
+          {view.owed.length > 0 ? (
+            <details className="text-sm">
+              <summary className="cursor-pointer font-medium">
+                Mark owed days settled outside
+              </summary>
+              <div className="mt-3">
+                <SettleOutsideForm
+                  key={`${settlements[0]?.id ?? ""}-${view.owed.length}`}
+                  workerId={workerId}
+                  cycles={[]}
+                  owed={view.owed.map((d) => ({ value: d, label: formatDate(d) }))}
+                />
+              </div>
+            </details>
+          ) : null}
+        </>
       )}
     </Section>
   );

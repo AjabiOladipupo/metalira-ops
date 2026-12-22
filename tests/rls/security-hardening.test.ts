@@ -628,6 +628,7 @@ const NO_TRUNCATE = [
   "worker_consents",
   "worker_offboardings",
   "worker_pay_exclusions",
+  "worker_pay_settlements",
   "worker_probations",
   "worker_rotations",
 ];

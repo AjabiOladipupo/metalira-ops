@@ -5,7 +5,15 @@
 
 import { formatDate } from "@/lib/dates";
 import { formatNaira } from "@/lib/money";
-import { cyclesText, leftOutDaysText, missedText, owedHereText } from "@/lib/payroll/left-out";
+import {
+  cyclesText,
+  leftOutDaysText,
+  missedText,
+  owedHereText,
+  backTitle,
+  oldDaysText,
+  outsideText,
+} from "@/lib/payroll/left-out";
 
 export interface AnomalyText {
   title: string;
@@ -24,8 +32,10 @@ function cycleList(detail: Record<string, unknown>, key: string) {
   const v = detail[key];
   return (Array.isArray(v) ? v : []).flatMap((x: unknown) => {
     const m =
-      typeof x === "string" ? /^(\d{4}-\d\d-\d\d)\/(\d{4}-\d\d-\d\d)(?:\/(\d+))?$/.exec(x) : null;
-    return m ? [{ start: m[1]!, end: m[2]!, days: Number(m[3] ?? 0) }] : [];
+      typeof x === "string"
+        ? /^(\d{4}-\d\d-\d\d)\/(\d{4}-\d\d-\d\d)(?:\/(\d+))?(\/late)?$/.exec(x)
+        : null;
+    return m ? [{ start: m[1]!, end: m[2]!, days: Number(m[3] ?? 0), canRun: !m[4] }] : [];
   });
 }
 
@@ -284,10 +294,39 @@ export function describeAnomaly(
     case "paid_here_again": {
       // 12.4 review: a return is never quiet, and an unpaid returned cycle is said on every run.
       const since = str(detail, "since");
-      const missed = missedText(cycleList(detail, "missed"));
+      const out = detail.excluded === true;
+      const open = [missedText(cycleList(detail, "missed")), oldDaysText(num(detail, "old_days"))]
+        .filter((x) => x !== "")
+        .join(" ");
+      const settled = num(detail, "settled");
       return {
-        title: `Paid here again · ${name}`,
-        body: `The company paid them outside Metalira before. They're paid here again${since ? ` from ${formatDate(since)}` : ""}.${missed ? ` ${missed} You see this on every run until one does.` : ""}`,
+        title: `${backTitle({ excluded: out, outside: null })} · ${name}`,
+        body: [
+          out
+            ? "The company pays them outside Metalira in this pay cycle."
+            : `The company paid them outside Metalira before. They're paid here again${since ? ` from ${formatDate(since)}` : ""}.`,
+          open ? `${open} You see this on every run until then.` : null,
+          settled > 0
+            ? "Pay was marked as settled outside, or that was undone, since the last approved run: see the list on this run."
+            : null,
+        ]
+          .filter((x) => x !== null)
+          .join(" "),
+      };
+    }
+    case "was_paid_outside": {
+      const [c] = cycleList(detail, "cycle");
+      return {
+        title: `Was paid outside in this cycle · ${name}`,
+        body: c
+          ? outsideText({
+              start: c.start,
+              end: c.end,
+              reason: str(detail, "reason") ?? "no reason kept",
+              setAt: str(detail, "set_on") ?? c.start,
+              setBy: str(detail, "set_by"),
+            })
+          : "The approved run left them out as paid outside Metalira. Check they weren't already paid.",
       };
     }
     case "paye_gap_outside": {

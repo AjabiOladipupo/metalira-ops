@@ -386,6 +386,21 @@ export const LB_OW: RefusalEntries = {
     "An owner, a super admin or HR can say they're paid here again.",
     "Recalculate the run, or leave that person out.",
   ],
+  MLNP8: [
+    "That was already paid, settled or undone.",
+    "",
+    "Reload their page to see what is still open.",
+  ],
+  MLNP9: [
+    "Someone on this run has this pay cycle marked as settled outside Metalira.",
+    "An owner, a super admin or HR can undo it.",
+    "If it was a mistake, undo it on their page. If not, leave that person out.",
+  ],
+  MLNPA: [
+    "After this change, nobody could approve payroll.",
+    "",
+    "Tick that you know, or ask someone who doesn't approve payroll to make the change.",
+  ],
   MLNS1: ["The No fixed site placeholder never changes.", "", "Nothing more to do."],
   MLNS2: [
     "There's no fixed site here, so it takes no posts, people or clock-ins.",

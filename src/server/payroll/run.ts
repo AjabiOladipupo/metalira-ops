@@ -1456,7 +1456,27 @@ export async function calculateRun(
         workerId: p.workerId,
         code: "paid_here_again",
         severity: "warning",
-        detail: { since: p.since, missed: p.missed.map((m) => `${m.start}/${m.end}/${m.days}`) },
+        detail: {
+          since: p.since,
+          excluded: p.excluded,
+          missed: p.missed.map((m) => `${m.start}/${m.end}/${m.days}${m.canRun ? "" : "/late"}`),
+          old_days: p.oldDays,
+          settled: p.settled.length,
+        },
+      });
+    }
+    // A missed-worker or final-pay run for a cycle the approved run left them out of.
+    if (fullPay && p.outside && onRun.has(p.workerId)) {
+      anomalies.push({
+        workerId: p.workerId,
+        code: "was_paid_outside",
+        severity: "warning",
+        detail: {
+          cycle: [`${p.outside.start}/${p.outside.end}`],
+          reason: p.outside.reason,
+          set_on: p.outside.setAt.slice(0, 10),
+          ...(p.outside.setBy ? { set_by: p.outside.setBy } : {}),
+        },
       });
     }
     if (p.gap.length > 0 && onRun.has(p.workerId)) {
@@ -1617,7 +1637,9 @@ export async function calculateRun(
     inputsSha256,
     payload: resultsPayload(period, workers, anomalies, itfApplies),
     leftOut: people,
-    broughtBack: offCycle ? [] : back,
+    broughtBack: offCycle
+      ? back.filter((p) => fullPay && p.outside && onRun.has(p.workerId))
+      : back,
   };
 }
 

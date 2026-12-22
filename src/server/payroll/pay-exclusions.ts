@@ -6,6 +6,7 @@ import { z } from "zod";
 import { formatDate } from "@/lib/dates";
 import { formatLeaveRange } from "@/lib/leave/requests";
 import { formatNaira, toKobo } from "@/lib/money";
+import { NTA_2025_V2, parseRuleSet } from "@/lib/payroll/rule-set";
 import {
   broughtBackSchema,
   cyclesText,
@@ -13,11 +14,13 @@ import {
   exclusionOn,
   leftOutDaysText,
   leftOutSchema,
+  missedCycleSchema,
   missedText,
   owedHereText,
   type BroughtBackPerson,
   type ExclusionVersion,
   type LeftOutPerson,
+  type MissedCycle,
 } from "@/lib/payroll/left-out";
 import type { CapabilityPreview } from "@/server/capabilities/types";
 import { MutationError, type MutationContext, type MutationSpec } from "@/server/identity/mutate";
@@ -41,6 +44,22 @@ type Ctx = Pick<MutationContext, "supabase" | "organisationId">;
 
 export const PAY_EXCLUSION_WRITERS = TAX_RECORD_WRITERS;
 
+/** What whoever approves reads, so nothing hidden in it; the database refuses the same. */
+const reason = z
+  .string()
+  .trim()
+  .min(3, "Give a reason")
+  .max(300, "Keep the reason to 300 characters or fewer")
+  .refine(
+    (v) => !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(v),
+    "Use letters, numbers and punctuation, with no hidden characters",
+  );
+/** Ticked: they know nobody would be left who can approve payroll. */
+const noApproverKnown = z
+  .string()
+  .optional()
+  .transform((v) => v === "on" || v === "true");
+
 export const payExclusionSchema = z.object({
   workerId: z.uuid("Choose a person"),
   /** "true": not paid here from then; "false": paid here again from then. */
@@ -49,17 +68,34 @@ export const payExclusionSchema = z.object({
     .transform((v) => v === true || v === "true" || v === "on"),
   /** The first day of a pay cycle. */
   effectiveFrom: z.iso.date("Choose the pay cycle"),
-  reason: z
-    .string()
-    .trim()
-    .min(3, "Give a reason")
-    .max(300, "Keep the reason to 300 characters or fewer")
-    // The database refuses the same: whoever approves reads this, so nothing hidden in it.
-    .refine(
-      (v) => !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(v),
-      "Use letters, numbers and punctuation, with no hidden characters",
-    ),
+  reason,
+  noApproverKnown,
 });
+
+/**
+ * "Settled outside Metalira" (12.4 review): days owed here, or a returned pay cycle no run paid,
+ * that the company paid itself; or undoing one of those records. Exactly one of the three.
+ */
+export const paySettlementSchema = z
+  .object({
+    workerId: z.uuid("Choose a person"),
+    /** The approved run that left them out: the whole cycle was settled. */
+    runId: z.union([z.uuid("Choose the pay cycle"), z.literal("")]).optional(),
+    /** Owed days, separated by commas. */
+    days: z
+      .string()
+      .max(12_000)
+      .optional()
+      .transform((v) => (v ? v.split(",") : []))
+      .pipe(z.array(z.iso.date("Choose the days")).max(1000, "Choose 1,000 days or fewer")),
+    undoes: z.union([z.uuid(), z.literal("")]).optional(),
+    reason,
+    noApproverKnown,
+  })
+  .refine(
+    (v) => [v.runId, v.days.length > 0, v.undoes].filter(Boolean).length === 1,
+    "Choose the days, or one pay cycle",
+  );
 
 function fromPayExclusionDbError(error: { code: string; message: string }): never {
   if (error.code === "42501") {
@@ -71,7 +107,7 @@ function fromPayExclusionDbError(error: { code: string; message: string }): neve
   if (error.code === "MLPOW" || error.code === "MLNP0" || error.code === "MLAR1") {
     throw new MutationError("forbidden", error.message);
   }
-  if (/^MLNP[1-7]$/.test(error.code) || error.code === "22023") {
+  if (/^MLNP[1-9A]$/.test(error.code) || error.code === "22023") {
     throw new MutationError("invalid", error.message);
   }
   throw new Error(`Database refused the change (${error.code})`);
@@ -95,9 +131,16 @@ const resultSchema = z.object({
   /** A return only: earlier days the next run pays, cycles only a missed-worker run pays, and days
    *  worked in cycles settled outside. */
   owed_days: z.number().int().default(0),
-  missed: z.array(cycleSchema.extend({ days: z.number().int() })).default([]),
+  missed: z.array(missedCycleSchema),
   settled_days: z.number().int().default(0),
+  no_approver: z.boolean(),
 });
+
+const NO_APPROVER_TICK = {
+  name: "noApproverKnown",
+  label:
+    "I know that after this nobody can approve payroll: everyone who can has changed who it pays. To clear it, undo this and ask someone who doesn't approve payroll to make the change.",
+};
 
 async function callSet(ctx: Ctx, data: z.output<typeof payExclusionSchema>, dryRun: boolean) {
   const { data: raw, error } = await ctx.supabase.rpc("set_worker_pay_exclusion", {
@@ -107,9 +150,35 @@ async function callSet(ctx: Ctx, data: z.output<typeof payExclusionSchema>, dryR
     p_effective_from: data.effectiveFrom,
     p_reason: data.reason,
     p_dry_run: dryRun,
+    p_no_approver_known: data.noApproverKnown,
   });
   if (error) fromPayExclusionDbError(error);
   return resultSchema.parse(raw);
+}
+
+async function nameOf(ctx: Ctx, workerId: string): Promise<string> {
+  const { data } = await ctx.supabase
+    .from("workers")
+    .select("first_name, last_name")
+    .eq("organisation_id", ctx.organisationId)
+    .eq("id", workerId)
+    .maybeSingle();
+  return data ? `${data.first_name} ${data.last_name}`.trim() : "This person";
+}
+
+/** How old an overpayment may be and still be taken from pay, in the rules in force then. */
+async function overpaymentMonths(ctx: Ctx, on: string): Promise<number | null> {
+  const { data, error } = await ctx.supabase
+    .from("tax_rule_sets")
+    .select("name, rules, policy")
+    .eq("organisation_id", ctx.organisationId)
+    .lte("effective_from", on)
+    .order("effective_from", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error(`Could not read the payroll rules (${error.code})`);
+  const set = data ? parseRuleSet(data.name, data.rules, data.policy) : NTA_2025_V2;
+  return set.rules.adviser?.clawback.maxAgeMonths ?? null;
 }
 
 /** The database's own checks with nothing saved, and what the change does to pay. */
@@ -117,18 +186,11 @@ export async function previewPayExclusion(
   ctx: Ctx,
   data: z.output<typeof payExclusionSchema>,
 ): Promise<CapabilityPreview> {
-  const [r, worker] = await Promise.all([
+  const [r, name, months] = await Promise.all([
     callSet(ctx, data, true),
-    ctx.supabase
-      .from("workers")
-      .select("first_name, last_name")
-      .eq("organisation_id", ctx.organisationId)
-      .eq("id", data.workerId)
-      .maybeSingle(),
+    nameOf(ctx, data.workerId),
+    overpaymentMonths(ctx, data.effectiveFrom),
   ]);
-  const name = worker.data
-    ? `${worker.data.first_name} ${worker.data.last_name}`.trim()
-    : "This person";
   const from = formatDate(data.effectiveFrom);
   const cycle = formatLeaveRange(r.period.start, r.period.end);
   const has = leftOutDaysText({
@@ -154,8 +216,9 @@ export async function previewPayExclusion(
           has ? `In that cycle they have ${has}: pay these yourself.` : null,
           owed || null,
           carried > 0n
-            ? `${formatNaira(carried)} is still to be recovered from their earlier pay. It waits too, and an overpayment more than 3 months old when they come back is written off, not recovered.`
+            ? `${formatNaira(carried)} is still to be recovered from their earlier pay. It waits too${months === null ? "" : `, and an overpayment more than ${months} ${months === 1 ? "month" : "months"} old when they come back is written off, not recovered`}.`
             : null,
+          missed || null,
           cancels ? `This cancels ${cancels}.` : null,
           "If they come back later in the same tax year, the pay and PAYE from outside can't be recorded here yet, so PAYE for the year may be too low. Ask your accountant before you stop.",
         ]
@@ -192,14 +255,15 @@ export async function previewPayExclusion(
       ...(!data.excluded && r.owed_days > 0
         ? [{ label: "Paid on the next run", after: dayCount(r.owed_days) }]
         : []),
-      ...(!data.excluded && r.missed.length > 0
-        ? [{ label: "Needs a missed-worker run", after: cyclesText(r.missed) }]
+      ...(r.missed.length > 0
+        ? [{ label: "Still to pay or settle", after: cyclesText(r.missed) }]
         : []),
       ...(!data.excluded && r.settled_days > 0
         ? [{ label: "Stays unpaid here", after: dayCount(r.settled_days) }]
         : []),
       ...(cancels ? [{ label: "Cancels", after: cancels }] : []),
     ],
+    ...(r.no_approver ? { mustTick: NO_APPROVER_TICK } : {}),
   };
 }
 
@@ -210,6 +274,71 @@ export const payExclusionSpec: MutationSpec<typeof payExclusionSchema, null> = {
   roles: PAY_EXCLUSION_WRITERS,
   run: async (ctx) => {
     await callSet(ctx, ctx.data, false);
+    return null;
+  },
+};
+
+async function callSettle(ctx: Ctx, data: z.output<typeof paySettlementSchema>, dryRun: boolean) {
+  const { data: raw, error } = await ctx.supabase.rpc("settle_worker_pay", {
+    p_organisation_id: ctx.organisationId,
+    p_worker_id: data.workerId,
+    p_reason: data.reason,
+    ...(data.runId ? { p_run_id: data.runId } : {}),
+    ...(data.days.length > 0 ? { p_days: data.days } : {}),
+    ...(data.undoes ? { p_undoes: data.undoes } : {}),
+    p_dry_run: dryRun,
+    p_no_approver_known: data.noApproverKnown,
+  });
+  if (error) fromPayExclusionDbError(error);
+  return settleResultSchema.parse(raw);
+}
+
+const settleResultSchema = z.object({
+  start: z.iso.date().nullable(),
+  end: z.iso.date().nullable(),
+  days: z.number().int().nullable(),
+  no_approver: z.boolean(),
+});
+
+/** The database's own checks with nothing saved, and what the record changes. */
+export async function previewPaySettlement(
+  ctx: Ctx,
+  data: z.output<typeof paySettlementSchema>,
+): Promise<CapabilityPreview> {
+  const [r, name] = await Promise.all([callSettle(ctx, data, true), nameOf(ctx, data.workerId)]);
+  const what =
+    r.start && r.end
+      ? `the pay cycle ${formatLeaveRange(r.start, r.end)}`
+      : `${r.days ?? 0} ${r.days === 1 ? "day" : "days"} owed here`;
+  return {
+    summary: data.undoes
+      ? `Undoes the record: what it settled is owed or waiting here again for ${name}, and runs pay or list it as before. Whoever approves the next run sees this with your reason.`
+      : `Records that ${what} ${r.start ? "was" : r.days === 1 ? "was" : "were"} settled outside Metalira for ${name}. No run here pays ${r.start || r.days === 1 ? "it" : "them"} after this, and the reminders stop. Whoever approves the next run sees this with your reason. A mistake can be undone.`,
+    changes: [
+      ...(data.undoes ? [] : [{ label: "Settled outside", after: what }]),
+      ...(data.days.length > 0
+        ? [
+            {
+              label: "Days",
+              after:
+                data.days.slice(0, 10).map(formatDate).join(", ") +
+                (data.days.length > 10 ? ` and ${data.days.length - 10} more` : ""),
+            },
+          ]
+        : []),
+      { label: "Reason", after: data.reason },
+    ],
+    ...(r.no_approver ? { mustTick: NO_APPROVER_TICK } : {}),
+  };
+}
+
+export const paySettlementSpec: MutationSpec<typeof paySettlementSchema, null> = {
+  area: "payroll",
+  module: "payroll",
+  schema: paySettlementSchema,
+  roles: PAY_EXCLUSION_WRITERS,
+  run: async (ctx) => {
+    await callSettle(ctx, ctx.data, false);
     return null;
   },
 };
@@ -250,6 +379,36 @@ export async function loadBroughtBack(
   return broughtBackSchema.parse(data);
 }
 
+/** Those a missed-worker or final-pay run pays for a cycle the approved run left them out of. */
+export async function loadPaidOutside(
+  supabase: Client,
+  organisationId: string,
+  periodStart: string,
+  runId: string,
+): Promise<BroughtBackPerson[]> {
+  const people = await loadBroughtBack(supabase, organisationId, periodStart, runId);
+  return people.filter((p) => p.outside !== null);
+}
+
+/** Whether any of these people has the cycle starting `cycleStart` marked as settled outside. */
+export async function anySettledCycle(
+  supabase: Client,
+  organisationId: string,
+  workerIds: readonly string[],
+  cycleStart: string,
+): Promise<boolean> {
+  const { data, error } = await supabase
+    .from("worker_pay_settlements")
+    .select("id, undoes, payroll_runs(period_start)")
+    .eq("organisation_id", organisationId)
+    .in("worker_id", [...workerIds])
+    .is("days", null)
+    .limit(5000);
+  if (error) throw new Error(`Could not read what was settled outside (${error.code})`);
+  const undone = new Set(data.map((t) => t.undoes));
+  return data.some((t) => t.payroll_runs?.period_start === cycleStart && !undone.has(t.id));
+}
+
 /** The ids of people paid outside Metalira in the cycle starting `cycleStart`. */
 export async function loadExcludedWorkerIds(
   supabase: Client,
@@ -287,7 +446,24 @@ export interface PayExclusionVersion extends ExclusionVersion {
   byName: string | null;
 }
 
+/** "Settled outside", or undoing one, newest first. */
+export interface PaySettlement {
+  id: string;
+  /** "3 owed days: 1 Nov 2026, ..." or the pay cycle; null for an undo. */
+  what: string | null;
+  /** The record this one undoes. */
+  undoes: string | null;
+  undone: boolean;
+  reason: string;
+  createdAt: string;
+  byName: string | null;
+}
+
 export interface PayExclusionView {
+  /** Returned cycles no run paid, and days owed here from cycles they were paid here in. */
+  missed: (MissedCycle & { runId: string })[];
+  owed: string[];
+  settlements: PaySettlement[];
   /** The current pay cycle. */
   cycle: { start: string; end: string };
   /** In force for the current cycle; null when nothing was ever said for it. */
@@ -302,6 +478,12 @@ export interface PayExclusionView {
   outCycles: { start: string; end: string }[];
 }
 
+const openSchema = z.object({
+  missed: z.array(missedCycleSchema),
+  owed: z.array(z.iso.date()),
+  left_out: z.array(cycleSchema),
+});
+
 /** The person page's "Paid through Metalira" section, for the roles that read payroll. */
 export async function loadPayExclusionView(
   supabase: Client,
@@ -309,7 +491,7 @@ export async function loadPayExclusionView(
   workerId: string,
   today: string,
 ): Promise<PayExclusionView> {
-  const [rows, cycle] = await Promise.all([
+  const [rows, cycle, open, settled] = await Promise.all([
     supabase
       .from("worker_pay_exclusions")
       .select("id, worker_id, version, excluded, effective_from, reason, created_at, created_by")
@@ -318,9 +500,25 @@ export async function loadPayExclusionView(
       .order("version", { ascending: false })
       .limit(200),
     loadPayPeriod(supabase, organisationId, today),
+    supabase.rpc("worker_pay_open", { p_organisation_id: organisationId, p_worker_id: workerId }),
+    supabase
+      .from("worker_pay_settlements")
+      .select(
+        "id, days, undoes, reason, created_at, created_by, payroll_runs(period_start, period_end)",
+      )
+      .eq("organisation_id", organisationId)
+      .eq("worker_id", workerId)
+      .order("created_at", { ascending: false })
+      .limit(200),
   ]);
   if (rows.error) throw new Error(`Could not read who isn't paid here (${rows.error.code})`);
-  const ids = [...new Set((rows.data ?? []).map((r) => r.created_by))];
+  if (open.error) throw new Error(`Could not read what is owed here (${open.error.code})`);
+  if (settled.error) {
+    throw new Error(`Could not read what was settled outside (${settled.error.code})`);
+  }
+  const stillOpen = openSchema.parse(open.data);
+  const undone = new Set(settled.data.map((t) => t.undoes));
+  const ids = [...new Set([...(rows.data ?? []), ...settled.data].map((r) => r.created_by))];
   const names = new Map<string, string>();
   if (ids.length > 0) {
     const { data } = await supabase
@@ -358,13 +556,34 @@ export async function loadPayExclusionView(
       return { n, start: c.start, end: c.end };
     }),
   );
+  // Cycles approved runs left them out of always count, however old and whatever the calendar now.
+  const outCycles = new Map(
+    [...stillOpen.left_out, ...loaded.filter((c) => outAt(c.start))].map((c) => [c.start, c.end]),
+  );
   return {
+    missed: stillOpen.missed,
+    owed: stillOpen.owed,
+    settlements: settled.data.map((t) => ({
+      id: t.id,
+      what: t.payroll_runs
+        ? `the pay cycle ${formatLeaveRange(t.payroll_runs.period_start, t.payroll_runs.period_end)}`
+        : t.days
+          ? `${t.days.length} owed ${t.days.length === 1 ? "day" : "days"}: ${t.days.map(formatDate).join(", ")}`
+          : null,
+      undoes: t.undoes,
+      undone: undone.has(t.id),
+      reason: t.reason,
+      createdAt: t.created_at,
+      byName: names.get(t.created_by) ?? null,
+    })),
     cycle: { start: cycle.start, end: cycle.end },
     current,
     next,
     versions,
     cycles: loaded.filter((c) => near.includes(c.n)).map(({ start, end }) => ({ start, end })),
-    outCycles: loaded.filter((c) => outAt(c.start)).map(({ start, end }) => ({ start, end })),
+    outCycles: [...outCycles]
+      .map(([start, end]) => ({ start, end }))
+      .sort((a, b) => a.start.localeCompare(b.start)),
   };
 }
 

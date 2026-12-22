@@ -9,7 +9,7 @@ import type { RunTotals } from "@/lib/payroll/run";
 import { isOffCycleReason, type OffCycleReason } from "@/lib/payroll/run-format";
 import type { Database } from "@/types/db";
 
-import { loadBroughtBack, loadLeftOut } from "./pay-exclusions";
+import { loadBroughtBack, loadLeftOut, loadPaidOutside } from "./pay-exclusions";
 
 /**
  * Reads for the payroll run screens (slice 5.2), under RLS as the signed-in member: owner, hr
@@ -434,7 +434,9 @@ export async function loadRunDetail(
       : Promise.resolve([]),
     run.kind === "regular"
       ? loadBroughtBack(supabase, organisationId, run.periodStart, run.id)
-      : Promise.resolve([]),
+      : run.kind === "off_cycle"
+        ? loadPaidOutside(supabase, organisationId, run.periodStart, run.id)
+        : Promise.resolve([]),
   ]);
   for (const r of [slips, anomalies, adjustments, decisions, itemRows, chosen]) {
     if (r.error) throw new Error(`Could not read the payroll run (${r.error.code})`);

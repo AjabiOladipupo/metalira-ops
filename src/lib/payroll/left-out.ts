@@ -110,50 +110,112 @@ export function leftOutSentence(people: readonly LeftOutPerson[]): string {
 
 const cycle = z.object({ start: z.iso.date(), end: z.iso.date() });
 
-/** `public.payroll_brought_back`: people paid outside Metalira before, whom this run pays. */
+/** A returned pay cycle nothing has paid yet. */
+export const missedCycleSchema = cycle
+  .extend({ run_id: z.uuid(), days: count, can_run: z.boolean() })
+  .transform((m) => ({
+    runId: m.run_id,
+    start: m.start,
+    end: m.end,
+    days: m.days,
+    /** A missed-worker run can still pay it; if not, only a one-off payment can. */
+    canRun: m.can_run,
+  }));
+
+export type MissedCycle = Omit<z.output<typeof missedCycleSchema>, "runId">;
+
+/**
+ * `public.payroll_brought_back`: people paid outside Metalira before, with something whoever
+ * prepares or approves this run must see.
+ */
 export const broughtBackSchema = z.array(
   z
     .object({
       worker_id: z.uuid(),
       name: z.string(),
       staff_id: z.string(),
+      excluded: z.boolean(),
       since: z.iso.date(),
       reason: z.string(),
       set_at: z.string(),
       set_by: z.string().nullable(),
       since_last: z.boolean(),
-      missed: z.array(cycle.extend({ days: count })),
+      missed: z.array(missedCycleSchema),
       gap: z.array(cycle),
       owed_days: count,
+      old_days: count,
+      settled: z.array(
+        z.object({
+          undone: z.boolean(),
+          days: count.nullable(),
+          start: z.iso.date().nullable(),
+          end: z.iso.date().nullable(),
+          reason: z.string(),
+          set_by: z.string().nullable(),
+        }),
+      ),
+      outside: cycle
+        .extend({ reason: z.string(), set_at: z.string(), set_by: z.string().nullable() })
+        .nullable(),
     })
     .transform((p) => ({
       workerId: p.worker_id,
       name: p.name,
       staffId: p.staff_id,
+      /** This run leaves them out: only what is still open is said. */
+      excluded: p.excluded,
       since: p.since,
       reason: p.reason,
       setAt: p.set_at,
       setBy: p.set_by,
       /** The last approved run left them out. */
       sinceLast: p.since_last,
-      /** Cycles an approved run left them out of that only a missed-worker run pays now. */
+      /** Cycles an approved run left them out of that nothing has paid or settled yet. */
       missed: p.missed,
       /** Cycles paid elsewhere in the middle of this tax year. */
       gap: p.gap,
       owedDays: p.owed_days,
+      /** Owed days more than 400 days old, which no run reaches. */
+      oldDays: p.old_days,
+      /** Recorded as settled outside, or undone, since the last approved run. */
+      settled: p.settled.map((s) => ({
+        undone: s.undone,
+        days: s.days,
+        cycle: s.start && s.end ? { start: s.start, end: s.end } : null,
+        reason: s.reason,
+        setBy: s.set_by,
+      })),
+      /** A missed-worker or final-pay run: the approved run left them out of this very cycle. */
+      outside: p.outside
+        ? {
+            start: p.outside.start,
+            end: p.outside.end,
+            reason: p.outside.reason,
+            setAt: p.outside.set_at,
+            setBy: p.outside.set_by,
+          }
+        : null,
     })),
 );
 
 export type BroughtBackPerson = z.output<typeof broughtBackSchema>[number];
 
-/** Back since the last approved run, or with a returned cycle nothing has paid yet. */
-export function isBack(p: Pick<BroughtBackPerson, "sinceLast" | "missed">): boolean {
-  return p.sinceLast || p.missed.length > 0;
+/** Something about them to say on a regular run. */
+export function isBack(
+  p: Pick<BroughtBackPerson, "sinceLast" | "missed" | "oldDays" | "settled">,
+): boolean {
+  return p.sinceLast || p.missed.length > 0 || p.oldDays > 0 || p.settled.length > 0;
 }
 
-/** "2 people paid here again". */
+/** "Paid here again", or for someone still left out what is open. */
+export function backTitle(p: Pick<BroughtBackPerson, "excluded" | "outside">): string {
+  if (p.outside) return "Was paid outside in this cycle";
+  return p.excluded ? "Still to settle" : "Paid here again";
+}
+
+/** "2 people paid outside before". */
 export function broughtBackHeading(n: number): string {
-  return `${n} ${n === 1 ? "person" : "people"} paid here again`;
+  return `${n} ${n === 1 ? "person" : "people"} paid outside Metalira before`;
 }
 
 /** "20 Sep to 19 Oct 2026 and 20 Oct to 19 Nov 2026", the first few by name. */
@@ -164,49 +226,106 @@ export function cyclesText(cycles: readonly { start: string; end: string }[], ca
     : shown.join(", ");
 }
 
-/** The missed-worker run a returned cycle still needs, or nothing. */
-export function missedText(missed: BroughtBackPerson["missed"]): string {
+/** What a returned cycle still needs, or nothing. */
+export function missedText(missed: readonly MissedCycle[]): string {
   if (missed.length === 0) return "";
   const worked = missed.reduce((n, m) => n + m.days, 0);
-  return `An approved run left them out of ${cyclesText(missed)}${worked > 0 ? `, with ${days(worked, "approved")}` : ""}. This run doesn't pay ${missed.length === 1 ? "that cycle" : "those cycles"}: only a missed-worker run does. Pay it there only if it wasn't paid outside.`;
-}
-
-/** What someone back on the run brings: earlier days it pays, and cycles it doesn't. */
-export function broughtBackDetail(p: BroughtBackPerson): string {
+  const run = missed.filter((m) => m.canRun);
+  const late = missed.filter((m) => !m.canRun);
+  const one = missed.length === 1;
+  const which = (list: readonly MissedCycle[]) =>
+    list.length === missed.length ? (one ? "it" : "them") : cyclesText(list);
   return [
-    p.owedDays > 0
-      ? `This run pays ${days(p.owedDays, "still owed from earlier pay cycles they were paid here in")}.`
+    `An approved run left them out of ${cyclesText(missed)}${worked > 0 ? `, with ${days(worked, "approved")}` : ""}. A regular run never pays ${one ? "that cycle" : "those cycles"}.`,
+    run.length > 0 ? `If it's owed here, pay ${which(run)} on a missed-worker run.` : null,
+    late.length > 0
+      ? `A missed-worker run can't pay ${which(late)} any more: pay ${late.length === 1 ? "it" : "them"} as a one-off payment, then mark ${late.length === 1 ? "it" : "them"} settled on their page.`
       : null,
-    missedText(p.missed) || null,
+    `If ${one ? "it was" : "they were"} paid outside, mark ${one ? "it" : "them"} settled there.`,
   ]
     .filter((x) => x !== null)
     .join(" ");
 }
 
-/** One preview row a person paid here again: from when, why, who said it, and what is left. */
+/** Owed days no run reaches: said until someone settles them. */
+export function oldDaysText(n: number): string {
+  return n > 0
+    ? `${days(n, "owed here")} ${n === 1 ? "is" : "are"} more than 400 days old, which no run pays: pay ${n === 1 ? "it" : "them"} as a one-off payment or outside, then mark ${n === 1 ? "it" : "them"} settled on their page.`
+    : "";
+}
+
+/** "Marked settled outside: 3 owed days (Paid by cash). Hauwa Bello." */
+export function settledText(settled: BroughtBackPerson["settled"]): string {
+  return settled
+    .map((s) => {
+      const what = s.cycle
+        ? `the pay cycle ${formatLeaveRange(s.cycle.start, s.cycle.end)}`
+        : days(s.days ?? 0, "owed here");
+      return `${s.undone ? "No longer marked settled" : "Marked settled outside"}: ${what}, by ${s.setBy ?? "a manager"} (${s.reason}).`;
+    })
+    .join(" ");
+}
+
+/** What someone paid outside before brings: earlier days this run pays, and what is still open. */
+export function broughtBackDetail(p: BroughtBackPerson): string {
+  return [
+    !p.excluded && p.owedDays > 0
+      ? `This run pays ${days(p.owedDays, "still owed from earlier pay cycles they were paid here in")}.`
+      : "",
+    missedText(p.missed),
+    oldDaysText(p.oldDays),
+    settledText(p.settled),
+  ]
+    .filter((x) => x !== "")
+    .join(" ");
+}
+
+/** A missed-worker or final-pay run for a cycle the approved run left them out of. */
+export function outsideText(o: {
+  start: string;
+  end: string;
+  reason: string;
+  setAt: string;
+  setBy: string | null;
+}): string {
+  return `The approved run for ${formatLeaveRange(o.start, o.end)} left them out as paid outside Metalira: ${o.reason}. Set by ${o.setBy ?? "a manager"} on ${formatDate(o.setAt.slice(0, 10))}. Check they weren't already paid.`;
+}
+
+/** Those with something to say, and what: the panel and the previews show the same. */
+export function backLines(
+  people: readonly BroughtBackPerson[],
+): { person: BroughtBackPerson; title: string; why: string; detail: string }[] {
+  return people
+    .filter((p) => p.outside !== null || isBack(p))
+    .map((p) => ({
+      person: p,
+      title: backTitle(p),
+      why: `${p.reason}. ${p.excluded ? "Not paid here from" : "From"} ${formatDate(p.since)}, set by ${p.setBy ?? "a manager"}`,
+      detail: p.outside ? outsideText(p.outside) : broughtBackDetail(p),
+    }));
+}
+
+/** One preview row a person: from when, why, who said it, and what is left. */
 export function broughtBackRows(
   people: readonly BroughtBackPerson[],
   cap = 50,
 ): { label: string; after: string }[] {
-  const back = people.filter(isBack);
-  const rows = back.slice(0, cap).map((p) => {
-    const detail = broughtBackDetail(p);
-    return {
-      label: `Paid here again: ${p.name} (${p.staffId})`,
-      after: `${p.reason}. From ${formatDate(p.since)}, set by ${p.setBy ?? "a manager"}${detail ? `. ${detail}` : ""}`,
-    };
-  });
+  const back = backLines(people);
+  const rows = back.slice(0, cap).map((l) => ({
+    label: `${l.title}: ${l.person.name} (${l.person.staffId})`,
+    after: `${l.why}${l.detail ? `. ${l.detail}` : ""}`,
+  }));
   return back.length > cap
-    ? [...rows, { label: "More paid here again", after: String(back.length - cap) }]
+    ? [...rows, { label: "More paid outside before", after: String(back.length - cap) }]
     : rows;
 }
 
-/** The sentence a run's preview adds, or nothing when nobody is back. */
+/** The sentence a run's preview adds, or nothing when there is nothing to say. */
 export function broughtBackSentence(people: readonly BroughtBackPerson[]): string {
-  const back = people.filter(isBack);
+  const back = backLines(people);
   if (back.length === 0) return "";
-  const missed = back.filter((p) => p.missed.length > 0).length;
-  return ` ${broughtBackHeading(back.length)} after being paid outside Metalira${missed > 0 ? `; ${missed} still ${missed === 1 ? "has" : "have"} a missed cycle to pay` : ""}.`;
+  const missed = back.filter((l) => !l.person.outside && l.person.missed.length > 0).length;
+  return ` ${broughtBackHeading(back.length)}: check each one${missed > 0 ? `; ${missed} still ${missed === 1 ? "has" : "have"} a missed cycle to pay or settle` : ""}.`;
 }
 
 /** A Lira card shows a value of at most 200 characters. */
@@ -234,7 +353,7 @@ export function runPeopleCardRows(
   leftOut: readonly LeftOutPerson[],
   back: readonly BroughtBackPerson[],
 ): { label: string; after: string }[] {
-  const again = back.filter(isBack);
+  const again = backLines(back).map((l) => l.person);
   return [
     ...(leftOut.length > 0
       ? [
