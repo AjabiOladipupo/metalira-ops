@@ -40,7 +40,8 @@ describe("the comparison", () => {
     expect(companyVerdict(A, null)).toBe("differs");
     expect(companyVerdict("", A)).toBe("differs");
     expect(companyVerdict("rubbish", A)).toBe("differs");
-    expect(companyVerdict(NO_COMPANY, A)).toBe("same");
+    // Pressed while a switch is running: it must not land in the new company.
+    expect(companyVerdict(NO_COMPANY, A)).toBe("differs");
     expect(companyVerdict(null, A)).toBe("missing");
   });
 });

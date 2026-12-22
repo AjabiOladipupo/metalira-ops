@@ -123,6 +123,13 @@ describe("getSession and a request made for another company (slice 13.15)", () =
     expect(run).not.toHaveBeenCalled();
   });
 
+  it("refuses a save pressed while a switch is running, but not the switch itself", async () => {
+    const session = await sessionFor("none");
+    expect(session?.active).toBeNull();
+    // switchOrganisation() and /app/switch-company choose from these; signing out reads neither.
+    expect(session?.managerMemberships.map((m) => m.organisationId)).toEqual([A]);
+  });
+
   it("runs one made for the active company, and one that names none", async () => {
     expect((await sessionFor(A))?.active?.organisationId).toBe(A);
     expect((await sessionFor(null))?.active?.organisationId).toBe(A);

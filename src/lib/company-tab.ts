@@ -73,6 +73,8 @@ export function twinToSet(
 }
 
 let marks: Omit<TabMarks, "current"> = { shell: null, page: null, companies: [] };
+/** How long after a switch or a sign-out its new page may take to arrive. */
+export const LEFT_WITHIN_MS = 3000;
 /** On while the person is leaving on purpose (switching company, signing out). */
 let leaving = false;
 let version = 0;
@@ -103,21 +105,20 @@ export const companyTab = {
     changed();
   },
   /**
-   * Runs a change of company or a sign-out: the page being left says nothing meanwhile. If it
-   * didn't happen, the page counts again.
+   * Runs a change of company or a sign-out: the server saves nothing from this page meanwhile. If
+   * the page is still here a moment later, it didn't happen and the page counts again.
    */
   async leave(action: () => Promise<void>): Promise<void> {
-    const before = readOpenCompany(document.cookie);
     leaving = true;
     changed();
     try {
       await action();
     } finally {
-      // It happened when the choice changed: the new page's marks (or the sign-in page) follow.
-      if (readOpenCompany(document.cookie) === before) {
+      // The new page's marks (or the sign-in page) normally come first.
+      setTimeout(() => {
         leaving = false;
         changed();
-      }
+      }, LEFT_WITHIN_MS);
     }
   },
   /** The company a save from this page is for (13.15); null while the page doesn't say. */

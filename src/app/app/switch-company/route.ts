@@ -6,8 +6,8 @@ import { isCrossSiteRequest } from "@/lib/cross-site";
 /**
  * "Switch back to <company>" on a tab that still shows it (slice 13.14): the same choice as the
  * company menu, checked against the person's own manager memberships, but without leaving the
- * page, so what they typed stays. A plain request, not a Server Action: the save it lets through
- * is already waiting in Next's queue of actions, and another action would wait behind it.
+ * page, so what they typed stays. A plain request, not a Server Action: an action would draw the
+ * page again, and would wait behind any other action still running.
  */
 const answer = (status: number) =>
   new Response(null, { status, headers: { "cache-control": "private, no-store" } });

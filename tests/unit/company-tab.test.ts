@@ -1,9 +1,16 @@
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { companyTab, mightSave, readOpenCompany, tabState, twinToSet } from "@/lib/company-tab";
+import {
+  LEFT_WITHIN_MS,
+  companyTab,
+  mightSave,
+  readOpenCompany,
+  tabState,
+  twinToSet,
+} from "@/lib/company-tab";
 
 const IDS = {
   a: "11111111-1111-4111-8111-111111111111",
@@ -106,7 +113,11 @@ describe("the readable copy", () => {
 });
 
 describe("the page's company, as sent with a save", () => {
-  afterEach(() => vi.unstubAllGlobals());
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
   const open = (id: string | null) =>
     vi.stubGlobal("document", { cookie: id ? `mo_org_open=${id}` : "" });
   const companies = [
@@ -137,6 +148,9 @@ describe("the page's company, as sent with a save", () => {
         throw new Error("offline");
       }),
     ).rejects.toThrow("offline");
+    // Another tab chose C meanwhile: that doesn't keep this page out for good.
+    open(IDS.c);
+    vi.advanceTimersByTime(LEFT_WITHIN_MS);
     expect(companyTab.madeFor()).toBe(IDS.a);
     expect(companyTab.state().kind).toBe("stale");
   });

@@ -1,3 +1,5 @@
+import { COMPANY_HEADER } from "@/lib/company-check";
+import { companyTab, tabIsBehind } from "@/lib/company-tab";
 import { failedToday, type TodayList } from "@/lib/home/today";
 
 /** Where the bell reads the list when it is tapped off Home (src/app/app/today/route.ts). */
@@ -12,9 +14,15 @@ export async function readToday(
   signal?: AbortSignal,
   fetcher: typeof fetch = fetch,
 ): Promise<TodayList> {
+  // Slice 13.14: the list would be the company the browser is in, not this page's.
+  if (tabIsBehind()) return failedToday();
+  const madeFor = companyTab.madeFor();
   try {
     const response = await fetcher(TODAY_PATH, {
-      headers: { accept: "application/json" },
+      headers: {
+        accept: "application/json",
+        ...(madeFor ? { [COMPANY_HEADER]: madeFor } : {}),
+      },
       cache: "no-store",
       signal,
     });

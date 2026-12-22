@@ -508,9 +508,10 @@ No migration; no page, form or action was edited. Nothing changes for someone in
   goes another way (signing in, signed-out pages, the worker app, the admin portal).
 - **It only refuses.** Nothing ever runs in the company the header names, so changing the header gains nothing.
 - **Old tabs:** no header is allowed for now, and logged as `company.header_missing` with no ids. Refusing them is a later decision.
-- **Reads:** links and downloads carry no header; a record of A isn't found while in B, and signed report links are bound to the person and company.
+- **Reads:** the bell's list isn't read on a tab left behind, and its request carries the header too. Links and downloads carry no header; a record of A isn't found while in B, and signed report links are bound to the person and company.
 - **Worker app:** untouched. It has no gate and its actions read the worker session, so a queued punch is never refused by this.
-- **On purpose, no company:** the company menu and signing out send `none`; if either fails, the page counts again.
+- **While switching or signing out** the page sends `none`, which is never the active company, so a save pressed meanwhile is refused; the switch and the sign-out need no active company. If
+  either fails, the page counts again after 3 seconds.
 
 **Known limits:** the few actions that don't go through `mutate()` (showing a bank account number in full, confirming alone, a bank name check, Lira's Confirm) refuse with their own "your role
 can't" or "sign in again" words; the page's own note gives the real reason.

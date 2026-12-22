@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 import { TodayPanel } from "@/components/shell/today-panel";
+import { companyTab } from "@/lib/company-tab";
 import { readToday } from "@/lib/home/read-today";
 import { ALL_CLEAR, buildToday, failedToday, type TodayList } from "@/lib/home/today";
 import { sayWith } from "@/lib/words";
@@ -77,6 +78,32 @@ describe("reading the list for the panel", () => {
       "/app/today",
       expect.objectContaining({ cache: "no-store" }),
     );
+  });
+
+  it("asks nothing on a tab left on another company, and otherwise says whose list it wants", async () => {
+    const [a, b] = ["1", "2"].map((n) => `${n.repeat(8)}-1111-4111-8111-${n.repeat(12)}`) as [
+      string,
+      string,
+    ];
+    const cookie = { cookie: `mo_org_open=${b}` };
+    vi.stubGlobal("document", cookie);
+    companyTab.mark("shell", a, []);
+    companyTab.mark("page", a);
+    try {
+      const fetcher = answers(buildToday({ managerInvites: 1 }));
+      expect(await readToday(undefined, fetcher)).toEqual(failedToday());
+      expect(fetcher).not.toHaveBeenCalled();
+      cookie.cookie = `mo_org_open=${a}`;
+      await readToday(undefined, fetcher);
+      expect(fetcher).toHaveBeenCalledWith(
+        "/app/today",
+        expect.objectContaining({ headers: expect.objectContaining({ "x-mo-company": a }) }),
+      );
+    } finally {
+      companyTab.unmark("shell", a);
+      companyTab.unmark("page", a);
+      vi.unstubAllGlobals();
+    }
   });
 
   it("counts a refusal, another page, an odd answer or no connection as failed", async () => {

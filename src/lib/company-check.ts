@@ -8,7 +8,10 @@
  * gains nothing. No header (a tab from before the deploy, the worker app) is let through.
  */
 export const COMPANY_HEADER = "x-mo-company";
-/** Sent while the person changes company or signs out: the page they leave says nothing. */
+/**
+ * Sent while the person changes company or signs out. Never the active company, so a save pressed
+ * meanwhile is refused; switching and signing out don't need an active company.
+ */
 export const NO_COMPANY = "none";
 
 export const WRONG_COMPANY =
@@ -21,7 +24,6 @@ export function companyVerdict(
   active: string | null | undefined,
 ): CompanyVerdict {
   if (header === null || header === undefined) return "missing";
-  if (header === NO_COMPANY) return "same";
   return active && header.toLowerCase() === active.toLowerCase() ? "same" : "differs";
 }
 
