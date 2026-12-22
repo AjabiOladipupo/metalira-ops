@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { chatCall, NO_ANSWER, SIGNED_OUT } from "@/components/chat/chat-client";
-import { ChatOutbox, type SendCall } from "@/components/chat/chat-outbox";
+import { ChatOutbox, type OutboxKeeper, type SendCall } from "@/components/chat/chat-outbox";
 
 /** Slice 14.1: a message is sent once, in order, and never lost without a word. */
 
@@ -115,5 +115,73 @@ describe("one call", () => {
     expect(await call(async () => new Response(null, { status: 307 }))).toMatchObject({
       code: SIGNED_OUT,
     });
+  });
+});
+
+describe("the outbox of a phone that keeps messages (slice 14.2)", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+  const settle = () => vi.advanceTimersByTimeAsync(0);
+  const keeper = () => ({
+    put: vi.fn<OutboxKeeper["put"]>().mockResolvedValue(),
+    drop: vi.fn<OutboxKeeper["drop"]>().mockResolvedValue(),
+    mayStillSend: vi.fn<OutboxKeeper["mayStillSend"]>().mockResolvedValue({ ok: true, data: {} }),
+  });
+  const kept = (key: string) => ({
+    conversationId: "c",
+    message: { ...written(key), state: "waiting" as const, kept: true },
+  });
+
+  it("keeps a message before it goes and lets go of it once it is saved", async () => {
+    const phone = keeper();
+    const outbox = new ChatOutbox(vi.fn<SendCall>().mockResolvedValue(nothing), () => true, phone);
+    outbox.add("c", written("1"));
+    expect(phone.put).toHaveBeenCalledTimes(1);
+    await settle();
+    expect(outbox.of("c")).toMatchObject([{ key: "1", state: "waiting", kept: true }]);
+    expect(outbox.atRisk).toBe(0);
+    expect(phone.drop).not.toHaveBeenCalled();
+  });
+
+  it("a phone that can't keep it: it still goes, and closing the page would lose it", async () => {
+    const phone = { ...keeper(), put: vi.fn().mockRejectedValue(new Error("full")) };
+    const outbox = new ChatOutbox(vi.fn<SendCall>().mockResolvedValue(nothing), () => true, phone);
+    outbox.add("c", written("1"));
+    await settle();
+    expect(outbox.atRisk).toBe(1);
+  });
+
+  it("from last time: asks once whether they are still in the chat, then sends in order", async () => {
+    const phone = keeper();
+    const send = vi.fn<SendCall>().mockResolvedValue(saved);
+    const outbox = new ChatOutbox(send, () => true, phone);
+    outbox.restore([kept("1"), kept("2")]);
+    outbox.add("c", written("3"));
+    await settle();
+    expect(phone.mayStillSend.mock.calls).toEqual([["c"]]);
+    expect(send.mock.calls.map(([input]) => input.clientKey)).toEqual(["1", "2", "3"]);
+    expect(phone.drop.mock.calls.flat()).toEqual(["1", "2", "3"]);
+  });
+
+  it("no longer in the chat: nothing is sent, and it says why, also next time", async () => {
+    const phone = keeper();
+    phone.mayStillSend.mockResolvedValue({ ok: false, code: "MLCH3", message: "Not yours now." });
+    const send = vi.fn<SendCall>().mockResolvedValue(saved);
+    const outbox = new ChatOutbox(send, () => true, phone);
+    outbox.restore([kept("1")]);
+    await settle();
+    expect(send).not.toHaveBeenCalled();
+    expect(outbox.of("c")).toMatchObject([{ state: "failed", error: "Not yours now." }]);
+    expect(phone.put.mock.calls[0]![1]).toMatchObject({ key: "1", error: "Not yours now." });
+  });
+
+  it("a sign-in that ended is not a refusal to remember", async () => {
+    const phone = keeper();
+    phone.mayStillSend.mockResolvedValue({ ok: false, code: SIGNED_OUT, message: "Sign in." });
+    const outbox = new ChatOutbox(vi.fn<SendCall>(), () => true, phone);
+    outbox.restore([kept("1")]);
+    await settle();
+    expect(phone.put).not.toHaveBeenCalled();
+    expect(phone.drop).not.toHaveBeenCalled();
   });
 });

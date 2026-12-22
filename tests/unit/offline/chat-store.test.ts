@@ -1,0 +1,218 @@
+/**
+ * Slice 14.2: what the worker's phone keeps of team chat, for whom and for how long (Dexie on
+ * fake-indexeddb).
+ */
+import "fake-indexeddb/auto";
+
+import Dexie from "dexie";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { fromLastTime } from "@/components/chat/chat-phone";
+import type { ChatConversation, ChatMessage, ChatSummary } from "@/lib/chat-types";
+import {
+  chatPhoneOwner,
+  chatsToRead,
+  claimChatPhone,
+  deleteChatPhone,
+  dropEverySavedChat,
+  dropSavedChats,
+  readSavedChats,
+  readUnsent,
+  saveChats,
+  saveThread,
+  saveUnsent,
+  type UnsentRow,
+} from "@/lib/offline/chat-store";
+
+const ORG = "0b6f8a8e-2c4e-4d4f-9a39-0d6a2f2b8a01";
+const PETER = { organisationId: ORG, userId: "6f1c3a52-9b0e-4c7e-8d0a-4d8f7c6b5a01" };
+const AMINA = { organisationId: ORG, userId: "6f1c3a52-9b0e-4c7e-8d0a-4d8f7c6b5a02" };
+const CAN = { canSend: true, canMakeGroups: false };
+const NOW = Date.parse("2026-12-22T10:00:00Z");
+const HOUR = 60 * 60_000;
+const DAY = 24 * HOUR;
+
+const chat = (id: string, lastSeq = 1) => ({ id, lastSeq, title: `Chat ${id}` }) as ChatSummary;
+const thread = (count: number) => ({
+  chat: { id: "c", lastSeq: count } as ChatConversation,
+  messages: Array.from(
+    { length: count },
+    (_, i) => ({ id: `m${i + 1}`, seq: i + 1 }) as ChatMessage,
+  ),
+});
+const unsent = (key: string, at = NOW, change: Partial<UnsentRow> = {}): UnsentRow => ({
+  key,
+  conversationId: "c",
+  title: "Night team",
+  body: `words ${key}`,
+  afterSeq: 0,
+  at: new Date(at).toISOString(),
+  ...change,
+});
+const databases = async () => (await Dexie.getDatabaseNames()).filter((n) => /chat/.test(n));
+
+beforeEach(async () => {
+  const kept = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => kept.get(key) ?? null,
+    setItem: (key: string, value: string) => void kept.set(key, value),
+    removeItem: (key: string) => void kept.delete(key),
+  });
+  await claimChatPhone(PETER, NOW);
+});
+afterEach(async () => {
+  for (const owner of [PETER, AMINA]) await deleteChatPhone(owner);
+  vi.unstubAllGlobals();
+});
+
+describe("the copy to read with no network", () => {
+  it("keeps 20 chats and the last 50 messages of each", async () => {
+    await saveChats(
+      PETER,
+      Array.from({ length: 30 }, (_, i) => chat(`c${i}`)),
+      CAN,
+      NOW,
+    );
+    await saveThread(PETER, "c0", thread(80), NOW);
+    await saveThread(PETER, "c25", thread(3), NOW);
+    const copy = (await readSavedChats(PETER, NOW))!;
+    expect(copy.chats.map((c) => c.id)).toEqual(Array.from({ length: 20 }, (_, i) => `c${i}`));
+    expect([...copy.threads.keys()]).toEqual(["c0"]);
+    expect(copy.threads.get("c0")!.messages).toHaveLength(50);
+    expect(copy.threads.get("c0")!.messages[0]!.seq).toBe(31);
+  });
+
+  it("reads for 3 days after the last check, then is deleted", async () => {
+    await saveChats(PETER, [chat("c")], CAN, NOW);
+    expect(await readSavedChats(PETER, NOW + 3 * DAY - HOUR)).not.toBeNull();
+    expect(await readSavedChats(PETER, NOW + 3 * DAY + HOUR)).toBeNull();
+    // Deleted, not hidden: putting the clock back doesn't bring it back.
+    expect(await readSavedChats(PETER, NOW)).toBeNull();
+    // And the next answer from the server starts a new one.
+    await saveChats(PETER, [chat("c")], CAN, NOW + 4 * DAY);
+    expect(await readSavedChats(PETER, NOW + 4 * DAY)).not.toBeNull();
+  });
+
+  it("a clock put back ends it too", async () => {
+    await saveChats(PETER, [chat("c")], CAN, NOW);
+    expect(await readSavedChats(PETER, NOW + 2 * DAY)).not.toBeNull();
+    expect(await readSavedChats(PETER, NOW + DAY)).toBeNull();
+  });
+
+  it("a chat no longer in the list goes with its messages", async () => {
+    await saveChats(PETER, [chat("a"), chat("b")], CAN, NOW);
+    await saveThread(PETER, "b", thread(2), NOW);
+    await saveChats(PETER, [chat("a")], CAN, NOW);
+    await saveChats(PETER, [chat("a"), chat("b")], CAN, NOW);
+    expect((await readSavedChats(PETER, NOW))!.threads.size).toBe(0);
+  });
+
+  it("says which chats are behind: never read, newer, changed, or read long ago", async () => {
+    await saveChats(
+      PETER,
+      ["new", "same", "more", "changed", "old"].map((id) => chat(id)),
+      CAN,
+      NOW,
+    );
+    for (const id of ["same", "more", "changed"]) await saveThread(PETER, id, thread(1), NOW);
+    await saveThread(PETER, "old", thread(1), NOW - DAY);
+    await saveChats(
+      PETER,
+      ["new", "same", "more", "changed", "old"].map((id) => chat(id, id === "more" ? 2 : 1)),
+      CAN,
+      NOW,
+    );
+    expect(await chatsToRead(PETER, new Set(["changed"]), 12 * HOUR, NOW)).toEqual([
+      "new",
+      "more",
+      "changed",
+      "old",
+    ]);
+  });
+});
+
+describe("one phone, several people", () => {
+  it("someone else signing in ends the copy, and keeps the messages not sent", async () => {
+    await saveChats(PETER, [chat("c")], CAN, NOW);
+    await saveUnsent(PETER, unsent("1"));
+    await claimChatPhone(AMINA, NOW);
+    expect(chatPhoneOwner()).toEqual(AMINA);
+    expect(await readSavedChats(PETER, NOW)).toBeNull();
+    expect(await readUnsent(AMINA)).toEqual([]);
+    // A page of the first person left open can't write for them any more.
+    await saveChats(PETER, [chat("c")], CAN, NOW);
+    expect(await readSavedChats(PETER, NOW)).toBeNull();
+    await expect(saveUnsent(PETER, unsent("2"))).rejects.toThrow();
+    // Theirs again at their next sign-in.
+    await claimChatPhone(PETER, NOW + DAY);
+    expect((await readUnsent(PETER)).map((r) => r.key)).toEqual(["1"]);
+  });
+
+  it("nothing waiting: no database of theirs stays at all", async () => {
+    await saveChats(PETER, [chat("c")], CAN, NOW);
+    await claimChatPhone(AMINA, NOW);
+    expect(await databases()).toEqual([]);
+  });
+
+  it("messages nobody came back for go after 14 days", async () => {
+    await saveUnsent(PETER, unsent("1"));
+    await claimChatPhone(AMINA, NOW + 13 * DAY);
+    expect(await databases()).toHaveLength(1);
+    await claimChatPhone(AMINA, NOW + 15 * DAY);
+    expect(await databases()).toEqual([]);
+  });
+
+  it("a session that ended: no copy for anyone, the messages wait", async () => {
+    await saveChats(PETER, [chat("c")], CAN, NOW);
+    await saveUnsent(PETER, unsent("1"));
+    await dropEverySavedChat(NOW);
+    expect(chatPhoneOwner()).toBeNull();
+    expect(await readSavedChats(PETER, NOW)).toBeNull();
+    expect(await readUnsent(PETER)).toHaveLength(1);
+  });
+
+  it("signing out deletes everything; chat closed to them, only the copy", async () => {
+    await saveChats(PETER, [chat("c")], CAN, NOW);
+    await saveUnsent(PETER, unsent("1"));
+    await dropSavedChats(PETER);
+    expect(await readSavedChats(PETER, NOW)).toBeNull();
+    expect(await readUnsent(PETER)).toHaveLength(1);
+    await deleteChatPhone(PETER);
+    expect(await databases()).toEqual([]);
+    expect(chatPhoneOwner()).toBeNull();
+    await claimChatPhone(PETER, NOW);
+    await saveChats(PETER, [chat("c")], CAN, NOW);
+    expect(await readSavedChats(PETER, NOW)).not.toBeNull();
+  });
+
+  it("another company of the same login is someone else", async () => {
+    await saveChats(PETER, [chat("c")], CAN, NOW);
+    const other = { ...PETER, organisationId: "0b6f8a8e-2c4e-4d4f-9a39-0d6a2f2b8a02" };
+    await claimChatPhone(other, NOW);
+    expect(await readSavedChats(PETER, NOW)).toBeNull();
+    await deleteChatPhone(other);
+  });
+});
+
+describe("messages not sent", () => {
+  it("come back in the order they were written", async () => {
+    await saveUnsent(PETER, unsent("b", NOW + 2));
+    await saveUnsent(PETER, unsent("a", NOW + 1));
+    expect((await readUnsent(PETER)).map((r) => r.key)).toEqual(["a", "b"]);
+  });
+
+  it("after 7 days, or once refused, one waits for the person and doesn't go by itself", () => {
+    expect(fromLastTime(unsent("1"), NOW + 6 * DAY)).toMatchObject({
+      state: "waiting",
+      kept: true,
+    });
+    expect(fromLastTime(unsent("1"), NOW + 8 * DAY)).toMatchObject({
+      state: "failed",
+      error: "It waited 7 days with no network. Send it now, or delete it.",
+    });
+    expect(fromLastTime(unsent("1", NOW, { error: "Not yours." }), NOW)).toMatchObject({
+      state: "failed",
+      error: "Not yours.",
+    });
+  });
+});

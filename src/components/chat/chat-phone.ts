@@ -142,7 +142,8 @@ export class ChatPhone implements OutboxKeeper {
       if (result.ok) {
         this.saveThread(id, result.data);
         options.onThread(id, result.data);
-      } else if (isRefusal(result.code)) options.onRefused(id);
+      } else if (result.code === SIGNED_OUT) return this.forgetAll();
+      else if (isRefusal(result.code)) options.onRefused(id);
       else return;
     }
   }

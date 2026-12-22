@@ -170,31 +170,35 @@ async function owners(): Promise<ChatOwner[]> {
 async function forgetOthers(owner: ChatOwner | null, now: number): Promise<void> {
   for (const other of await owners()) {
     if (owner && sameChatOwner(other, owner)) continue;
-    await dropCopy(other, now).catch(() => {});
+    await forget(other, now).catch(() => {});
   }
 }
 
-/** Deletes the copy; the whole database when no message waits in it. */
-async function dropCopy(owner: ChatOwner, now?: number): Promise<void> {
-  const db = chatDb(owner);
-  const left = await db.transaction("rw", db.chats, db.meta, db.unsent, async () => {
+async function clearCopy(db: ChatDb): Promise<void> {
+  await db.transaction("rw", db.chats, db.meta, async () => {
     await db.chats.clear();
     await db.meta.clear();
-    if (now !== undefined) {
-      await db.unsent
-        .where("at")
-        .below(new Date(now - UNSENT_KEPT_MS).toISOString())
-        .delete();
-    }
-    return db.unsent.count();
   });
-  if (left === 0) await db.delete();
+}
+
+/** Someone not signed in here now: only messages they may come back for stay. */
+async function forget(owner: ChatOwner, now: number): Promise<void> {
+  const db = chatDb(owner);
+  await clearCopy(db);
+  await db.unsent.where("at").below(new Date(now - UNSENT_KEPT_MS).toISOString()).delete();
+  if ((await db.unsent.count()) === 0) await deleteDb(owner);
+}
+
+/** A deleted database's connection can't be used again: the next use opens a new one. */
+async function deleteDb(owner: ChatOwner): Promise<void> {
+  const db = chatDb(owner);
+  open.delete(db.name);
+  await db.delete();
 }
 
 /** Chat is closed to this person: what they could read goes, what they wrote stays. */
 export async function dropSavedChats(owner: ChatOwner): Promise<void> {
-  if (!(await Dexie.exists(dbName(owner)))) return;
-  await dropCopy(owner);
+  if (await Dexie.exists(dbName(owner))) await clearCopy(chatDb(owner));
 }
 
 /** Nobody is signed in on this phone: no copy stays on it, whoever's it is. */
@@ -206,7 +210,7 @@ export async function dropEverySavedChat(now = Date.now()): Promise<void> {
 /** Signing out: the copy and every message still waiting. */
 export async function deleteChatPhone(owner: ChatOwner): Promise<void> {
   if (isOwner(owner)) setOwner(null);
-  await chatDb(owner).delete();
+  await deleteDb(owner);
 }
 
 /** The list as the server just gave it. Chats no longer in it are deleted with their messages. */
@@ -245,7 +249,6 @@ export async function saveThread(
   if (!isOwner(owner)) return;
   const messages = thread.messages.slice(-SAVED_MESSAGES);
   await chatDb(owner).chats.update(id, {
-    // Without the detour the row would hold the screen's own objects' extra fields.
     thread: { chat: thread.chat, messages },
     threadSeq: Math.max(thread.chat.lastSeq, messages.at(-1)?.seq ?? 0),
     threadAt: now,
@@ -287,7 +290,7 @@ export async function readSavedChats(
   const meta = await db.meta.get("copy");
   if (!meta) return null;
   if (now - meta.checkedAt > SAVED_FOR_MS || now < meta.seenAt - CLOCK_SLACK_MS) {
-    await dropCopy(owner);
+    await clearCopy(db);
     return null;
   }
   if (now > meta.seenAt) await db.meta.update("copy", { seenAt: now });
