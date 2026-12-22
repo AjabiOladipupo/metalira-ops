@@ -11,6 +11,7 @@
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
+import { workerMessages, workerMessagesIn } from "@/lib/messages/worker";
 import {
   DEFAULT_WORDS,
   FORMS,
@@ -198,7 +199,61 @@ const found = covered.flatMap(({ file, text }) => textsIn(file, text));
 const stays = (f: Found) => STAYS.some((s) => s.file === f.file && f.text.includes(s.text));
 const show = (f: Found) => `${f.file}:${f.line} ${f.text}`;
 
+/** Uses of a changing message that keep the app's words, and why. */
+const FIXED_MESSAGES: Readonly<Record<string, string>> = {
+  "src/app/m/(app)/page.tsx home.unlinked":
+    "A sign-in with no employee record: there is no company to take words from.",
+};
+
+/** The phone app's messages that change with the words: "me.site", "clock.distance". */
+function changing(): Set<string> {
+  const out = new Set<string>();
+  const said = workerMessagesIn(
+    sayWith({ place: "outlet", people: "employees", clientSites: false }),
+  );
+  const text = (v: unknown): string => (typeof v === "function" ? String(v("1", "1")) : String(v));
+  const walk = (a: unknown, b: unknown, path: string) => {
+    if (a !== null && typeof a === "object") {
+      for (const key of Object.keys(a))
+        walk(
+          (a as Record<string, unknown>)[key],
+          (b as Record<string, unknown>)[key],
+          path ? `${path}.${key}` : key,
+        );
+    } else if (text(a) !== text(b)) out.add(path);
+  };
+  walk(workerMessages, said, "");
+  return out;
+}
+
 describe("your own words on covered screens (slice 12.5)", () => {
+  it("takes the phone app's messages in the company's words where they change", () => {
+    const keys = [...changing()];
+    expect(keys).toContain("me.site");
+    expect(keys).toContain("clock.distance");
+    const fixed: string[] = [];
+    for (const { file, text } of sourceFiles()) {
+      if (file === "src/lib/messages/worker.ts") continue;
+      for (const [, path] of text.matchAll(/\bworkerMessages\.([\w.]+)/g)) {
+        const hit = keys.filter((k) => k === path || path!.startsWith(`${k}.`));
+        // A whole section by another name: `const copy = workerMessages.me`, then `copy.site`.
+        const alias = new RegExp(`(\\w+) = workerMessages\\.${path!.replace(/\./g, "\\.")};`).exec(
+          text,
+        );
+        if (alias)
+          hit.push(
+            ...keys.filter(
+              (k) =>
+                k.startsWith(`${path}.`) &&
+                new RegExp(`\\b${alias[1]}\\.${k.slice(path!.length + 1)}\\b`).test(text),
+            ),
+          );
+        for (const k of hit) fixed.push(`${file} ${k}`);
+      }
+    }
+    expect([...new Set(fixed)].filter((f) => !(f in FIXED_MESSAGES))).toEqual([]);
+  });
+
   it("reads the screens", () => {
     expect(covered.length).toBeGreaterThan(150);
     expect(found.filter((f) => f.said).length).toBeGreaterThan(300);

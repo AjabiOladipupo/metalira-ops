@@ -215,29 +215,33 @@ async function MeHeader() {
 
 /** The Profile tab's rows, requests, "Request a change" and sign out. */
 async function ProfilePanel() {
-  const copy = (await workerPageMessages()).me;
+  const messages = await workerPageMessages();
+  const copy = messages.me;
   const { session, me } = await loadMe();
   if (!me) return null;
   const { profile } = me;
-  const sections = myProfileSections({
-    departmentName: profile.departmentName,
-    lineManager: { isSet: me.hasLineManager, name: profile.lineManagerName },
-    siteNames: profile.siteNames,
-    projectNames: session.projectsEnabled ? profile.projectNames : null,
-    startDate: profile.startDate,
-    employmentType: profile.employmentType,
-    bankName: profile.bankName,
-    bankAccountLast4: profile.bankAccountLast4,
-    pfaName: profile.pfaName,
-    rsaPinOnFile: profile.rsaPinOnFile,
-    rsaPinLast4: profile.rsaPinLast4,
-    taxState: profile.taxState,
-    annualRentDeclared: profile.annualRentDeclared,
-    ninOnFile: profile.ninOnFile,
-    phone: profile.phone,
-    nextOfKinName: profile.nextOfKinName,
-    nextOfKinPhone: profile.nextOfKinPhone,
-  });
+  const sections = myProfileSections(
+    {
+      departmentName: profile.departmentName,
+      lineManager: { isSet: me.hasLineManager, name: profile.lineManagerName },
+      siteNames: profile.siteNames,
+      projectNames: session.projectsEnabled ? profile.projectNames : null,
+      startDate: profile.startDate,
+      employmentType: profile.employmentType,
+      bankName: profile.bankName,
+      bankAccountLast4: profile.bankAccountLast4,
+      pfaName: profile.pfaName,
+      rsaPinOnFile: profile.rsaPinOnFile,
+      rsaPinLast4: profile.rsaPinLast4,
+      taxState: profile.taxState,
+      annualRentDeclared: profile.annualRentDeclared,
+      ninOnFile: profile.ninOnFile,
+      phone: profile.phone,
+      nextOfKinName: profile.nextOfKinName,
+      nextOfKinPhone: profile.nextOfKinPhone,
+    },
+    messages,
+  );
 
   return (
     <>
