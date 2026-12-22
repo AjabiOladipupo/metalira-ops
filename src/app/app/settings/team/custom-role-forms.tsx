@@ -1,5 +1,6 @@
 "use client";
 
+import { InWords } from "@/components/words";
 import { useSay } from "@/components/words";
 import { useActionState, useState } from "react";
 
@@ -84,7 +85,7 @@ function PackChoices({
                 {ROLE_LABELS[pack]}
               </label>
               <span id={`${id}-hint`} className="text-xs text-fg-muted">
-                {CUSTOM_ROLE_PACK_HINTS[pack]}
+                <InWords text={CUSTOM_ROLE_PACK_HINTS[pack]} />
                 {disabled ? " Only an owner can add this." : ""}
               </span>
             </span>

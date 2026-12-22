@@ -1,5 +1,6 @@
 "use client";
 
+import { labelInWords } from "@/lib/label-words";
 import { useSay } from "@/components/words";
 import { useActionState, useState, useSyncExternalStore } from "react";
 import { useFormStatus } from "react-dom";
@@ -132,7 +133,7 @@ function WhoFields({
   );
   const hint =
     isOnboardingRole(managerRole) && isManagerOnboardingRole(managerRole)
-      ? ONBOARDING_MANAGER_HINTS[managerRole]
+      ? labelInWords(ONBOARDING_MANAGER_HINTS[managerRole], say)
       : "The role decides what they can see and do.";
   const appError = app === "" ? errors.role : undefined;
   return (

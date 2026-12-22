@@ -89,19 +89,29 @@ export function WordsForm({
   suggestion: { place: PlaceWord; people: PeopleWord } | null;
   canChange: boolean;
 }) {
+  const shown = `${words.place}-${words.people}`;
   const [current, setCurrent] = useState<Chosen>(words);
+  const [seen, setSeen] = useState(shown);
   const [error, setError] = useState<string | undefined>();
   const [saved, setSaved] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  // The page is kept while the person is elsewhere: when it comes back with other words (another
+  // admin's change), those are the ones to show. The page keys the form on the company.
+  if (seen !== shown) {
+    setSeen(shown);
+    setCurrent(words);
+  }
 
-  function save(next: Chosen) {
+  /** Saves only what the person chose; the other word is left as the company has it. */
+  function save(change: Partial<Chosen>) {
+    const next = { ...current, ...change };
     if (pending || (next.place === current.place && next.people === current.people)) return;
     setError(undefined);
     setSaved(null);
     const before = current;
     setCurrent(next);
     startTransition(async () => {
-      const result = await setCompanyWordsAction(next);
+      const result = await setCompanyWordsAction(change);
       if (result.ok) setSaved("Saved. Your screens now use these words.");
       else {
         setCurrent(before);
@@ -138,7 +148,7 @@ export function WordsForm({
         label={placeWordLabel}
         value={current.place}
         disabled={disabled}
-        onChoose={(place) => save({ ...current, place })}
+        onChoose={(place) => save({ place })}
       />
       <Question
         name="people-word"
@@ -147,7 +157,7 @@ export function WordsForm({
         label={peopleWordLabel}
         value={current.people}
         disabled={disabled}
-        onChoose={(people) => save({ ...current, people })}
+        onChoose={(people) => save({ people })}
       />
       {canChange ? null : (
         <p className="m-0 text-sm text-fg-muted">Only an owner or an admin can change this.</p>

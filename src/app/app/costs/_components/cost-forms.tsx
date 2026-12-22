@@ -1,5 +1,6 @@
 "use client";
 
+import { labelInWords } from "@/lib/label-words";
 import { useSay } from "@/components/words";
 import { useRouter } from "next/navigation";
 import { useActionState, useState, useTransition } from "react";
@@ -228,19 +229,21 @@ export function LogCostForm({
             .filter((k) =>
               categoryKind === null ? true : (k === "overhead") === (categoryKind === "overhead"),
             )
-            .map((k) => ({ value: k, label: COST_TAG_LABELS[k] }))}
+            .map((k) => ({ value: k, label: labelInWords(COST_TAG_LABELS[k], say) }))}
           error={fieldError("tagKind")}
         />
         {tagKind === "overhead" ? null : (
           <SelectField
             key={tagKind}
-            label={COST_TAG_LABELS[tagKind]}
+            label={labelInWords(COST_TAG_LABELS[tagKind], say)}
             name="tagId"
             required
             placeholder={
               tagOptions.length === 0
                 ? "None yet"
-                : `Choose a ${COST_TAG_LABELS[tagKind].toLowerCase()}`
+                : tagKind === "site"
+                  ? say("Choose {a site}")
+                  : `Choose a ${labelInWords(COST_TAG_LABELS[tagKind], say).toLowerCase()}`
             }
             options={tagOptions}
             error={fieldError("tagId")}

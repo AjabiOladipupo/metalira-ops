@@ -1,5 +1,6 @@
 "use server";
 
+import { actionSay } from "@/server/identity/action-words";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -96,7 +97,7 @@ export async function rejectTimesheetLineAction(
     return refusal(error, fields);
   }
   revalidatePath(TIMESHEETS_PATH);
-  return { ok: true, status: 200, message: "Rejected · the worker is told" };
+  return { ok: true, status: 200, message: (await actionSay())("Rejected · the {worker} is told") };
 }
 
 /** Reopen a decided day, with a reason; its Work Unit is cancelled and a late punch counts. */

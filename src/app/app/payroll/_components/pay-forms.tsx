@@ -58,7 +58,7 @@ export function MakeBankFileForm({
                 name="voidReason"
                 required
                 maxLength={420}
-                placeholder={say("Two {workers}' bank changes ended their hold")}
+                placeholder={say("Bank changes for two {workers} ended their hold")}
                 defaultValue={valueOf(state, "voidReason")}
                 error={state && !state.ok ? state.fieldErrors?.voidReason : undefined}
               />

@@ -1,5 +1,6 @@
 "use server";
 
+import { actionSay } from "@/server/identity/action-words";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -84,7 +85,7 @@ export async function raiseQueryAction(
   return {
     ok: true,
     status: 200,
-    message: `Query sent. Reply needed by ${formatDate(raised.replyBy)}. The employee sees it in their app.`,
+    message: (await actionSay())`Query sent. Reply needed by ${formatDate(raised.replyBy)}. The {employee} sees it in their app.`,
   };
 }
 
@@ -102,7 +103,11 @@ export async function followUpQueryAction(
   }
   await tell(result.organisationId, result.workerId, queryFollowUpNotice(result));
   refreshWorker(result.workerId);
-  return { ok: true, status: 200, message: "Follow-up added. The employee sees it in their app." };
+  return {
+    ok: true,
+    status: 200,
+    message: (await actionSay())("Follow-up added. The {employee} sees it in their app."),
+  };
 }
 
 /** "Close query" with an outcome note. */

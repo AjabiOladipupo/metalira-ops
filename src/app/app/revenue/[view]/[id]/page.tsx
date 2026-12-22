@@ -1,3 +1,4 @@
+import { labelInWords } from "@/lib/label-words";
 import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -132,7 +133,8 @@ async function LinesTable({
               {names.costs.get(ref.entryId) ?? "Cost"}
             </Link>
             <span className="type-caption text-fg-muted">
-              {names.categories.get(ref.categoryId) ?? "Not found"} · {COST_TAG_LABELS[ref.tagKind]}
+              {names.categories.get(ref.categoryId) ?? "Not found"} ·{" "}
+              {labelInWords(COST_TAG_LABELS[ref.tagKind], say)}
               {ref.entryId !== ref.originalId ? " · reversal" : ""}
             </span>
           </span>

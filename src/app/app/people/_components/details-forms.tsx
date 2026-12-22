@@ -1,5 +1,6 @@
 "use client";
 
+import { InWords } from "@/components/words";
 import { useSay } from "@/components/words";
 import { useActionState, useState, useTransition } from "react";
 import { useFormStatus } from "react-dom";
@@ -168,7 +169,7 @@ export function AskDetailsForm({
         })}
       </fieldset>
       <p className="m-0 text-xs text-fg-muted" data-testid="details-bank-discard-note">
-        {BANK_DISCARD_SENTENCE}
+        <InWords text={BANK_DISCARD_SENTENCE} />
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <SendButton value="email" pending="Sending…" primary disabled={!hasEmail}>
@@ -390,8 +391,8 @@ export function ApplyDetailsForm({
           ) : null}
           {hasBank ? (
             <p className="m-0 text-sm text-fg-muted" data-testid="details-bank-discard">
-              {BANK_DISCARD_SENTENCE} Choosing &quot;Apply without the bank account&quot; discards
-              them now.
+              <InWords text={BANK_DISCARD_SENTENCE} /> Choosing &quot;Apply without the bank
+              account&quot; discards them now.
             </p>
           ) : null}
           {needsCheck ? (

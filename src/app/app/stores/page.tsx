@@ -1,3 +1,4 @@
+import { labelInWords } from "@/lib/label-words";
 import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -421,7 +422,7 @@ async function Stores({
                 >
                   <div className="flex min-w-0 flex-col gap-1">
                     <span className="font-semibold">
-                      {STOCK_MOVEMENT_LABELS[m.kind]}: {i?.name ?? "Not found"} ·{" "}
+                      {labelInWords(STOCK_MOVEMENT_LABELS[m.kind], say)}: {i?.name ?? "Not found"} ·{" "}
                       {qty(m.qtyMilli, i?.unit)}
                     </span>
                     <span className="text-sm text-fg-muted">

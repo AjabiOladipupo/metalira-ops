@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useMemo } from "react";
 
+import { labelInWords } from "@/lib/label-words";
 import { DEFAULT_WORDS, sayWith, type CompanyWords, type Say } from "@/lib/words";
 
 /**
@@ -24,6 +25,11 @@ export function WordsProvider({
 
 export function useWords(): CompanyWords {
   return useContext(Words);
+}
+
+/** One of the shared labels (src/lib/label-words.ts) in the company's words. */
+export function InWords({ text }: { text: string }) {
+  return <>{labelInWords(text, useSay())}</>;
 }
 
 /** `say` in the company's words (src/lib/words.ts). */

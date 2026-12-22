@@ -1,3 +1,4 @@
+import { labelInWords } from "@/lib/label-words";
 import { pageSay, titleInWords } from "@/server/identity/company-words";
 import Link from "next/link";
 
@@ -179,8 +180,8 @@ async function PayrollRunsPage() {
               periods={offCyclePeriods}
               reasons={Object.entries(OFF_CYCLE_REASONS).map(([value, r]) => ({
                 value,
-                label: r.label,
-                hint: r.hint,
+                label: labelInWords(r.label, say),
+                hint: labelInWords(r.hint, say),
               }))}
               workers={offCycleWorkers}
               defaultPayDate={ctx.today}
@@ -275,7 +276,7 @@ async function PayrollRunsPage() {
                         <span className="block text-xs text-fg-muted">
                           {formatLeaveRange(r.periodStart, r.periodEnd)}
                           {r.offCycleReason
-                            ? ` · ${OFF_CYCLE_REASONS[r.offCycleReason].label}`
+                            ? ` · ${labelInWords(OFF_CYCLE_REASONS[r.offCycleReason].label, say)}`
                             : ""}
                         </span>
                       </td>

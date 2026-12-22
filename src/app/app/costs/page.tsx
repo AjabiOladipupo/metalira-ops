@@ -1,3 +1,4 @@
+import { labelInWords } from "@/lib/label-words";
 import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -190,7 +191,7 @@ async function Costs({ searchParams }: { searchParams: PageProps<"/app/costs">["
   const tagLabel = (l: CostLine) =>
     l.tagKind === "overhead"
       ? "Overhead"
-      : `${COST_TAG_LABELS[l.tagKind]}: ${tagName(l.tagKind, l.tagId)}`;
+      : `${labelInWords(COST_TAG_LABELS[l.tagKind], say)}: ${tagName(l.tagKind, l.tagId)}`;
   const byTag = totalsBy(lines, tagLabel).sort((a, b) => a.key.localeCompare(b.key));
 
   const activeCategories = categories.filter((c) => c.status === "active");
@@ -267,7 +268,7 @@ async function Costs({ searchParams }: { searchParams: PageProps<"/app/costs">["
             <option value="">Any</option>
             {tagKinds.map((k) => (
               <option key={k} value={k}>
-                {COST_TAG_LABELS[k]}
+                {labelInWords(COST_TAG_LABELS[k], say)}
               </option>
             ))}
           </select>
@@ -377,7 +378,7 @@ async function Costs({ searchParams }: { searchParams: PageProps<"/app/costs">["
                       {categoryName.get(e.categoryId) ?? "Not found"} ·{" "}
                       {e.tagKind === "overhead"
                         ? "Overhead"
-                        : `${COST_TAG_LABELS[e.tagKind]}: ${tagName(e.tagKind, e.tagId)}`}
+                        : `${labelInWords(COST_TAG_LABELS[e.tagKind], say)}: ${tagName(e.tagKind, e.tagId)}`}
                       {billing && e.rebillable ? " · Rebillable" : ""}
                     </span>
                     {e.projectId && projectName.has(e.projectId) ? (

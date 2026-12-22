@@ -1,5 +1,6 @@
 "use client";
 
+import { labelInWords } from "@/lib/label-words";
 import type { Say } from "@/lib/words";
 import { useSay } from "@/components/words";
 import Link from "next/link";
@@ -464,7 +465,7 @@ function Detail({
           <Status tone={STATUS_TONE[day.status]}>{LINE_STATUS_TEXT[day.status]}</Status>
           {day.lastDecision && !open ? (
             <span className="block text-[13px] text-fg-muted">
-              {DECISION_TEXT[day.lastDecision]}
+              {labelInWords(DECISION_TEXT[day.lastDecision], say)}
             </span>
           ) : null}
         </dd>

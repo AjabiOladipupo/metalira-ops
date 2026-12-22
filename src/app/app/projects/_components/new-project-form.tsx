@@ -1,5 +1,6 @@
 "use client";
 
+import { labelInWords } from "@/lib/label-words";
 import { useSay } from "@/components/words";
 import { useActionState, useState } from "react";
 
@@ -130,7 +131,7 @@ export function NewProjectForm({
             value={kind}
             onChange={(e) => setKind(e.target.value as ProjectKind)}
             options={PROJECT_KINDS.map((k) => ({ value: k, label: PROJECT_KIND_LABELS[k] }))}
-            hint={PROJECT_KIND_HINTS[kind]}
+            hint={labelInWords(PROJECT_KIND_HINTS[kind], say)}
             error={errors?.kind}
           />
           {projectType === "client" ? (

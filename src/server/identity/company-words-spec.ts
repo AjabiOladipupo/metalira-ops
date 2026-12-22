@@ -7,6 +7,8 @@ import {
   PEOPLE_WORDS,
   PLACE_WORDS,
   WORD_SETTERS,
+  isPeopleWord,
+  isPlaceWord,
   type PeopleWord,
   type PlaceWord,
 } from "@/lib/words";
@@ -16,14 +18,20 @@ import { MutationError, type MutationSpec } from "./mutate";
 /**
  * Slice 12.5: what the company calls its premises and its people (docs/PHASE_12.md "12.5";
  * migration 20261231100000_place_words.sql). An owner, a super admin or an admin picks from fixed
- * lists in Settings, Company; null is the app's own words. Audited as company.words_changed. It
+ * lists in Settings, Company; null is the app's own words, and
+ * a word left out stays as it is (only what the person changed is saved). Audited as company.words_changed. It
  * changes how screens read and never a rule, a check or a permission. Never through Lira (MLWO0).
  */
 
-export const setCompanyWordsSchema = z.object({
-  place: z.enum(PLACE_WORDS, "Choose a word from the list.").nullable(),
-  people: z.enum(PEOPLE_WORDS, "Choose a word from the list.").nullable(),
-});
+export const setCompanyWordsSchema = z
+  .strictObject({
+    place: z.enum(PLACE_WORDS, "Choose a word from the list.").nullable().optional(),
+    people: z.enum(PEOPLE_WORDS, "Choose a word from the list.").nullable().optional(),
+  })
+  .refine((d) => d.place !== undefined || d.people !== undefined, "Choose a word from the list.");
+
+/** What the function takes: left out leaves the word as it is, "default" is the app's own. */
+const change = (word: string | null | undefined) => (word === null ? "default" : word);
 
 export const setCompanyWordsSpec: MutationSpec<
   typeof setCompanyWordsSchema,
@@ -35,9 +43,8 @@ export const setCompanyWordsSpec: MutationSpec<
   run: async ({ supabase, organisationId, data }) => {
     const { data: saved, error } = await supabase.rpc("set_company_words", {
       p_organisation_id: organisationId,
-      // Left out is null: the app's own words.
-      p_place_word: data.place ?? undefined,
-      p_people_word: data.people ?? undefined,
+      p_place_word: change(data.place),
+      p_people_word: change(data.people),
     });
     if (error) {
       if (error.code === "42501") {
@@ -51,7 +58,11 @@ export const setCompanyWordsSpec: MutationSpec<
       if (plain) throw new MutationError("invalid", plain);
       throw new Error(`Could not save the company's words (${error.code})`);
     }
-    const row = (saved ?? {}) as { changed?: boolean };
-    return { ...data, changed: row.changed === true };
+    const row = (saved ?? {}) as { place_word?: unknown; people_word?: unknown; changed?: boolean };
+    return {
+      place: isPlaceWord(row.place_word) ? row.place_word : null,
+      people: isPeopleWord(row.people_word) ? row.people_word : null,
+      changed: row.changed === true,
+    };
   },
 };

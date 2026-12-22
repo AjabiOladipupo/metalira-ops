@@ -592,9 +592,10 @@ function AssignSheet({
             weeklyStandardMinutes,
             timeZone,
             leave: candidates.leave,
+            say,
           })
         : [],
-    [target, siteId, weekStart, candidates, weeklyStandardMinutes, timeZone],
+    [target, siteId, weekStart, candidates, weeklyStandardMinutes, timeZone, say],
   );
   const searching = query.trim().length > 0;
   const matching = searching ? ranked.filter((s) => matchesSearch(s, query)) : ranked;

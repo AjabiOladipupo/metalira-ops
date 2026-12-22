@@ -1,5 +1,6 @@
 "use server";
 
+import { actionSay } from "@/server/identity/action-words";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
@@ -90,7 +91,7 @@ async function twoStep<R>(
   formData: FormData,
   preview: MutationSpec<z.ZodType, CapabilityPreview>,
   write: MutationSpec<z.ZodType, R>,
-  done: (result: R) => RunFormState,
+  done: (result: R) => RunFormState | Promise<RunFormState>,
 ): Promise<RunFormState> {
   const values = formFields(formData);
   if (values.intent !== "save") {
@@ -118,12 +119,12 @@ export async function makeBankFileAction(
     formData,
     previewMakeSpec as MutationSpec<z.ZodType, CapabilityPreview>,
     makeBankFileSpec as MutationSpec<z.ZodType, MadeBankFile>,
-    (made) => {
+    async (made) => {
       revalidatePath(`${PAYROLL_PATH}/${made.runId}`);
       return {
         ok: true,
         status: 200,
-        message: `Bank file made: ${made.itemCount} ${made.itemCount === 1 ? "worker" : "workers"}. Check the control totals, then download it.`,
+        message: `Bank file made: ${made.itemCount} ${(await actionSay())(made.itemCount === 1 ? "{worker}" : "{workers}")}. Check the control totals, then download it.`,
       };
     },
   );
@@ -185,12 +186,12 @@ export async function makeSupplementAction(
     formData,
     previewMakeSupplementSpec as MutationSpec<z.ZodType, CapabilityPreview>,
     makeSupplementSpec as MutationSpec<z.ZodType, MadeSupplement>,
-    (made) => {
+    async (made) => {
       revalidatePath(`${PAYROLL_PATH}/${made.runId}`);
       return {
         ok: true,
         status: 200,
-        message: `Supplementary file made: ${made.itemCount} ${made.itemCount === 1 ? "worker" : "workers"}. Check the control totals, then download it.`,
+        message: `Supplementary file made: ${made.itemCount} ${(await actionSay())(made.itemCount === 1 ? "{worker}" : "{workers}")}. Check the control totals, then download it.`,
       };
     },
   );
@@ -205,9 +206,13 @@ export async function confirmSupplementAction(
     formData,
     previewConfirmSupplementSpec as MutationSpec<z.ZodType, CapabilityPreview>,
     confirmSupplementSpec as MutationSpec<z.ZodType, { runId: string; supplementId: string }>,
-    (r) => {
+    async (r) => {
       revalidatePath(`${PAYROLL_PATH}/${r.runId}`);
-      return { ok: true, status: 200, message: "Confirmed. Those workers are paid." };
+      return {
+        ok: true,
+        status: 200,
+        message: (await actionSay())("Confirmed. Those {workers} are paid."),
+      };
     },
   );
 }

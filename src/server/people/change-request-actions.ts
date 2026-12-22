@@ -1,5 +1,6 @@
 "use server";
 
+import { actionSay } from "@/server/identity/action-words";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -50,7 +51,7 @@ export async function resolveChangeRequestAction(
     status: 200,
     message:
       resolved.status === "done"
-        ? "Marked done. The employee sees it on their profile."
-        : "Declined. The employee sees your note on their profile.",
+        ? (await actionSay())("Marked done. The {employee} sees it on their profile.")
+        : (await actionSay())("Declined. The {employee} sees your note on their profile."),
   };
 }

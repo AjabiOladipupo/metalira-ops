@@ -1,5 +1,6 @@
 "use client";
 
+import { labelInWords } from "@/lib/label-words";
 import { useSay } from "@/components/words";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -191,7 +192,9 @@ export function BulkMappingSheet({
                 />
                 <span className="flex min-w-0 flex-col gap-0.5">
                   <span className="font-semibold">{BULK_MAP_MODE_TEXT[m].label}</span>
-                  <span className="text-[13px] text-fg-muted">{BULK_MAP_MODE_TEXT[m].hint}</span>
+                  <span className="text-[13px] text-fg-muted">
+                    {labelInWords(BULK_MAP_MODE_TEXT[m].hint, say)}
+                  </span>
                 </span>
               </label>
             ))}

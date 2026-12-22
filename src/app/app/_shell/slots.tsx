@@ -6,7 +6,8 @@ import { TodayBell, TodayBellFallback } from "@/components/shell/today-bell";
 import { NavLinks, NavSkeleton } from "@/components/shell/nav-links";
 import { OrgSwitcher } from "@/components/shell/org-switcher";
 import { SectionTabs } from "@/components/shell/section-tabs";
-import { OrgSwitcherSkeleton } from "@/components/shell/top-bar";
+import { OrgSwitcherSkeleton, TopBarFiltersSkeleton } from "@/components/shell/top-bar";
+import { TopBarFilters } from "@/components/shell/top-bar-filters";
 import { SwitchedOffPage } from "@/components/shell/switched-off-page";
 import { UserMenu, UserMenuFallback } from "@/components/shell/user-menu";
 import { liraButtonStatus } from "@/lib/lira";
@@ -206,6 +207,23 @@ export function LiraSlot() {
   return (
     <Suspense fallback={null}>
       <LiraSlotInner />
+    </Suspense>
+  );
+}
+
+async function TopBarFiltersInner() {
+  return (
+    <WordsProvider words={await pageWords()}>
+      <TopBarFilters />
+    </WordsProvider>
+  );
+}
+
+/** The top bar's site filter and search, in the active company's own words (slice 12.5). */
+export function TopBarFiltersSlot() {
+  return (
+    <Suspense fallback={<TopBarFiltersSkeleton />}>
+      <TopBarFiltersInner />
     </Suspense>
   );
 }

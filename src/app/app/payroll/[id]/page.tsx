@@ -1,3 +1,4 @@
+import { labelInWords } from "@/lib/label-words";
 import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -1279,12 +1280,12 @@ async function OffCyclePanel({ d, canPrepare }: { d: RunDetail; canPrepare: bool
       className="flex flex-col gap-3 rounded-xl border border-line p-5"
     >
       <h3 id="off-cycle" className="m-0 type-h3">
-        Off-cycle: {reason?.label ?? "off-cycle run"}
+        Off-cycle: {reason ? labelInWords(reason.label, say) : "off-cycle run"}
       </h3>
       {run.offCycleNote ? <p className="m-0 text-[15px]">{run.offCycleNote}</p> : null}
       <p className="m-0 text-sm text-fg-muted">
-        {reason?.hint} Its own payslips, bank file and remittances; it doesn&apos;t lock the period
-        for the regular run.
+        {reason ? labelInWords(reason.hint, say) : null} Its own payslips, bank file and
+        remittances; it doesn&apos;t lock the period for the regular run.
       </p>
       <p className="m-0 text-sm">
         {d.offCycleWorkers.length}{" "}
@@ -1574,8 +1575,8 @@ async function RunPage({
           reversal
             ? `Reversal of ${runMonth(d.run.periodEnd)} payroll`
             : offCycle
-              ? runTitle(d.run)
-              : `Run ${runTitle(d.run)} payroll`
+              ? runTitle(d.run, say)
+              : `Run ${runTitle(d.run, say)} payroll`
         }
         description={say`${d.run.totals.workerCount} {workers} · net pay ${naira(shownNet)} · rule set ${d.ruleSet?.name ?? ""}${d.ruleSet ? ` · effective ${formatDate(d.ruleSet.effectiveFrom)}` : ""}`}
         actions={

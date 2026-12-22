@@ -1,3 +1,4 @@
+import { labelInWords } from "@/lib/label-words";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -166,14 +167,14 @@ async function Revenue({
             {TABLE_VIEWS.map((v) => (
               <Button key={v} asChild variant={v === view ? "default" : "outline"} size="sm">
                 <Link href={href({ view: v })} aria-current={v === view ? "page" : undefined}>
-                  {MARGIN_VIEW_LABELS[v]}
+                  {labelInWords(MARGIN_VIEW_LABELS[v], say)}
                 </Link>
               </Button>
             ))}
           </nav>
           {rows.length > 0 ? (
             <DataTable
-              caption={`Margins ${MARGIN_VIEW_LABELS[view].toLowerCase()}`}
+              caption={`Margins ${labelInWords(MARGIN_VIEW_LABELS[view], say).toLowerCase()}`}
               columns={marginColumns(view, month, result.names, say)}
               rows={rows}
               getRowId={(r) => r.key}

@@ -1,5 +1,6 @@
 "use server";
 
+import { actionSay } from "@/server/identity/action-words";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
@@ -94,7 +95,9 @@ export async function decideLeaveLineManagerAction(
     ok: true,
     status: 200,
     message:
-      result.status === "pending_hr" ? "Approved · sent to HR" : "Declined · the worker is told",
+      result.status === "pending_hr"
+        ? "Approved · sent to HR"
+        : (await actionSay())("Declined · the {worker} is told"),
   };
 }
 
@@ -132,7 +135,7 @@ export async function decideLeaveHrAction(
     message:
       result.status === "approved"
         ? `Approved · ${result.days} ${result.days === 1 ? "day" : "days"} off the balance, ${result.balanceAfter} left${result.openShifts.length > 0 ? ` · ${result.openShifts.length} ${result.openShifts.length === 1 ? "shift" : "shifts"} back to uncovered` : ""}`
-        : "Declined · the worker is told",
+        : (await actionSay())("Declined · the {worker} is told"),
   };
 }
 

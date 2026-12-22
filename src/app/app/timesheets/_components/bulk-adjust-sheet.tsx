@@ -1,5 +1,7 @@
 "use client";
 
+import { labelInWords } from "@/lib/label-words";
+import type { Say } from "@/lib/words";
 import { useSay } from "@/components/words";
 import { useState, useTransition } from "react";
 
@@ -77,7 +79,7 @@ function flagsAfter(exceptions: readonly string[]): string {
   return words.length > 0 ? ` · ${words.join(", ")}` : "";
 }
 
-function plan(value: BulkAdjustResult, approve: boolean): Plan {
+function plan(value: BulkAdjustResult, approve: boolean, say: Say): Plan {
   return {
     passing: value.done.map((d) => ({
       id: d.lineId,
@@ -87,7 +89,7 @@ function plan(value: BulkAdjustResult, approve: boolean): Plan {
         ? d.approved
           ? "Will be approved"
           : d.approveCode
-            ? ADJUST_APPROVE_TEXT[d.approveCode]
+            ? labelInWords(ADJUST_APPROVE_TEXT[d.approveCode], say)
             : undefined
         : undefined,
     })),
@@ -165,7 +167,7 @@ export function BulkAdjustSheet({
         setFieldErrors(result.fieldErrors ?? {});
         return;
       }
-      setCurrent(plan(result.value, values.approve));
+      setCurrent(plan(result.value, values.approve, say));
     });
 
   const close = () => {
@@ -386,7 +388,7 @@ export function BulkAdjustSheet({
                         setError(result.message);
                         if (result.changed) {
                           const again = await previewBulkAdjustTimesheetAction(input());
-                          setCurrent(again.ok ? plan(again.value, values.approve) : null);
+                          setCurrent(again.ok ? plan(again.value, values.approve, say) : null);
                           if (!again.ok) setError(again.message);
                         }
                         return;

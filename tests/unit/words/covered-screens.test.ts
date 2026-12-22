@@ -11,6 +11,7 @@
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
+import { LABEL_TEMPLATES } from "@/lib/label-words";
 import { workerMessages, workerMessagesIn } from "@/lib/messages/worker";
 import {
   DEFAULT_WORDS,
@@ -18,6 +19,7 @@ import {
   KEPT_PHRASES,
   PEOPLE_WORDS,
   PLACE_WORDS,
+  plainSay,
   sayWith,
 } from "@/lib/words";
 
@@ -72,6 +74,21 @@ const CLIENT_SITES = /^src\/app\/app\/clients\//;
 /** Sentences that keep a word, and why. */
 const STAYS: readonly { file: string; text: string; why: string }[] = [
   {
+    file: "src/app/app/clients/_components/headcount-tab.tsx",
+    text: "add posts if you staff it on a plan",
+    why: "The verb: to put people on.",
+  },
+  {
+    file: "src/app/app/people/import/_components/import-workspace.tsx",
+    text: "client, project, site, shift, pay, bank, tax, pension, next of kin and an optional staff category",
+    why: "The file's own column names, which the import looks for.",
+  },
+  {
+    file: "src/app/app/people/import/_components/import-workspace.tsx",
+    text: "Leave the client, project and site columns empty",
+    why: "The file's own column names, which the import looks for.",
+  },
+  {
     file: "src/app/app/clients/[clientId]/contracts/[contractId]/posts/new/page.tsx",
     text: "A new place to staff on",
     why: "The verb: to put people on.",
@@ -102,6 +119,27 @@ const STAYS: readonly { file: string; text: string; why: string }[] = [
     why: "Examples of words to choose, shown before any is chosen.",
   },
 ];
+
+/** Shared labels in src/lib that covered screens print in the app's words, and why. */
+const LABELS_STAY: Readonly<Record<string, string>> = {
+  APP_ROLE_LABELS: "The name of a sign-in role, as Settings, Team shows it.",
+  ROLE_LABELS: "The name of a sign-in role, as Settings, Team shows it.",
+  ONBOARDING_ROLE_LABELS: "The name of a sign-in role.",
+  APPROVER_TAX_NOTE: "Tax rules in the law's own words.",
+  FINAL_PAY_ITEMS: "Tax rules in the law's own words.",
+  REDUNDANCY_CHECKS: "The Labour Act's own words.",
+  BUSINESS_TYPES: "Kinds of business to choose from, before a company has chosen its words.",
+  INDUSTRIES: "Kinds of business to choose from, before a company has chosen its words.",
+  HELP_INDUSTRY_LABELS: "Help pages keep the app's words.",
+  HELP_ROLE_LABELS: "Help pages keep the app's words.",
+  CONSENT_NOTICES: "A notice people read and acknowledge: its wording is versioned.",
+  WORKER_LIRA_NOTICE: "A notice people read and acknowledge: its wording is versioned.",
+  NAV: "Said by navItemInWords and homeCopy (src/lib/nav.ts), which own-words tests cover.",
+  NO_FIXED_SITE_NAME: "Compared with a site's name, never printed.",
+  PROJECT_TEMPLATES:
+    "Fills in the tasks saved on the project, which are then the company's own text.",
+  REBILL_WAITING_LABELS: "A client's site, on a page closed while Clients and billing is off.",
+};
 
 const WORD = new RegExp(
   `\\b(${Object.keys(FORMS)
@@ -145,11 +183,7 @@ export function textsIn(file: string, source: string): Found[] {
     if (ts.isJsxAttribute(node) && node.name.getText() === "noAction") return;
     if (ts.isJsxText(node)) add(node, node.text, false);
     else if (ts.isStringLiteralLike(node)) {
-      const inJsx = ts.isJsxExpression(node.parent) || ts.isConditionalExpression(node.parent);
-      if (
-        readable(node, node.text) ||
-        (inJsx && node.text === node.text.trim() && WORD.test(node.text) && said)
-      )
+      if (readable(node, node.text) || (WORD.test(node.text) && (said || printed(node))))
         add(node, node.text, said);
     } else if (ts.isTemplateExpression(node)) {
       const text = [node.head.text, ...node.templateSpans.map((s) => s.literal.text)].join("·");
@@ -172,6 +206,37 @@ export function textsIn(file: string, source: string): Found[] {
   return out;
 }
 
+const SHOWN_IN =
+  /^(aria-label|alt|caption|description|eyebrow|header|hint|label|message|placeholder|summary|title)$/;
+
+/**
+ * A word printed on its own, whatever its case: `{n === 1 ? "site" : "sites"}` in the page, in a
+ * template, or in an attribute a person reads. A code such as `kind={x ? "worker" : "m"}` isn't.
+ */
+function printed(node: ts.Node): boolean {
+  let at = node;
+  for (let up = at.parent; up; at = up, up = up.parent) {
+    if (ts.isConditionalExpression(up)) {
+      if (up.condition === at) return false;
+    } else if (ts.isBinaryExpression(up)) {
+      if (!/^(\?\?|\|\||&&|\+)$/.test(up.operatorToken.getText())) return false;
+    } else if (ts.isTemplateSpan(up)) {
+      // A template used as a code (a class list, a key, a path) has no space around the word.
+      const text = up.parent.getText();
+      return /[A-Za-z}] |\s\$\{/.test(text) && !classList(up.parent);
+    } else if (ts.isJsxExpression(up)) {
+      return ts.isJsxAttribute(up.parent) ? SHOWN_IN.test(up.parent.name.getText()) : true;
+    } else if (!ts.isParenthesizedExpression(up)) return false;
+  }
+  return false;
+}
+
+function classList(node: ts.Node): boolean {
+  for (let up: ts.Node | undefined = node.parent; up; up = up.parent)
+    if (ts.isJsxAttribute(up)) return !SHOWN_IN.test(up.name.getText());
+  return false;
+}
+
 /** One lower-case word a person reads: plural(n, "site", "sites") or { one: "site", many: "sites" }. */
 function named(node: ts.StringLiteralLike): boolean {
   const p = node.parent;
@@ -184,7 +249,7 @@ function readable(node: ts.StringLiteralLike, text: string): boolean {
   if (named(node)) return true;
   if (!/[A-Z ]/.test(text) || /^\//.test(text)) return false;
   // Columns and table names: "id, site_id", "worker_credentials(pin_set_at)".
-  if (/\w_\w|\w\(/.test(text)) return false;
+  if (/\w_\w|\w\(\w+(, ?\w+)+\)/.test(text)) return false;
   const attr = node.parent;
   if (ts.isJsxAttribute(attr) && /^(className|id|href|d|viewBox)$/.test(attr.name.getText()))
     return false;
@@ -237,15 +302,13 @@ describe("your own words on covered screens (slice 12.5)", () => {
       for (const [, path] of text.matchAll(/\bworkerMessages\.([\w.]+)/g)) {
         const hit = keys.filter((k) => k === path || path!.startsWith(`${k}.`));
         // A whole section by another name: `const copy = workerMessages.me`, then `copy.site`.
-        const alias = new RegExp(`(\\w+) = workerMessages\\.${path!.replace(/\./g, "\\.")};`).exec(
-          text,
-        );
-        if (alias)
+        const alias = / (\w+)$/.exec(text.split(` = workerMessages.${path};`)[0]!)?.[1];
+        if (alias && text.includes(` = workerMessages.${path};`))
           hit.push(
             ...keys.filter(
               (k) =>
                 k.startsWith(`${path}.`) &&
-                new RegExp(`\\b${alias[1]}\\.${k.slice(path!.length + 1)}\\b`).test(text),
+                text.split(/[^\w.]+/).includes(`${alias}.${k.slice(path!.length + 1)}`),
             ),
           );
         for (const k of hit) fixed.push(`${file} ${k}`);
@@ -270,6 +333,27 @@ describe("your own words on covered screens (slice 12.5)", () => {
     ]);
   });
 
+  it("reads one word on its own, and text beside a bracket", () => {
+    const sample = textsIn(
+      "x.tsx",
+      `const a = <p aria-label={n === 1 ? "site" : "sites"} kind={n ? "worker" : "x"}>
+        {n} {n === 1 ? "worker" : "workers"} {say(n === 1 ? "{site}" : "{sites}")}
+        {\`\${n} \${n === 1 ? "office" : "offices"}\`} {"Pick site(s) to open"}
+      </p>;`,
+    );
+    expect(sample.filter((s) => /\w/.test(s.text)).map((s) => [s.text, s.said])).toEqual([
+      ["site", false],
+      ["sites", false],
+      ["worker", false],
+      ["workers", false],
+      ["{site}", true],
+      ["{sites}", true],
+      ["office", false],
+      ["offices", false],
+      ["Pick site(s) to open", false],
+    ]);
+  });
+
   it("writes none of the company's words directly", () => {
     const bare = found
       .filter((f) => !stays(f))
@@ -280,6 +364,64 @@ describe("your own words on covered screens (slice 12.5)", () => {
       })
       .map(show);
     expect(bare).toEqual([]);
+  });
+
+  it("prints a shared label with the company's words in it through labelInWords", () => {
+    const screens = sourceFiles().filter(
+      ({ file }) => COVERED.some((c) => c.test(file)) && !(file in NOT_YET),
+    );
+    const plain = new Set(LABEL_TEMPLATES.map((t) => plainSay(t)));
+    const missing: string[] = [];
+    let maps = 0;
+    for (const { file, text } of sourceFiles()) {
+      if (!file.startsWith("src/lib/") || COVERED.some((c) => c.test(file))) continue;
+      if (/^src\/lib\/(words|label-words|messages\/worker)\.ts$/.test(file)) continue;
+      const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+      for (const statement of sf.statements) {
+        if (!ts.isVariableStatement(statement)) continue;
+        for (const { name, initializer } of statement.declarationList.declarations) {
+          if (!ts.isIdentifier(name) || !/^[A-Z][A-Z0-9_]+$/.test(name.text) || !initializer)
+            continue;
+          const labels: string[] = [];
+          const walk = (node: ts.Node): void => {
+            const isKey = ts.isPropertyAssignment(node.parent) && node.parent.name === node;
+            if (ts.isStringLiteralLike(node) && !isKey && /[A-Z ]/.test(node.text)) {
+              if (WORD.test(node.text.replace(KEPT, ""))) labels.push(node.text);
+            }
+            node.forEachChild(walk);
+          };
+          walk(initializer);
+          if (labels.length === 0) continue;
+          const nested = !(
+            ts.isObjectLiteralExpression(initializer) &&
+            initializer.properties.every(
+              (p) => ts.isPropertyAssignment(p) && ts.isStringLiteralLike(p.initializer),
+            )
+          );
+          for (const screen of screens) {
+            // Each place the map is used, without the import that names it.
+            const uses = screen.text
+              .replace(/^import [^;]*;/gm, "")
+              .split(new RegExp(`\\b${name.text}\\b`));
+            if (uses.length === 1) continue;
+            maps += 1;
+            if (name.text in LABELS_STAY) continue;
+            for (const label of labels)
+              if (!plain.has(label)) missing.push(`${file} ${name.text}: ${label}`);
+            const looped = /<InWords text=|labelInWords\(/.test(screen.text);
+            uses.slice(1).forEach((_, i) => {
+              const said = /(labelInWords\(|<InWords\s+text=\{)\s*$/.test(uses[i]!);
+              // A map of plain strings is said where it is read; a list, or a map of objects,
+              // where each part is printed.
+              if (!said && !(nested && looped))
+                missing.push(`${screen.file} prints ${name.text} without labelInWords`);
+            });
+          }
+        }
+      }
+    }
+    expect(maps).toBeGreaterThan(15);
+    expect([...new Set(missing)]).toEqual([]);
   });
 
   it("uses only words `say` knows, and never braces a sentence it doesn't pass", () => {
