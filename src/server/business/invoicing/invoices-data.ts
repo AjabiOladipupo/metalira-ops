@@ -12,6 +12,7 @@ import {
   loadInvoiceBalances,
   type InvoiceBalance,
 } from "@/server/business/collections/payments-data";
+import { compareByTime, readAllPages } from "@/server/supabase/read-all";
 import type { Database } from "@/types/db";
 
 import { DraftReadError, loadDraftExtras, priceDraft } from "./invoice-drafts";
@@ -81,41 +82,91 @@ export interface InvoiceListRow {
   createdAt: string;
 }
 
-export const INVOICE_FILTERS = ["all", "draft", "posted", "overdue", "discarded"] as const;
+export const INVOICE_FILTERS = [
+  "all",
+  "draft",
+  "posted",
+  "unpaid",
+  "part_paid",
+  "overdue",
+  "paid",
+  "credited",
+  "discarded",
+] as const;
 export type InvoiceFilter = (typeof INVOICE_FILTERS)[number];
 
-/** The invoice list, newest first (drafts by creation, posted by number). */
+/** The filters read from how a posted invoice stands (`invoiceStatus`). */
+const SETTLED_FILTERS: Partial<Record<InvoiceFilter, InvoiceStatus>> = {
+  unpaid: "Unpaid",
+  part_paid: "Part paid",
+  overdue: "Overdue",
+  paid: "Paid",
+  credited: "Credited",
+};
+
+/** Newest first: drafts by creation, then posted by number, highest first. */
+function newestFirst(
+  a: { number_value: number | null; created_at: string; id: string },
+  b: { number_value: number | null; created_at: string; id: string },
+): number {
+  if (a.number_value !== b.number_value) {
+    if (a.number_value === null) return -1;
+    if (b.number_value === null) return 1;
+    return b.number_value - a.number_value;
+  }
+  return compareByTime({ at: b.created_at, key: b.id }, { at: a.created_at, key: a.id });
+}
+
+/**
+ * The invoice list, newest first (drafts by creation, posted by number). Every row is read, past
+ * the 1,000 one answer holds (slice 13.11): the list, its export and Lira's summary were cut short
+ * without a word before.
+ */
 export async function listInvoices(
   supabase: Client,
   organisationId: string,
-  options: { filter?: InvoiceFilter; clientId?: string | null; today: string; limit?: number },
+  options: {
+    filter?: InvoiceFilter;
+    clientId?: string | null;
+    today: string;
+    /** Only invoices issued on these dates, both included; a draft has no issue date. */
+    issued?: { from: string; to: string } | null;
+    /** Balances already read (every posted invoice the list may hold), so they aren't read twice. */
+    balances?: readonly InvoiceBalance[];
+  },
 ): Promise<InvoiceListRow[]> {
-  let query = supabase
-    .from("invoices")
-    .select(
-      "id, lifecycle, number, period_from, period_to, issue_date, due_date, total_kobo::text, client_id, contract_id, created_at, clients(name), contracts(reference, name)",
-    )
-    .eq("organisation_id", organisationId);
   const filter = options.filter ?? "all";
-  if (filter === "draft") query = query.eq("lifecycle", "draft");
-  else if (filter === "posted") query = query.eq("lifecycle", "posted");
-  else if (filter === "discarded") query = query.eq("lifecycle", "discarded");
-  else if (filter === "overdue")
-    query = query.eq("lifecycle", "posted").lt("due_date", options.today);
-  else query = query.neq("lifecycle", "discarded");
-  if (options.clientId) query = query.eq("client_id", options.clientId);
-  const { data, error } = await query
-    .order("number_value", { ascending: false, nullsFirst: true })
-    .order("created_at", { ascending: false })
-    .limit(options.limit ?? 500);
-  if (error) throw new DraftReadError(error.code, error.message);
-  const rows = (data ?? []).map((raw) => listRow.parse(raw));
+  const settled = SETTLED_FILTERS[filter];
+  const { data, error } = await readAllPages(
+    (after, limit) => {
+      let query = supabase
+        .from("invoices")
+        .select(
+          "id, lifecycle, number, number_value, period_from, period_to, issue_date, due_date, total_kobo::text, client_id, contract_id, created_at, clients(name), contracts(reference, name)",
+        )
+        .eq("organisation_id", organisationId);
+      if (filter === "draft") query = query.eq("lifecycle", "draft");
+      else if (filter === "discarded") query = query.eq("lifecycle", "discarded");
+      else if (filter === "all") query = query.neq("lifecycle", "discarded");
+      else query = query.eq("lifecycle", "posted");
+      if (options.clientId) query = query.eq("client_id", options.clientId);
+      if (options.issued) {
+        query = query.gte("issue_date", options.issued.from).lte("issue_date", options.issued.to);
+      }
+      if (after) query = query.gt("id", after);
+      return query.order("id").limit(limit);
+    },
+    (r) => r.id,
+  );
+  if (error) throw new DraftReadError(error.code, "The invoices can't be read");
+  const rows = data.sort(newestFirst).map((raw) => listRow.parse(raw));
   const balances = new Map(
     (
-      await loadInvoiceBalances(supabase, organisationId, {
+      options.balances ??
+      (await loadInvoiceBalances(supabase, organisationId, {
         today: options.today,
         invoiceIds: rows.filter((r) => r.lifecycle === "posted").map((r) => r.id),
-      })
+      }))
     ).map((b) => [b.invoiceId, b]),
   );
   const list = rows.map((r): InvoiceListRow => {
@@ -138,8 +189,8 @@ export async function listInvoices(
       createdAt: r.created_at,
     };
   });
-  // "Overdue" is worked out on read: a paid invoice past its due date isn't overdue.
-  return filter === "overdue" ? list.filter((r) => r.settlement?.overdue ?? true) : list;
+  // Worked out on read: a paid invoice past its due date isn't overdue.
+  return settled ? list.filter((r) => invoiceStatus(r, options.today) === settled) : list;
 }
 
 /** A line's kobo: only a deposit deduction is negative (FP.5). */
@@ -464,7 +515,9 @@ export async function checkDraft(
  * details, no account numbers, no line descriptions.
  */
 export async function loadInvoiceSummary(supabase: Client, organisationId: string, today: string) {
-  const rows = await listInvoices(supabase, organisationId, { filter: "all", today, limit: 2000 });
+  // Every balance in one read, not a request a hundred invoices.
+  const balances = await loadInvoiceBalances(supabase, organisationId, { today });
+  const rows = await listInvoices(supabase, organisationId, { filter: "all", today, balances });
   const drafts = rows.filter((r) => r.lifecycle === "draft");
   const posted = rows.filter((r) => r.lifecycle === "posted");
   const month = today.slice(0, 7);

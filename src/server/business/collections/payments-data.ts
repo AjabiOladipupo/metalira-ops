@@ -547,7 +547,13 @@ const paymentRow = z.object({
 export async function loadPayments(
   supabase: Client,
   organisationId: string,
-  options: { clientId?: string; paymentIds?: readonly string[]; limit?: number } = {},
+  options: {
+    clientId?: string;
+    paymentIds?: readonly string[];
+    limit?: number;
+    /** Only payments the bank dates in this span, both days included (slice 13.11). */
+    valued?: { from: string; to: string } | null;
+  } = {},
 ): Promise<PaymentView[]> {
   if (options.paymentIds && options.paymentIds.length === 0) return [];
   if (options.paymentIds && options.paymentIds.length > ID_CHUNK) {
@@ -566,6 +572,9 @@ export async function loadPayments(
     .eq("organisation_id", organisationId);
   if (options.clientId) query = query.eq("client_id", options.clientId);
   if (options.paymentIds) query = query.in("id", [...options.paymentIds]);
+  if (options.valued) {
+    query = query.gte("value_date", options.valued.from).lte("value_date", options.valued.to);
+  }
   const { data, error } = await query
     .order("created_at", { ascending: false })
     .limit(options.limit ?? 500);
