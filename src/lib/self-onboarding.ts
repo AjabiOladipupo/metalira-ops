@@ -2,8 +2,10 @@
  * Self-onboarding invites (slice U.4), the rules both sides share. Pure: safe for client
  * components. The database is the authority (migration 20261122300000_self_onboarding.sql).
  *
- * The inviter picks ONE role. Manager roles become a membership with that role; worker roles
- * become a worker with that job title. The invitee never chooses or changes it.
+ * The inviter picks ONE role. Manager roles become a membership with that role; phone app roles
+ * become a worker. Since slice 12.2 a phone app invite is `staff` with a job title the inviter
+ * types, or `supervisor`; `guard` and `cleaner` are kept for invites already sent. A typed title is
+ * only text: nothing reads it as a role. The invitee never chooses or changes either.
  */
 
 import { isOwner, type Access } from "@/lib/access";
@@ -17,9 +19,22 @@ export const ONBOARDING_ROLES = [
   "supervisor",
   "guard",
   "cleaner",
+  "staff",
 ] as const;
 
 export type OnboardingRole = (typeof ONBOARDING_ROLES)[number];
+
+/** The roles a new invite may have. `guard` and `cleaner` are typed titles now (slice 12.2). */
+export const ONBOARDING_INVITE_ROLES = [
+  "hr",
+  "finance",
+  "ops_manager",
+  "line_manager",
+  "supervisor",
+  "staff",
+] as const satisfies readonly OnboardingRole[];
+
+export type OnboardingInviteRole = (typeof ONBOARDING_INVITE_ROLES)[number];
 
 export const ONBOARDING_MANAGER_ROLES = [
   "hr",
@@ -38,27 +53,28 @@ export const ONBOARDING_ROLE_LABELS: Record<OnboardingRole, string> = {
   supervisor: "Supervisor",
   guard: "Guard",
   cleaner: "Cleaner",
+  staff: "Phone app staff",
 };
 
-export const ONBOARDING_ROLE_HINTS: Record<OnboardingRole, string> = {
-  hr: "Manager app: people, leave, pay rates and payroll.",
-  finance: "Manager app: payroll, invoices and collections.",
-  ops_manager: "Manager app: clients, sites, rosters and timesheets.",
-  line_manager: "Manager app: their own team's shifts, timesheets and leave.",
-  supervisor: "Phone app: a worker who leads a crew.",
-  guard: "Phone app: clocks in and out at their site.",
-  cleaner: "Phone app: clocks in and out at their site.",
-};
+/** What an invite calls the person: the typed job title for `staff`, else the role's name. */
+export function onboardingLabel(role: OnboardingRole, jobTitle: string | null): string {
+  return role === "staff" && jobTitle ? jobTitle : ONBOARDING_ROLE_LABELS[role];
+}
 
-/** The job title a worker role gets (the database's private.onboarding_job_title). */
-export const ONBOARDING_JOB_TITLES: Record<OnboardingRole, string> = {
-  hr: "HR",
-  finance: "Finance",
-  ops_manager: "Operations manager",
-  line_manager: "Line manager",
-  supervisor: "Supervisor",
-  guard: "Guard",
-  cleaner: "Cleaner",
+/**
+ * The same inside a sentence: a typed title also says which app, so "HR" the title is never read
+ * as the HR role ("Approved as HR (phone app).").
+ */
+export function onboardingSentenceLabel(role: OnboardingRole, jobTitle: string | null): string {
+  const label = onboardingLabel(role, jobTitle);
+  return role === "staff" ? `${label} (phone app)` : label;
+}
+
+export const ONBOARDING_MANAGER_HINTS: Record<OnboardingManagerRole, string> = {
+  hr: "People, leave, pay rates and payroll.",
+  finance: "Payroll, invoices and collections.",
+  ops_manager: "Clients, sites, rosters and timesheets.",
+  line_manager: "Their own team's shifts, timesheets and leave.",
 };
 
 export function isOnboardingRole(value: unknown): value is OnboardingRole {
@@ -67,6 +83,11 @@ export function isOnboardingRole(value: unknown): value is OnboardingRole {
 
 export function isManagerOnboardingRole(role: OnboardingRole): role is OnboardingManagerRole {
   return (ONBOARDING_MANAGER_ROLES as readonly string[]).includes(role);
+}
+
+/** Which app the invite opens, shown next to a typed title so "HR" the title is never misread. */
+export function onboardingApp(role: OnboardingRole): "Manager app" | "Phone app" {
+  return isManagerOnboardingRole(role) ? "Manager app" : "Phone app";
 }
 
 export type OnboardingStatus = "sent" | "opened" | "submitted" | "approved" | "cancelled";
@@ -98,19 +119,19 @@ export const ONBOARDING_STATUS_LABELS: Record<OnboardingListStatus, string> = {
 export const ONBOARDING_STAFF = ["owner", "super_admin", "hr"] as const;
 
 export const MANAGERS_OWNER_ONLY =
-  "Only the owner can invite managers. HR invites supervisors, guards and cleaners.";
+  "Only the owner can invite managers. HR invites phone app staff and crew supervisors.";
 
 /**
  * Security review H1: manager roles (HR, finance, ops manager, line manager) are the owner's to
- * invite and approve; HR onboards worker roles only. The database checks the same.
+ * invite and approve; HR onboards phone app roles only. The database checks the same.
  */
 export function canOnboardRole(caller: Access | Role, role: OnboardingRole): boolean {
   return isOwner(caller) || !isManagerOnboardingRole(role);
 }
 
-/** The roles a caller may offer: all for the owner, worker roles for HR. */
-export function rolesFor(caller: Access | Role): OnboardingRole[] {
-  return ONBOARDING_ROLES.filter((role) => canOnboardRole(caller, role));
+/** The roles a caller may offer: all for the owner, phone app roles for HR. */
+export function rolesFor(caller: Access | Role): OnboardingInviteRole[] {
+  return ONBOARDING_INVITE_ROLES.filter((role) => canOnboardRole(caller, role));
 }
 
 /** Invite links: /onboard/<64 hex characters>. */

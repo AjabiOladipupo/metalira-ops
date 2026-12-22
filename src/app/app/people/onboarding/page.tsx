@@ -4,9 +4,10 @@ import Link from "next/link";
 import { PageHeader } from "@/components/page-header";
 import { Status, type StatusTone } from "@/components/status";
 import {
-  rolesFor,
-  ONBOARDING_ROLE_LABELS,
+  canOnboardRole,
   ONBOARDING_STATUS_LABELS,
+  onboardingApp,
+  onboardingLabel,
   type OnboardingListStatus,
 } from "@/lib/self-onboarding";
 import { lagosDate } from "@/lib/worker-invites";
@@ -49,7 +50,7 @@ async function Onboarding() {
         lineManagers={options.lineManagers}
         emailsLeft={emails.left}
         emailCap={emails.cap}
-        roles={rolesFor(ctx.access)}
+        canInviteManagers={canOnboardRole(ctx.access, "hr")}
       />
       <section aria-labelledby="onboarding-list" className="flex flex-col gap-2">
         <h2 id="onboarding-list" className="m-0 type-h3">
@@ -57,7 +58,7 @@ async function Onboarding() {
         </h2>
         {invites.length === 0 ? (
           <p className="m-0 text-sm text-fg-muted">
-            No invites yet. Type an email and choose their role above.
+            No invites yet. Type an email and what they will do above.
           </p>
         ) : (
           <ul className="m-0 flex list-none flex-col p-0">
@@ -73,7 +74,12 @@ async function Onboarding() {
                     <span className="truncate text-[13px] text-fg-muted">{invite.email}</span>
                   ) : null}
                 </div>
-                <span className="text-sm">{ONBOARDING_ROLE_LABELS[invite.role]}</span>
+                <div className="flex min-w-0 flex-col">
+                  <span className="text-sm break-words">
+                    {onboardingLabel(invite.role, invite.jobTitle)}
+                  </span>
+                  <span className="text-xs text-fg-muted">{onboardingApp(invite.role)}</span>
+                </div>
                 <div className="flex flex-col gap-0.5">
                   <Status tone={TONE[invite.status]}>
                     {ONBOARDING_STATUS_LABELS[invite.status]}

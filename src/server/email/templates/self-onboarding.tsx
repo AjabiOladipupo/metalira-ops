@@ -6,8 +6,10 @@ export type SelfOnboardingInviteEmailProps = {
   organisationName: string | null;
   /** Who sent the invite, or null when there is no name to show. */
   inviterName: string | null;
-  /** "Guard", "HR"… */
-  roleLabel: string;
+  /** One of our role names ("HR", "Supervisor"), or null when the company typed a job title. */
+  roleLabel: string | null;
+  /** Typed by the company: shown quoted on its own line, never in our own sentences. */
+  jobTitle: string | null;
   /** The address the invite is for. */
   email: string;
   /** The single-use onboarding link (absolute). */
@@ -31,6 +33,7 @@ export function SelfOnboardingInviteEmail({
   organisationName,
   inviterName,
   roleLabel,
+  jobTitle,
   email,
   inviteUrl,
   expiresOn,
@@ -38,19 +41,20 @@ export function SelfOnboardingInviteEmail({
 }: SelfOnboardingInviteEmailProps) {
   const company = organisationName ?? "their company";
   const who = inviterName ?? (organisationName ? `Someone at ${organisationName}` : "A manager");
+  const as = roleLabel ? ` as ${roleLabel}` : "";
   return (
     <EmailLayout
       appUrl={appUrl}
-      preview={`${who} invited you to join ${company} as ${roleLabel}. Fill in your details by ${expiresOn}.`}
+      preview={`${who} invited you to join ${company}${as}. Fill in your details by ${expiresOn}.`}
       reason={`You received this email because ${who} invited ${email} to ${company} on ${APP_NAME}. If you don't know them, ignore this email.`}
     >
       <EmailHeading>
         {organisationName ? `Join ${organisationName}` : "Join your team"}
       </EmailHeading>
       <EmailText>
-        {who} invited you to join {company} as {roleLabel}. Fill in your own details on the next
-        page; HR checks them before you start.
+        {`${who} invited you to join ${company}${as}. Fill in your own details on the next page; HR checks them before you start.`}
       </EmailText>
+      {jobTitle ? <EmailText>{`Job title (typed by the company): "${jobTitle}"`}</EmailText> : null}
       <EmailButton href={inviteUrl}>Fill in my details</EmailButton>
       <EmailText muted>
         The link works once, until {expiresOn}, and only for {email}. If the button does not work,
