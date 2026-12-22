@@ -244,3 +244,104 @@ describe("the examples the owner checks, from the database's own read", () => {
     expect(real.rota.days.rostered).toBe(rota.days.rostered);
   });
 });
+
+/** Order matters: each test changes the seeded person after the examples above were read. */
+describe("leave days with no shift where the rota decides (slice 12.10's rule)", () => {
+  const one = async (name: string) => {
+    const { co, workerId } = people.get(name)!;
+    return (await payAll(co)).get(workerId)!;
+  };
+
+  it("a leave balance counts the days pay does", async () => {
+    const { co, workerId } = people.get("unpaidFirst")!;
+    // Friday and Saturday: on the usual days it would be the Friday alone.
+    const { rows } = await db.query<{ days: number }>(
+      "select days from private.leave_count_days($1, $2, 'working_days', '2026-10-09', '2026-10-10')",
+      [co.owner.orgId, workerId],
+    );
+    expect(rows[0]!.days).toBe(2);
+  });
+
+  it("the cost preview counts them too, before the place follows the rota", async () => {
+    const { co, workerId } = people.get("unpaidFirst")!;
+    const { data, error } = await co.hr.client.rpc("office_rota_what_if", {
+      p_organisation_id: co.owner.orgId,
+      p_site_id: co.shop,
+      p_period_start: CYCLE.start,
+    });
+    expect(error).toBeNull();
+    const mine = (data as Record<string, { leave_no_shift: unknown[] }>)[workerId]!;
+    expect(mine.leave_no_shift).toEqual([
+      { date: "2026-10-09", how: "weekly", working: true, applies: true },
+      { date: "2026-10-10", how: "weekly", working: true, applies: true },
+    ]);
+  });
+
+  it("HR answers a changing week on the run", async () => {
+    const { co, workerId } = people.get("fourUnclear")!;
+    const { rows } = await db.query<{ id: string }>(
+      "select id from public.leave_requests where worker_id = $1",
+      [workerId],
+    );
+    const answer = await co.hr.client.rpc("answer_leave_days", {
+      p_organisation_id: co.owner.orgId,
+      p_request_id: rows[0]!.id,
+      p_days: CASES.fourAnswered.answered.days,
+      p_working: CASES.fourAnswered.answered.working,
+      p_reason: "Due in on 6 to 9 October",
+    });
+    expect(answer.error).toBeNull();
+    expect(gross(await one("fourUnclear"))).toBe("₦150,000.00");
+  });
+
+  it("a recorded rotation decides without asking", async () => {
+    const { co, workerId } = people.get("fourPlanned")!;
+    await raw(async () => {
+      const pattern = randomUUID();
+      await db.query(
+        `insert into public.rotation_patterns (id, organisation_id, name, cycle)
+         values ($1, $2, '4 on, 4 off', 'DDDDOOOO')`,
+        [pattern, co.owner.orgId],
+      );
+      await db.query(
+        `insert into public.worker_rotations (organisation_id, worker_id, pattern_id, post_id,
+           anchor_date, effective_from) values ($1, $2, $3, $4, '2026-09-20', '2026-09-20')`,
+        [co.owner.orgId, workerId, pattern, co.post],
+      );
+    });
+    const now = await one("fourPlanned");
+    expect(now.flags.filter((f) => f !== "no_show_days")).toEqual([]);
+    expect(gross(now)).toBe("₦150,000.00");
+  });
+
+  it("someone on their usual days for the cycle isn't asked about them", async () => {
+    const { co, workerId } = people.get("unpaidFirst")!;
+    await raw(async () => {
+      await db.query(
+        `insert into public.rota_pay_exceptions (organisation_id, worker_id, period_start, version,
+           usual_days, reason, created_by) values ($1, $2, $3, 1, true, 'Never planned', $4)`,
+        [co.owner.orgId, workerId, CYCLE.start, co.hr.id],
+      );
+    });
+    const now = await one("unpaidFirst");
+    expect(now.days.leaveNoShiftDecided).toBeUndefined();
+    expect(gross(now)).toBe(formatNaira(pay(CASES.unpaidFirst, "usual").gross));
+  });
+
+  it("a client's site is read as before: the two ways of asking agree where no rota decides pay", async () => {
+    const { co, workerId } = people.get("holidayOff")!;
+    await raw(async () => {
+      await db.query("delete from public.worker_assignments where worker_id = $1", [workerId]);
+    });
+    const ask = async (where: string) => {
+      const { rows } = await db.query<{ d: unknown }>(
+        "select private.leave_no_shift_data($1, $2, $3, $4, $5) as d",
+        [co.owner.orgId, workerId, CYCLE.start, CYCLE.end, where],
+      );
+      return rows[0]!.d as { shifts: string[] };
+    };
+    const now = await ask("own_premises");
+    expect(now.shifts.length).toBeGreaterThan(0);
+    expect(now).toEqual(await ask("client_sites"));
+  });
+});
