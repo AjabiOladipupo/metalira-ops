@@ -18,7 +18,19 @@ import {
   stripPngMetadata,
 } from "@/lib/profile-photos";
 
-import { SECRET, drawnFace, jpeg, losslessWebp, png, pngChunk, webp } from "../../helpers/images";
+import {
+  JPEG_FRAMES,
+  JPEG_SCAN,
+  SECRET,
+  drawnFace,
+  jpeg,
+  jpegFrame,
+  losslessWebp,
+  png,
+  pngChunk,
+  segment,
+  webp,
+} from "../../helpers/images";
 
 const text = (bytes: Uint8Array) => Buffer.from(bytes).toString("latin1");
 const words = (s: string) => Array.from(s, (c) => c.charCodeAt(0));
@@ -34,7 +46,7 @@ describe("the bytes the server takes", () => {
     expect(checked).toMatchObject({ ok: true, ext });
     if (!checked.ok) return;
     const stored = text(checked.bytes);
-    for (const trace of [SECRET, "Exif", "EXIF", "ICC", "Kola", "tEXt"]) {
+    for (const trace of [SECRET, "Exif", "EXIF", "ICC", "Kola", "tEXt", "JFIF", "thumb"]) {
       expect(stored).not.toContain(trace);
     }
     expect(sniffPhoto(checked.bytes)).toBe(ext);
@@ -45,6 +57,58 @@ describe("the bytes the server takes", () => {
   it("no longer announces a colour profile or EXIF in a WebP", () => {
     const checked = checkPhoto(webp(100, 100));
     expect(checked.ok && checked.bytes[20]).toBe(0);
+  });
+
+  it("keeps an Adobe note's own 12 bytes and a scan's restart markers", () => {
+    const checked = checkPhoto(jpeg(256, 256));
+    if (!checked.ok) throw new Error(checked.problem);
+    const adobe = text(checked.bytes).indexOf("Adobe");
+    expect([...checked.bytes.subarray(adobe - 4, adobe)]).toEqual([0xff, 0xee, 0, 14]);
+    expect([...checked.bytes.subarray(adobe + 12, adobe + 14)]).toEqual([0xff, 0xc0]);
+    expect(text(checked.bytes).endsWith(text(new Uint8Array(JPEG_SCAN)))).toBe(true);
+  });
+
+  it.each(Object.entries(JPEG_FRAMES))(
+    "never lets a stray restart marker hide a %s JPEG's real pixels (review M1)",
+    (_, frame) => {
+      // Read as a segment, the restart marker's "length" is the next marker, FF E0: 65,504 bytes,
+      // which lands on a small frame header planted inside a JFIF block.
+      const planted = [...jpegFrame(256, 256, frame), ...JPEG_SCAN.slice(0, 10)];
+      const body = [...words("JFIF\0"), ...Array<number>(65_533 - 5).fill(0)];
+      planted.forEach((b, k) => (body[65_508 - 8 + k] = b));
+      const crafted = new Uint8Array([
+        0xff,
+        0xd8,
+        0xff,
+        0xd0,
+        ...segment(0xe0, body),
+        ...jpegFrame(16_000, 16_000, frame),
+        ...JPEG_SCAN,
+      ]);
+      expect([...crafted.subarray(65_508, 65_510)]).toEqual([0xff, frame]);
+      expect(crafted.length).toBeLessThan(MAX_PHOTO_BYTES);
+      expect(checkPhoto(crafted)).toEqual({ ok: false, problem: "not_image" });
+      // The size reader stops at it too, on its own.
+      expect(photoSize(crafted, "jpg")).toBeNull();
+    },
+  );
+
+  it("refuses a restart marker between segments, and a second frame header anywhere", () => {
+    const start = [0xff, 0xd8];
+    const good = new Uint8Array([...start, ...jpegFrame(256, 256), ...JPEG_SCAN]);
+    expect(checkPhoto(good).ok).toBe(true);
+    const scanOnly = JPEG_SCAN.slice(0, -2);
+    for (const parts of [
+      [...jpegFrame(256, 256), 0xff, 0xd3, ...JPEG_SCAN],
+      [...jpegFrame(256, 256), ...jpegFrame(9000, 9000), ...JPEG_SCAN],
+      [...jpegFrame(256, 256), ...scanOnly, ...jpegFrame(9000, 9000), ...JPEG_SCAN],
+    ]) {
+      expect(checkPhoto(new Uint8Array([...start, ...parts])).ok).toBe(false);
+    }
+    for (const marker of [0x00, 0x01, 0xd0, 0xd7, 0xd8, 0xd9, 0xff]) {
+      const bytes = new Uint8Array([...start, 0xff, marker, ...jpegFrame(256, 256), ...JPEG_SCAN]);
+      expect(photoSize(bytes, "jpg")).toBeNull();
+    }
   });
 
   it("refuses anything that isn't a JPEG, PNG or WebP, whatever its name says", () => {

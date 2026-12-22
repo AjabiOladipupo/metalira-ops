@@ -203,7 +203,8 @@ create trigger profile_photo_notices_audit after insert on public.profile_photo_
 -- ---------------------------------------------------------------------------------------------
 
 -- The employee record a membership speaks for: a worker login's own, or a manager login's
--- accepted link (slice MC.1).
+-- accepted link (slice MC.1). A manager whose linked record has ended still works here as a
+-- manager, so the record no longer counts for them: their picture is their login's alone.
 create function private.membership_record(p_membership_id uuid)
 returns uuid
 language sql
@@ -214,13 +215,21 @@ as $$
   select m.worker_id from public.memberships m
   where m.id = p_membership_id and m.worker_id is not null
     and private.membership_may_clock(m.id, m.role = 'worker')
+    and (m.role = 'worker' or exists (
+      select 1 from public.workers w
+      where w.organisation_id = m.organisation_id and w.id = m.worker_id and w.status <> 'ended'
+    ))
 $$;
 
 revoke all on function private.membership_record(uuid) from public, anon, authenticated;
 
 -- Each picture on show in these companies (null: every company), once for every login of its
--- person. Two logins that each had a picture before they were linked: the newest.
-create function private.profile_photo_faces_in(p_organisation_ids uuid[])
+-- person. Two logins that each had a picture before they were linked: the newest. With p_user_id,
+-- only the pictures that could be that person's. Both steps are materialized: written inline,
+-- the record would be looked up again for every picture against every membership.
+create function private.profile_photo_faces_in(
+  p_organisation_ids uuid[], p_user_id uuid default null
+)
 returns table (
   photo_id uuid, organisation_id uuid, membership_id uuid, user_id uuid, worker_id uuid,
   manager boolean
@@ -230,15 +239,19 @@ stable
 security definer
 set search_path = ''
 as $$
-  with shown as (
+  with shown as materialized (
     select p.id, p.organisation_id, p.user_id, p.shown_at, private.membership_record(m.id) as record
     from public.profile_photos p
     join public.memberships m
       on m.organisation_id = p.organisation_id and m.user_id = p.user_id
     where p.status = 'current'
       and (p_organisation_ids is null or p.organisation_id = any (p_organisation_ids))
+      and (p_user_id is null or p.user_id = p_user_id or m.worker_id in (
+        select own.worker_id from public.memberships own
+        where own.organisation_id = p.organisation_id and own.user_id = p_user_id
+      ))
   ),
-  working as (
+  working as materialized (
     select s.* from shown s
     left join public.workers w on w.organisation_id = s.organisation_id and w.id = s.record
     where s.record is null or w.status <> 'ended'
@@ -256,7 +269,7 @@ as $$
   order by m.id, s.shown_at desc, s.id
 $$;
 
-revoke all on function private.profile_photo_faces_in(uuid[]) from public, anon, authenticated;
+revoke all on function private.profile_photo_faces_in(uuid[], uuid) from public, anon, authenticated;
 
 create function private.profile_photo_faces()
 returns table (
@@ -590,7 +603,7 @@ as $$
   )
   select
     (select p.storage_path
-     from private.profile_photo_faces_in(array[p_organisation_id]) f
+     from private.profile_photo_faces_in(array[p_organisation_id], me.user_id) f
      join public.profile_photos p on p.id = f.photo_id
      where f.membership_id = me.id),
     (select n.read_at from public.profile_photo_notices n
@@ -812,15 +825,30 @@ begin
     raise exception 'private.data_export_worker_files is not the definition expected';
   end if;
   execute replace(v_def, v_old, $new$    union all
-    -- Their profile picture.
+    -- Their profile picture: added by a login that speaks for this record now, or by one since
+    -- taken out of the company (a manager unlinked from the record keeps theirs to themselves).
     select 'profile-photos', pp.storage_path, pp.size_bytes::bigint, 'profile_photo', null
     from public.profile_photos pp
     where pp.organisation_id = v_org and pp.status = 'current'
-      and (pp.worker_id = v_worker or pp.user_id in (
-        select m.user_id from public.memberships m
-        where m.organisation_id = v_org and m.worker_id = v_worker
-          and private.membership_record(m.id) = v_worker
-      ))
+      and (
+        pp.user_id in (
+          select m.user_id from public.memberships m
+          where m.organisation_id = v_org and m.worker_id = v_worker
+            and private.membership_record(m.id) = v_worker
+        )
+        or (
+          pp.worker_id = v_worker
+          and not exists (
+            select 1 from public.memberships m
+            where m.organisation_id = v_org and m.user_id = pp.user_id
+          )
+          and not exists (
+            select 1 from public.manager_clock_links l
+            where l.organisation_id = v_org and l.worker_id = v_worker
+              and l.manager_user_id = pp.user_id
+          )
+        )
+      )
 $new$ || v_old);
 end;
 $$;

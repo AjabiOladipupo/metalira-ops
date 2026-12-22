@@ -58,29 +58,43 @@ export function drawnFace(size: number, background: [number, number, number]): U
   return png(size, size, [pngChunk("tEXt", ascii(`Comment\0${SECRET}`))], rgb);
 }
 
-const segment = (marker: number, body: number[]) => [
+export const segment = (marker: number, body: number[]) => [
   0xff,
   marker,
   ...u16(body.length + 2),
   ...body,
 ];
 
-/** A JPEG-shaped file with EXIF, a colour profile and a comment. */
-export function jpeg(width: number, height: number): Uint8Array {
+/** Baseline (SOF0) and progressive (SOF2) frame headers. */
+export const JPEG_FRAMES = { baseline: 0xc0, progressive: 0xc2 } as const;
+
+/** A frame header naming these sides. */
+export const jpegFrame = (width: number, height: number, frame: number = JPEG_FRAMES.baseline) =>
+  segment(frame, [8, ...u16(height), ...u16(width), 1, 1, 0x11, 0]);
+/** A scan with a restart marker in its data, and the end of the image. */
+export const JPEG_SCAN = [
+  ...segment(0xda, [1, 1, 0, 0, 63, 0]),
+  0x12,
+  0xff,
+  0xd0,
+  0x34,
+  0xff,
+  0xd9,
+];
+
+/** A JPEG-shaped file with a thumbnail, EXIF, a colour profile, an Adobe note and a comment. */
+export function jpeg(width: number, height: number, frame?: number): Uint8Array {
   return new Uint8Array([
     0xff,
     0xd8,
-    ...segment(0xe0, [...ascii("JFIF"), 0, 1, 1, 0, 0, 1, 0, 1, 0, 0]),
+    ...segment(0xe0, [...ascii("JFIF"), 0, 1, 1, 0, 0, 1, 0, 1, 1, 1, ...ascii("thumb")]),
     ...segment(0xe1, [...ascii("Exif"), 0, 0, ...ascii(SECRET)]),
     ...segment(0xe2, [...ascii("ICC_PROFILE"), 0, 1, 1, ...ascii("Kola's phone")]),
     ...segment(0xfe, ascii(SECRET)),
     ...segment(0xdb, [0, ...Array.from({ length: 64 }, (_, i) => i + 1)]),
-    ...segment(0xc0, [8, ...u16(height), ...u16(width), 1, 1, 0x11, 0]),
-    ...segment(0xda, [1, 1, 0, 0, 63, 0]),
-    0x12,
-    0x34,
-    0xff,
-    0xd9,
+    ...segment(0xee, [...ascii("Adobe"), 0, 100, 0, 0, 0, 0, 1, ...ascii(SECRET)]),
+    ...jpegFrame(width, height, frame),
+    ...JPEG_SCAN,
     ...ascii(SECRET),
   ]);
 }

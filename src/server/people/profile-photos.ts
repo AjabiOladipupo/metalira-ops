@@ -196,6 +196,8 @@ export async function saveMyPhoto(ctx: PhotoContext, file: unknown): Promise<voi
   const upload = await bucket.upload(started.storage_path, photo.bytes, {
     contentType: PHOTO_MIME[photo.ext],
     upsert: false,
+    // No longer than its link: a removed picture must not live on in a browser or a cache.
+    cacheControl: String(SIGNED_SECONDS),
   });
   if (upload.error) throw new Error("Could not store the picture", { cause: upload.error });
   const shown = await ctx.supabase.rpc("finish_profile_photo", {

@@ -114,7 +114,11 @@ function jpegSize(b: Uint8Array): Size | null {
   let at = 2;
   while (at + 4 <= b.length && b[at] === 0xff) {
     const marker = b[at + 1]!;
+    // A marker that carries no length (TEM, restart, start or end of image, or none at all): what
+    // follows it is not a length, and following it as one could skip the real frame header.
+    if (marker <= 0x01 || (marker >= 0xd0 && marker <= 0xd9) || marker === 0xff) return null;
     const length = (b[at + 2]! << 8) | b[at + 3]!;
+    if (length < 2) return null;
     if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
       // One picture has one frame.
       if (size || at + 9 > b.length) return null;
@@ -188,8 +192,8 @@ export function checkPhoto(bytes: Uint8Array): CheckedPhoto {
     ext === "png"
       ? stripPngMetadata(bytes)
       : ext === "jpg"
-        ? stripJpegMetadata(bytes, { colourProfile: false })
-        : stripWebpMetadata(bytes, { colourProfile: false });
+        ? stripJpegMetadata(bytes, { pictureOnly: true })
+        : stripWebpMetadata(bytes, { pictureOnly: true });
   if (!clean) return { ok: false, problem: "not_image" };
   const size = photoSize(clean, ext);
   if (!size) return { ok: false, problem: "not_image" };

@@ -392,6 +392,153 @@ describe("a manager login linked to an employee record", () => {
   });
 });
 
+describe("a link that no longer stands (review L2, L4)", () => {
+  /** What a copy of this record's data would hold of these pictures. */
+  async function copyHolds(workerId: string, path: string): Promise<boolean> {
+    const begun = await owner.client.rpc("begin_data_export", {
+      p_organisation_id: owner.orgId,
+      p_kind: "worker",
+      p_worker_id: workerId,
+      p_with_files: true,
+    });
+    expect(begun.error).toBeNull();
+    const files = await owner.client.rpc("data_export_worker_files", { p_export_id: begun.data! });
+    expect(files.error).toBeNull();
+    return files.data!.some((f) => f.name === path);
+  }
+
+  it("keeps a manager's picture on their login alone once the linked record ends", async () => {
+    const id = await membershipOf(linked);
+    const before = await add(linked.client);
+    expect(await copyHolds(record.linked, before.storage_path)).toBe(true);
+    await asTableOwner(
+      "update public.workers set status = 'ended', end_date = current_date - 1 where id = $1",
+      [record.linked],
+    );
+    expect(await seen(owner.client, { members: [id] })).toEqual([before.storage_path]);
+    expect(await seen(owner.client, { workers: [record.linked] })).toEqual([]);
+    // They still work here: they may change it, and the daily job leaves it alone.
+    const after = await add(linked.client);
+    await sweep();
+    const { rows } = await db.query(
+      "select status, hidden_since from public.profile_photos where id = $1",
+      [after.photo_id],
+    );
+    expect(rows).toEqual([{ status: "current", hidden_since: null }]);
+    expect(await copyHolds(record.linked, after.storage_path)).toBe(false);
+    await asTableOwner(
+      "update public.workers set status = 'active', end_date = null where id = $1",
+      [record.linked],
+    );
+  });
+
+  it("leaves a picture added while linked out of the record's copy after an unlink", async () => {
+    const photo = await add(linked.client);
+    expect(await copyHolds(record.linked, photo.storage_path)).toBe(true);
+    const unlinked = await owner.client.rpc("unlink_manager_clock_link", {
+      p_organisation_id: owner.orgId,
+      p_worker_id: record.linked,
+    });
+    expect(unlinked.error).toBeNull();
+    expect(await copyHolds(record.linked, photo.storage_path)).toBe(false);
+    expect(await seen(owner.client, { workers: [record.linked] })).toEqual([]);
+    expect(await seen(owner.client, { members: [await membershipOf(linked)] })).toEqual([
+      photo.storage_path,
+    ]);
+  });
+});
+
+describe("a large company (review H1)", () => {
+  const PEOPLE = 300;
+  /** Well under the 8 seconds the API allows; written inline, 300 pictures took 3.8 to 6.7. */
+  const LIMIT_MS = 1_500;
+
+  it("reads the top bar and a whole People page quickly, with the answers unchanged", async () => {
+    const big = await createTenantUser("pp-big", "Picture Large");
+    // Everything below is rolled back: these logins exist for this read only.
+    await db.query("begin");
+    try {
+      await db.query("set local session_replication_role = replica");
+      const { rows } = await db.query<{ worker_id: string; user_id: string }>(
+        `with made as (
+           insert into public.workers
+             (organisation_id, staff_id, first_name, last_name, employment_type, start_date, status,
+              end_date)
+           select $1, 'BIG-' || n, 'Person', n::text, 'permanent', '2025-01-06',
+             (case when n % 25 = 0 then 'ended' else 'active' end)::public.worker_status,
+             case when n % 25 = 0 then current_date - 1 end
+           from generate_series(1, $2::int) n returning id
+         ),
+         joined as (
+           insert into public.memberships (organisation_id, user_id, role, worker_id, packs)
+           select $1, gen_random_uuid(), 'worker', id, '{worker}' from made
+           returning user_id, worker_id
+         )
+         select worker_id, user_id from joined`,
+        [big.orgId, PEOPLE],
+      );
+      await db.query(
+        `insert into public.profile_photos
+           (id, organisation_id, user_id, worker_id, file_ext, storage_path, size_bytes,
+            notice_version, status, shown_at)
+         select x.id, $1::uuid, x.user_id, x.worker_id, 'webp',
+           $1::text || '/' || x.id::text || '.webp', 1000, '0.1', 'current', now()
+         from (select gen_random_uuid() as id, u.user_id, u.worker_id
+               from unnest($2::uuid[], $3::uuid[]) u(user_id, worker_id)) x`,
+        [
+          big.orgId,
+          [...rows.map((r) => r.user_id), big.id],
+          [...rows.map((r) => r.worker_id), null],
+        ],
+      );
+      await db.query("set local session_replication_role = origin");
+
+      // The same function written inline, as it was: the same people, the same pictures.
+      const { rows: def } = await db.query<{ sql: string }>(
+        `select pg_get_functiondef('private.profile_photo_faces_in(uuid[], uuid)'::regprocedure) as sql`,
+      );
+      const inline = def[0]!.sql
+        .replace("private.profile_photo_faces_in", "pg_temp.faces_inline")
+        .replaceAll(/\bas materialized\b/g, "as");
+      expect(inline).not.toContain("materialized");
+      await db.query(inline);
+      const faces = async (name: string) =>
+        (
+          await db.query<{ row: string }>(
+            `select f::text as row from ${name}(array[$1]::uuid[], null) f order by 1`,
+            [big.orgId],
+          )
+        ).rows;
+      const now = await faces("private.profile_photo_faces_in");
+      expect(now).toHaveLength(PEOPLE - Math.floor(PEOPLE / 25) + 1);
+      expect(now).toEqual(await faces("pg_temp.faces_inline"));
+
+      await db.query("select set_config('request.jwt.claims', $1, true)", [
+        await liveClaims(db, { sub: big.id, role: "authenticated" }),
+      ]);
+      await db.query("set local role authenticated");
+      const timed = async (sql: string, params: unknown[]) => {
+        const from = performance.now();
+        const result = await db.query(sql, params);
+        expect(performance.now() - from).toBeLessThan(LIMIT_MS);
+        return result.rows;
+      };
+      expect(
+        await timed("select storage_path from public.my_profile_photo($1, '0.1')", [big.orgId]),
+      ).toHaveLength(1);
+      expect(
+        await timed("select * from public.people_photos($1, $2, null)", [
+          big.orgId,
+          rows.map((r) => r.worker_id),
+        ]),
+      ).toHaveLength(PEOPLE - Math.floor(PEOPLE / 25));
+      expect(await timed("select id from public.profile_photos", [])).toHaveLength(now.length);
+    } finally {
+      await db.query("rollback");
+    }
+  }, 90_000);
+});
+
 describe("removing somebody else's", () => {
   it("is for owner, admin and HR, with a reason in plain words", async () => {
     await add(guard.client);

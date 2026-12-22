@@ -16,11 +16,13 @@ then "Yes, put the bell fix and profile pictures live". Branch `slice/profile-ph
   the team. `profile_photos_select` asks the policies on `workers` and `memberships`, so it can't drift from them;
   the Storage policy asks `profile_photos`. One read and one signing call a page, links last 10 minutes.
 - **One picture for both logins.** A manager login linked to an employee record (MC.1) and that record show the
-  same picture, the newest one.
+  same picture, the newest one. If the record ends while the manager login stays, the picture stays on the login
+  alone; after an unlink the record's data copy no longer holds it.
 - **Removing someone else's:** owner, super admin, admin and HR, with a reason the person sees. Nobody can add one
   for another person.
 - **Safety.** The server reads the first bytes (JPEG, PNG or WebP; never SVG), the size (100 KB) and the pixels (64
-  to 512 a side), then drops every metadata block: location, camera, comments and colour profile. The file goes to
+  to 512 a side), then drops everything but the picture: location, camera, comments, thumbnail and colour profile. A JPEG with
+  a restart marker outside a scan, or two frame headers, is refused, so no file can hide its real size. The file goes to
   the private bucket `profile-photos` as `<company>/<random id>.<type>`, written by the server only. No image
   library was added.
 - **History.** `profile_photos` and `profile_photo_notices` are insert-only (the picture's row only moves forward).
