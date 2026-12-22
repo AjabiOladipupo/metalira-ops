@@ -1,8 +1,8 @@
 # Phase 12: any organisation
 
 Plan, 21 Dec 2026. **Wave 1 approved by the owner the same day** ("Approve wave 1, build and merge, hold 12.7 until I check"),
-with the recommended answer to all 13 decisions at the end. **12.7 is built but not merged until the owner has checked its
-worked examples.** Waves 2 to 6 are not approved.
+with the recommended answer to all 13 decisions at the end. **The owner checked 12.7's worked
+examples and answered "Go with recommended rota" (22 Dec 2026).** Waves 2 to 6 are not approved.
 
 **Why:** the owner wants Metalira Ops to be "the Rippling of Nigeria", for any type of organisation. Today it assumes a company
 that sends staff to guard or clean someone else's building. A shop, factory or charity would meet 4 problems on day one:
@@ -817,6 +817,144 @@ leave on a weekend, off day worked, 6 shifts, holiday, arrears across the switch
 the money review is addressed and the owner has checked the worked examples.
 
 **Reviews:** money (required) and security. **Size:** large. **Needs:** 12.4 merged first (same function).
+
+##### What 12.7 built
+
+Branch `slice/12-7-rota-pay` (from 12.9), migration `20270105100000_office_rota_pay.sql`. **The owner checked
+`docs/examples/rota-pay-examples.md` and answered "Go with recommended rota" (22 Dec 2026):** 12 worked naira examples, every figure from the payroll engine and pinned by
+`tests/unit/payroll/rota-pay-examples.test.ts`. `tests/rls/office-rota-examples.test.ts` seeds each person in the database and checks that
+the real payroll read gives the same pay and the same warnings, so the examples' helper can't drift from it.
+
+**Off by default.** No row means the usual days. The payroll read adds a key only to someone based at a place on the rota, so every other
+run keeps the same inputs, fingerprint and pay. The existing payroll fixtures and database payroll tests pass unchanged.
+
+**Migration**
+- `office_pay_rules`: insert-only dated versions (place, "usual" or "rota", from a pay cycle's first day, who). The newest version from a day
+  or before holds that day. RLS (owner, super admin, admin, HR, Finance, ops manager read, with Payroll or Settings shown), CR.4 area
+  Payroll to write, truncate guard, 9.2's deletion bypass, one `office_pay_rule.set` audit row each.
+- `set_office_pay_rule`: owner, super admin or HR with Payroll shown; never through Lira (`private.from_lira_card()`), never at a place one
+  is based at now or later. From this pay cycle up to a year ahead; past cycles never. Refused while a run it would change is in review,
+  approved or released. Drafts it reaches must be recalculated. A dry run says who is based there, who has no shift, which planned change
+  it replaces, and whether anyone could still approve.
+- `office_rota_what_if`: the place on the rota for one past cycle, for the cost preview. Reads only.
+- **Restated,** each by replacing named lines of the live function (marked "12.7"; the migration stops if a line isn't there the expected
+  number of times): `payroll_run_inputs` (`rota_days` for each person and place, and week counts that leave out only office days on the
+  usual days), `approve_payroll_run` (refused when a rule was set, or someone moved to or from such a place, after the figures were read or in the ten seconds before, as 12.9 does),
+  `payroll_anomaly_severity` and `pay_change_authors` (whoever set the rule can't approve the first run it decides, 12.4's rule).
+- **Not restated:** `private.on_office_day` and `payroll_rotation_days`. The plan named them, but changing them would have switched the
+  rotation deduction on at offices. `office_days` keeps every office day, and `rota_days` says which of them count on the rota.
+- Refusals: MLOR0 Lira; MLOR1 history; MLOR2 place, date or Shifts off; MLOR3 a run in the way; MLOR4 no change; MLOR5 based there; MLOR6
+  nobody could approve afterwards (tick to go on); MLOR7 one's own move to or from a place on the rota. MLPOW is one's own shift there.
+
+**Engine** (`officeCalendar` in `src/lib/payroll/inputs.ts`, `earnings.ts`). One list says which office days count on the usual days, another
+which count on the rota, and a third is every day at the company's own premises: the rotation deduction reads only the third, so it stays off
+there. Someone who doesn't clock in (12.9) is on their usual days whatever the rota says. Someone left out (12.4) isn't in the read at all.
+
+| Case | What happens |
+|---|---|
+| Never on the rota | Usual days, no warning |
+| After their last shift there | Usual days. Warning "rota ends early" only when those days decide pay: worked, part of the cycle paid, or leave taken off |
+| On the rota before, but nothing planned in this pay cycle | Usual days, warning to acknowledge. Never a block |
+| Put on "Use usual days" for the cycle | Usual days, no rota warning, shown to the approver |
+| Clocks in with no shift on a rota day off | Paid as off-day work, warning with the days |
+| Missed shift | Flagged as today. Never deducted |
+| Moves between a client's site and such a place | Both parts on the rota |
+| A day from before the switch approved late | Paid by the usual days it was worked under |
+| Week across the switch | Days before it don't count toward the 6th shift |
+
+**Screens.** "How working days count" on each place in Settings > Your offices: what holds now, what is planned, the changes so far, and check
+then confirm with the cost on the last released payroll (slice 11.12's comparison, the whole cycle). The pay run lists the places that follow
+the rota, since when and who set it, for the preparer and the approver. The payslip's working says how many days the rota decided. The worker's
+pay estimate follows, from the same read. Registry `payroll.set_office_pay_rule`, `agent: false`. Help: "Let the rota decide working days for pay".
+
+**Claude defaults** (under the owner's delegation, 22 Dec 2026; the owner confirms or changes them with the examples)
+1. The rule is the place's, by where someone is based that day, not where a single shift is.
+2. From this pay cycle or later, always a cycle's first day; never half a cycle.
+3. HR and super admins may set it, as well as the owner. Admins, Finance and ops managers see it.
+4. Nobody sets it where they are based. Whoever set it can't approve the first run it decides that pays someone based there.
+5. After the last shift the usual days count, with a warning. Someone never on the rota has no warning.
+6. A day worked with no shift on a rota day off is paid as extra, with a warning to confirm. It doesn't stop the run.
+7. The cost preview covers the whole last released cycle, whatever date was chosen, and leaves late days' week counts as they were.
+8. Nobody adds, takes off or moves their own shift, or moves themselves to or from a place, where the rota decides pay: any role, any
+   route. A shift taken off because leave was approved still goes through.
+9. An approver who changed shifts there this cycle isn't blocked. The approve step says "You changed shifts at Ikeja shop in this cycle",
+   and names the others who did.
+10. "Use usual days for this person for this cycle": owner, super admin or HR with Payroll shown, with a reason, until the run is submitted.
+    Whoever sets it can't approve that run. Taking it back is another row.
+11. A cycle already approved is judged by the shifts there were when it was approved, so planning later ones never pays a day twice.
+12. Moving between a client's site and a place on the rota: up to six days with no shift at the move are days off. With seven days or more to the
+    next shift, or none planned, they stay on the usual days and the run asks.
+
+**Review fixes (security and money reviews, 22 Dec 2026; no High in security, 3 High in money)**
+- Security M1: trigger `shift_assignments_not_own` (always on) refuses one's own shift on a day the rota decides (MLPOW), so assigning,
+  removing, copying, rotations and gap filling are all covered. Leave removals pass.
+- Security M2: deferred triggers `worker_assignments_own_rota` compare, at the end of the transaction, which days from this cycle on follow
+  the rota before and after (MLOR7). Unmapping, setting the rule and mapping again is caught at its last step; bulk mapping reports the row.
+  The people import only maps new people, never an existing one.
+- Security L1, L2: `office_pay_authors` compares with the rule the last approved run that paid someone based there followed. Setting it and
+  putting it back leaves nobody out. An off-cycle run looks at its own people only.
+- Security L3: `office_rota_editors`, default 9. L4 and money M1: the approval also refuses a shift added, moved or taken off since the
+  figures were read (any date, because a later one moves where the rota ends) and a deleted mapping (`private.office_mapping_deletes`).
+  L5: the run lists a rule in force on any of its days, and a missing table counts as none.
+- Money H1: the examples work out each person's last shift from the case itself, and say whether the next cycle is planned.
+- Money H3: `rota_pay_exceptions` (insert-only versions with a reason, RLS for owner, super admin, HR and Finance, CR.4 Payroll, truncate
+  guard, 9.2 bypass, audit `rota_pay_exception.set`) and `set_rota_pay_exception` (MLOR0 Lira, MLPOW oneself, MLOR2, MLOR3 once submitted,
+  MLOR4, MLOR6). Panel on the pay run. Registry `payroll.set_rota_pay_exception`, `agent: false`.
+- Money M2: `office_rota_days` answers a row per pay cycle, an approved one as it stood at its approval. L1: "rota ends early" only when it
+  matters. L2: the help says to plan the next cycle first.
+
+- Money H2, leave approved before the rota is planned: 12.10's rule, at places on the rota too (`own_premises`). It applies from the first
+  day the place follows the rota, whatever 12.10's own start date is (`private.leave_no_shift_applies`). Days that stay on the usual days
+  (12.9, "Use usual days") are left out of it. A recorded rotation answers first, then a steady week, else the run asks and HR answers
+  under "Leave days with no shift", or uses "Use usual days", which sits under it. A steady leave, or an answer that agrees with one, carries the rota to its last
+  day; an answer the rule can't back up (the rota ended before that leave) decides its own day only, and such a day is asked about; a cycle that is all leave and all answered isn't "nothing planned". Client sites read exactly as 12.10 left them.
+
+**Second security review (22 Dec 2026, no High or Medium), fixed in the same migration**
+- L1: whoever takes back "Use usual days" that somebody else set can't approve the run either; taking back one's own bars nobody. The run
+  lists it ("Put back on the rota by …").
+- L2: a change for an earlier pay cycle bars its author from the run that is first to see it: set since the last approved run, or with
+  days this run pays late.
+- L3: the reason goes through 12.4's checks (`private.pay_change_start`, MLNP2): no links, long numbers or hidden characters.
+- L4: nobody can type `on_leave` as the reason for a removed shift (MLRS0): it is approved leave's own mark, and payroll counts such a day
+  as rostered.
+- L5: `public.log_audit` refuses `office_pay_rule.set`, `rota_pay_exception.set` and 12.9's `attendance.set`.
+
+**Money re-review (22 Dec 2026, no High), fixed in the same migration and the engine**
+- M1: the examples say which one has the public holiday. No figure in them changed.
+- M2: someone who moves between a client's site and a place on the rota (or between two such places) is paid as if they had moved
+  between two clients. Each part's roster goes on to their next shift at the other place, so the days between are days off
+  (`withMoves`, `src/lib/payroll/inputs.ts`). `private.rostered_next` reads the week after a pay cycle for a move at its end, as it stood
+  when that cycle was approved. **Claude default under the owner's delegation, 22 Dec 2026:** with seven days or more to the next shift, or
+  no later shift, nobody can tell, so those days stay on the usual days and the run asks ("Days with no shift planned", on both sides of
+  the move). A move to or from a place on the usual days, or for someone who doesn't clock in, is exactly as HO.2 and 12.9 left it. An
+  approval is refused when a shift, a move or a rule in that week changed after the figures were read. 62,000 made-up people moving either way are
+  paid as between two clients or carry a warning (`tests/unit/payroll/rota-moves.test.ts` keeps 2,000 of them).
+- L2: someone employed for under two weeks of the cycle there, with leave in it, gets a warning ("Under two weeks, with leave"): their
+  pay can depend on which was planned first, the rota or the leave.
+
+**Security last look (22 Dec 2026, two Lows), fixed in the same migration**
+- L1: a refused approval names who and where when the rota or a move changed under the run (`office_rota_changes`), and a draft says to settle
+  moves and the week after the cycle before submitting.
+- L2: one's own shift is refused also when one was based at a place on the rota in the 7 days before it, or will be in the 7 days after.
+
+**Slice 12.10 lands first.** This migration changes these of its functions, by named lines: `leave_no_shift_data` (one more parameter),
+`leave_days_without_shift`, `leave_no_shift_json`, `leave_days_expected`, `leave_count_days`, `my_leave_calendar` and `answer_leave_days`.
+
+**A later migration must keep** the lines marked "12.7" in those, `payroll_run_inputs`, `approve_payroll_run`, `payroll_anomaly_severity`,
+`pay_change_authors`, `copy_last_week`, `bulk_map_workers`, `remove_assignment` and `public.log_audit`, and both always-on triggers.
+
+**Known gap.** Rotation patterns can only name a client's posts (MLRT5), so nobody has a recorded rotation at the company's own premises. The rule reads one if there ever is one.
+
+**Open for the owner**
+1. Decided (owner, 22 Dec 2026: "Go with recommended rota"), choice A in example 12: someone on salary given one shift on a place's rota has
+   every other day counted as a day off (₦200,000 becomes ₦400,000). The run warns and someone confirms, or HR puts it right with "Use usual
+   days" (₦210,000). Stopping the run, or never paying extra for a day with no shift, were not chosen.
+2. Joiners and leavers whose rota changes from week to week: every weekday they were ever on counts for the days outside their employment
+   (the client-site rule), so their share comes out a little lower.
+3. A line manager's rota for their own team now changes joiners', leavers' and unpaid-leave pay there, as at client sites.
+4. Someone who changed shifts there may still approve the run (default 9): they and the others are told, nobody is stopped.
+5. A company whose only owner is based at such a place, with no HR, can neither set the rule there nor change that owner's own shifts.
+6. The adviser questions in `docs/RULES_NIGERIA.md` "Rotas at your own premises".
 
 ### 12.8 Starter guides and a real trial
 

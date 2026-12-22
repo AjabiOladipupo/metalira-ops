@@ -990,5 +990,30 @@ export const HELP_PAGES: readonly HelpPage[] = [
     ],
     "updated": "2026-12-22",
     "body": "Open [Me](/m/me). You don't have to add a picture.\n\n## Add or change it\n\n1. Tap **Add a picture**. The first time, read the short notice.\n2. Choose a picture, or take one with your phone.\n3. Move it so your face fits the square, then tap **Save picture**.\n\nTap **Remove picture** to take it off. If your ID card uses it, the card stops too.\n\n## Who sees it\n\nPeople in your company who can already open your record, such as your manager and HR. It is not your clock-in selfie, and it is never used to check who clocked in.\n\nIf your company removes your picture, this page says why. You can add another."
+  },
+  {
+    "slug": "working-days-at-your-premises",
+    "title": "Let the rota decide working days for pay",
+    "summary": "At a shop, factory or office with weekend shifts, choose whether pay counts the usual days or the rota.",
+    "audience": "manager",
+    "group": "Payroll",
+    "order": 3,
+    "roles": [
+      "owner",
+      "super_admin",
+      "admin",
+      "hr",
+      "finance",
+      "ops_manager"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/settings/offices",
+      "/app/payroll"
+    ],
+    "updated": "2026-12-22",
+    "body": "At your own premises, pay counts each person's usual days, for example Monday to Friday. If a place works weekends, you can let the rota decide instead. The owner, a super admin or HR changes it.\n\n## Usual days or the rota\n\n- **Usual days** (how every place starts): a Saturday on the rota is an extra day, paid on top of the salary.\n- **The rota:** a day with a shift is a normal working day. A day without a shift is a day off, and work on it is paid extra.\n\nFor someone on ₦200,000 who works Tuesday to Saturday, four Saturdays pay ₦40,000 extra under **Usual days** and nothing extra under **The rota**. Tell people before you change it.\n\n## Change it\n\n1. Open [Settings > Your offices](/app/settings/offices) and choose the place.\n2. Under **How working days count**, open **Change how working days count**.\n3. Choose **The rota** and the pay cycle it starts in.\n4. Press **Check**. It shows who is based there and what your last paid payroll would have cost.\n5. Press **Confirm and save**, then recalculate any draft pay run.\n\n## What stays the same\n\n- A full month's salary, overtime and public holidays.\n- Daily and hourly staff: they are paid for what they work.\n- A missed shift is shown on the pay run. Nothing is deducted by itself.\n\n## Plan the whole pay cycle\n\n- **Plan the next pay cycle before you submit this one.** After someone's last shift, their usual days count again, so the end of this cycle can be paid differently. The pay run warns you when it matters.\n- **Settle moves and next week's shifts before you submit.** Changing who is based here, or the shifts in the week after the pay cycle, can send a submitted run back to be recalculated. The refusal names who and where.\n- **Someone who moves here from a client's site, or away to one:** days with no shift between their last shift at one place and the first at the other are days off. If that gap is a week or more, or nothing is planned after the move, their usual days count and the pay run asks you to check.\n- Someone never on the rota stays on their usual days.\n- Someone with only one or two shifts has every other day counted as a day off, so work on those days is paid extra. The pay run lists the days.\n- Someone with no shift at all in the pay cycle is paid by their usual days. The pay run asks you to confirm it.\n\n## If someone's shifts were never planned\n\nA shift can't be added once its day has passed. Use their usual days for this pay cycle instead.\n\n1. Open the draft pay run and find **Usual days instead of the rota**.\n2. Open **Use usual days for someone**, choose the person and give a reason.\n3. Press **Use usual days**, check it, then press **Confirm**.\n4. Recalculate the run.\n\nIt lasts for that pay cycle only. The approver sees who did it and why. Whoever did it can't approve the run, and nobody can do it for themselves. **Back to the rota** undoes it. The pay run shows that too, and someone who undoes another person's change can't approve the run either.\n\n## Leave approved before the rota is planned\n\nNobody can be put on a shift during approved leave, so those days show nothing on the rota. Metalira counts the days the person's own steady week says they would have worked. If their rota changes from week to week, the pay run asks you under **Leave days with no shift**.\n\n## If it can't be saved\n\n- **The pay run is already submitted, approved or paid:** choose a later pay cycle.\n- **You are based there:** someone else sets it, because it could change your own pay. For the same reason someone else must change your shifts there, or move you to or from the place."
   }
 ];

@@ -22,6 +22,7 @@ import {
   recalculateRunAction,
   removeAdjustmentAction,
   returnRunAction,
+  setRotaPayExceptionAction,
   submitRunAction,
   type RunFormState,
 } from "@/server/payroll/run-actions";
@@ -769,6 +770,58 @@ export function DiscardRegularForm({ runId }: { runId: string }) {
           defaultValue={valueOf(state, "reason")}
           error={state && !state.ok ? state.fieldErrors?.reason : undefined}
         />
+      )}
+    </TwoStepForm>
+  );
+}
+
+/** "Use usual days" for one person for this pay cycle, or back to the rota (slice 12.7). */
+export function RotaPayExceptionForm({
+  periodStart,
+  people,
+  undo,
+}: {
+  periodStart: string;
+  people?: readonly { id: string; name: string }[];
+  undo?: { id: string; name: string };
+}) {
+  const label = undo ? `Put ${undo.name} back on the rota` : "Use usual days for one person";
+  return (
+    <TwoStepForm
+      action={setRotaPayExceptionAction}
+      hidden={{
+        periodStart,
+        usualDays: undo ? "no" : "yes",
+        ...(undo ? { workerId: undo.id } : {}),
+      }}
+      label={label}
+      previewLabel={undo ? "Back to the rota" : "Use usual days"}
+      confirmLabel="Confirm"
+      pendingLabel="Saving…"
+    >
+      {(state) => (
+        <div className={GRID}>
+          {people ? (
+            <SelectField
+              label="Person"
+              name="workerId"
+              required
+              placeholder="Choose the person"
+              defaultValue={valueOf(state, "workerId")}
+              options={people.map((x) => ({ value: x.id, label: x.name }))}
+              error={state && !state.ok ? state.fieldErrors?.workerId : undefined}
+            />
+          ) : null}
+          <Field
+            label="Reason"
+            name="reason"
+            required
+            maxLength={300}
+            placeholder={undo ? "Their rota was right" : "Her October shifts were never planned"}
+            defaultValue={valueOf(state, "reason")}
+            error={state && !state.ok ? state.fieldErrors?.reason : undefined}
+          />
+        </div>
       )}
     </TwoStepForm>
   );

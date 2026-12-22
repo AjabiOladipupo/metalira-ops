@@ -70,10 +70,14 @@ import { formatMinutes, periodEnd } from "@/lib/timesheets/minutes";
 import type { DeductionLine } from "./contract";
 import type { EarningCode, EarningLine, PaySourceRef, TraceStep } from "./earning-lines";
 import {
+  inDays,
   onOffice,
+  onRota,
+  leaveRuled,
   leaveRuleDays,
   outsidePattern,
   rosteredCalendar,
+  withMoves,
   type ArrearsDayInput,
   type CalendarDay,
   type LeaveArrearsInput,
@@ -83,6 +87,8 @@ import {
   type LeaveRefundInput,
   type PayPeriod,
   type PayRateInput,
+  type RosteredNext,
+  type RotaRange,
   type TimesheetDayInput,
 } from "./inputs";
 
@@ -161,6 +167,21 @@ export interface EarningsWorker {
   leaveCycles?: readonly LeaveCycleInput[];
   /** Slice 6.11 (money review H1-b): days whose site of record is an office. */
   officeDays?: readonly { from: string; to: string }[];
+  /** Slice 12.7: office days counted on the rota (see `CalendarInput.rotaDays`). */
+  rotaDays?: readonly { from: string; to: string }[];
+  /** Slice 12.7: office days after the rota's last day, counted on the usual days. */
+  rotaEndedDays?: readonly { from: string; to: string }[];
+  /** Slice 12.7: office days in a cycle with nothing planned there, counted on the usual days. */
+  rotaUnplannedDays?: readonly { from: string; to: string }[];
+  /** Slice 12.7: what a move between such an office and another place needs (see `withMoves`). */
+  rotaNeverDays?: readonly { from: string; to: string }[];
+  rotaRanges?: readonly RotaRange[];
+  rosteredNext?: readonly RosteredNext[];
+  /**
+   * Slice 12.7: every day at the company's own premises or not clocking in, whatever decides its
+   * working days. The rotation deduction never applies there. Left out: `officeDays`.
+   */
+  ownPremisesDays?: readonly { from: string; to: string }[];
   /**
    * Slice 6.11 (money review H1-a): the worker's shifts in the posted periods arrears days come
    * from, so a no-shift arrears day is an off day only when that period's calendar has it off.
@@ -243,6 +264,14 @@ export type EarningsFlag =
   | "open_timesheet_days"
   /** Days outside employment counted on the company's days for a worker who has a roster. */
   | "roster_pattern_unknown"
+  /** Slice 12.7: the rota at the company's own premises stops before the cycle (or person) does. */
+  | "rota_ends_early"
+  /** Slice 12.7: worked there with no shift on a day the rota has off, so paid as an off day. */
+  | "rota_days_unrostered"
+  /** Slice 12.7: employed under two weeks of the cycle there, with leave in it. */
+  | "rota_short_with_leave"
+  /** Slice 12.7: on the rota before, but nothing planned in the cycle, so the usual days count. */
+  | "rota_nothing_planned"
   /** Slice 12.10: approved leave days with no shift were left as days off; someone must look. */
   | "leave_no_shift";
 
@@ -277,6 +306,12 @@ export interface EarningsResult {
     rotationWorkedLaterDates?: string[];
     /** Slice L2.19 (review L-b): deducted days a waiting leave request covers. */
     rotationLeaveRefusedDates?: string[];
+    /** Slice 12.7: working days after the rota's last day, counted on the usual days. */
+    rotaEndedDates?: string[];
+    /** Slice 12.7: such days worked without a shift, paid as off days. */
+    rotaUnrosteredDates?: string[];
+    /** Slice 12.7: usual working days in a cycle with nothing planned for them. */
+    rotaUnplannedDates?: string[];
     /** Slice 12.10: leave days with no shift left as days off, that someone must look at. */
     leaveNoShift?: LeaveNoShiftWarning;
     /** Slice 12.10: paid cycles whose leave took back more than the pay for its days. */
@@ -943,6 +978,8 @@ export interface LeaveNoShiftWarning {
   latePart: string[];
   /** Some of `dates` come after their last shift, so they stand on the usual working days. */
   usual: boolean;
+  /** Slice 12.7: some are at the company's own premises where the rota decides. */
+  onARota?: boolean;
 }
 
 /**
@@ -956,7 +993,8 @@ function leaveNoShiftWarning(
   calendar: readonly CalendarDay[],
 ): LeaveNoShiftWarning | null {
   const all = (worker.leaveNoShift ?? []).filter(
-    (d) => d.date >= period.start && d.date <= period.end,
+    // Slice 12.7: with nothing planned at a place on the rota, the usual days decide those too.
+    (d) => d.date >= period.start && d.date <= period.end && leaveRuled(worker, d.date),
   );
   if (all.length === 0) return null;
   const employed = calendar.filter((d) => d.employed);
@@ -986,7 +1024,16 @@ function leaveNoShiftWarning(
     if (working.get(d.date)) usual = true;
   }
   if (dates.size === 0) return null;
-  return { dates: [...dates].sort(), wholeCycle, unclear, late: [], latePart: [], usual };
+  const onARota = [...dates].some((d) => onRota(worker, d));
+  return {
+    dates: [...dates].sort(),
+    wholeCycle,
+    unclear,
+    late: [],
+    latePart: [],
+    usual,
+    ...(onARota ? { onARota } : {}),
+  };
 }
 
 /** "5 Oct to 9 Oct, 12 Oct", at most four ranges. */
@@ -1050,7 +1097,8 @@ export function computeEarnings(input: EarningsInput, policy: PayPolicy): Earnin
 }
 
 function earningsFor(input: EarningsInput, policy: PayPolicy): EarningsResult {
-  const { period, worker } = input;
+  const { period } = input;
+  const worker = withMoves(period, input.worker);
   const holidays = new Set(input.holidays);
   const lines: EarningLine[] = [];
   const trace: TraceStep[] = [];
@@ -1062,6 +1110,7 @@ function earningsFor(input: EarningsInput, policy: PayPolicy): EarningsResult {
   const calendar: CalendarDay[] = rosteredCalendar(period, worker, input.defaultWorkDays);
   const rostered = calendar.filter((d) => d.working).length;
   const employedWorking = calendar.filter((d) => d.working && d.employed);
+  const rotaDecided = employedWorking.filter((d) => onRota(worker, d.date)).length;
   trace.push({
     step: "rostered_days",
     label: `${plural(rostered, "rostered working day")} in ${formatLeaveRange(period.start, period.end, false)}, ${employedWorking.length} while employed`,
@@ -1070,6 +1119,8 @@ function earningsFor(input: EarningsInput, policy: PayPolicy): EarningsResult {
       cycle_days: calendar.length,
       rostered_days: rostered,
       employed_days: employedWorking.length,
+      // Slice 12.7: only when the rota decides some of them, so other traces stay as they were.
+      ...(rotaDecided > 0 ? { rota_days_at_own_premises: rotaDecided } : {}),
     },
     valueKobo: null,
     ruleRef: "pay_policy.proration",
@@ -1079,7 +1130,12 @@ function earningsFor(input: EarningsInput, policy: PayPolicy): EarningsResult {
   let noShift = leaveNoShiftWarning(worker, period, calendar);
   if (rostered === 0 && !noShift?.wholeCycle) flags.add("no_rostered_days");
   const decided = (worker.leaveNoShift ?? []).filter(
-    (d) => d.applies && d.how !== "unclear" && d.date >= period.start && d.date <= period.end,
+    (d) =>
+      d.applies &&
+      d.how !== "unclear" &&
+      d.date >= period.start &&
+      d.date <= period.end &&
+      leaveRuled(worker, d.date),
   );
   if (decided.length > 0) {
     const counted = decided.filter((d) => d.working).map((d) => d.date);
@@ -1110,6 +1166,28 @@ function earningsFor(input: EarningsInput, policy: PayPolicy): EarningsResult {
     outsidePattern(period, worker, input.defaultWorkDays).source === "company"
   ) {
     flags.add("roster_pattern_unknown");
+  }
+  // Slice 12.7: nothing was planned for them in the cycle, so these count on the usual days. Only a
+  // monthly salary is worked out on them.
+  const rotaUnplannedDates = employedWorking
+    .filter(
+      (d) =>
+        inDays(worker.rotaUnplannedDays, d.date) &&
+        versionOn(worker.payRates, d.date)?.payType === "monthly",
+    )
+    .map((d) => d.date);
+  if (rotaUnplannedDates.length > 0) flags.add("rota_nothing_planned");
+  // Slice 12.7: under two weeks in the cycle may hold no full week of theirs to read, and leave in it
+  // then counts by which was planned first, the rota or the leave.
+  const employedDays = calendar.filter((d) => d.employed);
+  if (
+    employedDays.length < 14 &&
+    employedDays.length < calendar.length &&
+    employedDays.some((d) => versionOn(worker.payRates, d.date)?.payType === "monthly") &&
+    employedDays.some((d) => onRota(worker, d.date)) &&
+    employedDays.some((d) => worker.leave.some((l) => l.startDate <= d.date && d.date <= l.endDate))
+  ) {
+    flags.add("rota_short_with_leave");
   }
   const dayPolicy = (date: string): PayPolicy => {
     const on = input.policyOn?.(date) ?? {};
@@ -1245,6 +1323,7 @@ function earningsFor(input: EarningsInput, policy: PayPolicy): EarningsResult {
   const cycleDays = [...allDays.values()]
     .filter((d) => d.date >= period.start && d.date <= period.end)
     .sort((a, b) => a.date.localeCompare(b.date));
+  const rotaUnrosteredDates: string[] = [];
   for (const day of cycleDays) {
     const rate = versionOn(worker.payRates, day.date);
     if (!rate) {
@@ -1255,6 +1334,9 @@ function earningsFor(input: EarningsInput, policy: PayPolicy): EarningsResult {
     // A no-shift day is an off day only when the calendar has it off: a clock-in on a fallback
     // working day is covered by salary (its overtime minutes are still paid).
     const offDay = (!countsShift(day) && !workingOn.get(day.date)) || extra.has(day.date);
+    if (offDay && !day.anyShift && rate.payType === "monthly" && onRota(worker, day.date)) {
+      rotaUnrosteredDates.push(day.date);
+    }
     const p = dayPolicy(day.date);
     for (const c of dayContributions(day, rate, offDay, holidays.has(day.date), p)) {
       addTo(
@@ -1491,7 +1573,8 @@ function earningsFor(input: EarningsInput, policy: PayPolicy): EarningsResult {
     shifts: worker.shifts,
     leave: worker.leave,
     holidays,
-    isOffice,
+    // Slice 12.7: a rota deciding the days never brings the deduction to the company's premises.
+    isOffice: (date) => inDays(worker.ownPremisesDays ?? worker.officeDays, date),
     payRates: worker.payRates,
     // Never more than what the cycle's salary still pays after its leave deductions.
     available: lines
@@ -1789,6 +1872,22 @@ function earningsFor(input: EarningsInput, policy: PayPolicy): EarningsResult {
   }
 
   // --- Flags ---------------------------------------------------------------------------------
+  if (rotaUnrosteredDates.length > 0) flags.add("rota_days_unrostered");
+  // A rota that stops early matters only when the days after it decide pay: they were worked, part of
+  // the cycle is paid, or leave is taken off.
+  const afterRota = calendar
+    .filter(
+      (d) =>
+        d.employed &&
+        inDays(worker.rotaEndedDays, d.date) &&
+        versionOn(worker.payRates, d.date)?.payType === "monthly",
+    )
+    .map((d) => d.date);
+  const rotaEndedDates =
+    wholeCycleRate === null || leaveDeducted > 0 || afterRota.some((d) => allDays.has(d))
+      ? afterRota.filter((d) => workingOn.get(d))
+      : [];
+  if (rotaEndedDates.length > 0) flags.add("rota_ends_early");
   const deducted = new Set([...(rotation.result?.dates ?? []), ...rotation.notDeducted]);
   const noShowDates = worker.noShowDates.filter(
     (d) => d >= period.start && d <= period.end && !deducted.has(d),
@@ -1818,6 +1917,9 @@ function earningsFor(input: EarningsInput, policy: PayPolicy): EarningsResult {
         : {}),
       ...(workedLater.length > 0 ? { rotationWorkedLaterDates: workedLater } : {}),
       ...(leaveRefused.length > 0 ? { rotationLeaveRefusedDates: leaveRefused } : {}),
+      ...(rotaEndedDates.length > 0 ? { rotaEndedDates } : {}),
+      ...(rotaUnrosteredDates.length > 0 ? { rotaUnrosteredDates } : {}),
+      ...(rotaUnplannedDates.length > 0 ? { rotaUnplannedDates } : {}),
       ...(noShift ? { leaveNoShift: noShift } : {}),
       ...(overTaken.length > 0 ? { leaveOverTaken: overTaken } : {}),
       ...(rostered === 0 && worker.leave.length > 0 ? { leaveInCycle: true } : {}),

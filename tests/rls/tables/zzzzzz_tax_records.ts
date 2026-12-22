@@ -223,6 +223,72 @@ export const tables: TableSpec[] = [
     }),
     patch: { attendance: "off" },
   },
+  // Slice 12.7: how working days count at an office. A year from now, so no seeded run is reached.
+  {
+    ...base("office_pay_rules"),
+    seed: async ({ admin, side }) => {
+      const { data: site, error: siteError } = await admin
+        .from("sites")
+        .insert({
+          organisation_id: side.orgId,
+          kind: "office",
+          name: `Rota office ${randomUUID().slice(0, 6)}`,
+        })
+        .select("id")
+        .single();
+      if (siteError) throw new Error(`office_pay_rules site: ${siteError.message}`);
+      const { data, error: periodError } = await side.client.rpc("payroll_period", {
+        p_organisation_id: side.orgId,
+        p_date: new Date().toISOString().slice(0, 10),
+      });
+      if (periodError || !data?.[0]) throw new Error(`payroll_period: ${periodError?.message}`);
+      const { error } = await side.client.rpc("set_office_pay_rule", {
+        p_organisation_id: side.orgId,
+        p_site_id: site.id,
+        p_follows: "rota",
+        p_effective_from: addMonth(data[0].period_start),
+        p_no_approver_known: true,
+      });
+      if (error) throw new Error(`office_pay_rules: ${error.message}`);
+    },
+    attackInsert: ({ victim }) => ({
+      organisation_id: victim.orgId,
+      site_id: randomUUID(),
+      version: 9_999,
+      follows: "rota",
+      effective_from: "2026-12-20",
+      created_by: randomUUID(),
+    }),
+    patch: { follows: "usual" },
+  },
+  // Slice 12.7: someone on their usual days for this pay cycle, though their place follows the rota.
+  {
+    ...base("rota_pay_exceptions"),
+    seed: async ({ admin, side }) => {
+      const { workerId } = await addPayrollWorker(admin, side.orgId);
+      const db = await pgClient();
+      try {
+        await db.query(
+          `insert into public.rota_pay_exceptions
+             (organisation_id, worker_id, period_start, version, usual_days, reason, created_by)
+           values ($1, $2, '2025-01-20', 1, true, 'Isolation seed', $3)`,
+          [side.orgId, workerId, randomUUID()],
+        );
+      } finally {
+        await db.end();
+      }
+    },
+    attackInsert: ({ victim }) => ({
+      organisation_id: victim.orgId,
+      worker_id: randomUUID(),
+      period_start: "2025-01-20",
+      version: 9_999,
+      usual_days: true,
+      reason: "Attack",
+      created_by: randomUUID(),
+    }),
+    patch: { usual_days: false },
+  },
   // Slice 12.4: people not paid through payroll.
   {
     ...base("worker_pay_exclusions"),

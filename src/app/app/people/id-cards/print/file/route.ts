@@ -1,4 +1,5 @@
 import { isCrossSiteRequest } from "@/lib/cross-site";
+import { NO_PICTURE_NAMED } from "@/lib/id-cards";
 import { refusalText } from "@/lib/refusals";
 import { MutationError, mutate } from "@/server/identity/mutate";
 import { printIdCardsSpec } from "@/server/people/id-card-print";
@@ -66,8 +67,12 @@ export async function POST(request: Request) {
       "referrer-policy": "no-referrer",
       "x-cards-printed": String(file.printed.length),
       "x-cards-left": String(file.left),
-      // Staff IDs may hold any letter, so the list is encoded.
-      "x-cards-no-picture": encodeURIComponent(JSON.stringify(file.noPicture)),
+      // Staff IDs may hold any letter, so the list is encoded; a header has little room, so only the
+      // first are named.
+      "x-cards-no-picture": encodeURIComponent(
+        JSON.stringify(file.noPicture.slice(0, NO_PICTURE_NAMED)),
+      ),
+      "x-cards-no-picture-more": String(Math.max(0, file.noPicture.length - NO_PICTURE_NAMED)),
     },
   });
 }
