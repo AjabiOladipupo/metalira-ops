@@ -458,7 +458,7 @@ audit row are the controls.
 
 ##### What 12.4 built
 
-Branch `slice/12-4-pay-exclusions`, migration `20261230100000_pay_exclusions.sql`.
+Branch `slice/12-4-pay-exclusions`, migration `20261231110000_pay_exclusions.sql`.
 
 - **On a person.** "Paid through Metalira" on their page (owner, super admin, HR and Finance with Payroll shown) says whether pay runs
   include them, since when and why, with the history. The owner, a super admin or HR changes it from a pay cycle, with a reason, after a
