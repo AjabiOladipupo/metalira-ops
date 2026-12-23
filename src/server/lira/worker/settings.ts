@@ -16,7 +16,7 @@ import type { Database } from "@/types/db";
 import { workerLiraGate } from "./config";
 
 /**
- * The owner's "Lira for workers" switch (slice 9.6): Settings > Company > Lira. Owners only, as
+ * The owner's "Lira for workers" switch (slice 9.6): Settings > Lira. Owners only, as
  * manager Lira's switch; audited by the table's row trigger (worker_lira_settings, insert-only).
  * Turning it on is refused here while the shipping gate is closed (the waiting message), and the
  * database refuses it again (MLWL8) from its own record of the approvals. Never through Lira.
@@ -94,7 +94,7 @@ export interface WorkerLiraSettingsView {
   usage: { today: number; month: number; pool: number; onPlan: boolean } | null;
 }
 
-/** For Settings > Company > Lira (owners, super admins, admins under RLS). */
+/** For Settings > Lira (owners, super admins, admins under RLS). */
 export async function loadWorkerLiraSettings(
   supabase: Client,
   organisationId: string,

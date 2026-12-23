@@ -82,6 +82,87 @@ const input = (membership: "ok" | "error") => ({
   payDay: 25,
 });
 
+describe("the payments to match read (slice 13.6)", () => {
+  beforeEach(() => {
+    today.fails = false;
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+  });
+
+  /** Two waiting credits in one page, then none; the newest proposal of each as given. */
+  const withCredits = (level: "none" | "high", asked: [string, unknown[]][]) => {
+    const base = fakeSupabase("ok") as unknown as { from: (t: string) => unknown; rpc: unknown };
+    const lines = [
+      { id: "00000000-0000-4000-8000-000000000001", amount_kobo: "41778000" },
+      { id: "00000000-0000-4000-8000-000000000002", amount_kobo: "50" },
+    ];
+    const proposals = lines.map((l) => ({
+      id: l.id,
+      statement_line_id: l.id,
+      level,
+      reason: "",
+      candidates: [],
+      allocations: null,
+      credit_kept_kobo: "0",
+      client_id: null,
+      made_at: "2026-12-20T09:00:00Z",
+    }));
+    const from = (table: string) => {
+      if (table !== "bank_statement_lines" && table !== "match_proposals") return base.from(table);
+      let after = false;
+      const query: Record<string, unknown> = {
+        then: (resolve: (v: unknown) => void) =>
+          resolve({
+            data: after ? [] : table === "match_proposals" ? proposals : lines,
+            error: null,
+          }),
+      };
+      for (const m of ["select", "eq", "in", "order", "limit", "gt"]) {
+        query[m] = (...args: unknown[]) => {
+          if (m === "gt") after = true;
+          if (table === "bank_statement_lines" && m === "eq") asked.push([m, args]);
+          return query;
+        };
+      }
+      return query;
+    };
+    return { ...base, from } as never;
+  };
+
+  it("adds up the credits Money in lists as waiting, to the kobo", async () => {
+    const asked: [string, unknown[]][] = [];
+    const list = await loadTodayList({ ...input("ok"), supabase: withCredits("high", asked) });
+    const row = list.rows.find((r) => r.key === "payments_to_match")!;
+    expect(row.figure).toBe("2");
+    expect(row.sentence).toContain("₦417,781"); // ₦417,780.50, in whole naira as Overdue invoices is
+    expect(row.action.href).toBe("/app/collections?tab=suggested");
+    expect(asked).toEqual(
+      expect.arrayContaining([
+        ["eq", ["organisation_id", "org"]],
+        ["eq", ["direction", "credit"]],
+        ["eq", ["status", "new"]],
+      ]),
+    );
+  });
+
+  it("opens Not matched when none has an invoice suggested", async () => {
+    const list = await loadTodayList({ ...input("ok"), supabase: withCredits("none", []) });
+    expect(list.rows.find((r) => r.key === "payments_to_match")!.action.href).toBe(
+      "/app/collections?tab=unmatched",
+    );
+  });
+
+  it("is never read for someone who can't match payments", async () => {
+    const asked: [string, unknown[]][] = [];
+    const list = await loadTodayList({
+      ...input("ok"),
+      supabase: withCredits("high", asked),
+      access: accessFromRole("admin"),
+    });
+    expect(asked).toEqual([]);
+    expect(list.rows.map((r) => r.key)).not.toContain("payments_to_match");
+  });
+});
+
 describe("loadTodayList", () => {
   beforeEach(() => {
     today.fails = false;

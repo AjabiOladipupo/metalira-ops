@@ -19,10 +19,13 @@ import {
   type TodayList,
 } from "@/lib/home/today";
 import type { Modules } from "@/lib/modules";
+import { toKobo } from "@/lib/money";
 import { canAccessHref } from "@/lib/nav";
 import { taskCounts } from "@/lib/project-tasks";
 import { periodFor } from "@/lib/timesheets/minutes";
 import { loadAgeing } from "@/server/business/collections/ageing-data";
+import { PAYMENT_EDITORS } from "@/server/business/collections/payments";
+import { loadLatestProposals } from "@/server/business/collections/payments-data";
 import { AGEING_READERS } from "@/server/business/collections/reminders";
 import { organisationToday } from "@/server/business/contracts-data";
 import {
@@ -91,6 +94,7 @@ const ROW_PAGES: Record<TodayKey, string> = {
   chat_reports: "/app/chat/reports",
   certificates: "/app/people/certificates",
   payroll_due: "/app/payroll",
+  payments_to_match: "/app/collections",
   overdue: "/app/collections/ageing",
   unbilled: "/app/unbilled",
   worker_invites: "/app/people/invites",
@@ -122,6 +126,10 @@ export function todayPlan(
         break;
       case "company_bank":
         if (!hasAnyPack(access, COMPANY_BANK_APPROVERS) || standing.bankApprovalPending) continue;
+        break;
+      case "payments_to_match":
+        // Money in lists the waiting credits, with their amounts, only for those who match them.
+        if (!hasAnyPack(access, PAYMENT_EDITORS) || !canSeeArea(access, "collections")) continue;
         break;
       case "overdue":
         // Collections' ageing, as the tile read it before: the readers who also show Collections.
@@ -383,6 +391,42 @@ async function payrollDueFact(
   };
 }
 
+/**
+ * Slice 13.6: the credits Money in lists as waiting (its Suggested and Not matched tabs), added up.
+ * A credit from a suspected duplicate statement line isn't among them there, nor here.
+ */
+async function paymentsToMatchFact(
+  supabase: Client,
+  organisationId: string,
+): Promise<TodayFacts["paymentsToMatch"]> {
+  const { data, error } = await readAllPages(
+    (after, limit) => {
+      const query = supabase
+        .from("bank_statement_lines")
+        .select("id, amount_kobo::text")
+        .eq("organisation_id", organisationId)
+        .eq("direction", "credit")
+        .eq("status", "new")
+        .order("id")
+        .limit(limit);
+      return after ? query.gt("id", after) : query;
+    },
+    (row) => row.id,
+  );
+  if (error) throw new Error(`Could not read the credits waiting (${error.code})`);
+  const ids = data.map((row) => row.id);
+  let suggested = false;
+  for (let i = 0; i < ids.length && !suggested; i += CHUNK) {
+    const chunk = await loadLatestProposals(supabase, organisationId, ids.slice(i, i + CHUNK));
+    suggested = [...chunk.values()].some((p) => p.level !== "none");
+  }
+  return {
+    count: ids.length,
+    kobo: data.reduce((sum, row) => sum + toKobo(row.amount_kobo), 0n),
+    suggested,
+  };
+}
+
 async function overdueFact(
   supabase: Client,
   organisationId: string,
@@ -504,6 +548,7 @@ export async function loadTodayList(input: TodayInput): Promise<TodayList> {
     leave,
     certificates,
     payrollDue,
+    paymentsToMatch,
     overdue,
     unbilled,
     workerInvites,
@@ -528,6 +573,7 @@ export async function loadTodayList(input: TodayInput): Promise<TodayList> {
         canPreparePayroll(access),
       ),
     ),
+    read("payments_to_match", () => paymentsToMatchFact(supabase, org)),
     read("overdue", () => overdueFact(supabase, org, today)),
     read("unbilled", () => unbilledFact(supabase, org, userId, today)),
     read("worker_invites", () => workerInvitesFact(supabase, org, now)),
@@ -545,6 +591,7 @@ export async function loadTodayList(input: TodayInput): Promise<TodayList> {
       leave,
       certificates,
       payrollDue,
+      paymentsToMatch,
       overdue,
       unbilled,
       workerInvites,

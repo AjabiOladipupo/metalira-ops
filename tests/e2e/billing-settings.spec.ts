@@ -1,5 +1,5 @@
 /**
- * Slice 6.0: Settings > Billing shows VAT 7.5% from 1 Jan 2026 with "Confirm VAT and WHT handling
+ * Slice 6.0: Settings > Invoice settings shows VAT 7.5% from 1 Jan 2026 with "Confirm VAT and WHT handling
  * with your accountant before the first live invoice", the next invoice, credit-note and receipt
  * numbers and the reminder policy. Finance previews and saves a VAT version from tomorrow; the
  * owner records the accountant's confirmation; an admin reads without editing; an ops manager
@@ -42,7 +42,7 @@ test("Finance sees VAT 7.5% with the accountant line, previews and saves a versi
 
   await page.goto("/app/settings");
   await page.getByRole("link", { name: /Billing/ }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Billing" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Invoice settings" })).toBeVisible();
   await expect(page.getByTestId("accountant-line")).toContainText(ACCOUNTANT);
   await expect(page.getByTestId("vat-in-force")).toContainText("7.5% · From 1 Jan 2026");
   await expect(page.getByTestId("next-invoice")).toContainText("INV-0001");
@@ -94,7 +94,7 @@ test("The owner records the accountant's confirmation; an admin reads; an ops ma
   await signInViaUi(page, admin.email, admin.password);
   await expect(page).toHaveURL(/\/app(\/|$)/, { timeout: 15_000 });
   await page.goto("/app/settings/billing");
-  await expect(page.getByRole("heading", { level: 1, name: "Billing" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Invoice settings" })).toBeVisible();
   await expect(page.getByText("Add a version", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("form", { name: "Invoice reminders" })).toHaveCount(0);
 
@@ -102,5 +102,5 @@ test("The owner records the accountant's confirmation; an admin reads; an ops ma
   await signInViaUi(page, ops.email, ops.password);
   await expect(page).toHaveURL(/\/app(\/|$)/, { timeout: 15_000 });
   await page.goto("/app/settings/billing");
-  await expect(page.getByRole("heading", { level: 1, name: "Billing" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1, name: "Invoice settings" })).toHaveCount(0);
 });

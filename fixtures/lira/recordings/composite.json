@@ -327,7 +327,7 @@
     "company": "freelancer",
     "steps": [
       {
-        "text": "Shifts is switched off for your company, so I can't check coverage. An owner or admin can turn it on in Settings > Company > Modules."
+        "text": "Shifts is switched off for your company, so I can't check coverage. An owner or admin can turn it on in Settings > App and features > Modules."
       }
     ]
   }

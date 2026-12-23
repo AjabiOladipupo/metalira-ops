@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useActionState } from "react";
 
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
+import { MoreFields } from "@/components/more-fields";
 import { Button } from "@/components/ui/button";
 import { createContractAction, updateContractAction } from "@/server/business/contract-actions";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
@@ -71,6 +72,14 @@ export function ContractForm({
   // so fall back to the saved set).
   const ticked = new Set(contract?.siteIds ?? sites.map((s) => s.id));
   const vatChecked = typed ? typed.vatApplies === "on" : (contract?.vatApplies ?? defaultVat);
+  // Slice 13.6: the parts most contracts leave alone, open once one is filled in or refused.
+  const moreOpen = [
+    ["reference", null],
+    ["billingTermsDays", contract?.billingTermsDays],
+    ["coverageTargetBps", contract?.coverageTarget],
+    ["responseMinutes", contract?.responseMinutes],
+    ["slaNotes", contract?.slaNotes],
+  ].some(([name, saved]) => value(name as string, saved) !== "" || errors?.[name as string]);
   const cancelHref = contract
     ? `/app/clients/${clientId}/contracts/${contract.id}`
     : `/app/clients/${clientId}?tab=contracts`;
@@ -99,18 +108,6 @@ export function ContractForm({
             defaultValue={value("name", contract?.name)}
             error={errors?.name}
           />
-          {mode === "create" ? (
-            <Field
-              label="Reference"
-              name="reference"
-              placeholder="CTR-0001"
-              hint="Leave blank for the next number. It never changes."
-              defaultValue={value("reference", null)}
-              error={errors?.reference}
-            />
-          ) : (
-            <Field label="Reference" name="reference" disabled defaultValue={contract?.reference} />
-          )}
           <SelectField
             label="Type"
             name="type"
@@ -178,14 +175,6 @@ export function ContractForm({
             defaultValue={value("billingFrequency", contract?.billingFrequency ?? "monthly")}
             error={errors?.billingFrequency}
           />
-          <SelectField
-            label="Payment terms"
-            name="billingTermsDays"
-            placeholder={companyTermsLabel}
-            options={terms}
-            defaultValue={value("billingTermsDays", contract?.billingTermsDays)}
-            error={errors?.billingTermsDays}
-          />
         </div>
         <label className="flex min-h-11 items-center gap-3 text-[15px]">
           <input
@@ -198,39 +187,63 @@ export function ContractForm({
         </label>
       </section>
 
-      <section aria-labelledby="contract-sla" className="flex flex-col gap-4">
-        <div className="flex flex-col gap-1">
-          <h2 id="contract-sla" className="m-0 type-h3">
-            Service level
-          </h2>
-          <p className="m-0 text-sm text-fg-muted">Optional. What you promised the client.</p>
-        </div>
+      <MoreFields open={moreOpen} summary="reference, payment terms and service level">
         <div className={GRID}>
-          <Field
-            label="Coverage target (%)"
-            name="coverageTargetBps"
-            inputMode="decimal"
-            placeholder="98"
-            defaultValue={value("coverageTargetBps", contract?.coverageTarget)}
-            error={errors?.coverageTargetBps}
-          />
-          <Field
-            label="Response time (minutes)"
-            name="responseMinutes"
-            inputMode="numeric"
-            placeholder="30"
-            defaultValue={value("responseMinutes", contract?.responseMinutes)}
-            error={errors?.responseMinutes}
+          {mode === "create" ? (
+            <Field
+              label="Reference"
+              name="reference"
+              placeholder="CTR-0001"
+              hint="Leave blank for the next number. It never changes."
+              defaultValue={value("reference", null)}
+              error={errors?.reference}
+            />
+          ) : (
+            <Field label="Reference" name="reference" disabled defaultValue={contract?.reference} />
+          )}
+          <SelectField
+            label="Payment terms"
+            name="billingTermsDays"
+            placeholder={companyTermsLabel}
+            options={terms}
+            defaultValue={value("billingTermsDays", contract?.billingTermsDays)}
+            error={errors?.billingTermsDays}
           />
         </div>
-        <Field
-          label="SLA notes"
-          name="slaNotes"
-          placeholder="Relief guard within 2 hours of a no-show"
-          defaultValue={value("slaNotes", contract?.slaNotes)}
-          error={errors?.slaNotes}
-        />
-      </section>
+        <section aria-labelledby="contract-sla" className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1">
+            <h2 id="contract-sla" className="m-0 type-h3">
+              Service level
+            </h2>
+            <p className="m-0 text-sm text-fg-muted">Optional. What you promised the client.</p>
+          </div>
+          <div className={GRID}>
+            <Field
+              label="Coverage target (%)"
+              name="coverageTargetBps"
+              inputMode="decimal"
+              placeholder="98"
+              defaultValue={value("coverageTargetBps", contract?.coverageTarget)}
+              error={errors?.coverageTargetBps}
+            />
+            <Field
+              label="Response time (minutes)"
+              name="responseMinutes"
+              inputMode="numeric"
+              placeholder="30"
+              defaultValue={value("responseMinutes", contract?.responseMinutes)}
+              error={errors?.responseMinutes}
+            />
+          </div>
+          <Field
+            label="SLA notes"
+            name="slaNotes"
+            placeholder="Relief guard within 2 hours of a no-show"
+            defaultValue={value("slaNotes", contract?.slaNotes)}
+            error={errors?.slaNotes}
+          />
+        </section>
+      </MoreFields>
 
       <FormAlert message={state && !state.ok ? state.formError : undefined} />
       <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">

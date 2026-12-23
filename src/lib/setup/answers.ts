@@ -200,7 +200,7 @@ export function industryAnswerFor(industry: string | null): SetupIndustry | null
 }
 
 /**
- * The kind of organisation now: the first-day answer, unless Settings > Company has since been
+ * The kind of organisation now: the first-day answer, unless Settings > Company details has since been
  * changed to something that answer doesn't cover (slice 12.1). The stored answers never change.
  */
 export function currentSetupIndustry(

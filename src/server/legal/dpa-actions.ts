@@ -11,7 +11,7 @@ import { formFields } from "@/server/identity/schemas";
 import { acceptDpaSpec } from "./dpa";
 
 /**
- * "Accept the agreement" on Settings > Company > Data protection (slice 9.3), through `mutate()`
+ * "Accept the agreement" on Settings > Company details > Data protection (slice 9.3), through `mutate()`
  * (owner, Settings area, Zod, then the database as the owner). Registered in
  * src/server/capabilities/registry.ts as company.accept_dpa (agent: false).
  */

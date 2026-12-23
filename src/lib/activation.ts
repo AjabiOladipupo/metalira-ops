@@ -279,6 +279,111 @@ export function planActivation(input: ActivationInput): ActivationPlan {
   return { goLiveDate: goLive, ready, checks, issues, posts, summary };
 }
 
+/**
+ * The activation checks in the order a new company meets them: who it needs, what it charges, then
+ * the rest (slice 13.1). MLCT1 (the contract has ended) has nothing to put right.
+ */
+const NEXT_ORDER: readonly ActivationCode[] = [
+  "MLCT6",
+  "MLCT4",
+  "MLCT5",
+  "MLCT9",
+  "MLCT3",
+  "MLCT8",
+  "MLCT2",
+  "MLCT7",
+];
+
+/** The first unfinished part of a draft contract, or null when nothing is left. */
+export function nextActivationCheck(plan: Pick<ActivationPlan, "checks">): ActivationCheck | null {
+  for (const code of NEXT_ORDER) {
+    const check = plan.checks.find((c) => c.code === code && !c.ok);
+    if (check) return check;
+  }
+  return null;
+}
+
+/** What the contract page leads with while the contract is a draft (slice 13.6). */
+export interface DraftNextPart {
+  /** What is left, in the activate page's own words. */
+  text: string;
+  button: { label: string; href: string };
+  /** Tabs with something of their own left to do: each has its own button, so this stays off them. */
+  unfinishedTabs: readonly ("rates" | "headcount")[];
+  done: number;
+  total: number;
+}
+
+/**
+ * A draft contract's next unfinished part and the one button that opens the very form for it, from
+ * the activate page's own checks; once nothing is left, activating it. It only points: activation
+ * checks everything again.
+ */
+export function draftNextPart(input: {
+  plan: Pick<ActivationPlan, "checks" | "ready">;
+  clientId: string;
+  contractId: string;
+  /** Rate card versions and headcount rows the contract has. */
+  versions: number;
+  headcount: number;
+  /** The contract's own sites, and whether the client has any to choose from. */
+  sites: readonly ActivationSite[];
+  clientHasSites: boolean;
+}): DraftNextPart {
+  const { plan, clientId, contractId } = input;
+  const client = `/app/clients/${clientId}`;
+  const base = `${client}/contracts/${contractId}`;
+  const left = (codes: readonly ActivationCode[]) =>
+    plan.checks.some((c) => !c.ok && codes.includes(c.code));
+  const shared = {
+    done: plan.checks.filter((c) => c.ok).length,
+    total: plan.checks.length,
+    unfinishedTabs: [
+      ...(left(["MLCT4", "MLCT5", "MLCT9"]) ? (["rates"] as const) : []),
+      ...(left(["MLCT6"]) ? (["headcount"] as const) : []),
+    ],
+  };
+  const check = nextActivationCheck(plan);
+  const activate = { label: "Activate contract", href: `${base}/activate` };
+  if (!check) {
+    return {
+      text: "Everything is ready. Activating it makes its posts and the shifts to fill.",
+      button: activate,
+      ...shared,
+    };
+  }
+  const to = (label: string, href: string): DraftNextPart => ({
+    text: check.messages[0] ?? check.label,
+    button: { label, href },
+    ...shared,
+  });
+  switch (check.code) {
+    case "MLCT4":
+    case "MLCT5":
+    case "MLCT9":
+      if (input.versions === 0) return to("Add rate card", `${base}/rates`);
+      if (input.versions === 1) return to("Edit rate card", `${base}/rates`);
+      break;
+    case "MLCT6":
+      if (input.headcount === 0) return to("Add headcount", `${base}/headcount/new`);
+      break;
+    case "MLCT3": {
+      if (input.sites.length === 0) {
+        return input.clientHasSites
+          ? to("Choose the sites", `${base}/edit`)
+          : to("Add a site", `${client}/sites/new`);
+      }
+      const site = input.sites.find((s) => !s.hasGeofence);
+      if (site) return to(`Open ${site.name}`, `${client}/sites/${site.id}`);
+      break;
+    }
+    default:
+      break;
+  }
+  const fix = activationFixLink(check.code, clientId, contractId);
+  return fix ? to(fix.label, fix.href) : to(activate.label, activate.href);
+}
+
 function isActivationCode(value: unknown): value is ActivationCode {
   return typeof value === "string" && (ACTIVATION_CODES as readonly string[]).includes(value);
 }

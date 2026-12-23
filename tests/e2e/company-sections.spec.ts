@@ -1,7 +1,7 @@
 /**
  * Slice 12.0 in the browser (docs/PHASE_12.md "What 12.0 built").
  * - An owner with only their own branches switches off Clients and billing, and Projects, under
- *   Settings > Company > Modules. No billing word is left in the menu or on Home, at 1440px and
+ *   Settings > App and features > Modules. No billing word is left in the menu or on Home, at 1440px and
  *   390px, and an old link says the part is switched off.
  * - The same company then adds a branch, a post there, rosters a person on it, has their clock-in
  *   approved and prepares a pay run.
@@ -45,9 +45,9 @@ const mainMenu = (page: Page) =>
   page.getByRole("navigation", { name: "Main" }).filter({ visible: true });
 const modules = (page: Page) => page.getByTestId("sections-form").filter({ visible: true });
 
-/** Settings > Company > Modules: both parts off, with the confirmation. */
+/** Settings > App and features > Modules: both parts off, with the confirmation. */
 async function switchBothOff(page: Page) {
-  await page.goto("/app/settings/company");
+  await page.goto("/app/settings/app");
   const form = modules(page);
   await expect(form).toBeVisible(NAV);
   // The form is server-rendered: tick until React holds the change (the button turns on).

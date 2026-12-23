@@ -64,7 +64,7 @@ export const LIRA_READ_AREAS: Readonly<Record<string, readonly GateArea[]>> = {
   "calendar.official_holidays": ["settings"],
   // Slice 12.0: VAT and numbering only mean something with invoices.
   "billing.settings_summary": ["settings", "billing"],
-  // Role parity owner and admin: Settings > Company and Settings > Team.
+  // Role parity owner and admin: Settings > Company details and Settings > Team.
   "company.profile": ["settings"],
   "company.managers": ["settings"],
 

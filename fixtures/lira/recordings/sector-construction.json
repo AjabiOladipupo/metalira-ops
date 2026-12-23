@@ -63,7 +63,7 @@
     "company": "construction",
     "steps": [
       {
-        "text": "I can't look that up: Shifts is switched off for Ironbridge Builders, so clock-in and geofences aren't in use. An owner or admin can turn Shifts on in Settings > Company > Modules."
+        "text": "I can't look that up: Shifts is switched off for Ironbridge Builders, so clock-in and geofences aren't in use. An owner or admin can turn Shifts on in Settings > App and features > Modules."
       }
     ]
   },
@@ -74,7 +74,7 @@
     "company": "construction",
     "steps": [
       {
-        "text": "I can't show a rota: Shifts is switched off for Ironbridge Builders. An owner or admin can turn it on in Settings > Company > Modules."
+        "text": "I can't show a rota: Shifts is switched off for Ironbridge Builders. An owner or admin can turn it on in Settings > App and features > Modules."
       }
     ]
   },

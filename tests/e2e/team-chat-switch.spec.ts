@@ -26,7 +26,7 @@ test("an owner turns team chat on, and nobody else can", async ({ page, browser 
   const owner = await createOwner("team-chat", `Team Chat ${uniqueSuffix()}`);
   await signInViaUi(page, owner.email, owner.password);
   await expect(page).toHaveURL(/\/app/, NAV);
-  await page.goto("/app/settings/company");
+  await page.goto("/app/settings/app");
   await expect(choice(page, "off")).toHaveAttribute("aria-checked", "true", NAV);
 
   const saved = page.getByTestId("team-chat-saved").filter({ visible: true });
@@ -50,7 +50,7 @@ test("an owner turns team chat on, and nobody else can", async ({ page, browser 
     const second = await context.newPage();
     await signInViaUi(second, other.email, other.password);
     await expect(second).toHaveURL(/\/app/, NAV);
-    await second.goto("/app/settings/company");
+    await second.goto("/app/settings/app");
     await expect(choice(second, "everyone")).toBeDisabled(NAV);
     await expect(second.getByText("Only an owner can change this.").first()).toBeVisible(NAV);
   } finally {

@@ -212,7 +212,7 @@ describe("company details", () => {
     ] as const) {
       const out = await propose("owner", "company.save_business", { [field]: value });
       expect(out.ok, field).toBe(false);
-      if (!out.ok) expect(out.refusal, field).toContain("Settings > Company");
+      if (!out.ok) expect(out.refusal, field).toContain("Settings > Company details");
     }
     const pay = await propose("owner", "company.save_business", { payDay: "28" });
     if (!pay.ok) expect(pay.refusal).toContain("tax rules a pay run uses");
@@ -267,7 +267,7 @@ describe("company details", () => {
       payCycleStartDay: 20,
       payDay: 25,
     });
-    expect(preview.summary).toBe("Changes 3 company details on Settings > Company.");
+    expect(preview.summary).toBe("Changes 3 company details on Settings > Company details.");
     expect(preview.changes).toEqual([
       { label: "Trading name", before: "Coastline Security", after: "Coastline Group" },
       { label: "Company TIN", before: "12345678-0001", after: "87654321-0001" },
@@ -324,7 +324,7 @@ describe("invoice settings", () => {
     ] as const) {
       const out = await propose("owner", "company.save_invoices", { [field]: value });
       expect(out.ok, field).toBe(false);
-      if (!out.ok) expect(out.refusal, field).toContain("Settings > Company");
+      if (!out.ok) expect(out.refusal, field).toContain("Settings > Company details");
     }
   });
 
@@ -346,7 +346,7 @@ describe("invoice settings", () => {
   it("refuses a company with no invoice email yet, so none is written blank", async () => {
     loaders.current = ownerLoaders(ownerCompany({ invoiceEmail: null }));
     expect(await prepare("company.save_invoices", { paymentTermsDays: "30" })).toBe(
-      "Set the company's invoice email on Settings > Company first.",
+      "Set the company's invoice email on Settings > Company details first.",
     );
   });
 

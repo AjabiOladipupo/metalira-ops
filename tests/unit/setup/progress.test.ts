@@ -480,7 +480,7 @@ describe("setup.progress, first-day answers and hidden screens (11.9 review)", (
     const asOwner = sectionFromItems("bill", items, "simple", true);
     expect(asOwner.next?.link).toBeNull();
     expect(asOwner.next?.note).toBe(NOTE_HIDDEN_CAN_SWITCH);
-    expect(asOwner.next?.note).toContain("Show everything in Settings > Company");
+    expect(asOwner.next?.note).toContain("Show everything in Settings > App and features");
     const asAdmin = sectionFromItems("bill", items, "simple", false);
     expect(asAdmin.next?.note).toBe(NOTE_HIDDEN_ASK_OWNER);
     // A count the card shows stays, with the sentence after it.

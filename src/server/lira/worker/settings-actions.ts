@@ -9,11 +9,11 @@ import { setWorkerLiraSpec } from "./settings";
 export type SetWorkerLiraResult =
   { ok: true; enabled: boolean; dailyCap: number } | { ok: false; message: string };
 
-/** Settings > Company > Lira: the owner switches Lira for workers and sets the daily pool. */
+/** Settings > Lira: the owner switches Lira for workers and sets the daily pool. */
 export async function setWorkerLiraAction(input: unknown): Promise<SetWorkerLiraResult> {
   try {
     const result = await mutate(setWorkerLiraSpec, input);
-    revalidatePath("/app/settings/company");
+    revalidatePath("/app/settings/lira");
     revalidatePath("/m", "layout");
     return { ok: true, enabled: result.enabled, dailyCap: result.dailyCap };
   } catch (error) {

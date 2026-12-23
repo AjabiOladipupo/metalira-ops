@@ -27,7 +27,7 @@ import { isNone, key, text } from "./onboarding-cards";
 /**
  * Role parity for owners, super admins and admins (owner's role-parity decisions, 3 Dec 2026;
  * docs/LIRA.md "What role parity owner and admin built"): the company settings they save on
- * Settings > Company, as cards the person confirms. Each runs the screen's own `mutate()` spec as
+ * Settings > Company details, as cards the person confirms. Each runs the screen's own `mutate()` spec as
  * the person (cards.ts), so roles (owner, super admin, admin), the Settings area, Zod, the
  * database's own checks (organisations_update policy, column grants, MLIN3) and the `lira` audit
  * channel all apply.
@@ -54,14 +54,18 @@ const sha = (value: unknown) =>
     .digest("hex");
 
 const COMPANY_PAGES = [{ path: "/app", type: "layout" }] as const;
-const COMPANY_LINK = { href: "/app/settings/company", label: "Open company settings" };
+const COMPANY_LINK = { href: "/app/settings/company", label: "Open company details" };
+const ATTENDANCE_LINK = {
+  href: "/app/settings/attendance-rules",
+  label: "Open attendance settings",
+};
 const CHANGED = COMPANY_CHANGED;
 
 // ---------------------------------------------------------------------------------------------
 // Business details
 // ---------------------------------------------------------------------------------------------
 
-const ON_SCREEN = (what: string) => `${what} Change it on Settings > Company.`;
+const ON_SCREEN = (what: string) => `${what} Change it on Settings > Company details.`;
 
 const BUSINESS_REFUSE = {
   businessType: ON_SCREEN("What the business does switches parts of the app on or off."),
@@ -192,7 +196,7 @@ function invoicesForm(c: CompanySettings): Raw {
 async function prepareInvoices(ctx: Ctx, raw: Raw): Promise<Raw | string> {
   const current = await loadCompanySettings(ctx);
   if (!current.invoiceEmail) {
-    return "Set the company's invoice email on Settings > Company first.";
+    return "Set the company's invoice email on Settings > Company details first.";
   }
   const out = invoicesForm(current);
   let changes = 0;
@@ -210,7 +214,7 @@ async function prepareInvoices(ctx: Ctx, raw: Raw): Promise<Raw | string> {
     if (Number(start) !== current.invoiceNumberStart) {
       const numbered = await loadInvoiceNumbered(ctx);
       if (numbered === null) {
-        return "Lira couldn't check whether an invoice has a number yet. Change where numbers start on Settings > Company.";
+        return "Lira couldn't check whether an invoice has a number yet. Change where numbers start on Settings > Company details.";
       }
       if (numbered) return "An invoice already has a number, so where numbers start can't change.";
     }
@@ -387,7 +391,7 @@ export const OWNER_CARDS: Readonly<Record<string, CardConfig>> = {
     pin: businessPin,
     pinMessage: CHANGED,
     toolDescription:
-      "Changes the company's registered or trading name, RC number, company TIN, industry, head office state or address on Settings > Company; the rest stays as it is. Never what the business does, the pay calendar or the phone.",
+      "Changes the company's registered or trading name, RC number, company TIN, industry, head office state or address on Settings > Company details; the rest stays as it is. Never what the business does, the pay calendar or the phone.",
     done: () => ({ message: "Company details saved.", link: COMPANY_LINK }),
     revalidate: COMPANY_PAGES,
   },
@@ -433,7 +437,7 @@ export const OWNER_CARDS: Readonly<Record<string, CardConfig>> = {
     prepare: prepareAttendance,
     pin: attendancePin,
     pinMessage: CHANGED,
-    done: () => ({ message: "Attendance minutes saved.", link: COMPANY_LINK }),
-    revalidate: [{ path: "/app/settings/company" }],
+    done: () => ({ message: "Attendance minutes saved.", link: ATTENDANCE_LINK }),
+    revalidate: [{ path: "/app/settings/attendance-rules" }],
   },
 };

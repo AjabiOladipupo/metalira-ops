@@ -150,7 +150,7 @@ describe("the setup checklist", () => {
     expect(list.words).toBeNull();
     const before = buildChecklist({ ...input, ownWords: false })!;
     expect(before.items.map((i) => i.title)).toContain("Add your first branch");
-    expect(before.words).toEqual({ href: "/app/settings/company#words" });
+    expect(before.words).toEqual({ href: "/app/settings/app#words" });
   });
 
   it("offers nothing to a company that works for clients, or a person who can't open Settings", () => {

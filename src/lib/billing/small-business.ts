@@ -11,7 +11,7 @@
  * yes to all three; otherwise no exemption wording at all.
  *
  * The app knows one figure itself: what the company invoiced in the last 12 months, before VAT
- * and net of credit notes (posted documents only). Above N100m, Settings > Billing and the draft
+ * and net of credit notes (posted documents only). Above N100m, Settings > Invoice settings and the draft
  * warn. Fixed assets aren't known to the app, so they stay a declaration. Money stays in kobo.
  */
 import { addDays } from "@/lib/dates";

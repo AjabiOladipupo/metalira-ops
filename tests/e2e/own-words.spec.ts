@@ -169,7 +169,7 @@ test("a shop picks outlet and staff, and its screens and phone app say so", asyn
   await phone.close();
 
   // Back to the app's own words: the screens read as before.
-  await page.goto("/app/settings/company");
+  await page.goto("/app/settings/app");
   await expect(async () => {
     await form.getByTestId("place-word-default").click({ timeout: 2_000 });
     await expect(form.getByTestId("place-word-default")).toHaveAttribute("aria-checked", "true", {
@@ -223,7 +223,7 @@ test("a security company sees no change, whatever another company picked", async
     await page.goto(path);
     await expect(heading(page)).toHaveText(own, NAV);
   }
-  await page.goto("/app/settings/company");
+  await page.goto("/app/settings/app");
   const form = page.getByTestId("words-form").filter({ visible: true });
   await expect(form.getByTestId("place-word-default")).toHaveAttribute("aria-checked", "true", NAV);
   await expect(form.getByTestId("people-word-default")).toHaveAttribute("aria-checked", "true");
@@ -273,11 +273,11 @@ test("switching company shows the other company's words, and saving one word kee
     await expect(page).toHaveURL(/\/app\/settings$/, NAV);
     await page
       .getByRole("main")
-      .locator('a[href="/app/settings/company"]')
+      .locator('a[href="/app/settings/app"]')
       .filter({ visible: true })
       .first()
       .click();
-    await expect(page).toHaveURL(/\/app\/settings\/company$/, NAV);
+    await expect(page).toHaveURL(/\/app\/settings\/app$/, NAV);
   };
 
   await signInViaUi(page, shop.email, shop.password);

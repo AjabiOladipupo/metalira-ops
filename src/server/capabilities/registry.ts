@@ -1848,11 +1848,11 @@ export const CAPABILITIES: readonly Capability[] = [
     agentNote:
       "The screen's own two-press form; Lira's card is company.save_attendance, with its own preview.",
   },
-  // Role parity owner and admin: what Settings > Company and Settings > Team show, read for Lira.
+  // Role parity owner and admin: what Settings > Company details and Settings > Team show, read for Lira.
   {
     name: "company.profile",
     description:
-      "Reads Settings > Company: names, industry, parts on, pay calendar, invoicing and attendance; no phone or email.",
+      "Reads Settings > Company details: names, industry, parts on, pay calendar, invoicing and attendance; no phone or email.",
     kind: "read",
     audience: "manager",
     roles: ["owner", "super_admin", "admin"],
@@ -2650,7 +2650,7 @@ export const CAPABILITIES: readonly Capability[] = [
     // bank account changes stay on the screen in full, withdrawing one's own request included.
     agent: false,
     agentNote:
-      "Company bank account requests are made, approved and withdrawn on Settings > Company by a person; Lira never changes bank details (docs/LIRA.md safety rules).",
+      "Company bank account requests are made, approved and withdrawn on Settings > Company details by a person; Lira never changes bank details (docs/LIRA.md safety rules).",
   },
   {
     name: "company_bank.confirm_solo",

@@ -113,7 +113,7 @@ export const workerLiraChoiceSchema = z.discriminatedUnion("kind", [
 
 export type WorkerLiraChoice = z.infer<typeof workerLiraChoiceSchema>;
 
-/** The owner's switch on Settings > Company > Lira. */
+/** The owner's switch on Settings > Lira. */
 export const setWorkerLiraSchema = z.object({
   enabled: z.boolean(),
   dailyCap: z.coerce

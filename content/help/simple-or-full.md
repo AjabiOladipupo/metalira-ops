@@ -7,9 +7,9 @@ order: 5
 roles: owner, super_admin, admin
 industries: all
 screens:
-updated: 2026-12-22
+updated: 2026-12-23
 ---
-New companies start in **Keep it simple**. Companies that were here before keep **Show everything**. An owner or a super admin can change it at any time in [Settings > Company](/app/settings/company), under **How much of the app to show**. Admins can read it but not change it.
+New companies start in **Keep it simple**. Companies that were here before keep **Show everything**. An owner or a super admin can change it at any time in [Settings > App and features](/app/settings/app), under **How much of the app to show**. Admins can read it but not change it.
 
 ## What Keep it simple changes
 

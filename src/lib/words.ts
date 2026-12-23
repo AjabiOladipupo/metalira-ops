@@ -1,6 +1,6 @@
 /**
  * Slice 12.5: your own words (docs/PHASE_12.md "12.5"). A company picks what it calls its premises
- * and its people in Settings > Company > Words, from fixed lists (never free text: the words reach
+ * and its people in Settings > App and features > Words, from fixed lists (never free text: the words reach
  * every screen and Lira's instructions). Null keeps each screen's own words.
  *
  * Screens write the sentence they show today, with the words that may change in braces, and pass it

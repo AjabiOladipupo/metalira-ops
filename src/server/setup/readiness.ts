@@ -86,7 +86,7 @@ export async function loadInvoiceState(
   return { clients: clients > 0, invoiceDrafted: drafted > 0, invoicePosted: posted > 0 };
 }
 
-/** VAT status and the next invoice number, from Settings > Billing's own read (owner, admin, Finance). */
+/** VAT status and the next invoice number, from Settings > Invoice settings's own read (owner, admin, Finance). */
 export async function loadVatAndNumbering(
   supabase: Client,
   organisationId: string,

@@ -29,7 +29,7 @@ import {
 import type { CapabilityPreview, PreviewFn } from "./types";
 
 /**
- * Previews for Settings > Billing (slice 6.0): what "Add a version" of the VAT rate will change,
+ * Previews for Settings > Invoice settings (slice 6.0): what "Add a version" of the VAT rate will change,
  * worked out by the same SQL function as the write with its dry run. No personal data.
  */
 

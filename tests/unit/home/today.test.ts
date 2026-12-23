@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { accessFromRole } from "@/lib/access";
+import { accessFromRole, BILLING_AREAS } from "@/lib/access";
 import {
   ALL_CLEAR,
   PAYROLL_DUE_WINDOW_DAYS,
@@ -480,6 +480,31 @@ describe("approvalStanding", () => {
   });
 });
 
+describe("the payments to match row (slice 13.6)", () => {
+  const row = (paymentsToMatch: TodayFacts["paymentsToMatch"]) => buildToday({ paymentsToMatch });
+
+  it("says how many and how much, and opens the tab that holds them", () => {
+    const [suggested] = row({ kobo: 417_780_00n, count: 3, suggested: true }).rows;
+    expect(suggested).toEqual({
+      key: "payments_to_match",
+      title: "Payments to match",
+      figure: "3",
+      sentence: "₦417,780 · 3 payments into your bank account to match to invoices.",
+      action: { label: "Match payments", href: "/app/collections?tab=suggested" },
+    });
+    const [other] = row({ kobo: 5_000_00n, count: 1, suggested: false }).rows;
+    expect(other!.sentence).toBe("₦5,000 · 1 payment into your bank account to match to invoices.");
+    expect(other!.action.href).toBe("/app/collections?tab=unmatched");
+  });
+
+  it("is absent at zero and unchecked when the read failed", () => {
+    expect(row({ kobo: 0n, count: 0, suggested: false }).rows).toEqual([]);
+    expect(row(null).unavailable).toEqual([
+      { key: "payments_to_match", title: "Payments to match" },
+    ]);
+  });
+});
+
 describe("todayPlan", () => {
   const on = ALL_MODULES_ON;
   const standing = { payrollConfirmationPending: false, bankApprovalPending: false };
@@ -497,6 +522,7 @@ describe("todayPlan", () => {
         "manager_invites",
         "overdue",
         "pay_runs",
+        "payments_to_match",
         "payroll_due",
         "tasks",
         "timesheets",
@@ -517,6 +543,7 @@ describe("todayPlan", () => {
         "company_bank",
         "overdue",
         "pay_runs",
+        "payments_to_match",
         "payroll_due",
         "tasks",
         "timesheets",
@@ -563,7 +590,23 @@ describe("todayPlan", () => {
       areas: ["collections", "unbilled"],
       liraEnabled: false,
     });
-    expect([...todayPlan(access, on, standing)].sort()).toEqual(["overdue", "unbilled"]);
+    expect([...todayPlan(access, on, standing)].sort()).toEqual([
+      "overdue",
+      "payments_to_match",
+      "unbilled",
+    ]);
+  });
+
+  it("shows payments to match only to those who match them on Money in (slice 13.6)", () => {
+    for (const role of ["owner", "super_admin", "finance"] as const) {
+      expect(plan(role), role).toContain("payments_to_match");
+    }
+    // Admins and operations managers open Money in, where the lines are held back from them.
+    for (const role of ["admin", "ops_manager", "hr", "line_manager"] as const) {
+      expect(plan(role), role).not.toContain("payments_to_match");
+    }
+    const billingOff = accessFromRole("owner", undefined, BILLING_AREAS);
+    expect(todayPlan(billingOff, on, standing).has("payments_to_match")).toBe(false);
   });
 
   it("hides the Collections row from a role that hides Collections", () => {

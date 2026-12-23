@@ -15,7 +15,7 @@ This is one worked example, not something Metalira sets up for you. Every name b
 1. Open [Your offices](/app/settings/offices) and choose **Add a branch office**. Example: **Surulere centre**.
 2. On its page set the **Geofence**, the area clock-in is checked against. Stand at the centre and choose **Use my location**.
 
-To say outlet, plant or facility instead of office and branch, open [Settings > Company](/app/settings/company) and find **Words**.
+To say outlet, plant or facility instead of office and branch, open [Settings > App and features](/app/settings/app) and find **Words**.
 
 ## 2. Who you need there
 

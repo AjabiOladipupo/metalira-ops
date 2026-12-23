@@ -11,7 +11,7 @@ import { saveAttendanceStep, type AttendanceFormState } from "@/server/identity/
 import { fieldValue } from "./form-footer";
 
 /**
- * Settings -> Company -> Attendance (slice 3.1): late grace and no-show time, in minutes. Two
+ * Settings > Attendance (slice 3.1): late grace and no-show time, in minutes. Two
  * presses (slice 11.12, Phase 11 R17): the first shows what the minutes would have done to the
  * last released payroll period, the second saves. Editing a field after the preview asks for a
  * fresh one.

@@ -10,7 +10,7 @@ import { uploadLogo } from "@/server/identity/company-actions";
  * uploads it straight away. The server checks the bytes (PNG or plain SVG, under 1 MB) whatever
  * the browser says the file is.
  *
- * With `printPreview` (Settings > Company, slice 6.3) it also shows how the logo prints on
+ * With `printPreview` (Settings > Company details, slice 6.3) it also shows how the logo prints on
  * invoices and payslips: PDFs print a PNG only, so an SVG logo is left out there and the card
  * says "Upload a PNG to show your logo on invoices".
  */

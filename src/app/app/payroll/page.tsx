@@ -143,7 +143,7 @@ async function PayrollRunsPage({ searchParams }: Pick<PageProps<"/app/payroll">,
     // A failed company read only drops the cycle text; the runs page never breaks for it.
     getActiveCompany().catch(() => null),
   ]);
-  // Slice 11.1: the company's own cycle and pay day (Settings > Company), not a fixed text.
+  // Slice 11.1: the company's own cycle and pay day (Settings > Company details), not a fixed text.
   const cycleText = company ? `${payCycleText(company.payCycleStartDay, company.payDay)}. ` : "";
   const canPrepare = canPreparePayroll(ctx.access);
   // The panel degrades to its error state; the run list never fails because of it.

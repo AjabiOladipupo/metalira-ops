@@ -16,7 +16,7 @@ import {
 import { readBillingWaiting, saveSections } from "@/server/identity/company-actions";
 
 /**
- * Settings > Company > Modules (slice 12.0): Clients and billing, and Projects. Saved apart from
+ * Settings > App and features > Modules (slice 12.0): Clients and billing, and Projects. Saved apart from
  * the module switches, so a refusal (contracts still running, invoices still unpaid) never holds
  * up the others. Turning one off asks first; the database checks everything again. Turning Clients
  * and billing off first reads what still waits there: it stays saved but isn't billed or chased, so

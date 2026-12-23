@@ -23,6 +23,7 @@ export type TodayKey =
   | "chat_reports"
   | "certificates"
   | "payroll_due"
+  | "payments_to_match"
   | "overdue"
   | "unbilled"
   | "worker_invites"
@@ -51,6 +52,11 @@ export interface TodayFacts {
   chatReports?: number | null;
   certificates?: number | null;
   payrollDue?: PayrollDueFact | null;
+  /**
+   * Slice 13.6: credits on the bank statements still to match. `suggested`: whether any has an
+   * invoice suggested, which decides the tab the button opens.
+   */
+  paymentsToMatch?: { kobo: bigint; count: number; suggested: boolean } | null;
   overdue?: { kobo: bigint; count: number; oldest: string | null } | null;
   unbilled?: { invoices: number } | null;
   workerInvites?: number | null;
@@ -237,6 +243,7 @@ const TITLES: Record<TodayKey, string> = {
   chat_reports: "Chat reports",
   certificates: "Certificates",
   payroll_due: "Payroll due",
+  payments_to_match: "Payments to match",
   overdue: "Overdue invoices",
   unbilled: "Ready to bill",
   worker_invites: "Worker app invites",
@@ -311,6 +318,19 @@ export function buildToday(facts: TodayFacts, say: Say = plainSay): TodayList {
     action: { label: "Check certificates", href: "/app/people/certificates" },
   }));
   add("payroll_due", facts.payrollDue, payrollDueShows, payrollDueRow);
+  add(
+    "payments_to_match",
+    facts.paymentsToMatch,
+    (p) => p.count > 0,
+    (p) => ({
+      figure: n(p.count),
+      sentence: `${formatNaira(p.kobo, { whole: true })} · ${plural(p.count, "payment")} into your bank account to match to invoices.`,
+      action: {
+        label: "Match payments",
+        href: p.suggested ? "/app/collections?tab=suggested" : "/app/collections?tab=unmatched",
+      },
+    }),
+  );
   add(
     "overdue",
     facts.overdue,

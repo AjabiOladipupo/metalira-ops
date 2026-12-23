@@ -140,13 +140,13 @@ test("a simple client project: one-step setup, tasks, a stage billed in one step
 
   // Settings: Advanced shows everything again; Simple hides it, nothing lost.
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.goto("/app/settings/company");
+  await page.goto("/app/settings/app");
   await page.getByTestId("project-tools-advanced").click();
   await expect(page.getByTestId("project-tools-saved")).toContainText("Advanced", NAV);
   await page.goto(projectUrl);
   await expect(page.getByRole("heading", { name: "Targets" })).toBeVisible(NAV);
   await expect(page.getByTestId("phase-reviews")).toBeVisible();
-  await page.goto("/app/settings/company");
+  await page.goto("/app/settings/app");
   await page.getByTestId("project-tools-simple").click();
   await expect(page.getByTestId("project-tools-saved")).toContainText("Simple", NAV);
   await page.goto(projectUrl);

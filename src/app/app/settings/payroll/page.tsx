@@ -197,10 +197,10 @@ async function PayrollRulesPage({
           The pay cycle, the pay day and the hourly-rate divisor are in{" "}
           {hasAnyPack(ctx.access, ["owner", "super_admin", "admin"]) ? (
             <Link href="/app/settings/company" className="text-signal">
-              company settings
+              company details
             </Link>
           ) : (
-            "company settings"
+            "company details"
           )}
           .
         </p>

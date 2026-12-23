@@ -180,7 +180,7 @@ export interface NameComparison {
  *   "&"/"and", LTD/LIMITED and the other suffixes, legal-form words set aside);
  * - unregistered: the identity document's name and the account name as two people's names (any
  *   word order, titles set aside). Only an exact `match` may be approved (owner decision 3).
- * The company's own names (Settings > Company) are compared with the company rules either way,
+ * The company's own names (Settings > Company details) are compared with the company rules either way,
  * and are shown to the approver; they never block.
  */
 export function compareNames(input: {

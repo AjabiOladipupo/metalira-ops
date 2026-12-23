@@ -53,12 +53,12 @@ export interface BillingReadiness {
   links: LiraLink[];
 }
 
-const BILLING_SETTINGS: LiraLink = { href: "/app/settings/billing", label: "Billing settings" };
+const BILLING_SETTINGS: LiraLink = { href: "/app/settings/billing", label: "Invoice settings" };
 const BANK_ACCOUNT: LiraLink = {
   href: "/app/settings/bank-account",
   label: "Company bank account",
 };
-const COMPANY: LiraLink = { href: "/app/settings/company", label: "Company settings" };
+const COMPANY: LiraLink = { href: "/app/settings/company", label: "Company details" };
 const CLIENTS: LiraLink = { href: "/app/clients", label: "Clients" };
 
 export async function billingReadiness(
@@ -72,7 +72,7 @@ export async function billingReadiness(
   const lookup = deps.lookup ?? (await registryLookup());
   const bankInForce = deps.bankInForce ?? hasCompanyBankInForce;
 
-  // The company's settings: only for the roles that read Settings > Billing.
+  // The company's settings: only for the roles that read Settings > Invoice settings.
   const settingsRead = lookup("billing.settings_summary");
   const canSettings = settingsRead ? await mayRead(ctx, settingsRead) : false;
   const [settings, clients, bank] = await Promise.all([

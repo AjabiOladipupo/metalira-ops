@@ -6,16 +6,21 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { BriefCard } from "@/components/brief/brief-card";
+import { LiraOfferCard } from "@/components/home/lira-offer";
 import { NeedsYouToday } from "@/components/home/needs-you-today";
 import { SetupChecklist } from "@/components/home/setup-checklist";
 import { PlaceholderPage } from "@/components/shell/placeholder-page";
 import { hasAnyPack } from "@/lib/access";
 import { greeting } from "@/lib/brief";
+import { liraOfferShows } from "@/lib/home/lira-offer";
 import { markBriefSeenAction } from "@/server/brief/actions";
 import { managerPageBrief } from "@/server/brief/page";
 import { getActiveCompany, pendingSetupHref } from "@/server/identity/company-data";
 import { getPageSession } from "@/server/identity/session";
+import { pausedFeatures } from "@/server/identity/platform-notices";
 import { getTodayList } from "@/server/home/page";
+import { liraConnected } from "@/server/lira/config";
+import { liraTestModelActive } from "@/server/lira/test-model";
 import { getBillChecklist, getPayrollChecklist, getSetupChecklist } from "@/server/setup/page";
 
 import { DismissChecklist } from "./_components/dismiss-checklist";
@@ -54,7 +59,9 @@ async function MorningBrief() {
 
 /**
  * The setup checklist (slice 11.5): for the people who set a company up, until every step is done
- * or they hide it. A failed read shows nothing: Home never waits on it or breaks on it.
+ * or they hide it. A failed read shows nothing: Home never waits on it or breaks on it. The first
+ * checklist Home has starts open and the others are one line each (slice 13.6); each asks the ones
+ * before it, which React has already read for this request.
  */
 async function Checklist() {
   const checklist = await getSetupChecklist();
@@ -67,7 +74,7 @@ async function Checklist() {
  * loader: a failed read shows nothing, and Home never waits on it.
  */
 async function BillChecklist() {
-  const checklist = await getBillChecklist();
+  const [checklist, before] = await Promise.all([getBillChecklist(), getSetupChecklist()]);
   return checklist ? (
     <SetupChecklist
       checklist={checklist}
@@ -75,13 +82,18 @@ async function BillChecklist() {
       testId="bill-checklist"
       itemTestId="bill-item"
       dismiss={<DismissChecklist which="bill" />}
+      open={before === null}
     />
   ) : null;
 }
 
 /** "Get ready for payroll" (slice 11.7): as the bill checklist, for the people who prepare payroll. */
 async function PayrollChecklist() {
-  const checklist = await getPayrollChecklist();
+  const [checklist, ...before] = await Promise.all([
+    getPayrollChecklist(),
+    getSetupChecklist(),
+    getBillChecklist(),
+  ]);
   return checklist ? (
     <SetupChecklist
       checklist={checklist}
@@ -89,8 +101,29 @@ async function PayrollChecklist() {
       testId="payroll-checklist"
       itemTestId="payroll-item"
       dismiss={<DismissChecklist which="payroll" />}
+      open={before.every((other) => other === null)}
     />
   ) : null;
+}
+
+/**
+ * Slice 13.6: a quiet card at the end of Home for an owner whose company has Lira off. Only while
+ * the owner could turn it on and it would answer: not when Metalira support locked or paused it,
+ * nor while no model is connected. The card opens the setting and never switches anything on.
+ */
+async function LiraOffer() {
+  const [session, company] = await Promise.all([getPageSession(), getActiveCompany()]);
+  const active = session?.active;
+  if (!active || !company) return null;
+  const shows = liraOfferShows({
+    access: active.access,
+    modules: company.modules,
+    liraEnabled: company.liraEnabled,
+    locked: company.modulesLocked.includes("lira"),
+    connected: liraConnected() || (await liraTestModelActive()),
+  });
+  if (!shows || (await pausedFeatures(active.organisationId)).includes("lira")) return null;
+  return <LiraOfferCard id={`${active.organisationId}:${session.user.id}`} />;
 }
 
 /** Holds the list's place while its reads run. */
@@ -138,6 +171,9 @@ async function Home() {
       </Suspense>
       <Suspense fallback={<TodaySkeleton />}>
         <Today />
+      </Suspense>
+      <Suspense fallback={null}>
+        <LiraOffer />
       </Suspense>
       {crew ? (
         <Link

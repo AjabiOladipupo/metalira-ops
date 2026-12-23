@@ -8,7 +8,7 @@ import type { ReadContext } from "./types";
 
 /**
  * Reads for role parity owner and admin (docs/LIRA.md "What role parity owner and admin built"):
- * what Settings > Company and Settings > Team show, so Lira can answer about the company's set-up
+ * what Settings > Company details and Settings > Team show, so Lira can answer about the company's set-up
  * before it offers a card for it.
  *
  * - Never a phone, an email or the company's address: whether each is set, nothing more.
@@ -19,7 +19,7 @@ import type { ReadContext } from "./types";
 
 const MAX_MEMBERS = 50;
 
-/** Settings > Company: the details, invoicing, pay calendar, attendance and parts switched on. */
+/** Settings > Company details: the details, invoicing, pay calendar, attendance and parts switched on. */
 export async function companyProfile(ctx: ReadContext) {
   const c = await loadCompanySettings(ctx);
   return {

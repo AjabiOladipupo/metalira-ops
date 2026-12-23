@@ -104,7 +104,7 @@ export function describeBusinessChange(
   if (changed.some((k) => PRINTED.has(k))) rows.push({ label: "Invoices", after: INVOICES_KEEP });
   const n = changed.length;
   return {
-    summary: `Changes ${n} company ${n === 1 ? "detail" : "details"} on Settings > Company.`,
+    summary: `Changes ${n} company ${n === 1 ? "detail" : "details"} on Settings > Company details.`,
     changes: rows,
   };
 }
@@ -253,7 +253,7 @@ export const previewSaveInvoices: PreviewFn<(typeof saveInvoicesSpec)["schema"]>
       return {
         summary:
           numbered === null
-            ? "Lira couldn't check whether an invoice has a number yet. Change where numbers start on Settings > Company."
+            ? "Lira couldn't check whether an invoice has a number yet. Change where numbers start on Settings > Company details."
             : "An invoice already has a number, so where numbers start can't change.",
         changes: [],
       };

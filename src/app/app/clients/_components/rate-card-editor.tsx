@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useActionState, useId, useMemo, useState } from "react";
 
 import { Field, FormAlert, SubmitButton } from "@/components/form";
+import { MoreFields } from "@/components/more-fields";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/dates";
 import type { BusinessType } from "@/lib/modules";
@@ -66,11 +67,19 @@ function emptyLine(businessType: BusinessType): RateLineInput {
 function parseAll(inputs: readonly RateLineInput[]): {
   lines: RateLine[];
   problem: string | null;
+  /** The line whose part under "More" is what is wrong. */
+  moreWrong?: number;
 } {
   const lines: RateLine[] = [];
   for (const [index, input] of inputs.entries()) {
     const parsed = parseRateLine(input);
-    if (!parsed.ok) return { lines, problem: `Line ${index + 1}: ${parsed.message}` };
+    if (!parsed.ok) {
+      return {
+        lines,
+        problem: `Line ${index + 1}: ${parsed.message}`,
+        ...(MORE_PARTS.has(parsed.field) ? { moreWrong: index } : {}),
+      };
+    }
     lines.push(parsed.line);
   }
   if (lines.length === 0) return { lines, problem: "Add at least one rate line" };
@@ -97,6 +106,31 @@ function toVersion(v: EditorVersion): RateCardVersion {
   };
 }
 
+/** The parts of a line under "More" (slice 13.6), most often left as the service type sets them. */
+const MORE_PARTS: ReadonlySet<string> = new Set(["otMultiplier", "serviceType", "whtRate"]);
+
+const usualWht = (serviceType: ServiceType) =>
+  formatPercentBps(DEFAULT_WHT_BPS[serviceType]).replace("%", "");
+
+/** Whether anything under "More" differs from what a new line starts with. */
+function moreFilled(line: RateLineInput, businessType: BusinessType): boolean {
+  const usual = defaultServiceType(businessType);
+  return (
+    line.otMultiplier.trim() !== "" ||
+    (line.serviceType || "services") !== usual ||
+    line.whtRate.trim() !== usualWht(usual)
+  );
+}
+
+/** What it is set to, so a closed line still says how it will be billed and what tax is withheld. */
+function moreSummary(line: RateLineInput): string {
+  const type = (line.serviceType || "services") as ServiceType;
+  const wht = line.whtRate.trim();
+  return `${SERVICE_TYPE_LABELS[type] ?? type}, WHT ${wht === "" ? "not set" : `${wht}%`}${
+    line.otMultiplier.trim() ? `, overtime × ${line.otMultiplier.trim()}` : ""
+  }`;
+}
+
 function LineEditor({
   index,
   line,
@@ -104,6 +138,7 @@ function LineEditor({
   onRemove,
   canRemove,
   businessType,
+  wrong,
 }: {
   index: number;
   line: RateLineInput;
@@ -111,6 +146,8 @@ function LineEditor({
   onRemove: () => void;
   canRemove: boolean;
   businessType: BusinessType;
+  /** The last check refused something this line keeps under "More". */
+  wrong: boolean;
 }) {
   const unitId = useId();
   const serviceId = useId();
@@ -161,52 +198,56 @@ function LineEditor({
           value={line.otRate}
           onChange={set("otRate")}
         />
-        <Field
-          label="Overtime multiplier"
-          inputMode="decimal"
-          placeholder="1.5"
-          hint="On hourly lines it works out the overtime rate."
-          value={line.otMultiplier}
-          onChange={set("otMultiplier")}
-        />
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor={serviceId} className="text-[13px] font-medium">
-            Service type
-          </label>
-          <select
-            id={serviceId}
-            value={line.serviceType || "services"}
-            onChange={(event) => {
-              const serviceType = event.currentTarget.value as ServiceType;
-              // A new type brings its own WHT rate; the person can still change it.
-              onChange({
-                ...line,
-                serviceType,
-                whtRate: formatPercentBps(DEFAULT_WHT_BPS[serviceType]).replace("%", ""),
-              });
-            }}
-            className="h-11 w-full min-w-0 rounded-lg border border-line bg-background px-3 text-[15px] text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
-          >
-            {serviceTypesFor(businessType, line.serviceType).map((type) => (
-              <option key={type} value={type}>
-                {SERVICE_TYPE_LABELS[type]}
-              </option>
-            ))}
-          </select>
-        </div>
-        <Field
-          label="WHT (%)"
-          inputMode="decimal"
-          placeholder="2"
-          hint={
-            line.serviceType === "consultancy"
-              ? "Before VAT. 5% on consultancy and professional fees; change it if your client deducts another rate."
-              : "Before VAT. Set from the service type."
-          }
-          value={line.whtRate}
-          onChange={set("whtRate")}
-        />
       </div>
+      <MoreFields open={wrong || moreFilled(line, businessType)} summary={moreSummary(line)}>
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,150px),1fr))] gap-3">
+          <Field
+            label="Overtime multiplier"
+            inputMode="decimal"
+            placeholder="1.5"
+            hint="On hourly lines it works out the overtime rate."
+            value={line.otMultiplier}
+            onChange={set("otMultiplier")}
+          />
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor={serviceId} className="text-[13px] font-medium">
+              Service type
+            </label>
+            <select
+              id={serviceId}
+              value={line.serviceType || "services"}
+              onChange={(event) => {
+                const serviceType = event.currentTarget.value as ServiceType;
+                // A new type brings its own WHT rate; the person can still change it.
+                onChange({
+                  ...line,
+                  serviceType,
+                  whtRate: formatPercentBps(DEFAULT_WHT_BPS[serviceType]).replace("%", ""),
+                });
+              }}
+              className="h-11 w-full min-w-0 rounded-lg border border-line bg-background px-3 text-[15px] text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"
+            >
+              {serviceTypesFor(businessType, line.serviceType).map((type) => (
+                <option key={type} value={type}>
+                  {SERVICE_TYPE_LABELS[type]}
+                </option>
+              ))}
+            </select>
+          </div>
+          <Field
+            label="WHT (%)"
+            inputMode="decimal"
+            placeholder="2"
+            hint={
+              line.serviceType === "consultancy"
+                ? "Before VAT. 5% on consultancy and professional fees; change it if your client deducts another rate."
+                : "Before VAT. Set from the service type."
+            }
+            value={line.whtRate}
+            onChange={set("whtRate")}
+          />
+        </div>
+      </MoreFields>
       {canRemove ? (
         <div>
           <Button
@@ -341,6 +382,7 @@ export function RateCardEditor({
                 line={line}
                 canRemove={lines.length > 1}
                 businessType={businessType}
+                wrong={problem !== null && parsed.moreWrong === index}
                 onChange={(next) => setLines(lines.map((l, i) => (i === index ? next : l)))}
                 onRemove={() => setLines(lines.filter((_, i) => i !== index))}
               />

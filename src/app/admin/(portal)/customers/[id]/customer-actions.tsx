@@ -70,7 +70,7 @@ export function ReasonField({ label = "Reason", hint }: { label?: string; hint?:
 
 /**
  * A form for one company action. With `confirm`, the first press asks again in plain words and
- * the second press sends it (the pattern of Settings > Company > Modules).
+ * the second press sends it (the pattern of Settings > App and features > Modules).
  */
 export function ActionForm({
   action,

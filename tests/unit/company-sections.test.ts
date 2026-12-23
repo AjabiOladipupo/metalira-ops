@@ -258,7 +258,7 @@ describe("a company that said it works for no other organisation (slice 12.1)", 
     expect(list.wayBack).toEqual({
       text: "Billing and Projects are off. To invoice other organisations, open Modules and turn billing on.",
       label: "Open Modules",
-      href: "/app/settings/company#modules",
+      href: "/app/settings/app#modules",
     });
     expect(JSON.stringify(list)).not.toMatch(/\bclients?\b/i);
     // Only Projects off, nothing off by its own switch, or a company that has clients.

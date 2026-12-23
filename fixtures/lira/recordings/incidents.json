@@ -100,7 +100,7 @@
     "question": "Any incidents this week?",
     "steps": [
       {
-        "text": "I can't check incidents here: they are part of Shifts, which is switched off for Ada Okafor Studio. Shifts can be turned on in Settings > Company > Modules."
+        "text": "I can't check incidents here: they are part of Shifts, which is switched off for Ada Okafor Studio. Shifts can be turned on in Settings > App and features > Modules."
       }
     ]
   },

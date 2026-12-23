@@ -132,7 +132,7 @@ test("HR maps three office staff to Head office", async ({ page }) => {
   ).toHaveCount(0, NAV);
 });
 
-/** Slice 6.11: Settings > Company > Head office, and the office's page, fit at 390px. */
+/** Slice 6.11: Settings > Company details > Head office, and the office's page, fit at 390px. */
 test("the Head office card on a phone", async ({ page }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 390, height: 844 });

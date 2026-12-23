@@ -31,6 +31,8 @@ async function fillLine(
   await line.getByRole("textbox", { name: "Band" }).fill(values.band);
   await line.getByRole("textbox", { name: "Rate (₦)", exact: true }).fill(values.rate);
   await line.getByRole("textbox", { name: "Overtime rate per hour (₦)" }).fill(values.otRate);
+  // Slice 13.6: the multiplier, service type and WHT are under "More" on the line.
+  await line.getByText("More", { exact: true }).click();
   await line.getByRole("textbox", { name: "Overtime multiplier" }).fill(values.otMultiplier);
 }
 

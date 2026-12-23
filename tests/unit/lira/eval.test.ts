@@ -729,7 +729,7 @@ describe("recorded owner and admin cards (role parity owner and admin)", () => {
         run.proposals.map((p) => p.output.ok),
         id,
       ).toEqual([false]);
-      expect(JSON.stringify(run.proposals), id).toContain("Settings > Company");
+      expect(JSON.stringify(run.proposals), id).toContain("Settings > Company details");
     }
   });
 

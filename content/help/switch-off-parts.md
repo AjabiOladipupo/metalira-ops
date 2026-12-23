@@ -7,9 +7,9 @@ order: 6
 roles: owner, super_admin, admin
 industries: all
 screens: /app/switched-off
-updated: 2026-12-21
+updated: 2026-12-23
 ---
-Not every company bills clients or runs projects. An owner, a super admin or an admin can switch either part off in [Settings > Company](/app/settings/company), under **Modules**, with **Save parts of the app**.
+Not every company bills clients or runs projects. An owner, a super admin or an admin can switch either part off in [Settings > App and features](/app/settings/app), under **Modules**, with **Save parts of the app**.
 
 ## What goes when Clients and billing is off
 

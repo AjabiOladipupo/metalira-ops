@@ -82,7 +82,7 @@ export function showsDraftBadge(doc: Pick<LegalDocument, "version">, approved: b
 }
 
 /**
- * What Settings > Company > Data protection asks of the company (slice 9.3):
+ * What Settings > Company details > Data protection asks of the company (slice 9.3):
  * - "finalising": the switch is off, or the DPA is still a 0.x draft; nothing is recorded, nothing blocks ("The DPA is being
  *   finalised; you'll be asked to accept it").
  * - "accepted": the company accepted this major version (or a later one).

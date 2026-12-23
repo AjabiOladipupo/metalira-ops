@@ -54,7 +54,7 @@ function AcceptForm({ version }: { version: string }) {
 }
 
 /**
- * Settings > Company > Data protection (slice 9.3): the customer DPA, its version and status, the
+ * Settings > Company details > Data protection (slice 9.3): the customer DPA, its version and status, the
  * company's acceptances, and (owners, once the lawyer's approval is on) the accept form. While the
  * approval is off nothing can be accepted and nothing blocks.
  */
@@ -117,8 +117,8 @@ export function DataProtection({
         <a href={noticeHref} target="_blank" rel="noopener" className="text-signal">
           Worker Privacy Notice
         </a>{" "}
-        from the worker app. Your company is the controller of their data; Metalira processes it
-        for you.
+        from the worker app. Your company is the controller of their data; Metalira processes it for
+        you.
       </p>
     </div>
   );
