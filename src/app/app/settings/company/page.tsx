@@ -24,7 +24,9 @@ import { loadWorkerLiraSettings } from "@/server/lira/worker/settings";
 import { workerLiraWaitingMessage } from "@/lib/worker-lira";
 import { countPeopleAtSites, listOffices } from "@/server/sites/sites-data";
 import { loadProjectTools } from "@/server/projects/simple";
+import { alertKey } from "@/server/alerts/keys";
 import {
+  loadAlertHours,
   loadChatGroups,
   loadChatGroupsPreview,
   loadChatMode,
@@ -38,6 +40,7 @@ import { DataProtection } from "../../_company/data-protection";
 import { BusinessForm } from "../../_company/business-form";
 import { InvoicesForm } from "../../_company/invoices-form";
 import { AppModeForm } from "../../_company/app-mode-form";
+import { AlertHoursForm } from "../../_company/alert-hours-form";
 import { ChatForm } from "../../_company/chat-form";
 import { ChatGroupsForm } from "../../_company/chat-groups-form";
 import { LiraForm } from "../../_company/lira-form";
@@ -108,7 +111,7 @@ async function CompanySettings() {
       loadChatMode(supabase, company.id),
     ]);
   const ownsChat = isOwner(session.active.access);
-  const [mapped, chatPreview, chatGroups, chatGroupsPreview] = await Promise.all([
+  const [mapped, chatPreview, chatGroups, chatGroupsPreview, alertHours] = await Promise.all([
     countPeopleAtSites(
       supabase,
       company.id,
@@ -118,6 +121,8 @@ async function CompanySettings() {
     ownsChat && chatMode !== "managers" ? loadChatSwitchPreview(supabase, company.id) : null,
     chatMode === "off" ? {} : loadChatGroups(supabase, company.id),
     ownsChat && chatMode !== "off" ? loadChatGroupsPreview(supabase, company.id) : null,
+    // Slice 14.5: only while the server can send phone alerts.
+    chatMode === "everyone" && alertKey() ? loadAlertHours(supabase, company.id) : null,
   ]);
 
   return (
@@ -279,6 +284,7 @@ async function CompanySettings() {
             preview={chatGroupsPreview}
           />
         )}
+        {alertHours ? <AlertHoursForm {...alertHours} canChange={ownsChat} /> : null}
       </Section>
 
       <Section

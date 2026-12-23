@@ -30,9 +30,16 @@ export default function NoAccessPage() {
       <Suspense fallback={<SignOutButton />}>
         <NoAccessActions />
       </Suspense>
-      <EndChat />
+      <Suspense fallback={null}>
+        <EndTheirChat />
+      </Suspense>
     </>
   );
+}
+
+/** Whoever is still signed in, somewhere else in the app, keeps their own phone alerts. */
+async function EndTheirChat() {
+  return <EndChat alertsOf={(await getPageSession())?.user.id ?? null} />;
 }
 
 async function NoAccessActions() {

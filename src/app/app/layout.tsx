@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+
 import { Effects } from "@/components/effects/effects";
 import { AppSidebar } from "@/components/shell/app-sidebar";
 import { TodayBellProvider } from "@/components/shell/today-bell";
@@ -5,6 +7,7 @@ import { TopBar } from "@/components/shell/top-bar";
 
 import {
   AccessGate,
+  AlertsSlot,
   AnnouncementsSlot,
   BellSlot,
   ChatSlot,
@@ -17,6 +20,12 @@ import {
   TopBarFiltersSlot,
   UserMenuSlot,
 } from "./_shell/slots";
+
+/** Slice 14.5: so a manager can keep the app on an iPhone's home screen, where alerts need it. */
+export const metadata: Metadata = {
+  manifest: "/manager.webmanifest",
+  appleWebApp: { capable: true, title: "Metalira Ops", statusBarStyle: "default" },
+};
 
 /**
  * Manager shell. The frame is static; the role-filtered nav, company switcher and user menu
@@ -55,6 +64,7 @@ export default function AppLayout({ children }: LayoutProps<"/app">) {
         {/* Lira's floating button (bottom-left until dragged) and panel, for managers while Lira is offered. */}
         <LiraSlot />
         <ChatSlot />
+        <AlertsSlot />
         <Effects />
       </div>
     </TodayBellProvider>

@@ -199,12 +199,16 @@ export async function sendMessageAction(
   me?: ChatContext,
 ): Promise<ChatResult<SentMessage>> {
   return run("send", sendMessageSchema, input, me, async (ctx, data) => {
-    const { data: sent, error } = await ctx.supabase.rpc("chat_send", {
-      p_organisation_id: ctx.organisationId,
-      p_conversation_id: data.conversationId,
-      p_client_key: data.clientKey,
-      p_body: data.body,
-    });
+    // Slice 14.5: the same send, marked urgent, for managers and within its own limit.
+    const { data: sent, error } = await ctx.supabase.rpc(
+      data.urgent ? "chat_send_urgent" : "chat_send",
+      {
+        p_organisation_id: ctx.organisationId,
+        p_conversation_id: data.conversationId,
+        p_client_key: data.clientKey,
+        p_body: data.body,
+      },
+    );
     if (error) throw chatError(error, "send the message");
     const row = sent as { id: string; seq: number; created_at: string; repeated: boolean };
     return { id: row.id, seq: row.seq, createdAt: row.created_at, repeated: row.repeated };

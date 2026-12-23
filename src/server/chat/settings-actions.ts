@@ -8,7 +8,7 @@ import { SIGN_IN_PATH } from "@/lib/auth/routes";
 import { errorSummary } from "@/lib/observability/scrub";
 import { MutationError, mutate, type MutationSpec } from "@/server/identity/mutate";
 
-import { setCompanyChatGroupsSpec, setCompanyChatSpec } from "./settings";
+import { setAlertHoursSpec, setCompanyChatGroupsSpec, setCompanyChatSpec } from "./settings";
 
 export type SetCompanyChatResult = { ok: true } | { ok: false; message: string };
 
@@ -45,4 +45,9 @@ export async function setCompanyChatAction(input: unknown): Promise<SetCompanyCh
 /** Slice 14.3: which groups the app makes, and who writes in them. */
 export async function setCompanyChatGroupsAction(input: unknown): Promise<SetCompanyChatResult> {
   return save(setCompanyChatGroupsSpec, input);
+}
+
+/** Slice 14.5: the owner's working hours for phone alerts to people with no rota. */
+export async function setAlertHoursAction(input: unknown): Promise<SetCompanyChatResult> {
+  return save(setAlertHoursSpec, input);
 }

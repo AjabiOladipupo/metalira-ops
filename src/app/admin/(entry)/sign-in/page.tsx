@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 
+import { EndChat } from "@/components/chat/end-chat";
+
 import { AdminSignInForm } from "./sign-in-form";
 
 export const metadata: Metadata = { title: "Sign in" };
@@ -14,6 +16,8 @@ export default function AdminSignInPage() {
         </p>
       </div>
       <AdminSignInForm />
+      {/* Slice 14.5: nothing of a chat, nor an alert, stays from whoever used this browser before. */}
+      <EndChat />
     </>
   );
 }

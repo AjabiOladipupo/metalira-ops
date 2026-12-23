@@ -63,6 +63,18 @@ company's published ones.
    app makes (14.3) show a person's name, and who supervises, to everyone in their team, place of work,
    department or project; people in a chat can also read when each of the others joined it; who muted a
    chat is kept and shown to nobody else.
+11. **Phone alerts (docs/PHASE_14.md "What 14.5 built", 23 Dec 2026):** optional, off until the person turns them on.
+   For each device we keep the browser's push address and two keys, the time it was last used and the sign-in it
+   belongs to, until they sign out, leave, turn alerts off or don't open the app for 90 days. We also keep, only for the
+   app's own use and shown to nobody: the hours and days a manager chose and whether names show (until they leave);
+   up to which message a person was alerted in each chat (90 days, or until they leave); how often a day they got a
+   morning brief alert or an urgent one outside their hours (7 days); and which messages were sent as urgent, by whom
+   (as long as the message). A person's copy of their data says whether alerts were on and since when, without the
+   push address, which is a key to the device. An alert says who wrote (or nothing, if they choose), never the words. It is encrypted for that
+   device and carried by the browser maker's push service (Google, Apple, Mozilla or Microsoft), which sees the
+   address, the time and the size, not the content: say how the notice, the DPA's sub-processor list and the
+   transfer safeguards name them. Confirm that alerts only around shifts, with a limited "Urgent" at any time, meets
+   the rules on contact outside working hours.
 
 ## What the owner must do
 

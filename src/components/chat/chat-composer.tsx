@@ -1,6 +1,6 @@
 "use client";
 
-import { SendHorizontal } from "lucide-react";
+import { BellRing, SendHorizontal } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,7 @@ import {
   CHAT_LIMITS,
   PRIVATE_NUMBER_WARNINGS,
   privateNumberIn,
+  URGENT_LIMITS,
   type PrivateNumberKind,
 } from "@/lib/chat";
 
@@ -25,10 +26,13 @@ export function ChatComposer({
   editing,
   onCancelEdit,
   busy = false,
+  canUrgent = false,
 }: {
   draft: string;
   onDraft: (text: string) => void;
-  onSend: (text: string) => void;
+  onSend: (text: string, urgent: boolean) => void;
+  /** Slice 14.5: a manager may mark one message urgent; it goes off again once sent. */
+  canUrgent?: boolean;
   /** Changing a message already sent. */
   editing: boolean;
   onCancelEdit: () => void;
@@ -36,6 +40,7 @@ export function ChatComposer({
 }) {
   const box = useRef<HTMLTextAreaElement>(null);
   const [warning, setWarning] = useState<PrivateNumberKind | null>(null);
+  const [urgent, setUrgent] = useState(false);
   const text = draft.trim();
   const length = [...text].length;
   const tooLong = length > CHAT_LIMITS.messageChars;
@@ -56,7 +61,8 @@ export function ChatComposer({
     const found = anyway ? null : privateNumberIn(text);
     setWarning(found);
     if (found) return;
-    onSend(text);
+    onSend(text, urgent && !editing);
+    setUrgent(false);
     box.current?.focus();
   }
 
@@ -100,7 +106,31 @@ export function ChatComposer({
           </Button>
         </div>
       ) : null}
+      {urgent && !editing ? (
+        <p role="status" className="m-0 text-sm" data-testid="chat-urgent-on">
+          <strong className="font-semibold">Urgent.</strong> It can ring phones outside working
+          hours, but may not ring for everyone. You can send {URGENT_LIMITS.anHour} an hour and{" "}
+          {URGENT_LIMITS.aDay} a day.
+        </p>
+      ) : null}
       <div className="flex items-end gap-2">
+        {canUrgent && !editing ? (
+          <Button
+            variant={urgent ? "default" : "ghost"}
+            size="icon"
+            className="size-11"
+            aria-pressed={urgent}
+            aria-label="Urgent"
+            title="Urgent"
+            data-testid="chat-urgent"
+            onClick={() => {
+              setUrgent(!urgent);
+              box.current?.focus();
+            }}
+          >
+            <BellRing strokeWidth={1.75} className="size-5" aria-hidden />
+          </Button>
+        ) : null}
         <textarea
           ref={box}
           value={draft}
