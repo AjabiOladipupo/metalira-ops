@@ -456,6 +456,8 @@ const leaveArrearsSchema = z
     pay_date: isoDate.optional(),
     // Slice 12.8c: a final-pay run paid it.
     final_pay: z.boolean().optional(),
+    // And an approved run has already said that nothing here can take it.
+    asked: z.boolean().optional(),
   })
   .transform((q) => ({
     requestId: q.request_id,
@@ -474,6 +476,7 @@ const leaveArrearsSchema = z
     ...(q.others ? { others: q.others } : {}),
     ...(q.pay_date ? { payDate: q.pay_date } : {}),
     ...(q.final_pay ? { finalPay: true } : {}),
+    ...(q.asked ? { asked: true } : {}),
   }));
 
 /**
@@ -558,6 +561,9 @@ const leaveByHandSchema = z
     to: isoDate,
     older: z.boolean(),
     corrected: z.boolean(),
+    /** All of it, and the cycles ("from/to") of the runs it is on. */
+    correction_kobo: signedKobo.optional(),
+    correction_runs: z.array(z.string()).optional(),
   })
   .transform((h) => ({
     requestId: h.request_id,
@@ -567,6 +573,8 @@ const leaveByHandSchema = z
     to: h.to,
     older: h.older,
     corrected: h.corrected,
+    correctionKobo: h.correction_kobo ?? null,
+    correctionRuns: h.correction_runs ?? [],
   }));
 
 export const leaveCorrectionsSchema = z

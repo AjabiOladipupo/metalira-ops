@@ -512,9 +512,18 @@ describe("the others it touches", () => {
       {
         worker_id: gone,
         severity: "warning",
-        detail: { arrears: 1, refunds: 0, final_pay: true },
+        detail: { arrears: 1, refunds: 0, final_pay: true, requests: [request] },
       },
     ]);
+    // Asked once.
+    await post(runB);
+    const runC = await prepare(C.start);
+    const again = await admin
+      .from("payroll_anomalies")
+      .select("id")
+      .eq("run_id", runC)
+      .eq("code", "leave_correction_pending");
+    expect(again.data).toEqual([]);
   });
 
   it("leave decided before payroll did this by itself is named once and never taken", async () => {
@@ -590,7 +599,13 @@ describe("the others it touches", () => {
     expect(says).toHaveLength(2);
     expect(says[1]).toMatchObject({
       worker_id: both,
-      detail: { request_id: newer, older: false, corrected: true },
+      detail: {
+        request_id: newer,
+        older: false,
+        corrected: true,
+        correction_kobo: "5000000",
+        correction_runs: [`${B.start}/${B.end}`],
+      },
     });
     const undone = await hr.client.rpc("remove_payroll_adjustment", {
       ...ofCompany,
