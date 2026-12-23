@@ -16,6 +16,7 @@ import { CHAT_LIMITS } from "@/lib/chat";
 import { readExtras } from "@/lib/chat-extras";
 import type { ChatReactionKind } from "@/lib/chat-types";
 
+import { everyoneHere } from "./helpers/chat-here";
 import { pgClient } from "./helpers/supabase";
 
 let db: pg.Client;
@@ -188,6 +189,7 @@ async function signals(work: () => Promise<unknown>) {
         )
       ).rows.map((r) => [r.topic, r.n]),
     );
+  await everyoneHere(db);
   const before = await count();
   await work();
   const after = await count();

@@ -18,6 +18,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CHAT_LIMITS } from "@/lib/chat";
 import { hasPersonalNumber } from "@/lib/personal-number";
 
+import { everyoneHere } from "./helpers/chat-here";
 import {
   adminClient,
   anonClient,
@@ -1268,6 +1269,7 @@ describe("signals", () => {
 
   it("goes to each person who can read the chat, with no words and no name", async () => {
     const chat = await start("bola", "supervisor");
+    await everyoneHere(db);
     await db.query("delete from realtime.messages where topic like 'chat:%'");
     await send("bola", chat, SECRET);
     const { rows } = await db.query<{
@@ -1284,6 +1286,48 @@ describe("signals", () => {
       expect(r.event).toBe("chat");
       expect(r.payload).toEqual({ conversation_id: chat, id: expect.any(String) });
     }
+  });
+
+  it("goes only to people with chat open: who read their list in the last 10 minutes", async () => {
+    const chat = await start("bola", "supervisor");
+    const list = (who: string) =>
+      as(who, "select * from public.chat_list($1, null, null, 30)", [org]);
+    const told = async () => {
+      await db.query("delete from realtime.messages where topic like 'chat:%'");
+      await send("bola", chat, "Are you there?");
+      const { rows } = await db.query<{ topic: string }>(
+        "select topic from realtime.messages where topic like 'chat:%'",
+      );
+      return rows.map((r) => Object.keys(U).find((k) => `chat:${U[k]}` === r.topic));
+    };
+    const seen = async (who: string) =>
+      (
+        await db.query<{ ago: number }>(
+          "select extract(epoch from clock_timestamp() - seen_at)::int as ago from private.chat_people_here where user_id = $1",
+          [U[who]],
+        )
+      ).rows[0]?.ago;
+    const back = (minutes: number) =>
+      db.query(
+        "update private.chat_people_here set seen_at = seen_at - make_interval(mins => $1)",
+        [minutes],
+      );
+    await db.query("delete from private.chat_people_here");
+    expect(await told()).toEqual([]);
+    // The message is there all the same, for whoever opens chat.
+    expect((await list("supervisor")).length).toBeGreaterThan(0);
+    expect(await told()).toEqual(["supervisor"]);
+    // Written again only after 5 minutes, and gone after 10 without a read.
+    await back(4);
+    await list("supervisor");
+    expect(await seen("supervisor")).toBeGreaterThan(200);
+    await back(2);
+    await list("supervisor");
+    expect(await seen("supervisor")).toBeLessThan(60);
+    await back(11);
+    expect(await told()).toEqual([]);
+    // Nobody reads who was here.
+    expect(await codeOf(as("owner", "select * from private.chat_people_here"))).toBe("42501");
   });
 
   it("a person receives on their own channel only, and one taken out with it open fetches nothing", async () => {
@@ -1342,6 +1386,8 @@ describe("signals", () => {
           p_client_key: randomUUID(),
           p_body: body,
         });
+      // As the app does: the channel joins, then the list is read.
+      await two.client.rpc("chat_list", { p_organisation_id: org });
       expect((await write("First")).error).toBeNull();
       await expect.poll(() => mine.got.length, { timeout: 30_000 }).toBe(1);
       expect(JSON.stringify(mine.got)).not.toContain("First");

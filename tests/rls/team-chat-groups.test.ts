@@ -13,6 +13,7 @@ import { randomUUID } from "node:crypto";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { everyoneHere } from "./helpers/chat-here";
 import { liveClaims, pgClient } from "./helpers/supabase";
 
 let db: pg.Client;
@@ -490,6 +491,7 @@ describe("moving", () => {
     expect(await codeOf(send("bola", gate))).toBe("MLCH4");
     // Nor does a message there tell them.
     await db.query("begin");
+    await everyoneHere(db);
     await db.query("select private.chat_signal($1, $2)", [org, gate]);
     const told = await db.query<{ topic: string }>(
       "select topic from realtime.messages where payload ->> 'conversation_id' = $1 and inserted_at >= now()",
