@@ -69,7 +69,8 @@ function fakeSupabase(membership: "ok" | "error") {
     });
     return proxy;
   };
-  return { from: chain, rpc: () => Promise.resolve({ data: [], error: null }) } as never;
+  // `hand_payments_to_look_at` is read in pages, like a table; the others are awaited.
+  return { from: chain, rpc: chain } as never;
 }
 
 const input = (membership: "ok" | "error") => ({

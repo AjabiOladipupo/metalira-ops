@@ -454,13 +454,10 @@ export function salesByMonthFile(
 // Money in
 // ---------------------------------------------------------------------------------------------
 
-export const PAYMENT_COLUMNS = [
-  "Value date",
-  "Client",
-  "Amount",
-  "How it was matched",
-  "Entered by hand, not on a statement",
-] as const;
+export const PAYMENT_COLUMNS = ["Value date", "Client", "Amount", "How it was matched"] as const;
+
+/** Slice 13.8: an extra column, only in a pack that has payments entered by hand. */
+export const HAND_COLUMN = "Entered by hand (not on a statement)";
 
 const HAND_PAID: Record<HandMethod, string> = {
   transfer: "Entered by hand: bank transfer",
@@ -473,14 +470,18 @@ const banked = <T extends { byHand?: unknown }>(rows: readonly T[]) =>
 const handed = <T extends { byHand?: unknown }>(rows: readonly T[]) =>
   rows.filter((r) => Boolean(r.byHand));
 
+const withHand = (columns: readonly string[], hand: boolean, ...more: string[]): string[] =>
+  hand ? [...columns, ...more] : [...columns];
+
 export function paymentsFile(rows: readonly PackPayment[]): PackFile {
   const sorted = [...rows].sort(
     (a, b) => a.valueDate.localeCompare(b.valueDate) || a.clientName.localeCompare(b.clientName),
   );
+  const hand = handed(rows).length > 0;
   return {
     name: "payments.csv",
     rows: sorted.length,
-    content: csvFile(PAYMENT_COLUMNS, [
+    content: csvFile(withHand(PAYMENT_COLUMNS, hand, HAND_COLUMN), [
       ...sorted.map((r) => [
         r.valueDate,
         r.clientName,
@@ -490,14 +491,14 @@ export function paymentsFile(rows: readonly PackPayment[]): PackFile {
           : r.confirmation === "auto"
             ? "Matched automatically"
             : "Confirmed by a person",
-        naira(r.byHand ? r.amountKobo : 0n),
+        ...(hand ? [naira(r.byHand ? r.amountKobo : 0n)] : []),
       ]),
       [
         "Total",
         "",
         naira(sumKobo(banked(rows), (r) => r.amountKobo)),
         "",
-        naira(sumKobo(handed(rows), (r) => r.amountKobo)),
+        ...(hand ? [naira(sumKobo(handed(rows), (r) => r.amountKobo))] : []),
       ],
     ]),
   };
@@ -556,7 +557,6 @@ export const COLLECTIONS_COLUMNS = [
   "Paid to invoices",
   "WHT deducted",
   "VAT withheld",
-  "Entered by hand, not on a statement",
 ] as const;
 
 export function collectionsByMonthFile(
@@ -578,6 +578,7 @@ export function collectionsByMonthFile(
     groups.set(key, cur);
     return cur;
   };
+  const hand = handed(payments).length > 0;
   for (const p of payments) add(p.valueDate, p).pay.push(p);
   for (const a of allocations) add(a.date, a).alloc.push(a);
   const line = (
@@ -596,12 +597,12 @@ export function collectionsByMonthFile(
     ),
     naira(sumKobo(alloc, (r) => r.whtKobo)),
     naira(sumKobo(alloc, (r) => r.vatWithheldKobo)),
-    naira(sumKobo(handed(pay), (r) => r.amountKobo)),
+    ...(hand ? [naira(sumKobo(handed(pay), (r) => r.amountKobo))] : []),
   ];
   return {
     name: "collections-by-month-and-client.csv",
     rows: groups.size,
-    content: csvFile(COLLECTIONS_COLUMNS, [
+    content: csvFile(withHand(COLLECTIONS_COLUMNS, hand, HAND_COLUMN), [
       ...sortedKeys(groups).map((g) => line([g.month, g.clientName], g.pay, g.alloc)),
       line(["Total", ""], payments, allocations),
     ]),
@@ -620,8 +621,12 @@ export const VAT_COLUMNS = [
   "VAT collected (cash basis)",
   "VAT withheld by clients",
   "Cash paid to invoices",
-  "VAT on payments entered by hand, not on a statement",
-  "Payments entered by hand, not on a statement",
+] as const;
+
+/** Slice 13.8 (the accountant to confirm): VAT on money no bank statement shows, on its own. */
+export const VAT_HAND_COLUMNS = [
+  "VAT on payments entered by hand (not on a statement)",
+  "Payments entered by hand (not on a statement)",
 ] as const;
 
 export function vatByMonthFile(
@@ -630,6 +635,7 @@ export function vatByMonthFile(
   credits: readonly PackCreditNote[],
   allocations: readonly PackAllocation[],
 ): PackFile {
+  const hand = handed(allocations).length > 0;
   const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, "0")}`);
   const line = (
     label: string,
@@ -652,14 +658,18 @@ export function vatByMonthFile(
           (r) => r.amountKobo,
         ),
       ),
-      naira(sumKobo(handed(alloc), (r) => r.vatCollectedKobo)),
-      naira(sumKobo(handed(alloc), (r) => r.amountKobo)),
+      ...(hand
+        ? [
+            naira(sumKobo(handed(alloc), (r) => r.vatCollectedKobo)),
+            naira(sumKobo(handed(alloc), (r) => r.amountKobo)),
+          ]
+        : []),
     ];
   };
   return {
     name: "vat-by-month.csv",
     rows: 12,
-    content: csvFile(VAT_COLUMNS, [
+    content: csvFile(withHand(VAT_COLUMNS, hand, ...VAT_HAND_COLUMNS), [
       ...months.map((m) =>
         line(
           m,
@@ -862,7 +872,7 @@ function readme(input: AccountantPackInput, files: readonly PackFile[]): string 
     "- Confirmed by your accountant (4 Dec 2026): these figures treat the WHT a client deducts as consideration received with the payment, so it counts as payment received (cash-basis VAT = (net cash + WHT deducted) x the VAT fraction), and work VAT collected per payment as above. A client that withholds VAT but pays in full has the full VAT counted as collected.",
     ...(input.payments?.some((p) => p.byHand)
       ? [
-          "- Payments entered by hand: a person recorded that the client paid and no bank statement shows it yet (cash may never be on one). They have their own columns in payments.csv, collections-by-month-and-client.csv and vat-by-month.csv, dated the day typed, and are never in Amount, Cash received, VAT collected or Cash paid to invoices. Once a bank statement shows the payment it moves to those columns, in the month of the bank's value date. WHT and VAT withheld include what was recorded with them. Paid on invoices.csv includes them.",
+          "- Payments entered by hand: a person recorded that the client paid and no bank statement shows it yet (cash may never be on one). They have their own columns in the files of payments and of VAT by month, dated the day typed, and are never in Amount, Cash received, VAT collected or Cash paid to invoices. Once a bank statement shows the payment it moves to those columns, in the month of the bank's value date. WHT and VAT withheld include what was recorded with them. Paid on invoices.csv includes them.",
         ]
       : []),
     "- No account numbers, NIN, BVN, RSA PIN, phone numbers or email addresses are in this pack.",

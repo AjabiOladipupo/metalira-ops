@@ -14,6 +14,7 @@ import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { addDays, lagosToday } from "@/lib/dates";
+import { postCreditNoteSpec } from "@/server/business/collections/credit-notes";
 import { createDraftsSpec, postInvoiceSpec } from "@/server/business/invoicing/invoices";
 import { runMutation } from "@/server/identity/mutate";
 import type { Database, Json } from "@/types/db";
@@ -556,6 +557,176 @@ describe("the bank line for the same money", () => {
     });
     expect(r.error).toBeNull();
     expect(await unlink(c, lines[0]!)).toBe("MLHE7");
+  });
+});
+
+describe("credit notes, the list to look at and what is patched", () => {
+  let c: Company;
+  beforeAll(async () => {
+    c = await company("hand-notes");
+  }, 120_000);
+
+  it("gives no client credit for a transfer no statement shows, and none back once it did", async () => {
+    // Greenfield paid in full by hand (₦417,780 with ₦7,920 WHT); then ₦100,000 of work is credited.
+    const id = await mustEnter(c, c.owner, "transfer", [
+      { invoice: c.greenfield, kobo: 41_778_000n, wht: 792_000n },
+    ]);
+    const { rows } = await db.query<{ id: string }>(
+      `select id::text from public.invoice_lines
+       where invoice_id = $1 and amount_kobo >= 10000000 order by position limit 1`,
+      [c.greenfield],
+    );
+    const credit = () =>
+      runMutation(
+        {
+          supabase: c.owner.client,
+          userId: c.owner.id,
+          organisationId: c.owner.orgId,
+          role: "owner" as Role,
+        },
+        postCreditNoteSpec,
+        {
+          invoiceId: c.greenfield,
+          reason: "Two days not worked",
+          [`line_${rows[0]!.id}`]: "on",
+          [`amount_${rows[0]!.id}`]: "100,000",
+          expectedTotal: "10750000",
+          expectedOutstanding: "0",
+        },
+      );
+    await expect(credit()).rejects.toThrow(/entered by hand that no bank statement shows yet/);
+    const notes = await db.query("select 1 from public.credit_notes where invoice_id = $1", [
+      c.greenfield,
+    ]);
+    expect(notes.rowCount).toBe(0);
+
+    const { lines } = await bank(c, [{ narration: "GREENFIELD", kobo: 41_778_000n }]);
+    expect(await link(c, lines[0]!, [id])).toBeUndefined();
+    expect((await credit()).creditNoteId).toBeTruthy();
+    expect(await unlink(c, lines[0]!)).toBe("MLHE7");
+  });
+
+  it("lists cash to check, and a transfer after 7 days or once the statement for its day is in", async () => {
+    const finance = await createTestUser("hand-look");
+    await insertMembership(admin, {
+      organisation_id: c.owner.orgId,
+      user_id: finance.id,
+      role: "finance",
+    });
+    const part = [{ invoice: c.coastline, kobo: 1_000_000n }];
+    const cash = await mustEnter(c, finance, "cash", part);
+    const fresh = await mustEnter(c, finance, "transfer", part, { paidOn: today });
+    const old = await mustEnter(c, finance, "cheque", part, { paidOn: addDays(today, -7) });
+    const recent = await mustEnter(c, finance, "transfer", part, { paidOn: addDays(today, -6) });
+    const list = async (u: Pick<TestUser, "client">) => {
+      const { data, error } = await u.client.rpc("hand_payments_to_look_at", {
+        p_organisation_id: c.owner.orgId,
+      });
+      expect(error).toBeNull();
+      return new Map(data!.map((r) => [r.payment_id, r.why]));
+    };
+    expect(await list(c.owner)).toEqual(
+      new Map([
+        [cash, "cash"],
+        [old, "days"],
+      ]),
+    );
+    // Finance entered the cash, so it isn't theirs to check.
+    expect([...(await list(finance)).keys()]).toEqual([old]);
+    const digest = async (userId: string) => {
+      const { data, error } = await admin.rpc("daily_digest_facts", {
+        p_organisation_id: c.owner.orgId,
+        p_user_id: userId,
+        p_keys: ["hand_payments"],
+        p_decides_all: true,
+        p_prev_from: today,
+        p_prev_to: today,
+        p_cur_from: today,
+        p_cur_to: today,
+      });
+      expect(error).toBeNull();
+      return data;
+    };
+    expect(await digest(c.owner.id)).toEqual({ hand_payments: 2 });
+    expect(await digest(finance.id)).toEqual({ hand_payments: 1 });
+
+    // A statement over six days ago arrives without the transfer.
+    await bank(c, [
+      { narration: "OTHER 1", kobo: 3_100_000n, date: addDays(today, -7) },
+      { narration: "OTHER 2", kobo: 3_200_000n, date: addDays(today, -5) },
+    ]);
+    const after = await list(c.owner);
+    expect(after.get(recent)).toBe("statement");
+    expect(after.has(fresh)).toBe(false);
+    expect(await check(c, cash, c.owner)).toBeUndefined();
+    expect((await list(c.owner)).has(cash)).toBe(false);
+    // Only the people who confirm payments may ask.
+    const adminUser = await createTestUser("hand-look-admin");
+    await insertMembership(admin, {
+      organisation_id: c.owner.orgId,
+      user_id: adminUser.id,
+      role: "admin",
+    });
+    const refused = await adminUser.client.rpc("hand_payments_to_look_at", {
+      p_organisation_id: c.owner.orgId,
+    });
+    expect(refused.error?.code).toBe("42501");
+  });
+
+  it("lets an owner alone check their own cash", async () => {
+    const alone = await company("hand-alone");
+    const id = await mustEnter(alone, alone.owner, "cash", [
+      { invoice: alone.marina, kobo: 1_000_000n },
+    ]);
+    expect(await check(alone, id, alone.owner)).toBeUndefined();
+  }, 120_000);
+
+  it("keeps every patched line and always-on stop (a later slice must restate them)", async () => {
+    const has = async (fn: string, ...texts: string[]) => {
+      const { rows } = await db.query<{ src: string }>(
+        `select p.prosrc as src from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+         where n.nspname = 'private' and p.proname = $1`,
+        [fn],
+      );
+      expect(rows, fn).toHaveLength(1);
+      for (const t of texts) expect(rows[0]!.src, fn).toContain(t);
+    };
+    await has("payment_exact_invoice", "if exists ( -- 13.8", "private.hand_in_the_way(");
+    await has(
+      "bank_statement_lines_guard",
+      "if old.direction = 'credit' -- 13.8",
+      "metalira.payout_match",
+      "metalira.credit_note_write",
+      "Slice 6.5: a credit is matched once",
+    );
+    await has(
+      "issue_receipt",
+      "-- 13.8: cash names no account",
+      "MLRT7",
+      "coalesce(v_payment.method",
+    );
+    await has("billing_waiting_items", "'hand_payments'", "'bank_verification'", "'wht_proofs'");
+    await has("daily_digest_facts", "'hand_payments' = any (v_keys)", "member_area_hidden");
+    const { rows } = await db.query<{ name: string }>(
+      `select tgname as name from pg_trigger
+       where tgenabled = 'A' and tgname like any (array['%hand_check%', 'hand_payment_events%'])
+       order by 1`,
+    );
+    expect(rows.map((r) => r.name)).toEqual([
+      "client_credit_entries_hand_check",
+      "credit_notes_hand_check",
+      "hand_payment_events_area_del",
+      "hand_payment_events_area_ins",
+      "hand_payment_events_area_upd",
+      "hand_payment_events_guard",
+      "hand_payment_events_keep",
+      "hand_payment_events_no_truncate",
+      "hand_payment_events_section_new",
+      "invoices_hand_check",
+      "invoices_hand_check_post",
+      "payment_allocations_hand_check",
+      "payments_hand_check",
+    ]);
   });
 });
 

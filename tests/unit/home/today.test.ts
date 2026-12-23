@@ -522,6 +522,7 @@ describe("todayPlan", () => {
         "manager_invites",
         "overdue",
         "pay_runs",
+        "hand_payments",
         "payments_to_match",
         "payroll_due",
         "tasks",
@@ -543,6 +544,7 @@ describe("todayPlan", () => {
         "company_bank",
         "overdue",
         "pay_runs",
+        "hand_payments",
         "payments_to_match",
         "payroll_due",
         "tasks",
@@ -591,6 +593,7 @@ describe("todayPlan", () => {
       liraEnabled: false,
     });
     expect([...todayPlan(access, on, standing)].sort()).toEqual([
+      "hand_payments",
       "overdue",
       "payments_to_match",
       "unbilled",
@@ -600,13 +603,16 @@ describe("todayPlan", () => {
   it("shows payments to match only to those who match them on Money in (slice 13.6)", () => {
     for (const role of ["owner", "super_admin", "finance"] as const) {
       expect(plan(role), role).toContain("payments_to_match");
+      expect(plan(role), role).toContain("hand_payments");
     }
     // Admins and operations managers open Money in, where the lines are held back from them.
     for (const role of ["admin", "ops_manager", "hr", "line_manager"] as const) {
       expect(plan(role), role).not.toContain("payments_to_match");
+      expect(plan(role), role).not.toContain("hand_payments");
     }
     const billingOff = accessFromRole("owner", undefined, BILLING_AREAS);
     expect(todayPlan(billingOff, on, standing).has("payments_to_match")).toBe(false);
+    expect(todayPlan(billingOff, on, standing).has("hand_payments")).toBe(false);
   });
 
   it("hides the Collections row from a role that hides Collections", () => {
