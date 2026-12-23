@@ -1,9 +1,12 @@
 import { Suspense } from "react";
 
+import { AlertsOwner } from "@/components/alerts/alerts-owner";
 import { WordsProvider } from "@/components/words";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { workerPageWords } from "@/server/identity/company-words";
+import { alertKey } from "@/server/alerts/keys";
 import { workerPageChat } from "@/server/chat/page";
+import { getPageSession } from "@/server/identity/session";
 import { lookupWorkerPageSession } from "@/server/identity/worker-session";
 import {
   appNoticeReadingIsCurrent,
@@ -57,14 +60,24 @@ async function ChatPhone() {
     const { organisationId, userId } = lookup.session;
     const chat = await workerPageChat();
     return (
-      <ChatPhoneOwner
-        organisationId={organisationId}
-        userId={userId}
-        canRead={chat?.state.canRead ?? null}
-      />
+      <>
+        <ChatPhoneOwner
+          organisationId={organisationId}
+          userId={userId}
+          canRead={chat?.state.canRead ?? null}
+        />
+        <AlertsOwner
+          app="m"
+          organisationId={organisationId}
+          userId={userId}
+          publicKey={alertKey()?.publicKey ?? null}
+        />
+      </>
     );
   }
-  return lookup.type === "signed_out" ? null : <EndChat />;
+  if (lookup.type === "signed_out") return null;
+  // A manager on crew clock-in keeps the alerts they turned on in the manager app.
+  return <EndChat alertsOf={(await getPageSession())?.user.id ?? null} />;
 }
 
 /** The bottom nav without Clock when the worker's company has Shifts off (slice 3.0). */

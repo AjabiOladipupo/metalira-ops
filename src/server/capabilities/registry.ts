@@ -940,7 +940,7 @@ import {
   stopMilestoneBillingSpec,
 } from "@/server/projects/reviews";
 import { setCompanyWordsSpec } from "@/server/identity/company-words-spec";
-import { setCompanyChatSpec } from "@/server/chat/settings";
+import { setAlertHoursSpec, setCompanyChatSpec } from "@/server/chat/settings";
 import { setAppModeSpec } from "@/server/identity/app-mode";
 import { addStageSpec, markStageDoneSpec, setProjectToolsSpec } from "@/server/projects/simple";
 import {
@@ -9089,6 +9089,17 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("chat/settings-actions", "setCompanyChatAction"),
     agent: false,
     agentNote: CHAT,
+  },
+  {
+    name: "company.set_alert_hours",
+    description: "Sets the working hours for phone alerts to people with no rota (an owner).",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(setAlertHoursSpec),
+    changes: "one",
+    action: at("chat/settings-actions", "setAlertHoursAction"),
+    agent: false,
+    agentNote: "Phone alerts are set on screen, never by Lira (docs/PHASE_14.md, slice 14.5).",
   },
   // Slice 9.4: Metalira's own subscription. Never through Lira (the database refuses the Lira
   // channel too, MLSU5): Lira never pays or changes the plan.

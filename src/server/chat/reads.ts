@@ -86,14 +86,15 @@ export async function readMessages(
   ctx: ChatContext,
   input: z.output<typeof readMessagesSchema>,
 ): Promise<ChatMessage[]> {
-  const { data, error } = await ctx.supabase.rpc("chat_messages_page", {
-    p_organisation_id: ctx.organisationId,
-    p_conversation_id: input.conversationId,
-    p_before_seq: input.beforeSeq,
-    p_after_seq: input.afterSeq,
-    p_limit: input.limit,
-  });
+  const chat = { p_organisation_id: ctx.organisationId, p_conversation_id: input.conversationId };
+  const between = { p_before_seq: input.beforeSeq, p_after_seq: input.afterSeq };
+  const [{ data, error }, urgent] = await Promise.all([
+    ctx.supabase.rpc("chat_messages_page", { ...chat, ...between, p_limit: input.limit }),
+    // Slice 14.5. Which are urgent is a label: when it can't be read, the messages still show.
+    ctx.supabase.rpc("chat_urgent_seqs", { ...chat, ...between }),
+  ]);
   if (error) throw chatError(error, "read the messages");
+  const urgentSeqs = new Set(urgent.data ?? []);
   return data.map((r) => ({
     id: r.id,
     seq: r.seq,
@@ -104,6 +105,7 @@ export async function readMessages(
     createdAt: r.created_at,
     editedAt: r.edited_at,
     removedAt: r.removed_at,
+    ...(urgentSeqs.has(r.seq) ? { urgent: true } : {}),
   }));
 }
 

@@ -125,8 +125,15 @@ const CANCEL_TOKEN =
 const QUERY_DRAFT_FRAGMENT = /(#query-draft=)[^\s"'<>]*/gi;
 
 /**
+ * Slice 14.5: where a person's phone alerts go. Whoever holds the address can send to that phone, so
+ * everything after a push service's host goes.
+ */
+const PUSH_ADDRESS =
+  /(https:\/\/(?:fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|web\.push\.apple\.com|[a-z0-9-]+\.notify\.windows\.com)\/)[^\s"'<>]+/gi;
+
+/**
  * Removes path tokens (the cancel link, the phase accept link, an admin invite link, an
- * ID card's code, a query draft fragment) from any
+ * ID card's code, a query draft fragment, a phone alert's address) from any
  * string, SDK metadata included.
  */
 export function scrubPathTokens(text: string): string {
@@ -136,7 +143,8 @@ export function scrubPathTokens(text: string): string {
     .replace(ADMIN_JOIN_PATH, `$1${FILTERED}`)
     .replace(ID_CARD_PATH, `$1${FILTERED}`)
     .replace(CANCEL_TOKEN, FILTERED)
-    .replace(QUERY_DRAFT_FRAGMENT, `$1${FILTERED}`);
+    .replace(QUERY_DRAFT_FRAGMENT, `$1${FILTERED}`)
+    .replace(PUSH_ADDRESS, `$1${FILTERED}`);
 }
 
 /** Email addresses in free text. */

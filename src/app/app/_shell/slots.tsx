@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 
 import { canSeeArea, hasAnyPack, roleLabel } from "@/lib/access";
+import { AlertsOwner } from "@/components/alerts/alerts-owner";
 import { ChatUnreadWatch } from "@/components/chat/chat-unread";
 import { PlanCard } from "@/components/shell/app-sidebar";
 import { ShellCompany, TodayBell, TodayBellFallback } from "@/components/shell/today-bell";
@@ -28,6 +29,7 @@ import { WordsProvider } from "@/components/words";
 import { sayWith } from "@/lib/words";
 import { pageWords } from "@/server/identity/company-words";
 import { signOut, switchOrganisation } from "@/server/identity/actions";
+import { alertKey } from "@/server/alerts/keys";
 import { managerPageChat } from "@/server/chat/page";
 import { getActiveCompany, getActiveCompanyLogoUrl } from "@/server/identity/company-data";
 import { loadMyPhotoForPage } from "@/server/people/profile-photo-page";
@@ -112,6 +114,27 @@ async function ChatInner() {
   return chat?.state.canRead ? (
     <ChatUnreadWatch organisationId={chat.ctx.organisationId} userId={chat.ctx.userId} />
   ) : null;
+}
+
+async function AlertsInner() {
+  const session = await getPageSession();
+  return session?.active ? (
+    <AlertsOwner
+      app="app"
+      organisationId={session.active.organisationId}
+      userId={session.user.id}
+      publicKey={alertKey()?.publicKey ?? null}
+    />
+  ) : null;
+}
+
+/** Slice 14.5: whose phone alerts this device may show: only those of whoever is signed in. */
+export function AlertsSlot() {
+  return (
+    <Suspense fallback={null}>
+      <AlertsInner />
+    </Suspense>
+  );
 }
 
 /** Slice 14.1: keeps the menu's unread number right while team chat is open to this person. */

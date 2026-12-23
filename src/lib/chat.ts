@@ -56,6 +56,9 @@ export const CHAT_LIMITS = {
   editMinutes: 15,
 } as const;
 
+/** Slice 14.5: urgent messages a manager may send. `private.phone_alert_limits()` holds the same. */
+export const URGENT_LIMITS = { anHour: 3, aDay: 10 } as const;
+
 /** What a message looks like it holds. */
 export type PrivateNumberKind = "bvn_or_nin" | "account_number" | "pension_pin";
 

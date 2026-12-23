@@ -60,6 +60,14 @@ company's published ones.
    each must add, and confirm the notice read before a first use (`src/components/chat/chat-notice.tsx`, a draft). The
    worker's phone keeps, not encrypted, the 20 newest chats for up to 3 days (messages, names, job titles and how far
    each person has read) and messages not yet sent (7 days once someone else uses the phone).
+11. **Phone alerts (docs/PHASE_14.md "What 14.5 built", 23 Dec 2026):** optional, off until the person turns them on.
+   For each device we keep the browser's push address and two keys, the time it was last used and the sign-in it
+   belongs to, until they sign out, leave, turn alerts off or don't open the app for 90 days; and the hours and days
+   a manager chose. An alert says who wrote (or nothing, if they choose), never the words. It is encrypted for that
+   device and carried by the browser maker's push service (Google, Apple, Mozilla or Microsoft), which sees the
+   address, the time and the size, not the content: say how the notice, the DPA's sub-processor list and the
+   transfer safeguards name them. Confirm that alerts only around shifts, with a limited "Urgent" at any time, meets
+   the rules on contact outside working hours.
 
 ## What the owner must do
 
