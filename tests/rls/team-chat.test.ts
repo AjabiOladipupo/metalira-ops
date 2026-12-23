@@ -606,10 +606,10 @@ describe("only the people in a chat read it", () => {
            and w.proname = p.proname) order by 1`,
     );
     expect(open.map((r) => r.name)).toEqual([
-      "chat_report_log_hidden",
       "my_chat_ids",
       "my_chat_ids_whole",
       "my_chat_org_ids",
+      "my_chat_report_log_ids",
     ]);
   });
 
