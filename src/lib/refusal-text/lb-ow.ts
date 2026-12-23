@@ -189,6 +189,16 @@ export const LB_OW: RefusalEntries = {
     "",
     "Enter a smaller WHT amount.",
   ],
+  MLMB0: [
+    "The morning brief is switched on screen, not by asking Lira.",
+    "",
+    "An owner switches it in Settings, Company. Stop your own on its page.",
+  ],
+  MLMB1: [
+    "The morning brief is off for you.",
+    "An owner of your company.",
+    "Ask an owner to turn it on in Settings, Company.",
+  ],
   MLMC1: [
     "Only an owner, super admin, HR or admin can link a manager login, and only an owner or super admin can unlink one.",
     "An owner, super admin, HR or admin.",

@@ -60,6 +60,10 @@ company's published ones.
    each must add, and confirm the notice read before a first use (`src/components/chat/chat-notice.tsx`, a draft). The
    worker's phone keeps, not encrypted, the 20 newest chats for up to 3 days (messages, names, job titles and how far
    each person has read) and messages not yet sent (7 days once someone else uses the phone).
+11. **Morning brief (docs/PHASE_14.md "What ML.1 built", 23 Dec 2026):** the Worker Privacy Notice, DPIA and ROPA must name
+   what is kept: whether a person stopped their brief, and the last day (one date, replaced each time) they opened or
+   dismissed one, which nobody else can read. The brief carries Lira's name but no AI writes it and nothing goes to the
+   AI service: confirm that the sentence saying so (`BRIEF_NOTE` in `src/lib/brief.ts`) is enough beside the worker Lira notice.
 
 ## What the owner must do
 

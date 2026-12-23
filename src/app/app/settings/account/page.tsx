@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { z } from "zod";
@@ -6,11 +7,13 @@ import { z } from "zod";
 import { FormAlert } from "@/components/form";
 import { ProfilePhotoEditor } from "@/components/profile-photo";
 import { PageHeader } from "@/components/page-header";
+import { Button } from "@/components/ui/button";
 import { canUnlinkGoogle, googleIdentitiesOf } from "@/lib/auth/google";
 import { NO_ACCESS_PATH, SIGN_IN_PATH } from "@/lib/auth/routes";
 import { formatDate, lagosToday } from "@/lib/dates";
 import { accountInitials } from "@/lib/people";
 import { createServerSupabase } from "@/lib/supabase/server";
+import { managerPageBrief } from "@/server/brief/page";
 import { GOOGLE_TEST_COOKIE, googleEnabled, hasTrustedPassword } from "@/server/identity/google";
 import { loadDailyEmail } from "@/server/home/email-preference";
 import { loadMyPhotoForPage } from "@/server/people/profile-photo-page";
@@ -88,7 +91,10 @@ async function Account({
   const googles = googleIdentitiesOf(user.identities);
   const enabled = googleEnabled((await cookies()).get(GOOGLE_TEST_COOKIE)?.value);
   const email = user.email ?? session.user.email;
-  const dailyEmail = await loadDailyEmail(supabase, session.active.organisationId);
+  const [dailyEmail, brief] = await Promise.all([
+    loadDailyEmail(supabase, session.active.organisationId),
+    managerPageBrief(),
+  ]);
   // The morning email is one a company: the section names the company it is about, and a link
   // from another company's email says to switch first (the switch is the company menu's).
   const companyName = session.active.organisationName;
@@ -208,6 +214,21 @@ async function Account({
         >
           <DailyEmailForm on={dailyEmail} />
         </Way>
+        {brief?.state.state === "on" ? (
+          <Way
+            id="morning-brief"
+            title={`Lira's morning brief at ${companyName}`}
+            status={
+              brief.state.stopped
+                ? "Stopped. You can start it again on its page."
+                : `On. It is in the app, ready at ${brief.state.time} on the days you work. It isn't an email.`
+            }
+          >
+            <Button asChild variant="outline" className="h-11 self-start">
+              <Link href="/app/brief">Open the morning brief</Link>
+            </Button>
+          </Way>
+        ) : null}
       </div>
     </div>
   );

@@ -15,6 +15,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
+import { BriefCard } from "@/components/brief/brief-card";
 import { UnreadBadge } from "@/components/chat/chat-unread";
 import { LogoMark } from "@/components/logo";
 import { PhotoFace } from "@/components/profile-photo";
@@ -28,9 +29,12 @@ import { signOutWorker } from "@/server/identity/worker-actions";
 import { lookupWorkerPageSession } from "@/server/identity/worker-session";
 import { loadClockContext, type ClockContext } from "@/server/workforce/clock-data";
 import { loadCrewContext } from "@/server/workforce/crew-data";
-import { lookupWorkerAttendance } from "@/server/workforce/my-attendance";
+import { lookupWorkerAttendance, myShiftsToday } from "@/server/workforce/my-attendance";
 import { loadCrewTile } from "@/server/workforce/crew-team";
-import { formatShortDay } from "@/lib/roster";
+import { greeting } from "@/lib/brief";
+import { formatShiftHours, formatShortDay } from "@/lib/roster";
+import { markBriefSeenAction } from "@/server/brief/actions";
+import { workerPageBrief } from "@/server/brief/page";
 import { loadMyPhotoForPage } from "@/server/people/profile-photo-page";
 import { loadMyQueries } from "@/server/people/queries";
 
@@ -224,6 +228,34 @@ async function HomeBody() {
   );
 }
 
+/**
+ * "Your brief is ready" (slice ML.1), with today's shift, which the card below reads for the same
+ * request anyway. Its own boundary: nothing on this screen waits for it.
+ */
+async function MorningBrief() {
+  const mine = await workerPageBrief();
+  if (mine?.state.state !== "on" || !mine.state.ready || mine.state.stopped || mine.state.seen) {
+    return null;
+  }
+  const { today } = mine.state;
+  const attendance = await lookupWorkerAttendance();
+  const shifts = attendance.clock ? await myShiftsToday().catch(() => null) : null;
+  const shift = shifts?.shifts.find((s) => s.date === today);
+  return (
+    <BriefCard
+      day={{ organisationId: mine.organisationId, on: today }}
+      greeting={greeting(mine.name)}
+      text={
+        shift && shifts
+          ? `You work ${formatShiftHours(shift.startsAt, shift.endsAt, shifts.timeZone)} at ${shift.siteName} today. Your brief has the rest.`
+          : "Your brief for today is ready."
+      }
+      href="/m/brief"
+      onSeen={markBriefSeenAction}
+    />
+  );
+}
+
 /** Team chat and its unread messages (slice 14.1), while it is on for this worker. */
 async function ChatRow() {
   const chat = await workerPageChat();
@@ -322,6 +354,10 @@ export default function WorkerHomePage() {
 
       <Suspense fallback={null}>
         <QueryBanner />
+      </Suspense>
+
+      <Suspense fallback={null}>
+        <MorningBrief />
       </Suspense>
 
       <Suspense fallback={<HomeBodySkeleton />}>

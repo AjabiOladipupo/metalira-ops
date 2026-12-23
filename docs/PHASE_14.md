@@ -433,3 +433,53 @@ Sources: [Realtime pricing](https://supabase.com/docs/guides/realtime/pricing),
 [how messages are counted](https://supabase.com/docs/guides/platform/manage-your-usage/realtime-messages),
 [Realtime authorization](https://supabase.com/docs/guides/realtime/authorization),
 [web push on iPhone](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/).
+
+## What ML.1 built
+
+23 Dec 2026, on `slice/ml-1-morning-brief`, migration `20270107120000_morning_brief.sql`. Owner, 23 Dec 2026: "Also add a feature that Lira
+sends a morning brief to people in the morning".
+
+- **What it is.** Each morning Lira tells a person what their day looks like, in the app: a card on Home ("Good morning, Ada."), and a page
+  of about 6 lines, each a link to the screen it came from (`/app/brief`, `/m/brief`). Where Chat is on it is also the first line of the chat list.
+- **No AI.** Fixed sentences over facts the app already counts (`src/lib/brief.ts`). Nothing goes to the AI service, it costs nothing to run and it
+  uses no Lira questions. The page says so.
+- **Worked out when it is opened, not sent the night before.** "In the morning" is a time: from the company's hour, on that person's working
+  days, their brief is ready until the day ends. There is no job to fail, no second copy of people's facts, and it is never out of date. The
+  one thing kept is whether a person stopped theirs and the last day they opened or dismissed one
+  (`private.morning_brief_people`, one row a person, readable by nobody signed in and not by the secret key).
+- **Managers.** Home's own "Needs you today" rows in Home's own words, late people and no-shows now, open shifts, who is on leave (first two by name,
+  never why), the last safe day for bank details within 3 days, certificates to renew in the morning email's words, and their own shift when
+  their login is linked. Each part only for someone whose screen for it opens. On the last working day before days off, open shifts cover those days.
+- **The phone app.** Today's shift and the next one (with its day when tomorrow is free), a supervisor's days and leave to decide, own days
+  rejected or waiting, leave decided since their last brief, tasks, pay day within 3 days, unread notices. No pay, address or manager's words.
+- **Working days** (`private.brief_working_days`), from the answers other slices already give: never on approved leave, planned shift or not; a
+  day with a published shift, counted on the day it starts, so a night shift that ends this morning is yesterday's; no other day for someone
+  who clocks in (12.9) and has shifts within 14 days either side; for anyone else their usual days or the company's week, not a holiday.
+- **A failed or slow read.** Home's card holds no count. On the page every part has 5 seconds; one that fails or is late is named ("Couldn't
+  check rota just now"), and "All clear" needs every one of Home's reads to have worked.
+- **Switches.** Settings, Company, Morning brief (owner only, on screen only, audited). Each person stops their own on its page, linked from Your
+  account and Me. AP.4's Lira pause and any hold on the company stop everyone's; worker Lira's pause stops the phone app's.
+
+**For 14.5 (phone alerts).** `public.morning_briefs_ready(p_from, p_to)`, secret key only: whose brief became ready after `p_from` and up to
+`p_to`, leaving out who stopped, opened or dismissed theirs. Ask with the end of the last ask as `p_from`, a day at most, and each person comes up
+once. It gives the company, the person, whether a manager, the day and the time, and no fact from the brief: an alert says it is ready.
+A person's quiet hours and alert choice are for the alert to check. Link to `/app/brief` or `/m/brief`.
+
+**Defaults taken under the owner's delegation, 23 Dec 2026** (say if any is wrong):
+
+1. No AI writes it. So the company's own Lira switch doesn't matter to it, nor does worker Lira's privacy gate.
+2. Off until an owner turns it on. 07:00, or any half hour from 05:00 to 11:00.
+3. On all plans, with or without Chat. A read-only company keeps it: it changes nothing.
+4. Managers see the first two names of people on leave; Home gives counts only. Everyone who sees a name sees it on Leave or My team already.
+5. Opening or dismissing one writes no activity log entry, as with read marks in chat: it would tell an owner who looked and when. Stopping and
+   starting do.
+6. The morning email stays as it was, and the two use the same words for the same facts. Home's brief can also have what the email can't
+   count (payroll due, overdue invoices, ready to bill).
+7. Someone whose rota for a day isn't published yet, with shifts around it, gets no brief that day.
+8. The pay day is said only to someone paid through Metalira in that cycle, as "Planned for", with nothing about the run.
+9. On the phone app with no network the brief doesn't open: signed-in pages are never kept on the phone.
+
+**For the lawyer** (added to `docs/legal/README.md`): the last day a person opened their brief, and that Lira's name is on something no AI wrote.
+
+**How to check on the preview.** As the owner, Settings, Company, Morning brief, Managers only. On a working day after the hour, Home has Lira's
+card; read it, go back, and it is gone. Turn on Everyone and open the phone app as someone with a shift today.

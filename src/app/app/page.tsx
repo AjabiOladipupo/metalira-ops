@@ -5,10 +5,14 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
+import { BriefCard } from "@/components/brief/brief-card";
 import { NeedsYouToday } from "@/components/home/needs-you-today";
 import { SetupChecklist } from "@/components/home/setup-checklist";
 import { PlaceholderPage } from "@/components/shell/placeholder-page";
 import { hasAnyPack } from "@/lib/access";
+import { greeting } from "@/lib/brief";
+import { markBriefSeenAction } from "@/server/brief/actions";
+import { managerPageBrief } from "@/server/brief/page";
 import { getActiveCompany, pendingSetupHref } from "@/server/identity/company-data";
 import { getPageSession } from "@/server/identity/session";
 import { getTodayList } from "@/server/home/page";
@@ -29,6 +33,23 @@ async function Today() {
   return list && session?.active ? (
     <NeedsYouToday list={list} organisationId={session.active.organisationId} />
   ) : null;
+}
+
+/** "Your brief is ready" (slice ML.1): one cheap read, no counts, so nothing here waits for it. */
+async function MorningBrief() {
+  const mine = await managerPageBrief();
+  if (mine?.state.state !== "on" || !mine.state.ready || mine.state.stopped || mine.state.seen) {
+    return null;
+  }
+  return (
+    <BriefCard
+      day={{ organisationId: mine.organisationId, on: mine.state.today }}
+      greeting={greeting(mine.name)}
+      text="Your brief for today is ready."
+      href="/app/brief"
+      onSeen={markBriefSeenAction}
+    />
+  );
 }
 
 /**
@@ -103,6 +124,9 @@ async function Home() {
         showEmpty={false}
         say={say}
       />
+      <Suspense fallback={null}>
+        <MorningBrief />
+      </Suspense>
       <Suspense fallback={null}>
         <Checklist />
       </Suspense>

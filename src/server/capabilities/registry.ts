@@ -940,6 +940,7 @@ import {
   stopMilestoneBillingSpec,
 } from "@/server/projects/reviews";
 import { setCompanyWordsSpec } from "@/server/identity/company-words-spec";
+import { setCompanyBriefSpec, setMyBriefSchema, setMyBriefSpec } from "@/server/brief/settings";
 import { setCompanyChatSpec } from "@/server/chat/settings";
 import { setAppModeSpec } from "@/server/identity/app-mode";
 import { addStageSpec, markStageDoneSpec, setProjectToolsSpec } from "@/server/projects/simple";
@@ -1058,6 +1059,8 @@ const AUTH = "Sign-in and account flows are never run by the agent.";
 const ADMIN_PORTAL = "Metalira's own admin portal: Lira is never involved (docs/ADMIN_PORTAL.md).";
 const CHAT =
   "People's own words to each other: Lira never reads or sends a chat, nor switches it (docs/PHASE_14.md).";
+const BRIEF =
+  "The morning brief is a person's own, switched on its screens; asking Lira never changes it (docs/PHASE_14.md).";
 const NO_PREVIEW = "Changes several rows or money and has no preview yet.";
 const SECOND_APPROVER = "Decides a two-person request: the agent is never the second approver.";
 const REVEAL = "Shows personal data in full: the agent sees masked values only.";
@@ -9089,6 +9092,54 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("chat/settings-actions", "setCompanyChatAction"),
     agent: false,
     agentNote: CHAT,
+  },
+  // Slice ML.1: the morning brief's switches. Someone on the phone app stops their own there, and
+  // opening or dismissing one is a mark, not a change to list.
+  {
+    name: "company.set_brief",
+    description: "Turns the morning brief on for managers or everyone, or off, and sets its time.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(setCompanyBriefSpec),
+    changes: "one",
+    action: at("brief/actions", "setCompanyBriefAction"),
+    agent: false,
+    agentNote: BRIEF,
+  },
+  {
+    name: "account.set_brief",
+    description: "Stops or starts the signed-in manager's own morning brief.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(setMyBriefSpec),
+    changes: "one",
+    action: at("brief/actions", "setMyBriefAction"),
+    agent: false,
+    agentNote: BRIEF,
+  },
+  {
+    name: "me.set_brief",
+    description: "Stops or starts a worker's own morning brief.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: setMyBriefSchema,
+    changes: "one",
+    action: at("brief/actions", "setWorkerBriefAction"),
+    agent: false,
+    agentNote: BRIEF,
+  },
+  {
+    name: "me.mark_brief_seen",
+    description: "Notes that the signed-in person opened or dismissed today's morning brief.",
+    kind: "write",
+    audience: "worker",
+    roles: [],
+    input: null,
+    changes: "one",
+    action: at("brief/actions", "markBriefSeenAction"),
+    agent: false,
+    agentNote: BRIEF,
   },
   // Slice 9.4: Metalira's own subscription. Never through Lira (the database refuses the Lira
   // channel too, MLSU5): Lira never pays or changes the plan.

@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
+import { BriefRow } from "@/components/brief/brief-row";
 import { ListSkeleton } from "@/components/chat/chat-app";
 import { ChatClosed } from "@/components/chat/chat-closed";
 import { LAGOS_TIME_ZONE, todayIn } from "@/lib/dates";
 import { workerMessages } from "@/lib/messages/worker";
+import { workerPageBrief } from "@/server/brief/page";
 import { firstChats, workerPageChat } from "@/server/chat/page";
 import { requireWorkerPageSession } from "@/server/identity/worker-session";
 
@@ -27,6 +29,7 @@ async function Chats() {
     );
   }
   const { organisationId, userId } = chat.ctx;
+  const brief = await workerPageBrief();
   return (
     <WorkerChat
       key={`${organisationId}:${userId}`}
@@ -34,6 +37,7 @@ async function Chats() {
       state={chat.state}
       initial={await firstChats(chat)}
       today={todayIn(LAGOS_TIME_ZONE)}
+      pinned={brief?.state.state === "on" ? <BriefRow state={brief.state} href="/m/brief" /> : null}
     />
   );
 }

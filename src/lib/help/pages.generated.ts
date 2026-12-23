@@ -520,6 +520,31 @@ export const HELP_PAGES: readonly HelpPage[] = [
     "body": "Clients pay by transfer into your own bank account. Metalira never sees your bank login: you export a statement from your bank and upload it.\n\n## The figures at the top\n\n[Money in](/app/collections) and [Invoices](/app/invoices) start with the same four figures:\n\n- **Owed to you** and **Overdue**: what is left to pay today on your posted invoices, after payments, credit notes and tax the client deducted. Choose a month to count only the invoices issued in it.\n- **Received**: payments matched to a client, in the month your bank dates them. Credits still waiting in **Suggested** or **Not matched** aren't counted until you match them. Money you paid back to a client isn't taken off.\n- **Not yet billed**: approved work waiting in [Ready to bill](/app/unbilled) up to the last month end, before VAT. The month you choose doesn't change it. Drafts you haven't posted are in neither figure, and a line under the cards says what else is left out, such as a contract with no monthly rate.\n\nChoose a month or a client to narrow the figures. A figure your role can't see says **Not shown**.\n\n## Upload a statement\n\n1. Export the statement from your bank as CSV or Excel.\n2. Open [Bank statements](/app/collections/statements) and import it.\n3. The first time, say which column holds each value (date, amount, narration). The mapping is saved for this account, so next time it is quicker.\n4. Check the lines, then import. Every line is read and kept. Lines already imported are skipped.\n\n## Matching\n\nOn [Money in](/app/collections), below the figures:\n\n- An exact match of amount and invoice number is recorded for you.\n- Everything else waits in **Suggested** for you to decide. Choose the client and the invoice, then **Record the payment**. What isn't allocated becomes the client's credit.\n\nRecording a payment issues a receipt. If the client deducted withholding tax or VAT, enter it on the payment so the invoice is settled correctly.\n\n## Who owes you what\n\n**Owed by age** shows how late the unpaid money is. **Ageing** lists it by client and invoice.\n\n## Got it wrong?\n\nA recorded payment is never edited. Use **Reverse it** on the payment, then record it again."
   },
   {
+    "slug": "morning-brief",
+    "title": "Lira's morning brief",
+    "summary": "What needs you today, who is away and what is coming up, in the app each morning.",
+    "audience": "manager",
+    "group": "People and leave",
+    "order": 8,
+    "roles": [
+      "owner",
+      "super_admin",
+      "admin",
+      "hr",
+      "finance",
+      "ops_manager",
+      "line_manager"
+    ],
+    "industries": [
+      "all"
+    ],
+    "screens": [
+      "/app/brief"
+    ],
+    "updated": "2026-12-23",
+    "body": "An owner turns it on in [Settings](/app/settings), under Company, for managers only or for everyone, and chooses the time. It is off until then.\n\n## Read it\n\n1. On the days you work, Home says **Your brief for today is ready**. Press **Read it**, or **Dismiss**.\n2. Each line opens the screen it came from.\n3. If you use Chat, Lira's brief is also the first line of the chat list.\n\nYou get what your role already lets you see: what needs you on Home, who is on leave, open shifts, late people, the last safe day for bank details and certificates to renew. On the last day before your days off, open shifts cover those days too.\n\n## People on the phone app\n\nWhen it is on for everyone, they see their shift today and the next one, days waiting for approval or rejected, leave decided, tasks, unread notices and pay day when it is near.\n\n## Good to know\n\n- The app puts it together from your company's records. No AI writes it, and it uses none of your Lira questions.\n- It never shows pay, bank details or why someone is on leave.\n- \"Couldn't check\" means just that. Reload the page.\n- Nobody can see whether you read yours.\n- To stop yours, open [the brief](/app/brief) and press **Stop my morning brief**. Your morning email is separate, in [Your account](/app/settings/account)."
+  },
+  {
     "slug": "patrols",
     "title": "Patrol rounds and checkpoints",
     "summary": "Guards scan QR codes at each checkpoint. Patrols shows each round as done, part done or missed.",

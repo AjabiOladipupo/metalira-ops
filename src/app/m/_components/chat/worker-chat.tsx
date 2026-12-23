@@ -20,6 +20,7 @@ export function WorkerChat(props: {
   initial: ChatSummary[] | null;
   today: string;
   saved?: SavedCopy;
+  pinned?: React.ReactNode; // ML.1
 }) {
   return <ChatApp {...props} base="/m/chat" openPhone={openChatPhone} />;
 }

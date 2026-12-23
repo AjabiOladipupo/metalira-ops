@@ -29,6 +29,7 @@ import { createServerSupabase } from "@/lib/supabase/server";
 import { loadMyQueries } from "@/server/people/queries";
 import { loadMyDataRequest } from "@/server/data-export/requests";
 import { workerLiraMessages } from "@/lib/messages/worker-lira";
+import { workerPageBrief } from "@/server/brief/page";
 import { loadWorkerLiraOwnState } from "@/server/lira/worker/status";
 
 import { WorkerSignOutForm } from "../../_components/offline/sign-out-form";
@@ -285,7 +286,9 @@ async function ProfilePanel() {
       >
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="text-[15px] font-semibold">My ID card</span>
-          <span className="text-sm text-fg-muted">Show it on your phone, with or without network</span>
+          <span className="text-sm text-fg-muted">
+            Show it on your phone, with or without network
+          </span>
         </span>
         <ChevronRight strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" aria-hidden />
       </Link>
@@ -301,6 +304,7 @@ async function ProfilePanel() {
         <ChevronRight strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" aria-hidden />
       </Link>
       <MeLiraLink />
+      <MeBriefLink />
       <Link
         href="/m/me/consent"
         data-testid="me-consent-link"
@@ -384,6 +388,29 @@ async function MeLiraLink() {
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="text-[15px] font-semibold">{workerLiraMessages.meLink}</span>
         <span className="text-sm text-fg-muted">{workerLiraMessages.meLinkHint}</span>
+      </span>
+      <ChevronRight strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" aria-hidden />
+    </Link>
+  );
+}
+
+/** Me -> Morning brief (slice ML.1), while the company has it on: where a person stops their own. */
+async function MeBriefLink() {
+  const mine = await workerPageBrief();
+  if (mine?.state.state !== "on") return null;
+  return (
+    <Link
+      href="/m/brief"
+      data-testid="me-brief-link"
+      className="flex items-center gap-3 rounded-xl border border-line px-4 py-3 text-foreground no-underline hover:bg-surface hover:text-foreground"
+    >
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="text-[15px] font-semibold">Morning brief</span>
+        <span className="text-sm text-fg-muted">
+          {mine.state.stopped
+            ? "Stopped. Start it again here."
+            : `Ready at ${mine.state.time} on the days you work. Stop it here.`}
+        </span>
       </span>
       <ChevronRight strokeWidth={1.75} className="size-4 shrink-0 text-fg-muted" aria-hidden />
     </Link>

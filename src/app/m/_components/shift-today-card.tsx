@@ -1,11 +1,9 @@
 import { Illustration } from "@/components/illustration";
-import { addDays } from "@/lib/dates";
 import { workerMessages } from "@/lib/messages/worker";
 import { formatShiftHours } from "@/lib/roster";
 import { pickShiftsToday } from "@/lib/roster-publish";
-import { createServerSupabase } from "@/lib/supabase/server";
 import { lookupWorkerPageSession } from "@/server/identity/worker-session";
-import { loadCompanyClock, loadMyPublishedShifts } from "@/server/workforce/roster-publish-data";
+import { myShiftsToday } from "@/server/workforce/my-attendance";
 
 const home = workerMessages.home;
 const copy = workerMessages.shifts;
@@ -46,12 +44,9 @@ export function NoShiftToday() {
 export async function ShiftTodayCard() {
   const lookup = await lookupWorkerPageSession();
   if (lookup.type !== "worker" || !lookup.session.shiftsEnabled) return <NoShiftToday />;
-  const supabase = await createServerSupabase();
-  const { timeZone, today, nowMs } = await loadCompanyClock(
-    supabase,
-    lookup.session.organisationId,
-  );
-  const shifts = await loadMyPublishedShifts(supabase, addDays(today, -1), today);
+  const read = await myShiftsToday();
+  if (!read) return <NoShiftToday />;
+  const { timeZone, today, nowMs, shifts } = read;
   const { shift, more } = pickShiftsToday(shifts, today, nowMs);
   if (!shift) return <NoShiftToday />;
 
