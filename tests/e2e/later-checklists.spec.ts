@@ -196,7 +196,7 @@ test("a company near pay day sees Get ready for payroll, with the people who are
       .getByTestId("payroll-item-pay_rates")
       .getByRole("link", { name: /Musa Ibrahim/ })
       .first(),
-  ).toHaveAttribute("href", /^\/app\/people\/[0-9a-f-]{36}#pay$/);
+  ).toHaveAttribute("href", /^\/app\/people\/[0-9a-f-]{36}\?tab=pay#pay$/);
   await expect(card.getByTestId("payroll-item-bank_details")).toContainText("Musa Ibrahim");
   await expect(card.getByTestId("payroll-item-bank_details")).toContainText(/last safe day/i);
   // The RSA PIN step is shown but advisory: not counted in "N of M done".

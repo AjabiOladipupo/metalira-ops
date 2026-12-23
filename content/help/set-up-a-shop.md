@@ -32,7 +32,7 @@ On the same page, under **Posts**, choose **Add a post** once for each. A post i
 
 1. [Import your staff list or add people one by one](/app/help/add-people). In the file, leave the client, project and site columns empty. Departments such as **Sales** and **Stock** come in with it.
 2. Use the day they really started, not today: someone who joins during a pay cycle is paid for part of it.
-3. On [People](/app/people) tick everyone at the branch and choose **Map to a site** (or your own word). It starts the next day.
+3. The Add form asks where someone works. After an import, on [People](/app/people) tick everyone at the branch and choose **Map to a site** (or your own word). It starts the next day.
 
 ## 4. The rota and the first clock-in
 

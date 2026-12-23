@@ -20,21 +20,21 @@ const link = (
 
 describe("anomalyFixLinks", () => {
   it.each([
-    ["no_pay_rate", "/app/people/w-1#pay"],
-    ["bank_missing", "/app/people/w-1#bank"],
-    ["bank_in_hold", "/app/people/w-1#bank"],
+    ["no_pay_rate", "/app/people/w-1?tab=pay#pay"],
+    ["bank_missing", "/app/people/w-1?tab=pay#bank"],
+    ["bank_in_hold", "/app/people/w-1?tab=pay#bank"],
     ["no_tax_state", "/app/people/w-1/edit#tax"],
     ["no_pension_details", "/app/people/w-1/edit#tax"],
     ["no_rostered_days", "/app/people/w-1/edit#job"],
-    ["no_opening_balance", "/app/people/w-1#tax"],
+    ["no_opening_balance", "/app/people/w-1?tab=pay#tax"],
   ])("%s opens %s", (code, href) => {
     expect(link(code).map((l) => l.href)).toEqual([href]);
   });
 
   it("a shared account opens each person, by name", () => {
     expect(link("bank_shared", { worker_ids: ["w-1", "w-2", 3] }, null)).toEqual([
-      { label: "Open Ada Obi's bank details", href: "/app/people/w-1#bank" },
-      { label: "Open Bola Musa's bank details", href: "/app/people/w-2#bank" },
+      { label: "Open Ada Obi's bank details", href: "/app/people/w-1?tab=pay#bank" },
+      { label: "Open Bola Musa's bank details", href: "/app/people/w-2?tab=pay#bank" },
     ]);
   });
 
@@ -54,10 +54,13 @@ describe("anomalyFixLinks", () => {
   });
 
   it("every section it opens is on the page", () => {
-    const page = readFileSync("src/app/app/people/[id]/page.tsx", "utf8");
-    const form = readFileSync("src/app/app/people/_components/worker-form.tsx", "utf8");
-    const reliefs = readFileSync("src/app/app/people/_components/tax-reliefs.tsx", "utf8");
-    for (const fix of ["pay", "bank", "reliefs", "tax", "job"] as WorkerFix[]) {
+    const part = (name: string) =>
+      readFileSync(`src/app/app/people/_components/${name}.tsx`, "utf8");
+    // Slice 13.5: the page's sections are in its tabs' own files.
+    const page = part("person-pay") + part("person-more") + part("pay-exclusion-section");
+    const form = part("worker-form");
+    const reliefs = part("tax-reliefs");
+    for (const fix of ["pay", "bank", "reliefs", "tax", "job", "end", "paid_here"] as WorkerFix[]) {
       const [path, id] = workerFixHref("w", fix).split("#");
       const source = path!.endsWith("/edit") ? form : page + reliefs;
       expect(source, fix).toContain(`id="${id}"`);

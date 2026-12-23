@@ -18,7 +18,7 @@ Everyone clocks in unless you say otherwise. An owner, a super admin or HR chang
 3. Press **Check**. It lists who changes and anything in the way.
 4. Press **Confirm and save**.
 
-For one person, open their page and use **Change for this person** under **Clocks in**.
+For one person, open their page, then **Time and leave**, and use **Change for this person** under **Clocks in**.
 
 ## What changes for them
 

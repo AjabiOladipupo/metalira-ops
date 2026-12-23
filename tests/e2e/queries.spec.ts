@@ -76,10 +76,11 @@ test("a line manager raises a lateness query, the worker replies on the phone, b
   await page.setViewportSize({ width: 390, height: 844 });
   await signInViaUi(page, manager.email, manager.password);
   await expect(page).toHaveURL(/\/app$/, { timeout: 15_000 });
-  await page.goto(`/app/people/${workerId}`);
+  await page.goto(`/app/people/${workerId}?tab=time`);
+  await expect(page.getByTestId("hr-file-leave")).toBeVisible({ timeout: 15_000 });
+  await page.getByTestId("person-tabs").getByRole("link", { name: "More" }).click();
   const hrFile = page.getByRole("region", { name: "HR file" });
   await expect(hrFile.getByTestId("hr-queries-empty")).toBeVisible({ timeout: 15_000 });
-  await expect(hrFile.getByTestId("hr-file-leave")).toBeVisible();
   const replyBy = addDays(lagosToday(), 3);
   const form = page.getByRole("form", { name: /New query for Musa/ });
   await form.getByLabel("Type").selectOption("lateness");
@@ -145,7 +146,7 @@ test("a line manager raises a lateness query, the worker replies on the phone, b
   await ownerPage.setViewportSize({ width: 1440, height: 900 });
   await signInViaUi(ownerPage, owner.email, owner.password);
   await expect(ownerPage).toHaveURL(/\/app/, { timeout: 15_000 });
-  await ownerPage.goto(`/app/people/${workerId}`);
+  await ownerPage.goto(`/app/people/${workerId}?tab=more`);
   const ownerCard = ownerPage.getByTestId("hr-query");
   await expect(ownerCard).toContainText("Lateness on 23 October", { timeout: 15_000 });
   await expect(ownerCard.getByTestId("hr-query-reply")).toContainText("Mile 2");

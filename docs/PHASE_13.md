@@ -311,6 +311,58 @@ choose Keep it simple: Money overview stays, Costs and Stores leave the menu. Op
 One "Add or invite" menu for Onboard, Details and Invite, with a line under each. A site on the Add person form. "Not set: site, manager"
 instead of "Mapping incomplete". Tabs on the person page: Overview, Pay and bank, Time and leave, Documents, More. **Reviews:** security.
 
+#### What 13.5 built
+
+No migration, no permission or refusal changed, nothing removed. Every page and address from before still works.
+
+| Where | Before | Now |
+| --- | --- | --- |
+| People, top right | Import, Onboard, Details, Invite and Add employee, side by side | One **Add or invite** menu, each way in with a line on when to use it. Certificates and ID cards keep their buttons |
+| Add employee | No place asked, so everyone was saved twice | It asks for the site (in the company's own word) and says the day they start there |
+| People and a person's page | "Incomplete", "Not mapped yet" | "Not set: branch, line manager", which opens the mapping panel at the first empty box |
+| A person's page | About 18 sections in one long page | Overview, Pay and bank, Time and leave, Documents, More |
+
+**Add or invite** (`src/lib/add-people.ts`), only what the role may open:
+
+| Way in | Who has it |
+| --- | --- |
+| Add one person; Invite to the worker app | Owner, super admin, admin, HR |
+| Import a list; Onboard someone new; Ask for missing details | Owner, super admin, HR |
+| Invite a manager (Settings > Team) | Owner, super admin, admin |
+
+**Adding someone at a site.** The person is added, then put there by the mapping panel's own save (`saveMapping`): same roles, refusals, audit row and
+line manager email, and the same start day: the day after, or their start date if later. Trial note 2 (a first place starting today) touches pay and isn't changed.
+- A site that isn't offered (archived, or a client's while billing is off) is refused on the form, before anyone is added.
+- If the save is refused after that, the form can't be sent again without adding them twice, so their page opens with "Added, but not put at a branch"
+  and a link. The likely case: someone paid by the day or hour, at a place where people don't clock in (12.9).
+
+**The tabs** (`src/lib/person-tabs.ts`, `_components/person-panels.tsx`)
+
+| Tab | Sections |
+| --- | --- |
+| Overview | Ask for their details, requests from them, probation, job and mapping, identity and contact, next of kin |
+| Pay and bank | Pay, paid through Metalira, tax and reliefs, bank details, tax and pension |
+| Time and leave | Leave (was inside the HR file), clocking in, manager clock-in, rotation |
+| Documents | Certificates, ID card |
+| More | HR file, phone sign-in, their data, end employment |
+
+- A tab shows only when the viewer has something in it: a line manager has no Pay and bank, an operations manager has no More. Each section still
+  checks its own roles and areas. `tests/unit/people/person-tabs.test.ts` compares the tab rules with the sections' own lists.
+- The server reads only the open tab. Bank changes, the HR file and sign-in are no longer read to show Overview.
+- A tab already opened stays on the page, hidden, so a half-filled form is still there on return. No warning is needed.
+- **Old links:** the browser doesn't send the part after `#`, so the page opens the right tab once loaded (`#bank`, `#hr-file`, Lira's
+  `#query-draft=…`, which still never reaches the server). Links the app makes name the tab, so they open at once: use `personHref(id, "bank")`.
+- **A new section needs a row in `PERSON_SECTIONS`**, and in `personTabsFor` if its roles are new. The unit test fails without the first.
+
+**Claude defaults under the owner's delegation (23 Dec 2026):**
+1. "Invite a manager" is in the menu.
+2. Probation is on Overview, because it can be waiting for a decision; ending employment is under More.
+3. The Add form shows the day the place starts and doesn't offer a choice: the mapping has none today.
+4. Projects aren't on the Add form. The hint says to choose them on People.
+
+**How to check:** People > Add or invite. Add someone with a branch, then follow "Not set" on their page. Open a person, half fill a query under More, look at
+another tab and come back. Open an old link, such as `/app/people/<id>#bank`.
+
 ### 13.6 Home, invoices, contracts, settings (medium)
 
 One checklist open at a time, others one line each; a "payments to match" row on Home. One "New invoice" button over the routes that exist

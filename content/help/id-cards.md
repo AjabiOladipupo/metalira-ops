@@ -22,12 +22,12 @@ The same page lists who isn't ready and why. An owner, a super admin or HR makes
 ## Someone who doesn't use the app
 
 1. Open **The notice, to show or print** and give it to them.
-2. On their page, under **ID card**, record that you gave it.
+2. On their page, in **Documents** under **ID card**, record that you gave it.
 3. Take their picture there. It is used on the card only.
 
 ## Lost, worn or running out
 
-Open the person's page, then **ID card**.
+Open the person's page, then **Documents**, then **ID card**.
 
 - **Lost, or stop this card:** it stops at once. An older card still in its 14 days stops too.
 - **Renew or replace:** makes a new one. Tick **Keep the old card working for 14 days** if you need time to hand it over.

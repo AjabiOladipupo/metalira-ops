@@ -8,6 +8,7 @@ import { BankAccountFields } from "@/components/bank-account-fields";
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { NIGERIAN_STATES } from "@/lib/company";
+import { addDays, formatDate } from "@/lib/dates";
 import { maskRsaPin, ninStatus } from "@/lib/mask";
 import {
   EMPLOYMENT_TYPE_LABELS,
@@ -176,7 +177,14 @@ export function WorkerForm({
   canSetPay = false,
 }: {
   mode: "create" | "update";
-  options: { departments: Option[]; lineManagers: Option[] };
+  options: {
+    departments: Option[];
+    lineManagers: Option[];
+    /** Where a new person can be put (slice 13.5); left out when editing, which the mapping does. */
+    sites?: Option[];
+    /** Slice 12.0: false while the company has no client sites or no projects. */
+    showProjects?: boolean;
+  };
   worker?: WorkerFormValues;
   today: string;
   /** "Mon to Fri": the company's working week (slice 4.4). */
@@ -205,6 +213,7 @@ export function WorkerForm({
     employmentType: fieldValue(state, "employmentType", worker?.employmentType ?? "permanent"),
     category: fieldValue(state, "category", worker?.category),
     startDate: fieldValue(state, "startDate", worker?.startDate ?? today),
+    siteId: fieldValue(state, "siteId", ""),
     payType: fieldValue(state, "payType", ""),
     payEffectiveFrom: fieldValue(state, "payEffectiveFrom", ""),
     bankCode: fieldValue(state, "bankCode", ""),
@@ -248,6 +257,12 @@ export function WorkerForm({
     EXTRA_ERRORS.some((key) => Boolean(errors?.[key]));
 
   const [payType, setPayType] = useState(defaults.payType);
+  // A new place starts the next day, or on their start date when that is later (the mapping's own
+  // rule, public.save_worker_mapping).
+  const [startDate, setStartDate] = useState(defaults.startDate);
+  const tomorrow = addDays(today, 1);
+  const placedFrom =
+    /^\d{4}-\d{2}-\d{2}$/.test(startDate) && startDate > tomorrow ? startDate : tomorrow;
   const formRef = useRef<HTMLFormElement>(null);
   const cancelHref = worker ? `/app/people/${worker.id}` : "/app/people";
 
@@ -365,8 +380,28 @@ export function WorkerForm({
             type="date"
             required
             defaultValue={defaults.startDate}
+            onChange={(event) => setStartDate(event.currentTarget.value)}
             error={errors?.startDate}
           />
+          {mode === "create" && options.sites ? (
+            <SelectField
+              label={say("{Site}")}
+              name="siteId"
+              placeholder={say("No {site} yet")}
+              options={options.sites}
+              hint={
+                options.sites.length === 0
+                  ? options.showProjects
+                    ? say("No {sites} yet. Add one first, or put them at {a site} later.")
+                    : say("No {sites} yet. Add your {branch} in Settings, {Offices}.")
+                  : `${say`Where they work. They are at the {site} from ${formatDate(placedFrom)}: the day after you add them, or their start date if later.`}${
+                      options.showProjects ? " Choose their projects on People afterwards." : ""
+                    }`
+              }
+              defaultValue={defaults.siteId}
+              error={errors?.siteId}
+            />
+          ) : null}
         </div>
         {mode === "update" && worker ? (
           <WorkWeekField

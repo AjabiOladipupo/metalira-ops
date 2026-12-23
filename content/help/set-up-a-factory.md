@@ -32,7 +32,7 @@ If the line runs at weekends, read [Let the rota decide working days for pay](/a
 
 1. Add **Production** and **Accounts** in [Departments](/app/settings/departments), then **Packing** with **Sits under** set to Production.
 2. [Import your staff list or add people one by one](/app/help/add-people). In the file, leave the client, project and site columns empty. Use the day they really started, not today: someone who joins during a pay cycle is paid for part of it.
-3. On [People](/app/people) tick everyone at the plant and choose **Map to a site** (or your own word). It starts the next day.
+3. The Add form asks where someone works. After an import, on [People](/app/people) tick everyone at the plant and choose **Map to a site** (or your own word). It starts the next day.
 
 **People who don't clock in:** in [Settings > Who clocks in](/app/settings/attendance) find Accounts, open **Change** and choose **Doesn't clock in**. It is for monthly paid people only. See [Choose who clocks in](/app/help/who-clocks-in).
 

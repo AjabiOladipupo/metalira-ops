@@ -94,7 +94,7 @@ test("a line manager unlocks a reportee's PIN lock from the worker page", async 
   await expect(page).toHaveURL(/\/app$/, { timeout: 15_000 });
 
   // The held login: no unlock, only a new PIN.
-  await page.goto(`/app/people/${heldId}`);
+  await page.goto(`/app/people/${heldId}?tab=more`);
   const held = page.getByTestId("sign-in-status");
   await expect(held).toHaveAttribute("data-state", "held", { timeout: 15_000 });
   await expect(held).toContainText("Locked until a new PIN");
@@ -104,6 +104,12 @@ test("a line manager unlocks a reportee's PIN lock from the worker page", async 
   for (const section of ["Pay", "Bank details", "Tax and pension", "Next of kin"]) {
     await expect(page.getByRole("heading", { name: section, exact: true })).toHaveCount(0);
   }
+  await expect(page.getByTestId("person-tabs").getByRole("link")).toHaveText([
+    "Overview",
+    "Time and leave",
+    "Documents",
+    "More",
+  ]);
   await expect(page.getByText("NIN", { exact: true })).toHaveCount(0);
   await expect(page.getByText("RSA PIN", { exact: true })).toHaveCount(0);
 
@@ -115,7 +121,7 @@ test("a line manager unlocks a reportee's PIN lock from the worker page", async 
   await expect(page.getByText(`Stranger ${suffix}`)).toHaveCount(0);
 
   // The locked login: unlock it.
-  await page.goto(`/app/people/${lockedId}`);
+  await page.goto(`/app/people/${lockedId}?tab=more`);
   const status = page.getByTestId("sign-in-status");
   await expect(status).toHaveAttribute("data-state", "locked");
   await expectNoHorizontalScroll(page);

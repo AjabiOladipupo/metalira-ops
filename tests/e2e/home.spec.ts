@@ -2,7 +2,9 @@ import { expect, test } from "@playwright/test";
 
 test("landing page links to sign-in and sign-up", async ({ page }, testInfo) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Your people, pay and business in one place.");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Your people, pay and business in one place.",
+  );
 
   // Sign in sits in the header on desktop and in the menu on phones.
   if (testInfo.project.name === "mobile-390") {

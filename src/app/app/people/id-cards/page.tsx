@@ -4,6 +4,7 @@ import Link from "next/link";
 import { PageHeader } from "@/components/page-header";
 import { Pagination } from "@/components/pagination";
 import { Button } from "@/components/ui/button";
+import { personHref } from "@/lib/person-tabs";
 import { hasAnyPack } from "@/lib/access";
 import { CARDS_AT_ONCE } from "@/lib/id-cards";
 import { pageWindow, parsePage } from "@/lib/pagination";
@@ -54,7 +55,7 @@ function Waiting({
         {people.slice(0, WAITING_SHOWN).map((p) => (
           <li key={p.workerId}>
             <Link
-              href={`/app/people/${p.workerId}#id-card`}
+              href={personHref(p.workerId, "id-card")}
               className="flex min-h-11 items-center gap-2"
             >
               {p.name} · {p.staffId}

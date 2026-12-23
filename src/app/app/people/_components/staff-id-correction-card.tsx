@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { Status } from "@/components/status";
+import { personHref } from "@/lib/person-tabs";
 import { formatDateTime } from "@/lib/dates";
 import type { StaffIdCorrectionView } from "@/server/people/staff-id-corrections";
 
@@ -64,7 +65,7 @@ export function StaffIdCorrectionCard({
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         {showWorker ? (
           <Link
-            href={`/app/people/${correction.workerId}#contact`}
+            href={personHref(correction.workerId, "contact")}
             className="font-semibold break-words text-foreground no-underline hover:underline"
           >
             {correction.workerName}

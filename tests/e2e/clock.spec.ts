@@ -135,7 +135,10 @@ async function signInAndAgree(page: Page, token: string) {
   const selfie = page.getByTestId("consent-selfie");
   await selfie.getByRole("button", { name: "I have read this" }).click();
   await expect(selfie).toHaveAttribute("data-agreed", "yes", { timeout: 15_000 });
-  await page.getByTestId("consent-location").getByRole("button", { name: "I have read this" }).click();
+  await page
+    .getByTestId("consent-location")
+    .getByRole("button", { name: "I have read this" })
+    .click();
   await expect(page.getByTestId("clock-consent")).toHaveCount(0, { timeout: 15_000 });
   await page.goto("/m/clock");
   await expect(page.getByTestId("clock-title")).toHaveText("Clock in");

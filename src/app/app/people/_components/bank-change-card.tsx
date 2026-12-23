@@ -3,6 +3,7 @@ import Link from "next/link";
 import { CorrectionExplainer } from "@/components/correction-explainer";
 import { NameCheckDetails } from "@/components/name-check";
 import { Status } from "@/components/status";
+import { personHref } from "@/lib/person-tabs";
 import { bankByCode } from "@/lib/banks";
 import {
   stopWorkerBankChangeExplainer,
@@ -140,7 +141,7 @@ export function BankChangeCard({
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         {showWorker ? (
           <Link
-            href={`/app/people/${change.workerId}`}
+            href={personHref(change.workerId, "bank")}
             className="flex min-w-0 flex-col text-foreground no-underline hover:underline"
           >
             <span className="font-semibold break-words">{change.workerName}</span>

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useActionState, useState } from "react";
 
 import { FormAlert, SubmitButton } from "@/components/form";
+import { personHref } from "@/lib/person-tabs";
 import { CARDS_AT_ONCE } from "@/lib/id-cards";
 import { makeIdCardsAction } from "@/server/people/id-card-actions";
 
@@ -58,7 +59,8 @@ export function MakeManyForm({ people }: { people: ReadyPerson[] }) {
                 </span>
                 {p.own ? (
                   <span className="text-fg-muted">
-                    This is you. Open <Link href={`/app/people/${p.workerId}#id-card`}>your page</Link>.
+                    This is you. Open{" "}
+                    <Link href={personHref(p.workerId, "id-card")}>your page</Link>.
                   </span>
                 ) : (
                   <span className="flex min-h-8 items-center gap-2 font-medium">

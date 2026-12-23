@@ -1,3 +1,4 @@
+import { personHref } from "@/lib/person-tabs";
 import { pageSay } from "@/server/identity/company-words";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -105,7 +106,7 @@ async function Expiring({
                 key={r.id}
                 className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 rounded-xl border border-dashed border-line px-4 py-3"
               >
-                <Link href={`/app/people/${r.workerId}#certificates`} className="font-semibold">
+                <Link href={personHref(r.workerId, "certificates")} className="font-semibold">
                   {r.workerName}
                 </Link>
                 <span className="text-sm text-fg-muted">
@@ -146,7 +147,7 @@ async function Expiring({
                 className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-xl border border-line px-4 py-3"
               >
                 <div className="flex min-w-0 flex-col gap-1">
-                  <Link href={`/app/people/${r.workerId}#certificates`} className="font-semibold">
+                  <Link href={personHref(r.workerId, "certificates")} className="font-semibold">
                     {r.workerName}
                   </Link>
                   <span className="text-sm">

@@ -29,9 +29,9 @@ On the same page, under **Posts**, choose **Add a post** once for each. A post i
 1. Add **Programmes** and **Admin** in [Departments](/app/settings/departments), then **Food support** with **Sits under** set to Programmes.
 2. [Add your people](/app/help/add-people). Use the day they really started, not today: someone who joins during a pay cycle is paid for part of it.
 3. **Category** says who is a volunteer, a corps member or an intern. It is only a label. **Employment type** has no choice for them yet: ask your adviser which one fits.
-4. On [People](/app/people) tick them and choose **Map to a site** to put them at the centre. It starts the next day.
+4. The Add form asks where they work. For people already on the list, tick them on [People](/app/people) and choose **Map to a site** to put them at the centre. It starts the next day.
 
-**Volunteers you don't pay here:** choose **Add pay later** when you add them. Then on their page, under **Paid through Metalira**, choose **Stop paying them here** and the first pay cycle you'll run. They can still be on the rota and clock in.
+**Volunteers you don't pay here:** choose **Add pay later** when you add them. Then on their page, in **Pay and bank** under **Paid through Metalira**, choose **Stop paying them here** and the first pay cycle you'll run. They can still be on the rota and clock in.
 
 ## 4. The rota and the first clock-in
 

@@ -1,3 +1,5 @@
+import { personHref, type PersonSection } from "@/lib/person-tabs";
+
 /**
  * Where each payroll problem is put right (slice 13.1, docs/PHASE_13.md): the person's page at the
  * section that fixes it, or the edit form for what is changed there. Pure. The caller offers a link
@@ -5,18 +7,19 @@
  */
 export type WorkerFix = "pay" | "bank" | "reliefs" | "tax" | "job" | "end" | "paid_here" | "page";
 
-const PATH: Record<WorkerFix, string> = {
-  pay: "#pay",
-  bank: "#bank",
+/** The section of the person's page, or the part of the edit form. */
+const PATH: Record<WorkerFix, PersonSection | `/edit#${string}` | ""> = {
+  pay: "pay",
+  bank: "bank",
   // Opening balance, rent relief and the NHF number.
-  reliefs: "#tax",
+  reliefs: "tax",
   // Tax state, pension fund, RSA PIN and the working week are changed on the edit form, which
   // sends someone who has left to their page instead.
   tax: "/edit#tax",
   job: "/edit#job",
-  end: "#end",
+  end: "end",
   // Whether they are paid through Metalira (slice 12.4).
-  paid_here: "#paid-here",
+  paid_here: "paid-here",
   page: "",
 };
 
@@ -36,8 +39,12 @@ export interface FixLink {
   href: string;
 }
 
+const isEdit = (path: string): path is `/edit#${string}` => path.startsWith("/edit");
+
 export function workerFixHref(workerId: string, fix: WorkerFix): string {
-  return `/app/people/${workerId}${PATH[fix]}`;
+  const path = PATH[fix];
+  if (path === "") return personHref(workerId);
+  return isEdit(path) ? `${personHref(workerId)}${path}` : personHref(workerId, path);
 }
 
 const ANOMALY_FIX: Record<string, WorkerFix> = {

@@ -107,7 +107,7 @@ test("a department that doesn't clock in has no clock or shifts on the phone", a
   await expectNoHorizontalScroll(page);
 
   // Grace always clocks in: her own setting comes first.
-  await page.goto(`/app/people/${grace}`);
+  await page.goto(`/app/people/${grace}?tab=time`);
   await page.getByText("Change for this person").filter({ visible: true }).click();
   const own = page.getByRole("form", { name: "Clocking in: Grace Edet" });
   await own.getByLabel("Clocking in", { exact: true }).selectOption("on");
@@ -127,7 +127,7 @@ test("a department that doesn't clock in has no clock or shifts on the phone", a
   );
   await expect(row).toContainText("Doesn't clock in");
 
-  await page.goto(`/app/people/${musa}`);
+  await page.goto(`/app/people/${musa}?tab=time`);
   await expect(state).toContainText("their department, Head office team", { timeout: 30_000 });
 
   // Musa's phone.

@@ -30,7 +30,7 @@ import {
   parsePageSize,
   type PageSize,
 } from "@/lib/pagination";
-import { initials } from "@/lib/people";
+import { initials, notSetText, parseMissingPlace } from "@/lib/people";
 import {
   isFiltered,
   parsePeopleFilters,
@@ -67,13 +67,13 @@ export const metadata: Metadata = { title: "People" };
 
 const DASHBOARD = { href: "/app", label: "dashboard" };
 
-function MappingStatus({ row }: { row: PeopleRow }) {
+function MappingStatus({ row, say }: { row: PeopleRow; say: Say }) {
   if (row.status === "ended") return <Status tone="pending">Ended</Status>;
-  return row.mapped ? (
+  return row.missing.length === 0 ? (
     <Status tone="done">Mapped</Status>
   ) : (
     <Status tone="pending" className="font-semibold">
-      Incomplete
+      {notSetText(row.missing, say)}
     </Status>
   );
 }
@@ -148,6 +148,7 @@ function columns(
     {
       key: "mapping",
       header: "Mapping",
+      className: "min-w-40 whitespace-normal",
       cell: (row) =>
         mapHref && row.status === "active" ? (
           <Link
@@ -155,11 +156,11 @@ function columns(
             scroll={false}
             className="relative -my-1 inline-flex min-h-11 items-center text-foreground no-underline hover:underline"
           >
-            <MappingStatus row={row} />
+            <MappingStatus row={row} say={say} />
             <span className="sr-only">, change mapping for {row.name}</span>
           </Link>
         ) : (
-          <MappingStatus row={row} />
+          <MappingStatus row={row} say={say} />
         ),
     },
   ];
@@ -172,6 +173,8 @@ function firstParam(value: string | string[] | undefined): string {
 interface PeopleParams {
   filters: PeopleFilters;
   map?: string;
+  /** The panel's first empty box, so the link opens at it (slice 13.5). */
+  set?: string;
   page?: number;
   size?: PageSize;
 }
@@ -185,6 +188,7 @@ function peopleHref(params: PeopleParams): string {
   if (params.size) search.set("size", String(params.size));
   if (params.page && params.page > 1) search.set("page", String(params.page));
   if (params.map) search.set("map", params.map);
+  if (params.map && params.set) search.set("set", params.set);
   const text = search.toString();
   return text ? `/app/people?${text}` : "/app/people";
 }
@@ -220,6 +224,7 @@ async function PeopleList({
   const params = await searchParams;
   const filters = parsePeopleFilters(params);
   const mapId = firstParam(params.map).slice(0, 64);
+  const mapAt = parseMissingPlace(firstParam(params.set));
   // Page size: the URL first (shareable links), then the choice remembered on this device.
   const urlSize = parsePageSize(firstParam(params.size));
   const size =
@@ -283,6 +288,7 @@ async function PeopleList({
         canInvite={canAccessHref(ctx.access, "/app/people/invites")}
         canOnboard={canAccessHref(ctx.access, "/app/people/onboarding")}
         canDetails={canAccessHref(ctx.access, "/app/people/details")}
+        canInviteManagers={canAccessHref(ctx.access, "/app/settings/team")}
         canIdCards={cardsOn}
         canCertificates={canAccessHref(ctx.access, "/app/people/certificates")}
       />
@@ -341,7 +347,7 @@ async function PeopleList({
   const picked = ctx.canEdit ? directory.selected : null;
   const panelRow = ctx.canEdit
     ? (picked ??
-      directory.rows.find((row) => row.status === "active" && !row.mapped) ??
+      directory.rows.find((row) => row.status === "active" && row.missing.length > 0) ??
       directory.rows.find((row) => row.status === "active") ??
       null)
     : null;
@@ -371,7 +377,9 @@ async function PeopleList({
   const photos = await loadPeoplePhotos(ctx.supabase, ctx.organisationId, {
     workerIds: [...pageRows.map((row) => row.id), ...(panelRow ? [panelRow.id] : [])],
   });
-  const mapHref = ctx.canEdit ? (row: PeopleRow) => peopleHref({ ...here, map: row.id }) : null;
+  const mapHref = ctx.canEdit
+    ? (row: PeopleRow) => peopleHref({ ...here, map: row.id, set: row.missing[0] })
+    : null;
 
   return (
     <>
@@ -485,6 +493,7 @@ async function PeopleList({
             }
             options={{ ...formOptions, ...targets, showProjects }}
             open={picked !== null}
+            startAt={picked ? mapAt : null}
             closeHref={peopleHref(here)}
           />
         ) : null}

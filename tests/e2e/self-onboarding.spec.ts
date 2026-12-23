@@ -50,7 +50,10 @@ async function inviteFromUi(
   who: { app: "Phone app"; jobTitle: string } | { app: "Manager app"; role: string },
 ): Promise<{ path: string; inviteId: string }> {
   await page.goto("/app/people");
-  await page.getByRole("link", { name: "Onboard" }).click();
+  await expect(async () => {
+    await page.getByTestId("add-or-invite").click({ timeout: 2_000 });
+    await page.getByRole("menuitem", { name: /^Onboard someone new/ }).click({ timeout: 2_000 });
+  }).toPass();
   await expect(page).toHaveURL(/\/app\/people\/onboarding$/);
   const form = page.getByRole("form", { name: "Invite to onboard" });
   await expect(form).toHaveAttribute("data-ready", "true");
