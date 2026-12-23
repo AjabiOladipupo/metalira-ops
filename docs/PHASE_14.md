@@ -615,7 +615,7 @@ reply individual messages in chat".
   joined after it, or once it is deleted after 12 months (14.6).
 - **Names.** "@" in a group offers its people; the keyboard works too. The words stay plain text; `private.chat_mentions` holds the people chosen. A name
   typed by hand is only words. It stands out while it is in the words and the person is in the chat; after they leave it reads as words.
-  In a group too big to list (over 100), only those the list shows can be chosen.
+  In a group too big to list (over 100), only those the list shows can be chosen. A manager names up to 20 people in a message, anyone else 5.
 - **@everyone:** managers only, 5 times a day in all their chats together. The box says what it does before it goes.
 - **Reactions:** OK, Done, Thank you, Funny and Sorry, as drawn icons with their names: no emoji in our own screens (docs/DESIGN_SYSTEM.md), though people may
   type them in a message. One a person for each message. Pressing the count says who; in a group over 100 only managers see names, others how many. Also
@@ -624,13 +624,14 @@ reply individual messages in chat".
   would send 90,000 signals. One put on and off again signals once in 30 seconds. The rest see it at their next read, 2 minutes at most with the chat open.
 - **Phone alerts:** a name, @everyone or an answer to one's own message gets through a mute in a group, and nothing else: hours stay hours, and it is still 1
   alert until the chat is read. The alert says "mentioned you", "replied to you" or "mentioned everyone", never the words. In a chat between two people a mute
-  holds, or anyone could get round it by quoting. A reaction never alerts. An edit never alerts.
+  holds, or anyone could get round it by quoting. A reaction never alerts. The alerts go 4 seconds
+  after a message, by its words then: an edit in that time decides who is named; a later one alerts nobody.
 - Never through Lira, and no row in the activity log, as for a message.
 
 **For whoever builds a copy of someone's messages, or a report (14.6):** a reply holds only its own words. Copy those, and never the original's: at
 most say that it answered a message. `chat_message_extras` is for the reader on screen only.
 
-**Claude defaults under the owner's delegation, 23 Dec 2026** (say if any is wrong): the five reactions; 5 times a day for @everyone and its place with
+**Claude defaults under the owner's delegation, 23 Dec 2026** (say if any is wrong): the five reactions; 20 and 5 names a message (5 is the coordinator's, 23 Dec 2026); 5 times a day for @everyone and its place with
 managers only; names hidden in big groups; a mute that holds in a chat of two.
 
 **Accepted:** after someone's name is changed, older messages that name them show it as plain words. An answer to a message far back can say it is too far to

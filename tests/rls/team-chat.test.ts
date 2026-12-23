@@ -1164,6 +1164,7 @@ describe("limits", () => {
       company_files_a_day: CHAT_LIMITS.companyFilesADay,
       removed_file_days: CHAT_LIMITS.removedFileDays,
       mentions_a_message: CHAT_LIMITS.mentionsAMessage,
+      worker_mentions_a_message: CHAT_LIMITS.workerMentionsAMessage,
       everyone_a_day: CHAT_LIMITS.everyoneADay,
       reactions_a_minute: CHAT_LIMITS.reactionsAMinute,
       reaction_signal_people: CHAT_LIMITS.reactionSignalPeople,
