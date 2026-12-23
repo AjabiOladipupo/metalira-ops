@@ -33,6 +33,7 @@ import { SectionsForm } from "../../_company/sections-form";
 import { WordsForm } from "../../_company/words-form";
 import { RouteGate } from "../../_shell/slots";
 import { CompanyTabs } from "../_components/company-tabs";
+import { GoToPart } from "../_components/go-to-part";
 import { Section } from "../_components/section";
 
 export const metadata: Metadata = { title: "App and features" };
@@ -159,6 +160,7 @@ async function AppSettings() {
       >
         <BriefForm mode={brief.mode} time={brief.time} canSwitch={ownsChat} />
       </Section>
+      <GoToPart />
     </>
   );
 }

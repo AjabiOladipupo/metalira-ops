@@ -413,7 +413,8 @@ test("Settings > Company is four pages, and every old link still arrives", async
   ] as const) {
     await page.goto(`/app/settings/company#${hash}`);
     await expect(page).toHaveURL(new RegExp(`/app/settings/${to}#${hash}$`), NAV);
-    await expect(page.locator(`#${hash}`).filter({ visible: true })).toBeVisible(NAV);
+    // And shows the part itself, not only its page.
+    await expect(page.locator(`#${hash}`).filter({ visible: true })).toBeInViewport(NAV);
     await page.goto("/app/settings");
   }
   await page.goto("/app/settings/company#data-protection");
