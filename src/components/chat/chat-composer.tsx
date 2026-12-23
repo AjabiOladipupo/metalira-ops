@@ -12,7 +12,7 @@ import {
   type PrivateNumberKind,
 } from "@/lib/chat";
 import { PHOTOS_AT_ONCE } from "@/lib/chat-files";
-import { EVERYONE, matchNames, typedName } from "@/lib/chat-extras";
+import { EVERYONE, matchNames, stillNamed, typedName } from "@/lib/chat-extras";
 import type { ChatFileSpace, ChatQuote } from "@/lib/chat-types";
 import type { OutgoingFile } from "@/lib/chat-view";
 
@@ -55,6 +55,7 @@ export function ChatComposer({
   beside,
   onBeside,
   names,
+  mostNames,
 }: {
   draft: string;
   onDraft: (text: string) => void;
@@ -67,6 +68,7 @@ export function ChatComposer({
   onBeside: (next: DraftBeside) => void;
   /** Whom "@" may name here; nobody in a chat between two people. */
   names: readonly NameChoice[];
+  mostNames: number;
   /** Changing a message already sent. */
   editing: boolean;
   onCancelEdit: () => void;
@@ -86,7 +88,8 @@ export function ChatComposer({
   /** The name being typed after "@", and the place in the list. */
   const [typing, setTyping] = useState<{ from: number; typed: string } | null>(null);
   const [at, setAt] = useState(0);
-  const choices = typing ? matchNames(names, typing.typed) : [];
+  const full = typing !== null && stillNamed(draft, beside.chosen).length >= mostNames;
+  const choices = typing && !full ? matchNames(names, typing.typed) : [];
   const caret = useRef<number | null>(null);
   const text = draft.trim();
   const toEveryone = beside.everyone && text.includes(`@${EVERYONE}`);
@@ -280,6 +283,11 @@ export function ChatComposer({
       {toEveryone ? (
         <p role="status" className="m-0 text-sm" data-testid="chat-everyone-on">
           Everyone in this chat gets an alert inside their hours, also those who muted it.
+        </p>
+      ) : null}
+      {full ? (
+        <p role="status" className="m-0 text-sm">
+          You can name {mostNames} people in a message.
         </p>
       ) : null}
       {choices.length > 0 ? (

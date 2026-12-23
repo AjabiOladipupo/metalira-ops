@@ -615,7 +615,7 @@ reply individual messages in chat".
   joined after it, or once it is deleted after 12 months (14.6).
 - **Names.** "@" in a group offers its people; the keyboard works too. The words stay plain text; `private.chat_mentions` holds the people chosen. A name
   typed by hand is only words. It stands out while it is in the words and the person is in the chat; after they leave it reads as words.
-  In a group too big to list (over 100), only those the list shows can be chosen.
+  In a group too big to list (over 100), only those the list shows can be chosen. A manager names up to 20 people in a message, anyone else 5.
 - **@everyone:** managers only, 5 times a day in all their chats together. The box says what it does before it goes.
 - **Reactions:** OK, Done, Thank you, Funny and Sorry, as drawn icons with their names: no emoji in our own screens (docs/DESIGN_SYSTEM.md), though people may
   type them in a message. One a person for each message. Pressing the count says who; in a group over 100 only managers see names, others how many. Also
@@ -624,13 +624,14 @@ reply individual messages in chat".
   would send 90,000 signals. One put on and off again signals once in 30 seconds. The rest see it at their next read, 2 minutes at most with the chat open.
 - **Phone alerts:** a name, @everyone or an answer to one's own message gets through a mute in a group, and nothing else: hours stay hours, and it is still 1
   alert until the chat is read. The alert says "mentioned you", "replied to you" or "mentioned everyone", never the words. In a chat between two people a mute
-  holds, or anyone could get round it by quoting. A reaction never alerts. An edit never alerts.
+  holds, or anyone could get round it by quoting. A reaction never alerts. The alerts go 4 seconds
+  after a message, by its words then: an edit in that time decides who is named; a later one alerts nobody.
 - Never through Lira, and no row in the activity log, as for a message.
 
 **For whoever builds a copy of someone's messages, or a report (14.6):** a reply holds only its own words. Copy those, and never the original's: at
 most say that it answered a message. `chat_message_extras` is for the reader on screen only.
 
-**Claude defaults under the owner's delegation, 23 Dec 2026** (say if any is wrong): the five reactions; 5 times a day for @everyone and its place with
+**Claude defaults under the owner's delegation, 23 Dec 2026** (say if any is wrong): the five reactions; 20 and 5 names a message (5 is the coordinator's, 23 Dec 2026); 5 times a day for @everyone and its place with
 managers only; names hidden in big groups; a mute that holds in a chat of two.
 
 **Accepted:** after someone's name is changed, older messages that name them show it as plain words. An answer to a message far back can say it is too far to
@@ -741,15 +742,20 @@ could read them. No screen, help page or notice may say or suggest otherwise.
   coordinator passed it on: "Yes, leave it out of the activity log"), because an owner reported on could see who did it. The insert-only
   `chat_reports` row is the record.
 
+**Files in a report** (14.4a). The report keeps the file as long as it is kept itself, whatever happens to the message: `private.chat_file_held` tells
+the hourly job to leave it. Handlers open it from the report only, by an address good for a minute, and that counts as opening the report. A file its
+sender removed is still there for 7 days; reported later, the report says there was one. A message a handler removed reads "Removed by your company", so
+nobody thinks its writer took it back; it says nothing of a report. A quoted answer (14.4b) is copied as its own words only, in reports and downloads.
+
 **Blocking,** one to one only. Neither can write, with the same words as any chat whose two people can't message now, and the person blocked is told
 nothing: their list, picker and read marks are as before. Nobody blocks HR, and HR blocks nobody. Nor can it be done between someone and the person
 they report to; a block ends by itself if the other becomes one's boss. Groups are untouched.
 
 **Kept 12 months.** A daily job (01:40 UTC) deletes messages, the words before, ended stays and read marks older than that, and a report 12 months after it
 is closed. 2,000 rows a transaction, for 5 minutes at most; what is left goes the next night. A company on hold or closing is left alone. An open
-report is kept however old. The guards allow a deletion only once a row's time is up, whoever asks.
+report is kept however old. A file goes with its message at the next hourly run, and its record the night after. The guards allow a deletion only once a row's time is up, whoever asks.
 
-**One's own messages.** Each person downloads what they wrote, as a CSV, from the foot of the chat list. The copy of a person's data that HR or an
+**One's own messages.** Each person downloads what they wrote, as a CSV, from the foot of the chat list, with a file by its name. The copy of a person's data that HR or an
 owner makes leaves chat out and says so: putting it in would let them read private chats (decision 3).
 
 **The notice** (version 0.4, a draft): the reading is kept in the database with its version and time. It is never called consent. Everyone reads the
@@ -843,7 +849,8 @@ sends a morning brief to people in the morning".
   an office one only fills for one's own team; what a tab remembers as read is by person and goes on signing out; stopping from a tab on
   another company is refused by 13.15's check, already in place; the chats don't wait for Lira's line; the switch, Help and the data
   copies say what the activity log shows. A read that passes its 5 seconds is left to finish by itself: the shared loaders take no stop signal.
-- **Left, no names in it:** the morning email's leave count for a role with Leave hidden can be higher than My team's list.
+- The morning email's leave count for a role with Leave hidden, higher than My team's list at first, is put right with the rest of that rule in
+  docs/ROLES.md "Roles that hide Leave".
 
 **For the lawyer** (added to `docs/legal/README.md`): the last day a person opened their brief, and that Lira's name is on something no AI wrote.
 

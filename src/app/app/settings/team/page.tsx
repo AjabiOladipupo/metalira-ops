@@ -18,7 +18,7 @@ import {
 import { requireAppAccess } from "@/server/identity/session";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { loadPendingOwnerChanges } from "@/server/identity/owners";
-import { approvalsLeftWithoutApprover } from "@/lib/area-approvers";
+import { approvalsLeftWithoutApprover, ownersLeftForLeave } from "@/lib/area-approvers";
 import { loadAreaApprovalInputs } from "@/server/identity/area-members";
 import { loadCustomRoles } from "@/server/identity/custom-roles";
 import { loadTeam } from "@/server/identity/team";
@@ -172,6 +172,9 @@ async function TeamSettings() {
                       approvals.waiting,
                       approvals.members,
                     ),
+                    leave: r.packs.some((p) => p === "admin" || p === "hr")
+                      ? ownersLeftForLeave(r.id, approvals.members)
+                      : null,
                     settings: approvalsLeftWithoutApprover(
                       r.id,
                       "settings",

@@ -47,6 +47,7 @@ as $$
     'removed_file_days', 7,
     -- 14.4b
     'mentions_a_message', 20,
+    'worker_mentions_a_message', 5,
     'everyone_a_day', 5,
     'reactions_a_minute', 30,
     'reaction_signal_people', 25
@@ -212,15 +213,18 @@ volatile
 security definer
 set search_path = ''
 as $$
+declare
+  v_manager boolean;
 begin
   if p_chat.kind = 'direct' or p_msg.body is null then
     return;
   end if;
+  v_manager := coalesce((select p.is_manager
+    from private.chat_people(p_msg.organisation_id, array[p_msg.sender_user_id]) p), false);
   if coalesce(p_everyone, false) and position('@everyone' in p_msg.body) > 0 and not exists (
     select 1 from private.chat_mentions x where x.message_id = p_msg.id and x.user_id is null
   ) then
-    if not coalesce((select p.is_manager
-      from private.chat_people(p_msg.organisation_id, array[p_msg.sender_user_id]) p), false) then
+    if not v_manager then
       raise exception 'Only managers can name everyone.' using errcode = 'MLCHQ';
     end if;
     -- The sender's lock is held, so the count is right. In every group together.
@@ -231,15 +235,24 @@ begin
     insert into private.chat_mentions (organisation_id, message_id, user_id, made_by)
     values (p_msg.organisation_id, p_msg.id, null, p_msg.sender_user_id);
   end if;
+  -- An edit took these out of the words: they no longer count to the most a message names.
+  delete from private.chat_mentions x
+  using private.chat_names(p_msg.organisation_id, array(
+    select o.user_id from private.chat_mentions o where o.message_id = p_msg.id and o.user_id is not null)) n
+  where x.message_id = p_msg.id and x.user_id = n.user_id and position('@' || n.name in p_msg.body) = 0;
   if cardinality(p_user_ids) > 0 then
     insert into private.chat_mentions (organisation_id, message_id, user_id, made_by)
     select p_msg.organisation_id, p_msg.id, n.user_id, p_msg.sender_user_id
     from private.chat_names(p_msg.organisation_id, array(
       select r from private.chat_recipients(p_msg.organisation_id, p_msg.conversation_id) r
-      where r = any (p_user_ids) and r <> p_msg.sender_user_id)) n
+      where r = any (p_user_ids) and r <> p_msg.sender_user_id
+        and not exists (select 1 from private.chat_mentions o where o.message_id = p_msg.id and o.user_id = r))) n
     where position('@' || n.name in p_msg.body) > 0
     order by n.user_id
-    limit private.chat_limit('mentions_a_message')
+    -- The screen stops at the same number, so nobody is left out unseen.
+    limit greatest(0, private.chat_limit(case when v_manager then 'mentions_a_message'
+        else 'worker_mentions_a_message' end)
+      - (select count(*) from private.chat_mentions o where o.message_id = p_msg.id and o.user_id is not null))
     on conflict do nothing;
   end if;
 end;
@@ -586,9 +599,11 @@ begin
   -- 14.4b: whom it names or answers, in a group. That comes through a mute, and through nothing else:
   -- a chat between two people that is muted stays quiet.
   if v_chat.kind <> 'direct' then
-    v_named := array(select n.user_id from private.chat_mentions n
-      where n.message_id = v_msg.id and n.user_id is not null);
-    v_everyone := exists (select 1 from private.chat_mentions n where n.message_id = v_msg.id and n.user_id is null);
+    -- While the name is in the words: an edit may have taken it out before this.
+    v_named := array(select n.user_id from private.chat_names(v_msg.organisation_id, array(
+        select x.user_id from private.chat_mentions x where x.message_id = v_msg.id)) n
+      where position('@' || n.name in v_msg.body) > 0);
+    v_everyone := position('@everyone' in v_msg.body) > 0 and exists (select 1 from private.chat_mentions n where n.message_id = v_msg.id and n.user_id is null);
     select q.sender_user_id into v_quoted from public.chat_messages q
     where q.conversation_id = v_msg.conversation_id and q.seq = v_msg.reply_to_seq;
   end if;

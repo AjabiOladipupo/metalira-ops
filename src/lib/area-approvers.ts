@@ -38,6 +38,26 @@ function approves(member: ApproverCandidate, area: WaitingBankApproval["area"]):
 }
 
 /**
+ * Who is left for HR's decision on leave, the last one a request needs, if the role `customRoleId`
+ * hides Leave (owner, 23 Dec 2026: such a role decides only its own team's). Null when someone else
+ * who isn't an owner or super admin decides; else how many of those there are, so the form can say
+ * so. It never blocks: an owner always sees Leave.
+ */
+export function ownersLeftForLeave(
+  customRoleId: string,
+  members: readonly ApproverCandidate[],
+): number | null {
+  const left = members.filter(
+    (m) =>
+      m.customRoleId !== customRoleId &&
+      m.packs.some((p) => ["owner", "super_admin", "admin", "hr"].includes(p)) &&
+      (m.areas === null || m.areas.includes("leave")),
+  );
+  const tops = left.filter((m) => m.packs.includes("owner") || m.packs.includes("super_admin"));
+  return tops.length === left.length ? tops.length : null;
+}
+
+/**
  * How many waiting approvals in `area` would have nobody left to approve them if the role
  * `customRoleId` hid that area.
  */

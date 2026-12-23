@@ -490,3 +490,16 @@ Keep the third under what the plan includes. It works at once, with no deploy.
 
 An hourly job (`/api/cron/chat-files`, "Chat files clean-up" on the System page) lets go of files nobody sent for 3 hours and deletes those of
 messages removed 7 days ago. If it stops, unfinished files pile up and new ones are refused; messages still work.
+
+## Follow-up: row-level security on older private tables
+
+Found 23 Dec 2026 (docs/ROLES.md "Roles that hide Leave" put Phase 14's four right). These tables in the `private` schema hold a company's
+records and have row-level security off. **Nothing is open:** no signed-in person, visitor or API key has a grant on any of them, only the
+database's own functions read them. The project's rule is row-level security on every such table, so a later migration switches it on
+(`alter table private.<name> enable row level security;`, no policy needed), after checking that every function using them is a definer
+owned by the tables' owner:
+
+`attendance_moves`, `company_deletions`, `company_departures`, `leave_no_shift_starts`, `office_mapping_deletes`, `password_lock_emails`,
+`platform_admin_actions`, `platform_admin_requests`, `platform_company_holds`, `platform_company_labels`, `platform_company_notes`,
+`platform_company_provisions`, `platform_feature_kills`, `platform_owner_invite_issues`, `platform_support_invite_links`,
+`subscription_webhook_events`, `team_invite_sends`.

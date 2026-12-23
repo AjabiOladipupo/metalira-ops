@@ -7675,6 +7675,16 @@ isOneToOne: false
               "adjusted": number,"available": number,"balance": number,"carried": number,"granted": number,"leave_type_id": string,"pending": number,"taken": number,"worker_id": string
             }[]
                            },
+"leave_change_counts":
+{ Args: { "p_dates"?: (string)[],"p_from"?: string,"p_leave_type_id"?: string,"p_organisation_id": string,"p_to"?: string }; Returns: {
+              "approved": number,"waiting": number
+            }[]
+                           },
+"leave_dates":
+{ Args: { "p_from"?: string,"p_organisation_id": string,"p_request_id"?: string,"p_to"?: string,"p_worker_ids"?: (string)[] }; Returns: {
+              "end_date": string,"start_date": string,"worker_id": string
+            }[]
+                           },
 "leave_day_count":
 { Args: { "p_from": string,"p_leave_type_id": string,"p_organisation_id": string,"p_to": string,"p_worker_id": string }; Returns: {
               "days": number,"shifts": number,"site_names": (string)[]

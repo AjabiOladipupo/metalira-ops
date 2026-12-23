@@ -28,13 +28,13 @@ You can write to your team, your supervisor, your line manager and HR.
 
 - **Answer one message:** swipe it to the right, or press the three dots and **Reply**.
 - **React:** press the three dots, then **OK**, **Done**, **Thank you**, **Funny** or **Sorry**. Others see that it was you.
-- **Name someone in a group:** type **@** and choose the person. They get an alert even if they muted the group.
+- **Name someone in a group:** type **@** and choose the person. They get an alert even if they muted the group. You can name up to 5 people in a message.
 
 ## Groups
 
 Your company can turn on groups for your team, the place you work, your department and your projects. You are added when you join and taken out when you move. In some groups only managers and supervisors write.
 
-Too many messages? Open the group, press the people sign, then **Mute this group**.
+Too many messages? Open the group, press the people sign, then **Mute this group**. You still get an alert when someone names or quotes you.
 
 ## No network?
 
@@ -60,7 +60,7 @@ Press the three dots beside your message. You can edit it for 15 minutes, and re
 
 ## Someone bothering you?
 
-- Press the three dots beside their message, then choose what is wrong and send the report. Owners and HR look at it. The person isn't told.
+- Press the three dots beside their message, then **Report**. Choose what is wrong and send the report. Owners and HR look at it. The person isn't told.
 - Taken out of a group? For 7 days you can press **Report someone in a group you left**, under your chats.
 - To stop messages from one person, open the chat, press the people sign and choose **Block this person**. You can't block HR or your supervisor: report the message instead.
 

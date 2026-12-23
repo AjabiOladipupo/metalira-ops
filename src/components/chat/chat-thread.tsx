@@ -477,7 +477,7 @@ export function ChatThread({
     setNotice(null);
     const mentions = stillNamed(text, beside.chosen)
       .map((c) => c.userId)
-      .slice(0, CHAT_LIMITS.mentionsAMessage);
+      .slice(0, mostNames);
     const everyone = beside.everyone && text.includes(`@${EVERYONE}`);
     if (!editing) {
       stick.current = true;
@@ -590,6 +590,7 @@ export function ChatThread({
   }
 
   const manager = chat?.people.find((p) => p.userId === userId)?.isManager === true;
+  const mostNames = manager ? CHAT_LIMITS.mentionsAMessage : CHAT_LIMITS.workerMentionsAMessage;
   const names =
     !chat || chat.kind === "direct"
       ? []
@@ -800,6 +801,7 @@ export function ChatThread({
           beside={beside}
           onBeside={editing ? setBeside : changeBeside}
           names={names}
+          mostNames={mostNames}
           editing={editing !== null}
           onCancelEdit={stopEditing}
           busy={saving}

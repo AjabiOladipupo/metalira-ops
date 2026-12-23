@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { CHAT_GROUP_WHO, type ChatGroupKind } from "@/lib/chat";
@@ -32,6 +32,7 @@ export function ChatMembers({
   onLeft: () => void;
   onMuted: (muted: boolean) => void;
 }) {
+  const muteNote = useId();
   const [adding, setAdding] = useState(false);
   const [asking, setAsking] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -171,12 +172,16 @@ export function ChatMembers({
             variant="outline"
             className="h-11 w-full"
             aria-pressed={chat.muted === true}
+            aria-describedby={muteNote}
             disabled={busy}
             onClick={() => void mute()}
             data-testid="chat-mute"
           >
             {chat.muted ? "Unmute" : "Mute"} this {chat.kind === "direct" ? "chat" : "group"}
           </Button>
+          <p id={muteNote} className="m-0 pt-2 text-sm text-fg-muted">
+            You still get an alert when someone names or quotes you.
+          </p>
         </div>
         {chat.canManage ? (
           <div className="px-4 pt-3">

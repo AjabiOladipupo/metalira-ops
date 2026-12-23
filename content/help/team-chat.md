@@ -32,7 +32,7 @@ The people they report to are in them too. When someone moves or leaves, they st
 
 You can let everyone write, or only managers and supervisors. In a group of over 100 people, only managers and supervisors write.
 
-Nobody leaves these groups by hand. If one is busy, open its people and press **Mute this group**: its messages stop counting in the menu.
+Nobody leaves these groups by hand. If one is busy, open its people and press **Mute this group**: its messages stop counting in the menu. You still get an alert when someone names or quotes you.
 
 ## Write a message
 
@@ -60,7 +60,7 @@ Press the three dots beside a message:
 - **Reply** quotes it above your answer. On a phone you can also swipe the message to the right. Press a quote to go to the message it answers.
 - **OK, Done, Thank you, Funny** and **Sorry** answer without writing. Press the count to see who. In a group of over 100 people, only managers see the names.
 
-In a group, type **@** and choose a person to name them. A name or a reply to their message alerts them even if they muted the group, inside the hours they chose. Managers can choose **everyone**, up to 5 times a day.
+In a group, type **@** and choose a person to name them. A name or a reply to their message alerts them even if they muted the group, inside the hours they chose. You can name up to 20 people in a message, and people on the phone app up to 5. Managers can choose **everyone**, up to 5 times a day.
 
 ## Phone alerts
 
@@ -79,11 +79,11 @@ Urgent is not an emergency alarm: a phone may be off, silent or without network.
 
 ## Change or remove a message
 
-Press the three dots beside your message. You can edit it for 15 minutes and remove it at any time. Everyone sees that it was edited or removed. When you remove a message with a file, nobody can open the file any more, and it is deleted after 7 days.
+Press the three dots beside your message. You can edit it for 15 minutes and remove it at any time. Everyone sees that it was edited or removed. When you remove a message with a file, nobody can open the file any more, and it is deleted after 7 days, unless someone reported it.
 
 ## Report a message, or block someone
 
-- Press the three dots beside someone's message to report it. Owners and HR see its words and your name. The person isn't told.
+- Press the three dots beside someone's message, then **Report**. Owners and HR see its words and file, and your name. The person isn't told.
 - You choose whether to send the messages around it too. They can be other people's.
 - To stop one-to-one messages from someone, open the chat, press the people sign and choose **Block this person**. They aren't told, and groups you share stay as they are. You can't block HR, anyone you report to or anyone who reports to you.
 

@@ -210,7 +210,7 @@ beforeAll(async () => {
   await addManager("hr", "hr");
   await addManager("ops", "ops_manager");
   await addManager("stranger", "owner", otherOrg);
-  for (const name of ["ada", "bola", "chidi", "dayo"]) await addWorker(name);
+  for (const name of ["ada", "bola", "chidi", "dayo", "efe"]) await addWorker(name);
 });
 beforeEach(async () => {
   // Each test sends much; the pace has its own tests (team-chat.test.ts).
@@ -405,6 +405,35 @@ describe("names", () => {
     expect((await extras("ada", chat, id)).mentions?.map((m) => m.name)).toEqual(["bola Worker"]);
   });
 
+  it("a worker names at most 5 people in a message, a manager 20, edits counted", async () => {
+    const five = ["ada", "bola", "chidi", "dayo", "hr", "ops"];
+    const chat = await group("owner", five);
+    const nameOf = (n: string) => `@${n} ${n === "hr" || n === "ops" ? "Manager" : "Worker"}`;
+    const body = (names: string[]) => names.map(nameOf).join(" ");
+    const count = async (from: string, names: string[]) => {
+      const { id } = await send(from, chat, body(names), { names });
+      const shown = async () => (await extras("owner", chat, id)).mentions?.length ?? 0;
+      return { id, shown };
+    };
+    expect(
+      await (
+        await count(
+          "hr",
+          five.filter((n) => n !== "hr"),
+        )
+      ).shown(),
+    ).toBe(5);
+    await add("owner", chat, "efe");
+    const more = [...five.filter((n) => n !== "ada"), "efe"];
+    const first = await send("ada", chat, body(more.slice(0, 5)), { names: more.slice(0, 5) });
+    await edit("ada", first.id, body(more), more);
+    expect((await extras("owner", chat, first.id)).mentions).toHaveLength(5);
+    // One taken out makes room for another.
+    await edit("ada", first.id, body(more.slice(1)), more.slice(1));
+    expect((await extras("owner", chat, first.id)).mentions).toHaveLength(5);
+    expect(await (await count("owner", [...five, "efe"])).shown()).toBe(7);
+  });
+
   it("everyone: managers only, 5 a day in all their chats together, and never in a chat of two", async () => {
     const all = { everyone: true };
     const chats = [await group("hr", ["ada"]), await group("hr", ["bola"])];
@@ -507,8 +536,49 @@ describe("reactions", () => {
   });
 });
 
-describe("a group too big to list its people, where only managers write", () => {
-  it("the others react; only managers see who, and only the writer is told at once", async () => {
+describe("a group over 25 where only managers and supervisors write", () => {
+  let chat: string;
+  const crowd = Array.from({ length: 26 }, (_, i) => `crowd${i}`);
+  beforeAll(async () => {
+    for (const name of crowd) await addWorker(name);
+    const department = randomUUID();
+    await db.query(
+      `insert into public.departments (id, organisation_id, name, head_worker_id)
+       select $1, $2, 'Yard', m.worker_id from public.memberships m where m.organisation_id = $2 and m.user_id = $3`,
+      [department, org, U.dayo],
+    );
+    await db.query(
+      `update public.workers w set department_id = $1 from public.memberships m
+       where m.worker_id = w.id and m.organisation_id = $2 and m.user_id = any ($3)`,
+      [department, org, [...crowd, "dayo"].map((n) => U[n])],
+    );
+    await db.query(
+      `update public.organisations set chat_groups = '{"department": "leaders"}' where id = $1`,
+      [org],
+    );
+    await db.query("select private.chat_sync_groups($1)", [org]);
+    const { rows } = await db.query<{ id: string }>(
+      "select id::text from public.chat_conversations where organisation_id = $1 and source_id = $2",
+      [org, department],
+    );
+    chat = rows[0]!.id;
+  });
+
+  it("the others can't write but react, and only the writer is told at once", async () => {
+    const { id } = await send("dayo", chat, "Meet at the gate at 5");
+    expect(await codeOf(send("crowd1", chat, "OK"))).toBe("MLCHJ");
+    expect(await signals(() => react("crowd1", id, "ok"))).toEqual(["dayo"]);
+    expect(await signals(() => react("crowd2", id, "ok"))).toEqual(["dayo"]);
+    expect((await extras("crowd3", chat, id)).reactions).toEqual([
+      { kind: "ok", count: 2, mine: false, names: ["crowd1 Worker", "crowd2 Worker"] },
+    ]);
+    // A message still tells everyone in it.
+    expect(await signals(() => send("dayo", chat, "Now"))).toHaveLength(crowd.length + 1);
+  });
+});
+
+describe("a group too big to list its people", () => {
+  it("only managers see who reacted", async () => {
     const chat = randomUUID();
     const site = randomUUID();
     await db.query("begin");
@@ -591,6 +661,25 @@ describe("phone alerts", () => {
     expect(await told(id)).toEqual({});
   });
 
+  it("a name taken out of the words before the alerts go names nobody", async () => {
+    const chat = await group("owner", ["ada", "bola"]);
+    for (const name of ["ada", "bola"]) await mute(name, chat);
+    const one = await send("owner", chat, "@ada Worker go", { names: ["ada"] });
+    await edit("owner", one.id, "@bola Worker go", ["bola"]);
+    expect(await told(one.id)).toEqual({ bola: "mention" });
+    const all = await send("ops", await group("ops", ["ada"]), "@everyone go", { everyone: true });
+    await mute(
+      "ada",
+      (
+        await db.query("select conversation_id as c from public.chat_messages where id = $1", [
+          all.id,
+        ])
+      ).rows[0].c,
+    );
+    await edit("ops", all.id, "Never mind");
+    expect(await told(all.id)).toEqual({});
+  });
+
   it("in a chat of two, a mute stays a mute", async () => {
     const chat = await direct("owner", "ada");
     const first = await send("ada", chat, "Mine");
@@ -601,7 +690,11 @@ describe("phone alerts", () => {
   it("nobody outside their hours, and a reaction never", async () => {
     const chat = await group("owner", ["ada", "bola"]);
     const mine = await send("ada", chat, "Mine");
-    await db.query("update public.organisations set default_work_days = '{}' where id = $1", [org]);
+    // Their only working day is 3 days away.
+    await db.query(
+      "update public.organisations set default_work_days = array[(extract(isodow from now())::int + 2) % 7 + 1] where id = $1",
+      [org],
+    );
     try {
       const { id } = await send("owner", chat, "@ada Worker", {
         names: ["ada"],
