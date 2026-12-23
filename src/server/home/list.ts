@@ -19,6 +19,8 @@ export async function readTodayList(
   active: ManagerMembership,
   company: NonNullable<Awaited<ReturnType<typeof getCompany>>>,
   words: () => Promise<Say>,
+  /** Slice ML.1: how long each row may take; left out, as long as it needs. */
+  limitMs?: number,
 ): Promise<TodayList> {
   try {
     const supabase = await createServerSupabase();
@@ -31,6 +33,7 @@ export async function readTodayList(
       payCycleStartDay: company.payCycleStartDay,
       payDay: company.payDay,
       say: await words(),
+      limitMs,
     });
   } catch (e) {
     console.error(`home.today_read_failed: load ${e instanceof Error ? e.name : "unknown"}`);

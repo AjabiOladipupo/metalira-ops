@@ -2,7 +2,14 @@
 
 import { BellOff, SquarePen } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 
 import { clearAlert } from "@/components/alerts/this-device";
 import { Button } from "@/components/ui/button";
@@ -100,6 +107,8 @@ interface ChatAppProps {
   openPhone?: OpenChatPhone;
   /** The phone's copy, when the page was opened with no network. */
   saved?: SavedCopy;
+  /** ML.1: a line above the chats that isn't one, as the page drew it. */
+  pinned?: ReactNode;
 }
 
 function Chats({
@@ -109,6 +118,7 @@ function Chats({
   initial,
   today: firstToday,
   saved,
+  pinned,
   session,
 }: ChatAppProps & { session: ChatSession }) {
   const worker = base === "/m/chat";
@@ -378,6 +388,7 @@ function Chats({
           ) : null}
           <UnsentMessages outbox={session.outbox} shown={new Set(chats?.map((c) => c.id))} />
           <div className="min-h-0 flex-1 lg:overflow-y-auto lg:overscroll-contain">
+            {term ? null : pinned}
             {found === null || found === undefined ? (
               error ? null : (
                 <ListRowsSkeleton />

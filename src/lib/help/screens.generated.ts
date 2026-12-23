@@ -243,6 +243,11 @@ export const HELP_SCREENS: readonly HelpScreen[] = [
     "title": "Record money in from bank statements"
   },
   {
+    "screen": "/app/brief",
+    "slug": "morning-brief",
+    "title": "Lira's morning brief"
+  },
+  {
     "screen": "/app/attendance/patrols",
     "slug": "patrols",
     "title": "Patrol rounds and checkpoints"

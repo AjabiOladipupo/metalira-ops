@@ -75,6 +75,10 @@ company's published ones.
    address, the time and the size, not the content: say how the notice, the DPA's sub-processor list and the
    transfer safeguards name them. Confirm that alerts only around shifts, with a limited "Urgent" at any time, meets
    the rules on contact outside working hours.
+12. **Morning brief (docs/PHASE_14.md "What ML.1 built", 23 Dec 2026):** the Worker Privacy Notice, DPIA and ROPA must name
+   what is kept: whether a person stopped their brief, and the last day (one date, replaced each time) they opened or
+   dismissed one, which nobody else can read. The brief carries Lira's name but no AI writes it and nothing goes to the
+   AI service: confirm that the sentence saying so (`BRIEF_NOTE` in `src/lib/brief.ts`) is enough beside the worker Lira notice.
 
 ## What the owner must do
 
