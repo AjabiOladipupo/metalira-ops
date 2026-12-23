@@ -1,8 +1,8 @@
 -- Slice 12.8d: two rules (docs/PHASE_12.md "Two rules (12.8d)"; owner, 23 Dec 2026: "Yes to both").
 --
 -- 1. Whoever changes a worker's rotation, or switches their clocking in on or off, can't approve the pay
---    runs it affects. A rotation change counts only when it changed what somebody is paid on that run. The
---    app warns before saving when nobody could approve.
+--    runs it affects. A rotation change counts only when it decides differently on a day that run's pay
+--    rests on. The app warns before saving when nobody could approve.
 -- 2. Managers can't change their own shifts at client sites (add, move or remove, also when sick). An
 --    admin, another operations manager or their line manager does it.
 --
@@ -24,38 +24,101 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------------------------------
--- 1. Who stopped a rotation, and when
+-- 1. Who took a rotation away, and when
 -- ---------------------------------------------------------------------------------------------
 
-alter table public.worker_rotations
-  add column closed_by uuid,
-  add column closed_at timestamptz;
+-- Each time a rotation's end is set or brought earlier, or a planned one is taken off: which days it no
+-- longer covers and whose doing that is. worker_rotations itself keeps only the last end. Written by its
+-- guard alone. In private, so no role reads it; the activity log says the same to those who may read it.
+create table private.worker_rotation_changes (
+  id bigint generated always as identity primary key,
+  organisation_id uuid not null references public.organisations (id),
+  worker_id uuid not null,
+  rotation_id uuid not null,
+  effective_from date not null,
+  -- Its end before (null: none) and after; cancelled: it never started.
+  was_to date,
+  now_to date,
+  cancelled boolean not null default false,
+  -- What it said and who set it: a run approved before it was taken off still went by it.
+  pattern_id uuid not null,
+  anchor_date date not null,
+  set_by uuid,
+  set_at timestamptz not null,
+  changed_by uuid,
+  changed_at timestamptz not null default clock_timestamp()
+);
 
-comment on column public.worker_rotations.closed_by is
-  'Who last set its end (12.8d), stamped by the guard. Null while it has none, or when it was set before 12.8d.';
+create index worker_rotation_changes_worker_idx
+  on private.worker_rotation_changes (organisation_id, worker_id, changed_at);
+create index worker_rotation_changes_rotation_idx
+  on private.worker_rotation_changes (rotation_id, changed_at);
+
+revoke all on table private.worker_rotation_changes from public, anon, authenticated, service_role;
+
+comment on table private.worker_rotation_changes is
+  'Slice 12.8d: whose doing it is that a rotation no longer covers a day (private.rotation_change_authors).';
 
 do $$
 begin
   perform private.patch_once('private.worker_rotations_guard()'::regprocedure,
-    '  if tg_op = ''DELETE'' then
-    if old.effective_from', '  -- 12.8d: written here only, never by the caller.
-  if tg_op = ''INSERT'' then
-    new.closed_by := null;
-    new.closed_at := null;
-  elsif tg_op = ''UPDATE'' then
-    if new.effective_to is distinct from old.effective_to then
-      new.closed_by := coalesce(private.session_uid(), auth.uid());
-      new.closed_at := clock_timestamp();
-    else
-      new.closed_by := old.closed_by;
-      new.closed_at := old.closed_at;
+    '        using errcode = ''MLRT1'';
+    end if;
+    return old;
+  end if;', '        using errcode = ''MLRT1'';
+    end if;
+    insert into private.worker_rotation_changes ( -- 12.8d
+      organisation_id, worker_id, rotation_id, effective_from, was_to, cancelled,
+      pattern_id, anchor_date, set_by, set_at, changed_by
+    ) values (
+      old.organisation_id, old.worker_id, old.id, old.effective_from, old.effective_to, true,
+      old.pattern_id, old.anchor_date, old.created_by, old.created_at,
+      coalesce(private.session_uid(), auth.uid())
+    );
+    return old;
+  end if;');
+  perform private.patch_once('private.worker_rotations_guard()'::regprocedure,
+    '        using errcode = ''MLRT1'';
     end if;
   end if;
-
-  if tg_op = ''DELETE'' then
-    if old.effective_from');
+  return new;
+end;', '        using errcode = ''MLRT1'';
+    end if;
+    insert into private.worker_rotation_changes ( -- 12.8d
+      organisation_id, worker_id, rotation_id, effective_from, was_to, now_to,
+      pattern_id, anchor_date, set_by, set_at, changed_by
+    ) values (
+      old.organisation_id, old.worker_id, old.id, old.effective_from, old.effective_to,
+      new.effective_to, old.pattern_id, old.anchor_date, old.created_by, old.created_at,
+      coalesce(private.session_uid(), auth.uid())
+    );
+  end if;
+  return new;
+end;');
 end;
 $$;
+
+-- A rotation's end as it was known at a time (null: now).
+create function private.rotation_end_known(p_rotation_id uuid, p_effective_to date, p_as_of timestamptz)
+returns date
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select case when c.id is null then p_effective_to else c.was_to end
+  from (select 1) one
+  left join lateral (
+    select x.id, x.was_to
+    from private.worker_rotation_changes x
+    where x.rotation_id = p_rotation_id and not x.cancelled and x.changed_at > p_as_of
+    order by x.changed_at, x.id
+    limit 1
+  ) c on true
+$$;
+
+revoke all on function private.rotation_end_known(uuid, date, timestamptz)
+  from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------------------------
 -- 2. Who a run pays, and what they were last paid on
@@ -184,7 +247,7 @@ begin
       ) a
     )
     select jsonb_agg(jsonb_build_object(
-      'w', n.worker_id, 'd', n.day, 'source', n.source, 'id', n.source_id
+      'w', n.worker_id, 'd', n.day, 'off', n.off, 'source', n.source, 'id', n.source_id
     )) into v_diff
     from now_ n
     join was w on w.worker_id = n.worker_id and (v_group.last_end is not null or w.day = n.day)
@@ -193,8 +256,8 @@ begin
 
     return query
     with recursive diff as (
-      select (x ->> 'w')::uuid as w, (x ->> 'd')::date as d, x ->> 'source' as source,
-        x ->> 'id' as source_id
+      select (x ->> 'w')::uuid as w, (x ->> 'd')::date as d, (x ->> 'off')::boolean as off,
+        x ->> 'source' as source, x ->> 'id' as source_id
       from jsonb_array_elements(v_diff) x
     ),
     person as (
@@ -211,52 +274,94 @@ begin
         limit 1
       ) m on true
     ),
-    -- Their department and those above it, up to the one that decides.
+    -- Their department and those above it.
     up as (
-      select p.w, p.d, p.department_id as id, p.source, p.source_id, 0 as step
+      select p.w, p.d, p.off, p.source, p.source_id, p.department_id as id, 0 as step
       from person p
-      where p.department_id is not null and coalesce(p.source, '') not in ('worker', 'category')
+      where p.department_id is not null
       union all
-      select u.w, u.d, t.parent_id, u.source, u.source_id, u.step + 1
+      select u.w, u.d, u.off, u.source, u.source_id, t.parent_id, u.step + 1
       from up u
       join public.departments t on t.organisation_id = p_organisation_id and t.id = u.id
       where t.parent_id is not null and u.step < 10
-        and not (u.source = 'department' and u.source_id = u.id::text)
     ),
-    -- What each level says that day, from the person down to the one that decides: a level above it
-    -- says nothing of its own, which can itself be the change.
+    -- Every level that has a say about them that day, the person first (12.9's order).
     levels as (
-      select p.w, p.d, 'worker'::text as scope, p.w as worker_id, null::public.worker_category as category,
-        null::uuid as department_id, null::uuid as site_id
+      select p.w, p.d, p.off, p.source, p.source_id, 1::numeric as place, 'worker'::text as scope,
+        p.w as worker_id, null::public.worker_category as category, null::uuid as department_id,
+        null::uuid as site_id
       from person p
       union all
-      select p.w, p.d, 'category', null, p.category, null, null from person p
-      where p.category is not null and coalesce(p.source, '') <> 'worker'
+      select p.w, p.d, p.off, p.source, p.source_id, 2, 'category', null, p.category, null, null
+      from person p
+      where p.category is not null
       union all
-      select u.w, u.d, 'department', null, null, u.id, null from up u
+      select u.w, u.d, u.off, u.source, u.source_id, 3 + u.step / 100.0, 'department', null, null, u.id, null
+      from up u
       union all
-      select p.w, p.d, 'site', null, null, null, a.site_id
+      select p.w, p.d, p.off, p.source, p.source_id, 4, 'site', null, null, null, a.site_id
       from person p
       join public.worker_assignments a
         on a.organisation_id = p_organisation_id and a.worker_id = p.w and a.site_id is not null
         and a.effective_from <= p.d and (a.effective_to is null or a.effective_to >= p.d)
-      where coalesce(p.source, 'site') = 'site'
-    )
-    select distinct held.created_by
-    from levels l
-    cross join lateral (
-      select s.created_by, s.version, s.effective_from
-      from public.attendance_settings s
-      where s.organisation_id = p_organisation_id and s.scope = l.scope
+    ),
+    -- Where the one that decides sits; none decides: after them all.
+    ranked as (
+      select l.*, coalesce(min(l.place) filter (where l.source = l.scope and l.source_id = coalesce(
+        l.worker_id::text, l.category::text, l.department_id::text, l.site_id::text
+      )) over (partition by l.w, l.d), 9) as decides
+      from levels l
+    ),
+    asked as (
+      select distinct r.scope, r.worker_id, r.category, r.department_id, r.site_id, r.d, r.off,
+        r.place < r.decides as above
+      from ranked r
+    ),
+    -- What each of those levels has said by that day, newest first.
+    said as (
+      select l.*, s.version, s.attendance, s.created_by,
+        s.version > v_group.known or coalesce(s.effective_from > v_group.last_end, false) as new,
+        first_value(s.attendance) over w as last_said,
+        -- What it said on the run they were last on.
+        coalesce(first_value(s.attendance) over (
+          partition by l.scope, l.worker_id, l.category, l.department_id, l.site_id, l.d, l.off, l.above
+          order by s.version > v_group.known or coalesce(s.effective_from > v_group.last_end, false),
+            s.version desc
+        ), 'follow') as first_said,
+        bool_and(s.version > v_group.known or coalesce(s.effective_from > v_group.last_end, false))
+          over (partition by l.scope, l.worker_id, l.category, l.department_id, l.site_id, l.d, l.off, l.above)
+          as all_new
+      from asked l
+      join public.attendance_settings s
+        on s.organisation_id = p_organisation_id and s.scope = l.scope
         and s.version <= v_now and s.effective_from <= l.d
         and s.worker_id is not distinct from l.worker_id
         and s.category is not distinct from l.category
         and s.department_id is not distinct from l.department_id
         and s.site_id is not distinct from l.site_id
-      order by s.version desc
-      limit 1
-    ) held
-    where held.version > v_group.known or held.effective_from > v_group.last_end;
+      window w as (
+        partition by l.scope, l.worker_id, l.category, l.department_id, l.site_id, l.d, l.off, l.above
+        order by s.version desc
+      )
+    )
+    -- Everyone who wrote what a level says now, at any level that says the answer they have now (switched
+    -- off twice, both count), or who took a setting of its own away above the one that decides. A level
+    -- that says what it already said on that run was changed by nobody.
+    select distinct h.created_by
+    from said h
+    where h.new and h.attendance = h.last_said
+      and h.last_said <> case when h.all_new then 'follow' else h.first_said end
+      and (h.attendance = case when h.off then 'off' else 'on' end
+        or (h.attendance = 'follow' and h.above))
+      and not exists (
+        select 1 from said x
+        where x.scope = h.scope and x.d = h.d and x.version > h.version
+          and x.worker_id is not distinct from h.worker_id
+          and x.category is not distinct from h.category
+          and x.department_id is not distinct from h.department_id
+          and x.site_id is not distinct from h.site_id
+          and x.attendance <> h.attendance
+      );
   end loop;
 end;
 $$;
@@ -266,57 +371,64 @@ revoke all on function
   from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------------------------
--- 4. Who changed a rotation, when that changed somebody's pay
+-- 4. Who changed a rotation, on a day it decides
 -- ---------------------------------------------------------------------------------------------
 
--- Someone's rotation day by day as it was known at a time (null: now). p_keep: that version alone, as if
--- it had simply gone on. here: they are mapped to its post's site, as unpaid leave asks (12.10).
-create function private.rotation_days_known(
-  p_organisation_id uuid, p_worker_id uuid, p_from date, p_to date, p_as_of timestamptz, p_keep uuid
+-- Someone's rotations as they were known at a time (null: now): one taken off since then is still there.
+create function private.rotations_known(
+  p_organisation_id uuid, p_worker_id uuid, p_as_of timestamptz
 )
-returns table (day date, rotation_id uuid, on_day boolean, here boolean)
+returns table (
+  id uuid, from_date date, to_date date, pattern_id uuid, anchor_date date, set_by uuid,
+  set_at timestamptz
+)
 language sql
 stable
 security definer
 set search_path = ''
 as $$
-  select g.day, r.id, substr(
-      p.cycle, 1 + mod(mod(g.day - r.anchor_date, p.cycle_days) + p.cycle_days, p.cycle_days), 1
-    ) <> 'O',
-    exists (
-      select 1
-      from public.posts o
-      join public.worker_assignments wa
-        on wa.organisation_id = o.organisation_id and wa.site_id = o.site_id
-      where o.organisation_id = p_organisation_id and o.id in (r.post_id, r.night_post_id)
-        and wa.worker_id = p_worker_id and wa.effective_from <= g.day
-        and (wa.effective_to is null or wa.effective_to >= g.day)
-    )
+  select r.id, r.effective_from,
+    coalesce(private.rotation_end_known(r.id, r.effective_to, p_as_of), 'infinity'),
+    r.pattern_id, r.anchor_date, r.created_by, r.created_at
   from public.worker_rotations r
-  join public.rotation_patterns p on p.organisation_id = r.organisation_id and p.id = r.pattern_id
-  cross join lateral (
-    select x::date as day
-    from generate_series(
-      greatest(case when p_keep is null then r.effective_from else p_from end, p_from),
-      -- Ended since then: it hadn't been.
-      least(case when p_keep is null and (p_as_of is null or r.closed_at is null or r.closed_at <= p_as_of)
-        then coalesce(r.effective_to, p_to) else p_to end, p_to),
-      interval '1 day'
-    ) x
-  ) g
   where r.organisation_id = p_organisation_id and r.worker_id = p_worker_id
-    and (p_keep is null or r.id = p_keep)
     and (p_as_of is null or r.created_at <= p_as_of)
+  union all
+  select c.rotation_id, c.effective_from, coalesce(c.was_to, 'infinity'), c.pattern_id, c.anchor_date,
+    c.set_by, c.set_at
+  from private.worker_rotation_changes c
+  where c.organisation_id = p_organisation_id and c.worker_id = p_worker_id
+    and c.cancelled and c.set_at <= p_as_of and c.changed_at > p_as_of
 $$;
 
-revoke all on function private.rotation_days_known(uuid, uuid, date, date, timestamptz, uuid)
+revoke all on function private.rotations_known(uuid, uuid, timestamptz)
   from public, anon, authenticated;
 
--- What somebody is paid on this run is worked out twice, with their rotation as it is and as the last
--- approved run that paid them had it: the leave days with no shift it decides (12.10), and the rostered
--- days not worked that come off under the rotation clause (L2.19). On each day that differs, whoever set
--- the rotation in force that day counts, or whoever stopped the one that was. Set back to the same days on
--- and off, or changed with nobody's pay different, nobody counts.
+-- Whether a pattern has someone on, that day.
+create function private.rotation_on(p_organisation_id uuid, p_pattern_id uuid, p_anchor date, p_day date)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select substr(
+    p.cycle, 1 + mod(mod(p_day - p_anchor, p.cycle_days) + p.cycle_days, p.cycle_days), 1
+  ) <> 'O'
+  from public.rotation_patterns p
+  where p.organisation_id = p_organisation_id and p.id = p_pattern_id
+$$;
+
+revoke all on function private.rotation_on(uuid, uuid, date, date) from public, anon, authenticated;
+
+-- A rotation decides two things in pay: which days of approved leave with no shift are working days (12.10,
+-- the days between someone's last shift and their leave included), and which rostered days nobody worked
+-- come off under the rotation clause (L2.19). For everyone the run pays, on each such day of its cycle, and
+-- of an earlier cycle whose late leave it takes back: their rotation now against the one the last approved
+-- run that paid them went by. Where it says something else (on or off, or there or not), whoever set the
+-- one in force counts, or whoever took away the one that was. Days are compared, not naira, so somebody
+-- can count although the sum comes out the same; never the other way round. Set back to the same days,
+-- nobody counts.
 create function private.rotation_change_authors(
   p_organisation_id uuid, p_run_id uuid, p_kind text, p_start date, p_end date,
   p_approved_at timestamptz
@@ -331,45 +443,31 @@ as $$
 declare
   v_clause boolean := private.rotation_clause_on(p_organisation_id, p_start);
   v_person record;
-  v_kept uuid;
-  v_lo date;
-  v_hi date;
-  v_now jsonb;
-  v_was jsonb;
-  v_leave jsonb;
+  v_kept record;
+  v_last_shift date;
+  v_leave date[];
   v_absent date[];
-  v_days date[];
-  v_off date[];
-  v_asks boolean;
   v_found uuid[] := '{}';
 begin
   for v_person in
-    select p.*, w.start_date, w.end_date,
-      exists (
-        select 1 from public.leave_requests q
-        where q.organisation_id = p_organisation_id and q.worker_id = p.worker_id
-          and q.status = 'approved' and q.start_date <= p_end and q.end_date >= p_start
-      ) as on_leave,
-      exists (
-        select 1 from public.leave_requests q
-        left join public.leave_request_pay lp
-          on lp.organisation_id = q.organisation_id and lp.request_id = q.id
-        where q.organisation_id = p_organisation_id and q.worker_id = p.worker_id
-          and q.status = 'approved' and q.start_date <= p_end and q.end_date >= p_start
-          and (lp.request_id is null or lp.pay_percent < 100 or lp.pay_below_service)
-      ) as pay_taken
+    select p.*
     from private.pay_run_people(
       p_organisation_id, p_run_id, p_kind, p_start, p_end, p_approved_at
     ) p
-    join public.workers w on w.organisation_id = p_organisation_id and w.id = p.worker_id
-    where exists (
-        select 1 from public.worker_rotations r
-        where r.organisation_id = p_organisation_id and r.worker_id = p.worker_id
-          and r.effective_from <= p_end
-          -- Set or ended since that run, or to start or end after it.
-          and (p.last_approved_at is null or r.created_at > p.last_approved_at
-            or r.effective_from > p.last_end or r.closed_at > p.last_approved_at
-            or r.effective_to >= p.last_end)
+    -- Only those whose rotation was set or taken away since that run, or starts or ends after it.
+    where (
+        exists (
+          select 1 from public.worker_rotations r
+          where r.organisation_id = p_organisation_id and r.worker_id = p.worker_id
+            and r.effective_from <= p_end
+            and (p.last_approved_at is null or r.created_at > p.last_approved_at
+              or r.effective_from > p.last_end or r.effective_to >= p.last_end)
+        )
+        or exists (
+          select 1 from private.worker_rotation_changes c
+          where c.organisation_id = p_organisation_id and c.worker_id = p.worker_id
+            and (p.last_approved_at is null or c.changed_at > p.last_approved_at)
+        )
       )
       and exists (
         select 1 from public.pay_rates k
@@ -377,20 +475,61 @@ begin
           and k.pay_type = 'monthly' and k.effective_from <= p_end
           and (k.effective_to is null or k.effective_to >= p_start)
       )
+      and (v_clause or exists (
+        select 1 from public.leave_requests q
+        where q.organisation_id = p_organisation_id and q.worker_id = p.worker_id
+          and q.status = 'approved' and q.start_date <= p_end and q.end_date >= p_start - 400
+      ))
   loop
     -- Everyone who could count for this person already does: many people changed by one person is one
-    -- calculation, not one each.
+    -- comparison, not one each.
     continue when not exists (
       select 1
-      from public.worker_rotations r
-      cross join lateral (values (r.created_by), (r.closed_by)) x(author)
-      where r.organisation_id = p_organisation_id and r.worker_id = v_person.worker_id
-        and x.author is not null and not (x.author = any (v_found))
+      from (
+        select r.created_by as author from public.worker_rotations r
+        where r.organisation_id = p_organisation_id and r.worker_id = v_person.worker_id
+        union all
+        select x.author
+        from private.worker_rotation_changes c
+        cross join lateral (values (c.changed_by), (c.set_by)) x(author)
+        where c.organisation_id = p_organisation_id and c.worker_id = v_person.worker_id
+      ) x
+      where x.author is not null and not (x.author = any (v_found))
     );
-    v_days := '{}';
-    v_absent := '{}';
+
+    -- Approved leave of the cycle, and late leave of an earlier one that this run takes back: its days
+    -- with no shift, and those since the last shift when it starts after it (12.10 reads them too).
+    select max(a.shift_date) into v_last_shift
+    from public.shift_assignments a
+    where a.organisation_id = p_organisation_id and a.worker_id = v_person.worker_id
+      and (a.status = 'assigned' or a.removed_reason = 'on_leave');
+    select coalesce(array_agg(distinct g.day::date), '{}') into v_leave
+    from (
+      select q.start_date as f, least(q.end_date, p_end) as t,
+        q.start_date < p_start and (q.decided_at > v_person.last_approved_at or exists (
+          select 1 from public.payslip_sources s
+          where s.organisation_id = p_organisation_id and s.run_id = p_run_id
+            and s.source_kind = 'leave_request' and s.source_id = q.id and s.from_date < p_start
+        )) as late
+      from public.leave_requests q
+      where q.organisation_id = p_organisation_id and q.worker_id = v_person.worker_id
+        and q.status = 'approved' and q.start_date <= p_end and q.end_date >= p_start - 400
+    ) l
+    cross join lateral generate_series(
+      case when l.f > v_last_shift and l.f <= v_last_shift + 84 then v_last_shift + 1 else l.f end,
+      l.t, interval '1 day'
+    ) g(day)
+    where (l.t >= p_start or l.late)
+      -- An earlier part of leave a run already settled isn't this run's; the days before it are.
+      and (l.late or g.day >= p_start or g.day < l.f)
+      and not exists (
+        select 1 from public.shift_assignments a
+        where a.organisation_id = p_organisation_id and a.worker_id = v_person.worker_id
+          and a.shift_date = g.day::date and (a.status = 'assigned' or a.removed_reason = 'on_leave')
+      );
 
     -- Rostered days nobody worked, away from leave and holidays.
+    v_absent := '{}';
     if v_clause then
       select coalesce(array_agg(x.work_date), '{}') into v_absent
       from (
@@ -420,127 +559,80 @@ begin
             and q.status = 'approved' and x.work_date between q.start_date and q.end_date
         );
     end if;
-    -- Leave days with no shift matter to pay when leave takes something off, when the cycle's working days
-    -- split a joiner's or leaver's salary, or when they share a day's deduction.
-    v_asks := v_person.on_leave and (v_person.pay_taken or v_person.start_date > p_start
-      or coalesce(v_person.end_date < p_end, false) or cardinality(v_absent) > 0);
-    -- Most people: nothing a rotation could change.
-    continue when not v_asks and cardinality(v_absent) = 0;
+    continue when cardinality(v_leave) = 0 and cardinality(v_absent) = 0;
 
-    -- The rotation that run went by, if any.
-    v_kept := null;
-    if v_person.last_end is not null then
-      select r.id into v_kept
-      from public.worker_rotations r
-      where r.organisation_id = p_organisation_id and r.worker_id = v_person.worker_id
-        and r.created_at <= v_person.last_approved_at and r.effective_from <= v_person.last_end
-        and (r.effective_to is null or r.effective_to >= v_person.last_end
-          or r.closed_at > v_person.last_approved_at)
-      order by r.effective_from desc
-      limit 1;
-    end if;
-    v_lo := p_start - 98;
-    v_hi := p_end + 7;
-    select coalesce(jsonb_object_agg(k.day::text, jsonb_build_object('on', k.on_day, 'here', k.here)), '{}')
-    into v_now
-    from private.rotation_days_known(
-      p_organisation_id, v_person.worker_id, v_lo, v_hi, p_approved_at, null
-    ) k;
-    select coalesce(jsonb_object_agg(k.day::text, jsonb_build_object('on', k.on_day, 'here', k.here)), '{}')
-    into v_was
-    from (
-      select k.* from private.rotation_days_known(
-        p_organisation_id, v_person.worker_id, v_lo, coalesce(v_person.last_end, v_lo - 1),
-        v_person.last_approved_at, null
-      ) k
-      union all
-      select k.* from private.rotation_days_known(
-        p_organisation_id, v_person.worker_id, v_person.last_end + 1, v_hi, null, v_kept
-      ) k
-      where v_kept is not null
-    ) k;
-    v_days := array(
-      select d from unnest(v_absent) d where (v_now ? d::text) <> (v_was ? d::text)
-    );
-
-    if v_asks then
-      v_leave := private.leave_no_shift_data(
-        p_organisation_id, v_person.worker_id, p_start, p_end, 'own_premises', p_approved_at
-      );
-      if v_leave is not null then
-        select v_days || coalesce(array_agg(coalesce(a.day, b.day)), '{}') into v_off
-        from (
-          select d.* from private.rotation_leave_days(v_leave, v_now, p_start, p_end) d
-        ) a
-        full join (
-          select d.* from private.rotation_leave_days(v_leave, v_was, p_start, p_end) d
-        ) b on b.day = a.day
-        where coalesce(a.working, false) <> coalesce(b.working, false)
-          and private.leave_no_shift_applies(
-            p_organisation_id, v_person.worker_id, coalesce(a.day, b.day)
-          );
-        v_days := v_off;
-      end if;
-    end if;
+    -- The rotation that run went by on its last day goes on from there.
+    select k.id, k.pattern_id, k.anchor_date into v_kept
+    from private.rotations_known(
+      p_organisation_id, v_person.worker_id, v_person.last_approved_at
+    ) k
+    where v_person.last_end between k.from_date and k.to_date
+    order by k.from_date desc
+    limit 1;
 
     v_found := v_found || array(
-      select distinct coalesce(
-        (
-          select r.created_by
-          from public.worker_rotations r
-          where r.organisation_id = p_organisation_id and r.worker_id = v_person.worker_id
-            and r.effective_from <= x.d
-            and (p_approved_at is null or r.created_at <= p_approved_at)
-            and (r.effective_to is null or r.effective_to >= x.d or r.closed_at > p_approved_at)
-            -- One that run already went by isn't a change.
-            and (v_person.last_end is null or r.created_at > v_person.last_approved_at
-              or r.effective_from > v_person.last_end)
-          order by r.effective_from desc
-          limit 1
-        ),
-        (
-          select r.closed_by
-          from public.worker_rotations r
-          where r.organisation_id = p_organisation_id and r.worker_id = v_person.worker_id
-            and r.effective_to < x.d and (p_approved_at is null or r.closed_at <= p_approved_at)
-            and (v_person.last_end is null or r.closed_at > v_person.last_approved_at
-              or r.effective_to >= v_person.last_end)
-          order by r.effective_to desc
-          limit 1
-        )
+      with days as (
+        select d as day, true as leave from unnest(v_leave) d
+        union all
+        select d, false from unnest(v_absent) d
+      ),
+      now_ as materialized (
+        select k.* from private.rotations_known(
+          p_organisation_id, v_person.worker_id, p_approved_at
+        ) k
+      ),
+      then_ as materialized (
+        select k.* from private.rotations_known(
+          p_organisation_id, v_person.worker_id, v_person.last_approved_at
+        ) k
+        where v_person.last_approved_at is not null
+      ),
+      compared as (
+        select d.day, d.leave, n.id as now_id, n.set_by, n.set_at, n.from_date,
+          private.rotation_on(p_organisation_id, n.pattern_id, n.anchor_date, d.day) as now_on,
+          case when d.day <= v_person.last_end
+            then private.rotation_on(p_organisation_id, t.pattern_id, t.anchor_date, d.day)
+            else private.rotation_on(p_organisation_id, v_kept.pattern_id, v_kept.anchor_date, d.day)
+          end as then_on
+        from days d
+        left join lateral (
+          select n.* from now_ n where d.day between n.from_date and n.to_date
+          order by n.from_date desc limit 1
+        ) n on true
+        left join lateral (
+          select t.* from then_ t where d.day between t.from_date and t.to_date
+          order by t.from_date desc limit 1
+        ) t on true
+      ),
+      changed as (
+        select c.* from compared c
+        where (c.now_on is null) <> (c.then_on is null) or (c.leave and c.now_on <> c.then_on)
       )
-      from unnest(v_days) x(d)
+      -- The one in force that day, unless that run already went by it.
+      select c.set_by from changed c
+      where c.now_id is not null and (v_person.last_end is null
+        or c.set_at > v_person.last_approved_at or c.from_date > v_person.last_end)
+      union
+      -- None is: whoever took the last one off that day.
+      select gone.changed_by
+      from changed c
+      cross join lateral (
+        select x.changed_by, x.changed_at, x.now_to
+        from private.worker_rotation_changes x
+        where x.organisation_id = p_organisation_id and x.worker_id = v_person.worker_id
+          and x.effective_from <= c.day and (x.was_to is null or x.was_to >= c.day)
+          and (x.cancelled or x.now_to < c.day)
+          and (p_approved_at is null or x.changed_at <= p_approved_at)
+        order by x.changed_at desc, x.id desc
+        limit 1
+      ) gone
+      where c.now_id is null
     );
   end loop;
   return query select distinct a from unnest(v_found) a where a is not null;
 end;
 $$;
 
--- 12.10's rule for someone's leave days in a cycle, with a given rotation in place of their own.
-create function private.rotation_leave_days(p_data jsonb, p_rotation jsonb, p_from date, p_to date)
-returns table (day date, how text, working boolean)
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  select d.day, d.how, d.working
-  from private.leave_no_shift_days(
-    p_from, p_to, private.leave_spans(p_data -> 'asked'), private.leave_spans(p_data -> 'leave'),
-    private.leave_dates(p_data -> 'shifts'), private.leave_dates(p_data -> 'holidays'),
-    private.leave_spans(p_data -> 'skip'),
-    array(select e.key::date from jsonb_each(p_rotation) e
-      where (e.value ->> 'here')::boolean and (e.value ->> 'on')::boolean order by 1),
-    array(select e.key::date from jsonb_each(p_rotation) e
-      where (e.value ->> 'here')::boolean and not (e.value ->> 'on')::boolean order by 1),
-    private.leave_dates(p_data -> 'answered_on'), private.leave_dates(p_data -> 'answered_off'),
-    array(select x::integer from jsonb_array_elements_text(p_data -> 'usual') x),
-    (p_data ->> 'per_week')::integer, (p_data ->> 'start_date')::date, (p_data ->> 'end_date')::date
-  ) d
-$$;
-
-revoke all on function private.rotation_leave_days(jsonb, jsonb, date, date)
-  from public, anon, authenticated;
 revoke all on function
   private.rotation_change_authors(uuid, uuid, text, date, date, timestamptz)
   from public, anon, authenticated;
@@ -573,6 +665,33 @@ $$;
 -- 5. The warning before saving, when nobody could approve
 -- ---------------------------------------------------------------------------------------------
 
+-- The list of who can't approve is worked out once, not once for each person who might, and not twice when
+-- the run is there already (its own list holds everyone private.pay_change_authors names).
+do $$
+begin
+  perform private.patch_once(
+    'private.pay_change_leaves_approver(uuid, date, uuid)'::regprocedure,
+    '  where p_worker_id is null or not exists (
+    select 1 from public.payroll_runs r
+    where r.organisation_id = p_organisation_id and r.kind = ''regular''
+      and r.period_start = v_start and r.status in (''approved'', ''released'')
+  );', '  where v_run.id is null and (p_worker_id is null or not exists ( -- 12.8d
+    select 1 from public.payroll_runs r
+    where r.organisation_id = p_organisation_id and r.kind = ''regular''
+      and r.period_start = v_start and r.status in (''approved'', ''released'')
+  ));');
+  perform private.patch_once('private.payroll_run_finisher_left(uuid, uuid, boolean)'::regprocedure,
+    'any (private.payroll_run_touchers(p_organisation_id, p_run_id))',
+    'any ((select private.payroll_run_touchers(p_organisation_id, p_run_id))::uuid[]) /* 12.8d */');
+  perform private.patch_once('private.payroll_run_notice_approvers(uuid, uuid)'::regprocedure,
+    'any (private.payroll_run_touchers(p_organisation_id, p_run_id))',
+    'any ((select private.payroll_run_touchers(p_organisation_id, p_run_id))::uuid[]) /* 12.8d */');
+  perform private.patch_once('private.payroll_submit_has_approver()'::regprocedure,
+    'any (private.payroll_run_touchers(new.organisation_id, new.run_id))',
+    'any ((select private.payroll_run_touchers(new.organisation_id, new.run_id))::uuid[]) /* 12.8d */');
+end;
+$$;
+
 -- For the rotation functions, which run as the caller: yes or no, to those who may change a rotation.
 create function private.rotation_leaves_approver(p_organisation_id uuid, p_from date)
 returns boolean
@@ -597,8 +716,15 @@ do $$
 declare
   v_def text;
   v_refuse constant text := '
-    raise exception ''After this, nobody could approve payroll: whoever changes a rotation can''''t approve the pay it changes. Tick that you know, or ask someone who doesn''''t approve payroll to do it.''
-      using errcode = ''MLRTA'';
+    if not coalesce(p_no_approver_known, false) then
+      raise exception ''After this, nobody could approve payroll: whoever changes a rotation can''''t approve the pay it changes. Tick that you know, or ask someone who doesn''''t approve payroll to do it.''
+        using errcode = ''MLRTA'';
+    end if;
+    -- They went ahead knowing it.
+    perform private.log_audit_impl(
+      p_organisation_id, ''worker_rotation.no_approver_known'', ''workers'', p_worker_id, null,
+      jsonb_build_object(''from'', p_from_day), null
+    );
   end if;
 ';
   v_part text[];
@@ -611,13 +737,12 @@ begin
   v_could boolean; -- 12.8d
 '],
     ['  delete from public.worker_rotations r', '  -- 12.8d: could somebody approve the first run it can change, before and after?
-  v_could := not coalesce(p_no_approver_known, false)
-    and private.rotation_leaves_approver(p_organisation_id, p_effective_from);
+  v_could := private.rotation_leaves_approver(p_organisation_id, p_effective_from);
 
   delete from public.worker_rotations r'],
     ['  returning id into v_id;
 ', '  returning id into v_id;
-  if v_could and not private.rotation_leaves_approver(p_organisation_id, p_effective_from) then' || v_refuse]
+  if v_could and not private.rotation_leaves_approver(p_organisation_id, p_effective_from) then' || replace(v_refuse, 'p_from_day', 'p_effective_from')]
   ] loop
     if (length(v_def) - length(replace(v_def, v_part[1], ''))) / length(v_part[1]) <> 1 then
       raise exception 'set_worker_rotation isn''t as expected: %', v_part[1];
@@ -635,12 +760,11 @@ begin
   v_could boolean; -- 12.8d
 '],
     ['  delete from public.worker_rotations r', '  -- 12.8d
-  v_could := not coalesce(p_no_approver_known, false)
-    and private.rotation_leaves_approver(p_organisation_id, p_last_day + 1);
+  v_could := private.rotation_leaves_approver(p_organisation_id, p_last_day + 1);
 
   delete from public.worker_rotations r'],
     ['  return v_removed + v_closed;
-', '  if v_could and not private.rotation_leaves_approver(p_organisation_id, p_last_day + 1) then' || v_refuse || '  return v_removed + v_closed;
+', '  if v_could and not private.rotation_leaves_approver(p_organisation_id, p_last_day + 1) then' || replace(v_refuse, 'p_from_day', 'p_last_day + 1') || '  return v_removed + v_closed;
 ']
   ] loop
     if (length(v_def) - length(replace(v_def, v_part[1], ''))) / length(v_part[1]) <> 1 then
@@ -672,6 +796,14 @@ begin'],
         and not private.pay_change_leaves_approver(p_organisation_id, p_effective_from, null)
     );
     if coalesce(p_dry_run, false) then'],
+    ['      ''kept_own'', v_kept > 0
+    ),
+    null
+  );', '      ''kept_own'', v_kept > 0
+    ) || case when (v_result ->> ''no_approver'')::boolean -- 12.8d: they went ahead knowing it
+      then jsonb_build_object(''no_approver'', true) else ''{}''::jsonb end,
+    null
+  );'],
     ['    perform private.assert_attendance_shifts(p_organisation_id, v_ids, p_effective_from);
 ', '    perform private.assert_attendance_shifts(p_organisation_id, v_ids, p_effective_from);
     if (v_result ->> ''no_approver'')::boolean and not coalesce(p_no_approver_known, false) then
@@ -718,6 +850,14 @@ grant execute on function
   private.set_attendance(uuid, text, text, text, date, boolean, boolean),
   public.set_attendance(uuid, text, text, text, date, boolean, boolean)
   to authenticated;
+
+-- Only the change itself writes that row.
+do $$
+begin
+  perform private.patch_once('public.log_audit(uuid, text, text, uuid, jsonb, jsonb, text)'::regprocedure,
+    '''company.sections_changed''', '''worker_rotation.no_approver_known'', ''company.sections_changed''');
+end;
+$$;
 
 -- ---------------------------------------------------------------------------------------------
 -- 6. One's own shifts at a client's site

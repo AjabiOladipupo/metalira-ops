@@ -1,7 +1,7 @@
 /**
  * Slice 12.8d, the owner's two rules (docs/PHASE_12.md "Two rules (12.8d)"), against the real database:
  * 1. Whoever changes a rotation, or switches clocking in on or off, can't approve the pay runs it affects.
- *    A rotation counts only when it changed somebody's pay on that run; set back, it doesn't. Every kind of
+ *    A rotation counts only when it decided differently on a day that run's pay rests on; set back, it doesn't. Every kind of
  *    clocking-in setting counts, a move to another group doesn't. Nobody left to approve: said before saving.
  * 2. Managers can't add, move or remove their own shifts at a client's site, on any route, linked in the
  *    past included; a batch leaves theirs out and does the rest. Publishing stays allowed.
@@ -200,21 +200,38 @@ async function person(
 }
 
 let unpaid: string;
-/** Unpaid leave on five days with no shift, straight after the cycle's 15. */
-async function leave(workerId: string, c: { start: string }) {
+/** Unpaid leave on five days with no shift, straight after the cycle's 15, unless said otherwise. */
+async function leave(
+  workerId: string,
+  c: { start: string },
+  o: { from?: string; to?: string; percent?: number; decided?: string } = {},
+) {
   const id = randomUUID();
+  const [from, to] = [o.from ?? dayOf(c, 15), o.to ?? dayOf(c, 19)];
   await raw(
     `insert into public.leave_requests (id, organisation_id, worker_id, leave_type_id, leave_year,
        start_date, end_date, days, status, decided_at)
-     values ($1, $2, $3, $4, extract(year from $5::date), $5, $6, 5, 'approved', $7::date - 20)`,
-    [id, org(), workerId, unpaid, dayOf(c, 15), dayOf(c, 19), A.start],
+     values ($1, $2, $3, $4, extract(year from $5::date), $5, $6, 5, 'approved',
+       coalesce($8::timestamptz, $7::date - 20))`,
+    [id, org(), workerId, unpaid, from, to, A.start, o.decided ?? null],
   );
   await raw(
     `insert into public.leave_request_pay (request_id, organisation_id, pay_percent, pay_below_service)
-     values ($1, $2, 0, false)`,
-    [id, org()],
+     values ($1, $2, $3, false)`,
+    [id, org(), o.percent ?? 0],
   );
 }
+
+/** What the guard writes when someone brings a rotation's end earlier. */
+const ended = (rotationId: string, by: string, was: string | null, now: string) =>
+  raw(
+    `insert into private.worker_rotation_changes (organisation_id, worker_id, rotation_id, effective_from,
+       was_to, now_to, pattern_id, anchor_date, set_by, set_at, changed_by)
+     select organisation_id, worker_id, id, effective_from, $3, $4, pattern_id, anchor_date, created_by,
+       created_at, $2
+     from public.worker_rotations where id = $1`,
+    [rotationId, by, was, now],
+  );
 
 /** A rotation as someone set it, from any day. */
 async function rotation(
@@ -237,9 +254,8 @@ async function rotation(
   const id = randomUUID();
   await raw(
     `insert into public.worker_rotations (id, organisation_id, worker_id, pattern_id, post_id, anchor_date,
-       effective_from, effective_to, created_by, created_at, closed_by, closed_at)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, coalesce($10::timestamptz, now()), $11,
-       case when $11::uuid is not null then now() end)`,
+       effective_from, effective_to, created_by, created_at)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, coalesce($10::timestamptz, now()))`,
     [
       id,
       org(),
@@ -251,9 +267,9 @@ async function rotation(
       o.to ?? null,
       by,
       o.known ?? null,
-      o.closedBy ?? null,
     ],
   );
+  if (o.closedBy) await ended(id, o.closedBy, null, o.to!);
   return id;
 }
 
@@ -285,6 +301,18 @@ async function post(runId: string) {
   await approve(runId, staff.finance!, "finance");
   return runId;
 }
+
+/** What a run pays someone before deductions, from the engine. */
+const gross = async (runId: string, workerId: string) => {
+  const { data, error } = await admin
+    .from("payslips")
+    .select("gross_kobo")
+    .eq("run_id", runId)
+    .eq("worker_id", workerId)
+    .single();
+  expect(error).toBeNull();
+  return data!.gross_kobo;
+};
 
 const uuids = async (sql: string, params: unknown[]) =>
   [...new Set((await db.query<{ u: string }>(sql, params)).rows.map((r) => r.u))].sort();
@@ -399,7 +427,7 @@ describe("whoever changes a rotation can't approve the pay it changed", () => {
     ];
     const before = `${addDays(A.start, -10)}T08:00:00Z`;
     // Every day on while the first run was paid; stopped by a Finance user before Musa's leave.
-    await rotation(stopped, staff.hr!.id, {
+    const theirs = await rotation(stopped, staff.hr!.id, {
       cycle: "D",
       from: A.start,
       to: addDays(B.start, 2),
@@ -407,10 +435,9 @@ describe("whoever changes a rotation can't approve the pay it changed", () => {
     });
     await post(await prepare(A.start));
     await leave(stopped, B);
-    await raw(
-      "update public.worker_rotations set closed_by = $2, closed_at = now() where worker_id = $1",
-      [stopped, staff.finance2!.id],
-    );
+    // One Finance user ends it early; the owner then brings that end two days earlier still.
+    await ended(theirs, staff.finance2!.id, null, addDays(B.start, 4));
+    await ended(theirs, owner.id, addDays(B.start, 4), addDays(B.start, 2));
     const runB = await prepare(B.start);
     expect(await authors("rotation", runB, B)).toEqual([staff.finance2!.id]);
 
@@ -439,7 +466,69 @@ describe("whoever changes a rotation can't approve the pay it changed", () => {
     expect(await touchers(runB)).toEqual(expect.arrayContaining([owner.id, staff.finance2!.id]));
   });
 
-  it("the guard says who stopped one, whatever the caller sends", async () => {
+  it("counts a rotation that settles which leave days are working days, paid leave included", async () => {
+    await company("leave-days", { finance: "finance" });
+    const [whole, after] = [await person("Musa"), await person("Bola", { shiftsIn: [B] })];
+    // Fully paid leave all cycle with nothing planned; unpaid leave straight after the last shift.
+    await leave(whole, B, { from: B.start, to: B.end, percent: 100 });
+    await leave(after, B);
+    const runB = await prepare(B.start);
+    expect(await authors("rotation", runB, B)).toEqual([]);
+    const pay = async () => [await gross(runB, whole), await gross(runB, after)];
+    const before = await pay();
+    const turns = { cycle: "DDDDOOOO", from: B.start };
+    await rotation(whole, owner.id, turns);
+    expect(await authors("rotation", runB, B)).toEqual([owner.id]);
+    await rotation(after, staff.finance!.id, turns);
+    expect(await authors("rotation", runB, B)).toEqual([owner.id, staff.finance!.id].sort());
+    await recalculate(runB);
+    // Paid leave comes out at the same sum: days are compared, not naira. (The unpaid sums follow the
+    // month the test runs in.)
+    const now = await pay();
+    expect([before[0], now[0]]).toEqual([20_000_000, 20_000_000]);
+    expect(Math.max(before[1]!, now[1]!)).toBeLessThan(20_000_000);
+  });
+
+  it("counts a rotation that decides late leave of a cycle already paid", async () => {
+    await company("late-leave", { finance: "finance" });
+    const id = await person("Musa", { shiftsIn: [A, B] });
+    await post(await prepare(A.start));
+    const runB = await prepare(B.start);
+    const before = await gross(runB, id);
+    // After that run: a rotation from the day after the last shift, and unpaid leave on its first days.
+    await leave(id, A, { from: dayOf(A, 16), to: dayOf(A, 19), decided: new Date().toISOString() });
+    await recalculate(runB);
+    const unsettled = await gross(runB, id);
+    await rotation(id, owner.id, { cycle: "D", from: dayOf(A, 16) });
+    expect(await authors("rotation", runB, B)).toEqual([owner.id]);
+    await recalculate(runB);
+    expect([before, unsettled]).toEqual([20_000_000, 20_000_000]);
+    expect(await gross(runB, id)).toBeLessThan(20_000_000);
+    expect(await touchers(runB)).toContain(owner.id);
+  });
+
+  it("still counts whoever set one that was taken off after the approval", async () => {
+    await company("taken-off", { finance: "finance" });
+    const id = await person("Musa", { shiftsIn: [B] });
+    await leave(id, B);
+    const theirs = await rotation(id, owner.id, { cycle: "D", from: B.start });
+    const runB = await prepare(B.start);
+    await post3(runB);
+    expect(await touchers(runB)).toContain(owner.id);
+    // As the guard does when a planned one is taken off.
+    await raw(
+      `with gone as (delete from public.worker_rotations where id = $1 returning *)
+       insert into private.worker_rotation_changes (organisation_id, worker_id, rotation_id, effective_from,
+         was_to, cancelled, pattern_id, anchor_date, set_by, set_at, changed_by)
+       select organisation_id, worker_id, id, effective_from, effective_to, true, pattern_id, anchor_date,
+         created_by, created_at, $2 from gone`,
+      [theirs, staff.hr!.id],
+    );
+    expect(await touchers(runB)).toContain(owner.id);
+    expect(await touchers(runB)).not.toContain(staff.ops!.id);
+  });
+
+  it("the guard keeps each end and each planned one taken off, with who did it", async () => {
     await company("stamp");
     const id = await person("Musa");
     const own = await rotation(id, owner.id, { cycle: "D", from: A.start });
@@ -449,19 +538,55 @@ describe("whoever changes a rotation can't approve the pay it changed", () => {
       p_last_day: tomorrow,
     });
     expect(stop.error).toBeNull();
-    const { data } = await admin
-      .from("worker_rotations")
-      .select("closed_by, closed_at")
-      .eq("id", own)
+    const { data: later } = await admin
+      .from("rotation_patterns")
+      .select("id")
+      .eq("organisation_id", org())
       .single();
-    expect(data!.closed_by).toBe(staff.ops!.id);
-    expect(data!.closed_at).not.toBeNull();
-    const forged = await staff
-      .ops!.client.from("worker_rotations")
-      .update({ closed_by: owner.id } as never)
-      .eq("id", own)
-      .select("id");
-    expect(forged.error).not.toBeNull();
+    const planned = await staff.ops!.client.rpc("set_worker_rotation", {
+      p_organisation_id: org(),
+      p_worker_id: id,
+      p_pattern_id: later!.id,
+      p_post_id: place.day,
+      p_night_post_id: null as unknown as string,
+      p_anchor_date: addDays(today, 9),
+      p_effective_from: addDays(today, 9),
+    });
+    expect(planned.error).toBeNull();
+    // Brought earlier by the owner, who also takes the planned one off.
+    const again = await owner.client.rpc("stop_worker_rotation", {
+      p_organisation_id: org(),
+      p_worker_id: id,
+      p_last_day: today,
+      p_no_approver_known: true,
+    });
+    expect(again.error).toBeNull();
+    const { rows } = await db.query(
+      `select rotation_id::text, was_to::text, now_to::text, cancelled, changed_by::text
+       from private.worker_rotation_changes where worker_id = $1 order by id`,
+      [id],
+    );
+    expect(rows).toEqual([
+      {
+        rotation_id: own,
+        was_to: null,
+        now_to: tomorrow,
+        cancelled: false,
+        changed_by: staff.ops!.id,
+      },
+      {
+        rotation_id: planned.data,
+        was_to: null,
+        now_to: null,
+        cancelled: true,
+        changed_by: owner.id,
+      },
+      { rotation_id: own, was_to: tomorrow, now_to: today, cancelled: false, changed_by: owner.id },
+    ]);
+    for (const by of [staff.ops!, owner]) {
+      const read = await by.client.from("worker_rotation_changes" as never).select("*");
+      expect(read.error).not.toBeNull();
+    }
   });
 
   it("one owner and nobody else to approve: said before saving, and saved with a tick", async () => {
@@ -496,6 +621,13 @@ describe("whoever changes a rotation can't approve the pay it changed", () => {
     expect((await set(staff.ops!)).error).toBeNull();
     expect((await set(owner, true)).error).toBeNull();
     expect(await held()).toBe(1);
+    // That they went ahead is on the log; the ops manager's needed no tick.
+    const log = await admin
+      .from("audit_log")
+      .select("actor_id, entity_id, after")
+      .eq("organisation_id", org())
+      .eq("action", "worker_rotation.no_approver_known");
+    expect(log.data).toEqual([{ actor_id: owner.id, entity_id: id, after: { from: next.start } }]);
     // It is the owner's now. Taken off again, nothing is left to count.
     expect(
       (
@@ -518,8 +650,68 @@ async function post2(c: { start: string }) {
   await approve(runId, owner, "owner");
 }
 
-describe("how long it takes to say who can approve", () => {
-  it("stays quick with 600 people, all switched and on a new rotation, 120 of them on leave", async () => {
+const post3 = async (runId: string) => {
+  await submit(runId);
+  await approve(runId, staff.finance!, "finance");
+};
+
+describe("how much work it is to say who can approve", () => {
+  /** How often a function ran since `reset`, by the database's own count. */
+  const calls = async (name: string) =>
+    Number(
+      (
+        await db.query<{ n: string }>(
+          `select coalesce(sum(calls), 0) as n from pg_stat_xact_user_functions
+           where schemaname = 'private' and funcname = $1`,
+          [name],
+        )
+      ).rows[0]!.n,
+    );
+
+  it("works the list out once, however many people might approve", async () => {
+    await company("once", { finance: "finance", finance2: "finance", finance3: "finance" });
+    const id = await person("Musa", { shiftsIn: [B] });
+    await leave(id, B);
+    const runB = await prepare(B.start);
+    // Everyone who might approve has changed something, so each of them is looked at.
+    for (const [n, by] of [owner, staff.finance!, staff.finance2!, staff.finance3!].entries()) {
+      const one = await person(`Person ${"ABCD"[n]}`, { shiftsIn: [B] });
+      await leave(one, B);
+      await rotation(one, by.id, { cycle: "D", from: B.start });
+    }
+    await recalculate(runB);
+    await db.query("begin");
+    try {
+      await db.query("set local track_functions = 'all'");
+      const counted = async (sql: string, params: unknown[]) => {
+        const was = await calls("rotation_change_authors");
+        const { rows } = await db.query<{ v: unknown }>(sql, params);
+        return { v: rows.map((row) => row.v), n: (await calls("rotation_change_authors")) - was };
+      };
+      expect(
+        await counted("select private.payroll_run_finisher_left($1, $2, false) as v", [
+          org(),
+          runB,
+        ]),
+      ).toEqual({ v: [false], n: 1 });
+      expect(
+        await counted("select user_id as v from private.payroll_run_notice_approvers($1, $2)", [
+          org(),
+          runB,
+        ]),
+      ).toEqual({ v: [], n: 1 });
+      expect(
+        await counted("select private.pay_change_leaves_approver($1, $2, null) as v", [
+          org(),
+          B.start,
+        ]),
+      ).toEqual({ v: [false], n: 1 });
+    } finally {
+      await db.query("rollback");
+    }
+  });
+
+  it("compares one person, not 600, when one person gave them all their rotation", async () => {
     await company("many", { finance: "finance" });
     await db.query("begin");
     try {
@@ -573,14 +765,13 @@ describe("how long it takes to say who can approve", () => {
       );
       await db.query("set local session_replication_role = origin");
       // As for a company the database has no statistics for (20270110143000).
-      const started = performance.now();
+      await db.query("set local track_functions = 'all'");
       const { rows } = await db.query<{ a: string }>(
         "select private.pay_change_authors($1, null, 'regular', $2, $3, null)::text as a",
         [org(), B.start, B.end],
       );
-      const took = performance.now() - started;
       expect(rows.map((r) => r.a)).toEqual([owner.id]);
-      expect(took).toBeLessThan(4_000);
+      expect(await calls("rotations_known")).toBeLessThanOrEqual(3);
     } finally {
       await db.query("rollback");
     }
@@ -653,6 +844,19 @@ describe("whoever switches clocking in can't approve the pay it affects", () => 
     expect(await authors("attendance", runB, B)).toEqual([owner.id, staff.finance2!.id].sort());
     expect(await touchers(runB)).toEqual(expect.arrayContaining([owner.id, staff.finance2!.id]));
 
+    // Switched off by name too, by someone else: both count, whichever way one was set back.
+    await setting(staff.finance!.id, "worker", inTeam, "off", dayOf(B, 5));
+    expect(await authors("attendance", runB, B)).toEqual(
+      [owner.id, staff.finance!.id, staff.finance2!.id].sort(),
+    );
+    // Said again by one more: it doesn't take the first one's name off.
+    await setting(staff.finance3!.id, "worker", inTeam, "off", dayOf(B, 5));
+    expect(await authors("attendance", runB, B)).toEqual(
+      [owner.id, staff.finance!.id, staff.finance2!.id, staff.finance3!.id].sort(),
+    );
+    await setting(staff.hr!.id, "worker", inTeam, "follow", dayOf(B, 5));
+    expect(await authors("attendance", runB, B)).toEqual([owner.id, staff.finance2!.id].sort());
+
     // Set back by anyone: nobody counts for that person.
     await setting(staff.hr!.id, "worker", byName, "follow", B.start);
     expect(await authors("attendance", runB, B)).toEqual([owner.id]);
@@ -696,7 +900,6 @@ describe("whoever switches clocking in can't approve the pay it affects", () => 
     expect(await authors("attendance", runC, C)).toEqual(
       [owner.id, staff.finance2!.id, staff.finance3!.id].sort(),
     );
-    void inTeam;
   }, 90_000);
 
   it("one owner and HR: the owner is told first, HR isn't in the way", async () => {
@@ -722,6 +925,12 @@ describe("whoever switches clocking in can't approve the pay it affects", () => 
     expect(count).toBe(0);
     expect((await set(staff.hr!, { p_dry_run: true })).data).toMatchObject({ no_approver: false });
     expect((await set(owner, { p_no_approver_known: true })).error).toBeNull();
+    const log = await admin
+      .from("audit_log")
+      .select("actor_id, after")
+      .eq("organisation_id", org())
+      .eq("action", "attendance.set");
+    expect(log.data).toMatchObject([{ actor_id: owner.id, after: { no_approver: true } }]);
   });
 });
 

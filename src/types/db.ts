@@ -6469,14 +6469,14 @@ isOneToOne: false
                   ]
                 },"worker_rotations": {
                   Row: {
-                    "anchor_date": string,"closed_at": string | null,"closed_by": string | null,"created_at": string,"created_by": string | null,"effective_from": string,"effective_to": string | null,"id": string,"night_post_id": string | null,"organisation_id": string,"pattern_id": string,"post_id": string,"updated_at": string,"worker_id": string
+                    "anchor_date": string,"created_at": string,"created_by": string | null,"effective_from": string,"effective_to": string | null,"id": string,"night_post_id": string | null,"organisation_id": string,"pattern_id": string,"post_id": string,"updated_at": string,"worker_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "anchor_date": string,"closed_at"?: string | null,"closed_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"effective_from": string,"effective_to"?: string | null,"id"?: string,"night_post_id"?: string | null,"organisation_id": string,"pattern_id": string,"post_id": string,"updated_at"?: string,"worker_id": string
+                    "anchor_date": string,"created_at"?: string,"created_by"?: string | null,"effective_from": string,"effective_to"?: string | null,"id"?: string,"night_post_id"?: string | null,"organisation_id": string,"pattern_id": string,"post_id": string,"updated_at"?: string,"worker_id": string
                   }
                   Update: {
-                    "anchor_date"?: string,"closed_at"?: string | null,"closed_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"effective_from"?: string,"effective_to"?: string | null,"id"?: string,"night_post_id"?: string | null,"organisation_id"?: string,"pattern_id"?: string,"post_id"?: string,"updated_at"?: string,"worker_id"?: string
+                    "anchor_date"?: string,"created_at"?: string,"created_by"?: string | null,"effective_from"?: string,"effective_to"?: string | null,"id"?: string,"night_post_id"?: string | null,"organisation_id"?: string,"pattern_id"?: string,"post_id"?: string,"updated_at"?: string,"worker_id"?: string
                   }
                   Relationships: [
                     {

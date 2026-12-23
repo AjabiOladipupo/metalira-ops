@@ -1151,18 +1151,27 @@ isn't noticed at all. So after a late unpaid leave, don't take it off by hand as
 
 Branch `slice/12-8d-two-rules` (from 12.8c), migration `20270110150000_two_rules.sql`.
 
-**Rule 1.** Two more answers in `private.pay_change_authors`, so approving, releasing, reversing, "who can approve" and "whose turn" all follow.
+**Rule 1.** Two more answers in `private.pay_change_authors`, so approving, releasing, "who can approve" and "whose turn" all follow.
+A reversal doesn't: it takes back what a run paid, and who may approve one is as before.
 - **Compared with** the last approved run that paid that person. Set back to what it was, by anyone, nobody counts. Once a run has been
   approved with it, it is how things are.
 - **Clocking in** (`attendance_change_authors`): whoever wrote the setting that switched someone the run pays, on any day of its cycle: their
   own, or their staff category's, department's (or one above it) or office's. For someone no run has paid yet, only settings written since
   they were added: joining a team that is already off was nobody's switch.
-- **A rotation** (`rotation_change_authors`): the pay is worked out with the rotation as it is and as that last run had it, for the two things
-  a rotation decides: leave days with no shift (12.10), and rostered days not worked that come off under the rotation clause. On each day
-  that differs, whoever set the rotation counts, or whoever stopped it. A rotation changed for someone with neither counts for nobody.
-- `worker_rotations` now records who stopped one and when (`closed_by`, `closed_at`), stamped by the database.
+  Every level that says the answer they have now counts: switched off by department and then by name, both people do. Said again by
+  someone else, the first one still counts.
+- **A rotation** (`rotation_change_authors`) decides two things in pay: which days of leave with no shift are working days (12.10), and which
+  rostered days not worked come off under the rotation clause. On each such day of the run, and of late leave it takes back from an earlier
+  cycle, the rotation now is compared with the one that last run went by. Where it says something else, whoever set the one in force
+  counts, or, with none in force, whoever took it off that day. A rotation changed for someone with no such day counts for nobody.
+- **Days, not naira:** somebody can count although the sum comes out the same, for instance on fully paid leave. Never the other way round.
+- `private.worker_rotation_changes` keeps every end set or brought earlier and every planned rotation taken off, with who did it. Two people
+  each bringing an end earlier each count for their own days. One taken off after a run's approval still counts for that run.
 - **The warning:** when nobody could approve the first run the change can affect, setting or stopping a rotation is refused once (MLRTA) and
   the form asks for a tick; "Who clocks in" says so at the check, with a tick to save (MLTGB). Someone who doesn't approve payroll isn't asked.
+  Going ahead is on the activity log: `no_approver` on `attendance.set`, and `worker_rotation.no_approver_known`.
+- **Speed:** with 1,500 people, 300 on leave, who can approve takes 0.3 s. The list is worked out once a question, not once for each person
+  who might approve; a test counts it.
 
 **Rule 2.** 12.7's guard on shifts now covers every client site, whatever the role, for a record linked to the login now or in the past.
 - Refused with one sentence: "You can't change your own shifts at a client's site. An admin, another operations manager or your line manager
@@ -1177,6 +1186,7 @@ Branch `slice/12-8d-two-rules` (from 12.8c), migration `20270110150000_two_rules
 1. A move to another department, category or office is not a switch: 12.9 keeps no record of who made it.
 2. An approver isn't told which change bars them, only that they changed the run, as before.
 3. A stop or change made before this went live names nobody as having stopped it.
+4. A rotation is judged by days, not by the final sum, which errs towards counting somebody (money review, 23 Dec 2026).
 
 **Good to know**
 - The warning looks at what is known when saving. Leave approved later can still make a rotation count, so in a small company it is better

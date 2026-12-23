@@ -213,6 +213,19 @@ describe("saveMappingSpec", () => {
     }
   });
 
+  it("says who can when it would take one's own client shifts off (slice 12.8d)", async () => {
+    const message =
+      "You can't change your own shifts at a client's site. An admin, another operations manager or your line manager does it.";
+    const { client } = fakeSupabase({
+      data: null,
+      error: { code: "MLPOW", message, details: "", hint: "", name: "PostgrestError" },
+    });
+    await expect(runMutation(context(client), saveMappingSpec, input)).rejects.toMatchObject({
+      code: "forbidden",
+      message,
+    });
+  });
+
   it("calls save_worker_mapping for the active organisation and audits before and after", async () => {
     const { client, rpc } = fakeSupabase({ data: dbResult(), error: null });
     rpc.mockImplementation(async (name: string) =>
