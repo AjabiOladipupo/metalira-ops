@@ -7,6 +7,7 @@ import {
   dropSavedChat,
   dropSavedChats,
   dropUnsent,
+  keepSavedChats,
   markStale,
   readSavedChats,
   readUnsent,
@@ -152,6 +153,17 @@ export class ChatPhone implements OutboxKeeper {
 
   forget(id: string) {
     void dropSavedChat(this.me, id).catch(() => {});
+  }
+
+  /** The whole list as the server drew it. A chat it leaves out goes, before anything else is read. */
+  keepOnly(ids: readonly string[]) {
+    void keepSavedChats(this.me, ids).catch(() => {});
+  }
+
+  /** The server refused a message for a reason that also ends reading. */
+  sendRefused(id: string, code: string) {
+    if (code === "MLCH4") this.forget(id);
+    else if (code === "MLCH1") this.forgetAll();
   }
 
   forgetAll() {

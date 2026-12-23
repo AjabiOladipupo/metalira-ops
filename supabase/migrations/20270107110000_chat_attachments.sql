@@ -807,8 +807,10 @@ as $$
 #variable_conflict use_column
 declare
   v_uid uuid := private.chat_caller(p_organisation_id, false);
+  v_manager boolean; -- 14.3
 begin
   perform private.chat_settle_mine(p_organisation_id, v_uid); -- 14.3
+  select p.is_manager into v_manager from private.chat_people(p_organisation_id, array[v_uid]) p; -- 14.3
   return query
     with page as materialized (
       select c.id, c.kind, c.title, c.source_id, c.active_at, c.last_seq, s.from_seq,
@@ -835,7 +837,7 @@ begin
       select n.user_id, n.name from private.chat_names(p_organisation_id, array(
         select x.other_id from shown x union select x.sender_user_id from shown x)) n
     )
-    select x.id, x.kind, coalesce(x.title, o.name, private.chat_group_title(p_organisation_id, x.kind, x.source_id)), x.other_id, x.active_at, x.last_seq, x.unread,
+    select x.id, x.kind, coalesce(x.title, o.name, private.chat_group_title(p_organisation_id, x.kind, x.source_id, v_manager)), x.other_id, x.active_at, x.last_seq, x.unread,
       x.sender_user_id, w.name, x.body, x.removed_at is not null,
       exists (select 1 from public.chat_mutes q where q.conversation_id = x.id and q.user_id = v_uid), -- 14.3
       x.file -- 14.4a

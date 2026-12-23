@@ -509,6 +509,67 @@ describe("ways round the check", () => {
     });
   });
 
+  const template = (target: string, type = "attachedTemplate") => ({
+    "word/settings.xml": '<w:settings><w:attachedTemplate r:id="rId1"/></w:settings>',
+    "word/_rels/settings.xml.rels": `<Relationships><Relationship Id="rId1" Type="http://x/${type}" Target="${target}" TargetMode="External"/></Relationships>`,
+  });
+  const LOCAL = [
+    "file:///C:\\Users\\Ngozi%20B\\AppData\\Roaming\\Microsoft\\Templates\\Letterhead.dotx",
+    "file:///C:/Letters/Head.dotx",
+    "D:\\Letters\\Caf%C3%A9 &amp; co.dotx",
+    "Normal.dotm",
+  ];
+  const FETCHED = [
+    "https://evil.test/a.dotm",
+    "HTTP://evil.test/a.dotm",
+    "ftp://evil.test/a.dotm",
+    "\\\\server\\share\\a.dotm",
+    "//server/share/a.dotm",
+    "\\\\?\\UNC\\server\\a.dotm",
+    "file://server/share/a.dotm",
+    "file:////server/share/a.dotm",
+    "file:///\\\\server\\share\\a.dotm",
+    "file:\\\\server\\a.dotm",
+    "ms-word:ofe|u|https://evil.test/a",
+    "mhtml:C:\\a.dotm",
+    "http%3A%2F%2Fevil.test%2Fa",
+    "%5C%5Cserver%5Ca.dotm",
+    "%255C%255Cserver",
+    "\uff3c\uff3cserver\uff3ca.dotm",
+    "http&#58;//evil.test/a",
+    "C:\\a%0Ab.dotm",
+    "%E0%A4%A",
+    "../a.dotm",
+    "",
+  ];
+  it.each(LOCAL)("Word: made from a template kept at %s passes", async (target) => {
+    expect(await ok("document", "docx", office("docx", template(target)))).toBe(true);
+  });
+  it.each(FETCHED)("Word: a template at '%s' is refused, whatever it is called", async (target) => {
+    expect(await ok("document", "docx", office("docx", template(target)))).toBe(false);
+    expect(await ok("document", "docx", office("docx", template(target, "hyperlink")))).toBe(false);
+  });
+  it("Word: a template under a link's name is judged as a template; a link is still a link", async () => {
+    expect(await ok("document", "docx", office("docx", template(LOCAL[1]!, "hyperlink")))).toBe(
+      true,
+    );
+    const link = {
+      ...template("https://example.com/map", "hyperlink"),
+      "word/settings.xml": "<w:settings/>",
+    };
+    expect(await ok("document", "docx", office("docx", link))).toBe(true);
+  });
+  it("Word: a template with no address, or two under one name, is refused", async () => {
+    const two = template(LOCAL[1]!);
+    two["word/_rels/settings.xml.rels"] = two["word/_rels/settings.xml.rels"].replace(
+      "</Relationships>",
+      '<Relationship Id="RID1" Type="http://x/hyperlink" Target="https://evil.test/a" TargetMode="External"/></Relationships>',
+    );
+    expect(await ok("document", "docx", office("docx", two))).toBe(false);
+    const none = { "word/settings.xml": two["word/settings.xml"] };
+    expect(await ok("document", "docx", office("docx", none))).toBe(false);
+  });
+
   it("Word: words under another ending", async () => {
     const parts = {
       "[Content_Types].xml": `<Types><Override PartName="/word/document.foo" ContentType="${MAIN.docx}"/></Types>`,

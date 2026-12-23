@@ -81,6 +81,8 @@ async function check(
   }
 
   let main = false;
+  const outside = new Map<string, Outside>();
+  const templates: { rels: string; id: string }[] = [];
   for (const [name, content] of kept) {
     if (INNER.test(name)) continue;
     limits.read.left -= content.length;
@@ -91,8 +93,17 @@ async function check(
     room.take(content.length * 2);
     const xml = content.toString("utf8");
     if (/^\[content_types\]\.xml$/i.test(name)) main = checkTypes(xml, MAIN[ext]!);
-    else if (/\.rels$/i.test(name)) checkLinks(name, xml, inside);
-    else checkPart(xml, ext === "docx");
+    else if (/\.rels$/i.test(name)) {
+      outside.set(name.toLowerCase(), checkLinks(name, xml, inside));
+    } else {
+      const rels = `${name.replace(/([^/]*)$/, "_rels/$1")}.rels`.toLowerCase();
+      for (const id of checkPart(xml, ext === "docx")) templates.push({ rels, id });
+    }
+  }
+  // It is a template because the part says so, whatever its relationship is called.
+  for (const { rels, id } of templates) {
+    const target = outside.get(rels)?.get(id);
+    if (target === undefined || !localPath(target)) refuse(ACTIVE);
   }
   if (!main) refuse(NOT_IT);
 }
@@ -140,14 +151,45 @@ function targetOf(rels: string, target: string): string {
   return steps.join("/").toLowerCase();
 }
 
-function checkLinks(rels: string, xml: string, inside: ReadonlySet<string>): void {
+/**
+ * A letter made from the company's own template says where that template was kept. A place on this
+ * computer is no harm; one that could be fetched is refused, and so is any address not plainly local.
+ */
+function localPath(target: string): boolean {
+  let path: string;
+  try {
+    // A slash, a colon or a percent sign written as a code isn't something Word writes.
+    if (/%(?:2f|5c|3a|25|[01][0-9a-f]|7f)/i.test(target)) return false;
+    path = decodeURIComponent(target).normalize("NFKC");
+  } catch {
+    return false;
+  }
+  if (/[\p{Cc}<>"|?*]/u.test(path)) return false;
+  // C:\Letters\Head.dotx, file:///C:/Letters/Head.dotx, or Head.dotx.
+  return /^(?:(?:file:\/\/\/)?[a-z]:[\\/][^:]*|[^\\/:]+)$/i.test(path);
+}
+
+/** Where a part's relationships lead outside the file, by id in small letters. */
+type Outside = Map<string, string>;
+
+function checkLinks(rels: string, xml: string, inside: ReadonlySet<string>): Outside {
+  const outside: Outside = new Map();
+  const ids = new Set<string>();
   for (const piece of readXml(xml, HIDDEN)) {
     if (piece.type !== "open" || piece.name !== "Relationship") continue;
     const said = piece.said();
     const mode = said.targetmode?.trim().toLowerCase() ?? "internal";
     const type = (said.type ?? "").trim().toLowerCase();
     const target = said.target ?? "";
+    const id = (said.id ?? "").trim().toLowerCase();
+    if (ids.has(id)) refuse(HIDDEN);
+    ids.add(id);
     if (mode === "external") {
+      outside.set(id, target);
+      if (type.endsWith("/attachedtemplate")) {
+        if (!localPath(target)) refuse(ACTIVE);
+        continue;
+      }
       // A web address a person clicks, or another workbook, which Excel asks about first.
       if (!/\/(?:hyperlink|externallinkpath)$/.test(type)) refuse(ACTIVE);
       if (/^\s*(?:javascript|vbscript|data|ms-[a-z-]*|mhtml|res|shell|search-ms)\s*:/i.test(target))
@@ -168,15 +210,18 @@ function checkLinks(rels: string, xml: string, inside: ReadonlySet<string>): voi
     if (type.endsWith("/externallink") && !/^xl\/externallinks\/[^/]+\.xml$/.test(part))
       refuse(ACTIVE);
   }
+  return outside;
 }
 
 const FIELD = /^(?:del)?instrText$/i;
 
 /**
  * Fields that run or load something, in a Word part; links to programs, in Excel's. A field's words may be
- * cut into pieces anywhere, by a tag or a comment: they are put together again.
+ * cut into pieces anywhere, by a tag or a comment: they are put together again. Gives the ids of the
+ * templates the part names.
  */
-function checkPart(xml: string, word: boolean): void {
+function checkPart(xml: string, word: boolean): string[] {
+  const templates: string[] = [];
   const words: string[] = [];
   let field = false;
   for (const piece of readXml(xml, HIDDEN)) {
@@ -186,12 +231,15 @@ function checkPart(xml: string, word: boolean): void {
       if (FIELD.test(piece.name)) field = false;
     } else if (!word) {
       if (/^(?:ddeLink|oleLink)$/i.test(piece.name)) refuse(ACTIVE);
+    } else if (/^attachedTemplate$/i.test(piece.name)) {
+      templates.push((piece.said().id ?? "").trim().toLowerCase());
     } else if (FIELD.test(piece.name)) field = !piece.closed;
     else if (/^fldSimple$/i.test(piece.name)) words.push(` ${piece.said().instr ?? ""} `);
   }
-  if (words.length === 0) return;
+  if (words.length === 0) return templates;
   // The address of an ordinary link may hold any of these words.
   const kinds = words.join("").replace(/HYPERLINK\s+"[^"\s]*"/gi, " ");
   if (/\b(?:DDE|DDEAUTO|INCLUDETEXT|INCLUDEPICTURE|IMPORT|LINK|DATABASE)\b/i.test(kinds))
     refuse(ACTIVE);
+  return templates;
 }

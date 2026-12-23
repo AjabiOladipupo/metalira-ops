@@ -101,8 +101,14 @@ export function chatSession(base: string, me: ChatMe, openPhone?: OpenChatPhone)
   if (current?.who === who) return current;
   current?.end();
   const phone = openPhone?.(base, me) ?? null;
+  const send = sendCall(base, me);
   const outbox = new ChatOutbox(
-    sendCall(base, me),
+    async (input) => {
+      const result = await send(input);
+      // Taken out of the chat: its saved copy goes now, not when the list is next read.
+      if (!result.ok) phone?.sendRefused(input.conversationId, result.code);
+      return result;
+    },
     () => navigator.onLine,
     phone,
     // Whatever comes of it: a file nobody sends is deleted after a day anyway.

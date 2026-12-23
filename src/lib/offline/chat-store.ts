@@ -191,6 +191,14 @@ export async function claimChatPhone(owner: ChatOwner, now = Date.now()): Promis
   await expire(owner, now);
 }
 
+/**
+ * Whether this person has a database here. By name only: Dexie.exists opens one that isn't there and
+ * then deletes it, and with it one that is being made at that moment.
+ */
+async function isThere(owner: ChatOwner): Promise<boolean> {
+  return (await owners()).some((other) => sameChatOwner(other, owner));
+}
+
 async function owners(): Promise<ChatOwner[]> {
   try {
     return (await Dexie.getDatabaseNames()).map(ownerOf).filter((o) => o !== null);
@@ -252,7 +260,7 @@ async function deleteDb(owner: ChatOwner): Promise<void> {
 
 /** Chat is closed to this person: what they could read goes, what they wrote stays. */
 export async function dropSavedChats(owner: ChatOwner): Promise<void> {
-  if (await Dexie.exists(dbName(owner))) await clearCopy(chatDb(owner));
+  if (await isThere(owner)) await clearCopy(chatDb(owner));
 }
 
 /**
@@ -332,8 +340,14 @@ export async function markStale(
 
 /** A chat that is no longer theirs to read. */
 export async function dropSavedChat(owner: ChatOwner, id: string): Promise<void> {
-  if (!(await Dexie.exists(dbName(owner)))) return;
+  if (!(await isThere(owner))) return;
   await chatDb(owner).chats.delete(id);
+}
+
+/** The whole list is these chats: any other is no longer theirs to read. */
+export async function keepSavedChats(owner: ChatOwner, ids: readonly string[]): Promise<void> {
+  if (!(await isThere(owner))) return;
+  await chatDb(owner).chats.where("id").noneOf(ids).delete();
 }
 
 /** Chats whose saved messages are missing, behind the list, stale, or older than `staleMs`. */
@@ -362,7 +376,7 @@ const pastItsTime = (checkedAt: number, now: number) =>
  * since the list says nothing of an edit or a removal. Returns what is known of the copy left.
  */
 async function expire(owner: ChatOwner, now: number): Promise<MetaRow | null> {
-  if (!(await Dexie.exists(dbName(owner)))) return null;
+  if (!(await isThere(owner))) return null;
   const db = chatDb(owner);
   const meta = await db.meta.get("copy");
   if (!meta) return null;
@@ -424,6 +438,6 @@ export async function dropUnsent(owner: ChatOwner, key: string): Promise<void> {
 /** In the order they were written. */
 export async function readUnsent(owner: ChatOwner): Promise<UnsentRow[]> {
   // Asked on every page of the worker app: most people have no database to open.
-  if (!(await Dexie.exists(dbName(owner)))) return [];
+  if (!(await isThere(owner))) return [];
   return chatDb(owner).unsent.orderBy("at").toArray();
 }

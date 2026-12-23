@@ -390,7 +390,7 @@ switch the phone to flight mode, send, and switch it back.
   session that ended by itself, deletes the copy; the waiting messages stay for their writer for 7 days, never shown to, counted for or sent
   by anyone else, and are then deleted. Accepting an invite on the phone clears the last person's copy and ID card too.
 - **Losing access.** Chat closed to the person: the copy goes on the next page of the worker app they open, or look at again, with a network. Taken out of one
-  group: that chat goes when they next open Chat with a network. A read that failed isn't a no, and deletes nothing.
+  group: that chat goes when they next open Chat with a network, or as soon as a message of theirs to it is refused (added in 14.3). A read that failed isn't a no, and deletes nothing.
 - **Less data.** A repeated read carries the mark of the last answer (`have`), and the server answers "same" in 23 bytes when nothing changed
   (measured: a list of two chats was 708 bytes, and it grows with every chat). It still reads as that person first, so a refusal is never
   hidden.
@@ -426,17 +426,18 @@ and merge").
 | Project | Its manager, its members and everyone mapped to it, until it is done or cancelled |
 
 Only people who can use chat are in one, so never a client's people. A group starts once it has 2 people. Its name is read from the record each
-time; two active sites with one name also show the client's.
+time; two active sites with one name also show the client's to a manager, and only the state to anyone else.
 
 - **One rule, read each time.** `private.chat_group_places` says who belongs where from the records as they are. Every read and send asks it, in the
   functions and in the policies, and so does the signal for a new message: someone who moves loses the group at once, before any job runs.
 - **Stays follow.** `private.chat_sync_groups` ends the stays of those who no longer belong and starts the newcomers' at the next message, so coming back
   is a new stay, as in 14.0.
-- **An import never waits for chat.** Triggers add one row a transaction to a queue. A job (pg_cron, each minute) empties it: 20 companies and about
-  10 seconds a run. With nothing waiting it looks at one empty table. Each hour every company with groups is asked for, for dates that pass.
-  Opening the chat list settles one's own groups straight away.
-- **One company never holds up the others.** One that fails is left for 2 minutes, then longer, up to an hour. The admin portal's System page counts
-  those waiting and those failing. pg_cron's run history is pruned to 3 days, for every job.
+- **An import never waits for chat.** Triggers add one row a transaction to a queue. A job (pg_cron, each minute) empties it: 20 companies a run, and
+  none started after 10 seconds. With nothing waiting it looks at one empty table. Each hour every company with groups is asked for, for dates that
+  pass. Opening the chat list settles one's own groups straight away. A paused company keeps its place in the queue.
+- **One company never holds up the others.** Each has its own transaction, so its locks go as soon as it is done, and at most 30 seconds. One that
+  fails is left for 2 minutes, then longer, up to an hour. The admin portal's System page counts those waiting and those failing. pg_cron's run
+  history is pruned for every job: 3 days for runs that worked, 90 days for those that failed.
 - **Who writes.** For each kind: everyone, or only managers and supervisors (MLCHJ). Above 100 people it is always the second, and the group's people
   list shows only those who write, with the full count.
 - **Nobody adds, takes out or leaves by hand** (MLCHB, MLCHG). Anyone can mute a group for themselves (`chat_mutes`, read only by them): its messages
@@ -458,11 +459,25 @@ time; two active sites with one name also show the client's.
 6. Over 100 people, only managers and supervisors write.
 7. "Everyone writes" and "only managers and supervisors" are set for a kind, not for one group.
 
-**Accepted:** someone who leaves a group and comes back within the same minute, before the job and without opening chat, keeps one stay and can read
-what was said in that minute.
+**Accepted:** someone who leaves a group and comes back before the job has run, without opening their chats meanwhile, keeps one stay and can read
+what was said while they were away. That is normally within a minute; it is up to an hour for a company whose job is failing, and for a date that
+passed by itself. While they are away they read nothing.
 
 **Speed**, 500 people in 50 sites, one department and 40 crews, on the local stack: mapping 490 people at once took the same with chat's trigger as
 without it; the job took 130 ms when every group was new and 30 ms when nothing had changed; opening the list 12 ms.
+
+**Review fixes** (security review of 7a3ac13, 23 Dec 2026: no High, 1 Medium, 6 Low), in the same migration: each company in a transaction of its own
+(M1); the company's row before its chats when stays change (L1); this section's words on the gap, and a paused company's place kept (L2); one's
+own groups read while holding the lock (L3); the tables give who is in a chat now, not who was and when, nor how far they had read, and in a group of
+over 100 only oneself (L4); no client's name for workers (L5); failed runs kept 90 days (L6). A manager's login that outlives their own employment no
+longer counts as a head or a boss. `private.chat_recipients` is the one rule for who a message is for.
+
+**Two bugs from 14.2 fixed here,** found through a browser test that failed twice in CI:
+
+- Someone taken out of a group, whose waiting message was then refused, kept that group's saved words on the phone until the chat list was next
+  read, up to 3 days with no network. The refusal now takes the chat off the phone at once, and so does the list the server draws with the page.
+- Looking whether a phone has a store used `Dexie.exists`, which opens a missing store and then deletes it, and with it one being made at that
+  moment: a message just written could go. Chat and the saved ID card now look the name up. The clock-in queue never used it.
 
 **How to check on the preview.** Settings, Company, Team chat, "Groups the app makes": turn on Places of work. As someone mapped to an office, open Chat: the
 office is at the foot of the list. Map them somewhere else and open Chat again: the old one is gone and the new one is there.
@@ -558,6 +573,10 @@ comment is put together again. A PDF is read piece by piece, and the two names t
 reading doesn't meet them (a comment, words, another stream's bytes), so none is passed over. A CSV formula runs to the end of its line. A file on
 its way ends 3 hours after it was begun, touched or not; 5 at a time for a company in its trial. A server started with `--max-old-space-size`
 ignores the thread's own limit on memory: the count above holds in any case, and the log says so once.
+
+**A company's own Word template** (letterheads) is accepted when the document says it was kept on a computer: a drive letter, `file:///C:/…` or a
+bare file name. One that could be fetched (http, ftp, a server's share, any other address, odd encodings) is refused, and so is one reached through
+a relationship under another name. A template kept in a Mac's folders is refused too: its address can't be told from a server's.
 
 **Ordinary files still pass:** 35 of 35, tried 23 Dec 2026 in the thread (36 to 186 ms each), none kept in the repo.
 

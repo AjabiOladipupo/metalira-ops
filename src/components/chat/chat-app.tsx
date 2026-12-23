@@ -134,6 +134,7 @@ function Chats({
   const [checkedAt, setCheckedAt] = useState(saved?.checkedAt ?? null);
   const now = useRef(chats);
   const { phone } = session;
+  const fromPhone = saved !== undefined;
   /**
    * Chats a signal named since the phone was last told, or all when signals were missed: also at
    * first, since those heard on other pages of the app told the phone nothing.
@@ -230,10 +231,13 @@ function Chats({
   });
   useEffect(() => {
     if (now.current) setChatUnread(sumUnread(now.current));
+    if (phone && !fromPhone && now.current && now.current.length < FIRST_CHATS) {
+      phone.keepOnly(now.current.map((c) => c.id));
+    }
     // A page the browser kept looks like one just drawn, so what goes on the phone is asked for
     // here: its time is then the server's answer, never the page being looked at again.
     if (phone || !now.current) refresh();
-  }, [refresh, phone]);
+  }, [refresh, phone, fromPhone]);
   useEffect(() => {
     if (read) onPhone();
   }, [read, onPhone]);
