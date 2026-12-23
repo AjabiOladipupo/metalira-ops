@@ -4,6 +4,8 @@
  * - it comes off the next run exactly as it does for someone the regular run paid;
  * - never twice: not again on a later run, not when either run is reversed and made again;
  * - leave such a run knew stays frozen and is never looked at again;
+ * - leave decided before payroll did this by itself is only named, once; a deduction somebody added for
+ *   that payslip is named too (12.8c);
  * - someone who has left is named on the next run; the worker's estimate reads the same;
  * - a cycle marked settled outside is "not paid here" on the worker's estimate.
  * Everyone is on ₦200,000 a month with 20 shifts a cycle, so 5 days of unpaid leave are ₦50,000.
@@ -77,6 +79,32 @@ async function raw(sql: string, params: unknown[]) {
 }
 
 const leaveDays = () => Array.from({ length: 5 }, (_, i) => addDays(A.start, 15 + i));
+
+/** A run released at a time in the past, which its guards never let the app write. */
+async function releasedAt(runId: string, at: Date) {
+  await db.query("begin");
+  try {
+    const { rows } = await db.query<{ name: string; how: string }>(
+      `select tgname as name, tgenabled as how from pg_trigger
+       where tgrelid = 'public.payroll_runs'::regclass and not tgisinternal and tgenabled <> 'D'`,
+    );
+    await db.query("alter table public.payroll_runs disable trigger user");
+    await db.query(
+      `update public.payroll_runs set status = 'released', approved_at = $2, released_at = $2, released_by = $3
+       where id = $1`,
+      [runId, at, finance.id],
+    );
+    for (const { name, how } of rows) {
+      await db.query(
+        `alter table public.payroll_runs enable ${how === "A" ? "always " : how === "R" ? "replica " : ""}trigger ${name}`,
+      );
+    }
+    await db.query("commit");
+  } catch (error) {
+    await db.query("rollback");
+    throw error;
+  }
+}
 
 async function person(firstName: string, start = "2025-01-06", gap = false) {
   const { data, error } = await admin
@@ -234,6 +262,7 @@ type Corrections = {
     worker_id: string;
     leave_arrears: { request_id: string; pay_date?: string }[];
     leave_refunds: { request_id: string }[];
+    leave_by_hand?: { request_id: string; older: boolean; corrected: boolean }[];
   }[];
 };
 async function waiting(start: string) {
@@ -480,8 +509,128 @@ describe("the others it touches", () => {
       .eq("run_id", runB)
       .eq("code", "leave_correction_pending");
     expect(data).toEqual([
-      { worker_id: gone, severity: "warning", detail: { arrears: 1, refunds: 0 } },
+      {
+        worker_id: gone,
+        severity: "warning",
+        detail: { arrears: 1, refunds: 0, final_pay: true },
+      },
     ]);
+  });
+
+  it("leave decided before payroll did this by itself is named once and never taken", async () => {
+    await company("older");
+    await person("Bola");
+    const [missed, both] = [await person("Musa"), await person("Sade")];
+    for (const id of [missed, both]) await exclude(id, A.start, true);
+    const runA = await post(await prepare(A.start));
+    for (const id of [missed, both]) await exclude(id, A.start, false);
+    const payDate = await payDateOf(runA);
+    const missedRun = await post(await offCycle([missed, both], payDate));
+    // As if that run was approved two days before payroll began to do this, Musa's leave the day before it,
+    // and Sade's now.
+    const { rows: from } = await db.query<{ run: Date; leave: Date }>(
+      `select private.late_leave_from() - interval '2 days' as run,
+         private.late_leave_from() - interval '1 day' as leave`,
+    );
+    await releasedAt(missedRun, from[0]!.run);
+    const older = await leave(missed, from[0]!.leave.toISOString());
+    const newer = await leave(both);
+    const { rows: slips } = await db.query<{ id: string }>(
+      "select id from public.payslips where run_id = $1 and worker_id = $2",
+      [missedRun, both],
+    );
+    let runB = await prepare(B.start);
+    expect(await taken(older)).toBeNull();
+    expect((await slip(runB, missed)).gross).toBe("20000000");
+    expect(await taken(newer)).toBe("5000000");
+    const named = async (run: string) =>
+      (
+        await db.query<{ worker_id: string; severity: string; detail: Record<string, unknown> }>(
+          `select worker_id, severity, detail from public.payroll_anomalies
+             where run_id = $1 and code = 'leave_by_hand' order by detail ->> 'older' desc`,
+          [run],
+        )
+      ).rows;
+    const olderOne = {
+      worker_id: missed,
+      severity: "warning",
+      detail: {
+        request_id: older,
+        period_start: A.start,
+        period_end: A.end,
+        from: leaveDays()[0],
+        to: leaveDays()[4],
+        older: true,
+        corrected: false,
+      },
+    };
+    expect(await named(runB)).toEqual([olderOne]);
+    // No answer about its days is offered: it would change nothing.
+    const { rows: states } = await db.query<{ state: string }>(
+      "select distinct state from private.leave_answer_days($1, $2)",
+      [org(), older],
+    );
+    expect(states.filter((s) => s.state === "open")).toEqual([]);
+
+    // Somebody takes the newer leave off by hand too, on this very run.
+    const ofCompany = { p_organisation_id: org() };
+    const fixed = await hr.client.rpc("add_payroll_correction", {
+      ...ofCompany,
+      p_run_id: runB,
+      p_payslip_id: slips[0]!.id,
+      p_kind: "deduction",
+      p_label: "Leave in the earlier cycle",
+      p_amount_kobo: "5000000",
+      p_pensionable: false,
+      p_reason: "Unpaid leave not taken off",
+    });
+    expect(fixed.error).toBeNull();
+    await runMutation(ctx(hr, "hr"), recalculateRunSpec, { runId: runB });
+    const says = await named(runB);
+    expect(says).toHaveLength(2);
+    expect(says[1]).toMatchObject({
+      worker_id: both,
+      detail: { request_id: newer, older: false, corrected: true },
+    });
+    const undone = await hr.client.rpc("remove_payroll_adjustment", {
+      ...ofCompany,
+      p_adjustment_id: fixed.data as unknown as string,
+      p_reason: "Payroll takes it back by itself",
+    });
+    expect(undone.error).toBeNull();
+    await runMutation(ctx(hr, "hr"), recalculateRunSpec, { runId: runB });
+    expect(await named(runB)).toEqual([olderOne]);
+    await post(runB);
+    // Asked once; and again if that run is reversed.
+    expect(await named(await prepare(C.start))).toEqual([]);
+    await reverse(runB);
+    runB = await prepare(B.start);
+    expect(await named(runB)).toEqual([olderOne]);
+  });
+
+  it("late days settled outside never hide a cycle a payslip here pays (12.8c)", async () => {
+    await company("latedays");
+    await person("Bola");
+    const id = await person("Ada", C.start);
+    const phone = await createTestUser("lloc-latedays-phone");
+    const made = await insertMembership(admin, {
+      organisation_id: org(),
+      user_id: phone.id,
+      role: "worker",
+      worker_id: id,
+    });
+    expect(made.error).toBeNull();
+    await post(await prepare(C.start));
+    await raw(
+      `insert into public.worker_pay_settlements (organisation_id, worker_id, days, reason, created_by)
+       values ($1, $2, $3::date[], 'Overtime paid in cash', $4)`,
+      [org(), id, [C.start], hr.id],
+    );
+    const { data, error } = await phone.client.rpc("my_pay_estimate_inputs", {
+      p_organisation_id: org(),
+    });
+    expect(error).toBeNull();
+    expect((data as { state: string }).state).toBe("open");
   });
 
   it("the worker's estimate says a cycle marked settled outside isn't paid here", async () => {
