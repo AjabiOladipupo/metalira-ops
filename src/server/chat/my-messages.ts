@@ -25,7 +25,9 @@ export async function downloadMyMessages(signIn: string): Promise<Response> {
   const body = new ReadableStream<Uint8Array>({
     start(controller) {
       // So Excel reads it as UTF-8.
-      controller.enqueue(encoder.encode(`\uFEFF${line(["Sent", "Chat", "Your message", "Note"])}`));
+      controller.enqueue(
+        encoder.encode(`\uFEFF${line(["Sent", "Chat", "Your message", "File", "Note"])}`),
+      );
     },
     async pull(controller) {
       const { data, error } = await me.supabase.rpc("chat_my_messages", {
@@ -45,6 +47,7 @@ export async function downloadMyMessages(signIn: string): Promise<Response> {
             formatDateTime(m.created_at),
             m.chat,
             m.body ?? "",
+            m.file ?? "",
             m.removed_at ? "Removed" : m.edited_at ? "Edited" : "",
           ]),
         )

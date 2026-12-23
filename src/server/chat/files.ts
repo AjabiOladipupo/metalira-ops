@@ -159,13 +159,22 @@ export async function openFiles(
     p_file_ids: input.fileIds,
   });
   if (error) throw chatError(error, "open the files");
-  const found = data.filter((f) => !input.small || f.small_key);
+  return fileLinks(ctx, data, input.small);
+}
+
+/** An address for each, or for its small photo. */
+export async function fileLinks(
+  ctx: ChatContext,
+  data: readonly { id: string; key: string; small_key: string | null }[],
+  small: boolean,
+): Promise<ChatFileLinks> {
+  const found = data.filter((f) => !small || f.small_key);
   if (found.length === 0) return {};
   // The generated types say never null: only a photo has a small one.
   const urls = await openAddresses(
     ctx.organisationId,
     found.map((f) => ({ key: f.key, smallKey: f.small_key as string | null })),
-    input.small,
+    small,
   );
   return Object.fromEntries(found.flatMap((f, i) => (urls[i] ? [[f.id, urls[i]]] : [])));
 }

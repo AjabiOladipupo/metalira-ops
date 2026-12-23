@@ -86,8 +86,8 @@ const nothing = { ok: false, code: NO_ANSWER, message: "" } as const;
 
 export const sendCall =
   (base: string, me: ChatMe): SendCall =>
-  async ({ conversationId, clientKey, body, urgent, file, onProgress, signal }) => {
-    const words = { conversationId, clientKey, body, ...(urgent ? { urgent } : {}) };
+  async ({ file, onProgress, signal, ...words }) => {
+    const { conversationId, clientKey } = words;
     if (!file) return chatCall<SentMessage>(base, me, "send", words);
     const mime = chatFileMime(file.kind, file.ext);
     if (!mime)

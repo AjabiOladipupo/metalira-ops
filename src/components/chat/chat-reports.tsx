@@ -8,6 +8,8 @@ import type { ChatReport, ChatReportRow } from "@/lib/chat-types";
 import { formatDateTime } from "@/lib/dates";
 
 import { chatCall, type ChatMe } from "./chat-client";
+import { MessageFile } from "./chat-file";
+import { chatFileStore, FilesContext } from "./chat-file-store";
 import { FIELD } from "./chat-parts";
 
 const BASE = "/app/chat";
@@ -69,6 +71,7 @@ export function ChatReports({ me }: { me: ChatMe }) {
     return (
       <OneReport
         key={`${report.id}:${report.events.length}`}
+        me={me}
         report={report}
         call={call}
         onChanged={(next) => {
@@ -148,11 +151,13 @@ export function ChatReports({ me }: { me: ChatMe }) {
 }
 
 function OneReport({
+  me,
   report,
   call,
   onChanged,
   onBack,
 }: {
+  me: ChatMe;
   report: ChatReport;
   call: <T>(op: string, input: unknown) => ReturnType<typeof chatCall<T>>;
   /** The report read again, or null once it is closed. */
@@ -160,6 +165,9 @@ function OneReport({
   onBack: () => void;
 }) {
   const id = useId();
+  // Held while this report is open, and let go with it.
+  const [files] = useState(() => chatFileStore(BASE, me, report.id));
+  useEffect(() => () => files.clear(), [files]);
   const [note, setNote] = useState("");
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -206,39 +214,53 @@ function OneReport({
           </p>
         ) : null}
       </div>
-      <ol className="m-0 flex list-none flex-col gap-3 p-0" aria-label="What was reported">
-        {report.messages.map((m) => (
-          <li
-            key={m.seq}
-            data-testid="chat-report-message"
-            className={`flex flex-col gap-1 rounded-lg border p-3 text-[15px] ${
-              m.reported ? "border-foreground" : "border-line text-fg-muted"
-            }`}
-          >
-            <span className="text-xs text-fg-muted">
-              {m.senderName === null ? "Another person" : <bdi>{m.senderName}</bdi>},{" "}
-              {formatDateTime(m.sentAt)}
-              {m.reported ? ", reported" : ""}
-              {m.removedAt ? ", removed before the report" : ""}
-            </span>
-            {m.versions.map((v) => (
-              <span
-                key={v.at}
-                className="[overflow-wrap:anywhere] whitespace-pre-wrap text-fg-muted"
-              >
-                Before {formatDateTime(v.at)}: <bdi>{v.body}</bdi>
+      <FilesContext.Provider value={files}>
+        <ol className="m-0 flex list-none flex-col gap-3 p-0" aria-label="What was reported">
+          {report.messages.map((m) => (
+            <li
+              key={m.seq}
+              data-testid="chat-report-message"
+              className={`flex flex-col gap-1 rounded-lg border p-3 text-[15px] ${
+                m.reported ? "border-foreground" : "border-line text-fg-muted"
+              }`}
+            >
+              <span className="text-xs text-fg-muted">
+                {m.senderName === null ? "Another person" : <bdi>{m.senderName}</bdi>},{" "}
+                {formatDateTime(m.sentAt)}
+                {m.reported ? ", reported" : ""}
+                {m.removedAt ? ", removed before the report" : ""}
               </span>
-            ))}
-            <span className="[overflow-wrap:anywhere] whitespace-pre-wrap">
-              {m.senderName === null ? (
-                "Another person wrote here. The reporter didn't add the words."
-              ) : (
-                <bdi>{m.body}</bdi>
-              )}
-            </span>
-          </li>
-        ))}
-      </ol>
+              {m.versions.map((v) => (
+                <span
+                  key={v.at}
+                  className="[overflow-wrap:anywhere] whitespace-pre-wrap text-fg-muted"
+                >
+                  Before {formatDateTime(v.at)}: <bdi>{v.body}</bdi>
+                </span>
+              ))}
+              <span className="[overflow-wrap:anywhere] whitespace-pre-wrap">
+                {m.senderName === null ? (
+                  "Another person wrote here. The reporter didn't add the words."
+                ) : (
+                  <bdi>{m.body}</bdi>
+                )}
+              </span>
+              {m.fileGone ? (
+                <span className="text-fg-muted">It had a file, deleted before the report.</span>
+              ) : m.file ? (
+                <span className="w-fit max-w-full rounded-lg bg-surface p-2 text-foreground">
+                  <MessageFile
+                    file={m.file}
+                    mine={false}
+                    sender={m.senderName ?? "Someone who left"}
+                    at={m.sentAt}
+                  />
+                </span>
+              ) : null}
+            </li>
+          ))}
+        </ol>
+      </FilesContext.Provider>
       {report.closedAt ? null : (
         <div className="flex flex-col gap-3 rounded-xl border border-line p-4">
           <label htmlFor={id} className="text-[13px] font-medium">
@@ -259,7 +281,8 @@ function OneReport({
           ) : null}
           {asking ? (
             <p className="m-0 text-sm">
-              Remove the reported message for everyone in the chat? The words stay in this report.
+              Remove the reported message for everyone in the chat? Its words and file stay in this
+              report.
             </p>
           ) : null}
           <div className="flex flex-wrap gap-2">

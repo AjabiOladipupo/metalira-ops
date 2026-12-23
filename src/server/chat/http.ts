@@ -29,7 +29,9 @@ import {
   muteChatAction,
   openChatAction,
   openReportAction,
+  openReportFilesAction,
   openFilesAction,
+  reactAction,
   readMessagesAction,
   readNoticeAction,
   removeMessageAction,
@@ -64,6 +66,7 @@ const OPS = {
   send: sendMessageAction,
   edit: editMessageAction,
   remove: removeMessageAction,
+  react: reactAction,
   read: markReadAction,
   mute: muteChatAction,
   // Slice 14.6.
@@ -75,6 +78,7 @@ const OPS = {
   notice: readNoticeAction,
   reports: listReportsAction,
   "report-open": openReportAction,
+  "report-files": openReportFilesAction,
   "report-act": actOnReportAction,
   // Slice 14.4a. The file itself goes straight to Storage: this app's server takes 4.5 MB at most.
   "file-start": startFileAction,

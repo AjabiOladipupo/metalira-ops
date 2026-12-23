@@ -18,6 +18,7 @@ import type {
   LeftGroup,
   SentMessage,
 } from "@/lib/chat-types";
+import { readExtras } from "@/lib/chat-extras";
 import { readChatFile } from "@/lib/chat-files";
 import { errorSummary } from "@/lib/observability/scrub";
 
@@ -32,7 +33,7 @@ import {
   readMessages,
 } from "./reads";
 import { emailReport } from "./report-email";
-import { listReports, openReport } from "./reports";
+import { listReports, openReport, openReportFiles } from "./reports";
 import {
   actOnReportSchema,
   addPeopleSchema,
@@ -51,7 +52,9 @@ import {
   muteChatSchema,
   openChatSchema,
   openReportSchema,
+  reportFilesSchema,
   openFilesSchema,
+  reactSchema,
   readMessagesSchema,
   readNoticeSchema,
   removeMessageSchema,
@@ -216,6 +219,12 @@ export async function leaveChatAction(
   );
 }
 
+/** Slice 14.4b: whom a message names, when it names anyone. */
+const named = ({ mentions, everyone }: { mentions?: string[]; everyone?: boolean }) => ({
+  ...(mentions?.length ? { p_mentions: mentions } : {}),
+  ...(everyone ? { p_everyone: true } : {}),
+});
+
 /** Sends once per `clientKey`, however often it is called. */
 export async function sendMessageAction(
   input: unknown,
@@ -237,6 +246,8 @@ export async function sendMessageAction(
         p_client_key: data.clientKey,
         p_body: data.body,
         p_with_file: withFile,
+        ...(data.replyTo ? { p_reply_to: data.replyTo } : {}),
+        ...named(data),
       });
       if (error) throw chatError(error, "send the message");
       const row = sent as {
@@ -245,6 +256,7 @@ export async function sendMessageAction(
         created_at: string;
         repeated: boolean;
         file: unknown;
+        extras?: unknown;
       };
       return {
         id: row.id,
@@ -252,6 +264,7 @@ export async function sendMessageAction(
         createdAt: row.created_at,
         repeated: row.repeated,
         file: readChatFile(row.file),
+        ...readExtras(row.extras),
       };
     },
   );
@@ -303,8 +316,25 @@ export async function editMessageAction(
       p_organisation_id: ctx.organisationId,
       p_message_id: data.messageId,
       p_body: data.body,
+      ...named(data),
     });
     if (error) throw chatError(error, "edit the message");
+    return { changed };
+  });
+}
+
+/** Slice 14.4b: one of five, one a person for each message. Null takes it back. */
+export async function reactAction(
+  input: unknown,
+  me?: ChatContext,
+): Promise<ChatResult<{ changed: boolean }>> {
+  return run("react", reactSchema, input, me, async (ctx, data) => {
+    const { data: changed, error } = await ctx.supabase.rpc("chat_react", {
+      p_organisation_id: ctx.organisationId,
+      p_message_id: data.messageId,
+      ...(data.kind ? { p_kind: data.kind } : {}),
+    });
+    if (error) throw chatError(error, "react to the message");
     return { changed };
   });
 }
@@ -468,6 +498,13 @@ export async function listReportsAction(
 }
 
 /** Each opening is recorded, so nothing calls this but the person pressing Open. */
+export async function openReportFilesAction(
+  input: unknown,
+  me?: ChatContext,
+): Promise<ChatResult<ChatFileLinks>> {
+  return run("report_files", reportFilesSchema, input, me, openReportFiles);
+}
+
 export async function openReportAction(
   input: unknown,
   me?: ChatContext,

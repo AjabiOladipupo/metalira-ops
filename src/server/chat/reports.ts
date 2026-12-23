@@ -2,10 +2,12 @@ import "server-only";
 
 import { z } from "zod";
 
-import type { ChatKind, ChatReport, ChatReportRow } from "@/lib/chat-types";
+import { readChatFile } from "@/lib/chat-files";
+import type { ChatFileLinks, ChatKind, ChatReport, ChatReportRow } from "@/lib/chat-types";
 
 import { chatError, type ChatContext } from "./context";
-import type { listReportsSchema, openReportSchema } from "./schemas";
+import { fileLinks } from "./files";
+import type { listReportsSchema, openReportSchema, reportFilesSchema } from "./schemas";
 
 /**
  * Slice 14.6: chat reports, for owners, super admins and HR (docs/PHASE_14.md "14.6"). Each read is one
@@ -54,6 +56,8 @@ const reportSchema = z
         versions: z.array(z.object({ body: z.string(), at: z.string() })),
         removed_at: z.string().nullable(),
         reported: z.boolean(),
+        file: z.unknown(),
+        file_gone: z.boolean(),
       }),
     ),
     events: z.array(
@@ -84,6 +88,8 @@ const reportSchema = z
       versions: m.versions,
       removedAt: m.removed_at,
       reported: m.reported,
+      file: readChatFile(m.file),
+      fileGone: m.file_gone,
     })),
     events: r.events.map((e) => ({
       actorName: e.actor_name ?? "Someone who left",
@@ -104,4 +110,18 @@ export async function openReport(
   });
   if (error) throw chatError(error, "open the report");
   return reportSchema.parse(data);
+}
+
+/** Addresses for files in a report, as `openFiles` gives for those in a chat. */
+export async function openReportFiles(
+  ctx: ChatContext,
+  input: z.output<typeof reportFilesSchema>,
+): Promise<ChatFileLinks> {
+  const { data, error } = await ctx.supabase.rpc("chat_report_files", {
+    p_organisation_id: ctx.organisationId,
+    p_report_id: input.reportId,
+    p_file_ids: input.fileIds,
+  });
+  if (error) throw chatError(error, "open the files");
+  return fileLinks(ctx, data, input.small);
 }

@@ -53,6 +53,15 @@ Nobody leaves these groups by hand. If one is busy, open its people and press **
 - A Word, Excel or PDF file keeps its author's name, and pictures inside it may keep where they were taken.
 - Each company has a limit for chat files. The space used is in [Settings](/app/settings/company), under Team chat. When it is full, messages still work.
 
+## Answer, name and react
+
+Press the three dots beside a message:
+
+- **Reply** quotes it above your answer. On a phone you can also swipe the message to the right. Press a quote to go to the message it answers.
+- **OK, Done, Thank you, Funny** and **Sorry** answer without writing. Press the count to see who. In a group of over 100 people, only managers see the names.
+
+In a group, type **@** and choose a person to name them. A name or a reply to their message alerts them even if they muted the group, inside the hours they chose. Managers can choose **everyone**, up to 5 times a day.
+
 ## Phone alerts
 
 Press **Phone alerts** at the top of Chat, then **Turn on alerts on this device**. Your phone or computer then tells you when someone writes, with the app closed.

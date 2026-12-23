@@ -63,7 +63,46 @@ export interface ChatSummary {
   muted?: boolean;
 }
 
-export interface ChatMessage {
+export type ChatReactionKind = "ok" | "done" | "thanks" | "funny" | "sorry";
+
+/** Slice 14.4b: the message another one answers. Read from it each time, never kept with the answer. */
+export type ChatQuote =
+  | {
+      state: "shown";
+      seq: number;
+      mine: boolean;
+      name: string;
+      body: string | null;
+      file: ChatFile | null;
+    }
+  | { state: "removed"; seq: number }
+  /** From before the reader joined, or no longer kept. */
+  | { state: "earlier" };
+
+/** Someone a message names, chosen from a list and still in the chat. */
+export interface ChatMention {
+  userId: string;
+  name: string;
+}
+
+export interface ChatReaction {
+  kind: ChatReactionKind;
+  count: number;
+  mine: boolean;
+  /** The others, by name, at most 30. Null in a group too big to list its people. */
+  names: string[] | null;
+}
+
+export interface ChatExtras {
+  /** Slice 14.6: someone who looked at a report removed it, not the person who wrote it. */
+  byCompany?: boolean;
+  reply?: ChatQuote | null;
+  mentions?: ChatMention[];
+  everyone?: boolean;
+  reactions?: ChatReaction[];
+}
+
+export interface ChatMessage extends ChatExtras {
   id: string;
   seq: number;
   senderId: string;
@@ -130,7 +169,7 @@ export interface ChatPerson {
 /** Short-lived links to profile pictures, by login. Someone without one isn't in it. */
 export type ChatFaces = Record<string, string>;
 
-export interface SentMessage {
+export interface SentMessage extends ChatExtras {
   id: string;
   seq: number;
   createdAt: string;
@@ -186,6 +225,9 @@ export interface ChatReport {
     versions: { body: string; at: string }[];
     removedAt: string | null;
     reported: boolean;
+    file: ChatFile | null;
+    /** Deleted before anyone reported it. */
+    fileGone: boolean;
   }[];
   events: { actorName: string; action: string; note: string | null; at: string }[];
 }

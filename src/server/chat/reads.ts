@@ -12,6 +12,7 @@ import type {
   ChatSummary,
 } from "@/lib/chat-types";
 
+import { readExtras } from "@/lib/chat-extras";
 import { readChatFile } from "@/lib/chat-files";
 import { loadPeoplePhotos } from "@/server/people/profile-photos";
 
@@ -115,6 +116,7 @@ export async function readMessages(
     editedAt: r.edited_at,
     removedAt: r.removed_at,
     ...(urgentSeqs.has(r.seq) ? { urgent: true } : {}),
+    ...readExtras(r.extras),
   }));
 }
 

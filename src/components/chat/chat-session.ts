@@ -1,4 +1,4 @@
-import type { ChatSummary } from "@/lib/chat-types";
+import type { ChatMention, ChatSummary } from "@/lib/chat-types";
 
 import { chatCall, forgetAnswers, type ChatMe } from "./chat-client";
 import { ChatFileStore, chatFileStore } from "./chat-file-store";
@@ -10,6 +10,14 @@ import { forgetSeenBriefs } from "@/components/brief/brief-seen";
 import { sendCall } from "./chat-send-file";
 import { endChatUnread } from "./chat-unread";
 
+/** What goes with the words in a box: the number of the message they answer, and whom they name. */
+export interface DraftBeside {
+  replyTo: number | null;
+  chosen: readonly ChatMention[];
+  everyone: boolean;
+}
+export const NOTHING_BESIDE: DraftBeside = { replyTo: null, chosen: [], everyone: false };
+
 /**
  * All the open app holds of one person's chat in one company, in one place so that signing out or
  * changing company ends all of it (slice 14.1).
@@ -19,6 +27,8 @@ export class ChatSession {
   readonly memory = new Map<string, ThreadMemory>();
   /** What is written in each chat's box and not sent. */
   readonly drafts = new Map<string, string>();
+  /** The message being answered there, and the people chosen by name (slice 14.4b). */
+  readonly besides = new Map<string, DraftBeside>();
   /** Photos and voice notes looked at, in this page's memory only (slice 14.4a). */
   readonly files: ChatFileStore;
   /** When it ended, or null while it is theirs. */
@@ -63,6 +73,7 @@ export class ChatSession {
     this.gone.set(id, (this.gone.get(id) ?? 0) + 1);
     this.memory.delete(id);
     this.drafts.delete(id);
+    this.besides.delete(id);
     this.files.clear();
     forgetAnswers();
     this.phone?.forget(id);
@@ -72,6 +83,7 @@ export class ChatSession {
     this.allGone += 1;
     this.memory.clear();
     this.drafts.clear();
+    this.besides.clear();
     this.files.clear();
     forgetAnswers();
   }
@@ -79,7 +91,11 @@ export class ChatSession {
   /** The whole list was read: a chat that isn't in it is no longer theirs. */
   keepOnly(chats: readonly ChatSummary[]) {
     const theirs = new Set(chats.map((c) => c.id));
-    for (const id of new Set([...this.memory.keys(), ...this.drafts.keys()])) {
+    for (const id of new Set([
+      ...this.memory.keys(),
+      ...this.drafts.keys(),
+      ...this.besides.keys(),
+    ])) {
       if (!theirs.has(id)) this.forget(id);
     }
   }

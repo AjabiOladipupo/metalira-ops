@@ -132,6 +132,7 @@ test("a report, a block and one's own messages", async ({ page, browser, baseURL
   // He reports it.
   await seen(phone, "chat-row").click();
   await expect(seen(phone, "chat-message").filter({ hasText: words })).toHaveCount(1, NAV);
+  await seen(phone, "chat-options").click();
   await seen(phone, "chat-report-open").click();
   const form = seen(phone, "chat-report");
   await expect(form).toContainText("Bola Adeyemi isn't told", NAV);

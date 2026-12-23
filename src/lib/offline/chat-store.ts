@@ -80,6 +80,10 @@ export interface UnsentRow {
   file?: OutgoingFile;
   /** It had a file, and the phone needed the room for clocking in: the person is told. */
   lost?: boolean;
+  /** Slice 14.4b: the number of the message it answers, never its words, and whom it names. */
+  replyTo?: number;
+  mentions?: readonly string[];
+  everyone?: boolean;
   afterSeq: number;
   at: string;
   /** Why the server refused it. Sent again only when the person asks. */

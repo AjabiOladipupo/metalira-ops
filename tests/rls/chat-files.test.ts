@@ -15,6 +15,7 @@ import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { CHAT_FILE_TYPES, CHAT_FILES_BUCKET } from "@/lib/chat-files";
+import { openReport, openReportFiles } from "@/server/chat/reports";
 import { cancelFile, fileSpace, finishFile, openFiles, startFile } from "@/server/chat/files";
 import { dropFile, runChatFileSweep } from "@/server/chat/file-storage";
 import { sendMessageAction } from "@/server/chat/actions";
@@ -1040,5 +1041,154 @@ describe("kept as it was, then cleared up", () => {
     } finally {
       await db.query("rollback");
     }
+  });
+});
+
+describe("a file in a report, and after 12 months (slice 14.6)", () => {
+  /** Setup as the table owner, with the guards that always run aside too. */
+  async function dated(...steps: [string, unknown[]][]) {
+    await db.query("begin");
+    try {
+      await db.query("set local session_replication_role = replica");
+      const { rows } = await db.query<{ t: string; g: string }>(
+        `select tgrelid::regclass::text as t, quote_ident(tgname) as g from pg_trigger
+         where tgenabled = 'A' and tgrelid = any ($1::regclass[])`,
+        [["private.chat_files", "public.chat_messages", "private.chat_reports"]],
+      );
+      for (const { t, g } of rows) await db.query(`alter table ${t} disable trigger ${g}`);
+      for (const [sql, params] of steps) await db.query(sql, params);
+      for (const { t, g } of rows) await db.query(`alter table ${t} enable always trigger ${g}`);
+      await db.query("commit");
+    } catch (error) {
+      await db.query("rollback");
+      throw error;
+    }
+  }
+  const report = async (name: keyof typeof who, messageId: string, around = false) => {
+    const { data, error } = await who[name].client.rpc("chat_report", {
+      p_organisation_id: org,
+      p_message_id: messageId,
+      p_reason: "sexual",
+      p_around: around,
+    });
+    if (error) throw new Error(error.code);
+    return data;
+  };
+  const act = async (name: keyof typeof who, id: string, action: string, note?: string) => {
+    const { error } = await who[name].client.rpc("chat_report_act", {
+      p_organisation_id: org,
+      p_report_id: id,
+      p_action: action,
+      p_note: note,
+    });
+    expect(error).toBeNull();
+  };
+  const opened = async (name: keyof typeof who, reportId: string, fileId: string) =>
+    (await openReportFiles(as(name), { reportId, fileIds: [fileId], small: false }))[fileId];
+
+  it("is kept and opened as long as the report, whatever happens to the message", async () => {
+    const other = await sendFile("guard", { title: "Other.txt" });
+    const sent = await sendFile("guard", { title: "Rude.txt", body: text("rude") });
+    const id = await report("hr", sent.id);
+    const seen = await openReport(as("owner"), { reportId: id });
+    expect(seen.messages).toMatchObject([
+      { body: null, file: { id: sent.key, name: "Rude.txt", kind: "document" }, fileGone: false },
+    ]);
+    expect(await (await fetch((await opened("owner", id, sent.key))!)).text()).toBe("rude");
+    // Only what is in it, and only for those who read reports.
+    expect(await opened("owner", id, other.key)).toBeUndefined();
+    for (const name of ["guard", "line", "stranger"] as const) {
+      await expect(opened(name, id, sent.key)).rejects.toThrow();
+    }
+
+    await act("owner", id, "remove");
+    expect((await page("guard")).find((m) => m.id === sent.id)).toMatchObject({
+      body: null,
+      file: null,
+      extras: { by_company: true },
+    });
+    expect(await openFiles(as("hr"), { fileIds: [sent.key], small: false })).toEqual({});
+    await dated([
+      "update private.chat_files set removed_at = removed_at - interval '8 days' where id = $1",
+      [sent.key],
+    ]);
+    await runChatFileSweep();
+    expect((await row(sent.key))!.file_deleted_at).toBeNull();
+    expect(await opened("owner", id, sent.key)).toBeTruthy();
+
+    // A year after it is closed the report goes, and the file with it.
+    await act("owner", id, "close", "Spoke to him");
+    await dated([
+      "update private.chat_reports set created_at = created_at - interval '13 months', closed_at = closed_at - interval '13 months' where id = $1",
+      [id],
+    ]);
+    await db.query("call private.chat_tidy()");
+    await runChatFileSweep();
+    expect((await row(sent.key))!.file_deleted_at).not.toBeNull();
+    expect(await objects((await row(sent.key))!.storage_key)).not.toContainEqual(["key", 4]);
+  });
+
+  it("one its sender removed is still in a report for 7 days, then only that it was there", async () => {
+    const [soon, late] = [
+      await sendFile("guard", { title: "Soon.txt" }),
+      await sendFile("guard", { title: "Late.txt" }),
+    ];
+    for (const { id } of [soon, late]) {
+      const { error } = await who.guard.client.rpc("chat_remove_message", {
+        p_organisation_id: org,
+        p_message_id: id,
+      });
+      expect(error).toBeNull();
+    }
+    await dated([
+      "update private.chat_files set removed_at = removed_at - interval '8 days' where id = $1",
+      [late.key],
+    ]);
+    // Removed by the one who wrote it: it doesn't say the company did.
+    expect((await page("guard")).find((m) => m.id === soon.id)!.extras).toBeNull();
+    const first = await report("hr", soon.id);
+    expect((await openReport(as("owner"), { reportId: first })).messages).toMatchObject([
+      { file: { name: "Soon.txt" }, fileGone: false },
+    ]);
+    expect(await opened("owner", first, soon.key)).toBeTruthy();
+    const second = await report("hr", late.id);
+    expect((await openReport(as("owner"), { reportId: second })).messages).toMatchObject([
+      { fileGone: true },
+    ]);
+    expect(await opened("owner", second, late.key)).toBeUndefined();
+  });
+
+  it("goes with its message after 12 months, and one in a report stays", async () => {
+    const [gone, held] = [await sendFile("guard"), await sendFile("guard")];
+    const id = await report("hr", held.id);
+    const keys = [gone.key, held.key];
+    await dated(
+      [
+        "update public.chat_messages set created_at = created_at - interval '13 months' where file_id = any ($1)",
+        [keys],
+      ],
+      [
+        "update private.chat_files set created_at = created_at - interval '13 months' where id = any ($1)",
+        [keys],
+      ],
+    );
+    await db.query("call private.chat_tidy()");
+    expect((await page("hr")).some((m) => m.id === gone.id || m.id === held.id)).toBe(false);
+    await runChatFileSweep();
+    expect(await objects((await row(gone.key))!.storage_key)).toEqual([]);
+    expect(await opened("owner", id, held.key)).toBeTruthy();
+    // The next night its record goes too; the reported one's stays.
+    await db.query("call private.chat_tidy()");
+    expect(await row(gone.key)).toBeUndefined();
+    expect(await row(held.key)).toMatchObject({ file_deleted_at: null });
+  });
+
+  it("my messages: a file's name, never its words' answer or another's", async () => {
+    const mine = await sendFile("guard", { title: "Mine.txt", words: "Here it is" });
+    const { data } = await who.guard.client.rpc("chat_my_messages", { p_organisation_id: org });
+    expect(data!.find((m) => m.id === mine.id)).toMatchObject({
+      body: "Here it is",
+      file: "Mine.txt",
+    });
   });
 });

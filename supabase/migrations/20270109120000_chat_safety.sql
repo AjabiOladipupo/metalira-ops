@@ -69,10 +69,14 @@ create table private.chat_report_copies (
   -- Each version before: {"body", "at"}, oldest first.
   versions jsonb not null default '[]',
   removed_at timestamptz,
+  -- Its file (14.4a), kept as long as the report is. Gone when it was deleted before anyone reported it.
+  file_id uuid,
+  file_name text,
+  file_gone boolean not null default false,
   -- False for a message around it, which the reporter chose to add.
   reported boolean not null,
   constraint chat_report_copies_withheld check (
-    sender_user_id is not null or (body is null and versions = '[]'::jsonb and not reported)
+    sender_user_id is not null or (body is null and versions = '[]'::jsonb and file_id is null and not reported)
   ),
   constraint chat_report_copies_pkey primary key (report_id, seq),
   constraint chat_report_copies_report_fkey foreign key (organisation_id, report_id)
@@ -92,6 +96,8 @@ create table private.chat_report_events (
   constraint chat_report_events_report_fkey foreign key (organisation_id, report_id)
     references private.chat_reports (organisation_id, id)
 );
+create index chat_report_copies_file_idx on private.chat_report_copies (file_id) where file_id is not null;
+create index chat_report_copies_message_idx on private.chat_report_copies (message_id) where reported;
 create index chat_report_events_report_idx on private.chat_report_events (report_id, id);
 
 create table private.chat_blocks (
@@ -322,7 +328,8 @@ security definer
 set search_path = ''
 as $$
   insert into private.chat_report_copies
-    (organisation_id, report_id, seq, message_id, sender_user_id, sent_at, body, versions, removed_at, reported)
+    (organisation_id, report_id, seq, message_id, sender_user_id, sent_at, body, versions, removed_at, reported,
+     file_id, file_name, file_gone)
   select p_organisation_id, p_report_id, m.seq, m.id, m.sender_user_id, m.created_at,
     coalesce(m.body, (
       select h.body from private.chat_message_history h
@@ -330,8 +337,16 @@ as $$
     coalesce((
       select jsonb_agg(jsonb_build_object('body', h.body, 'at', h.changed_at) order by h.id)
       from private.chat_message_history h where h.message_id = m.id and h.change = 'edited'), '[]'::jsonb),
-    m.removed_at, m.id = any (p_reported)
+    m.removed_at, m.id = any (p_reported), m.file_id,
+    coalesce(f.file_name, (
+      select h.file_name from private.chat_message_history h
+      where h.message_id = m.id and h.change = 'removed' order by h.id desc limit 1)),
+    -- From 7 days after a removal the hourly job may be deleting it at this moment.
+    m.file_id is not null and (f.file_deleted_at is not null
+      or coalesce(f.removed_at < clock_timestamp()
+        - make_interval(days => private.chat_limit('removed_file_days')), false))
   from public.chat_messages m
+  left join private.chat_files f on f.id = m.file_id
   where m.organisation_id = p_organisation_id and m.id = any (p_message_ids)
 $$;
 
@@ -636,6 +651,51 @@ $$;
 
 revoke all on function private.chat_report_event(private.chat_reports, uuid, text, text) from public, anon, authenticated;
 
+-- Read again within 10 minutes, as after each thing they do with it, is the same opening.
+create function private.chat_report_opened(p_report private.chat_reports, p_uid uuid)
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+begin
+  if not exists (
+    select 1 from private.chat_report_events e
+    where e.report_id = p_report.id and e.actor_user_id = p_uid
+      and e.at > clock_timestamp() - interval '10 minutes'
+  ) then
+    perform private.chat_report_event(p_report, p_uid, 'opened');
+  end if;
+end;
+$$;
+
+revoke all on function private.chat_report_opened(private.chat_reports, uuid) from public, anon, authenticated;
+
+-- Where the files in a report are, for someone who may read it: also of a message removed since. As
+-- chat_files_open, the server makes the address, which works for a minute.
+create function private.chat_report_files(p_organisation_id uuid, p_report_id uuid, p_file_ids uuid[])
+returns table (id uuid, key uuid, small_key uuid)
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_uid uuid := private.chat_report_reader(p_organisation_id);
+  v_report private.chat_reports := private.chat_report_for(p_organisation_id, p_report_id, v_uid);
+begin
+  perform private.chat_report_opened(v_report, v_uid);
+  return query
+    select f.id, f.storage_key, f.small_key
+    from private.chat_report_copies c
+    join private.chat_files f on f.id = c.file_id
+    where c.report_id = p_report_id and not c.file_gone and f.file_deleted_at is null
+      and c.file_id = any (p_file_ids[1:50]);
+end;
+$$;
+
 -- The whole report. An opening is recorded, so this is never called to draw a list.
 create function private.chat_report_open(p_organisation_id uuid, p_report_id uuid)
 returns jsonb
@@ -649,14 +709,7 @@ declare
   v_report private.chat_reports := private.chat_report_for(p_organisation_id, p_report_id, v_uid);
   v_names jsonb;
 begin
-  -- Read again within 10 minutes, as after each thing they do with it, is the same opening.
-  if not exists (
-    select 1 from private.chat_report_events e
-    where e.report_id = p_report_id and e.actor_user_id = v_uid
-      and e.at > clock_timestamp() - interval '10 minutes'
-  ) then
-    perform private.chat_report_event(v_report, v_uid, 'opened');
-  end if;
+  perform private.chat_report_opened(v_report, v_uid);
   select jsonb_object_agg(n.user_id, n.name) into v_names
   from private.chat_names(p_organisation_id, array[v_report.about_user_id, v_report.reporter_user_id]
     || array(select c.sender_user_id from private.chat_report_copies c where c.report_id = p_report_id)
@@ -674,8 +727,12 @@ begin
     'messages', (
       select jsonb_agg(jsonb_build_object(
         'seq', c.seq, 'sender_name', v_names ->> c.sender_user_id::text, 'sent_at', c.sent_at,
-        'body', c.body, 'versions', c.versions, 'removed_at', c.removed_at, 'reported', c.reported) order by c.seq)
-      from private.chat_report_copies c where c.report_id = p_report_id),
+        'body', c.body, 'versions', c.versions, 'removed_at', c.removed_at, 'reported', c.reported,
+        'file', private.chat_file_json(f) || jsonb_build_object('name', c.file_name),
+        'file_gone', c.file_gone) order by c.seq)
+      from private.chat_report_copies c
+      left join private.chat_files f on f.id = c.file_id
+      where c.report_id = p_report_id),
     'events', (
       select jsonb_agg(jsonb_build_object(
         'actor_name', v_names ->> e.actor_user_id::text, 'action', e.action, 'note', e.note, 'at', e.at) order by e.id)
@@ -1212,7 +1269,9 @@ $$;
 create function private.chat_my_messages(
   p_organisation_id uuid, p_after_at timestamptz, p_after_id uuid, p_limit integer
 )
-returns table (id uuid, created_at timestamptz, chat text, body text, edited_at timestamptz, removed_at timestamptz)
+returns table (
+  id uuid, created_at timestamptz, chat text, body text, file text, edited_at timestamptz, removed_at timestamptz
+)
 language plpgsql
 stable
 security definer
@@ -1242,8 +1301,13 @@ begin
       -- Never who else was in it.
       case when c.kind = 'direct' then 'One to one'
         else coalesce(c.title, private.chat_group_title(p_organisation_id, c.kind, c.source_id), 'A group') end,
-      g.body, g.edited_at, g.removed_at
+      -- An answer holds its own words only, never those it quotes.
+      g.body,
+      case when g.removed_at is null then
+        case f.kind when 'photo' then 'Photo' when 'voice' then 'Voice note' else f.file_name end end,
+      g.edited_at, g.removed_at
     from page g join public.chat_conversations c on c.id = g.conversation_id
+    left join private.chat_files f on f.id = g.file_id
     order by g.created_at, g.id;
 end;
 $$;
@@ -1254,6 +1318,74 @@ $$;
 
 -- In place of 14.0's "never deleted": a message, the words before, a stay, a mark or a chat goes only once
 -- its time is up, whoever deletes it.
+-- A file in a report outlives its message, removed or 12 months old (14.4a's hourly job asks).
+create or replace function private.chat_file_held(p_file_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from private.chat_report_copies c where c.file_id = p_file_id and not c.file_gone)
+$$;
+
+-- Its bytes are gone, and so is every message and report it was in: its record may go too.
+create function private.chat_file_done(p_file private.chat_files)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select p_file.sent_at is not null and p_file.file_deleted_at is not null
+    and not exists (select 1 from public.chat_messages m where m.file_id = p_file.id)
+    and not exists (select 1 from private.chat_report_copies c where c.file_id = p_file.id)
+$$;
+
+revoke all on function private.chat_file_done(private.chat_files) from public, anon, authenticated;
+
+-- Someone who looked at a report removed it, not the person who wrote it. Says nothing of the report.
+create function private.chat_company_removed(p_msg public.chat_messages)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from private.chat_report_copies c
+    join private.chat_report_events e on e.report_id = c.report_id and e.action = 'message_removed'
+    where c.message_id = p_msg.id and c.reported and c.removed_at is null
+      -- Both are written in one transaction, moments apart.
+      and p_msg.removed_at between e.at - interval '5 seconds' and e.at)
+$$;
+
+revoke all on function private.chat_company_removed(public.chat_messages) from public, anon, authenticated;
+
+-- Two of 14.4a's and 14.4b's functions, changed in one place each. Refused if that place isn't there.
+do $$
+declare
+  v_change record;
+  v_body text;
+begin
+  for v_change in select * from (values
+    ('private.chat_files_guard()'::regprocedure,
+     E'interval \'1 day\' then\n      return old;\n    end if;',
+     E'interval \'1 day\' then\n      return old;\n    end if;\n    if private.chat_file_done(old) then -- 14.6\n      return old;\n    end if;'),
+    ('private.chat_message_extras(public.chat_messages, public.chat_members, boolean)'::regprocedure,
+     E'if p_msg.removed_at is not null then\n    return null;',
+     E'if p_msg.removed_at is not null then\n    -- 14.6: not by the person who wrote it.\n    return case when private.chat_company_removed(p_msg) then jsonb_build_object(\'by_company\', true) end;')
+  ) t (fn, was, becomes) loop
+    v_body := pg_get_functiondef(v_change.fn);
+    if (length(v_body) - length(replace(v_body, v_change.was, ''))) <> length(v_change.was) then
+      raise exception 'Expected one place to change in %', v_change.fn;
+    end if;
+    execute replace(v_body, v_change.was, v_change.becomes);
+  end loop;
+end;
+$$;
+
 create function private.chat_expired_guard()
 returns trigger
 language plpgsql
@@ -1354,6 +1486,13 @@ begin
       order by m.created_at limit p_limit
       for update of m skip locked);
     delete from private.chat_urgent u where u.message_id = any (v_ids); -- 14.5's
+    -- 14.4a's hourly job deletes these files at its next run, as it does 7 days after a removal: dated
+    -- back, they don't get another 7. One in a report stays until the report goes.
+    update private.chat_files f
+    set removed_at = clock_timestamp() - make_interval(days => private.chat_limit('removed_file_days')),
+      file_name = null
+    where f.removed_at is null and f.id in (
+      select m.file_id from public.chat_messages m where m.id = any (v_ids) and m.file_id is not null);
     -- What goes no longer counts as unread for those who never opened it.
     insert into public.chat_reads as r (organisation_id, conversation_id, user_id, read_seq)
     select s.organisation_id, s.conversation_id, s.user_id, x.seq
@@ -1367,6 +1506,12 @@ begin
     where r.read_seq < excluded.read_seq;
     delete from private.chat_message_history h where h.message_id = any (v_ids);
     delete from public.chat_messages m where m.id = any (v_ids);
+  elsif p_what = 'files' then
+    delete from private.chat_files f where f.id in (
+      select x.id from private.chat_files x
+      where x.created_at < v_cut and private.chat_file_done(x)
+        and x.organisation_id in (select private.chat_tidy_companies())
+      limit p_limit);
   elsif p_what = 'stays' then
     delete from public.chat_members s where s.id in (
       select x.id from public.chat_members x
@@ -1420,7 +1565,7 @@ declare
   v_done integer;
   v_begun timestamptz := pg_catalog.clock_timestamp();
 begin
-  foreach v_what in array array['messages', 'stays', 'reads', 'chats', 'reports'] loop
+  foreach v_what in array array['messages', 'reports', 'files', 'stays', 'reads', 'chats'] loop
     loop
       exit when pg_catalog.clock_timestamp() - v_begun > interval '5 minutes';
       perform pg_catalog.set_config('lock_timeout', '2s', true);
@@ -1504,9 +1649,16 @@ create function public.chat_my_messages(
   p_organisation_id uuid, p_after_at timestamptz default null, p_after_id uuid default null,
   p_limit integer default 500
 )
-returns table (id uuid, created_at timestamptz, chat text, body text, edited_at timestamptz, removed_at timestamptz)
+returns table (
+  id uuid, created_at timestamptz, chat text, body text, file text, edited_at timestamptz, removed_at timestamptz
+)
 language sql stable security invoker set search_path = ''
 as $$ select * from private.chat_my_messages(p_organisation_id, p_after_at, p_after_id, p_limit) $$;
+
+create function public.chat_report_files(p_organisation_id uuid, p_report_id uuid, p_file_ids uuid[])
+returns table (id uuid, key uuid, small_key uuid)
+language sql volatile security invoker set search_path = ''
+as $$ select * from private.chat_report_files(p_organisation_id, p_report_id, p_file_ids) $$;
 
 create function public.claim_chat_report_email(p_report_id uuid)
 returns table (organisation_id uuid, user_id uuid)
@@ -1522,7 +1674,7 @@ begin
     where n.nspname in ('public', 'private') and p.proname in (
       'chat_report_check', 'chat_report', 'chat_left_groups', 'chat_report_left', 'chat_reports_waiting',
       'chat_reports_list', 'chat_report_open', 'chat_report_act', 'chat_set_blocked', 'chat_read_notice',
-      'chat_my_messages')
+      'chat_my_messages', 'chat_report_files')
   loop
     execute format('revoke all on function %s from public, anon, service_role', v_fn);
     execute format('grant execute on function %s to authenticated', v_fn);

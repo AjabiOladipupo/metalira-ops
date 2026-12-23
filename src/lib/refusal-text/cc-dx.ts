@@ -177,6 +177,19 @@ export const CC_DX: RefusalEntries = {
     "Another owner, super admin or HR person.",
     "Ask one of them to look at it.",
   ],
+  MLCHP: [
+    "You can't answer that message any more.",
+    "",
+    "Delete this one, then write it again without the quote.",
+  ],
+  MLCHQ: ["Only managers can name everyone.", "", "Name the people you mean instead."],
+  MLCHR: [
+    "You can use @everyone 5 times a day, in all your chats together.",
+    "",
+    "Delete this one, then send it without @everyone.",
+  ],
+  MLCHT: ["That message was removed, so you can't react to it.", "", "Open the chat again."],
+  MLCHS: ["You can change 30 reactions a minute.", "", "Wait a minute, then try again."],
   MLCK1: ["This code isn't a checkpoint you can scan.", "", "Scan a checkpoint at your own site."],
   MLCK2: [
     "You aren't on a shift at this site now.",

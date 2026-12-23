@@ -136,7 +136,7 @@ export function ReportMessage({
       data-testid="chat-report"
     >
       <ReportForm
-        aroundLabel="Also send up to 5 messages before and after it. They can be other people's."
+        aroundLabel="Also send up to 5 messages before and after it, with their files. They can be other people's."
         onCancel={onClose}
         onSend={async (words) => {
           const result = await chatCall<unknown>(base, me, "report", {
@@ -148,8 +148,8 @@ export function ReportMessage({
         }}
       >
         <p className="m-0 text-sm">
-          Owners and HR see this message, what it said before any change, and your name.{" "}
-          <bdi>{message.senderName}</bdi> isn&apos;t told.
+          Owners and HR see this message and its file, what it said before any change, and your
+          name. <bdi>{message.senderName}</bdi> isn&apos;t told.
         </p>
         {someone === false ? (
           <p className="m-0 rounded-lg bg-surface p-3 text-sm" data-testid="chat-report-nobody">

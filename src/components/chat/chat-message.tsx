@@ -4,11 +4,12 @@ import { BellRing, MoreHorizontal } from "lucide-react";
 import { memo } from "react";
 
 import { Button } from "@/components/ui/button";
-import type { ChatMessage } from "@/lib/chat-types";
+import type { ChatMessage, ChatQuote } from "@/lib/chat-types";
 import { chatTime, type Outgoing } from "@/lib/chat-view";
 import { chatFileLabel } from "@/lib/chat-files";
 import { cn } from "@/lib/utils";
 
+import { MessageQuote, MessageWords, Reactions, useSwipe } from "./chat-extras";
 import { MessageFile, OutgoingFileView } from "./chat-file";
 
 const BUBBLE =
@@ -22,24 +23,56 @@ export const MessageRow = memo(function MessageRow({
   message,
   showName,
   first,
+  me,
+  marked = false,
   onOptions,
   reported,
+  onReply,
+  onQuote,
 }: {
   message: ChatMessage;
   showName: boolean;
   first: boolean;
-  /** One's own: edit or remove. Someone else's: report. */
+  /** The reader's id, to mark where a message names them. */
+  me: string;
+  /** For a moment after its quote was pressed. */
+  marked?: boolean;
+  /** One's own: change or remove. Someone else's: also report. */
   onOptions?: (message: ChatMessage) => void;
+  onReply?: (message: ChatMessage) => void;
+  onQuote?: (seq: number) => void;
   /** This person reported it: whether someone has looked. */
   reported?: "waiting" | "looked";
 }) {
   const removed = message.removedAt !== null;
+  const swipe = useSwipe(removed || !onReply ? undefined : () => onReply(message));
+  const options =
+    onOptions && !(removed && message.mine) ? (
+      <button
+        type="button"
+        onClick={() => onOptions(message)}
+        aria-label={
+          message.mine
+            ? `Options for your message of ${chatTime(message.createdAt)}`
+            : `Options for the message from ${message.senderName}, ${chatTime(message.createdAt)}`
+        }
+        data-testid="chat-options"
+        className="flex h-11 w-9 shrink-0 items-center justify-center rounded-lg text-fg-muted hover:bg-surface hover:text-foreground"
+      >
+        <MoreHorizontal strokeWidth={1.75} className="size-4" aria-hidden />
+      </button>
+    ) : null;
   return (
     <div
       data-testid="chat-message"
       data-mine={message.mine}
+      data-seq={message.seq}
+      data-marked={marked || undefined}
+      tabIndex={-1}
+      {...swipe}
       className={cn(
-        "flex max-w-[86%] flex-col lg:max-w-[70%]",
+        "flex max-w-[86%] touch-pan-y flex-col rounded-lg outline-none lg:max-w-[70%]",
+        marked && "ring-2 ring-signal ring-offset-2 ring-offset-background",
         message.mine ? "items-end self-end" : "items-start self-start",
         first ? "mt-3" : "mt-1",
       )}
@@ -53,24 +86,7 @@ export const MessageRow = memo(function MessageRow({
         <UrgentLabel from={message.mine ? null : message.senderName} />
       ) : null}
       <div className="flex max-w-full items-center gap-0.5">
-        {(message.mine ? !removed : !reported) && onOptions ? (
-          <button
-            type="button"
-            onClick={() => onOptions(message)}
-            aria-label={
-              message.mine
-                ? `Change or remove your message of ${chatTime(message.createdAt)}`
-                : `Report the message of ${chatTime(message.createdAt)}`
-            }
-            data-testid={message.mine ? "chat-options" : "chat-report-open"}
-            className={cn(
-              "flex h-11 w-9 shrink-0 items-center justify-center rounded-lg text-fg-muted hover:bg-surface hover:text-foreground",
-              !message.mine && "order-last",
-            )}
-          >
-            <MoreHorizontal strokeWidth={1.75} className="size-4" aria-hidden />
-          </button>
-        ) : null}
+        {message.mine ? options : null}
         <div
           className={cn(
             BUBBLE,
@@ -83,6 +99,7 @@ export const MessageRow = memo(function MessageRow({
           )}
         >
           <bdi className="sr-only">{message.mine ? "You: " : `${message.senderName}: `}</bdi>
+          {!removed && message.reply ? <MessageQuote quote={message.reply} onGo={onQuote} /> : null}
           {!removed && message.file ? (
             <>
               <span className="sr-only">{chatFileLabel(message.file)}. </span>
@@ -95,9 +112,15 @@ export const MessageRow = memo(function MessageRow({
             </>
           ) : null}
           {removed ? (
-            "Message removed"
+            message.byCompany ? (
+              "Removed by your company"
+            ) : (
+              "Message removed"
+            )
           ) : message.body === null ? null : (
-            <bdi className={message.file ? CAPTION : undefined}>{message.body}</bdi>
+            <bdi className={message.file ? CAPTION : undefined}>
+              <MessageWords message={message} me={me} />
+            </bdi>
           )}
           <span
             className={cn(
@@ -109,7 +132,11 @@ export const MessageRow = memo(function MessageRow({
             {chatTime(message.createdAt)}
           </span>
         </div>
+        {message.mine ? null : options}
       </div>
+      {!removed && message.reactions?.length ? (
+        <Reactions reactions={message.reactions} mine={message.mine} />
+      ) : null}
       {reported ? (
         <span className="px-1 pt-0.5 type-caption text-fg-muted" data-testid="chat-reported">
           {reported === "looked"
@@ -161,12 +188,15 @@ function goingFile({ state, kept, progress }: Outgoing): string {
 /** One's own message before it is saved, in the same place and shape. */
 export function OutgoingRow({
   message,
+  quote,
   first,
   last,
   onRetry,
   onDiscard,
 }: {
   message: Outgoing;
+  /** The message it answers (slice 14.4b). */
+  quote: ChatQuote | null;
   first: boolean;
   /** Only the last says it is on its way: the others are the same. */
   last: boolean;
@@ -185,6 +215,7 @@ export function OutgoingRow({
     >
       {message.urgent ? <UrgentLabel from={null} /> : null}
       <div className={cn(BUBBLE, MINE, failed && "opacity-60")}>
+        {quote ? <MessageQuote quote={quote} /> : null}
         {message.file ? <OutgoingFileView file={message.file} id={message.key} /> : null}
         {message.body ? (
           <bdi className={message.file ? CAPTION : undefined}>{message.body}</bdi>
