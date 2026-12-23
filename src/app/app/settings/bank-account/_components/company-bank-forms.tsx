@@ -14,6 +14,7 @@ import {
   type CompanyBankState,
 } from "@/lib/company-bank";
 import type { Access } from "@/lib/access";
+import { keepForm } from "@/lib/keep-form";
 import type { Role } from "@/lib/roles";
 import {
   confirmSoloCompanyBankAction,
@@ -116,8 +117,8 @@ export function CompanyBankRequestForm({
   return (
     <form
       ref={formRef}
-      key={JSON.stringify(typed ?? null)}
       action={action}
+      onReset={keepForm(state)}
       noValidate
       aria-label={title}
       className="flex flex-col gap-4 rounded-xl border border-line p-4 sm:p-5"
@@ -229,7 +230,12 @@ export function CompanyBankDecision({
     );
   }
   return (
-    <form action={action} aria-label="Decide this request" className="flex flex-col gap-3">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      aria-label="Decide this request"
+      className="flex flex-col gap-3"
+    >
       <input type="hidden" name="accountId" value={accountId} />
       <Field
         label="Note"
@@ -287,6 +293,7 @@ export function CompanyBankSoloConfirm({
   return (
     <form
       action={action}
+      onReset={keepForm(state)}
       aria-label="Confirm on your own"
       data-testid="company-bank-solo"
       className="flex flex-col gap-3 rounded-lg border border-line p-3 sm:p-4"
@@ -352,7 +359,7 @@ export function CompanyBankWithdraw({ accountId }: { accountId: string }) {
     );
   }
   return (
-    <form action={action} className="flex flex-col gap-2">
+    <form action={action} onReset={keepForm(state)} className="flex flex-col gap-2">
       <input type="hidden" name="accountId" value={accountId} />
       <div>
         <Button type="submit" variant="outline" disabled={pending} className="h-10 rounded-lg">

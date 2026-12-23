@@ -7,6 +7,7 @@ import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { addDays, formatDate } from "@/lib/dates";
 import { HEADCOUNT_UNITS, HEADCOUNT_UNIT_LABELS, WEEKDAYS, WEEKDAY_SHORT } from "@/lib/headcount";
+import { keepForm } from "@/lib/keep-form";
 import {
   describeValues,
   formatWeek,
@@ -64,6 +65,7 @@ export function RequirementFields({
               <li key={day}>
                 <label className="flex min-h-11 items-center gap-2 rounded-lg border border-line px-3 text-[15px]">
                   <input
+                    data-kept
                     type="checkbox"
                     name="days"
                     value={v}
@@ -229,6 +231,7 @@ export function ChangeRequirementForm({
   return (
     <form
       action={action}
+      onReset={keepForm(state)}
       noValidate
       aria-label="Change headcount"
       className="flex max-w-[960px] flex-col gap-6"
@@ -358,6 +361,7 @@ export function AddPostForm({
   return (
     <form
       action={action}
+      onReset={keepForm(state)}
       noValidate
       aria-label="Add post"
       className="flex max-w-[960px] flex-col gap-6"
@@ -505,6 +509,7 @@ export function ClosePostForm({
   return (
     <form
       action={action}
+      onReset={keepForm(state)}
       noValidate
       aria-label="Close post"
       className="flex max-w-[720px] flex-col gap-6"
@@ -593,7 +598,11 @@ export function CancelChangeButton({
     );
   }
   return (
-    <form action={action} className="inline-flex flex-wrap items-center gap-3">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      className="inline-flex flex-wrap items-center gap-3"
+    >
       <input type="hidden" name="clientId" value={clientId} />
       <input type="hidden" name="contractId" value={contractId} />
       <input type="hidden" name="postId" value={postId} />

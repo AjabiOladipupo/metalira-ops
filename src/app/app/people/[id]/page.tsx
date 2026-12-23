@@ -357,6 +357,11 @@ async function Profile({
             ...(worker.endDate ? [{ label: "End date", value: formatDate(worker.endDate) }] : []),
           ]}
         />
+        {canEdit && active ? (
+          <Link href={`/app/people?map=${worker.id}`} className="w-fit text-sm">
+            {say("Change department, line manager or {site}")}
+          </Link>
+        ) : null}
         {worker.category ? (
           <p className="m-0 text-sm text-fg-muted">Category: {WORKER_CATEGORY_NOTE}</p>
         ) : null}

@@ -1,5 +1,6 @@
 "use client";
 
+import { keepForm } from "@/lib/keep-form";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
@@ -147,6 +148,8 @@ export function CertificateForm({
       aria-label={submitLabel}
       data-testid="certificate-form"
       className="flex flex-col gap-4"
+      // Emptied by submit() once added; the certificate chosen above stays chosen.
+      onReset={keepForm({ ok: true })}
       onSubmit={(event) => {
         event.preventDefault();
         void submit(event.currentTarget);

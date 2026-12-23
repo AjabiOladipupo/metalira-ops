@@ -21,6 +21,7 @@ import { PROFILE_PHOTO_NOTICE } from "@/lib/profile-photo-notice";
 import type { PhotoActionState } from "@/lib/profile-photo-state";
 import { REMOVAL_REASON_MAX, startCrop, type Crop } from "@/lib/profile-photos";
 import { cn } from "@/lib/utils";
+import { keepForm } from "@/lib/keep-form";
 
 /** A round profile picture. The name is beside it, so it is decorative. */
 export function PhotoFace({
@@ -302,6 +303,7 @@ export function RemovePhotoForm({
       </summary>
       <form
         action={submit}
+        onReset={keepForm(state)}
         aria-label={`Remove ${name}'s picture`}
         className="flex max-w-md flex-col gap-2 pt-1"
       >

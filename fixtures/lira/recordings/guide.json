@@ -373,7 +373,7 @@
               },
               {
                 "title": "Add an RSA PIN for everyone",
-                "detail": "1 person has no RSA PIN yet. Needed before payslips can be sent to the bank file; a worker without a PIN may stay open.",
+                "detail": "1 person has no RSA PIN yet. Needed for the pension schedule. A run can still pay someone without one.",
                 "note": "Ada Obi",
                 "done": false,
                 "optional": true,
@@ -486,7 +486,7 @@
               },
               {
                 "title": "Add an RSA PIN for everyone",
-                "detail": "1 person has no RSA PIN yet. Needed before payslips can be sent to the bank file; a worker without a PIN may stay open.",
+                "detail": "1 person has no RSA PIN yet. Needed for the pension schedule. A run can still pay someone without one.",
                 "note": "Ada Obi",
                 "done": false,
                 "optional": true,
@@ -1262,7 +1262,7 @@
               },
               {
                 "title": "Add an RSA PIN for everyone",
-                "detail": "1 person has no RSA PIN yet. Needed before payslips can be sent to the bank file; a worker without a PIN may stay open.",
+                "detail": "1 person has no RSA PIN yet. Needed for the pension schedule. A run can still pay someone without one.",
                 "note": "Ada Obi",
                 "done": false,
                 "optional": true,

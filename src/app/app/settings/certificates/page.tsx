@@ -5,7 +5,8 @@ import { EmptyState } from "@/components/empty-state";
 import { Illustration } from "@/components/illustration";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
-import { CERTIFICATE_PRESETS } from "@/lib/certificates/presets";
+import { presetsFor } from "@/lib/certificates/presets";
+import { getActiveCompany } from "@/server/identity/company-data";
 import { loadCertificateTypes } from "@/server/people/certificates-data";
 import { peoplePageContext } from "@/server/people/page-context";
 
@@ -25,10 +26,17 @@ export const metadata: Metadata = { title: "Certificates" };
  */
 async function CertificateTypes() {
   const ctx = await peoplePageContext();
-  const types = await loadCertificateTypes(ctx.supabase, ctx.organisationId);
+  const [types, company] = await Promise.all([
+    loadCertificateTypes(ctx.supabase, ctx.organisationId),
+    getActiveCompany(),
+  ]);
   const active = types.filter((t) => t.status === "active");
   const archived = types.filter((t) => t.status === "archived");
-  const presets = CERTIFICATE_PRESETS.map((p) => ({ id: p.id, title: p.title, note: p.note }));
+  const presets = presetsFor(company?.industry).map((p) => ({
+    id: p.id,
+    title: p.title,
+    note: p.note,
+  }));
 
   return (
     <>

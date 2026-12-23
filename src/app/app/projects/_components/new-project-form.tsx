@@ -15,6 +15,7 @@ import {
 } from "@/lib/projects";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
 import { createProjectAction } from "@/server/projects/actions";
+import { keepForm } from "@/lib/keep-form";
 
 import type { ClientOption, Option } from "./project-forms";
 
@@ -61,6 +62,7 @@ export function NewProjectForm({
   return (
     <form
       action={formAction}
+      onReset={keepForm(state)}
       aria-label="Add a project"
       data-testid="project-add-form"
       className="flex flex-col gap-4 rounded-xl border border-line bg-background p-5 shadow-[var(--shadow-card)]"

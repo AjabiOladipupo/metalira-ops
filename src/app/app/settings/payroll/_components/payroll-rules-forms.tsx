@@ -11,6 +11,7 @@ import {
   confirmRuleSetAction,
   type RuleSetFormState,
 } from "@/server/payroll/rule-sets-actions";
+import { keepForm } from "@/lib/keep-form";
 
 const GRID = "grid grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] items-start gap-4";
 
@@ -53,6 +54,7 @@ export function AddVersionForm({
   return (
     <form
       action={action}
+      onReset={keepForm(state)}
       aria-label="Add a version of the payroll rules"
       className="flex flex-col gap-6"
       onChange={() => setEditedAfter(state)}
@@ -306,6 +308,7 @@ export function ConfirmAdviserForm({
   return (
     <form
       action={action}
+      onReset={keepForm(state)}
       aria-label={`Record the tax adviser's confirmation of ${name}`}
       className="flex flex-col gap-3"
     >

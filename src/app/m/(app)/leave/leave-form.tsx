@@ -18,6 +18,7 @@ import {
   cancelMyLeaveAction,
   requestMyLeaveAction,
 } from "@/server/workforce/my-self-service-actions";
+import { keepForm } from "@/lib/keep-form";
 
 /** Slice MC.2: the worker app's forms, or the same forms on a linked manager's My leave. */
 export type LeaveFormVariant = "worker" | "manager";
@@ -140,7 +141,13 @@ export function LeaveRequestForm({
       <h1 id="ask" className="m-0 font-display text-[25px] font-bold">
         Ask for leave
       </h1>
-      <form action={action} aria-label="Ask for leave" className="flex flex-col gap-3.5" noValidate>
+      <form
+        action={action}
+        onReset={keepForm(state)}
+        aria-label="Ask for leave"
+        className="flex flex-col gap-3.5"
+        noValidate
+      >
         <input type="hidden" name="leaveTypeId" value={type.id} />
         <div role="group" aria-label="Leave type" className="grid grid-cols-2 gap-2">
           {types.map((t) => (
@@ -164,6 +171,7 @@ export function LeaveRequestForm({
           <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium">
             From
             <input
+              data-kept
               type="date"
               name="startDate"
               required
@@ -180,6 +188,7 @@ export function LeaveRequestForm({
           <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium">
             To
             <input
+              data-kept
               type="date"
               name="endDate"
               required
@@ -255,7 +264,7 @@ export function CancelOwnLeave({
     );
   }
   return (
-    <form action={action} className="flex flex-col items-end gap-1">
+    <form action={action} onReset={keepForm(state)} className="flex flex-col items-end gap-1">
       <input type="hidden" name="requestId" value={requestId} />
       <button
         type="submit"

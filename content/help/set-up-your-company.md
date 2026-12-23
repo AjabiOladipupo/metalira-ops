@@ -7,16 +7,16 @@ order: 0
 roles: owner, super_admin, admin
 industries: all
 screens: /app/setup/start
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 The first time you sign in, Metalira asks a few short questions. Nothing else is required that day: no plan, no tax details, no bank account.
 
 ## What it asks
 
 1. **Company name and head office state.** The name shows in the app and on your documents. The state is where your head office is.
-2. **What kind of organisation you are.** Charity or NGO, shop or retail, factory, office or professional, security, cleaning, facility management or other. For security, cleaning and facility management, Home's checklist offers a one-page example setup with made-up names to copy.
+2. **What kind of organisation you are.** Charity or NGO, shop or retail, factory, office or professional, security, cleaning, facility management or other. For every kind except office or professional and other, Home's checklist offers a one-page example setup with made-up names to copy.
 3. **How many staff you have.** From just you up to more than 200.
-4. **Do you do work for other organisations?** Three answers: yes, and we invoice them from Metalira; yes, but we invoice them somewhere else; or no.
+4. **Do you do work for other organisations?** Three answers: yes, and we invoice them from Metalira; yes, but we invoice them somewhere else; or no. A charity that runs on donations or grants, or a shop or factory that sells what it makes, answers no.
 5. **Do you run payroll here?**
 
 ## What your answers do
@@ -40,11 +40,16 @@ A step is ticked only when the company really has it, such as a site or a person
 
 ## Your example setup
 
-If you chose Security, Cleaning or Facility management, the checklist ends with **An example setup for your company**: a worked example with a client, a site, day and night or morning and evening posts and their hours. Every name is invented, and it never includes a rate, pay or tax setting. Open it again any time from Help:
+The checklist ends with **An example setup for your company**: a worked example with a place of work, its posts and their hours. Every name is invented, and it never includes a rate, pay or tax setting. Open it again any time from Help:
 
+- [Set up a charity or NGO](/app/help/set-up-a-charity)
+- [Set up a shop](/app/help/set-up-a-shop)
+- [Set up a factory](/app/help/set-up-a-factory)
 - [Set up a security company](/app/help/set-up-a-security-company)
 - [Set up a cleaning company](/app/help/set-up-a-cleaning-company)
 - [Set up a facility management company](/app/help/set-up-a-facility-management-company)
+
+There is no example for an office or professional firm, or for other kinds, yet. If your staff work at your own office, the first three steps of [Set up a shop](/app/help/set-up-a-shop) are the same for you: your office, who you need there, and your people.
 
 ## Where the rest of the setup went
 

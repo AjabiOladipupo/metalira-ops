@@ -3,7 +3,9 @@
  * legal list: each company edits, archives and adds its own on Settings > Certificates. Where a
  * type depends on Nigerian law or practice, the sources and the "confirm with an adviser" note are
  * in docs/RULES_NIGERIA.md "Certificates and licences presets"; the three security options there
- * are presets A, B and C below, for the owner to keep one after testing.
+ * are presets A, B and C below, for the owner to keep one after testing. The lists for charities,
+ * shops and factories (slice 12.8) are the company's own choice and say nothing about the law; the
+ * database has no sector for them, so their types are kept under Other.
  */
 
 export const CERTIFICATE_SECTORS = [
@@ -192,7 +194,119 @@ export const CERTIFICATE_PRESETS: readonly CertificatePreset[] = [
       },
     ],
   },
+  {
+    id: "charity",
+    sector: "other",
+    title: "Charity or NGO",
+    note: "Safeguarding training, first aid, and a driver's licence for people who drive for you. Your own choice of what to track.",
+    types: [
+      {
+        name: "Safeguarding training",
+        needsNumber: false,
+        needsFile: true,
+        warnDays: 30,
+        roles: [],
+      },
+      {
+        name: "First aid certificate",
+        needsNumber: false,
+        needsFile: true,
+        warnDays: 30,
+        roles: [],
+      },
+      {
+        name: "Driver's licence",
+        needsNumber: true,
+        needsFile: true,
+        warnDays: 30,
+        roles: ["Driver"],
+      },
+    ],
+  },
+  {
+    id: "retail",
+    sector: "other",
+    title: "Shop or retail",
+    note: "Fire safety and first aid training, and a food handler's medical certificate if you prepare food. Your own choice of what to track.",
+    types: [
+      {
+        name: "Fire safety training",
+        needsNumber: false,
+        needsFile: true,
+        warnDays: 30,
+        roles: [],
+      },
+      {
+        name: "First aid certificate",
+        needsNumber: false,
+        needsFile: true,
+        warnDays: 30,
+        roles: [],
+      },
+      {
+        name: "Food handler's medical certificate",
+        needsNumber: false,
+        needsFile: true,
+        warnDays: 30,
+        roles: ["Kitchen assistant"],
+      },
+    ],
+  },
+  {
+    id: "factory",
+    sector: "other",
+    title: "Factory",
+    note: "Safety induction, forklift operator, fire safety and first aid training. Your own choice of what to track.",
+    types: [
+      {
+        name: "Safety induction",
+        needsNumber: false,
+        needsFile: false,
+        warnDays: 30,
+        roles: [],
+      },
+      {
+        name: "Forklift operator certificate",
+        needsNumber: true,
+        needsFile: true,
+        warnDays: 30,
+        roles: ["Forklift operator"],
+      },
+      {
+        name: "Fire safety training",
+        needsNumber: false,
+        needsFile: true,
+        warnDays: 30,
+        roles: [],
+      },
+      {
+        name: "First aid certificate",
+        needsNumber: false,
+        needsFile: true,
+        warnDays: 30,
+        roles: [],
+      },
+    ],
+  },
 ];
+
+/** The lists for a kind of organisation (`organisations.industry`), the first ones it is shown. */
+const PRESETS_FOR: Readonly<Record<string, readonly string[]>> = {
+  charity: ["charity"],
+  retail: ["retail"],
+  factory: ["factory"],
+  cleaning: ["facility"],
+  logistics: ["transport"],
+};
+
+/** Every list, the company's own kind first (slice 12.8). */
+export function presetsFor(industry: string | null | undefined): CertificatePreset[] {
+  const own = PRESETS_FOR[industry ?? ""] ?? [];
+  return [
+    ...CERTIFICATE_PRESETS.filter((p) => own.includes(p.id)),
+    ...CERTIFICATE_PRESETS.filter((p) => !own.includes(p.id)),
+  ];
+}
 
 export function findPreset(id: string): CertificatePreset | undefined {
   return CERTIFICATE_PRESETS.find((p) => p.id === id);

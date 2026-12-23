@@ -5,6 +5,7 @@ import { useActionState } from "react";
 import { Field, FormAlert, SubmitButton } from "@/components/form";
 import { setClientTaxAction } from "@/server/business/actions";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
+import { keepForm, useFormKey } from "@/lib/keep-form";
 
 /**
  * A client's tax settings (owner, admin, finance): whether it is expected to deduct WHT, and
@@ -22,10 +23,12 @@ export function TaxSettingsForm({
   const [state, action] = useActionState<CompanyFormState, FormData>(setClientTaxAction, null);
   const typed = state && !state.ok ? state.values : undefined;
   const deducts = typed?.deductsWht ?? deductsWht;
+  const formKey = useFormKey(state, JSON.stringify(state));
   return (
     <form
-      key={JSON.stringify(state)}
+      key={formKey}
       action={action}
+      onReset={keepForm(state)}
       noValidate
       aria-label="Tax settings"
       className="flex flex-col gap-4"

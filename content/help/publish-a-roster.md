@@ -9,7 +9,7 @@ industries: all
 screens: /app/roster, /app/roster/publish, /app/roster/copy
 updated: 2026-12-23
 ---
-Shifts come from posts. A client site's posts come from an active contract; an office's posts are added in the office's settings. With no posts yet, see [Clients and contracts](/app/help/clients-and-contracts).
+Shifts come from posts. A client site's posts come from an active contract; an office's posts are added in the office's settings. With no posts yet, add them on an office's page in [Your offices](/app/settings/offices), or for clients see [Clients and contracts](/app/help/clients-and-contracts).
 
 ## Fill the week
 

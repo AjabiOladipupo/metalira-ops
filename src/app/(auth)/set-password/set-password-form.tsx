@@ -4,6 +4,7 @@ import { useActionState } from "react";
 
 import { Field, FormAlert, SubmitButton } from "@/components/form";
 import { setPasswordAction } from "@/server/identity/password-actions";
+import { keepForm } from "@/lib/keep-form";
 
 /** Choose a password after an email link (slice 1.13). */
 export function SetPasswordForm({
@@ -22,7 +23,13 @@ export function SetPasswordForm({
 }) {
   const [state, action] = useActionState(setPasswordAction, null);
   return (
-    <form action={action} className="flex flex-col gap-4" noValidate aria-label="Set your password">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      className="flex flex-col gap-4"
+      noValidate
+      aria-label="Set your password"
+    >
       <input type="hidden" name="next" value={next} />
       {company ? (
         <>

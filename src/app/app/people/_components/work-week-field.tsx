@@ -34,6 +34,7 @@ export function WorkWeekField({
       <input type="hidden" name="usualWorkDays" value={own ? days.join(",") : "company"} />
       <label className="flex min-h-11 items-center gap-3">
         <input
+          data-kept
           type="radio"
           name="usualWorkDaysChoice"
           checked={!own}
@@ -44,6 +45,7 @@ export function WorkWeekField({
       </label>
       <label className="flex min-h-11 items-center gap-3">
         <input
+          data-kept
           type="radio"
           name="usualWorkDaysChoice"
           checked={own}

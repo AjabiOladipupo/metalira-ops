@@ -103,8 +103,8 @@ export interface Checklist {
   /** The first item not done yet. */
   next: ChecklistItem;
   /**
-   * The industry's example setup (slice 11.6): a link to its one-page guide in Help, for a
-   * security, cleaning or facility management company whose role can open Help. It is not a step,
+   * The example setup for its kind of organisation (slices 11.6 and 12.8): a link to its one-page
+   * guide in Help, for a company with People on and a kind that has one, whose role can open Help. It is not a step,
    * so it is never counted or ticked, and it goes with the card.
    */
   guide: StarterGuide | null;
@@ -335,7 +335,8 @@ export function buildChecklist(input: ChecklistInput): Checklist | null {
   const items = checklistItems(input);
   const next = items.find((i) => !i.done);
   if (!next) return null;
-  const guide = starterGuideFor(input.answers.industry);
+  // Every example puts people on posts, so it is of no use while People is off (12.8).
+  const guide = input.modules.people ? starterGuideFor(input.answers.industry) : null;
   const words =
     input.billing === false && input.ownWords === false && input.canOpen(MODULES_HREF)
       ? { href: `${MODULES_HREF}#words` }

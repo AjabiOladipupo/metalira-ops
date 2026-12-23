@@ -4,6 +4,7 @@ import { useActionState } from "react";
 
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
 import { NIGERIAN_BANKS } from "@/lib/banks";
+import { keepForm } from "@/lib/keep-form";
 import { CONSENT_NOTICES } from "@/lib/messages/consent";
 import {
   emailOnboardingLinkAction,
@@ -236,7 +237,13 @@ export function WorkerOnboardForm({ token }: { token: string }) {
   const [state, action] = useActionState(submitWorkerOnboardingAction, null);
   const { v, e, formError } = errorsOf(state);
   return (
-    <form action={action} noValidate aria-label="Your details" className="flex flex-col gap-4">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      noValidate
+      aria-label="Your details"
+      className="flex flex-col gap-4"
+    >
       <input type="hidden" name="token" value={token} />
       <Field
         label="Your email address"
@@ -266,6 +273,7 @@ export function OnboardEmailLinkForm({ token }: { token: string }) {
   return (
     <form
       action={action}
+      onReset={keepForm(state)}
       noValidate
       aria-label="Create your account"
       className="flex flex-col gap-3"
@@ -295,7 +303,13 @@ export function ManagerOnboardForm({
   const [state, action] = useActionState(submitManagerOnboardingAction, null);
   const { v, e, formError } = errorsOf(state);
   return (
-    <form action={action} noValidate aria-label="Your details" className="flex flex-col gap-4">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      noValidate
+      aria-label="Your details"
+      className="flex flex-col gap-4"
+    >
       <input type="hidden" name="token" value={token} />
       <PersonFields v={v} e={e} />
       {needsPassword ? (

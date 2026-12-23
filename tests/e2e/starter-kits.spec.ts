@@ -56,6 +56,19 @@ const KITS = [
     slug: "set-up-a-facility-management-company",
     example: "Generator and plant check",
   },
+  {
+    industry: "charity",
+    title: "Set up a charity or NGO",
+    slug: "set-up-a-charity",
+    example: "Food parcels",
+  },
+  { industry: "retail", title: "Set up a shop", slug: "set-up-a-shop", example: "Till afternoon" },
+  {
+    industry: "factory",
+    title: "Set up a factory",
+    slug: "set-up-a-factory",
+    example: "Packing line night",
+  },
 ] as const;
 
 for (const kit of KITS) {
@@ -92,9 +105,14 @@ for (const kit of KITS) {
         // Only a Head office or office the company already had, never an example name.
         const names = await admin.from("sites").select("name").eq("organisation_id", owner.orgId);
         for (const row of names.data ?? []) {
-          expect(["Apapa Warehouse", "Ikoyi Office Block", "Lekki Gardens Estate"]).not.toContain(
-            row.name,
-          );
+          expect([
+            "Apapa Warehouse",
+            "Ikoyi Office Block",
+            "Lekki Gardens Estate",
+            "Surulere centre",
+            "Abeokuta branch",
+            "Sagamu plant",
+          ]).not.toContain(row.name);
         }
       } else {
         expect(rows.count, table).toBe(0);

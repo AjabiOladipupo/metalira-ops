@@ -365,9 +365,9 @@ describe("help.search through Lira's dispatcher", () => {
   it("only a kind with a page of its own narrows the help", () => {
     expect(Object.fromEntries(SETUP_INDUSTRIES.map(({ id }) => [id, helpIndustryFor(id)]))).toEqual(
       {
-        charity: null,
-        retail: null,
-        factory: null,
+        charity: "charity",
+        retail: "retail",
+        factory: "factory",
         office: null,
         security: "security",
         cleaning: "cleaning",

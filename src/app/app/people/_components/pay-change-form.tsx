@@ -5,6 +5,7 @@ import { useActionState, useState } from "react";
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
 import { PAY_TYPE_LABELS, type PayType } from "@/lib/people";
 import { changePayAction } from "@/server/people/actions";
+import { keepForm, useFormKey } from "@/lib/keep-form";
 
 import { PayAmountFields } from "./pay-amount-fields";
 
@@ -36,10 +37,12 @@ export function PayChangeForm({
   );
   const from = typed?.effectiveFrom ?? defaultFrom;
 
+  const formKey = useFormKey(state, JSON.stringify(state));
   return (
     <form
-      key={JSON.stringify(state)}
+      key={formKey}
       action={action}
+      onReset={keepForm(state)}
       noValidate
       aria-label="Change pay"
       className="flex flex-col gap-4 rounded-xl border border-line p-4 sm:p-5"

@@ -35,6 +35,7 @@ export function PeoplePicker({
     <>
       <div className="px-4 py-3">
         <input
+          data-kept
           type="search"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
@@ -156,6 +157,7 @@ export function NewChat({
             Group name
           </label>
           <input
+            data-kept
             id="chat-group-name"
             value={name}
             onChange={(event) => setName(event.target.value)}

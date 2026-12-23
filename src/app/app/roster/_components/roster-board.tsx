@@ -1,6 +1,6 @@
 "use client";
 
-import { useSay } from "@/components/words";
+import { useSay, useWords } from "@/components/words";
 import { useActionState, useMemo, useState } from "react";
 
 import { Field, FormAlert, SubmitButton } from "@/components/form";
@@ -29,6 +29,7 @@ import { cn } from "@/lib/utils";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
 import { assignShiftAction, removeAssignmentAction } from "@/server/workforce/roster-actions";
 import type { OnLeaveChip, RosterCandidates, TrayCard } from "@/server/workforce/roster-data";
+import { keepForm } from "@/lib/keep-form";
 
 /**
  * The roster grid (slice 3.2), as on the Roster board: a row per post, a column per day with
@@ -499,7 +500,7 @@ export function RosterBoard({
                   {canEdit ? (
                     <div className="flex flex-wrap gap-2">
                       {card.suggestion ? (
-                        <form action={assignAction}>
+                        <form action={assignAction} onReset={keepForm(assignState)}>
                           <input type="hidden" name="postId" value={card.postId} />
                           <input type="hidden" name="date" value={card.date} />
                           <input type="hidden" name="workerId" value={card.suggestion.workerId} />
@@ -589,6 +590,7 @@ function AssignSheet({
   onClose: () => void;
 }) {
   const say = useSay();
+  const { clientSites } = useWords();
   const [query, setQuery] = useState("");
   const ranked = useMemo<Suggestion[]>(
     () =>
@@ -597,10 +599,11 @@ function AssignSheet({
             weeklyStandardMinutes,
             timeZone,
             leave: candidates.leave,
+            clientSites,
             say,
           })
         : [],
-    [target, siteId, weekStart, candidates, weeklyStandardMinutes, timeZone, say],
+    [target, siteId, weekStart, candidates, weeklyStandardMinutes, timeZone, clientSites, say],
   );
   const searching = query.trim().length > 0;
   const matching = searching ? ranked.filter((s) => matchesSearch(s, query)) : ranked;

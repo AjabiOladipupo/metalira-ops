@@ -6,6 +6,7 @@ import { FormAlert, SubmitButton } from "@/components/form";
 import { workerMessages } from "@/lib/messages/worker";
 import { QUERY_LIMITS } from "@/lib/queries";
 import { replyToQueryAction } from "@/server/people/query-actions";
+import { keepForm } from "@/lib/keep-form";
 
 const copy = workerMessages.queries;
 
@@ -26,7 +27,13 @@ export function ReplyForm({ queryId, again }: { queryId: string; again: boolean 
   }
   const error = state && !state.ok ? state.message : undefined;
   return (
-    <form action={action} noValidate className="flex flex-col gap-3" aria-label={copy.yourReply}>
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      noValidate
+      className="flex flex-col gap-3"
+      aria-label={copy.yourReply}
+    >
       <input type="hidden" name="queryId" value={queryId} />
       <div className="flex flex-col gap-1.5">
         <label htmlFor={id} className="text-sm font-medium">

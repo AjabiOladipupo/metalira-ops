@@ -170,7 +170,7 @@ export function SetupChecklist({
 
       {words ? (
         <p data-testid="setup-words" className="m-0 text-sm text-fg-muted">
-          Shop, plant or branch? <Link href={words.href}>Choose the words the app uses</Link>
+          Branch, outlet or plant? <Link href={words.href}>Choose the words the app uses</Link>
         </p>
       ) : null}
 

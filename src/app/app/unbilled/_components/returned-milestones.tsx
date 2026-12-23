@@ -7,6 +7,7 @@ import { Field, FormAlert, SubmitButton } from "@/components/form";
 import { formatNaira } from "@/lib/money";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
 import { stopMilestoneBillingAction } from "@/server/projects/review-actions";
+import { keepForm } from "@/lib/keep-form";
 
 /**
  * Slice 8.7 (review L1): milestones back in Ready to bill after their invoice line was credited in
@@ -39,6 +40,7 @@ function StopForm({ row }: { row: ReturnedMilestoneRow }) {
       <summary className="cursor-pointer font-semibold">Don&apos;t bill again</summary>
       <form
         action={formAction}
+        onReset={keepForm(state)}
         aria-label="Don't bill this milestone again"
         className="flex flex-col gap-3 pt-2"
         data-testid="milestone-stop-form"

@@ -23,6 +23,7 @@ export function SiteSelect({
     <label className="flex max-w-full min-w-0">
       <span className="sr-only">{say("{Site}")}</span>
       <select
+        data-kept
         value={value}
         onChange={(e) => router.push(`/app/roster?site=${e.target.value}&week=${week}`)}
         className="h-10 max-w-full min-w-0 rounded-lg border border-line bg-background px-3 text-sm font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal"

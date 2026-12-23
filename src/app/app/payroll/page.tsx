@@ -41,6 +41,7 @@ import { canOpenPages } from "../_shell/can-open";
 import { RouteGate } from "../_shell/slots";
 import { CarriedPanel } from "./_components/carried-panel";
 import { PayOverview, runWords } from "./_components/pay-overview";
+import { latePeriodsText } from "@/lib/payroll/period-choice";
 import { CreateRunForm, OffCycleRunForm, type OffCycleWorkerOption } from "./_components/run-forms";
 import { RunTurnCard } from "./_components/run-top";
 import { PayrollApproverTaxNote, PayrollTeamNotice } from "./_components/team-notice";
@@ -399,7 +400,17 @@ async function PayrollRunsPage({ searchParams }: Pick<PageProps<"/app/payroll">,
               force on its pay date. You see the totals before anything is saved.
             </p>
           </div>
-          <CreateRunForm periods={periods} />
+          <CreateRunForm
+            periods={periods}
+            today={ctx.today}
+            late={latePeriodsText(
+              periods,
+              ctx.today,
+              runs
+                .filter((r) => r.kind === "regular" && ["released", "reversed"].includes(r.status))
+                .map((r) => r.periodStart),
+            )}
+          />
         </section>
       ) : null}
 

@@ -155,6 +155,7 @@ export function BulkMappingSheet({
                       className="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm lg:min-h-9"
                     >
                       <input
+                        data-kept
                         type="checkbox"
                         value={project.value}
                         checked={projectIds.includes(project.value)}
@@ -183,6 +184,7 @@ export function BulkMappingSheet({
                 className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-line px-3 py-2.5 text-sm has-[:checked]:border-foreground"
               >
                 <input
+                  data-kept
                   type="radio"
                   name="bulk-map-mode"
                   value={m}

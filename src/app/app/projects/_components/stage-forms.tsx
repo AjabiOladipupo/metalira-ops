@@ -7,6 +7,7 @@ import { Field, FormAlert, SubmitButton } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
 import { addStageAction, markStageDoneAction } from "@/server/projects/simple-actions";
+import { keepForm } from "@/lib/keep-form";
 
 /**
  * Stages and billing on a Simple project (slice PJ.S, docs/PHASE_8.md "What PJ.S built"): add a
@@ -23,6 +24,7 @@ export function AddStageForm({ projectId, bills }: { projectId: string; bills: b
   return (
     <form
       action={formAction}
+      onReset={keepForm(state)}
       aria-label="Add a stage"
       className="flex flex-col gap-3"
       data-testid="stage-add-form"
@@ -102,6 +104,7 @@ export function MarkStageDoneButton({
   return (
     <form
       action={formAction}
+      onReset={keepForm(state)}
       className="flex flex-col items-start gap-2"
       data-testid="stage-done-form"
     >

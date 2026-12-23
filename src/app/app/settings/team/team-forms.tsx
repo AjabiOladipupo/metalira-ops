@@ -11,6 +11,7 @@ import { Status } from "@/components/status";
 import { Button } from "@/components/ui/button";
 import type { Access } from "@/lib/access";
 import { leaveLeftText } from "@/lib/area-approvers";
+import { keepForm } from "@/lib/keep-form";
 import type { Role } from "@/lib/roles";
 import { customRoleValue, isTeamRole, memberRefusal, TEAM_ROLE_HINTS } from "@/lib/team";
 import { lagosDate } from "@/lib/worker-invites";
@@ -110,6 +111,7 @@ export function InviteForm({ options }: { options: Option[] }) {
     <form
       key={state?.ok ? state.message : "invite"}
       action={action}
+      onReset={keepForm(state)}
       noValidate
       aria-label="Invite a manager"
       className="flex flex-col gap-4 rounded-xl bg-surface p-4 sm:p-5"
@@ -177,6 +179,7 @@ function ChangeRoleForm({
   return (
     <form
       action={action}
+      onReset={keepForm(state)}
       noValidate
       aria-label={`Change role for ${name}`}
       className="flex flex-col gap-2"
@@ -228,7 +231,12 @@ function RemoveForm({
     );
   }
   return (
-    <form action={action} aria-label={`Remove ${name}`} className="flex flex-col gap-2">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      aria-label={`Remove ${name}`}
+      className="flex flex-col gap-2"
+    >
       <input type="hidden" name="membershipId" value={member.membershipId} />
       <p className="m-0 text-sm">Remove {name}? They lose access to this company at once.</p>
       {leaveOwnersLeft !== null ? <LeaveLeft owners={leaveOwnersLeft} /> : null}
@@ -337,7 +345,12 @@ export function ConfirmPayrollForm({ member }: { member: TeamMember }) {
   const [state, action] = useActionState(confirmPayrollApproverAction, null);
   const name = displayName(member);
   return (
-    <form action={action} aria-label={`Confirm access for ${name}`} className="flex flex-col gap-2">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      aria-label={`Confirm access for ${name}`}
+      className="flex flex-col gap-2"
+    >
       <input type="hidden" name="membershipId" value={member.membershipId} />
       <p className="m-0 text-sm text-fg-muted">
         A super admin gave this access. Confirm it so they can approve payroll (Finance) and bank
@@ -356,6 +369,7 @@ function ResendForm({ invite }: { invite: PendingInvite }) {
   return (
     <form
       action={action}
+      onReset={keepForm(state)}
       aria-label={`Resend invite to ${invite.email}`}
       className="flex flex-col gap-2"
     >
@@ -374,6 +388,7 @@ function CancelForm({ invite }: { invite: PendingInvite }) {
   return (
     <form
       action={action}
+      onReset={keepForm(state)}
       aria-label={`Cancel invite to ${invite.email}`}
       className="flex flex-col gap-2"
     >

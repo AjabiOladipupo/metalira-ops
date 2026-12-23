@@ -8,6 +8,7 @@ import { Status } from "@/components/status";
 import { Button } from "@/components/ui/button";
 import { workerMessages } from "@/lib/messages/worker";
 import { markInboxReadAction } from "@/server/workforce/inbox-actions";
+import { keepForm } from "@/lib/keep-form";
 
 const copy = workerMessages.inbox;
 
@@ -39,7 +40,7 @@ function MarkButton({ label, className }: { label: string; className?: string })
 function MarkRead({ id, label }: { id: string; label: string }) {
   const [state, action] = useActionState(markInboxReadAction, null);
   return (
-    <form action={action} className="flex flex-wrap items-center gap-2">
+    <form action={action} onReset={keepForm(state)} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="id" value={id} />
       <MarkButton label={label} />
       {state && !state.ok ? (

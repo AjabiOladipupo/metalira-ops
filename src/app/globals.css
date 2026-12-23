@@ -282,6 +282,13 @@
   body:has([data-testid="selection-bar"]) .lira-fab {
     display: none;
   }
+  /* 12.8: the bar hid the last rows of a short list, so a second person couldn't be ticked. */
+  body:has([data-testid="selection-bar"]) main {
+    padding-bottom: 18rem;
+  }
+  html:has([data-testid="selection-bar"]) {
+    scroll-padding-bottom: 18rem;
+  }
 }
 
 /* Slice 14.1: an open chat fills a phone's screen (src/components/chat/chat-parts.tsx), so the page

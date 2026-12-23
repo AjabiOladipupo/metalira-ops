@@ -20,6 +20,7 @@ import {
   raiseScopeChangeAction,
   setProjectScopeAction,
 } from "@/server/projects/scope-actions";
+import { keepForm } from "@/lib/keep-form";
 
 /**
  * A project's Scope forms (slice 8.2, docs/PHASE_8.md "What 8.2 built"): the first statement, a
@@ -125,6 +126,7 @@ export function ScopeForm({ projectId }: { projectId: string }) {
   return (
     <form
       action={formAction}
+      onReset={keepForm(state)}
       aria-label="Write down the work"
       className="flex flex-col gap-4"
       data-testid="scope-form"
@@ -165,6 +167,7 @@ export function ScopeChangeForm({
   return (
     <form
       action={formAction}
+      onReset={keepForm(state)}
       aria-label="Ask for a change to the work"
       className="flex flex-col gap-4"
       data-testid="scope-change-form"
@@ -230,6 +233,7 @@ export function ScopeDecisionForm({
   return (
     <form
       action={formAction}
+      onReset={keepForm(state)}
       aria-label="Decide the change"
       className="flex flex-col gap-3"
       data-testid="scope-decision-form"
@@ -272,7 +276,7 @@ export function WithdrawScopeChangeButton({
     null,
   );
   return (
-    <form action={formAction} className="flex flex-col items-start gap-1">
+    <form action={formAction} onReset={keepForm(state)} className="flex flex-col items-start gap-1">
       <input type="hidden" name="projectId" value={projectId} />
       <input type="hidden" name="changeId" value={changeId} />
       <input type="hidden" name="decision" value="withdrawn" />

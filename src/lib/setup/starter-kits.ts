@@ -1,8 +1,8 @@
 import type { SetupIndustry } from "./answers";
 
 /**
- * Industry starter kits (slice 11.6, docs/PHASE_11.md "11.6"): one example setup per industry,
- * as guidance only. The first-day answers store the industry; Home's checklist then offers the
+ * Starter kits (slice 11.6, docs/PHASE_11.md "11.6"; charity, shop and factory in slice 12.8,
+ * docs/PHASE_12.md "12.8"): one example setup per kind of organisation, as guidance only. The first-day answers store the industry; Home's checklist then offers the
  * matching one-page guide. A kit never writes a row: the schema has no company-level template for
  * posts, shifts, patrol rounds or task checklists (a post needs a client's contract and a site), and
  * the two company-level lists that do exist (cost categories, stock items) already have their own
@@ -13,15 +13,17 @@ import type { SetupIndustry } from "./answers";
  * tests/unit/setup/starter-kits.test.ts checks every line is in its guide, so the two stay in step.
  */
 
-/** A kit exists for these industries; the other kinds of organisation have none yet (slice 12.8). */
-export type StarterKitIndustry = Extract<SetupIndustry, "security" | "cleaning" | "facility">;
+/** A kit exists for these kinds; an office and Other have none (set-up-your-company.md says so). */
+export type StarterKitIndustry = Exclude<SetupIndustry, "office" | "other">;
 
-/** One post to add on a contract's Headcount tab, with its hours as the form takes them. */
+/** One post, on a contract's Headcount tab or at the company's own premises, as its form takes it. */
 export interface KitPostExample {
   /** The "Post" field. */
   post: string;
-  /** The "Role" field. */
-  role: string;
+  /** The "Role" field; a post at the company's own premises has none. */
+  role?: string;
+  /** The days to tick, where the guide names them. */
+  days?: string;
   /** "Starts", 24-hour. */
   starts: string;
   /** "Ends", 24-hour; at or before the start means the next day. */
@@ -142,14 +144,114 @@ export const STARTER_KITS: Readonly<Record<StarterKitIndustry, StarterKit>> = {
     ],
     extras: ["Generator house", "Water pump room", "Estate perimeter"],
   },
+  charity: {
+    industry: "charity",
+    guideSlug: "set-up-a-charity",
+    title: "Set up a charity or NGO",
+    summary:
+      "An example centre with a front desk and a Saturday food post, and volunteers you don't pay here.",
+    sites: [
+      {
+        site: "Surulere centre",
+        posts: [
+          {
+            post: "Front desk",
+            days: "Monday to Friday",
+            starts: "09:00",
+            ends: "17:00",
+            people: 1,
+          },
+          { post: "Food parcels", days: "Saturday", starts: "10:00", ends: "14:00", people: 3 },
+        ],
+      },
+    ],
+    extras: ["Programmes", "Food support", "Admin"],
+  },
+  retail: {
+    industry: "retail",
+    guideSlug: "set-up-a-shop",
+    title: "Set up a shop",
+    summary: "An example shop with a morning and an afternoon till, open six days a week.",
+    sites: [
+      {
+        site: "Abeokuta branch",
+        posts: [
+          {
+            post: "Till morning",
+            days: "Monday to Saturday",
+            starts: "08:00",
+            ends: "14:00",
+            people: 2,
+          },
+          {
+            post: "Till afternoon",
+            days: "Monday to Saturday",
+            starts: "14:00",
+            ends: "20:00",
+            people: 2,
+          },
+          {
+            post: "Stock room",
+            days: "Monday to Friday",
+            starts: "09:00",
+            ends: "17:00",
+            people: 1,
+          },
+        ],
+      },
+    ],
+    extras: ["Sales", "Stock"],
+  },
+  factory: {
+    industry: "factory",
+    guideSlug: "set-up-a-factory",
+    title: "Set up a factory",
+    summary:
+      "An example plant with three shifts on a packing line, and an accounts team that doesn't clock in.",
+    sites: [
+      {
+        site: "Sagamu plant",
+        posts: [
+          {
+            post: "Packing line morning",
+            days: "Monday to Saturday",
+            starts: "06:00",
+            ends: "14:00",
+            people: 6,
+          },
+          {
+            post: "Packing line afternoon",
+            days: "Monday to Saturday",
+            starts: "14:00",
+            ends: "22:00",
+            people: 6,
+          },
+          {
+            post: "Packing line night",
+            days: "Monday to Friday",
+            starts: "22:00",
+            ends: "06:00",
+            people: 4,
+          },
+          {
+            post: "Store keeper",
+            days: "Monday to Friday",
+            starts: "08:00",
+            ends: "16:00",
+            people: 1,
+          },
+        ],
+      },
+    ],
+    extras: ["Production", "Packing", "Accounts"],
+  },
 };
 
 /** The kit for an industry answer, or null for every other kind and anything unknown. */
 export function starterKitFor(industry: string | null | undefined): StarterKit | null {
-  if (industry === "security" || industry === "cleaning" || industry === "facility") {
-    return STARTER_KITS[industry];
-  }
-  return null;
+  return industry && Object.hasOwn(STARTER_KITS, industry)
+    ? STARTER_KITS[industry as StarterKitIndustry]
+    : null;
 }
 
 /** The guide card Home's checklist shows, or nothing. */

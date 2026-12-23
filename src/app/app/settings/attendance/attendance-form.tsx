@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
 import type { AttendanceScope } from "@/lib/attendance-groups";
+import { keepForm, useFormKey } from "@/lib/keep-form";
 import { setAttendanceAction, type AttendanceFormState } from "@/server/people/attendance-actions";
 
 const OPTIONS = [
@@ -40,9 +41,11 @@ export function AttendanceForm({
   const preview = state?.ok && editedAfter !== state ? state.preview : undefined;
   const confirming = preview !== undefined && !state?.blocked;
   const errors = state && !state.ok ? state.fieldErrors : undefined;
+  const formKey = useFormKey(state, JSON.stringify(state?.values ?? null));
   return (
     <form
       action={action}
+      onReset={keepForm(state)}
       aria-label={`Clocking in: ${name}`}
       className="flex flex-col gap-4"
       onChange={() => setEditedAfter(state)}
@@ -51,7 +54,7 @@ export function AttendanceForm({
       <input type="hidden" name="target" value={target} />
       <input type="hidden" name="intent" value={confirming ? "save" : "preview"} />
       <div
-        key={JSON.stringify(state?.values ?? null)}
+        key={formKey}
         className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] items-start gap-4"
       >
         <SelectField

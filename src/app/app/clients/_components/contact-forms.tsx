@@ -11,6 +11,7 @@ import {
   updateContactAction,
 } from "@/server/business/actions";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
+import { keepForm, useFormKey } from "@/lib/keep-form";
 
 import { fieldValue } from "../../_company/form-footer";
 
@@ -44,10 +45,12 @@ function PrimaryCheckbox({ defaultChecked, label }: { defaultChecked?: boolean; 
 export function AddContactForm({ clientId }: { clientId: string }) {
   const [state, action] = useActionState<CompanyFormState, FormData>(addContactAction, null);
   const errors = state && !state.ok ? state.fieldErrors : undefined;
+  const formKey = useFormKey(state, JSON.stringify(state));
   return (
     <form
-      key={JSON.stringify(state)}
+      key={formKey}
       action={action}
+      onReset={keepForm(state)}
       noValidate
       aria-label="Add contact"
       className="flex flex-col gap-4 rounded-xl bg-surface p-4 sm:p-5"
@@ -131,11 +134,13 @@ export function ContactRowForm({
     email: fieldValue(state, "email", contact.email),
     phone: fieldValue(state, "phone", contact.phone),
   };
+  const formKey = useFormKey(state, JSON.stringify({ defaults, primary: contact.isPrimary }));
   return (
     <div className="flex flex-col gap-3 border-t border-line pt-4">
       <form
-        key={JSON.stringify({ defaults, primary: contact.isPrimary })}
+        key={formKey}
         action={action}
+        onReset={keepForm(state)}
         noValidate
         aria-label={`Contact ${contact.name}`}
         className="flex flex-col gap-3"
@@ -205,7 +210,7 @@ export function ClientStatusForm({
   const [state, action] = useActionState<CompanyFormState, FormData>(setClientStatusAction, null);
   const next = status === "active" ? "archived" : "active";
   return (
-    <form action={action} className="flex flex-wrap items-center gap-3">
+    <form action={action} onReset={keepForm(state)} className="flex flex-wrap items-center gap-3">
       <input type="hidden" name="clientId" value={clientId} />
       <input type="hidden" name="status" value={next} />
       <SubmitButton

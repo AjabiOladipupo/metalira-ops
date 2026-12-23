@@ -4,12 +4,13 @@ import { useActionState } from "react";
 
 import { Field, FormAlert, SubmitButton } from "@/components/form";
 import { adminSignOutAction, verifyTotpAction } from "@/server/admin/actions";
+import { keepForm } from "@/lib/keep-form";
 
 export function VerifyCodeForm() {
   const [state, action] = useActionState(verifyTotpAction, null);
   return (
     <div className="flex flex-col gap-4">
-      <form action={action} className="flex flex-col gap-4" noValidate>
+      <form action={action} onReset={keepForm(state)} className="flex flex-col gap-4" noValidate>
         <Field
           label="Code"
           name="code"

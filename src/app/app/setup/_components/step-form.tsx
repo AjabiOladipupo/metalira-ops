@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 
 import type { CompanyFormState } from "@/server/identity/company-form-state";
+import { keepForm } from "@/lib/keep-form";
 
 import { CompanyFormFooter } from "../../_company/form-footer";
 
@@ -18,7 +19,7 @@ export function StepForm({
 }) {
   const [state, formAction] = useActionState(action, null);
   return (
-    <form action={formAction}>
+    <form action={formAction} onReset={keepForm(state)}>
       <CompanyFormFooter
         mode="setup"
         state={state}

@@ -16,6 +16,7 @@ import {
   undoCancelAction,
 } from "@/server/billing/subscription-actions";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
+import { keepForm } from "@/lib/keep-form";
 
 export interface PlanOption {
   code: string;
@@ -42,7 +43,13 @@ export function ChoosePlanForm({
   const errors = state && !state.ok ? state.fieldErrors : undefined;
   const chosen = options.find((o) => o.code === plan);
   return (
-    <form action={action} noValidate aria-label="Choose a plan" className="flex flex-col gap-5">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      noValidate
+      aria-label="Choose a plan"
+      className="flex flex-col gap-5"
+    >
       <fieldset className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0">
         <legend className="mb-3 text-[13px] font-medium">Plan</legend>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -56,6 +63,7 @@ export function ChoosePlanForm({
               )}
             >
               <input
+                data-kept
                 type="radio"
                 name="planCode"
                 value={o.code}
@@ -76,6 +84,7 @@ export function ChoosePlanForm({
         <legend className="mb-2 text-[13px] font-medium">Billing</legend>
         <label className="flex items-start gap-2 text-sm">
           <input
+            data-kept
             type="radio"
             name="cycle"
             value="monthly"
@@ -89,6 +98,7 @@ export function ChoosePlanForm({
         </label>
         <label className="flex items-start gap-2 text-sm">
           <input
+            data-kept
             type="radio"
             name="cycle"
             value="annual"
@@ -144,7 +154,12 @@ function OneButtonForm({
 }) {
   const [state, run] = useActionState<CompanyFormState, FormData>(() => action(), null);
   return (
-    <form action={run} aria-label={ariaLabel} className="flex flex-col gap-2">
+    <form
+      action={run}
+      onReset={keepForm(state)}
+      aria-label={ariaLabel}
+      className="flex flex-col gap-2"
+    >
       <FormAlert message={state && !state.ok ? state.formError : undefined} />
       <div className="flex flex-wrap items-center gap-3">
         <SubmitButton pendingLabel={pendingLabel} className="w-auto px-5">
@@ -204,7 +219,12 @@ export function CancelPlanForm({ keepLine }: { keepLine: string }) {
     );
   }
   return (
-    <form action={run} aria-label="Cancel my plan" className="flex flex-col gap-3">
+    <form
+      action={run}
+      onReset={keepForm(state)}
+      aria-label="Cancel my plan"
+      className="flex flex-col gap-3"
+    >
       <div
         role="alertdialog"
         aria-label="Confirm cancelling the plan"
@@ -259,7 +279,12 @@ export function BuyLiraPackForm({ price }: { price: string }) {
 export function PayInvoiceForm({ invoiceId, label }: { invoiceId: string; label: string }) {
   const [state, action] = useActionState<CompanyFormState, FormData>(payInvoiceAction, null);
   return (
-    <form action={action} aria-label={label} className="flex flex-col gap-2">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      aria-label={label}
+      className="flex flex-col gap-2"
+    >
       <input type="hidden" name="invoiceId" value={invoiceId} />
       <FormAlert message={state && !state.ok ? state.formError : undefined} />
       <SubmitButton pendingLabel="Opening the payment page…" className="w-auto px-5">

@@ -4,11 +4,12 @@ import { useActionState } from "react";
 
 import { Field, FormAlert, SubmitButton } from "@/components/form";
 import { adminSignInAction } from "@/server/admin/actions";
+import { keepForm } from "@/lib/keep-form";
 
 export function AdminSignInForm() {
   const [state, action] = useActionState(adminSignInAction, null);
   return (
-    <form action={action} className="flex flex-col gap-4" noValidate>
+    <form action={action} onReset={keepForm(state)} className="flex flex-col gap-4" noValidate>
       <Field
         label="Email"
         name="email"

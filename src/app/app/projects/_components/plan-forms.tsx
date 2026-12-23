@@ -29,6 +29,7 @@ import {
   setTaskStatusAction,
   tickChecklistItemAction,
 } from "@/server/projects/task-actions";
+import { keepForm } from "@/lib/keep-form";
 
 /**
  * A project's plan forms (slice 8.1, docs/PHASE_8.md "What 8.1 built"): phases, tasks, a task's
@@ -76,6 +77,7 @@ export function PhaseForm({ projectId, phase }: { projectId: string; phase?: Pha
   return (
     <form
       action={formAction}
+      onReset={keepForm(state)}
       aria-label={phase ? `Edit ${phase.name}` : "Add a stage"}
       data-testid={phase ? "phase-edit-form" : "phase-add-form"}
       className="flex flex-col gap-3"
@@ -156,7 +158,7 @@ export function PhaseControls({
   return (
     <div className="flex flex-wrap items-center gap-2">
       {first ? null : (
-        <form action={move}>
+        <form action={move} onReset={keepForm(moveState)}>
           <input type="hidden" name="projectId" value={projectId} />
           <input type="hidden" name="phaseId" value={phaseId} />
           <input type="hidden" name="direction" value="up" />
@@ -172,7 +174,7 @@ export function PhaseControls({
         </form>
       )}
       {last ? null : (
-        <form action={move}>
+        <form action={move} onReset={keepForm(moveState)}>
           <input type="hidden" name="projectId" value={projectId} />
           <input type="hidden" name="phaseId" value={phaseId} />
           <input type="hidden" name="direction" value="down" />
@@ -188,7 +190,7 @@ export function PhaseControls({
         </form>
       )}
       {empty ? (
-        <form action={remove}>
+        <form action={remove} onReset={keepForm(removeState)}>
           <input type="hidden" name="projectId" value={projectId} />
           <input type="hidden" name="phaseId" value={phaseId} />
           <Button
@@ -252,6 +254,7 @@ export function TaskForm({
   return (
     <form
       action={formAction}
+      onReset={keepForm(state)}
       aria-label={task ? "Task details" : "Add a task"}
       data-testid={task ? "task-edit-form" : "task-add-form"}
       className="flex flex-col gap-3"
@@ -284,6 +287,7 @@ export function TaskForm({
           <select
             id={`assignee-${task?.id ?? "new"}`}
             name="assignee"
+            key={pick("assignee")}
             defaultValue={pick("assignee")}
             aria-invalid={errors?.assignee ? true : undefined}
             className="h-11 w-full min-w-0 rounded-lg border border-line bg-background px-3 text-[15px] text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal aria-invalid:border-foreground"
@@ -378,6 +382,7 @@ export function TaskStatusForm({
   return (
     <form
       action={formAction}
+      onReset={keepForm(state)}
       aria-label={`Status of ${title}`}
       className="flex flex-wrap items-end gap-2"
       data-testid="task-status-form"
@@ -419,7 +424,11 @@ export function ChecklistTick({
     null,
   );
   return (
-    <form action={formAction} className="flex min-w-0 flex-1 flex-col gap-1">
+    <form
+      action={formAction}
+      onReset={keepForm(state)}
+      className="flex min-w-0 flex-1 flex-col gap-1"
+    >
       {projectId ? <input type="hidden" name="projectId" value={projectId} /> : null}
       <input type="hidden" name="itemId" value={itemId} />
       <input type="hidden" name="done" value={done ? "no" : "yes"} />
@@ -456,6 +465,7 @@ export function ChecklistAddForm({ projectId, taskId }: { projectId: string; tas
   return (
     <form
       action={formAction}
+      onReset={keepForm(state)}
       aria-label="Add to the checklist"
       className="flex flex-col gap-3"
       data-testid="checklist-add-form"
@@ -498,7 +508,7 @@ export function ChecklistRemoveButton({
     null,
   );
   return (
-    <form action={formAction} className="flex flex-col items-end gap-1">
+    <form action={formAction} onReset={keepForm(state)} className="flex flex-col items-end gap-1">
       <input type="hidden" name="projectId" value={projectId} />
       <input type="hidden" name="taskId" value={taskId} />
       <input type="hidden" name="itemId" value={itemId} />
@@ -534,6 +544,7 @@ export function DependencyAddForm({
   return (
     <form
       action={formAction}
+      onReset={keepForm(state)}
       aria-label="Add a task it waits for"
       className="flex flex-col gap-3"
       data-testid="dependency-add-form"
@@ -576,7 +587,7 @@ export function DependencyRemoveButton({
     null,
   );
   return (
-    <form action={formAction} className="flex flex-col items-end gap-1">
+    <form action={formAction} onReset={keepForm(state)} className="flex flex-col items-end gap-1">
       <input type="hidden" name="projectId" value={projectId} />
       <input type="hidden" name="taskId" value={taskId} />
       <input type="hidden" name="dependsOnTaskId" value={dependsOnTaskId} />
@@ -613,6 +624,7 @@ export function TemplateForm({
   return (
     <form
       action={formAction}
+      onReset={keepForm(state)}
       aria-label="Start from a template"
       className="flex flex-col gap-3"
       data-testid="template-form"

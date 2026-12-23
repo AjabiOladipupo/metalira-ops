@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import type { WorkerActionState } from "@/server/workforce/action-state";
 import { disputeMyDayAction } from "@/server/workforce/my-self-service-actions";
 import { disputeTimesheetLineAction } from "@/server/workforce/timesheet-approval-actions";
+import { keepForm } from "@/lib/keep-form";
 
 /**
  * "This is wrong" under one day on /m/hours: the worker says why, and it goes to the approver.
@@ -50,7 +51,12 @@ export function DisputeForm({
     );
   }
   return (
-    <form action={action} className="flex flex-col gap-3" aria-label="This is wrong">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      className="flex flex-col gap-3"
+      aria-label="This is wrong"
+    >
       <input type="hidden" name="lineId" value={lineId} />
       <div className="flex flex-col gap-1.5">
         <label htmlFor={id} className="text-sm font-medium">

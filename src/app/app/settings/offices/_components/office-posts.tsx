@@ -1,11 +1,13 @@
 "use client";
 
 import { useSay } from "@/components/words";
+import Link from "next/link";
 import { useActionState, useState } from "react";
 
 import { Field, FormAlert, SubmitButton } from "@/components/form";
 import { Status } from "@/components/status";
 import { addDays, formatDate } from "@/lib/dates";
+import { keepForm } from "@/lib/keep-form";
 import { describeValues, type PostVersion, type RequirementInput } from "@/lib/live-changes";
 import type { CompanyFormState } from "@/server/identity/company-form-state";
 import {
@@ -69,7 +71,7 @@ function AddPostForm({ siteId, today }: { siteId: string; today: string }) {
   return (
     <details className="rounded-xl border border-line p-4 sm:p-5" data-testid="office-post-add">
       <summary className="cursor-pointer text-[15px] font-medium">Add a post</summary>
-      <form action={action} className="mt-4 flex flex-col gap-4">
+      <form action={action} onReset={keepForm(state)} className="mt-4 flex flex-col gap-4">
         <input type="hidden" name="siteId" value={siteId} />
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] gap-4">
           <Field
@@ -118,7 +120,7 @@ function ChangeForm({
   return (
     <details className="rounded-lg border border-line p-3" data-testid="office-post-change">
       <summary className="cursor-pointer text-sm font-medium">Change hours from a date</summary>
-      <form action={action} className="mt-3 flex flex-col gap-4">
+      <form action={action} onReset={keepForm(state)} className="mt-3 flex flex-col gap-4">
         <input type="hidden" name="siteId" value={siteId} />
         <input type="hidden" name="postId" value={post.id} />
         <Field
@@ -158,7 +160,7 @@ function CloseForm({
       <summary className="cursor-pointer text-sm font-medium">
         {post.closedOn ? "Close sooner" : "Close post"}
       </summary>
-      <form action={action} className="mt-3 flex flex-col gap-4">
+      <form action={action} onReset={keepForm(state)} className="mt-3 flex flex-col gap-4">
         <input type="hidden" name="siteId" value={siteId} />
         <input type="hidden" name="postId" value={post.id} />
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,200px),1fr))] gap-4">
@@ -196,7 +198,7 @@ function CancelChange({ siteId, version }: { siteId: string; version: PostVersio
     null,
   );
   return (
-    <form action={action} className="flex flex-col gap-2">
+    <form action={action} onReset={keepForm(state)} className="flex flex-col gap-2">
       <input type="hidden" name="siteId" value={siteId} />
       <input type="hidden" name="requirementId" value={version.id} />
       <Message state={state} />
@@ -300,6 +302,12 @@ export function OfficePosts({
           ))}
         </ul>
       )}
+      {/* 12.8: the next step from here, once there is something to fill. */}
+      {posts.some((p) => p.closedOn === null) ? (
+        <Link href={`/app/roster?site=${siteId}`} className="w-fit text-sm">
+          Next: put people on the rota
+        </Link>
+      ) : null}
       {canEdit ? <AddPostForm siteId={siteId} today={today} /> : null}
     </div>
   );

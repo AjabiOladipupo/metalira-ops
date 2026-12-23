@@ -4,6 +4,7 @@ import { useActionState } from "react";
 
 import { Field, FormAlert, SelectField, SubmitButton } from "@/components/form";
 import { NIGERIAN_BANKS } from "@/lib/banks";
+import { keepForm } from "@/lib/keep-form";
 import {
   CHECK_LABELS,
   DETAIL_SECTION_LABELS,
@@ -45,7 +46,13 @@ export function WorkerDetailsForm({
   const e = failed?.fieldErrors ?? {};
   const check = CHECK_LABELS[checkKind];
   return (
-    <form action={action} noValidate aria-label="Your details" className="flex flex-col gap-4">
+    <form
+      action={action}
+      onReset={keepForm(state)}
+      noValidate
+      aria-label="Your details"
+      className="flex flex-col gap-4"
+    >
       <input type="hidden" name="token" value={token} />
       <Field
         label={check.label}
