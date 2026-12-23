@@ -18,6 +18,7 @@ const stateSchema = z.union([
       time: z.string().regex(/^\d{2}:\d{2}$/),
       working: z.boolean(),
       ready: z.boolean(),
+      morning: z.boolean(),
       stopped: z.boolean(),
       seen: z.boolean(),
       since: z.string(),

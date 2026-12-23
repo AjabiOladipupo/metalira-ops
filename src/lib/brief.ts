@@ -51,6 +51,8 @@ export type BriefState =
       /** Today is one of their working days. */
       working: boolean;
       ready: boolean;
+      /** Before noon there now: a night worker may open it in the evening. */
+      morning: boolean;
       stopped: boolean;
       /** They opened or dismissed today's. */
       seen: boolean;
@@ -93,9 +95,10 @@ const n = (count: number) => count.toLocaleString("en-NG");
 const plural = (count: number, one: string, many = `${one}s`) =>
   `${n(count)} ${count === 1 ? one : many}`;
 
-export function greeting(name: string | null | undefined): string {
+export function greeting(name: string | null | undefined, morning = true): string {
   const first = name?.trim().split(/\s+/)[0];
-  return first ? `Good morning, ${first}.` : "Good morning.";
+  const hello = morning ? "Good morning" : "Hello";
+  return first ? `${hello}, ${first}.` : `${hello}.`;
 }
 
 /** "Ada Obi, Musa Bello and 3 more". */

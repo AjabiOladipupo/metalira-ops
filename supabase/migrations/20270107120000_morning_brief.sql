@@ -263,6 +263,7 @@ begin
     'time', to_char(v_org.brief_time, 'HH24:MI'),
     'working', v_working,
     'ready', v_ready,
+    'morning', (p_at at time zone v_org.timezone)::time < '12:00',
     'stopped', coalesce(v_own.stopped, false),
     'seen', coalesce(v_own.seen_on >= v_today, false),
     'since', (v_before + v_org.brief_time) at time zone v_org.timezone,

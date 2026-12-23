@@ -30,9 +30,9 @@ async function expectFits(page: Page) {
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
-/** A zone where it is between 11:00 and 13:00 now (POSIX names have the sign turned round). */
+/** A zone where it is between 11:00 and 12:00 now (POSIX names have the sign turned round). */
 function middayZone(): string {
-  const ahead = 12 - new Date().getUTCHours();
+  const ahead = 11 - new Date().getUTCHours();
   return ahead === 0 ? "Etc/GMT" : `Etc/GMT${ahead > 0 ? "-" : "+"}${Math.abs(ahead)}`;
 }
 

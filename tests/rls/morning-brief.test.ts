@@ -33,6 +33,7 @@ type State = {
   time?: string;
   working?: boolean;
   ready?: boolean;
+  morning?: boolean;
   stopped?: boolean;
   seen?: boolean;
   since?: string;
@@ -444,7 +445,8 @@ describe("working days", () => {
     });
     // 08:00, two hours after the shift ended.
     expect(await at("nights", dayOff)).toMatchObject({ working: false, ready: false });
-    expect(await at("nights", again)).toMatchObject({ working: true });
+    expect(await at("nights", again)).toMatchObject({ working: true, morning: true });
+    expect(await at("nights", again, "17:30")).toMatchObject({ ready: true, morning: false });
     // A weekday without a shift is a day off for someone on the rota, a Saturday with one isn't.
     expect((await at("nights", addDays(mon, 3))).working).toBe(false);
     await shift("nights", addDays(mon, 5));

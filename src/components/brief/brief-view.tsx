@@ -98,7 +98,7 @@ export function BriefView({
                 {formatShortDay(state.today)}
                 {company ? ` · ${company}` : ""}
               </p>
-              <h2 className="m-0 type-h3 break-words">{greeting(mine.name)}</h2>
+              <h2 className="m-0 type-h3 break-words">{greeting(mine.name, state.morning)}</h2>
               <p className="m-0 text-[15px]" data-testid="brief-headline">
                 {brief.headline}
               </p>

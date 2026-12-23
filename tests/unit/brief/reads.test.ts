@@ -52,6 +52,7 @@ const state: BriefOn = {
   time: "07:00",
   working: true,
   ready: true,
+  morning: true,
   stopped: false,
   seen: false,
   since: "2026-12-24T06:00:00Z",

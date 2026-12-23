@@ -213,6 +213,7 @@ describe("around the brief", () => {
     time: "07:00",
     working: true,
     ready: true,
+    morning: true,
     stopped: false,
     seen: false,
     since: "2026-12-22T06:00:00Z",
@@ -234,6 +235,7 @@ describe("around the brief", () => {
 
   it("greets by first name, or by none", () => {
     expect(greeting("Ada Obi")).toBe("Good morning, Ada.");
+    expect(greeting("Ada Obi", false)).toBe("Hello, Ada.");
     for (const none of [null, "", "  "]) expect(greeting(none)).toBe("Good morning.");
   });
 

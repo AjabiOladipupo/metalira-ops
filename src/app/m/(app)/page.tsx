@@ -244,7 +244,7 @@ async function MorningBrief() {
   return (
     <BriefCard
       day={{ organisationId: mine.organisationId, on: today }}
-      greeting={greeting(mine.name)}
+      greeting={greeting(mine.name, mine.state.morning)}
       text={
         shift && shifts
           ? `You work ${formatShiftHours(shift.startsAt, shift.endsAt, shifts.timeZone)} at ${shift.siteName} today. Your brief has the rest.`

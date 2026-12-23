@@ -44,7 +44,7 @@ async function MorningBrief() {
   return (
     <BriefCard
       day={{ organisationId: mine.organisationId, on: mine.state.today }}
-      greeting={greeting(mine.name)}
+      greeting={greeting(mine.name, mine.state.morning)}
       text="Your brief for today is ready."
       href="/app/brief"
       onSeen={markBriefSeenAction}
