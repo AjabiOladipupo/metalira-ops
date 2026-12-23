@@ -4,6 +4,7 @@
 --      paid by their usual days from admins, L2 two more events only their own change writes.
 --   3. The wave's money check: late unpaid leave of a cycle a missed-worker or final-pay run paid is
 --      taken back, and the worker's pay estimate follows what was settled outside.
+--   4. A note on 20270110130000's private.timesheet_asker_mark, from its review.
 
 -- ---------------------------------------------------------------------------------------------
 -- 1. The warning before an undo
@@ -485,3 +486,10 @@ end;
 $patch$;
 
 drop function private.patch_once(regprocedure, text, text);
+
+-- ---------------------------------------------------------------------------------------------
+-- 4. A note for whoever changes who may decide a timesheet day
+-- ---------------------------------------------------------------------------------------------
+
+comment on function private.timesheet_asker_mark(uuid) is
+  'Changes when anything private.timesheet_asked reads about the person changes. Change with has_role, my_reportee_ids and member_area_hidden, and the helpers they read: if one reads another table, this must watch it (tests/rls/timesheet-bulk-speed.test.ts holds their text).';

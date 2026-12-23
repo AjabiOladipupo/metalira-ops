@@ -996,6 +996,12 @@ missed-worker run paid that cycle: ₦200,000 on 20 working days. On 2 November 
 - **The worker's pay estimate** says a cycle that is, or has a day, marked settled outside isn't paid here.
 - **Lira's comparison of two runs** lists people now paid outside apart (`paidOutside`), never as having left.
 
+- **From the bulk timesheet review:** a note on `private.timesheet_asker_mark`, and a test that holds the text of the helpers it must follow.
+
+**How it was checked:** `tests/rls/late-leave-off-cycle.test.ts` compares two people through the real engine, one paid by the regular run and
+one by a missed-worker run. What the next run reads about late leave was compared before and after for every company in the test database:
+only companies with a missed-worker or final-pay run and late leave differ.
+
 **Good to know**
 - A company whose only owner is linked to an employee record, with no admin or operations manager, can't put that owner on a rotation.
 - A missed-worker or final-pay run already approved is looked at too: late unpaid leave of its cycle, up to 400 days back, comes off the

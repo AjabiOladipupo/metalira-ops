@@ -8,7 +8,7 @@
  * - The two bodies copied from the single correction and the single reopen are those bodies, less the
  *   questions about the person. Change the two together.
  */
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -154,10 +154,13 @@ beforeAll(async () => {
     ["ops", "ops_manager"],
     ["ops2", "ops_manager"],
     ["linkedOps", "ops_manager"],
+    // Linked to an employee record once, and unlinked since.
+    ["formerOps", "ops_manager"],
     ["line", "line_manager"],
     ["line2", "line_manager"],
     ["finance", "finance"],
     ["financeLead", "finance"],
+    ["hrLead", "hr"],
   ] as const) {
     who[name] = await createTestUser(`tb-${name}`);
     const { error } = await insertMembership(admin, {
@@ -247,6 +250,9 @@ beforeAll(async () => {
       });
     }
     await dayFor("financeTeam", { manager: member.financeLead });
+    await dayFor("hrTeam", { manager: member.hrLead });
+    await dayFor("formerRecord");
+    await dayFor("billed");
     await dayFor("ownRecord", { manager: member.line });
   });
   await db.query("select private.timesheet_refresh($1, $2, $3, null)", [
@@ -267,8 +273,18 @@ beforeAll(async () => {
   await aside(async () => {
     await db.query(
       `insert into public.manager_clock_links (organisation_id, worker_id, membership_id, manager_user_id, requested_by, expires_at)
-       values ($1, $2, $3, $4, $5, now() + interval '7 days')`,
-      [owner.orgId, W.ownRecord, member.linkedOps, who.linkedOps!.id, owner.id],
+       values ($1, $2, $3, $4, $5, now() + interval '7 days'),
+         ($1, $6, $7, $8, $5, now() + interval '7 days')`,
+      [
+        owner.orgId,
+        W.ownRecord,
+        member.linkedOps,
+        who.linkedOps!.id,
+        owner.id,
+        W.formerRecord,
+        member.formerOps,
+        who.formerOps!.id,
+      ],
     );
     await db.query(
       `update public.manager_clock_links set status = 'accepted', accepted_at = now()
@@ -279,6 +295,12 @@ beforeAll(async () => {
       member.linkedOps,
       W.ownRecord,
     ]);
+    await db.query(
+      `update public.manager_clock_links
+       set status = 'unlinked', closed_at = now(), closed_by = $2, close_reason = 'unlinked'
+       where membership_id = $1`,
+      [member.formerOps, owner.id],
+    );
   });
   for (const team of ["", ":line"]) {
     const correct = async (name: string, args: object) => {
@@ -326,6 +348,49 @@ beforeAll(async () => {
       );
     });
   }
+  // An approved day on a posted invoice.
+  const billed = await owner.client.rpc("approve_timesheet_line", {
+    p_organisation_id: owner.orgId,
+    p_line_id: L.billed!,
+  });
+  expect(billed.error).toBeNull();
+  await aside(async () => {
+    await db.query("select set_config('metalira.invoice_write', 'on', true)");
+    const [invoice, line] = [randomUUID(), randomUUID()];
+    await db.query(
+      `insert into public.invoices (id, organisation_id, client_id, contract_id, period_from, period_to,
+         priced_on, vat_treatment, vat_rate_bps, client_deducts_wht, client_withholds_vat, subtotal_kobo,
+         vatable_kobo, vat_kobo, total_kobo, expected_wht_kobo, expected_vat_withheld_kobo, inputs_sha256,
+         created_by, lifecycle)
+       values ($1, $2, $3, $4, $5, $5, $5, 'not_registered', 0, 'not_deducted', false, 0, 0, 0, 0, 0, 0,
+         repeat('a', 64), $6, 'draft')`,
+      [invoice, owner.orgId, CLIENT, CONTRACT, DAY, owner.id],
+    );
+    await db.query(
+      `insert into public.invoice_lines (id, organisation_id, invoice_id, position, kind, description,
+         source_summary, unit, quantity, unit_rate_kobo, amount_kobo, vatable, service_type, wht_rate_bps,
+         expected_wht_kobo, manual_quantity, manual_reason)
+       values ($1, $2, $3, 1, 'manual', 'Guarding', 'One shift', 'manual', '1', 0, 0, false, 'services', 0,
+         0, 1, 'Test line')`,
+      [line, owner.orgId, invoice],
+    );
+    await db.query(
+      `insert into public.invoice_line_sources (organisation_id, invoice_id, line_id, contract_id, kind,
+         work_unit_id, part, minutes, stands)
+       select $1, $2, $3, $4, 'work_unit', u.id, 'normal', 720, true
+       from public.work_units u where u.timesheet_line_id = $5 and u.status = 'approved'`,
+      [owner.orgId, invoice, line, CONTRACT, L.billed],
+    );
+    await db.query(
+      `update public.invoices
+       set lifecycle = 'posted', number = 'INV-9301', number_value = 9301, issue_date = $2::date,
+         due_date = $2::date + 30, terms_days = 30, organisation_bank_account_id = gen_random_uuid(),
+         posted_by = $3, posted_at = now(), supplier_legal_name = 'Supplier Ltd',
+         client_legal_name = 'Client Ltd', supplier_tin = '12345678-0001'
+       where id = $1`,
+      [invoice, DAY, owner.id],
+    );
+  });
   const rules = await db.query<{ id: string }>(
     "select private.ensure_tax_rule_set_core($1)::text as id",
     [owner.orgId],
@@ -568,7 +633,7 @@ describe("the same answer and the same rows as before", () => {
         "changed decided disputed flagged needs_review not_found own posted running",
       ],
       ["bulk_adjust", "decided minutes_set not_found own posted running unchanged"],
-      ["bulk_reopen", "changed in_run not_decided not_found own posted"],
+      ["bulk_reopen", "billed changed in_run not_decided not_found own posted"],
     ] as const) {
       expect([...codes[fn]], fn).toEqual(expect.arrayContaining(met.split(" ")));
     }
@@ -577,7 +642,7 @@ describe("the same answer and the same rows as before", () => {
         .filter((name) => wrote[name]! > 0)
         .sort(),
     ).toEqual(
-      "admin customOps financeLead hidesTimesheets line linkedOps ops ops2 owner superAdmin"
+      "admin customOps financeLead formerOps hidesTimesheets hrLead line linkedOps ops ops2 owner superAdmin"
         .split(" ")
         .sort(),
     );
@@ -902,6 +967,36 @@ describe("the functions themselves", () => {
       }
       expect(await def(`${single}_checked(${args}, uuid)`), single).toBe(expected);
     }
+  });
+
+  it("the mark still covers all that the answer about the person reads", async () => {
+    // private.timesheet_asker_mark (20270110130000) says when that answer may have changed: it watches the
+    // company, their memberships, custom roles, own worker records and clock-in links, and
+    // timesheet_asked watches the workers. These are the helpers the answer comes from. If one now reads
+    // anything else, the mark must watch that too; then put the new text's fingerprint here.
+    const { rows } = await db.query<{ fn: string; text: string }>(
+      `select p.oid::regprocedure::text as fn, p.prosrc as text from pg_proc p
+       where p.pronamespace = 'private'::regnamespace
+         and p.proname in ('has_role', 'my_reportee_ids', 'member_area_hidden', 'company_areas_off',
+           'my_line_manager_keys', 'membership_clock_linked', 'manager_packs', 'my_identity_worker_ids',
+           'identity_worker_ids_for')`,
+    );
+    const print = (text: string) => createHash("md5").update(text).digest("hex");
+    expect(Object.fromEntries(rows.map((r) => [r.fn, print(r.text)]))).toEqual({
+      "private.company_areas_off(uuid)": "bca3d75ef507915537ad59b070b26800",
+      "private.has_role(uuid,text[])": "368f9e405251dc5c65c0b7b01b7b3c86",
+      "private.identity_worker_ids_for(uuid)": "a2c3212b52d1c2aaea8769b7a91588bb",
+      "private.manager_packs()": "80059549e3593ddc1f2fcb37ad76a0de",
+      "private.member_area_hidden(uuid,uuid,text)": "84378d725be334c2a25d8e3865f9e7b9",
+      "private.membership_clock_linked(uuid)": "3bf0b7da9cd115585536a81904af74f6",
+      "private.my_identity_worker_ids()": "9e1f6e3a1dd77c113e106a448ae26ef7",
+      "private.my_line_manager_keys()": "476d07b4978110c71af71e4a21d68e00",
+      "private.my_reportee_ids()": "03ce09fda091a0f5884d293da8f65d0c",
+    });
+    const { rows: note } = await db.query<{ d: string }>(
+      "select obj_description('private.timesheet_asker_mark(uuid)'::regprocedure, 'pg_proc') as d",
+    );
+    expect(note[0]!.d).toContain("has_role, my_reportee_ids and member_area_hidden");
   });
 
   it("nobody may call the unchecked parts, and only the bulk functions do", async () => {
