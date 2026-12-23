@@ -311,6 +311,11 @@ const customerSchema = z.object({
     revenue: z.boolean(),
     costs: z.boolean(),
     stores: z.boolean(),
+    // Left out by a database from before slice 2.1.
+    documents: z.boolean().default(false),
+    letters: z.boolean().default(false),
+    checklists: z.boolean().default(false),
+    equipment: z.boolean().default(false),
   }),
   subscription: z
     .object({

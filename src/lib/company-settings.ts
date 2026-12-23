@@ -12,6 +12,7 @@ export const COMPANY_SETTINGS = [
 /** Where each #part of the old Company page is now. The parts not listed never moved. */
 const MOVED: ReadonlyMap<string, string> = new Map([
   ["modules", "/app/settings/app"],
+  ["staff-file", "/app/settings/app"],
   ["words", "/app/settings/app"],
   ["app-mode", "/app/settings/app"],
   ["project-tools", "/app/settings/app"],

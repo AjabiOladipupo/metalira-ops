@@ -8,6 +8,7 @@ import {
   COMPANY_LABELS,
   COMPANY_LABEL_NAMES,
   PLATFORM_MODULES,
+  companyTurnsOn,
   type PlatformModule,
 } from "@/lib/admin/modules";
 import { PLAN_NAMES } from "@/lib/admin/labels";
@@ -264,7 +265,7 @@ export function ModuleActions({
   const [module, setModule] = useState<PlatformModule>("shifts");
   const on = modules[module];
   const isLocked = locked.includes(module);
-  const canAdd = module === "lira" ? isLocked : !on || isLocked;
+  const canAdd = companyTurnsOn(module) ? isLocked : !on || isLocked;
   const canRemove = !(isLocked && !on);
   return (
     <div className="flex flex-col gap-4">
@@ -277,8 +278,8 @@ export function ModuleActions({
                 ? "Removed by Metalira"
                 : modules[m.id]
                   ? "On"
-                  : m.id === "lira"
-                    ? "Off (owner's switch)"
+                  : companyTurnsOn(m.id)
+                    ? "Off (company's switch)"
                     : "Off"}
             </span>
           </li>

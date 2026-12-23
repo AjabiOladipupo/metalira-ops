@@ -973,6 +973,7 @@ import {
   setCompanyChatSpec,
 } from "@/server/chat/settings";
 import { setAppModeSpec } from "@/server/identity/app-mode";
+import { setStaffPartSpec } from "@/server/identity/staff-parts";
 import { addStageSpec, markStageDoneSpec, setProjectToolsSpec } from "@/server/projects/simple";
 import {
   decideScopeChangeSpec,
@@ -1461,6 +1462,19 @@ export const CAPABILITIES: readonly Capability[] = [
     action: at("identity/company-actions", "saveSections"),
     agent: false,
     agentNote: "Switching a whole part of the company's app off stays on the screen.",
+  },
+  // Phase 12 wave 2 (docs/PHASE_12_WAVE_2.md "What 2.1 built")
+  {
+    name: "company.set_staff_part",
+    description:
+      "Turns one part of the staff file (Documents, Letters, Checklists, Equipment) on or off for the company.",
+    kind: "write",
+    audience: "manager",
+    ...fromSpec(setStaffPartSpec),
+    changes: "one",
+    action: at("identity/staff-parts-actions", "setStaffPartAction"),
+    agent: false,
+    agentNote: "Switching a whole part of the company's app on or off stays on the screen.",
   },
   {
     name: "company.billing_waiting",
@@ -6745,8 +6759,7 @@ export const CAPABILITIES: readonly Capability[] = [
   },
   {
     name: "contracts.start_without_rates",
-    description:
-      "Makes a draft contract with no rate card live; its days wait for a price.",
+    description: "Makes a draft contract with no rate card live; its days wait for a price.",
     kind: "write",
     audience: "manager",
     ...fromSpec(startWithoutRatesSpec),

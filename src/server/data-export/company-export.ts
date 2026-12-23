@@ -22,6 +22,7 @@ import {
   type AppArea,
 } from "@/lib/access";
 import { MutationError, accessOf, type MutationSpec } from "@/server/identity/mutate";
+import { isStaffPart, staffPartName } from "@/lib/staff-parts";
 import type { Database } from "@/types/db";
 
 import { csvPieces } from "./csv";
@@ -93,6 +94,7 @@ export function offPartNames(off: OffTables): string[] {
   const names = new Set<string>();
   for (const part of off.parts.values()) {
     if (part === "billing") names.add("Clients and billing");
+    else if (isStaffPart(part)) names.add(staffPartName(part));
     else if (isAppArea(part)) names.add(AREA_LABELS[part]);
   }
   return [...names].sort((a, b) => a.localeCompare(b));
