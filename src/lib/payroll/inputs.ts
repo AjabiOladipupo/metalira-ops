@@ -452,6 +452,8 @@ const leaveArrearsSchema = z
     leave_no_shift: z.array(noShiftSchema).optional(),
     rostered_to: isoDate.nullable().optional(),
     others: z.array(otherLeaveSchema).optional(),
+    // Slice 12.8: only when a missed-worker or final-pay run paid that period: its own pay date.
+    pay_date: isoDate.optional(),
   })
   .transform((q) => ({
     requestId: q.request_id,
@@ -468,6 +470,7 @@ const leaveArrearsSchema = z
     ...(q.leave_no_shift ? { leaveNoShift: q.leave_no_shift } : {}),
     ...(q.rostered_to ? { rosteredTo: q.rostered_to } : {}),
     ...(q.others ? { others: q.others } : {}),
+    ...(q.pay_date ? { payDate: q.pay_date } : {}),
   }));
 
 /**

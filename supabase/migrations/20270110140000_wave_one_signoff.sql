@@ -2,6 +2,8 @@
 --   1. 12.4's warning before an undo looks at each pay cycle on its own.
 --   2. The wave's security check: M1 nobody sets their own rotation, L1 the activity log keeps who is
 --      paid by their usual days from admins, L2 two more events only their own change writes.
+--   3. The wave's money check: late unpaid leave of a cycle a missed-worker or final-pay run paid is
+--      taken back, and the worker's pay estimate follows what was settled outside.
 
 -- ---------------------------------------------------------------------------------------------
 -- 1. The warning before an undo
@@ -357,3 +359,129 @@ begin
   );
 end;
 $$;
+
+-- ---------------------------------------------------------------------------------------------
+-- 3. The wave's money check
+-- ---------------------------------------------------------------------------------------------
+
+-- M. Unpaid leave approved after a missed-worker or final-pay run paid its cycle is taken back by the next
+-- run, as it always was after a regular run. Leave such a payslip itself took stays frozen, as before
+-- (private.leave_requests_freeze_paid): only leave a regular run took is ever refunded.
+-- L. The worker's pay estimate says nothing is paid here for a cycle marked settled outside.
+-- Each function below changes by one named line at a time, so the 12.4, 12.7, 12.9 and 12.10 lines stay.
+
+-- Whether a posted run is the one that paid someone its cycle (as private.cycle_approved_at reads it):
+-- the regular run, or the final-pay or missed-worker run that paid them instead.
+create function private.pay_run_paid_cycle(
+  p_organisation_id uuid, p_worker_id uuid, p_run_id uuid, p_period_start date
+)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(p_run_id = (
+    select a.id
+    from public.payroll_runs a
+    join public.payslips x on x.organisation_id = a.organisation_id and x.run_id = a.id
+    where a.organisation_id = p_organisation_id and x.worker_id = p_worker_id
+      and a.period_start = p_period_start and a.status in ('approved', 'released')
+      and (a.kind = 'regular'
+        or (a.kind = 'off_cycle' and a.off_cycle_reason in ('final_pay', 'missed_worker')))
+    order by a.approved_at desc nulls last, a.id desc
+    limit 1
+  ), false)
+$$;
+
+revoke all on function private.pay_run_paid_cycle(uuid, uuid, uuid, date)
+  from public, anon, authenticated;
+
+create function private.patch_once(p_function regprocedure, p_line text, p_new text)
+returns void
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_def text := pg_catalog.pg_get_functiondef(p_function);
+begin
+  if (length(v_def) - length(replace(v_def, p_line, ''))) / length(p_line) <> 1 then
+    raise exception '%: expected this exactly once: %', p_function, p_line;
+  end if;
+  execute replace(v_def, p_line, p_new);
+end;
+$$;
+
+do $patch$
+declare
+  v_late constant regprocedure :=
+    'private.payroll_leave_corrections(uuid, date, uuid[], uuid)'::regprocedure;
+  v_cycles constant regprocedure :=
+    'private.leave_paid_cycles(uuid, date, date, uuid[], uuid)'::regprocedure;
+  v_days constant regprocedure := 'private.leave_answer_days(uuid, uuid)'::regprocedure;
+  v_listed constant regprocedure := 'private.payroll_leave_days(uuid, uuid)'::regprocedure;
+  v_answer constant regprocedure :=
+    'private.answer_leave_days(uuid, uuid, date[], date[], text, boolean, boolean, uuid)'::regprocedure;
+  v_estimate constant regprocedure := 'private.my_pay_estimate_inputs(uuid)'::regprocedure;
+begin
+  -- Late leave. The run that paid the cycle, whichever kind; what that run took itself is left out
+  -- just below, as for a regular run (private.payroll_source_paid). After a missed-worker or final-pay
+  -- run only days they were employed count: leave after a leaver's last day has nothing to take back.
+  -- pay_date is said only for those runs, so what a regular run reads (and its hash) stays the same.
+  perform private.patch_once(v_late, 'r.approved_at, p_run_id
+      ) as item', 'r.approved_at, p_run_id
+      ) || case when r.kind = ''off_cycle'' -- 12.8
+        then jsonb_build_object(''pay_date'', r.pay_date) else ''{}''::jsonb end as item');
+  perform private.patch_once(v_late, '        and r.kind = ''regular''
+', '        and (r.kind = ''regular'' or (r.kind = ''off_cycle'' -- 12.8
+          and r.off_cycle_reason in (''final_pay'', ''missed_worker'')
+          and exists (
+            select 1 from public.workers w
+            where w.organisation_id = q.organisation_id and w.id = q.worker_id
+              and greatest(q.start_date, r.period_start, w.start_date)
+                <= least(q.end_date, r.period_end, w.end_date)
+          )))
+');
+  perform private.patch_once(v_late, '      and (lp.request_id is null or lp.pay_percent < 100 or lp.pay_below_service)
+', '      and (lp.request_id is null or lp.pay_percent < 100 or lp.pay_below_service)
+      and private.pay_run_paid_cycle(p_organisation_id, q.worker_id, r.id, r.period_start) -- 12.8
+');
+  perform private.patch_once(v_cycles, 'and r.kind = ''regular''
+', '
+      and (r.kind = ''regular'' -- 12.8
+        or (r.kind = ''off_cycle'' and r.off_cycle_reason in (''final_pay'', ''missed_worker'')))
+');
+  perform private.patch_once(v_cycles, '      and q.start_date < p_start and q.end_date >= p_from
+', '      and q.start_date < p_start and q.end_date >= p_from
+      and private.pay_run_paid_cycle(p_organisation_id, q.worker_id, r.id, r.period_start) -- 12.8
+');
+  -- And its days with no shift can be answered, and are listed on the run that settles them.
+  perform private.patch_once(v_days, 'case when p.kind = ''regular'' and q.decided_at',
+    'case when /* 12.8: either kind */ q.decided_at');
+  perform private.patch_once(v_listed, 'and r.kind = ''regular''
+              and r.status in (''approved'', ''released'') and r.approved_at < q.decided_at',
+    'and (r.kind = ''regular'' -- 12.8
+                or (r.kind = ''off_cycle'' and r.off_cycle_reason in (''final_pay'', ''missed_worker'')))
+              and r.status in (''approved'', ''released'') and r.approved_at < q.decided_at');
+  perform private.patch_once(v_answer, 'on r.organisation_id = q.organisation_id and r.kind = ''regular''
+',
+    'on r.organisation_id = q.organisation_id
+              and private.pay_run_paid_cycle(p_organisation_id, v_worker, r.id, r.period_start) -- 12.8
+');
+
+  -- The pay estimate: no run pays someone a cycle that is, or has a day, marked settled outside (MLNP9).
+  perform private.patch_once(v_estimate,
+    '    and not private.pay_excluded(p_organisation_id, v_worker.id, v_prev_start)
+', '    and not private.pay_excluded(p_organisation_id, v_worker.id, v_prev_start)
+    and not private.pay_settled_in(p_organisation_id, v_worker.id, v_prev_start, v_prev_end) -- 12.8
+');
+  perform private.patch_once(v_estimate,
+    '  elsif private.pay_excluded(p_organisation_id, v_worker.id, v_start) then
+', '  elsif private.pay_excluded(p_organisation_id, v_worker.id, v_start)
+    or private.pay_settled_in(p_organisation_id, v_worker.id, v_start, v_end) then -- 12.8
+');
+
+end;
+$patch$;
+
+drop function private.patch_once(regprocedure, text, text);
