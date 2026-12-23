@@ -24,6 +24,12 @@ You can write to your team, your supervisor, your line manager and HR.
 - Photos are made small to save your data. A voice note uses about 240 KB a minute.
 - Photos open when you tap them. Each file shows its size before you open it.
 
+## Answer, name and react
+
+- **Answer one message:** swipe it to the right, or press the three dots and **Reply**.
+- **React:** press the three dots, then **OK**, **Done**, **Thank you**, **Funny** or **Sorry**. Others see that it was you.
+- **Name someone in a group:** type **@** and choose the person. They get an alert even if they muted the group.
+
 ## Groups
 
 Your company can turn on groups for your team, the place you work, your department and your projects. You are added when you join and taken out when you move. In some groups only managers and supervisors write.

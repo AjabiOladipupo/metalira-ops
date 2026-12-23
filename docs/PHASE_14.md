@@ -601,6 +601,44 @@ together only the first is urgent, because each counts against 3 an hour and one
 microphone, talk, press Stop, listen and send. In another browser, as the other person: the photo shows small and opens large, the PDF asks before
 it downloads, the voice note plays. Remove the photo: it goes from both. Try a .doc and a PDF with a password: each says what to do.
 
+## What 14.4b built
+
+23 Dec 2026, on `slice/14-4b-reactions`, migration `20270109110000_chat_replies_reactions_mentions.sql`. The owner, 23 Dec 2026: "And quote
+reply individual messages in chat".
+
+- **Replies.** Any message can be answered with a quote: Reply in its menu, or a swipe to the right on a phone (an extra, never the only way). The
+  quote (who, and the first two lines, or the kind of file) stands above the box with an X, then above the answer. Pressed, it leads to the
+  original, reading up to 1,000 older messages back, and marks it for 2 seconds. It works with a file or voice note as the answer, and with no
+  network: the phone keeps the original's number with the waiting answer, never its words.
+- **What is stored** is the original's number in the same chat (`chat_messages.reply_to_seq`), so it can't point into another chat. Its words are read
+  from it each time: an edit shows, a removal says "Message removed", and "An earlier message", with nothing else, is what someone reads who
+  joined after it, or once it is deleted after 12 months (14.6).
+- **Names.** "@" in a group offers its people; the keyboard works too. The words stay plain text; `private.chat_mentions` holds the people chosen. A name
+  typed by hand is only words. It stands out while it is in the words and the person is in the chat; after they leave it reads as words.
+  In a group too big to list (over 100), only those the list shows can be chosen.
+- **@everyone:** managers only, 5 times a day in all their chats together. The box says what it does before it goes.
+- **Reactions:** OK, Done, Thank you, Funny and Sorry, as drawn icons with their names: no emoji in our own screens (docs/DESIGN_SYSTEM.md), though people may
+  type them in a message. One a person for each message. Pressing the count says who; in a group over 100 only managers see names, others how many. Also
+  where only managers write: it is how the others answer there. They need a network, and 30 changes a minute is the most.
+- **Telling the others.** A reaction signals the open screens of up to 25 people; in a larger chat only the message's writer, because 300 people pressing OK
+  would send 90,000 signals. One put on and off again signals once in 30 seconds. The rest see it at their next read, 2 minutes at most with the chat open.
+- **Phone alerts:** a name, @everyone or an answer to one's own message gets through a mute in a group, and nothing else: hours stay hours, and it is still 1
+  alert until the chat is read. The alert says "mentioned you", "replied to you" or "mentioned everyone", never the words. In a chat between two people a mute
+  holds, or anyone could get round it by quoting. A reaction never alerts. An edit never alerts.
+- Never through Lira, and no row in the activity log, as for a message.
+
+**For whoever builds a copy of someone's messages, or a report (14.6):** a reply holds only its own words. Copy those, and never the original's: at
+most say that it answered a message. `chat_message_extras` is for the reader on screen only.
+
+**Claude defaults under the owner's delegation, 23 Dec 2026** (say if any is wrong): the five reactions; 5 times a day for @everyone and its place with
+managers only; names hidden in big groups; a mute that holds in a chat of two.
+
+**Accepted:** after someone's name is changed, older messages that name them show it as plain words. An answer to a message far back can say it is too far to
+show. A quote of a message that was changed or removed while a phone had no network shows the old words until it next reads the chat, as the message itself does.
+
+**How to check on the preview.** In a group, press the dots beside a message, then Reply, and send. On the other side, press the quote. On a phone, swipe a
+message to the right. Type "@" and choose a person; as a manager choose everyone. Press the dots and OK, then press the count.
+
 ## What 14.5 built
 
 23 Dec 2026, on `slice/14-5-phone-alerts`, migration `20270108100000_phone_alerts.sql`. Rule 8 in CLAUDE.md now allows a phone alert for team
