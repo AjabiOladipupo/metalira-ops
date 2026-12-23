@@ -2,7 +2,9 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { hasAnyPack } from "@/lib/access";
+import { HISTORY_PATH, historyHref } from "@/lib/change-history/filters";
 import { addDays } from "@/lib/dates";
+import { canAccessHref } from "@/lib/nav";
 import { DEFAULT_PROBATION_NOTICE_DAYS } from "@/lib/offboarding/presets";
 import { personHref } from "@/lib/person-tabs";
 import { DEFAULT_REPLY_DAYS, replyByRange, summariseQueries } from "@/lib/queries";
@@ -116,6 +118,18 @@ export async function PersonMore({ ctx, worker, viewer }: PersonTabProps) {
       <Suspense fallback={<span aria-hidden className="block h-24 rounded-xl bg-surface" />}>
         <DataRequestSection ctx={ctx} workerId={worker.id} />
       </Suspense>
+
+      {canAccessHref(access, HISTORY_PATH) ? (
+        <Section
+          id="history"
+          title="Change history"
+          description="Who changed this record, when and why."
+        >
+          <Link href={historyHref({ person: worker.id })} className="inline-flex min-h-11 items-center">
+            History
+          </Link>
+        </Section>
+      ) : null}
 
       {canEdit && active && probation && !probation.decision ? (
         // Security review M1: an undecided probation ends through its own decision (MLOB7).

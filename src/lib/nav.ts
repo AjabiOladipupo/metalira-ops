@@ -784,6 +784,12 @@ export const EXTRA_PAGES: readonly {
   // Slice 9.2: the company's full export (owner and super admin), people's data requests (also
   // HR) and closing the account (owners). The page shows each part only to its roles.
   { href: "/app/settings/data", roles: ["owner", "super_admin", "hr"], areas: ["settings"] },
+  // Slice 2.6b: who changed what, from the log. Its readers are the log's own (audit_log_select).
+  {
+    href: "/app/settings/history",
+    roles: ["owner", "super_admin", "admin"],
+    areas: ["settings"],
+  },
   // Slice PDF.1: the company's PDF style and colours. Owners and super admins change it; admins,
   // Finance and HR see it read-only (and can open a sample PDF).
   {
