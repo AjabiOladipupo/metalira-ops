@@ -13,6 +13,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { CHAT_LIMITS } from "@/lib/chat";
 
+import { everyoneHere } from "./helpers/chat-here";
 import { liveClaims, pgClient } from "./helpers/supabase";
 
 let db: pg.Client;
@@ -117,6 +118,7 @@ async function signals(work: () => Promise<unknown>): Promise<number> {
         [Object.values(U).map((id) => `chat:${id}`)],
       )
     ).rows[0]!.n;
+  await everyoneHere(db);
   const before = await count();
   await work();
   return (await count()) - before;

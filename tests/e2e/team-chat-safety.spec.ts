@@ -293,6 +293,28 @@ test("someone taken out of a group can still say who hurt them", async ({
     [owner.orgId],
   );
   expect(rows).toEqual([{ body: words, reported: true }]);
+
+  // Employment ends while a chat is open: what is on the screen goes, by itself.
+  const last = await theirs.rpc("chat_start_direct", {
+    p_organisation_id: owner.orgId,
+    p_user_id: peter.userId,
+  });
+  const lastWords = `Hand in your keys ${randomUUID().slice(0, 8)}`;
+  await theirs.rpc("chat_send", {
+    p_organisation_id: owner.orgId,
+    p_conversation_id: last.data!,
+    p_client_key: randomUUID(),
+    p_body: lastWords,
+  });
+  await phone.goto(`/m/chat?c=${last.data}`);
+  await expect(seen(phone, "chat-message").filter({ hasText: lastWords })).toHaveCount(1, NAV);
+  // The live channel joins a moment after the page is drawn.
+  await phone.waitForTimeout(3_000);
+  await db.query(
+    "update public.workers set end_date = private.org_today($1) - 1 where organisation_id = $1",
+    [owner.orgId],
+  );
+  await expect(phone.getByText(lastWords)).toHaveCount(0, { timeout: 10_000 });
   await db.end();
   await peter.context.close();
 });

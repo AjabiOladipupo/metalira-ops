@@ -42,7 +42,7 @@ import { ChatThread } from "./chat-thread";
 import { setChatUnread, UnreadBadge } from "./chat-unread";
 import { UnsentMessages } from "./chat-unsent";
 import { usePeople } from "./use-people";
-import { usePaced, useChatSignals, useRetries } from "./use-chat-signals";
+import { isCrowd, spread, usePaced, useChatSignals, useRetries } from "./use-chat-signals";
 
 const MOST_CHATS = 100;
 
@@ -241,9 +241,14 @@ function Chats({
   useEffect(() => {
     again.current = refresh;
   }, [refresh]);
+  const crowd = useRef<ReturnType<typeof spread> | null>(null);
+  useEffect(() => () => crowd.current?.stop(), []);
   useChatSignals(userId, (id, missed) => {
     if (missed) changed.current = "all";
     else if (id && changed.current !== "all") changed.current.add(id);
+    crowd.current ??= spread(() => refresh());
+    if (id && isCrowd(now.current?.find((c) => c.id === id)?.kind)) return crowd.current.ask();
+    crowd.current.done();
     refresh();
   });
   useEffect(() => {

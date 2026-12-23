@@ -22,7 +22,7 @@ import {
   unsentChatMessages,
 } from "@/components/chat/chat-session";
 import { chatUnreadNow, readChatUnread, setChatUnread } from "@/components/chat/chat-unread";
-import { paced, retries } from "@/components/chat/use-chat-signals";
+import { isCrowd, paced, retries, spread } from "@/components/chat/use-chat-signals";
 import type { ChatConversation, ChatMessage, ChatSummary } from "@/lib/chat-types";
 
 /** Slice 14.1's security review: what the open app holds, and when it lets it go. */
@@ -206,6 +206,19 @@ describe("reading a chat again", () => {
     ]);
   });
 
+  it("in a group of 1,000 it asks for the message alone, never for its people", async () => {
+    const { call, asked, message } = server(4);
+    const had = thread([message(1), message(2), message(3)]);
+    had.chat = { ...had.chat, peopleCount: 1000 };
+    const next = await read(call, "c", () => had, { type: "new", signals: 1 });
+    expect(next.messages).toHaveLength(4);
+    expect(asked).toEqual([{ conversationId: "c", afterSeq: 3, limit: 50 }]);
+    // Read whole, as every 2 minutes, its people come too.
+    asked.length = 0;
+    await read(call, "c", () => next, { type: "all" });
+    expect(asked).toHaveLength(2);
+  });
+
   it("one's own message, already on screen, still counts as the new one", async () => {
     const { call, asked, message } = server(4);
     const had = { ...thread([message(1), message(2), message(3), message(4)]), readTo: 3 };
@@ -284,5 +297,59 @@ describe("signals that come fast", () => {
     expect(work).toHaveBeenCalledTimes(2);
     await vi.advanceTimersByTimeAsync(5_000);
     expect(work).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("a message to 1,000 people (slice 14.7)", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it("the list is read a random moment later, and at most once in 10 seconds", async () => {
+    const at: number[] = [];
+    const begun = Date.now();
+    const crowd = spread(
+      () => at.push((Date.now() - begun) / 1000),
+      () => 0.5,
+    );
+    // A message every 3 seconds for a minute.
+    for (let i = 0; i < 20; i += 1) {
+      crowd.ask();
+      await vi.advanceTimersByTimeAsync(3_000);
+    }
+    expect(at[0]).toBe(2.5);
+    for (let i = 1; i < at.length; i += 1) expect(at[i]! - at[i - 1]!).toBeGreaterThanOrEqual(10);
+    expect(at.length).toBeLessThanOrEqual(5);
+  });
+
+  it("a read for something else takes its place", async () => {
+    const run = vi.fn();
+    const crowd = spread(run, () => 0);
+    crowd.done();
+    crowd.ask();
+    await vi.advanceTimersByTimeAsync(9_000);
+    crowd.done();
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("a page hidden and shown again still hears the next one", async () => {
+    const run = vi.fn();
+    const crowd = spread(run, () => 0);
+    crowd.ask();
+    crowd.stop();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(run).not.toHaveBeenCalled();
+    crowd.ask();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it("only for the groups the app fills", () => {
+    expect(["team", "site", "department", "project"].every((k) => isCrowd(k as never))).toBe(true);
+    expect([isCrowd("direct"), isCrowd("group"), isCrowd(undefined)]).toEqual([
+      false,
+      false,
+      false,
+    ]);
   });
 });

@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
+import type { ChatKind } from "@/lib/chat-types";
+
 import { listenToChat, type LiveState } from "./chat-live";
 
 /** How often a page on screen reads again by itself: seldom while signals arrive, often without. */
@@ -85,6 +87,46 @@ export function paced(work: () => Promise<void>, pauseMs = PAUSE_MS): () => void
     else timer ??= setTimeout(() => void run(), Math.max(0, last + pauseMs - Date.now()));
   };
   return next;
+}
+
+/** Between two reads of the list for messages in a group the app made, and how far they are spread. */
+export const CROWD_PAUSE_MS = 10_000;
+const CROWD_SPREAD_MS = 5_000;
+
+/** A group the app fills (slice 14.3): it can hold everyone in the company. */
+export const isCrowd = (kind: ChatKind | undefined) =>
+  kind !== undefined && kind !== "direct" && kind !== "group";
+
+/**
+ * Slice 14.7: a message in a group of 1,000 reaches 1,000 screens in the same second. The open chat reads
+ * it at once; the list, for a group the app made, a random moment later and at most once in 10
+ * seconds. `done` when the list was read for something else: that read had it too.
+ */
+export function spread(run: () => void, random: () => number = Math.random) {
+  let last = -Infinity;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const done = () => {
+    clearTimeout(timer);
+    timer = undefined;
+    last = Date.now();
+  };
+  return {
+    ask() {
+      timer ??= setTimeout(
+        () => {
+          done();
+          run();
+        },
+        Math.max(0, last + CROWD_PAUSE_MS - Date.now()) + random() * CROWD_SPREAD_MS,
+      );
+    },
+    done,
+    /** The page goes out of sight, and may come back: the next signal must ask again. */
+    stop() {
+      clearTimeout(timer);
+      timer = undefined;
+    },
+  };
 }
 
 /**

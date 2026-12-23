@@ -838,6 +838,44 @@ a group of 1,000. Raise the numbers with the plan before a company that size joi
 **Accepted:** three logins in two companies can use up everyone's 30,000 signals for a day: chat then shows new messages within 2 minutes instead of at once, for everyone, until midnight UTC. Phone alerts
 are unaffected.
 
+## 14.7 load test
+
+23 Dec 2026, on `slice/14-7-signoff`, migration `20270110125000_chat_speed.sql`. Who may read or do what doesn't change. `scripts/load/team-chat.mjs`
+fills the LOCAL database (it refuses any other) with one company of 1,000 people and 50 of 40, 1.15 million messages over a year, and a group of
+1,000 with answers, names, reactions and files. Measured on a shared 4-core machine: compare before with after; it isn't Supabase's speed.
+
+**What was slow, and what changed**
+
+- **The morning brief's alerts** took 6 to 10 seconds for each 100 people, so at this size the job could never finish. Now 0.4 s: each site's rota is read
+  once (`private.brief_shift_days`), and devices are looked up once a company (`private.phone_alert_claim_briefs`).
+- **Every chat read** spent more time planning than reading. `chat_company_state`, `chat_people`, `chat_names` and `chat_group_places` now keep their
+  plans. The list went from 18 to about 11 ms, 100 messages of the group of 1,000 from 38 to 19 (a manager, who sees who reacted, 124 to about 65).
+- **Live signals go only to people whose app is open.** `private.chat_people_here` holds when each login last read its chat list, to the nearest 5
+  minutes, for a day. Open screens read it every 2 minutes, so 10 minutes without means closed. It is shown to nobody: no function returns it, no export holds it.
+  Whoever opens chat reads everything, with or without a row. Someone taken out of a chat, or who lost chat, is told whatever it says.
+- **Fewer reads for a message to a big group.** The open chat reads the new message alone; in a group of over 100 people, its people come with the
+  2-minute reading. For groups the app fills, the list and the menu's number are read a random moment later, at most once in 10 seconds, so they can be 15
+  seconds late (accepted by the coordinator, 23 Dec 2026).
+
+**Jobs at a year's volume.** Every minute, groups: up to 0.3 s for 20 companies after an hourly ask. Alerts for a message to 1,000: under 0.1 s for each 100 people. The brief's
+alerts: 0.4 s a round, 6 s for the last 2,232 of them. Hourly files: 3 ms with nothing due. Nightly 12 months: 0.1 s for an ordinary night, 3.8 s for 50,000 messages at once. Over 200 ms
+stay the brief's round (mostly working out who works today, once for each company in each round) and the daily tidying of phone alerts (0.2 s); both are left as they are.
+
+**One message to the group of 1,000, 20 a minute, one in five open screens looking at it**
+
+| Chat open | Database processor a message, before and after | Until those looking had it, middle and slowest 5%, before and after |
+|---|---|---|
+| 100 | 3.4 s, 0.75 s | 1.1 and 2.7 s; 0.6 and 1.0 s |
+| 300 | 9.7 s, 1.9 s | 4.8 and 5.9 s; 0.5 and 1.0 s |
+| 960 | 31.2 s, 6.0 s | 51 and 67 s; 0.6 to 0.8 and 1.0 to 4.9 s (two runs) |
+
+About half a second of each is the time the test gives the signal itself. What that means for a real database: docs/OPERATIONS.md "How many people one
+database carries".
+
+**Known and accepted:** a removal, or an edit, can take up to 2 minutes to reach an open screen at worst: when its signal is held back by the day's limits or the
+10-second pace, the screen's own 2-minute reading brings it. Someone who opens chat in the same few milliseconds as a message is saved can miss its signal. The channel reads everything once it
+has joined, and again every 2 minutes.
+
 ## Risks
 
 - **People share private things in chat.** The app warns before a message that looks like a BVN, NIN or account number is sent, and chat text
@@ -855,6 +893,19 @@ are unaffected.
 2. A person removed from a chat, or whose employment ended, can read nothing new from that moment, tested with their screen still open.
 3. Someone from another company can never see that a chat exists.
 4. A message written with no signal is sent once, not twice, when the phone reconnects.
+
+**Where each stands (23 Dec 2026, local tests only: nothing here has run on real phones or on Supabase's live service at size)**
+
+1. 24 messages between a manager's browser and the phone app took 0.24 to 0.87 s from pressing send. With 300 people looking on and 20 messages a minute to 1,000,
+   about 1 s in the load test. **Not proven:** a real phone on mobile data. For a group the app fills, the list (not the open chat) can be 15 seconds late.
+2. Taken out, chat switched off and employment ended are each tested with the chat open in a browser: the words go by themselves within 10 seconds, and any new read is
+   refused at once (`tests/e2e/team-chat.spec.ts`, `team-chat-safety.spec.ts`; `tests/rls/team-chat*.test.ts`). **Not proven:** a phone asleep at that moment, which closes it when it wakes.
+3. Another company's chat, message, file, signal and report give the same refusal as one that isn't there (`tests/rls/team-chat*.test.ts`, `chat-files.test.ts`).
+4. Tested with the network cut, the app closed and opened, and the same message sent twice (`tests/e2e/team-chat-offline.spec.ts`). **Not proven:** iPhones, which may clear
+   what an app keeps, and weak signal rather than none.
+
+**Still to do before the first live customer:** two real phones, an Android and an iPhone, on slow mobile data: send, receive, alerts with the app closed, a message
+written with no network, and being taken out with the chat open. And the lawyer's words for the notice.
 
 Sources: [Realtime pricing](https://supabase.com/docs/guides/realtime/pricing),
 [how messages are counted](https://supabase.com/docs/guides/platform/manage-your-usage/realtime-messages),
