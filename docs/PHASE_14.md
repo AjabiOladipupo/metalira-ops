@@ -857,6 +857,10 @@ fills the LOCAL database (it refuses any other) with one company of 1,000 people
   2-minute reading. For groups the app fills, the list and the menu's number are read a random moment later, at most once in 10 seconds, so they can be 15
   seconds late (accepted by the coordinator, 23 Dec 2026).
 
+**Jobs at a year's volume.** Every minute, groups: up to 0.3 s for 20 companies after an hourly ask. Alerts for a message to 1,000: under 0.1 s for each 100 people. The brief's
+alerts: 0.4 s a round, 6 s for the last 2,232 of them. Hourly files: 3 ms with nothing due. Nightly 12 months: 0.1 s for an ordinary night, 3.8 s for 50,000 messages at once. Over 200 ms
+stay the brief's round (mostly working out who works today, once for each company in each round) and the daily tidying of phone alerts (0.2 s); both are left as they are.
+
 **One message to the group of 1,000, 20 a minute, one in five open screens looking at it**
 
 | Chat open | Database processor a message, before and after | Until those looking had it, middle and slowest 5%, before and after |
@@ -888,6 +892,19 @@ has joined, and again every 2 minutes.
 2. A person removed from a chat, or whose employment ended, can read nothing new from that moment, tested with their screen still open.
 3. Someone from another company can never see that a chat exists.
 4. A message written with no signal is sent once, not twice, when the phone reconnects.
+
+**Where each stands (23 Dec 2026, local tests only: nothing here has run on real phones or on Supabase's live service at size)**
+
+1. 24 messages between a manager's browser and the phone app took 0.24 to 0.87 s from pressing send. With 300 people looking on and 20 messages a minute to 1,000,
+   about 1 s in the load test. **Not proven:** a real phone on mobile data. For a group the app fills, the list (not the open chat) can be 15 seconds late.
+2. Taken out, chat switched off and employment ended are each tested with the chat open in a browser: the words go by themselves within 10 seconds, and any new read is
+   refused at once (`tests/e2e/team-chat.spec.ts`, `team-chat-safety.spec.ts`; `tests/rls/team-chat*.test.ts`). **Not proven:** a phone asleep at that moment, which closes it when it wakes.
+3. Another company's chat, message, file, signal and report give the same refusal as one that isn't there (`tests/rls/team-chat*.test.ts`, `chat-files.test.ts`).
+4. Tested with the network cut, the app closed and opened, and the same message sent twice (`tests/e2e/team-chat-offline.spec.ts`). **Not proven:** iPhones, which may clear
+   what an app keeps, and weak signal rather than none.
+
+**Still to do before the first live customer:** two real phones, an Android and an iPhone, on slow mobile data: send, receive, alerts with the app closed, a message
+written with no network, and being taken out with the chat open. And the lawyer's words for the notice.
 
 Sources: [Realtime pricing](https://supabase.com/docs/guides/realtime/pricing),
 [how messages are counted](https://supabase.com/docs/guides/platform/manage-your-usage/realtime-messages),
