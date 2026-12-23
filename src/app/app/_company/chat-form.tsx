@@ -11,8 +11,8 @@ import {
   managersOnlyWarning,
   type ChatMode,
 } from "@/lib/chat";
+import { fileSize } from "@/lib/chat-files";
 import type { ChatFileSpace } from "@/lib/chat-types";
-import { formatFileSize } from "@/lib/contract-documents";
 import { cn } from "@/lib/utils";
 import { setCompanyChatAction } from "@/server/chat/settings-actions";
 
@@ -127,8 +127,8 @@ export function ChatForm({
       ) : null}
       {space ? (
         <p className="m-0 text-sm text-fg-muted tabular-nums" data-testid="team-chat-space">
-          Photos, files and voice notes: {formatFileSize(space.keptBytes)} of{" "}
-          {formatFileSize(space.mostBytes)} kept.
+          Photos, files and voice notes: {fileSize(space.keptBytes)} of {fileSize(space.mostBytes)}{" "}
+          kept.
           {space.keptBytes >= space.mostBytes * 0.8
             ? " When it is full, only messages can be sent. People can remove files they sent, or ask Metalira for more space."
             : ""}

@@ -11,6 +11,7 @@ import {
   voiceTime,
 } from "@/lib/chat-files";
 import { packStoredZip } from "@/server/people/import/zip-guard";
+import { zipFiles } from "@/server/reports/zip";
 import { checkChatFile, checkSmallPhoto } from "@/server/chat/file-check";
 
 import { jpeg, png, sound, webp } from "./fixtures/chat-files";
@@ -51,7 +52,7 @@ describe("documents by name", () => {
     expect(checkChosenDocument({ name: "a.pdf", size: 10 * 1024 * 1024 }).ok).toBe(true);
     expect(checkChosenDocument({ name: "a.pdf", size: 10 * 1024 * 1024 + 1 })).toEqual({
       ok: false,
-      message: "That file is 10.0 MB. A file can be up to 10 MB.",
+      message: "That file is over 10 MB. Send a smaller copy, or split it in parts.",
     });
   });
 });
@@ -208,6 +209,21 @@ function office(
     ),
   );
 }
+/** A clean Excel file whose sheet unpacks to this many bytes from a few KB. */
+function deflatedOffice(size: number): Uint8Array {
+  const packed = zipFiles(
+    [
+      { name: "zContent_Typesz.xml", content: `<Override ContentType="${MAIN.xlsx}"/>` },
+      { name: "sheet.xml", content: new Uint8Array(size) },
+    ],
+    "2026-12-23",
+  );
+  // The name an Office file needs has brackets, which our own zips never do.
+  const text = Buffer.from(packed).toString("latin1");
+  return new Uint8Array(
+    Buffer.from(text.replaceAll("zContent_Typesz", "[Content_Types]"), "latin1"),
+  );
+}
 const rel = (type: string, target: string, mode = 'TargetMode="External"') =>
   `<Relationships><Relationship Id="r1" Type="http://x/relationships/${type}" Target="${target}" ${mode}/></Relationships>`;
 
@@ -348,6 +364,50 @@ describe("Word, Excel and PowerPoint", () => {
       message: expect.stringContaining("unpacks"),
     });
   });
+});
+
+describe("files made to keep the server busy", () => {
+  const quick = (work: () => void) => {
+    const begun = performance.now();
+    work();
+    expect(performance.now() - begun).toBeLessThan(3_000);
+  };
+
+  it("are answered quickly", () => {
+    const many = (piece: string) => piece.repeat(Math.ceil(3_000_000 / piece.length));
+    quick(() =>
+      ok("document", "docx", office("docx", { "word/_rels/a.xml.rels": many("<Relationship ") })),
+    );
+    quick(() =>
+      ok(
+        "document",
+        "docx",
+        office("docx", { "word/_rels/a.xml.rels": many('<Relationship a="') }),
+      ),
+    );
+    quick(() =>
+      ok("document", "docx", office("docx", { "word/document.xml": many("<w:instrText ") })),
+    );
+    quick(() =>
+      ok(
+        "document",
+        "docx",
+        office("docx", { "word/document.xml": `<w:instrText>${many('HYPERLINK "')}` }),
+      ),
+    );
+    quick(() => ok("document", "pdf", pdf(many("1 0 obj <</A /B>> stream "))));
+    quick(() => ok("document", "pdf", pdf(many("/A"))));
+    quick(() => ok("photo", "jpg", new Uint8Array(3_000_000).fill(0xff)));
+  });
+
+  it("files inside share one limit for what they unpack to", () => {
+    const zeros = deflatedOffice(60 * 1024 * 1024);
+    const parts = Object.fromEntries(
+      Array.from({ length: 8 }, (_, i) => [`word/embeddings/a${i}.xlsx`, zeros]),
+    );
+    expect(checkChatFile("document", "docx", office("docx", parts)).ok).toBe(false);
+    expect(ok("document", "docx", office("docx", { "word/embeddings/a.xlsx": zeros }))).toBe(true);
+  }, 20_000);
 });
 
 describe("CSV and text", () => {

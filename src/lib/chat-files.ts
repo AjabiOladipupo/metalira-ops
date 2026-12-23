@@ -86,7 +86,7 @@ export function checkChosenDocument(file: { name: string; size: number }): Chose
   if (file.size > CHAT_LIMITS.fileBytes) {
     return {
       ok: false,
-      message: `That file is ${formatFileSize(file.size)}. A file can be up to 10 MB.`,
+      message: "That file is over 10 MB. Send a smaller copy, or split it in parts.",
     };
   }
   return { ok: true, ext: ext as DocumentExt, name: cleanFileName(file.name, ext) };
@@ -111,6 +111,9 @@ export function cleanFileName(raw: string, ext: string): string {
   const letters = [...(name || "Document")].slice(0, MAX_NAME - suffix.length);
   return `${letters.join("").trim()}${suffix}`;
 }
+
+/** "240 KB", "1.2 MB", "100 MB". */
+export const fileSize = (bytes: number) => formatFileSize(bytes).replace(".0 ", " ");
 
 /** "0:42", "4:05". */
 export function voiceTime(ms: number): string {

@@ -248,7 +248,7 @@ function isSoundOnlyWebm(bytes: Uint8Array): boolean {
 function checkDocument(bytes: Uint8Array, ext: DocumentExt): CheckedFile {
   if (ext === "pdf") return checkPdf(bytes);
   if (ext === "csv" || ext === "txt") return checkText(bytes);
-  return checkOffice(bytes, ext, 0);
+  return checkOffice(bytes, ext, 0, { left: OFFICE_MOST_UNPACKED });
 }
 
 const PDF_ACTIVE =
@@ -350,7 +350,11 @@ const OFFICE_MAIN: Record<string, string> = {
   xlsx: "spreadsheetml.sheet.main+xml",
   pptx: "presentationml.presentation.main+xml",
 };
-const OFFICE_LIMITS = { maxEntries: 10_000, maxExpandedBytes: 200 * 1024 * 1024 };
+const OFFICE_MOST_PARTS = 10_000;
+/** Of the file and every file inside it, together: many small ones could each unpack to a lot. */
+const OFFICE_MOST_UNPACKED = 200 * 1024 * 1024;
+/** A part read as words, on its own. */
+const OFFICE_MOST_READ = 60 * 1024 * 1024;
 /** Parts read as words. Pictures and sheets are only unpacked and counted. */
 const READ_PART =
   /(?:^\[content_types\]\.xml|\.rels|^word\/[^/]+\.xml|^xl\/(?:workbook|connections)\.xml|^xl\/externallinks\/[^/]+\.xml)$/i;
@@ -377,7 +381,7 @@ const entities = (value: string) =>
 function elements(xml: string, name: string): Record<string, string>[] {
   const found =
     xml.match(
-      new RegExp(`<(?:[\\w.-]{1,40}:)?${name}(?=[\\s/>])(?:"[^"]*"|'[^']*'|[^"'>])*>`, "g"),
+      new RegExp(`<(?:[\\w.-]{1,40}:)?${name}(?=[\\s/>])(?:"[^"]*"|'[^']*'|[^"'<>])*>`, "g"),
     ) ?? [];
   return found.map((tag) => {
     const attributes: Record<string, string> = {};
@@ -388,14 +392,23 @@ function elements(xml: string, name: string): Record<string, string>[] {
   });
 }
 
-function checkOffice(bytes: Uint8Array, ext: string, depth: number): CheckedFile {
+function checkOffice(
+  bytes: Uint8Array,
+  ext: string,
+  depth: number,
+  room: { left: number },
+): CheckedFile {
   const b = latin(bytes);
   if (b.length < 4 || b.readUInt32LE(0) !== 0x04034b50) return refuse(NOT_IT);
   const names: string[] = [];
-  const zip = extractZipEntries(bytes, OFFICE_LIMITS, (name) => {
-    names.push(name);
-    return READ_PART.test(name) || /(?:^|\/)embeddings\/[^/]+\.(?:docx|xlsx|pptx)$/i.test(name);
-  });
+  const zip = extractZipEntries(
+    bytes,
+    { maxEntries: OFFICE_MOST_PARTS, maxExpandedBytes: room.left },
+    (name) => {
+      names.push(name);
+      return READ_PART.test(name) || /(?:^|\/)embeddings\/[^/]+\.(?:docx|xlsx|pptx)$/i.test(name);
+    },
+  );
   if (!zip.ok) return refuse(zip.reason === "too_large" ? OFFICE_LARGE : NOT_IT);
   if (names.some((n) => REFUSED_PART.test(n) && !PRINTER.test(n))) return refuse(OFFICE_ACTIVE);
   if (
@@ -405,14 +418,17 @@ function checkOffice(bytes: Uint8Array, ext: string, depth: number): CheckedFile
   ) {
     return refuse(OFFICE_ACTIVE);
   }
+  room.left -= zip.expandedBytes;
   let main = false;
   for (const [name, content] of zip.entries) {
     const inner = /\.(docx|xlsx|pptx)$/i.exec(name)?.[1]?.toLowerCase();
     if (inner) {
       // A chart's own table, or a file put in on purpose: as clean as the one it is in.
-      if (depth >= 2 || !checkOffice(content, inner, depth + 1).ok) return refuse(OFFICE_ACTIVE);
+      if (depth >= 2 || !checkOffice(content, inner, depth + 1, room).ok)
+        return refuse(OFFICE_ACTIVE);
       continue;
     }
+    if (content.length > OFFICE_MOST_READ) return refuse(OFFICE_LARGE);
     const xml = latin(content).toString("utf8");
     // Another way of writing letters, or entities of its own, could hide what is looked for.
     if (content.includes(0) || /<!(?:DOCTYPE|ENTITY)/i.test(xml)) return refuse(OFFICE_ACTIVE);
@@ -448,7 +464,7 @@ function checkOffice(bytes: Uint8Array, ext: string, depth: number): CheckedFile
       if (/<(?:[\w.-]{1,40}:)?(?:ddeLink|oleLink)\b/.test(xml)) return refuse(OFFICE_ACTIVE);
     } else if (/^word\//i.test(name)) {
       const fields =
-        (xml.match(/<(?:[\w.-]{1,40}:)?instrText\b[^>]*>[^<]*/g) ?? [])
+        (xml.match(/<(?:[\w.-]{1,40}:)?instrText\b[^<>]*>[^<]*/g) ?? [])
           .map((t) => t.replace(/^<[^>]*>/, ""))
           .join("") +
         elements(xml, "fldSimple")

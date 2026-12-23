@@ -8,7 +8,7 @@ import { Status } from "@/components/status";
 import { FEATURE_EFFECTS, FEATURE_LABELS } from "@/lib/admin/features";
 import { JOB_LABELS, type JobName } from "@/lib/admin/jobs";
 import { adminCan } from "@/lib/admin/roles";
-import { formatFileSize } from "@/lib/contract-documents";
+import { fileSize } from "@/lib/chat-files";
 import { formatDate, formatDateTime } from "@/lib/dates";
 import {
   loadFeatureKills,
@@ -309,20 +309,20 @@ function ChatFiles({ h }: { h: SystemHealth }) {
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] gap-3">
         <KpiTile
           label="Chat files"
-          value={formatFileSize(c.bytes)}
-          note={`of ${formatFileSize(c.most_bytes)}, ${n(c.files)} files, ${formatFileSize(c.removed_bytes)} removed and kept 7 days`}
+          value={fileSize(c.bytes)}
+          note={`of ${fileSize(c.most_bytes)}, ${n(c.files)} files, ${fileSize(c.removed_bytes)} removed and kept 7 days`}
           variant={full ? "filled" : "outline"}
         />
         <KpiTile
           label="All files of the app"
-          value={formatFileSize(c.all_bytes)}
-          note={`Chat stops at ${formatFileSize(c.all_stop_bytes)}`}
+          value={fileSize(c.all_bytes)}
+          note={`Chat stops at ${fileSize(c.all_stop_bytes)}`}
           variant={full ? "filled" : "outline"}
         />
         <KpiTile
           label="Companies nearly full"
           value={n(c.companies_near)}
-          note={`Over 80% of ${formatFileSize(c.company_most_bytes)} each`}
+          note={`Over 80% of ${fileSize(c.company_most_bytes)} each`}
           variant="outline"
         />
       </div>

@@ -104,7 +104,8 @@ export function buildReadme(info: CompanyReadme | WorkerReadme): string {
     lines.push(
       "",
       "Team chat",
-      "- Chats aren't in this export: they are private to the people in them.",
+      "- Chats, and the photos, files and voice notes in them, aren't in this export: they are private",
+      "  to the people in them.",
     );
     if (info.withFiles && info.skippedBuckets.length > 0) {
       lines.push("", "Files left out", ...info.skippedBuckets.map((b) => `- ${b}`));

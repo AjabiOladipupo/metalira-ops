@@ -8,6 +8,7 @@ import {
   chatFileLabel,
   checkChosenDocument,
   DOCUMENT_ACCEPT,
+  fileSize,
   nameExt,
   PHOTO_ACCEPT,
   PHOTO_BYTES,
@@ -18,7 +19,6 @@ import {
 } from "@/lib/chat-files";
 import type { ChatFileSpace } from "@/lib/chat-types";
 import type { OutgoingFile } from "@/lib/chat-view";
-import { formatFileSize } from "@/lib/contract-documents";
 import { openPhoto, shrinkPhoto } from "@/lib/shrink-photo";
 
 /** A file chosen and not yet sent. */
@@ -191,7 +191,7 @@ export function AttachMenu({
       <p className="m-0 type-caption text-fg-muted">
         Up to 10 MB each. Photos are made smaller and lose where they were taken.
         {nearlyFull
-          ? ` Your company keeps ${formatFileSize(space.keptBytes)} of ${formatFileSize(space.mostBytes)} of chat files.`
+          ? ` Your company keeps ${fileSize(space.keptBytes)} of ${fileSize(space.mostBytes)} of chat files.`
           : ""}
       </p>
     </div>
@@ -226,7 +226,7 @@ export function ChosenFiles({
             <span className="truncate font-medium">
               <bdi>{file.name ?? chatFileLabel(file)}</bdi>
             </span>
-            <span className="text-xs text-fg-muted">{formatFileSize(file.blob.size)}</span>
+            <span className="text-xs text-fg-muted">{fileSize(file.blob.size)}</span>
           </span>
           <button
             type="button"

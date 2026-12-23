@@ -60,6 +60,12 @@ company's published ones.
    each must add, and confirm the notice read before a first use (`src/components/chat/chat-notice.tsx`, a draft). The
    worker's phone keeps, not encrypted, the 20 newest chats for up to 3 days (messages, names, job titles and how far
    each person has read) and messages not yet sent (7 days once someone else uses the phone).
+   **Photos, files and voice notes (14.4a, 23 Dec 2026):** a voice note is a recording of a person's voice, kept with the
+   messages (12 months, the same question) and never turned into text or used to recognise anyone. Confirm: the lawful
+   basis for it and for photos of people; the notice's words on them (version 0.3); that a removed file is kept 7 days
+   where nobody signed in can open it, for a report; that everyone in a chat can save a copy; and that a photo or voice
+   note not yet sent waits on the worker's phone, not encrypted, as a message does. Photos lose their place and camera
+   details before they are kept. Files aren't scanned for viruses, and people are told so.
 
 ## What the owner must do
 

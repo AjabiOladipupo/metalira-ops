@@ -150,10 +150,13 @@ const row = async (id: string) =>
 const objects = async (key: string) =>
   (
     await db.query<{ name: string; size: number }>(
-      "select replace(name, $2 || '/', '') as name, (metadata ->> 'size')::int as size from storage.objects where bucket_id = 'chat-files' and name like '%' || $1 || '%' order by 1",
+      "select replace(name, $2 || '/', '') as name, (metadata ->> 'size')::int as size from storage.objects where bucket_id = 'chat-files' and name like '%' || $1 || '%'",
       [key, org],
     )
-  ).rows.map((o) => [o.name.replace(key, "key"), o.size]);
+  ).rows
+    .map((o): [string, number] => [o.name.replace(key, "key"), o.size])
+    // The database's own order depends on its language.
+    .sort(([a], [b]) => (a < b ? -1 : 1));
 
 beforeAll(async () => {
   const env = loadLocalEnv();

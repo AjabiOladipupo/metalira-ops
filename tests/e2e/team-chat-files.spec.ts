@@ -117,12 +117,12 @@ test("two managers send each other a photo, a document and a voice note", async 
   });
   await expect(seen(page, "chat-file-problem")).toContainText("save it as .docx");
   await attach(page, "chat-document-input", {
-    name: "Site list é.csv",
+    name: "Site list, north.csv",
     mimeType: "text/csv",
     buffer: Buffer.from("Name,Site\nAda,Ikeja\n"),
   });
   await seen(page, "chat-send").click();
-  await expect(message(page, "chat-document")).toContainText("Site list é.csv", NAV);
+  await expect(message(page, "chat-document")).toContainText("Site list, north.csv", NAV);
   await expect(message(other, "chat-document")).toContainText("CSV file", NAV);
   await message(other, "chat-document").getByTestId("chat-document").click();
   await expect(other.getByTestId("chat-document-ask")).toContainText("aren't scanned for viruses");
@@ -131,7 +131,7 @@ test("two managers send each other a photo, a document and a voice note", async 
     other.waitForEvent("download", NAV),
     other.getByTestId("chat-document-download").click(),
   ]);
-  expect(download.suggestedFilename()).toBe("Site list é.csv");
+  expect(download.suggestedFilename()).toBe("Site list, north.csv");
   expect(readFileSync((await download.path())!, "utf8")).toContain("Ada,Ikeja");
   await expect(other.getByTestId("chat-document-ask")).toBeHidden();
 

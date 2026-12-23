@@ -13,6 +13,8 @@ import { MessageFile, OutgoingFileView } from "./chat-file";
 
 const BUBBLE =
   "w-fit max-w-full rounded-lg px-3 py-2 text-[15px] leading-[1.4] [overflow-wrap:anywhere] whitespace-pre-wrap";
+/** Under a photo or a file: no wider than it, so the bubble keeps its shape. */
+const CAPTION = "mt-2 inline-block max-w-[min(16rem,62vw)]";
 const MINE = "bg-foreground text-background";
 const THEIRS = "bg-surface text-foreground";
 
@@ -81,7 +83,7 @@ export const MessageRow = memo(function MessageRow({
           {removed ? (
             "Message removed"
           ) : message.body === null ? null : (
-            <bdi className={message.file ? "mt-2 inline-block" : undefined}>{message.body}</bdi>
+            <bdi className={message.file ? CAPTION : undefined}>{message.body}</bdi>
           )}
           <span
             className={cn(
@@ -142,7 +144,7 @@ export function OutgoingRow({
       <div className={cn(BUBBLE, MINE, failed && "opacity-60")}>
         {message.file ? <OutgoingFileView file={message.file} id={message.key} /> : null}
         {message.body ? (
-          <bdi className={message.file ? "mt-2 inline-block" : undefined}>{message.body}</bdi>
+          <bdi className={message.file ? CAPTION : undefined}>{message.body}</bdi>
         ) : null}
         {!message.file && !message.body ? "A file that wasn't kept" : null}
         <span className="float-right mt-1 ml-3 text-[11px] leading-4 whitespace-nowrap tabular-nums opacity-75">
@@ -164,7 +166,7 @@ export function OutgoingRow({
           </Button>
         </div>
       ) : message.file ? (
-        <span className="flex items-center gap-1">
+        <span className="flex items-center gap-1 [&>span]:self-center">
           <StatusLine>{goingFile(message)}</StatusLine>
           <Button
             variant="ghost"

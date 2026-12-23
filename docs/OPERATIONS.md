@@ -470,3 +470,18 @@ path); unset, it is the app's own address. A printed card carries it for up to a
   limit for each address on `/id/*` in Vercel's firewall is an option. Check what it costs first and get the owner's
   yes: it may be a paid feature.
 - The picture clean-up runs with the daily contract-documents job (`idCardPhotosDeleted` in its answer).
+
+## Chat files: how full, and raising the limits (slice 14.4a)
+
+Admin portal, System, "Chat files" shows what team chat keeps and what the whole app keeps. Today every customer shares 1 GB (Supabase's
+free plan): chat keeps at most 300 MB, one company 100 MB, and chat takes nothing more once all files together pass 750 MB. Then people read
+"Files can't be sent just now" and messages still work.
+
+One line in the SQL editor changes all three, in MB: all chat files, one company's, and where chat stops for the sake of everything else. The
+day Supabase Pro is on (100 GB included when this was written; check its page), for example:
+
+```sql
+select private.set_chat_file_limits(40000, 2000, 80000);
+```
+
+Keep the last one under what the plan includes. It works at once, with no deploy.

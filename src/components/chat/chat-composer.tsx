@@ -70,7 +70,8 @@ export function ChatComposer({
     if (!element) return;
     element.style.height = "auto";
     element.style.height = `${Math.min(element.scrollHeight + 2, MAX_HEIGHT)}px`;
-  }, [draft]);
+    // Drawn again after a recording: its height is worked out anew.
+  }, [draft, recording.step]);
 
   useEffect(() => {
     if (editing) box.current?.focus();

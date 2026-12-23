@@ -5,10 +5,9 @@ import { Dialog } from "radix-ui";
 import { useContext, useEffect, useState, useSyncExternalStore } from "react";
 
 import { Button } from "@/components/ui/button";
-import { chatFileLabel } from "@/lib/chat-files";
+import { chatFileLabel, fileSize } from "@/lib/chat-files";
 import type { ChatFile } from "@/lib/chat-types";
 import type { OutgoingFile } from "@/lib/chat-view";
-import { formatFileSize } from "@/lib/contract-documents";
 import { cn } from "@/lib/utils";
 
 import { FilesContext, type FileProblem } from "./chat-file-store";
@@ -90,7 +89,7 @@ function Photo({ file, at }: { file: ChatFile; at: string }) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        aria-label={`Open the photo, ${formatFileSize(file.bytes)}`}
+        aria-label={`Open the photo, ${fileSize(file.bytes)}`}
         data-testid="chat-photo"
         data-loaded={small ? "true" : "false"}
         className="relative block max-w-full overflow-hidden rounded-md bg-surface text-fg-muted"
@@ -103,8 +102,8 @@ function Photo({ file, at }: { file: ChatFile; at: string }) {
           <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 text-xs">
             <ImageIcon strokeWidth={1.75} className="size-6" aria-hidden />
             {small === null || !byItself
-              ? `Tap to open, ${formatFileSize(file.bytes)}`
-              : formatFileSize(file.bytes)}
+              ? `Tap to open, ${fileSize(file.bytes)}`
+              : fileSize(file.bytes)}
           </span>
         )}
       </button>
@@ -209,7 +208,7 @@ function PhotoView({
                 ) : null}
               </>
             ) : full ? null : (
-              `Loading ${formatFileSize(file.bytes)}…`
+              `Loading ${fileSize(file.bytes)}…`
             )}
           </div>
         </Dialog.Content>
@@ -266,7 +265,7 @@ function DocumentRow({ file, mine, sender }: { file: ChatFile; mine: boolean; se
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<FileProblem | null>(null);
-  const detail = `${chatFileLabel(file)}, ${formatFileSize(file.bytes)}`;
+  const detail = `${chatFileLabel(file)}, ${fileSize(file.bytes)}`;
 
   async function download() {
     setBusy(true);
@@ -383,7 +382,7 @@ export function OutgoingFileView({ file, id }: { file: OutgoingFile; id: string 
     <span className="flex min-h-11 w-[min(16rem,62vw)] items-center gap-2">
       <FileLine
         name={file.name ?? "Document"}
-        detail={`${chatFileLabel(file)}, ${formatFileSize(file.blob.size)}`}
+        detail={`${chatFileLabel(file)}, ${fileSize(file.blob.size)}`}
         onInk
       />
     </span>
